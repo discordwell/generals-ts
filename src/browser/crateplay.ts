@@ -22,8 +22,9 @@ export class CratePlayer implements CrateHere {
   private isNew = true
   private enhance = 0
   private strength = 1
-  /** When the better graphics were on last. 0: what they alone need is no longer on the card. */
+  /** When the better graphics were on last, and when our own ground. 0: what they alone need is no longer on the card. */
   private better = 0
+  private grounds = 0
   private isBroken = false
   private readonly broken: (error: unknown) => void
   readonly own: OwnGrounds
@@ -68,7 +69,7 @@ export class CratePlayer implements CrateHere {
     if (name !== TOLD[TELL.RESTART]) {
       return void this.with(drawing => {
         drawing.tell(name, number, bytes)
-        if (what === TELL.GROUND && picturesOf(this.enhance) >= 2) this.own.look(drawing) // While the map loads there is time to draw them.
+        if (what === TELL.GROUND) this.lookForGrounds(drawing, this.enhance) // While the map loads there is time to draw them.
       })
     }
     this.models.restart()
@@ -80,9 +81,14 @@ export class CratePlayer implements CrateHere {
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void {
     this.with(drawing => {
       drawing.setEnhance(enhance, strength)
-      if (picturesOf(enhance) >= 2) this.own.look(drawing)
+      this.lookForGrounds(drawing, enhance)
       drawing.drawGround(part, turn, numbers, phase)
     })
+  }
+  private lookForGrounds(drawing: Drawing, enhance: number): void {
+    if (picturesOf(enhance) < 2) return
+    this.grounds = performance.now()
+    this.own.look(drawing)
   }
   pressTracks(view: Float32Array, enhance: number, strength: number): void {
     if (picturesOf(enhance) >= 2) this.with(drawing => {
@@ -117,6 +123,12 @@ export class CratePlayer implements CrateHere {
         this.better = 0
         drawing.giveBack()
         this.models.giveBack()
+        this.puffs.giveBack(drawing)
+      }
+      // A card that is too slow for them may still have all else.
+      if (this.grounds > 0 && picturesOf(enhance) < 2 && now - this.grounds > COMPARES) {
+        this.grounds = 0
+        this.own.giveBack(drawing)
       }
       return drawing.openWorld(width, height)
     })

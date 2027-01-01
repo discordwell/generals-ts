@@ -102,6 +102,15 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     },
     tex_parameteri: (target, name, value) => gl.texParameteri(target!, name!, value!),
     tex_storage_2d: (target, levels, format, width, height) => gl.texStorage2D(target!, levels!, format!, width!, height!),
+    /** All of a table of numbers into the larger one that is bound. Nothing comes back from the card for it. */
+    copy_table: (from, width, height) => {
+      const before = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null, frame = gl.createFramebuffer()
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, frame)
+      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, get(from!), 0)
+      gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, width!, height!)
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, before)
+      gl.deleteFramebuffer(frame)
+    },
     tex_storage_3d: (target, levels, format, width, height, layers) => gl.texStorage3D(target!, levels!, format!, width!, height!, layers!),
     /** Kind 0 is a compressed format. */
     fill_texture: (target, level, x, y, layer, width, height, format, kind, from, length) => {

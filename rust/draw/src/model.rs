@@ -2,7 +2,8 @@
 
 use crate::format::{Hidden, Plain, rows, words};
 use crate::pose::{NO_BONE, Pose, Skeleton, Vector, add, dot, rotate};
-use crate::shadow::{Rim, rims};
+use crate::poses::Poses;
+use crate::shadow::{Cast, Walls, rims};
 
 /// Reads what the page has made of a file. The crate `files` takes its place.
 pub struct Words<'a>(pub &'a [u32]);
@@ -185,8 +186,7 @@ pub const TREAD_RIGHT: u32 = 32;
 pub struct Geometry {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
-    /// The walls of shadows, and their triangles
-    pub rims: (Vec<Rim>, Vec<u32>),
+    pub walls: Walls,
 }
 
 pub struct Model {
@@ -203,6 +203,8 @@ pub struct Model {
     pub shape: (u32, u32),
     /// The walls of its shadow among those of all models: the first one and how many corners
     pub walls: (u32, u32),
+    /// The same mesh by mesh
+    pub casts: Vec<Cast>,
     /// How far from its place anything of it can be. An animation may reach out further, so there is some room.
     pub radius: f32,
     /// Around all of it in its pose of rest: middle and radius. The light of a shot counts from here.
@@ -527,13 +529,13 @@ impl Model {
             batches: Vec::new(),
             order: Vec::new(),
             shape: (geometry.indices.len() as u32, 0),
-            walls: (geometry.rims.1.len() as u32, 0),
+            walls: (geometry.walls.count(), 0),
+            casts: Vec::new(),
             radius: 0.0,
             ball: [0.0; 4],
             is_controlled: parts.is_controlled,
             spot: parts.spot,
         };
-        model.add_animation(&parts.rest);
         let mut heaps: Vec<Heap> = Vec::new();
         // From behind: in the original too the last mesh of a batch is drawn first.
         for (number, mesh) in parts.meshes.iter().enumerate().rev().filter(|(_, mesh)| !mesh.corners.is_empty()) {
@@ -562,17 +564,28 @@ impl Model {
         if !model.batches.is_empty() {
             model.ball = ball_around(&all);
         }
-        model.walls.1 = geometry.rims.1.len() as u32 - model.walls.0;
+        model.walls.1 = geometry.walls.count() - model.walls.0;
         model
     }
 
-    /// Frames of all bones. The number it gets is that of `Unit::animation`.
-    pub fn add_animation(&mut self, poses: &[Pose]) -> &mut Animation {
-        let frames = poses.len() / self.skeleton.parents.len();
-        self.animations.push(Animation { first: self.poses.len(), frames: frames as u32, base: 0 });
-        self.poses.reserve_exact(poses.len());
-        self.poses.extend_from_slice(poses);
-        self.animations.last_mut().unwrap()
+    /// Frames of all bones. The number it gets is that of `Unit::animation`. Those of the bones that something hangs on go to the card, unless they come with each frame, and then all stay here.
+    pub fn add_animation(&mut self, poses: &[Pose], card: &mut Poses) -> u32 {
+        let bones = self.skeleton.parents.len();
+        let (first, frames) = (self.poses.len(), (poses.len() / bones) as u32);
+        let base =
+            if self.is_controlled { 0 } else { card.add(poses.chunks_exact(bones).flat_map(|frame| self.seen.iter().map(move |&bone| &frame[bone as usize]))) };
+        self.animations.push(Animation { first, frames, base });
+        // How it stands at first is asked for again when it becomes round.
+        let stays = if self.is_controlled {
+            poses.len()
+        } else if first == 0 {
+            bones
+        } else {
+            0
+        };
+        self.poses.reserve_exact(stays);
+        self.poses.extend_from_slice(&poses[..stays]);
+        self.animations.len() as u32 - 1
     }
 
     /// All bones in a frame of an animation. The original does not mix two frames of a file either.
@@ -694,7 +707,7 @@ impl Model {
             // A skin throws no such shadow, as in the original: a soldier has a dark spot below him, and so what he holds throws none either.
             if pass == 0 && has(CASTS) && !has(SKIN) && self.spot.is_none() {
                 let top = resting.iter().fold(f32::MIN, |top, place| if place[2] > top { place[2] } else { top });
-                rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.rims);
+                self.casts.push(rims(places, corners, own as u32 | (mesh as u32) << 16, top, &mut geometry.walls));
             }
         }
     }

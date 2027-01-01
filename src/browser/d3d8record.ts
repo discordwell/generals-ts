@@ -19,8 +19,8 @@ import { type Card, type Look, OP, type PictureTime, type Tape, type ToEngine } 
 import { Places } from './places.ts'
 
 const PIECE = 1 << 20
-/** So many stay for the next tapes: a battle has 2 to 6 in a tape, and four of these are on their way. While a map loads there are more, which go. */
-const SPARE = 24
+/** So many tapes are on their way at once, and pieces for these stay, as many as the largest of the last ones had. A battle has 2 to 6 in each. While a map loads there are many more, which go. */
+const AWAY = 4
 /** More than this waits for no Present: a map loads. */
 const MOST = 64 << 20
 const NOWHERE = 1 << 30
@@ -48,6 +48,8 @@ export class Recorder {
   private used = PIECE
   private readonly freeWords: ArrayBuffer[] = []
   private readonly freePieces: ArrayBuffer[] = []
+  /** How many pieces the largest of the last tapes had: one of a hundred tapes ago counts half. */
+  private usual = 1
 
   /** A command of so many words, the first included. Returns the place of its first argument. */
   op(code: number, length: number): number {
@@ -76,6 +78,7 @@ export class Recorder {
   }
   take(time: PictureTime | null): Tape {
     const tape = { words: this.w.buffer as ArrayBuffer, count: this.count, pieces: this.pieces.map(({ u8 }) => u8.buffer as ArrayBuffer), bytes: this.bytes, time, sent: performance.now() }
+    if (time) this.usual = Math.max(this.pieces.length, this.usual * 0.993)
     const words = this.freeWords.pop() ?? new ArrayBuffer(tape.words.byteLength)
     this.w = new Int32Array(words)
     this.f = new Float32Array(words)
@@ -142,7 +145,8 @@ export class Recorder {
   /** The other worker needs it no more. */
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)
-    for (const piece of pieces) if (piece.byteLength === PIECE && this.freePieces.length < SPARE) this.freePieces.push(piece)
+    for (const piece of pieces) if (piece.byteLength === PIECE) this.freePieces.push(piece)
+    this.freePieces.length = Math.min(this.freePieces.length, Math.ceil(AWAY * this.usual))
   }
 }
 

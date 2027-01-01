@@ -1,7 +1,7 @@
 //! Men of our own (docs/men.md): they all have one skeleton, and movements that are ours. The game only says what a man does (`Unit::did`), and `men_play.rs` which movement that is, at which second, and how far it has taken over from the
 //! one before.
 //!
-//! A movement is worked out the first time that somebody makes it, 30 times a second, all bones where they are in the model, and stays on the card beside the movements of the game (`Scene::baked`). For each man and frame of the logic
+//! A movement is worked out the first time that somebody makes it, 30 times a second, all bones where they are in the model, and stays on the card beside the movements of the game (`Scene::poses`). For each man and frame of the logic
 //! the card gets three rows of four numbers, and the vertex shader mixes the two movements. So a thousand men cost the processor no more than a look at what each of them does.
 
 use std::collections::BTreeMap;
@@ -11,6 +11,7 @@ use crate::format::{Did, Unit, rows};
 use crate::gl;
 use crate::men_play::{Doing, Movement, Part, Playing, Repertoire};
 use crate::pose::Pose;
+use crate::poses::Poses;
 use crate::store::{Table, round_up};
 
 /// Poses of a second
@@ -229,13 +230,12 @@ impl Man {
         })
     }
 
-    /// The row for one of the two movements between which he is. `step`: seconds since the frame before. A movement that nobody has made before him is now behind the others in `baked`.
-    fn says(&mut self, men: &Men, part: Part, step: f32, baked: &mut Vec<Pose>) -> [u32; 4] {
+    /// The row for one of the two movements between which he is. `step`: seconds since the frame before. A movement that nobody has made before him is now behind the others in `poses`.
+    fn says(&mut self, men: &Men, part: Part, step: f32, poses: &mut Poses) -> [u32; 4] {
         let Movement { seconds, is_round, .. } = men.known[part.movement].movement;
         let (base, frames) = *self.made[part.movement].get_or_insert_with(|| {
-            let (poses, frames) = men.work_out(part.movement, self.size, &self.on_parents);
-            baked.extend(poses);
-            ((baked.len() - frames as usize * men.parents.len()) as u32, frames)
+            let (made, frames) = men.work_out(part.movement, self.size, &self.on_parents);
+            (poses.add(&made), frames)
         });
         let steps = (if is_round { frames } else { frames - 1 }) as f32 / seconds;
         [base, frames | if is_round { ROUND } else { 0 }, (part.second * steps).to_bits(), (part.pace * step * steps).to_bits()]
@@ -304,20 +304,17 @@ impl Plays {
         self.left.iter().map(|left| left.unit).collect()
     }
     /// Says it to the card in the same way.
-    pub fn lie(&mut self, men: &Men, man: &mut Man, id: u32, row: usize, baked: &mut Vec<Pose>) -> bool {
-        let Some(&Left { part, bone, .. }) = self.left.iter().find(|left| left.id == id) else { return false };
-        let count = baked.len();
+    pub fn lie(&mut self, men: &Men, man: &mut Man, id: u32, row: usize, poses: &mut Poses) {
+        let Some(&Left { part, bone, .. }) = self.left.iter().find(|left| left.id == id) else { return };
         let mut said = [0; WORDS];
-        said[..4].copy_from_slice(&man.says(men, part, 0.0, baked));
+        said[..4].copy_from_slice(&man.says(men, part, 0.0, poses));
         said[8] = 1f32.to_bits();
         said[11] = u32::from_le_bytes([men.parents.len() as u8, 0, 0, bone as u8 + 1]);
         self.say(row, said);
-        baked.len() > count
     }
 
-    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. True if he makes a movement that nobody has made before him, and that is now
-    /// behind the others in `baked`.
-    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, baked: &mut Vec<Pose>) -> bool {
+    /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. A movement that nobody has made before him comes behind the others in `poses`.
+    pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, poses: &mut Poses) {
         let Did { states, shots, hit, lasts, number } = unit.did();
         let all = Own { men, can: &man.can };
         let before = self.playing.remove(&number).map(|mine| (self.clock.wrapping_sub(mine.seen) as f32 / 1000.0, mine)).filter(|&(step, _)| step <= GONE);
@@ -348,10 +345,9 @@ impl Plays {
             }
         }
         let playing = &mine.playing;
-        let count = baked.len();
         let mut said = [0; WORDS];
         for (part, to) in [&playing.now, &playing.before].into_iter().zip(said.chunks_exact_mut(4)) {
-            to.copy_from_slice(&man.says(men, *part, step, baked));
+            to.copy_from_slice(&man.says(men, *part, step, poses));
         }
         // Until the next frame what he leaves behind is still with him.
         let [used_up, left] = [mine.used_up, gone[1].and(mine.left)].map(|bone| bone.map_or(0, |bone| bone as u8 + 1));
@@ -363,7 +359,6 @@ impl Plays {
         ]);
         self.say(row, said);
         self.playing.insert(number, Mine { seen: self.clock, ..mine });
-        baked.len() > count
     }
 
     /// The same for a vehicle whose tracks or tyres are ours. `number` is that of its row, and `half` how far its sides lie from its middle.
@@ -404,10 +399,6 @@ Made made;
 void look() {
   ivec2 at = ivec2((unit.x & 255u) * 3u, unit.x >> 8);
   made = Made(texelFetch(men, at, 0), texelFetch(men, at + ivec2(1, 0), 0), texelFetch(men, at + ivec2(2, 0), 0));
-}
-Bone poseAt(uint at) {
-  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
-  return Bone(texelFetch(poses, texel, 0), texelFetch(poses, texel + ivec2(1, 0), 0));
 }
 // What is there in only one of the two (an empty tube that is thrown away) does not grow or shrink on its way: it is where it is in that one, or it is not there.
 Bone mixed(Bone a, Bone b, float part) {
@@ -509,7 +500,7 @@ mod tests {
         for frame in 1..300 {
             unit.treads[0] = (frame > 1) as i16;
             plays.begin(0, frame);
-            plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Vec::new());
+            plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Poses::default());
             let now = plays.playing[&number].playing.now;
             if men.loads(now) && now.second >= second {
                 return Some((men, man, plays, unit));
@@ -534,7 +525,7 @@ mod tests {
             let left = plays.left(Some(&men));
             plays.begin(0, frame);
             unit.place[0] += 0.7;
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Vec::new());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Poses::default());
             if frame == first {
                 assert!(left.is_empty());
                 assert_eq!(away(&plays, 0), [3, 0, 0], "in this frame it is still with him");
@@ -543,7 +534,7 @@ mod tests {
             assert_eq!(away(&plays, 0), [3, 2, 0]);
             for it in &left {
                 assert_eq!((it.place[0] - stood.place[0]).round(), 1.0, "where he was in the frame in which the order came");
-                assert!(!plays.lie(&men, &mut man, it.id, 1, &mut Vec::new()));
+                plays.lie(&men, &mut man, it.id, 1, &mut Poses::default());
                 assert_eq!(away(&plays, 1), [0, 0, 2]);
                 lay += 1;
             }
@@ -551,7 +542,7 @@ mod tests {
         assert!((57..63).contains(&lay), "once, and until it has sunk into the ground, two seconds later: {lay} frames");
         unit.treads[0] = 2;
         plays.begin(0, first + 90);
-        plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Vec::new());
+        plays.go_on(&men, &mut man, &unit, 0, 0.0, &mut Poses::default());
         assert_eq!(away(&plays, 0), [0, 2, 0]);
     }
 
@@ -563,7 +554,7 @@ mod tests {
             let next = plays.clock / STEP + 1;
             assert!(plays.left(Some(&men)).is_empty(), "{frame}");
             plays.begin(0, next);
-            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Vec::new());
+            plays.go_on(&men, &mut man, &unit, 0, 0.7, &mut Poses::default());
             assert_eq!(away(&plays, 0), [0; 3]);
         }
     }

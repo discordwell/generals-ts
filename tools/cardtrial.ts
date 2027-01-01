@@ -3,16 +3,17 @@
 //
 //   node tools/cardtrial.ts [--seconds 15] [--only NAME,NAME] [--limit 4]
 //   node tools/cardtrial.ts --net      the net that makes pictures larger, by WebGPU: with the largest picture of the game at once, and with a piece as the page gives it one
+//   node tools/cardtrial.ts --table    whether the card brings a table of whole numbers over into a larger one, as `Table::grow_on` of rust/draw/src/store.rs asks it to
 //   node tools/cardtrial.ts --battle 64 [--seconds 120]      the battle of tools/cardbattle.ts through the crate that draws, whose build has to be there: what is kept by the count of the page, and by the system
 
 import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
-import { CardGuard } from './cardguard.ts'
+import { CardGuard, inside } from './cardguard.ts'
 import { built } from './rust/built.ts'
 
-const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, net: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
+const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, net: { type: 'boolean', default: false }, table: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
 
 /** Runs in the page. Each gives back what is to be done in a picture. */
 const TRIALS = `
@@ -132,7 +133,36 @@ const open = async () => {
   await page.addScriptTag({ content: TRIALS })
   return { browser, page }
 }
-if (options.net) {
+if (options.table) {
+  const { browser, page } = await open()
+  await page.addScriptTag({ content: await scriptOf(`import { glImports } from '../src/rust/gl.ts'; Object.assign(window, { glImports })`) })
+  const wrong = await page.evaluate(() => {
+    const { glImports } = window as unknown as { glImports: typeof import('../src/rust/gl.ts').glImports }
+    const gl = document.createElement('canvas').getContext('webgl2')!, memory = new WebAssembly.Memory({ initial: 128 }), call = glImports(gl, () => memory) as Record<string, (...words: number[]) => number>
+    const [WIDE, HIGH] = [2048, 256], numbers = new Uint32Array(memory.buffer, 0, 4 * WIDE * HIGH).map((_, i) => Math.imul(i, 2654435761))
+    new Uint32Array(memory.buffer).set(numbers)
+    const table = (height: number): number => {
+      const texture = call['create_texture']!()
+      call['bind_texture']!(gl.TEXTURE_2D, texture)
+      call['tex_storage_2d']!(gl.TEXTURE_2D, 1, gl.RGBA32UI, WIDE, height)
+      return texture
+    }
+    const old = table(HIGH)
+    call['fill_texture']!(gl.TEXTURE_2D, 0, 0, 0, 0, WIDE, HIGH, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0, numbers.byteLength)
+    const larger = table(2 * HIGH)
+    call['copy_table']!(old, WIDE, HIGH)
+    call['delete_texture']!(old)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer())
+    gl.bindTexture(gl.TEXTURE_2D, null)
+    const objects = gl.getError(), made = (call['bind_texture']!(gl.TEXTURE_2D, larger), gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0)
+    const back = new Uint32Array(numbers.length)
+    gl.readPixels(0, 0, WIDE, HIGH, gl.RGBA_INTEGER, gl.UNSIGNED_INT, back)
+    return { errors: [objects, gl.getError()], wrong: back.reduce((sum, number, i) => sum + Number(number !== numbers[i]), 0) }
+  })
+  console.log(`a table of ${2048 * 256} texels in a larger one: ${wrong.wrong === 0 && wrong.errors.every(error => error === 0) ? 'the same to the last bit' : `NOT THE SAME: ${JSON.stringify(wrong)}`}`)
+  await browser.close()
+} else if (options.net) {
   // A page has WebGPU only from an address that counts as safe.
   const net = readFileSync(new URL('../rust/enlarge/textures.net', import.meta.url)).toString('base64'), script = await scriptOf(`import { GpuNet } from '../src/browser/page/net.ts'; Object.assign(window, { GpuNet })`)
   for (const size of [1024, 464]) {
@@ -147,12 +177,19 @@ if (options.net) {
     const took = await page.evaluate(async ({ net, size }) => {
       const { GpuNet } = window as unknown as { GpuNet: typeof import('../src/browser/page/net.ts').GpuNet }, card = await GpuNet.open(Uint8Array.from(atob(net), letter => letter.charCodeAt(0)).buffer)
       if (!card) throw new Error('no WebGPU here')
+      Object.assign(window, { card })
       card.rest = 0
       const points = Uint8Array.from({ length: 4 * size * size }, (_, i) => 128 + 90 * Math.sin((i >> 2) % size / 9) * Math.cos((i >> 2) / size / 13) + (i * 7919 >> 7) % 30), begun = performance.now()
       await card.run(points, size, size, 3)
       return performance.now() - begun
     }, { net, size })
     console.log(`a picture of ${size} by ${size}: ${(took / 1000).toFixed(1)} s; ${guard.text}`)
+    await new Promise(done => setTimeout(done, 4000))
+    console.log(`four seconds later: ${guard.text}\n  ${await inside()}`)
+    // As when the worker that had it goes (page/hand.ts)
+    await page.evaluate(() => (window as unknown as { card: { device: { destroy(): void } } }).card.device.destroy())
+    await new Promise(done => setTimeout(done, 4000))
+    console.log(`without its device: ${guard.text}\n  ${await inside()}`)
     guard.end()
     await browser.close()
   }
@@ -185,6 +222,7 @@ if (options.net) {
     const text = await page.evaluate(() => { const { count, describeLook } = window as unknown as { count: import('./cardcount.ts').CardCount; describeLook: typeof import('./cardcount.ts').describeLook }; return describeLook(count.look(), false) })
     console.log(`${armies} armies, ${((performance.now() - begun) / 1000).toFixed()} s: ${guard.text}; ${text.replaceAll('\n', ' ')}`)
   }
+  console.log(await inside())
   guard.end()
   await browser.close()
 } else {

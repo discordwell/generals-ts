@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { lookAtFight } from './armies.ts'
-import { CardGuard } from './cardguard.ts'
+import { CardGuard, inside } from './cardguard.ts'
 import type { CardCount, CardLook } from './cardcount.ts'
 import { describeLook } from './cardcount.ts'
 import { openGame } from './play.ts'
@@ -62,6 +62,8 @@ const tell = async (when: string): Promise<void> => {
   const now = await look()
   said = now ? describeLook(now) : 'nobody draws yet'
   console.log(`${when}, ${since()}, ${guard.text}\n${said}\n  ${await game.ask(copies)}`)
+  const parts = await inside()
+  if (parts) console.log(`  ${parts}`)
 }
 // While it loads: each two seconds a line, since all of it may come there.
 let isLoading = true

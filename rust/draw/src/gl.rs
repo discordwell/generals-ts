@@ -145,6 +145,7 @@ functions! {
     bind_texture(target: u32, texture: u32);
     tex_parameteri(target: u32, name: u32, value: u32);
     tex_storage_2d(target: u32, levels: u32, format: u32, width: u32, height: u32);
+    copy_table(from: u32, width: u32, height: u32);
     tex_storage_3d(target: u32, levels: u32, format: u32, width: u32, height: u32, layers: u32);
     copy_tex_sub_image_2d(target: u32, level: u32, to_x: i32, to_y: i32, x: i32, y: i32, width: i32, height: i32);
     copy_tex_sub_image_3d(target: u32, level: u32, to_x: u32, to_y: u32, layer: u32, x: u32, y: u32, width: u32, height: u32);

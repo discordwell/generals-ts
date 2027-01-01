@@ -29,6 +29,7 @@ pub mod men_play;
 pub mod model;
 pub mod particle;
 pub mod pose;
+pub mod poses;
 pub mod scene;
 pub mod shader;
 pub mod shadow;

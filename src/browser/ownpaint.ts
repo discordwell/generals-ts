@@ -94,15 +94,28 @@ export class OwnGrounds {
   }
   private told = 0
 
-  private order(wanted: number): void {
+  /** Nobody draws with them any more: the card has its room again, and what has come meanwhile goes. */
+  giveBack(drawing: Drawing): void {
+    if (!this.looks) return
+    this.layers.fill(-1)
+    drawing.setOwnGrounds(this.looks, this.slopes!, this.layers, this.shares)
+    this.clear()
+  }
+  private clear(): void {
     const { gl } = this
     for (const worker of this.workers) worker.terminate()
     gl.deleteTexture(this.looks)
     gl.deleteTexture(this.slopes)
-    this.wanted = wanted
-    this.told = 0
+    this.looks = this.slopes = null
+    this.wanted = this.told = this.waiting = 0
     this.come = []
     this.layers.fill(-1)
+  }
+
+  private order(wanted: number): void {
+    const { gl } = this
+    this.clear()
+    this.wanted = wanted
     const kinds = KINDS.flatMap((_, kind) => (wanted >> kind & 1 ? [kind] : []))
     this.waiting = kinds.length
     this.looks = this.make(gl.RGBA8, kinds.length)
@@ -177,6 +190,15 @@ export class OwnPuffs {
       this.puffs!.looks.length = 0
       this.toldTo = drawing
     }
+  }
+
+  /** As above */
+  giveBack(drawing: Drawing): void {
+    if (!this.texture) return
+    this.worker?.terminate()
+    drawing.setOwnPuffs(null, this.puffs?.shapes ?? new Float32Array(0))
+    this.gl.deleteTexture(this.texture)
+    this.texture = this.puffs = this.toldTo = null
   }
 
   private order(): void {

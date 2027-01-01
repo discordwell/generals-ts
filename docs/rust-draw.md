@@ -9,7 +9,8 @@ unit with calls of its own. Here one call draws a kind of texture on all units o
    48 for each light of a shot. That is 230 KB for 2,000 tanks and 0.9 MB for 8,000. It can be sent as a message or lie in shared memory. Rows stand in the order of the logic's own list, so that the drawing finds each one of the last frame
    again by walking along both.
 2. **The rows go to the card as they are**, into a texture that holds three frames: the last two and the one that comes (`frame.rs`). Bones that something controls are worked out here, once for each frame of the logic, and go into a second
-   texture. All other bones have been on the card since the model was loaded: each frame of each animation once, for all units that play it. A bone is a turn and a place, 32 bytes.
+   texture. All other bones have been on the card since the model was loaded: each frame of each animation once, for all units that play it. A bone is a turn and a place,
+   16 bytes there (`poses.rs`) and 32 where it is worked out. What the card has of movements and of the walls of shadows is there alone: two armies with all that they may build have two million such bones.
 3. **For each picture** (`scene.rs`) the processor only asks who is in sight, and writes 16 bytes for each of them: its row now, its row before, where its bones are. The vertex shader finds everything else and puts the unit on its way
    between the two frames. A camera that moves, 60 or 120 pictures a second, cost the logic nothing.
 4. **A call for each texture and state of a kind of model** (`model.rs`). When a model is loaded its meshes are taken apart by texture, blending and side, and put together again; each vertex keeps its bone, and what the materials of the file
@@ -107,7 +108,7 @@ On 1 January 2027 a page with 64 armies took 51 GB of a Mac's graphics memory. N
 browser keeps each of these writes until the card is through with the picture, without a limit. So three numbers count, and not only the first:
 
 - **What is kept**, with all of the better graphics, at 1440 by 900: 0.6 GB with 2 players, 0.8 with 8 and 1.1 with 64 armies after twenty minutes of the game. Rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400
-  (`larger.ts`). Ten seconds after a player has gone back to the original's picture both are gone, and so is what the better light is drawn into; our own grounds and puffs stay until the page is closed.
+  (`larger.ts`). Ten seconds after a player has gone back to the original's picture both are gone, and so is what the better light is drawn into, and our own grounds and puffs.
 - **What goes there in one picture**, in parts of textures and buffers. Chromium on Metal makes a new piece of memory for each of them.
 - **Parts of a buffer that the card still uses.** There Chromium on Metal makes a whole new buffer for each (`putDataInNewBufferAndStartUsingNewBuffer` in ANGLE's `BufferMtl.mm`). What is added at the end goes through `Growing` of `store.rs`, which
   lets the card copy it out of a small one; what is another one in each picture is filled whole, with `buffer_size` before it.

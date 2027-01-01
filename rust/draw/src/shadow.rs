@@ -50,9 +50,54 @@ pub struct Rim {
 }
 impl Plain for Rim {}
 
+/// The walls of all models: their rims, four for each wall, and the corners of their triangles. What the card has is there alone.
+#[derive(Default)]
+pub struct Walls {
+    pub rims: Vec<Rim>,
+    pub corners: Vec<u32>,
+    /// So many rims and corners are gone to the card.
+    gone: [u32; 2],
+}
+
+impl Walls {
+    /// How many corners there are, those on the card among them
+    pub fn count(&self) -> u32 {
+        self.gone[1] + self.corners.len() as u32
+    }
+    fn add(&mut self, rims: [Rim; 4]) {
+        let first = self.gone[0] + self.rims.len() as u32;
+        self.rims.extend(rims);
+        self.corners.extend(corners_from(first));
+    }
+    /// The same walls once more, for another model
+    pub fn again(&mut self, casts: &[Cast]) {
+        self.corners.extend(casts.iter().flat_map(|cast| (0..cast.walls).flat_map(|wall| corners_from(cast.first + 4 * wall))));
+    }
+    /// The card has them.
+    pub fn are_gone(&mut self) {
+        self.gone = [self.gone[0] + self.rims.len() as u32, self.count()];
+        (self.rims, self.corners) = Default::default();
+    }
+}
+
+fn corners_from(first: u32) -> [u32; 6] {
+    [0, 3, 2, 0, 2, 1].map(|k| first + k)
+}
+
+/// A mesh of a model that throws a shadow
+#[derive(Clone, Copy, Debug)]
+pub struct Cast {
+    /// As in `Rim`
+    pub bone: u32,
+    pub top: f32,
+    /// Its first rim among those of all models, and how many walls it has
+    pub first: u32,
+    pub walls: u32,
+}
+
 /// The walls that a mesh may throw, for all directions of the sun: four rims and two triangles for each edge. `buildSilhouette` and `constructVolume` of the original do it anew whenever a unit turns.
-pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
-    rims_of(places, &same_places(places), corners, bone, top, to);
+pub fn rims(places: &[Vector], corners: &[u32], bone: u32, top: f32, to: &mut Walls) -> Cast {
+    rims_of(places, &same_places(places), corners, bone, top, to)
 }
 
 /// A number for each of these places. The same place can be several vertices.
@@ -106,7 +151,7 @@ fn shared_edge(one: &Side, other: &Side) -> Option<usize> {
 
 /// The same for whoever has these numbers already. Which triangle is whose neighbour is settled as in the original, also where more than two meet at an edge: each has three at most, the first ones of the mesh, and only who has
 /// fewer looks for edges at which nobody is. So such a mesh throws the same shadow, with the same holes in it.
-pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
+pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut Walls) -> Cast {
     let mut sides: Vec<Side> = corners
         .chunks_exact(3)
         .map(|triangle| {
@@ -140,14 +185,13 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
     }
 
     let is_flat = |one: Vector, other: Vector| dot(one, other) > 0.99999;
+    let before = to.gone[0] + to.rims.len() as u32;
     let mut wall = |side: &Side, edge: usize, other: Vector| {
         let (a, b, one) = (side.places[edge], side.places[(edge + 1) % 3], side.normal);
         if is_flat(one, other) {
             return;
         }
-        let first = to.0.len() as u32;
-        to.0.extend([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone, top }));
-        to.1.extend([0, 3, 2, 0, 2, 1].map(|k| first + k));
+        to.add([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone, top }));
     };
     for (number, side) in sides.iter().enumerate() {
         // `buildSilhouette`: the one that comes first looks at both.
@@ -160,6 +204,7 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
             }
         }
     }
+    Cast { bone, top, first: before, walls: (to.gone[0] + to.rims.len() as u32 - before) / 4 }
 }
 
 /// Before the volumes, for whoever has nothing else in the stencil buffer
@@ -239,29 +284,44 @@ mod tests {
         let places: Vec<Vector> = (0..8).map(|corner| [0, 1, 2].map(|k| (corner >> k & 1) as f32)).collect();
         let quads = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
         let corners: Vec<u32> = quads.iter().flat_map(|q| [q[0], q[1], q[2], q[0], q[2], q[3]]).collect();
-        let mut to = (Vec::new(), Vec::new());
+        let mut to = Walls::default();
         rims(&places, &corners, 0, 1.0, &mut to);
         // Not for the one across each of its sides, where light never meets dark.
-        assert_eq!((to.0.len(), to.1.len()), (12 * 4, 12 * 6));
-        assert!(to.0.iter().all(|rim| rim.normal != [0.0; 3]));
+        assert_eq!((to.rims.len(), to.corners.len()), (12 * 4, 12 * 6));
+        assert!(to.rims.iter().all(|rim| rim.normal != [0.0; 3]));
         // A single triangle has nothing on the other side of its edges.
         rims(&places, &corners[..3], 0, 1.0, &mut to);
-        assert_eq!(to.0[12 * 4..].iter().filter(|rim| rim.normal == [0.0; 3]).count(), 6);
+        assert_eq!(to.rims[12 * 4..].iter().filter(|rim| rim.normal == [0.0; 3]).count(), 6);
     }
 
     #[test]
     fn who_has_three_neighbours_has_no_open_edge() {
         // Four triangles stand on one edge, and the first one goes along it the other way than the others: it has all of them for neighbours, and nobody asks any more who is at its two other edges.
         let places: Vec<Vector> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 1.0], [0.5, -1.0, 0.5], [0.5, -1.0, -1.0]];
-        let mut to = (Vec::new(), Vec::new());
+        let mut to = Walls::default();
         rims(&places, &[0, 1, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5], 0, 1.0, &mut to);
-        let open = to.0.iter().filter(|rim| rim.normal == [0.0; 3]).count() / 2;
+        let open = to.rims.iter().filter(|rim| rim.normal == [0.0; 3]).count() / 2;
         // Three walls between it and the others, and two open edges of each of these
-        assert_eq!((to.0.len() / 4, open), (3 + 6, 6));
+        assert_eq!((to.rims.len() / 4, open), (3 + 6, 6));
         // Two that lie back to back are none, so each has its own three edges.
-        to = (Vec::new(), Vec::new());
+        to = Walls::default();
         rims(&places, &[0, 1, 2, 0, 2, 1], 0, 1.0, &mut to);
-        assert_eq!(to.0.len() / 4, 6);
+        assert_eq!(to.rims.len() / 4, 6);
+    }
+
+    #[test]
+    fn walls_that_only_the_card_has_are_counted_and_can_be_drawn_once_more() {
+        let places: Vec<Vector> = (0..3).map(|corner| [(corner & 1) as f32, (corner >> 1) as f32, 0.0]).collect();
+        let mut to = Walls::default();
+        let first = rims(&places, &[0, 1, 2], 7, 1.0, &mut to);
+        let corners = to.corners.clone();
+        to.are_gone();
+        let second = rims(&places, &[0, 1, 2], 8, 2.0, &mut to);
+        assert_eq!((first.first, first.walls, second.first, second.walls, to.count()), (0, 3, 12, 3, 36));
+        assert_eq!(to.corners[0], 12);
+        to.are_gone();
+        to.again(&[first]);
+        assert_eq!((to.corners, to.rims.len()), (corners, 0));
     }
 
     #[test]

@@ -14,7 +14,7 @@ use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector, add, rotate};
-use crate::shadow::rims;
+use crate::shadow::{Cast, rims};
 use crate::store::Growing;
 
 /// The first level that is ours, how many there are of them, and how many of all
@@ -157,7 +157,7 @@ impl Words<'_> {
         let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
         for ((part, bone), triangles) in stiff {
             let top = triangles.iter().map(|&corner| self.places[corner as usize][2]).fold(f32::MIN, |top, z| if z > top { z } else { top });
-            rims(&places, &triangles, bone as u32 | part << 16, top, &mut geometry.rims);
+            rims(&places, &triangles, bone as u32 | part << 16, top, &mut geometry.walls);
         }
     }
 }
@@ -346,12 +346,7 @@ impl Ours {
         let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
-        let walls: Vec<u32> = geometry.rims.1[range(model.walls)]
-            .chunks_exact(3)
-            .filter(|t| !is_gone((geometry.rims.0[t[0] as usize].bone >> 16) as u8))
-            .flatten()
-            .copied()
-            .collect();
+        let casts: Vec<Cast> = model.casts.iter().filter(|cast| !is_gone((cast.bone >> 16) as u8)).copied().collect();
         for (level, Fewer { triangles, error }) in levels.iter().enumerate() {
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
@@ -370,12 +365,12 @@ impl Ours {
             let of = if shadow.is_empty() { level.max(lean) } else { FEWER };
             made.walls[level] = shaded.filter(|(was, _)| *was == of).map_or_else(
                 || {
-                    let begin = geometry.rims.1.len() as u32;
-                    geometry.rims.1.extend_from_slice(&walls);
+                    let begin = geometry.walls.count();
+                    geometry.walls.again(&casts);
                     if model.walls.1 > 0 {
                         own.shade(&levels.get(of).unwrap_or(&&body).triangles, &corners, geometry);
                     }
-                    (begin, geometry.rims.1.len() as u32 - begin)
+                    (begin, geometry.walls.count() - begin)
                 },
                 |(_, span)| span,
             );

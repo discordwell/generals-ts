@@ -98,7 +98,7 @@ export class Snapshot {
       const named = names.reverse().filter(name => !/^(elements|properties|table|context|previous|global|native_context|extension|backing_store|<symbol.*)$/.test(name)), global = named.findIndex(name => name.endsWith('global_object'))
       return named.slice(global + 1).slice(0, deep).join('.')
     }
-    const TYPED = /^(ArrayBuffer|SharedArrayBuffer|DataView|Array|Map|Set|(Uint|Int|Float|BigInt|BigUint)\d+(Clamped)?Array|system \/.*)$/
+    const TYPED = /^(D3DPOINTER|ArrayBuffer|SharedArrayBuffer|DataView|Array|Map|Set|(Uint|Int|Float|BigInt|BigUint)\d+(Clamped)?Array|system \/.*)$/
     /** What has it, past the array that it is a part of: `_MeshClass.Model` */
     const holderOf = (node: number): string => {
       let at = node, field = ''

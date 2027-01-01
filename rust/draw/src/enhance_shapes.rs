@@ -195,8 +195,8 @@ impl Shapes {
         self.indices.extend(indices.iter().map(|index| index + first));
         spans.iter_mut().flatten().for_each(|span| span.0 += start);
         let (first, start) = (self.rims.count, self.rim_indices.count);
-        self.rims.extend(rims.0);
-        self.rim_indices.extend(rims.1.iter().map(|index| index + first));
+        self.rims.extend(rims.rims);
+        self.rim_indices.extend(rims.corners.iter().map(|index| index + first));
         walls.iter_mut().for_each(|span| span.0 += start);
         Known { errors, spans, walls, is_soft, has_relief }
     }

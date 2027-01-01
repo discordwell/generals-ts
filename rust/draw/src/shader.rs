@@ -9,6 +9,7 @@ use crate::enhance_men;
 use crate::enhance_own;
 use crate::enhance_snow;
 use crate::gl;
+use crate::poses;
 
 /// What a program is made for. Each combination is one of its own.
 #[derive(Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -137,7 +138,6 @@ const WHERE: &str = "
 layout(location=8) in uvec4 unit; // Instance
 uniform usampler2D units;
 uniform usampler2D bones;
-uniform highp sampler2D poses;
 
 uvec4 row(uint at, uint part) { return texelFetch(units, ivec2((at & 255u) * 5u + part, at >> 8), 0); }
 vec4 turnOf(uvec2 packed) { return normalize(vec4(unpackSnorm2x16(packed.x), unpackSnorm2x16(packed.y))); }
@@ -145,12 +145,13 @@ vec3 rotate(vec4 q, vec3 v) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w
 vec4 between(vec4 a, vec4 b, float part) { return normalize(mix(dot(a, b) < 0. ? -a : a, b, part)); }
 
 struct Bone { vec4 turn; vec4 place; };
+POSES
 Bone boneAt(uint at) {
-  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
 #ifdef CONTROLLED
+  ivec2 texel = ivec2((at & 1023u) << 1, at >> 10);
   return Bone(uintBitsToFloat(texelFetch(bones, texel, 0)), uintBitsToFloat(texelFetch(bones, texel + ivec2(1, 0), 0)));
 #else
-  return Bone(texelFetch(poses, texel, 0), texelFetch(poses, texel + ivec2(1, 0), 0));
+  return poseAt(at);
 #endif
 }
 
@@ -571,6 +572,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
         &format!(
             "{HEAD}{defines}invariant gl_Position;\n{}",
             vertex
+                .replace("POSES", poses::UNPACKED)
                 .replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" })
                 .replace("MOVED", enhance_men::MOVED)
                 .replace("DRIVEN", enhance_drive::DRIVEN)

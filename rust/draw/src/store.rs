@@ -10,8 +10,9 @@ pub struct Table {
     format: u32,
 }
 
-/// A table of more bytes than these grows by so many.
+/// A table of more bytes than these grows by so many, and one that keeps what is in it by so many.
 const LARGE: usize = 32 << 20;
+const MORE: usize = 8 << 20;
 
 impl Table {
     /// `width` texels of four numbers each: `gl::RGBA32UI` or `gl::RGBA32F`.
@@ -25,13 +26,30 @@ impl Table {
             return false;
         }
         gl::delete_texture(self.texture);
-        self.height = rows.next_power_of_two().min(rows.next_multiple_of(LARGE.div_ceil(16 * self.width as usize) as u32));
+        self.make(rows, LARGE);
+        true
+    }
+
+    /// The same, and the card brings along what was in it.
+    pub fn grow_on(&mut self, rows: u32) {
+        let (old, height) = (self.texture, self.height);
+        if rows <= height {
+            return;
+        }
+        self.make(rows, MORE);
+        if height > 0 {
+            gl::copy_table(old, self.width, height);
+            gl::delete_texture(old);
+        }
+    }
+
+    fn make(&mut self, rows: u32, step: usize) {
+        self.height = rows.next_power_of_two().min(rows.next_multiple_of(step.div_ceil(16 * self.width as usize) as u32));
         self.texture = gl::create_texture();
         gl::bind_texture(gl::TEXTURE_2D, self.texture);
         gl::tex_storage_2d(gl::TEXTURE_2D, 1, self.format, self.width, self.height);
         gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::NEAREST);
         gl::tex_parameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::NEAREST);
-        true
     }
 
     /// Writes whole rows. The numbers fill them to the end.

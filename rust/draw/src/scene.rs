@@ -23,18 +23,20 @@ use crate::gl;
 use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
+use crate::poses::Poses;
 use crate::shader::{
     self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
     SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
-use crate::store::{Growing, Skin, SkinHead, Table, round_up};
+use crate::store::{Growing, Skin, SkinHead};
 use crate::trees::Trees;
 
-const POSES_A_ROW: usize = 1024;
 /// From where one sees a soldier's breath, and how high his mouth is above the bone of his head
 const NEAR_BY: f32 = 230.0;
 const MOUTH: f32 = 0.5;
+/// Ends of walls that wait for the next picture: a megabyte of them
+const WALLS_AT_ONCE: usize = 1 << 15;
 /// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
 /// And of the kinds of ground, the clouds and the unevenness, where nobody else draws them. All of these are flat, and white until they come.
@@ -251,10 +253,8 @@ pub struct Scene {
     rim_array: u32,
     list: u32,
     block: u32,
-    poses: Table,
-    baked: Vec<Pose>,
-    /// So many of these are on the card.
-    baked_sent: usize,
+    /// Of the animations of all models, and of what our men do
+    poses: Poses,
     skins: BTreeMap<u32, Skin>,
     programs: BTreeMap<Traits, Program>,
     rim_programs: BTreeMap<Traits, Program>,
@@ -352,9 +352,7 @@ impl Scene {
             rim_array: gl::create_vertex_array(),
             list: gl::create_buffer(),
             block,
-            poses: Table::new(POSES_A_ROW as u32 * 2, gl::RGBA32F),
-            baked: Vec::new(),
-            baked_sent: 0,
+            poses: Poses::default(),
             skins,
             programs: BTreeMap::new(),
             rim_programs: BTreeMap::new(),
@@ -385,7 +383,7 @@ impl Scene {
     pub fn add_model(&mut self, parts: &ModelParts) -> u32 {
         let mut model = Model::build(parts, &mut self.geometry);
         let number = self.models.len();
-        self.bake(&mut model, 0);
+        model.add_animation(&parts.rest, &mut self.poses);
         for (batch, Batch { look, .. }) in model.batches.iter().enumerate() {
             self.turns.push(Turn { look: *look, model: number, batch });
         }
@@ -397,19 +395,15 @@ impl Scene {
             self.last_turns[turn.model].push(at as u32);
         }
         self.is_new = true;
+        if self.geometry.walls.rims.len() > WALLS_AT_ONCE {
+            self.send_new();
+        }
         number as u32
     }
 
     /// All bones of each frame, where they are in the model. The number it gets is that of `Unit::animation`.
     pub fn add_animation(&mut self, model: u32, poses: &[Pose]) -> Option<u32> {
-        self.models.get(model as usize)?;
-        let mut own = std::mem::take(&mut self.models);
-        let model = &mut own[model as usize];
-        model.add_animation(poses);
-        let number = model.animations.len() - 1;
-        self.bake(model, number);
-        self.models = own;
-        Some(number as u32)
+        Some(self.models.get_mut(model as usize)?.add_animation(poses, &mut self.poses))
     }
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
@@ -439,12 +433,12 @@ impl Scene {
             for at in group.all() {
                 let (slot, id) = self.frames.name(at);
                 if slot == LEFT_SLOT {
-                    self.is_new |= self.plays.lie(men, man, id, self.frames.row(at), &mut self.baked);
+                    self.plays.lie(men, man, id, self.frames.row(at), &mut self.poses);
                     continue;
                 }
                 let [was, is] = self.frames.spheres[at];
                 let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
-                self.is_new |= self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.baked);
+                self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.poses);
             }
         }
         if drives {
@@ -452,22 +446,6 @@ impl Scene {
         }
         let (first, room) = self.frames.rows();
         self.plays.send(first, room);
-    }
-
-    /// Puts the bones that count into the pose texture, unless they come with each frame.
-    fn bake(&mut self, model: &mut Model, number: usize) {
-        if model.is_controlled {
-            return;
-        }
-        let animation = &mut model.animations[number];
-        animation.base = self.baked.len() as u32;
-        let bones = model.skeleton.parents.len();
-        for frame in model.poses[animation.first..].chunks_exact(bones) {
-            self.baked.extend(model.seen.iter().map(|&bone| frame[bone as usize]));
-        }
-        model.poses.truncate(bones); // How it stands at first is asked for again when it becomes round.
-        model.poses.shrink_to_fit();
-        self.is_new = true;
     }
 
     pub fn add_skin(&mut self, number: u32, head: &SkinHead, bytes: &[u8]) {
@@ -704,24 +682,25 @@ impl Scene {
         fn of<T>(name: &'static str, all: &Vec<T>) -> (&'static str, usize, usize) {
             (name, all.capacity() * size_of::<T>(), size_of_val(&all[..]))
         }
-        let Geometry { vertices, indices, rims } = &self.geometry;
+        let Geometry { vertices, indices, walls } = &self.geometry;
+        let [room, size] = self.poses.bytes();
         let poses = self.models.iter().map(|model| of("", &model.poses)).fold((0, 0), |sum, (_, room, size)| (sum.0 + room, sum.1 + size));
         vec![
             of("vertices", vertices),
             of("corners", indices),
-            of("walls of shadows", &rims.0),
-            of("their corners", &rims.1),
-            of("movements for the card", &self.baked),
+            of("walls of shadows that the card has not got yet", &walls.rims),
+            ("movements that it has not got yet", room, size),
             ("movements in models", poses.0, poses.1),
         ]
     }
 
     /// The card gets what has been added since the last picture.
     fn send_new(&mut self) {
+        self.poses.send();
         if !std::mem::take(&mut self.is_new) {
             return;
         }
-        let Geometry { vertices, indices, rims } = &self.geometry;
+        let Geometry { vertices, indices, walls } = &mut self.geometry;
         // The array of vertices that is bound keeps both buffers. What lies where in them has to be said once, but costs nothing beside the rest.
         gl::bind_vertex_array(self.array);
         self.buffers[1].put(indices);
@@ -729,18 +708,11 @@ impl Scene {
         lay_vertices(size_of::<Vertex>());
         lay_instances();
         gl::bind_vertex_array(self.rim_array);
-        self.rim_buffers[1].put(&rims.1);
-        self.rim_buffers[0].put(&rims.0);
+        self.rim_buffers[1].append(&walls.corners);
+        self.rim_buffers[0].append(&walls.rims);
+        walls.are_gone();
         lay_rims();
         lay_instances();
-
-        let count = self.baked.len();
-        round_up(&mut self.baked, POSES_A_ROW);
-        let is_empty = self.poses.grow((self.baked.len() / POSES_A_ROW) as u32);
-        let row = if is_empty { 0 } else { self.baked_sent / POSES_A_ROW };
-        self.poses.put(row as u32, &self.baked[row * POSES_A_ROW..]);
-        self.baked.truncate(count);
-        self.baked_sent = count;
     }
 
     /// Draws the ground, all units and the effects into the canvas, which is clear.
@@ -898,7 +870,7 @@ impl Scene {
     }
 
     fn bind_tables(&self) {
-        for (unit, texture) in [(shader::UNITS, self.frames.units.texture), (shader::BONES, self.frames.bones.texture), (shader::POSES, self.poses.texture)] {
+        for (unit, texture) in [(shader::UNITS, self.frames.units.texture), (shader::BONES, self.frames.bones.texture), (shader::POSES, self.poses.texture())] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
         }

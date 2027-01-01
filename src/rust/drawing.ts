@@ -180,11 +180,11 @@ export class Drawing {
     this.put(new Uint32Array(layers), shares)
     this.crate.set_own_grounds(this.numberOf(looks), this.numberOf(slopes))
   }
-  /** Puffs of our own, a layer for each variant of each kind, and the shape of each kind: src/browser/ownpaint.ts */
-  setOwnPuffs(texture: WebGLTexture, shapes: Float32Array): void {
-    this.borrowed.add(texture)
+  /** Puffs of our own, a layer for each variant of each kind, and the shape of each kind: src/browser/ownpaint.ts. Null: there are none any more. */
+  setOwnPuffs(texture: WebGLTexture | null, shapes: Float32Array): void {
+    if (texture) this.borrowed.add(texture)
     this.put(shapes)
-    this.crate.set_own_puffs(this.numberOf(texture))
+    this.crate.set_own_puffs(texture ? this.numberOf(texture) : 0)
   }
   /** Four bytes for each point: `Points` of rust/paint/src/puff.rs */
   paintPuff(kind: number, variant: number, size: number): ArrayBuffer {

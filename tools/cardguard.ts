@@ -48,6 +48,24 @@ export async function taken(): Promise<Taken> {
   return { all: sum(browsers), graphics: sum(browsers.filter(isGraphics)), system }
 }
 
+/** What the two largest processes of the browser consist of, in the words of the system: on a Mac what the card holds, the browser's own pictures and ordinary memory each by itself. Empty where the system does not say it. */
+export async function inside(largest = 12): Promise<string> {
+  if (process.platform !== 'darwin') return ''
+  const all = (await family()).filter(isBrowser).filter(({ command }) => /--type=(gpu-process|renderer)/.test(command)), texts: string[] = []
+  for (const { pid, command } of all) {
+    const kind = isGraphics({ command }) ? 'the one that draws' : 'a page with its workers'
+    try {
+      const { stdout } = await run('footprint', [String(pid)], { ...LARGE, timeout: 30_000 })
+      // Its rows: dirty, clean, reclaimable, regions, category
+      const rows = [...stdout.matchAll(/^\s*([\d.]+ [KMG]?B)\s+[\d.]+ [KMG]?B\s+[\d.]+ [KMG]?B\s+\d+\s+(.+)$/gm)].map(([, size, what]) => `${size} ${what!.trim()}`)
+      texts.push(`${kind}: ${rows.slice(0, largest).join(', ') || stdout.slice(0, 400)}`)
+    } catch (error) {
+      texts.push(`${kind}: footprint says nothing of it (${String((error as { stderr?: string }).stderr || error).trim().slice(0, 200)})`)
+    }
+  }
+  return texts.join('\n  ')
+}
+
 export class CardGuard {
   private readonly limit: number
   private readonly ended: (said: string) => void

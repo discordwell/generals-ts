@@ -39,7 +39,7 @@ fn drawn(model: &Model, spans: Vec<Span>, vertices: Vec<Vertex>, indices: &[u32]
 
 fn as_file(model: &Model, geometry: &Geometry) -> Drawn {
     let spans = model.batches.iter().map(|batch| (batch.first, batch.count)).collect();
-    drawn(model, spans, geometry.vertices.clone(), &geometry.indices, geometry.rims.1.len() / 6)
+    drawn(model, spans, geometry.vertices.clone(), &geometry.indices, geometry.walls.corners.len() / 6)
 }
 
 fn at_level(model: &Model, round: &Round, level: usize) -> Drawn {
