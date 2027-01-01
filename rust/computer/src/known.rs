@@ -23,9 +23,7 @@ fn isInSight(w: &W, player: u8, at: &Coord3D) -> bool {
 impl AISkirmishPlayer {
     /// What its own see now
     pub fn lookAround(w: &mut Now, this: Idx<AISkirmishPlayer>) {
-        let (now, me) = (w.getFrame(), w[this].m_playerIndex);
-        let list = w.the::<PlayerList>();
-        let enemies = Players(list.enemiesOf(me));
+        let (now, me, own) = (w.getFrame(), w[this].m_playerIndex, w[this].m_player);
         let isOne = |it: &Obj| {
             let nothing = bitflags::KindOfMaskType::of([
                 KindOfType::KINDOF_PROJECTILE,
@@ -33,9 +31,10 @@ impl AISkirmishPlayer {
                 KindOfType::KINDOF_REBUILD_HOLE,
                 KindOfType::KINDOF_INERT,
             ]);
-            !w[*it].isEffectivelyDead() && !Object::isAnyKindOf(w, *it, nothing) && isSeen(w, me, *it)
+            // Scripts may say of a team what its player does not say of himself, so each is asked and not only whose he is.
+            !w[*it].isEffectivelyDead() && !Object::isAnyKindOf(w, *it, nothing) && isSeen(w, me, *it) && getRelationship(w, own, *it) == Relationship::ENEMIES
         };
-        let all = enemies.iter().map(|player| list.getNthPlayer(player)).filter(|player| w[*player].m_isPlayableSide);
+        let all = w.the::<PlayerList>().m_players.iter().copied().filter(|player| *player != own && w[*player].m_isPlayableSide);
         let seen = all.flat_map(|player| Player::objects(w, player).filter(isOne).map(move |it| (player, it)));
         let note = |(player, it): (Idx<Player>, Obj)| {
             let health = Object::getActiveBody(w, it).map_or(1.0, |body| w[body].m_currentHealth / w[body].m_maxHealth);

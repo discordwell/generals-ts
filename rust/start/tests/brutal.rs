@@ -8,6 +8,7 @@ use object::*;
 use players::*;
 use start::{GameInfo, startNewGame};
 use std::sync::Arc;
+use teams::PlayerTeams as _;
 use threads::Threads;
 use world::{Idx, Order, World};
 
@@ -106,6 +107,25 @@ fn brutal_does_not_know_what_has_changed_in_the_dark() {
     seconds(&mut w, 2);
     assert!(!seems(&mut w, near), "it stands before its house");
     assert!(seems(&mut w, far), "it knows who has taken what none of its own sees")
+}
+/// Scripts may say of a team what somebody thinks of it, and then a search for enemies has to ask everybody, himself too. It ended the program here, and would have taken its own for enemies.
+#[test]
+fn brutal_takes_for_an_enemy_who_is_one_also_where_scripts_say_it_of_teams() {
+    let (mut w, [brutal, other]) = begin("B");
+    seconds(&mut w, 1);
+    let home = w.now(brutal, |w| Player::objects(w, brutal).next().map(|it| *w[it].getPosition()).expect("its house"));
+    let (id, his) = w.now(other, |w| {
+        let it = Player::objects(w, other).find(|it| !Object::isKindOf(w, *it, KindOfType::KINDOF_STRUCTURE)).expect("his dozer");
+        setPosition(&mut w.be(it), &Coord3D { x: home.x + 80.0, ..home });
+        (w.getID(it), w[it].m_team.expect("his team"))
+    });
+    for (says, isKnown) in [(Relationship::ENEMIES, true), (Relationship::NEUTRAL, false)] {
+        w.now(brutal, |w| Player::setTeamRelationship(w, brutal, his, says));
+        seconds(&mut w, 2);
+        let all = knows(&w, brutal);
+        assert_eq!(all.iter().any(|it| it.m_id == id), isKnown, "his dozer stands before its house, and its team is {says:?}");
+        assert!(all.iter().all(|it| it.m_player == w[other].m_playerIndex), "it takes its own for enemies")
+    }
 }
 /// Its hands are no faster than the rules allow: it thinks, and gives all its orders, in one step of a second, with 30 steps and with 60.
 #[test]
