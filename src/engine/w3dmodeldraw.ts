@@ -1856,6 +1856,18 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   /**
+   * Not in the C++, where a flash is hidden by the barrel to which it belongs. When the first one of a kind was made outside of a step of the logic nobody knows its barrels, and the fire stayed at the muzzle of the living and the dead.
+   */
+  private hideUnknownFlashes(state: ModelConditionInfo): void {
+    const robj = this.m_renderObject
+    if (!robj || state.m_validStuff & ModelConditionInfo.BARRELS_VALID) return
+    for (let i = 0; i < robj.Get_Num_Sub_Objects(); i++) {
+      const part = robj.Get_Sub_Object(i)!, name = part.Get_Name()
+      if (state.m_weaponMuzzleFlashName.includes(toLower(name.slice(name.indexOf('.') + 1)).replace(/\d+$/, ''))) part.Set_Hidden(true)
+    }
+  }
+
+  /**
    * Change the model for this drawable. If color is non-zero, it will also apply team color to the model.
    * `inConstructor`: there the C++ calls this class's own onRenderObjRecreated, which is empty, and not the heir's.
    */
@@ -2021,6 +2033,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
 
       this.doHideShowSubObjs(newState.m_hideShowVec)
     }
+    this.hideUnknownFlashes(newState)
     this.hideAllHeadlights(this.m_hideHeadlights)
 
     const prevState = this.m_curState // save, to pass to adjustAnimation (could be null)
