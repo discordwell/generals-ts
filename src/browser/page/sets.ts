@@ -94,7 +94,7 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
     said.replaceChildren(lines, ...(set ? [listOf(set.what)] : []))
     use.disabled = test.disabled = mistakes.length > 0
     if (!isTaken || mistakes.length > 0) return
-    taken = { name: set?.name ?? (pro === '' ? '' : 'Own'), text: area.value }
+    taken = { name: set?.name ?? (pro === '' ? '' : 'Own'), text: set?.text ?? area.value } // It may be one that was chosen from the list when this dialog was long closed.
     if (set) keepOwn(taken)
     dialog.close()
   })
