@@ -139,7 +139,8 @@ await game.ask(() => {
   const found: string[] = ((self as unknown as { found: string[] }).found = [])
   rust.UPDATE = function (this: typeof rust) {
     update.call(this)
-    const differences = this.differences()
+    // In the first frame of a game nobody has been told yet where Rust has put him.
+    const differences = Engine.G.TheGameLogic!.getFrame() < 3 ? [] : this.differences()
     if (differences.length > 0 && found.length < 50) found.push(`frame ${Engine.G.TheGameLogic!.getFrame()}: ${differences.slice(0, 5).join('; ')}`)
   }
 })
@@ -669,8 +670,9 @@ const said = (): Promise<string> => game.ask(() => {
 })
 /** Somebody else may stand before him: then beside his middle. */
 const selectIt = async (id: number): Promise<void> => {
-  const { x, y } = (await look(id))!
-  await lookAt(x, y)
+  const it = await look(id)
+  if (!it) return check(false, 'whom he shall choose is still there')
+  await lookAt(it.x, it.y)
   await wait(4)
   for (const [aside, up] of [[0, 0], [12, 0], [-12, 0], [0, -10], [0, 10], [20, 8]] as const) {
     const { screenX, screenY } = (await look(id))!

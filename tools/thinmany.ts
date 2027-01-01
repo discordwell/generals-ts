@@ -147,6 +147,26 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     await shot('many-tunnel-out')
     check(away.every(far => far < 150), `they come out of the other end, ${Math.hypot(end.x - mouth.x, end.y - mouth.y).toFixed()} away: ${away.map(far => far.toFixed()).join(', ')} beside it`)
   },
+  /** What the page holds while the match goes on, every ten seconds of it */
+  async memory({ game, wait, check }) {
+    const size = async (): Promise<Record<string, number>> => ({
+      engine: await game.ask(() => (rust as unknown as { program: { memory: WebAssembly.Memory } }).program.memory.buffer.byteLength / 2 ** 20, null), ...(await (game as unknown as { memory(): Promise<Record<string, number>> }).memory()),
+      things: await game.ask(() => {
+        let count = 0
+        for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) count++
+        return count
+      }, null),
+    })
+    const say = (at: Record<string, number>): string => Object.entries(at).map(([name, value]) => `${name} ${value.toFixed()}`).join(', '), first = await size()
+    console.log(`    ${say(first)}`)
+    let last = first
+    for (let round = 0; round < 12; round++) {
+      await wait(300)
+      console.log(`    ${say(last = await size())}`)
+    }
+    const grown = (['engine', 'objects', 'buffers', 'page'] as const).reduce((sum, name) => sum + last[name]! - first[name]!, 0)
+    check(grown < 600, `in two minutes of the game the page holds ${grown.toFixed()} MB more`)
+  },
   /** The list beside the picture (src/rust/match/list.ts) says who lives, and of the others no more. */
   async list({ game, check, shot, count }) {
     const { page } = game as unknown as { page: Page }, rows = page.locator('.armies li')

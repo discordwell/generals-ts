@@ -151,7 +151,7 @@ export async function powers(hands: Hands, at: { x: number; y: number }): Promis
     await click(plan.x, plan.y)
     await wait(600)
     await shot(`plan-${seen.size + 1}`)
-    seen.add(await game.ask(id => JSON.stringify(Engine.G.TheGameLogic!.findObjectByID(id as 0)!.getDrawable()!.getModelConditionFlags()), put.center))
+    if (await look(put.center)) seen.add(await game.ask(id => JSON.stringify(Engine.G.TheGameLogic!.findObjectByID(id as 0)!.getDrawable()!.getModelConditionFlags()), put.center))
   }
   check(plans.length === 3 && seen.size === 3, `each battle plan puts something else up on the center: ${plans.length} buttons, ${seen.size} looks`)
 }

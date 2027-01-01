@@ -205,6 +205,12 @@ export class RustLogic {
       this.begin(logic)
     }
     if (this.loaded && isOurs(logic)) this.beginOrGiveUp(logic, null)
+    // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
+    else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
+      this.steps = stepsOf(logic)
+      this.beginOrGiveUp(logic, null)
+    }
+    this.isChanged = false
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
     leavePlayersToRust(false)
@@ -226,7 +232,8 @@ export class RustLogic {
   /** For tests: the kinds of the last orders. */
   readonly sent: GameMessage_Type[] = []
   /** For tests: what stands here has been changed around Rust, and is handed over anew. */
-  again(): void { this.frame = -1 }
+  again(): void { this.isChanged = true }
+  private isChanged = false
 
   /** For tests: where a twin is another than the thing in Rust. */
   differences(): string[] {
