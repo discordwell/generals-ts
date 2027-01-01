@@ -1,7 +1,7 @@
 // Ours and not translated: a computer player takes the place of somebody who has gone in the middle of a game, and hands it back. docs/multiplayer.md says what it does.
 
 import {
-  AISkirmishPlayer, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, Large, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
+  AIStateType, AISkirmishPlayer, type AIUpdateInterface, type CommandButtonHuntUpdate, BuildListInfo, CanMakeType, Condition_ConditionType, Coord3D, type Dict, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, GUICommandType, KEYNAME, KindOfType, Large, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_COMMANDS_PER_SET, MAX_GENERIC_SCRIPTS, NAMEKEY, NO_MAX_SHOTS_LIMIT, Relationship,
   type Object, ObjectID, ObjectStatusTypes, type Parameter, Parameter_ParameterType, type PilotFindVehicleUpdate, type Player, PlayerType, PolygonTrigger, RebuildHoleBehavior, Region3D, ICoord3D, INNER_PERIMETER, OUTER_PERIMETER, MAX_SLOTS, ref, refTo, type Script, type ScriptAction, ScriptAction_ScriptActionType, type ScriptGroup,
   ScriptList, Snapshot, StaticNameKey, type TeamPrototype, type ThingTemplate, UpdateSleepTime, WeaponAffectsMaskType, WeaponSlotType, type Xfer, XferMode,
   TheKey_playerFaction, TheKey_playerName, TheKey_teamEnemySightedScript, TheKey_teamAllClearScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript,
@@ -12,7 +12,7 @@ const { INVALID_ID } = ObjectID
 const T = GameMessage_Type
 
 /** Goes up with each change after which a computer plays on otherwise in somebody's place: programs with different ones come to different games, so rooms compare it (ownProgram). */
-export const STAND_IN = 3
+export const STAND_IN = 4
 
 /** Two orders that no player can give: patternOf does not know them. One integer: the GameDifficulty. */
 export const MSG_TAKE_OVER = 1800 as GameMessage_Type
@@ -20,6 +20,7 @@ export const MSG_HAND_BACK = 1801 as GameMessage_Type
 
 const STAYS = MAKE_KINDOF_MASK(KindOfType.KINDOF_STRUCTURE, KindOfType.KINDOF_DOZER, KindOfType.KINDOF_HARVESTER, KindOfType.KINDOF_DRONE, KindOfType.KINDOF_IGNORED_IN_GUI)
 const key_pilotFindVehicle = new StaticNameKey('PilotFindVehicleUpdate')
+const key_commandButtonHunt = new StaticNameKey('CommandButtonHuntUpdate')
 
 const SETTLING = 90 * LOGICFRAMES_PER_SECOND
 
@@ -300,6 +301,7 @@ export function takeOver(player: Player, level: GameDifficulty): void {
   if (player.getPlayerType() !== PlayerType.PLAYER_HUMAN || !player.isPlayerActive()) return
   if (level < GameDifficulty.DIFFICULTY_EASY || level > GameDifficulty.DIFFICULTY_HARD) level = GameDifficulty.DIFFICULTY_NORMAL
   const ai = install(player, level)
+  clearVariables(ai)
   // In a large battle nobody has counted what lies where as long as there was no computer to ask for it.
   if (Large.on) {
     for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
@@ -350,11 +352,27 @@ export function handBack(player: Player): void {
   }
   for (const obj of objectsOf(player)) {
     G.TheScriptEngine!.removeAllSequentialScripts(obj)
-    obj.getAI()?.setAttackInfo(null)
-    obj.getAI()?.setIsRecruitable(true)
+    const unit = obj.getAI()
+    if (!unit) continue
+    unit.setAttackInfo(null)
+    unit.setIsRecruitable(true)
+    stopHunting(obj, unit)
   }
   removeScripts(player, ai)
   if (player.isLocalPlayer()) G.TheControlBar?.markUIDirty()
+}
+
+/** Whoever hunts would look for one victim after the other for the rest of the game, and no player can order that. He only ends the attack that he is at. */
+function stopHunting(obj: Object, ai: AIUpdateInterface): void {
+  const byButton = obj.findUpdateModule(key_commandButtonHunt.key()) as CommandButtonHuntUpdate | null
+  if (byButton) {
+    byButton.m_commandButton = null // Then it sleeps, as when a player gives an order.
+    byButton.m_commandButtonName = ''
+  }
+  if (ai.getAIStateType() !== AIStateType.AI_HUNT) return
+  const victim = ai.getCurrentVictim()
+  if (victim) ai.aiAttackObject(victim, NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_SCRIPT)
+  else ai.aiIdle(CommandSourceType.CMD_FROM_SCRIPT)
 }
 
 /** In the order in which they lie in the logic, which is the same for everybody. */
@@ -456,6 +474,18 @@ function* parametersOf(script: Script): Generator<Parameter> {
   for (const first of [script.getAction(), script.getFalseAction()]) for (let action = first; action; action = action.getNext()) for (let i = 0; i < action.getNumParameters(); i++) yield action.getParameter(i)!
 }
 
+/** The scripts begin anew, and so do their flags, counters and timers: a computer that had this place before has left its own behind. */
+function clearVariables(ai: StandInPlayer): void {
+  const names = new Set<string>()
+  for (const script of scriptsOf(ai)) for (const parameter of parametersOf(script)) if (parameter.getParameterType() === Parameter_ParameterType.FLAG || parameter.getParameterType() === Parameter_ParameterType.COUNTER) names.add(parameter.getString())
+  for (const flag of G.TheScriptEngine!.m_flags) if (names.has(flag.name)) flag.value = false
+  for (const counter of G.TheScriptEngine!.m_counters) {
+    if (!names.has(counter.name)) continue
+    counter.value = 0
+    counter.isCountdownTimer = false
+  }
+}
+
 function prepare(script: Script): void {
   G.TheScriptEngine!.checkConditionsForTeamNames(script)
   if (script.getDelayEvalSeconds() > 0) script.setFrameToEvaluate((G.TheGameLogic!.getFrame() + script.getFrameToEvaluate()) >>> 0)
@@ -491,10 +521,6 @@ function fit(script: Script, teams: Map<string, string>): void {
       next = action.getNext()
       action.setNextAction(null)
       if (LEFT_OUT.has(action.getActionType())) continue
-      for (let i = 0; i < action.getNumParameters(); i++) {
-        const parameter = action.getParameter(i)!
-        if (parameter.getParameterType() === Parameter_ParameterType.TEAM) parameter.friend_setString(teams.get(parameter.getString()) ?? parameter.getString())
-      }
       if (last) last.setNextAction(action)
       else head = action
       last = action
@@ -503,6 +529,7 @@ function fit(script: Script, teams: Map<string, string>): void {
   }
   script.setAction(kept(script.getAction()))
   script.setFalseAction(kept(script.getFalseAction()))
+  for (const parameter of parametersOf(script)) if (parameter.getParameterType() === Parameter_ParameterType.TEAM) parameter.friend_setString(teams.get(parameter.getString()) ?? parameter.getString())
 }
 
 function removeScripts(player: Player, ai: StandInPlayer): void {
