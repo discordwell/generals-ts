@@ -365,6 +365,17 @@ the first time. In the last column stands the page before, and in brackets its l
 "Client" is what stands behind the twins in the frame, the loop over all drawables, the windows and the sound. With two players one's own 2,000 soldiers have a twin wherever they are, and in the middle of the fight a thousand of them stand near the picture. A new twin takes a third of a millisecond there, so a camera that jumps to an army
 of 300 which nobody has seen for a minute stands still for a tenth of a second.
 
+**One game is one throw:** 4,000 units in sight came to 35, 39, 40 and 57 ms beside the logic in four games on different workers, with versions that differ little. The table has the slowest. More games, on a worker that was busy with something else too:
+
+| | logic | words of Rust | twins | client | scene and rows | tape | beside the logic | before |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 300 units, out of sight, two processors (`taskset -c 0,1`) | 8.5 | 0.5 | 1.2 | 3.2 | 1.5 | 2.9 | 9.4 | 13.6 (7.1) |
+| 300, in sight, two processors | 5.5 | 1.1 | 3.0 | 4.4 | 3.4 | 2.7 | 14.5 | 19.0 (5.9) |
+| 1,000, out of sight, four threads | 12.7 | 0.6 | 1.6 | 2.7 | 0.7 | 2.0 | 7.7 | |
+| 1,000, in sight, four threads | 18.6 | 2.9 | 7.9 | 7.9 | 5.1 | 3.4 | 27.1 | |
+| 4,000, out of sight, four threads | 34.9 | 1.9 | 3.7 | 6.1 | 1.0 | 2.5 | 15.2 | |
+| 4,000, in sight, four threads | 33.5 | 4.2 | 9.4 | 11.5 | 8.7 | 6.2 | 40.0 | |
+
 **From 400 things with an AI on several threads work** (`MANY` in `rust/engine/src/play.rs`). Two armies at each other on busy machines, one thread and four, four games each, milliseconds of the logic that a quarter of the frames stay below: with 150 units 2.9 to 4.0 and 2.9 to 5.3, with 300 4.9 to 5.8 and 4.7 to 5.1, with 600 7.7 to 10.5 and 6.7 to 8.1.
 
 `node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
