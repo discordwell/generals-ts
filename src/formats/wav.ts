@@ -28,7 +28,8 @@ export function parseWav(read: (offset: number, count: number) => Uint8Array, si
   const wav: Wav = { format: 0, channels: 0, rate: 0, bits: 0, blockAlign: 0, offset: 0, length: 0, samples: 0, bytesPerSecond: 0 }
   let fact = Infinity
   for (let at = 12; at + 8 <= size; ) {
-    const chunk = read(at, 8 + 16)
+    const chunk = new Uint8Array(8 + 16)
+    chunk.set(read(at, chunk.length)) // The last one may be shorter.
     const view = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength)
     const name = tag(chunk, 0)
     const length = view.getUint32(4, true)
@@ -48,14 +49,16 @@ export function parseWav(read: (offset: number, count: number) => Uint8Array, si
     }
     at += 8 + length + (length & 1)
   }
-  if (wav.channels === 0 || wav.offset === 0) return null
+  if (wav.channels === 0 || wav.offset === 0 || wav.rate === 0) return null
+  const least = wav.format === WAVE_FORMAT_IMA_ADPCM ? 4 * wav.channels : (wav.channels * wav.bits) >> 3
+  if (least === 0 || (wav.format === WAVE_FORMAT_IMA_ADPCM && wav.blockAlign < least)) return null // Damaged: nothing of it can be heard.
 
   if (wav.format === WAVE_FORMAT_IMA_ADPCM) {
     const whole = Math.floor(wav.length / wav.blockAlign)
     const rest = wav.length % wav.blockAlign
     wav.samples = Math.min(fact, whole * samplesOf(wav.blockAlign, wav.channels) + samplesOf(rest, wav.channels))
   } else {
-    wav.samples = Math.floor(wav.length / ((wav.channels * wav.bits) >> 3))
+    wav.samples = Math.floor(wav.length / least)
   }
   return wav
 }

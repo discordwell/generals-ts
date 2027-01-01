@@ -28,7 +28,7 @@ fields! {
         m_naturalRallyPoint: Coord3D, "NaturalRallyPoint": INI::parseCoord3D;
         m_exitDelayData: u32, "ExitDelay": INI::parseDurationUnsignedInt;
         m_allowAirborneCreationData: bool, "AllowAirborneCreation": INI::parseBool;
-        m_initialBurst: u32, "InitialBurst": INI::parseUnsignedInt;
+        m_initialBurst: u32, "InitialBurst": INI::parseUnsignedCount;
     }
 }
 module_data!(QueueProductionExitUpdateModuleData: UpdateModuleData);

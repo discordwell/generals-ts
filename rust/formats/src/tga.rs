@@ -34,6 +34,9 @@ pub const TGAIDF_YORIGIN: i8 = 1 << 5;
 pub const TGAERR_READ: i32 = -2;
 pub const TGAERR_NOTSUPPORTED: i32 = -6;
 
+/// Points in a row or a column. Nothing of the game has more than 2048, and a few bytes can promise a picture of gigabytes.
+pub(crate) const LARGEST_SIDE: u32 = 8192;
+
 const SIZEOF_TGA2FOOTER: usize = 26;
 const SIZEOF_TGA2EXTENSION: usize = 495;
 
@@ -65,7 +68,8 @@ impl TGAHeader {
         if matches!(self.PixelDepth, 8 | 16 | 24 | 32) { self.PixelDepth as usize / 8 } else { 0 }
     }
     fn ImageBufferSize(&self) -> Option<usize> {
-        Some(self.ImagePixelCount() * self.BytesPerPixel()).filter(|&size| size > 0 && size <= i32::MAX as usize)
+        let isLarge = self.Width > LARGEST_SIDE as i16 || self.Height > LARGEST_SIDE as i16;
+        Some(self.ImagePixelCount() * self.BytesPerPixel()).filter(|&size| size > 0 && !isLarge)
     }
 }
 

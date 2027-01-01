@@ -43,8 +43,8 @@ const jetKey = new StaticNameKey('JetAIUpdate')
 const scratchVector = new Coord3D()
 
 const dataFieldParse: readonly FieldParse<ParkingPlaceBehaviorModuleData>[] = [
-  ['NumRows', INI.parseInt, null, 'm_numRows'],
-  ['NumCols', INI.parseInt, null, 'm_numCols'],
+  ['NumRows', INI.parseCount, null, 'm_numRows'],
+  ['NumCols', INI.parseCount, null, 'm_numCols'],
   ['ApproachHeight', INI.parseReal, null, 'm_approachHeight'],
   ['LandingDeckHeightOffset', INI.parseReal, null, 'm_landingDeckHeightOffset'],
   ['HasRunways', INI.parseBool, null, 'm_hasRunways'],

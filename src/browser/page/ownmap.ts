@@ -7,8 +7,8 @@ import type { KeptFiles } from '../stored.ts'
 /** The map itself, and what the game may ask for beside it. */
 export const isOfMap = (name: string): boolean => /^[^\\/._][^\\/]*\.(map|tga|ini|str|txt|wak)$/i.test(name)
 
-/** Bytes of a map with all that lies beside it. */
-const LARGEST = 64 << 20
+/** Bytes of a map with all that lies beside it, and how many files that may be: they stay with whoever has played on it. */
+const LARGEST = 64 << 20, MOST_FILES = 50
 
 const folderOf = (path: string): string => path.slice(0, path.lastIndexOf('\\') + 1)
 const inFolder = (files: KeptFiles, map: string): string[] => files.keys().filter(path => pathKey(folderOf(path)) === pathKey(folderOf(map)))
@@ -24,6 +24,7 @@ export async function packMap(files: KeptFiles, map: string): Promise<Uint8Array
 export async function unpackMap(files: KeptFiles, map: string, archive: Uint8Array): Promise<void> {
   const parts = (await readZip(new Blob([archive as Uint8Array<ArrayBuffer>]), LARGEST)).filter(({ name }) => isOfMap(name))
   const folder = folderOf(map)
+  if (parts.length > MOST_FILES) throw new Error(`a map does not have ${parts.length} files`)
   if (!parts.some(({ name }) => pathKey(folder + name) === pathKey(map))) throw new Error('the map is not in it')
   const others = inFolder(files, map)
   for (const path of others) files.entries.delete(pathKey(path))

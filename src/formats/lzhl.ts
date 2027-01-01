@@ -25,6 +25,9 @@ const MATCH_BITS = [1, 2, 3, 4, 5, 6, 7, 8], MATCH_BASE = [8, 10, 14, 22, 38, 70
 /** Of the distance of a copy, by its first three bits */
 const WAY_BITS = [0, 0, 1, 2, 3, 4, 5, 6], WAY_BASE = [0, 1, 2, 4, 8, 16, 32, 64]
 
+/** So many symbols at least lie between two tables, one with another: a table costs as much as a thousand of them, and a damaged file can have nothing else. */
+const LEAST_BETWEEN = 128
+
 /**
  * A symbol is four bits for one of 16 groups, then as many bits as the group has for its place in it. Now and then the packer orders the symbols anew, by how often each came
  * so far, and says how many bits each group has. Both hold over the ends of the blocks of 500000 bytes in which a file is packed.
@@ -39,7 +42,7 @@ export function LZHLDecompress(dest: Uint8Array, source: Uint8Array): number {
   const place = (): void => { for (let i = 0, pos = 0; i < 16; pos += 1 << nBits[i++]!) first[i] = pos }
   place()
 
-  let at = 0, d = 0, bits = 0, have = 0
+  let at = 0, d = 0, bits = 0, have = 0, symbolCount = 0, tableCount = 0
   const get = (n: number): number => {
     while (have < n) {
       if (at >= source.length) throw new RangeError()
@@ -56,10 +59,12 @@ export function LZHLDecompress(dest: Uint8Array, source: Uint8Array): number {
       const symbol = symbols[first[group]! + get(nBits[group]!)]
       if (symbol === undefined) return 0
       stat[symbol]!++
+      symbolCount++
       if (symbol < 256) {
         if (d >= dest.length) return 0
         dest[d++] = symbol
       } else if (symbol === NEW_TABLES) {
+        if (++tableCount > 16 + symbolCount / LEAST_BETWEEN) return 0
         symbols.sort((a, b) => stat[b]! - stat[a]! || b - a)
         for (let i = 0; i < NHUFFSYMBOLS; i++) stat[i]! >>= 1
         for (let i = 0, last = 0; i < 16; i++) {

@@ -30,8 +30,12 @@ import * as F from './w3d_file.ts'
 
 const fround = Math.fround
 
+/** Not in the C++. No model has as many points or faces, objects or keys; the header of a damaged file can say so, and room is made for them before anybody reads. */
+const MOST_POINTS = 1 << 24, MOST_PARTS = 1 << 16
+
 /** Reads count elements of size bytes. `read` says how many the chunk held. The rest is zero. */
 function elements(cload: ChunkLoadClass, size: number, count: number): { bytes: Uint8Array; read: number } {
+  count = Math.min(count, MOST_POINTS)
   const all = cload.Read(size * count)
   if (all) return { bytes: all.slice(), read: count }
   const bytes = new Uint8Array(size * count)
@@ -164,7 +168,7 @@ export function Load_Mesh(cload: ChunkLoadClass): W3dMesh | null {
   cload.Open_Chunk()
   if (cload.Cur_Chunk_ID() !== F.W3D_CHUNK_MESH_HEADER3) return null
   const Header = cload.Read_Struct(F.W3dMeshHeader3Struct)
-  if (!Header) return null
+  if (!Header || Math.max(Header.NumVertices, Header.NumTris) > MOST_POINTS) return null
   cload.Close_Chunk()
 
   const mesh: W3dMesh = {
@@ -281,6 +285,8 @@ const read_aabtree: Reader = (cload, mesh) => {
   cload.Open_Chunk()
   const header = cload.Read_Struct(F.W3dMeshAABTreeHeader) ?? { NodeCount: 0, PolyCount: 0 }
   cload.Close_Chunk()
+  header.NodeCount = Math.min(header.NodeCount, MOST_POINTS)
+  header.PolyCount = Math.min(header.PolyCount, MOST_POINTS)
   const tree: W3dAABTree = {
     Bounds: new Float32Array(header.NodeCount * 6), FrontOrPoly0: new Uint32Array(header.NodeCount), BackOrPolyCount: new Uint32Array(header.NodeCount),
     PolyIndices: new Uint32Array(header.PolyCount),
@@ -621,7 +627,7 @@ export function Load_HLod(cload: ChunkLoadClass): W3dHLod | null {
   if (!header) return null
   cload.Close_Chunk()
   const hlod: W3dHLod = {
-    kind: 'hlod', Name: header.Name, HierarchyTreeName: header.HierarchyName, Lod: Array.from({ length: header.LodCount }, SubObjects), Aggregates: SubObjects(),
+    kind: 'hlod', Name: header.Name, HierarchyTreeName: header.HierarchyName, Lod: Array.from({ length: Math.min(header.LodCount, MOST_PARTS) }, SubObjects), Aggregates: SubObjects(),
     ProxyArray: null,
   }
   for (const lod of hlod.Lod) {
@@ -666,7 +672,7 @@ function read_proxy_array(cload: ChunkLoadClass, hlod: W3dHLod): void {
   const header = cload.Read_Struct(F.W3dHLodArrayHeaderStruct)
   if (!header) return
   cload.Close_Chunk()
-  hlod.ProxyArray = Array.from({ length: header.ModelCount }, () => ({ BoneIndex: 0, Name: '' }))
+  hlod.ProxyArray = Array.from({ length: Math.min(header.ModelCount, MOST_PARTS) }, () => ({ BoneIndex: 0, Name: '' }))
   for (const proxy of hlod.ProxyArray) {
     const subobjdef = read_sub_object(cload)
     if (!subobjdef) return
@@ -1069,7 +1075,7 @@ function read_emitter(cload: ChunkLoadClass): W3dEmitter | null {
 
 /** The first key is read in any case, and nobody looks whether a key was there. */
 function keys<S extends Struct>(cload: ChunkLoadClass, s: S, count: number): StructOf<S>[] {
-  return Array.from({ length: Math.max(count, 1) }, () => cload.Read_Struct(s) ?? zeros(s))
+  return Array.from({ length: Math.min(Math.max(count, 1), MOST_PARTS) }, () => cload.Read_Struct(s) ?? zeros(s))
 }
 
 /** Read_Rotation_Keyframes and its like: the key at the start, then as many as the header says. */

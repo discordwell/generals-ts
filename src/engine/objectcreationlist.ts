@@ -137,7 +137,7 @@ export class AttackNugget extends ObjectCreationNugget {
 
   static parse(ini: INI, instance: ObjectCreationList): void {
     const myFieldParse: readonly FieldParse<AttackNugget>[] = [
-      ['NumberOfShots', INI.parseInt, null, 'm_numberOfShots'],
+      ['NumberOfShots', INI.parseCount, null, 'm_numberOfShots'],
       ['WeaponSlot', INI.parseLookupList, TheWeaponSlotTypeNamesLookupList, 'm_weaponSlot'],
       ['DeliveryDecal', RadiusDecalTemplate.parseRadiusDecalTemplate, null, 'm_deliveryDecalTemplate'],
       ['DeliveryDecalRadius', INI.parseReal, null, 'm_deliveryDecalRadius'],
@@ -365,7 +365,7 @@ export class DeliverPayloadNugget extends ObjectCreationNugget {
   static parsePayload(ini: INI, self: DeliverPayloadNugget): void {
     const name = ini.getNextToken()
     const countStr = ini.getNextTokenOrNull()
-    const count = countStr !== null ? INI.scanInt(countStr) : 1
+    const count = countStr !== null ? INI.scanCount(countStr) : 1
 
     self.m_payload.push({ m_payloadName: name, m_payloadCount: count })
   }
@@ -375,7 +375,7 @@ export class DeliverPayloadNugget extends ObjectCreationNugget {
       ['Transport', INI.parseAsciiString, null, 'm_transportName'],
       ['StartAtPreferredHeight', INI.parseBool, null, 'm_startAtPreferredHeight'],
       ['StartAtMaxSpeed', INI.parseBool, null, 'm_startAtMaxSpeed'],
-      ['FormationSize', INI.parseUnsignedInt, null, 'm_formationSize'],
+      ['FormationSize', INI.parseUnsignedCount, null, 'm_formationSize'],
       ['FormationSpacing', INI.parseReal, null, 'm_formationSpacing'],
       ['WeaponConvergenceFactor', INI.parseReal, null, 'm_convergenceFactor'],
       ['WeaponErrorRadius', INI.parseReal, null, 'm_errorRadius'],
@@ -542,7 +542,7 @@ class GenericObjectCreationNugget extends ObjectCreationNugget {
     const commonFieldParse: readonly FieldParse<GenericObjectCreationNugget>[] = [
       ['PutInContainer', INI.parseAsciiString, null, 'm_putInContainer'],
       ['ParticleSystem', INI.parseAsciiString, null, 'm_particleSysName'],
-      ['Count', INI.parseInt, null, 'm_debrisToGenerate'],
+      ['Count', INI.parseCount, null, 'm_debrisToGenerate'],
       ['IgnorePrimaryObstacle', INI.parseBool, null, 'm_ignorePrimaryObstacle'],
       ['OrientInForceDirection', INI.parseBool, null, 'm_orientInForceDirection'],
       ['ExtraBounciness', INI.parseReal, null, 'm_extraBounciness'],

@@ -156,7 +156,11 @@ impl Xfer for XferLoad<'_> {
     fn beginBlock(&mut self) -> Result<i32> {
         let mut size = [0; 4];
         let size = self.xferImplementation(&mut size).map_or(0, |()| i32::from_le_bytes(size));
-        self.m_blockStack.push(self.position + size.max(0) as usize);
+        // Not in the C++: whoever skips less than nothing comes by here again.
+        if usize::try_from(size).map_or(true, |size| size > self.bytesLeft()) {
+            return Err(Error("XFER_READ_ERROR"));
+        }
+        self.m_blockStack.push(self.position + size as usize);
         Ok(size)
     }
     /// The C++ does not look whether a block was read to its end.

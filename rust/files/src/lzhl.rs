@@ -56,6 +56,9 @@ impl Bits<'_> {
     }
 }
 
+/// So many symbols at least lie between two tables, one with another: a table costs as much as a thousand of them, and a damaged file can have nothing else.
+const LEAST_BETWEEN: usize = 128;
+
 /// A symbol is four bits for one of 16 groups, then as many bits as the group has for its place in it. Now and then the packer orders the symbols anew, by how often each came so far, and says how many bits each
 /// group has. Both hold over the ends of the blocks of 500000 bytes in which a file is packed. None when the data are damaged or longer than `size`.
 pub fn LZHLDecompress(source: &[u8], size: usize) -> Option<Vec<u8>> {
@@ -66,13 +69,19 @@ pub fn LZHLDecompress(source: &[u8], size: usize) -> Option<Vec<u8>> {
 
     let mut bits = Bits { source, bits: 0, have: 0 };
     let mut dest: Vec<u8> = Vec::new();
+    let (mut symbolCount, mut tableCount) = (0, 0);
     loop {
+        symbolCount += 1;
         let (first, nBits) = table[bits.get(4)?];
         let symbol = *symbols.get(first + bits.get(nBits)?)?;
         stat[symbol] = stat[symbol].wrapping_add(1);
         match symbol {
             0..256 => dest.push(symbol as u8),
             NEW_TABLES => {
+                tableCount += 1;
+                if tableCount > 16 + symbolCount / LEAST_BETWEEN {
+                    return None;
+                }
                 symbols.sort_by_key(|&symbol| Reverse((stat[symbol], symbol)));
                 stat.iter_mut().for_each(|count| *count >>= 1);
                 let mut last = 0;

@@ -24,6 +24,7 @@ use text::{equalNoCase, shown};
 
 pub const RADS_PER_DEGREE: f32 = 3.14159265359 / 180.0;
 pub const LOGICFRAMES_PER_SECOND: i32 = 30;
+pub const MOST_AT_ONCE: i32 = 1000;
 pub const LOGICFRAMES_PER_MSEC_REAL: f32 = 30.0 / 1000.0;
 pub const SECONDS_PER_LOGICFRAME_REAL: f32 = 1.0 / 30.0;
 
@@ -63,6 +64,9 @@ impl INI<'_> {
         Ok(if minus { value.wrapping_neg() } else { value })
     }
 
+    pub fn scanCount(token: &[u8]) -> Result<i32> {
+        Ok(Self::scanInt(token)?.min(MOST_AT_ONCE))
+    }
     /// Takes a minus: -1 is 4294967295.
     pub fn scanUnsignedInt(token: &[u8]) -> Result<u32> {
         Self::scanInt(token).map(|n| n as u32)

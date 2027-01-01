@@ -20,7 +20,7 @@
 
 import {
   AIGroup, AttitudeType, Coord3D, DLINK_ITERATOR, DamageInfo, DamageType, DeathType, Dict, DisabledType, DistanceCalculationType, G, GameDifficulty, KEYNAME, KINDOFMASK_NONE, KindOfMaskType,
-  KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAX_GENERIC_SCRIPTS, MemoryPool, type MemoryPoolObject, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PLAYER_INDEX_INVALID, PartitionFilterAlive,
+  KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSurfaceType, MAX_GENERIC_SCRIPTS, MOST_AT_ONCE, MemoryPool, type MemoryPoolObject, NAMEKEY, NameKeyType, Object, ObjectID, ObjectStatusTypes, PLAYER_INDEX_INVALID, PartitionFilterAlive,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Player, PlayerRelationMap, PlayerType, PolygonTrigger, type Ref, Relationship, Script,
   SidesList, Snapshot, SubsystemInterface, TEAM_ID_INVALID, TEAM_PROTOTYPE_ID_INVALID, TeamPrototype_TeamPrototypeFlags, TeamTemplateInfo_MAX_UNIT_TYPES,
   TheKey_teamAggressiveness, TheKey_teamAllClearScript, TheKey_teamAttackCommonTarget, TheKey_teamAutoReinforce, TheKey_teamAvoidThreats, TheKey_teamDestroyedThreshold, TheKey_teamEnemySightedScript,
@@ -149,8 +149,8 @@ export class TeamTemplateInfo extends Snapshot {
       const templateName = d.getAsciiString(unitType.key(), exists)
       if (max > 0 && exists.value) {
         const info = this.m_unitsInfo[this.m_numUnitsInfo]
-        info.minUnits = min
-        info.maxUnits = max
+        info.minUnits = Math.min(min, MOST_AT_ONCE)
+        info.maxUnits = Math.min(max, MOST_AT_ONCE)
         info.unitThingName = templateName
         this.m_numUnitsInfo++
       }

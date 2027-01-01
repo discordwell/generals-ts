@@ -20,12 +20,6 @@
 
 use super::*;
 
-/// They go off one after the other in one step. The game has 8 at most.
-const MOST_VIRTUAL_MINES: u32 = 1000;
-fn parseVirtualMines(ini: &mut INI) -> Result<u32> {
-    Ok(INI::parseUnsignedInt(ini)?.min(MOST_VIRTUAL_MINES))
-}
-
 fields! {
     in Rules;
     #[derive(Clone)]
@@ -44,7 +38,7 @@ fields! {
         /// if nonzero, gradually scoot to dest pt
         m_scootFromStartingPointTime: u32, "ScootFromStartingPointTime": INI::parseDurationUnsignedInt;
         /// num of "virtual" mines we have
-        m_numVirtualMines: u32 = 1, "NumVirtualMines": parseVirtualMines;
+        m_numVirtualMines: u32 = 1, "NumVirtualMines": INI::parseUnsignedCount;
         m_repeatDetonateMoveThresh: Real = 1.0, "RepeatDetonateMoveThresh": INI::parseReal;
         m_healthPercentToDrainPerSecond: Real, "DegenPercentPerSecondAfterCreatorDies": INI::parsePercentToReal;
         /// object creaton list to make

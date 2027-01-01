@@ -159,8 +159,10 @@ const isSame = async (a: Blob, b: Blob): Promise<boolean> => {
   return ours!.every((byte, at) => byte === theirs![at])
 }
 
+/** Whoever has won everywhere has some tens of kilobytes, and the game reads all of it at each start. */
+const LARGEST_RECORD = 1 << 20
 /** Lines of a name and a value, as UserPreferences writes them. */
-const isRecordFile = async (file: Blob): Promise<boolean> => /^[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
+const isRecordFile = async (file: Blob): Promise<boolean> => file.size <= LARGEST_RECORD && /^[^=\0]+=[^\0]*$/.test(await file.slice(0, 1 << 14).text())
 
 /**
  * Which game's a data folder is, whose name is another one in each language: by the lines that Zero Hour alone writes into these files, by the saved games and recordings in it, and else by lines that both games write.

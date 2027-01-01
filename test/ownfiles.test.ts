@@ -25,7 +25,7 @@ test('medals and options go to the disk and come back, for each game, and take t
   await takeIn([zip], async question => (questions.push(question), false))
   assert.deepEqual(questions, ['Replace 1 file?'])
   assert.deepEqual(await contents(), { ...all, [`${ZERO_HOUR}\\SkirmishStats.ini`]: 'Wins = 6\n' })
-  assert.match(await takeIn([file('Options.ini', '\0\0')], never), /Cannot read: Options\.ini/)
+  for (const bad of ['\0\0', ' '.repeat(1 << 14), `Gamma = ${'5'.repeat(1 << 20)}`]) assert.match(await takeIn([file('Options.ini', bad)], never), /Cannot read: Options\.ini/)
 
   await takeIn([file(`${ZERO_HOUR}/Skirmish.ini`, 'Map = a\n'), file('old/Skirmish.ini', 'Map = b\n')], never)
   assert.equal((await contents())[`${ZERO_HOUR}\\Skirmish.ini`], 'Map = a\n')

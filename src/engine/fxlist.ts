@@ -356,7 +356,7 @@ class ParticleSystemFXNugget extends FXNugget {
 
   static readonly myFieldParse: readonly FieldParse<ParticleSystemFXNugget>[] = [
     ['Name', INI.parseAsciiString, null, 'm_name'],
-    ['Count', INI.parseInt, null, 'm_count'],
+    ['Count', INI.parseCount, null, 'm_count'],
     ['Offset', INI.parseCoord3D, null, 'm_offset'],
     ['Radius', INI.parseGameClientRandomVariable, null, 'm_radius'],
     ['Height', INI.parseGameClientRandomVariable, null, 'm_height'],

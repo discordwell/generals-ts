@@ -68,7 +68,7 @@ fields! {
     in Rules;
     #[derive(Clone)]
     pub struct AttackNugget {
-        m_numberOfShots: i32 = 1, "NumberOfShots": INI::parseInt;
+        m_numberOfShots: i32 = 1, "NumberOfShots": INI::parseCount;
         m_weaponSlot: WeaponSlotType = WeaponSlotType::PRIMARY_WEAPON, "WeaponSlot": INI::parseIndexList(TheWeaponSlotTypeNames);
         m_deliveryDecalTemplate: RadiusDecalTemplate, "DeliveryDecal": parseRadiusDecalTemplate;
         m_deliveryDecalRadius: Real, "DeliveryDecalRadius": INI::parseReal;
@@ -91,7 +91,7 @@ fields! {
         m_convergenceFactor: Real, "WeaponConvergenceFactor": INI::parseReal;
         m_errorRadius: Real, "WeaponErrorRadius": INI::parseReal;
         m_delayDeliveryFramesMax: u32, "DelayDeliveryMax": INI::parseDurationUnsignedInt;
-        m_formationSize: u32 = 1, "FormationSize": INI::parseUnsignedInt;
+        m_formationSize: u32 = 1, "FormationSize": INI::parseUnsignedCount;
         m_startAtPreferredHeight: bool = true, "StartAtPreferredHeight": INI::parseBool;
         m_startAtMaxSpeed: bool, "StartAtMaxSpeed": INI::parseBool;
         /// AI specific data passed over to DeliverPayloadAIUpdate::deliver()
@@ -126,7 +126,7 @@ fields! {
         m_putInContainer: AsciiString, "PutInContainer": INI::parseAsciiString;
         m_containerTemplate: ThingTemplateRef;
         m_particleSysName: AsciiString, "ParticleSystem": INI::parseAsciiString;
-        m_debrisToGenerate: i32 = 1, "Count": INI::parseInt;
+        m_debrisToGenerate: i32 = 1, "Count": INI::parseCount;
         m_ignorePrimaryObstacle: bool, "IgnorePrimaryObstacle": INI::parseBool;
         m_orientInForceDirection: bool, "OrientInForceDirection": INI::parseBool;
         m_extraBounciness: Real, "ExtraBounciness": INI::parseReal;

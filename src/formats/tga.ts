@@ -49,7 +49,8 @@ const SIZEOF_TGA2Footer = 26
 const SIZEOF_TGA2Extension = 495
 
 /** `long` has 32 bits in the game. In the reference it has 64, so that this check never fails there. */
-const LONG_MAX = 0x7fffffff
+/** Points in a row or a column. Nothing of the game has more than 2048, and a few bytes can promise a picture of gigabytes. */
+export const LARGEST_SIDE = 8192
 
 const TGA_BytesPerPixel = (a: number): number => (a + 7) >> 3
 
@@ -102,8 +103,7 @@ export class TGAHeader {
   }
 
   ImageBufferSize(): number {
-    const size = this.ImagePixelCount() * this.ImageBytesPerPixel()
-    return size > LONG_MAX ? 0 : size
+    return this.Width > LARGEST_SIDE || this.Height > LARGEST_SIDE ? 0 : this.ImagePixelCount() * this.ImageBytesPerPixel()
   }
 }
 

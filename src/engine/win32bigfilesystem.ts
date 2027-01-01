@@ -65,7 +65,9 @@ export class Win32BIGFileSystem extends ArchiveFileSystem {
     }
 
     const fileInfo = new ArchivedFileInfo()
+    const all = fp.size()
     for (const { name, offset, size } of entries) {
+      if (size > all) continue // No file is larger than the archive in which it lies, and whoever opens it makes room for it.
       fileInfo.m_archiveFilename = archiveFileName
       fileInfo.m_offset = offset
       fileInfo.m_size = size

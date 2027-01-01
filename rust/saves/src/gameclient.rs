@@ -22,7 +22,7 @@ use bitflags::ModelConditionFlags;
 use object::*;
 use text::AsciiString;
 use world::World;
-use xfer::{Result, Saved, Xfer, XferLoad, ofGame, xferVersion};
+use xfer::{Error, Result, Saved, Xfer, XferLoad, ofGame, xferVersion};
 
 /// The conditions of all things that are there
 pub(crate) fn loadConditions(w: &mut World, bytes: &[u8]) -> Result<()> {
@@ -56,7 +56,8 @@ pub(crate) fn loadConditions(w: &mut World, bytes: &[u8]) -> Result<()> {
                 w.now(object, |w| w[object].m_modelCondition = condition)
             }
         }
-        xfer.skip((end - xfer.position()) as _)?
+        let left = end.checked_sub(xfer.position()).ok_or(Error("XFER_READ_ERROR"))?;
+        xfer.skip(left as i32)?
     }
     Ok(())
 }

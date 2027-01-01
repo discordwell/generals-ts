@@ -139,7 +139,7 @@ export class ProductionUpdateModuleData extends UpdateModuleData {
     const data = instance
     const name = ini.getNextToken()
     const countStr = ini.getNextTokenOrNull()
-    const count = countStr !== null ? INI.scanInt(countStr) : 1
+    const count = countStr !== null ? INI.scanCount(countStr) : 1
 
     const qm = new QuantityModifier()
     qm.m_quantity = count

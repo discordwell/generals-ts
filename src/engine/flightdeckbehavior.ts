@@ -86,7 +86,7 @@ export class FlightDeckBehaviorModuleData extends AIUpdateModuleData {
     const parseRunwayStrip = FlightDeckBehaviorModuleData.parseRunwayStrip
     const dataFieldParse: readonly FieldParse<FlightDeckBehaviorModuleData>[] = [
       ['NumRunways', INI.parseInt, null, 'm_numCols'],
-      ['NumSpacesPerRunway', INI.parseInt, null, 'm_numRows'],
+      ['NumSpacesPerRunway', INI.parseCount, null, 'm_numRows'],
       ['Runway1Spaces', INI.parseAsciiStringVector, null, 'm_runwayInfo.0.m_spacesBoneNames'],
       ['Runway1Takeoff', parseRunwayStrip, null, 'm_runwayInfo.0.m_takeoffBoneNames'],
       ['Runway1Landing', parseRunwayStrip, null, 'm_runwayInfo.0.m_landingBoneNames'],

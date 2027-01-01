@@ -108,6 +108,7 @@ function compareDecimal(decimal: string, d: number): number {
 }
 
 const FLT_MAX = 3.4028234663852886e38
+export const MOST_AT_ONCE = 1000
 /**
  * strtof of the C library for digits without a sign: the float next to the decimal number.
  * `fround(Number(decimal))` rounds twice. That goes wrong where the first rounding lands exactly between two floats, and only there.
@@ -579,6 +580,17 @@ export class INI {
 
   static parseUnsignedInt(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
     store.value = INI.scanUnsignedInt(ini.getNextToken())
+  }
+
+  /** Not in the C++: how many of something are made at once. The game has 200 at most, and a map that says a thousand million would stand still for ever. */
+  static parseCount(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
+    store.value = INI.scanCount(ini.getNextToken())
+  }
+  static parseUnsignedCount(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
+    store.value = Math.min(INI.scanUnsignedInt(ini.getNextToken()), MOST_AT_ONCE)
+  }
+  static scanCount(token: string): number {
+    return Math.min(INI.scanInt(token), MOST_AT_ONCE)
   }
 
   static parseReal(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {

@@ -23,6 +23,8 @@
 // and Get_Date_Time, which nothing needs; the copy of volume textures, which does nothing in the C++ either; Copy_CubeMap_Level_To_Surface, since
 // the reference draws no cube maps.
 
+import { LARGEST_SIDE } from './tga.ts'
+
 export const WW3DFormat = {
   WW3D_FORMAT_UNKNOWN: 0,
   WW3D_FORMAT_R8G8B8: 1,
@@ -117,6 +119,9 @@ export class DDSFileClass {
     const Caps2 = desc.getUint32(108, true)
     // Verify the structure size matches the read size
     if (this.SurfaceDesc.Size !== SIZEOF_LegacyDDSURFACEDESC2) return
+    if (Math.max(this.SurfaceDesc.Width, this.SurfaceDesc.Height) > LARGEST_SIDE) return
+    // More levels than a number has bits are only in a damaged file.
+    this.SurfaceDesc.MipMapCount = Math.min(this.SurfaceDesc.MipMapCount, 32)
 
     this.Format = D3DFormat_To_WW3DFormat(FourCC)
 

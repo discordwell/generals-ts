@@ -20,6 +20,9 @@
 
 import { ref, type Snapshot, SubsystemInterface, TunnelTracker, type Xfer, XferMode } from './all.ts'
 
+/** Not in the C++, which makes room for each number below this one. The same is in rust/contain. */
+const MOST_CAVES = 1 << 16
+
 /**
  * System responsible for keeping track of all cave systems on the map.
  *
@@ -59,6 +62,7 @@ export class CaveSystem extends SubsystemInterface implements Snapshot {
 
   /** All Caves are born with a default index, which could be new */
   registerNewCave(theIndex: number): void {
+    if (theIndex >>> 0 >= MOST_CAVES) return
     let needToCreate = false
     if (theIndex >>> 0 >= this.m_tunnelTrackerVector.length) {
       // You are new and off the edge, so I will fill nulls up to you and then make a newTracker at that spot

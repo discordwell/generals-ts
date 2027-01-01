@@ -129,6 +129,18 @@ the sway of vehicles that only a drawn picture computes, and the height of the c
 A recording (`--record <file.rep>`) has Electronic Arts' checksum. GeneralsX puts the length of each string before it; `judge.patch` takes that back, so the reference that plays a recording of the port says of each checksum whether it agrees.
 Its dump differs from the game's all the same: while a recording plays nobody is the local player, for whom some scripts run.
 
+## Files from others
+
+Maps, saved games, recordings, mods and balance sets come from people whom nobody knows. What the C++ believes is held against the file here, in both engines and by both rules; the files of the game and ours are far below each of these ends, so they read as they always did.
+
+- **Sizes and counts:** a list ends with its file, and nobody makes room for what a count promises before the bytes for it are there. A map is unpacked up to 256 MB, and has at most 524,288 chunks, and 10,000 each of teams, areas and buildings of a side. What is played on is no more than the largest map. A picture has at most 8,192 points on a side, a model 16 million points, a table a million texts.
+- **Numbers of the rules** (INI files, `map.ini`): none is without an end. A thing is at most 10,000 in size, where the game has 1,117; no more than 1,000 of something are made at once, where it has 200; a cell of the partition is at least 10, where it has 40.
+- **Places and angles:** a thing of a map farther than 10,000,000 from its corner, or at no number, is not there, as one that is too high is not in the original. An angle beyond 65,536 is 0.
+- **Loops that come back to where they were:** a block of a saved game with a size below 0, a train on a round track without a length, a row of mines of no size, defences at one and the same place.
+- **Names:** the map that lies in a saved game is laid over no other file than a map in the folder `Save`. Nothing from a file becomes HTML, and no address in one is called.
+
+What is beyond such an end is not taken: such a map is not in the list, such a saved game cannot be loaded, such a picture or model is not seen. A number of the rules becomes the largest that may be. Whoever writes a reader: read and then make room, end each loop at the end of the file, and add a line to `test/strangersfiles.test.ts` and to `rust/ground/tests/strangers.rs`.
+
 ## Enums that differ in GeneralsX
 
 `src/engine/enums.ts` is written by `tools/enums.ts`. It has the enums that the code uses, with Electronic Arts' values as Visual C++ sees them, where every enum is an `int`: `ERROR_BAD_INI` is negative.

@@ -226,6 +226,9 @@ impl Buffers {
     }
 }
 
+/// Not in the C++. The game has 7,000, and a header can promise any number.
+const MOST_LABELS: usize = 1 << 20;
+
 /// All labels of a CSF file, or none if it is no such file or a damaged one.
 pub fn parseCSF(file: &[u8]) -> Option<Vec<StringInfo>> {
     let header = file.get(..sizeofCSFHeader)?;
@@ -234,6 +237,9 @@ pub fn parseCSF(file: &[u8]) -> Option<Vec<StringInfo>> {
     }
     // Empty labels fill up what the header promises.
     let count = i32::from_le_bytes(header[8..12].try_into().unwrap()).max(0) as usize;
+    if count > MOST_LABELS {
+        return None;
+    }
     let mut list = Vec::new();
     let mut buffers = Buffers::new();
     let mut file = Input(&file[sizeofCSFHeader..]);
@@ -254,6 +260,9 @@ pub fn parseCSF(file: &[u8]) -> Option<Vec<StringInfo>> {
         let mut id = CSF_LABEL;
         // only use the first string found
         for num in 0..num_strings {
+            if file.0.len() < 4 {
+                return None; // The C++ reads the last word again, as often as the file says.
+            }
             id = file.readInt(id);
             if id != CSF_STRING && id != CSF_STRINGWITHWAVE {
                 return None;

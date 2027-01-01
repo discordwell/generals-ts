@@ -260,11 +260,14 @@ export function getStringCount(file: Readable): number {
   return textCount
 }
 
+/** Not in the C++. The game has 7,000, and a header can promise any number. */
+const MOST_LABELS = 1 << 20
+
 /** How many labels a CSF file holds, or `null` if it is none. */
 export function getCSFInfo(file: Readable): number | null {
   const header = new Int32Array(sizeofCSFHeader / 4) // id, version, num_labels, num_strings, skip, langid
   if (file.read(new Uint8Array(header.buffer), sizeofCSFHeader) !== sizeofCSFHeader) return null
-  return header[0] === CSF_ID ? header[2]! : null
+  return header[0] === CSF_ID && header[2]! <= MOST_LABELS ? header[2]! : null
 }
 
 /** Fills `stringInfo`, which has as many places as getCSFInfo has counted. */
@@ -283,7 +286,8 @@ export function parseCSF(file: Readable, stringInfo: StringInfo[]): boolean {
     stringInfo[listCount]!.label = asciiString(m_buffer)
     let num = 0
     while (num < num_strings) {
-      id = readInt(file, id)
+      if (file.read(intBytes, 4) !== 4) return false // The C++ reads the last word again, as often as the file says.
+      id = int[0]!
       if (id !== CSF_STRING && id !== CSF_STRINGWITHWAVE) return false
       len = readInt(file, len)
       if (len) file.read(m_tbufferBytes.subarray(0, len * 2), len * 2)

@@ -49,7 +49,7 @@ export class TerrainRoadType {
     ['ScaffoldSupportObjectName', INI.parseAsciiString, null, 'm_scaffoldSupportObjectName'],
     ['RadarColor', INI.parseRGBColor, null, 'm_radarColor'],
     ['TransitionEffectsHeight', INI.parseReal, null, 'm_transitionEffectsHeight'],
-    ['NumFXPerType', INI.parseInt, null, 'm_numFXPerType'],
+    ['NumFXPerType', INI.parseCount, null, 'm_numFXPerType'],
     ['BridgeModelName', INI.parseAsciiString, null, 'm_bridgeModelName'],
     ['Texture', INI.parseAsciiString, null, 'm_texture'],
     ['BridgeModelNameDamaged', INI.parseAsciiString, null, 'm_bridgeModelNameDamaged'],

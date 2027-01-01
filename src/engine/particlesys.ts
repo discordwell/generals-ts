@@ -30,6 +30,8 @@ import {
 } from './all.ts'
 
 const fround = Math.fround
+/** Not in the C++. The game has 1,000, and 5,000 on the whole map. */
+const MOST_IN_A_BURST = 10_000
 
 const MAX_SIZE_BONUS = 50
 
@@ -2071,7 +2073,7 @@ export class ParticleSystem extends ParticleSystemInfo {
             // emit a burst of particles
             let count = REAL_TO_INT(this.m_burstCount.getValue())
 
-            count = REAL_TO_INT(fround(fround(count) * this.m_countCoeff))
+            count = Math.min(REAL_TO_INT(fround(fround(count) * this.m_countCoeff)), MOST_IN_A_BURST)
 
             for (let i = 0; i < count; i++) {
               // generate this particle's unique attributes

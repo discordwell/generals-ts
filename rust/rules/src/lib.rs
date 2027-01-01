@@ -85,7 +85,7 @@ pub use upgrade::*;
 pub use weapon::*;
 pub use weaponset::*;
 
-pub use ini::{ConvertDurationFromMsecsToFrames, INI, INIBlockParse, INILoadType, Result, error};
+pub use ini::{ConvertDurationFromMsecsToFrames, INI, INIBlockParse, INILoadType, MOST_AT_ONCE, Result, error};
 pub type Real = f32;
 
 use enums::ScienceType;
@@ -224,6 +224,6 @@ pub fn eachToken(ini: &mut INI, mut does: impl FnMut(&[u8]) -> Result<()>) -> Re
 /// A name and how many of it, 1 where no number stands.
 pub fn nameAndCount(ini: &mut INI) -> Result<(AsciiString, i32)> {
     let name = ini.getNextToken()?.into();
-    let count = ini.getNextTokenOrNull().map_or(Ok(1), INI::scanInt)?;
+    let count = ini.getNextTokenOrNull().map_or(Ok(1), INI::scanCount)?;
     Ok((name, count))
 }

@@ -25,8 +25,8 @@ fields! {
     #[derive(Clone)]
     pub struct ParkingPlaceBehaviorModuleData : UpdateModuleData {
         m_healAmount: Real, "HealAmountPerSecond": INI::parseReal;
-        m_numRows: i32, "NumRows": INI::parseInt;
-        m_numCols: i32, "NumCols": INI::parseInt;
+        m_numRows: i32, "NumRows": INI::parseCount;
+        m_numCols: i32, "NumCols": INI::parseCount;
         m_approachHeight: Real, "ApproachHeight": INI::parseReal;
         m_landingDeckHeightOffset: Real, "LandingDeckHeightOffset": INI::parseReal;
         /// if true, each col has a runway in front of it

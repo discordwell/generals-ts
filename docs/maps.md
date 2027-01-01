@@ -97,5 +97,6 @@ A computer player turns its base by the third of the map in which it stands, not
 - 32,767 soft edges between textures, 15 bits of the file: each texture that is 4 tiles wide and lies over others takes up to 768 (`tiles.ts`). The original has room for 16,192.
 - 32,000 trees, 4,000 props, 200 bridges. The original has room for 4,000 trees and for 4,000 pieces of road with their corners.
 - By the original's rules units drive over 13 bridges of a map and no more. So nobody gets to the islands of Reedwater there, and some ways in Lantern City are longer.
+- 10,000 teams, areas, and buildings of a side, and 524,288 things: `docs/translating.md`, "Files from others".
 - 65,000 cells of cliff whose texture hangs on the wall. The original has room for 32,384 and ends when a map has more, so maps that are not too large for it keep to that.
 - 4,096 by 4,096 cells with the border. In the original the path finder numbers its zones with 14 bits, and each block of 10 by 10 cells has at least one: beyond some 1,150 by 1,150 cells computer players and tanks lose their way there, and with many mountains sooner, since it gives out some numbers that it drops again. Ring of Rivers can be played in the original. Cinder Lake and Whitehorn load there, but 17,000 and 18,400 numbers are more than it has, so a few units go astray.

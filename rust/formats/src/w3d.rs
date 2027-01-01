@@ -165,6 +165,10 @@ fn unit(byte: u32) -> f32 {
     (byte & 0xff) as f32 / 255.0
 }
 
+/// Not in the C++. No model has as many points or faces, objects or keys; the header of a damaged file can say so, and room is made for them before anybody reads.
+const MOST_POINTS: u32 = 1 << 24;
+const MOST_PARTS: u32 = 1 << 16;
+
 impl W3dMesh {
     pub fn Load_W3D(chunk: &Chunk) -> Option<W3dMesh> {
         let mut chunks = chunk.chunks();
@@ -176,7 +180,7 @@ impl W3dMesh {
         Name.append(&Header.MeshName);
 
         let (vertices, triangles) = (Header.NumVertices as usize, Header.NumTris as usize);
-        if vertices.max(triangles) > 1 << 24 {
+        if vertices.max(triangles) > MOST_POINTS as usize {
             return None; // No such mesh: the header is damaged.
         }
         let mut mesh = W3dMesh {
@@ -477,7 +481,7 @@ impl W3dMesh {
 fn read_aabtree(chunk: &Chunk) -> W3dAABTree {
     let mut chunks = chunk.chunks();
     let header: W3dMeshAABTreeHeader = chunks.next().and_then(|chunk| chunk.one()).unwrap_or_default();
-    let (nodes, polys) = (header.NodeCount as usize, header.PolyCount as usize);
+    let (nodes, polys) = (header.NodeCount.min(MOST_POINTS) as usize, header.PolyCount.min(MOST_POINTS) as usize);
     let mut tree = W3dAABTree { Bounds: vec![[0.0; 6]; nodes], FrontOrPoly0: vec![0; nodes], BackOrPolyCount: vec![0; nodes], PolyIndices: vec![0; polys] };
     for chunk in chunks {
         match chunk.id {
@@ -606,7 +610,7 @@ fn read_sub_objects(chunk: &Chunk) -> Option<SubObjectArray> {
 fn read_proxy_array(chunk: &Chunk) -> Option<Vec<W3dHLodProxy>> {
     let mut chunks = chunk.chunks();
     let header: W3dHLodArrayHeaderStruct = chunks.expect(W3D_CHUNK_HLOD_SUB_OBJECT_ARRAY_HEADER)?.one()?;
-    let mut proxies = vec![W3dHLodProxy::default(); header.ModelCount as usize];
+    let mut proxies = vec![W3dHLodProxy::default(); header.ModelCount.min(MOST_PARTS) as usize];
     for proxy in &mut proxies {
         let Some(subobjdef) = chunks.expect(W3D_CHUNK_HLOD_SUB_OBJECT).and_then(|chunk| chunk.one::<W3dHLodSubObjectStruct>()) else { break };
         *proxy = W3dHLodProxy { BoneIndex: subobjdef.BoneIndex as i32, Name: subobjdef.Name };

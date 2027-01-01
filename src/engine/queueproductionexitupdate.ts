@@ -36,7 +36,7 @@ const dataFieldParse: readonly FieldParse<QueueProductionExitUpdateModuleData>[]
   ['NaturalRallyPoint', INI.parseCoord3D, null, 'm_naturalRallyPoint'],
   ['ExitDelay', INI.parseDurationUnsignedInt, null, 'm_exitDelayData'],
   ['AllowAirborneCreation', INI.parseBool, null, 'm_allowAirborneCreationData'],
-  ['InitialBurst', INI.parseUnsignedInt, null, 'm_initialBurst'],
+  ['InitialBurst', INI.parseUnsignedCount, null, 'm_initialBurst'],
   [null, null, null, 0],
 ]
 

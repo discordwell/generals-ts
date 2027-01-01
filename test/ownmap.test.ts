@@ -24,6 +24,12 @@ test('a map from another player stays in its own folder', async () => {
   await assert.rejects(unpackMap(files, `${MAPS}hill\\hill.map`, await archive('other.map')))
 })
 
+test('a map from another player brings what belongs to a map and no thousands of files', async () => {
+  const files = new KeptFiles()
+  await assert.rejects(unpackMap(files, `${MAPS}hill\\hill.map`, await archive('hill.map', ...Array.from({ length: 1000 }, (_, i) => `${i}.txt`))))
+  assert.deepEqual(files.keys(), [])
+})
+
 test('a map that this player has under the same name is only covered until the page goes', async () => {
   const files = new KeptFiles()
   for (const name of ['hill.map', 'map.ini']) files.set(`${MAPS}hill\\${name}`, bytes('mine'))

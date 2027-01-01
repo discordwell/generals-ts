@@ -327,3 +327,30 @@ fn the_chunks_of_a_map() {
     assert_eq!((read.dict.getInt(title), read.dict.iter().len()), (None, 2));
     assert!(!DataChunkInput::new(b"none").isValidFileType());
 }
+
+#[test]
+fn a_picture_of_a_few_bytes_does_not_get_room_for_one_of_gigabytes() {
+    let mut tga = vec![0; 64];
+    (tga[2], tga[16]) = (10, 32);
+    tga[12..14].copy_from_slice(&23_000i16.to_le_bytes());
+    tga[14..16].copy_from_slice(&23_000i16.to_le_bytes());
+    assert_eq!(Targa::Load(&tga, TargaOptions::default()).err(), Some(TGAERR_NOTSUPPORTED));
+    let dds = |width: u32| {
+        let mut file = vec![0; 256];
+        for (at, value) in [(4, 124), (12, 64), (16, width), (28, 1)] {
+            file[at..at + 4].copy_from_slice(&u32::to_le_bytes(value));
+        }
+        file[84..88].copy_from_slice(b"DXT1");
+        DDSFile::new(&file, 0).is_some()
+    };
+    assert!(dds(64) && !dds(u32::MAX))
+}
+
+#[test]
+fn a_table_of_texts_ends_with_its_file() {
+    let words = |all: &[i32]| all.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
+    let (ID, LABEL, STRING) = (0x43534620, 0x4c424c20, 0x53545220);
+    assert!(parseCSF(&words(&[ID, 3, i32::MAX, 0, 0, 0])).is_none());
+    assert_eq!(parseCSF(&words(&[ID, 3, 5, 0, 0, 0])).unwrap().len(), 5);
+    assert!(parseCSF(&words(&[ID, 3, 1, 0, 0, 0, LABEL, i32::MAX, 0, STRING, 0])).is_none())
+}

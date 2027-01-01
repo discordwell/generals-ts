@@ -72,3 +72,11 @@ fn numbers_are_read_as_far_as_they_go() {
     let int = |s: &str| INI::scanInt(s.as_bytes()).ok();
     assert_eq!([int("12.75"), int("-7up"), int("4294967297"), int("-2147483649"), int("x")], [Some(12), Some(-7), Some(1), Some(2147483647), None]);
 }
+
+/// What a map can say, and no rule may count up to.
+#[test]
+fn a_number_has_an_end_and_so_has_a_count() {
+    let big = [b"1e99".to_vec(), vec![b'9'; 60]];
+    assert!(big.iter().all(|token| INI::scanReal(token).unwrap().is_finite()));
+    assert_eq!(["7", "2000000000", "-1"].map(|token| INI::scanCount(token.as_bytes()).unwrap()), [7, 1000, -1]);
+}

@@ -44,7 +44,7 @@ fields! {
         m_healAmount: Real, "HealAmountPerSecond": INI::parseReal;
         m_approachHeight: Real, "ApproachHeight": INI::parseReal;
         m_landingDeckHeightOffset: Real, "LandingDeckHeightOffset": INI::parseReal;
-        m_numRows: i32, "NumSpacesPerRunway": INI::parseInt;
+        m_numRows: i32, "NumSpacesPerRunway": INI::parseCount;
         m_numCols: i32, "NumRunways": INI::parseInt;
         m_cleanupFrames: u32, "ParkingCleanupPeriod": INI::parseDurationUnsignedInt;
         m_humanFollowFrames: u32, "HumanFollowPeriod": INI::parseDurationUnsignedInt;

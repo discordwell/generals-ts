@@ -79,7 +79,7 @@ export class GarrisonContainModuleData extends OpenContainModuleData {
   static parseInitialRoster(ini: INI, instance: GarrisonContainModuleData): void {
     const name = ini.getNextToken()
     const countStr = ini.getNextTokenOrNull()
-    const count = countStr !== null ? INI.scanInt(countStr) : 1
+    const count = countStr !== null ? INI.scanCount(countStr) : 1
 
     instance.m_initialRoster.templateName = name
     instance.m_initialRoster.count = count

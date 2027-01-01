@@ -40,7 +40,7 @@ fields! {
         m_radarColor: RGBColor, "RadarColor": INI::parseRGBColor;
         m_transitionEffectsHeight: Real, "TransitionEffectsHeight": INI::parseReal;
         /// for *each* fx/ocl we will make this many of them on the bridge area
-        m_numFXPerType: i32, "NumFXPerType": INI::parseInt;
+        m_numFXPerType: i32, "NumFXPerType": INI::parseCount;
         m_bridgeModelName: AsciiString, "BridgeModelName": INI::parseAsciiString;
         m_texture: AsciiString, "Texture": INI::parseAsciiString;
         m_bridgeModelNameDamaged: AsciiString, "BridgeModelNameDamaged": INI::parseAsciiString;

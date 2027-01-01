@@ -56,7 +56,7 @@ export class DockUpdateModuleData extends UpdateModuleData {
 }
 
 const dataFieldParse: readonly FieldParse<DockUpdateModuleData>[] = [
-  ['NumberApproachPositions', INI.parseInt, null, 'm_numberApproachPositionsData'],
+  ['NumberApproachPositions', INI.parseCount, null, 'm_numberApproachPositionsData'],
   ['AllowsPassthrough', INI.parseBool, null, 'm_isAllowPassthrough'],
   [null, null, null, 0],
 ]

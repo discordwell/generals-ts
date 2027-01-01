@@ -562,14 +562,14 @@ export class WaterTracksRenderSystem {
 
     let flipU = false
     for (let i = 0; i < trackCount; i++) {
-      file.read(bytes, 20)
+      if (file.read(bytes, 20) !== 20) break // The C++ takes the last one again, as often as the file says.
       const startPos = new Vector2(data.getFloat32(0, true), data.getFloat32(4, true))
       const endPos = new Vector2(data.getFloat32(8, true), data.getFloat32(12, true))
       const wtype = data.getInt32(16, true) as waveType
       // Check if this track already exists. (If the last one does, the C++ reads on behind it and puts a wave at the edge of the map.)
-      if (this.findTrack(startPos, endPos, wtype)) continue
+      if (!waveTypeInfo[wtype] || this.findTrack(startPos, endPos, wtype)) continue
 
-      const type = waveTypeInfo[wtype]!
+      const type = waveTypeInfo[wtype]
       let umod = this.bindTrack(wtype)
       if (!umod) continue
       flipU = !flipU // toggle flip state

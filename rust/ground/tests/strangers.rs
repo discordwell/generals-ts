@@ -4,7 +4,7 @@ use ground::{MapFile, PolygonTrigger, TerrainLogic, WorldHeightMap};
 use math::basetype::Coord3D;
 use math::trig::normalizeAngle;
 use text::NameKeyGenerator;
-use xfer::{Snapshot, XferLoad};
+use xfer::{Snapshot, Xfer, XferLoad};
 
 const MANY: i32 = i32::MAX;
 /// The chunks of a file are numbered by this list.
@@ -135,5 +135,12 @@ fn a_packed_map_that_says_it_is_larger_than_any_map_is_not_unpacked() {
         for kind in [b"EAR\0", b"ZL5\0", b"NOX\0", b"EAB\0", b"EAH\0"] {
             assert!(files::decompressData([&kind[..], &size.to_le_bytes(), &[0x78, 0x9c], &[0; 64]].concat()).is_none())
         }
+    }
+}
+
+#[test]
+fn a_block_of_a_saved_game_lies_in_the_file() {
+    for (size, isThere) in [(4, true), (0, true), (5, false), (-1, false), (-8, false), (MANY, false)] {
+        assert_eq!(XferLoad::new(&[ints(&[size]), vec![0; 4]].concat()).beginBlock().is_ok(), isThere, "{size}")
     }
 }

@@ -24,7 +24,7 @@ export function crc32(bytes: Uint8Array): number {
 }
 
 /** Throws when more than `most` bytes come out. */
-const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most = Infinity): Promise<Uint8Array<ArrayBuffer>> => {
+export const through = async (content: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream, most = Infinity): Promise<Uint8Array<ArrayBuffer>> => {
   let size = 0
   const counted = new TransformStream<Uint8Array, Uint8Array>({
     transform(piece, controller) {

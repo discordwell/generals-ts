@@ -5,10 +5,16 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WorldHeightMap,
+  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WaterTracksRenderSystem, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
+import { ChunkLoadClass, MemoryFile } from '../src/formats/chunkio.ts'
+import { getCSFInfo, parseCSF, StringInfo } from '../src/formats/csf.ts'
+import { DDSFileClass } from '../src/formats/dds.ts'
+import { Targa, TGAF_IMAGE, TGAERR_NOTSUPPORTED } from '../src/formats/tga.ts'
+import { parseWav } from '../src/formats/wav.ts'
+import { Load_Mesh } from '../src/formats/w3d.ts'
 import { crc32, readZip } from '../src/formats/zip.ts'
 
 G.TheNameKeyGenerator = new NameKeyGenerator()
@@ -206,6 +212,16 @@ test('a number of the rules has an end, and so has the size of a thing', () => {
   }
 })
 
+test('no more than a thousand of something are made at once', () => {
+  const count = ref(0), read = (text: string): INI => standIn<INI>({ getNextToken: () => text })
+  for (const [text, is, unsigned] of [['7', 7, 7], ['2000000000', 1000, 1000], ['-1', -1, 1000]] as const) {
+    INI.parseCount(read(text), null, count, null)
+    assert.equal(count.value, is)
+    INI.parseUnsignedCount(read(text), null, count, null)
+    assert.equal(count.value, unsigned)
+  }
+})
+
 test('a train goes round a track, and is somewhere on one of no length', () => {
   assert.deepEqual([aroundTrack(250, 100), aroundTrack(-30, 100), aroundTrack(100, 100)], [50, 70, 100])
   for (const [distance, length] of [[5, 0], [-5, 0], [0, 0], [1e30, 100], [Infinity, 100], [NaN, 100]] as const) assert.equal(aroundTrack(distance, length), 0)
@@ -227,4 +243,94 @@ test('mines of no size, or along a wall of none, are laid in a moment', () => {
     assert.ok(laid(() => placeMinesAlongLine.call(field, from, to, mine(size), true)) <= 1001)
     assert.ok(laid(() => placeMinesAroundCircle.call(field, from, 100, mine(size))) <= 1001)
   }
+})
+
+test('a picture of a few bytes does not get room for one of gigabytes', () => {
+  const tga = Buffer.alloc(64)
+  tga[2] = 10
+  tga.writeInt16LE(23_000, 12)
+  tga.writeInt16LE(23_000, 14)
+  tga[16] = 32
+  assert.equal(new Targa().Load(tga, TGAF_IMAGE), TGAERR_NOTSUPPORTED)
+  const dds = (width: number, levels: number): DDSFileClass => {
+    const file = Buffer.alloc(256)
+    for (const [at, value] of [[4, 124], [12, 64], [16, width], [28, levels]] as const) file.writeUInt32LE(value, at)
+    file.write('DXT1', 84)
+    return new DDSFileClass(file, 0)
+  }
+  assert.equal(dds(64, 7).Get_Mip_Level_Count(), 5)
+  assert.ok(dds(64, 0xffffffff).Get_Mip_Level_Count() <= 32)
+  assert.equal(dds(0xffffffff, 1).Is_Available(), false)
+})
+
+test('a model that says it has more points than any is none', () => {
+  const mesh = (points: number): ReturnType<typeof Load_Mesh> => {
+    const file = Buffer.alloc(8 + 116)
+    file.writeUInt32LE(0x1f, 0)
+    file.writeUInt32LE(116, 4)
+    file.writeUInt32LE(points, 8 + 44)
+    return Load_Mesh(new ChunkLoadClass(new MemoryFile(file)))
+  }
+  assert.equal(mesh(3)!.Vertex.length, 9)
+  assert.equal(mesh(1 << 28), null)
+})
+
+test('a table of texts ends with its file', () => {
+  const file = (bytes: Uint8Array): Parameters<typeof parseCSF>[0] => {
+    let at = 0
+    return { read: (to, count) => { const piece = bytes.subarray(at, at + count); to.set(piece); at += piece.length; return piece.length } }
+  }
+  const words = (...all: number[]): Uint8Array => Buffer.from(Int32Array.from(all).buffer)
+  const [ID, LABEL, STRING] = [0x43534620, 0x4c424c20, 0x53545220]
+  assert.equal(getCSFInfo(file(words(ID, 3, MANY, 0, 0, 0))), null)
+  assert.equal(getCSFInfo(file(words(ID, 3, 5, 0, 0, 0))), 5)
+  assert.equal(parseCSF(file(words(ID, 3, 1, 0, 0, 0, LABEL, MANY, 0, STRING, 0)), [new StringInfo()]), false)
+})
+
+test('the waves beside a map end with their file', () => {
+  const bytes = Buffer.concat([Buffer.from(Float32Array.of(1, 2, 3, 4).buffer), int(0), int(MANY)])
+  let at = 0, waves = 0
+  const file = { seek: (to: number, mode?: number) => (at = mode ? bytes.length + to : to), read: (to: Uint8Array | null, count: number) => { const piece = bytes.subarray(at, at + count); to!.set(piece); at += piece.length; return piece.length }, close: () => {} }
+  G.TheTerrainLogic = standIn<typeof G.TheTerrainLogic>({ getSourceFilename: () => 'a.map' })
+  G.TheGameState = standIn<typeof G.TheGameState>({ isInSaveDirectory: () => false })
+  G.TheFileSystem = standIn<typeof G.TheFileSystem>({ openFile: () => file })
+  WaterTracksRenderSystem.prototype.loadTracks.call(standIn<WaterTracksRenderSystem>({ findTrack: () => null, bindTrack: () => (waves++, null) }))
+  assert.equal(waves, 1)
+})
+
+test('a file that is larger than the archive in which it lies is not there', () => {
+  const big = (number: number): Buffer => { const bytes = Buffer.alloc(4); bytes.writeUInt32BE(number); return bytes }
+  const bytes = Buffer.concat([Buffer.from('BIGF'), big(0), big(2), big(0), big(0), big(4), Buffer.from('a.ini\0'), big(0), big(0xfffffff0), Buffer.from('b.ini\0')])
+  let at = 0
+  G.TheLocalFileSystem = standIn<typeof G.TheLocalFileSystem>({ openFile: () => ({
+    size: () => bytes.length, seek: (to: number) => (at = to), close: () => {},
+    read: (to: Uint8Array | null, count: number) => { const piece = bytes.subarray(at, at + count); to!.set(piece); at += piece.length; return piece.length },
+  }) })
+  const archive = new Win32BIGFileSystem().openArchiveFile('mod.big')!
+  assert.ok(archive.getArchivedFileInfo('a.ini'))
+  assert.equal(archive.getArchivedFileInfo('b.ini'), null)
+})
+
+test('a sound that is none is not heard, and ends nothing', () => {
+  const sound = (format: number, channels: number, rate: number, align: number, bits: number, cut = 0): ReturnType<typeof parseWav> => {
+    const file = Buffer.alloc(44 + 64)
+    file.write('RIFF', 0)
+    file.write('WAVEfmt ', 8)
+    for (const [at, value] of [[16, 16], [24, rate], [40, 64]] as const) file.writeUInt32LE(value, at)
+    for (const [at, value] of [[20, format], [22, channels], [32, align], [34, bits]] as const) file.writeUInt16LE(value, at)
+    file.write('data', 36)
+    const bytes = new Uint8Array(file.subarray(0, file.length - cut))
+    return parseWav((offset, count) => bytes.slice(offset, offset + count), bytes.length)
+  }
+  assert.equal(sound(1, 2, 22050, 4, 16)!.samples, 16)
+  assert.ok(sound(17, 1, 22050, 32, 4)!.samples > 0)
+  for (const bad of [sound(1, 2, 22050, 4, 0), sound(1, 1, 0, 2, 16), sound(17, 2, 22050, 0, 4), sound(1, 2, 22050, 4, 16, 80)]) assert.equal(bad, null)
+})
+
+test('a packed map that has nothing but tables in it ends soon', () => {
+  // The word for a new table stands nearly at the end at first, and in front as soon as it has come more often than all others. Behind it: how many bits each of sixteen groups has.
+  const table = '001' + '01' + '1'.repeat(14), many = ('111111100' + table + ('000000' + table).repeat(400_007)).slice(0, 10_000_000), bytes = Buffer.from(Array.from({ length: many.length / 8 }, (_, i) => parseInt(many.slice(8 * i, 8 * i + 8), 2)))
+  const start = performance.now()
+  assert.equal(CompressionManager.decompressData(Buffer.concat([Buffer.from('NOX\0'), int(1000), bytes]), bytes.length + 8, new Uint8Array(1000), 1000), 0)
+  assert.ok(performance.now() - start < 1000)
 })

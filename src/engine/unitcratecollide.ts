@@ -27,7 +27,7 @@ import {
 const nk = new StaticNameKey('UnitCrateCollide')
 
 const dataFieldParse: readonly FieldParse<UnitCrateCollideModuleData>[] = [
-  ['UnitCount', INI.parseUnsignedInt, null, 'm_unitCount'],
+  ['UnitCount', INI.parseUnsignedCount, null, 'm_unitCount'],
   ['UnitName', INI.parseAsciiString, null, 'm_unitType'],
   [null, null, null, 0],
 ]

@@ -56,7 +56,8 @@ export class UserPreferences extends Map<string, string> {
       const bytes = fp.readEntireAndClose()
       for (let start = 0, end = 0; start < bytes.length; start = end) {
         // fgets: a line that is longer than the buffer goes on as the next one.
-        end = Math.min(bytes.indexOf(10, start) + 1 || bytes.length, start + LINE_LEN - 1)
+        const piece = bytes.subarray(start, start + LINE_LEN - 1)
+        end = start + (piece.indexOf(10) + 1 || piece.length)
         const buf = String.fromCharCode(...bytes.subarray(start, end)).split('\0')[0]!
 
         const line = ref(trim(buf))

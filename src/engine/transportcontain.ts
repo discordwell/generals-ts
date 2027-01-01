@@ -61,7 +61,7 @@ export class TransportContainModuleData extends OpenContainModuleData {
   static parseInitialPayload(ini: INI, instance: TransportContainModuleData): void {
     const name = ini.getNextToken()
     const countStr = ini.getNextTokenOrNull()
-    const count = countStr !== null ? INI.scanInt(countStr) : 1
+    const count = countStr !== null ? INI.scanCount(countStr) : 1
 
     instance.m_initialPayload.name = name
     instance.m_initialPayload.count = count

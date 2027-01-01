@@ -152,7 +152,8 @@ impl<'a> DataChunkInput<'a> {
             self.contents.push((id, &name[..name.iter().position(|&c| c == 0).unwrap_or(name.len())]));
         }
         self.isOpened = count > 0 && !self.atEndOfFile();
-        self.dense = self.contents.first().map(|&(first, _)| first).filter(|&first| self.contents.iter().zip(first..).all(|(&(id, _), want)| id == want));
+        self.dense =
+            self.contents.first().map(|&(first, _)| first).filter(|&first| self.contents.iter().zip(0..).all(|(&(id, _), i)| id == first.wrapping_add(i)));
         if self.dense.is_none() {
             // The original goes through its list from the last one on, so of several with a number the last one counts.
             self.contents.reverse();

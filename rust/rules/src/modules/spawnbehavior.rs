@@ -25,11 +25,11 @@ fields! {
     #[derive(Clone)]
     pub struct SpawnBehaviorModuleData : BehaviorModuleData {
         /// How many spawn I maintain
-        m_spawnNumberData: i32, "SpawnNumber": INI::parseInt;
+        m_spawnNumberData: i32, "SpawnNumber": INI::parseCount;
         /// After this many frames, I can replace one
         m_spawnReplaceDelayData: i32, "SpawnReplaceDelay": signed(INI::parseDurationUnsignedInt);
         /// How many should I make immediately, ignoring the delay?
-        m_initialBurst: i32, "InitialBurst": INI::parseInt;
+        m_initialBurst: i32, "InitialBurst": INI::parseCount;
         /// Do I just spawn once and go dormant?
         m_isOneShotData: bool, "OneShot": INI::parseBool;
         /// Can I reclaim orphans for purposes of spawning

@@ -53,6 +53,13 @@ impl INI<'_> {
     pub fn parseUnsignedInt(ini: &mut INI) -> Result<u32> {
         INI::scanUnsignedInt(ini.getNextToken()?)
     }
+    /// Not in the C++: how many of something are made at once. The game has 200 at most, and a map that says a thousand million would stand still for ever.
+    pub fn parseCount(ini: &mut INI) -> Result<i32> {
+        INI::scanCount(ini.getNextToken()?)
+    }
+    pub fn parseUnsignedCount(ini: &mut INI) -> Result<u32> {
+        Ok(INI::parseUnsignedInt(ini)?.min(MOST_AT_ONCE as u32))
+    }
     pub fn parseReal(ini: &mut INI) -> Result<f32> {
         INI::scanReal(ini.getNextToken()?)
     }

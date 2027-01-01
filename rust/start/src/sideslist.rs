@@ -116,7 +116,7 @@ impl TeamsInfo {
         let mut d = Names(team, names);
         let mut info = TeamTemplateInfo::default();
         for i in 1..=7 {
-            let [minUnits, maxUnits] = ["Min", "Max"].map(|which| d.int(&format!("teamUnit{which}Count{i}")));
+            let [minUnits, maxUnits] = ["Min", "Max"].map(|which| d.int(&format!("teamUnit{which}Count{i}")).min(rules::MOST_AT_ONCE));
             let (key, isNamed) = (format!("teamUnitType{i}"), d.1.nameToKey(format!("teamUnitType{i}").as_bytes()));
             if maxUnits > 0 && d.0.getAsciiString(isNamed).is_some() {
                 info.m_unitsInfo.push(TCreateUnitsInfo { minUnits, maxUnits, unitThingName: d.text(&key) })

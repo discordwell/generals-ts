@@ -74,6 +74,9 @@ impl<'a> DDSFile<'a> {
         if number(0) as usize != SIZEOF_LegacyDDSURFACEDESC2 {
             return None;
         }
+        if number(8).max(number(12)) > crate::tga::LARGEST_SIDE {
+            return None;
+        }
         // Bare numbers of D3DFORMAT, which the C++ would know here, stand in no file.
         let Format = match &desc[80..84] {
             b"DXT1" => WW3D_FORMAT_DXT1,
@@ -144,7 +147,7 @@ impl<'a> DDSFile<'a> {
             WW3D_FORMAT_UNKNOWN => size,
             _ => size * 16,
         };
-        if self.Type == DDS_VOLUME { size * half(self.FullDepth) } else { size }
+        if self.Type == DDS_VOLUME { size.saturating_mul(half(self.FullDepth)) } else { size }
     }
 
     /// The blocks of one level, fewer where the file breaks off. Only a cube map has other faces than 0.

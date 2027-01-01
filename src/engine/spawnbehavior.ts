@@ -71,7 +71,7 @@ export class SpawnBehaviorModuleData extends BehaviorModuleData {
 }
 
 const dataFieldParse: readonly FieldParse<SpawnBehaviorModuleData>[] = [
-  ['SpawnNumber', INI.parseInt, null, 'm_spawnNumberData'],
+  ['SpawnNumber', INI.parseCount, null, 'm_spawnNumberData'],
   ['SpawnReplaceDelay', INI.parseDurationUnsignedInt, null, 'm_spawnReplaceDelayData'],
   ['OneShot', INI.parseBool, null, 'm_isOneShotData'],
   ['CanReclaimOrphans', INI.parseBool, null, 'm_canReclaimOrphans'],
@@ -80,7 +80,7 @@ const dataFieldParse: readonly FieldParse<SpawnBehaviorModuleData>[] = [
   ['SpawnTemplateName', INI.parseAsciiStringVectorAppend, null, 'm_spawnTemplateNameData'],
   ['SpawnedRequireSpawner', INI.parseBool, null, 'm_spawnedRequireSpawner'],
   ['PropagateDamageTypesToSlavesWhenExisting', INI.parseDamageTypeFlags, null, 'm_damageTypesToPropagateToSlaves'],
-  ['InitialBurst', INI.parseInt, null, 'm_initialBurst'],
+  ['InitialBurst', INI.parseCount, null, 'm_initialBurst'],
   ['SlavesHaveFreeWill', INI.parseBool, null, 'm_slavesHaveFreeWill'],
   [null, null, null, 0],
 ]

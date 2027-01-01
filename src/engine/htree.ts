@@ -57,6 +57,9 @@ function farthest(motion: HAnimClass, pivot_index: number): number {
   return most
 }
 
+/** Not in the C++. Each object that hangs on a bone names it in 16 bits. */
+const MOST_PIVOTS = 1 << 16
+
 /**
  * A hierarchy of coordinate systems in an initial configuration. All motion data is applied to one of these objects. Motion is stored as deltas from the
  * hierarchy tree's initial configuration.
@@ -113,7 +116,7 @@ export class HTreeClass {
     }
     this.Name = header.Name
     this.NumPivots = header.NumPivots | 0
-    if (this.NumPivots < 1) return HTreeClass.LOAD_ERROR
+    if (this.NumPivots < 1 || this.NumPivots >= MOST_PIVOTS) return HTreeClass.LOAD_ERROR
     this.Pivot = Array.from({ length: this.NumPivots }, () => new PivotClass())
 
     while (cload.Open_Chunk()) {
