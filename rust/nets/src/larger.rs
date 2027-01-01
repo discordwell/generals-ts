@@ -21,7 +21,7 @@ pub struct Small<'a> {
 /// Below this nobody sees the colour.
 const UNSEEN: u8 = 16;
 /// What the nets see around the picture. With it the sides of 64, 128 and 256 points are as DAT wants them, a number of times 32.
-pub(crate) const RIM: usize = 16;
+const RIM: usize = 16;
 
 /// Four times as wide and high: the mean of what several nets make of it, by their shares, held to the colours of the small one. Where nets see the same line, it stays sharp; what only one invents goes under.
 /// The cover goes through a net of its own, as a grey picture, so that slanting edges come out straight.
@@ -121,7 +121,7 @@ fn beyond(at: i32, size: usize, goes: bool) -> usize {
     }) as usize
 }
 /// With what lies beyond its edges around it: the other side, or a mirror
-pub(crate) fn rimmed(t: &T, goes: [bool; 2]) -> T {
+fn rimmed(t: &T, goes: [bool; 2]) -> T {
     let mut to = T::new(t.w + 2 * RIM, t.h + 2 * RIM, t.d);
     for y in 0..to.h {
         for x in 0..to.w {
@@ -131,7 +131,7 @@ pub(crate) fn rimmed(t: &T, goes: [bool; 2]) -> T {
     }
     to
 }
-pub(crate) fn cut(t: &T, rim: usize) -> T {
+fn cut(t: &T, rim: usize) -> T {
     let mut to = T::new(t.w - 2 * rim, t.h - 2 * rim, t.d);
     for y in 0..to.h {
         for x in 0..to.w {
@@ -140,7 +140,7 @@ pub(crate) fn cut(t: &T, rim: usize) -> T {
     }
     to
 }
-pub(crate) fn smaller(t: &T, by: usize) -> T {
+fn smaller(t: &T, by: usize) -> T {
     let mut to = T::new(t.w / by, t.h / by, t.d);
     for y in 0..to.h * by {
         for x in 0..to.w * by {
