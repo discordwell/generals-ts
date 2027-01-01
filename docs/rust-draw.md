@@ -106,7 +106,7 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
 On 1 January 2027 a page with 64 armies took 51 GB of a Mac's graphics memory. Nothing had been made and forgotten: each house that flattened the ground sent a table of the ground once for every cliff on the map, 97 GB in one picture, and the
 browser keeps each of these writes until the card is through with the picture, without a limit. So three numbers count, and not only the first:
 
-- **What is kept.** A whole game stays below a gigabyte: rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400 (`larger.ts`).
+- **What is kept**, with all of the better graphics, at 1440 by 900: 0.6 GB with 2 players, 0.8 with 64 armies after six minutes. Rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400 (`larger.ts`).
 - **What goes there in one picture**, in parts of textures and buffers. Chromium on Metal makes a new piece of memory for each of them.
 - **Parts of a buffer that the card still uses.** There Chromium on Metal makes a whole new buffer for each (`putDataInNewBufferAndStartUsingNewBuffer` in ANGLE's `BufferMtl.mm`). What is added at the end goes through `Growing` of `store.rs`, which
   lets the card copy it out of a small one; what is another one in each picture is filled whole, with `buffer_size` before it.
