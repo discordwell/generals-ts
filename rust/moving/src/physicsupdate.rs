@@ -137,11 +137,11 @@ impl PhysicsBehavior {
         // A fault of the C++: it hands -1.0f and 1.0f to the function for whole numbers, so each of the three is -1, 0 or 1.
         let d = data::<PhysicsBehaviorModuleData>(w, this.idx());
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_yawRate += perStep(w, d.m_shockMaxYaw) * randomModifier;
+        w[this].m_yawRate += d.m_shockMaxYaw * randomModifier;
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_pitchRate += perStep(w, d.m_shockMaxPitch) * randomModifier;
+        w[this].m_pitchRate += d.m_shockMaxPitch * randomModifier;
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_rollRate += perStep(w, d.m_shockMaxRoll) * randomModifier;
+        w[this].m_rollRate += d.m_shockMaxRoll * randomModifier;
         if !w[this].getFlag(Flag::IS_IN_UPDATE) {
             w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
         }

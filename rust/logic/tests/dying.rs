@@ -7,7 +7,7 @@ use math::basetype::Coord3D;
 use object::*;
 use std::sync::Arc;
 use threads::Threads;
-use world::{Class, Order, World};
+use world::{Class, Order, W, World};
 
 const WAYS: [(Order, u32); 3] = [(Order::Exact, 30), (Order::Fast(1), 30), (Order::Fast(1), 60)];
 
@@ -263,6 +263,40 @@ fn a_helicopter_comes_down_in_a_spiral_and_leaves_its_wreck() {
     });
     for (i, within) in [0.1, 25.0, 0.3].into_iter().enumerate() {
         same(&down.map(|it| it[i]), within)
+    }
+}
+
+/// Whom a blast tumbles about turns as fast with 60 steps, and not half as fast: the rules have that for a step already.
+#[test]
+fn a_blast_turns_as_fast_however_fine_the_steps_are() {
+    let fast = WAYS.map(|way| {
+        let mut files = Files::new();
+        let physics = files.physics();
+        let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[physics]);
+        let mut game = files.begin(way);
+        let it = game.put(soldier, 0, 0.0, 0.0, 0.0);
+        let mut most = [0.0; 3];
+        for _ in 0..50 {
+            let (before, rates) = game.w.now(it, |w| {
+                let mut w = w.be(it);
+                let this = w.mine(w[it].m_physics.unwrap());
+                let rates = |w: &W| [w[this].m_yawRate, w[this].m_pitchRate, w[this].m_rollRate];
+                let before = rates(&w);
+                PhysicsBehavior_applyRandomRotation(&mut w, this);
+                (before, rates(&w))
+            });
+            for ((most, rate), before) in most.iter_mut().zip(rates).zip(before) {
+                let it = (rate - before).abs() * game.steps as Real;
+                if it > *most {
+                    *most = it
+                }
+            }
+        }
+        most
+    });
+    for i in 0..3 {
+        assert!(fast[0][i] > 0.5, "{fast:?}");
+        same(&fast.map(|it| it[i]), 0.01)
     }
 }
 

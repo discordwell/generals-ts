@@ -362,9 +362,10 @@ fn nobody_aims_through_a_house() {
 #[test]
 fn who_stands_keeps_his_height_when_the_ground_goes() {
     thread_local!(static GROUND: std::cell::Cell<Real> = const { std::cell::Cell::new(0.0) });
-    slots::TerrainLogic_getLayerHeight.fill(|_, _, _, _| GROUND.get());
     for order in [Order::Exact, FAST] {
         let mut f = field(order, 1);
+        // After the first game, which fills them all.
+        slots::TerrainLogic_getLayerHeight.fill(|_, _, _, _| GROUND.get());
         let man = f.put(f.man, 0, 500.0, 500.0);
         (0..3).for_each(|_| logic::update(&mut f.w));
         let isAbove = |f: &mut Field| f.w.now(man, |w| Object::isAboveTerrain(w, man));

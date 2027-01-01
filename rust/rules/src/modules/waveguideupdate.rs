@@ -42,7 +42,7 @@ fields! {
         m_damageRadius: Real, "DamageRadius": INI::parseReal;
         m_damageAmount: Real, "DamageAmount": INI::parseReal;
         /// force strength we topple things with
-        m_toppleForce: Real, "ToppleForce": INI::parseReal;
+        m_toppleForce: Real, "ToppleForce": perFrame(INI::parseReal);
         /// random splash sound to play sometimes during the wave
         m_randomSplashSound: AsciiString, "RandomSplashSound": parseAudioEventRTS;
         /// number from 1-100 that must be above to play
