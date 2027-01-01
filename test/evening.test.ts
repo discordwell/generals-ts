@@ -54,8 +54,11 @@ test('a standstill of more than two seconds is found, and for whom it was', () =
   const faults = faultsOf(evening(waits[0]!, came(1), ...waits.slice(1)))
   assert.deepEqual(faults.map(({ kind, who }) => `${kind}: ${who}`), ['standstill: 4 players'])
   assert.match(faults[0]!.what, /17\.0 s in match 1 .*gone Guest 1/)
+  const longer = came(0)
+  longer.sayings.push(stand(50, 2.01))
+  assert.deepEqual(kinds(evening(longer, came(1))), ['standstill: Host'])
   const short = came(0)
-  short.sayings.push(stand(50, 2.1))
+  short.sayings.push(stand(50, 1.9))
   assert.deepEqual(faultsOf(evening(short, came(1))), [])
 })
 test('a standstill on a machine that is too full says so', () => {

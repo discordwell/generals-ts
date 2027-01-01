@@ -27,8 +27,6 @@ export interface Fault {
 
 /** Seconds. */
 const LONGEST_STAND = 2
-/** From five players on a room waits for just two seconds, and then the next frame has to come and be noticed: in the first evening that had this rule each such wait was measured as 2.0 to 2.1 s. */
-const MEASURED = 0.25
 /** Fewer players wait for whoever is gone as long as the room says (usualWaiting in src/net/protocol.ts): that is fairer among few. */
 const CROWD = 5
 const LONGEST_START = 15
@@ -122,7 +120,7 @@ export function faultsOf(evening: Evening): Fault[] {
     const stands = new Map<number, Of<'stand'>['stand']>()
     for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
     for (const { from, ms, why, game, frame } of stands.values()) {
-      if (ms <= (LONGEST_STAND + MEASURED) * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
+      if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
       if (all.length < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
       const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
       // Who stands for the same reason at the same moment is told of in one line.
