@@ -782,6 +782,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_LOAD_MAP)
+    CachedFileInputStream.last = null
 
     const d = new Dict()
     let progressCount = LOAD_PROGRESS_SIDE_POPULATION
@@ -1227,7 +1228,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         G.TheGameClient!.preloadAssets(TheGlobalData.m_timeOfDay)
       }
     }
-    if (!loadingSaveGame) G.TheAI!.pathfinder()!.prepareGrounds()
     startReadingAhead()
 
     // put this here somewhat randomly.
@@ -2444,7 +2444,6 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         // that objects can move on. Also, map objects need recalculation. jba.
         //
         G.TheAI!.pathfinder()!.newMap()
-        G.TheAI!.pathfinder()!.prepareGrounds()
       }
     }
 

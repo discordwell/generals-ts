@@ -82,16 +82,18 @@ export class LargeMap {
   /** Are all cells of a tile clear, as most are? CLEAR, NOT_CLEAR or 0 as long as nobody has looked. */
   private readonly clear: Uint8Array
   private grounds: LargeGround[] = []
+  /** Those that are made in spare time, before anybody has asked for them */
+  private early: LargeGround[] = []
   private readonly inside = new IRegion2D()
   readonly pathfinder: Pathfinder
 
   constructor(pathfinder: Pathfinder) {
     this.pathfinder = pathfinder
     const { lo, hi } = pathfinder.m_extent
-    this.add(PathfindLayerEnum.LAYER_GROUND, pathfinder.m_blockOfMapCells![0]!.m_block, lo.x, lo.y, hi.x - lo.x + 1, hi.y - lo.y + 1)
+    this.add(PathfindLayerEnum.LAYER_GROUND, pathfinder.m_blockOfMapCells!, lo.x, lo.y, hi.x - lo.x + 1, hi.y - lo.y + 1)
     for (let layer = PathfindLayerEnum.LAYER_GROUND + 1; layer < PathfindLayerEnum.LAYER_LAST; layer++) {
       const bridge = pathfinder.m_layers[layer]!
-      if (!bridge.isUnused() && bridge.m_blockOfMapCells?.length) this.add(layer, bridge.m_blockOfMapCells[0]!.m_block, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
+      if (!bridge.isUnused() && bridge.m_blockOfMapCells?.count) this.add(layer, bridge.m_blockOfMapCells, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
     }
     this.clear = new Uint8Array(this.tileCount)
   }
@@ -112,6 +114,7 @@ export class LargeMap {
   touch(tile: number): void {
     this.clear[tile] = 0
     for (const ground of this.grounds) ground.touch(tile)
+    for (const ground of this.early) ground.touch(tile)
   }
   /** Is there nothing but clear cells in this tile, and in those that touch it if somebody is wider than one cell? No tells nothing. */
   isClear(tile: number, radius: number): boolean {
@@ -143,10 +146,22 @@ export class LargeMap {
       for (let j = tileAt(pos.y - radius, y, height); j <= tileAt(pos.y + radius, y, height); j++) this.touch(i * tilesY + j)
     }
   }
-  /** Works out the ways through the tiles of all grounds, a few with each step, so that the first order that leads across the whole map does not have to. */
-  *workOutWays(): Generator<void> {
+  /**
+   * In steps of a millisecond or so, so that no order has to wait for it: the grounds for all that can be built and moves on the ground, and then the ways through their tiles, which the first order across the whole map needs.
+   * When that happens differs from machine to machine, and nobody can tell: what has been asked for is the same everywhere.
+   */
+  *workAhead(): Generator<void> {
+    for (const ground of kindsToBuild(this.pathfinder).map(({ surfaces, isCrusher, radius }) => this.groundAhead(surfaces, isCrusher, radius))) for (const one of [ground, ground.crowdAhead()]) while (one.step()) yield
     let count = 0
-    for (const ground of this.grounds) for (const one of [ground, ground.forOthers()]) for (let tile = 0; one && tile < this.tileCount; tile++) if (one.fields[tile]!.workOut() && ++count % 4 === 0) yield
+    for (const ground of [...this.grounds, ...this.early]) for (const one of [ground, ground.crowdAhead()]) for (let tile = 0; tile < this.tileCount; tile++) if (one.fields[tile]!.workOut() && ++count % 4 === 0) yield
+  }
+  private groundAhead(surfaces: number, isCrusher: boolean, radius: number): LargeGround {
+    const isInside = this.looksInside(true)
+    const known = [...this.grounds, ...this.early].find(ground => ground.is(surfaces, isCrusher, radius, isInside))
+    if (known) return known
+    const ground = new LargeGround(this, surfaces, isCrusher, radius, isInside)
+    this.early.push(ground)
+    return ground
   }
   sheetOf(cell: number): LargeSheet {
     let i = this.sheets.length - 1
@@ -157,20 +172,27 @@ export class LargeMap {
     for (const sheet of this.sheets) if (sheet.layer === layer) return sheet
     return this.sheets[0]!
   }
-  /** The ground as this kind of mover sees it. Only a computer's units may leave the part of the map that the player sees. */
-  ground(surfaces: number, isCrusher: boolean, radius: number, isHuman: boolean): LargeGround {
+  /** Only a computer's units may leave the part of the map that the player sees. */
+  private looksInside(isHuman: boolean): boolean {
     const { m_logicalExtent: inside, m_extent: all } = this.pathfinder
     if (inside.lo.x !== this.inside.lo.x || inside.lo.y !== this.inside.lo.y || inside.hi.x !== this.inside.hi.x || inside.hi.y !== this.inside.hi.y) {
       this.inside.set(inside)
       this.grounds = this.grounds.filter(ground => !ground.isInside)
+      this.early = this.early.filter(ground => !ground.isInside)
     }
-    const isInside = isHuman && (inside.lo.x > all.lo.x || inside.lo.y > all.lo.y || inside.hi.x < all.hi.x || inside.hi.y < all.hi.y)
+    return isHuman && (inside.lo.x > all.lo.x || inside.lo.y > all.lo.y || inside.hi.x < all.hi.x || inside.hi.y < all.hi.y)
+  }
+  /** The ground as this kind of mover sees it */
+  ground(surfaces: number, isCrusher: boolean, radius: number, isHuman: boolean): LargeGround {
+    const isInside = this.looksInside(isHuman)
     for (const ground of this.grounds) {
-      if (ground.surfaces !== surfaces || ground.isCrusher !== isCrusher || ground.radius !== radius || ground.isInside !== isInside) continue
+      if (!ground.is(surfaces, isCrusher, radius, isInside)) continue
       ground.renew()
       return ground
     }
-    const ground = new LargeGround(this, surfaces, isCrusher, radius, isInside)
+    const at = this.early.findIndex(ground => ground.is(surfaces, isCrusher, radius, isInside))
+    const ground = at < 0 ? new LargeGround(this, surfaces, isCrusher, radius, isInside) : this.early.splice(at, 1)[0]!
+    ground.begin()
     this.grounds.push(ground)
     return ground
   }
@@ -352,28 +374,60 @@ export class LargeGround {
     this.tileFirst = new Int32Array(map.tileCount + 1)
     this.touched = new Uint8Array(map.tileCount).fill(1)
     this.changedIn = new Int32Array(map.tileCount)
-    this.renew()
   }
 
+  is(surfaces: number, isCrusher: boolean, radius: number, isInside: boolean): boolean { return this.surfaces === surfaces && this.isCrusher === isCrusher && this.radius === radius && this.isInside === isInside }
   touch(tile: number): void {
     this.touched[tile] = 1
     this.isTouched = true
   }
   /** The same ground for a crowd, to which a narrow place is dearer than a way around it */
   forCrowd(): LargeGround {
-    this.crowd ??= new LargeGround(this.map, this.surfaces, this.isCrusher, this.radius, this.isInside, this)
-    this.crowd.renew()
-    return this.crowd
+    const crowd = this.crowdAhead()
+    if (crowd.isEarly) crowd.begin()
+    else crowd.renew()
+    return crowd
   }
-  /** The crowd's as it is, or null if no crowd has asked */
-  forOthers(): LargeGround | null { return this.crowd }
+  /** The same before anybody has asked */
+  crowdAhead(): LargeGround { return this.crowd ??= new LargeGround(this.map, this.surfaces, this.isCrusher, this.radius, this.isInside, this) }
+  /** Nobody has asked for it yet. */
+  private isEarly = true
+  /** What is left of its making */
+  private work: Generator<void> | null = null
+  /** A piece of its making in spare time. False when it is done, or somebody has asked for it meanwhile. */
+  step(): boolean {
+    if (!this.isEarly || this.version > 0) return false
+    this.work ??= this.renewInSteps()
+    if (this.work.next().done) this.work = null
+    return this.work !== null
+  }
+  /** When somebody asks for the first time. Whatever was made before, it looks as if all of it was made now. */
+  begin(): void {
+    if (this.work) while (!this.work.next().done);
+    this.work = null
+    this.renew()
+    this.isEarly = false
+    if (this.crowd?.version === 0) {
+      this.crowd.isEarly = false // It is half made, and begins anew when somebody asks for it.
+      this.crowd = null
+    } else if (this.crowd) {
+      this.crowd.renew()
+      this.crowd.baseVersion = 1
+    }
+    this.version = 1
+    this.changedIn.fill(1)
+  }
   /** Makes anew what the cells that have changed belong to. */
   renew(): void {
-    const changed = this.base ? this.readBase(this.base) : this.readTouched()
-    if (changed) this.renewTiles(changed)
+    if (this.base ? this.baseVersion === this.base.version : !this.isTouched) return
+    for (const steps = this.renewInSteps(); !steps.next().done;);
+  }
+  private *renewInSteps(): Generator<void> {
+    const changed = yield* this.base ? this.readBase(this.base) : this.readTouched()
+    if (changed) yield* this.renewTiles(changed)
   }
   /** Reads the cells of the map again where they have changed. Returns the tiles in which that makes a difference, or null. */
-  private readTouched(): Uint8Array | null {
+  private *readTouched(): Generator<void, Uint8Array | null> {
     if (!this.isTouched) return null
     this.isTouched = false
     const { tileCount } = this.map
@@ -389,18 +443,23 @@ export class LargeGround {
       if (!changed[tile]) continue
       if (this.readCells(tile)) isSame = false
       else changed[tile] = 0
+      if (tile % 64 === 63) yield
     }
     // Which tiles lead onto a bridge depends on more than the cells that a mover sees.
     return this.findLinks(changed) || !isSame ? changed : null
   }
   /** The same for a crowd. How wide a place is depends on what is up to NARROW cells away, which is less than a tile. */
-  private readBase(base: LargeGround): Uint8Array | null {
-    if (this.baseVersion === base.version) return null
+  private *readBase(base: LargeGround): Generator<void, Uint8Array | null> {
+    const { version } = base
+    if (this.baseVersion === version) return null
     const { tileCount } = this.map
     const changed = new Uint8Array(tileCount)
     for (let tile = 0; tile < tileCount; tile++) if (base.changedIn[tile]! > this.baseVersion) this.markAround(tile, changed)
-    for (let tile = 0; tile < tileCount; tile++) if (changed[tile] && !this.readWidths(tile, base) && this.baseVersion > 0) changed[tile] = 0
-    this.baseVersion = base.version
+    for (let tile = 0; tile < tileCount; tile++) {
+      if (changed[tile] && !this.readWidths(tile, base) && this.baseVersion > 0) changed[tile] = 0
+      if (tile % 64 === 63) yield
+    }
+    this.baseVersion = version
     this.findLinks(changed)
     return changed
   }
@@ -459,7 +518,7 @@ export class LargeGround {
     const ty = tileY[tile]! >> SHIFT
     for (let i = Math.max(tx - 1, 0); i <= Math.min(tx + 1, tilesX - 1); i++) for (let j = Math.max(ty - 1, 0); j <= Math.min(ty + 1, tilesY - 1); j++) marks[firstTile + i * tilesY + j] = 1
   }
-  private renewTiles(changed: Uint8Array): void {
+  private *renewTiles(changed: Uint8Array): Generator<void> {
     const { tileSheet, tileX, tileY, tileCount } = this.map
     const again = changed.slice()
     const isChanged = (gates: readonly number[], now: readonly number[]): boolean => gates.length !== now.length || gates.some((at, i) => at !== now[i])
@@ -479,9 +538,14 @@ export class LargeGround {
         if (isChanged(this.gatesY[tile]!, gates)) again[tile] = again[nextY] = 1
         this.gatesY[tile] = gates
       }
+      if (tile % 128 === 127) yield
     }
     this.countGates()
-    for (let tile = 0; tile < tileCount; tile++) if (again[tile]) this.fields[tile] = this.makeFields(tile)
+    yield
+    for (let tile = 0; tile < tileCount; tile++) {
+      if (again[tile]) this.fields[tile] = this.makeFields(tile)
+      if (tile % 128 === 127) yield
+    }
     this.connectGates()
     ++this.version
     for (let tile = 0; tile < tileCount; tile++) if (changed[tile]) this.changedIn[tile] = this.version
@@ -546,11 +610,11 @@ export class LargeGround {
   private isCellOpen({ cells }: LargeSheet, cell: number): boolean {
     const type = cells.m_type[cell] as PathfindCell_CellType
     if (Pathfinder.validLocomotorSurfacesForCellType(type) & this.surfaces & ~LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) return true
-    return type === PathfindCell_CellType.CELL_OBSTACLE && (this.isCrusher && cells.m_cells[cell]!.isObstacleFence() || this.isSite(cells, cell))
+    return type === PathfindCell_CellType.CELL_OBSTACLE && (this.isCrusher && cells.cell(cell).isObstacleFence() || this.isSite(cells, cell))
   }
   private isSite(cells: PathfindCellBlock, cell: number): boolean {
     if ((this.surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) === 0) return false
-    const id = cells.m_cells[cell]!.getObstacleID()
+    const id = cells.cell(cell).getObstacleID()
     let is = this.sites.get(id)
     if (is === undefined) this.sites.set(id, is = G.TheGameLogic!.findObjectByID(id)?.getConstructionPercent() === 0)
     return is
@@ -817,16 +881,19 @@ export function largeMap(): LargeMap {
   return pathfinder.m_large ??= new LargeMap(pathfinder)
 }
 
-/** Makes the grounds for all that can be built and moves on the ground, at the start of a game when everything stands in its place, so that no order has to wait for them. */
-export function prepareGrounds(map: LargeMap): void {
+/** How all see the ground that can be built and move on it, each kind once */
+function kindsToBuild(pathfinder: Pathfinder): { surfaces: number; isCrusher: boolean; radius: number }[] {
   const radius = intRef()
   const center = ref(false)
+  const kinds = new Map<string, { surfaces: number; isCrusher: boolean; radius: number }>()
   for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
     if (!template.isBuildableItem() || template.isKindOf(KindOfType.KINDOF_AIRCRAFT) || !template.isKindOf(KindOfType.KINDOF_VEHICLE) && !template.isKindOf(KindOfType.KINDOF_INFANTRY)) continue
     let surfaces = 0
     for (const locomotor of template.friend_getAIModuleInfo()?.findLocomotorTemplateVector(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []) surfaces |= locomotor?.m_surfaces ?? 0
     if (surfaces === 0 || surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR) continue
-    map.pathfinder.getRadiusAndCenter_Real(template.getTemplateGeometryInfo().getBoundingCircleRadius(), radius, center)
-    map.ground(surfaces, template.getCrusherLevel() > 0, radius.value, true).forCrowd()
+    pathfinder.getRadiusAndCenter_Real(template.getTemplateGeometryInfo().getBoundingCircleRadius(), radius, center)
+    const isCrusher = template.getCrusherLevel() > 0
+    kinds.set(`${surfaces} ${isCrusher} ${radius.value}`, { surfaces, isCrusher, radius: radius.value })
   }
+  return [...kinds.values()]
 }

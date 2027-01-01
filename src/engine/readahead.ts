@@ -16,11 +16,14 @@ let isWaysTurn = false
 /** Nobody had time yet since the game was loaded, so its first picture belongs to that. */
 let isLoaded = true
 
+/** The map of large battles is made when the game's own is ready. */
+function* workAhead(): Generator<void> { yield* largeMap().workAhead() }
+
 /** At the start of a game. */
 export function startReadingAhead(): void {
   isLoaded = false
   files = readFiles()
-  ways = Large.on ? largeMap().workOutWays() : null
+  ways = Large.on ? workAhead() : null
 }
 
 /** Reads one model or texture, or works out some ways. False when all is there, or the game is over. */

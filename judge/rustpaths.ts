@@ -10,7 +10,7 @@ import { closeSync, openSync, writeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, LocomotorSet, mountFolder, type Object as Thing, ObjectID, Path, type PathfindCell, Pathfinder, PathfindLayerEnum, playGenerals, PlayerType, setStringInRegistry, TerrainLogic, type Team, Version, type Weapon,
+  Coord3D, G, GlobalDataFile, HeadlessGameEngine, KindOfType, LocomotorSet, mountFolder, type Object as Thing, ObjectID, Path, PathfindCellBlock, Pathfinder, PathfindLayerEnum, playGenerals, PlayerType, setStringInRegistry, TerrainLogic, type Team, Version, type Weapon,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { start as begin } from './start.ts'
@@ -54,11 +54,11 @@ const MAP = 1, CELLS = 2, ZONES = 3, THING = 4, RELATIONS = 5, GONE = 6, ASK = 7
 
 const pathfinder = (): Pathfinder => G.TheAI!.pathfinder()!
 /** The cells of the ground and then those of each layer, as they lie in Rust */
-const blocks = (): PathfindCell[][] => [pathfinder().m_blockOfMapCells!, ...pathfinder().m_layers.slice(1).map(layer => layer.m_blockOfMapCells ?? [])]
+const blocks = (): PathfindCellBlock[] => [pathfinder().m_blockOfMapCells!, ...pathfinder().m_layers.slice(1).map(layer => layer.m_blockOfMapCells ?? new PathfindCellBlock(0, 0))]
 /** What was written last: of each block its arrays, and three numbers for each cell in which somebody stands or to which he goes */
 interface Known { m_type: Uint8Array; m_flags: Uint8Array; m_pinched: Uint8Array; m_connectsToLayer: Uint8Array; m_zone: Uint32Array; m_obstacleID: Int32Array; units: Int32Array }
 let known: (Known | null)[] = []
-let map: PathfindCell[] | null = null
+let map: PathfindCellBlock | null = null
 let zonesChanged = true
 let ground = new Uint8Array(0)
 let extent = ''
@@ -90,19 +90,19 @@ function tellCells(): void {
   const changed: number[] = []
   let first = 0
   for (const [b, cells] of blocks().entries()) {
-    if (cells.length === 0) continue
-    const block = cells[0]!.m_block, { m_type, m_flags, m_pinched, m_connectsToLayer, m_zone, m_obstacleID, m_aircraftGoal } = block
-    const isNew = !known[b], old = known[b] ??= { m_type: m_type.slice(), m_flags: m_flags.slice(), m_pinched: m_pinched.slice(), m_connectsToLayer: m_connectsToLayer.slice(), m_zone: m_zone.slice(), m_obstacleID: m_obstacleID.slice(), units: new Int32Array(cells.length * 3) }
-    for (let i = 0; i < cells.length; i++) {
+    if (cells.count === 0) continue
+    const { m_type, m_flags, m_pinched, m_connectsToLayer, m_zone, m_obstacleID, m_aircraftGoal } = cells
+    const isNew = !known[b], old = known[b] ??= { m_type: m_type.slice(), m_flags: m_flags.slice(), m_pinched: m_pinched.slice(), m_connectsToLayer: m_connectsToLayer.slice(), m_zone: m_zone.slice(), m_obstacleID: m_obstacleID.slice(), units: new Int32Array(cells.count * 3) }
+    for (let i = 0; i < cells.count; i++) {
       const isThere = m_flags[i] !== 0 || m_aircraftGoal[i] !== 0, isObstacle = m_type[i] === 4
-      const pos = isThere ? cells[i]!.getPosUnit() : 0, goal = isThere ? cells[i]!.getGoalUnit() : 0, aircraft = isThere ? cells[i]!.getGoalAircraft() : 0
+      const pos = isThere ? cells.cell(i).getPosUnit() : 0, goal = isThere ? cells.cell(i).getGoalUnit() : 0, aircraft = isThere ? cells.cell(i).getGoalAircraft() : 0
       if (!isNew && m_type[i] === old.m_type[i] && m_flags[i] === old.m_flags[i] && m_pinched[i] === old.m_pinched[i] && m_connectsToLayer[i] === old.m_connectsToLayer[i] && m_zone[i] === old.m_zone[i] &&
         m_obstacleID[i] === old.m_obstacleID[i] && pos === old.units[i * 3] && goal === old.units[i * 3 + 1] && aircraft === old.units[i * 3 + 2]) continue
       old.units.set([pos, goal, aircraft], i * 3)
-      changed.push(first + i, m_type[i]! | m_flags[i]! << 8 | m_pinched[i]! << 16, m_connectsToLayer[i]!, block.m_layer[i]!, m_zone[i]!, isObstacle ? m_obstacleID[i]! : 0, isObstacle ? block.m_obstacleFlags[i]! >> 3 & 3 : 0, pos, goal, aircraft)
+      changed.push(first + i, m_type[i]! | m_flags[i]! << 8 | m_pinched[i]! << 16, m_connectsToLayer[i]!, cells.m_layer[i]!, m_zone[i]!, isObstacle ? m_obstacleID[i]! : 0, isObstacle ? cells.m_obstacleFlags[i]! >> 3 & 3 : 0, pos, goal, aircraft)
     }
     Object.assign(old, { m_type: m_type.slice(), m_flags: m_flags.slice(), m_pinched: m_pinched.slice(), m_connectsToLayer: m_connectsToLayer.slice(), m_zone: m_zone.slice(), m_obstacleID: m_obstacleID.slice() })
-    first += cells.length
+    first += cells.count
   }
   if (changed.length === 0) return
   out.int(CELLS)

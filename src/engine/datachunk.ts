@@ -59,8 +59,16 @@ export interface ChunkInputStream extends InputStream {
   eof(): boolean
 }
 
+function isSame(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 /** A whole file in memory, unpacked if it was packed. */
 export class CachedFileInputStream implements ChunkInputStream {
+  /** Not in the C++: what was unpacked last. While a map is loaded its file is opened three times. Nobody writes into it. */
+  static last: { packed: Uint8Array; unpacked: Uint8Array } | null = null
   m_size = 0
   m_buffer: Uint8Array | null = null
   m_pos = 0
@@ -80,6 +88,12 @@ export class CachedFileInputStream implements ChunkInputStream {
     }
 
     if (this.m_buffer && CompressionManager.isDataCompressed(this.m_buffer, this.m_size)) {
+      const packed = this.m_buffer, { last } = CachedFileInputStream
+      if (last && isSame(last.packed, packed)) {
+        this.m_buffer = last.unpacked
+        this.m_size = last.unpacked.length
+        return this.m_size !== 0
+      }
       const uncompLen = CompressionManager.getUncompressedSize(this.m_buffer, this.m_size)
       const uncompBuffer = new Uint8Array(uncompLen)
       const actualLen = CompressionManager.decompressData(this.m_buffer, this.m_size, uncompBuffer, uncompLen)
@@ -87,6 +101,7 @@ export class CachedFileInputStream implements ChunkInputStream {
       if (actualLen === uncompLen) {
         this.m_buffer = uncompBuffer
         this.m_size = uncompLen
+        CachedFileInputStream.last = { packed, unpacked: uncompBuffer }
       }
     }
 
@@ -103,7 +118,8 @@ export class CachedFileInputStream implements ChunkInputStream {
   read(pData: Uint8Array, numBytes: number): number {
     if (this.m_buffer) {
       if (numBytes + this.m_pos > this.m_size) numBytes = this.m_size - this.m_pos
-      for (let i = 0; i < numBytes; i++) pData[i] = this.m_buffer[this.m_pos + i]!
+      if (numBytes > 64) pData.set(this.m_buffer.subarray(this.m_pos, this.m_pos + numBytes))
+      else for (let i = 0; i < numBytes; i++) pData[i] = this.m_buffer[this.m_pos + i]!
       this.m_pos += numBytes
       return numBytes
     }

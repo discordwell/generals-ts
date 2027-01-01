@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ICoord2D, LocomotorSurfaceType, PathfindCell_CellType, PathfindCellBlock, PathfindCellInfo, PathfindCellList, Pathfinder, PathfindOpenList } from '../src/engine/all.ts'
+import { ICoord2D, LocomotorSurfaceType, PathfindCell_CellType, type PathfindCell, PathfindCellBlock, PathfindCellInfo, PathfindCellList, Pathfinder, PathfindOpenList } from '../src/engine/all.ts'
 
 // Behind many houses the cost of a way comes near 65535, the most that a cell can hold. Then the number that says "closed" was taken for a cheap cell, whose cost nobody had written down.
 test('a straight line of the path finder ends at a closed cell, whatever the way has cost so far', () => {
   PathfindCellInfo.allocateCellInfos()
   const extent = { lo: { x: 0, y: 0 }, hi: { x: 3, y: 3 } }
-  const cells = new PathfindCellBlock(16).m_cells
-  const [start, closed, behind, goal] = cells as [typeof cells[0], typeof cells[0], typeof cells[0], typeof cells[0]]
+  const cells = new PathfindCellBlock(4, 4)
+  const [start, closed, behind, goal] = [cells.at(0, 0), cells.at(0, 1), cells.at(0, 2), cells.at(0, 3)]
   closed.setType(PathfindCell_CellType.CELL_CLIFF)
   start.allocateInfo(new ICoord2D(0, 0))
   start.setCostSoFar(65533)
@@ -29,16 +29,16 @@ test('a straight line of the path finder ends at a closed cell, whatever the way
 // A search that has run out of infos is swept away in its middle. What stood on its open list then stayed at the head of the list, and the next search took it from there for ever.
 test('the open list of the path finder is empty after a search was swept away, and the next one uses it', () => {
   PathfindCellInfo.allocateCellInfos()
-  const cells = new PathfindCellBlock(3).m_cells
-  const open = (x: number): typeof cells[0] => {
-    const cell = cells[x]!
+  const cells = new PathfindCellBlock(3, 1)
+  const open = (x: number): PathfindCell => {
+    const cell = cells.at(x, 0)
     cell.allocateInfo(new ICoord2D(x, 0))
     cell.setTotalCost(7)
     cell.putOnSortedOpenList(list)
     return cell
   }
   const list = new PathfindOpenList()
-  const pathfinder = Object.assign(Object.create(Pathfinder.prototype), { m_extent: { lo: { x: 0, y: 0 }, hi: { x: 2, y: 0 } }, m_map: cells.map(cell => [cell]), m_openList: list, m_closedList: new PathfindCellList() })
+  const pathfinder = Object.assign(Object.create(Pathfinder.prototype), { m_extent: { lo: { x: 0, y: 0 }, hi: { x: 2, y: 0 } }, m_blockOfMapCells: cells, m_openList: list, m_closedList: new PathfindCellList() })
   for (let x = 0; x < 3; x++) open(x)
   pathfinder.forceCleanCells()
   assert.ok(list.empty())
@@ -52,7 +52,7 @@ test('the open list of the path finder is empty after a search was swept away, a
 // A search that finds no info for another cell breaks off and leaves its cells in the open list.
 test('what a search has left in the open list is gone when the next one begins, also when it begins in one of those cells', () => {
   PathfindCellInfo.allocateCellInfos()
-  const cells = new PathfindCellBlock(3).m_cells
+  const block = new PathfindCellBlock(1, 3), cells = [0, 1, 2].map(y => block.at(0, y))
   const list = new PathfindOpenList()
   cells.forEach((cell, y) => {
     cell.allocateInfo(new ICoord2D(0, y))

@@ -1396,6 +1396,8 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
       const flipForBlend = ref(false)
       for (let y = 0; y < this.m_height - 1; y++) {
         for (let x = 0; x < this.m_width - 1; x++) {
+          const ndx = (y + this.m_drawOriginY) * this.m_width + x + this.m_drawOriginX
+          if (this.m_blendTileNdxes![ndx] === 0 && this.isFlatCell(ndx)) continue // Nothing is blended or stretched there.
           this.getAlphaUVData(x, y, UA, VA, alpha, flipForBlend, false)
 
           this.m_cellFlipState![y * this.m_flipStateWidth + (x >> 3)]! |= (flipForBlend.value ? 1 : 0) << (x & 0x7)

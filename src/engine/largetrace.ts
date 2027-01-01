@@ -670,7 +670,7 @@ export function noteUnits(ground: LargeGround, middle: number, obj: Object): voi
   for (let x = Math.max(middleX - half, 0); x <= Math.min(middleX + half, width - 1); x++) {
     for (let y = Math.max(middleY - half, 0); y <= Math.min(middleY + half, height - 1); y++) {
       if (map.m_flags[x * height + y] !== PathfindCell_CellFlags.UNIT_PRESENT_FIXED) continue
-      const other = map.m_cells[x * height + y]!.getPosUnit()
+      const other = map.cell(x * height + y).getPosUnit()
       if (other === id || leaves(other)) continue
       for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
         for (let j = Math.max(y - radius, 0); j <= Math.min(y + radius, height - 1); j++) {
