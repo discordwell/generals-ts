@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
+  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import type { CrateModels, Known } from './cratemodels.ts'
 
@@ -130,7 +130,7 @@ export class RowWriter {
     u32[at + 12] = id
     u32[at + 13] = 0
     const first = this.controls.length / CONTROL_WORDS
-    if (known.isControlled) this.hold(tree!)
+    if (known.isControlled) this.hold((robj as Animatable3DObjClass).Get_HTree()!) // `tree` is that of the first one of its kind.
     if (tree) for (let i = MESHES_WITH_A_BIT; i < known.parts; i++) if (robj.Get_Sub_Object(i)!.Is_Hidden()) this.move(i, HIDE_MESH, 0)
     u32[at + 14] = ((first << 8) | (this.controls.length / CONTROL_WORDS - first)) >>> 0
     f32[at + 15] = scale
