@@ -996,7 +996,8 @@ export class Robot {
     const known = new Set<number>()
     for (;;) {
       const now = await this.look()
-      if (!now.isInGame || now.isShell) return { how: 'left', frame: now.frame }
+      // The end and the score may come while he looks elsewhere.
+      if (!now.isInGame || now.isShell) return { how: (await this.shows('ScoreScreen.wnd:ButtonOk')) ? 'over' : 'left', frame: now.frame }
       if (now.hasWon || now.hasLost) return { how: now.hasWon ? 'won' : 'lost', frame: now.frame }
       if (now.frame > Number(options.frames)) return { how: 'too long', frame: now.frame }
       if (isRust && now.frame - lastKept > 200) {
