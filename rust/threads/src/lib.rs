@@ -76,6 +76,8 @@ pub struct Threads {
     shared: Arc<Shared>,
     helpers: Vec<Helper>,
     is_busy: AtomicBool,
+    /// The one that calls does all by itself as long as this is set, and the others sleep.
+    pub is_alone: AtomicBool,
     /// For whoever measures: whether the time is taken in which `run` is at work, and how long that was so far, in nanoseconds
     pub watched: AtomicBool,
     pub shared_time: AtomicU64,
@@ -102,7 +104,14 @@ impl Threads {
                 Some(Helper { sleeps, thread: Some(thread) })
             })
             .collect();
-        Threads { shared, helpers, is_busy: AtomicBool::new(false), watched: AtomicBool::new(false), shared_time: AtomicU64::new(0) }
+        Threads {
+            shared,
+            helpers,
+            is_busy: AtomicBool::new(false),
+            is_alone: AtomicBool::new(false),
+            watched: AtomicBool::new(false),
+            shared_time: AtomicU64::new(0),
+        }
     }
 
     /// As many as THREADS says, or as the machine can run at once. In WebAssembly nobody but THREADS knows.
@@ -125,7 +134,7 @@ impl Threads {
         self.shared_time.fetch_add(begin.elapsed().as_nanos() as u64, Relaxed);
     }
     fn run_parts(&self, parts: usize, work: impl Fn(usize) + Sync) {
-        if self.helpers.is_empty() || parts < 2 || self.is_busy.swap(true, SeqCst) {
+        if self.helpers.is_empty() || parts < 2 || self.is_alone.load(Relaxed) || self.is_busy.swap(true, SeqCst) {
             return (0..parts).for_each(work);
         }
         let shared = &*self.shared;

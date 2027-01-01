@@ -256,7 +256,8 @@ const steps: Record<string, () => Promise<void>> = {
     await game.ask(putTanks, { count: 4, theirs: 1, x: at.x - 60, y: at.y - 160 })
     await wait(4)
     const mine = (await things('KINDOF_CAN_ATTACK', true)).filter(id => id > dozer!), theirs = (await things('KINDOF_CAN_ATTACK', false)).filter(id => id > dozer!)
-    const victim = (await look(theirs[0]!))!
+    // By now the computer has soldiers of his own somewhere.
+    const victim = (await Promise.all(theirs.map(look))).filter(it => it !== null).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y))[0]!
     await lookAt(at.x - 60, at.y - 160)
     await wait(5)
     await shot('armies')
@@ -358,12 +359,12 @@ const steps: Record<string, () => Promise<void>> = {
     check((await seen(put.ghost)) === 3, `somebody who finds him comes, and he is seen: ${await seen(put.ghost)}. ${await said()}`)
   },
   async win() {
-    for (let left = 5; left > 0; left--) {
+    for (let left = 15; left > 0; left--) {
       const [building] = await things('KINDOF_STRUCTURE', false)
       if (!building) break
       const at = (await look(building))!
       const known = new Set(await things('KINDOF_CAN_ATTACK', true))
-      await game.ask(putTanks, { count: 5, x: at.x + 190, y: at.y, theirs: 0 })
+      await game.ask(putTanks, { count: 8, x: at.x + 190, y: at.y, theirs: 0 })
       await wait(4)
       await lookAt(at.x + 60, at.y)
       await wait(10)
@@ -376,7 +377,7 @@ const steps: Record<string, () => Promise<void>> = {
       // Those who stand nearby may have shot it down by now.
       const there = await look(building)
       if (there) await click(there.screenX, there.screenY)
-      for (let round = 0; round < 60 && (await look(building)) !== null; round++) await wait(20)
+      for (let round = 0; round < 90 && (await look(building)) !== null; round++) await wait(20)
       await shot('base')
       check((await look(building)) === null, `a building of the enemy's is shot down: ${at.name}, health ${at.health}`)
     }

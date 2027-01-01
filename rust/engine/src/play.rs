@@ -3,10 +3,18 @@
 use crate::twins::{Twins, text};
 use files::Disk;
 use line::{Game, Start};
+use logic::GameLogic;
 use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+
+/// With fewer who move one thread does all. With some hundreds, eight computers on a machine that was busy with something else, four took twice as long as one; with 8,000 on an idle one two took half as long. The number between them is a guess.
+const MANY: usize = 1000;
+/// It is asked anew each time so many frames have gone by.
+const FRAMES: u32 = 30;
 
 pub struct Play {
     game: Game,
+    areForMany: bool,
     twins: Twins,
     /// For the page, until the next frame
     rows: Vec<u32>,
@@ -15,16 +23,22 @@ pub struct Play {
 }
 
 impl Play {
-    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: &[u8], threads: usize) -> Play {
+    /// `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
+    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: &[u8], threads: usize, areForMany: bool) -> Play {
         let game = Game::begin(folders, Start::Handed(handed.into()), threads).unwrap_or_else(|error| panic!("{error}"));
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
-        Play { game, twins, rows, bytes: Vec::new() }
+        Play { game, areForMany, twins, rows, bytes: Vec::new() }
     }
 
     /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each.
     pub fn frame(&mut self, orders: &[u8]) {
+        let world = &self.game.world;
+        if self.areForMany && world.frame.is_multiple_of(FRAMES) {
+            let moving = world.the::<GameLogic>().objects.iter().filter(|it| world[**it].m_ai.is_some()).count();
+            world.threads.is_alone.store(moving < MANY, Relaxed)
+        }
         let isStill = self.game.frame(orders);
         self.tell(isStill)
     }

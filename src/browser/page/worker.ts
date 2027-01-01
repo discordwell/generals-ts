@@ -265,7 +265,9 @@ async function start({ isGenerals = false, withMods = false, width, height, word
   G.TheGameEngine = starting
   const asked = new URLSearchParams(self.location.search)
   if (RUST && asked.has('rust')) {
-    starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], Number(asked.get('threads')) || 1, names => link.send('missing', names))
+    // TODO: auto for everybody, as soon as the program for several threads may have more than 1 GB and a long game is the same with one and with eight.
+    const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
+    starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
     if (DEVELOPMENT) {
       Object.assign(self, { rust: starting.m_logicElsewhere })
       measure(starting.m_logicElsewhere, 'UPDATE', times.logic)

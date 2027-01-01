@@ -169,7 +169,7 @@ pub fn changes(scene: &mut Scene) {
     let Scene { w, things, numbers, said, watched, gone: left, chance, isDark, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
-        if let Seen::Shot { who, weapon, slot, victim, pos } = seen {
+        if let Seen::Shot { who, weapon, slot, victim, pos, .. } = seen {
             let pos = w.find::<Object>(victim.0 as u32).map_or(pos, |victim| *w[victim].getPosition());
             said.say(format_args!(
                 "shot {} {} {} {} {} {}",

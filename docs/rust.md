@@ -246,7 +246,7 @@ There is no wasm-bindgen: what page and engine say to each other are a few funct
 
 ## In the page
 
-`?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's. `&threads=4` says on how many threads. What this game has asked
+`?rust` in the address of the page is a game whose logic is this engine, under the client of the one in TypeScript: windows, control bar, pointer, camera, sound and picture are that one's. `&threads=4` says on how many threads, and without it there is one. With `&threads=auto` a small game is worked out on one, and from a thousand on who move on up to four, so that four processors are left to the rest. What this game has asked
 for and nobody has written yet stands in the upper right corner of the page.
 
 - **A skirmish and a game against others begin in both.** The one in TypeScript has the map's first frame, for the picture. Then `src/rust/handed.ts` hands over what the slots say, and `rust/line/src/game.rs` begins the same game by itself (`rust/start`). Every other game goes over as it stands: a saved game of this moment, and what no such file says

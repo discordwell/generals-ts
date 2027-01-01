@@ -178,6 +178,30 @@ fn an_ally_makes_way() {
     }
 }
 
+/// One who makes way already is asked by a second one too. In the original the first word ends what he is doing, and the next ones, for each cell of his on that way, send him off again: so he must hear all of them.
+#[test]
+fn who_makes_way_does_so_for_the_next_one_too() {
+    let mut f = field(Order::Exact, 1);
+    for x in [50.0, 330.0, 670.0, 950.0] {
+        f.put(f.house, 0, x, 500.0);
+    }
+    let stands = f.put(f.tank, 0, 500.0, 500.0);
+    let [first, second] = [300.0, 700.0].map(|y| f.put(f.tank, 0, 500.0, y));
+    (0..60).for_each(|_| logic::update(&mut f.w));
+    let makesWay = |f: &Field| f.w[f.w[f.w[stands].m_ai.unwrap()].m_states.unwrap()].m_temporaryState == AIStateType::AI_MOVE_OUT_OF_THE_WAY.0 as u32;
+    f.send(first, 500.0, 700.0);
+    (0..3).for_each(|_| logic::update(&mut f.w));
+    assert!(makesWay(&f));
+    f.send(second, 500.0, 300.0);
+    (0..2).for_each(|_| logic::update(&mut f.w));
+    f.w.now(second, |w| {
+        let path = w[w[second].m_ai.unwrap()].m_path.unwrap();
+        w[path].m_blockedByAlly = true;
+        Pathfinder_moveAllies(w, 1)
+    });
+    assert!(makesWay(&f))
+}
+
 /// Forty of two sides cross each other among houses. The state is the same with one thread and with eight, forwards and backwards.
 #[test]
 fn many_search_at_once() {

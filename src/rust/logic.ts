@@ -6,7 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, TCounter, type ThingTemplate,
+  VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
@@ -33,7 +34,7 @@ export interface Built { one: string; several: string; helper: string; build: st
 
 interface Exports {
   room(size: number): number
-  play_begin(threads: number): void
+  play_begin(threads: number, areForMany: boolean): void
   play_frame(): void
   play_anew(id: number): number
   play_look(): void
@@ -70,10 +71,13 @@ const isHereToo = (type: GameMessage_Type): boolean =>
 /** What the first word behind a frame says. */
 const GOES_ON = 0, HEALS = 2
 
+/** On how many threads the page has the frames of large battles worked out, if its address does not say. In one of 8,000 two halved the time of one, and eight won little more. The page, the picture, its helpers and the browser need theirs. */
+const threadsForMany = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 4, 1), 4)
+
 export class RustLogic {
   /** Begins the program, before the engine does: from then on it is called without a wait. */
-  static async load(built: Built, share: GameFile[][], threads: number, tellMissing: (names: string[]) => void): Promise<RustLogic> {
-    const count = mayShare() ? Math.max(1, threads) : 1
+  static async load(built: Built, share: GameFile[][], threads: number | null, tellMissing: (names: string[]) => void): Promise<RustLogic> {
+    const count = mayShare() ? threads ?? threadsForMany() : 1
     const module = await WebAssembly.compileStreaming(fetch(new URL(count > 1 ? built.several : built.one, self.location.href)))
     const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
     const complaints: string[] = []
@@ -84,7 +88,7 @@ export class RustLogic {
     const program = await load(module, { words: ['engine'], print }, helpers, {
       share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
     })
-    return new RustLogic(program, built.build, count, complaints, tellMissing)
+    return new RustLogic(program, built.build, count, complaints, tellMissing, threads === null)
   }
 
   /** For tests: the last seconds are played again, and what there is of the state is older. */
@@ -109,15 +113,18 @@ export class RustLogic {
 
   private readonly program: Program
   private readonly threads: number
+  /** Small games are worked out on one thread. */
+  private readonly areForMany: boolean
   private readonly complaints: string[]
   private readonly tellMissing: (names: string[]) => void
 
   /** `program` is the crate web, which has not begun yet. `complaints`: what it has said as errors. */
-  constructor(program: Program, build: string, threads: number, complaints: string[], tellMissing: (names: string[]) => void) {
+  constructor(program: Program, build: string, threads: number, complaints: string[], tellMissing: (names: string[]) => void, areForMany = false) {
     initialize(program)
     nameEngine(build)
     this.program = program
     this.threads = threads
+    this.areForMany = areForMany
     this.complaints = complaints
     this.tellMissing = tellMissing
     this.exports = program.exports as unknown as Exports
@@ -245,7 +252,7 @@ export class RustLogic {
     this.put(handedOver(logic, this.steps, this.loaded, mission))
     this.loaded = null
     this.isFirst = true
-    const names = this.call(() => this.exports.play_begin(this.threads))
+    const names = this.call(() => this.exports.play_begin(this.threads, this.areForMany))
     this.numbers.clear()
     /** Names with the numbers that orders to Rust call them by. */
     const numbered = (letter: string): string[] => Array.from({ length: names.int }, () => {
@@ -396,8 +403,8 @@ export class RustLogic {
     const isMine = audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     switch (kind) {
       case SHOT: {
-        const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, victim = logic.findObjectByID(words.int), pos = words.coord()
-        if (who && weapon) seeShot(who, weapon, slot, victim, pos)
+        const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
+        if (who && weapon) seeShot(who, weapon, slot, barrel, victim, pos)
         break
       }
       case BURST: {
@@ -464,15 +471,19 @@ function wantRetaliation(frame: number): void {
   msg.appendBooleanArgument(m_clientRetaliationModeEnabled)
 }
 
+/** Nobody is given away by his shot who hides from the one who sits here. */
+export const isHiddenShot = (who: Thing, weapon: WeaponTemplate): boolean =>
+  !who.isLocallyControlled() && who.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && !who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED) &&
+  !who.isKindOf(KindOfType.KINDOF_MINE) && !weapon.isPlayFXWhenStealthed()
 /** What WeaponTemplate::fireWeaponTemplate has for the eye and the ear. */
-function seeShot(who: Thing, weapon: WeaponTemplate, slot: WeaponSlotType, victim: Thing | null, pos: Coord3D): void {
+function seeShot(who: Thing, weapon: WeaponTemplate, slot: WeaponSlotType, barrel: number, victim: Thing | null, pos: Coord3D): void {
   const drawable = who.getDrawable()
-  if (!drawable) return
+  if (!drawable || isHiddenShot(who, weapon)) return
   const to = pos.clone(), from = who.getPosition()!
   if (victim) victim.getGeometryInfo().getCenterPosition(victim.getPosition()!, to)
   const recoil = weapon.getWeaponRecoilAmount(), direction = recoil !== 0 ? WWMath.Atan2(Math.fround(pos.y - from.y), Math.fround(pos.x - from.x)) : 0
   const effect = weapon.getFireFX(who.getVeterancyLevel())
-  if (!drawable.handleWeaponFireFX(slot, 0, effect, weapon.getWeaponSpeed(), recoil, direction, to, weapon.m_primaryDamageRadius) && effect) {
+  if (!drawable.handleWeaponFireFX(slot, barrel, effect, weapon.getWeaponSpeed(), recoil, direction, to, weapon.m_primaryDamageRadius) && effect) {
     FXList.doFXPos(effect, weapon.isContactWeapon() ? to : drawable.getPosition(), drawable.getTransformMatrix(), weapon.getWeaponSpeed(), to, weapon.m_primaryDamageRadius)
   }
 }

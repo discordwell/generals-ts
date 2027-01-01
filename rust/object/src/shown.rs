@@ -23,7 +23,7 @@ pub enum Audience {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Seen {
     /// `who` has fired one of his weapons at `victim`, or at the place alone. The picture has the flash, the recoil, the tracer and the sound from the weapon's own effects.
-    Shot { who: ObjectID, weapon: WeaponTemplateRef, slot: WeaponSlotType, victim: ObjectID, pos: Coord3D },
+    Shot { who: ObjectID, weapon: WeaponTemplateRef, slot: WeaponSlotType, barrel: i32, victim: ObjectID, pos: Coord3D },
     /// What a weapon has at the place where it bursts: its ProjectileDetonationFX.
     Burst { who: ObjectID, weapon: WeaponTemplateRef, pos: Coord3D },
     /// `victim` has got this much damage of this kind.

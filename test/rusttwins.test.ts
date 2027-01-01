@@ -2,7 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, GameLogic, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type ThingTemplate } from '../src/engine/all.ts'
+import { G, GameLogic, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type ThingTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { isHiddenShot } from '../src/rust/logic.ts'
 import { destroy, make, onlyByRust } from '../src/rust/twins.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -46,4 +47,16 @@ test('whom Rust has called destroyed a frame before he has gone goes here too', 
   victim.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)
   destroy(logic, victim)
   assert.equal(logic.m_objectsToDestroy.length, before + 1)
+})
+
+test('the shot of a sniper who hides is seen by his own player alone, until somebody finds him', () => {
+  const sniper = thing(20), states = new Set<ObjectStatusTypes>([ObjectStatusTypes.OBJECT_STATUS_STEALTHED]), rifle = { isPlayFXWhenStealthed: () => false } as WeaponTemplate
+  let isMine = false
+  Object.assign(sniper, { testStatus: (state: ObjectStatusTypes) => states.has(state), isLocallyControlled: () => isMine })
+  assert.equal(isHiddenShot(sniper, rifle), true)
+  isMine = true
+  assert.equal(isHiddenShot(sniper, rifle), false)
+  isMine = false
+  states.add(ObjectStatusTypes.OBJECT_STATUS_DETECTED)
+  assert.equal(isHiddenShot(sniper, rifle), false)
 })

@@ -51,10 +51,10 @@ extern "C" fn picture(now: f64, step: f64) -> bool {
 
 /// In the room: what the page hands over of the map that it has started. Afterwards the names of the weapons are in the rows.
 #[unsafe(no_mangle)]
-extern "C" fn play_begin(threads: usize) {
+extern "C" fn play_begin(threads: usize, areForMany: bool) {
     CALLED.with_borrow_mut(|called| {
         called.play = None;
-        called.play = Some(Play::begin(&page::folders(), &called.room, threads))
+        called.play = Some(Play::begin(&page::folders(), &called.room, threads, areForMany))
     });
 }
 
