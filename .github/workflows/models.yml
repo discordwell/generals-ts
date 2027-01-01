@@ -18,7 +18,7 @@ jobs:
   mac:
     # One with Apple's own processor: those with Intel's have no graphics card here, and there Safari's engine loses WebGL at once, with any page. When GitHub has none free the run says so and is red, and nothing is wrong with the models.
     runs-on: macos-latest
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

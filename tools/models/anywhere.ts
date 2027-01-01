@@ -28,13 +28,13 @@ const MOVING = 1, DYING = 2, ATTACKING = 64, FIRING = 256
 const APART = 0.03
 const words = (bytes: ArrayBufferView): string => Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64')
 
-/** A model of the game's in the words of ModelParts::read (rust/draw/src/model.rs): a small triangle in the place of its body, and a flash on the last bone. */
-function standIn(bones: readonly (readonly number[])[]): Uint32Array {
+/** A model of the game's in the words of ModelParts::read (rust/draw/src/model.rs): in the place of its body a sliver that nobody sees, from one end of ours to the other, since nothing is drawn of a model whose own size lies beside the picture. And a flash on the last bone. */
+function standIn(bones: readonly (readonly number[])[], least: readonly number[], most: readonly number[]): Uint32Array {
   const all: number[] = [], bits = new Uint32Array(1), float = new Float32Array(bits.buffer)
   const whole = (...list: number[]): void => void all.push(...list), real = (...list: number[]): void => { for (const value of list) { float[0] = value; all.push(bits[0]!) } }
   const SOLID = 3 | 1 << 3 | 1 << 10 | 1 << 14 | 1 << 16 | 1 << 19, ADDED = 3 | 1 << 5 | 1 << 10 | 1 << 14 | 1 << 16 | 1 << 19
-  const mesh = (bone: number, size: number, shader: number): void => {
-    const places = [[0, -size, -size], [0, size, -size], [0, 0, size]], count = places.length
+  const mesh = (bone: number, places: readonly (readonly number[])[], shader: number): void => {
+    const count = places.length
     whole(bone, 0, 0, count, 1, 1)
     places.forEach(place => real(...place))
     places.forEach(() => real(1, 0, 0))
@@ -49,8 +49,8 @@ function standIn(bones: readonly (readonly number[])[]): Uint32Array {
   whole(bones.length, 0xffffffff, ...bones.slice(1).map(() => 0), 2, 0, 0, 0, 0, 0)
   bones.forEach(([x, y, z]) => real(0, 0, 0, 1, x!, y!, z!, 1))
   whole(2)
-  mesh(0, 0.1, SOLID)
-  mesh(bones.length - 1, 1, ADDED)
+  mesh(0, [least, most, least.map(value => value + 0.01)], SOLID)
+  mesh(bones.length - 1, [[0, -1, -1], [0, 1, -1], [0, 0, 1]], ADDED)
   return Uint32Array.from(all)
 }
 
@@ -93,7 +93,7 @@ function orderOf(file: string, own: OwnModel, wasm: string, movements: string): 
   }
   const does = isMan ? MAN : THING, white = { width: 1, height: 1, levels: 1, layers: 1, internal: 0x8058, format: 0x1908, type: 0x1401, minFilter: 0x2600, magFilter: 0x2600, wrapU: 0x2901, wrapV: 0x2901 }
   return {
-    wasm, model: words(standIn(bones.map(({ place }) => place))), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
+    wasm, model: words(standIn(bones.map(({ place }) => place), least, most)), animations: [], skins: [{ ...white, number: 1, bytes: words(new Uint8Array([255, 220, 120, 255])) }], weather: words(weatherAt(false)), night: words(weatherAt(true)),
     file: readFileSync(join(folder, file)).toString('base64'), men: isMan ? movements : null, wish: { ...theirs, pictures: asAddresses(own, folder) }, enhance: USUAL, background: BACKGROUND, size: SIZE, rows: [does.map(cell)], heads: does.map(({ what }) => what), names: [file.replace('.glb', '')],
   }
 }
@@ -151,7 +151,7 @@ for (const [which, name] of values.browser.split(',').entries()) {
     let moved = 0
     for (let i = 0; i < one.length; i += 3) if (Math.abs(one[i]! - other[i]!) + Math.abs(one[i + 1]! - other[i + 1]!) + Math.abs(one[i + 2]! - other[i + 2]!) > 24) moved++
     console.log(`${file.padEnd(22)} covers ${covered.join(' ')}, ${moved} points are others a moment later`)
-    // The stand-in is far smaller.
+    // Of the stand-in hardly a point is seen.
     if (covered.some((points, k) => points < (k === 3 && own.carries === '' ? 20 : SIZE))) says('the game\'s model is there and not ours')
     if (covered.some(points => points > 0.95 * SIZE * SIZE)) says('there is no picture: not even the ground has its colour')
     if (moved === 0 && (own.carries !== '' || own.meshes.some(({ name }) => /_(left|right)$/i.test(name)))) says('it does not move')
