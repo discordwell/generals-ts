@@ -18,11 +18,9 @@ pub struct Way {
 
 /// What belongs to a side, plants and roads: one net takes the squares of the packing away and keeps the grain, the other draws straight edges and clean letters. Where both see a line it stays sharp, and what only one invents
 /// goes under.
-const THINGS: Way = Way { name: "things-5", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
-/// Soldiers are cloth and skin, with soft paint of light and shade, and a net makes foil of it.
-const SOLDIERS: Way = Way { name: "soldiers-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.05) };
+const THINGS: Way = Way { name: "things-6", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
 /// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
-const TOWNS: Way = Way { name: "towns-3", nets: &[("general", 1.0)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
+const TOWNS: Way = Way { name: "towns-4", nets: &[("general", 1.0)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
 /// The ground: `make` gives it back the grain that the net takes for noise.
 const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: None };
 /// Water, sky, windows with their small pictures, puffs
@@ -31,7 +29,7 @@ const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, c
 /// The pictures of buttons and of what is selected, small and drawn out most of all
 const BUTTONS: Way = Way { name: "buttons-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.15) };
 
-pub const ALL: [&Way; 6] = [&THINGS, &SOLDIERS, &TOWNS, &GROUND, &REST, &BUTTONS];
+pub const ALL: [&Way; 5] = [&THINGS, &TOWNS, &GROUND, &REST, &BUTTONS];
 /// The net that makes the outlines of holes larger
 pub const FOR_COVER: &str = "general";
 
@@ -44,9 +42,7 @@ fn belongs_to_a_side(row: &Row) -> bool {
 
 /// The way and how many times as large
 pub fn of(row: &Row) -> (&'static Way, usize) {
-    let way = if row.takes_colour() || row.sides.contains("infantry") && !row.sides.contains("vehicle") && !row.sides.contains("structure") {
-        &SOLDIERS
-    } else if row.is("W3DTree") || row.is("TerrainRoadType") || row.is("RoadType") || row.is("model") && belongs_to_a_side(row) {
+    let way = if row.is("W3DTree") || row.is("TerrainRoadType") || row.is("RoadType") || row.is("model") && belongs_to_a_side(row) {
         &THINGS
     } else if row.is("model") {
         &TOWNS

@@ -124,8 +124,9 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     fault(blocks[1] > 1.3 && blocks[1] > 1.25 * blocks[0], "blocks");
     let harshness = soft::harshness(before, after, row.goes);
     fault(ways::of(row).0.harshness.is_some_and(|most| harshness > most + 0.1), "harsh");
+    let dotted = if nets::looks_sharpened(before.width, &before.points) { " dotted" } else { "" };
     let numbers = format!(
-        "colour {shift:.2} cover {:.4} holes {:.4} away {away:.2} spread {:.1} {:.1} seams {:.2} {:.2} blocks {:.2} {:.2} harsh {harshness:.2}",
+        "colour {shift:.2} cover {:.4} holes {:.4} away {away:.2} spread {:.1} {:.1} seams {:.2} {:.2} blocks {:.2} {:.2} harsh {harshness:.2}{dotted}",
         is.cover - was.cover,
         is.kept - was.kept,
         was.spread,

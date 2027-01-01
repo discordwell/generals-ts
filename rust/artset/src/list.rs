@@ -82,9 +82,14 @@ impl Row {
     pub fn has_only_colours(&self) -> bool {
         self.names.iter().all(|name| name.starts_with("zhcd"))
     }
+    /// What hangs on several bones is a living body, and what only soldiers have is theirs. A picture of 64 points for a whole man gives a net nothing to go by: the page draws it out softly by itself.
+    pub fn is_of_soldiers(&self) -> bool {
+        let others = ["vehicle", "structure", "aircraft", "other", "projectile"];
+        self.uses.contains("model.skin") || self.sides.contains("infantry") && !others.iter().any(|kind| self.sides.contains(*kind))
+    }
     /// Nobody asks how much hides what is behind.
     pub fn is_always_whole(&self) -> bool {
-        self.uses.iter().all(|own| ["model.solid", "model.house", "model.moves", "model.detail", "model.mirrored"].contains(&own.as_str()))
+        self.uses.iter().all(|own| ["model.solid", "model.skin", "model.house", "model.moves", "model.detail", "model.mirrored"].contains(&own.as_str()))
     }
     pub fn is(&self, use_of: &str) -> bool {
         self.uses.iter().any(|own| own.starts_with(use_of))
@@ -145,6 +150,9 @@ fn look_at(mesh: &MeshParts, pass: &PassParts, triangle: usize, corners: [usize;
     if material.mappers[stage] == MAPPER_LINEAR_OFFSET && material.motions[stage] != [0.0; 2] {
         found.uses.insert("model.moves".into());
         found.goes = [true; 2];
+    }
+    if mesh.flags & draw::model::SKIN != 0 {
+        found.uses.insert("model.skin".into());
     }
     if mesh.flags & draw::model::HOUSE_COLOUR != 0 {
         found.uses.insert("model.house".into());

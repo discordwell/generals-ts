@@ -106,7 +106,12 @@ fn four_times(source: &Picture, goes: [bool; 2], row: &Row, way: &Way, nets: &Ne
         }
     }
     let large = Picture { width: 4 * source.width, height: 4 * source.height, points };
-    if let Some(most) = way.harshness { soft::soften(source, large, goes, most) } else { large }
+    // Screens and lamps are painted point by point: a net makes pebbles of them, so they stay as they are.
+    let is_dotted = looks_sharpened(source.width, &source.points);
+    match way.harshness {
+        Some(most) => soft::soften(source, large, goes, if is_dotted { 1.0 } else { most }),
+        None => large,
+    }
 }
 
 fn colours_of(picture: &Picture) -> Sheet {
@@ -243,7 +248,7 @@ pub fn make(job: &Job) {
     // By the checksum, so that a part is the same whatever is there already.
     let is_mine = |row: &Row| row.sum % job.part[1] as u64 == job.part[0] as u64;
     let is_made = |row: &Row| made.get(&row.sum).is_some_and(|made| made.starts_with(&format!("{}\t", ways::version(row))));
-    let todo: Vec<&Row> = rows.iter().filter(|row| !row.has_only_colours() && wanted(row) && is_mine(row) && !is_made(row)).collect();
+    let todo: Vec<&Row> = rows.iter().filter(|row| !row.has_only_colours() && !row.is_of_soldiers() && wanted(row) && is_mine(row) && !is_made(row)).collect();
     println!("{} of {} pictures to be made here", todo.len(), rows.len());
     let next = AtomicUsize::new(0);
     let room = Room::default();
