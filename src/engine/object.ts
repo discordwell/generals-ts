@@ -2826,10 +2826,12 @@ export class Object extends Thing implements Snapshot {
       if (this.m_drawable) this.m_drawable.clearTintStatus(TintStatus.TINT_STATUS_DISABLED)
     }
 
+    const isMoreThanOne = this.isDisabled()
     this.checkDisabledStatus() // in case we just edged
 
     // if we're no longer disabled by anything, then call the edge function.
-    if (!this.isDisabled()) this.onDisabledEdge(false)
+    // A closed fault: of two that end in the same step each did, and the building's power and radar came back twice.
+    if (!this.isDisabled() && !(isMoreThanOne && Pro.repairs >= 7)) this.onDisabledEdge(false)
     return true
   }
   setDisabled(type: DisabledType): void { this.setDisabledUntil(type, FOREVER) }

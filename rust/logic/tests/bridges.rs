@@ -31,6 +31,10 @@ fn at(x: Real, y: Real) -> Coord3D {
     Coord3D { x, y, z: 0.0 }
 }
 fn field(order: Order, threads: usize) -> Field {
+    fieldWith(order, threads, 103)
+}
+/// `long`: so far the gorge reaches, and behind it there is a way around
+fn fieldWith(order: Order, threads: usize, long: i32) -> Field {
     let mut rules = Rules { TheGlobalData: GlobalData { m_gravity: -1.0, m_groundStiffness: 0.5, ..Default::default() }, ..Default::default() };
     let loco = LocomotorTemplate {
         m_surfaces: LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32,
@@ -95,7 +99,7 @@ fn field(order: Order, threads: usize) -> Field {
     let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
     let mut map = WorldHeightMap::flat(103, 103, 80);
     for x in GORGE.0..=GORGE.1 {
-        (0..103).for_each(|y| map.setRawHeight(x, y, 0))
+        (0..long).for_each(|y| map.setRawHeight(x, y, 0))
     }
     map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }];
     map.initCliffFlagsFromHeights();
@@ -324,4 +328,38 @@ fn where_a_fence_goes_the_bridges_behind_it_are_forgotten_or_not() {
     };
     assert_eq!([true, false].map(|isFirst| isKnown(Order::Exact, isFirst)), [true, false]);
     assert_eq!([true, false].map(|isFirst| isKnown(FAST, isFirst)), [false, false])
+}
+
+/// By Optimized that is forgotten too, and no unit goes another way for it: its way comes from the search of large battles, which asks nobody about blocks. Who is sent to the other side of a gorge that ends somewhere goes over the
+/// bridge, and not around.
+#[test]
+fn who_is_sent_over_a_bridge_when_a_fence_goes_takes_it() {
+    let goes = |hasFence: bool| {
+        let mut f = fieldWith(FAST, 1, 90);
+        let (fence, tank) = (f.fence, f.put(200.0, 300.0));
+        let fence = f.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, fence, None);
+            setPosition(&mut w.be(it), &Coord3D { z: LEVEL, ..at(100.0, 100.0) });
+            Pathfinder_addObjectToPathfindMap(w, it);
+            it
+        });
+        (0..40).for_each(|_| logic::update(&mut f.w));
+        if hasFence {
+            f.w.now_nobody(|w| TheGameLogic_destroyObject(w, fence))
+        }
+        logic::update(&mut f.w);
+        f.send(tank, 800.0, 300.0);
+        let mut farthest = 0.0;
+        let steps = (0..2000).position(|_| {
+            logic::update(&mut f.w);
+            let pos = f.w[tank].getPosition();
+            if pos.y > farthest {
+                farthest = pos.y
+            }
+            pos.x > 780.0
+        });
+        (steps, farthest as i32)
+    };
+    let all = [false, true].map(goes);
+    assert!(all[0] == all[1] && all[0].0.is_some() && all[0].1 < 600, "steps and how far down: {all:?}")
 }

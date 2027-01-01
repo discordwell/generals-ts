@@ -684,6 +684,58 @@ fn a_radar_goes_with_its_building() {
     }
 }
 
+/// A station with a radar that an upgrade brings, and that gives 10 of power: how many radars and how much power its player has once it is well again, and when it is gone
+fn station(repairs: i32, harm: impl Fn(&mut Now, Obj, UpgradeTemplateRef)) -> [(i32, i32); 2] {
+    let mut m = Maker::new();
+    m.rules.repairs = repairs;
+    let upgrade =
+        UpgradeTemplate { m_name: "radar".into(), m_type: UpgradeType::UPGRADE_TYPE_OBJECT, m_upgradeMask: UpgradeMaskType::bit(5), ..Default::default() };
+    let upgrade = m.rules.TheUpgradeCenter.put(m.rules.TheNameKeyGenerator.nameToKey(b"radar"), upgrade, false);
+    let by = UpgradeMuxData { m_activationUpgradeNames: vec!["radar".into()], ..Default::default() };
+    let radar =
+        m.module::<RadarUpgrade>(RadarUpgradeModuleData { base: UpgradeModuleData { m_upgradeMuxData: by, ..Default::default() }, ..Default::default() });
+    m.thing("station", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], vec![radar]);
+    let key = m.rules.TheNameKeyGenerator.nameToKey(b"station");
+    let template = m.rules.TheThingFactory.find(key);
+    m.rules.TheThingFactory[template].m_energyProduction = 10;
+    let mut g = m.begin(WAYS[1]);
+    let it = g.put("station", 1, 0.0, 0.0);
+    let has = |g: &Game| {
+        let player = &g.w[g.w.the::<PlayerList>().getNthPlayer(1)];
+        (player.m_radarCount, player.m_energy.m_energyProduction)
+    };
+    let before = has(&g).1;
+    g.w.now(it, |w| harm(w, it, upgrade));
+    g.seconds(1.0);
+    let well = has(&g);
+    g.w.now_nobody(|w| TheGameLogic_destroyObject(w, it));
+    g.seconds(0.1);
+    let gone = has(&g);
+    [well, gone].map(|(radars, power)| (radars, power - before))
+}
+/// Repair 7: two kinds of disabling that end in the same step have ended once.
+#[test]
+fn what_is_disabled_in_two_ways_comes_back_once() {
+    let harm = |w: &mut Now, it: Obj, upgrade| {
+        Object::giveUpgrade(w, it, upgrade);
+        let end = w.getFrame() + 10;
+        for kind in [DisabledType::DISABLED_EMP, DisabledType::DISABLED_HACKED] {
+            Object_setDisabledUntil(w, it, kind, end)
+        }
+    };
+    assert_eq!([6, 7].map(|repairs| station(repairs, harm)), [[(2, 10), (1, 0)], [(1, 0), (0, -10)]])
+}
+/// Repair 7: the radar of a building that is disabled comes when the building is well again, and not before that too.
+#[test]
+fn a_radar_that_comes_while_its_building_is_disabled_counts_once() {
+    let harm = |w: &mut Now, it: Obj, upgrade| {
+        let end = w.getFrame() + 10;
+        Object_setDisabledUntil(w, it, DisabledType::DISABLED_EMP, end);
+        Object::giveUpgrade(w, it, upgrade)
+    };
+    assert_eq!([6, 7].map(|repairs| station(repairs, harm).map(|(radars, _)| radars)), [[2, 1], [1, 0]])
+}
+
 /// Whoever loads his page again in a match gets the state of another machine, and his page has never heard which parts the upgrades have given to whom: without them each vehicle looked as it came out of the factory.
 #[test]
 fn who_comes_in_the_middle_sees_the_parts_that_upgrades_have_brought() {

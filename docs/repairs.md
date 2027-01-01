@@ -304,3 +304,11 @@ These (2027-01-01) are no faults of the original. They mend what large battles h
 - **Bikes before a bridge** (only in Rust). Whoever has one locomotor for the open ground and one for cliffs looks now and then on what he stands. Where the two meet he was pushed back in between, and where a bridge begins between cliffs he stood for ever, in the original too. **Now** he is not pushed while he has a locomotor for the ground that he is on. *Place:* `hasAnotherForHere` in `locomotor.rs`.
 - **Who goes into an area of the map or out of it** (only in Rust, at 60 steps a second). A unit notes that only until it moves on, and scripts look in every second step: of two who came in, one was seen by no script that asks who enters or leaves. **Now** it stays noted until they have looked. *Place:* `setTriggerAreaFlagsForChangeInPosition` in `rust/partition/src/areas.rs`.
 - **Pieces of what is destroyed** (only in Rust, as in the TypeScript engine from the start): no more than 200 at once and 90 in each second, and none where more than 2,000 units are on the ground. *Place:* `hasRoomForDebris` in `rust/large`.
+
+# What came with number 7
+
+These (2027-01-01) are faults of the original, in both engines. A game that says 6 goes on without them. To take one back: as above, with 7.
+
+- **What is disabled in two ways comes back twice.** A building can be disabled in several ways at once. When two of them end in the same frame, the first looks whether others have ended too, ends the second, and both say that the building is well again: its power and its radar were given back twice, and the player had one power plant and one radar too many until the end of the game, also when the building was gone.
+  **Now** only the last one says it. *Place:* `clearDisabled` in `object.ts` and `rust/thing/src/disabled.rs`.
+- **A radar that comes while its building is disabled counts twice:** when the upgrade is done, and when the building is well again. So the player kept his radar when the building was gone. **Now** it comes when the building is well again. *Place:* `upgradeImplementation` in `radarupgrade.ts` and `rust/small/src/radarupgrade.rs`.

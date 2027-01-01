@@ -35,7 +35,9 @@ impl RadarUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
         upgradeImplementation: Some(|w, this| {
             let me = w.me().idx();
-            if let Some(player) = Object::getControllingPlayer(w, me) {
+            // A closed fault: while the building is disabled its radar is not there, and comes with the end of that. It counted now and then.
+            let comesLater = w.repairs() >= 7 && w[me].isDisabled();
+            if let Some(player) = Object::getControllingPlayer(w, me).filter(|_| !comesLater) {
                 let isDisableProof = data::<RadarUpgradeModuleData>(w, this).m_isDisableProof;
                 Player::addRadar(w, player, isDisableProof, 1)
             }

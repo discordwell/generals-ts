@@ -100,9 +100,10 @@ impl Object {
         }
         w[this].m_disabledTillFrame[kind.0 as usize] = NEVER;
         w[this].m_disabledMask.set(kind, false);
+        let isMoreThanOne = w[this].m_disabledMask.any();
         Self::checkDisabledStatus(w, this); // in case we just edged
-        // if we're no longer disabled by anything, then call the edge function.
-        if !w[this].m_disabledMask.any() {
+        // if we're no longer disabled by anything, then call the edge function. A closed fault: of two that end in the same step each did, and the building's power and radar came back twice.
+        if !w[this].m_disabledMask.any() && !(isMoreThanOne && w.repairs() >= 7) {
             Self::onDisabledEdge(w, this, false)
         }
         true

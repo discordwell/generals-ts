@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: RadarUpgrade.cpp and RadarUpgrade.h.
 
 import {
-  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type Player, type RadarUpdate, StaticNameKey, type Thing, UpgradeModule,
+  type FieldParse, INI, type Module, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type Player, Pro, type RadarUpdate, StaticNameKey, type Thing, UpgradeModule,
   UpgradeModuleData, type Xfer, ref,
 } from './all.ts'
 
@@ -97,7 +97,8 @@ export class RadarUpgrade extends UpgradeModule {
     const player = this.getObject()!.getControllingPlayer()
 
     // update the player with another radar facility
-    player!.addRadar(md.m_isDisableProof)
+    // A closed fault: while the building is disabled its radar is not there, and comes with the end of that. It counted now and then.
+    if (!(Pro.repairs >= 7 && this.getObject()!.isDisabled())) player!.addRadar(md.m_isDisableProof)
 
     // find the radar update module of this object
     const radarUpdateKey = NAMEKEY('RadarUpdate')
