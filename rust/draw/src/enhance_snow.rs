@@ -27,7 +27,8 @@ const TRACKS: [f32; 3] = [0.3, 0.5, 1.0];
 /// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
 pub const LOW: f32 = 0.8;
 /// The dark spot at the feet of a soldier is darker where snow lies, which is brighter around him than it was: red by the most, so it becomes as blue as the other shadows there.
-pub const DEEPER: &str = "pixel.rgb = pow(pixel.rgb, vec3(1.9, 1.58, 1.3));";
+/// The game's picture is not quite white at its rim but a little pink, which one sees where several men stand on snow.
+pub const DEEPER: &str = "pixel.rgb = pow(vec3(min(dot(pixel.rgb, vec3(.3, .59, .11)) / .96, 1.)), vec3(1.9, 1.58, 1.3));";
 /// Maps with less snow than this, of all cells, have no winter.
 const LEAST: f32 = 0.15;
 
