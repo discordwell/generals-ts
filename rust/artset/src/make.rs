@@ -267,7 +267,10 @@ pub fn make(job: &Job) {
                     };
                     let (way, scale) = ways::of(row);
                     let mut large = room.with(row.width * row.height, || one(&source.picture, row, way, scale, &nets));
-                    let Verdict { numbers, faults } = check::look(&source.picture, &large, row, scale);
+                    let Verdict { numbers, faults } = {
+                        let mended = (row.cover == "rimmed").then(|| rim::without_rim(&source.picture));
+                        check::look(mended.as_ref().unwrap_or(&source.picture), &large, row, scale)
+                    };
                     cuts::fill_between(&mut large, &cuts::of(&source.picture, row), scale);
                     write("PNG32", &format!("{}/{:016x}.png", job.out, row.sum), &large);
                     write("JPG", &format!("{}/look/{:016x}.jpg", job.out, row.sum), &strip::strip(&source.picture, &large, scale));
