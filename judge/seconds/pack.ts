@@ -10,7 +10,7 @@ const LEFT = 700, EDGE = 60
 const EACH = 100
 const NEW = 1_000_000
 
-export interface Packed { scene: Omit<Scene, 'seed'>; cells: { cell: Cell; x: number; y: number }[]; /** What is said of the whole scene. */ head: Line[] }
+export interface Packed { scene: Omit<Scene, 'seed'>; cells: { cell: Cell; x: number; y: number }[]; /** What is said of the whole scene. */ head: Line[]; /** So much later than the cells say it all happens. */ late: number }
 
 export function pack(cells: readonly Cell[], sides: readonly [string, string]): Packed[] {
   const groups = new Map<string, Cell[]>()
@@ -39,18 +39,20 @@ export function pack(cells: readonly Cell[], sides: readonly [string, string]): 
       }
       const { end, shared = [], faction } = inside[0]!.cell, sciences = new Set(inside.flatMap(({ cell }) => cell.sciences ?? []))
       const head: Line[] = [...[...shared, ...[...sciences].map(name => `science 1 ${name}`)].map(text => readLine(`0 ${text}`)), [0, 'energy', 1, 100000], [0, 'energy', 2, 100000]]
-      packed.push({ scene: { name: `${packed.length + 1}`, width, factions: [faction ?? sides[0], sides[1]], end, lines: linesOf(head, inside) }, cells: inside, head })
+      packed.push({ scene: { name: `${packed.length + 1}`, width, factions: [faction ?? sides[0], sides[1]], end, lines: linesOf(head, inside) }, cells: inside, head, late: 0 })
     }
   }
   return packed
 }
 
 const linesOf = (head: readonly Line[], cells: Packed['cells']): Line[] => [...head, ...cells.flatMap(({ cell, x, y }, i) => cell.lines({ n: number => EACH * (i + 1) + number, x: dx => x + dx, y: dy => y + dy }))].sort((a, b) => a[0] - b[0])
-/** The same small games in their `n`th repetition. All but the first stand a little elsewhere, each as a whole: where the cells of the path finder lie under a wall decides how long somebody walks around it, and that is chance in a battle too. */
+/** The same small games in their `n`th repetition. All but the first stand a little elsewhere, each as a whole, and all that happens in them from the outside happens a little later: where the cells of the path finder lie under a wall,
+ *  and where a plane that waits for its order just looks, is chance in a battle too. */
 export function moved(packed: Packed, n: number): Packed {
   if (n === 0) return packed
-  const cells = packed.cells.map(({ cell, x, y }) => ({ cell, x: x + (3.7 * n) % 10, y: y + (6.1 * n) % 10 }))
-  return { ...packed, cells, scene: { ...packed.scene, lines: linesOf(packed.head, cells) } }
+  const late = n / 10, cells = packed.cells.map(({ cell, x, y }) => ({ cell, x: x + (3.7 * n) % 10, y: y + (6.1 * n) % 10 }))
+  const lines = linesOf(packed.head, cells).map(([time, ...rest]): Line => [time === 0 ? 0 : time + late, ...rest])
+  return { ...packed, cells, late, scene: { ...packed.scene, end: packed.scene.end + late, lines } }
 }
 
 /** Verbs whose first word is no thing. */
@@ -58,7 +60,8 @@ const NOBODY = new Set(['money', 'energy', 'chance'])
 /** The second word is a thing too, or the last one is. */
 const OTHER: Record<string, number> = { in: 3, born: 8, taken: 3 }
 
-export function unpack({ scene, cells }: Packed, events: readonly Line[]): Log[] {
+export function unpack({ scene, cells, late }: Packed, all: readonly Line[]): Log[] {
+  const events = late === 0 ? all : all.map(([time, ...rest]): Line => [Math.max(0, time - late), ...rest])
   const logs: Line[][] = cells.map(() => []), owner = new Map<number, number>()
   const cellOf = (thing: number): number => (thing >= NEW ? owner.get(thing) ?? -1 : Math.floor(thing / EACH) - 1), own = (thing: Word): Word => ((thing as number) >= NEW ? thing : (thing as number) % EACH)
   for (const event of events) {
@@ -88,5 +91,5 @@ export function unpack({ scene, cells }: Packed, events: readonly Line[]): Log[]
     if (at) [mine[at], mine[at + 1]] = [(event[at] as number) - cells[cell]!.x, (event[at + 1] as number) - cells[cell]!.y]
     logs[cell]!.push(mine)
   }
-  return logs.map(log => new Log(log, scene.end))
+  return logs.map(log => new Log(log, scene.end - late))
 }

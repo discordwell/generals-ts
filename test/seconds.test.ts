@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { compare } from '../judge/seconds/compare.ts'
+import { type Cell } from '../judge/seconds/cells.ts'
+import { moved, pack, type Packed, unpack } from '../judge/seconds/pack.ts'
 import { playInProgram } from '../judge/seconds/program.ts'
 import { drive, harm, Log, shots, turret } from '../judge/seconds/reading.ts'
 import { type Line, readScenes, type Scene, writeScene } from '../judge/seconds/scene.ts'
@@ -67,4 +69,13 @@ for (const scene of all.slice(0, 2)) console.log('scene ' + scene.split(' ')[0] 
   const { answers } = playInProgram(`${process.execPath} ${program}`, scenes, { rate: 30, rules: 'original', isGenerals: false, game: folder })
   rmSync(folder, { recursive: true })
   assert.deepEqual(answers, [[[0, 'has', 1, 'One']], [[0, 'has', 1, 'Two']], [[0, 'has', 1, 'Three']]])
+})
+test('a repetition lies elsewhere and begins later, and is read as if it did not', () => {
+  const cell = { about: 'fire', kind: { name: 'a' }, how: '', end: 5, reach: 50, lines: (at: { n(i: number): number; x(dx: number): number; y(dy: number): number }): Line[] => [[0, 'put', at.n(1), 'Tank', 1, at.x(0), at.y(0), 0], [1, 'move', at.n(1), at.x(20), at.y(0)]] } as unknown as Cell
+  const [packed] = pack([cell], ['A', 'B']), again = moved(packed!, 2), places = ({ scene }: Packed): Line[] => scene.lines.filter(([, verb]) => verb === 'put' || verb === 'move')
+  assert.notDeepEqual(places(again), places(packed!))
+  // An engine in which everybody is at once where he shall be
+  const answers = (one: Packed): Line[] => places(one).map(([time, verb, who, ...rest]): Line => [time, 'place', who!, ...(verb === 'put' ? rest.slice(2, 4) : rest), 0, 0])
+  const round = ([log]: Log[]): unknown => log!.events.map(event => event.map(word => (typeof word === 'number' ? Math.round(word * 1e6) / 1e6 : word)))
+  assert.deepEqual(round(unpack(again, answers(again))), round(unpack(packed!, answers(packed!))))
 })
