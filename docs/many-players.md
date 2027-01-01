@@ -7,7 +7,7 @@ This page says what of it helps a game of 64 here. Read on 2027-01-01, and not r
 
 | | There | Here |
 |---|---|---|
-| **Simple colours** | Each player may choose, also in the middle of a game: I am blue, allies green, all enemies red, or three colours of his own. Only his screen knows it, and who watches sees the true ones (`game_autocolors.lua`) | Comes with the 64 colours. It is also the help for who cannot tell red from green |
+| **Simple colours** | Each player may choose, also in the middle of a game: I am blue, allies green, all enemies red, or three colours of his own. Only his screen knows it, and who watches sees the true ones (`game_autocolors.lua`) | Done: "Simple player colors" in the settings, blue, turquoise and red. It is also the help for who cannot tell red from green |
 | **Hues by team** | With 2 to 8 teams each has a family of hues, two teams cold against warm. One sees the side first and the player second (same file) | For 2 of 32, 4 of 16 and 8 of 8 |
 | **An end by the clock** | "Dominion", a choice of the room: the map is a board of squares, who is strongest in one draws it to himself, and squares give points, more from deadline to deadline. Every six minutes whoever has less than 1.25 times what the leader had at the last deadline is out, and after 30 the first one wins (`game_dominion.lua`) | A game for all against all ends when one is left, so never when two sit in their corners. Ours would be a choice too, with rules of our own making |
 | **Places for fewer players** | For 30 maps somebody has written down which places are taken when 3, 4 ... 16 play, several ways for each number. One is drawn, and the players are dealt out on it (`luarules/configs/ffa_startpoints`, `game_ffa_start_setup.lua`) | Fewer players take the lowest numbers, and only the first eight are chosen with care ([maps.md](maps.md)). Our plans can work it out for 16, 24, 32 and 48 |
@@ -42,5 +42,5 @@ Hours are an agent's, guessed from pieces of that size here, which took half an 
 
 1. **Changed ground in a queue: 2.** In `large` and `paths`, as a rule of [the fast order](fast-order.md). Only if the steps are still long when they are no longer worked out for the whole map.
 2. **An end by the clock: 4.** The board and its points in Rust, a column in the list, the squares on the radar, and computers that go for squares. A choice of the room.
-3. **Simple colours, and hues by team: 1,** once any number of colours costs the same.
+3. **Hues by team: 1.** Simple colours are there.
 4. **The clock by the middle machine, from nine players on: 2.** In `src/net/game.ts`, with its tests. It is for a room of 64 people; the show with computers does not need it.

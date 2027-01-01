@@ -20,6 +20,8 @@ Chrome, Edge or Firefox from 2024 or later. Safari should work from macOS 14 and
 What a player of today may miss in the original: a wider view, more pictures a second, a few keys. "Original" switches all of it back. The camera height "High" lets a wide screen show as much from top to bottom as one of 4:3, "Highest" is half as high again, but in a room by the rules "Optimized" nobody goes higher than its host allows.
 While you play, the settings are in the corner as long as the game's Escape menu is open.
 
+"Simple player colors" shows your own units in blue, your allies' in turquoise and all enemies in red, on the map and on the radar; whoever has just hit you is orange for a quarter of a minute. Only your own screen changes. It helps when many play, and whoever sees red and green alike.
+
 ## Rules and maps
 
 - **Rules: Optimized or Original.** Beside the menu of a skirmish or a room. "Optimized" has room for thousands of units, better paths, and the known faults of the game repaired: [large-battles.md](large-battles.md), [repairs.md](repairs.md). "Original" is the game as it was in 2003, with its limits and its faults. Missions are always Original. Recordings, saved games, maps and mods work with it; rooms of the old program or of Generals Online do not.
