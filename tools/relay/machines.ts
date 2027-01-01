@@ -353,9 +353,12 @@ export class PlayingMachines implements Machines, Streams {
     const own = new Pair([hears => pages.match(codeOf(match), hears)], '', (said, pair) => this.hear(said, pair))
     own.match = own.own = match
     this.own.set(match, own)
+    ;(own.machines[0]!.way as PageMatch).onClosed = () => this.own.delete(match)
     return own
   }
   private ownFor(match: string): Pair | undefined {
+    // The page that still shows the end of the match before plays the next one too.
+    for (const [name, { machines }] of [...this.own]) if (codeOf(name) === codeOf(match) && (machines[0]!.way as PageMatch).isDone) machines[0]!.way.close()
     return this.pages && this.pages.freeFor(codeOf(match)) !== null ? this.ownOf(match, this.pages) : undefined
   }
   along(match: string, purpose: Purpose, settings: string, state: Uint8Array | null): boolean {

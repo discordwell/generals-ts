@@ -98,6 +98,9 @@ export class PageMatch implements Way {
   /** Since when nobody plays it */
   private since: number
   isOver = false
+  /** Somebody has won, and the page only shows the end of it until the next one begins, or until nobody can be there any more who wants to see it. */
+  isDone = false
+  onClosed: () => void = () => {}
   /** The pages of the room still work it out, and the one here only plays it along. Nobody else can go on with that. */
   private isAlong = false
   /** The host wants it for another day. */
@@ -136,6 +139,7 @@ export class PageMatch implements Way {
     this.closeGuests()
     this.files.clear()
     this.pages.forget(this)
+    this.onClosed()
   }
   /** Bytes that lie here of it */
   get size(): number { return [...this.files.values()].reduce((sum, { size }) => sum + size, 0) }
@@ -269,9 +273,7 @@ export class PageMatch implements Way {
     if (page !== this.page) return
     switch (what.kind) {
       case 'said':
-        // A page gives a whole match in another way.
-        if (fromBytes(fromMachine, what.bytes).kind === 'saved') return
-        return this.hears.said(what.bytes.slice())
+        return this.says(what.bytes)
       case 'send': return this.guests.get(what.line)?.line.send(what.bytes)
       case 'close': {
         const guest = this.guests.get(what.line)
@@ -290,6 +292,16 @@ export class PageMatch implements Way {
         this.against.set(page, (this.against.get(page) ?? 0) + 1)
         return this.loses('it is too slow')
     }
+  }
+  private says(bytes: Uint8Array): void {
+    const what = fromBytes(fromMachine, bytes)
+    // A page gives a whole match in another way.
+    if (what.kind === 'saved') return
+    if (what.kind === 'state') {
+      if (this.isDone && what.match === '') return this.close()
+      this.isDone ||= what.isOver
+    }
+    this.hears.said(bytes.slice())
   }
   private counts(page: Page, why: Extract<FromPage, { kind: 'ends' }>['why']): void {
     if (why === 'fault') this.against.set(page, (this.against.get(page) ?? 0) + 1)
@@ -372,7 +384,7 @@ export class Pages {
   of(code: string): Page[] { return [...this.all].filter(page => this.rooms.codeOf(page.code) === this.rooms.codeOf(code)) }
   /** Who of this room would play its next match: his token. Null: nobody can. */
   freeFor(code: string): string | null {
-    const free = this.of(code).filter(page => page.isHere && !page.match), host = this.rooms.hostOf(code)
+    const free = this.of(code).filter(page => page.isHere && (!page.match || page.match.isDone)), host = this.rooms.hostOf(code)
     return free.sort((a, b) => this.worthOf(b, host) - this.worthOf(a, host))[0]?.token ?? null
   }
   match(code: string, hears: Hears): PageMatch {

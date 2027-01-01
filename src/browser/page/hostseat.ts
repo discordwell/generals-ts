@@ -7,7 +7,7 @@ import type { GameFile } from './folders.ts'
 /** Where the page has the worker, its program and what runs a thread. Null: it was built without them. */
 declare const HOST: { worker: string; program: string; helper: string } | null
 
-/** Less than this and his own picture stands still beside it. */
+/** With fewer processors, or fewer gigabytes where the browser says it, his own picture would stand still beside it: the program of a match takes 0.2 to 0.8 of them. */
 const LEAST = 4
 /** The rules get what the picture, the sound and the letters leave, and more than four win little. */
 const threads = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 4, 1), 4)
@@ -29,7 +29,7 @@ export class HostSeat {
     this.end()
     this.code = code
     const { offer, share } = this
-    if (code === '' || !offer || !share || !HOST || !mayShare() || navigator.hardwareConcurrency < LEAST) return
+    if (code === '' || !offer || !share || !HOST || !mayShare() || navigator.hardwareConcurrency < LEAST || ((navigator as { deviceMemory?: number }).deviceMemory ?? LEAST) < LEAST) return
     const worker = this.worker = new Worker(new URL(HOST.worker, self.location.href), { type: 'module' }), { address, token, loads } = offer(code)
     worker.onmessage = ({ data }: MessageEvent<FromHost>) => {
       if (data.kind === 'match') this.match = data.match
