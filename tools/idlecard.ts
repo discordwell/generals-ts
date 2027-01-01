@@ -37,6 +37,9 @@ interface CountedBuffer { drawn: number; again: number; picture: number }
 interface CountedArray { indices: CountedBuffer | null; vertices: (CountedBuffer | null)[] }
 interface Uniform { name: string; size: number; type: number }
 
+/** An object as WebGL has it, so that whoever asks of which kind it is gets the same answer. */
+const made = <T extends object>(kind: string, what: T): T => Object.assign(Object.create((globalThis as unknown as Record<string, { prototype: object } | undefined>)[kind]?.prototype ?? Object.prototype) as object, what) as T
+
 export class IdleCard {
   /** The counts of each picture, the newest last. */
   readonly pictures: PictureCounts[] = []
@@ -119,8 +122,11 @@ export class IdleCard {
       // The device asks a program which uniforms it has: those that its source declares.
       createShader: () => ({ source: '' }),
       shaderSource: (shader: { source: string }, source: string) => void (shader.source = source),
-      createProgram: () => ({ uniforms: new Map<string, Uniform>() }),
-      attachShader: ({ uniforms }: { uniforms: Map<string, Uniform> }, { source }: { source: string }) => {
+      createProgram: () => made('WebGLProgram', { uniforms: new Map<string, Uniform>(), shaders: [] }),
+      getAttachedShaders: ({ shaders }: { shaders: object[] }) => shaders,
+      attachShader: ({ uniforms, shaders }: { uniforms: Map<string, Uniform>; shaders: object[] }, shader: { source: string }) => {
+        const { source } = shader
+        shaders.push(shader)
         for (const [, type, name, size] of source.matchAll(/uniform (?:highp )?(\w+) (\w+)(?:\[(\d+)\])?;/g)) {
           if (source.split(new RegExp(`\\b${name}\\b`)).length > 2) uniforms.set(name!, { name: size ? `${name}[0]` : name!, size: Number(size ?? 1), type: type === 'vec4' ? gl.FLOAT_VEC4 : gl.FLOAT })
         }
@@ -138,15 +144,15 @@ export class IdleCard {
       uniform1i: count('uniforms'), uniform1fv: count('uniforms'), uniform4fv: count('uniforms'),
       createBuffer: (): CountedBuffer => {
         this.now.newBuffers++
-        return { drawn: -1, again: 0, picture: -1 }
+        return made('WebGLBuffer', { drawn: -1, again: 0, picture: -1 })
       },
       createTexture: () => {
         this.now.newTextures++
         this.made.textures++
-        return {}
+        return made('WebGLTexture', {})
       },
-      createVertexArray: (): CountedArray => ({ indices: null, vertices: [] }),
-      createFramebuffer: () => ({}), createRenderbuffer: () => ({}), createSampler: () => ({}),
+      createVertexArray: (): CountedArray => made('WebGLVertexArrayObject', { indices: null, vertices: [] }),
+      createFramebuffer: () => made('WebGLFramebuffer', {}), createRenderbuffer: () => made('WebGLRenderbuffer', {}), createSampler: () => ({}),
       bindVertexArray: (next: CountedArray | null) => {
         this.now.calls++
         this.now.arrays++

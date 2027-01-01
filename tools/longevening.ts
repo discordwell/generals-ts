@@ -9,7 +9,8 @@
 //                     matches, or behind a + in the middle of one: room/Tournament Desert/0/5+sleep/60+card
 //   --rules original  Optimized without it
 //   --rust 4          the logic is the engine in Rust, on so many threads. 0: the one in TypeScript
-//   --idle-card       draws nothing. Without a graphics card a picture takes so long that nothing else can be measured
+//   --idle-card       draws nothing. Without a graphics card a picture takes so long that nothing else can be measured. What is kept on the card is counted (cardcount.ts)
+//   --enhance 324     what of the better graphics is on: src/rust/enhance.ts
 //   --seconds 10      so long it looks at each of the two moments of a match, at the speed of a player. What lies between them goes as fast as the machine, but in a room
 //   --headed          a browser with a window, which xvfb-run gives it: only there a tab is hidden
 //   --out FOLDER      a line of JSON for each moment in NAME.jsonl, and the pictures of --shots. build/longevening if it is not said
@@ -27,10 +28,13 @@ import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Times } from '../src/browser/page/worker.ts'
 import type { PlayerOptions } from '../judge/netplayer.ts'
 import { lookAtFight } from './armies.ts'
+import type { CardCount } from './cardcount.ts'
 import { makeEyes, type Eyes } from './eyes.ts'
 import { type Game, type GameOptions, openGame } from './play.ts'
 
 declare const eyes: Eyes
+/** In the worker that draws */
+declare const count: CardCount
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const times: Times
 declare const rust: { program: { memory: WebAssembly.Memory } } | undefined
@@ -40,7 +44,7 @@ const { values, positionals: [given] } = parseArgs({
   allowPositionals: true,
   options: {
     evening: { type: 'string', default: 'skirmish/Tournament Lake/3/10,room/Tournament Desert/0/3,recording/2,skirmish/Whitehorn/7/10,skirmish/Tournament Lake/3/10,room/Whitehorn/5/3,skirmish/Meridian/7/10,recording/2,skirmish/Tournament Lake/3/10' },
-    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false },
+    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, enhance: { type: 'string' }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false },
     size: { type: 'string', default: '1024x768' }, name: { type: 'string', default: 'evening' }, out: { type: 'string', default: 'build/longevening' }, shots: { type: 'boolean', default: false }, settings: { type: 'string', default: '{}' },
   },
 })
@@ -102,6 +106,8 @@ interface Moment {
   /** Megabytes of the engine in Rust, which can only grow. */
   rust: number
   size: Record<string, number>
+  /** With --idle-card: megabytes that the game keeps on the graphics card, how many things they are, and the most that one picture has sent since the last moment (cardcount.ts). */
+  card: { megabytes: number; things: number; most: number } | null
 }
 const parts = (list: number[]): number[] => {
   const sorted = list.toSorted((a, b) => a - b)
@@ -179,6 +185,10 @@ class Evening {
     const moment: Moment = {
       match: this.match, plan, when, frame: frames.frame, speed: frames.speed, pictures: Math.round(pictures?.count ?? 0), logic: parts(frames.logic), picture: parts(pictures?.picture ?? []), processes: megabytesOfProcesses(), engine, drawing: drawing && { objects: drawing.objects, buffers: drawing.buffers },
       rust: Math.round(await this.ask(() => (typeof rust === 'undefined' ? 0 : rust.program.memory.buffer.byteLength / 1e6), null)), size: await this.ask(() => eyes.size(), null),
+      card: await screen?.evaluate(() => {
+        const look = typeof count === 'undefined' || !count ? null : count.look()
+        return look && { megabytes: Math.round(look.bytes / 1e6), things: Object.values(look.kinds).reduce((sum, { alive }) => sum + alive, 0), most: Math.round((look.most.copied + look.most.staged) / 1e6) }
+      }) ?? null,
     }
     this.moments.push(moment)
     appendFileSync(this.file, `${JSON.stringify(moment)}\n`)
@@ -336,8 +346,8 @@ class Evening {
   }
 }
 
-const textOf = ({ match, plan, when, frame, speed, pictures, logic, picture, processes, engine, drawing, rust, size }: Moment): string =>
-  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}`
+const textOf = ({ match, plan, when, frame, speed, pictures, logic, picture, processes, engine, drawing, rust, size, card }: Moment): string =>
+  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}${card ? `; card ${card.megabytes} MB in ${card.things} things, the most of a picture ${card.most}` : ''}`
 
 /** What happens in an evening beside the matches. Windows are opened only in a match. */
 const DEEDS = {
@@ -407,7 +417,7 @@ const DEEDS = {
 mkdirSync(values.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
-  hasWindow: values.headed, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: values['idle-card'], words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
+  hasWindow: values.headed, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: values['idle-card'], isCardCounted: values['idle-card'], enhance: values.enhance, words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
