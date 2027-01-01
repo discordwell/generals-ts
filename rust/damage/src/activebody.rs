@@ -83,6 +83,12 @@ impl ActiveBody {
                 ActiveBody::constructor(w, this)
             }
         }),
+        // The conditions of its armor stand in the file, and the armor for them follows.
+        loadPostProcess: Some(|w, this| {
+            if let (Some(me), Some(this)) = (w.owner::<_, Object>(this), w.down(this)) {
+                ActiveBody::validateArmorAndDamageFX(w, me, this)
+            }
+        }),
         ..ModuleClass::of::<ActiveBody>()
     };
 

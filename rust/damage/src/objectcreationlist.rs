@@ -316,6 +316,9 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
             }
             (it.m_extraBounciness, it.m_extraFriction) = (d.m_extraBounciness, d.m_extraFriction);
             it.setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_BOUNCE, true);
+            if let Some(more) = w[obj].m_more {
+                w[more].m_bounceSound = d.m_bounceSound.clone()
+            }
             // if omitted from INI, calc it based on intensity. Treat the others as overrides.
             let or = |rate: Real, other: Real| if rate >= 0.0 { rate } else { other };
             let spinRate = or(d.m_spinRate, PI / 32.0 * intensity);

@@ -68,12 +68,9 @@ impl PhysicsBehavior {
             // Not in the frame in which it is made: a missile leaves the muzzle in the next one.
             constructAsleep(w, this, UPDATE_SLEEP_NONE)
         }),
-        // getPui
-        onObjectCreated: Some(|w, this| {
-            let me = w.owner::<_, Object>(this);
-            let isShot = me.is_some_and(|me| Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE) && Object::getProjectileUpdateInterface(w, me).is_some());
-            w[own::<PhysicsBehavior>(this)].m_isProjectile = isShot
-        }),
+        // getPui. A thing out of a saved game is asked when all of its modules are there.
+        onObjectCreated: Some(seeWhetherItIsShot),
+        loadPostProcess: Some(seeWhetherItIsShot),
         update: Some(|w, this| PhysicsBehavior::update(w, this.cast())),
         phase: Some(PHASE_PHYSICS),
         onCollide: Some(|w, this, other, loc, normal| PhysicsBehavior::onCollide(w, this.cast(), other, loc, normal)),
@@ -405,6 +402,7 @@ impl PhysicsBehavior {
         // it's not good enough to check for airborne being different between the start and end of this func... we have to compare since last frame,
         // since (if we're held by a parachute, for instance) we might have been moved by other bits of code!
         if w[this].getFlag(Flag::WAS_AIRBORNE_LAST_FRAME) && !airborneAtEnd && !w[this].getFlag(Flag::IMMUNE_TO_FALLING_DAMAGE) {
+            doBounceSound(w);
             // the normal always points straight down, though we could get the alignWithTerrain() normal if it proves interesting
             let pos = *w[me].getPosition();
             crate::contacts::meetsGround(w, &pos, &Coord3D { x: 0.0, y: 0.0, z: -1.0 });
@@ -499,5 +497,21 @@ impl PhysicsBehavior {
             && physics.m_previousOverlap == ObjectID::INVALID_ID
             && physics.getFlag(Flag::UPDATE_EVER_RUN);
         if sleeps { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE }
+    }
+}
+
+fn seeWhetherItIsShot(w: &mut Now, this: Idx<BehaviorModule>) {
+    let isShot = w
+        .owner::<_, Object>(this)
+        .is_some_and(|me| Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE) && Object::getProjectileUpdateInterface(w, me).is_some());
+    w[own::<PhysicsBehavior>(this)].m_isProjectile = isShot
+}
+
+/// Of debris, as its object creation list has it
+fn doBounceSound(w: &mut W) {
+    let more = w[w.me()].m_more.map(|more| w.mine(more));
+    if let Some(more) = more.filter(|more| !w[*more].m_bounceSound.is_empty()) {
+        let name = w[more].m_bounceSound.clone();
+        sound(w, &name)
     }
 }

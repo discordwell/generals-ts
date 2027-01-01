@@ -258,6 +258,8 @@ fields! {
         /// The cell in which it was when the areas were asked last
         m_iPos: ICoord3D, state;
         m_formationOffset: Coord2D, state;
+        /// PhysicsBehavior::m_bounceSound: of debris, when it hits the ground
+        m_bounceSound: AsciiString, state;
 
         // Its helpers: modules that every object has, or every one that can shoot. They stand before those of the INI file in m_behaviors.
         m_smcHelper: Option<Idx<BehaviorModule>>, state;
