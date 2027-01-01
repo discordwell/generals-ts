@@ -214,7 +214,10 @@ name of the engine and the build of its program, so pages that differ do not sta
 - **A game is its start and its orders.** `rust/line` keeps both, and plays them again without a picture: `rust/x run line again FILE` says whether all checksums come out again, natively, on so many threads as `THREADS` says. `line hand FILE` gives the whole state as bytes to a second world every second, and both have to go on
   the same. `line differ FILE A B` names the first field that differs in each part of two states. In place of a file the settings of a battle may stand, as in the head of a recording: then computers play it from the beginning.
 - `line flip` plays such a battle on two machines or more, and a bit flips in one after the other, anywhere in the state: it has to be noticed and healed, and at the end all have the state of a machine in which nothing flipped.
+- `line wild 1-40` plays games of 2 to 8 that follow from a number, by people who press whatever is there: every button that their things have, clicks on anybody and anywhere, and any kind of order with anything in it. Three machines play each: one on one thread, one on four that goes through
+  every batch from its end, and one that again and again goes on from the state of the first. So it finds in a minute what stops a room or parts it, and says which field it was.
 - `node tools/netrobot.ts FOLDER --in node,page --rust 1,2 --lines 50/0,50/1 --keep` plays rooms of robots in Node and on whole pages with it, and compares each part of the state in each frame. With `--flip 1:20` a bit of the state of player 1 is another one after 20 seconds.
+- `node tools/netrobot.ts FOLDER --rust 1 --room 17` plays a whole room that follows from a number in real time: people and computers, all armies, and lines that break, pages that are loaded again, a computer that sleeps, somebody who cheats or leaves, a relay that ends. Its last line says how it went.
 - **Orders** are looked at in Rust as well, since the other machines are not trusted: `rust/orders/src/harmless.rs` is `isOrderHarmless`.
 
 ## A computer in somebody's place

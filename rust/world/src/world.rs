@@ -338,6 +338,13 @@ impl World {
         self.out = out;
         answer
     }
+    /// The same for what only its owner knows, or a deed.
+    pub fn ask_all<R>(&mut self, question: impl FnOnce(&Now) -> R) -> R {
+        let mut out = std::mem::take(&mut self.out);
+        let answer = question(&Now(W::alone(self, &mut out, 0)));
+        self.out = out;
+        answer
+    }
     fn run_outside<R>(&mut self, who: u32, number: u32, does: impl FnOnce(&mut Now) -> R) -> R {
         let mut out = std::mem::take(&mut self.out);
         if !self.isExact() {

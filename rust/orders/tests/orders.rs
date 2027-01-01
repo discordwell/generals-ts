@@ -67,6 +67,15 @@ fn scene(threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
 }
 
 #[test]
+fn who_is_told_to_cheer_cheers_for_three_seconds() {
+    let (mut w, tanks) = scene(1, None);
+    select(&mut w, 0, &[tanks[0], tanks[1]]);
+    order(&mut w, 0, GameMessage_Type::MSG_DO_CHEER, &[]);
+    let cheers = |w: &World| [0, 1, 2].map(|it| w[tanks[it]].m_modelCondition.test(ModelConditionFlagType::MODELCONDITION_SPECIAL_CHEERING));
+    assert_eq!(cheers(&w), [true, true, false]);
+}
+
+#[test]
 fn who_is_selected_and_is_ones_own_drives_there() {
     let (mut w, tanks) = scene(1, None);
     select(&mut w, 0, &[tanks[0], tanks[2]]);

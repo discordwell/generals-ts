@@ -106,8 +106,8 @@ export class Together {
 
   /** In each round of the engine: the state of another machine may have come. */
   private look(): void {
-    const network = G.TheNetwork!, line = network.m_line as Partial<States>, coming = line.state?.()
-    if (!coming) return
+    const network = G.TheNetwork, line = network?.m_line as Partial<States> | undefined, coming = line?.state?.()
+    if (!network || !line || !coming) return // It is over, or nothing has come.
     const isRight = this.rust.take(coming.bytes)
     if (isRight) network.goOnFrom(coming.frame)
     line.took!(isRight ? this.rust.sum() : 0)

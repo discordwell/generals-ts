@@ -14,6 +14,10 @@
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
 //   --generals        the first game
+//   --sides 3,0,11    the armies, as they stand in the list of the original, one for each slot. Without it chance says
+//   --sleep 1:40+30   the computer of player 1 is asleep from second 40 on, for 30: nothing runs there, and nothing reaches it
+//   --cheat 1:40+20   player 1 sends for 20 seconds orders that nobody can give: for what is not his or that he may not have, in the name of the relay, and bytes that are no order at all
+//   --room 17         with --rust: a whole game among 2 to 8 that follows from the number, people and computers, all armies, with one or several troubles. At its end a line says how it went
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
 //   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. Of each frame all parts of the state are compared
@@ -76,7 +80,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
-  snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
@@ -246,6 +250,9 @@ interface Scene {
   pause?: string
   crash?: string
   behind?: string
+  sides?: string
+  sleep?: string
+  cheat?: string
   cash?: string
   level?: string
   isLarge?: boolean
@@ -267,6 +274,10 @@ interface Result {
   /** Frames that all have, and what differed. */
   compared: number
   different: string[]
+  /** With the engine in Rust: who had parted from the others, and what of his state was another one. */
+  partings?: { who: number; frame: number; how: string; differences: string }[]
+  /** Programs that ended by themselves, with their words. */
+  ends?: string[]
   relay: { processor: number; memory: number; atRest: number }
 }
 
@@ -349,6 +360,35 @@ function night(number: number): Scene & { seconds: number } {
   }
 }
 
+/** With the engine in Rust: an evening's game invented from a number, for whoever plays rooms until nothing breaks. Few troubles each time, so that one sees what has come of which. */
+function roomOf(number: number): Scene & { seconds: number } {
+  const dice = new Dice(number * 104729), total = dice.one([2, 2, 3, 4, 4, 6, 8]), people = Math.max(2, total - dice.one([0, 0, 1, 1, 2, 4])), all = Array.from({ length: people }, (_, i) => i)
+  const seconds = 60 * (Number(values.minutes) || dice.one([5, 8, 8, 12, 20])), one = (): number => dice.below(people), time = (): number => Math.round(dice.between(20, seconds - 90))
+  const often = (text: () => string): string => Array.from({ length: dice.one([1, 1, 2, 4]) }, text).join(',')
+  const troubles: (() => Partial<Scene>)[] = [
+    () => ({ cut: often(() => `${one()}:${time()}+${dice.one([2, 8, 20, 45])}`) }),
+    () => ({ reload: often(() => `${one()}:${time()}+${dice.one([1, 3, 10, 40])}`) }),
+    () => ({ reload: `${one()}:${dice.between(0, 3).toFixed(1)}+${dice.one([2, 15, 40])}` }), // His page is not there yet when the game begins.
+    () => ({ sleep: often(() => `${one()}:${time()}+${dice.one([3, 15, 40, 80])}`) }),
+    () => ({ leave: `${one()}:${time()}` }),
+    () => ({ close: `${Math.max(1, one())}:${time()}` }),
+    () => ({ watch: often(() => String(dice.one([1, time()]))), behind: dice.one(['0', '0', '60']) }),
+    () => ({ slower: `${one()}:2` }),
+    () => ({ least: `${one()}:${dice.one([40, 55])}` }),
+    () => ({ tired: `${one()}:${time()}+60` }),
+    () => ({ cheat: often(() => `${one()}:${time()}+${dice.one([10, 60])}`) }),
+    () => ({ crash: `${time()}+${dice.one([1, 5, 20])}` }),
+    () => ({ snip: `${one()}:${dice.one([5, 20, 60])}` }),
+    () => ({ pause: `${time()}+${dice.one([5, 20])}` }),
+  ]
+  const isTeams = total > 2 && dice.chance(0.4), perLine = dice.one([0, 1, 2])
+  const line = (): string => perLine === 0 ? `${dice.one([20, 50, 80])}/0` : `${dice.one([25, 40, 60, 90, 125, 180, 230, 300])}/${dice.one([0, 0.5, 1, 2, 5])}/${dice.one([0, 5, 15, 40])}`
+  return {
+    seconds, computers: String(total - people), map: String(1 + dice.below(60)), lines: all.map(line).join(','), in: 'node', isTeams, isLarge: dice.chance(0.7), sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one(['10000', '50000']),
+    patience: dice.one(['5', '20', '600']), wait: dice.one(['', '', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), ...Object.assign({}, ...dice.some(troubles, dice.one([0, 1, 1, 1, 2, 2, 4])).map(trouble => trouble())),
+  }
+}
+
 /** User and system time in milliseconds, and megabytes in memory. */
 function costOf(pid: number): { processor: number; memory: number } {
   const stat = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1]!.split(' ')
@@ -371,11 +411,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
   for (const _ of watchers) lines.push('50/0')
   const places = lines.map((_, i) => (scene.in ?? 'node').split(',')[i] ?? (scene.in ?? 'node').split(',').at(-1)!)
   const network = new Network(`nr${process.pid % 10000}`, lines.map(lineOf))
-  const children: ChildProcess[] = []
-  const enter = (who: number | 'relay', words: string[]): ChildProcess => {
-    const [command, ...rest] = [...network.words(who), ...words]
+  const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = []
+  const enter = (who: number | 'relay', call: string[]): ChildProcess => {
+    const [command, ...rest] = [...network.words(who), ...call]
     const child = spawn(command!, rest, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
-    child.stderr!.on('data', (piece: Buffer) => console.error(`${name}, ${who}: ${String(piece).slice(0, 2000)}`))
+    child.stderr!.on('data', (piece: Buffer) => {
+      console.error(`${name}, ${who}: ${String(piece).slice(0, 2000)}`)
+      words.set(who, `${words.get(who) ?? ''}${String(piece)}`.slice(-3000))
+    })
     children.push(child)
     return child
   }
@@ -417,9 +460,9 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, sides: scene.sides, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -427,18 +470,20 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       child.on('exit', (code, signal) => {
         if (programs.get(who) !== child) return
         died.add(who)
+        lastWords.push(`${who} in frame ${told[who]!.frame}: ${code ?? signal}, ${(words.get(who) ?? '').trim()}`)
         console.error(`${name}: the program of player ${who} has ended with ${code ?? signal}`)
         fail(new Error(`${name}: no player ${who}`))
         look()
       })
       const write = textFile(file(who))
       createInterface(child.stdout!).on('line', text => {
+        if (!text.endsWith('}')) return // Half a line of a program that has ended
         const saying = JSON.parse(text) as Saying | { pid: number }
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
         else if (saying.kind === 'flipped') console.log(`${name}: in frame ${saying.frame} a bit of ${who} is another one: ${saying.what}`)
         else if (saying.kind === 'goes on') console.log(`${name}: ${who} goes on from frame ${saying.from}, and was in frame ${saying.was}`)
-        else if (saying.kind === 'parted') console.log(`${name}: ${who} had parted from frame ${saying.parting.frame} on, and is back ${saying.parting.how}, now in frame ${told[who]!.frame} or later. What differed:\n${saying.parting.differences}`)
+        else if (saying.kind === 'parted') partings.push({ who, ...saying.parting }), console.log(`${name}: ${who} had parted from frame ${saying.parting.frame} on, and is back ${saying.parting.how}, now in frame ${told[who]!.frame} or later. What differed:\n${saying.parting.differences}`)
         else if (saying.kind === 'file') writeFileSync(join(work, `${who}.${saying.name}`), Buffer.from(saying.data, 'base64'))
         else if (saying.kind === 'draws') writeFileSync(join(work, `${who}-draws.txt`), saying.text)
         else if (saying.kind === 'code') code = saying.code
@@ -475,6 +520,16 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     for (const { player, at, length } of eventsOf(scene.cut)) {
       plan(at, () => network.set(player, { delay: 0, loss: 100 }))
       plan(at + length, () => network.set(player, network.lines[player]!))
+    }
+    for (const { player, at, length } of eventsOf(scene.sleep)) {
+      plan(at, () => {
+        network.set(player, { delay: 0, loss: 100 })
+        network.signal(player, 'STOP')
+      })
+      plan(at + length, () => {
+        network.signal(player, 'CONT')
+        network.set(player, network.lines[player]!)
+      })
     }
     const hasClosed = new Set<number>()
     for (const { player, at } of eventsOf(scene.close)) {
@@ -526,7 +581,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await (values.flip || values.back ? compareBehindFlips : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
+    const { compared, different } = await (values.rust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
     for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
@@ -538,8 +593,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
-    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile())) copyFileSync(join(work, name), join(kept, name))
-    return { name, scene, seconds, took, minutes, stalls, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
+    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(values.rust && /^\d+\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
+    return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
     for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
@@ -585,21 +640,37 @@ async function compare(players: number[], file: (player: number) => string, hasG
   return { compared, different }
 }
 
-/** With bits that flip they may differ for a while, and have to be the same long before the end. Whoever got a state has run some frames twice: then the last time counts. */
-async function compareBehindFlips(players: number[], file: (player: number) => string, _hasGone: (player: number) => boolean): Promise<{ compared: number; different: string[] }> {
-  const all = new Map<number, Map<number, string>>(), different: string[] = []
+/** Which parts of the state are others in this frame, the last time that each has run it. */
+async function partsThatDiffer(one: string, other: string, frame: number): Promise<string> {
+  const blocksOf = async (path: string): Promise<string[]> => {
+    let blocks: string[] = []
+    for await (const text of frameTexts(createReadStream(path))) if (Number(text.split(' ')[1]) === frame) blocks = text.split('\n').filter(line => line.startsWith('block '))
+    return blocks
+  }
+  const ones = await blocksOf(one), others = await blocksOf(other)
+  return ones.flatMap((line, i) => (line === others[i] ? [] : [line.split(' ').slice(1, -1).join(' ')])).slice(0, 12).join(', ')
+}
+
+/** In Rust a machine that has parted heals itself, so they may differ for a while and have to be the same again behind it. Whoever got a state has run some frames twice: then the last time counts. */
+async function compareHealed(players: number[], file: (player: number) => string): Promise<{ compared: number; different: string[] }> {
+  const all: [number, Map<number, string>][] = [], different: string[] = []
   for (const i of players) {
     const frames = new Map<number, string>()
     for await (const text of frameTexts(createReadStream(file(i)))) frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text).digest('hex'))
-    all.set(i, frames)
+    all.push([i, frames])
   }
-  const first = all.get(players[0]!)!, last = Math.min(...[...all.values()].map(frames => Math.max(...frames.keys())))
-  let compared = 0
-  for (const i of players.slice(1)) {
-    const wrong = [...all.get(i)!].filter(([frame, sum]) => first.has(frame) && first.get(frame) !== sum).map(([frame]) => frame)
-    console.log(`${i} from ${players[0]}: other in ${wrong.length} frames: ${wrong.join(' ').slice(0, 300)}`)
-    if (wrong.some(frame => frame > last - 100)) different.push(`${i} from ${players[0]} at the end`)
-    compared = last - wrong.length
+  const [[first, its], ...others] = all.toSorted(([, a], [, b]) => b.size - a.size) as [[number, Map<number, string>], ...[number, Map<number, string>][]]
+  let compared = Infinity
+  for (const [i, frames] of others) {
+    const both = [...frames.keys()].filter(frame => its.has(frame)), wrong = both.filter(frame => frames.get(frame) !== its.get(frame))
+    const spans = wrong.reduce<[from: number, to: number][]>((spans, frame) => {
+      const last = spans.at(-1)
+      if (last && frame - last[1] <= 30) last[1] = frame
+      else spans.push([frame, frame])
+      return spans
+    }, [])
+    if (spans.length > 0) different.push(`${i} is another one than ${first} (${await partsThatDiffer(file(first), file(i), spans[0]![0])}) in the frames ${spans.slice(0, 8).map(([from, to]) => `${from} to ${to}`).join(', ')}${wrong.at(-1)! > both.at(-1)! - 100 ? ', up to the end' : ', and then the same again'}`)
+    compared = Math.min(compared, both.length - wrong.length)
   }
   return { compared, different }
 }
@@ -624,7 +695,7 @@ const about = ({ scene, players }: Result, i: number): string => {
   const [delay, loss, uneven = '0'] = line.split('/')
   const say = (text: string | undefined, words: (event: Event) => string): string => eventsFor(i, text).map(words).join(', ')
   return [
-    place, `${delay} ms`, loss !== '0' && `${loss} % lost`, uneven !== '0' && `uneven by ${uneven} ms`, say(scene.cut, ({ length }) => `line broken for ${length} s`), say(scene.reload, () => `page loaded again${Number(scene.patience) > 60 ? ', the others wait for him' : ''}`),
+    place, `${delay} ms`, say(scene.sleep, ({ length }) => `asleep for ${length} s`), say(scene.cheat, () => 'cheats'), loss !== '0' && `${loss} % lost`, uneven !== '0' && `uneven by ${uneven} ms`, say(scene.cut, ({ length }) => `line broken for ${length} s`), say(scene.reload, () => `page loaded again${Number(scene.patience) > 60 ? ', the others wait for him' : ''}`),
     say(scene.snip, ({ at }) => `one of three connections ends every ${at} s`), say(scene.slower, () => 'half as fast'), say(scene.least, ({ at }) => `${at} ms a frame`), say(scene.tired, ({ length }) => `${TIRED} ms a frame for ${length} s`), say(scene.leave, () => 'leaves'), say(scene.close, () => 'closes the page'), isWatching && `comes later and watches${Number(scene.behind) ? `, ${scene.behind} s behind` : ''}`,
   ].filter(Boolean).join(', ')
 }
@@ -672,6 +743,16 @@ const NIGHT_HEAD = [
   '| Games | Hours | Players in Node, Chromium, Firefox, on whole pages; watching | Lines broken off, pages loaded again, gone for good | The others waited in an hour: times, seconds; longest | More than a second without a word: times, longest s | From order to frame, ms, in the first and the last third | MB of a player, after 5 minutes and at the end | The relay: percent of a processor, MB | Did not come back | States that differed |',
   '|---|---|---|---|---|---|---|---|---|---|---|',
 ]
+/** The game of --room in one line: what it was, what came of it, and how long those who had no trouble themselves saw nothing happen, in seconds: by what the page told them, and without a word. */
+function roomRow(number: string, result: Result): string {
+  const { scene, players, partings = [], ends = [], different, took = 0 } = result, isTroubled = (i: number): boolean => [scene.cut, scene.reload, scene.sleep, scene.least, scene.tired, scene.slower, scene.snip, scene.close, scene.leave].some(text => eventsFor(i, text).length > 0)
+  const longest = (isTold: boolean): string => round(Math.max(0, ...players.flatMap(({ report }, i) => (isTroubled(i) ? [] : report?.stood.filter(stood => stood.isTold === isTold && !isStall(result, report.since + stood.at, stood.ms)).map(({ ms }) => ms / 1000) ?? []))), 1)
+  const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
+  const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of')), ...partings.map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
+  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, troubles.join('; ') || 'no trouble', `stood ${longest(false)}, told ${longest(true)}`,
+    `ends ${players.map(({ report, isClosed }) => (report ? report.over ?? 'there' : isClosed ? 'closed' : 'NO END')).join(' ')}${changesOf(result)}`, faults.join(' | ') || 'good'].join('\t')
+}
+
 /** What somebody has seen who was there all the time. */
 const wholeHeld = ({ players }: Result): number[] => players.map(({ report }) => report?.held.map(({ ms }) => ms / 1000).filter(s => s >= 0.5) ?? []).toSorted((a, b) => sum(b) - sum(a))[0]!
 const sum = (list: number[]): number => list.reduce((all, one) => all + one, 0)
@@ -696,18 +777,20 @@ function nightTable(all: Result[]): string {
 
 if (!values.player && !values.relay) {
   mkdirSync(out, { recursive: true })
-  const { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, teams: isTeams, patience, map, cash, level, leave, close, pause, crash, behind, large: isLarge, generals: isGenerals } = values
+  const { lines, in: place, computers, watch, cut, reload, sides, sleep, cheat, snip, slower, least, tired, wait, teams: isTeams, patience, map, cash, level, leave, close, pause, crash, behind, large: isLarge, generals: isGenerals } = values
   const known = { ...SCENES, ...WAITS }
   const names = values.only?.split(',').map(name => name.trim()).filter(Boolean) ?? (process.argv.includes('--lines') ? [] : Object.keys(known))
-  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, crash, behind, isLarge, isGenerals } as Scene]]
+  const games: [string, Scene][] = names.length || values.only !== undefined ? names.map(name => [name, known[name] ?? (() => { throw new Error(`--only knows ${Object.keys(known).join(', ')}`) })()]) : [[values.name, { lines, in: place, computers, watch, cut, reload, sides, sleep, cheat, snip, slower, least, tired, wait, isTeams, patience, map, cash, level, leave, close, pause, crash, behind, isLarge, isGenerals } as Scene]]
   if (values.night) games.splice(0, Infinity, [`night ${values.night}`, night(Number(values.night))])
+  if (values.room) games.splice(0, Infinity, [`room ${values.room}`, roomOf(Number(values.room))])
   console.log(HEAD.join('\n'))
   for (const [name, scene] of games) {
-    if (values.night) console.log(JSON.stringify(scene))
+    if (values.night || values.room) console.log(JSON.stringify(scene))
     const result = await play(name, scene, scene.seconds)
     writeFileSync(join(out, `${fileName(name)}.json`), JSON.stringify(result))
     console.log(rows(result).join('\n'))
     console.log(`The slowest frames of the logic: ${slowestOf(result)}`)
+    if (values.room) console.log(roomRow(values.room, result))
     if (result.different.length) process.exitCode = 1
   }
   if (values.write) {

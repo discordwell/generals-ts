@@ -12,6 +12,9 @@
 //!     line flip GAME [players=2] [flips=100] [seed=1]
 //!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
 //!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
+//!     line wild 1-40 [rate=30] [steps=9000] [pace=15] [every=97] [units=300] [map=NAME] [keep=FOLDER]
+//!                                         games of people who press whatever is there, each from its number, on three machines: one thread, four from the end of every batch, and one that every so many steps goes on from
+//!                                         the state of the first. What stops or parts is kept as FOLDER/NUMBER.game. With CARGO_PROFILE_FAST_PANIC=unwind the others go on behind one that stops
 //!     line where                          where this program lies
 //!
 //! GAME is a file, or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -24,6 +27,7 @@
 
 mod flip;
 mod time;
+mod wild;
 
 use line::{Game, History, Start};
 use object::Object;
@@ -276,6 +280,7 @@ fn main() {
             true
         }
         ["flip", _, ..] => flip::flip(&history(&words), &words),
+        ["wild", _, ..] => wild::wild(&words),
         ["look", _, ..] => look(&history(&words), &words),
         ["time", _, ..] => time::time(&history(&words), &words),
         ["weigh", _, ..] => weigh(&history(&words), &words),
@@ -287,7 +292,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | save | time | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
+            println!("line again | hand | save | time | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
             false
         }
     };

@@ -9,11 +9,12 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
-import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { cheat } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
 import { type Dump, dumpOf } from './netdump.ts'
-import { mapFor, messageOf, Person, worldNow } from './people.ts'
+import { mapFor, messageOf, nonsense, Person, worldNow } from './people.ts'
 
 export interface PlayerOptions {
   address: string
@@ -68,6 +69,10 @@ export interface PlayerOptions {
   pauses?: { from: number; seconds: number }[]
   /** He says all orders of the game, so that it can be played again. */
   keeps: boolean
+  /** One for each slot: the place of the army among those that one can choose. Else chance says. */
+  sides?: string | undefined
+  /** In these seconds he sends what nobody can order. */
+  cheats?: { from: number; until: number }[]
   /** With `rust`: in these frames a bit of his state is another one. */
   flips?: number[]
   /** He makes the room: so many seconds after the start of the game, each time, he lets it go on from a minute before. */
@@ -168,6 +173,18 @@ function gameOf(settings: string): SkirmishGameInfo {
   return info
 }
 
+/** What somebody sends who wants to have what the game does not give him, or to harm the others. */
+function spoilt(slot: number, dice: Dice): Uint8Array[] {
+  const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!, what = dice.real(), world = worldNow()
+  const usual = (what < 0.3 ? cheat(player, dice, world) : [nonsense(player, dice, world)]).filter(order => order.getType() !== GameMessage_Type.MSG_SELF_DESTRUCT).map(order => orderToBytes(order)).filter(bytes => bytes !== null)
+  if (what < 0.7) return usual
+  if (what < 0.85) return usual.map(bytes => bytes.map(byte => (dice.chance(0.1) ? dice.below(256) : byte)))
+  if (what < 0.92) return [Uint8Array.from({ length: dice.one([0, 1, 5, 200, 30000]) }, () => dice.below(256))]
+  // What the relay or a machine says to itself: kinds without arguments, or with a number.
+  const kind = dice.one([1800, 1801, ...Array.from({ length: 5 }, () => dice.below(2200))]) * 2, head = [kind & 0x7f | 0x80, kind >> 7]
+  return [Uint8Array.from(dice.chance(0.5) ? head : [...head, 'i'.charCodeAt(0), 2, dice.below(16)])]
+}
+
 /** What a host's page says of the game. */
 function gameValues({ map, people, computers, cash, isLarge, proRules }: PlayerOptions): Record<string, string> {
   const name = mapFor(map, people + computers).toLowerCase(), path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === name)
@@ -200,6 +217,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
 
   const isHost = options.code === ''
   let isKnown = false, askedAt = -Infinity
+  const armies = options.isLight ? [] : [...Array(G.ThePlayerTemplateStore!.getPlayerTemplateCount()).keys()].filter(at => G.ThePlayerTemplateStore!.getNthPlayerTemplate(at)!.getStartingBuilding() !== '')
+  const chooseArmy = (slot: number): void => {
+    const side = options.sides?.split(',')[slot]
+    if (side !== undefined && armies.length > 0) line.tell({ kind: 'set', place: slot, name: 'side', value: String(armies[Number(side) % armies.length]!) })
+  }
   while (!line.setup) {
     line.step()
     if (line.closed) say({ kind: 'closed', reason: line.closed })
@@ -207,11 +229,13 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (room && !isKnown) {
       isKnown = true
       if (options.isTeams && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: String(room.me % 2) })
+      if (room.me < SLOTS) chooseArmy(room.me)
       if (isHost) {
         for (let slot = people; slot < USUAL_SLOTS; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         for (let slot = people; slot < people + computers; slot++) {
           line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
           if (options.isTeams) line.tell({ kind: 'set', place: slot, name: 'team', value: String(slot % 2) })
+          chooseArmy(slot)
         }
         for (const [name, value] of Object.entries(gameValues(options))) line.tell({ kind: 'set', place: GAME, name, value })
         line.tell({ kind: 'watch', seconds: options.watch })
@@ -276,7 +300,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   if (network) network.onEvent = hear
   Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []
-  const dice = new Dice(seed + slot)
+  const dice = new Dice(seed + slot), cheater = new Dice(seed + 777 * slot)
   let phase = 0
   let thought = 0
   const logic = G.TheGameLogic!, elsewhere = (G.TheGameEngine?.m_logicElsewhere ?? null) as RustLogic | null
@@ -294,6 +318,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       if (bytes) hand.push({ at: performance.now() + phase, bytes })
     })
     person.frame(worldNow())
+    const second = (begun - playsSince) / 1000
+    if (options.cheats?.some(({ from, until }) => second >= from && second < until) && cheater.chance(0.3)) for (const bytes of spoilt(slot, cheater)) hand.push({ at: begun + phase, bytes })
     thought = Math.max(thought, performance.now() - begun)
   }
   const isTired = (): boolean => {

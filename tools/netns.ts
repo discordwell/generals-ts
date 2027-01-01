@@ -69,6 +69,12 @@ export class Network {
     if (ports.length > 0) this.inside('relay', 'ss', '-K', ...from, 'dport', '=', `:${ports[Math.floor(Math.random() * ports.length)]}`)
   }
 
+  /** To every program of the player. */
+  signal(player: number, name: 'STOP' | 'CONT'): void {
+    const pids = sudo('ip', 'netns', 'pids', this.place(player)).split('\n').filter(Boolean)
+    if (pids.length > 0) sudo('kill', `-${name}`, ...pids)
+  }
+
   /** Bytes with all their headers that the player has sent and got so far. */
   traffic(player: number): { up: number; down: number } {
     const [{ stats64 }] = JSON.parse(this.inside(player, 'ip', '-s', '-j', 'link', 'show', 'dev', `${this.name}p${player}`)) as [{ stats64: { rx: { bytes: number }; tx: { bytes: number } } }]

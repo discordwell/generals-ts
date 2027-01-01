@@ -50,7 +50,7 @@ fn sleepUntil(w: &mut Now, helper: Option<Idx<BehaviorModule>>, when: u32) {
 impl Object {
     /// This allows all special condition states to reset after a specified delay. Only one works at a time: it clears any others.
     pub fn setSpecialModelConditionState(w: &mut Now, this: Obj, set: ModelConditionFlagType, frames: u32) {
-        Self::clearSpecialModelConditionStates(w, this);
+        Self::clearSpecialModelConditionStates(&mut w.be(this), this);
         w[this].m_modelCondition.set(set, true);
         let until = w.getFrame().wrapping_add(frames.max(1));
         w[this].m_smcUntil = until;
