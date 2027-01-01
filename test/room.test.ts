@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, hearsOfBeacon, textOfBeacon } from '../src/engine/all.ts'
+import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, hearsOfBeacon, textOfBeacon, whyStopped } from '../src/engine/all.ts'
 import { settingsOf } from '../src/net/machines.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
@@ -435,4 +435,13 @@ test('a computer whose strength is no word that there is plays as an easy one', 
     assert.equal(room.GetMyGame().getSlot(1)!.getState(), SlotState.SLOT_EASY_AI)
     assert.match(settingsOf(m_room, 5), /:CE,-1,-1,-1,-1:/)
   }
+})
+
+test('the host reads what has stopped his countdown', () => {
+  const seat = (id: number, more: object = {}): object => ({ id, place: id, kind: 'player', name: `P${id}`, isHere: true, isReady: true, isBeside: false, ...more })
+  const room = (...seats: object[]): Room => ({ seats }) as unknown as Room, before = room(seat(0), seat(1))
+  assert.deepEqual([
+    whyStopped(before, room(seat(0), seat(1), seat(2, { isReady: false }))), whyStopped(before, room(seat(0))), whyStopped(before, room(seat(0), seat(1, { isHere: false }))), whyStopped(before, room(seat(0), seat(1, { isReady: false }))),
+    whyStopped(before, room(seat(0), seat(1), seat(2, { place: 64 }))),
+  ], ['P2 has taken a place.', 'P1 has left the room.', 'P1 has lost the connection.', 'P1 is not ready any more.', ''])
 })

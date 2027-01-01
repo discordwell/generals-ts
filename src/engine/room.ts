@@ -153,6 +153,15 @@ const CREW_GOES_ON = (name: string): string => `${name} is gone. The others lead
 const SERVER_GONE = 20_000
 export const WITHOUT_SERVER = 'The game server is down. Your match is saved, and goes on when the server is back.'
 
+/** What has stopped the countdown of the host, who else sees only that it is gone. */
+export function whyStopped(old: Room, now: Room): string {
+  const playersOf = ({ seats }: Room): Seat[] => seats.filter(({ kind, place, isBeside }) => kind === 'player' && place < SLOTS && !isBeside), before = new Map(playersOf(old).map(seat => [seat.id, seat]))
+  const here = playersOf(now), ids = new Set(here.map(({ id }) => id))
+  const of = (seat: Seat | undefined, what: string): string => seat ? `${seat.name} ${what}.` : ''
+  return of(here.find(({ id }) => !before.has(id)), 'has taken a place') || of([...before.values()].find(({ id }) => !ids.has(id)), 'has left the room')
+    || of(here.find(({ id, isHere }) => !isHere && before.get(id)?.isHere), 'has lost the connection') || of(here.find(({ id, isReady }) => !isReady && before.get(id)?.isReady), 'is not ready any more')
+}
+
 export const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name} until they are back.`, left: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.`, comes: (name: string) => `${name} plays the army of a computer now.` } as const
 
 /** What a page looks like with which the host cannot start, and why. */
@@ -1191,6 +1200,8 @@ export class LANRoom {
     const isReady = playersIn(old ?? this.m_room!) === playersIn(this.m_room!) && seats.every(({ kind, isReady, isHere, isBeside, place }) => kind !== 'player' || (isReady && isHere) || isBeside || place >= SLOTS || place === me)
     const isWithout = this.m_isWithout && this.m_gameStartTime !== 0
     if (this.AmIHost() && phase === 'room' && !isReady && !isWithout) {
+      const why = this.m_gameStartTime !== 0 && old ? whyStopped(old, this.m_room!) : ''
+      if (why !== '') this.say(`${why} Press Play Game again.`)
       this.ResetGameStartTimer()
       LANEnableStartButton(true) // Also when the relay did not begin, since somebody was no longer ready.
     }
