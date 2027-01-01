@@ -1,0 +1,84 @@
+//! What others call of this crate who lie below it, and the orders of players that build, make and sell.
+
+use crate::*;
+use ai::AIUpdateInterfaceMembers;
+use enums::{CommandSourceType, ProductionID};
+use object::*;
+use players::ObjectObjectUpgrades;
+
+/// Puts the functions of this crate into the slots of those who lie below it, and of those who bring the orders of players.
+pub fn fill() {
+    slots::PartitionManager_findPositionAround.fill(findPositionAround);
+    slots::ProductionUpdate_countUnitTypeInQueue
+        .fill(|w, producer, unitType| ProductionUpdate::of(w, producer).map_or(0, |it| ProductionUpdate::countUnitTypeInQueue(w, it, unitType)));
+    slots::BuildAssistant_sellObject.fill(BuildAssistant::sellObject);
+    slots::AIUpdateInterface_aiIdle.fill(|w, this, source| {
+        let mut w = w.be(this);
+        if let Some(ai) = w[this].m_ai.map(|ai| w.mine(ai)) {
+            AIUpdateInterface::aiIdle(&mut w, ai, source)
+        }
+    });
+    slots::ProductionUpdate_queueCreateUnit.fill(|w, producer, unitType, productionID| {
+        if let Some(it) = ProductionUpdate::of(w, producer) {
+            ProductionUpdate::queueCreateUnit(w, it, unitType, ProductionID(productionID));
+        }
+    });
+    slots::ProductionUpdate_cancelUnitCreate.fill(|w, producer, productionID| {
+        if let Some(it) = ProductionUpdate::of(w, producer) {
+            ProductionUpdate::cancelUnitCreate(w, it, ProductionID(productionID))
+        }
+    });
+    slots::ProductionUpdate_cancelUpgrade.fill(|w, producer, upgrade| {
+        let upgrade = rules(w).findUpgradeByKey(upgrade);
+        if let (Some(it), true) = (ProductionUpdate::of(w, producer), upgrade.is_some()) {
+            ProductionUpdate::cancelUpgrade(w, it, upgrade)
+        }
+    });
+    slots::AIGroup_queueUpgrade.fill(|w, group, upgrade| {
+        let upgrade = rules(w).findUpgradeByKey(upgrade);
+        for producer in group.iter().filter(|_| upgrade.is_some()) {
+            let isItsOwn = rules(w).TheUpgradeCenter[upgrade].m_type == enums::UpgradeType::UPGRADE_TYPE_OBJECT;
+            if isItsOwn && !Object::affectedByUpgrade(w, *producer, upgrade) {
+                continue;
+            }
+            // Whoever has no button for it has been told by a cheater.
+            if let Some(it) = ProductionUpdate::of(w, *producer).filter(|_| canProduceUpgrade(w, *producer, upgrade)) {
+                ProductionUpdate::queueUpgrade(w, it, upgrade);
+            }
+        }
+    });
+    slots::BuildAssistant_buildObjectNow.fill(|w, constructor, what, pos, angle| {
+        if let Some(player) = Object::getControllingPlayer(w, constructor) {
+            BuildAssistant::buildObjectNow(w, Some(constructor), what, pos, angle, player);
+        }
+    });
+    slots::BuildAssistant_buildObjectLineNow.fill(|w, constructor, what, start, end, angle| {
+        if let Some(player) = Object::getControllingPlayer(w, constructor) {
+            BuildAssistant::buildObjectLineNow(w, constructor, what, start, end, angle, player)
+        }
+    });
+    slots::GameLogic_cancelConstruct.fill(BuildAssistant::cancelConstruct);
+    slots::AIGroup_groupSell.fill(|w, group, _| group.iter().for_each(|it| BuildAssistant::sellObject(w, *it)));
+    slots::AIGroup_groupRepair.fill(|w, group, target, source| order(w, group, enums::AICommandType::AICMD_REPAIR, target, source));
+    slots::AIGroup_groupResumeConstruction.fill(|w, group, target, source| order(w, group, enums::AICommandType::AICMD_RESUME_CONSTRUCTION, target, source));
+    slots::AIGroup_groupDock.fill(|w, group, target, source| order(w, group, enums::AICommandType::AICMD_DOCK, target, source));
+    slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
+    slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled);
+    slots::ResourceGatheringManager_addSupplyDock.fill(addSupplyDock);
+    slots::Object_setRallyPoint.fill(setRallyPoint)
+}
+/// The same order to each of a group
+fn order(w: &mut Now, group: &[Obj], what: enums::AICommandType, target: Obj, source: CommandSourceType) {
+    for who in group {
+        let mut w = w.be(*who);
+        if let Some(ai) = w[*who].m_ai.map(|ai| w.mine(ai)) {
+            AIInterface::aiDoCommand(&mut w, ai, &AICommandParms { m_obj: Some(target), ..AICommandParms::new(what, source) })
+        }
+    }
+}
+/// doSetRallyPoint. In the original the player hears a word when nobody can get there: that is asked by the page.
+fn setRallyPoint(w: &mut Now, building: Obj, pos: &math::basetype::Coord3D) {
+    if let Some(exit) = Object::getObjectExitInterface(w, building) {
+        ExitInterface::setRallyPoint(w, exit, pos)
+    }
+}

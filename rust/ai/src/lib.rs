@@ -1,5 +1,6 @@
 //! What everybody thinks: orders to one and to many, the machine of states, those that wait and move, those that attack.
 
+mod aidock;
 mod aienter;
 mod aigroup;
 mod aistatemachine;

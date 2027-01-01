@@ -18,8 +18,10 @@
 
 //! Translated to Rust and changed: of WeaponBonusUpgrade.cpp and WeaponBonusUpgrade.h what a module has and what the original saves of it.
 
+use enums::WeaponBonusConditionType;
 use fields::fields;
 use object::*;
+use weapons::ObjectWeapons;
 
 fields! {
     #[derive(Clone)]
@@ -30,6 +32,11 @@ fields! {
 class!(WeaponBonusUpgrade = classes::WEAPON_BONUS_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl WeaponBonusUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("WeaponBonusUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            let me = w.me().idx();
+            Object::setWeaponBonusCondition(w, me, WeaponBonusConditionType::WEAPONBONUSCONDITION_PLAYER_UPGRADE, true)
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

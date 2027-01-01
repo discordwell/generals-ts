@@ -15,6 +15,7 @@ enums = { path = "../enums" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }
+players = { path = "../players" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 thing = { path = "../thing" }

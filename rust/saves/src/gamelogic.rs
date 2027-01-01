@@ -132,6 +132,7 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
         let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
         w.restoreTurns(&turns)
     });
+    players::settleTeams(w);
     logic::settle(w);
     Ok(bytes[xfer.position()..].to_vec())
 }

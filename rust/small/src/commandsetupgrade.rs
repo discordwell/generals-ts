@@ -20,6 +20,7 @@
 
 use fields::fields;
 use object::*;
+use players::*;
 
 fields! {
     #[derive(Clone)]
@@ -30,6 +31,17 @@ fields! {
 class!(CommandSetUpgrade = classes::COMMAND_SET_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl CommandSetUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("CommandSetUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            let data = data::<CommandSetUpgradeModuleData>(w, this);
+            // See if the other upgrade is found in the player's or the object's completed upgrades
+            let has = findUpgrade(w, &data.m_triggerAlt).is_some_and(|(_, other)| Object::upgradesThatCount(w, me).testForAny(other.m_upgradeMask));
+            let set = if has { &data.m_newCommandSetAlt } else { &data.m_newCommandSet };
+            if let Some(more) = w[me].m_more {
+                w[more].m_commandSetStringOverride = set.clone()
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

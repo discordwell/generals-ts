@@ -90,8 +90,10 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
             Relationship::ENEMIES
         }
     };
-    w.the_mut::<PlayerList>().relationships = (0..3).map(|a| (0..3).map(|b| relation(a, b)).collect()).collect();
-    let teams = [0u8, 1, 2].map(|player| w.add_free(Team { m_id: player as u32 + 1, m_player: player, ..Default::default() }));
+    for (a, b) in (0..3).flat_map(|a| (0..3).map(move |b| (a, b))) {
+        w.the_mut::<PlayerList>().setPlayerRelationship(a as u8, b as u8, relation(a, b))
+    }
+    let teams = [0, 1, 2].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.expect("each player has his team"));
     logic::settle(&mut w);
 
     let mut scene = Scene {

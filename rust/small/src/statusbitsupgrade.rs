@@ -30,6 +30,13 @@ fields! {
 class!(StatusBitsUpgrade = classes::STATUS_BITS_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl StatusBitsUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("StatusBitsUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            let data = data::<StatusBitsUpgradeModuleData>(w, this);
+            w[me].m_status.set_BitFlags(data.m_statusToSet);
+            w[me].m_status.clear_BitFlags(data.m_statusToClear)
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

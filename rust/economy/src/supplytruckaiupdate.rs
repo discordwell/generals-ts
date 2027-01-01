@@ -52,13 +52,60 @@ fields! {
 }
 class!(SupplyTruckAIUpdate = classes::SUPPLY_TRUCK_AI_UPDATE, shared, open, is AIUpdateInterface UpdateModule BehaviorModule);
 
+impl Truck for SupplyTruckAIUpdate {
+    const MACHINE: Machine<Self> = Machine {
+        machine: |truck| &truck.m_supplyTruckStateMachine.base,
+        machine_mut: |truck| &mut truck.m_supplyTruckStateMachine.base,
+        states: &truckStates::<Self>(),
+    };
+    type Data = SupplyTruckAIUpdateModuleData;
+    fn load(&mut self) -> Load<'_> {
+        Load {
+            boxes: &mut self.m_numberBoxes,
+            preferredDock: &mut self.m_preferredDock,
+            wants: &mut self.m_forcePending,
+            isToldToStop: &mut self.m_forcedBusyPending,
+        }
+    }
+    fn boxes(this: &Self) -> i32 {
+        this.m_numberBoxes
+    }
+    fn preferredDock(this: &Self) -> ObjectID {
+        this.m_preferredDock
+    }
+    fn wants(this: &Self) -> bool {
+        this.m_forcePending
+    }
+    fn isToldToStop(this: &Self) -> bool {
+        this.m_forcedBusyPending
+    }
+    fn delays(data: &SupplyTruckAIUpdateModuleData) -> Delays {
+        Delays { maxBoxes: data.m_maxBoxesData, center: data.m_centerDelay, warehouse: data.m_warehouseDelay, scan: data.m_warehouseScanDistance }
+    }
+}
 impl SupplyTruckAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
-            w[own::<Self>(this)].m_supplyTruckStateMachine.m_defaultStateID = ST_BUSY as u32;
-            notYet("StateMachine.initDefaultState")
+            let mut w = w.be(buildingOf(w, this));
+            let this = w.mine(this).cast::<Self>();
+            Self::MACHINE.initDefaultState(&mut w, this);
         }),
-        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "SupplyTruckAIUpdate.update")),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        ai: Some(&AIInterface { aiDoCommand: Self::aiDoCommand, ..AIUpdateInterface::AI }),
+        truck: Some(&truckInterface::<Self>()),
         ..ModuleClass::of::<Self>()
     };
+    fn aiDoCommand(w: &mut W, this: Mine<AIUpdateInterface>, parms: &AICommandParms) {
+        remember(w, w.mine(this.idx().cast::<Self>()), parms);
+        AIUpdateInterface::aiDoCommand(w, this, parms)
+    }
+    fn update(w: &mut W, this: Mine<SupplyTruckAIUpdate>) -> SleepTime {
+        let sleeps = Self::MACHINE.updateStateMachine(w, this);
+        let mine = if let Sleep(frames) = sleeps { frames } else { UPDATE_SLEEP_NONE };
+        AIUpdateInterface::update(w, this.up()).min(mine)
+    }
 }
+
+use crate::*;
+use ai::AIUpdateInterfaceMembers;
+use world::{Mine, W};

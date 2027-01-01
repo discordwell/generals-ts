@@ -1,0 +1,404 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: Player.h, PlayerList.h, Money.h, Energy.h, ScoreKeeper.h, Upgrade.h and Team.h: who plays, what he has, and which things belong to him. What a player does stands in the crate
+//! `players`.
+//!
+//! A player is known by his number, which is the original's index: 0 is nobody's side, the neutral one. `w.the::<PlayerList>().getNthPlayer(i)` finds his row.
+
+use crate::*;
+use bitflags::{KindOfMaskType, UpgradeMaskType};
+use enums::*;
+use fields::fields;
+use std::collections::BTreeMap;
+use text::{AsciiString, NameKeyType, UnicodeString};
+use world::{Idx, W};
+use xfer::State;
+
+/// A set of players. The original has 16 bits for it, here there is room for 128: 64 who play, the neutral one, the civilians, and who watches.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct Players(pub u128);
+impl Players {
+    pub const NONE: Players = Players(0);
+    #[inline(always)]
+    pub const fn of(player: u8) -> Players {
+        Players(1 << player)
+    }
+    #[inline(always)]
+    pub const fn has(self, player: u8) -> bool {
+        self.0 >> player & 1 != 0
+    }
+    pub const fn isEmpty(self) -> bool {
+        self.0 == 0
+    }
+    pub fn set(&mut self, player: u8, is: bool) {
+        if is { self.0 |= 1 << player } else { self.0 &= !(1 << player) }
+    }
+    /// By their numbers
+    pub fn iter(self) -> impl Iterator<Item = u8> {
+        let mut left = self.0;
+        std::iter::from_fn(move || {
+            let next = (left != 0).then_some(left.trailing_zeros() as u8);
+            left &= left.wrapping_sub(1);
+            next
+        })
+    }
+    /// PlayerMaskType, for a saved game and the judge's dump
+    pub const fn mask(self) -> u16 {
+        self.0 as u16
+    }
+}
+impl std::ops::BitOr for Players {
+    type Output = Players;
+    #[inline(always)]
+    fn bitor(self, that: Players) -> Players {
+        Players(self.0 | that.0)
+    }
+}
+impl std::ops::BitAnd for Players {
+    type Output = Players;
+    #[inline(always)]
+    fn bitand(self, that: Players) -> Players {
+        Players(self.0 & that.0)
+    }
+}
+impl State for Players {
+    fn put(&self, to: &mut Vec<u8>) {
+        (self.0 as u64).put(to);
+        ((self.0 >> 64) as u64).put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let (mut low, mut high) = (0u64, 0u64);
+        low.take(from)?;
+        high.take(from)?;
+        self.0 = low as u128 | (high as u128) << 64;
+        Ok(())
+    }
+}
+
+fields! {
+    /// How much money a player has.
+    #[derive(Clone, Copy)]
+    pub struct Money, version 1 {
+        m_money: u32, save;
+    }
+}
+impl Money {
+    pub fn countMoney(&self) -> u32 {
+        self.m_money
+    }
+}
+
+fields! {
+    /// What a player's buildings give and take of power, in kilowatts.
+    #[derive(Clone, Copy)]
+    pub struct Energy, state {
+        m_energyProduction: i32, state;
+        m_energyConsumption: i32, state;
+        /// If power is sabotaged, the frame will be greater than now.
+        m_powerSabotagedTillFrame: u32, state;
+    }
+}
+impl Energy {
+    pub fn getProduction(&self, now: u32) -> i32 {
+        // Power sabotaged, therefore no power.
+        if now < self.m_powerSabotagedTillFrame { 0 } else { self.m_energyProduction }
+    }
+    pub fn getConsumption(&self) -> i32 {
+        self.m_energyConsumption
+    }
+    pub fn hasSufficientPower(&self, now: u32) -> bool {
+        now >= self.m_powerSabotagedTillFrame && self.m_energyProduction >= self.m_energyConsumption
+    }
+    /// How much of the energy needed is produced. Without consumption it is the production itself.
+    pub fn getEnergySupplyRatio(&self, now: u32) -> Real {
+        // Power sabotaged, therefore no power, no ratio.
+        if now < self.m_powerSabotagedTillFrame {
+            0.0
+        } else if self.m_energyConsumption == 0 {
+            self.m_energyProduction as Real
+        } else {
+            self.m_energyProduction as Real / self.m_energyConsumption as Real
+        }
+    }
+}
+
+/// How many of each template
+pub type ObjectCountMap = BTreeMap<u32, i32>;
+fields! {
+    /// What stands in the score screen at the end.
+    #[derive(Clone)]
+    pub struct ScoreKeeper, state {
+        /// The total money that was harvested, refined, received in crates
+        m_totalMoneyEarned: i32, state;
+        /// The total money spent on units, buildings, repairs
+        m_totalMoneySpent: i32, state;
+        /// How many units of each player we have killed
+        m_totalUnitsDestroyed: BTreeMap<u8, i32>, state;
+        m_totalUnitsBuilt: i32, state;
+        m_totalUnitsLost: i32, state;
+        m_totalBuildingsDestroyed: BTreeMap<u8, i32>, state;
+        m_totalBuildingsBuilt: i32, state;
+        m_totalBuildingsLost: i32, state;
+        m_totalTechBuildingsCaptured: i32, state;
+        m_totalFactionBuildingsCaptured: i32, state;
+        m_currentScore: i32, state;
+        m_objectsBuilt: ObjectCountMap, state;
+        /// By whose they were
+        m_objectsDestroyed: BTreeMap<u8, ObjectCountMap>, state;
+        m_objectsLost: ObjectCountMap, state;
+        m_objectsCaptured: ObjectCountMap, state;
+    }
+}
+
+fields! {
+    /// An upgrade that a player has or is making.
+    #[derive(Clone, Copy)]
+    pub struct Upgrade, state {
+        m_template: UpgradeTemplateRef, state;
+        m_status: UpgradeStatusType, state;
+    }
+}
+fields! {
+    /// What some building makes cheaper for its player
+    #[derive(Clone)]
+    pub struct KindOfPercentProductionChange, state {
+        m_kindOf: KindOfMaskType, state;
+        m_percent: Real, state;
+        /// How many such buildings there are
+        m_ref: u32, state;
+    }
+}
+
+fields! {
+    /// A "player" is an entity that has a set of teams and things. Whoever wants to know who is his ally asks `PlayerList`.
+    #[derive(Clone)]
+    pub struct Player, state {
+        m_playerIndex: u8, state;
+        /// The name in the map's file: "player0", "Skirmish..."
+        m_playerName: AsciiString, state;
+        m_playerNameKey: NameKeyType, state;
+        m_playerDisplayName: UnicodeString, state;
+        /// Of his side: what is cheaper and faster for it, and the sciences that it begins with. The neutral player has none.
+        m_playerTemplate: PlayerTemplateRef, state;
+        m_side: AsciiString, state;
+        m_baseSide: AsciiString, state;
+        m_playerType: PlayerType = PlayerType::PLAYER_COMPUTER, state;
+        /// It is played by an AISkirmishPlayer
+        m_isSkirmishAI: bool, state;
+        /// Its template says that one can play it: not the civilians, not who watches
+        m_isPlayableSide: bool, state;
+        m_mpStartIndex: i32, state;
+        m_color: i32, state;
+        m_nightColor: i32, state;
+
+        m_money: Money, state;
+        m_energy: Energy, state;
+        m_scoreKeeper: ScoreKeeper, state;
+        m_handicap: Handicap, state;
+        m_kindOfPercentProductionChangeList: Vec<KindOfPercentProductionChange>, state;
+
+        /// The newest first
+        m_upgradeList: Vec<Upgrade>, state;
+        m_upgradesInProgress: UpgradeMaskType, state;
+        m_upgradesCompleted: UpgradeMaskType, state;
+
+        m_radarCount: i32, state;
+        m_disableProofRadarCount: i32, state;
+        m_radarDisabled: bool, state;
+
+        m_sciences: Vec<ScienceType>, state;
+        m_sciencesDisabled: Vec<ScienceType>, state;
+        m_sciencesHidden: Vec<ScienceType>, state;
+        m_rankLevel: i32, state;
+        m_skillPoints: i32, state;
+        m_sciencePurchasePoints: i32, state;
+        /// Skill points for the next rank
+        m_levelUp: i32, state;
+        m_levelDown: i32, state;
+        m_skillPointsModifier: Real = 1.0, state;
+
+        m_defaultTeam: Option<Idx<Team>>, state;
+        /// All teams that are his: the original has them below their prototypes, in the same order.
+        m_teams: Vec<Idx<Team>>, state;
+        m_canBuildUnits: bool = true, state;
+        m_canBuildBase: bool = true, state;
+        m_observer: bool, state;
+        m_isPreorder: bool, state;
+        m_isPlayerDead: bool, state;
+        m_listInScoreScreen: bool = true, state;
+        m_unitsShouldHunt: bool, state;
+        m_logicalRetaliationModeEnabled: bool, state;
+        m_cashBountyPercent: Real, state;
+        m_attackedBy: Players, state;
+        m_attackedFrame: u32, state;
+        /// ResourceGatheringManager's: all that there are, whosever they are, in the order in which they have come
+        m_supplyWarehouses: Vec<ObjectID>, state;
+        m_supplyCenters: Vec<ObjectID>, state;
+        /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.
+        m_foundBuilding: ObjectID, state;
+    }
+}
+class!(Player = classes::PLAYER, shared);
+impl Player {
+    pub fn getPlayerIndex(&self) -> u8 {
+        self.m_playerIndex
+    }
+    pub fn isPlayerObserver(&self) -> bool {
+        self.m_observer
+    }
+    pub fn isPlayerDead(&self) -> bool {
+        self.m_isPlayerDead
+    }
+    /// Still alive, and somebody who plays
+    pub fn isPlayerActive(&self) -> bool {
+        !self.m_observer && !self.m_isPlayerDead
+    }
+    pub fn isSkirmishAIPlayer(&self) -> bool {
+        self.m_isSkirmishAI
+    }
+    pub fn hasScience(&self, science: ScienceType) -> bool {
+        self.m_sciences.contains(&science)
+    }
+    pub fn hasUpgradeComplete(&self, mask: UpgradeMaskType) -> bool {
+        self.m_upgradesCompleted.testForAll(mask)
+    }
+    pub fn hasUpgradeInProduction(&self, mask: UpgradeMaskType) -> bool {
+        self.m_upgradesInProgress.testForAll(mask)
+    }
+    pub fn hasRadar(&self) -> bool {
+        // Nope, no matter how many you have, if I say no, you don't have it
+        !(self.m_radarDisabled && self.m_disableProofRadarCount == 0) && self.m_radarCount > 0
+    }
+    /// Can only be told apart from others' by who has it: everything that a player has, team by team and in each the newest first.
+    pub fn objects<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Obj> + 'w {
+        w[this].m_teams.iter().flat_map(move |team| w[*team].m_members.iter().rev().copied())
+    }
+}
+
+fields! {
+    /// Things that belong together, and to one player. What scripts and computer players know of a team follows with them.
+    #[derive(Clone)]
+    pub struct Team, state {
+        m_id: u32, state;
+        /// Whose it is: the original asks its prototype.
+        m_player: u8, state;
+        m_name: AsciiString, state;
+        /// Who is in it. The newest is the last one here; the original's list begins with him.
+        m_members: Vec<Obj>, state;
+        m_teamTargetObject: ObjectID, state;
+        /// How it sees others, where a script has said that it sees them otherwise than its player does
+        m_teamRelations: BTreeMap<u32, Relationship>, state;
+        m_playerRelations: BTreeMap<u8, Relationship>, state;
+        m_initialTeamAttitude: AttitudeType, state;
+    }
+}
+class!(Team = classes::TEAM, shared);
+impl world::Pointed for Team {
+    const POINTED: xfer::Pointed = xfer::Pointed::Team;
+}
+
+/// ThePlayerList, and who thinks what of whom: sets, so that whoever asks for one among 64 does not go over all of them.
+#[derive(Default)]
+pub struct PlayerList {
+    /// By number, the neutral one first
+    pub m_players: Vec<Idx<Player>>,
+    /// Whom each calls his ally, he himself among them, and whom his enemy. Who is in neither set he has nothing to do with.
+    pub m_allies: Vec<Players>,
+    pub m_enemies: Vec<Players>,
+    /// m_teamRelations of each player, by the number of the team: what scripts have said
+    pub m_teamRelations: Vec<BTreeMap<u32, Relationship>>,
+    /// The first of all that `setTeamRelationship` and a team's own relations have: while there are none, nobody looks for them.
+    pub m_hasTeamRelations: bool,
+}
+impl PlayerList {
+    pub fn getPlayerCount(&self) -> usize {
+        self.m_players.len()
+    }
+    pub fn getNthPlayer(&self, player: u8) -> Idx<Player> {
+        self.m_players[player as usize]
+    }
+    pub fn getRelationship(&self, this: u8, that: u8) -> Relationship {
+        if self.m_enemies[this as usize].has(that) {
+            Relationship::ENEMIES
+        } else if self.m_allies[this as usize].has(that) {
+            Relationship::ALLIES
+        } else {
+            Relationship::NEUTRAL
+        }
+    }
+    pub fn setPlayerRelationship(&mut self, this: u8, that: u8, r: Relationship) {
+        self.m_allies[this as usize].set(that, r == Relationship::ALLIES);
+        self.m_enemies[this as usize].set(that, r == Relationship::ENEMIES)
+    }
+}
+impl world::One for PlayerList {
+    const NUMBER: usize = ones::PLAYERS;
+}
+impl State for PlayerList {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.m_players.put(to);
+        self.m_allies.put(to);
+        self.m_enemies.put(to);
+        self.m_teamRelations.put(to);
+        self.m_hasTeamRelations.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.m_players.take(from)?;
+        self.m_allies.take(from)?;
+        self.m_enemies.take(from)?;
+        self.m_teamRelations.take(from)?;
+        self.m_hasTeamRelations.take(from)
+    }
+}
+
+impl Team {
+    pub fn getControllingPlayer(w: &W, this: Idx<Team>) -> Idx<Player> {
+        w.the::<PlayerList>().getNthPlayer(w[this].m_player)
+    }
+    /// What this team thinks of that one: what a script has said of the two, or else what its player thinks of the other's.
+    #[inline]
+    pub fn getRelationship(w: &W, this: Idx<Team>, that: Idx<Team>) -> Relationship {
+        let list = w.the::<PlayerList>();
+        let (mine, his) = (&w[this], &w[that]);
+        if list.m_hasTeamRelations {
+            let said = mine.m_teamRelations.get(&his.m_id).or(mine.m_playerRelations.get(&his.m_player));
+            if let Some(r) = said.or(list.m_teamRelations[mine.m_player as usize].get(&his.m_id)) {
+                return *r;
+            }
+        }
+        list.getRelationship(mine.m_player, his.m_player)
+    }
+}
+impl Object {
+    #[inline]
+    pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {
+        match (w[this].m_team, w[that].m_team) {
+            (Some(mine), Some(his)) => Team::getRelationship(w, mine, his),
+            _ => Relationship::NEUTRAL,
+        }
+    }
+    /// The number of whoever it belongs to
+    #[inline]
+    pub fn getPlayerIndex(w: &W, this: Obj) -> Option<u8> {
+        w[this].m_team.map(|team| w[team].m_player)
+    }
+    pub fn getControllingPlayer(w: &W, this: Obj) -> Option<Idx<Player>> {
+        w[this].m_team.map(|team| Team::getControllingPlayer(w, team))
+    }
+}

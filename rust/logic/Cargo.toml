@@ -17,6 +17,7 @@ ai = { path = "../ai" }
 bitflags = { path = "../bitflags" }
 contain = { path = "../contain" }
 damage = { path = "../damage" }
+players = { path = "../players" }
 enums = { path = "../enums" }
 math = { path = "../math" }
 moving = { path = "../moving" }

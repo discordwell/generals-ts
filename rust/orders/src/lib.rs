@@ -310,7 +310,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             let isAlly = |that: u8| {
                 that != player && list.getRelationship(player, that) == Relationship::ALLIES && list.getRelationship(that, player) == Relationship::ALLIES
             };
-            let ally = (0..list.relationships.len() as u8).find(|that| isAlly(*that)).filter(|_| msg.getArgument(0).boolean());
+            let ally = (0..list.getPlayerCount() as u8).find(|that| isAlly(*that)).filter(|_| msg.getArgument(0).boolean());
             w.now_nobody(|w| {
                 if let Some(ally) = ally {
                     Player_transferAssetsFromThat(w, ally, player)

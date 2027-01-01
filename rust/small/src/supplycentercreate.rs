@@ -30,5 +30,14 @@ fields! {
 class!(SupplyCenterCreate = classes::SUPPLY_CENTER_CREATE, private, is CreateModule BehaviorModule);
 
 impl SupplyCenterCreate {
-    pub const MODULE: ModuleClass = ModuleClass { onBuildComplete: Some(|_, _| notYet("SupplyCenterCreate.onBuildComplete")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        onBuildComplete: Some(|w, this| {
+            if std::mem::take(&mut w[own::<Self>(this)].m_needToRunOnBuildComplete)
+                && let Some(center) = w.owner(this)
+            {
+                ResourceGatheringManager_addSupplyDock(w, center, false)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

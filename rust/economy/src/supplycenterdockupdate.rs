@@ -28,7 +28,3 @@ fields! {
     }
 }
 class!(SupplyCenterDockUpdate = classes::SUPPLY_CENTER_DOCK_UPDATE, shared, is DockUpdate UpdateModule BehaviorModule);
-
-impl SupplyCenterDockUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("SupplyCenterDockUpdate.update")), ..ModuleClass::of::<Self>() };
-}

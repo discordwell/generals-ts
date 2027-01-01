@@ -109,6 +109,13 @@ pub fn fill() {
     Pathfinder_clientSafeQuickDoesPathExist.fill(|w, set, from, to| {
         !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ObjectID::INVALID_ID)
     });
+    Pathfinder_canReach.fill(|w, who, to| {
+        let Some(ai) = w[who].m_ai else { return false };
+        // His set of locomotors is his own, but what is in it stands in his template.
+        let sets = data::<AIUpdateModuleData>(w, ai).m_locomotorTemplates.iter().filter(|(set, _)| *set == w[ai].m_curLocomotorSet);
+        let surfaces = sets.flat_map(|(_, all)| all).fold(0, |surfaces, it| surfaces | rules(w).TheLocomotorStore[*it].m_surfaces);
+        !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfaces, w[who].getPosition(), to, ObjectID::INVALID_ID)
+    });
     Pathfinder_clientSafeQuickDoesPathExistForUI
         .fill(|w, surfaces, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExistForUI(w, surfaces, from, to));
     Pathfinder_findBrokenBridge.fill(|w, surfaces, from, to| w.the::<Pathfinder>().findBrokenBridge(w, surfaces, from, to));

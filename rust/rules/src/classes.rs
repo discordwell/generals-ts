@@ -9,6 +9,7 @@ pub const LOCOMOTOR_SET: u16 = 8;
 pub const TURRET_AI: u16 = 9;
 pub const AI_STATES: u16 = 10;
 pub const OBJECT_MORE: u16 = 11;
+pub const PLAYER: u16 = 12;
 pub const PHYSICS_BEHAVIOR: u16 = 20;
 pub const ACTIVE_BODY: u16 = 21;
 pub const OPEN_CONTAIN: u16 = 22;

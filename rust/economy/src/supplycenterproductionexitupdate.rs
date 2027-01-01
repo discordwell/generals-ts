@@ -18,6 +18,8 @@
 
 //! Translated to Rust and changed: of SupplyCenterProductionExitUpdate.cpp and SupplyCenterProductionExitUpdate.h what a module has and what the original saves of it.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
@@ -34,9 +36,38 @@ fields! {
 class!(SupplyCenterProductionExitUpdate = classes::SUPPLY_CENTER_PRODUCTION_EXIT_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl SupplyCenterProductionExitUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SupplyCenterProductionExitUpdate.SupplyCenterProductionExitUpdate")),
-        update: Some(|_, _| later("SupplyCenterProductionExitUpdate.update")),
-        ..ModuleClass::of::<Self>()
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| UPDATE_SLEEP_FOREVER), exit: Some(&Self::EXIT), ..ModuleClass::of::<Self>() };
+    const EXIT: ExitInterface = ExitInterface {
+        exitObjectViaDoor: |w, this, newObj, _| Self::exitObjectViaDoor(w, own(this), newObj),
+        setRallyPoint: |w, this, pos| {
+            let this = &mut w[own::<Self>(this)];
+            (this.m_rallyPoint, this.m_rallyPointExists) = (*pos, true)
+        },
+        getRallyPoint: |w, this| w[own::<Self>(this)].m_rallyPointExists.then_some(w[own::<Self>(this)].m_rallyPoint),
+        getNaturalRallyPoint: |w, this, offset| {
+            Some(naturalRallyPoint(w, buildingOf(w, this), &data::<SupplyCenterProductionExitUpdateModuleData>(w, this).m_naturalRallyPoint, offset))
+        },
+        getExitPosition: |w, this| Some(placeOf(w, buildingOf(w, this), &data::<SupplyCenterProductionExitUpdateModuleData>(w, this).m_unitCreatePoint)),
+        ..ExitInterface::ALWAYS
     };
+
+    fn exitObjectViaDoor(w: &mut Now, this: Idx<SupplyCenterProductionExitUpdate>, newObj: Obj) {
+        let (md, building) = (data::<SupplyCenterProductionExitUpdateModuleData>(w, this), buildingOf(w, this.up()));
+        let angle = w[building].getOrientation();
+        let mut at = placeOf(w, building, &md.m_unitCreatePoint);
+        // make sure the point is on the terrain
+        at.z = getGroundHeight(w, at.x, at.y);
+        putInto(w, newObj, &at, angle);
+
+        let mut exitPath = vec![placeOf(w, building, &md.m_naturalRallyPoint)];
+        exitPath.extend(w[this].m_rallyPointExists.then_some(w[this].m_rallyPoint));
+        sendOut(w, newObj, exitPath, building);
+        // Here is the special bit for this exit style, force wanting on SupplyTruck types
+        if let Some(truck) = Object::getSupplyTruckAI(w, newObj) {
+            SupplyTruckInterface::setForceWantingState(w, truck, true)
+        }
+        if md.m_grantTemporaryStealthFrames != 0 && w[building].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) {
+            notYet("StealthUpdate.receiveGrant")
+        }
+    }
 }

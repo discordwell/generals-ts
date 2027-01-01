@@ -136,8 +136,11 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
             5 => {
                 let all = from.list();
                 let count = all.len().isqrt();
-                let relationships = all.chunks(count.max(1)).map(|row| row.iter().map(|it| Relationship(*it as i32)).collect()).collect();
-                w.the_mut::<PlayerList>().relationships = relationships
+                for (this, row) in all.chunks(count.max(1)).enumerate() {
+                    for (that, r) in row.iter().enumerate() {
+                        w.the_mut::<PlayerList>().setPlayerRelationship(this as u8, that as u8, Relationship(*r as i32))
+                    }
+                }
             }
             6 => {
                 if let Some(it) = w.find::<Object>(from.int() as u32) {

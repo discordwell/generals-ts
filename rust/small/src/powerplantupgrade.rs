@@ -20,6 +20,8 @@
 
 use fields::fields;
 use object::*;
+use players::*;
+use powers::PowerPlantUpdate;
 
 fields! {
     #[derive(Clone)]
@@ -31,10 +33,34 @@ class!(PowerPlantUpgrade = classes::POWER_PLANT_UPGRADE, private, is UpgradeModu
 
 impl PowerPlantUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
-        onDelete: Some(|_, _| notYet("PowerPlantUpgrade.onDelete")),
-        upgradeImplementation: Some(|_, _| notYet("PowerPlantUpgrade.upgradeImplementation")),
-        onCapture: Some(|_, _, _, _| notYet("PowerPlantUpgrade.onCapture")),
-        loadPostProcess: Some(|_, _| notYet("PowerPlantUpgrade.loadPostProcess")),
+        upgradeImplementation: Some(|w, _| {
+            let me = w.me().idx();
+            // add the new power production to the object
+            if let Some(player) = Object::getControllingPlayer(w, me) {
+                Energy::addPowerBonus(w, player, me)
+            }
+            for module in w[me].m_behaviors.clone().iter() {
+                if let Some(update) = module.down::<PowerPlantUpdate>() {
+                    PowerPlantUpdate::extendRods(w, update, true)
+                }
+            }
+        }),
+        onDelete: Some(|w, this| {
+            let me = w.me().idx();
+            if std::mem::take(&mut w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted)
+                && let Some(player) = Object::getControllingPlayer(w, me)
+            {
+                Energy::removePowerBonus(w, player, me)
+            }
+        }),
+        onCapture: Some(|w, this, oldOwner, newOwner| {
+            let me = w.me().idx();
+            if w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted && !w[me].isDisabled() {
+                let (old, new) = (getNthPlayer(w, oldOwner), getNthPlayer(w, newOwner));
+                Energy::removePowerBonus(w, old, me);
+                Energy::addPowerBonus(w, new, me)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

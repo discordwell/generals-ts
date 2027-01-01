@@ -80,7 +80,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         state(S::AI_FORCE_ATTACK_OBJECT, |w, ai| attack::onEnter(w, ai, true, true), attack::update, attack::onExit),
         later!(AI_ATTACK_AND_FOLLOW_OBJECT),
         state(S::AI_DEAD, dead::onEnter, dead::update, dead::onExit),
-        later!(AI_DOCK),
+        state(S::AI_DOCK, crate::aidock::onEnter, crate::aidock::update, crate::aidock::onExit),
         state(S::AI_ENTER, enter::onEnter, enter::update, enter::onExit),
         later!(AI_GUARD),
         later!(AI_HUNT),

@@ -18,6 +18,8 @@
 
 //! Translated to Rust and changed: of ArmorUpgrade.cpp and ArmorUpgrade.h what a module has and what the original saves of it.
 
+use damage::ActiveBodyMembers;
+use enums::ArmorSetType;
 use fields::fields;
 use object::*;
 
@@ -30,6 +32,13 @@ fields! {
 class!(ArmorUpgrade = classes::ARMOR_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ArmorUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ArmorUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            let me = w.me().idx();
+            if let Some(body) = Object::getActiveBody(w, me) {
+                ActiveBody::setArmorSetFlag(w, me, body, ArmorSetType::ARMORSET_PLAYER_UPGRADE, true)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

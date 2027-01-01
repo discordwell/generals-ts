@@ -1,0 +1,474 @@
+//! A base from its first money to its end, with things that are made up here, in both orders: what is built costs, takes its time and gives power; what is ordered comes out of the door and goes to its place; what is sold and
+//! given up brings money back; and who has nothing left has lost.
+
+#![allow(clippy::unwrap_used)]
+
+use bitflags::KindOfMaskType;
+use economy::{DozerAIUpdate, ProductionUpdate, QueueProductionExitUpdate, SupplyCenterDockUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate};
+use enums::*;
+use math::basetype::Coord3D;
+use object::{CONSTRUCTION_COMPLETE, *};
+use players::*;
+use small::{MaxHealthUpgrade, SupplyCenterCreate, SupplyWarehouseCreate};
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, World};
+
+const FAST: Order = Order::Fast(1);
+const SECOND: i32 = 30;
+
+struct Base {
+    w: World,
+    dozer: ThingTemplateRef,
+    plant: ThingTemplateRef,
+    barracks: ThingTemplateRef,
+    soldier: ThingTemplateRef,
+    warehouse: ThingTemplateRef,
+    center: ThingTemplateRef,
+    truck: ThingTemplateRef,
+    better: UpgradeTemplateRef,
+    me: Idx<Player>,
+}
+
+fn base(order: Order) -> Base {
+    use KindOfType as K;
+    let mut rules = Rules::default();
+    let global = &mut rules.TheGlobalData;
+    (global.m_gravity, global.m_groundStiffness, global.m_sellPercentage) = (-1.0, 0.5, 0.5);
+    (global.m_MinLowEnergyProductionSpeed, global.m_MaxLowEnergyProductionSpeed, global.m_LowEnergyPenaltyModifier) = (0.5, 0.8, 1.0);
+    global.m_allowedHeightVariationForBuilding = 10.0;
+    let legs = LocomotorTemplate {
+        m_surfaces: LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32,
+        m_maxSpeed: 1.0,
+        m_maxSpeedDamaged: 1.0,
+        m_maxTurnRate: 0.2,
+        m_maxTurnRateDamaged: 0.2,
+        m_acceleration: 0.5,
+        m_accelerationDamaged: 0.5,
+        m_braking: 1.0,
+        m_appearance: LocomotorAppearance::LOCO_LEGS_TWO,
+        m_stickToGround: true,
+        ..Default::default()
+    };
+    let legs = rules.TheLocomotorStore.put(rules.TheNameKeyGenerator.nameToKey(b"legs"), legs, false);
+    let goes = || AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![legs])], ..Default::default() };
+    let body = |health| ActiveBodyModuleData { m_maxHealth: health, m_initialHealth: health, ..Default::default() };
+    let info = |class, data| ModuleInfo { class, data, ..Default::default() };
+    let box_ = GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 20.0, 20.0, 20.0);
+
+    let mut thing = |name: &str,
+                     kinds: &[KindOfType],
+                     cost: u16,
+                     seconds: Real,
+                     modules: Vec<ModuleInfo>,
+                     before: ThingTemplateRef,
+                     change: &dyn Fn(&mut ThingTemplate)| {
+        let needs = ProductionPrerequisite { m_prereqUnits: vec![PrereqUnitRec { unit: before, ..Default::default() }], ..Default::default() };
+        let mut template = ThingTemplate {
+            m_nameString: name.as_bytes().into(),
+            m_kindof: KindOfMaskType::of(kinds.iter().copied()),
+            m_buildCost: cost,
+            m_buildTime: seconds,
+            m_behaviorModuleInfo: modules,
+            m_prereqInfo: if before.is_some() { vec![needs] } else { vec![] },
+            ..Default::default()
+        };
+        change(&mut template);
+        rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+    };
+    let nothing = ThingTemplateRef::NONE;
+    let mut datas = ModuleDatas::default();
+    let physics = || PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() };
+    let modules = vec![
+        info(PhysicsBehavior::NUMBER, datas.add(physics())),
+        info(ActiveBody::NUMBER, datas.add(body(100.0))),
+        info(
+            DozerAIUpdate::NUMBER,
+            datas.add(DozerAIUpdateModuleData { base: goes(), m_repairHealthPercentPerSecond: 0.025, m_boredTime: 120.0, m_boredRange: 300.0 }),
+        ),
+    ];
+    let dozer = thing("dozer", &[K::KINDOF_VEHICLE, K::KINDOF_DOZER], 300, 5.0, modules, nothing, &|_| {});
+    let structure = [K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_MP_COUNT_FOR_VICTORY];
+    let plant = thing("plant", &structure, 1200, 10.0, vec![info(ActiveBody::NUMBER, datas.add(body(500.0)))], nothing, &|it| {
+        (it.m_energyProduction, it.m_geometryInfo) = (5, box_.clone())
+    });
+    let modules = vec![
+        info(ActiveBody::NUMBER, datas.add(body(500.0))),
+        info(ProductionUpdate::NUMBER, datas.add(ProductionUpdateModuleData::default())),
+        info(
+            QueueProductionExitUpdate::NUMBER,
+            datas.add(QueueProductionExitUpdateModuleData {
+                m_naturalRallyPoint: Coord3D { x: 40.0, y: 0.0, z: 0.0 },
+                m_exitDelayData: 10,
+                ..Default::default()
+            }),
+        ),
+    ];
+    let barracks = thing("barracks", &structure, 500, 5.0, modules, plant, &|it| (it.m_energyProduction, it.m_geometryInfo) = (-5, box_.clone()));
+    let mux = UpgradeMuxData { m_activationUpgradeNames: vec!["better".into()], ..Default::default() };
+    let modules = vec![
+        info(PhysicsBehavior::NUMBER, datas.add(physics())),
+        info(ActiveBody::NUMBER, datas.add(body(100.0))),
+        info(AIUpdateInterface::NUMBER, datas.add(goes())),
+        info(
+            MaxHealthUpgrade::NUMBER,
+            datas.add(MaxHealthUpgradeModuleData {
+                base: UpgradeModuleData { m_upgradeMuxData: mux, ..Default::default() },
+                m_addMaxHealth: 50.0,
+                m_maxHealthChangeType: MaxHealthChangeType::ADD_CURRENT_HEALTH_TOO,
+            }),
+        ),
+    ];
+    let soldier = thing("soldier", &[K::KINDOF_INFANTRY], 100, 5.0, modules, barracks, &|_| {});
+    let warehouse = thing("warehouse", &[K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_SUPPLY_SOURCE], 0, 1.0, vec![], nothing, &|it| {
+        it.m_geometryInfo = box_.clone()
+    });
+    let dock = || DockUpdateModuleData { m_numberApproachPositionsData: 3, ..Default::default() };
+    let center = thing("center", &[K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_CASH_GENERATOR], 300, 5.0, vec![], nothing, &|it| {
+        it.m_geometryInfo = box_.clone()
+    });
+    let truck = thing("truck", &[K::KINDOF_VEHICLE, K::KINDOF_HARVESTER], 100, 5.0, vec![], nothing, &|it| {
+        it.m_geometryInfo = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 10.0, 5.0, 5.0)
+    });
+    let goesFast = SupplyTruckAIUpdateModuleData {
+        base: goes(),
+        m_maxBoxesData: 4,
+        m_centerDelay: 30,
+        m_warehouseDelay: 15,
+        m_warehouseScanDistance: 500.0,
+        ..Default::default()
+    };
+    let create = || CreateModuleData::default();
+    rules.TheThingFactory[warehouse].m_behaviorModuleInfo = vec![
+        info(ActiveBody::NUMBER, datas.add(body(500.0))),
+        info(SupplyWarehouseDockUpdate::NUMBER, datas.add(SupplyWarehouseDockUpdateModuleData { base: dock(), m_startingBoxesData: 10, ..Default::default() })),
+        info(SupplyWarehouseCreate::NUMBER, datas.add(create())),
+    ];
+    rules.TheThingFactory[center].m_behaviorModuleInfo = vec![
+        info(ActiveBody::NUMBER, datas.add(body(500.0))),
+        info(SupplyCenterDockUpdate::NUMBER, datas.add(SupplyCenterDockUpdateModuleData { base: dock(), ..Default::default() })),
+        info(SupplyCenterCreate::NUMBER, datas.add(create())),
+    ];
+    rules.TheThingFactory[truck].m_behaviorModuleInfo = vec![
+        info(PhysicsBehavior::NUMBER, datas.add(physics())),
+        info(ActiveBody::NUMBER, datas.add(body(100.0))),
+        info(SupplyTruckAIUpdate::NUMBER, datas.add(goesFast)),
+    ];
+    rules.TheGlobalData.m_baseValuePerSupplyBox = 100;
+    rules.moduleDatas = datas;
+    rules.TheThingFactory[barracks].m_commandSetString = "soldiers".into();
+    rules.TheThingFactory[dozer].m_commandSetString = "buildings".into();
+    let upgrade =
+        UpgradeTemplate { m_name: "better".into(), m_cost: 900, m_buildTime: 3.0, m_upgradeMask: bitflags::UpgradeMaskType::bit(0), ..Default::default() };
+    let better = rules.TheUpgradeCenter.put(rules.TheNameKeyGenerator.nameToKey(b"better"), upgrade, false);
+    let build = |command, what| CommandButton { m_command: command, m_thingTemplate: what, ..Default::default() };
+    let (constructs, trains) = (GUICommandType::GUI_COMMAND_DOZER_CONSTRUCT, GUICommandType::GUI_COMMAND_UNIT_BUILD);
+    let improves = CommandButton { m_command: GUICommandType::GUI_COMMAND_PLAYER_UPGRADE, m_upgradeTemplate: better, ..Default::default() };
+    let buttons = [build(trains, soldier), improves, build(constructs, plant), build(constructs, barracks), build(constructs, center)];
+    let buttons = Vec::from_iter((1..).zip(buttons).map(|(name, button)| rules.TheControlBar.m_commandButtons.put(NameKeyType(name), button, false)));
+    for (name, buttons) in [("soldiers", &buttons[..2]), ("buildings", &buttons[2..])] {
+        let mut set = CommandSet::default();
+        set.m_command[..buttons.len()].copy_from_slice(buttons);
+        rules.TheControlBar.m_commandSets.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), set, false);
+    }
+
+    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let me = w.the::<PlayerList>().getNthPlayer(1);
+    w[me].m_money.m_money = 5000;
+    for player in 0..3 {
+        let list = w.the_mut::<PlayerList>();
+        list.setPlayerRelationship(0, player, Relationship::NEUTRAL);
+        list.setPlayerRelationship(player, 0, Relationship::NEUTRAL)
+    }
+    Base { w, dozer, plant, barracks, soldier, warehouse, center, truck, better, me }
+}
+fn at(x: Real, y: Real) -> Coord3D {
+    Coord3D { x, y, z: 0.0 }
+}
+
+impl Base {
+    fn put(&mut self, template: ThingTemplateRef, player: u8, x: Real, y: Real) -> Obj {
+        let team = self.w[self.w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam;
+        self.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, template, team);
+            setPosition(&mut w.be(it), &at(x, y));
+            it
+        })
+    }
+    fn steps(&mut self, count: i32) {
+        (0..count).for_each(|_| logic::update(&mut self.w))
+    }
+    /// So many steps until it is so, or it fails.
+    #[track_caller]
+    fn until(&mut self, most: i32, is: impl Fn(&Base) -> bool) -> i32 {
+        for step in 0..most {
+            if is(self) {
+                return step;
+            }
+            logic::update(&mut self.w)
+        }
+        panic!("not in {most} steps")
+    }
+    /// What the order of a player to build does
+    fn build(&mut self, dozer: Obj, what: ThingTemplateRef, x: Real, y: Real) -> Option<Obj> {
+        let before = self.w.nextObjectID();
+        self.w.now(dozer, |w| BuildAssistant_buildObjectNow(w, dozer, what, &at(x, y), 0.0));
+        self.w.find(before)
+    }
+    /// One that is there already
+    fn have(&mut self, what: ThingTemplateRef, x: Real, y: Real) -> Obj {
+        self.put(what, 1, x, y)
+    }
+    fn train(&mut self, producer: Obj, number: i32) {
+        let soldier = self.soldier;
+        self.w.now(producer, |w| ProductionUpdate_queueCreateUnit(w, producer, soldier, number))
+    }
+    fn money(&self) -> u32 {
+        self.w[self.me].m_money.m_money
+    }
+    fn power(&self) -> (i32, i32) {
+        (self.w[self.me].m_energy.m_energyProduction, self.w[self.me].m_energy.m_energyConsumption)
+    }
+    fn count(&self, template: ThingTemplateRef) -> usize {
+        self.w.all::<Object>().filter(|it| self.w[*it].m_template == template && !self.w[*it].isEffectivelyDead()).count()
+    }
+    fn isFinished(&self, it: Obj) -> bool {
+        !self.w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+    }
+    fn health(&self, it: Obj) -> Real {
+        self.w[self.w.down::<_, ActiveBody>(self.w[it].m_body.unwrap()).unwrap()].m_currentHealth
+    }
+    fn isAtWork(&self, dozer: Obj) -> bool {
+        self.w[self.w[dozer].m_ai.unwrap().cast::<DozerAIUpdate>()].m_work.isAnyTaskPending()
+    }
+    fn away(&self, it: Obj, x: Real, y: Real) -> Real {
+        (*self.w[it].getPosition() - at(x, y)).length()
+    }
+}
+
+/// A dozer gets an order: the money goes at once, he drives there, the building grows for as long as its template says, with it its health, and gives power when it is finished and not before.
+#[test]
+fn a_dozer_builds() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        b.steps(SECOND);
+        // What needs something else first cannot be built, and costs nothing.
+        assert!(b.build(dozer, b.barracks, 200.0, 0.0).is_none() && b.money() == 5000, "{order:?}");
+        let plant = b.build(dozer, b.plant, 200.0, 0.0).unwrap();
+        assert_eq!((b.money(), b.power(), b.w[plant].m_constructionPercent, b.health(plant)), (3800, (0, 0), 0.0, 1.0));
+
+        let way = b.until(20 * SECOND, |b| b.w[plant].m_constructionPercent > 0.0);
+        assert!(way > 3 * SECOND, "{order:?}: he was there after {way} steps");
+        // Without any power nothing goes faster than at half its speed, as in the original.
+        let time = b.until(30 * SECOND, |b| b.isFinished(plant));
+        assert!((time - 20 * SECOND).abs() <= 1, "{order:?}: {time}");
+        assert!((b.health(plant) - 500.0).abs() < 1.5 && b.w[plant].m_constructionPercent == CONSTRUCTION_COMPLETE);
+        assert_eq!(b.power(), (5, 0));
+        b.until(3, |b| !b.isAtWork(dozer));
+        // He drives away from it, and builds the next one: now he can.
+        b.steps(5 * SECOND);
+        assert!(b.away(dozer, 200.0, 0.0) > 20.0, "{:?}", b.w[dozer].getPosition());
+        let barracks = b.build(dozer, b.barracks, 100.0, 0.0).unwrap();
+        b.until(5 * SECOND, |b| b.w[barracks].m_constructionPercent > 0.0);
+        let time = b.until(10 * SECOND, |b| b.isFinished(barracks));
+        assert!((time - 5 * SECOND).abs() <= 1, "{order:?}: {time}");
+        assert_eq!((b.money(), b.power()), (3300, (5, 5)));
+        assert_eq!(b.w[b.me].m_scoreKeeper.m_totalMoneySpent, 1700);
+    }
+}
+
+/// Another order takes him away. What he has begun stays as it is, and grows on when he is sent back. Given up it brings all its money back.
+#[test]
+fn a_building_is_left_and_resumed_and_given_up() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let plant = b.build(dozer, b.plant, 60.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[plant].m_constructionPercent > 30.0);
+        b.w.now(dozer, |w| AIGroup_groupMoveToPosition(w, &[dozer], &at(-100.0, 0.0), false, CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(2);
+        let left = b.w[plant].m_constructionPercent;
+        b.steps(5 * SECOND);
+        assert!(b.w[plant].m_constructionPercent == left && !b.isAtWork(dozer), "{order:?}");
+        b.w.now(dozer, |w| AIGroup_groupResumeConstruction(w, &[dozer], plant, CommandSourceType::CMD_FROM_PLAYER));
+        b.until(20 * SECOND, |b| b.w[plant].m_constructionPercent > left + 10.0);
+        assert_eq!(b.money(), 3800);
+        // How it falls is told by modules that it does not have here.
+        b.w.now(plant, |w| {
+            GameLogic_cancelConstruct(w, plant);
+            TheGameLogic_destroyObject(w, plant)
+        });
+        b.until(10 * SECOND, |b| !b.isAtWork(dozer));
+        assert_eq!((b.money(), b.power()), (5000, (0, 0)), "{order:?}")
+    }
+}
+
+/// A soldier costs, takes his time, comes out of the door and goes to the place in front of it, or to where the player wants him. With too little power it takes longer.
+#[test]
+fn a_barracks_trains() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let plant = b.have(b.plant, -200.0, 0.0);
+        let barracks = b.have(b.barracks, 0.0, 0.0);
+        assert_eq!(b.power(), (5, 5));
+        b.train(barracks, 1);
+        assert_eq!(b.money(), 4900);
+        let time = b.until(10 * SECOND, |b| b.count(b.soldier) == 1);
+        assert_eq!(time, 5 * SECOND, "{order:?}");
+        let soldier = b.w.all::<Object>().find(|it| b.w[*it].m_template == b.soldier).unwrap();
+        b.steps(4 * SECOND);
+        // The place in front of the door, and two cells further
+        assert!(b.away(soldier, 60.0, 0.0) < 3.0, "{order:?}: {:?}", b.w[soldier].getPosition());
+
+        // Two in a row: one after the other, and they go to where the player wants them.
+        b.w.now(barracks, |w| Object_setRallyPoint(w, barracks, &at(100.0, 80.0)));
+        b.train(barracks, 2);
+        b.train(barracks, 3);
+        b.until(6 * SECOND, |b| b.count(b.soldier) == 2);
+        assert_eq!(b.until(6 * SECOND, |b| b.count(b.soldier) == 3), 5 * SECOND);
+        b.steps(8 * SECOND);
+        assert_eq!(b.w.all::<Object>().filter(|it| b.away(*it, 100.0, 80.0) < 3.0).count(), 2, "{order:?}");
+
+        // Without the power plant it goes at half the speed.
+        b.w.now(plant, |w| TheGameLogic_destroyObject(w, plant));
+        b.steps(1);
+        assert_eq!(b.power(), (0, 5));
+        b.train(barracks, 4);
+        assert_eq!(b.until(12 * SECOND, |b| b.count(b.soldier) == 4), 10 * SECOND, "{order:?}")
+    }
+}
+
+/// What is cancelled is paid back, what is sold brings half of its price after three seconds and a half, and what it was making all of its own.
+#[test]
+fn money_comes_back() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        b.have(b.plant, -200.0, 0.0);
+        let barracks = b.have(b.barracks, 0.0, 0.0);
+        (1..=9).for_each(|number| b.train(barracks, number));
+        b.train(barracks, 10);
+        assert_eq!(b.money(), 5000 - 9 * 100, "no more than nine wait");
+        b.w.now(barracks, |w| ProductionUpdate_cancelUnitCreate(w, barracks, 9));
+        assert_eq!(b.money(), 5000 - 8 * 100);
+        b.steps(10);
+        b.w.now(barracks, |w| AIGroup_groupSell(w, &[barracks], CommandSourceType::CMD_FROM_PLAYER));
+        assert_eq!(b.money(), 5000);
+        b.until(10 * SECOND, |b| b.count(b.barracks) == 0);
+        assert_eq!((b.money(), b.power()), (5250, (5, 0)), "{order:?}")
+    }
+}
+
+/// A truck finds a warehouse by itself, loads box after box, brings them to its player's center, and is paid for each. When the warehouse is empty it stays at home.
+#[test]
+fn a_truck_brings_money() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let center = b.have(b.center, 0.0, 0.0);
+        b.w.now(center, |w| economy::onBuildComplete(w, center));
+        let warehouse = b.put(b.warehouse, 0, 200.0, 0.0);
+        let truck = b.put(b.truck, 1, 30.0, 30.0);
+        b.w.now(truck, |w| {
+            let ai = Object::getSupplyTruckAI(w, truck).unwrap();
+            SupplyTruckInterface::setForceWantingState(w, ai, true)
+        });
+        let first = b.until(40 * SECOND, |b| b.money() > 5000);
+        assert_eq!(b.money(), 5400, "{order:?}: after {first} steps");
+        let boxes = |b: &Base| b.w[b.w[warehouse].m_behaviors.iter().find_map(|it| it.down::<SupplyWarehouseDockUpdate>()).unwrap()].m_boxesStored;
+        assert_eq!(boxes(&b), 6);
+        b.until(120 * SECOND, |b| b.money() == 6000);
+        b.steps(20 * SECOND);
+        assert!(boxes(&b) == 0 && b.money() == 6000 && b.away(truck, 0.0, 0.0) < 110.0, "{order:?}: {:?}", b.w[truck].getPosition());
+        assert_eq!(b.w[b.me].m_scoreKeeper.m_totalMoneyEarned, 1000)
+    }
+}
+
+/// An upgrade costs, takes its time, and everybody who knows it is better at once, and so is whoever comes later.
+#[test]
+fn an_upgrade_is_for_all() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        b.have(b.plant, -200.0, 0.0);
+        let (barracks, soldier) = (b.have(b.barracks, 0.0, 0.0), b.put(b.soldier, 1, 50.0, 50.0));
+        let (better, name) = (b.better, b.w.rules::<Rules>().TheNameKeyGenerator.findKey(b"better").unwrap());
+        for _ in 0..2 {
+            b.w.now(barracks, |w| AIGroup_queueUpgrade(w, &[barracks], name));
+            assert_eq!(b.money(), 4100, "only once")
+        }
+        let mask = b.w.rules::<Rules>().TheUpgradeCenter[better].m_upgradeMask;
+        assert!(b.w[b.me].hasUpgradeInProduction(mask) && b.health(soldier) == 100.0);
+        let me = b.me;
+        assert_eq!(b.until(5 * SECOND, |b| b.w[me].hasUpgradeComplete(mask)), 3 * SECOND, "{order:?}");
+        assert!(!b.w[b.me].hasUpgradeInProduction(mask) && b.health(soldier) == 150.0, "{}", b.health(soldier));
+        let later = b.put(b.soldier, 1, 60.0, 60.0);
+        assert_eq!(b.health(later), 150.0)
+    }
+}
+
+/// A dozer that has nothing to do for a while repairs what is broken near by.
+#[test]
+fn a_dozer_repairs() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let plant = b.have(b.plant, 60.0, 0.0);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let body = b.w.down::<_, ActiveBody>(b.w[plant].m_body.unwrap()).unwrap();
+        b.w[body].m_currentHealth = 400.0;
+        b.w.now(dozer, |w| AIGroup_groupRepair(w, &[dozer], plant, CommandSourceType::CMD_FROM_PLAYER));
+        // 2.5 of 100 in a second
+        let time = b.until(30 * SECOND, |b| b.health(plant) == 500.0);
+        assert!((8 * SECOND..14 * SECOND).contains(&time), "{order:?}: {time}");
+        b.until(3, |b| !b.isAtWork(dozer));
+        b.w[body].m_currentHealth = 490.0;
+        b.until(20 * SECOND, |b| b.health(plant) == 500.0);
+    }
+}
+
+/// Whoever has nothing left has lost, and what he still has goes with him. Then the other one has won.
+#[test]
+fn who_has_nothing_left_has_lost() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        b.w.the_mut::<VictoryConditions>().m_players = Players(0b110);
+        b.have(b.plant, 0.0, 0.0);
+        let (one, other) = (b.put(b.plant, 2, 300.0, 0.0), b.put(b.soldier, 2, 350.0, 0.0));
+        let won = |b: &mut Base| b.w.now_nobody(|w| (VictoryConditions::hasAchievedVictory(w, 1), VictoryConditions::hasBeenDefeated(w, 2)));
+        b.steps(5);
+        assert_eq!(won(&mut b), (false, false));
+        b.w.now(one, |w| Object_kill(w, one));
+        b.steps(5);
+        assert_eq!(won(&mut b), (false, false), "{order:?}");
+        b.w.now(other, |w| Object_kill(w, other));
+        b.steps(2);
+        assert_eq!(won(&mut b), (true, true), "{order:?}");
+        assert!(b.w[b.w.the::<PlayerList>().getNthPlayer(2)].m_isPlayerDead)
+    }
+}
+
+/// The whole state goes into another world as bytes in the middle of it all, and both go on the same.
+#[test]
+fn another_world_builds_on() {
+    for order in [Order::Exact, FAST] {
+        let make = || {
+            let mut b = base(order);
+            let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+            b.have(b.plant, -200.0, 0.0);
+            let barracks = b.have(b.barracks, 0.0, 100.0);
+            b.build(dozer, b.plant, 100.0, 0.0);
+            b.train(barracks, 1);
+            b.train(barracks, 2);
+            b
+        };
+        let (mut one, mut other) = (make(), make());
+        one.steps(4 * SECOND);
+        let mut bytes = Vec::new();
+        one.w.put_state(&mut bytes);
+        other.w.take_state(&mut &bytes[..]).unwrap();
+        for _ in 0..12 * SECOND {
+            logic::update(&mut one.w);
+            logic::update(&mut other.w);
+            assert_eq!(one.w.sums(), other.w.sums())
+        }
+        assert_eq!((one.count(one.soldier), one.count(one.plant), one.money()), (2, 2, 5000 - 1200 - 200))
+    }
+}

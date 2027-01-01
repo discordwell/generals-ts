@@ -26,11 +26,13 @@ pub use modules::MODULES;
 pub use partition::settle;
 pub use thingfactory::*;
 
+use economy::BuildAssistant;
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
 use object::*;
 use partition::PartitionManager;
+use players::{Side, VictoryConditions, updatePlayers};
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
@@ -46,15 +48,19 @@ fn fill() {
         damage::fill();
         weapons::fill();
         thing::fill();
+        players::fill();
+        slots::PlayerList_update.fill(updatePlayers);
+        slots::BuildAssistant_update.fill(BuildAssistant::update);
+        slots::VictoryConditions_update.fill(VictoryConditions::update);
         partition::fill();
         economy::fill();
         small::fill();
         paths::fill();
         slots::TheThingFactory_newObject.fill(newObject);
+        slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // A stand-in, until the crate of the ground is there.
         slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
-        slots::Player_scoreTheKill.fill(scoreTheKill)
     })
 }
 
@@ -92,16 +98,6 @@ impl State for GameLogic {
     }
 }
 
-/// Until the players are there: who has lost and who has destroyed how much
-fn scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool {
-    let (Some(mine), Some(his)) = (Object::getPlayerIndex(w, killer), Object::getPlayerIndex(w, victim)) else { return false };
-    let isEnemy = Object::getRelationship(w, killer, victim) == Relationship::ENEMIES;
-    let players = w.the_mut::<PlayerList>();
-    players.lost[his as usize] += 1;
-    players.destroyed[mine as usize] += isEnemy as u32;
-    true
-}
-
 /// The map of a world that nobody has given one, and the size of the partition manager's cells there
 const FIELD: Region3D = Region3D { lo: Coord3D { x: -5000.0, y: -5000.0, z: 0.0 }, hi: Coord3D { x: 5000.0, y: 5000.0, z: 1.0 } };
 const FIELD_CELLS: Real = 50.0;
@@ -112,13 +108,9 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     let steps = rules.steps();
     let mut w = World::new(order, seed, rules, threads);
     w.setSteps(steps);
-    let relation = |a, b| if a == b { Relationship::ALLIES } else { Relationship::ENEMIES };
     w.put(ModuleClasses::new(MODULES));
-    w.put(PlayerList {
-        relationships: (0..players).map(|a| (0..players).map(|b| relation(a, b)).collect()).collect(),
-        lost: vec![0; players],
-        destroyed: vec![0; players],
-    });
+    w.put(VictoryConditions::default());
+    w.put(BuildAssistant::default());
     w.put(Shown::default());
     w.put(Ground(Box::new(|_, _| 0.0)));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
@@ -126,8 +118,24 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(GameLogic::default());
     w.put(paths::Pathfinder::default());
     w.put(Holes::default());
-    w.knows(&[Object::INFO, ObjectMore::INFO, Team::INFO, Weapon::INFO, AIAttackState::INFO, AIStates::INFO, Path::INFO, LocomotorSet::INFO, TurretAI::INFO]);
+    w.knows(&[
+        Object::INFO,
+        ObjectMore::INFO,
+        Team::INFO,
+        Player::INFO,
+        Weapon::INFO,
+        AIAttackState::INFO,
+        AIStates::INFO,
+        Path::INFO,
+        LocomotorSet::INFO,
+        TurretAI::INFO,
+    ]);
     w.knows(&MODULES.iter().map(|module| module.class).collect::<Vec<_>>());
+    players::newGame(&mut w, &vec![Side::default(); players]);
+    let all = Players((1 << players) - 1);
+    for (player, enemies) in w.the_mut::<PlayerList>().m_enemies.iter_mut().enumerate() {
+        *enemies = Players(all.0 & !Players::of(player as u8).0)
+    }
     w.next_frame();
     w
 }
@@ -196,6 +204,10 @@ fn processDestroyList(w: &mut World) {
                 w.now(object, |w| onDelete(w, *module))
             }
         }
+        w.now(object, |w| {
+            Pathfinder_removeObjectFromPathfindMap(w, object);
+            Object_setTeam(w, object, None)
+        });
         w.leaveModules(object, &modules);
         weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
         w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));

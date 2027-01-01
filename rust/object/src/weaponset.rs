@@ -42,10 +42,6 @@ fields! {
 }
 
 impl Object {
-    /// Of getControllingPlayer the number
-    pub fn getPlayerIndex(w: &W, this: Obj) -> Option<u8> {
-        w[this].m_team.map(|team| w[team].m_player)
-    }
     /// WeaponSet::m_curWeaponTemplateSet
     pub fn getWeaponTemplateSet<'a>(w: &W<'a>, this: Obj) -> Option<&'a WeaponTemplateSet> {
         w[this].m_weaponSet.m_curWeaponTemplateSet.map(|set| &Object::getTemplate(w, this).m_weaponTemplateSets[set as usize])

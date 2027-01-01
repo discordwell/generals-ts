@@ -15,6 +15,10 @@ fields = { path = "../fields" }
 math = { path = "../math" }
 members = { path = "../members" }
 object = { path = "../object" }
+damage = { path = "../damage" }
+players = { path = "../players" }
+powers = { path = "../powers" }
+weapons = { path = "../weapons" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 world = { path = "../world" }

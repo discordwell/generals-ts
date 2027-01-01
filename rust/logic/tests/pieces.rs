@@ -86,8 +86,8 @@ fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
         ..Default::default()
     };
     let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
-    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
-    let teams = (0..3).map(|player| w.now(Obj::default(), |w| w.add_free(Team { m_id: player + 1, m_player: player as u8, ..Default::default() }))).collect();
+    let w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let teams = w.the::<PlayerList>().m_players.iter().filter_map(|player| w[*player].m_defaultTeam).collect();
     Scene { w, soldier, house, gun, teams }
 }
 impl Scene {
@@ -137,7 +137,7 @@ impl Scene {
 fn both_shots_of_a_frame_count_in_the_fast_order() {
     for order in [Order::Exact, FAST] {
         let mut s = scene(order, |_| {});
-        let (a, b) = (s.soldier(0, 0.0, 0.0), s.soldier(1, 50.0, 0.0));
+        let (a, b) = (s.soldier(1, 0.0, 0.0), s.soldier(2, 50.0, 0.0));
         s.attack(a, b);
         s.attack(b, a);
         (0..14).for_each(|_| logic::update(&mut s.w));
@@ -290,7 +290,7 @@ fn another_world_goes_on_from_the_state() {
             logic::update(&mut other.w);
             assert_eq!(one.w.sums(), other.w.sums())
         }
-        assert!(one.w.the::<PlayerList>().lost.iter().sum::<u32>() > 5)
+        assert!(one.w.all::<Object>().filter(|it| one.w[*it].isEffectivelyDead()).count() > 5)
     }
 }
 

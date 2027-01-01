@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of MaxHealthUpgrade.cpp and MaxHealthUpgrade.h what a module has and what the original saves of it.
 
+use damage::ActiveBodyMembers;
 use fields::fields;
 use object::*;
 
@@ -30,6 +31,15 @@ fields! {
 class!(MaxHealthUpgrade = classes::MAX_HEALTH_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl MaxHealthUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("MaxHealthUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            let data = data::<MaxHealthUpgradeModuleData>(w, this);
+            if let Some(body) = Object::getActiveBody(w, me) {
+                let maxHealth = w[body].m_maxHealth + data.m_addMaxHealth;
+                ActiveBody::setMaxHealth(w, me, body, maxHealth, data.m_maxHealthChangeType)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

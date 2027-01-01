@@ -31,5 +31,6 @@ fields! {
 class!(CreateModule = classes::CREATE_MODULE, private, open, is BehaviorModule);
 
 impl CreateModule {
-    pub const MODULE: ModuleClass = ModuleClass { onBuildComplete: Some(|_, _| notYet("CreateModule.onBuildComplete")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass =
+        ModuleClass { onBuildComplete: Some(|w, this| w[own::<Self>(this)].m_needToRunOnBuildComplete = false), ..ModuleClass::of::<Self>() };
 }

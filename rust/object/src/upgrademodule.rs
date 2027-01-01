@@ -20,6 +20,7 @@
 
 use crate::*;
 use fields::fields;
+use world::{BehaviorModule, Idx, Now, W};
 
 fields! {
     /// UpgradeMux, which many modules have beside the class above them.
@@ -37,8 +38,25 @@ fields! {
 }
 class!(UpgradeModule = classes::UPGRADE_MODULE, private, open, is BehaviorModule);
 
+/// Where a module that can be upgraded has its mux and what the INI file says of it: `ModuleClass::upgradeMux`.
+#[derive(Clone, Copy)]
+pub struct UpgradeMuxOf {
+    pub mux: for<'a> fn(&'a mut Now<'_>, Idx<BehaviorModule>) -> &'a mut UpgradeMux,
+    pub data: for<'a> fn(&W<'a>, Idx<BehaviorModule>) -> &'a UpgradeMuxData,
+}
+/// `upgradeMux: Some(upgradeMux!(AutoHealBehavior, AutoHealBehaviorModuleData))`, for a class that has the fields m_upgradeMux and m_upgradeMuxData
+#[macro_export]
+macro_rules! upgradeMux {
+    ($Class:ty, $Data:ty) => {
+        $crate::UpgradeMuxOf {
+            mux: |w, this| &mut w[$crate::own::<$Class>(this)].m_upgradeMux,
+            data: |w, this| &$crate::data::<$Data>(w, this).m_upgradeMuxData,
+        }
+    };
+}
+
 impl UpgradeModule {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { upgradeMux: Some(upgradeMux!(UpgradeModule, UpgradeModuleData)), ..ModuleClass::of::<Self>() };
 }
 
 /// UpgradeMux::giveSelfUpgrade: what the upgrade does. Whoever has the mux notes that it is done.

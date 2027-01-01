@@ -30,5 +30,13 @@ fields! {
 class!(SupplyWarehouseCreate = classes::SUPPLY_WAREHOUSE_CREATE, private, is CreateModule BehaviorModule);
 
 impl SupplyWarehouseCreate {
-    pub const MODULE: ModuleClass = ModuleClass { onCreate: Some(|_, _| notYet("SupplyWarehouseCreate.onCreate")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        // Warehouses are never Built.
+        onCreate: Some(|w, this| {
+            if let Some(warehouse) = w.owner(this) {
+                ResourceGatheringManager_addSupplyDock(w, warehouse, true)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

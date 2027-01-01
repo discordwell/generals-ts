@@ -15,6 +15,7 @@ mod damagemodule;
 mod diemodule;
 mod distance;
 mod dockupdate;
+mod exit;
 mod holes;
 mod locomotor;
 mod machine;
@@ -23,6 +24,7 @@ mod object;
 mod objecthelper;
 mod opencontain;
 mod physics;
+mod player;
 mod projectile;
 mod radiusdecal;
 mod rate;
@@ -50,6 +52,7 @@ pub use damagemodule::*;
 pub use diemodule::*;
 pub use distance::*;
 pub use dockupdate::*;
+pub use exit::*;
 pub use holes::*;
 pub use locomotor::*;
 pub use machine::*;
@@ -58,6 +61,7 @@ pub use object::*;
 pub use objecthelper::*;
 pub use opencontain::*;
 pub use physics::*;
+pub use player::*;
 pub use projectile::*;
 pub use radiusdecal::*;
 pub use rate::*;
@@ -94,6 +98,8 @@ pub mod ones {
     pub const KEPT: usize = 9;
     pub const HOLES: usize = 10;
     pub const PATHFINDER: usize = 11;
+    pub const VICTORY_CONDITIONS: usize = 20;
+    pub const BUILD_ASSISTANT: usize = 21;
 }
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {
@@ -116,8 +122,6 @@ pub mod rank {
     /// What is only seen or heard
     pub const SHOWN: Rank = Rank::of(80);
 }
-
-class!(Team = classes::TEAM, shared);
 
 /// Whose turn it is, and the original's names for what the world knows.
 pub trait Turn {

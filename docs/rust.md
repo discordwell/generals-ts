@@ -37,6 +37,7 @@ In Chromium a frame takes about a quarter longer than natively on the same worke
 math text enums bitflags ini xfer fields files formats rules     numbers, files, what the INI files say
 world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
+players                                                          whose somebody is, money, power, sciences, upgrades, who has lost
 thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
 paths                                                            above ai: the ways of AIPathfind.cpp
 partition                                                        who is where, who is near, who touches whom
@@ -170,6 +171,7 @@ number, and tests run on one, three and eight, and with every batch from its end
 
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
 
+- **Base and money:** open: parking places for what is produced, fog over a place, mines under a building, beacons, airfields and holes as builders, handing over all that a player has, and the special powers that several buildings share.
 - **Ways:** found and made shorter as in the original. Open: the ways and the crowd of large battles, which Optimized shall have; two who choose the same place at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
 - **Contacts:** a parachute does not hear that it has landed, and nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
@@ -348,7 +350,9 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `judge-paths` | Gives its own answers to what the path finder in TypeScript was asked in a game, and compares: `judge/rustpaths.ts` |
 | `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
 | `damage`, `weapons`, `contain` | The areas, each with its first modules: bodies, death and merit; whom a shot hits; houses |
-| `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
+| `players` | Players, teams, money, power, score, ranks and sciences, upgrades and who has lost; whose somebody is, and what comes with it when he changes hands. `newGame` begins a game, `settleTeams` comes behind a loaded one |
+| `economy` | What one may build and where, selling, dozers and workers, production and its doors, docks, trucks and supplies |
+| `thing`, `air`, `powers`, `small` | More of them, so far with little but the fields of their modules: what every object does; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |

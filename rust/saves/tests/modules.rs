@@ -22,8 +22,14 @@ fn with(module: &ModuleTemplate, inside: &str, order: Order) -> (World, Obj, Arc
     let object = w.now(Obj::default(), |w| logic::construct(w, template, None, Default::default()));
     (w, object, rules)
 }
+/// The team in which whoever is nobody's is has a number too.
+fn namesFor(w: &World, object: Obj, rules: &Arc<Rules>) -> Names {
+    let mut names = Names::new(rules.clone());
+    w[object].m_team.into_iter().for_each(|team| names.addTeam(team, 1));
+    names
+}
 fn saved(w: &mut World, object: Obj, rules: &Arc<Rules>) -> Vec<u8> {
-    let (mut to, mut names) = (XferSave::default(), Names::new(rules.clone()));
+    let (mut to, mut names) = (XferSave::default(), namesFor(w, object, rules));
     w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut to, names: &mut names })).unwrap();
     to.data
 }
@@ -37,10 +43,17 @@ fn every_class_of_modules_is_the_same_after_loading() {
             saved(&mut w, object, &rules);
             let bytes = saved(&mut w, object, &rules);
             let (mut w, object, rules) = with(module, "", order);
-            let (mut from, mut names) = (XferLoad::new(&bytes), Names::new(rules.clone()));
+            let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
             let result = w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names }));
             assert_eq!((result, from.position()), (Ok(()), bytes.len()), "{}", module.name);
-            assert!(saved(&mut w, object, &rules) == bytes, "{}", module.name)
+            assert!(saved(&mut w, object, &rules) == bytes, "{}", module.name);
+            // In a loaded game nobody has the turn when what was loaded is put right.
+            let own = *w[object].m_behaviors.last().unwrap();
+            w.now(Obj::default(), |w| {
+                if let Some(loadPostProcess) = moduleClass(w, own).loadPostProcess {
+                    loadPostProcess(w, own)
+                }
+            })
         }
     }
 }

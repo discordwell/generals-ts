@@ -266,9 +266,6 @@ pub type Obj = Idx<Object>;
 impl world::Pointed for Object {
     const POINTED: xfer::Pointed = xfer::Pointed::Object;
 }
-impl world::Pointed for Team {
-    const POINTED: xfer::Pointed = xfer::Pointed::Team;
-}
 
 const EFFECTIVELY_DEAD: u8 = 1;
 
@@ -281,6 +278,9 @@ impl Object {
     }
     pub fn isDisabledByType(&self, kind: DisabledType) -> bool {
         self.m_disabledMask.test(kind)
+    }
+    pub fn isDisabled(&self) -> bool {
+        self.m_disabledMask.any()
     }
     pub fn isDestroyed(&self) -> bool {
         self.testStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED)
@@ -317,12 +317,6 @@ impl Object {
     pub fn isAnyKindOf(w: &W, this: Obj, kinds: KindOfMaskType) -> bool {
         Self::getTemplate(w, this).m_kindof.testForAny(kinds)
     }
-    pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {
-        match (w[this].m_team, w[that].m_team) {
-            (Some(mine), Some(his)) => w.the::<PlayerList>().getRelationship(w[mine].m_player, w[his].m_player),
-            _ => Relationship::NEUTRAL,
-        }
-    }
     /// Does it go over the other one, if it drives on? `testType`: over things, over people, or both.
     pub fn canCrushOrSquish(w: &W, this: Obj, other: Obj, testType: CrushSquishTestType) -> bool {
         // Unmanned vehicles cannot crush troops. This was happening when Jarmen Kell sniped
@@ -350,42 +344,5 @@ impl Object {
     /// If it's high enough that it will take more than 3 frames to return to the ground, then it's significantly airborne.  jba
     pub fn isSignificantlyAboveTerrain(w: &W, this: Obj) -> bool {
         Self::getHeightAboveTerrain(w, this) > -(3.0 * 3.0) * rules(w).TheGlobalData.m_gravity
-    }
-}
-
-fields! {
-    #[derive(Clone)]
-    pub struct Team, state {
-        m_id: u32, state;
-        m_player: u8, state;
-        m_teamTargetObject: ObjectID, state;
-    }
-}
-
-/// ThePlayerList, as far as it is asked for yet.
-#[derive(Default)]
-pub struct PlayerList {
-    /// For each pair what the first thinks of the second
-    pub relationships: Vec<Vec<Relationship>>,
-    /// Each object that a player has lost, and that he has destroyed
-    pub lost: Vec<u32>,
-    pub destroyed: Vec<u32>,
-}
-impl PlayerList {
-    pub fn getRelationship(&self, this: u8, that: u8) -> Relationship {
-        self.relationships[this as usize][that as usize]
-    }
-}
-impl world::One for PlayerList {
-    const NUMBER: usize = ones::PLAYERS;
-}
-impl xfer::State for PlayerList {
-    fn put(&self, to: &mut Vec<u8>) {
-        self.lost.put(to);
-        self.destroyed.put(to)
-    }
-    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        self.lost.take(from)?;
-        self.destroyed.take(from)
     }
 }

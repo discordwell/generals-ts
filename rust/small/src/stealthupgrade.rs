@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of StealthUpgrade.cpp and StealthUpgrade.h what a module has and what the original saves of it.
 
+use enums::{KindOfType, ObjectStatusTypes};
 use fields::fields;
 use object::*;
 
@@ -30,6 +31,15 @@ fields! {
 class!(StealthUpgrade = classes::STEALTH_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl StealthUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("StealthUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            // The logic that does the stealthupdate will notice this and start stealthing
+            let me = w.me().idx();
+            w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH, true);
+            if Object::isKindOf(w, me, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+                notYet("SpawnBehavior.giveSlavesStealthUpgrade")
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

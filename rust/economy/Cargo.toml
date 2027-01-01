@@ -10,11 +10,13 @@ workspace = true
 [dependencies]
 ai = { path = "../ai" }
 bitflags = { path = "../bitflags" }
+damage = { path = "../damage" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }
 math = { path = "../math" }
 members = { path = "../members" }
 object = { path = "../object" }
+players = { path = "../players" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 world = { path = "../world" }

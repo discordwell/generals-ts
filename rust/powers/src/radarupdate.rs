@@ -18,8 +18,11 @@
 
 //! Translated to Rust and changed: of RadarUpdate.cpp and RadarUpdate.h what a module has and what the original saves of it.
 
+use bitflags::ModelConditionFlags;
+use enums::ModelConditionFlagType as Condition;
 use fields::fields;
 use object::*;
+use world::{Idx, Mine, Now, W};
 
 fields! {
     #[derive(Clone)]
@@ -35,5 +38,24 @@ fields! {
 class!(RadarUpdate = classes::RADAR_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl RadarUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("RadarUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), ..ModuleClass::of::<Self>() };
+    fn update(w: &mut W, this: Mine<RadarUpdate>) -> SleepTime {
+        let (me, now) = (w.me(), w.getFrame());
+        let radar = &mut w[this];
+        if radar.m_extendDoneFrame != 0 && !radar.m_extendComplete && now > radar.m_extendDoneFrame {
+            (radar.m_extendComplete, radar.m_extendDoneFrame) = (true, 0);
+            let [extending, upgraded] =
+                [Condition::MODELCONDITION_RADAR_EXTENDING, Condition::MODELCONDITION_RADAR_UPGRADED].map(|it| ModelConditionFlags::of([it]));
+            w[me].m_modelCondition.clearAndSet(extending, upgraded)
+        }
+        UPDATE_SLEEP_NONE
+    }
+    pub fn extendRadar(w: &mut Now, this: Idx<RadarUpdate>) {
+        let (me, now) = (w.me().idx(), w.getFrame());
+        let time = data::<RadarUpdateModuleData>(w, this).m_radarExtendTime;
+        w[me].m_modelCondition.set(Condition::MODELCONDITION_RADAR_EXTENDING, true);
+        // mark the frame that the extension will be done on
+        w[this].m_extendDoneFrame = (now as Real + time) as u32;
+        w[this].m_radarActive = true
+    }
 }

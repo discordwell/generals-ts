@@ -209,7 +209,7 @@ impl Object {
     }
 
     pub fn onVeterancyLevelChanged(w: &mut Now, this: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel) {
-        Object_updateUpgradeModules(w, this, newLevel);
+        Object_giveVeterancyUpgrade(w, this, newLevel);
         if let Some(body) = Object::getActiveBody(w, this) {
             ActiveBody::onVeterancyLevelChanged(w, this, body, oldLevel, newLevel)
         }

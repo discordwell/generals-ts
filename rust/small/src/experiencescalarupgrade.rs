@@ -30,6 +30,12 @@ fields! {
 class!(ExperienceScalarUpgrade = classes::EXPERIENCE_SCALAR_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ExperienceScalarUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ExperienceScalarUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            //Simply add the xp scalar to the xp tracker!
+            w[me].m_experienceTracker.m_experienceScalar += data::<ExperienceScalarUpgradeModuleData>(w, this).m_addXPScalar
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

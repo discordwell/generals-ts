@@ -21,6 +21,7 @@
 use enums::*;
 use fields::fields;
 use object::*;
+use players::*;
 
 fields! {
     #[derive(Clone)]
@@ -31,6 +32,16 @@ fields! {
 class!(GrantScienceUpgrade = classes::GRANT_SCIENCE_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl GrantScienceUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("GrantScienceUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            let name = &data::<GrantScienceUpgradeModuleData>(w, this).m_grantScienceName;
+            let science = rules(w).TheNameKeyGenerator.findKey(name).map_or(ScienceType::SCIENCE_INVALID, |key| ScienceType(key.0));
+            w[own::<Self>(this)].m_scienceType = science;
+            if let Some(player) = Object::getControllingPlayer(w, me) {
+                Player::grantScience(w, player, science);
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of DefaultProductionExitUpdate.cpp and DefaultProductionExitUpdate.h what a module has and what the original saves of it.
 
+use crate::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use object::*;
@@ -34,9 +35,35 @@ fields! {
 class!(DefaultProductionExitUpdate = classes::DEFAULT_PRODUCTION_EXIT_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl DefaultProductionExitUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("DefaultProductionExitUpdate.DefaultProductionExitUpdate")),
-        update: Some(|_, _| later("DefaultProductionExitUpdate.update")),
-        ..ModuleClass::of::<Self>()
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| UPDATE_SLEEP_FOREVER), exit: Some(&Self::EXIT), ..ModuleClass::of::<Self>() };
+    const EXIT: ExitInterface = ExitInterface {
+        exitObjectViaDoor: |w, this, newObj, _| Self::exitObjectViaDoor(w, own(this), newObj),
+        setRallyPoint: |w, this, pos| {
+            let this = &mut w[own::<Self>(this)];
+            (this.m_rallyPoint, this.m_rallyPointExists) = (*pos, true)
+        },
+        getRallyPoint: |w, this| w[own::<Self>(this)].m_rallyPointExists.then_some(w[own::<Self>(this)].m_rallyPoint),
+        getNaturalRallyPoint: |w, this, offset| {
+            Some(naturalRallyPoint(w, buildingOf(w, this), &data::<DefaultProductionExitUpdateModuleData>(w, this).m_naturalRallyPoint, offset))
+        },
+        getExitPosition: |w, this| Some(placeOf(w, buildingOf(w, this), &data::<DefaultProductionExitUpdateModuleData>(w, this).m_unitCreatePoint)),
+        ..ExitInterface::ALWAYS
     };
+
+    fn exitObjectViaDoor(w: &mut Now, this: Idx<DefaultProductionExitUpdate>, newObj: Obj) {
+        let (md, building) = (data::<DefaultProductionExitUpdateModuleData>(w, this), buildingOf(w, this.up()));
+        let (angle, layer) = (w[building].getOrientation(), w[building].m_layer);
+        let mut at = placeOf(w, building, &md.m_unitCreatePoint);
+        // make sure the point is on the terrain
+        at.z = TerrainLogic_getLayerHeight(w, at.x, at.y, layer);
+        w[newObj].m_layer = layer;
+        putInto(w, newObj, &at, angle);
+
+        let mut exitPath = vec![naturalRallyPoint(w, building, &md.m_naturalRallyPoint, true)];
+        if w[this].m_rallyPointExists {
+            let rallyPoint = w[this].m_rallyPoint;
+            withRallyPoint(w, newObj, &mut exitPath, rallyPoint)
+        }
+        sendOut(w, newObj, exitPath, building)
+    }
 }

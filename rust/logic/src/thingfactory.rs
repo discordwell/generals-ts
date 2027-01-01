@@ -65,8 +65,7 @@ fn initObject(w: &mut Now, me: Obj) {
     w[me].m_lastWeaponCondition = [WeaponSetConditionType::WSF_INVALID; WEAPONSLOT_COUNT];
     let hasUpgrades = w[me].m_behaviors.clone().iter().any(|module| moduleClass(w, *module).upgradeImplementation.is_some());
     if hasUpgrades {
-        let level = w[me].m_experienceTracker.m_currentLevel;
-        Object_updateUpgradeModules(w, me, level)
+        Object_updateUpgradeModules(w, me)
     }
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
     if Object::getTemplate(w, me).canPossiblyHaveAnyWeapon() {
@@ -80,12 +79,12 @@ pub fn updateModules(w: &W, object: Obj) -> Vec<(Idx<BehaviorModule>, u8)> {
     classes.filter(|(_, class)| class.update.is_some()).map(|(module, class)| (module, class.phase.unwrap_or(world::PHASE_NORMAL))).collect()
 }
 /// Object's constructor up to its modules: they are all there, and nobody knows of it yet. A saved game goes on from here.
-pub fn construct(w: &mut Now, template: ThingTemplateRef, m_team: Option<Idx<Team>>, m_status: ObjectStatusMaskType) -> Obj {
+pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>, m_status: ObjectStatusMaskType) -> Obj {
     let factory = &rules(w).TheThingFactory;
     // Force the thing template to use the most overridden version of itself - jkmcd
     let m_template = factory.getFinalOverride(template);
     let template = &factory[m_template];
-    let me = w.begin(Object { m_team, m_status, base: Thing { m_template, ..Default::default() }, ..Default::default() });
+    let me = w.begin(Object { m_status, base: Thing { m_template, ..Default::default() }, ..Default::default() });
     let object = &mut w[me];
     object.m_geometryInfo = template.m_geometryInfo.clone();
     object.m_visionRange = template.m_visionRange;
@@ -93,6 +92,9 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, m_team: Option<Idx<Tea
     object.m_shroudClearingRange = if template.m_shroudClearingRange == -1.0 { template.m_visionRange } else { template.m_shroudClearingRange };
     let more = w.add(ObjectMore::default(), me);
     w[me].m_more = Some(more);
+    // If no team is specified in the constructor, then assign the object to the neutral team.
+    let team = team.or_else(|| w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam);
+    Object_setTeam(w, me, team);
 
     // the helpers are done first -- even before Behaviors! -- in case a module needs to call something that uses them.
     w[more].m_smcHelper = Some(addHelper(w, me, classes::OBJECT_SMC_HELPER));

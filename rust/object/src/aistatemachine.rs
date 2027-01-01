@@ -128,6 +128,8 @@ fields! {
         /// AIDockProcessDockState's. The original does not save them: after loading an action may come a few frames sooner.
         m_nextDockActionFrame: u32, state;
         m_droneID: ObjectID, state;
+        /// Not in the C++: he has asked the dock for something, and what it has said
+        m_answer: i32, state;
     }
 }
 fields! {

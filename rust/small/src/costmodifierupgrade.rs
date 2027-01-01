@@ -20,6 +20,7 @@
 
 use fields::fields;
 use object::*;
+use players::*;
 
 fields! {
     #[derive(Clone)]
@@ -31,9 +32,30 @@ class!(CostModifierUpgrade = classes::COST_MODIFIER_UPGRADE, private, is Upgrade
 
 impl CostModifierUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
-        onDelete: Some(|_, _| notYet("CostModifierUpgrade.onDelete")),
-        upgradeImplementation: Some(|_, _| notYet("CostModifierUpgrade.upgradeImplementation")),
-        onCapture: Some(|_, _, _, _| notYet("CostModifierUpgrade.onCapture")),
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            if let Some(player) = Object::getControllingPlayer(w, me) {
+                let data = data::<CostModifierUpgradeModuleData>(w, this);
+                Player::addKindOfProductionCostChange(w, player, data.m_kindOf, data.m_percentage)
+            }
+        }),
+        onDelete: Some(|w, this| {
+            let me = w.me().idx();
+            if std::mem::take(&mut w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted)
+                && let Some(player) = Object::getControllingPlayer(w, me)
+            {
+                let data = data::<CostModifierUpgradeModuleData>(w, this);
+                Player::removeKindOfProductionCostChange(w, player, data.m_kindOf, data.m_percentage)
+            }
+        }),
+        onCapture: Some(|w, this, oldOwner, newOwner| {
+            if w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted {
+                let data = data::<CostModifierUpgradeModuleData>(w, this);
+                let (old, new) = (getNthPlayer(w, oldOwner), getNthPlayer(w, newOwner));
+                Player::removeKindOfProductionCostChange(w, old, data.m_kindOf, data.m_percentage);
+                Player::addKindOfProductionCostChange(w, new, data.m_kindOf, data.m_percentage)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

@@ -16,42 +16,17 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of WorkerAIUpdate.cpp and WorkerAIUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: WorkerAIUpdate.cpp: a worker is a dozer, or he carries supplies. What he does as either stands in dozer.rs and supplytruck.rs.
 
 use crate::*;
+use ai::AIUpdateInterfaceMembers;
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
+use object::INVALID_STATE_ID;
 use object::*;
-use xfer::{Saved, Snapshot, Xfer, saved_fields, xferVersion};
+use world::{Idx, Mine, W};
+use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
-const DOZER_NUM_TASKS: usize = DozerTask::DOZER_NUM_TASKS.0 as usize;
-const DOZER_NUM_DOCK_POINTS: usize = DozerDockPoint::DOZER_NUM_DOCK_POINTS.0 as usize;
-
-fields! {
-    #[derive(Clone)]
-    pub struct WorkerAIUpdate_DozerDockPointInfo, state {
-        /// this point has been set and is valid
-        valid: bool, state;
-        /// WORLD location
-        location: Coord3D, state;
-    }
-}
-
-fields! {
-    #[derive(Clone)]
-    pub struct WorkerAIUpdate_DozerTaskInfo, state {
-        /// target object ID of task
-        m_targetObjectID: ObjectID = ObjectID::INVALID_ID, state;
-        /// logic frame we decided we wanted to do this task
-        m_taskOrderFrame: u32, state;
-    }
-}
-
-saved_fields! {
-    WorkerAIUpdate_DozerTaskInfo { m_targetObjectID m_taskOrderFrame }
-    WorkerAIUpdate_DozerDockPointInfo { valid location }
-}
 fields! {
     /// Whether it is a dozer or a supply truck now
     #[derive(Clone)]
@@ -66,26 +41,16 @@ impl Snapshot for WorkerStateMachine {
 fields! {
     #[derive(Clone)]
     pub struct WorkerAIUpdate : AIUpdateInterface, state {
-        /// the custom state machine for Dozer behavior
-        m_dozerMachine: DozerPrimaryStateMachine, state;
-        /// current task the dozer is attending to (if any)
-        m_currentTask: DozerTask, state;
-        /// for building and actually docking for the build
-        m_buildSubTask: DozerBuildSubTask, state;
+        /// As a dozer
+        m_work: DozerWork, state;
         m_supplyTruckStateMachine: SupplyTruckStateMachine, state;
         /// Instead of searching, try this one first. The C++'s constructor does not set it.
         m_preferredDock: ObjectID = ObjectID::INVALID_ID, state;
         m_numberBoxes: i32, state;
         /// To prevent a function from doing a setState, forceWanting will latch into here until serviced.
         m_forcePending: bool, state;
+        /// Which of the two he is now
         m_workerMachine: WorkerStateMachine, state;
-        /// tasks we want to do indexed by DozerTask
-        m_task: [WorkerAIUpdate_DozerTaskInfo; DOZER_NUM_TASKS], state;
-        ///  the following info array can be used if we want to have more complicated approaches to our target depending on our task
-
-        m_dockPoint: [[WorkerAIUpdate_DozerDockPointInfo; DOZER_NUM_DOCK_POINTS]; DOZER_NUM_TASKS], state;
-        /// is our current construction task a rebuild?
-        m_isRebuild: bool, state;
         /// A supply truck can't tell the difference between Idle since I'm between docking states, or a Stop command without help.
         m_forcedBusyPending: bool, state;
     }
@@ -94,16 +59,7 @@ impl Snapshot for WorkerAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
         xferVersion(xfer, 1)?;
         self.base.xfer(xfer)?;
-        xfer::fixed::<i32, _, _>(&mut self.m_task, xfer)?;
-        Snapshot::xfer(&mut self.m_dozerMachine, xfer)?;
-        self.m_currentTask.xfer(xfer)?;
-        let mut dockPoints = DozerDockPoint::DOZER_NUM_DOCK_POINTS.0;
-        dockPoints.xfer(xfer)?;
-        if dockPoints != DozerDockPoint::DOZER_NUM_DOCK_POINTS.0 {
-            return Err(xfer::Error("SC_INVALID_DATA"));
-        }
-        self.m_dockPoint.as_flattened_mut().iter_mut().try_for_each(|point| point.xfer(xfer))?;
-        self.m_buildSubTask.xfer(xfer)?;
+        self.m_work.xfer(xfer)?;
         Snapshot::xfer(&mut self.m_supplyTruckStateMachine, xfer)?;
         self.m_preferredDock.xfer(xfer)?;
         self.m_numberBoxes.xfer(xfer)?;
@@ -113,20 +69,137 @@ impl Snapshot for WorkerAIUpdate {
 }
 class!(WorkerAIUpdate = classes::WORKER_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
+// WorkerStates
+const AS_DOZER: u32 = 0;
+const AS_SUPPLY_TRUCK: u32 = 1;
+static WORKER: Machine<WorkerAIUpdate> = Machine {
+    machine: |this| &this.m_workerMachine.base,
+    machine_mut: |this| &mut this.m_workerMachine.base,
+    states: &[
+        State { conditions: &[(supplyTruckSubMachineWantsToEnter, AS_SUPPLY_TRUCK)], ..State::waits(AS_DOZER, INVALID_STATE_ID, INVALID_STATE_ID) },
+        State { conditions: &[(supplyTruckSubMachineReadyToLeave, AS_DOZER)], ..State::waits(AS_SUPPLY_TRUCK, INVALID_STATE_ID, INVALID_STATE_ID) },
+    ],
+};
+/// If I detect a Supply force message, or if I have been put straight in dock, then the worker master part of me wants to switch to the Supply sub-brain
+fn supplyTruckSubMachineWantsToEnter(w: &W, this: Mine<WorkerAIUpdate>) -> bool {
+    w[this].m_forcePending || w[this].isInState(AIStateType::AI_DOCK)
+}
+/// It isn't ready to leave if it is on its way in.  The first clause allow a latch for a moment so there is no transition out on the way in.  Active and Busy means it isn't doing anything Supply related.
+fn supplyTruckSubMachineReadyToLeave(w: &W, this: Mine<WorkerAIUpdate>) -> bool {
+    !supplyTruckSubMachineWantsToEnter(w, this) && w[this].m_supplyTruckStateMachine.m_currentState == ST_BUSY as u32
+}
+
+impl Dozer for WorkerAIUpdate {
+    const PRIMARY: Machine<Self> = Machine {
+        machine: |this| &this.m_work.m_dozerMachine.base,
+        machine_mut: |this| &mut this.m_work.m_dozerMachine.base,
+        states: &primaryStates::<Self>(),
+    };
+    const ACTION: Machine<Self> = Machine {
+        machine: |this| &this.m_work.m_dozerMachine.m_actionMachine,
+        machine_mut: |this| &mut this.m_work.m_dozerMachine.m_actionMachine,
+        states: &actionStates::<Self>(),
+    };
+    type Numbers = WorkerAIUpdateModuleData;
+    fn work(&self) -> &DozerWork {
+        &self.m_work
+    }
+    fn work_mut(&mut self) -> &mut DozerWork {
+        &mut self.m_work
+    }
+    fn numbers(data: &WorkerAIUpdateModuleData) -> DozerNumbers {
+        DozerNumbers { repairPerSecond: data.m_repairHealthPercentPerSecond, boredTime: data.m_boredTime, boredRange: data.m_boredRange }
+    }
+    /// We've been given a Dozer specific order that the Supply Truck machine doesn't recognize as BUSY (because this command also recognizes its own busy and is likewise waiting). Explicitly slap it upside the head.
+    fn exitingSupplyTruckState(w: &mut W, this: Mine<Self>) {
+        if w[this].m_workerMachine.m_currentState == AS_SUPPLY_TRUCK {
+            AIUpdateInterface::aiIdle(w, this.up(), CommandSourceType::CMD_FROM_AI);
+            WORKER.setState(w, this, AS_DOZER);
+        }
+    }
+}
+impl Truck for WorkerAIUpdate {
+    const MACHINE: Machine<Self> = Machine {
+        machine: |this| &this.m_supplyTruckStateMachine.base,
+        machine_mut: |this| &mut this.m_supplyTruckStateMachine.base,
+        states: &truckStates::<Self>(),
+    };
+    type Data = WorkerAIUpdateModuleData;
+    fn load(&mut self) -> Load<'_> {
+        Load {
+            boxes: &mut self.m_numberBoxes,
+            preferredDock: &mut self.m_preferredDock,
+            wants: &mut self.m_forcePending,
+            isToldToStop: &mut self.m_forcedBusyPending,
+        }
+    }
+    fn boxes(this: &Self) -> i32 {
+        this.m_numberBoxes
+    }
+    fn preferredDock(this: &Self) -> ObjectID {
+        this.m_preferredDock
+    }
+    fn wants(this: &Self) -> bool {
+        this.m_forcePending
+    }
+    fn isToldToStop(this: &Self) -> bool {
+        this.m_forcedBusyPending
+    }
+    fn delays(data: &WorkerAIUpdateModuleData) -> Delays {
+        Delays { maxBoxes: data.m_maxBoxesData, center: data.m_centerDelay, warehouse: data.m_warehouseDelay, scan: data.m_warehouseScanDistance }
+    }
+    /// This is to get idle workers to always show up on the "idle worker button": he goes back to Dozer idle mode.
+    fn enterIdle(w: &mut W, this: Mine<Self>) {
+        Self::exitingSupplyTruckState(w, this)
+    }
+}
 impl WorkerAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
-            let this = &mut w[own::<Self>(this)];
-            this.m_currentTask = DozerTask::DOZER_TASK_INVALID;
-            this.m_buildSubTask = DozerBuildSubTask::DOZER_SELECT_BUILD_DOCK_LOCATION;
-            this.m_dozerMachine.m_defaultStateID = dozerPrimary::IDLE;
-            this.m_supplyTruckStateMachine.m_defaultStateID = ST_BUSY as u32;
-            // AS_DOZER
-            this.m_workerMachine.m_defaultStateID = 0;
-            notYet("StateMachine.initDefaultState")
+            let mut w = w.be(buildingOf(w, this));
+            let this = w.mine(own::<Self>(this));
+            WORKER.initDefaultState(&mut w, this);
+            Self::PRIMARY.initDefaultState(&mut w, this);
+            Self::MACHINE.initDefaultState(&mut w, this);
         }),
-        update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "WorkerAIUpdate.update")),
-        onDelete: Some(|_, _| notYet("WorkerAIUpdate.onDelete")),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        ai: Some(&AIInterface { aiDoCommand: Self::aiDoCommand, ..AIUpdateInterface::AI }),
+        truck: Some(&SupplyTruckInterface { getUpgradedSupplyBoost: Self::getUpgradedSupplyBoost, ..truckInterface::<Self>() }),
+        onDisabledEdge: Some(|w, this, becomingDisabled| dropWork(w, own::<Self>(this), becomingDisabled)),
+        onDelete: Some(|w, this| forgetWork(w, own::<Self>(this))),
         ..ModuleClass::of::<Self>()
     };
+    pub fn of(w: &W, object: Obj) -> Option<Idx<WorkerAIUpdate>> {
+        w[object].m_behaviors.iter().find_map(|module| module.down())
+    }
+
+    fn update(w: &mut W, this: Mine<WorkerAIUpdate>) -> SleepTime {
+        AIUpdateInterface::update(w, this.up());
+        if w[w.me()].isEffectivelyDead() {
+            return UPDATE_SLEEP_NONE;
+        }
+        // run our own state machine, and the appropriate sub machine
+        WORKER.updateStateMachine(w, this);
+        if w[this].m_workerMachine.m_currentState == AS_DOZER {
+            updateWork(w, this)
+        } else {
+            Self::MACHINE.updateStateMachine(w, this);
+            // If we are harvesting, we can be diverted to clear mines.  jba.
+            clearMinesPerhaps(w, true)
+        }
+        UPDATE_SLEEP_NONE
+    }
+    fn aiDoCommand(w: &mut W, this: Mine<AIUpdateInterface>, parms: &AICommandParms) {
+        let this = w.mine(this.idx().cast::<Self>());
+        // For what a truck remembers of an order, and then as a dozer
+        remember(w, this, parms);
+        dozerDoCommand(w, this, parms)
+    }
+    /// The original finds the upgrade by its name, the shoes of a worker.
+    fn getUpgradedSupplyBoost(w: &W, this: Idx<AIUpdateInterface>) -> i32 {
+        let player = w.owner::<_, Object>(this).and_then(|owner| Object::getControllingPlayer(w, owner));
+        let shoes = rules(w).TheUpgradeCenter.iter().find(|(_, it)| it.m_name[..] == *b"Upgrade_GLAWorkerShoes");
+        let has = player.zip(shoes).is_some_and(|(player, (_, shoes))| w[player].hasUpgradeComplete(shoes.m_upgradeMask));
+        if has { data::<WorkerAIUpdateModuleData>(w, this).m_upgradedSupplyBoost } else { 0 }
+    }
 }

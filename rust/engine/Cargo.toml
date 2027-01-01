@@ -18,6 +18,7 @@ files = { path = "../files" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }
+players = { path = "../players" }
 orders = { path = "../orders" }
 page = { path = "../page" }
 partition = { path = "../partition" }

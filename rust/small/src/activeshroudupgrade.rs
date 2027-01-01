@@ -30,6 +30,13 @@ fields! {
 class!(ActiveShroudUpgrade = classes::ACTIVE_SHROUD_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ActiveShroudUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ActiveShroudUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            // Set my object's ability to actively shroud.
+            let me = w.me().idx();
+            w[me].m_shroudRange = data::<ActiveShroudUpgradeModuleData>(w, this).m_newShroudRange;
+            Object_handlePartitionCellMaintenance(w, me) // To shroud where I am without waiting.
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

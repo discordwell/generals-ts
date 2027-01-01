@@ -47,13 +47,18 @@ impl Play {
         }
         w.put(Ground(groundOf(handed.size, handed.heights)));
         w.put(Selections::new(handed.relationships.len()));
-        w.the_mut::<PlayerList>().relationships = handed.relationships.iter().map(|all| all.iter().map(|it| Relationship(*it)).collect()).collect();
+        for (this, all) in handed.relationships.iter().enumerate() {
+            for (that, r) in all.iter().enumerate() {
+                w.the_mut::<PlayerList>().setPlayerRelationship(this as u8, that as u8, Relationship(*r))
+            }
+        }
         let teams: Vec<Idx<Team>> = w.all().collect();
         for team in teams {
             if let Some((_, player)) = handed.teams.iter().find(|(id, _)| *id == w[team].m_id) {
                 w[team].m_player = *player as u8
             }
         }
+        players::settleTeams(&mut w);
         let mut twins = Twins::default();
         logic::settle(&mut w);
         twins.begin(&w);

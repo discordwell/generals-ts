@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of ModelConditionUpgrade.cpp and ModelConditionUpgrade.h what a module has and what the original saves of it.
 
+use enums::ModelConditionFlagType;
 use fields::fields;
 use object::*;
 
@@ -30,6 +31,14 @@ fields! {
 class!(ModelConditionUpgrade = classes::MODEL_CONDITION_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl ModelConditionUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("ModelConditionUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            let flag = data::<ModelConditionUpgradeModuleData>(w, this).m_conditionFlag;
+            if flag != ModelConditionFlagType::MODELCONDITION_INVALID {
+                w[me].m_modelCondition.set(flag, true)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

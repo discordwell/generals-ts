@@ -19,6 +19,7 @@
 //! What one area calls of another that lies above it, each with the name of its class. The crate `logic` puts the functions in.
 
 use crate::*;
+use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
@@ -49,7 +50,7 @@ calls! {
     /// Of onDie what comes behind the modules: handlePartitionCellMaintenance, and the team hears of it.
     fn Object_onDeath(w: &mut Now, this: Obj);
     /// updateUpgradeModules, and the upgrade that a rank brings
-    fn Object_updateUpgradeModules(w: &mut Now, this: Obj, level: VeterancyLevel);
+    fn Object_giveVeterancyUpgrade(w: &mut Now, this: Obj, level: VeterancyLevel);
     /// Its driver is dead: nobody's, until somebody else gets in.
     fn Object_killPilot(w: &mut Now, vehicle: Obj, killer: Option<Obj>);
     // players
@@ -332,6 +333,37 @@ calls! {
     fn AIGroup_groupDoSpecialPowerAtLocation(w: &mut Now, group: &[Obj], specialPowerID: u32, location: &Coord3D, angle: Real, objectInWay: Option<Obj>, commandOptions: u32);
     fn AIGroup_groupDoSpecialPowerAtObject(w: &mut Now, group: &[Obj], specialPowerID: u32, target: Obj, commandOptions: u32);
     fn AIGroup_groupOverrideSpecialPowerDestination(w: &mut Now, group: &[Obj], spType: SpecialPowerType, loc: &Coord3D, cmdSource: CommandSourceType);
+    // players
+    /// The object belongs to somebody else from now on: his power, his counts. Without a team when it goes for good.
+    fn Object_setTeam(w: &mut Now, this: Obj, team: Option<Idx<Team>>);
+    /// Of Object::onDisabledEdge: what is disabled gives its player no power.
+    fn Player_onDisabledEdge(w: &mut Now, this: Obj, becomingDisabled: bool);
+    /// Something has been built, or its player has a new upgrade: each of its modules looks whether it is its turn to be better.
+    fn Object_updateUpgradeModules(w: &mut Now, this: Obj);
+    // thing
+    /// ThingFactory::newObject for something that is not finished: its status counts from the first moment.
+    fn TheThingFactory_newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>, statusBits: ObjectStatusMaskType) -> Obj;
+    // powers
+    /// Its player has this science now: a power that waits for it can be used at once.
+    fn SpecialPowerModule_onScience(w: &mut Now, this: Obj, science: ScienceType);
+    // pictures
+    /// Drawable::getPristineBonePositions: where the bones of this name lie in the model as it stands, with numbers from `startIndex` on when that is not 0.
+    fn Object_getPristineBonePositions(w: &W, this: Obj, name: &str, startIndex: i32, maxBones: i32) -> Vec<Coord3D> = Vec::new();
+    // economy
+    fn ProductionUpdate_countUnitTypeInQueue(w: &W, producer: Obj, unitType: ThingTemplateRef) -> u32 = 0;
+    /// addSupplyWarehouse, addSupplyCenter: all players hear of it.
+    fn ResourceGatheringManager_addSupplyDock(w: &mut Now, dock: Obj, isWarehouse: bool);
+    fn BuildAssistant_sellObject(w: &mut Now, this: Obj);
+    /// aiIdle for somebody else, if he has an AI at all
+    fn AIUpdateInterface_aiIdle(w: &mut Now, this: Obj, cmdSource: CommandSourceType);
+    // ground, partition, ways
+    /// What the object sees and is seen by, anew
+    fn Object_handlePartitionCellMaintenance(w: &mut Now, this: Obj);
+    /// The ground below a building becomes flat.
+    fn TerrainLogic_flattenTerrain(w: &mut Now, building: Obj);
+    fn PartitionManager_findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOptions) -> Option<Coord3D> = None;
+    /// clientSafeQuickDoesPathExist, or isQuickPathAvailable, for anybody: whether he could get there at all
+    fn Pathfinder_canReach(w: &W, who: Obj, to: &Coord3D) -> bool = true;
 }
 
 /// Object::setTransformMatrix for the one whose turn it is.
@@ -364,3 +396,38 @@ pub fn setOrientation(w: &mut W, angle: Real) {
     w[me].keepOrientation(angle, aligned.as_ref());
     Object_reactToTransformChange(w, me)
 }
+
+/// FindPositionOptions, for PartitionManager_findPositionAround
+#[derive(Clone, Copy)]
+pub struct FindPositionOptions {
+    /// flags for finding the legal position: FindPositionFlags
+    pub flags: u32,
+    pub minRadius: Real,
+    pub maxRadius: Real,
+    /// use this angle to start the search at, or a random one
+    pub startAngle: Option<Real>,
+    /// maximum delta-z we will allow
+    pub maxZDelta: Real,
+    /// ignore this object in legal position checks
+    pub ignoreObject: Option<Obj>,
+    /// object that must be able to path to the position chosen
+    pub sourceToPathToDest: Option<Obj>,
+    /// object to use for relationship tests
+    pub relationshipObject: Option<Obj>,
+}
+impl Default for FindPositionOptions {
+    fn default() -> Self {
+        FindPositionOptions {
+            flags: 0,
+            minRadius: 0.0,
+            maxRadius: 0.0,
+            startAngle: None,
+            maxZDelta: 1e10,
+            ignoreObject: None,
+            sourceToPathToDest: None,
+            relationshipObject: None,
+        }
+    }
+}
+/// setDisabled: until somebody says something else
+pub const FOREVER: u32 = 0x3fffffff;

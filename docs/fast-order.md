@@ -97,6 +97,8 @@ TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or wi
 | What | In the original | Here |
 |---|---|---|
 | A parking place, a runway, a door | whoever asks first | CLAIM: whoever has waited longest, then by lot |
+| A place at a dock | whoever asks first, with the answer at once | CLAIM: whoever has come first. He learns it in his next turn, so docking begins a frame later |
+| What a dozer adds to a building, what a factory has finished | in its turn | one deed for all of it: health, percents, and when it is done power, upgrades and score |
 | A healer for a patient, the last box of a warehouse, a goal cell, a missile that is shot down | whoever comes first | CLAIM: the nearest, then by lot. The others choose again in their second step |
 | Capture by two players at once | the later one takes it from the first | CLAIM: whose capture began first, then by lot |
 | The last money | orders one after the other | the same: HEAD and PLAYERS |

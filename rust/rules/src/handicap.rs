@@ -49,3 +49,11 @@ impl Handicap {
         self.m_handicaps[ht.0 as usize][tt.0 as usize]
     }
 }
+impl xfer::State for Handicap {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.m_handicaps.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.m_handicaps.take(from)
+    }
+}

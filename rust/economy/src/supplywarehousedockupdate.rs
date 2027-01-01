@@ -28,12 +28,3 @@ fields! {
     }
 }
 class!(SupplyWarehouseDockUpdate = classes::SUPPLY_WAREHOUSE_DOCK_UPDATE, shared, is DockUpdate UpdateModule BehaviorModule);
-
-impl SupplyWarehouseDockUpdate {
-    pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|_, _| notYet("SupplyWarehouseDockUpdate.SupplyWarehouseDockUpdate")),
-        onObjectCreated: Some(|_, _| notYet("SupplyWarehouseDockUpdate.onObjectCreated")),
-        loadPostProcess: Some(|_, _| notYet("SupplyWarehouseDockUpdate.loadPostProcess")),
-        ..ModuleClass::of::<Self>()
-    };
-}

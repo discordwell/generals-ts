@@ -20,6 +20,8 @@
 
 use fields::fields;
 use object::*;
+use players::*;
+use powers::RadarUpdate;
 
 fields! {
     #[derive(Clone)]
@@ -31,9 +33,46 @@ class!(RadarUpgrade = classes::RADAR_UPGRADE, private, is UpgradeModule Behavior
 
 impl RadarUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
-        onDelete: Some(|_, _| notYet("RadarUpgrade.onDelete")),
-        upgradeImplementation: Some(|_, _| notYet("RadarUpgrade.upgradeImplementation")),
-        onCapture: Some(|_, _, _, _| notYet("RadarUpgrade.onCapture")),
+        upgradeImplementation: Some(|w, this| {
+            let me = w.me().idx();
+            if let Some(player) = Object::getControllingPlayer(w, me) {
+                let isDisableProof = data::<RadarUpgradeModuleData>(w, this).m_isDisableProof;
+                Player::addRadar(w, player, isDisableProof, 1)
+            }
+            for module in w[me].m_behaviors.clone().iter() {
+                if let Some(update) = module.down::<RadarUpdate>() {
+                    RadarUpdate::extendRadar(w, update)
+                }
+            }
+        }),
+        // If we're currently disabled, we shouldn't do anything, because we've already done it.
+        onDelete: Some(|w, this| {
+            let me = w.me().idx();
+            if !w[me].isDisabled()
+                && std::mem::take(&mut w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted)
+                && let Some(player) = Object::getControllingPlayer(w, me)
+            {
+                let isDisableProof = data::<RadarUpgradeModuleData>(w, this).m_isDisableProof;
+                Player::addRadar(w, player, isDisableProof, -1)
+            }
+        }),
+        onDisabledEdge: Some(|w, this, becomingDisabled| {
+            let me = w.me().idx();
+            if w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted
+                && let Some(player) = Object::getControllingPlayer(w, me)
+            {
+                let isDisableProof = data::<RadarUpgradeModuleData>(w, this).m_isDisableProof;
+                Player::addRadar(w, player, isDisableProof, if becomingDisabled { -1 } else { 1 })
+            }
+        }),
+        onCapture: Some(|w, this, oldOwner, newOwner| {
+            if !w[w.me()].isDisabled() && w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted {
+                let isDisableProof = data::<RadarUpgradeModuleData>(w, this).m_isDisableProof;
+                let (old, new) = (getNthPlayer(w, oldOwner), getNthPlayer(w, newOwner));
+                Player::addRadar(w, old, isDisableProof, -1);
+                Player::addRadar(w, new, isDisableProof, 1)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

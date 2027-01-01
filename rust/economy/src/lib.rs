@@ -1,7 +1,13 @@
 //! Money and what it buys: docks, dozers, supply trucks, production, doors.
 
+mod buildassistant;
 mod defaultproductionexitupdate;
+mod dockupdate;
+mod dozer;
 mod dozeraiupdate;
+mod fill;
+mod findposition;
+mod productionexit;
 mod productionupdate;
 mod queueproductionexitupdate;
 mod railedtransportdockupdate;
@@ -10,12 +16,20 @@ mod spawnbehavior;
 mod spawnpointproductionexitupdate;
 mod supplycenterdockupdate;
 mod supplycenterproductionexitupdate;
+mod supplydocks;
+mod supplytruck;
 mod supplytruckaiupdate;
 mod supplywarehousecripplingbehavior;
 mod supplywarehousedockupdate;
 mod workeraiupdate;
+pub use buildassistant::*;
 pub use defaultproductionexitupdate::*;
+pub use dockupdate::*;
+pub use dozer::*;
 pub use dozeraiupdate::*;
+pub use fill::fill;
+pub use findposition::*;
+pub use productionexit::*;
 pub use productionupdate::*;
 pub use queueproductionexitupdate::*;
 pub use railedtransportdockupdate::*;
@@ -24,14 +38,9 @@ pub use spawnbehavior::*;
 pub use spawnpointproductionexitupdate::*;
 pub use supplycenterdockupdate::*;
 pub use supplycenterproductionexitupdate::*;
+pub use supplydocks::*;
+pub use supplytruck::*;
 pub use supplytruckaiupdate::*;
 pub use supplywarehousecripplingbehavior::*;
 pub use supplywarehousedockupdate::*;
 pub use workeraiupdate::*;
-
-/// Puts the functions that other areas call into their slots.
-pub fn fill() {
-    use object::slots;
-    slots::SpawnBehavior_orderSlavesDisabledUntil.fill(SpawnBehavior::orderSlavesDisabledUntil);
-    slots::SpawnBehavior_orderSlavesToClearDisabled.fill(SpawnBehavior::orderSlavesToClearDisabled)
-}

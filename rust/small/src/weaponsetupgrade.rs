@@ -18,8 +18,10 @@
 
 //! Translated to Rust and changed: of WeaponSetUpgrade.cpp and WeaponSetUpgrade.h what a module has and what the original saves of it.
 
+use enums::WeaponSetType;
 use fields::fields;
 use object::*;
+use weapons::ObjectWeapons;
 
 fields! {
     #[derive(Clone)]
@@ -30,6 +32,12 @@ fields! {
 class!(WeaponSetUpgrade = classes::WEAPON_SET_UPGRADE, private, is UpgradeModule BehaviorModule);
 
 impl WeaponSetUpgrade {
-    pub const MODULE: ModuleClass =
-        ModuleClass { upgradeImplementation: Some(|_, _| notYet("WeaponSetUpgrade.upgradeImplementation")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        upgradeImplementation: Some(|w, _| {
+            // Very simple; just need to flag the Object as having the player upgrade, and the WeaponSet chooser will do the work of picking the right one from ini.
+            let me = w.me().idx();
+            Object::setWeaponSetFlag(w, me, WeaponSetType::WEAPONSET_PLAYER_UPGRADE, true)
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

@@ -95,10 +95,17 @@ pub struct ModuleClass {
     pub onCollide: Option<fn(&mut W, Mine<BehaviorModule>, Option<Obj>, &Coord3D, &Coord3D)>,
     /// UpgradeMux
     pub upgradeImplementation: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    pub upgradeMux: Option<UpgradeMuxOf>,
     pub contain: Option<&'static ContainModuleInterface>,
     /// Of what flies a projectile
     pub projectile: Option<&'static ProjectileUpdateInterface>,
     pub ai: Option<&'static AIInterface>,
+    /// getUpdateExitInterface, getContainExitInterface
+    pub exit: Option<&'static ExitInterface>,
+    /// getDockUpdateInterface
+    pub dock: Option<&'static DockInterface>,
+    /// getSupplyTruckAIInterface
+    pub truck: Option<&'static SupplyTruckInterface>,
 }
 impl ModuleClass {
     /// Of a class that saves what `fields!` says.
@@ -142,15 +149,19 @@ impl ModuleClass {
             onBodyDamageStateChange: None,
             onCollide: None,
             upgradeImplementation: None,
+            upgradeMux: None,
             contain: None,
             projectile: None,
             ai: None,
+            exit: None,
+            dock: None,
+            truck: None,
         }
     }
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai upgradeMux projectile exit dock truck);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

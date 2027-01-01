@@ -121,7 +121,7 @@ impl Object {
                 onDisabledEdge(&mut w.be(this), *module, becomingDisabled)
             }
         }
-        notYet("power and radar of what is disabled")
+        Player_onDisabledEdge(w, this, becomingDisabled)
     }
     fn pauseAllSpecialPowers(w: &mut Now, this: Obj, disabling: bool) {
         for module in w[this].m_behaviors.clone().iter() {
