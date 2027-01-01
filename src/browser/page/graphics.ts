@@ -19,10 +19,11 @@ export interface Chosen {
 const PICTURES = 0x100
 /** Cards that have too little for all of the better shapes, by their names */
 const WEAK = /\bIntel.*\b(HD|UHD|Iris(?! *Xe)|GMA)\b|Mali|PowerVR|VideoCore|Adreno\D*[1-6]\d\d\b|GeForce (GT |MX|[2-8]\d\dM|9[1-4]\dM)|Radeon.*\b(HD|R[2-7]|Vega (3|6|8))\b|Apple A\d+ /i
+export const isWeak = (card: string): boolean => WEAK.test(card)
 /** What a card begins with that nobody has measured yet, for a picture of so many points. The light costs the most and is out of it: it comes by and by where there is room, and nobody begins a game with pictures that come late. */
 function guess(card: string, points: number): number {
   const isLarge = points > 3e6 // A screen with fine points has about 5 million.
-  return WEAK.test(card) ? (isLarge ? 0x00 : 0x10) : 0xf0
+  return isWeak(card) ? (isLarge ? 0x00 : 0x10) : 0xf0
 }
 
 /** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */

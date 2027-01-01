@@ -14,8 +14,8 @@ declare const LARGER: { worker: string; net: string; art: string } | null
 /** Whoever has told his browser to save data gets nothing from there. */
 const savesData = (): boolean => (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
 
-/** `addresses` are those of the set, once the page has said them. */
-export function largerWorkers(player: () => Player, addresses: () => string[]): LargerWorkers | null {
+/** `addresses` are those of the set, once the page has said them. `isWeak`: what the card is, once one knows it. */
+export function largerWorkers(player: () => Player, addresses: () => string[], isWeak: () => boolean): LargerWorkers | null {
   if (CRATE === null || LARGER === null) return null
   const [crate, net, script, artScript] = [CRATE, LARGER.net, LARGER.worker, LARGER.art].map(name => new URL(name, self.location.href).href) as [string, string, string, string]
   const hands: Link[] = []
@@ -45,9 +45,11 @@ export function largerWorkers(player: () => Player, addresses: () => string[]): 
   /** So many unpack what is there already. Without the graphics card one picture that is made takes seconds of a worker, and nobody shall wait behind it for one that is ready. */
   const unpack = Math.min(2, Math.max(1, count - 1))
   let asked = 0, made = 0
+  const unpacks = (): number => (isWeak() ? 0 : asked++ % unpack)
   const makes = (): number => (count === 1 ? 0 : hasCard ? unpack : unpack + made++ % (count - unpack))
   return {
-    send: (kind, data, transfer) => (hands[kind === 'make' ? makes() : asked++ % unpack] ??= start()).send(kind, data, transfer),
+    send: (kind, data, transfer) => (hands[kind !== 'make' ? unpacks() : isWeak() ? 0 : makes()] ??= start()).send(kind, data, transfer),
     expect: (sum, large) => art?.send('expect', { sum, large } satisfies ToArt['expect']),
+    get isWeak() { return isWeak() },
   }
 }

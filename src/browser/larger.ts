@@ -43,6 +43,11 @@ export interface LargerWorkers {
   send<K extends keyof ToLarger>(kind: K, data: ToLarger[K], transfer?: Transferable[]): void
   /** The game has this picture now, and will show it before long. */
   expect(sum: [number, number], large: Large): void
+  /**
+   * The card has too little to spare, and mostly no memory of its own: no larger picture is made for it, since the net would work for minutes beside the game and take up to a gigabyte meanwhile. It gets those that are there already, out
+   * of the set or the browser's storage, and everything else stays the game's own.
+   */
+  readonly isWeak: boolean
 }
 
 /** What stands beside a texture of a file. */
@@ -110,6 +115,8 @@ const WIDE = 1024, HIGH = 2048
 const AROUND = 4
 /** Bytes that the larger ones may have on the card together, also those that are still to come: a whole game keeps less than a gigabyte there. */
 const ROOM = 4e8
+/** And on a weak card */
+const LITTLE_ROOM = 1.2e8
 /** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
 const RISE = 600
 /** Steps for each level on that way */
@@ -289,7 +296,7 @@ export class Larger {
   }
   private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order' | 'bytes'>, wish: number, kind: Kind): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
-    if (scale < wish && scale < 2 || this.bytes + this.coming > ROOM) return null
+    if (scale < wish && scale < 2 || this.bytes + this.coming > (this.workers.isWeak ? LITTLE_ROOM : ROOM)) return null
     const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order, bytes: what.width * what.height * scale * scale * 4 / 3 }
     this.wanted.set(id, wanted)
     this.coming += wanted.bytes
@@ -301,7 +308,12 @@ export class Larger {
 
   missing(id: number): void {
     const wanted = this.wanted.get(id)
-    if (wanted) this.toRead.push(wanted)
+    if (wanted) this.make(wanted)
+  }
+  /** One that is only packed needs no net. */
+  private make(wanted: Wanted): void {
+    if (this.workers.isWeak && wanted.order.scale > 1) return this.drop(wanted.order.id, true)
+    this.toRead.push(wanted)
   }
   failed(id: number): void { this.drop(id, true) }
   /** It is done, or nobody wants it any more, or it has failed: then those that belong to it are of no use either. */
@@ -321,7 +333,7 @@ export class Larger {
     if (!wanted) return
     const { square, target } = wanted
     // A square has to be filled, and all layers of one texture are as large as each other, or it stays as it is.
-    if (square && picture.width < square.wide) this.toRead.push(wanted)
+    if (square && picture.width < square.wide) this.make(wanted)
     else if (!square && (target.width ??= picture.width) !== picture.width) this.drop(id, true)
     else this.toSend.push({ wanted, picture, parts: partsOf(picture, square), row: 0 })
   }

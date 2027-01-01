@@ -10,7 +10,7 @@ import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
 import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
-import { type Chosen, Graphics } from './graphics.ts'
+import { type Chosen, Graphics, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
 
@@ -64,18 +64,22 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     const picture = canvas.transferToImageBitmap()
     link.send('picture', picture, [picture])
   }
+  /** Known with the first look at the card, before anybody asks. */
+  let isLittle = false
   let player: Player
   try {
     player = new Player({ canvas, present, lost: isLost => {
       if (isLost) graphics.lost()
       player.isHeld = true
       engine.send('lost', isLost)
-    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, () => chosen.art))
+    }, desktop: { Width: width, Height: height } }, used => engine.send('returned', used satisfies ToEngine['returned'], [used.words, ...used.pieces]), largerWorkers(() => player, () => chosen.art, () => isLittle))
   } catch (error) {
     console.warn(error)
     return engine.send('card', null)
   }
-  const card = describe(player, canvas), graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), enhance => player.prepare(enhance), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
+  const card = describe(player, canvas)
+  isLittle = isWeak(card.name)
+  const graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), enhance => player.prepare(enhance), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
 
   /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */
   let engineBehind = Infinity, pageBehind = Infinity

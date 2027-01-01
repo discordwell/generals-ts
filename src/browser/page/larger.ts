@@ -94,7 +94,8 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
 }
 
 async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
-  const crate = await (program ??= start()), card = await (learned ??= learn(crate)), form = formOf(order.format)
+  // Who only packs one needs no net.
+  const crate = await (program ??= start()), card = order.scale > 1 ? await (learned ??= learn(crate)) : null, form = formOf(order.format)
   if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null

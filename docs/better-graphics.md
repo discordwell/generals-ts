@@ -20,7 +20,7 @@ The settings of the page have "Graphics: Upscaled / Original". With Original the
 - **Roads and bridges** are not drawn by the ground: a little dust and a darker strip is laid over them, where the original draws its tracks.
 - **Dust** has the colour of the ground from which it comes, and as much of it as that gives; out of water comes spray. Who starts throws up some earth.
 
-How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). They need memory and hardly any time, so they stay. There are fewer of them on a machine with less than 8 GB, and one step less when the browser takes the card away. What a card could bear is kept for the next visit. A card that nobody has measured yet begins without the light, which comes by and by where there is room (`src/browser/page/graphics.ts`). A machine that draws with its processor gets the original.
+How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). They need memory and hardly any time, so they stay. There are fewer of them on a machine with less than 8 GB, and one step less when the browser takes the card away. What a card could bear is kept for the next visit. A card that nobody has measured yet begins without the light, which comes by and by where there is room (`src/browser/page/graphics.ts`). For a weak card (`isWeak`, by its name) no larger picture is made on the machine: it gets those of the set and of the browser's storage, 120 MB of them at most, and everything else stays the game's own. Without WebGPU the net took a processor for minutes there and up to a gigabyte of memory, already in the menu. A machine that draws with its processor gets the original.
 
 **To look at it:**
 
