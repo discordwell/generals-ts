@@ -2,8 +2,7 @@
 //
 //   node tools/wolfpages.ts FOLDER [--who careful] [--seed 1] [--until won] [--level Medium] [--rust 0] [--every 40] [--size 1280x800] [--out .audit/wolves]
 //
-// FOLDER holds Zero Hour and Generals. --who and --seed: a player of tools/packs/wolves.ts. --until won: how it has to end, else any end will do. Two people play it with
-//   node tools/crew.ts FOLDER --pack wolves --packs packs --armies 2 --robot tools/packs/wolflead.js
+// FOLDER holds Zero Hour and Generals. --who and --seed: a player of tools/packs/wolves.ts. --until won: how it has to end, else any end will do. For two people: tools/packs/wolflead.ts.
 
 import assert from 'node:assert/strict'
 import { mkdirSync } from 'node:fs'

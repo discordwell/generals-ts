@@ -237,6 +237,19 @@ try {
   await begin()
   await areTogether('at the beginning')
   for (const it of all) await it.shot('begins')
+  // A mission of a pack need not have an opening, and then each looks at his own people by himself.
+  if (values.pack && values.armies !== '1') for (const it of all) {
+    const far = (): Promise<number> => it.ask(() => {
+      const { Coord3D, G } = Engine, me = G.ThePlayerList!.getLocalPlayer()!, at = new Coord3D()
+      G.TheTacticalView!.getPosition(at)
+      let least = Infinity
+      for (let one = G.TheGameLogic!.getFirstObject(); one; one = one.getNextObject()) if (one.getControllingPlayer() === me) least = Math.min(least, Math.hypot(one.getPosition()!.x - at.x, one.getPosition()!.y - at.y))
+      return least
+    })
+    await it.until('his own people', async () => await far() < 400, 20)
+    say(`yes  ${it.name} looks at his own people: ${Math.round(await far())} away`)
+    await it.shot('looks')
+  }
 
   for (let mission = 1; mission <= Number(values.missions); mission++) {
     if (robot) {

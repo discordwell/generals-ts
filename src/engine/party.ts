@@ -64,7 +64,8 @@ function freeColor(sides: readonly Dict[]): number {
 /** SidesList: what the map says of the first one holds for them too, and they are allies. Those of a saved game are known by then. */
 export function addPartners(isLoad: boolean): void {
   if (!isLoad) [Party.partners, Party.next] = [Party.next, []]
-  isLookingForOwn = false
+  // A mission need not have an opening, and then nobody sends the others to their own people.
+  isLookingForOwn = !isLoad && Party.here > 0 && Party.partners.length > 0
   if (Party.partners.length === 0) return
   const sides = G.TheSidesList!, all = Array.from({ length: sides.getNumSides() }, (_, i) => sides.getSideInfo(i).getDict())
   const first = all.find(side => side.getBool(TheKey_multiplayerIsLocal.key())) ?? all.find(side => side.getBool(TheKey_playerIsHuman.key()))
@@ -142,7 +143,8 @@ export function sceneEnds(): void {
 /** With each frame: to the first who has come, where he has a part of the people and no base. */
 export function lookForOwn(): void {
   const me = G.ThePlayerList!.getLocalPlayer()
-  if (!isLookingForOwn || !me || G.TheGameLogic!.getFrame() % 10 !== 0 || !G.TheInGameUI!.getInputEnabled()) return
+  // Within the first second a scene takes the input, where there is one.
+  if (!isLookingForOwn || !me || G.TheGameLogic!.getFrame() < 30 || G.TheGameLogic!.getFrame() % 10 !== 0 || !G.TheInGameUI!.getInputEnabled()) return
   let own: Object | null = null
   for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
     if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_SELECTABLE) && (!own || obj.isKindOf(KindOfType.KINDOF_STRUCTURE))) own = obj
