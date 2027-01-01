@@ -18,7 +18,7 @@ import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { hear, readMore, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
-import { readPlayer, readThing, seeDefeat } from './twins.ts'
+import { beTwin, readPlayer, readThing, seeDefeat } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -160,6 +160,7 @@ export class RustLogic {
     this.frame = logic.getFrame()
     this.isDecided = false
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
+    for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
     this.tellMissing([])
   }
 
@@ -173,6 +174,7 @@ export class RustLogic {
     const orders = new Bytes()
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       const isOver = !logic.isInGame() || logic.m_startNewGame
+      if (!isOver && msg.getType() === GameMessage_Type.MSG_SET_RALLY_POINT) G.TheAI!.pathfinder()!.processPathfindQueue() // It asks whether anybody can get there.
       if (isOver || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
       if (isOver) continue
       if (msg.getType() !== GameMessage_Type.MSG_FRAME_TICK && msg.getType() !== GameMessage_Type.MSG_SET_REPLAY_CAMERA && this.sent.push(msg.getType()) > 20) this.sent.shift()
@@ -185,7 +187,8 @@ export class RustLogic {
 
       shimmer(logic.getFrame())
       this.lookAround()
-      G.TheAI!.pathfinder()!.processPathfindQueue() // Nobody waits there. It is for the zones, by which a building place is allowed or not.
+      // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
+      if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
       logic.processDestroyList()
       this.decide()
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()

@@ -160,7 +160,10 @@ impl OpenContain {
 
     /// called once per frame. What it changes of itself it does at once, and whoever sits inside is moved by a deed.
     pub fn update(w: &mut W, this: Mine<OpenContain>) -> SleepTime {
-        w[this].m_playerEnteredMask = 0;
+        // Whoever writes here has a copy of the whole row made, and there are thousands of houses in which nothing happens.
+        if w[this].m_playerEnteredMask != 0 {
+            w[this].m_playerEnteredMask = 0
+        }
         // we need to monitor changes in the art and position
         Self::monitorConditionChanges(w, this);
         let me = w.me();

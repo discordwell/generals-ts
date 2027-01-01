@@ -174,6 +174,20 @@ const steps: Record<string, () => Promise<void>> = {
     await produce('factory', button => button.role === 'fighter')
     await shot('army')
   },
+  async enemy() {
+    // What the computer does by himself
+    const count = async (): Promise<string> => {
+      const all = (await lookAround()).enemies
+      return `${all.filter(it => it.isBuilding).length} buildings and ${all.filter(it => !it.isBuilding).length} units`
+    }
+    const before = (await lookAround()).enemies.length, first = await count()
+    for (let round = 0; round < 6; round++) {
+      await wait(600)
+      console.log(`    frame ${await game.frame()}: he has ${await count()}`)
+    }
+    check((await lookAround()).enemies.length > before + 2, `the computer builds: ${first}, then ${await count()}`)
+    await shot('enemy')
+  },
   async save() {
     // While somebody is on his way: after loading he goes on from there.
     const [dozer] = await things('KINDOF_DOZER', true), all = (await things('KINDOF_SELECTABLE', true)).length

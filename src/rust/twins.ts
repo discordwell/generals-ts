@@ -16,6 +16,10 @@ const status = new ObjectStatusMaskType()
 const gone = new ModelConditionFlags()
 const come = new ModelConditionFlags()
 
+const nothing = (): void => {}
+/** In which areas of the scripts a twin stands nobody asks. */
+export const beTwin = (thing: Thing): void => void (thing.setTriggerAreaFlagsForChangeInPosition = nothing)
+
 export function readThing(words: Words, logic: GameLogic, templates: readonly ThingTemplate[]): void {
   const id = words.int, mask = words.int
   let thing = logic.findObjectByID(id)
@@ -23,6 +27,7 @@ export function readThing(words: Words, logic: GameLogic, templates: readonly Th
     const template = templates[words.int]!, team = teamOf(words.int, words.int), maker = words.int
     logic.setObjectIDCounter(id)
     thing = G.TheThingFactory!.newObject(template, team)
+    beTwin(thing)
     thing.setProducer(logic.findObjectByID(maker))
     // What modules make of themselves when something is made comes from Rust, if at all.
     for (let extra = id + 1; extra < logic.getObjectIDCounter(); extra++) logic.destroyObject(logic.findObjectByID(extra))
