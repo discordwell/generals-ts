@@ -113,6 +113,8 @@ function stops(route: readonly Point[], at: readonly number[]): Point[] {
   return at.map(far => fine.find(p => distance(p, from) >= far)).filter(p => p !== undefined)
 }
 
+/** How far the corners of the two areas around a base lie from its middle, about as in the original's maps for eight. Whoever is told to attack a base attacks what stands in the inner one: four of five buildings of a computer player do. */
+const INNER = 590, OUTER = 800
 /** As PolygonTrigger has them: the middle of the box around an area, where its guards stand, and half its diagonal. */
 export function circle(points: MapArea['points']): { middle: Point; radius: number } {
   const [xs, ys] = [0, 1].map(n => points.map(point => point[n]!)) as [number[], number[]], lo: Point = [Math.min(...xs), Math.min(...ys)], hi: Point = [Math.max(...xs), Math.max(...ys)]
@@ -201,7 +203,7 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
     })
     const zone = meeting(start, reached, isBuilt)
     if (zone) ways.areas.push({ name: `CombatZone${start.number}`, isWater: false, points: zone })
-    ways.areas.push({ name: `InnerPerimeter${start.number}`, isWater: false, points: ring(start.at, 500) }, { name: `OuterPerimeter${start.number}`, isWater: false, points: ring(start.at, 800) })
+    ways.areas.push({ name: `InnerPerimeter${start.number}`, isWater: false, points: ring(start.at, INNER) }, { name: `OuterPerimeter${start.number}`, isWater: false, points: ring(start.at, OUTER) })
   }
   for (const { number, at } of [...starts].sort((p, q) => p.number - q.number)) waypoint(`Player_${number}_Start`, at)
   return ways
