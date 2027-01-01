@@ -55,7 +55,8 @@ When it is done,
 
     node tools/models/check.ts FILE.glb FOLDER
 
-says in words what is wrong with it, and writes a sheet with the game's model and ours beside each other: in each thing that its units do, near by and from where one plays, in two armies' colours. `node tools/play.ts FOLDER --models FOLDER2 ...` plays
+says in words what is wrong with it, and writes a sheet with the game's model and ours beside each other: in each thing that its units do, near by and from where one plays, in two armies' colours. With `--quick` it is one small picture, for while one
+tries. The game's half of a sheet is drawn once and kept in `~/.cache/generals-ts-kept`, and a file that has not changed is not drawn again. `node tools/play.ts FOLDER --models FOLDER2 ...` plays
 with the models in a folder of one's own instead of those of the repository.
 
     node tools/models/anywhere.ts --browser chromium,webkit,firefox

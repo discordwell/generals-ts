@@ -1,15 +1,12 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--size 320] [--only MODEL] [--enhance 324] [--looks] [--words] [--men models/men/movements.glb]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--size 320] [--only MODEL] [--enhance 324] [--looks] [--quick] [--words] [--men models/men/movements.glb]
 //
-// FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. The pictures show the game's own model too, so they stay at home.
+// FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. --quick: one small picture, NAME-quick.png, while one tries: near by and from where one plays, in one state and for one army. The pictures show the game's own model too, so they stay at home.
 
-import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { chromium } from 'playwright'
 import { weather } from '../../src/browser/cratelook.ts'
 import * as Engine from '../../src/engine/all.ts'
 import { type Men, readMen } from '../../src/formats/movements.ts'
@@ -20,11 +17,12 @@ import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
 import { asAddresses } from './beside.ts'
 import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
-import type { Cell, Shown, ShowOrder } from './show.ts'
+import type { Cell, ShowOrder } from './show.ts'
+import { ShowPage } from './showpage.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, type Place, wordsOn } from './words.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { quick: { type: 'boolean', default: false }, words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 const { G } = Engine
@@ -54,7 +52,7 @@ if (values.words) {
 
 const textOf = (words: ArrayBufferView): string => Buffer.from(words.buffer, words.byteOffset, words.byteLength).toString('base64')
 const ARMIES = [0x3060ff, 0xff2818] as const
-const SIZE = Number(values.size), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
+const SIZE = values.quick ? 240 : Number(values.size), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 /** Points of the screen for a step of the world where one usually plays, on a screen with small points */
 const USUAL = 8
 /** `Unit::marks` of rust/draw/src/format.rs */
@@ -134,6 +132,11 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   if (own!.materials.some(({ glow }) => glow.some(Boolean))) poses.push({ ...poses[0]!, what: 'by night', isNight: true })
   const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, isNight: pose.isNight === true, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose), SIZE)) })))
 
+  if (values.quick) {
+    const one = rows[poses[1] && !poses[1].isNight ? 1 : 0]!
+    rows.splice(0, rows.length, one.slice(0, 2), one.slice(4, 6))
+  }
+
   // The light of an afternoon, without a map
   const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene
   ;(scene as unknown as { updateFixedLightEnvironments(): void }).updateFixedLightEnvironments()
@@ -149,16 +152,17 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   const order: ShowOrder = {
     wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), night: textOf(night), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
-    enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: poses.map(({ what }) => what), heads: ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
+    enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }
-  const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('show.ts', import.meta.url))], bundle: true, format: 'iife', target: 'es2023', write: false, logLevel: 'warning' })
-  const browser = await chromium.launch({ channel: 'chromium', args: ['--enable-unsafe-swiftshader'] })
-  const page = await browser.newPage()
-  page.on('pageerror', error => console.log(String(error)))
-  await page.addScriptTag({ content: outputFiles[0]!.text })
-  const { picture, cells, said } = await page.evaluate(order => (globalThis as unknown as { show(order: ShowOrder): Promise<Shown> }).show(order), order)
-  await browser.close()
+  const page = new ShowPage()
+  const { picture, cells, said } = await page.show(order)
   bad.push(...said.map(text => text.replace(/^blob:\S+/, 'The file')))
+  if (values.quick) {
+    mkdirSync(values.out, { recursive: true })
+    const path = join(values.out, `${name}-quick.png`)
+    writeFileSync(path, Buffer.from(picture, 'base64'))
+    return void good.push(`A QUICK PICTURE: ${path}. It shows the game's model too: it stays at home.`)
+  }
 
   // From where one plays: how much of the picture it covers, and how much of it has the colour of its army
   const apart = (a: Buffer, b: Buffer, i: number): boolean => [0, 1, 2].some(k => Math.abs(a[3 * i + k]! - b[3 * i + k]!) > 16)
@@ -175,9 +179,11 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   mkdirSync(values.out, { recursive: true })
   const path = join(values.out, `${name}.png`)
   writeFileSync(path, Buffer.from(picture, 'base64'))
+  if (page.asBefore) good.push('Nothing of it has changed since these pictures were taken, so they are as before.')
   good.push(`PICTURES: ${path}. They show the game's model too: they stay at home.`)
 }
-for (const place of places) if (!values.only || place.name.toLowerCase() === values.only.toLowerCase()) await picture(place)
+const shown = places.filter(({ name }) => !values.only || name.toLowerCase() === values.only.toLowerCase())
+for (const place of values.quick ? shown.slice(0, 1) : shown) await picture(place)
 
 const say = (head: string, lines: string[]): void => { if (lines.length) console.log(`\n${head}\n${[...new Set(lines)].map(line => `  - ${line}`).join('\n')}`) }
 console.log(bad.length ? `${file} IS NOT READY.` : odd.length ? `${file} can be used. Some of it could be better.` : `${file} is right.`)

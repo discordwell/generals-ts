@@ -26,7 +26,11 @@ export interface ShowOrder {
   /** What stands over each column, and beside each row */
   heads: string[]
   names: string[]
+  /** PNG: this sheet with all but ours, which was drawn before. Then only ours are drawn, and the cells of the others come back empty. Without it `half` comes back. */
+  kept?: Bytes | null
 }
+/** What stays of a sheet. null: nobody has drawn this cell, for it is ours. */
+export interface Drawn { picture: Bytes; cells: (Shown['cells'][number][number] | null)[][]; said: string[] }
 export interface Cell {
   isOurs: boolean
   isNight: boolean
@@ -43,6 +47,7 @@ export interface Shown {
 }
 
 const bytesOf = (text: Bytes): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+const pngOf = async (sheet: OffscreenCanvas): Promise<Bytes> => textOf(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer()))
 const wordsOf = (text: Bytes): Uint32Array => new Uint32Array(bytesOf(text).buffer)
 const textOf = (bytes: Uint8Array): Bytes => {
   let all = ''
@@ -89,10 +94,14 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => v
   return view => { camera = view && view.slice(0, 16) }
 }
 
-async function show({ wasm, model, animations, skins, weather, night, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
-  const said: string[] = []
+/** Our model and the game's, as the crate has them. Several sheets may follow each other with the same ones. */
+interface Stage { key: string; canvas: OffscreenCanvas; gl: WebGL2RenderingContext; look: ReturnType<typeof layGround>; drawing: Drawing; said: string[]; isWarm: boolean }
+let stage: Stage | null = null
+async function stageOf({ wasm, model, animations, skins, file, men, wish, size }: ShowOrder): Promise<Stage> {
+  const key = JSON.stringify([wasm, model, animations, skins, file, men, wish])
+  if (stage?.key === key) return stage
+  const said: string[] = [], canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
   console.warn = (...words: unknown[]) => said.push(words.join(' '))
-  const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
   const look = layGround(gl), drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
   for (const { number, bytes, ...skin } of skins) drawing.addSkin(number, { ...skin, bytes: bytesOf(bytes) })
   // Theirs, ours, and one more of theirs that stands before them
@@ -100,7 +109,6 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     const number = drawing.addModel(wordsOf(model))
     for (const poses of animations) drawing.addAnimation(number, new Float32Array(bytesOf(poses).buffer))
   }
-  drawing.setWeather(new Float32Array(bytesOf(weather).buffer))
   drawing.setShadows('volumes')
   const own = new OwnModels(gl), address = URL.createObjectURL(new Blob([bytesOf(file)]))
   own.want(1, { address, men: men && URL.createObjectURL(new Blob([bytesOf(men)])), ...wish })
@@ -109,6 +117,14 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     await new Promise(resolve => setTimeout(resolve, 20))
   } while (own.waiting > 0)
   while (own.look(drawing)) {} // One model in each picture
+  return (stage = { key, canvas, gl, look, drawing, said, isWarm: false })
+}
+
+async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
+  const { weather, night, enhance, background, size, rows, heads, names, kept = null } = order
+  const own = await stageOf(order), { canvas, gl, look, drawing, said } = own, saidOfTheirs: string[] = []
+  if (canvas.width !== size) canvas.width = canvas.height = size
+  drawing.setWeather(new Float32Array(bytesOf(weather).buffer))
 
   const HEAD = 24, sheet = new OffscreenCanvas(size * heads.length, size * rows.length + HEAD), paper = sheet.getContext('2d')!
   paper.fillRect(0, 0, sheet.width, sheet.height)
@@ -119,8 +135,11 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     paper.fillStyle = '#fff'
     paper.fillText(text, x, y)
   }
-  heads.forEach((head, x) => write(head, x * size + 6, 17))
+  // Its text is in it.
+  if (kept) paper.drawImage(await createImageBitmap(new Blob([bytesOf(kept)]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), 0, 0)
+  else heads.forEach((head, x) => write(head, x * size + 6, 17))
   const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, frames, view }, x) => {
+    if (kept && !isOurs) return { covered: 0, points: '' }
     drawing.setWeather(new Float32Array(bytesOf(isNight ? night : weather).buffer))
     drawing.setEnhance(enhance)
     for (const frame of frames) drawing.takeFrame(wordsOf(frame))
@@ -133,7 +152,8 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     }
     look(new Float32Array(bytesOf(view).buffer))
     // What takes long to make comes picture by picture.
-    for (let i = 0; i < (x + y === 0 ? 20 : 3); i++) draw()
+    for (let i = 0; i < (own.isWarm ? 1 : 6); i++) draw()
+    own.isWarm = true
     paper.drawImage(canvas, x * size, y * size + HEAD)
     // Once more for counting: the shadow on the ground is no part of the model.
     look(null)
@@ -141,7 +161,7 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     draw()
     drawing.setShadows('volumes')
     const error = gl.getError()
-    if (error) said.push(`WebGL says ${error} (${isOurs ? 'ours' : 'theirs'})`)
+    if (error) (isOurs ? said : saidOfTheirs).push(`WebGL says ${error} (${isOurs ? 'ours' : 'theirs'})`)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
     if (x === 0) write(names[y]!, 6, y * size + HEAD + 18)
@@ -153,6 +173,10 @@ async function show({ wasm, model, animations, skins, weather, night, file, men,
     }
     return { covered, points: textOf(points) }
   }))
-  return { picture: textOf(new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())), cells, said }
+  const picture = await pngOf(sheet)
+  if (kept) return { picture, cells, said, half: null }
+  paper.fillStyle = '#000'
+  rows.forEach((cells, y) => cells.forEach(({ isOurs }, x) => { if (isOurs) paper.fillRect(x * size, y * size + HEAD, size, size) }))
+  return { picture, cells, said: [...said, ...saidOfTheirs], half: { picture: await pngOf(sheet), cells: [], said: saidOfTheirs } }
 }
 Object.assign(globalThis, { show })
