@@ -1,6 +1,8 @@
 // Pages of a browser with nothing in them but judge/worker.ts: the engine without a screen.
 
 import { build } from 'esbuild'
+import { createHash } from 'node:crypto'
+import { existsSync, readFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { join } from 'node:path'
@@ -23,8 +25,12 @@ export interface WorkerPage {
 /** Lets a server hand out the page and its worker. */
 export async function handOutPage(server: Server): Promise<void> {
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/worker.ts')], bundle: true, format: 'esm', target: 'es2023', write: false, logLevel: 'warning' })
+  // For players with the engine in Rust, after rust/x wasm web. What it says of itself in a room is the same as in Node (tools/rust/node-logic.ts).
+  const program = join(root, 'build/rust/web.wasm'), rust = existsSync(program) ? readFileSync(program) : null
   server.on('request', (request, response) => {
-    if (request.url === '/worker.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)
+    if (request.url === '/web.wasm' && rust) response.writeHead(200, { 'content-type': 'application/wasm' }).end(rust)
+    else if (request.url === '/web.build' && rust) response.writeHead(200, { 'content-type': 'text/plain' }).end(createHash('sha256').update(rust).digest('hex').slice(0, 8).toUpperCase())
+    else if (request.url === '/worker.js') response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)
     else response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><input type="file" id="folder" webkitdirectory><input type="file" id="recording">')
   })
 }

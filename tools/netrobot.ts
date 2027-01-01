@@ -23,7 +23,7 @@
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
 //   --recording       the recording of each player is played afterwards, by a fresh engine, and the sums that stand in it have to come out again
-//   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts). Of each frame all parts of the state are compared
+//   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages, and on one in the browsers. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts). Of each frame all parts of the state are compared
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --behind 60       those who watch see the game so many seconds later
 //   --cut 1:40+20     the line of player 1 breaks off after 40 seconds, for 20

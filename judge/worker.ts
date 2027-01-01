@@ -3,6 +3,7 @@
 import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { filesFolder } from '../src/browser/disk.ts'
 import type { GameFile } from '../src/browser/page/folders.ts'
+import { RustLogic } from '../src/rust/logic.ts'
 import { XferJudge } from './dump.ts'
 import { playInRoom, type PlayerOptions, type Saying } from './netplayer.ts'
 
@@ -19,7 +20,8 @@ export type Answer = { text: string } | { frames: number; milliseconds: number }
 
 const say = (answer: Answer): void => (self as unknown as Worker).postMessage(answer)
 
-function startEngine({ files, isGenerals }: Folder): void {
+/** `hasRust`: the logic is the engine in Rust, on one thread, as tools/workerpage.ts hands it out. */
+async function startEngine({ files, isGenerals }: Folder, hasRust: boolean): Promise<void> {
   const inside = (folder: string): GameFile[] => files.filter(({ path }) => path.startsWith(folder)).map(file => ({ ...file, path: file.path.slice(folder.length) }))
   if (isGenerals) {
     mountFolder('', filesFolder(files))
@@ -33,6 +35,10 @@ function startEngine({ files, isGenerals }: Folder): void {
   G.TheVersion.setVersion(1, isGenerals ? 8 : 4, 0, 0, '', '', '', '')
   const engine = new HeadlessGameEngine()
   G.TheGameEngine = engine
+  if (hasRust) {
+    const build = await (await fetch('web.build')).text()
+    engine.m_logicElsewhere = await RustLogic.load({ one: 'web.wasm', several: 'web.wasm', helper: '', build }, isGenerals ? [files, []] : [files.filter(({ path }) => !path.startsWith('ZH_Generals/')), inside('ZH_Generals/')], 1, () => {})
+  }
   engine.init_int_char(2, ['port', '-headless'])
 }
 
@@ -57,7 +63,7 @@ function play({ recording, last, every, detail }: Recording): void {
 
 self.onmessage = async ({ data }: MessageEvent<Recording | InRoom>) => {
   try {
-    startEngine(data)
+    await startEngine(data, 'player' in data && (data.player.rust ?? '0') !== '0')
     if ('player' in data) await playInRoom(data.player, say)
     else play(data)
   } catch (error) {
