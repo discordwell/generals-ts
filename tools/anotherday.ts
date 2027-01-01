@@ -9,19 +9,20 @@
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { withOurMaps } from '../judge/ourmaps.ts'
 import { BEST } from '../src/browser/page/settings.ts'
+import { fromFile } from '../src/net/battle.ts'
 import { makeEyes } from './eyes.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  minutes: { type: 'string', default: '2' }, hosted: { type: 'boolean', default: false }, program: { type: 'string' }, engine: { type: 'string', default: '' }, pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/anotherday' },
+  minutes: { type: 'string', default: '2' }, hosted: { type: 'boolean', default: false }, program: { type: 'string' }, engine: { type: 'string', default: 'rust' }, pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/anotherday' },
 } })
 if (!given) throw new Error('usage: node tools/anotherday.ts <folder of Zero Hour> [--minutes 2] [--hosted], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = [800, 600], file = join(out, 'saved.generals')
@@ -50,7 +51,12 @@ class Player {
   constructor(game: Game, name: string) {
     this.game = game
     // Two cannot have the same mouse: he lets go of it when somebody else wants it.
-    this.robot = new Robot(Object.create(game, { check: { value: async (): Promise<void> => { if (this.hasEnough) throw new Error('enough') } } }) as Game)
+    const check = async (): Promise<void> => { if (this.hasEnough) throw new Error('enough') }
+    const ask: Game['ask'] = async (question: never, ...rest: never[]) => {
+      await check()
+      return (game.ask as (...words: never[]) => never)(question, ...rest)
+    }
+    this.robot = new Robot(Object.create(game, { check: { value: check }, ask: { value: ask } }) as Game)
     this.name = name
   }
   play(): void { this.playing = this.robot.play().catch(() => {}) }
@@ -93,7 +99,7 @@ class Day {
   }
   get code(): Promise<string> { return this.players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) }
   async come(name: string): Promise<Player> {
-    const { address, ticket } = this.served!, code = this.players.length > 0 ? await this.code : '', words = values.engine ? `?engine=${values.engine}` : ''
+    const { address, ticket } = this.served!, code = this.players.length > 0 ? await this.code : '', words = `?engine=${values.engine}`
     const game = await openGame(folder, { width, height, link: `${address}${code}${words}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, onMessage: text => { if (/rror/.test(text)) console.log(`${name}: ${text.slice(0, 200)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 180)
@@ -122,20 +128,30 @@ try {
     return four !== undefined
   }), 30)
   const people = [fred, await first.come('Ann'), await first.come('Bob')]
-  if (values.hosted) await fred.game.page.locator('.shield input').check({ timeout: 20_000 })
+  if (values.hosted) {
+    await fred.game.page.locator('.shield input').click({ timeout: 20_000 })
+    await fred.until('Anti-maphack', () => fred.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
+  }
   await Promise.all(people.map((player, i) => player.robot.sit(i + 2, people.length)))
   say(`first day: the match runs, ${values.hosted ? 'played by a machine' : `by ${await fred.game.ask(() => Engine.PlayedBy.engine) || 'the engine in TypeScript'}`}`)
   for (const player of people) player.play()
   const { page } = fred.game, save = page.getByRole('button', { name: 'Save this battle' })
-  await sleep(Number(values.minutes) * 60_000)
+  /** What each has had, every two seconds. */
+  const had = people.map((): Army[] => [])
+  for (const end = performance.now() + Number(values.minutes) * 60_000; performance.now() < end; await sleep(2000)) await Promise.all(people.map(async (player, i) => had[i]!.push(await player.army())))
   await Promise.all(people.map(player => player.letGo()))
   for (let tries = 0; tries < 6 && !(await save.isVisible()); ++tries) await fred.robot.openMenu()
-  const armies = await Promise.all(people.map(player => player.army())), coming = page.waitForEvent('download', { timeout: 60_000 })
+  await Promise.all(people.map(async (player, i) => had[i]!.push(await player.army())))
+  const coming = page.waitForEvent('download', { timeout: 60_000 })
   await fred.shot('1-before')
   await save.click({ timeout: 20_000 })
   const download = await coming
   await download.saveAs(file)
-  say(`first day: saved as ${download.suggestedFilename()}, ${(statSync(file).size / 1000).toFixed(0)} KB. ${armies.map((army, i) => `${people[i]!.name} ${JSON.stringify(army)}`).join(', ')}`)
+  const saved = fromFile(readFileSync(file))
+  if (typeof saved === 'string') throw new Error(`the file is ${saved}`)
+  // Where a machine plays it is this moment, and else the last full minute.
+  const then = had.map(all => all.reduce((best, army) => Math.abs(army.frame - saved.seconds * 30) < Math.abs(best.frame - saved.seconds * 30) ? army : best))
+  say(`first day: saved as ${download.suggestedFilename()}, ${(statSync(file).size / 1000).toFixed(0)} KB, at second ${saved.seconds}, with ${saved.states.length} states. Then ${then.map((army, i) => `${people[i]!.name} had ${JSON.stringify(army)}`).join(', ')}`)
   await first.end()
 
   await second.begin()
@@ -155,13 +171,17 @@ try {
     await sleep(2000)
   }
   const began = performance.now()
-  await Promise.all([host.plays(), ann.plays()])
+  await Promise.all([host, ann].map(async player => {
+    await player.plays()
+    // A page that works the match out begins it, and then takes the state of then.
+    if (!values.hosted) await player.until('the moment of then', async () => (await player.army()).frame > saved.seconds * 30, 120)
+  }))
   const after = await Promise.all([host.army(), ann.army()])
   say(`second day: the match runs after ${((performance.now() - began) / 1000).toFixed(0)} s. ${after.map((army, i) => `${[host, ann][i]!.name} ${JSON.stringify(army)}`).join(', ')}`)
   await host.shot('3-goes-on')
   for (const [i, army] of after.entries()) {
-    const then = armies[i]!
-    if (army.buildings < then.buildings - 2 || army.things < then.things / 2 || army.things > then.things * 2 + 3) throw new Error(`${[host, ann][i]!.name} has another army than on the first day`)
+    const before = then[i]!
+    if (Math.abs(army.buildings - before.buildings) > 2 || Math.abs(army.things - before.things) > 4 || Math.abs(army.money - before.money) > 2000) throw new Error(`${[host, ann][i]!.name} has another army than on the first day`)
   }
   // Bob comes late. He is not known here, and the host lets him in.
   const code = await second.code, token = randomBytes(16), { address } = days[1]!['served']!
