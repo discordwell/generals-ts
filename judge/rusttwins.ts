@@ -74,8 +74,16 @@ function saveOrLoad(frame: number): void {
   info.filename = 'twins.sav'
   G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory('twins.sav'), info.saveGameInfo)
   const code = G.TheGameState!.loadGame(info)
+  const ui = G.TheInGameUI!, { message_AsciiString: say } = ui
+  let fallen = 0
+  ui.message_AsciiString = (...words) => {
+    if (words[0] === 'GUI:PlayerHasBeenDefeated') fallen++
+    say.apply(ui, words)
+  }
   G.TheGameClient!.updateHeadless()
   rust.UPDATE()
+  Object.assign(ui, { message_AsciiString: say })
+  console.log(`${fallen} are said to be beaten behind the load`)
   const now = stands(), isSame = code === SaveCode.SC_OK && Math.abs(now.things - saved.things) < 20 && Math.abs(now.seen - saved.seen) < 50 && logic.getFrame() < at + 10
   console.log(`frame ${logic.getFrame()}: loaded (code ${code}), ${JSON.stringify(now)}${isSame ? '' : ': THAT IS ANOTHER GAME'}`)
   if (!isSame) {

@@ -1,7 +1,7 @@
 //! Plays games without a picture: those that a page or a robot has kept (`Game::history`), and battles that begin here. The player's folders are ZEROHOUR and GENERALS.
 //!
 //!     line again GAME [NAME=VALUE...]     plays it, and says whether all sums are those that stand in it
-//!                                         tell=600: after so many steps each time, what each player has.
+//!                                         tell=600: after so many steps each time, what each player has. whole=30: what `whole` says of `line wild`.
 //!     line hand GAME [every=30]           every so many steps a second world takes the state of the first as bytes, and both go on side by side until the next time
 //!                                         With anew=1 it is a fresh world each time, as of a page that has just been loaded.
 //!     line save GAME [every=30]           every so many steps the first of two worlds is saved, and both go on side by side: whoever saves a game plays the same one as before
@@ -188,11 +188,17 @@ fn play(history: &History, words: &Words) -> Option<Game> {
     let mut game = begin(history, words);
     let begins = Instant::now();
     let mut words_said = history.words.iter().peekable();
-    let tells = words.number("tell", u32::MAX);
+    let (tells, looks) = (words.number("tell", u32::MAX), words.number("whole", u32::MAX));
+    let (mut known, mut owners) = (std::collections::BTreeSet::new(), whole::Owners::new());
     for (step, orders) in orders(history) {
         game.frame(orders);
         if step % tells == tells - 1 {
             tell(&game)
+        }
+        if step % looks == looks - 1 {
+            for fault in whole::faults(&mut game.world, &mut owners).into_iter().filter(|it| known.insert(it.clone())) {
+                println!("frame {}: {fault}", game.world.frame)
+            }
         }
         for (step, word) in game.said() {
             // Where a state was asked for the word is another number.
