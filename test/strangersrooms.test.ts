@@ -312,7 +312,7 @@ test('nobody looks like the host or anybody else by his name', () => {
     const { client } = company.come({ name })
     return client.room!.seats.find(({ place }) => place === client.room!.me)!.name
   })
-  assert.deepEqual(names, ['\u0412ob 2', 'B0B 3', 'Bob. 4', 'Player', 'Player 2', 'Rob'])
+  assert.deepEqual(names, ['\u0412ob 2', 'B0B 3', 'Bob. 4', 'Player 5', 'Player 6', 'Rob'])
 })
 
 test('the host is asked only for what belongs to his room, however many names somebody asks for', () => {
@@ -358,6 +358,16 @@ test('nobody makes the relay write to its disk all the time', () => {
   }
   const usual = written(false), most = written(true)
   assert.ok(most < usual + 30 * 6 * 3000, `${usual} bytes in half a minute, and ${most}`)
+})
+
+test('a hidden name is the number of the place, also when the others have given no names', () => {
+  const company = new Company(1)
+  for (const name of ['Anna', '', '']) company.come({ name })
+  const names = (): string[] => company.room.seats.slice(1, 4).map(({ name }) => name)
+  assert.deepEqual(names(), ['Anna', 'Player 3', 'Player 4'])
+  company.tell({ kind: 'hide', id: company.room.seats[1]!.id })
+  company.wait(1)
+  assert.deepEqual(names(), ['Player 2', 'Player 3', 'Player 4'])
 })
 
 test('a name that the host has hidden is a number for everybody and stays one', () => {

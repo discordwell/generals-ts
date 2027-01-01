@@ -390,7 +390,7 @@ export class RelayRoom {
       this.absent = this.absent.filter(other => other !== member)
       // Beside another room he is called as there.
       const there = this.main?.members.find(member => member.token === token)?.seat.name
-      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(this.nameless.has(token) ? numbered(place) : member?.seat.name ?? there ?? name, null) || this.nameFor('Player', null) }
+      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(this.nameless.has(token) ? numbered(place) : member?.seat.name ?? there ?? name, null) || this.nameFor(place < SLOTS ? numbered(place) : 'Player', null) }
       if (member) {
         for (const [name, value] of member.seat.values) if (!SOLE.has(name)) seat.values.set(name, value)
         member.seat = seat
