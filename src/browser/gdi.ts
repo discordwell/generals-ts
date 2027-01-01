@@ -205,10 +205,10 @@ export async function startGDI(files: readonly GameFile[]): Promise<void> {
   const missing = Object.entries(FAMILIES).filter(([name]) => !isThere(name))
   const placeOf = (file: string): string => `url(${JSON.stringify(new URL(file, import.meta.url).href)})`
   const loading = missing.flatMap(([, { standIn, files }]) => files.map((file, i) => addFont(i < 2 ? standIn : `${standIn} Ext`, placeOf(file), i % 2 === 1)))
-  for (const { path, source } of files) {
+  for (const { path, source, size } of files) {
     if (!/\.(ttf|otf)$/i.test(path)) continue
     loading.push((async () => {
-      const bytes = await (typeof source === 'string' ? await fetch(source) : source).arrayBuffer()
+      const bytes = await (typeof source === 'string' ? await fetch(`${source}?0-${size}`) : source).arrayBuffer()
       const font = readFont(bytes)
       if (font === null) return
       await addFont(font.family, bytes, font.isBold)

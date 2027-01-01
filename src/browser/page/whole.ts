@@ -1,6 +1,7 @@
 // Whether the player's archives are whole, as far as their heads say, and in one sentence what is lacking and what to do. Nothing of it holds up a game: whoever presses Play gets one, if it starts.
 
-import { type GameFile, GAMES, type Games, inShort, LANGUAGES, languageOf } from './folders.ts'
+import { type GameFile, GAMES, type Games, inShort } from './folders.ts'
+import { opened } from './mods.ts'
 
 /** An archive begins with BIGF and its own length. */
 const HEAD = 8
@@ -29,16 +30,9 @@ export async function damageLine(games: Games): Promise<string> {
   const played = games.zeroHour ?? games.generals ?? []
   // Without them the computer's armies stand still, and no room takes the player.
   if (games.zeroHour && !played.some(({ path }) => /^data\/scripts\/.*\.scb$/i.test(path))) return 'Missing: the folder Data. Copy the whole folder of the game, not its archives alone.'
-  if (languageOf(played, games.zeroHour ? 'zh.big' : '.big') === null) return `Missing: the texts, as in ${games.zeroHour ? 'EnglishZH' : 'English'}.big. ${AGAIN}`
+  if ((await opened(played, false)).language === null) return `Missing: the texts, as in ${games.zeroHour ? 'EnglishZH' : 'English'}.big. ${AGAIN}`
   return ''
 }
 
 /** Whether the player has chosen the discs, or what was copied from them. */
 export const isDisc = (files: readonly GameFile[]): boolean => files.some(({ path }) => /\.(cab|iso|mdf|nrg)$/i.test(path))
-
-/** What lies in the folder of Zero Hour that the shop has not put there: the archives and rules of mods. Who plays with others needs the same rules as they have. */
-export function foreignIn({ zeroHour }: Games): string[] {
-  const languages = [...LANGUAGES, languageOf(zeroHour ?? [], 'zh.big') ?? ''].join('|')
-  const own = new RegExp(`^(ini|window|w3d|textures|terrain|maps|gensec|music|audio|speech|shaders|patch(data|ini|window)?)?(${languages})?(zh)?\\.big$`, 'i')
-  return (zeroHour ?? []).map(({ path }) => path).filter(path => (/^[^/]+\.big$/i.test(path) && !own.test(path)) || /^data\/ini\/.*\.ini$/i.test(path))
-}

@@ -13,14 +13,16 @@ import { largerPointers } from './largerpointers.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
-import { type Games, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
+import { type Games, inShort, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
 import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
+import { ofBrowser } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
+import { nameOfMod, opened } from './mods.ts'
 import { damageLine } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
@@ -43,6 +45,24 @@ const { games } = finder
 /** What the program on this machine has found. */
 let hosted: Games | null = null
 let canDraw = true
+
+/** Whether the player wants the mods in his folder that have other rules. Nobody without them can play with him. */
+const WITH_MODS = 'mods'
+const withMods = (): boolean => ofBrowser.get(WITH_MODS) !== null
+/** What there is to say about a copy of which no archive is missing. A folder on a slow disk may take its time, and nobody waits for that. */
+async function sayOfCopy(): Promise<void> {
+  const { zeroHour, generals } = games
+  const isNow = (): boolean => games.zeroHour === zeroHour && games.generals === generals && !element('start').hidden && !finder.isLooking
+  const damage = await damageLine(games)
+  if (damage) return void (isNow() && say(damage))
+  const mods = [...new Set((await Promise.all([zeroHour, generals].map(files => opened(files ?? [], false)))).flatMap(({ mods }) => mods.map(nameOfMod)))]
+  if (mods.length === 0 || !isNow()) return
+  const tell = (): void => say(`${withMods() ? 'With' : 'Without'} your mod: ${inShort(mods)}.`, button(withMods() ? 'Leave it out' : 'Use it', () => {
+    ofBrowser.set(WITH_MODS, withMods() ? null : 'true')
+    tell()
+  }))
+  tell()
+}
 
 function show(): void {
   // Also when the player's own folder is gone, or the browser no longer gives it.
@@ -69,6 +89,7 @@ function show(): void {
 
 const area = element('area')
 finder.onFound = show
+finder.onWhole = () => void sayOfCopy()
 finder.onBusy = isBusy => {
   area.ariaBusy = String(isBusy)
   document.querySelector('#logo')!.classList.toggle('searching', isBusy)
@@ -161,7 +182,7 @@ function play(more: Partial<Start> = {}): void {
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods(), unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -387,7 +408,7 @@ async function takeFromHost(): Promise<boolean> {
   replaceGames(games, hosted)
   say(missingLine(games))
   show()
-  void damageLine(games).then(line => line && element('stage').hidden && say(line))
+  void sayOfCopy()
   if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)

@@ -38,7 +38,7 @@ The game keeps a recording of each game against others, under the time and the n
 
 ## Mods
 
-Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
+Put the `.big` files of the mod into the folder of Zero Hour beside the game's own, and load the page anew. One that changes the rules or the models is left out until you press "Use it" in the line under the buttons, since only those with the same rules can play with each other; one that only brings texts, hotkeys, pictures or sounds is there at once. Where two archives hold the same file the one whose name comes first counts, as in the original, so the names of many mods begin with `!`.
 
 ## Against others
 

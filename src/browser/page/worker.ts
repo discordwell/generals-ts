@@ -31,7 +31,8 @@ import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
-import { type GameFile, languageOf } from './folders.ts'
+import type { GameFile } from './folders.ts'
+import { opened } from './mods.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
@@ -48,6 +49,8 @@ export interface Start {
   isGenerals?: boolean
   zeroHour: GameFile[]
   generals: GameFile[]
+  /** Also with those that have other rules. */
+  withMods?: boolean
   width: number
   height: number
   /** Of the command line, such as -noshellmap. */
@@ -162,8 +165,9 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, before = [], mapsRead = {} }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
+  const [{ files: zeroHour, language }, { files: generals, language: ofGenerals }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
   XferDisk.files = kept
@@ -182,14 +186,14 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (isGenerals) {
     playGenerals()
     mountFolder('', folder('generals', generals))
-    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big') ?? 'english')
+    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', ofGenerals ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Version', (1 << 16) | 8)
   } else {
     mountFolder('', folder('zeroHour', zeroHour))
     mountFolder('C:\\Generals\\', folder('generals', generals))
     await mountPageMaps()
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
-    setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big') ?? 'english')
+    setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', language ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
   await Promise.all([startGDI(isGenerals ? generals : zeroHour), readBefore([...zeroHour, ...generals], before)])

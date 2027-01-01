@@ -3,14 +3,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Game, type GameFile, type Games, missingArchives, missingLine } from '../src/browser/page/folders.ts'
-import { damageLine, foreignIn, isDisc } from '../src/browser/page/whole.ts'
+import { damageLine, isDisc } from '../src/browser/page/whole.ts'
+import { writeBig } from '../tools/guests/big.ts'
 
-/** An archive as its head says it, with so many bytes of it there. */
-function archive(path: string, { says = 64, has = says, begins = 'BIGF' }: { says?: number; has?: number; begins?: string } = {}): GameFile {
-  const bytes = new Uint8Array(has)
-  bytes.set(new TextEncoder().encode(begins).subarray(0, has))
-  if (has >= 8) new DataView(bytes.buffer).setUint32(4, says, true)
-  return { path, size: has, time: 0, source: new File([bytes], path) }
+/** An archive, or what of its head and its length is another. */
+function archive(path: string, { says, has, begins = 'BIGF' }: { says?: number; has?: number; begins?: string } = {}): GameFile {
+  const language = /^(English|German)(ZH)?\.big$/.exec(path)?.[1]
+  const bytes = Uint8Array.from(writeBig(language ? [{ name: `Data\\${language}\\generals.csf`, content: 'x' }] : [{ name: 'Art\\Textures\\x.dds', content: 'x'.repeat(40) }])).slice(0, has)
+  bytes.set(new TextEncoder().encode(begins).subarray(0, bytes.length))
+  if (says !== undefined && bytes.length >= 8) new DataView(bytes.buffer).setUint32(4, says, true)
+  return { path, size: bytes.length, time: 0, source: new File([bytes], path) }
 }
 const gameOf = (game: Game): GameFile[] => [...missingArchives(game, []), game === 'generals' ? 'English.big' : 'EnglishZH.big'].map(name => archive(name))
 const whole = (): Games => ({ zeroHour: [...gameOf('zeroHour'), archive('Data/Scripts/SkirmishScripts.scb')], generals: gameOf('generals') })
@@ -56,10 +58,4 @@ test('the discs themselves', () => {
   assert.ok(isDisc([file('setup.exe'), file('Data1.cab')]))
   assert.ok(isDisc([file('CD1.iso')]))
   assert.ok(!isDisc([file('holiday.jpg')]))
-})
-
-test('what a mod has put into the folder', () => {
-  const { zeroHour, generals } = whole(), own = ['AudioGermanZH.big', 'SpeechZH.big', 'PatchZH.big', 'PatchINI.big', 'W3DGermanZH.big', 'GermanZH.big', 'Music.big', 'ShadersZH.big'].map(name => archive(name))
-  assert.deepEqual(foreignIn({ zeroHour: [...zeroHour!, ...own], generals }), [])
-  assert.deepEqual(foreignIn({ zeroHour: [...zeroHour!, archive('!Mod.big'), archive('Data/INI/Weapon.ini'), archive('Data/INI/INIZH.big')], generals }), ['!Mod.big', 'Data/INI/Weapon.ini'])
 })

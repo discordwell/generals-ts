@@ -59,16 +59,6 @@ export function missingArchives(game: Game, files: readonly GameFile[]): string[
   return (game === 'zeroHour' ? ZERO_HOUR : GENERALS).filter(name => !names.has(name.toLowerCase()))
 }
 
-/** Those in which the game was sold. Others are known by the archives that they bring too. */
-export const LANGUAGES: ReadonlySet<string> = new Set(['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish'])
-
-/** The language in which the player's copy is: the archive with its texts is named after it, NAME.big, and those with its speech and sounds too, SpeechNAME.big and AudioNAME.big. Null: nothing has the texts. */
-export function languageOf(files: readonly GameFile[], end: '.big' | 'zh.big'): string | null {
-  const names = new Set(files.map(({ path }) => path.toLowerCase()))
-  const languages = [...names].filter(name => name.endsWith(end) && (LANGUAGES.has(name.slice(0, -end.length)) || names.has(`speech${name}`) || names.has(`audio${name}`))).map(name => name.slice(0, -end.length))
-  return languages.find(language => language !== '' && language !== 'english') ?? (names.has(`english${end}`) ? 'english' : null) // Whoever has another one beside it has chosen that.
-}
-
 /** What can be played. Zero Hour reads the archives of Generals too. */
 export function playable({ zeroHour, generals }: Games): Game[] {
   if (generals === null || missingArchives('generals', generals).length > 0) return []

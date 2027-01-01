@@ -409,7 +409,7 @@ function makeLighting(): GlobalData_TerrainLighting[][] {
   )
 }
 
-function addFileToCRC(crc: CRC, filename: string): void {
+export function addFileToCRC(crc: CRC, filename: string): void {
   const fp = G.TheFileSystem!.openFile(filename, File_access.READ | File_access.BINARY)
   if (fp !== null) {
     const crcBlock = new Uint8Array(65536)

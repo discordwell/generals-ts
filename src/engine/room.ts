@@ -24,7 +24,8 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
-  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame, withinReach,
+  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, ownFiles, readProRules, ref, startNetworkGame,
+  withinReach,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate,
 } from './all.ts'
 import type { FrameChange, LineEvent } from '../net/line.ts'
@@ -96,9 +97,8 @@ export function timeOfFrame(frame: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-/** What this program and its files say of themselves: rooms compare them. */
+/** What this program says of itself: rooms compare it, and what the files say (roomfiles.ts). */
 export const ownProgram = (): string => RULES_NUMBERS.map(number => (PlayedBy.engine ? `${PlayedBy.engine} ${PlayedBy.build}` : `${number}.${REPAIRS}.${STAND_IN}`)).join()
-export const ownFiles = (): string => `${G.TheWritableGlobalData!.m_iniCRC >>> 0} ${G.TheWritableGlobalData!.m_exeCRC >>> 0}`
 /** Which of the two games a room in the list is for. */
 export const titleOfGame = (): string => (RTS.GENERALS ? 'generals' : 'zerohour')
 

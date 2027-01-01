@@ -6,7 +6,7 @@ import { ofBrowser } from './kept.ts'
 import { folderOf, type Home, remember, remembered } from './remember.ts'
 import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
 import type { FromSearch } from './searchworker.ts'
-import { damageLine, isDisc } from './whole.ts'
+import { isDisc } from './whole.ts'
 
 declare global {
   interface FileSystemDirectoryHandle {
@@ -45,6 +45,8 @@ export class Finder {
   onBusy: (isBusy: boolean) => void = () => {}
   /** After each find. */
   onFound: () => void = () => {}
+  /** When a search has ended and no archive is missing. */
+  onWhole: () => void = () => {}
 
   /** Where they lie: below which choices, and the way from there. */
   private readonly places: Record<Game, { choices: Choice[]; way: string[] } | null> = { zeroHour: null, generals: null }
@@ -79,6 +81,7 @@ export class Finder {
   get offers(): Game[] {
     return this.last?.offers ?? playable(this.games)
   }
+  get isLooking(): boolean { return this.looking !== null }
   /** Whether a game is there without another question. */
   get isAtHand(): boolean {
     return playable(this.games).length > 0 || (this.last !== null && this.last.reading !== null)
@@ -220,8 +223,7 @@ export class Finder {
     const isAsBefore = this.last?.offers.every(game => playable(this.games).includes(game)) ?? false
     if (!isAsBefore) this.say(line)
     else if (stop.isConnected) this.say('')
-    // A folder on a slow disk may take its time, and nobody waits for that.
-    if (line === '' && (best.zeroHour ?? best.generals)) void damageLine(this.games).then(line => line && this.looking === null && this.say(line))
+    if (line === '' && (best.zeroHour ?? best.generals)) this.onWhole()
     await this.keep()
   }
 
