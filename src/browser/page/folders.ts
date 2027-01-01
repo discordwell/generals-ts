@@ -59,6 +59,16 @@ export function missingArchives(game: Game, files: readonly GameFile[]): string[
   return (game === 'zeroHour' ? ZERO_HOUR : GENERALS).filter(name => !names.has(name.toLowerCase()))
 }
 
+/** Those in which the game was sold. Others are known by the archives that they bring too. */
+export const LANGUAGES: ReadonlySet<string> = new Set(['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish'])
+
+/** The language in which the player's copy is: the archive with its texts is named after it, NAME.big, and those with its speech and sounds too, SpeechNAME.big and AudioNAME.big. Null: nothing has the texts. */
+export function languageOf(files: readonly GameFile[], end: '.big' | 'zh.big'): string | null {
+  const names = new Set(files.map(({ path }) => path.toLowerCase()))
+  const languages = [...names].filter(name => name.endsWith(end) && (LANGUAGES.has(name.slice(0, -end.length)) || names.has(`speech${name}`) || names.has(`audio${name}`))).map(name => name.slice(0, -end.length))
+  return languages.find(language => language !== '' && language !== 'english') ?? (names.has(`english${end}`) ? 'english' : null) // Whoever has another one beside it has chosen that.
+}
+
 /** What can be played. Zero Hour reads the archives of Generals too. */
 export function playable({ zeroHour, generals }: Games): Game[] {
   if (generals === null || missingArchives('generals', generals).length > 0) return []
@@ -82,11 +92,13 @@ export function addGames(games: Games, found: Games): void {
 /** 2027-01-01: asked for: what one can play with the first game alone, and that multiplayer wants Zero Hour. */
 export const ONLY_GENERALS = 'Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour.'
 
-/** One line that names what is not there, or nothing. */
+/** One line that names what is not there and says what to do, or nothing. */
 export function missingLine(games: Games): string {
-  if (games.zeroHour === null && playable(games).length > 0) return ONLY_GENERALS
-  const names = games.zeroHour === null && games.generals === null ? [] : GAMES.flatMap(game => (games[game] ? missingArchives(game, games[game]) : [NAMES[game]]))
-  return names.length === 0 ? '' : `Missing: ${inShort(names)}`
+  if (games.zeroHour === null) {
+    if (playable(games).length > 0) return ONLY_GENERALS
+  } else if (games.generals === null) return 'Zero Hour needs Generals too. Install it, or choose the folder in which both lie.'
+  const names = GAMES.flatMap(game => (games[game] ? missingArchives(game, games[game]) : []))
+  return names.length === 0 ? '' : `Missing: ${inShort(names)}. Install the game again, or let Steam check its files.`
 }
 
 /** The first of them, and how many more there are. */

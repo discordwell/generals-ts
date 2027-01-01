@@ -56,6 +56,11 @@ It reads names and sizes, follows no link, and writes down where the games are i
 
 Tried: on Linux with the real games in Chromium and Firefox, invented folders for every place above (`test/findgames.test.ts`), and the usual ones on real Windows and Macs.
 
+### A copy that is not as it should be
+
+The page says in one line what is lacking and what to do, and lets whoever wants play all the same: an archive is missing, empty or only half there, which its own head says; only the archives were copied, without the folder `Data`; the texts are not there; Zero Hour lies there without Generals; the disk does not give a file; or the folder is a disc, in which the game is packed (`src/browser/page/whole.ts`).
+In a room all need the same rules. Where somebody's differ the room says whose, and the host cannot start before he has left or put it right: a mod that changes rules, a version without the patch, or a folder without `Data/Scripts`. The language does not matter, and neither do mods that only bring texts, pictures or sounds. `node tools/guests/copies.ts FOLDER` makes such copies of a real one and says what comes of each.
+
 ## What nobody has tried
 
 - Windows' warning before `host.cmd` and its question about the firewall, on a computer at home.

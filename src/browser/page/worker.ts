@@ -31,7 +31,7 @@ import { applyComfort, applyLayout } from './comfort.ts'
 import { keepFaultLog } from './faultlog.ts'
 import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
-import type { GameFile } from './folders.ts'
+import { type GameFile, languageOf } from './folders.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
@@ -127,16 +127,6 @@ async function settled(): Promise<void> {
   if (journal && kept.storage) await journal.discard(kept.storage).catch(console.warn)
 }
 
-/** Those in which the game was sold. Others are known by the archives that they bring too. */
-const LANGUAGES = new Set(['english', 'german', 'french', 'spanish', 'italian', 'korean', 'chinese', 'brazilian', 'polish'])
-
-/** The language in which the player's copy is: the archive with its texts is named after it, NAME.big, and those with its speech and sounds too, SpeechNAME.big and AudioNAME.big. */
-function languageOf(files: readonly GameFile[], end: string): string {
-  const names = new Set(files.map(({ path }) => path.toLowerCase()))
-  const languages = [...names].filter(name => name.endsWith(end) && (LANGUAGES.has(name.slice(0, -end.length)) || names.has(`speech${name}`) || names.has(`audio${name}`))).map(name => name.slice(0, -end.length))
-  return languages.find(language => language !== '' && language !== 'english') ?? 'english' // Whoever has another one beside it has chosen that.
-}
-
 /** At the end of each picture, also of those that the engine draws while it loads. */
 function present(): void {
   // The round of the engine in which a map is loaded takes long, and what stands beside the menu goes before it.
@@ -192,14 +182,14 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   if (isGenerals) {
     playGenerals()
     mountFolder('', folder('generals', generals))
-    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big'))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big') ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Version', (1 << 16) | 8)
   } else {
     mountFolder('', folder('zeroHour', zeroHour))
     mountFolder('C:\\Generals\\', folder('generals', generals))
     await mountPageMaps()
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
-    setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))
+    setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big') ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
   await Promise.all([startGDI(isGenerals ? generals : zeroHour), readBefore([...zeroHour, ...generals], before)])

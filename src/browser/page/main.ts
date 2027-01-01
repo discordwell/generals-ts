@@ -21,6 +21,7 @@ import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
+import { damageLine } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import type { Canvas } from './picture.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
@@ -61,7 +62,7 @@ function show(): void {
   area.classList.toggle('empty', !isReady)
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
-  if (!canDraw) say('This browser cannot draw the game: it has no WebGL 2.')
+  if (!canDraw) say('This browser cannot draw the game here. Take Chrome or Edge, and the newest driver of your graphics card.')
   else if (isInvited && !isReady && all.length > 0) say(`This room plays ${NAMES[isLinkToGenerals() ? 'generals' : 'zeroHour']}.`)
   else if (!isInvited && isReady && !offers.includes('zeroHour')) say(ONLY_GENERALS)
 }
@@ -202,7 +203,9 @@ function play(more: Partial<Start> = {}): void {
     toStage(false)
     room.end()
     show()
-    faults.end(error, say)
+    // A game that does not get beyond its files says more by them than by its error.
+    if (error === null) faults.end(null, say)
+    else void damageLine({ zeroHour, generals }).then(line => faults.end(line ? { ...error, message: line } : error, say))
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
   }
   void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
@@ -384,6 +387,7 @@ async function takeFromHost(): Promise<boolean> {
   replaceGames(games, hosted)
   say(missingLine(games))
   show()
+  void damageLine(games).then(line => line && element('stage').hidden && say(line))
   if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>
     if (playable(games).includes(start.isGenerals ? 'generals' : 'zeroHour')) await playAsTold(start)

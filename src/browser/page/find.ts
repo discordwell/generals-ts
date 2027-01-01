@@ -6,6 +6,7 @@ import { ofBrowser } from './kept.ts'
 import { folderOf, type Home, remember, remembered } from './remember.ts'
 import { type Entry, entryOfDropped, entryOfHandle, type Found, search, searchList } from './search.ts'
 import type { FromSearch } from './searchworker.ts'
+import { damageLine, isDisc } from './whole.ts'
 
 declare global {
   interface FileSystemDirectoryHandle {
@@ -32,6 +33,7 @@ interface Choice {
 }
 const choiceOf = (chosen: FileSystemDirectoryHandle): Choice => ({ home: { chosen, way: [] } })
 const NOTHING = 'No game in that folder.'
+const DISC = 'That is a disc, and the game is packed in it. Install it first, then choose its folder.'
 /** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
 const REFUSED = 'generals-ts refused'
 const keepRefusal = (is: boolean): void => ofBrowser.set(REFUSED, is ? 'true' : null)
@@ -205,7 +207,7 @@ export class Finder {
       }, signal)
       if (signal.aborted) line = ''
       else if (best.zeroHour ?? best.generals) line = missingLine({ zeroHour: best.zeroHour ?? this.games.zeroHour, generals: best.generals ?? this.games.generals })
-      else line = (await this.takeOwn(rest)) || nothing
+      else line = (await this.takeOwn(rest)) || (isDisc(rest) ? DISC : nothing)
     } catch (error) {
       console.warn(error)
       line = 'Cannot read that folder.'
@@ -218,6 +220,8 @@ export class Finder {
     const isAsBefore = this.last?.offers.every(game => playable(this.games).includes(game)) ?? false
     if (!isAsBefore) this.say(line)
     else if (stop.isConnected) this.say('')
+    // A folder on a slow disk may take its time, and nobody waits for that.
+    if (line === '' && (best.zeroHour ?? best.generals)) void damageLine(this.games).then(line => line && this.looking === null && this.say(line))
     await this.keep()
   }
 

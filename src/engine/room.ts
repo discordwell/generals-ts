@@ -552,8 +552,13 @@ export class LANRoom {
 
   /** Whether all play the same program with the same files. */
   isSame(): boolean { return this.m_room!.seats.every(seat => this.differenceOf(seat) === '') }
+  /** Until it is put right the host cannot start, so the line says what it is and not only that there is something. */
+  private sayDifference(seat: Seat): void {
+    const difference = this.differenceOf(seat)
+    if (difference !== '') this.say(difference === 'files' ? `${seat.name} has a mod or an old version. He needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. He has to load it again.`)
+  }
   sayDifferences(): void {
-    for (const seat of this.m_room!.seats) if (this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
+    for (const seat of this.m_room!.seats) this.sayDifference(seat)
   }
 
   OnGameOptions(old: Room | null = null): void {
@@ -583,7 +588,7 @@ export class LANRoom {
     if (old) {
       for (const seat of seats) {
         const before = old.seats.find(({ place }) => place === seat.place)
-        if (seat.values.has('files') && !before?.values.has('files') && this.differenceOf(seat) !== '') this.say(`${seat.name}: ${this.differenceOf(seat)}`)
+        if (seat.values.has('files') && !before?.values.has('files')) this.sayDifference(seat)
       }
       if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.say(G.TheGameText!.fetch('GUI:HostWantsToStart'))
       if (values.get('timer') && values.get('timer') !== old.values.get('timer')) this.OnGameStartTimer(atoi(values.get('timer')!))

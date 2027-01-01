@@ -41,5 +41,5 @@ test('without any storage the game is found and begins', async context => {
   await page.locator('#first').click({ timeout: 10_000 })
   // These archives are none, and that is what the game says.
   await page.locator('#note', { hasText: /./ }).waitFor({ timeout: 60_000 })
-  match(await page.locator('#note').innerText(), /^(Cannot read|The game stopped)/)
+  match(await page.locator('#note').innerText(), /^Damaged: Gensec\.big, INI\.big, /)
 })
