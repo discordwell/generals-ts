@@ -10,7 +10,8 @@ type Kind = (typeof KINDS)[number]
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
 const BY_WORDS: [RegExp, Kind | null][] = [
   // Cliffs, paving and snow with rock or grass in it were tried, and the game's own looked better.
-  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|leaves|cliff|cobble|pav(ing|ement)|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
+  [/leaves/i, 'litter'],
+  [/transition|blend|edge|parking|spill|toxic|wood|road|crop|cliff|cobble|pav(ing|ement)|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
   [/snow/i, 'snow'],
   [/sand.*rocky/i, 'sand'], // Smooth, with few stones
   [/rocks?|gravel|pebble|rubble/i, 'gravel'],
@@ -26,12 +27,12 @@ const BY_WORDS: [RegExp, Kind | null][] = [
 const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
 
 /** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
-const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], dunes: [1, 0, -1] }
+const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], dunes: [1, 0, -1], litter: [1, 0.4, -0.6] }
 /**
  * How much stays of the player's own picture of it, which the crate lays in patches, so that no tile is seen in it (rust/draw/src/enhance_tiles.rs). Bare ground looks the way its map wants it only with that. A meadow is all ours,
  * unless something else is in it than grass.
  */
-const KEPT: Partial<Record<Kind, number>> = { sand: 0.85, dunes: 0.7, earth: 1, gravel: 1, concrete: 1, asphalt: 1 }
+const KEPT: Partial<Record<Kind, number>> = { litter: 0.35, sand: 0.85, dunes: 0.7, earth: 1, gravel: 1, concrete: 1, asphalt: 1 }
 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
@@ -160,7 +161,7 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
     }
     const isGrass = KINDS[kind] === 'grass'
     let kept = KEPT[KINDS[kind]!] ?? 0
-    if (motley > (isGrass ? MOTLEY_GRASS : MOTLEY) || (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN)) {
+    if ((motley > (isGrass ? MOTLEY_GRASS : MOTLEY) && KINDS[kind] !== 'litter') || (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN)) {
       if (!isGrass && kept === 0) return
       kept = 1
     }

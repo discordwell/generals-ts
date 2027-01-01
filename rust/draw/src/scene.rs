@@ -7,7 +7,7 @@ use paint::puff::Kind;
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
-use crate::enhance_green::Green;
+use crate::enhance_green::{Green, Home, Hour};
 use crate::enhance_holes::Hole;
 use crate::enhance_lain;
 use crate::enhance_light::{self, Light};
@@ -100,6 +100,15 @@ impl crate::format::Plain for Weather {}
 impl Weather {
     fn is_night(&self) -> bool {
         self.suns[6][3] > 0.0
+    }
+    /// By its number in the game
+    fn hour(&self) -> Hour {
+        match self.suns[13][3] as u32 {
+            1 => Hour::Morning,
+            3 => Hour::Evening,
+            4 => Hour::Night,
+            _ => Hour::Noon,
+        }
     }
 }
 impl Default for Weather {
@@ -640,24 +649,28 @@ impl Scene {
         self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, ground.winter.clear(ground.light()));
     }
 
+    /// The house with this row, on the ground
+    fn foot(winter: &mut Winter, unit: &Unit, model: &Model, geometry: &Geometry) -> Option<Foot> {
+        let [left, low, right, top, high, _] = winter.foot(unit.look, model, geometry)?;
+        let turn = unit.turn.map(|k| k as f32 / 32767.0);
+        let middle = add(unit.place, rotate(turn, [0.5 * (left + right) * unit.scale, 0.5 * (low + top) * unit.scale, 0.0]));
+        let along = rotate(turn, [1.0, 0.0, 0.0]);
+        Some(Foot {
+            middle: [middle[0], middle[1]],
+            ground: unit.place[2],
+            along: [along[0], along[1]],
+            half: [0.5 * (right - left) * unit.scale, 0.5 * (top - low) * unit.scale],
+            high: high * unit.scale,
+        })
+    }
+
     /// Where the wind heaps the snow: enhance_snow.rs
     fn look_at_houses(&mut self) {
         let Some(Ground { winter, head, .. }) = self.ground.as_mut().filter(|ground| ground.winter.is_there()) else { return };
         let mut seen = BTreeSet::new();
         for group in self.frames.groups.iter().filter(|group| group.marks & STANDS != 0) {
             for at in group.all() {
-                let unit = self.frames.unit(at);
-                let Some([left, low, right, top, high, _]) = winter.foot(unit.look, &self.models[group.model], &self.geometry) else { continue };
-                let turn = unit.turn.map(|k| k as f32 / 32767.0);
-                let middle = add(unit.place, rotate(turn, [0.5 * (left + right) * unit.scale, 0.5 * (low + top) * unit.scale, 0.0]));
-                let along = rotate(turn, [1.0, 0.0, 0.0]);
-                let foot = Foot {
-                    middle: [middle[0], middle[1]],
-                    ground: unit.place[2],
-                    along: [along[0], along[1]],
-                    half: [0.5 * (right - left) * unit.scale, 0.5 * (top - low) * unit.scale],
-                    high: high * unit.scale,
-                };
+                let Some(foot) = Self::foot(winter, self.frames.unit(at), &self.models[group.model], &self.geometry) else { continue };
                 seen.insert(self.frames.name(at));
                 winter.stands(head, self.frames.name(at), Some(foot));
             }
@@ -686,10 +699,11 @@ impl Scene {
         [x, y, if self.is_clear() { z * enhance_snow::LOW } else { z }, bright]
     }
 
-    /// What clear air leaves of the light on level ground, or 0 where the map's own is right
+    /// What clear air leaves of the light on roads, and rain of their colour, or 0 where the map's own is right
     pub fn air(&self) -> Vector {
         match &self.ground {
             Some(ground) if self.is_clear() => ground.winter.air(ground.light()),
+            Some(ground) if ground.own.is_on(self.enhance) => ground.land.on_roads(),
             _ => [0.0; 3],
         }
     }
@@ -866,7 +880,16 @@ impl Scene {
         ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
         ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
-        ground.grown = Pressed { texture: self.trees.as_mut().map_or(0, |trees| self.green.draw(trees, ground, view, way, sun)), way };
+        let hour = self.weather.hour();
+        self.green.lit.clear();
+        for group in self.frames.groups.iter().filter(|group| hour == Hour::Night && group.marks & STANDS != 0) {
+            let model = &self.models[group.model];
+            if Home::is_lit(model) {
+                self.green.lit.extend(group.all().filter_map(|at| Self::foot(&mut ground.winter, self.frames.unit(at), model, &self.geometry)).map(Home::of));
+            }
+        }
+        ground.grown = Pressed { texture: self.green.draw(self.trees.as_ref(), &mut self.tracks, ground, view, way, sun), way };
+        ground.land.go_on(view.time, self.effects.snow.map_or(0.0, |snow| snow.velocity), hour);
     }
 
     /// The shade of trees, over the ground and its roads

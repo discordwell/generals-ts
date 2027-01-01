@@ -66,6 +66,8 @@ Soil theirsAt(sampler2D tiles, vec2 tile, vec2 dx, vec2 dy, vec4 place, bool lea
   all.lean /= sum;
   around /= sum;
   all.colour *= 1. + .06 * (wideFar.y + wideNear.y - 1.);
+  // What has been sown does not stand equally well everywhere.
+  if (place.w > 0.) all.colour *= mix(vec3(1.06, 1.03, .95), vec3(.91, .98, .93), smoothstep(-.35, .35, wideFar.x + wideNear.w - 1.));
   return all;
 }
 ";

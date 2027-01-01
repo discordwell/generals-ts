@@ -275,7 +275,7 @@ export class Drawing {
   }
   /** What is drawn until `endWater` is water, writes its depth and leaves something in the stencil buffer, which is empty now. */
   beginWater(): void { this.crate.begin_water() }
-  /** What clear air leaves of the light of this map, or null where there is no snow of ours */
+  /** `Scene::air`, or null where the map has its own light and is dry */
   air(): readonly number[] | null {
     const air = [0, 1, 2].map(part => this.crate.clear_air(part))
     return air[0]! > 0 ? air : null

@@ -102,21 +102,20 @@ fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
     }
 }
 
-/// For enhance_green.rs: how much of what falls from trees stays on it.
+/// For enhance_green.rs: how much of what falls from trees stays on it; how far it drinks and turns to mud; how well water stands on it; how much it is a meadow, with dew on it in the morning
 fn likes(kind: Option<Kind>, laid: u32) -> [f32; 4] {
-    let litter = match kind {
-        Some(Kind::Grass | Kind::Earth | Kind::Litter) => 1.0,
-        Some(Kind::Gravel) => 0.6,
-        Some(Kind::Sand) => 0.3,
-        Some(Kind::Dunes | Kind::Snow) => 0.0,
-        Some(Kind::Concrete | Kind::Asphalt) => 0.15,
-        None => match laid {
-            LAID => 0.15,
-            SNOWED => 0.0,
-            _ => 0.85,
-        },
-    };
-    [litter, 0.0, 0.0, 0.0]
+    match kind {
+        Some(Kind::Grass | Kind::Litter) => [1.0, 0.8, 0.6, 1.0],
+        Some(Kind::Earth) => [1.0, 1.0, 0.95, 0.0],
+        Some(Kind::Gravel) => [0.6, 0.45, 0.6, 0.0],
+        Some(Kind::Sand) => [0.3, 0.55, 0.3, 0.0],
+        Some(Kind::Dunes) => [0.0, 0.5, 0.0, 0.0],
+        Some(Kind::Snow) => [0.0; 4],
+        Some(Kind::Concrete | Kind::Asphalt) => [0.15, 0.25, 0.85, 0.0],
+        None if laid == LAID => [0.15, 0.2, 0.75, 0.0],
+        None if laid == SNOWED => [0.0; 4],
+        None => [0.85, 0.6, 0.55, 0.3],
+    }
 }
 
 /// One of the map's tiles, as the page has seen it
@@ -608,32 +607,41 @@ pub fn pixel() -> String {
 pub const PIXEL_COLOUR: &str = "
   lookAround();
   Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
-  float litter = grownAt(world.xy).g;
-  if (litter > 0.) strew(soil, firstClass[0].z, litter);
+  vec4 over = grownAt(world.xy);
+  if (over.g > 0.) strew(soil, firstClass[0].z, over.g);
+  if (over.a > .1) churn(soil, firstClass[0].z, over.a);
   float wet = worldAndWet.w;
   if (wet > 0.) soak(soil, firstClass[0].z, wet);
   vec4 track = pressedAt(world.xy);
   if (track.a > 0.) press(soil, track, firstClass[0].z);
   float share = 1.;
+  vec4 likes = likesOf(firstClass[0].z);
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
-    if (litter > 0.) strew(upper, secondClass[0].z, litter);
+    if (over.g > 0.) strew(upper, secondClass[0].z, over.g);
+    if (over.a > .1) churn(upper, secondClass[0].z, over.a);
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
+    likes = mix(likes, likesOf(secondClass[0].z), k);
   }
 #else
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
   if (holesWay[2].w > 0.) burn(soil);
+  bloom(soil, likes, over, track.a);
+  float pool = green[3].z > 0. ? rainOn(soil, likes, clamp(-track.z, 0., 1.), over.a) : 0.;
 #ifdef FINE
   vec4 c = vec4(soil.colour * lightAt(colour.rgb, up, up + soil.lean), share);
 #else
   vec4 c = vec4(soil.colour * colour.rgb * relief(soil.lean), share);
 #endif
   if (soil.snow > 0.) c.rgb = mix(c.rgb, snowLit(c.rgb, soil.lean), soil.snow);
+  if (over.b > 0.) c.rgb += soil.colour * vec3(1.12, .84, .40) * over.b; // from windows
+  shineOn(c.rgb, soil, likes, pool);
+  mistOver(c.rgb, soil, colour.rgb);
 ";
 
 #[cfg(test)]

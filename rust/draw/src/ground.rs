@@ -27,7 +27,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
-use crate::enhance_green;
+use crate::enhance_green::{self, Land};
 use crate::enhance_ground::{self, Dust, Own};
 use crate::enhance_holes::{self, Hole, Holes};
 use crate::enhance_light::{self, FINE};
@@ -255,6 +255,7 @@ pub struct Ground {
     pub hollow: Pressed,
     /// What the trees in this picture throw onto the ground: enhance_green.rs
     pub grown: Pressed,
+    pub land: Land,
     /// Those that have just happened, until somebody has thrown up what flies
     pub blasts: Vec<Hole>,
     /// What lies on this map has not been looked at yet.
@@ -370,6 +371,7 @@ impl Ground {
             holes,
             hollow: Pressed::default(),
             grown: Pressed::default(),
+            land: Land::default(),
             blasts: Vec::new(),
             is_unknown: true,
         })
@@ -897,10 +899,8 @@ impl Ground {
             }
             if program.places[9] >= 0 {
                 let [across, up, [x, y, z, _]] = self.grown.way;
-                gl::uniform4fv(
-                    program.places[9],
-                    &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], enhance_green::said(&self.own, enhance.lively)],
-                );
+                let [a, b, c] = self.land.said(&self.heights, step, &self.own, enhance.lively, self.sun.level(), self.sun.towards()[2]);
+                gl::uniform4fv(program.places[9], &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], a, b, c]);
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights

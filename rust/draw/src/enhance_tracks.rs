@@ -135,6 +135,7 @@ pub struct Pressed {
 struct Programs {
     press: Program,
     dust: Program,
+    count: Program,
     array: u32,
     list: u32,
 }
@@ -163,6 +164,16 @@ pub struct Tracks {
     laid: Vec<[u32; 2]>,
     /// Nothing has changed since the picture was drawn with this camera, at this time.
     drawn: Option<([[f32; 4]; 4], f32, bool)>,
+    /// How often it has been drawn
+    times: u32,
+}
+
+/// What is drawn with the stretches: how they press the ground, the dust that they leave on a road, and how many have gone over a place
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum What {
+    Press,
+    Dust,
+    Count,
 }
 
 fn square_of(row: &Row) -> [i16; 2] {
@@ -273,12 +284,24 @@ impl Tracks {
             self.drawn = Some((view.camera, now, is_loud));
             self.look(&view.camera, now, |place| !is_loud && ground.has_snow(place));
             self.send();
+            self.times += 1;
             if !self.seen.is_empty() {
                 self.draw_pressed(way, view);
             }
         }
         // Where nothing leads into it nobody looks.
         self.sheet.as_ref().filter(|_| !self.seen.is_empty()).map_or_else(Pressed::default, |sheet| Pressed { texture: sheet.texture, way })
+    }
+
+    /// For enhance_green.rs: another number whenever what is pressed has changed, and 0 where nothing is
+    pub fn pressed(&self) -> u32 {
+        if self.seen.is_empty() { 0 } else { self.times }
+    }
+    /// Adds to the fourth number of what is bound how many have gone over each place. 1 is some six of them.
+    pub fn count_over(&mut self, way: [[f32; 4]; 3]) {
+        if !self.seen.is_empty() {
+            self.run(What::Count, &[way[0], way[1], way[2], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]]);
+        }
     }
 
     fn send(&mut self) {
@@ -315,7 +338,7 @@ impl Tracks {
         gl::enable(gl::BLEND);
         gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
         let said = [way[0], way[1], way[2], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]];
-        self.run(false, &said);
+        self.run(What::Press, &said);
         gl::color_mask(gl::COLOUR);
         gl::disable(gl::BLEND);
     }
@@ -351,11 +374,11 @@ impl Tracks {
         said[4] = view.place;
         said[5] = [head.border as f32, head.cell, head.step, 0.0];
         said[6] = ground.towards_sun();
-        self.run(true, &said);
+        self.run(What::Dust, &said);
         // The marks go as they have come.
         gl::color_mask(0);
         gl::stencil_func(gl::ALWAYS, 0, ONCE);
-        self.run(true, &said);
+        self.run(What::Dust, &said);
         gl::color_mask(gl::COLOUR);
         gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, gl::KEEP);
         gl::stencil_mask(255);
@@ -364,10 +387,14 @@ impl Tracks {
         gl::disable(gl::BLEND);
     }
 
-    fn run(&mut self, is_dust: bool, said: &[[f32; 4]; SAID]) {
+    fn run(&mut self, what: What, said: &[[f32; 4]; SAID]) {
         let Some(table) = &self.table else { return };
         let programs = self.programs.get_or_insert_with(build);
-        let (program, list) = if is_dust { (&programs.dust, &self.laid) } else { (&programs.press, &self.seen) };
+        let (program, list) = match what {
+            What::Press => (&programs.press, &self.seen),
+            What::Dust => (&programs.dust, &self.laid),
+            What::Count => (&programs.count, &self.seen),
+        };
         gl::active_texture(gl::TEXTURE0);
         gl::bind_texture(gl::TEXTURE_2D, table.texture);
         gl::use_program(program.number);
@@ -395,10 +422,14 @@ pub(crate) fn flattened(view: &View, ground: &Ground) -> [[f32; 4]; 3] {
 }
 
 fn build() -> Programs {
-    let program = |is_dust: bool| {
+    let program = |what: What| {
         let head = format!(
             "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n{}",
-            if is_dust { "#define DUST\n" } else { "" }
+            match what {
+                What::Press => "",
+                What::Dust => "#define DUST\n",
+                What::Count => "#define COUNT\n",
+            }
         );
         let vertex = VERTEX
             .replace("SAID", &SAID.to_string())
@@ -428,7 +459,7 @@ fn build() -> Programs {
     gl::vertex_attrib_i_pointer(0, 2, gl::UNSIGNED_INT, 8, 0);
     gl::vertex_attrib_divisor(0, 1);
     gl::bind_vertex_array(0);
-    Programs { press: program(false), dust: program(true), array, list }
+    Programs { press: program(What::Press), dust: program(What::Dust), count: program(What::Count), array, list }
 }
 
 const VERTEX: &str = "
@@ -486,6 +517,9 @@ void main() {
     place += ahead * at.x;
   } else {
     // The inner side of a bend goes less far.
+#ifdef COUNT
+    slip = 2.4; // Mud lies farther around than the tread that made it.
+#endif
     at = vec2(edge * size.y * (1.6 + .5 * slip), along + t * far - side * size.x * angle);
     place += left * at.x;
   }
@@ -556,6 +590,10 @@ float smearedAt(vec2 p, float soft) {
 
 void main() {
   bool isSmear = how.x != 0;
+#ifdef COUNT
+  pixel = vec4(0., 0., 0., .17 * there.x * smoothstep(1., .35, abs(at.x) / (isSmear ? 1.25 * tread.y : 2.8 * tread.x)));
+  return;
+#endif
   float wide = tread.x * (1. + .3 * there.y);
   // No edge is drawn with a ruler, and what was pushed out lies in crumbs.
   rough = .25 + 1.1 * noise(world * .6) * (.6 + .8 * noise(world * 2.3));

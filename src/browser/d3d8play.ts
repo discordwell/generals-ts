@@ -45,7 +45,7 @@ export interface CrateHere {
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
   darken(view: Float32Array, color: number, mask: number): WebGLFramebuffer | null
-  /** What clear air leaves of the light of this map, red, green and blue. Null: all of it. */
+  /** What clear air leaves of the light on roads and rain of their colour, red, green and blue. Null: all of it. */
   air(enhance: number): readonly number[] | null
   /** The surface of water comes next. False: its step does nothing with it. */
   beginWater(enhance: number): boolean
