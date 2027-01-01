@@ -1,5 +1,6 @@
 // What whoever hosts sees: the link for the others, who is there, and a key for each thing that can be done.
 
+import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +9,7 @@ import { Worker } from 'node:worker_threads'
 import type { RoomNow } from '../../src/net/room.ts'
 import { FAULTS, forgetFaults, keepFaults } from './faults.ts'
 import type { FromGames, ToGames } from './games.ts'
+import { addressHere } from './here.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
 import type { Work } from './main.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
@@ -46,8 +48,10 @@ export async function showWindow(program: URL): Promise<void> {
   forgetFaults(folder)
   keepFaults(folder)
   const house = await ownAddresses()
+  /** By it the browser of whoever sits here is known: here.ts. */
+  const secret = randomBytes(32).toString('hex')
   const begin = (work: Work): Worker => new Worker(program, { workerData: work })
-  const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted })
+  const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted, word: secret })
   const tell = (message: ToServer): void => server.postMessage(message)
   /** Looks for the game's files, and opens the page with them. */
   let games: Worker | null = null
@@ -82,6 +86,7 @@ export async function showWindow(program: URL): Promise<void> {
   const place = (): string => keptAt(folder, port)
   const placeOfFiles = (): string => join(place(), 'files.json')
   const placeOfDoor = (): string => join(place(), 'door')
+  const page = (): string => `http://localhost:${port}`
   const tunnelEnded = (): void => {
     tunnel = null
     tell({ kind: 'link', address: best() })
@@ -94,7 +99,7 @@ export async function showWindow(program: URL): Promise<void> {
   /** Without a room it is the page with both games. */
   const openHere = (code?: string, mark: string = game): void => {
     const path = code === undefined ? '' : `${code}${mark}`
-    if (hasFailed) return void openPage(`http://localhost:${port}/${path}`).then(isOpen => isOpen || sayUnopened(path))
+    if (hasFailed) return void openPage(addressHere(page(), secret, path)).then(isOpen => isOpen || sayUnopened(path))
     games ??= lookForGames()
     tellGames({ kind: 'open', path })
   }
@@ -240,7 +245,7 @@ export async function showWindow(program: URL): Promise<void> {
   }
 
   function lookForGames(): Worker {
-    const worker = begin({ kind: 'games', page: `http://localhost:${port}`, place: placeOfFiles() })
+    const worker = begin({ kind: 'games', page: page(), word: secret, place: placeOfFiles() })
     worker.on('message', (message: FromGames) => {
       if (message.kind === 'unopened') return sayUnopened(message.path)
       looked = message.kind === 'looks' ? message.part : null
@@ -265,6 +270,8 @@ export async function showWindow(program: URL): Promise<void> {
       else leaveTunnel(place())
       if (existsSync(placeOfDoor())) void change(message.isBack ? toggleDoor : closeLeft)
       tell({ kind: 'link', address: best() })
+      // So it is known from the first moment on whether his tunnel says who comes by it: here.ts.
+      if (given) void fetch(given, { signal: AbortSignal.timeout(10_000) }).catch(() => {})
       // The page of whoever plays here is still open, and comes back by itself.
       if (message.isBack) games = lookForGames()
       else if (!isQuiet) openHere()

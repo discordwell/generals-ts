@@ -5,7 +5,7 @@ import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { createSocket } from 'node:dgram'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -60,7 +60,7 @@ async function start(isSeen = false): Promise<string> {
   if (host?.exitCode === null && host.signalCode === null) await end('SIGKILL')
   const words = [process.execPath, join(folder, 'host.mjs'), '--no-page', '--port', String(PORT)]
   window = ''
-  host = spawn(isSeen ? 'script' : words.shift()!, isSeen ? ['-qefc', words.map(word => `'${word}'`).join(' '), '/dev/null'] : words, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, HOME: folder } })
+  host = spawn(isSeen ? 'script' : words.shift()!, isSeen ? ['-qefc', words.map(word => `'${word}'`).join(' '), '/dev/null'] : words, { stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, HOME: folder, PATH: `${folder}:${process.env.PATH}` } })
   started.push(host)
   host.stdout!.setEncoding('utf8').on('data', piece => (window += piece))
   const code = (): string | undefined => /:\d+\/(\w+)/.exec(window)?.[1]
@@ -105,6 +105,18 @@ test('a port is closed with the window also when people are in the room, and ope
   await until('open again', () => open.has(`${PORT}`))
   await end('SIGTERM')
   assert.deepEqual([...open], [])
+})
+
+test('the page that the program opens is known as that of whoever hosts, and the address in it goes no further', { skip: process.platform !== 'linux' }, async () => {
+  const opened = join(folder, 'opened')
+  writeFileSync(join(folder, 'xdg-open'), `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 })
+  const code = await start()
+  host!.stdin!.write('1')
+  await until('opened', () => existsSync(opened) || !host!.stdin!.write('x')) // Any key ends the search for the game.
+  const { status, headers } = await fetch(readFileSync(opened, 'utf8').trim(), { redirect: 'manual' })
+  assert.deepEqual([status, headers.get('location')], [302, `/${code}`])
+  assert.match(headers.get('set-cookie')!, /^here=/)
+  await end('SIGTERM')
 })
 
 test('a fault does not show the folders of this machine in the window', { skip: spawnSync('script', ['-V']).status !== 0 }, async () => {

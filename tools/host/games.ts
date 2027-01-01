@@ -6,6 +6,7 @@ import { parentPort } from 'node:worker_threads'
 import { GAMES, type Games, NO_GAME, playable } from '../../src/browser/page/folders.ts'
 import { keepFaults } from './faults.ts'
 import { type Kept, shareFiles } from './files.ts'
+import { addressHere } from './here.ts'
 import { openPage } from './machine.ts'
 import { findOnMachine, foldersOf, thisMachine } from './search.ts'
 
@@ -30,6 +31,8 @@ const SOON = 1500
 export interface GamesOptions {
   /** The origin of the page. */
   page: string
+  /** That of Here. */
+  word: string
   /** Where the address of the files is kept for the next start, in case that this program does not end by the key Q. A page that is open then reads on. */
   place: string
 }
@@ -42,7 +45,7 @@ function read<T>(file: string): T | null {
   }
 }
 
-export async function handOutGames(folder: string, { page, place }: GamesOptions): Promise<void> {
+export async function handOutGames(folder: string, { page, word, place }: GamesOptions): Promise<void> {
   keepFaults(folder)
   const say = (message: FromGames): void => parentPort!.postMessage(message)
   const enough = new AbortController()
@@ -76,7 +79,7 @@ export async function handOutGames(folder: string, { page, place }: GamesOptions
     if (share) writeFileSync(place, JSON.stringify(share.kept), { mode: 0o600 })
   } catch {} // Then a page that is open at the next crash has to be loaded again.
   open = path => {
-    const address = `${page}/${path}`
+    const address = addressHere(page, word, path)
     void openPage(`${address}${address.includes('#') ? '' : '#'}${share?.ticket() ?? NO_GAME}`).then(isOpen => isOpen || say({ kind: 'unopened', path }))
   }
   // A fault with one file must not end the game that is on.

@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import type { Relay } from '../../src/net/relay.ts'
 import type { RoomNow } from '../../src/net/room.ts'
 import { keepFaults } from './faults.ts'
+import { Here, SIGN } from './here.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
 import { namedMachines } from '../relay/machines.ts'
@@ -40,8 +41,6 @@ export type ToServer =
   /** No game shall go on when this program starts again. */
   | { kind: 'forget' }
 
-/** All codes and all addresses of files begin with it. */
-const SIGN = 'go'
 const PORTS = 10
 /** Cloudflare lets 200 through at once, and no single address shall have them all. A player has three. */
 const LINES = 120
@@ -52,24 +51,31 @@ const COMES_BACK = 8000
 export const keptAt = (folder: string, port: number): string => join(folder, 'rooms', String(port))
 
 /** What the thread of the window says to this one when it begins. */
-export interface HostOptions { port: number; hasList: boolean }
+export interface HostOptions {
+  port: number
+  hasList: boolean
+  /** That of Here. */
+  word: string
+}
 
-export function serve(folder: string, { port: wanted, hasList }: HostOptions): void {
+export function serve(folder: string, { port: wanted, hasList, word }: HostOptions): void {
   keepFaults(folder)
   const say = (message: FromServer): void => parentPort!.postMessage(message)
   let link = ''
   let isVisited = false
+  const here = new Here(word)
   const RECORDING = `/${SIGN}/recording/`
   const PICTURES = `/${SIGN}/art/`
   // A rented machine may play the matches of this house: docs/hosted.md.
   const machines = namedMachines()
   const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? (machines.isHere ? HAS_OWN_MACHINE : HAS_MACHINES) : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
-  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, answer: (request, response) => {
-    const isHere = isFromHere(request)
-    if (!isHere && !isVisited) say({ kind: 'visited' })
-    isVisited ||= !isHere
+  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, isHere: here.is, answer: (request, response) => {
+    if (here.opens(request, response)) return true
+    const isVisit = !isFromHere(request)
+    if (isVisit && !isVisited) say({ kind: 'visited' })
+    isVisited ||= isVisit
     if (request.url!.startsWith(RECORDING)) {
-      recordings.answer(request.url!.slice(RECORDING.length), request, response, isHere).catch(() => response.destroy())
+      recordings.answer(request.url!.slice(RECORDING.length), request, response, here.is(request)).catch(() => response.destroy())
       return true
     }
     if (request.url!.startsWith(PICTURES)) {
@@ -77,7 +83,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
       return true
     }
     // The host's own page stands at an address that is good for nobody else, and asks for the one behind "Copy link".
-    if (!isHere || request.url !== `/${SIGN}/link.txt`) return false
+    if (isVisit || request.url !== `/${SIGN}/link.txt`) return false
     response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(link)
     return true
   } })

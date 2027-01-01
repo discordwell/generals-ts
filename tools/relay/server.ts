@@ -98,7 +98,7 @@ export class Page {
   }
 }
 
-const isLoopback = (address: string): boolean => /^(::ffff:)?127\.|^::1$/.test(address)
+export const isLoopback = (address: string): boolean => /^(::ffff:)?127\.|^::1$/.test(address)
 /** Whether a browser on this very machine asks, and not somebody who comes through a proxy on it. */
 export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
   isLoopback(socket.remoteAddress ?? '') && headers['x-forwarded-for'] === undefined && /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(headers.host ?? '')
@@ -109,9 +109,9 @@ export const NO_LIST = '<meta name="no-list">'
 export const HAS_MACHINES = '<meta name="machines">'
 /** The same where the host plays on the very computer that plays the match for all: he could see everything. */
 export const HAS_OWN_MACHINE = '<meta name="machines" content="own">'
-/** Somebody in the same house, whose packets do not go over its line to the outside. */
-export const isNear = ({ headers, socket }: IncomingMessage): boolean =>
-  headers['x-forwarded-for'] === undefined && /^((::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|::1$|f[c-e])/i.test(socket.remoteAddress ?? '')
+/** Somebody in the same house, whose packets do not go over its line to the outside. Who comes from this machine and asks for another name has been led here by a tunnel. */
+export const isNear = (request: IncomingMessage): boolean =>
+  isFromHere(request) || request.headers['x-forwarded-for'] === undefined && /^((::ffff:)?(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|f[c-e])/i.test(request.socket.remoteAddress ?? '')
 
 export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
   sign: string
@@ -120,10 +120,12 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
   /** So many lines at once has an address behind a proxy that does not carry many itself. */
   linesBehindProxy?: number
   connections?: number
+  /** Whoever sits at this machine. Hears of every request. */
+  isHere?: (request: IncomingMessage) => boolean
   /** Is asked before the page, and says whether it has taken the request. */
   answer?: (request: IncomingMessage, response: ServerResponse) => boolean
 }
-export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
+export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, isHere = isFromHere, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
   const visitors = new Visitors(), unread = new Unread()
   setInterval(() => visitors.forget(performance.now()), 60_000).unref()
   let connections = 0
@@ -131,9 +133,9 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   const addressOf = (request: IncomingMessage): string => household(behindProxy(request) || (request.socket.remoteAddress ?? ''))
   /** Counts the connection until it ends, unless there are too many. */
   const comes = (request: IncomingMessage): boolean => {
-    const address = addressOf(request)
+    const address = addressOf(request), isOwner = isHere(request)
     unread.said(request.socket)
-    if (connections >= most && !isFromHere(request) || !visitors.comes(address, performance.now(), behindProxy(request) ? linesBehindProxy : undefined)) return false
+    if (connections >= most && !isOwner || !visitors.comes(address, performance.now(), behindProxy(request) ? linesBehindProxy : undefined)) return false
     connections += 1
     request.socket.once('close', () => {
       connections -= 1
@@ -154,7 +156,7 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   // No line is used twice. What somebody asks behind his first question gets a short no.
   server.maxRequestsPerSocket = 1
   server.on('connection', line => unread.comes(line, isLoopback(line.remoteAddress ?? '') ? null : household(line.remoteAddress ?? '')))
-  const rooms = new Rooms({ sign, addressOf, isOwner: isFromHere, isNear, ...list })
+  const rooms = new Rooms({ sign, addressOf, isOwner: isHere, isNear, ...list })
   rooms.take(server, comes)
   return { server, rooms }
 }

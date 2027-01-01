@@ -30,7 +30,8 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | 1 to 9 | goes into a room |
 | Q | ends it. The tunnel and the port close with it, and a running game is over |
 
-Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one.
+Whoever has a tunnel or a web server of his own already gives its address behind the start file, `host.cmd play.example.org` or `sh host.sh play.example.org`, and the link has that one. It should say in `x-forwarded-for` who comes, as web servers and most tunnels for pages do. Else all guests have one address here: together they get 400 lines, which are some 60 guests with a few pages on their way, and whoever keeps one of them out for good keeps out all.
+Where it does not say so only the pages that this program has opened count as those of the host, and not one that he has opened by hand.
 
 **When the program ends without Q**, by a crash, with its window or with the machine, start it again: a running game goes on at the same frame, the pages come back by themselves, and the links stay good. It needs the same port for that, and takes it. A tunnel is held by a process of its own, which waits ten minutes for the
 program and ends with Q; after a restart of the machine T makes another one, with another address. An open port in the router is asked for again. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
