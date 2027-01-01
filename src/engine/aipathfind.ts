@@ -1202,6 +1202,8 @@ export class PathfindCellBlock {
   declare readonly m_onLine: Int32Array
   /** In a large battle: who has to know when m_type, m_pinched or m_connectsToLayer change */
   declare m_sheet: LargeSheet | null
+  /** Of the map itself: whose zones these are */
+  declare m_zones: PathfindZoneManager | null
   /** In a large battle: which unit stands in a cell and which one has its place there. The original keeps that in the infos, of which there are not enough for thousands. */
   declare readonly m_posUnit: Int32Array | null
   declare readonly m_goalUnit: Int32Array | null
@@ -1209,6 +1211,7 @@ export class PathfindCellBlock {
     const count = width * height
     this.m_height = height
     this.m_sheet = null
+    this.m_zones = null
     this.m_posUnit = Large.on ? new Int32Array(count) : null
     this.m_goalUnit = Large.on ? new Int32Array(count) : null
     this.m_info = new Uint16Array(count)
@@ -1234,6 +1237,10 @@ export class PathfindCellBlock {
   at(x: number, y: number): PathfindCell { return this.cell(x * this.m_height + y) }
   /** delete []: the last one goes first. */
   destroy(): void { for (let i = this.m_cells.length - 1; i >= 0; i--) this.m_cells[i]?.destroy() }
+  typeChanges(i: number): void {
+    this.m_sheet?.touch(i)
+    this.m_zones?.typeChanged((i / this.m_height) | 0, i % this.m_height)
+  }
   /** For whoever has written into m_type and m_pinched itself: what the cells would have told each time. */
   typesChanged(): void {
     const { m_type: types, m_impassable: impassable, m_notClear: notClear } = this
@@ -1256,7 +1263,7 @@ export class PathfindCell {
   set m_info(info: number) { this.m_block.m_info[this.m_index] = info }
   get m_type(): PathfindCell_CellType { return this.m_block.m_type[this.m_index] as PathfindCell_CellType }
   set m_type(type: PathfindCell_CellType) {
-    if (this.m_block.m_sheet && this.m_type !== type) this.m_block.m_sheet.touch(this.m_index)
+    if (this.m_type !== type) this.m_block.typeChanges(this.m_index)
     this.m_block.m_type[this.m_index] = type
     setBit(this.m_block.m_impassable, this.m_index, IS_IMPASSABLE(type))
     setBit(this.m_block.m_notClear, this.m_index, type !== PathfindCell_CellType.CELL_CLEAR)
@@ -2549,13 +2556,17 @@ const scratchNdx = new ICoord2D()
 const modifiedBounds = new IRegion2D()
 const modifiedBlockBounds = new IRegion2D()
 
+const HAS_ZONES = 0
+const MAY_GET_ZONES = 1
+const GETS_NO_ZONES = 2
+
 export class PathfindZoneManager {
   m_blockOfZoneBlocks: ZoneBlock[] | null = null
   m_zoneBlocks: ZoneBlock[][] | null = null
   m_zoneBlockExtent: ICoord2D = new ICoord2D()
   /** ZoneBlock::m_markedPassable of all blocks */
   m_markedPassable: Uint8Array = new Uint8Array(0)
-  /** Not in the C++: the blocks in which a cell may have PathfindZoneManager_UNINITIALIZED_ZONE. Behind calculateZones there are none. */
+  /** Not in the C++: for each block whether all of its cells have a zone, as behind calculateZones, and if not, whether updateZonesForModify can find one for them: HAS_ZONES, MAY_GET_ZONES, GETS_NO_ZONES */
   m_unzoned: Uint8Array = new Uint8Array(0)
   m_maxZone: number = 0
   m_nextFrameToCalculateZones: number = 0
@@ -2605,11 +2616,19 @@ export class PathfindZoneManager {
       bounds.hi.y = globalBounds.hi.y
     }
 
+    if (bounds.lo.x > bounds.hi.x || bounds.lo.y > bounds.hi.y) return
+
     // The C++ looks at all blocks and passes over those that do not touch the bounds.
     const blockOf = (cell: number): number => Math.max(0, Math.floor(cell / PathfindZoneManager_ZONE_BLOCK_SIZE))
     const lastX = Math.min(this.m_zoneBlockExtent.x - 1, blockOf(bounds.hi.x - globalBounds.lo.x)), lastY = Math.min(this.m_zoneBlockExtent.y - 1, blockOf(bounds.hi.y - globalBounds.lo.y))
     for (let xBlock = blockOf(bounds.lo.x - globalBounds.lo.x); xBlock <= lastX; xBlock++) {
       for (let yBlock = blockOf(bounds.lo.y - globalBounds.lo.y); yBlock <= lastY; yBlock++) {
+        // All below is for cells without a zone. The bounds of a fence reach to the end of the map, and the C++ looks at each cell up to there.
+        const at = xBlock * this.m_zoneBlockExtent.y + yBlock
+        if (this.m_unzoned[at] !== MAY_GET_ZONES) {
+          this.m_zoneBlocks![xBlock][yBlock].setInteractsWithBridge(false)
+          continue
+        }
         const blockBounds = modifiedBlockBounds
         blockBounds.lo.x = globalBounds.lo.x + xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
         blockBounds.lo.y = globalBounds.lo.y + yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
@@ -2627,13 +2646,9 @@ export class PathfindZoneManager {
         if (blockBounds.lo.y < bounds.lo.y) {
           blockBounds.lo.y = bounds.lo.y
         }
-        if (blockBounds.lo.x > blockBounds.hi.x || blockBounds.lo.y > blockBounds.hi.y) {
-          continue
-        }
         this.m_zoneBlocks![xBlock][yBlock].setInteractsWithBridge(false)
-        // All below is for cells without a zone. The bounds of a fence reach to the end of the map, and the C++ looks at each cell up to there.
-        if (!this.m_unzoned[xBlock * this.m_zoneBlockExtent.y + yBlock]) continue
         const { lo, hi } = blockBounds
+        let isFilled = false
         for (let j = lo.y; j <= hi.y; j++) {
           for (let i = lo.x, cell = i * column + j; i <= hi.x; i++, cell += column) {
             if (zones[cell] !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
@@ -2643,6 +2658,7 @@ export class PathfindZoneManager {
               if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && type === types[cell - 1]) zones[cell] = zones[cell - 1]!
               if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && i < hi.x && type === types[cell + column - 1] && type === types[cell + column]) zones[cell] = zones[cell + column - 1]!
             }
+            if (zones[cell] !== PathfindZoneManager_UNINITIALIZED_ZONE) isFilled = true
           }
         }
         for (let j = hi.y; j >= lo.y; j--) {
@@ -2654,23 +2670,31 @@ export class PathfindZoneManager {
               if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && type === types[cell + 1]) zones[cell] = zones[cell + 1]!
               if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && i < hi.x && type === types[cell + column + 1] && type === types[cell + column]) zones[cell] = zones[cell + column + 1]!
             }
+            if (zones[cell] !== PathfindZoneManager_UNINITIALIZED_ZONE) isFilled = true
           }
         }
-        this.lookForUnzoned(map, xBlock, yBlock)
+        if (this.hasAllZones(map, xBlock, yBlock)) this.m_unzoned[at] = HAS_ZONES
+        // Whoever looks at the whole block once more finds no more for it, until something in it changes.
+        else if (!isFilled && lo.x % PathfindZoneManager_ZONE_BLOCK_SIZE === 0 && lo.y % PathfindZoneManager_ZONE_BLOCK_SIZE === 0 && hi.x === Math.min(lo.x + PathfindZoneManager_ZONE_BLOCK_SIZE - 1, globalBounds.hi.x) && hi.y === Math.min(lo.y + PathfindZoneManager_ZONE_BLOCK_SIZE - 1, globalBounds.hi.y)) this.m_unzoned[at] = GETS_NO_ZONES
       }
     }
   }
   /** For the cells that stand for another thing now. */
   forgetZone(map: PathfindCellBlock, x: number, y: number): void {
     map.at(x, y).setZone(PathfindZoneManager_UNINITIALIZED_ZONE)
-    this.m_unzoned[Math.floor(x / PathfindZoneManager_ZONE_BLOCK_SIZE) * this.m_zoneBlockExtent.y + Math.floor(y / PathfindZoneManager_ZONE_BLOCK_SIZE)] = 1
+    this.m_unzoned[Math.floor(x / PathfindZoneManager_ZONE_BLOCK_SIZE) * this.m_zoneBlockExtent.y + Math.floor(y / PathfindZoneManager_ZONE_BLOCK_SIZE)] = MAY_GET_ZONES
   }
-  private lookForUnzoned(map: PathfindCellBlock, xBlock: number, yBlock: number): void {
+  /** A cell of the map has another type now, and may have the zone of its neighbour with that. */
+  typeChanged(x: number, y: number): void {
+    const at = Math.floor(x / PathfindZoneManager_ZONE_BLOCK_SIZE) * this.m_zoneBlockExtent.y + Math.floor(y / PathfindZoneManager_ZONE_BLOCK_SIZE)
+    if (this.m_unzoned[at] === GETS_NO_ZONES) this.m_unzoned[at] = MAY_GET_ZONES
+  }
+  private hasAllZones(map: PathfindCellBlock, xBlock: number, yBlock: number): boolean {
     const { m_zone: zones, m_height: column } = map
     const x = xBlock * PathfindZoneManager_ZONE_BLOCK_SIZE, y = yBlock * PathfindZoneManager_ZONE_BLOCK_SIZE
     const lastX = Math.min(x + PathfindZoneManager_ZONE_BLOCK_SIZE, map.count / column), lastY = Math.min(y + PathfindZoneManager_ZONE_BLOCK_SIZE, column)
-    for (let i = x; i < lastX; i++) for (let j = y; j < lastY; j++) if (zones[i * column + j] === PathfindZoneManager_UNINITIALIZED_ZONE) return
-    this.m_unzoned[xBlock * this.m_zoneBlockExtent.y + yBlock] = 0
+    for (let i = x; i < lastX; i++) for (let j = y; j < lastY; j++) if (zones[i * column + j] === PathfindZoneManager_UNINITIALIZED_ZONE) return false
+    return true
   }
   /**
    * Calculate zones.  A zone is an area of the same terrain - clear, water or cliff.
@@ -2907,7 +2931,7 @@ export class PathfindZoneManager {
     flattenZones(terrainZones, hierarchicalZones, this.m_maxZone)
     flattenZones(crusherZones, hierarchicalZones, this.m_maxZone)
 
-    this.m_unzoned.fill(0)
+    this.m_unzoned.fill(HAS_ZONES)
     this.m_nextFrameToCalculateZones = 0xffffffff
   }
   /** What calculateZones of Generals does with two neighbours: it asks for all six kinds, where Zero Hour stops at the first. */
@@ -2992,7 +3016,7 @@ export class PathfindZoneManager {
 
     this.m_blockOfZoneBlocks = Array.from({ length: this.m_zoneBlockExtent.x * this.m_zoneBlockExtent.y }, () => new ZoneBlock())
     this.m_markedPassable = new Uint8Array(this.m_zoneBlockExtent.x * this.m_zoneBlockExtent.y).fill(1)
-    this.m_unzoned = new Uint8Array(this.m_markedPassable.length).fill(1)
+    this.m_unzoned = new Uint8Array(this.m_markedPassable.length).fill(MAY_GET_ZONES)
     this.m_zoneBlocks = []
     let i
     for (i = 0; i < this.m_zoneBlockExtent.x; i++) {
@@ -5091,6 +5115,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_zoneManager.allocateBlocks(this.m_extent)
       // Allocate cells.
       this.m_blockOfMapCells = new PathfindCellBlock(bounds.hi.x + 1, bounds.hi.y + 1)
+      this.m_blockOfMapCells.m_zones = this.m_zoneManager
       for (let i = 0; i < this.m_layers.length; i++) {
         if (i !== PathfindLayerEnum.LAYER_WALL && !this.m_layers[i].isUnused()) {
           this.m_layers[i].allocateCells(this.m_extent)
