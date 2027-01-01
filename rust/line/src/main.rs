@@ -185,7 +185,9 @@ fn play(history: &History, words: &Words) -> Option<Game> {
             tell(&game)
         }
         for (step, word) in game.said() {
-            if words_said.next_if(|(at, _)| *at == step).is_some_and(|(_, other)| *other != word) {
+            // Where a state was asked for the word is another number.
+            let isSame = |other: u32| other == word || history.asked.contains(&step);
+            if words_said.next_if(|(at, _)| *at == step).is_some_and(|(_, other)| !isSame(*other)) {
                 println!("another game within the last steps before step {step}, frame {}", game.world.frame);
                 return None;
             }

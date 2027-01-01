@@ -143,6 +143,11 @@ extern "C" fn play_random() {
 extern "C" fn play_sum() -> u32 {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, Play::sum))
 }
+/// The line wants that number behind this step.
+#[unsafe(no_mangle)]
+extern "C" fn play_asks(step: u32) {
+    CALLED.with_borrow_mut(|called| called.play.as_mut().into_iter().for_each(|play| play.asks(step)))
+}
 /// For a test: a sum for each part of the state, in the place of the rows.
 #[unsafe(no_mangle)]
 extern "C" fn play_sums() {

@@ -58,6 +58,7 @@ export interface Exports {
   play_save(): number
   play_random(): void
   play_sum(): number
+  play_asks(step: number): void
   play_differs(step: number): void
   play_take(): number
   play_parted(): number
@@ -558,6 +559,7 @@ export class RustLogic {
   /** Rust as the others see it. */
   private readonly healer: Healer = {
     sum: () => this.exports.play_sum() >>> 0,
+    asks: frame => this.exports.play_asks(frame),
     state: () => this.state(),
     take: bytes => {
       this.put(bytes)

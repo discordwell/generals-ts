@@ -38,6 +38,8 @@ export function wordsOf(msg: GameMessage, numbers: ReadonlyMap<string, number>):
 export interface Healer {
   /** Of the whole state as it is now */
   sum(): number
+  /** Behind this frame the line wants that sum: it is the word of this frame, also when Rust plays it again. */
+  asks(frame: number): void
   state(): Uint8Array
   /** The state of another machine in the place of its own. Whether it could be read. */
   take(state: Uint8Array): boolean
@@ -127,7 +129,8 @@ export class Together {
   behind(): void {
     const network = G.TheNetwork
     if (!network) return
-    const line = network.m_line as Partial<States>, frame = network.getLastFrame(), asks = this.isHealing ? null : line.asks?.(frame) ?? null
+    const line = network.m_line as Partial<States>, frame = network.getLastFrame(), isAsked = line.asks?.(frame) ?? null, asks = this.isHealing ? null : isAsked
+    if (isAsked) this.rust.asks(frame)
     if (asks) network.keepSum(this.rust.sum())
     network.frameDone()
     if (asks === 'state') {
@@ -146,6 +149,7 @@ export class Together {
     if (isRight) {
       if (this.beganAt + coming.frame - 1 > this.recordedTo) G.TheRecorder!.m_lacks = true
       network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
+      this.rust.asks(coming.frame)
     }
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')

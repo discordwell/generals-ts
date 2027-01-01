@@ -49,6 +49,8 @@ fields! {
         /// What was said behind so many steps
         words: Vec<(u32, u32)>, state;
         steps: u32, state;
+        /// Behind these steps somebody gives his state, and the word of all is the sum of the whole of it: also when such a step is played again.
+        asked: Vec<u32>, state;
     }
 }
 impl History {
@@ -58,8 +60,21 @@ impl History {
             return recording::read(bytes);
         }
         let mut history = History::default();
-        history.take(&mut bytes)?;
+        history.began.take(&mut bytes)?;
+        history.orders.take(&mut bytes)?;
+        history.words.take(&mut bytes)?;
+        history.steps.take(&mut bytes)?;
+        // The file of a fault, and what was kept before there was such a list, ends here.
+        if !bytes.is_empty() {
+            history.asked.take(&mut bytes)?
+        }
         Ok(history)
+    }
+    fn say(&mut self, step: u32, word: u32) {
+        match self.words.binary_search_by_key(&step, |(at, _)| *at) {
+            Ok(at) => self.words[at].1 = word,
+            Err(at) => self.words.insert(at, (step, word)),
+        }
     }
     fn orders_of(&self, step: u32) -> Option<&[u8]> {
         self.orders.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| &self.orders[at].1[..])
@@ -194,6 +209,16 @@ impl Game {
             self.said.push((self.step, word))
         }
         self.stood
+    }
+    /// The line asks for the sum of the whole state behind this step, which may be one that is still to come while the last seconds are played again. From now on that is the word of this step, as it is with all others.
+    pub fn asks(&mut self, step: u32) {
+        if let Err(at) = self.history.asked.binary_search(&step) {
+            self.history.asked.insert(at, step)
+        }
+        if self.step == step {
+            let word = self.sum();
+            self.history.say(step, word)
+        }
     }
     /// What the others have to hear since the last call: behind how many steps, and the word.
     pub fn said(&mut self) -> Vec<(u32, u32)> {
@@ -363,12 +388,11 @@ impl Game {
         while self.step < self.history.steps {
             let orders = self.history.orders_of(self.step).unwrap_or_default().to_vec();
             self.keep_copy();
-            if let Some(word) = self.play(&orders) {
+            let word = self.play(&orders);
+            let isAsked = self.history.asked.binary_search(&self.step).is_ok();
+            if let Some(word) = if isAsked { Some(self.sum()) } else { word } {
                 let step = self.step;
-                match self.history.words.binary_search_by_key(&step, |(at, _)| *at) {
-                    Ok(at) => self.history.words[at].1 = word,
-                    Err(at) => self.history.words.insert(at, (step, word)),
-                }
+                self.history.say(step, word);
                 if let Some(again) = self.again.as_mut().filter(|again| again.step == step && again.isGood.is_none()) {
                     again.isGood = Some(again.wanted.map_or(word != again.said, |wanted| word == wanted))
                 }
@@ -462,6 +486,35 @@ mod tests {
             game.frame(&[]);
         }
         assert!(matches!(game.healed(), Some((Healed::Back, at)) if at == step));
+        assert_eq!(game.sum(), truth.sum())
+    }
+
+    /// Behind such a step all say the sum of the whole state and not their usual word. Whoever had a flipped bit then played the last seconds again and again, and stayed apart for twenty seconds.
+    #[test]
+    fn a_bit_that_has_flipped_just_before_a_state_is_given_is_right_again_at_once() {
+        let (mut truth, mut game) = (game(), game());
+        let go = |truth: &mut Game, game: &mut Game, until: u32| {
+            while game.step < until {
+                truth.frame(&[]);
+                game.frame(&[]);
+            }
+        };
+        go(&mut truth, &mut game, 415);
+        (7..1000).find_map(|number| game.world.spoil(number)).expect("something can flip");
+        go(&mut truth, &mut game, 420);
+        let said = [&mut truth, &mut game].map(|it| {
+            it.asks(420);
+            it.history.words.last().copied().unwrap()
+        });
+        assert_eq!(said, [(420, truth.sum()), (420, game.sum())]);
+        go(&mut truth, &mut game, 433);
+        game.differs(420, &[said[0].1, said[0].1, said[1].1]);
+        while game.is_healing() {
+            truth.frame(&[]);
+            game.frame(&[]);
+        }
+        assert!(matches!(game.healed(), Some((Healed::Back, 420))));
+        assert!(game.said().contains(&said[0]), "the others hear it");
         assert_eq!(game.sum(), truth.sum())
     }
 }

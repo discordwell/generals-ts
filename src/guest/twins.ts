@@ -114,7 +114,7 @@ export class LetterTwins {
       // Nobody reads what logic.ts puts there.
       room: size => (out.holds(size), 0),
       play_reads: () => 1, play_begin: () => this.begin(), play_frame: () => this.frame(), play_rows: nothing, play_words: () => out.length,
-      play_anew: () => 0xffffffff, play_counter: nothing, play_flag: nothing, play_sum: nothing, play_look: noWords, play_random: noWords, play_sums: noWords, play_squads: noWords,
+      play_anew: () => 0xffffffff, play_counter: nothing, play_flag: nothing, play_sum: nothing, play_asks: nothing, play_look: noWords, play_random: noWords, play_sums: noWords, play_squads: noWords,
       // Nothing is saved here, and nobody can part from the others.
       play_save: nothing, play_history: nothing, play_state: nothing, play_ground: nothing, play_bytes: nothing, play_differs: noWords, play_take: nothing, play_parted: nothing, play_spoil: nothing,
     }

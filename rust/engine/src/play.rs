@@ -178,6 +178,10 @@ impl Play {
         self.rows = self.game.world.random.words.to_vec()
     }
 
+    /// See `Game::asks`.
+    pub fn asks(&mut self, step: u32) {
+        self.game.asks(step)
+    }
     pub fn sum(&self) -> u32 {
         self.game.sum()
     }

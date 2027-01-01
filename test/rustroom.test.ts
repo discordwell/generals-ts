@@ -27,7 +27,7 @@ test('whoever goes on from the state of another machine knows whose army stands 
   G.TheRecorder = {} as typeof G.TheRecorder
   const given: Uint8Array[] = [], state = Uint8Array.of(7, 8, 9)
   let taken: readonly number[] = []
-  const healer = { sum: () => 5, state: () => state, take: (bytes: Uint8Array) => { taken = [...bytes]; return true } } as Partial<Healer> as Healer
+  const healer = { sum: () => 5, asks: () => {}, state: () => state, take: (bytes: Uint8Array) => { taken = [...bytes]; return true } } as Partial<Healer> as Healer
   const begin = (line: Partial<Line & States>): Network => {
     const network = new Network({ take: (frame: number) => frames[frame - 1] ?? null, send() {}, ran() {}, loaded() {}, events: () => [], ...line } as Line & States, { getConstSlot: () => ({ isHuman: () => true }) } as unknown as GameInfo, 0)
     G.TheNetwork = network
@@ -59,7 +59,7 @@ test('a recording has the orders of each frame once and in their order, also whe
   G.TheNetwork = { m_line: {}, getLastFrame: () => line, getStanding: () => [], goOnFrom: (frame: number) => { line = frame } } as unknown as typeof G.TheNetwork
   G.TheRecorder = { UPDATE: () => void written.push(logic.m_frame), m_lacks: false } as unknown as typeof G.TheRecorder
   G.TheCommandList = { getFirstMessage: () => null } as unknown as typeof G.TheCommandList
-  const room = new Together({ take: () => true, sum: () => 1 } as unknown as Healer, 1)
+  const room = new Together({ take: () => true, sum: () => 1, asks: () => {} } as unknown as Healer, 1)
   const run = (frame: number, here: number): void => {
     line = frame
     logic.m_frame = here
