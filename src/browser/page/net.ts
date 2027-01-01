@@ -82,7 +82,11 @@ export class GpuNet {
       if (!adapter) return null
       const hasHalf = adapter.features.has('shader-f16')
       const device: Gpu = await adapter.requestDevice({ requiredFeatures: hasHalf ? ['shader-f16'] : [] })
-      return new GpuNet(device, hasHalf, file)
+      const net = new GpuNet(device, hasHalf, file)
+      // WebGPU does not throw when a shader is wrong, it answers with nothing. A grey picture stays grey.
+      const grey = await net.run(new Uint8Array(4 * 16 * 16).fill(128), 16, 16, 3)
+      if (grey.some((part, i) => i % 4 < 3 && Math.abs(part - 128) > 13)) throw new Error('It gives something else than on the processor.')
+      return net
     } catch (error) {
       console.warn('The net does not run on the graphics card.', error)
       return null

@@ -24,7 +24,7 @@ How the larger pictures are made: [enlarged-pictures.md](enlarged-pictures.md). 
 
 **The worker** (`src/browser/page/larger.ts`) looks into the set of enlarged pictures first, then into the browser's storage, and then makes one. For that it gets the picture back from the card, unpacked. So whatever a mod, a map of one's own or another language brings becomes larger too.
 
-**How one is made** (`rust/enlarge`): a net of 0.43 million numbers that has seen photographs of materials, packed as the games of those years packed them, makes the picture four times as large. It runs on the graphics card by WebGPU, in slices of three milliseconds with pauses three times as long, since the game draws there too. Without WebGPU it runs on up to six processors, 2 seconds for 256 by 256 points on one of them. Then:
+**How one is made** (`rust/enlarge`): a net of 0.43 million numbers that has seen photographs of materials, packed as the games of those years packed them, makes the picture four times as large. It runs on the graphics card by WebGPU, in slices of three milliseconds with pauses three times as long, since the game draws there too. Without WebGPU it runs on up to six processors, a second or less for 256 by 256 points on one of them. Then:
 
 - What a few points have in the mean is made to be as before, so no colour and no brightness shifts, and no point leaves the colours around it by much. Plain areas stay plain.
 - Where a picture has holes, the colours at their edges grow into them before the net sees it, or each leaf would have a rim. The holes themselves are enlarged along their edges. In the holes stays what was there, for whoever draws the picture without looking at them.
