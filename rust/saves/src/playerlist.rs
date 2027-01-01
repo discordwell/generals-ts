@@ -160,15 +160,15 @@ fn xferPlayer(w: &mut Now, this: Idx<Player>, xfer: &mut Linked) -> Done {
         }
     }
     let player = &mut w[this];
-    // ResourceGatheringManager and TunnelTracker: only who has no side is without them.
-    let hasSide = player.m_playerTemplate.is_some();
-    xferPresent(hasSide, xfer)?;
-    if hasSide {
+    // ResourceGatheringManager and TunnelTracker: only the neutral one is without them, whom no map describes. In missions there are others without a side.
+    let isDescribed = player.m_playerIndex != 0;
+    xferPresent(isDescribed, xfer)?;
+    if isDescribed {
         xferVersion(xfer, 1)?;
         all!(xfer &mut *player => m_supplyWarehouses m_supplyCenters)
     }
-    xferPresent(hasSide, xfer)?;
-    if hasSide {
+    xferPresent(isDescribed, xfer)?;
+    if isDescribed {
         Snapshot::xfer(&mut player.m_tunnelSystem, xfer)?
     }
     player.m_defaultTeam.xfer(xfer)?;

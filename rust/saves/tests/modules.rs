@@ -1,6 +1,6 @@
 //! Every class of modules can be made, saves itself, and is the same again when it is loaded.
 
-use enums::{AIStateType, AttackStateMachine_StateType, ModuleInterfaceType, ModuleType};
+use enums::{AIStateType, AttackStateMachine_StateType, ModuleInterfaceType, ModuleType, ObjectID};
 use math::basetype::{Coord3D, Region3D};
 use object::*;
 use saves::{Linked, Names};
@@ -267,4 +267,18 @@ fn who_has_just_died_goes_from_a_loaded_game_too() {
         logic::update(w);
         assert!(w.find::<Object>(number).is_none())
     }
+}
+
+/// In a mission most players of its map have no side. The file said that they had no centers and no tunnels at all, where the original has lists for them, and so no mission that was saved could be loaded.
+#[test]
+fn who_has_no_side_has_supply_centers_all_the_same() {
+    let ai = TheModuleFactory.iter().find(|it| it.name == "AIUpdateInterface").unwrap();
+    let (mut w, _, rules) = with(ai, "", Order::Exact);
+    let kept = saves::Kept::ofNewGame(&w);
+    w.put(kept);
+    let player = w.the::<PlayerList>().m_players[1];
+    assert!(w[player].m_playerTemplate.is_none());
+    w[player].m_supplyCenters.push(ObjectID(0x1234_5678));
+    let file = saves::save(&mut w, rules).unwrap();
+    assert!(file.windows(4).any(|it| *it == 0x1234_5678_u32.to_le_bytes()))
 }
