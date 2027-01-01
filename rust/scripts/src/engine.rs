@@ -699,6 +699,19 @@ impl ScriptEngine {
         let mut action = ScriptAction::default();
         xfer::State::take(&mut action, &mut words)?;
         let template = actionTemplate(action.m_actionType);
+        // Only this game knows which number a counter or a flag has.
+        let scripts = w.the::<ScriptEngine>().m_scripts.clone();
+        for (kind, parameter) in template.m_parameters.iter().zip(&mut action.m_parms) {
+            let names = match *kind {
+                Parameter_ParameterType::COUNTER => &scripts.counters,
+                Parameter_ParameterType::FLAG => &scripts.flags,
+                _ => continue,
+            };
+            let Some(at) = names.iter().position(|name| *name == parameter.m_string) else {
+                return Err(xfer::Error("no script of this map knows this counter or flag"));
+            };
+            parameter.m_int = at as i32 + 1
+        }
         match template.does {
             Some(Does::Here(does) | Does::Both(does)) => does(w, &action.m_parms),
             Some(Does::Page) => {}
