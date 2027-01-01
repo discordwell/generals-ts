@@ -21,6 +21,7 @@
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90'. More than once for several
 //   --leave 90        so many seconds after it he goes for good, and somebody else is the host
+//   --late 60         those who watch, and whoever has lost where a machine plays, see the match so many seconds later
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
 //   --judge           only judges what lies in that folder
 // Of several machines each has a part of the guests, and part 0 has the host:
@@ -49,7 +50,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -197,7 +198,7 @@ async function run(): Promise<void> {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
         door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }

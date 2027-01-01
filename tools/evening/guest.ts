@@ -37,6 +37,8 @@ export interface GuestOptions extends Guest {
   isOptimized: boolean
   /** And that a machine plays for all. */
   isHosted: boolean
+  /** Seconds by which those who watch see it later. */
+  late: number
   /** Minutes of each match, after which one after the other gives up. */
   matches: number[]
   /** So many are there before the host starts the first match, and the next ones. */
@@ -368,7 +370,7 @@ class Visitor {
   }
   /** The host chooses the map and the rules. */
   private async settle(): Promise<void> {
-    const { wanted, isOptimized, isHosted } = this.options
+    const { wanted, isOptimized, isHosted, late } = this.options
     const isThere = await this.ask(({ wanted, rules }) => {
       const { G } = Engine, path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === wanted.toLowerCase())
       if (!path) return false
@@ -378,6 +380,7 @@ class Visitor {
     }, { wanted, rules: isOptimized ? RULES_LARGE_BATTLES : RULES_ORIGINAL })
     if (!isThere) throw new Error(`the host has no map ${wanted}`)
     this.startedFor = 0
+    if (late > 0) await this.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), late)
     if (isHosted) {
       const more = this.page!.locator('.fold summary')
       await more.click()
