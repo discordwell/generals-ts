@@ -65,7 +65,22 @@ The first eight starts are four pairs of neighbours on Cinder Lake, Whitehorn, T
 ## Is it fair?
 
 `tools/maps.ts` prints for each start how far it is to supplies, oil, tech buildings and neighbours by land, how much room it has and how high it lies, and names what differs by more than an eighth. The first eight are looked at once more without the others.
-`node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where. `rust/x run melee` does the same natively in a tenth of the time, with `deal=yes`.
+`node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where. `node judge/melee.ts <Zero Hour> --starts --map Whitehorn --seeds 1-24 --minutes 12 --to FOLDER` does the same natively in a tenth of the time, for all twelve armies in turn.
+
+The answer for these files: not quite. 200 matches on each map, eight hard computers of one army, the twelve armies in turn, places dealt out evenly. They end after twelve minutes, so "ahead" is who has the most then, and none was played to its end. By chance each start would be ahead in 25.
+
+| Map | Ahead most often | Least often | Earned after ten minutes, against the mean of all eight | Chance alone gives wins as uneven |
+|---|---|---|---|---|
+| Lantern City | start 7, 35 | start 1, 17 | -2.0 to +1.5 % | 13 of 100 times |
+| Cinder Lake | start 3, 38 | start 5, 16 | -2.7 to +1.4 % | 5 of 100 times |
+| Reedwater | start 5, 40 | start 2, 9 | -4.6 to +3.6 % | less than 1 of 1,000 |
+| Ring of Rivers | start 4, 44 | start 1, 16 | -3.3 to +3.4 % | less than 1 of 1,000 |
+| The Long Thirst | start 4, 46 | start 3, 8 | -7.0 to +4.0 % | less than 1 of 1,000 |
+| Whitehorn | start 2, 48 | start 1, 7 | -3.9 to +4.0 % | less than 1 of 1,000 |
+| Meridian | start 5, 46 | start 4, 8 | -9.7 to +10.6 % | less than 1 of 1,000 |
+
+Why Meridian and the others are so is not known. Of the original's own six maps for eight, 24 matches each in the same way, the most even one lies between -6 and +4 %, and on the most uneven one a start earns 33 % more and was ahead in all 24. Few matches say little: after 20 to 36 on each map ours looked even. The engine changed a little while the 200 were played, the files of the maps did not. Computers of one army say nothing about people, or about
+games with more than eight.
 
 Three things make computer players rich or poor that nobody sees from above:
 

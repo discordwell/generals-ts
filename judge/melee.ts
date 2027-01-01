@@ -9,6 +9,8 @@
  *       --every 2          so many minutes from picture to picture
  *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit. --but AISkirmishPlayer: what has got a new field
  *
+ *   node judge/melee.ts <folder of Zero Hour> --starts --map Whitehorn --seeds 1-24 --minutes 12 --to FOLDER       who wins from where: hard computers, all of one side, the twelve sides in turn, places dealt out evenly. With --read only the table
+ *
  * Sides are those of the rules, 2 to 13, or -1 for one by chance.
  */
 import { execFile } from 'node:child_process'
@@ -21,7 +23,7 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values, positionals: [game] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
-    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, but: { type: 'string', default: '' }, long: { type: 'boolean', default: false }, starts: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
   },
 })
 
@@ -114,6 +116,27 @@ function compare(games: Game[]): void {
   })])}`)
 }
 
+/** Is every place of a map worth the same? What its player has earned after ten minutes, or at the end of a shorter game, against the mean of all, says more than who is ahead at the end. */
+function starts(games: Game[]): void {
+  const places = [...new Set(games.flatMap(({ who }) => [...who.values()].map(it => it.place)))].sort((a, b) => a - b), mean = (all: number[]): number => sum(all) / Math.max(1, all.length)
+  const rows = new Map(places.map(place => [place, { wins: 0, order: [] as number[], earned: [] as number[], centers: [] as number[], derricks: [] as number[], hunters: [] as number[] }]))
+  for (const game of games) {
+    const last = game.minutes.at(-1)!, ten = game.minutes.find(it => Math.round(it.minute) === 10) ?? last, out = new Map(only(game, 'out').map(it => [it.player, it.frame])), usual = mean(ten.players.map(it => it.earned))
+    const has = new Map(last.players.map(it => [it.player, it.value + it.earned])), row = (player: number): NonNullable<ReturnType<typeof rows.get>> => rows.get(game.who.get(player)!.place)!
+    ;[...game.who.keys()].sort((a, b) => (out.get(b) ?? Infinity) - (out.get(a) ?? Infinity) || (has.get(b) ?? 0) - (has.get(a) ?? 0)).forEach((player, i) => { row(player).order.push(i + 1); if (i === 0) row(player).wins++ })
+    for (const it of ten.players) {
+      const to = row(it.player)
+      to.earned.push(100 * it.earned / usual - 100)
+      to.centers.push(it.centers)
+      to.derricks.push(it.derricks)
+      to.hunters.push(ten.players.filter(({ enemy }) => enemy === it.player).length)
+    }
+  }
+  const error = (all: number[]): number => Math.sqrt(sum(all.map(it => (it - mean(all)) ** 2)) / Math.max(1, all.length - 1) / Math.max(1, all.length))
+  console.log(`\n== who wins from where, ${games.length} games\n${table([['start', 'wins', 'place', 'earned, % off the mean', '+-', 'supply centers', 'derricks', 'hunted by'], ...[...rows].map(([place, it]) =>
+    [place, it.wins, mean(it.order).toFixed(1), mean(it.earned).toFixed(1), error(it.earned).toFixed(1), mean(it.centers).toFixed(1), mean(it.derricks).toFixed(1), mean(it.hunters).toFixed(1)])])}`)
+}
+
 // ---- pictures
 
 type Colour = [number, number, number]
@@ -157,7 +180,7 @@ async function play(): Promise<string[]> {
   await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
     for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift()) {
       const out = join(values.to, `${values.map.toLowerCase().replaceAll(' ', '-')}-${values.count}-${seed}.jsonl`)
-      const words = ['run', 'melee', out, `map=${values.map}`, `count=${values.count}`, `levels=${values.levels}`, `sides=${values.sides}`, `seed=${seed}`, `minutes=${values.minutes}`, `threads=${values.threads}`, `maps=${join(root, 'maps')}`, ...passed]
+      const words = ['run', 'melee', out, `map=${values.map}`, `count=${values.count}`, `levels=${values.starts ? 'H' : values.levels}`, `sides=${values.starts ? 2 + seed % 12 : values.sides}`, `seed=${seed}`, ...values.starts ? ['deal=yes'] : [], `minutes=${values.minutes}`, `threads=${values.threads}`, `maps=${join(root, 'maps')}`, ...passed]
       try {
         const { stdout } = await promisify(execFile)(join(root, 'rust/x'), words, { env, maxBuffer: 1 << 26 })
         console.log(`${seed}: ${stdout.trim().replaceAll('\n', '. ')}`)
@@ -186,7 +209,8 @@ if (values.same) same(values.same.split(','), values.but.split(','))
 
 const games = (values.read ? values.read.split(',') : await play()).map(read).filter(({ minutes }) => minutes.length)
 for (const one of games) {
-  tell(one)
+  if (!values.starts) tell(one)
   if (values.ground) pictures(one, values.ground)
 }
-if (games.length) compare(games)
+if (values.starts) starts(games)
+else if (games.length) compare(games)
