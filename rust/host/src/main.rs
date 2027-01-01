@@ -3,7 +3,7 @@
 //!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 limit=0 pro=RULES teams=2, watchers=3 late=180 (seconds behind),
 //!                                                                      led=yes (computers lead the armies of those who sit there), own=FILE (a ZIP archive with the map)
 //!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
-//!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
+//!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key. lasting=yes, or LASTING in the environment: a war that does not end, in which computers lead the armies of people too. For trials
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
 //!
 //!     host again log=FOLDER watchers=1                                  plays a match that is over once more, for whoever watches: the last ten lie beside save=FOLDER, in FOLDER-past. It goes while somebody is there, and says their tickets
@@ -180,6 +180,8 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         key: key(words)?,
         save: words.text("save").unwrap_or("build/host").into(),
         tries,
+        // tools/machine.ts gives a machine words for its environment.
+        isLasting: words.text("lasting").is_some() || std::env::var_os("LASTING").is_some(),
     };
     let net = listen(words)?;
     println!("port {}", net.address.port());
@@ -214,7 +216,7 @@ fn again(words: &Words) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket))
     }
     let ours = ours::Ours::new(&key(words)?);
-    let place = play::Place { files: &files, folder, other: None };
+    let place = play::Place { files: &files, folder, other: None, isLasting: false };
     play::Play::new(net, ours, setup, game, before, None, place).again(entries).run();
     Ok(())
 }

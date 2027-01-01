@@ -42,6 +42,8 @@ pub struct Stand {
     pub save: PathBuf,
     /// So often this program has ended in the same match, one time shortly after the other: `SECONDS`
     pub tries: usize,
+    /// `Play::isLasting`
+    pub isLasting: bool,
 }
 
 /// What comes from the first machine, read on a thread of its own
@@ -256,7 +258,7 @@ impl Stand {
         }
     }
     fn place(&self) -> Place<'_> {
-        Place { files: &self.files, folder: &self.save, other: self.other.clone() }
+        Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting }
     }
     fn connect(&self) -> Option<Line> {
         connect(self.other.as_ref()?, &self.key).ok()

@@ -95,7 +95,8 @@ impl Game {
                     start::keepAlive(w);
                     continue;
                 }
-                if door::isLegal(w, one) { orders::dispatch(w, one) } else { orders::dispatch(w, &goThere(one)) }
+                let does = if start::isLasting(w) { orders::dispatchBesideComputer } else { orders::dispatch };
+                if door::isLegal(w, one) { does(w, one) } else { does(w, &goThere(one)) }
             }
             at.set(usize::MAX)
         });

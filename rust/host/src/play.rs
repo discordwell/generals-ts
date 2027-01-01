@@ -172,6 +172,8 @@ pub struct Play {
     aloneSince: Option<Instant>,
     later: Option<Later>,
     other: Option<String>,
+    /// A war that does not end, for trials (start::keepAlive)
+    isLasting: bool,
     /// When it has been asked last whether it leads
     askedAt: Instant,
     /// Of each slot the second in which he was out
@@ -201,6 +203,7 @@ pub struct Place<'a> {
     pub folder: &'a Path,
     /// Where the second machine is
     pub other: Option<String>,
+    pub isLasting: bool,
 }
 /// A match that another machine, or this program before it ended, has brought so far
 pub struct Before {
@@ -295,6 +298,7 @@ impl Play {
             aloneSince: None,
             later,
             other: place.other,
+            isLasting: place.isLasting,
             askedAt: now,
         }
     }
@@ -819,6 +823,9 @@ impl Play {
             self.save()
         }
         let mut orders = std::mem::take(&mut self.orders);
+        if self.isLasting && step.is_multiple_of(self.setup.steps) {
+            orders.push(crate::hours::order(start::KEEP_ALIVE))
+        }
         if let Some(script) = &mut self.script {
             while script.front().is_some_and(|it| it.step().is_none_or(|it| it <= step)) {
                 if let Some(Entry::Step { orders: all, step: at, .. }) = script.pop_front()

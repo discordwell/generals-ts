@@ -188,6 +188,13 @@ fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
 }
 /// GameLogic::logicMessageDispatcher
 pub fn dispatch(w: &mut World, msg: &Message) {
+    carryOut(w, msg, false)
+}
+/// The same for a war that lasts (`start::keepAlive`): there computers lead the armies of people who give orders too.
+pub fn dispatchBesideComputer(w: &mut World, msg: &Message) {
+    carryOut(w, msg, true)
+}
+fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
     if msg.kind.0 == NEW_CHANCE {
         return w.stir(msg.getArgument(0).0[0]);
     }
@@ -196,7 +203,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
     }
     let player = msg.player;
     let Some(this) = w.the::<PlayerList>().m_players.get(player as usize).copied() else { return };
-    if w.ask(|w| scripts::isOrderOfAbsent(w, player, msg.kind)) {
+    if !isBesideComputer && w.ask(|w| scripts::isOrderOfAbsent(w, player, msg.kind)) {
         return;
     }
     let find = |w: &World, i: usize| w.find::<Object>(msg.getArgument(i).0[0]);

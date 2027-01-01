@@ -11,11 +11,18 @@ pub const KEEP_ALIVE: i32 = 3101;
 /// So much money somebody has at least who begins anew
 const MONEY: u32 = 20_000;
 
+/// Orders of whoever sits there count beside what the computer does.
+pub fn isLasting(w: &World) -> bool {
+    let it = w.the::<VictoryConditions>();
+    it.m_victoryConditions == 0 && !it.m_players.isEmpty()
+}
 /// From the first time on nobody is beaten any more, whatever he has lost. Whoever has neither a command center nor anybody who could build one begins anew at his own start, as everybody has begun. Once a second is often enough.
 pub fn keepAlive(w: &mut World) {
     w.the_mut::<VictoryConditions>().m_victoryConditions = 0;
     for index in w.the::<VictoryConditions>().m_players.iter() {
         let player = w.the::<PlayerList>().getNthPlayer(index);
+        // A program that sits there gives an order now and then and builds nothing: a computer leads the army beside it, one harder than the next. Nothing happens where one does so already.
+        w.now(player, |w| scripts::takeOver(w, player, 1 + i32::from(index) % 2));
         let canGoOn = w.now(player, |w| {
             let counts = [KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_DOZER];
             Player::objects(w, player).any(|it| !w[it].isEffectivelyDead() && counts.iter().any(|kind| Object::isKindOf(w, it, *kind)))
