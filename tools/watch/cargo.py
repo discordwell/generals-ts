@@ -31,7 +31,8 @@ for line in text.splitlines():
         found.add((crate, target))
     elif line.startswith("error: test failed") and (at := packages.get(program)) and at not in found:
         found.add(at)
-        say = [each for each in last if re.search(r"Error|panicked|unreachable", each)] or last[-3:]
+        said = next((i for i, each in enumerate(last) if "panicked at" in each), None)
+        say = last[said:said + 3] if said is not None else [each for each in last if re.search(r"Error|unreachable", each)] or last[-3:]
         bad(f"{at[0]}{'/' + at[1] if at[1] else ''}", " ".join(say[:3]))
     elif line.strip():
         last = [*last, line][-60:]
