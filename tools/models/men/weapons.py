@@ -79,3 +79,34 @@ def kalashnikov(m, bayonet=False, folding=False):
     if bayonet:
         def blade(c): c.lay(c.all, rgb(176, 178, 176), .35); c.H -= .01 * np.exp(-(c.c - .32) ** 2 / .002)
         on('bayonet', np.array([[(x, .035 * math.sin(a), .33 + h * math.cos(a)) for a in np.radians([0, 90, 180, 270])] for x, h in [(5.3, .10), (5.9, .11), (7.5, .09), (7.95, .01)]]), blade, flat=2, fine=.8)
+class Rocket:
+    """The rocket launcher of the east: a tube with a flared end and a jacket against the heat, two grips below it, a small sight on its left, and in its mouth a pointed rocket, the `load`. cloth: rags wound round the jacket."""
+    Z, MIDDLE, MUZZLE, EYE = .62, (4.2, 0, .62), (5.35, 0, .62), (-1.1, .95, 1.15)
+    TIP = [(-1.05, .18), (-.76, .22), (-.56, .36), (-.34, .66), (-.02, .74), (.40, .57), (.84, .28), (1.02, .17), (1.15, .15), (1.17, 0)]          # the warhead, round the middle of the load
+    def __init__(j, m, tube=rgb(78, 88, 70), jacket=None, cloth=None):
+        L = m.look; metal = gunmetal(m); on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', j.MUZZLE); seat('load', 'weapon', j.MIDDLE); jacket = L['wood'] if jacket is None else jacket; at = (0, 0, j.Z)
+        def body(c):
+            c.lay(c.all, tube, .65); on_ = c.rows(6, 9, .004); c.lay(on_, jacket, .8)
+            if cloth is None: n = noise(c.L * V(1.2, 5, 5), 1.6, 3); c.col = c.col * (1 - on_ * (.10 - .18 * n))[..., None]; [seam(c, np.where(on_ > .5, c.a - x, 9), .06, .03, .10) for x in (-2.75, -.95)]
+            else: c.lay(on_, cloth, .95); d = (c.a + c.v * .44) % .44; c.H += on_ * .05 * step(0, .08, d); c.col = c.col * (1 - on_ * .14 * np.exp(-(d / .05) ** 2))[..., None]
+            light(c, .18); c.lay((c.u < c.row(1) - .004) * 1., rgb(44, 44, 42), .9)
+        on('tube', turned([(-4.60, 0), (-4.95, .74), (-4.93, .82), (-4.50, .66), (-4.10, .47), (-3.40, .45), (-3.20, .56), (-2.0, .59), (-.66, .56), (-.46, .45), (2.90, .45), (2.96, .54), (3.28, .54), (3.30, .42), (3.0, .34)], 12, at), body, fine=.95)
+        on('breech', block([-.55, .6, 1.75], -.20, .20, .06, .42, .08), metal, flat=3, fine=.7)
+        for n, x in (('grip', 0), ('grip2', 1.3)): on(n, pipe([(x + .08, 0, .30), (x + .02, 0, .05), (x - .05, 0, -.28), (x - .13, 0, -.62)], [(.14, .21), (.13, .18), (.13, .18), (.15, .20)], 8, up=(0, 1, 0)), plain(L['wood'], .8), fine=.6)
+        on('guard', pipe([(.16, 0, .22), (.24, 0, -.10), (.56, 0, -.14), (.72, 0, .20)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), metal, fine=.4)
+        # the sight and its foot on the tube
+        _, y, z = j.EYE; on('sightfoot', block([-.50, .05], .30, y - .10, .84, 1.10, .05), metal, flat=3, fine=.6)
+        def sight(c): c.lay(c.all, L['gun'] * 1.05, .7); light(c, .12); c.lay((c.u < c.row(2)) * 1., L['rubber'], .9); glass(c, (c.u > c.row(6)) * 1., y, z, .2, rgb(34, 54, 58), rgb(74, 112, 116), .25)
+        on('sight', turned([(-.98, 0), (-1.08, .24), (-.84, .25), (-.78, .18), (-.05, .18), (.05, .27), (.42, .27), (.36, .20), (.34, 0)], 10, (0, y, z)), sight, flat=2, fine=.9)
+        def warhead(c): c.lay(c.all, rgb(112, 116, 86), .6); c.lay(band(c.row(3) - .01, c.row(6) + .02, c.u, .008), ARMY, .7, team=True); light(c, .18); c.lay(step(c.row(7) - .01, c.row(7) + .01, c.u), rgb(172, 158, 112), .5)
+        m.add('warhead', turned(j.TIP, 12), solid('load'), warhead, space='load', fine=1.1); only, m.only = m.only, 'other'
+        m.add('warhead-new', turned(j.TIP, 8), solid('other'), warhead, space='other', like='warhead'); m.add('stem-new', turned([(-2.6, 0), (-2.6, .15), (-1.0, .15), (-.95, 0)], 6), solid('other'), plain(rgb(132, 124, 92), .7), space='other', fine=.5); m.only = only
+def spare_rockets(m, at=(-1.55, .55, 10.1), n=3, colour=None):
+    """A narrow bag upright on his back, out of which the points of his rockets look."""
+    x, y, z = at; B = solid('pack'); C = m.look['canvas'] if colour is None else colour; w = .30 + .62 * n; W_ = m.look['web']
+    def bag(c): c.lay(c.all, C); drape(c, .04, 1., (1, 1, .5), 12); [c.lay(band(q - .09, q + .09, c.z, .015), W_, rise=.035) for q in (z - .75, z + .55)]
+    m.add('quiver', np.array([ring((x, y, z + h), .44 * k, .46 * k, w / 2 * k, w / 2 * k, 2.8, round_(12)) for h, k in ((-1.52, 0), (-1.50, .80), (-1.30, 1.0), (.2, 1.04), (1.20, 1.06), (1.24, .98), (.9, .90), (.88, 0))]), B, bag, flat=2)
+    for i in range(n):
+        up = about('x', -7 * (i - (n - 1) / 2)) @ about('y', -90); p = (x, y + .62 * (i - (n - 1) / 2), z + 1.95)
+        def tip(c): c.lay(c.all, rgb(112, 116, 86), .6); c.lay(band(c.row(1) + .02, c.row(3) + .06, c.u, .01), ARMY, .7, team=True); c.lay(step(c.row(4) - .02, c.row(4) + .01, c.u), rgb(172, 158, 112), .5)
+        m.add(f'spare{i}', turned([(-1.1, .13), (-.52, .17), (-.22, .33), (.30, .29), (.72, .13), (.95, .10), (.97, 0)], 8, p, up), B, tip, **({} if not i else dict(like='spare0')))
