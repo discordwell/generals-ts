@@ -101,7 +101,7 @@ test('nothing is pushed that nobody has looked at', () => {
   }
   // There is no game to hold it against.
   assert.equal(put('models/soldier.glb', model), '')
-  assert.match(put('models/towns/house.glb', model), /KB, and a house in one of its states has 250 at most/)
+  assert.match(put('models/towns/house.glb', Buffer.concat([model, new Uint8Array(500_000)])), /KB, and a house in one of its states has 500 at most/)
   assert.match(put('models/towns/walls.webp', new Uint8Array(99)), /this is no PNG/)
   assert.match(put('models/towns/walls.tga', new Uint8Array(99)), /only \.glb/)
   assert.match(put('package-two.json', new Uint8Array(99)), /does not lie in models/)
