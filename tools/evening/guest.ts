@@ -530,7 +530,11 @@ class Visitor {
       say({ kind: 'did', what: 'has gone for good, by the menus' })
       return this.leave()
     }
-    if (deed.kind === 'press') return this.press(deed.words).catch(error => say({ kind: 'trouble', what: `cannot press ${deed.words}: ${String(error).slice(0, 300)}` }))
+    if (deed.kind === 'press') return this.press(deed.words).catch(async error => {
+      say({ kind: 'trouble', what: `cannot press ${deed.words}: ${String(error).slice(0, 300)}` })
+      // Left open it would take the robot's clicks, and one of its buttons removes somebody.
+      await this.page!.locator('dialog.people').getByRole('button', { name: 'Done' }).click({ timeout: 10_000 }).catch(() => {})
+    })
     say({ kind: 'away', why: deed.kind, seconds: 'seconds' in deed ? deed.seconds : null })
     if (deed.kind === 'reload') {
       await this.letGo()

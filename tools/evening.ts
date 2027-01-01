@@ -26,7 +26,7 @@
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
-//   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Guest 3>Hide name@70' in the list of players. More than once for several
+//   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90', or 'Players>Player 3>Remove@70' in the list of players, with the names as they stand there. More than once for several
 //   --moves 'name@90' so many seconds after it the first guest's computer is gone, and he comes from another one: with his name, which the host has to confirm, or with his 'own link'
 //   --leave 90        so many seconds after it he goes for good, and somebody else is the host
 //   --late 60         those who watch, and whoever has lost where a machine plays, see the match so many seconds later
