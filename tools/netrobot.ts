@@ -548,6 +548,11 @@ const HEAD = [
   '| Game | Player | From order to frame: middle, 95 of 100 | Stood still, times and seconds | The relay stood still, for whom | Up, KB a second | Down | Frames compared | Relay: processor, memory |',
   '|---|---|---|---|---|---|---|---|---|',
 ]
+/** The frames in which the whole game stood, since one order or one event was too much for every machine. */
+const slowestOf = ({ players }: Result): string => {
+  const all = players.flatMap(({ report }) => report?.slowest ?? []), frames = new Map(all.map(([frame]) => [frame, all.filter(([other]) => other === frame).map(([, ms]) => ms)]))
+  return [...frames].filter(([, ms]) => ms.length > 1).map(([frame, ms]) => `${frame}: ${Math.min(...ms)} to ${Math.max(...ms)} ms`).slice(0, 5).join(', ')
+}
 /** What is special about a player. */
 const about = ({ scene, players }: Result, i: number): string => {
   const { place, line, isWatching } = players[i]!
@@ -635,6 +640,7 @@ if (!values.player && !values.relay) {
     const result = await play(name, scene, scene.seconds)
     writeFileSync(join(out, `${fileName(name)}.json`), JSON.stringify(result))
     console.log(rows(result).join('\n'))
+    console.log(`The slowest frames of the logic: ${slowestOf(result)}`)
     if (result.different.length) process.exitCode = 1
   }
   if (values.write) {

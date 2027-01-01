@@ -78,6 +78,8 @@ export interface Report {
   steps: { middle: number; most95: number; most: number }
   /** Milliseconds of the logic in a frame: middle, 95 of 100, most. */
   logic: number[]
+  /** The five slowest frames of the logic with their milliseconds. */
+  slowest: [frame: number, ms: number][]
   /** Milliseconds that the robot has thought, at most. */
   thought: number
   /** Milliseconds from the start of the map until he was with the others, and how many frames he had to catch up. */
@@ -107,6 +109,13 @@ const LONGEST_ROUND = 50
 /** Milliseconds from which on it counts when the pictures stand still. */
 const NOTICED = 100
 const PERIOD = 1000 / 30
+
+/** The first frame loads the map. */
+export function keepSlow(slowest: Report['slowest'], frame: number, ms: number): void {
+  if (frame < 2 || (slowest.length === 5 && ms <= slowest[4]![1])) return
+  slowest.push([frame, Math.round(ms)])
+  slowest.sort(([, a], [, b]) => b - a).splice(5)
+}
 
 const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
 
@@ -230,7 +239,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
-  const steps: number[] = [], times: number[] = []
+  const steps: number[] = [], times: number[] = [], slowest: Report['slowest'] = []
   const report: Pick<Report, 'stood' | 'held'> = { stood: [], held: [] }
   const letGo = (now: number): void => {
     if (held) report.held.push({ ...held, ms: Math.round(now - heldSince) })
@@ -296,6 +305,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     for (const until = performance.now() + rest; performance.now() < until;);
     times.push(took + Math.max(0, rest))
     frame = network ? logic.getFrame() : frame + 1
+    keepSlow(slowest, frame, took)
     if (times.length === 1) say({ kind: 'playing' })
     if (frame % 30 === 0) say({ kind: 'frame', frame })
     if (network && frame <= last) {
@@ -318,7 +328,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     isDone = true
     letGo(performance.now())
     say({ kind: 'done', report: {
-      ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+      ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], slowest, thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
     } })
   }
   for (;;) {

@@ -2,14 +2,14 @@
  * The robot of judge/netplayer.ts inside a real page: the whole game runs with its windows, drawing and pace, and this gives orders, keeps the dump and measures. tools/netrobot.ts bundles it, with the page's own engine in place of
  * src/engine/all.ts, and puts it into the worker while the page is in the room.
  */
-import { G, NAMEKEY, NetworkFile, orderToBytes, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
+import { G, NAMEKEY, NetworkFile, orderToBytes, RandomValue, ParseAsciiStringToGameInfo, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
 import type { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line } from '../src/net/line.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
 import { XferNetwork } from './netdump.ts'
-import type { PlayerOptions, Report } from './netplayer.ts'
+import { keepSlow, type PlayerOptions, type Report } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
@@ -20,9 +20,10 @@ const NOTICED = 100
 
 export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
-  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
+  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
   const draws = new Draws()
-  let text = '', drawn = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
+  let drawn = RandomValue.TheJudgeLogicDraws
+  let text = '', drawnBy = '', dump: XferNetwork | null = null, person: Person | null = null, last = wanted
   let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
@@ -57,15 +58,18 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
   logic.UPDATE = () => {
     const begun = performance.now(), before = logic.getFrame()
     began ||= begun
+    RandomValue.TheJudgeLogicDraws = drawn // What the picture has taken of them meanwhile is given back too: Network.restoreSeed.
     update()
+    drawn = RandomValue.TheJudgeLogicDraws
     if (!isPlaying() || logic.getFrame() === before || isDone) return
     const now = performance.now()
     times.push(now - begun)
     frame = logic.getFrame()
+    keepSlow(report.slowest, frame, now - begun)
     const difference = G.TheNetwork!.sawCRCMismatch() && report.differs === null
     if (difference) {
       report.differs = NetworkFile.difference!.frame
-      drawn = String(draws)
+      drawnBy = String(draws)
       last = Math.min(last, (Math.floor(report.differs / 300) + 2) * 300)
     }
     if (frame === last) {
@@ -133,8 +137,8 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       report.over = frame
       finish()
     }
-    const news: News = { frame, dump: text, draws: drawn, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
-    text = drawn = ''
+    const news: News = { frame, dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    text = drawnBy = ''
     if (room?.phase === 'room' && room.me < SLOTS) {
       const { isReady, values } = room.seats[room.me]!
       if (isTeams && values.get('team') !== String(room.me % 2)) G.TheLAN!.RequestChoice(room.me, 'team', room.me % 2)
