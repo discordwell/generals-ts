@@ -40,6 +40,8 @@ pub struct Stand {
     pub other: Option<String>,
     pub key: String,
     pub save: PathBuf,
+    /// For a trial: `Place::isLed`
+    pub isLed: bool,
     /// So often this program has ended in the same match, one time shortly after the other: `SECONDS`
     pub tries: usize,
     /// `Play::isLasting`
@@ -196,7 +198,7 @@ impl Beside {
         let Follower { step, setup, game, .. } = &self.follower;
         if *step >= self.savedAt + SAVES * setup.steps {
             self.savedAt = *step;
-            let state = Entry::State { step: *step, stands: self.follower.stands(), bytes: game.state() };
+            let state = Entry::State { step: *step, rate: game.rate(), stands: self.follower.stands(), bytes: game.state() };
             self.log.keep(self.savedAt, &state.write()).map_err(error)?
         }
         Ok(())
@@ -263,7 +265,7 @@ impl Stand {
         }
     }
     fn place(&self) -> Place<'_> {
-        Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting }
+        Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
     }
     fn connect(&self) -> Option<Line> {
         connect(self.other.as_ref()?, &self.key).ok()

@@ -101,7 +101,7 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
     rules.sort_by(f64::total_cmp);
     let (count, at) = (rules.len().max(1) as f64, |share: f64| rules.get((rules.len() as f64 * share) as usize).copied().unwrap_or(0.0));
     let (bytes, puts) = milliseconds(|| game.state());
-    let (entry, packs) = milliseconds(|| Entry::State { step, stands: Vec::new(), bytes }.write());
+    let (entry, packs) = milliseconds(|| Entry::State { step, rate: game.rate(), stands: Vec::new(), bytes }.write());
     let (written, writes) = milliseconds(|| Log::writeState(folder, step, &entry));
     written.map_err(|error| error.to_string())?;
     let log = std::fs::metadata(folder.join("match")).map_or(0, |it| it.len());
@@ -150,8 +150,8 @@ pub fn opens(words: &Words) -> Result<(), String> {
         let mut game = game?;
         game.step(&[]);
         let (entry, reads) = milliseconds(|| Log::state(folder, step));
-        let Some(Entry::State { bytes, .. }) = entry else { return Err(format!("the state of step {step} cannot be read")) };
-        let (taken, takes) = milliseconds(|| game.take(&bytes));
+        let Some(Entry::State { rate, bytes, .. }) = entry else { return Err(format!("the state of step {step} cannot be read")) };
+        let (taken, takes) = milliseconds(|| game.take(&bytes, rate));
         taken?;
         let (_, first) = milliseconds(|| game.step(&[]));
         let (_, more) = milliseconds(|| {

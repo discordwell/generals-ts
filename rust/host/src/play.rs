@@ -9,6 +9,7 @@ use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
+use crate::rate::Load;
 use crate::setup::{self, Setup};
 use crate::watch::Watch;
 use door::{Door, Limit, Viewer, Who};
@@ -156,6 +157,9 @@ pub struct Play {
     /// When the second machine has last got something
     toldFriendAt: Instant,
     toldArmiesAt: Option<Instant>,
+    /// Whether there is room for all steps, and with how many it shall go on
+    load: Load,
+    nextRate: Option<u32>,
     /// A state is being written, the one before this step.
     saving: Option<(u32, JoinHandle<std::io::Result<()>>)>,
     pausedSince: Option<Instant>,
@@ -204,6 +208,8 @@ pub struct Place<'a> {
     /// Where the second machine is
     pub other: Option<String>,
     pub isLasting: bool,
+    /// For a trial: computers go on leading the armies in whose places guests sit, who only look. In a match an army is his who has come.
+    pub isLed: bool,
 }
 /// A match that another machine, or this program before it ended, has brought so far
 pub struct Before {
@@ -221,7 +227,9 @@ impl Play {
         let seat = |person: &Person| Seat::new(game.players.get(usize::from(person.slot)).copied().flatten(), secret);
         let mut seats: Vec<Seat> = people.all.iter().map(seat).collect();
         // It plays until whoever has come late is seen here.
-        people.all.iter().zip(&mut seats).filter(|(person, _)| game.isComputers(usize::from(person.slot))).for_each(|(_, seat)| seat.is = Is::Computer);
+        if !place.isLed {
+            people.all.iter().zip(&mut seats).filter(|(person, _)| game.isComputers(usize::from(person.slot))).for_each(|(_, seat)| seat.is = Is::Computer)
+        }
         let mut told = vec![None; seats.len()];
         let isNew = before.is_none();
         let step = before.as_ref().map_or(0, |it| it.step);
@@ -287,6 +295,8 @@ impl Play {
             friendKeeps: Vec::new(),
             toldFriendAt: now,
             toldArmiesAt: None,
+            load: Load::default(),
+            nextRate: None,
             saving: None,
             pausedSince: None,
             pauses: PAUSES,
@@ -321,7 +331,7 @@ impl Play {
                     Err(_) => break,
                 }
             }
-            let began = Instant::now();
+            let (began, before) = (Instant::now(), self.step);
             let goes = self.seeWhoIsHere(began);
             if goes {
                 self.advance()
@@ -333,7 +343,12 @@ impl Play {
             let ran = Instant::now();
             self.letters(goes, ran);
             self.lateLetters(ran);
-            self.watch.step(goes, began, ran, &self.net);
+            // The clock goes on by as much as the step has counted, which is two when there are half as many.
+            let counted = self.step - before;
+            if goes && let Some(rate) = self.load.made(self.game.rate(), self.setup.steps, ran - began, ran.elapsed()) {
+                self.nextRate = Some(rate)
+            }
+            self.watch.step(counted, self.game.rate(), began, ran, &self.net);
             if !goes && self.hasLostThem() {
                 self.watch.say("the other machine leads now");
                 (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
@@ -371,7 +386,7 @@ impl Play {
                 self.ours.armies(&self.net, &self.setup.name, &all)
             }
             self.ours.tell(&self.net, Stands { of: self.setup.name.clone(), seconds: self.step / steps, here, isOver, back: if isOver { 0 } else { back } });
-            next += period;
+            next += period * counted.max(1);
             if next + BEHIND < Instant::now() {
                 next = Instant::now()
             }
@@ -413,7 +428,7 @@ impl Play {
         let mut all = vec![(link, Entry::Begin(self.setup.clone()).write())];
         if self.step > 0 {
             let stands = self.told.iter().flatten().copied().collect();
-            all.push((link, Entry::State { step: self.step, stands, bytes: self.game.state() }.write()))
+            all.push((link, Entry::State { step: self.step, rate: self.game.rate(), stands, bytes: self.game.state() }.write()))
         }
         self.net.send(all);
         self.watch.say("the second machine is here")
@@ -828,16 +843,20 @@ impl Play {
         if step.is_multiple_of(SAVES * self.setup.steps) && step > 0 && !hasFriends && self.log.is_some() {
             self.save()
         }
+        // At a moment that both can count in.
+        if let Some(rate) = self.nextRate.take_if(|_| step.is_multiple_of(4)) {
+            self.changeRate(rate)
+        }
         let mut orders = std::mem::take(&mut self.orders);
         if self.isLasting && step.is_multiple_of(self.setup.steps) {
             orders.push(crate::hours::order(start::KEEP_ALIVE))
         }
         if let Some(script) = &mut self.script {
             while script.front().is_some_and(|it| it.step().is_none_or(|it| it <= step)) {
-                if let Some(Entry::Step { orders: all, step: at, .. }) = script.pop_front()
-                    && at == step
-                {
-                    orders.extend(all)
+                match script.pop_front() {
+                    Some(Entry::Step { orders: all, step: at, .. }) if at == step => orders.extend(all),
+                    Some(Entry::Rate { step: at, rate }) if at == step => self.game.goOnWith(rate),
+                    _ => {}
                 }
             }
             if script.is_empty() {
@@ -862,10 +881,24 @@ impl Play {
             self.write(&Entry::Ran(step))
         }
         crate::faults::step(&mut self.game, self.log.as_ref().map(Log::folder), step, &orders);
-        self.step += 1;
+        self.step += self.setup.steps / self.game.rate();
         if self.game.isOver() && self.phase == Phase::Playing {
             self.ends()
         }
+    }
+    /// The clock is never slowed. When this machine cannot make all steps they are half as many for everybody, and on the second machine from the same one on. A match of the past has its own.
+    fn changeRate(&mut self, rate: u32) {
+        if self.script.is_some() {
+            return;
+        }
+        self.write(&Entry::Rate { step: self.step, rate });
+        let began = Instant::now();
+        self.game.goOnWith(rate);
+        self.watch.say(&format!(
+            "{rate} steps a second from second {} on, and as fast as before. To change it took {:.0} ms",
+            self.step / self.setup.steps,
+            began.elapsed().as_secs_f64() * 1000.0
+        ))
     }
     /// Somebody has won, or the host ends it.
     fn ends(&mut self) {
@@ -878,8 +911,8 @@ impl Play {
     fn goesBack(&mut self, step: u32) -> Result<Option<Before>, String> {
         self.finishSaving();
         let Some(log) = &mut self.log else { return Ok(None) };
-        let Some(Entry::State { step, stands: then, bytes }) = log.back(step).map_err(|error| error.to_string())? else { return Ok(None) };
-        self.game.take(&bytes)?;
+        let Some(Entry::State { step, rate, stands: then, bytes }) = log.back(step).map_err(|error| error.to_string())? else { return Ok(None) };
+        self.game.take(&bytes, rate)?;
         self.changed();
         let isComputers = |who: u16| self.setup.seats.get(usize::from(who)).is_some_and(|it| self.game.isComputers(usize::from(it.slot)));
         let isThen = |who: u16| then.iter().find(|it| it.who == who).map_or(if isComputers(who) { Is::Computer } else { Is::Here }, |it| it.is);
@@ -907,7 +940,7 @@ impl Play {
         let Some(log) = self.log.as_ref().filter(|_| self.saving.is_none()) else { return };
         let (began, folder, step) = (Instant::now(), log.folder().to_path_buf(), self.step);
         let stands = self.told.iter().flatten().copied().collect();
-        let entry = Entry::State { step, stands, bytes: self.game.state() }.write();
+        let entry = Entry::State { step, rate: self.game.rate(), stands, bytes: self.game.state() }.write();
         self.watch.saved(entry.len(), began);
         let writes = Builder::new().name("writes a state".into()).spawn(move || Log::writeState(&folder, step, &entry));
         self.saving = writes.ok().map(|it| (step, it))
@@ -998,7 +1031,7 @@ impl Play {
         // Behind by more than that, after the other machine has gone on with the match, it catches up.
         let goes = if end > later.target + 2 * steps { 2 } else { 1 };
         let stands = later.target >= end;
-        later.target = end.min(later.target + goes);
+        later.target = end.min(later.target + goes * self.setup.steps / self.game.rate());
         let mut packets = Vec::new();
         if let Some(done) = later.late.take() {
             later.step = done.step;
@@ -1016,7 +1049,7 @@ impl Play {
                 }
             }
         }
-        if later.late.isFree() && self.watch.beats.is_multiple_of(steps / rate) {
+        if later.late.isFree() && self.watch.isBeat(steps / rate) {
             let mut turns = Vec::new();
             for (who, (person, seat)) in self.people.all.iter_mut().zip(&self.seats).enumerate() {
                 if !seat.isLate {

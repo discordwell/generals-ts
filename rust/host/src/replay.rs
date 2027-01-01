@@ -38,7 +38,7 @@ impl Follower {
         if !self.keepsShown {
             self.game.forgetShown()
         }
-        self.step += 1
+        self.step += self.setup.steps / self.game.rate()
     }
     pub fn runTo(&mut self, step: u32) {
         while self.step < step {
@@ -80,8 +80,15 @@ impl Follower {
                 self.runTo(step);
                 self.hasParted |= self.game.sum() != sum
             }
-            Entry::State { step, stands, bytes } => {
-                self.game.take(&bytes)?;
+            Entry::Rate { step, rate } => {
+                if step < self.step {
+                    return Ok(());
+                }
+                self.runTo(step);
+                self.game.goOnWith(rate)
+            }
+            Entry::State { step, rate, stands, bytes } => {
+                self.game.take(&bytes, rate)?;
                 self.step = step;
                 self.stands.clear();
                 self.stand(stands);

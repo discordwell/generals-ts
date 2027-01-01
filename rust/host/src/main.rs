@@ -13,7 +13,8 @@
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
-//!                                                                      state of the first one each so many steps, as the second machine does
+//!                                                                      state of the first one each so many steps, as the second machine does,
+//!                                                                      and with rates=500 the match changes between sixty steps a second and thirty each so many
 //!     host ill people=4 seeds=1-5 minutes=2                              guests who send anything that bytes can say, in matches without lines: rust/host/src/ill.rs
 //!
 //! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
@@ -42,6 +43,7 @@ mod pace;
 mod pack;
 mod people;
 mod play;
+mod rate;
 mod replay;
 mod robots;
 mod setup;
@@ -179,6 +181,7 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         other: words.text("other").map(Into::into),
         key: key(words)?,
         save: words.text("save").unwrap_or("build/host").into(),
+        isLed: words.text("led").is_some(),
         tries,
         // tools/machine.ts gives a machine words for its environment.
         isLasting: words.text("lasting").is_some() || std::env::var_os("LASTING").is_some(),
@@ -203,9 +206,9 @@ fn again(words: &Words) -> Result<(), String> {
     let (files, threads) = (game::files(words.text("maps").map(Path::new)), Arc::new(Threads::from_environment()));
     let mut game = game::Game::begin(&files, &setup, threads)?;
     let before = match state {
-        Some(log::Entry::State { step, bytes, .. }) => {
+        Some(log::Entry::State { step, rate, bytes, .. }) => {
             game.step(&[]);
-            game.take(&bytes)?;
+            game.take(&bytes, rate)?;
             Some(play::Before { step, stands: Vec::new() })
         }
         _ => None,
@@ -216,7 +219,7 @@ fn again(words: &Words) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket))
     }
     let ours = ours::Ours::new(&key(words)?);
-    let place = play::Place { files: &files, folder, other: None, isLasting: false };
+    let place = play::Place { files: &files, folder, other: None, isLasting: false, isLed: false };
     play::Play::new(net, ours, setup, game, before, None, place).again(entries).run();
     Ok(())
 }
@@ -251,7 +254,7 @@ fn keep(words: Vec<String>) -> Result<(), String> {
 }
 
 fn same(words: &Words) -> Result<(), String> {
-    let (maps, states) = (words.text("maps").map(Path::new), words.number("states", 0)?);
+    let (maps, states, rates) = (words.text("maps").map(Path::new), words.number("states", 0)?, words.number("rates", 0)?);
     let setup = made(words)?;
     let begin = |files| game::Game::begin(&files, &setup, Arc::new(Threads::from_environment()));
     let others = words.text("as").map_or_else(|| game::files(maps), |other| game::filesIn([files::Folder::new(other), files::Folder::new("")], None));
@@ -259,9 +262,20 @@ fn same(words: &Words) -> Result<(), String> {
     for step in 0..words.number("until", 3000)? {
         if states > 0 && step % states == 0 && step > 0 {
             let state = both[0].state();
-            both[1].take(&state)?
+            both[1].take(&state, both[0].rate())?
         }
-        if step % if states > 0 { 10 } else { 100 } == 0 && both[0].sum() != both[1].sum() {
+        if rates > 0 && step % rates == 0 && step > 0 {
+            let rate = if both[0].rate() == rate::FEW { setup.steps } else { rate::FEW };
+            both[0].goOnWith(rate);
+            // As the second machine hears of it in time, or comes only then.
+            if step / rates % 2 == 0 {
+                both[1].goOnWith(rate)
+            } else {
+                let state = both[0].state();
+                both[1].take(&state, rate)?
+            }
+        }
+        if step % if states + rates > 0 { 10 } else { 100 } == 0 && both[0].sum() != both[1].sum() {
             for it in both[0].world.differences(&both[1].state(), 3).map_err(|error| error.0)? {
                 println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
             }

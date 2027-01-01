@@ -42,7 +42,7 @@ pub fn pace(words: &Words) -> Result<(), String> {
         // Twice, so that one sees how much such a number is worth.
         for count in counts.iter().chain(&counts) {
             let mut other = begin(Threads::new(*count as usize))?;
-            other.take(&state)?;
+            other.take(&state, game.rate())?;
             let mut door = Door::new(&mut other.world);
             door.look(&mut other.world);
             (0..WARM).for_each(|_| other.step(&[]));

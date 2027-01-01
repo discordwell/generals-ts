@@ -38,6 +38,8 @@ pub enum Entry {
     /// The state before this step, and how everybody stands
     State {
         step: u32,
+        /// How many steps a second it has: everything in it is counted in them.
+        rate: u32,
         stands: Vec<Stand>,
         bytes: Vec<u8>,
     },
@@ -55,6 +57,11 @@ pub enum Entry {
         was: Ticket,
         ticket: Ticket,
     },
+    /// From this step on the engine makes so many steps a second. Steps are counted here as if it always made as many as at the beginning: with half as many each of them counts two.
+    Rate {
+        step: u32,
+        rate: u32,
+    },
     /// Only between two machines: the second one has kept the state before this step
     Kept(u32),
     /// and the first one wants it.
@@ -64,7 +71,7 @@ impl Entry {
     /// The step before which it is, for those that have one
     pub fn step(&self) -> Option<u32> {
         match self {
-            Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } => Some(*step),
+            Entry::Step { step, .. } | Entry::Ran(step) | Entry::Sum { step, .. } | Entry::State { step, .. } | Entry::Rate { step, .. } => Some(*step),
             Entry::Begin(_)
             | Entry::End
             | Entry::Seat(_)
@@ -76,6 +83,9 @@ impl Entry {
             | Entry::Wants(_) => None,
         }
     }
+}
+fn rate(from: &mut &[u8]) -> Read<u32> {
+    uint(from).and_then(|rate| if rate == 30 || rate == 60 { Ok(rate) } else { Err(Malformed) })
 }
 fn stands(from: &mut &[u8]) -> Read<Vec<Stand>> {
     let count = upTo(from, 1000)?;
@@ -120,9 +130,10 @@ impl Entry {
                 to.uint(*step);
                 to.put(&sum.to_le_bytes())
             }
-            Entry::State { step, stands, bytes } => {
+            Entry::State { step, rate, stands, bytes } => {
                 to.byte(4);
                 to.uint(*step);
+                to.uint(*rate);
                 writeStands(stands, to);
                 to.put(bytes)
             }
@@ -156,6 +167,11 @@ impl Entry {
                 to.put(was);
                 to.put(ticket)
             }
+            Entry::Rate { step, rate } => {
+                to.byte(13);
+                to.uint(*step);
+                to.uint(*rate)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -174,7 +190,7 @@ impl Entry {
             }
             2 => Entry::Ran(uint(from)?),
             3 => Entry::Sum { step: uint(from)?, sum: u64::from_le_bytes(exactly(from)?) },
-            4 => Entry::State { step: uint(from)?, stands: stands(from)?, bytes: std::mem::take(from).into() },
+            4 => Entry::State { step: uint(from)?, rate: rate(from)?, stands: stands(from)?, bytes: std::mem::take(from).into() },
             5 => Entry::End,
             6 => Entry::Seat(Seat::read(from)?),
             7 => Entry::Unseat(exactly(from)?),
@@ -183,6 +199,7 @@ impl Entry {
             10 => Entry::Kept(uint(from)?),
             11 => Entry::Wants(uint(from)?),
             12 => Entry::Again { was: exactly(from)?, ticket: exactly(from)? },
+            13 => Entry::Rate { step: uint(from)?, rate: rate(from)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -379,7 +396,7 @@ mod tests {
         let mut log = Log::begin(&folder, &setup).expect("there is room");
         entries().iter().for_each(|it| log.add(&it.write()).expect("there is room"));
         for step in [10, 20, 30, 40, 50, 60] {
-            let state = Entry::State { step, stands: Vec::new(), bytes: vec![step as u8; 1000] };
+            let state = Entry::State { step, rate: 30, stands: Vec::new(), bytes: vec![step as u8; 1000] };
             log.keep(step, &state.write()).expect("there is room")
         }
         drop(log);
@@ -412,7 +429,7 @@ mod tests {
         for (i, step) in [10, 3600, 3700, 7200, 7300].into_iter().enumerate() {
             log.add(&order(step).write()).expect("there is room");
             if step % 3600 == 0 {
-                log.keep(step, &Entry::State { step, stands: Vec::new(), bytes: vec![i as u8] }.write()).expect("there is room")
+                log.keep(step, &Entry::State { step, rate: 60, stands: Vec::new(), bytes: vec![i as u8] }.write()).expect("there is room")
             }
         }
         assert_eq!((log.stateBefore(7199), log.stateBefore(100)), (Some(3600), None));

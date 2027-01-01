@@ -76,7 +76,7 @@ let [first, second] = [new Machine('a', port), new Machine('b', port + 1)]
 const before = loadavg()[0]!
 first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`, `watchers=${values.watchers}`, `late=${values.late}`, ...values.led ? ['led=yes'] : [], ...isAway ? ['patience=10'] : []], isLong ? null : second)
 await first.has('ticket', 120)
-if (!isLong) second.start(['stand'], first)
+if (!isLong) second.start(['stand', ...values.led ? ['led=yes'] : []], first)
 const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40
 const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, `away=${values.away}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 all.add(guests)
@@ -89,7 +89,7 @@ for (let i = 0; i < kills; ++i) {
   await sleep(Math.random() * 8000)
   await first.kill()
   await sleep(5000)
-  first.start(['stand'], second)
+  first.start(['stand', ...values.led ? ['led=yes'] : []], second)
   ;[first, second] = [second, first]
   await sleep(10_000)
 }
@@ -115,6 +115,9 @@ if (values.watchers !== '0' && (behind < Number(values.late) - 0.5 || behind > N
 for (const machine of [first, second]) for (const line of machine.said.split('\n')) if (/differ|panicked|is over|no longer/.test(line)) faults.push(line)
 console.log([...first.said.split('\n'), ...isLong ? [] : ['-- the other one', ...second.said.split('\n')]].filter(line => !line.startsWith('ticket')).join('\n').trim())
 console.log(lines.length > 12 ? [...lines.slice(0, 6), `... ${lines.length - 6} more`].join('\n') : lines.join('\n'))
+// Two minutes after the beginning a computer has built more than he began with. A match in which nobody plays is quick and says nothing.
+const grown = lines.slice(0, Number(values.people)).filter(line => Number(/, (\d+) units of his own/.exec(line)?.[1]) > 6).length
+if (values.led && !values.blind && Math.max(...seen) > 120 && grown < Number(values.people) / 4) faults.push(`only ${grown} of ${values.people} armies have grown: the computers do not play`)
 console.log(`${values.people} guests, ${kills} deaths, load ${before.toFixed(1)} before and ${loadavg()[0]!.toFixed(1)} after: ${faults.length === 0 ? 'all went on' : `${faults.length} FAULTS`}`)
 for (const fault of faults) console.log(fault)
 process.exit(faults.length === 0 ? 0 : 1)

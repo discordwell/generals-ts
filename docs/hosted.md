@@ -92,6 +92,10 @@ The relay hands it on to the machine that leads the match (`src/net/machines.ts`
 
 `node judge/hostsmatch.ts FOLDER` does all of it with ten guests and two machines.
 
+## The clock is never slowed
+
+One second of the match takes one second. When the machine has no room for sixty steps of the engine in a second, all go on with thirty from the same step on (`rate.rs`): that costs half, and everything lasts as long and is as fast, since whatever is in the world is counted anew for it. It stands in the log of the match, so the second machine, those who watch later and whoever plays the match again do it at the same step, and each kept state says which of the two it has. When it has been easy for half a minute there are sixty again. The line that the program says each minute has the speed of the clock, in the worst second too, and how many steps there are.
+
 ## Who watches
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they

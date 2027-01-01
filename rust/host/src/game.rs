@@ -4,6 +4,7 @@ use crate::form::{Player, Score};
 use crate::hand::Chosen;
 use crate::ours::Army;
 use crate::ownmap::OwnMap;
+use crate::rate::FEW;
 use crate::setup::Setup;
 use door::Door;
 use enums::GameMessage_Type;
@@ -16,11 +17,14 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use threads::Threads;
+use weapons::DumbProjectileBehavior;
 use world::{Order, W, World};
 
 pub struct Game {
     pub world: World,
     pub rules: Arc<Rules>,
+    /// The same for each number of steps a second that it can have
+    byRate: Vec<Arc<Rules>>,
     /// Of each slot his number in the engine
     pub players: Vec<Option<u8>>,
     /// The line of settings with what chance has decided
@@ -70,6 +74,15 @@ impl Game {
             rules.repairFiles(info.repairs())
         }
         rules.known = true;
+        // The same rules for half as many steps, before anybody waits for them.
+        let slower = if order == Order::Exact || setup.steps <= FEW {
+            None
+        } else {
+            let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
+            rules.repairFiles(info.repairs());
+            rules.known = true;
+            Some(Arc::new(start::rulesOnMap(rules, files, &info)?.0.finish(FEW)))
+        };
         let (mut world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
         // Who begins in the middle, with the second machine or behind a fault, has to know what he has seen.
         Door::keepMemories(&mut world);
@@ -78,7 +91,22 @@ impl Game {
         let takesPart = world.the::<VictoryConditions>().m_players;
         let numberOf = |slot: &start::GameSlot| takesPart.iter().find(|at| world[list[usize::from(*at)]].m_mpStartIndex == slot.m_startPos);
         let players = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
-        Ok(Game { world, rules, players, info, at: Cell::new(usize::MAX) })
+        Ok(Game { world, byRate: slower.into_iter().chain([rules.clone()]).collect(), rules, players, info, at: Cell::new(usize::MAX) })
+    }
+    /// How many steps make a second now
+    pub fn rate(&self) -> u32 {
+        self.world.steps()
+    }
+    fn rulesFor(&self, rate: u32) -> Option<Arc<Rules>> {
+        self.byRate.iter().find(|it| it.steps() == rate).cloned()
+    }
+    /// From now on with so many, and everything lasts as long as before and is as fast. All machines do it before the same step.
+    pub fn goOnWith(&mut self, rate: u32) {
+        if let Some(rules) = self.rulesFor(rate).filter(|_| rate != self.rate()) {
+            self.world.goOnWith(rate, rules.clone());
+            DumbProjectileBehavior::goOnWith(&mut self.world, rate);
+            self.rules = rules
+        }
     }
     /// How many units this player has chosen, and how many are in each of his groups
     pub fn chosen(&self, player: u8) -> Chosen {
@@ -113,7 +141,12 @@ impl Game {
         self.world.put_state(&mut bytes);
         bytes
     }
-    pub fn take(&mut self, mut state: &[u8]) -> Result<(), &'static str> {
+    /// `rate`: what `rate` said where it comes from
+    pub fn take(&mut self, mut state: &[u8], rate: u32) -> Result<(), &'static str> {
+        if rate != self.rate() {
+            self.rules = self.rulesFor(rate).ok_or("a state of a match with other steps")?;
+            self.world.readFor(rate, self.rules.clone())
+        }
         self.world.take_state(&mut state).map_err(|error| error.0)?;
         if state.is_empty() { Ok(()) } else { Err("there is more than a state") }
     }

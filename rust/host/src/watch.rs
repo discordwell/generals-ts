@@ -37,6 +37,7 @@ pub struct Watch {
     began: Instant,
     secondAt: Instant,
     pub beats: u32,
+    beatsBefore: u32,
     now: Second,
     last: Second,
     /// All of them
@@ -45,6 +46,7 @@ pub struct Watch {
     /// How large the last state was that was kept, and for how long the clock waited for it, in milliseconds
     state: (usize, f64),
     processor: u64,
+    rate: u32,
 }
 impl Watch {
     /// The lines are older than the match, when it is not the first one.
@@ -55,12 +57,14 @@ impl Watch {
             began: now,
             secondAt: now,
             beats: 0,
+            beatsBefore: 0,
             now: Second::default(),
             last: Second { steps, ..Default::default() },
             seconds: Vec::new(),
             state: (0, 0.0),
             traffic: (net.up.load(Relaxed), net.down.load(Relaxed)),
             processor: usage().0,
+            rate: steps,
         }
     }
     pub fn say(&self, text: &str) {
@@ -77,13 +81,20 @@ impl Watch {
     pub fn letters(&mut self, took: Duration) {
         self.now.letters += took.as_secs_f64() * 1000.0
     }
+    /// Whether a beat of so many steps has come round with the last one. With half as many steps the count goes up by two.
+    pub fn isBeat(&self, every: u32) -> bool {
+        self.beats / every != self.beatsBefore / every
+    }
     /// How fast the clock of the match goes, in percent
     pub fn speed(&self) -> u32 {
         (self.last.steps * 100 / self.steps).clamp(1, 100)
     }
-    pub fn step(&mut self, goes: bool, began: Instant, ran: Instant, net: &Net) {
-        self.beats += 1;
-        self.now.steps += u32::from(goes);
+    /// `counted`: how far the clock of the match has gone, in steps as it had them at its beginning. `rate`: how many it makes a second now
+    pub fn step(&mut self, counted: u32, rate: u32, began: Instant, ran: Instant, net: &Net) {
+        self.beatsBefore = self.beats;
+        self.beats += counted.max(1);
+        self.now.steps += counted;
+        self.rate = rate;
         self.now.rules += ran.duration_since(began).as_secs_f64() * 1000.0;
         let all = began.elapsed().as_secs_f64() * 1000.0;
         if all > self.now.longest {
@@ -116,9 +127,10 @@ impl Watch {
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
         format!(
-            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} to read the engine; beside it {:.0} ms for letters ({:.0}); the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
-            mean(|it| f64::from(it.steps)),
-            last.iter().map(|it| it.steps).min().unwrap_or(0),
+            "the clock at {:.0} % of its speed, in the worst second {:.0}, with {} steps a second; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} to read the engine; beside it {:.0} ms for letters ({:.0}); the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
+            mean(|it| f64::from(it.steps)) * 100.0 / f64::from(self.steps),
+            f64::from(last.iter().map(|it| it.steps).min().unwrap_or(0)) * 100.0 / f64::from(self.steps),
+            self.rate,
             mean(|it| it.rules),
             most(|it| it.rules),
             mean(|it| it.reads),
