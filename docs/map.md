@@ -20,7 +20,7 @@ The parts of `src` and `tools`:
 | Folder | What is in it |
 |---|---|
 | `src/engine` | The game: its rules, its computer players, its windows and its drawing. It knows no browser and no Node |
-| `src/formats` | The formats of its files: archives (`big.ts`), models (`w3d.ts`), textures (`dds.ts`, `tga.ts`), texts (`csf.ts`), films (`bink.ts`), compression, sound |
+| `src/formats` | The formats of its files: archives (`big.ts`), models (`w3d.ts`), textures (`dds.ts`, `tga.ts`), texts (`csf.ts`), films (`bink.ts`), compression, sound, and maps (`map.ts`), which it also writes: whatever is not changed stays the same to the byte |
 | `src/net` | Games against each other: the player's line, the relay's rooms and the list of the open ones, without Node and without a browser ([multiplayer.md](multiplayer.md)) |
 | `src/seen` | What a host tells a player who is sent only what he can see ([seen-only.md](seen-only.md)), for rooms whose matches a machine plays ([hosted.md](hosted.md)) |
 | `src/browser` | What stands in for Windows: Direct3D 8 on WebGL 2, sound, films, fonts, mouse, keyboard, files |
