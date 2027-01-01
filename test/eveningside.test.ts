@@ -28,6 +28,8 @@ class Trial {
   clock = 100
   speed = 1
   isOver = false
+  /** Our knocks from before have not come back yet. */
+  isLate = false
   /** The name of the evening leads to the second relay. */
   isLed = false
   /** The machines that play have no address, and call the relays. */
@@ -63,7 +65,7 @@ class Trial {
       for (const who of FOUR) {
         if (this.absent.includes(who)) continue
         if (this.is[who] !== 'cut') this.watch.hear(who, this.beat(who), this.now)
-        if (!this.isCalling || who.startsWith('relay')) this.watch.door(who, this.is[who] === 'well' || (who === 'relay1' && this.isLed), this.now)
+        if (!this.isCalling || who.startsWith('relay')) this.watch.door(who, !this.isLate && (this.is[who] === 'well' || (who === 'relay1' && this.isLed)), this.now)
       }
       said = this.watch.look(this.now)
       const deed = this.watch.next(this.now)
@@ -193,6 +195,9 @@ test('when our own computer has no line it says so, and not that all four are go
   for (const who of FOUR) trial.is[who] = 'cut'
   assert.deepEqual(trial.run(40), { colour: 'wait', text: 'Our own computer has no line, and sees nothing. The match does not need it.' })
   for (const who of FOUR) trial.is[who] = 'well'
+  trial.isLate = true
+  trial.run(7)
+  trial.isLate = false
   trial.run(3)
   assert.deepEqual(trial.log.slice(1).map(line => line.slice(0, 32)), ['Our own computer has no line, an', 'Our own computer had no line for'])
   assert.deepEqual(trial.deeds, [])

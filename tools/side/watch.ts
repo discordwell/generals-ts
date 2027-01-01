@@ -234,7 +234,7 @@ export class Watch {
     const all: Found[] = [], { relay1, relay2 } = this.four, isPlaying = this.room?.phase === 'playing'
     for (const who of this.all) {
       const { beat, heardAt, answeredAt, wellSince, isShut, shutAt } = this.four[who], name = NAMES[who], other = this.four[OTHER[who]], isOtherWell = this.has(OTHER[who]) && now - other.answeredAt < DEAF && !other.isShut
-      // Each of them comes back by itself when our own line does.
+      // Each of them comes back by itself when our own line does, and who knocked meanwhile has knocked in vain.
       const isDeaf = now - Math.max(heardAt, this.blindAt) > DEAF, isSilent = !isDeaf && answeredAt < heardAt && (now - answeredAt > QUIET || !beat?.programs.some(({ part }) => part === 'program')), isInUse = isRelay(who) ? this.roomAt === who : this.leader === who
       const helped = !isOtherWell ? '' : isInUse ? ' The other one takes over.' : isRelay(who) ? ' The room is at the other one.' : isPlaying ? ' The match goes on with the other one.' : ' The other one can play.'
       const is = (worst: number, since: number, now: string, over: (time: string) => string, isQuiet = false): void => void all.push({ key: who, worst, since, now, over, isQuiet })
@@ -243,7 +243,7 @@ export class Watch {
       else if (isDeaf && who === 'relay1' && this.tried.has('lead')) is(3, heardAt, 'The first relay is gone, and the address of the evening leads to the second one.', time => `The first relay is back after ${time}. Is the address of the evening to lead there again?`, true)
       // The guests come all the same.
       else if (isDeaf) is(1, heardAt, `We cannot see ${name.toLowerCase()}, but it answers.`, time => `We could not see ${name.toLowerCase()} for ${time}, but it answered.`, true)
-      else if (isShut && now - wellSince > SETTLED && now - shutAt > QUIET) is(2, shutAt, `${name} runs, but nobody gets to it: what stands before it is dead.${helped}`, time => `Nobody got to ${name.toLowerCase()} for ${time}. It is well again.`)
+      else if (isShut && now - wellSince > SETTLED && now - shutAt > QUIET && now - this.blindAt > 2 * DEAF) is(2, shutAt, `${name} runs, but nobody gets to it: what stands before it is dead.${helped}`, time => `Nobody got to ${name.toLowerCase()} for ${time}. It is well again.`)
       if (!beat || isDeaf) continue
       if (beat.disk.free < LITTLE_DISK) all.push({ key: `${who} disk`, isQuiet: true, now: `The disk of ${name.toLowerCase()} is almost full.`, over: time => `The disk of ${name.toLowerCase()} was almost full for ${time}.` })
       if (beat.memory.free < LITTLE_MEMORY) all.push({ key: `${who} memory`, isQuiet: true, least: 10 * SECOND, now: `${name} has hardly any memory left.`, over: time => `${name} had hardly any memory for ${time}.` })
