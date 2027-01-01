@@ -10,7 +10,7 @@ const LEFT = 700, EDGE = 60
 const EACH = 100
 const NEW = 1_000_000
 
-export interface Packed { scene: Omit<Scene, 'seed'>; cells: { cell: Cell; x: number; y: number }[] }
+export interface Packed { scene: Omit<Scene, 'seed'>; cells: { cell: Cell; x: number; y: number }[]; /** What is said of the whole scene. */ head: Line[] }
 
 export function pack(cells: readonly Cell[], sides: readonly [string, string]): Packed[] {
   const groups = new Map<string, Cell[]>()
@@ -38,12 +38,19 @@ export function pack(cells: readonly Cell[], sides: readonly [string, string]): 
         x += size
       }
       const { end, shared = [], faction } = inside[0]!.cell, sciences = new Set(inside.flatMap(({ cell }) => cell.sciences ?? []))
-      const lines: Line[] = [...[...shared, ...[...sciences].map(name => `science 1 ${name}`)].map(text => readLine(`0 ${text}`)), [0, 'energy', 1, 100000], [0, 'energy', 2, 100000]]
-      inside.forEach(({ cell, x, y }, i) => lines.push(...cell.lines({ n: number => EACH * (i + 1) + number, x: dx => x + dx, y: dy => y + dy })))
-      packed.push({ scene: { name: `${packed.length + 1}`, width, factions: [faction ?? sides[0], sides[1]], end, lines: lines.sort((a, b) => a[0] - b[0]) }, cells: inside })
+      const head: Line[] = [...[...shared, ...[...sciences].map(name => `science 1 ${name}`)].map(text => readLine(`0 ${text}`)), [0, 'energy', 1, 100000], [0, 'energy', 2, 100000]]
+      packed.push({ scene: { name: `${packed.length + 1}`, width, factions: [faction ?? sides[0], sides[1]], end, lines: linesOf(head, inside) }, cells: inside, head })
     }
   }
   return packed
+}
+
+const linesOf = (head: readonly Line[], cells: Packed['cells']): Line[] => [...head, ...cells.flatMap(({ cell, x, y }, i) => cell.lines({ n: number => EACH * (i + 1) + number, x: dx => x + dx, y: dy => y + dy }))].sort((a, b) => a[0] - b[0])
+/** The same small games in their `n`th repetition. All but the first stand a little elsewhere, each as a whole: where the cells of the path finder lie under a wall decides how long somebody walks around it, and that is chance in a battle too. */
+export function moved(packed: Packed, n: number): Packed {
+  if (n === 0) return packed
+  const cells = packed.cells.map(({ cell, x, y }) => ({ cell, x: x + (3.7 * n) % 10, y: y + (6.1 * n) % 10 }))
+  return { ...packed, cells, scene: { ...packed.scene, lines: linesOf(packed.head, cells) } }
 }
 
 /** Verbs whose first word is no thing. */

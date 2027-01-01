@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { compare } from '../judge/seconds/compare.ts'
-import { harm, Log, shots } from '../judge/seconds/reading.ts'
+import { drive, harm, Log, shots, turret } from '../judge/seconds/reading.ts'
 import { type Line, readScenes, writeScene } from '../judge/seconds/scene.ts'
 
 const gun = (...times: number[]): Line[] => times.map(time => [time, 'shot', 1, 'Gun', 0, 0, 0, 0])
@@ -29,7 +29,10 @@ test('what goes by chance may differ by as much as so few games leave open, and 
   assert.ok(!differs([1], [1.016]))
   assert.ok(differs([1], [1.034]))
   assert.ok(!differs([1, 1.2, 0.9, 1.1], [1.15]))
-  assert.ok(differs([1, 1.2, 0.9, 1.1], [1.6]))
+  assert.ok(!differs([1, 1.2], [1.6]), 'with two games one knows little')
+  assert.ok(differs([1, 1.2, 0.9, 1.1], [1.6, 1.7, 1.8, 1.6]))
+  assert.ok(differs([1, 1.2, 0.9, 1.1], [1.05, 1.25, 0.95, 1.15]), 'the same way off on each spot')
+  assert.ok(!differs([1, 1.2, 0.9, 1.1], [1.15, 0.95, 1.25, 1.05]))
   assert.ok(compare(cell(1), [{ about: 'fire', kind: 'a', how: '', values: [{}] }]).differences.length === 1, 'what does not happen at all is a difference')
 })
 test('with 60 steps an order is taken up sooner, and nothing else is', () => {
@@ -38,6 +41,13 @@ test('with 60 steps an order is taken up sooner, and nothing else is', () => {
   assert.equal(compare(cell('first shot', 0.067), cell('first shot', 0.033)).differences.length, 1)
   assert.equal(compare(cell('first shot', 0.033), cell('first shot', 0.067), true).differences.length, 1)
   assert.equal(compare(cell('between shots', 0.133), cell('between shots', 0.1), true).differences.length, 1)
+})
+test('a turret has one speed, however fine the steps are, and where somebody flies at the end says nothing', () => {
+  const at = (rate: number): Log => new Log(Array.from({ length: 2 * rate }, (_, i): Line[] => [[i / rate, 'turret', 1, Math.min(Math.PI / 2, Math.PI * Math.max(0, i / rate - 1)), 0], [i / rate, 'place', 1, 50 * i / rate, 0, 0, 0]]).flat(), 2)
+  for (const rate of [30, 60]) {
+    assert.ok(Math.abs(turret(at(rate), 1, 1)['turret, degrees a second']![0] - 180) < 1e-3)
+    assert.deepEqual(Object.keys(drive(at(rate), 1, 0)), ['sets off', 'is 50 away', 'speed on the way'])
+  }
 })
 test('a scene says the same as text', () => {
   const scene = { name: '7', width: 2000, factions: ['One', 'Two'] as const, seed: 3, end: 12.5, lines: [[0, 'put', 101, 'Tank', 1, 10.5, 20, 0], [1, 'attack', 101, 102]] as Line[] }

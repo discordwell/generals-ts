@@ -59,10 +59,10 @@ function rhythm(times: readonly number[]): Rhythm {
   const going = isLong(all[0]!) ? all.findIndex(gap => !isLong(gap)) : 0, long = all.flatMap((gap, i) => (i > going && isLong(gap) ? [i + 1] : []))
   return { first: times[0]!, between, loading: median(long.map(i => times[i]! - times[i - 1]!)), going: going > 1 ? times[going]! - times[0]! : NaN, span: long.length ? times[long.at(-1)!]! - times[0]! : TEN }
 }
-/** The sum over so many seconds from the first on. Each counts for the time until the next one, so it does not matter whether one more comes just before the end. */
+/** The sum over so many seconds from the first on. Each counts for the time until the next one, so it does not matter whether one more comes just before the end. Whoever has fired all that he has in a moment has no rate. */
 function over(events: readonly (readonly [time: number, amount: number])[], span: number): number {
   const until = events[0]![0] + span
-  return events.length < 2 ? NaN : sum(events.slice(0, -1).map(([time, amount], i) => amount * Math.min(1, Math.max(0, (until - time) / (events[i + 1]![0] - time))))) * TEN / Math.min(span, events.at(-1)![0] - events[0]![0])
+  return events.length < 2 || events.at(-1)![0] - events[0]![0] < Math.min(span, TEN / 2) - 1e-6 ? NaN : sum(events.slice(0, -1).map(([time, amount], i) => amount * Math.min(1, Math.max(0, (until - time) / (events[i + 1]![0] - time))))) * TEN / Math.min(span, events.at(-1)![0] - events[0]![0])
 }
 
 /** How those of player 1 shoot, by weapons, after an order at second `order`. */
@@ -78,7 +78,7 @@ export function shots(log: Log, order: number, isMine: (who: number) => boolean 
     Object.assign(values, only({
       [`${weapon}: first shot`]: [Math.min(...all.map(({ first }) => first)) - order, 's'], [`${weapon}: between shots`]: [median(all.map(({ between }) => between).filter(Number.isFinite)), 's'],
       [`${weapon}: loading`]: [median(all.map(({ loading }) => loading).filter(Number.isFinite)), 's'], [`${weapon}: gets going in`]: [median(all.map(({ going }) => going).filter(Number.isFinite)), 's'],
-      [`${weapon}: shots in 10 s`]: [many.length ? sum(many) : NaN, 'x'],
+      [`${weapon}: shots in 10 s`]: [many.length ? sum(many) : NaN, 'x'], ...(many.length && !many.some(Number.isFinite) ? { [`${weapon}: shots in all`]: [sum(lists.map(list => list.length)), 'n'] as const } : {}),
       ...(shooters.size > 1 && shooters.size < 20 ? { [`${weapon}: shooters`]: [shooters.size, 'n'] as const } : {}),
     }))
   }
@@ -148,7 +148,8 @@ export function drive(log: Log, who: number, order: number, until = log.end): Va
   while (still > from && way[last]! - way[still - 1]! < 0.05) still--
   return only({
     'sets off': [crossing(t, gone, 0.5, from) - order, 's'], 'is 50 away': [crossing(t, gone, 50, from) - order, 's'], 'is 200 away': [crossing(t, gone, 200, from) - order, 's'], 'speed on the way': [end > 20 ? end / 2 / (late - early) : NaN, 'x'],
-    'way in all': [end > 0.5 ? end : NaN, 'x'], 'stands': [end > 0.5 && still < last ? t[still]! - order : NaN, 's'], 'ends beside its start': [end > 0.5 ? Math.hypot(x[last]! - x[from]!, y[last]! - y[from]!) : NaN, 'x'],
+    // Where somebody is who still moves at the end of the game says nothing.
+    ...(end > 0.5 && still < last ? { 'way in all': [end, 'x'], 'stands': [t[still]! - order, 's'], 'ends beside its start': [Math.hypot(x[last]! - x[from]!, y[last]! - y[from]!), 'x'] } as const : {}),
     'nearly a quarter turn': [most > 80 ? crossing(t, turned, 75, from) - order : NaN, 's'], 'nearly a half turn': [most > 172 ? crossing(t, turned, 165, from) - order : NaN, 's'],
   })
 }
@@ -160,19 +161,24 @@ export function stop(log: Log, who: number, order: number): Values {
   while (still > from && way.at(-1)! - way[still - 1]! < 0.05) still--
   return { 'rolls on': [way.at(-1)! - way[from - 1]!, 'x'], 'stands after': [t[still]! - order, 's'] }
 }
-/** How fast the turret turns, and when it stands on the target. */
+/** How fast the turret turns in the middle half of its first turn, if that is one that can be seen: the last step of it is as long as it has to be. */
 export function turret(log: Log, who: number, order: number): Values {
-  const turns = log.of('turret', who) as unknown as [number, string, number, number, number][]
-  let top = 0, lift = 0
-  const turn = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * DEGREES
-  // Over a tenth of a second, so that it does not matter how fine the steps are. What has not been said anew has stayed: a turn that takes less than that counts as a whole.
-  for (let i = 0, j = 0; j < turns.length; j++) {
-    while (turns[i + 1]! && turns[i + 1]![0] <= turns[j]![0] - 0.1 + 1e-6) i++
-    if (turns[j]![0] >= order) [top, lift] = [Math.max(top, turn(turns[j]![3], turns[i]![3]) * 10), Math.max(lift, turn(turns[j]![4], turns[i]![4]) * 10)]
+  const turns = log.of('turret', who) as unknown as [number, string, number, number, number][], from = Math.max(0, turns.findLastIndex(([time]) => time < order))
+  const speed = (at: 3 | 4): number => {
+    const t = [turns[from]?.[0] ?? 0], way = [0]
+    for (let i = from + 1; i < turns.length; i++) {
+      const [a, b] = [turns[i - 1]![at], turns[i]![at]], by = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a))) * DEGREES
+      if (by > 0) {
+        t.push(turns[i]![0])
+        way.push(way.at(-1)! + by)
+      } else if (way.length === 1) t[0] = turns[i]![0]
+      else if (turns[i]![0] - t.at(-1)! > 0.1) break
+    }
+    const all = way.at(-1)!
+    return all > 20 ? all / 2 / (crossing(t, way, 0.75 * all) - crossing(t, way, 0.25 * all)) : NaN
   }
-  return only({ 'turret, degrees a second': [top || NaN, 'x'], 'turret, up and down': [lift || NaN, 'x'] })
+  return only({ 'turret, degrees a second': [speed(3), 'x'], 'turret, up and down': [speed(4), 'x'] })
 }
-
 /** What came into the world, by kinds: when the first one, how many, and how long they stay. */
 export function newcomers(log: Log, order: number): Values {
   const values: Values = {}, kinds = new Map<string, { who: number; born: number; gone: number }[]>()

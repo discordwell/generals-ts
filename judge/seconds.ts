@@ -24,12 +24,12 @@ import { execFile } from 'node:child_process'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs, promisify } from 'node:util'
 import { type Cell, nameOf, worldOf } from './seconds/cells.ts'
-import { compare, type Measured, readMeasured } from './seconds/compare.ts'
+import { compare, isAsGood, type Measured, readMeasured } from './seconds/compare.ts'
 import { ABOUTS, experiments } from './seconds/experiments.ts'
 import { plant } from './seconds/fault.ts'
 import { factions, listKinds } from './seconds/kinds.ts'
 import { whereTheyPart } from './seconds/parting.ts'
-import { pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
+import { moved, pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
 import { playInProgram } from './seconds/program.ts'
 import type { Values } from './seconds/reading.ts'
 import { type Line, writeScene } from './seconds/scene.ts'
@@ -94,13 +94,13 @@ const began = performance.now()
 if (values.to) writeFileSync(values.to, '')
 /** Numbers as short as they can be, and once when all seeds have given the same. */
 function alike(all: Values[]): Values[] {
-  const short = all.map(one => Object.fromEntries(Object.entries(one).map(([name, [value, unit]]) => [name, [Number(value.toPrecision(7)), unit] as const]))), [first] = short
-  return short.every(one => JSON.stringify(one) === JSON.stringify(first)) ? [first!] : short
+  const short = all.map(one => Object.fromEntries(Object.entries(one).map(([name, [value, unit]]) => [name, [Number(value.toPrecision(7)), unit] as const]))), first = short[0]!
+  return short.every(one => Object.keys({ ...first, ...one }).every(name => first[name] && one[name] && isAsGood(first[name], one[name]))) ? [first] : short
 }
 // By the rules Optimized others get other random numbers than in the original, so what goes by chance has to be seen as such.
 const seeds = (values.seeds ?? (values.rules === 'optimized' ? '3,4,5,6' : '3')).split(',').map(Number)
 function read(scene: Packed, answers: Line[][]): void {
-  const logs = answers.map(events => unpack(scene, events))
+  const logs = answers.map((events, i) => unpack(moved(scene, i), events))
   scene.cells.forEach(({ cell }, i) => {
     if (values.log) for (const log of logs) console.log(`${nameOf(cell)}\n${log[i]!.events.filter(([, verb]) => verb !== 'place' && verb !== 'turret').map(line => `  ${line.map(word => (typeof word === 'number' ? Number(word.toFixed(4)) : word)).join(' ')}`).join('\n')}`)
     measured.set(cell, logs.map(log => cell.read(log[i]!)))
@@ -112,7 +112,7 @@ const stops = (cell: Cell, why: string): void => {
 }
 /** A game that stops with an error is played again in halves, until it is known who stops it. */
 function play(scenes: readonly Packed[]): void {
-  const asked = scenes.map(({ scene }) => seeds.map(seed => ({ ...scene, seed })))
+  const asked = scenes.map(packed => seeds.map((seed, i) => ({ ...moved(packed, i).scene, seed })))
   if (values.scenes) console.log(asked.flat().map(writeScene).join(''))
   const again: Packed[] = [], halve = (scene: Packed, why: string): void => {
     const inside = scene.cells.map(({ cell }) => cell), half = inside.length >> 1
@@ -181,7 +181,7 @@ if (values.rust) {
 const atOneTime = engine ? 20 : 1
 for (const scenes of Array.from({ length: Math.ceil(packed.length / atOneTime) }, (_, i) => packed.slice(i * atOneTime, (i + 1) * atOneTime))) {
   play(scenes)
-  if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(measured.get(cell)!) })}\n`)).join(''))
+  if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, games: seeds.length, values: alike(measured.get(cell)!) })}\n`)).join(''))
 }
 if (lacks.size) console.error(`The engine says that it lacks: ${[...lacks].sort().join(', ')}`)
 if (!values.to) print(measuredNow())
