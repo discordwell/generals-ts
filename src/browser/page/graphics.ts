@@ -5,7 +5,13 @@ import { picturesOf } from '../larger.ts'
 import { CardTime, StepDown } from '../stepdown.ts'
 
 /** What a card could bear, for the next visit. */
-export interface Borne { card: string; points: number; enhance: number }
+export interface Borne {
+  card: string
+  points: number
+  enhance: number
+  /** So many steps of the pictures its memory could bear. Not there: as many as `enhance` has. */
+  pictures?: number
+}
 export interface Chosen {
   /** A number of src/rust/enhance.ts */
   most: number
@@ -20,10 +26,10 @@ const PICTURES = 0x100
 /** Cards that have too little for all of the better shapes, by their names, without the (R) and (TM) in them. "Radeon Graphics" and no more is the name of those that are a part of an AMD processor. */
 const WEAK = /\bIntel.*\b(HD|UHD|Iris(?! *Xe)|GMA)\b|Mali|PowerVR|VideoCore|Adreno\D*[1-6]\d\d\b|GeForce (GT |MX|[2-8]\d\dM|9[1-4]\dM)|Radeon.*\b(HD|R[2-7]|Vega ([3-9]|1[01]))\b|Radeon Graphics\b|Apple A\d+ /i
 export const isWeak = (card: string): boolean => WEAK.test(card.replace(/\((R|TM)\)/gi, ''))
-/** What a card begins with that nobody has measured yet, for a picture of so many points. The light costs the most and is out of it: it comes by and by where there is room, and nobody begins a game with pictures that come late. */
+/** What a card begins with that nobody has measured yet, for a picture of so many points. The light costs the most and is out of it, and for a weak one our own ground too: they come by and by where there is room, and nobody begins a game with pictures that come late. */
 function guess(card: string, points: number): number {
   const isLarge = points > 3e6 // A screen with fine points has about 5 million.
-  return isWeak(card) ? (isLarge ? 0x00 : 0x10) : 0xf0
+  return isWeak(card) ? (isLarge ? 0x100 : 0x110) : 0xff0
 }
 
 /** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */
@@ -44,6 +50,8 @@ export class Graphics {
   private readonly isHeard: boolean
   private asked: Chosen | null = null
   private most = 0
+  /** So many steps of the pictures the memory of the card can bear, as far as one knows. */
+  private room = 15
   private steps: StepDown | null = null
   /** Milliseconds from one picture to the next: as it should be, as the last one came, and as the last ones did */
   private between = 1000 / 60
@@ -76,7 +84,8 @@ export class Graphics {
     this.most = isFixed || !this.card.isProcessor ? most : 0
     if (isFixed || this.most === 0) return
     const isKnown = borne?.card === this.card.name && borne.points > 0.8 * this.points
-    const pictures = Math.min(picturesOf(most), picturesFor, isKnown ? picturesOf(borne.enhance) : 15)
+    this.room = isKnown ? borne.pictures ?? picturesOf(borne.enhance) : 15
+    const pictures = Math.min(picturesOf(most), picturesFor, this.room)
     this.steps = new StepDown(pictures * PICTURES | most & (0xff | WITHOUT.samples), isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
   }
 
@@ -90,14 +99,14 @@ export class Graphics {
       this.since = now
     } else if (this.since > 0 && now - this.since > STEADY) {
       this.since = 0
-      this.remember({ card: this.card.name, points: this.points, enhance: next.enhance })
+      this.remember({ card: this.card.name, points: this.points, enhance: next.enhance, pictures: this.room })
     }
     return next
   }
   /** The browser has taken the card away. Mostly it has too little memory. */
   lost(): void {
     if (!this.steps || picturesOf(this.last) === 0) return
-    const borne = { card: this.card.name, points: this.points, enhance: this.last - PICTURES }
+    const borne = { card: this.card.name, points: this.points, enhance: this.last - PICTURES, pictures: picturesOf(this.last) - 1 }
     this.remember(borne)
     this.choose({ ...this.asked!, borne })
   }

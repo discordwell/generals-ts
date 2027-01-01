@@ -29,3 +29,15 @@ test('when pictures come late whatever is on, all comes back, and is left alone 
   const last = seen.findLastIndex(enhance => enhance !== 0x324)
   assert.ok(last > 0 && last < 20 * 36, `it is asked once, until picture ${last}`)
 })
+
+test('our own ground goes when a card is too slow for it, and the round shapes stay; it comes back where there is room', () => {
+  // For a picture of an old laptop: our own ground takes it twice as long as the game's.
+  const slow = (enhance: number): { took: number; gap: number } => enhance >> 8 > 1 ? { took: 26, gap: 100 / 3 } : { took: 9, gap: 1000 / 60 }
+  const seen = play(new StepDown(0x324, 0xff0), 300, slow), without = seen.indexOf(0x120)
+  assert.ok(without > 0 && without < 60, `it goes within two seconds, not at picture ${without}`)
+  assert.ok(seen.slice(without).every(enhance => enhance === 0x120), 'and stays away while there is no room')
+  // On a card of which nobody knew that it can.
+  const quick = play(new StepDown(0x324, 0x110), 120, () => ({ took: 2, gap: 1000 / 60 }))
+  assert.equal(quick[0], 0x110)
+  assert.ok(quick.includes(0x320), 'it comes by and by')
+})

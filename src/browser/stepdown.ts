@@ -5,13 +5,20 @@ import { WITHOUT } from '../rust/enhance.ts'
 /** From the second step of the light on a point has several samples, if they are not left out. */
 const hasSamples = (enhance: number): boolean => (enhance & 15) >= 2 && !(enhance & WITHOUT.samples)
 
-/** From everything to the least, the dearest first: the samples of a point, of which one sees the least too, then the light, then the shapes. Larger pictures need memory and hardly any time, so they stay. */
+/** From this step of the pictures on the ground is ours (rust/draw/src/enhance_ground.rs). */
+const OWN_GROUND = 2
+
+/**
+ * From everything to the least: the samples of a point, of which one sees the least, then the light, then our own ground, and the shapes, which cost the least. Our ground takes three to six times as long as the game's where a processor
+ * draws, since it reads 12 to 17 textures for each point and not 4. Larger pictures need memory and hardly any time, so they stay.
+ */
 export function stepsOf(most: number): number[] {
   const steps = [most]
-  let shapes = most >> 4 & 15, light = most & 15
-  const put = (): void => void steps.push((light >= 2 ? WITHOUT.samples : 0) | most & 0xf00 | shapes << 4 | light)
+  let pictures = most >> 8 & 15, shapes = most >> 4 & 15, light = most & 15
+  const put = (): void => void steps.push((light >= 2 ? WITHOUT.samples : 0) | pictures << 8 | shapes << 4 | light)
   if (hasSamples(most)) put()
   while (light > 0) (light--, put())
+  if (pictures >= OWN_GROUND) (pictures = OWN_GROUND - 1, put())
   while (shapes > 0) (shapes--, put())
   return steps
 }
@@ -29,7 +36,7 @@ const GOES = 500, COMES = 1500
 /** So long there has to be room before something comes back, and twice as long each time that it could not stay for two minutes. */
 const PATIENCE = 10_000, MOST_PATIENCE = 300_000, STAYED = 120_000
 /** How many times as long a picture may take with a step, as long as nobody has seen it. */
-const UNKNOWN = 1.4
+const UNKNOWN = 1.4, UNKNOWN_GROUND = 3
 /** Pictures that come so many times later than they should for so long are late, whatever the clock of the card says: it does not know of what the processor and the browser do for a step. */
 const LATE = 1.2, LATE_FOR = 2000
 /** They come sooner without a step when they need less than this part of the time. */
@@ -64,13 +71,13 @@ export class StepDown {
 
   private readonly isThere: (enhance: number) => boolean
 
-  /** Begins with no more of each part than `first` has. `isThere` has made what a step needs, and is asked until it is so before one comes back. */
+  /** Begins with no more of each part than `first` has, and with all pictures if it says nothing of them. `isThere` has made what a step needs, and is asked until it is so before one comes back. */
   constructor(most: number, first: number, isThere: (enhance: number) => boolean = () => true) {
     this.isThere = isThere
     this.steps = stepsOf(most)
-    const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15) && (hasSamples(first) || !hasSamples(step)))
+    const begin = this.steps.findIndex(step => (step & 0xf00) <= (first & 0xf00 || 0xf00) && (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15) && (hasSamples(first) || !hasSamples(step)))
     this.at = begin < 0 ? this.steps.length - 1 : begin
-    this.worth = this.steps.map(() => UNKNOWN)
+    this.worth = this.steps.map((step, at) => (step & 0xf00) > ((this.steps[at + 1] ?? step) & 0xf00) ? UNKNOWN_GROUND : UNKNOWN)
     this.slow = this.steps.map(() => -Infinity)
   }
 
