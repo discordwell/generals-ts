@@ -49,7 +49,7 @@ const bits = (n: number): string => {
   return view.getUint32(0).toString(16).padStart(8, '0')
 }
 
-/** Leaves out what no rule asks, as XferJudge in rust/xfer does: how a hidden unit glimmers, where somebody went the last time that he was in this state, and whether somebody has asked a weapon if it has loaded. */
+/** Leaves out what no rule asks, as XferJudge in rust/xfer does: how a hidden unit glimmers, when somebody at a window has shot, where somebody went the last time that he was in this state, and whether somebody has asked a weapon if it has loaded. */
 function leaveOut(): void {
   // Object::xfer sets its transform anew, and rounds its angle with that: whoever only looks at a game would change it.
   const { xfer: xferThing } = Thing.prototype
@@ -79,6 +79,13 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge) this.m_velMag = 0
     xferFlying.call(this, xfer)
     if (xfer instanceof XferJudge) this.m_velMag = m_velMag
+  }
+  const garrison = GarrisonContain.prototype, xferGarrison = garrison.xfer
+  garrison.xfer = function (xfer) {
+    const points = this.m_garrisonPointData, flashes = points.map(point => point.lastEffectFrame)
+    if (xfer instanceof XferJudge) for (const point of points) point.lastEffectFrame = 0
+    xferGarrison.call(this, xfer)
+    if (xfer instanceof XferJudge) points.forEach((point, i) => { point.lastEffectFrame = flashes[i]! })
   }
   hiding.xfer = function (xfer) {
     const { m_pulsePhase } = this

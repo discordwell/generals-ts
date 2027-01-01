@@ -276,7 +276,13 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, modelNam
     }
 
     if does(DebrisDisposition::LIKE_EXISTING) {
-        place(w, obj, at, &chunkPos);
+        let mut him = w.be(obj);
+        // First it stands where the other one does, and comes into the areas of the scripts there.
+        match &at.mtx {
+            Some(mtx) => setTransformMatrix(&mut him, mtx),
+            None => setOrientation(&mut him, at.orientation),
+        }
+        setPosition(&mut him, &chunkPos);
         if at.source.is_some_and(|it| Object::isAboveTerrain(w, it))
             && let Some(physics) = physics
         {
@@ -321,10 +327,10 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, modelNam
         }
     }
     if does(DebrisDisposition::SEND_IT_FLYING) || does(DebrisDisposition::SEND_IT_UP) || does(DebrisDisposition::RANDOM_FORCE) {
-        match &at.mtx {
-            Some(_) => place(w, obj, at, &chunkPos),
-            None => setPosition(&mut w.be(obj), &chunkPos),
+        if let Some(mtx) = &at.mtx {
+            setTransformMatrix(&mut w.be(obj), mtx)
         }
+        setPosition(&mut w.be(obj), &chunkPos);
         if let Some(physics) = physics {
             let it = &mut w[physics];
             if !d.m_nameAreObjects {
@@ -373,20 +379,6 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, modelNam
     }
     if d.m_diesOnBadLand {
         dieOnBadLand(w, obj)
-    }
-}
-fn place(w: &mut Now, obj: Obj, at: &At, pos: &Coord3D) {
-    let mut me = w.be(obj);
-    match &at.mtx {
-        Some(mtx) => {
-            let mut mtx = *mtx;
-            mtx.Set_Translation(&vector(pos));
-            setTransformMatrix(&mut me, &mtx)
-        }
-        None => {
-            setOrientation(&mut me, at.orientation);
-            setPosition(&mut me, pos)
-        }
     }
 }
 fn dieOnBadLand(w: &mut Now, obj: Obj) {
