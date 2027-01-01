@@ -8,6 +8,7 @@
 //
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
 // --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key. --machines=call:CHECKSUM+call:CHECKSUM: they have no address and call this relay, which needs no key for it.
+// --pass=FILE: only a room whose host has the word in it gets one of them. He has it from the address https://NAME/#pass=WORD, which whoever runs the relay gives him.
 //
 // --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, each of which goes on with the rooms of the other one when that one dies (docs/relay.md).
 // --own=https://A --name=https://NAME: people come by a name that a web server elsewhere leads to this relay. Their pages open their lines at its own address, and links have the name (docs/relay.md).
@@ -568,12 +569,12 @@ const OWN_CERTIFICATES = process.env.NODE_EXTRA_CA_CERTS === undefined ? {} : { 
 /** Two relays that stand by for each other: relay/twin.ts. */
 const isOfTwins = (option: string): boolean => /^--(first|second)=/.test(option)
 /** What a version has to know of the machines that play. It cannot read the key itself. */
-function machinesOf(options: readonly string[]): { MACHINES?: string; MACHINES_KEY?: string } {
-  const [machines, key] = ['--machines=', '--key='].map(name => options.find(option => option.startsWith(name))?.slice(name.length))
+function machinesOf(options: readonly string[]): { MACHINES?: string; MACHINES_KEY?: string; MACHINES_PASS?: string } {
+  const [machines, key, pass] = ['--machines=', '--key=', '--pass='].map(name => options.find(option => option.startsWith(name))?.slice(name.length))
   if (machines === undefined && !options.some(isOfTwins)) return {}
   // Of machines that call themselves only the checksums are known here.
   const needsKey = options.some(isOfTwins) || !machines!.split(/[+,]/).every(machine => machine.startsWith('call:'))
-  return { ...(machines !== undefined && { MACHINES: machines }), MACHINES_KEY: needsKey ? readFileSync(key ?? '', 'utf8').trim() : '' }
+  return { ...(machines !== undefined && { MACHINES: machines }), MACHINES_KEY: needsKey ? readFileSync(key ?? '', 'utf8').trim() : '', ...(pass !== undefined && { MACHINES_PASS: readFileSync(pass, 'utf8').trim() }) }
 }
 /** A newer Node lets a process with permissions reach nobody unless it says so. */
 const PERMITTED = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--allow-net'] : []
@@ -647,7 +648,7 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|(referee|side|people)=\d+|(first|second|own|name)=https?:\/\/.+)$/.test(word)
+  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|pass=.+|(referee|side|people)=\d+|(first|second|own|name)=https?:\/\/.+)$/.test(word)
   const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
@@ -655,7 +656,7 @@ if (process.argv[1] === import.meta.filename) {
     else if (command === LOOK) console.log((await tell(root, LOOK)) ?? 'No relay runs here.')
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [BRANCH or COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --side=PORT, --people=NUMBER, --second=ADDRESS, --first=ADDRESS, --own=ADDRESS and --name=ADDRESS')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [BRANCH or COMMIT] | install [PORT] [options] | look, with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --pass=FILE, --referee=PORT, --side=PORT, --people=NUMBER, --second=ADDRESS, --first=ADDRESS, --own=ADDRESS and --name=ADDRESS')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

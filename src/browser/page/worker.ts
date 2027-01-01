@@ -50,7 +50,7 @@ import { pageModels } from './pagemodels.ts'
 import { PackSeat } from './packseat.ts'
 import type { SaidBefore } from './packwork.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
-import { FRAMES_PER_SECOND, SLOTS, type Waiting } from '../../net/protocol.ts'
+import { FRAMES_PER_SECOND, PASS, SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
 import type { BesideNow } from './out.ts'
 import type { People } from './people.ts'
@@ -433,6 +433,7 @@ function besideMatch(guest: GuestMatch): void {
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
+  asksPass = rooms.asksPass
   hasSecond = rooms.second !== ''
   LANRoomFile.main = rooms.main
   LANRoomFile.pack = packs.ofRoom
@@ -476,6 +477,7 @@ function openLines(rooms: Rooms): void {
 const manySeats = new ManySeats(link)
 const packs = new PackSeat(link)
 let hasMachines = false
+let asksPass = false
 let hasSecond = false
 let ways: Ways | null = null
 /** So many frames behind the others is worth a bar. */
@@ -493,7 +495,7 @@ function tellRoom(): void {
   const now: InRoom = {
     code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
-    isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
+    isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines && (!asksPass || room.values.get(PASS) === '1') || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], asking: G.TheLAN?.m_lobby.claims ?? [], battle: room?.battle ? { time: timeOfFrame(room.battle.seconds * FRAMES_PER_SECOND), missing: room.battle.people.filter(({ place }) => room.seats[place]?.kind !== 'player').map(({ name }) => name) } : null, isSlow: isPlaying && room !== null && room !== undefined && G.TheLAN!.isSlow(), without: isPlaying ? G.TheLAN!.getWithout() || (isBehind ? 'You are catching up.' : '') : '',
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,

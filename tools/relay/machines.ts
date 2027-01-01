@@ -1,6 +1,7 @@
 // The relay's end of the machines that play matches with Anti-maphack (rust/host). It says to one of them what to play, hears once a second how it stands, and leads the lines of the guests there without looking into them: so a guest needs no address
 // but that of the relay, and when one of two machines dies he is with the other one as soon as his page has knocked again.
 
+import { createHash, timingSafeEqual } from 'node:crypto'
 import type { IncomingMessage } from 'node:http'
 import { connect as connectPlain, type Socket } from 'node:net'
 import { connect as connectSecurely } from 'node:tls'
@@ -187,8 +188,12 @@ class Pair {
 export class PlayingMachines implements Machines, Streams {
   private readonly pairs: readonly Pair[]
 
-  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`: see Pair.isBeside. */
-  constructor(addresses: string, key: string) {
+  readonly takesPass: Machines['takesPass']
+
+  /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`: see Pair.isBeside. `pass`: the word for which a room has one, and '' where each has. */
+  constructor(addresses: string, key: string, pass = '') {
+    const sumOf = (word: string): Buffer => createHash('sha256').update(word).digest()
+    if (pass) this.takesPass = word => timingSafeEqual(sumOf(word), sumOf(pass))
     this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE), said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
   }
   /** What a machine says of a match for the window of a stream */
@@ -269,7 +274,7 @@ export class PlayingMachines implements Machines, Streams {
   }
 }
 
-/** Those that MACHINES names in the environment, with the key that MACHINES_KEY has. Null: none. */
-export function namedMachines({ MACHINES, MACHINES_KEY = '' } = process.env): PlayingMachines | null {
-  return MACHINES ? new PlayingMachines(MACHINES, MACHINES_KEY) : null
+/** Those that MACHINES names in the environment, with the key that MACHINES_KEY has, for rooms that have the word of MACHINES_PASS. Null: none. */
+export function namedMachines({ MACHINES, MACHINES_KEY = '', MACHINES_PASS = '' } = process.env): PlayingMachines | null {
+  return MACHINES ? new PlayingMachines(MACHINES, MACHINES_KEY, MACHINES_PASS) : null
 }

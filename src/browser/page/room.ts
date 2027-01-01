@@ -17,6 +17,7 @@ import { some } from './manywords.ts'
 import { sureButton } from './sure.ts'
 import { hold, isHeld } from './held.ts'
 import { ofBrowser, ofTab } from './kept.ts'
+import { sayPass } from './pass.ts'
 import { wordForOthers } from './which.ts'
 
 /** Whether whoever hands out this page has a relay beside it. */
@@ -41,6 +42,8 @@ export interface Rooms {
   hasList: boolean
   /** Whether the relay has machines that play matches with Anti-maphack (tools/relay/machines.ts). */
   hasMachines: boolean
+  /** And only a room whose host has the word for it gets one (pass.ts). */
+  asksPass: boolean
   /** Kilobits a second in which the page came. */
   loads: number
   /** The last engine of this page has ended with an error, in this game of the room and behind this frame. */
@@ -163,7 +166,7 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   const hex = await ownWord()
   ofTab.set('seat', hex)
   const line = new URL('line', import.meta.url)
-  return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
+  return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, asksPass: told('machines') === 'pass', loads: speedOfPage(), fell }
 }
 
 /** So many who have not come to a saved battle are called by their names. */
@@ -579,6 +582,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     const { code } = now
     slow.hidden = !said.isSlow
     isAtSecond = said.isAtSecond
+    if (said.isHost && !said.isBeside) void sayPass(said.code, ownWord)
     if (said.isHost && isAtSecond !== now.isAtSecond) moved.hidden = !isAtSecond
     without.hidden = said.without === ''
     without.textContent = said.without

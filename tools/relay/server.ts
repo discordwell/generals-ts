@@ -145,6 +145,8 @@ export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
 export const NO_LIST = '<meta name="no-list">'
 /** For the head of a page whose server has machines that play for all: its rooms can have Anti-maphack. */
 export const HAS_MACHINES = '<meta name="machines">'
+/** The same where a room has one only for a word that the host has (src/browser/page/pass.ts). */
+export const HAS_MACHINES_FOR_PASS = '<meta name="machines" content="pass">'
 /** The same where the host plays on the very computer that plays the match for all: he could see everything. */
 export const HAS_OWN_MACHINE = '<meta name="machines" content="own">'
 /** Somebody in the same house, whose packets do not go over its line to the outside. Who comes from this machine and asks for another name has been led here by a tunnel. */

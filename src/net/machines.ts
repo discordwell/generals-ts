@@ -107,6 +107,8 @@ export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, se
 
 /** Whoever can play matches for the rooms of this relay. */
 export interface Machines {
+  /** Is it there, then a room has a machine only when its host has said this word, which whoever runs the relay has given him: a relay for everybody lends none to strangers. */
+  readonly takesPass?: ((word: string) => boolean) | undefined
   /** A match of this name begins. False: no machine is free. `isBeside`: it is one beside a large match, and only a machine that is there for such ones plays it. `saved`: it goes on with what a machine has given of it, and the people of these slots have not come. */
   begin(match: Match, isBeside?: boolean, saved?: { bytes: Uint8Array; absent: number[] }): boolean
   /** The match as it is, for another day: it comes into `savedOf`. */

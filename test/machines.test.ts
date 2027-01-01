@@ -355,3 +355,41 @@ test('the host alone gets an address for the window of a stream, and it is never
   assert.deepEqual(windows(), [[key, 180, `${code}-1`]])
   assert.equal(company.robots[1]!.client.streamWindow, null)
 })
+
+test('where whoever runs the relay lends machines for a word, only the room whose host has said it gets one, and nobody can write that he has', () => {
+  const world = new World(3), relay = new Relay(world.bytes), machines = relay.machines = Object.assign(new Trial(), { takesPass: (word: string) => word === 'the word of this evening' })
+  runRelay(world, relay)
+  const wait = (seconds: number): void => void world.runTo(world.now + seconds * 1000)
+  const join = (code = ''): { client: Client; token: string } => {
+    const token = world.bytes(16), { client } = new Robot(world, new Client({ connect: line(world, relay, { roundTrip: 60, loss: 0, sockets: 3 }), code, token, name: 'P', now: () => world.now, life: Math.floor(world.random() * 1e9) }), {})
+    wait(2)
+    return { client, token: hex(token) }
+  }
+  const room = (): { code: string; host: { client: Client; token: string }; guest: { client: Client; token: string }; begin(): void } => {
+    const host = join(), { code } = host.client.room!, guest = join(code)
+    host.client.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
+    host.client.tell({ kind: 'set', place: GAME, name: 'map', value: 'maps\\x\\x.map' })
+    wait(1)
+    return {
+      code, host, guest, begin() {
+        guest.client.ready()
+        wait(1)
+        host.client.tell({ kind: 'start', isWithout: false })
+        wait(1)
+      },
+    }
+  }
+  const strangers = room(), evening = room()
+  strangers.host.client.tell({ kind: 'set', place: GAME, name: 'pass', value: '1' })
+  wait(1)
+  strangers.begin()
+  assert.deepEqual([strangers.host.client.room!.values.has('pass'), strangers.host.client.room!.phase, machines.begun.length], [false, 'room', 0])
+
+  const { code, host, guest } = evening
+  assert.deepEqual([relay.givePass(code, guest.token, 'the word of this evening'), relay.givePass(code, host.token, 'another word'), relay.givePass(code, '', 'the word of this evening')], [false, false, false])
+  assert.ok(relay.givePass(code, host.token, 'the word of this evening'))
+  wait(1)
+  assert.equal(guest.client.room!.values.get('pass'), '1', 'so each page can show it')
+  evening.begin()
+  assert.deepEqual([host.client.room!.phase, machines.begun.length], ['playing', 1])
+})

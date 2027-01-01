@@ -125,7 +125,7 @@ export class Relay {
       const open = rooms.find(room => room.isFor(token)) ?? fullest
       if (open) return open.code
       // One that is full grows, if there is a machine for so many.
-      const larger = rooms.find(room => room.slotCount > USUAL_SLOTS) ?? (this.machines?.canPlayBeside ? rooms.find(room => room.phase === 'room') : undefined)
+      const larger = rooms.find(room => room.slotCount > USUAL_SLOTS) ?? (this.machines?.canPlayBeside && (!this.machines.takesPass || main.hasPass) ? rooms.find(room => room.phase === 'room') : undefined)
       if (larger?.phase === 'room' && larger.slotCount < MOST_TOGETHER) {
         larger.resizeBeside(larger.slotCount + USUAL_SLOTS)
         return larger.code
@@ -225,6 +225,7 @@ export class Relay {
   /** Whether somebody is missing in the match of this room whom whoever has this token could be. */
   missingFor(code: string, token: string): Missing { return this.rooms.get(code)?.room.missingFor(token) ?? '' }
   /** Somebody who has loaded nothing yet says that he was playing there, by this name. `address` as in open. */
+  givePass(code: string, token: string, word: string): boolean { return this.rooms.get(code)?.room.givePass(token, word) ?? false }
   claim(code: string, token: string, name: string, address: string, now: number): Answer { return this.rooms.get(code)?.room.claim(token, name, address, now) ?? 'nobody' }
   /** So many can play there. A page is made for eight, or for more: it asks before it begins. */
   slotsOf(code: string): number {

@@ -13,7 +13,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, letsLatecomersPlay, LISTED, type Main, MOST, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
+import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, letsLatecomersPlay, LISTED, type Main, MOST, PASS, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import type { Streamed } from './streaming.ts'
@@ -230,7 +230,7 @@ export class RelayRoom {
   private saves = false
   /** Who says at the start page that he was playing in this match */
   private claims = new Claims()
-  private readonly machines: Machines | null
+  private allMachines: Machines | null = null
   /** The word that opens the window of a stream, and how late the host wants it. Null: he has asked for none. */
   private stream: { key: Uint8Array; late: number } | null = null
   /** So many games have begun here. */
@@ -1118,6 +1118,7 @@ export class RelayRoom {
     const isHost = member.seat.place === this.host
     const seat = place === member.seat.place ? member.seat : this.slots[place]
     if (place === GAME ? !isHost : seat !== member.seat && !(isHost && seat?.kind === 'computer')) return
+    if (place === GAME && name === PASS) return // Only givePass.
     if (place === GAME && (name === FIXED || name === LISTED) && !this.mayRule(member, now)) return // Nobody takes back what is fixed, or what strangers have seen.
     if (SOLE.has(name) && value !== '' && (!WHOLE.test(value) || this.hasAnother(seat, name, value))) return
     const values = place === GAME ? this.values : seat!.values
@@ -1445,6 +1446,17 @@ export class RelayRoom {
     this.isChanged = true
   }
 
+  get hasPass(): boolean { return this.values.get(PASS) === '1' }
+  /** Null: nobody plays for this room but its own people. */
+  private get machines(): Machines | null { return this.allMachines?.takesPass && !this.hasPass ? null : this.allMachines }
+  private set machines(machines: Machines | null) { this.allMachines = machines }
+  /** Its host says the word for which this room has a machine. */
+  givePass(token: string, word: string): boolean {
+    if (token === '' || token !== this.hostsToken || !this.allMachines?.takesPass?.(word)) return false
+    this.values.set(PASS, '1')
+    this.isChanged = true
+    return true
+  }
   private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
   /** The word in hexadecimal digits, and what its window shows. Whoever plays must not read his own map from it: where nobody may watch it is late all the same. */
   get streamed(): (Streamed & { key: string }) | null {

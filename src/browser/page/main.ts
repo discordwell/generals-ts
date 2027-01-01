@@ -24,6 +24,7 @@ import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchOut } from './out.ts'
+import { takePass } from './pass.ts'
 import { watchPutAway } from './putaway.ts'
 import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
@@ -61,6 +62,7 @@ const canvas = document.querySelector('canvas')!
 const isAtStart = (): boolean => !isCheck && !element('start').hidden && !element('start').inert
 /** Of the room of the link. */
 takeSeat() // Before the room is asked who can come in.
+takePass()
 const door = new Door(isAtStart, () => {
   prepareForRoom()
   show()

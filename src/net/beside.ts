@@ -1,7 +1,7 @@
 // Matches for those who are out of a large one. It goes on for the longer half of an evening when they have lost, so the relay makes rooms beside it: each an ordinary one for eight, where everybody computes, with a code that nobody has to
 // know. Whoever goes there keeps his place in the first room, and is back in it for its next match. docs/multiplayer.md, "Beside a large match".
 
-import { STARTS, type Values } from './protocol.ts'
+import { PASS, STARTS, type Values } from './protocol.ts'
 import type { RelayRoom } from './room.ts'
 
 /** Milliseconds from when two are there until such a room begins by itself. */
@@ -26,7 +26,7 @@ export interface Neighbours {
 }
 
 /** These hold beside the first room as they do there. Its map is too large, a balance set is a file of its host's, and no machine is free for Anti-maphack. */
-const SAME = ['rules', 'pro', 'reach', 'cash', 'limit'] as const
+const SAME = [PASS, 'rules', 'pro', 'reach', 'cash', 'limit'] as const
 export const sameIn = (values: Values): Values => new Map(SAME.flatMap(name => values.has(name) ? [[name, values.get(name)!] as const] : []))
 
 /** One who sits in such a room. */

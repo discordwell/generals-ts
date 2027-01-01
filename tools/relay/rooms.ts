@@ -114,8 +114,9 @@ export class Rooms {
 
   /** The answer to ENTRY of server.ts. */
   entryFor(request: IncomingMessage): string {
-    const { relay } = this, { seat, name } = request.headers, code = request.url!.split('/')[3]!, token = /^[0-9a-f]{32}$/.test(String(seat)) ? String(seat) : ''
+    const { relay } = this, { seat, name, pass } = request.headers, code = request.url!.split('/')[3]!, token = /^[0-9a-f]{32}$/.test(String(seat)) ? String(seat) : ''
     if (token !== '' && name !== undefined) return relay.claim(code, token, decoded(String(name)), this.addressOf(request), this.now())
+    if (pass !== undefined) return relay.givePass(code, token, String(pass)) ? 'yes' : 'no'
     // Whoever sits at this machine hosts, and comes into his own rooms always.
     const entry = relay.entryOf(code)
     return `${entry !== 'none' && this.isOwner(request) ? 'open' : entry} ${relay.slotsOf(code)} ${relay.missingFor(code, token)}`.trim()
