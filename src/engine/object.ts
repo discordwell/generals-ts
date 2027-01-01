@@ -3267,7 +3267,7 @@ export class Object extends Thing implements Snapshot {
     const drawableID = ref<DrawableID>(draw ? draw.getID() : DrawableID.INVALID_DRAWABLE_ID)
     xfer.xferDrawableID(drawableID)
     // change the ID of the drawable attached to be the same ID as it was when it was saved
-    if (xfer.getXferMode() === XferMode.XFER_LOAD) draw!.setID(drawableID.value)
+    if (xfer.getXferMode() === XferMode.XFER_LOAD) draw!.setID(checkNumber(xfer, drawableID.value))
 
     // internal name
     xfer.xferAsciiString(refTo(this, 'm_name'))

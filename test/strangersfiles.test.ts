@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, Drawable, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, Object as Thing, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, Drawable, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, Matrix3D, MultiIniFieldParse, NameKeyGenerator, Object as Thing, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -507,15 +507,19 @@ test('a saved game gives its things and their pictures only numbers for which th
   const before = XferDisk.files
   XferDisk.files = new KeptFiles()
   /** The number that it gets, out of a file that ends behind it */
-  const given = (what: { prototype: { xfer(xfer: XferLoad): void } }, version: number, number: number): number | undefined => {
+  const given = (what: { prototype: { xfer(xfer: XferLoad): void } }, version: number, number: number, isOfPicture = false): number | undefined => {
     let got: number | undefined
-    const head = Buffer.alloc(5)
+    // Behind the number of a thing come its matrix, its team, who made and who built it, and then the number of its picture.
+    const head = Buffer.alloc(isOfPicture ? 70 : 5)
     head[0] = version
-    head.writeUInt32LE(number, 1)
+    head.writeUInt32LE(number, head.length - 4)
     XferDisk.files.set('theirs', head)
     const xfer = new XferLoad()
     xfer.open('theirs')
-    assert.throws(() => what.prototype.xfer.call(Object.assign(Object.create(what.prototype) as object, { getID: () => 1, setID: (id: number) => { got = id } }), xfer))
+    assert.throws(() => what.prototype.xfer.call(Object.assign(Object.create(what.prototype) as object, {
+      getID: () => 1, setID: (id: number) => { if (!isOfPicture) got = id }, getDrawable: () => ({ getID: () => 1, setID: (id: number) => { got = id } }),
+      getTransformMatrix: () => new Matrix3D(true), setTransformMatrix: () => {}, getTeam: () => null,
+    }), xfer))
     return got
   }
   try {
@@ -523,6 +527,8 @@ test('a saved game gives its things and their pictures only numbers for which th
       assert.equal(given(what, version, 20_000_000), 20_000_000)
       assert.equal(given(what, version, 0x7fc00000), undefined)
     }
+    assert.equal(given(Thing, 9, 20_000_000, true), 20_000_000)
+    assert.equal(given(Thing, 9, 0x7fc00000, true), undefined)
   } finally {
     XferDisk.files = before
   }
