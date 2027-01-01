@@ -1,8 +1,6 @@
 //! What a host knows of one frame, as rows, and who may know what of it. Everything that goes to a player is read from here and nowhere else, so whoever wants to prove that nothing hidden goes out has one door to watch.
 //! docs/seen-only.md says why each rule is as it is.
 
-use bynumber::ByNumber;
-
 /// A set of players, by their numbers in the game's list: a bit for each.
 pub type Players = u128;
 pub const MOST_PLAYERS: usize = 128;
@@ -112,8 +110,7 @@ pub struct World {
 pub struct Changes {
     /// Counts the Worlds from 1 on.
     pub(crate) world: u32,
-    /// By the number of a thing: 1 + its row, or 0
-    rows: ByNumber,
+    rows: Rows,
     /// Of each row since which World nothing of it is another: what it says, its cells, and what carries it
     since: Vec<u32>,
     /// Rows that somebody sees now who did not in the World before
@@ -126,6 +123,36 @@ pub struct Changes {
     before: Before,
     /// `before` is the World of the last `see`.
     isTurned: bool,
+}
+/// The rows of things by their numbers, as large as there are things. A list with a place for each number would grow for as long as a match lasts: in hours there are millions of them, and some thousand things.
+#[derive(Clone, Default)]
+struct Rows(Vec<[u32; 2]>);
+impl Rows {
+    /// Where the search for this number begins. What lies there has 1 + its number in front, and 0 is nobody.
+    fn place(&self, id: u32) -> usize {
+        (id.wrapping_mul(0x9e37_79b1) >> 7) as usize & (self.0.len() - 1)
+    }
+    fn fill(&mut self, things: &[Thing]) {
+        self.0.clear();
+        self.0.resize((2 * things.len()).next_power_of_two(), [0; 2]);
+        for (row, it) in things.iter().enumerate() {
+            let mut at = self.place(it.id);
+            while self.0[at][0] != 0 && self.0[at][0] != it.id + 1 {
+                at = (at + 1) & (self.0.len() - 1)
+            }
+            self.0[at] = [it.id + 1, row as u32]
+        }
+    }
+    fn get(&self, id: u32) -> Option<u32> {
+        let mut at = if self.0.is_empty() { return None } else { self.place(id) };
+        loop {
+            match self.0[at] {
+                [0, _] => return None,
+                [number, row] if number == id + 1 => return Some(row),
+                _ => at = (at + 1) & (self.0.len() - 1),
+            }
+        }
+    }
 }
 /// The World before
 #[derive(Clone, Default)]
@@ -143,7 +170,7 @@ struct Before {
 impl Changes {
     /// The row of the thing with this number
     pub(crate) fn rowOf(&self, id: u32) -> Option<u32> {
-        self.rows.get(id).checked_sub(1)
+        self.rows.get(id)
     }
     pub(crate) fn since(&self, row: u32) -> u32 {
         self.since[row as usize]
@@ -295,13 +322,13 @@ impl World {
         *world += 1;
         if !std::mem::take(isTurned) {
             *before = Before::default();
-            rows.clear()
+            rows.0.clear()
         }
         // Another side sees another owner and another health.
         let isSameSides = before.allies == *allies;
         since.clear();
         met.clear();
-        let old = |rows: &ByNumber, id: u32| rows.get(id).checked_sub(1).map(|row| row as usize);
+        let old = |rows: &Rows, id: u32| rows.get(id).map(|row| row as usize);
         let idOf = |things: &[Thing], row: Option<u32>| row.map(|row| things[row as usize].id);
         for (i, it) in things.iter().enumerate() {
             let was = old(rows, it.id);
@@ -358,13 +385,7 @@ impl World {
             noteSince.push(then.map_or(*world, |then| before.noteSince[*then as usize]))
         }
 
-        // First those who are there, so that a block of neighbours hardly ever goes and comes again.
-        things.iter().enumerate().for_each(|(i, it)| rows.set(it.id, 1 + i as u32));
-        for then in &before.things {
-            if old(rows, then.id).is_some_and(|row| things.get(row).is_none_or(|it| it.id != then.id)) {
-                rows.set(then.id, 0)
-            }
-        }
+        rows.fill(things);
         // Nobody asks for them any more. To give back the memory of some thousand lists takes a while, and who reads the next World should not have to.
         before.notes.clear()
     }
