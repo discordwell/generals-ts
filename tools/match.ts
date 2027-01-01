@@ -4,7 +4,7 @@
 //
 // --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins (only where src/rust/match/offer.ts shows it). --hands: what whoever watches can do with mouse and keys, each with yes or NO. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
 
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Eyes, makeEyes } from './eyes.ts'
@@ -30,6 +30,11 @@ const game = await openGame(folder, {
   settings: {}, onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const left = (): Promise<number> => game.page.evaluate(() => Number.parseInt(document.querySelector('.armies header')?.textContent ?? '99'))
+/** How many programs the system of this machine has ended since it started because its memory was full. Null where nobody counts them: only Linux does. */
+const ended = (): number | null => (existsSync('/proc/vmstat') ? Number(/^oom_kill (\d+)$/m.exec(readFileSync('/proc/vmstat', 'utf8'))?.[1] ?? NaN) : null)
+const endedBefore = ended()
+// The browser only says that its page is gone. Whether the page is at fault or the machine was too full one sees by this.
+game.page.on('crash', () => console.log(`THE PAGE'S PROCESS IS GONE. Programs that this machine has ended for want of memory: ${endedBefore} when the match began, ${ended()} now.`))
 const begun = performance.now()
 if (options.menu) {
   const { page } = game, pause = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
