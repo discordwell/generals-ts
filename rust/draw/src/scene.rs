@@ -32,9 +32,9 @@ use crate::store::{Growing, Skin, SkinHead, Table, round_up};
 use crate::trees::Trees;
 
 const POSES_A_ROW: usize = 1024;
-/// From where one sees a soldier's breath, and how high his mouth is, as a part of him
+/// From where one sees a soldier's breath, and how high his mouth is above the bone of his head
 const NEAR_BY: f32 = 230.0;
-const MOUTH: f32 = 0.86;
+const MOUTH: f32 = 0.5;
 /// The number of the shroud among the skins. It is the flat one.
 pub const SHROUD: u32 = u32::MAX;
 /// And of the kinds of ground, the clouds and the unevenness, where nobody else draws them. All of these are flat, and white until they come.
@@ -564,12 +564,13 @@ impl Scene {
         for group in &self.frames.groups {
             let model = &self.models[group.model];
             if model.spot.is_some() && ground.winter.is_cold() {
-                let tall = ground.winter.foot(group.model as u16, model, &self.geometry).map_or(0.0, |foot| foot[4]);
+                // His highest bone is that of his head.
+                let head = model.seen.iter().filter_map(|&bone| model.poses.get(bone as usize)).fold(0.0f32, |most, pose| most.max(pose.place[2]));
                 // Near enough for one to see it
                 let is_near = |place: Vector| (0..3).map(|k| (place[k] - self.view.eye[k]).powi(2)).sum::<f32>() < NEAR_BY * NEAR_BY;
                 for unit in group.all().map(|at| self.frames.unit(at)).filter(|unit| is_near(unit.place) && unit.opacity == u16::MAX) {
                     let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [1.0, 0.0, 0.0]);
-                    breaths.push(Breath { place: [unit.place[0], unit.place[1], unit.place[2] + MOUTH * tall * unit.scale], way: [way[0], way[1]] });
+                    breaths.push(Breath { place: [unit.place[0], unit.place[1], unit.place[2] + (head + MOUTH) * unit.scale], way: [way[0], way[1]] });
                 }
             }
             if group.marks & STANDS != 0 || model.spot.is_some() {

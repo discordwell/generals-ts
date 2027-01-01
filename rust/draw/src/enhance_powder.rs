@@ -135,17 +135,17 @@ impl Powder {
 
     /// Breath before the mouth of a soldier, who looks this way: once in about three seconds
     fn breathe(&mut self, &Breath { place, way }: &Breath) {
-        if self.dice.part() > 0.011 {
+        if self.dice.part() > 0.013 {
             return;
         }
-        for number in 0..3 {
-            let (far, life) = (2.0 + 0.6 * number as f32, self.dice.between(24.0, 36.0));
+        for number in 0..4 {
+            let (far, life) = (2.0 + 0.45 * number as f32, self.dice.between(24.0, 36.0));
             self.throw(Grain {
                 place: [place[0] + way[0] * far, place[1] + way[1] * far, place[2]],
                 velocity: [way[0] * 0.05, way[1] * 0.05, 0.012],
                 size: 1.5 + 0.5 * number as f32,
                 growth: 0.07,
-                alpha: 0.95 - 0.15 * number as f32,
+                alpha: 1.0 - 0.15 * number as f32,
                 life,
                 drag: 0.95,
                 ..Grain::default()
