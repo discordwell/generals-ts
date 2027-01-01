@@ -66,7 +66,7 @@ function make(): Scene {
   const spoke = (k: number): number => k * 22.5 + 11.25
   const ring = (far: number, step = 5.625): Place[] => make.line(Array.from({ length: Math.round(360 / step) + 1 }, (_, i) => town(far, i * step)))
   // Tech at the squares of the city, one kind for each fourth borough. Streets end at them.
-  for (let k = 0; k < 16; k++) make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechReinforcementPad'][k % 4]!, make.place(town(3330, spoke(k) + (k % 2 ? 5.6 : -5.6))), (spoke(k) * Math.PI) / 180, 45, 45)
+  for (let k = 0; k < 16; k++) make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechReinforcementPad', 'TechHospital', 'TechRepairbay', 'TechOilRefinery', 'TechRepairbay'][k % 8]!, make.place(town(3330, spoke(k) + (k % 2 ? 5.6 : -5.6))), (spoke(k) * Math.PI) / 180, 45, 45)
   const heartOf = (far: number, degrees: number): Place => make.place(town(far, 45 + degrees))
   make.tech('TechOilRefinery', heartOf(400, 0), 0.8)
   make.tech('TechArtilleryPlatform', heartOf(400, 180), 0.8)
@@ -112,7 +112,9 @@ function make(): Scene {
     make.dock(place(5520, 8), make.place(front))
     make.dock(place(8620, 3.6), make.place(back))
     make.derrick(place(4620, 5))
-    make.derrick(place(VILLAGE - 70, 1.35))
+    // Oil of its own between each base and the village, and nothing else to capture as near.
+    make.derrick(place(6710, 3.9))
+    make.derrick(place(7240, 4.1))
   })
 
   // Lanes through the boroughs.
@@ -124,7 +126,6 @@ function make(): Scene {
   for (let k = 0; k < 16; k++) {
     // One lane across each borough, one behind it, and two over to the next.
     const lane = (points: [number, number][]): void => make.road('DirtRoad2', make.line(curve(points.map(([far, degrees]) => polar(far, spoke(k) + degrees)), 40)), { width: 50, worn: null })
-    make.tech('TechRepairbay', make.place(polar(VILLAGE + 230, spoke(k))), 0, 40, 40)
     lane([[VILLAGE, 5.4], [VILLAGE + 40, 2.6], [VILLAGE + 80, 0], [VILLAGE + 60, -2.6], [VILLAGE, -5.4]])
     lane([[BACK + 70, 5.7], [8300, 5.7], [8560, 4.8], [8660, 0], [8560, -4.8], [8300, -5.7], [BACK + 70, -5.7]])
     lane([[VILLAGE, 5.4], [VILLAGE + 30, 8.6], [VILLAGE, 11.25], [VILLAGE + 30, 13.9], [VILLAGE, 17.1]])

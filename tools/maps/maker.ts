@@ -191,8 +191,11 @@ export class Maker {
     this.put(name, at, angle, { room })
   }
 
-  /** The places where players begin: flat ground for a whole base, with supplies. `numbers` says which start is at which copy. */
-  start(at: Point, numbers: readonly number[], { front = [0, 0] as Point, radius = 46, oil = 2 } = {}): void {
+  /**
+   * The places where players begin: flat ground for a whole base, with supplies. `numbers` says which start is at which copy. `oil` has the angle from the front and the distance of each well. One of them has to be clearly the
+   * nearest: of two that are about as near computer players take both at once, and earn a quarter more.
+   */
+  start(at: Point, numbers: readonly number[], { front = [0, 0] as Point, radius = 46, oil = [[-0.75, 54]] as readonly Point[] } = {}): void {
     if (numbers.length !== this.turns.length) throw new Error(`the start at ${at} has ${this.turns.length} copies and ${numbers.length} numbers`)
     const height = Math.max(this.floorAt(at), this.water + 14), warp = this.land.field(22, 2, 8), { heights } = this.land
     this.land.nearLine([at], radius * 1.25, (k, d) => {
@@ -209,7 +212,7 @@ export class Maker {
       this.putOne('SupplyDock', ahead(middle, side, 32), side + Math.PI, 'teamPlyrCivilian')
     }
     this.supply(ahead(at, way - 1.9, 50))
-    for (let n = 0; n < oil; n++) this.oil(ahead(at, way + (n ? 0.75 : -0.75), 54))
+    for (const [turn, far] of oil) this.oil(ahead(at, way + turn, far))
   }
 
   // ----------------------------------------------------------- roads and towns

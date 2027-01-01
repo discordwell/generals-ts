@@ -85,6 +85,7 @@ function make(): Scene {
     const street = [isleTown(k, -330, 0), isleTown(k, 50, 0), isleTown(k, 290, 0)]
     make.road('Cobblestone', street, { width: 36 })
     make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechReinforcementPad', 'TechRepairbay'][k % 4]!, isleTown(k, -430, 0), (k * Math.PI) / 4, 45, 45)
+    make.derrick(isleTown(k, 190, k % 2 ? -120 : 120)) // the next one after their own for both lands beside it
     make.build('GermanTownHall', isleTown(k, 175, k % 2 ? 85 : -85), (k * Math.PI) / 4 + (k % 2 ? Math.PI : 0), 49, 35)
     make.houses(street, HOUSES.town, { gap: [4, 14], width: 40, back: 10 })
     make.houses([isleTown(k, 50, -230), isleTown(k, 50, 230)], HOUSES.town, { gap: [4, 14], width: 48, back: 10 })

@@ -31,9 +31,9 @@ export const plan: MapPlan = {
     map.ford([-20, 178], [30, 178], 13)
 
     map.start([310, 62], [1, 3, 5, 7])
-    map.start([299, 200], [9, 11, 13, 15])
+    map.start([299, 200], [9, 11, 13, 15], { oil: [[0.75, 54]] })
     map.start([200, 299], [2, 4, 6, 8])
-    map.start([62, 310], [10, 12, 14, 16])
+    map.start([62, 310], [10, 12, 14, 16], { oil: [[0.75, 54]] })
 
     map.town([94, 94], { angle: Math.PI / 4, empty: 0.05 })
     map.town([250, 46], { angle: Math.PI / 2, columns: 2, rows: 1 })
