@@ -349,6 +349,8 @@ pub struct Sight {
     newest: u32,
     /// By the places of things, and what it was a frame before
     seenBy: [Vec<[AtomicU64; 2]>; 2],
+    /// For a page: what lies beyond a border that the map has got, as it was seen then. Column and row, who looked at it, and who knew it
+    pub beyond: Vec<(u32, u32, Players, Players)>,
 }
 
 /// Of a thing who sees it

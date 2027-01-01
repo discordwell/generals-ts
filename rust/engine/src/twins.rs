@@ -790,6 +790,10 @@ impl Twins {
             }
         });
         to[count] = (to.len() - count - 1) as u32;
+        // Nobody can go there any more, and it is still in the picture at the edge of the map.
+        let beyond = std::mem::take(&mut w.the_mut::<PartitionManager>().sight.beyond);
+        to.push(beyond.len() as u32);
+        to.extend(beyond.iter().map(|(x, y, clear, explored)| x | y << 12 | (clear.has(fog.seat) as u32) << 30 | (explored.has(fog.seat) as u32) << 31));
         to.push(behind.len() as u32);
         to.extend(behind)
     }

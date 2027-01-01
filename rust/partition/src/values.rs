@@ -228,6 +228,8 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let p = w.the_mut::<PartitionManager>();
     let (before, clear) = (p.cells.clone(), p.sight.clear.clone());
     let mut new = PartitionManager::new(extent, before.m_cellSize, p.exact);
+    let seen = clear.iter().zip(&p.sight.explored).enumerate().map(|(cell, (clear, explored))| (before.xy(cell as u32), *clear, *explored));
+    new.sight.beyond = seen.filter(|(at, ..)| new.cells.at(*at).is_none()).map(|((x, y), clear, explored)| (x as u32, y as u32, clear, explored)).collect();
     new.highest = std::mem::take(&mut p.highest);
     new.sight.goesOnAskingAs(&p.sight);
     new.isAnew = p.exact;

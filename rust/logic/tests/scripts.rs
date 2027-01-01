@@ -4,6 +4,7 @@ use enums::*;
 use ground::{PolygonTrigger, TerrainLogic};
 use math::basetype::{Coord3D, ICoord2D, Region3D};
 use object::*;
+use partition::PartitionManager;
 use players::VictoryConditions;
 use scripts::*;
 use std::sync::Arc;
@@ -208,6 +209,29 @@ fn what_a_cut_scene_has_shown_is_dark_again_on_a_smaller_map() {
             assert_eq!(seen(&mut w), isSeen, "{order:?} with {rows} rows")
         }
     }
+}
+
+/// The last battle of the challenge: behind the opening a script makes the whole map dark and gives it a border in the same frame. What lies beyond it is still in the picture, and the page has to hear that it is dark.
+#[test]
+fn what_lies_beyond_a_new_border_is_told_as_it_was_seen_last() {
+    let mut w = with(GAMES[0].0, GAMES[0].1, vec![], vec![]);
+    let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+    map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }, ICoord2D { x: 50, y: 100 }];
+    logic::newMap(&mut w, ground::TerrainLogic::new(map));
+    let beyond = |w: &mut World| std::mem::take(&mut w.the_mut::<PartitionManager>().sight.beyond);
+    w.now_nobody(|w| PartitionManager_revealMapForPlayerPermanently(w, 1));
+    w.now_nobody(|w| {
+        PartitionManager_undoRevealMapForPlayerPermanently(w, 1);
+        PartitionManager_revealMapForPlayer(w, 2);
+        PartitionManager_shroudMapForPlayer(w, 1);
+        TerrainLogic_setActiveBoundary(w, 1)
+    });
+    let (cells, all) = (w.the::<PartitionManager>().cells.clone(), beyond(&mut w));
+    assert!(!all.is_empty() && all.iter().all(|(x, ..)| *x as i32 >= cells.m_cellCountX));
+    assert!(all.iter().all(|(_, _, clear, explored)| !clear.has(1) && !explored.has(1) && explored.has(2)));
+    // A larger one leaves nothing out.
+    w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, 0));
+    assert!(beyond(&mut w).is_empty())
 }
 
 /// When a script gives the map another border, whatever somebody sees at that moment his player sees for good, also behind his death: a fault of the original. Who begins to build there afterwards may.

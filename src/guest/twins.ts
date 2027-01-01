@@ -721,5 +721,6 @@ export class LetterTwins {
     out.int(G.TheTerrainLogic!.m_activeBoundary)
     out.int(cells.length / 2)
     for (let i = 0; i < cells.length; i += 2) out.int(fogWord(cells[i]!, cells[i + 1] === 2, cells[i + 1]! > 0))
+    out.int(0) // No map of a match gets another border.
   }
 }
