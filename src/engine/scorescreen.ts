@@ -500,7 +500,7 @@ function finishSinglePlayerInit(): void {
     TheCampaignManager.gotoNextMission()
     // A mission that is played by itself, as from the editor, belongs to no campaign.
     const campaign = TheCampaignManager.getCurrentCampaign()?.m_name, mission = TheCampaignManager.getCurrentMission()?.m_name
-    if (campaign !== undefined) G.TheLAN?.OnCrewWon(mission === undefined ? null : { campaign, mission, difficulty: TheCampaignManager.getGameDifficulty(), rankPoints: TheCampaignManager.getRankPoints() })
+    if (campaign !== undefined) G.TheLAN?.OnCrewWon(mission === undefined ? null : { campaign, mission, difficulty: TheCampaignManager.getGameDifficulty(), rankPoints: TheCampaignManager.getRankPoints(), armies: G.TheLAN.crew()?.armies ?? 1, side: G.TheLAN.crew()?.side ?? -1 })
 
     if (TheCampaignManager.getCurrentMap() === '') {
       GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:EndCampaign'))
@@ -651,7 +651,7 @@ interface Row { name: string; color: number; isObserver: boolean; numbers: Recor
 function rowOf(player: Player): Row {
   const scoreKpr = player.getScoreKeeper()
   return {
-    name: file.overidePlayerDisplayName ? G.TheGameText!.fetch('GUI:Player') : player.getPlayerDisplayName(), color: player.getPlayerColor(), isObserver: player.isPlayerObserver(), icon: player.getPlayerTemplate()?.getSideIconImage() ?? null,
+    name: file.overidePlayerDisplayName && !G.TheScriptEngine!.m_party ? G.TheGameText!.fetch('GUI:Player') : player.getPlayerDisplayName(), color: player.getPlayerColor(), isObserver: player.isPlayerObserver(), icon: player.getPlayerTemplate()?.getSideIconImage() ?? null,
     numbers: {
       UnitsBuilt: scoreKpr.getTotalUnitsBuilt(), UnitsLost: scoreKpr.getTotalUnitsLost(), UnitsDestroyed: scoreKpr.getTotalUnitsDestroyed(),
       BuildingsBuilt: scoreKpr.getTotalBuildingsBuilt(), BuildingsLost: scoreKpr.getTotalBuildingsLost(), BuildingsDestroyed: scoreKpr.getTotalBuildingsDestroyed(), Resources: scoreKpr.getTotalMoneyEarned(),
@@ -781,6 +781,9 @@ function grabSinglePlayerInfo(): void {
     }
   }
   if (localPlayer) populatePlayerInfo(localPlayer, playerCount++)
+  // Not in the C++: whoever plays the mission with him, with an army of his own
+  const party = G.TheScriptEngine!.m_party?.members ?? []
+  for (const player of party) if (player !== localPlayer) showRow(rowOf(player), playerCount++)
   if (fact) showBackground(fact.getScoreScreen())
   if (!localPlayer) return
 
@@ -795,7 +798,7 @@ function grabSinglePlayerInfo(): void {
       const sums = { UnitsBuilt: 0, UnitsLost: 0, UnitsDestroyed: 0, BuildingsBuilt: 0, BuildingsLost: 0, BuildingsDestroyed: 0, Resources: 0 }
       for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
         const player = ThePlayerList.getNthPlayer(i)
-        if (!player || player === localPlayer || side !== (RTS.GENERALS ? player.getSide() : player.getBaseSide())) continue
+        if (!player || player === localPlayer || party.includes(player) || side !== (RTS.GENERALS ? player.getSide() : player.getBaseSide())) continue
         if (G.TheGameLogic!.isInSinglePlayerGame() && !player.getListInScoreScreen()) continue
         if (localPlayer.getRelationship(player.getDefaultTeam()) !== (isFriend ? Relationship.ALLIES : Relationship.ENEMIES)) continue
 

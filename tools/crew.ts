@@ -1,9 +1,10 @@
 /**
  * Several people lead one army through a mission, each in a page of his own, as they do it (docs/together.md): the room, its link, who does what, the film before it, the mission, its end, and the next one in the same room.
  *
- *   node tools/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--people 2] [--campaign usa] [--mission 1] [--level 1] [--engine rust] [--seconds 30] [--pictures] [--out .audit/crew]
+ *   node tools/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--people 2] [--campaign usa] [--mission 1] [--level 1] [--engine rust] [--seconds 30] [--armies 2 [--side NUMBER]] [--pictures] [--out .audit/crew]
  *
  *   --generals       the first game
+ *   --armies 2       each has an army of his own (docs/own-armies.md), in a battle of the Challenge that of the general with this --side
  *   --lose 20        the last of them loses his line for so many seconds, and then loads his page again
  *   --late           a friend comes in the middle of the mission
  *   --save           behind that the host saves it, all leave, and they go on with it in a new room
@@ -18,7 +19,7 @@ import { type Browser, chromium, type Page, type Worker } from 'playwright'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
+  armies: { type: 'string', default: '1' }, side: { type: 'string' }, people: { type: 'string', default: '2' }, generals: { type: 'boolean', default: false }, campaign: { type: 'string', default: 'usa' }, mission: { type: 'string', default: '1' }, level: { type: 'string', default: '1' }, engine: { type: 'string', default: 'rust' }, seconds: { type: 'string', default: '30' }, missions: { type: 'string', default: '1' },
   pictures: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/crew' }, lose: { type: 'string' }, save: { type: 'boolean', default: false }, late: { type: 'boolean', default: false }, robot: { type: 'string' }, every: { type: 'string', default: '60' }, longest: { type: 'string', default: '3600' },
 } })
 if (!given) throw new Error('usage: node tools/crew.ts <folder of Zero Hour>, see the head of this file')
@@ -172,7 +173,7 @@ async function come(): Promise<void> {
 async function areTogether(what: string): Promise<void> {
   const nows = await Promise.all(all.map(it => it.now()))
   say(`${what}: ${nows.map((now, i) => `${all[i]!.name} ${now.line}/${now.frame} $${now.money} ${now.units}+${now.buildings}${now.without && ` "${now.without}"`}`).join(', ')}`)
-  check(nows.every(({ differs, player }) => !differs && player === nows[0]!.player), 'nobody has parted from the others')
+  check(nows.every(({ differs }) => !differs) && new Set(nows.map(({ player }) => player)).size === Number(values.armies), 'nobody has parted from the others, and each leads the army that is his')
 }
 async function begin(hasFilm = true): Promise<void> {
   const [host, ...guests] = all as [Member, ...Member[]]
@@ -205,6 +206,10 @@ try {
   await choose('Mission', { index: Number(values.mission) - 1 } as never)
   await sleep(500)
   await choose('Difficulty', values.level)
+  await sleep(500)
+  if (values.armies !== '1') await choose('Armies', values.armies)
+  await sleep(500)
+  if (values.side) await choose('"Second general"', values.side)
   await come()
   await sleep(1000)
   for (let i = 0; i < people; i++) await host.page.locator('.crew li input').nth(i).fill(PARTS[i]!)

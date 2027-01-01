@@ -32,7 +32,7 @@ export const isOrder = (type: GameMessage_Type): boolean => !ITS_OWN.has(type)
  */
 export function wordsOf(msg: GameMessage, numbers: ReadonlyMap<string, number>): number[] {
   if (isCrew() && msg.getType() === MSG_MUSIC_TRACK) return [MSG_MUSIC_TRACK, msg.getPlayerIndex(), ...wordsOfText(G.TheCrew!.wordsOfMusic(msg))]
-  const words = [msg.getType(), msg.getPlayerIndex() | msg.m_seat << 8, msg.getArgumentCount()], named = namedArgument(msg)
+  const words = [msg.getType(), msg.getPlayerIndex() | (G.TheCrew?.handIn(msg.m_seat) ?? 0) << 8, msg.getArgumentCount()], named = namedArgument(msg)
   for (let at = 0; at < msg.getArgumentCount(); at++) words.push(...msg.getArgument(at)!.ints)
   if (named) words[3 + 4 * named[0]] = numbers.get(named[1]) ?? words[3 + 4 * named[0]]!
   return words

@@ -1,6 +1,6 @@
 // A room in which all lead one army through a mission, in the worker of the engine: what the page's list of it says (crewroom.ts), and what is chosen there. docs/together.md
 
-import { type CrewMission, CREW_SEATS, G, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
+import { type CrewMission, CREW_SEATS, G, mostArmies, roomForMany, RULES_LARGE_BATTLES, RULES_ORIGINAL, missionsInOrder, titleOfCampaign, toLower } from '../../engine/all.ts'
 import { type Room, SLOTS } from '../../net/protocol.ts'
 import type { Link } from '../link.ts'
 import type { Box } from './manyseats.ts'
@@ -9,30 +9,34 @@ export interface CrewRow {
   place: number
   isOpen: boolean
   name: string
-  /** 0xrrggbb: his mouse and his choice have it in the game. */
-  color: number
+  /** 0xrrggbb: his mouse and his choice have it in the game. Null: with an army each they have that of his army, and the map, which gives the first one's, is not known before they play. */
+  color: number | null
   isReady: boolean
   isHost: boolean
   isHere: boolean
   /** What he does, in the host's words */
   part: string
 }
-/** `id` as the files of the game call it. */
-export interface Named { id: string; name: string }
+/** `id` as the files of the game call it. `armies`: so many can have one of their own there. */
+export interface Named { id: string; name: string; armies: number }
 export interface Campaigns { id: string; name: string; isChallenge: boolean; missions: Named[] }
+/** Of the Generals Challenge: the sides that a second one can lead, by their numbers */
+export interface General { side: number; name: string }
+/** What the host chooses */
+export type Chosen = Pick<CrewMission, 'campaign' | 'mission' | 'difficulty' | 'armies' | 'side'>
 export interface CrewNow {
   me: number
   isHost: boolean
   /** Between two missions. */
   isOpen: boolean
-  mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'>
+  mission: Chosen
   isOptimized: boolean
   rows: CrewRow[]
 }
 /** To the page. `mayBegin`: he is the host of a room, and can have one. */
 export interface ToCrewRoom { now: CrewNow | null; mayBegin: boolean }
 /** From the page. `mission` null: a match as ever, and '' for the last one that was played, or the first. */
-export type CrewWish = { kind: 'mission'; mission: Pick<CrewMission, 'campaign' | 'mission' | 'difficulty'> | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
+export type CrewWish = { kind: 'mission'; mission: Chosen | '' | null } | { kind: 'rules'; isOptimized: boolean } | { kind: 'part'; place: number; words: string } | { kind: 'sit'; place: number }
 
 /** Those that the menus have: the campaigns, and a ladder for each general of the Challenge. */
 function campaigns(): Campaigns[] {
@@ -41,11 +45,14 @@ function campaigns(): Campaigns[] {
   for (const campaign of G.TheCampaignManager!.m_campaignList) {
     const name = titleOfCampaign(campaign.m_name)
     if (name === '') continue
-    const missions = missionsInOrder(campaign).filter(({ m_mapName }) => has(m_mapName)).map(({ m_name, m_generalName, m_locationNameLabel }, i) => ({ id: m_name, name: [`${i + 1}`, fetch(m_generalName) || fetch(m_locationNameLabel)].filter(Boolean).join(': ') }))
+    const missions = missionsInOrder(campaign).filter(({ m_mapName }) => has(m_mapName)).map(({ m_name, m_mapName, m_generalName, m_locationNameLabel }, i) => ({ id: m_name, name: [`${i + 1}`, fetch(m_generalName) || fetch(m_locationNameLabel)].filter(Boolean).join(': '), armies: mostArmies(m_mapName) }))
     if (missions.length > 0) all.push({ id: campaign.m_name, name, isChallenge: campaign.m_isChallengeCampaign, missions })
   }
   return all
 }
+
+/** Those who have a ladder, in the order of the menu */
+const generals = (): General[] => (G.TheChallengeGenerals?.getChallengeGenerals() ?? []).filter(it => it.getCampaign() !== '').map(it => ({ side: G.ThePlayerTemplateStore!.getTemplateNumByName(it.getPlayerTemplateName()), name: G.TheGameText!.fetch(it.getBioName()) })).filter(({ side }) => side >= 0)
 
 export class CrewSeat {
   private readonly link: Link
@@ -73,6 +80,7 @@ export class CrewSeat {
     if (this.hasCampaigns) return
     this.hasCampaigns = true
     this.link.send('crew campaigns', campaigns())
+    this.link.send('crew generals', generals())
   }
   private place(isCrew: boolean): void {
     const corners = roomForMany(isCrew ? CREW_SEATS : 0), isFree = isCrew && corners !== null && G.TheWindowManager!.m_modalHead === null
@@ -82,11 +90,11 @@ export class CrewSeat {
     this.box = isCrew ? text : ''
   }
   private nowOf({ seats, me, host, phase }: Room): CrewNow {
-    const lan = G.TheLAN!, { campaign, mission, difficulty } = lan.crew()!, parts = lan.parts()
+    const lan = G.TheLAN!, { campaign, mission, difficulty, armies, side } = lan.crew()!, parts = lan.parts()
     return {
-      me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty }, isOptimized: lan.getRoom()!.values.get('rules') === String(RULES_LARGE_BATTLES),
+      me, isHost: me === host, isOpen: phase === 'room', mission: { campaign, mission, difficulty, armies, side }, isOptimized: lan.getRoom()!.values.get('rules') === String(RULES_LARGE_BATTLES),
       rows: seats.filter(({ place, kind }) => place < SLOTS && (kind === 'player' || (kind === 'open' && place < CREW_SEATS))).map(({ place, kind, name, isReady, isHere }) => ({
-        place, isOpen: kind === 'open', name, color: lan.colorIn(place), isReady, isHost: place === host, isHere, part: parts[place] ?? '',
+        place, isOpen: kind === 'open', name, color: armies < 2 ? lan.colorIn(place) : phase === 'room' ? null : G.TheCrew?.armyColor(place) ?? null, isReady, isHost: place === host, isHere, part: parts[place] ?? '',
       })),
     }
   }
@@ -102,7 +110,7 @@ export class CrewSeat {
     if (wish.mission === null) return lan.RequestCrew(null)
     if (wish.mission !== '') return lan.RequestCrew({ ...wish.mission, rankPoints: 0 })
     const [first] = campaigns()
-    const last = lan.lastCrew() ?? (first && { campaign: first.id, mission: first.missions[0]!.id, difficulty: 1, rankPoints: 0 })
+    const last = lan.lastCrew() ?? (first && { campaign: first.id, mission: first.missions[0]!.id, difficulty: 1, rankPoints: 0, armies: 1, side: -1 })
     if (last) lan.RequestCrew(last)
   }
 }

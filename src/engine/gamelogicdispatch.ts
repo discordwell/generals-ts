@@ -1002,6 +1002,13 @@ export class GameLogic_Dispatch {
 
       case GameMessage_Type.MSG_SELF_DESTRUCT: {
         if (msg.getArgument(0)!.boolean) {
+          // Not in the C++: in a mission that several play with an army each it goes to another one of them.
+          const party = G.TheScriptEngine!.m_party?.members ?? [], heir = party.includes(thisPlayer) ? party.find(it => it !== thisPlayer) : undefined
+          if (heir) {
+            heir.transferAssetsFromThat(thisPlayer)
+            thisPlayer.killPlayer()
+            break
+          }
           // transfer control to any living ally
           let i: number
           for (i = 0; i < G.ThePlayerList!.getPlayerCount(); ++i) {

@@ -4,8 +4,8 @@
 // its end, how long a speech of its language is, what somebody has clicked. That is an answer: it goes to the relay like an order, and counts for all in the same frame. Every page gives it, and the first one counts. So it does not matter who of them is gone.
 
 import {
-  AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList, SkirmishGameInfo,
-  SlotState, Squad, isNetworkGame, orderToBytes,
+  AudioEventRTS, type Campaign, type Condition, Condition_ConditionType, type ScriptAction, Clock, G, GameMessage, GameMessage_Type, GameSlot, type GameInfo, type GameDifficulty, GAME_SINGLE_PLAYER, LOGICFRAMES_PER_SECOND, MAX_SLOTS, type Mission, Network, NetworkFile, type ObjectID, type Player, ScriptAction_ScriptActionType, type ScriptGroup, type Script, type ScriptList,
+  SkirmishGameInfo, SlotState, Squad, isNetworkGame, lookForOwn, orderToBytes, Party, partnersOn,
 } from './all.ts'
 import type { Line } from '../net/line.ts'
 
@@ -114,10 +114,35 @@ export class Crew {
   /** So many have read the window and so many are to. */
   onRead: ((seat: number, read: number, of: number) => void) | null = null
 
-  constructor(seat: number) { this.m_seat = seat }
+  /** Who sat where when the mission began. */
+  private readonly seats: readonly number[]
+
+  constructor(seat: number, seats: readonly number[] = []) {
+    this.m_seat = seat
+    this.seats = seats
+  }
 
   // ---- hands
 
+  /**
+   * Which army a seat leads, and the how many-th of those who lead it he is: the first one's hand is that of the Player himself. All lead the one army, or each has an army of his own (party.ts). Then the armies are dealt out in the order
+   * of the seats, and whoever is left over leads one with somebody.
+   */
+  private placeOf(seat: number, armies = G.TheScriptEngine?.m_party?.members.length ?? 1): { army: number; hand: number } {
+    const at = this.seats.indexOf(seat)
+    if (armies === 1) return { army: 0, hand: Math.max(seat, 0) }
+    if (at >= 0) return { army: at % armies, hand: Math.floor(at / armies) }
+    // Whoever has come later leads an army with somebody. Who only watches looks at the first one.
+    return seat < 0 ? { army: 0, hand: 0 } : { army: seat % armies, hand: this.seats.length + seat }
+  }
+  /** Before there are players: so many armies there will be. */
+  armyAmong(armies: number, seat: number): number { return this.placeOf(seat, armies).army }
+  playerOf(seat: number): Player { return G.TheScriptEngine?.m_party?.members[this.placeOf(seat).army] ?? this.player }
+  handIn(seat: number): number { return this.placeOf(seat).hand }
+  /** 0xrrggbb of the army that is his own, or null where all lead one: then the room has given each a color. */
+  armyColor(seat: number): number | null { return G.TheScriptEngine?.m_party ? this.playerOf(seat).getPlayerColor() & 0xffffff : null }
+  /** Whether nobody else who is there leads this one's army. */
+  isAlone(seat: number): boolean { return Boolean(G.TheScriptEngine?.m_party) && !G.TheNetwork!.seatsHere().some(it => it !== seat && this.playerOf(it) === this.playerOf(seat)) }
   private handOf(seat: number): Hand {
     let hand = this.m_hands.get(seat)
     if (!hand) this.m_hands.set(seat, (hand = new Hand()))
@@ -132,7 +157,7 @@ export class Crew {
   }
   /** The Player has the hand of this seat meanwhile. */
   with(player: Player, seat: number, act: () => void): void {
-    if (seat <= 0) return act()
+    if (this.handIn(seat) <= 0) return act()
     const hand = this.handOf(seat)
     this.swap(player, hand)
     try {
@@ -144,21 +169,23 @@ export class Crew {
   /** What the logic does to the choice of a player it does to that of each of them. */
   withEach(player: Player, act: () => void): void {
     act()
-    if (player === this.player) for (const seat of this.m_hands.keys()) this.with(player, seat, act)
+    for (const seat of this.m_hands.keys()) if (player === this.playerOf(seat)) this.with(player, seat, act)
   }
-  /** Of those who are there the first one: what only one of them shall say he says. */
-  isFirst(): boolean { return G.TheNetwork!.seatsHere()[0] === this.m_seat }
+  /** Of those who are there and lead this army the first one: what only one of them shall say he says. */
+  isFirst(): boolean { return G.TheNetwork!.seatsHere().find(seat => this.playerOf(seat) === this.player) === this.m_seat }
   get player(): Player { return G.ThePlayerList!.getLocalPlayer()! }
-  /** Whose orders come from this seat: here all lead the same army (docs/own-armies.md has the other way). */
-  playerOf(_seat: number): Player { return this.player }
   /** The groups of the one who sits here. */
-  squadsHere(player: Player): (Squad | null)[] { return this.m_seat > 0 && player === this.player ? this.handOf(this.m_seat).m_squads : player.m_squads }
+  squadsHere(player: Player): (Squad | null)[] { return this.handIn(this.m_seat) > 0 && player === this.player ? this.handOf(this.m_seat).m_squads : player.m_squads }
   /** Whom the one in this seat has chosen. */
-  chosenBy(seat: number): readonly ObjectID[] { return (seat === 0 ? this.player.m_currentSelection : this.m_hands.get(seat)?.m_currentSelection)?.m_objectIDs ?? [] }
-  squadsOf(seat: number): readonly (Squad | null)[] { return seat === 0 ? this.player.m_squads : this.m_hands.get(seat)?.m_squads ?? [] }
-  isChosen(id: ObjectID): boolean { return [0, ...this.m_hands.keys()].some(seat => this.chosenBy(seat).includes(id)) }
+  chosenBy(seat: number): readonly ObjectID[] { return (this.handIn(seat) === 0 ? this.playerOf(seat).m_currentSelection : this.m_hands.get(seat)?.m_currentSelection)?.m_objectIDs ?? [] }
+  squadsOf(seat: number): readonly (Squad | null)[] { return this.handIn(seat) === 0 ? this.playerOf(seat).m_squads : this.m_hands.get(seat)?.m_squads ?? [] }
+  isChosen(id: ObjectID): boolean { return [...new Set([0, ...this.seats, ...this.m_hands.keys()])].some(seat => this.chosenBy(seat).includes(id)) }
   /** As the engine in Rust has them, when this page has come in the middle. */
-  takeHand(seat: number, chosen: ObjectID[], squads: ObjectID[][]): void {
+  takeHand(army: number, hand: number, chosen: ObjectID[], squads: ObjectID[][]): void {
+    const seat = Array.from({ length: MAX_SLOTS }, (_, seat) => seat).find(seat => this.placeOf(seat).army === army && this.handIn(seat) === hand)
+    if (seat !== undefined) this.fill(seat, chosen, squads)
+  }
+  private fill(seat: number, chosen: ObjectID[], squads: ObjectID[][]): void {
     const hand = this.handOf(seat)
     hand.m_currentSelection!.m_objectIDs = chosen
     for (const [at, ids] of squads.entries()) hand.m_squads[at]!.m_objectIDs = ids
@@ -237,6 +264,7 @@ export class Crew {
   /** Before each frame this page says what it knows. */
   tell(): void {
     this.closePopup()
+    lookForOwn()
     if (this.m_seat < 0) return
     const { lengths, music, times } = this.asked()
     if (!this.m_hasToldLengths && lengths.length > 0) this.say(MSG_SOUND_LENGTHS, ...lengths.map(name => Math.round(lengthOfSound(name))))
@@ -294,6 +322,10 @@ export interface CrewMission {
   difficulty: GameDifficulty
   /** What the army has earned in the missions before. Only the first game has it. */
   rankPoints: number
+  /** So many armies, each with somebody of its own (docs/own-armies.md): 1, or 2 where the mission has room for it. */
+  armies: number
+  /** In the Generals Challenge the general of the second one: a side by its number, or -1 for the same as the first one's */
+  side: number
 }
 
 /** How the menus call those campaigns that are no ladder of the Generals Challenge. The others that the file has nobody can choose there. */
@@ -360,7 +392,12 @@ export function startCrewGame(game: GameInfo, localSlot: number, line: Line, mis
   game.m_inGame = true
   game.setLocalIP(localSlot + 1)
   G.TheNetwork = new Network(line, game, localSlot)
-  G.TheCrew = new Crew(localSlot)
+  const seats = Array.from({ length: MAX_SLOTS }, (_, slot) => slot).filter(slot => game.getConstSlot(slot)!.isHuman())
+  G.TheCrew = new Crew(localSlot, seats)
+  const partners = seats.slice(1, mission.armies).map(slot => ({ name: game.getConstSlot(slot)!.getName(), color: game.getConstSlot(slot)!.getColor(), side: mission.side }))
+  Party.next = partnersOn(G.TheCampaignManager!.getCurrentMap(), partners)
+  Party.here = G.TheCrew.armyAmong(1 + Party.next.length, localSlot)
+  Party.name = Party.next.length > 0 ? game.getConstSlot(seats[0]!)!.getName() : ''
   NetworkFile.difference = null
   game.startGame(0)
 

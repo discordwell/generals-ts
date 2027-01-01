@@ -2,10 +2,10 @@
  * A mission that several lead together (docs/together.md), without a page: people whose choices follow from a number give orders from each seat, and what has come over the line is played again by engines in other seats, by both engines, by one who only watches and by one who
  * comes in the middle with the state of another. All have to draw the same random numbers in every hundredth frame.
  *
- *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2] [--optimized]
+ *   node judge/crew.ts <folder of Zero Hour, with Generals in ZH_Generals> [--missions "usa 1,china 2"] [--generals] [--people 2] [--armies 1] [--side -1] [--level 1] [--last 6000] [--seed 1] [--pace 0.3] [--maker rust] [--at-once 2] [--optimized]
  *
  * --optimized: by the rules Optimized, which the engine in TypeScript has otherwise, so only engines in Rust play, and their whole states have to be the same.
- * --missions: a campaign by its name in the game's files and the place of a mission in it, from 1 on, or a campaign alone, or all. --generals: of the first game, out of ZH_Generals. 'rust/x wasm web' has to have made the engine in Rust before.
+ * --missions: a campaign by its name in the game's files and the place of a mission in it, from 1 on, or a campaign alone, or all. --generals: of the first game, out of ZH_Generals. --armies 2: each his own army where the mission has it (docs/own-armies.md), and --side which general the second one has in the Challenge. 'rust/x wasm web' has to have made the engine in Rust before.
  */
 import { execFile } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ import { messageOf, Person, worldNow } from './people.ts'
 import { giveView, updateView } from './view.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  missions: { type: 'string', default: 'all' }, generals: { type: 'boolean', default: false }, people: { type: 'string', default: '2' }, level: { type: 'string', default: '1' }, last: { type: 'string', default: '6000' }, seed: { type: 'string', default: '1' }, pace: { type: 'string', default: '0.3' },
+  missions: { type: 'string', default: 'all' }, generals: { type: 'boolean', default: false }, people: { type: 'string', default: '2' }, armies: { type: 'string', default: '1' }, side: { type: 'string', default: '-1' }, level: { type: 'string', default: '1' }, last: { type: 'string', default: '6000' }, seed: { type: 'string', default: '1' }, pace: { type: 'string', default: '0.3' },
   maker: { type: 'string', default: 'rust' }, optimized: { type: 'boolean', default: false }, 'at-once': { type: 'string', default: '2' },
   // What this program says to itself
   plays: { type: 'string' }, file: { type: 'string' }, seat: { type: 'string' }, engine: { type: 'string' }, comes: { type: 'string' },
@@ -104,7 +104,7 @@ const missionsOf = (campaign: Campaign): string[] => {
 /** Plays until the line has no more frames, or the mission is over. `behind` comes behind each frame. */
 function play(rust: RustLogic | null, line: OwnLine, mission: string, behind: (frame: number) => void): void {
   const [campaign = '', name = ''] = mission.split(' '), logic = G.TheGameLogic!
-  startCrewGame(room(), line.slot, line, { campaign, mission: name, difficulty: Number(values.level) as 1, rankPoints: 0 })
+  startCrewGame(room(), line.slot, line, { campaign, mission: name, difficulty: Number(values.level) as 1, rankPoints: 0, armies: Number(values.armies), side: Number(values.side) })
   while (G.TheNetwork) {
     if (logic.m_isWaitingForOthers) {
       logic.UPDATE()
@@ -132,7 +132,7 @@ async function make(mission: string, file: string): Promise<void> {
     const crew = G.TheCrew!
     // Somebody who reads every window for which the time stands still
     if (crew.isTimeFrozen() && frame % 60 === 0) for (let seat = 0; seat < people; seat++) line.say(seat, orderToBytes(readBy(crew.popupNow()))!)
-    persons ??= Array.from({ length: people }, (_, seat) => new Person(crew.player, new Dice(Number(values.seed) * 1000 + seat), { pace: Number(values.pace), wild: 0.1, leaves: Infinity }, (player, type, args) => {
+    persons ??= Array.from({ length: people }, (_, seat) => new Person(crew.playerOf(seat), new Dice(Number(values.seed) * 1000 + seat), { pace: Number(values.pace), wild: 0.1, leaves: Infinity }, (player, type, args) => {
       const bytes = orderToBytes(messageOf(player, type, args))
       if (!bytes) throw new Error(`an order of type ${type} has no way over the line`)
       orders++
@@ -178,7 +178,7 @@ else {
     return place ? all.slice(Number(place) - 1, Number(place)) : all
   })
   const run = promisify(execFile), own = (...words: string[]): Promise<string> =>
-    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
+    run(process.execPath, ['--no-warnings', '--max-old-space-size=4000', import.meta.filename, game, '--people', values.people, '--armies', values.armies, `--side=${values.side}`, '--level', values.level, '--last', values.last, '--seed', values.seed, '--pace', values.pace, '--maker', values.maker, ...(values.generals ? ['--generals'] : []), ...(values.optimized ? ['--optimized'] : []), ...words], { maxBuffer: 1e9 })
       .then(({ stdout }) => stdout.trim().split('\n').at(-1) ?? '', error => `STOPPED: ${String(error.stderr ?? error).match(/^\w*(?:Error|panicked).*$/m)?.[0] ?? String(error).slice(0, 300)}`)
   let faults = 0
   const one = async (mission: string, number: number): Promise<void> => {

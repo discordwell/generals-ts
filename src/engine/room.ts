@@ -24,7 +24,7 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, ControlBarObserverFile, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, ROWS, RULES_LARGE_BATTLES, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, type Player, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
-  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, isMapOfPack, readChanges, format, type CrewMission, isAmongOthers, mapOfCrewMission, startCrewGame, toLower, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
+  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, type VictoryConditions, destroyLanMapSelectLayout, isMapOfPack, readChanges, format, type CrewMission, MOST_MEMBERS, mostArmies, isAmongOthers, mapOfCrewMission, startCrewGame, toLower, lanUpdateSlotList, leaveMultiPlayerMenu, nameOfWord, ownFiles, readProRules,
   ref, startNetworkGame, withinReach, isPathInDirectory, strtoul, sumOfMap, teamsOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate, wordOfList, startWhenMapIsThere,
 } from './all.ts'
 import { whyNot } from '../packs/check.ts'
@@ -73,10 +73,10 @@ export const CREW_SEATS = 4
 /** Nobody waits long for whoever is gone: the others lead the army on. */
 const CREW_WAITING: Waiting = { each: 2, inAll: 30, then: 'stands' }
 export function crewOf({ values }: Pick<Room, 'values'>): CrewMission | null {
-  const [campaign = '', mission = '', difficulty, rankPoints] = (values.get(CREW) ?? '').split(' ')
-  return campaign === '' ? null : { campaign, mission, difficulty: Math.max(0, numberOf(difficulty, 0, 3)) as CrewMission['difficulty'], rankPoints: Math.max(0, atoi(rankPoints ?? '0')) }
+  const [campaign = '', mission = '', difficulty, rankPoints, armies, side] = (values.get(CREW) ?? '').split(' ')
+  return campaign === '' ? null : { campaign, mission, difficulty: Math.max(0, numberOf(difficulty, 0, 3)) as CrewMission['difficulty'], rankPoints: Math.max(0, atoi(rankPoints ?? '0')), armies: Math.max(1, numberOf(armies, 1, MOST_MEMBERS + 1)), side: numberOf(side, 0, G.ThePlayerTemplateStore?.getPlayerTemplateCount() ?? 0) }
 }
-const wordOfCrew = ({ campaign, mission, difficulty, rankPoints }: CrewMission): string => `${campaign} ${mission} ${difficulty} ${rankPoints}`
+const wordOfCrew = ({ campaign, mission, difficulty, rankPoints, armies, side }: CrewMission): string => `${campaign} ${mission} ${difficulty} ${rankPoints} ${armies} ${side}`
 
 /** What a machine has to have before its player can be ready: the map, and the balance set and the pack where there is one. */
 const neededOf = (values: Room['values']): string => [values.get('mapCRC') ?? '', ...['balance', 'pack'].flatMap(name => (values.get(name) ? [values.get(name)!.slice(0, 16)] : []))].join(' ')
@@ -1295,6 +1295,7 @@ export class LANRoom {
     }
     const map = toLower(mapOfCrewMission(mission))
     if (map === '') return
+    mission = { ...mission, armies: Math.min(mission.armies, mostArmies(map)) }
     pref.set('Crew', wordOfCrew(mission))
     pref.write()
     if (values.get(ANTI_MAPHACK) === '1') this.RequestAntiMaphack(false)

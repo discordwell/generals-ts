@@ -122,18 +122,22 @@ impl Play {
         self.bytes.len()
     }
     /// In the place of the rows: of each player his ten groups on the number keys, each with how many are in it and their numbers. A page that has come in the middle has heard none of the orders that made them.
-    /// Where several lead one army then of each of the others his seat, whom he has chosen and his groups, and how many times the scripts have sent the camera somewhere and stopped the time for a window, and `ScriptEngine::m_shown`.
+    /// In a mission of several then of each who leads an army with somebody: which army among theirs, the how many-th he is there, whom he has chosen and his groups, and how many times the scripts have sent the camera somewhere and stopped the time for a window, and `ScriptEngine::m_shown`.
     pub fn squads(&mut self) {
         let w = &self.game.world;
         let all = w.the::<PlayerList>().m_players.iter().flat_map(|player| &w[*player].m_squads);
         let list = |squad: &object::Squad| std::iter::once(squad.len() as u32).chain(squad.iter().map(|id| id.0 as u32)).collect::<Vec<_>>();
         self.rows = all.flat_map(list).collect();
         let scripts = w.the::<scripts::ScriptEngine>();
-        let Some(player) = scripts.m_localPlayer.filter(|_| scripts.m_isCrew) else { return };
-        let hands = &w[w.the::<PlayerList>().getNthPlayer(player)].m_hands;
-        self.rows.push(hands.len() as u32);
-        for (at, hand) in hands.iter().enumerate() {
-            self.rows.push(at as u32 + 1);
+        if !scripts.m_isCrew || scripts.m_localPlayer.is_none() {
+            return;
+        }
+        // Each his own army, or all the one of the map
+        let armies = if scripts.m_party.is_empty() { scripts.m_localPlayer.as_slice() } else { &scripts.m_party[..] };
+        let handsOf = |army: &u8| w[w.the::<PlayerList>().getNthPlayer(*army)].m_hands.iter().enumerate();
+        self.rows.push(armies.iter().map(|army| handsOf(army).len() as u32).sum());
+        for (army, (at, hand)) in armies.iter().enumerate().flat_map(|(at, army)| handsOf(army).map(move |it| (at, it))) {
+            self.rows.extend([army as u32, at as u32 + 1]);
             self.rows.extend(std::iter::once(&hand.m_currentSelection).chain(&hand.m_squads).flat_map(list))
         }
         self.rows.extend([scripts.m_cameraSent, scripts.m_popups, scripts.m_shown.len() as u32]);

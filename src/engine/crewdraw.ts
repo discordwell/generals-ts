@@ -78,7 +78,7 @@ export function drawCrew(): void {
   let nth = 0
   for (const seat of G.TheNetwork?.seatsHere() ?? []) {
     if (seat === crew.m_seat) continue
-    const rgb = lan?.colorIn(seat) ?? 0xffffff, color = GameMakeColor(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255), seen = (id: number): Drawable | null => {
+    const rgb = crew.armyColor(seat) ?? lan?.colorIn(seat) ?? 0xffffff, color = GameMakeColor(rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff, 255), seen = (id: number): Drawable | null => {
       const draw = G.TheGameLogic!.findObjectByID(id)?.getDrawable() ?? null
       return draw && !draw.isAsleep() && !draw.isDrawableEffectivelyHidden() ? draw : null
     }

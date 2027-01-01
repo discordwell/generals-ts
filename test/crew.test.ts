@@ -27,9 +27,9 @@ const message = (type: GameMessage_Type, ...numbers: number[]): GameMessage => {
   return msg
 }
 /** A page in this seat, with frames that are there already. */
-function begin(seat: number, frames: FrameEntry[][], seats = 2): Network {
+function begin(seat: number, frames: FrameEntry[][], seats = 2, sat: number[] = []): Network {
   const line = { slot: seat, take: (frame: number) => frames[frame - 1] ?? null, send: (...orders: Uint8Array[]) => void sent.push(...orders), events: () => [], loaded() {}, ran() {} } as unknown as Line
-  G.TheCrew = new Crew(seat)
+  G.TheCrew = new Crew(seat, sat)
   const network = (G.TheNetwork = new Network(line, { getConstSlot: (slot: number) => ({ isHuman: () => slot < seats, isOccupied: () => slot < seats, getName: () => `${slot}` }) } as unknown as GameInfo, seat))
   network.loadProgressComplete()
   return network
@@ -80,6 +80,24 @@ test('each has his own choice and his own groups, and what has gone goes from al
   assert.deepEqual(army.m_currentSelection!.m_objectIDs, [10], 'between two orders the army has the hand of the first one')
   assert.throws(() => withHandOf(order(2), () => { throw new Error('an order that breaks off') }))
   assert.deepEqual(army.m_currentSelection!.m_objectIDs, [10])
+})
+
+test('with an army each an order goes to the army of whoever gives it, and a third one leads one of them with another hand', () => {
+  const second = { ...army, m_currentSelection: new Squad(), getPlayerIndex: () => 7 } as unknown as Player, move = new GameMessage(GameMessage_Type.MSG_DO_MOVETO)
+  move.appendLocationArgument(new Coord3D(1, 2, 3))
+  const order = orderToBytes(move)!
+  Object.assign(G, { TheScriptEngine: { m_party: { members: [army, second] } } })
+  const network = begin(1, [[0, 1, 3].map(slot => ({ slot, bytes: order })), [{ slot: 0, change: 'lost' }, { slot: 1, change: 'lost' }]], 4, [0, 1, 3]), crew = G.TheCrew!
+  network.update()
+  assert.deepEqual(ordersOf().map(msg => [msg.getPlayerIndex(), crew.handIn(msg.m_seat)]), [[2, 0], [7, 0], [2, 1]])
+  // Who comes in the middle gets from the engine whom the third one has chosen, by his army and his place in it.
+  crew.takeHand(0, 1, [31 as ObjectID], [])
+  assert.deepEqual([0, 1, 3].map(seat => [...crew.chosenBy(seat)]), [[], [], [31]])
+  assert.deepEqual([2, 3, 4].map(seat => crew.armyAmong(2, seat)), [0, 0, 0], 'seat 2 was empty when they began')
+  G.TheCommandList = new CommandList()
+  network.update()
+  assert.deepEqual(ordersOf().map(msg => [msg.getType(), msg.getPlayerIndex()]), [[GameMessage_Type.MSG_SELF_DESTRUCT, 7]], 'the third one leads the first army on, and the second one has nobody and goes to the others')
+  G.TheScriptEngine = null
 })
 
 test('a way of the camera is over when the first page says so, and a late word does not end the next one', () => {
@@ -138,7 +156,7 @@ test('the room: the mission, who does what, a mouse, and a friend who comes in t
   room.tell({ kind: 'set', place: GAME, name: CREW, value: 'usa mission02 2 0' })
   room.tell({ kind: 'wait', wait: { each: 2, inAll: 30, then: 'stands' } })
   room.wait(1)
-  assert.deepEqual(crewOf(room.room), { campaign: 'usa', mission: 'mission02', difficulty: 2, rankPoints: 0 })
+  assert.deepEqual(crewOf(room.room), { campaign: 'usa', mission: 'mission02', difficulty: 2, rankPoints: 0, armies: 1, side: -1 })
   room.begin(8)
   const [host, guest] = room.robots.map(({ client }) => client) as [(typeof room.robots)[0]['client'], (typeof room.robots)[0]['client']]
   // Also while they play, and nobody has to be ready again for it.

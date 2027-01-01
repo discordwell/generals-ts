@@ -217,7 +217,9 @@ export class Network extends SubsystemInterface {
       if (!player) continue
       let msg: GameMessage | null
       if ('change' in entry) {
-        msg = G.TheCrew ? null : messageOfChange(entry.change) // The others lead the army on.
+        // The others lead the army on. Where he was alone with one of his own it stands still, and when he does not come back it goes to them.
+        const isForGood = entry.change === 'left' || entry.change === 'lost'
+        msg = !G.TheCrew ? messageOfChange(entry.change) : isForGood && G.TheCrew.isAlone(entry.slot) ? messageOfChange('allies') : null
         if (entry.change === 'stands') this.m_standing.add(entry.slot)
         else this.m_standing.delete(entry.slot)
         if (msg?.getType() === GameMessage_Type.MSG_SELF_DESTRUCT || (G.TheCrew && (entry.change === 'left' || entry.change === 'lost'))) this.m_isConnected[entry.slot] = false
@@ -228,7 +230,7 @@ export class Network extends SubsystemInterface {
       if (this.m_standing.has(entry.slot) && msg.getType() !== GameMessage_Type.MSG_SELF_DESTRUCT) continue
       msg.friend_setPlayerIndex(player.getPlayerIndex())
       if (G.TheCrew) {
-        if (msg.getType() === GameMessage_Type.MSG_SELF_DESTRUCT) continue // One alone does not give up for all.
+        if (msg.getType() === GameMessage_Type.MSG_SELF_DESTRUCT && !('change' in entry)) continue // One alone does not give up for all.
         msg.m_seat = entry.slot
         if (isAnswer(msg.getType())) G.TheCrew.hear(msg) // Also while a script has stopped the time
       }

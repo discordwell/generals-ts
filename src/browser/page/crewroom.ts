@@ -2,7 +2,7 @@
 // The names are written by strangers, and so are the words for what each does: they are only ever text here.
 
 import type { Link } from '../link.ts'
-import type { Campaigns, CrewNow, CrewRow, CrewWish, ToCrewRoom } from './crewseat.ts'
+import type { Campaigns, CrewNow, CrewRow, CrewWish, General, ToCrewRoom } from './crewseat.ts'
 import { button } from './fault.ts'
 import type { Box } from './manyseats.ts'
 
@@ -57,7 +57,7 @@ class Line {
   show(row: CrewRow, { me, isHost, isOpen }: CrewNow): void {
     this.place = row.place
     this.element.className = [row.place === me && 'mine', !row.isOpen && !row.isHere && 'gone'].filter(Boolean).join(' ')
-    this.color.style.background = row.isOpen ? '#2a2922' : `#${row.color.toString(16).padStart(6, '0')}`
+    this.color.style.background = row.isOpen || row.color === null ? '#2a2922' : `#${row.color.toString(16).padStart(6, '0')}`
     write(this.name, row.isOpen ? 'Free' : row.name)
     this.name.title = this.name.textContent ?? ''
     if (document.activeElement !== this.part) this.part.value = row.part
@@ -81,33 +81,35 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   const style = make('style', '', STYLE), all = make('section', 'crew'), what = make('div', 'what'), list = make('ol'), parts = make('datalist')
   parts.id = 'crew-parts'
   parts.append(...PARTS.map(part => new Option(part)))
-  const campaign = choice('Campaign'), mission = choice('Mission'), level = choice('Difficulty'), rules = choice('Rules')
+  const campaign = choice('Campaign'), mission = choice('Mission'), level = choice('Difficulty'), armies = choice('Armies'), general = choice('Second general'), rules = choice('Rules')
   rules.title = 'Original is the game as it was. Optimized has its known faults repaired and answers quicker, and not every mission has been played to its end by it.'
   fill(rules, [['original', 'Original'], ['optimized', 'Optimized']])
   rules.addEventListener('change', () => send({ kind: 'rules', isOptimized: rules.value === 'optimized' }))
   fill(level, LEVELS.map((text, i) => [String(i), text]))
   const chosen = (): void => {
-    const its = campaigns.find(({ id }) => id === campaign.value), missions = its?.missions ?? []
-    send({ kind: 'mission', mission: { campaign: campaign.value, mission: missions.some(({ id }) => id === mission.value) && campaign.value === now?.mission.campaign ? mission.value : missions[0]?.id ?? '', difficulty: Number(level.value) as 0 } })
+    const its = campaigns.find(({ id }) => id === campaign.value), missions = its?.missions ?? [], one = (campaign.value === now?.mission.campaign ? missions.find(({ id }) => id === mission.value) : undefined) ?? missions[0]
+    send({ kind: 'mission', mission: { campaign: campaign.value, mission: one?.id ?? '', difficulty: Number(level.value) as 0, armies: Math.min(Number(armies.value || 1), one?.armies ?? 1), side: its?.isChallenge ? Number(general.value || -1) : -1 } })
   }
-  for (const select of [campaign, mission, level]) select.addEventListener('change', chosen)
+  for (const select of [campaign, mission, level, armies, general]) select.addEventListener('change', chosen)
   const back = button('Play against each other', () => send({ kind: 'mission', mission: null }))
   const labelled = (text: string, select: HTMLSelectElement): HTMLLabelElement => {
     const label = make('label', '', text)
     label.append(select)
     return label
   }
-  what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), labelled('Rules', rules), back)
-  all.append(make('h2', '', 'Campaign together'), make('p', '', 'You all lead one army: the same units, the same base, one purse.'), what, list, parts)
+  const withArmies = labelled('Armies', armies), withGeneral = labelled('Second general', general)
+  what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), withArmies, withGeneral, labelled('Rules', rules), back)
+  const says = make('p')
+  all.append(make('h2', '', 'Campaign together'), says, what, list, parts)
   all.hidden = true
   canvas.after(style, all)
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
   const begin = button('Campaign together', () => send({ kind: 'mission', mission: '' }))
-  begin.title = 'Play a mission with up to three others, who lead the same army as you.'
+  begin.title = 'Play a mission with up to three others, who lead the same army as you, or one of their own beside yours.'
   begin.hidden = true
   corner.append(begin)
 
-  let now: CrewNow | null = null, box: Box = null, campaigns: readonly Campaigns[] = []
+  let now: CrewNow | null = null, box: Box = null, campaigns: readonly Campaigns[] = [], generals: readonly General[] = []
   const lines: Line[] = []
   const lay = (): void => {
     all.hidden = now === null || box === null
@@ -118,14 +120,22 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   }
   const show = (): void => {
     if (!now) return
-    const { rows, mission: { campaign: id, mission: its, difficulty }, isOptimized, isHost, isOpen } = now
+    const { rows, mission: { campaign: id, mission: its, difficulty, armies: count, side }, isOptimized, isHost, isOpen } = now
     fill(campaign, campaigns.map(({ id, name, isChallenge }) => [id, isChallenge ? `Challenge: ${name}` : name]))
     fill(mission, (campaigns.find(campaign => campaign.id === id)?.missions ?? []).map(({ id, name }) => [id, name]))
     campaign.value = id
     mission.value = its
     level.value = String(difficulty)
     rules.value = isOptimized ? 'optimized' : 'original'
-    for (const select of [campaign, mission, level, rules]) select.disabled = !isHost || !isOpen
+    const chosen = campaigns.find(campaign => campaign.id === id), most = chosen?.missions.find(({ id }) => id === its)?.armies ?? 1
+    fill(armies, [['1', 'One for all'], ...most > 1 ? [['2', 'One each']] as const : []])
+    armies.value = String(count)
+    withArmies.hidden = most < 2
+    fill(general, [['-1', 'The same general'], ...generals.map(({ side, name }) => [String(side), name] as const)])
+    general.value = String(side)
+    withGeneral.hidden = count < 2 || !chosen?.isChallenge
+    write(says, count < 2 ? 'You all lead one army: the same units, the same base, one purse.' : 'Each has a base, money and units of his own, side by side. You win together, and lose when both have nothing left. The enemy does not grow: choose the next difficulty if it is too easy.')
+    for (const select of [campaign, mission, level, armies, general, rules]) select.disabled = !isHost || !isOpen
     back.hidden = !isHost || !isOpen
     while (lines.length < rows.length) lines.push(new Line(send, parts.id))
     for (const [i, row] of rows.entries()) lines[i]!.show(row, now)
@@ -133,6 +143,10 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   }
   link.on<Campaigns[]>('crew campaigns', all => {
     campaigns = all
+    show()
+  })
+  link.on<General[]>('crew generals', all => {
+    generals = all
     show()
   })
   link.on<ToCrewRoom>('crew', said => {

@@ -927,9 +927,9 @@ export class RustLogic {
       }
     }
     if (!G.TheCrew) return
-    // Then those of the others who lead this army, and whom each has chosen, and how often its scripts have sent the camera somewhere and stopped the time for a window.
+    // Then those of everybody who leads an army with somebody, and whom each has chosen, and how often its scripts have sent the camera somewhere and stopped the time for a window.
     const list = (): ObjectID[] => Array.from({ length: words.int }, () => words.int as ObjectID)
-    for (let left = words.int; left > 0; left--) G.TheCrew.takeHand(words.int, list(), Array.from({ length: 10 }, list))
+    for (let left = words.int; left > 0; left--) G.TheCrew.takeHand(words.int, words.int, list(), Array.from({ length: 10 }, list))
     G.TheCrew.comesInto(words.int, words.int)
     const shown = Array.from({ length: words.int }, () => Array.from({ length: 7 }, () => words.int))
     if (!isNew) return

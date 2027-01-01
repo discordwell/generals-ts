@@ -33,6 +33,8 @@ export const EACH_SECOND = -1
 export const Party = {
   /** Who plays the next mission beside the map's own person. Whoever begins one sets it before, each time: it goes for that one alone. */
   next: [] as Partner[],
+  /** How the map's own person is called in the score then, or '' */
+  name: '',
   /** Of the mission that is played */
   partners: [] as Partner[],
   /** Who of them all sits at this screen: 0 is the map's own. */
@@ -62,11 +64,13 @@ function freeColor(sides: readonly Dict[]): number {
 /** SidesList: what the map says of the first one holds for them too, and they are allies. Those of a saved game are known by then. */
 export function addPartners(isLoad: boolean): void {
   if (!isLoad) [Party.partners, Party.next] = [Party.next, []]
+  isLookingForOwn = false
   if (Party.partners.length === 0) return
   const sides = G.TheSidesList!, all = Array.from({ length: sides.getNumSides() }, (_, i) => sides.getSideInfo(i).getDict())
   const first = all.find(side => side.getBool(TheKey_multiplayerIsLocal.key())) ?? all.find(side => side.getBool(TheKey_playerIsHuman.key()))
   if (!first) return
   firstName = first.getAsciiString(TheKey_playerName.key())
+  if (Party.name !== '') first.setUnicodeString(TheKey_playerDisplayName.key(), Party.name)
   const add = (side: Dict, key: typeof TheKey_playerAllies, name: string): void => side.setAsciiString(key.key(), `${side.getAsciiString(key.key())} ${name}`.trim())
   Party.partners.forEach((partner, i) => {
     const name = `player${i + 1}`, side = partner.side < 0 ? null : G.ThePlayerTemplateStore!.getNthPlayerTemplate(partner.side), color = G.TheMultiplayerSettings!.getColor(partner.color >= 0 ? partner.color : freeColor(all))
@@ -122,6 +126,7 @@ export function placePartners(): void {
 }
 /** Where the camera stood when a scene took it. The scenes of a mission end over the first one's base. */
 let before: Coord3D | null = null
+let isLookingForOwn = false
 export function sceneBegins(): void {
   if (Party.here === 0 || !G.TheInGameUI!.getInputEnabled()) return
   before = new Coord3D()
@@ -131,9 +136,20 @@ export function sceneBegins(): void {
 export function sceneEnds(): void {
   const me = G.ThePlayerList!.getLocalPlayer()
   if (Party.here === 0 || me !== G.TheScriptEngine!.m_party?.members[Party.here]) return
-  const isOpening = G.TheGameLogic!.getFrame() < SCENES_OF_OPENING
-  for (let obj = isOpening ? G.TheGameLogic!.getFirstObject() : null; obj; obj = obj.getNextObject()) if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_STRUCTURE)) before = obj.getPosition()!.clone()
-  if (before) G.TheTacticalView!.lookAt(before)
+  isLookingForOwn = G.TheGameLogic!.getFrame() < SCENES_OF_OPENING
+  if (!isLookingForOwn && before) G.TheTacticalView!.lookAt(before)
+}
+/** With each frame: to the first who has come, where he has a part of the people and no base. */
+export function lookForOwn(): void {
+  const me = G.ThePlayerList!.getLocalPlayer()
+  if (!isLookingForOwn || !me || G.TheGameLogic!.getFrame() % 10 !== 0 || !G.TheInGameUI!.getInputEnabled()) return
+  let own: Object | null = null
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+    if (obj.getControllingPlayer() === me && obj.isKindOf(KindOfType.KINDOF_SELECTABLE) && (!own || obj.isKindOf(KindOfType.KINDOF_STRUCTURE))) own = obj
+  }
+  if (!own) return
+  isLookingForOwn = false
+  G.TheTacticalView!.lookAt(own.getPosition()!)
 }
 
 /** What stands so near to another one's point is his from the start, with the whole of the teams that the map has given names. */

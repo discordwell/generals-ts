@@ -449,7 +449,15 @@ fn carryOut(w: &mut World, msg: &Message, isBesideComputer: bool) {
         | Type::MSG_DO_SPECIAL_POWER_AT_OBJECT
         | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => specialPower(w, msg, group),
 
-        Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| Player_selfDestruct(w, player, msg.getArgument(0).boolean())),
+        Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| {
+            // In a mission that several play with an army each what he leaves goes to another one of them.
+            let party = scripts::engine(w).m_party.clone();
+            let heir = party.iter().copied().find(|it| *it != player && party.contains(&player) && msg.getArgument(0).boolean());
+            if let Some(heir) = heir {
+                Player_transferAssetsFromThat(w, heir, player)
+            }
+            Player_selfDestruct(w, player, heir.is_none() && msg.getArgument(0).boolean())
+        }),
         // Somebody has gone, and is back: what the relay writes into a frame.
         scripts::MSG_TAKE_OVER | scripts::MSG_HAND_BACK => {
             let him = w.the::<PlayerList>().getNthPlayer(player);

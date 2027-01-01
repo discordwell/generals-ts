@@ -126,6 +126,8 @@ The infantry and the demolition general are in the ladders only as players. Nobo
 
 Everything else is the one table above, which is the same for all. In this order: China 1 of Zero Hour (the simplest), USA 5 and China 2, the whole Challenge, China 3 to 5, then the eleven of the first game, then GLA 4 with its two halves. The first three missions of a campaign matter most, since everybody begins there.
 
+**Offered now,** because two robots have won them without a picture, each with an army of his own: Zero Hour China 1 to 5 and USA 1, 2, 4, 5; in the Challenge the battles against all seven generals; Generals USA 1, 3, 7, GLA 4, 7, 8, China 1, 2, 3. China 1 and 3 of Zero Hour were also won so by two real pages.
+
 ## In the engines
 
 `src/engine/party.ts` and `rust/scripts/src/party.rs` have the table above, line by line the same (`test/party.test.ts` holds them together). Where somebody plays alone there is no party, and nothing of this is asked. `Party.next` says who comes beside the map's person before a mission begins, and `Party.here` who of them
