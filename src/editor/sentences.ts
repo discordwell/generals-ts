@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-// Translated and changed: the templates of ScriptEngine::init (ScriptEngine.cpp), with the numbers of Scripts.h. Written by tools/sentences.ts.
+// Translated to TypeScript and changed: the templates of ScriptEngine::init (ScriptEngine.cpp), with the numbers of Scripts.h. Written by tools/sentences.ts.
 
 /** Its number, its name in the file, where the original's editor has it in its menu, and its words. What stands in braces is a blank, by the name of its kind in Parameter::ParameterType. */
 export type Row = readonly [number: number, name: string, menu: string, sentence: string]

@@ -48,7 +48,7 @@ function write(title: string, about: string, list: Map<string, Row>, numbers: Re
 const notice = readFileSync(new URL('../src/engine/scripts.ts', import.meta.url), 'utf8').split('*/')[0]
 console.log(`${notice}*/
 
-// Translated and changed: the templates of ScriptEngine::init (ScriptEngine.cpp), with the numbers of Scripts.h. Written by tools/sentences.ts.
+// Translated to TypeScript and changed: the templates of ScriptEngine::init (ScriptEngine.cpp), with the numbers of Scripts.h. Written by tools/sentences.ts.
 
 /** Its number, its name in the file, where the original's editor has it in its menu, and its words. What stands in braces is a blank, by the name of its kind in Parameter::ParameterType. */
 export type Row = readonly [number: number, name: string, menu: string, sentence: string]`)
