@@ -30,6 +30,7 @@ use crate::templates::*;
 use computer::PlayerPlayerAI;
 use enums::*;
 use fields::fields;
+use ground::TerrainLogic;
 use math::basetype::Coord3D;
 use object::*;
 use std::collections::BTreeMap;
@@ -52,6 +53,8 @@ pub(crate) const MY_INNER_PERIMETER: &str = "[Skirmish]MyInnerPerimeter";
 pub(crate) const MY_OUTER_PERIMETER: &str = "[Skirmish]MyOuterPerimeter";
 const ENEMY_INNER_PERIMETER: &str = "[Skirmish]EnemyInnerPerimeter";
 const ENEMY_OUTER_PERIMETER: &str = "[Skirmish]EnemyOuterPerimeter";
+/// Where armies meet. The original's maps have one for all, those of this repository one for each start, with its number behind the name.
+const COMBAT_ZONE: &str = "CombatZone";
 
 fields! {
     /// A number with a name. As a timer it goes down by one in each turn, to -1.
@@ -768,6 +771,12 @@ impl ScriptEngine {
             w[current?].m_mpStartIndex + 1
         } else if is([ENEMY_INNER_PERIMETER, ENEMY_OUTER_PERIMETER]) {
             current.and_then(|player| Player::getCurrentEnemy(w, player)).map_or(-1, |enemy| w[enemy].m_mpStartIndex + 1)
+        } else if *name == *COMBAT_ZONE
+            && let Some(player) = current
+        {
+            let mine: AsciiString = format!("{COMBAT_ZONE}{}", w[player].m_mpStartIndex + 1).as_str().into();
+            let isThere = w.the::<TerrainLogic>().getTriggerAreaByName(&mine).is_some();
+            return Some(if isThere { mine } else { name.clone() });
         } else {
             return Some(name.clone());
         };

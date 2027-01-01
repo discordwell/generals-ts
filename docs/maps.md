@@ -64,7 +64,7 @@ Three things make computer players rich or poor that nobody sees from above:
 
 - They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`).
 - Their first soldiers take the tech building that is nearest as the crow flies. So the nearest one is of the same kind for each of them, best oil, and about as far.
-- Who sees an area `CombatZone` in the middle, which some maps of the original have, sends his first teams there and leaves the oil at his own door: after seven minutes he has earned two thirds of what he earns without it. So our maps have none.
+- Who shall take tech buildings goes to the nearest one in the area `CombatZone`. Where that holds none the original sends him to the corner of the map, and he never takes any: after seven minutes such a computer has earned two thirds of what the others have. So the one of each base holds the well that lies nearest to it.
 
 ## What the game needs of a map
 
@@ -73,9 +73,15 @@ Three things make computer players rich or poor that nobody sees from above:
 | `Player_1_Start` and so on, one for each player. The original reads eight | `ways.ts` |
 | `InnerPerimeter1`, `OuterPerimeter1`: areas around the base of start 1. The scripts for computer players look there for supplies, guard and defend | `ways.ts` |
 | `Center1`, `Flank1`, `Backdoor1`: three lines of way points into that base, each linked towards it. Attackers follow them, and the base puts its guns and mines there. A point in water, on a slope, in a house or off the map is moved to the next open ground or left out | `ways.ts` |
+| `CombatZone1`: an area between the base of start 1 and its neighbours, on the side of its nearest well. Teams that hold the ground before a base stand in its middle, and the GLA digs tunnels and lays traps there. Nearly all maps of the original have a single one in the middle, `CombatZone`, for everybody; where there is one with the number of his start, a computer player takes that | `ways.ts` |
 | A side for each general, `SkirmishAmerica` and so on, without scripts. Then the game loads `SkirmishScripts.scb` of its own | `mapfile.ts` |
 | Whether a cell is closed: a cliff, with more than 9.8 units between its corners, 16 steps, or a hollow among mountains that nobody gets to on the ground | `mapfile.ts` |
 | Which tile lies on a cell, and what fades in over it | `tiles.ts` |
+
+`node tools/maps.ts NAME --check` names what of this a start lacks (`THE SCRIPTS LACK`, in `asked.ts`): an area, a way that leads into the base, a place where guards can stand, a tech building within 500 units of the inner perimeter, without which nobody ever sets out to take one, and second supplies nearer to it than to anybody else.
+Nowhere may more than five areas lie over each other, since the game forgets the sixth.
+
+What the scripts know besides, and our maps do not have: houses with the names `Player1 Garrison1` to `Garrison3`, which soldiers of the starts 1 to 8 go into. Half of the original's maps have them.
 
 A computer player turns its base by the third of the map in which it stands, not towards the enemy. So a start needs room all around, 45 cells to each side.
 

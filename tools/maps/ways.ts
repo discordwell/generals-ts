@@ -1,5 +1,5 @@
-// Where one can drive, how far it is, and the way points and areas that the game's scripts for computer players ask for: Center, Flank and Backdoor lead into each base, and Inner- and OuterPerimeter
-// lie around it, each with the number of the start.
+// Where one can drive, how far it is, and the way points and areas that the game's scripts for computer players ask for: Center, Flank and Backdoor lead into each base, Inner- and OuterPerimeter
+// lie around it, and CombatZone is where its armies meet those of its neighbour, each with the number of the start.
 
 import { type MapArea, type MapFile, type MapStart, type MapThing, isCliff } from './mapfile.ts'
 import { type Point, ahead, angleTo, between, distance, isInside } from './shape.ts'
@@ -113,6 +113,27 @@ function stops(route: readonly Point[], at: readonly number[]): Point[] {
   return at.map(far => fine.find(p => distance(p, from) >= far)).filter(p => p !== undefined)
 }
 
+/** As PolygonTrigger has them: the middle of the box around an area, where its guards stand, and half its diagonal. */
+export function circle(points: MapArea['points']): { middle: Point; radius: number } {
+  const [xs, ys] = [0, 1].map(n => points.map(point => point[n]!)) as [number[], number[]], lo: Point = [Math.min(...xs), Math.min(...ys)], hi: Point = [Math.max(...xs), Math.max(...ys)]
+  return { middle: [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2], radius: distance(lo, hi) / 2 }
+}
+/** How far the area in which armies meet reaches from its middle. */
+const ZONE = 420
+/** The line around all of these points, against the clock. */
+function hull(points: MapArea['points']): MapArea['points'] {
+  const sorted = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1])
+  const half = (all: MapArea['points']): MapArea['points'] => {
+    const line: MapArea['points'][number][] = []
+    for (const p of all) {
+      while (line.length > 1 && (line.at(-1)![0] - line.at(-2)![0]) * (p[1] - line.at(-2)![1]) <= (line.at(-1)![1] - line.at(-2)![1]) * (p[0] - line.at(-2)![0])) line.pop()
+      line.push(p)
+    }
+    return line.slice(0, -1)
+  }
+  return [...half(sorted), ...half(sorted.reverse())]
+}
+
 /** What stands in nobody's way. */
 const GROWS = /^(\*|Tree|Bush|Hedge|Amb|Scorch|DesertShrub|Grass|Cactus)/
 
@@ -155,6 +176,18 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
     return routes
   }
   const ring = (at: Point, radius: number): MapArea['points'] => Array.from({ length: 8 }, (_, n) => [...ahead(at, ((n + 0.5) / 4) * Math.PI, radius), 0] as const)
+  const tech = file.things.filter(({ name }) => /^Tech/.test(name)).map(({ x, y }): Point => [x, y])
+  /**
+   * Half way by land to a neighbour, where soldiers can stand. In the maps of the original there is one such area in the middle for all, as far from each base as here the neighbours are. First teams guard it, and tunnels and traps are laid in it.
+   * Who shall take tech buildings goes to the nearest one in it, and where it holds none the original sends them to the corner of the map: so it holds the nearest one of the base, and lies on that side of it.
+   */
+  const meeting = ({ at }: MapStart, { before, far }: ReturnType<Grid['distances']>, isBuilt: Uint8Array): MapArea['points'] | null => {
+    const to = (p: Point): number => far[grid.square(p)]!, [own] = [...tech].sort((p, q) => distance(p, at) - distance(q, at)), others = starts.map(it => it.at).filter(other => other !== at && to(other) < Infinity)
+    const halves = others.sort((p, q) => to(p) - to(q)).slice(0, 4).map(other => stops(grid.route(before, other), [Math.min(1100, Math.max(700, distance(at, other) / 2))])[0])
+    const zones = [...halves, ...own ? [800, 950, 650].map(far => ahead(at, angleTo(at, own), Math.max(far, distance(at, own)))) : []].map(p => p && grid.clearing(p, far, isBuilt)).filter(p => !!p)
+      .sort((p, q) => own ? distance(p, own) - distance(q, own) : 0).map(p => hull([...ring(p, ZONE), ...own ? ring(own, 60) : []]))
+    return zones.find(zone => to(circle(zone).middle) < Infinity && !isInside(zone.map(([x, y]) => [x, y]), at)) ?? zones[0] ?? null
+  }
   for (const start of starts) {
     const reached = grid.distances(start.at)
     // Nobody finds his way to a point in a lake or in a house.
@@ -166,6 +199,8 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
       const ids = (line ?? found[0] ?? planned[0] ?? []).map((p, i) => waypoint(`${name}${start.number}_${i + 1}`, p, `${name}${start.number}`))
       for (let i = ids.length - 1; i > 0; i--) ways.links.push([ids[i]!, ids[i - 1]!])
     })
+    const zone = meeting(start, reached, isBuilt)
+    if (zone) ways.areas.push({ name: `CombatZone${start.number}`, isWater: false, points: zone })
     ways.areas.push({ name: `InnerPerimeter${start.number}`, isWater: false, points: ring(start.at, 500) }, { name: `OuterPerimeter${start.number}`, isWater: false, points: ring(start.at, 800) })
   }
   for (const { number, at } of [...starts].sort((p, q) => p.number - q.number)) waypoint(`Player_${number}_Start`, at)

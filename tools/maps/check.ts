@@ -1,5 +1,6 @@
 // Is a map fair, and can it be played? For each start: how far it is to supplies, oil and neighbours by land, how much room there is to build, and how high it lies. Lengths are the game's units.
 
+import { asked } from './asked.ts'
 import type { MapFile } from './mapfile.ts'
 import { type Point, ahead, angleTo, distance } from './shape.ts'
 import { FLAG_BRIDGE_POINT1, Grid } from './ways.ts'
@@ -11,7 +12,8 @@ type Row = Record<string, number>
 
 /** Prints a table, and says whether every start is worth about the same. On a map for more than eight the first eight are looked at once more without the others, as a game for eight has them. */
 export function check(file: MapFile): boolean {
-  const grid = new Grid(file), isGood = [bridges(file, grid), table(file, grid, file.starts)].every(Boolean)
+  const grid = new Grid(file), missing = asked(file, grid), isGood = [bridges(file, grid), table(file, grid, file.starts), missing.length === 0].every(Boolean)
+  for (const what of missing) console.log(`THE SCRIPTS LACK: ${what}`)
   if (file.starts.length <= 8) return isGood
   console.log('\nthe first eight alone')
   return table(file, grid, file.starts.filter(({ number }) => number <= 8)) && isGood

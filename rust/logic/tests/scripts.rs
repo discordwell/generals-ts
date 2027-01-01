@@ -1,6 +1,7 @@
 //! Scripts in both orders, and at 30 and at 60 steps a second.
 
 use enums::*;
+use ground::{PolygonTrigger, TerrainLogic};
 use math::basetype::{Coord3D, ICoord2D};
 use object::*;
 use scripts::*;
@@ -193,4 +194,20 @@ fn what_a_page_counts_for_its_player_sleeps_in_a_room() {
         assert_eq!([b"his", b"all"].map(|name| engine.getCounter(name).map(|it| it.value)), [None, Some(1)], "{order:?}");
         assert!(!flag(&w, "asked"), "{order:?}")
     }
+}
+
+/// A map for many has a place where armies meet for each start, and each player's scripts mean his own. The original's maps have one for all.
+#[test]
+fn armies_meet_where_the_map_says_so_for_their_start() {
+    let mut w = with(Order::Exact, 30, vec![], vec![]);
+    let player = *w.the::<PlayerList>().m_players.last().unwrap();
+    w[player].m_mpStartIndex = 11;
+    w.the_mut::<ScriptEngine>().m_currentPlayer = Some(player);
+    let mut meets = |zones: &[&str]| {
+        w.the_mut::<TerrainLogic>().m_triggers = zones.iter().map(|name| PolygonTrigger { m_triggerName: (*name).into(), ..Default::default() }).collect();
+        w.now(Obj::default(), |w| ScriptEngine::qualifiedAreaName(w, &"CombatZone".into())).unwrap()
+    };
+    assert_eq!(meets(&["CombatZone"]), "CombatZone");
+    assert_eq!(meets(&["CombatZone1", "CombatZone12"]), "CombatZone12");
+    assert_eq!(meets(&["CombatZone1", "CombatZone"]), "CombatZone")
 }

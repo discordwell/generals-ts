@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { asked } from '../tools/maps/asked.ts'
+import type { MapFile, MapThing } from '../tools/maps/mapfile.ts'
+import { type Point, distance, isInside } from '../tools/maps/shape.ts'
+import { Grid, waysFor } from '../tools/maps/ways.ts'
+
+const SIZE = 400, AT: Point[] = [[1000, 1000], [3000, 1000], [1000, 3000], [3000, 3000]]
+const thing = (name: string, x: number, y: number): MapThing => ({ name, x, y, angle: 0, flags: 0, properties: {} })
+/** Flat land with four starts, each with two places for supplies and a well beside it, all on the same side. */
+function land(wells: (at: Point) => Point = ([x, y]) => [x + 600, y]): Pick<MapFile, 'width' | 'height' | 'border' | 'heights' | 'areas' | 'things' | 'starts'> {
+  const things = AT.flatMap(at => [thing('SupplyDock', at[0] - 300, at[1]), thing('SupplyDock', at[0], at[1] - 600), thing('TechOilDerrick', ...wells(at))])
+  return { width: SIZE, height: SIZE, border: 0, heights: new Uint8Array(SIZE * SIZE).fill(16), areas: [], things, starts: AT.map((at, n) => ({ number: n + 1, at, front: [2000, 2000] })) }
+}
+const withWays = (file: ReturnType<typeof land>): Parameters<typeof asked>[0] & typeof file => {
+  const { things, areas, links } = waysFor(file)
+  return { ...file, things: [...things, ...file.things], areas: [...file.areas, ...areas], links }
+}
+
+test('a map that is made here has all that the scripts of computer players ask for', () => {
+  const file = withWays(land())
+  assert.deepEqual(asked(file, new Grid(file)), [])
+})
+
+// Where the zone holds no tech building the original sends those who shall take one to the corner of the map: computers then never had any oil.
+test('the place where armies meet lies between neighbours and holds the nearest well of its base', () => {
+  const file = withWays(land())
+  for (const { number, at } of file.starts) {
+    const outline = file.areas.find(({ name }) => name === `CombatZone${number}`)!.points.map(([x, y]): Point => [x, y]), near = Math.min(...AT.filter(other => other !== at).map(other => distance(at, other)))
+    assert.ok(isInside(outline, [at[0] + 600, at[1]]), `the well of ${number}`)
+    assert.ok(!isInside(outline, at), `the base of ${number} itself`)
+    assert.ok(outline.every(p => distance(p, at) < near), `it ends before the neighbour of ${number}`)
+  }
+})
+
+test('what a map lacks is named', () => {
+  const file = withWays(land()), grid = new Grid(file), without = (name: RegExp): string => asked({ ...file, areas: file.areas.filter(area => !name.test(area.name)) }, grid).join('; ')
+  assert.match(without(/^CombatZone2$/), /^start 2: no CombatZone2$/)
+  assert.match(without(/^InnerPerimeter3$/), /^start 3: no InnerPerimeter3 around it$/)
+  assert.match(asked({ ...file, things: file.things.filter(({ name, y }) => name !== 'SupplyDock' || y !== 400) }, grid).join('; '), /start 1: no second supplies near by/)
+  const far = { ...file, things: [...file.things.filter(({ name }) => name !== 'TechOilDerrick'), thing('TechOilDerrick', 3900, 3900)] }
+  assert.match(asked(far, grid).join('; '), /start 1: CombatZone1 does not hold the nearest tech building, so nobody takes it; start 1: no tech building is near enough for the scripts/)
+})

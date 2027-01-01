@@ -11,6 +11,7 @@ workspace = true
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 files = { path = "../files" }
+ground = { path = "../ground" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

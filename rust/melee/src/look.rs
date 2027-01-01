@@ -65,6 +65,8 @@ pub struct Look<T: Write> {
     changes: BTreeMap<u8, (Option<u8>, u32)>,
     /// Who has hit whom in the last second, and whose superweapon strikes where
     pub latest: (Vec<(u8, u8)>, Vec<(u8, Real, Real)>),
+    /// Which of his teams has been on which way of the map
+    ways: BTreeSet<(u32, String)>,
 }
 
 impl<T: Write> Look<T> {
@@ -84,6 +86,7 @@ impl<T: Write> Look<T> {
             places: BTreeMap::new(),
             changes: BTreeMap::new(),
             latest: Default::default(),
+            ways: BTreeSet::new(),
         };
         let mut text = format!("{{\"what\":\"game\",\"steps\":{},\"players\":[", w.steps());
         for (at, player) in look.all.clone().into_iter().enumerate() {
@@ -145,7 +148,12 @@ impl<T: Write> Look<T> {
                 lines.push(format!("{{\"what\":\"enemy\",\"frame\":{now},\"player\":{me},\"is\":{},\"was\":{},\"for\":{since}}}", text(enemy), text(before.0)));
                 *before = (enemy, now)
             }
-            let (hits, weapons) = self.ask(w, |w| (hittersOf(w, player, now - second), superweaponsOf(w, player)));
+            let (hits, weapons, ways) = self.ask(w, |w| (hittersOf(w, player, now - second), superweaponsOf(w, player), waysOf(w, player)));
+            for (team, way, many) in ways {
+                if self.ways.insert((team, way.clone())) {
+                    lines.push(format!("{{\"what\":\"way\",\"frame\":{now},\"player\":{me},\"team\":{team},\"many\":{many},\"way\":\"{way}\"}}"))
+                }
+            }
             for who in hits.into_iter().filter(|who| *who != me) {
                 *self.hits.entry((who, me)).or_default() += 1;
                 self.latest.0.push((who, me))
@@ -177,7 +185,11 @@ impl<T: Write> Look<T> {
     pub fn minute(&mut self, w: &mut World, took: f64) {
         let (now, steps) = (w.frame, w.steps());
         let bases: Vec<(u8, Coord3D)> = self.all.clone().into_iter().map(|player| (w[player].m_playerIndex, self.ask(w, |w| baseOf(w, player)))).collect();
-        let mut text = format!("{{\"what\":\"minute\",\"frame\":{now},\"minute\":{:.2},\"took\":{took:.1},\"players\":[", now as f64 / steps as f64 / 60.0);
+        let mut text = format!(
+            "{{\"what\":\"minute\",\"frame\":{now},\"minute\":{:.2},\"took\":{took:.1},\"boxes\":{},\"players\":[",
+            now as f64 / steps as f64 / 60.0,
+            self.ask(w, suppliesOf)
+        );
         let (mut isFirst, mut places) = (true, BTreeMap::new());
         for player in self.living(w) {
             let (me, enemy) = (w[player].m_playerIndex, enemyOf(w, player));
@@ -185,8 +197,8 @@ impl<T: Write> Look<T> {
             let far = |other: u8| bases.iter().find(|it| it.0 == other).map_or(0.0, |it| distance(&it.1, &base));
             // How many live nearer than the one he is after
             let nearer = enemy.map_or(0, |enemy| self.alive.iter().filter(|other| *other != me && *other != enemy && far(*other) < far(enemy)).count());
-            let (has, supplies, things, armies) =
-                self.ask(w, |w| (self.count(w, player, &base), suppliesNear(w, &base), thingsOf(w, player), armiesOf(w, player)));
+            let (has, supplies, things, armies, centers) =
+                self.ask(w, |w| (self.count(w, player, &base), suppliesNear(w, &base), thingsOf(w, player), armiesOf(w, player), centersOf(w, player)));
             things.iter().for_each(|it| {
                 places.insert(it.id, (it.x, it.y));
             });
@@ -199,7 +211,7 @@ impl<T: Write> Look<T> {
                 "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
                  \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\
                  \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\
-                 \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"things\":[{}]}}",
+                 \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"centersAt\":[{}],\"things\":[{}]}}",
                 if isFirst { "" } else { "," },
                 enemy.map_or("null".into(), |enemy| enemy.to_string()),
                 enemy.map_or(0.0, far),
@@ -238,6 +250,7 @@ impl<T: Write> Look<T> {
                 sum(&score.m_totalUnitsDestroyed),
                 sum(&score.m_totalBuildingsDestroyed),
                 armies.join(","),
+                centers,
                 things.iter().map(|it| format!("{},{:.0},{:.0}", it.isBuilding as u8, it.x, it.y)).collect::<Vec<_>>().join(",")
             );
             isFirst = false
@@ -382,6 +395,43 @@ fn superweaponsOf(w: &W, player: Idx<Player>) -> Vec<(ObjectID, u32, u32, String
 fn suppliesNear(w: &W, base: &Coord3D) -> i32 {
     let boxes = |obj: Obj| economy::SupplyWarehouseDockUpdate::of(w, obj).map(|it| w[it].m_boxesStored);
     allObjects(w).filter(|obj| distance(w[*obj].getPosition(), base) < 1.5 * HOME).filter_map(boxes).sum()
+}
+/// Where he has places for supplies
+fn centersOf(w: &W, player: Idx<Player>) -> String {
+    let isOne = |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_FS_SUPPLY_CENTER) && !w[*obj].isEffectivelyDead();
+    let at = |obj: Obj| format!("{:.0},{:.0}", w[obj].getPosition().x, w[obj].getPosition().y);
+    Player::objects(w, player).filter(isOne).map(at).collect::<Vec<_>>().join(",")
+}
+/// What lies in all warehouses of the map
+fn suppliesOf(w: &W) -> i32 {
+    allObjects(w).filter_map(|obj| economy::SupplyWarehouseDockUpdate::of(w, obj)).map(|it| w[it].m_boxesStored).sum()
+}
+/// His teams who are on a way that the map has a name for, or go to where it begins: each by its number, the name and how many they are
+fn waysOf(w: &W, player: Idx<Player>) -> Vec<(u32, String, usize)> {
+    use AIStateType as S;
+    let ways = &w.the::<ground::TerrainLogic>().m_waypoints;
+    let own = format!("{}", w[player].m_mpStartIndex + 1);
+    let mut all = BTreeMap::<(u32, String), usize>::new();
+    for (obj, ai) in Player::objects(w, player).filter_map(|obj| Some((obj, w[obj].m_ai?))) {
+        let Some(team) = w[obj].m_team else { continue };
+        let state = w[ai].getCurrentStateID() as i32;
+        let goal = &w[ai].m_requestedDestination;
+        let isNamed = |way: &&ground::Waypoint| {
+            let label = text::shown(&way.m_pathLabels[0]);
+            !label.is_empty() && label.trim_start_matches(|c: char| !c.is_ascii_digit()) != own
+        };
+        let way = if [S::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM.0, S::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS.0].contains(&state) {
+            ways.getWaypointByID(w[ai].m_currentWaypointID as i32).map(|at| (&ways.0[at], ""))
+        } else if state == S::AI_MOVE_TO.0 {
+            ways.0.iter().filter(isNamed).find(|way| distance(&way.m_location, goal) < 60.0).map(|way| (way, "to "))
+        } else {
+            None
+        };
+        if let Some((way, how)) = way {
+            *all.entry((w[team].m_id, format!("{how}{}", text::shown(&way.m_pathLabels[0])))).or_default() += 1
+        }
+    }
+    all.into_iter().map(|((team, way), many)| (team, way, many)).collect()
 }
 struct Thing {
     id: ObjectID,
