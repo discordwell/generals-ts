@@ -245,10 +245,13 @@ pub fn opens(words: &Words) -> Result<(), String> {
             );
             let Some(watch) = game.world.watch.take() else { continue };
             let inSecond = |it: Duration| it.as_secs_f64() * 1000.0 / 20.0;
-            let mut stages: Vec<_> = watch.stages.iter().map(|it| (inSecond(it.time), format!("{} {:.0} ({:.0})", it.name, inSecond(it.time), inSecond(it.shared)))).collect();
+            let mut stages: Vec<_> =
+                watch.stages.iter().map(|it| (inSecond(it.time), format!("{} {:.0} ({:.0})", it.name, inSecond(it.time), inSecond(it.shared)))).collect();
             let named = |(name, it): (&&str, &Spent)| (inSecond(it.all), format!("{name} {:.0} in {}", inSecond(it.all), it.count / 20));
             let (mut turns, mut deeds) = (watch.turns.iter().map(named).collect::<Vec<_>>(), watch.sites.iter().map(named).collect::<Vec<_>>());
-            for (what, all) in [("the stages, milliseconds of a second, and those of them that are shared", &mut stages), ("the turns", &mut turns), ("the deeds", &mut deeds)] {
+            for (what, all) in
+                [("the stages, milliseconds of a second, and those of them that are shared", &mut stages), ("the turns", &mut turns), ("the deeds", &mut deeds)]
+            {
                 all.sort_by(|a, b| b.0.total_cmp(&a.0));
                 println!("      {what}: {}", all.iter().take(NAMED).map(|(_, text)| text.as_str()).collect::<Vec<_>>().join(", "))
             }

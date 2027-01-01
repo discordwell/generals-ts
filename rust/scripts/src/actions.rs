@@ -21,7 +21,6 @@
 //!
 //! Camera, films, sounds, texts and windows are the page's: such an action goes there as it stands (`Does::Page`).
 
-use std::cell::Cell;
 use crate::buttons::*;
 use crate::conditions::*;
 use crate::engine::*;
@@ -38,6 +37,7 @@ use math::trig::Sqrt;
 use math::vector3::Vector3;
 use object::*;
 use players::*;
+use std::cell::Cell;
 use teams::*;
 use text::AsciiString;
 use weapons::{ObjectWeapons, WeaponMembers};

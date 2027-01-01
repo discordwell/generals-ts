@@ -9,6 +9,8 @@
 //! - He falls **together** with the others when his company is a fifth of his army. If not, he has come **alone**; but he is **left over** when he has been in such a company not long ago and not far from there, and less than half of it is still
 //!   there: it was beaten, or has gone without him. If more of it is there he holds ground with them, and is no stray. The share of **strays** is who came alone and who was left over.
 //! - He is **outmatched** when the others' soldiers and guns within reach, with those who have just fallen, cost twice as much as his company.
+//! - He is one of a **few** when he and at most two others of his army stand within reach, though it has more than `MANY` soldiers. A large army with several fronts falls by companies of twenty that are less than a fifth of it: so a share of strays
+//!   says more of an army of thirty than of one of three hundred, and this one says of both how many are fed in one by one.
 //! - Who dies of his own shot is neither: he is **spent**, as a shell is.
 //! - **Taken** is what has gone by a shot of his.
 //!
@@ -30,6 +32,9 @@ const NOT_FAR: f32 = 1.5;
 const OUTMATCHED: f32 = 2.0;
 /// Less than this share of his company still there: it was beaten, or has gone.
 const GONE: f32 = 0.5;
+/// An army is large enough not to send its soldiers by ones and twos.
+const MANY: usize = 12;
+const FEW: usize = 3;
 /// Seconds of the match from which on it is late
 pub const LATE: f32 = 600.0;
 
@@ -79,6 +84,7 @@ pub struct Tally {
     pub alone: f32,
     pub leftOver: f32,
     pub outmatched: f32,
+    pub few: f32,
     pub atHome: f32,
     /// Of those who fell in their own base: alone or left over
     pub strayAtHome: f32,
@@ -88,8 +94,8 @@ impl Tally {
         for (sum, it) in self.lost.iter_mut().chain(&mut self.taken).zip(other.lost.iter().chain(&other.taken)) {
             *sum += it
         }
-        let sums = [&mut self.spent, &mut self.alone, &mut self.leftOver, &mut self.outmatched, &mut self.atHome, &mut self.strayAtHome];
-        for (sum, it) in sums.into_iter().zip([other.spent, other.alone, other.leftOver, other.outmatched, other.atHome, other.strayAtHome]) {
+        let sums = [&mut self.spent, &mut self.alone, &mut self.leftOver, &mut self.outmatched, &mut self.few, &mut self.atHome, &mut self.strayAtHome];
+        for (sum, it) in sums.into_iter().zip([other.spent, other.alone, other.leftOver, other.outmatched, other.few, other.atHome, other.strayAtHome]) {
             *sum += it
         }
     }
@@ -205,6 +211,9 @@ impl Count {
             let isTogether = company >= SHARE * armies[&it.owner];
             let isLeft = !isTogether && met.is_some_and(|before| self.standing(&it, isComrade) < GONE * before);
             let isAlone = !isTogether && met.is_none();
+            let comrades = || self.stands.values().filter(|other| isComrade(other.owner, other.kind));
+            let isFew =
+                comrades().count() > MANY && comrades().filter(|other| isNear(other.x, other.y, it.x, it.y, self.reach(other.range, it.range))).count() <= FEW;
             let tally = self.tally(it.owner, time);
             tally.lost[is] += it.cost;
             tally.alone += if isAlone { it.cost } else { 0.0 };
@@ -212,6 +221,7 @@ impl Count {
             if others > OUTMATCHED * company {
                 tally.outmatched += it.cost
             }
+            tally.few += if isFew { it.cost } else { 0.0 };
             if it.isHome {
                 tally.atHome += it.cost;
                 tally.strayAtHome += if isAlone || isLeft { it.cost } else { 0.0 }

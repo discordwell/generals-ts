@@ -50,6 +50,20 @@ fn who_stays_when_most_have_fallen_is_left_over() {
     let it = war(|_| 60.0, |i| 18.0 * i as f32).total(0);
     assert!(it.alone == 0.0 && it.leftOver > 0.0, "{it:?}");
 }
+/// Three hundred on three fronts: a hundred who fall together are a third of them, twenty are a fifteenth and yet no few, and two are.
+#[test]
+fn a_company_of_a_large_army_is_no_few() {
+    for (many, strays, few) in [(100, 0.0, 0.0), (20, 1.0, 0.0), (2, 1.0, 1.0)] {
+        let mut count = Count::default();
+        let stand =
+            |id: u32| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: if id < many { 3000.0 } else { 0.0 }, y: 0.0, isHome: false };
+        count.second(0.0, &[], (0..300).map(stand));
+        count.second(1.0, &[(0, By::Player(1))], (1..300).map(stand));
+        let it = count.total(0);
+        assert!((it.strays() - strays).abs() < 0.02, "{many}: {it:?}");
+        assert_eq!(it.few, 100.0 * few, "{many}: {it:?}")
+    }
+}
 /// Man by man out of a factory, and there is never an army at home
 #[test]
 fn an_army_that_is_never_there_is_no_excuse() {

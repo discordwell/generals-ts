@@ -69,6 +69,7 @@ fn said(it: &Tally) -> String {
         ("alone", it.alone),
         ("leftOver", it.leftOver),
         ("outmatched", it.outmatched),
+        ("few", it.few),
         ("atHome", it.atHome),
         ("strayAtHome", it.strayAtHome),
     ];
