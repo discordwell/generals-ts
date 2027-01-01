@@ -1357,21 +1357,27 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     const { m_curState: state, m_renderObject: robj } = this, data = this.getW3DModelDrawModuleData()
     return state !== null && robj !== null && !testFlagBit(state.m_flags, ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT) && !(data.m_particlesAttachedToAnimatedBones && this.m_particleSystemIDs.length > 0)
   }
-  /** Whether it has to be asked in the next picture what its barrels do: one is pushed back or comes forward again, or its flash is still to be seen. */
+  /** Whether it has to be asked in the next picture what its barrels do: one is pushed back or comes forward again, or its flash is still to be seen. Thousands are asked in each frame, so nothing is made for it. */
   isRecoiling(): boolean {
-    const { m_curState: state, m_renderObject: robj } = this
+    const { m_curState: state, m_renderObject: robj, m_weaponRecoilInfoVec } = this
     if (!state) return false
-    for (const [slot, recoils] of this.m_weaponRecoilInfoVec.entries()) {
+    for (let slot = 0; slot < WEAPONSLOT_COUNT; slot++) {
       if (!state.m_hasRecoilBonesOrMuzzleFlashes[slot]) continue
-      for (const [at, recoil] of recoils.entries()) if (recoil.m_state !== IDLE || (state.m_weaponBarrelInfoVec[slot]![at]?.m_muzzleFlashBone && recoil.m_flashHiddenIn !== robj)) return true
+      const recoils = m_weaponRecoilInfoVec[slot]!, barrels = state.m_weaponBarrelInfoVec[slot]!
+      for (let at = 0; at < recoils.length; at++) {
+        const recoil = recoils[at]!
+        if (recoil.m_state !== IDLE || (at < barrels.length && barrels[at]!.m_muzzleFlashBone !== 0 && recoil.m_flashHiddenIn !== robj)) return true
+      }
     }
     return false
   }
-  /** How far each barrel that can be pushed back is so now, by its bone */
-  getRecoils(): Map<number, number> {
-    const all = new Map<number, number>()
-    for (const [slot, barrels] of this.m_curState?.m_weaponBarrelInfoVec.entries() ?? []) for (const [at, { m_recoilBone }] of barrels.entries()) if (m_recoilBone !== 0) all.set(m_recoilBone, this.m_weaponRecoilInfoVec[slot]![at]?.m_shift ?? 0)
-    return all
+  /** How far the barrel with this bone is pushed back now, or null if no barrel has it */
+  getRecoil(bone: number): number | null {
+    const barrels = this.m_curState!.m_weaponBarrelInfoVec
+    for (let slot = 0; slot < WEAPONSLOT_COUNT; slot++) {
+      for (let at = 0; at < barrels[slot]!.length; at++) if (barrels[slot]![at]!.m_recoilBone === bone) return this.m_weaponRecoilInfoVec[slot]![at]?.m_shift ?? 0
+    }
+    return null
   }
   /** Whether behind the end of its movement comes another one. */
   hasMoreToShow(): boolean {
@@ -2231,6 +2237,10 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     this.leaveTracks()
   }
   override getSceneObject(): RenderObjClass | null { return this.m_renderObject }
+  override restShadows(shadow: boolean, mark: boolean): void {
+    this.m_shadow?.rest(shadow)
+    this.m_terrainDecal?.rest(mark)
+  }
   override placesAtDraw(): boolean { return true }
   override canLag(): boolean { return this.getW3DModelDrawModuleData().m_attachToDrawableBone === '' }
   /** set the position of our render object */

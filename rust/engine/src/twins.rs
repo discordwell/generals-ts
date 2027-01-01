@@ -1,14 +1,14 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
-use crate::eyes::{Eyes, isDue, isUnasked, sleeps};
+use crate::eyes::{Eyes, FORGOTTEN, isDue, isLeftOut, isOfCrowd, isUnasked, sleeps};
 use crate::fog::Fog;
 use crate::lent::{Lent, STANDS};
 use ai::AIUpdateInterfaceMembers;
-use air::JetAIUpdate;
+use air::{ChinookAIUpdate, JetAIUpdate};
 use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
-    BattlePlanStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectID, ObjectStatusTypes,
+    BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectID, ObjectStatusTypes,
     ProductionType, TransitionStatus,
 };
 use ground::TerrainLogic;
@@ -88,6 +88,10 @@ mod more {
     pub const HEALED: u32 = 8;
     /// Of what belongs to who sits at the page: which of its modules have had their upgrade, the first is bit 0. By them a button for an upgrade goes out.
     pub const EXECUTED: u32 = 16;
+    /// Of a transport helicopter near the ground: its ChinookFlightStatus. Its rotor stirs up the dust.
+    pub const LANDS: u32 = 32;
+    /// Of a jet that a missile has locked on to: until when it gets away from it
+    pub const HUNTED: u32 = 64;
 }
 
 /// What the page knows of a thing.
@@ -123,6 +127,12 @@ struct Told {
     hole: [u32; 2],
     isAwake: bool,
 }
+impl Told {
+    /// Of somebody new
+    fn nothing(number: u32) -> Told {
+        Told { id: number, deeds: u32::MAX, isAwake: true, ..Default::default() }
+    }
+}
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
 struct Twin {
@@ -131,8 +141,10 @@ struct Twin {
     told: Told,
     /// This engine draws it, and the page hears of its place with `lent`.
     isLent: bool,
-    /// The page has not heard of it yet: `Kind::isUnasked`.
+    /// The page has not heard of it yet, or has forgotten it: `Kind::isUnasked`, `Kind::isOfCrowd`.
     isUnknown: bool,
+    /// Since which frame of the page it sleeps
+    sleepsSince: u32,
 }
 
 #[derive(Default)]
@@ -148,6 +160,8 @@ pub struct Twins {
     /// Frames of the page so far
     turn: u32,
     lent: Lent,
+    /// Of each player how many units the page has no twin of
+    unseen: Vec<u32>,
     /// What was to be seen of things of which the page does not know yet, and lasts: it comes with them.
     held: Vec<(ObjectID, Audience, Seen)>,
     #[cfg(test)]
@@ -214,6 +228,7 @@ struct Kind {
     /// The picture of a vehicle goes by its physics: soldiers and shells have nothing of it.
     leans: bool,
     jet: Option<Idx<JetAIUpdate>>,
+    chinook: Option<Idx<ChinookAIUpdate>>,
     warehouse: Option<Idx<SupplyWarehouseDockUpdate>>,
     truck: Option<Idx<SupplyTruckAIUpdate>>,
     worker: Option<Idx<WorkerAIUpdate>>,
@@ -225,6 +240,8 @@ struct Kind {
     sleeps: (bool, bool),
     /// A shell or a piece of debris: no window asks for it, so the page hears nothing of it as long as nobody can see it.
     isUnasked: bool,
+    /// See there.
+    isOfCrowd: bool,
 }
 type IsExecuted = fn(&World, Idx<BehaviorModule>) -> bool;
 fn kindOf(w: &World, object: Obj) -> Kind {
@@ -253,6 +270,7 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         hasTurrets: it.m_ai.is_some_and(|ai| w[ai].m_turretAI.iter().any(Option::is_some)),
         leans: it.m_physics.is_some() && it.m_ai.is_some_and(|ai| leans(w, ai)),
         jet: it.m_ai.and_then(|ai| ai.down()),
+        chinook: it.m_ai.and_then(|ai| w.down(ai)),
         warehouse: module(it),
         truck: it.m_ai.and_then(|ai| w.down(ai)),
         worker: it.m_ai.and_then(|ai| ai.down()),
@@ -260,6 +278,7 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         isSlave: false,
         upgrades: it.m_behaviors.iter().filter_map(|module| Some((w.the::<ModuleClasses>().get(module.class()).upgradeMux?.isExecuted, *module))).collect(),
         sleeps: sleeps(template),
+        isOfCrowd: isOfCrowd(w, object),
         isUnasked: isUnasked(template),
     }
 }
@@ -342,7 +361,9 @@ fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
 fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     let work = if kind.isDozer { workOf(w, object) } else { None };
     let healed = Object::getActiveBody(w, object).map(|body| w[body].m_lastHealingTimestamp).filter(|frame| *frame != u32::MAX);
-    if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() {
+    let isNear = |flight: &ChinookFlightStatus| !matches!(*flight, ChinookFlightStatus::CHINOOK_FLYING | ChinookFlightStatus::CHINOOK_DOING_COMBAT_DROP);
+    let (lands, hunted) = (kind.chinook.map(|it| w[it].m_flightStatus).filter(isNear), kind.jet.map(|it| w[it].m_untargetableExpireFrame).filter(|until| *until != 0));
+    if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() && lands.is_none() && hunted.is_none() {
         return Vec::new();
     }
     let mut to = vec![0];
@@ -363,16 +384,29 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
         to[0] |= more::HEALED;
         to.push(frame.div_ceil(w.steps() / 30))
     }
+    if let Some(flight) = lands {
+        to[0] |= more::LANDS;
+        to.push(flight.0 as u32)
+    }
+    if let Some(until) = hunted {
+        to[0] |= more::HUNTED;
+        to.push(until.div_ceil(w.steps() / 30))
+    }
     to
 }
 fn boxes(w: &World, kind: &Kind) -> Option<i32> {
     let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
     kind.warehouse.map(|it| w[it].m_boxesStored).or_else(carried)
 }
-/// The slot that is in hand, with its lock in the second byte, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
-fn weapons(w: &World, object: Obj) -> [u32; 16] {
+/// Of whoever has no button for a weapon and shows no shots: what he has in hand, and nothing of his weapons until he takes another one.
+fn inHand(w: &World, object: Obj) -> [u32; 16] {
     let (mut to, set) = ([0; 16], &w[object].m_weaponSet);
     to[0] = set.m_curWeapon.0 as u32 | (set.m_curWeaponLockedStatus.0 as u32) << 8;
+    to
+}
+/// The slot that is in hand, with its lock in the second byte, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
+fn weapons(w: &World, object: Obj) -> [u32; 16] {
+    let (mut to, set) = (inHand(w, object), &w[object].m_weaponSet);
     for (words, weapon) in to[1..].chunks_mut(5).zip(&set.m_weapons) {
         if let Some(it) = weapon.map(|weapon| &w[weapon]) {
             let when = [it.m_whenWeCanFireAgain, it.m_whenPreAttackFinished, it.m_whenLastReloadStarted].map(|frame| frames(w, frame));
@@ -439,7 +473,7 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         powers: Vec::new(),
         bonus: [it.m_weaponBonusCondition, it.m_curWeaponSetFlags.0 as u32],
         disguise: disguise(w, object),
-        weapons: if kind.hasWeapons { weapons(w, object) } else { [0; 16] },
+        weapons: if kind.hasWeapons { weapons(w, object) } else { inHand(w, object) },
         commands: it.m_more.map_or(AsciiString::default(), |more| w[more].m_commandSetStringOverride.clone()),
         parking: if kind.hasPlaces { air::placesOf(w, object) } else { Vec::new() },
         turrets: if kind.hasTurrets { turrets(w, object) } else { Default::default() },
@@ -522,6 +556,22 @@ impl Twins {
     pub fn look_at(&mut self, eyes: Option<Eyes>) {
         self.eyes = eyes
     }
+    fn unknownCrowd<'a>(&'a self, w: &'a World) -> impl Iterator<Item = (Obj, &'a Twin)> {
+        let crowd = self.twins.iter().filter(|it| it.told.id != 0 && it.isUnknown && it.kind.isOfCrowd);
+        crowd.filter_map(|twin| w.find::<Object>(twin.told.id).map(|who| (who, twin)))
+    }
+    /// Units of the others of which the page has no twin: how many, and of each its place, its template, its player, and its status.
+    pub fn far(&self, w: &World, to: &mut Vec<u32>) {
+        let count = to.len();
+        to.push(0);
+        for (who, _) in self.unknownCrowd(w) {
+            let (it, at) = (&w[who], w[who].getPosition());
+            let Some(team) = it.m_team else { continue };
+            to.extend([at.x.to_bits(), at.y.to_bits(), it.m_template.index() as u32, w[team].m_player as u32]);
+            to.extend(words(it.m_status.0));
+            to[count] += 1
+        }
+    }
     /// Between two frames the camera has gone somewhere else: who is there now, and has slept.
     pub fn near(&mut self, w: &mut World, to: &mut Vec<u32>) {
         self.things(w, to, true);
@@ -542,8 +592,19 @@ impl Twins {
     }
     /// Without what nobody can see: the flash of a gun far away, and whatever becomes of a shell of which the page does not know. What lasts waits for it.
     fn sift(&mut self, w: &World, (audience, seen): (Audience, Seen)) -> Option<(Audience, Seen)> {
-        let Some((who, lasts)) = seen.about() else { return Some((audience, seen)) };
+        let Some((who, lasts)) = seen.about() else {
+            // A voice from somebody whom the page does not know comes from where he stands.
+            return Some((audience, match seen {
+                Seen::Sound { name, who, pos, owner: 0 } if self.isUnknown(w, who) => {
+                    let team = w.find::<Object>(who.0 as u32).and_then(|it| w[it].m_team);
+                    Seen::Sound { name, who: ObjectID::INVALID_ID, pos, owner: team.map_or(0, |team| w[team].m_player) }
+                }
+                seen => seen,
+            }))
+        };
         match self.twinOf(w, who) {
+            // The camera that looks for a fight by itself goes there.
+            Some(twin) if twin.isUnknown && twin.kind.isOfCrowd && matches!(seen, Seen::Shot { .. }) && self.eyes.as_ref().is_some_and(|eyes| eyes.hearsAll) => Some((audience, seen)),
             Some(twin) if twin.isUnknown => {
                 if lasts {
                     self.held.push((who, audience, seen))
@@ -607,10 +668,30 @@ impl Twins {
             }
             twin.told.id = 0
         }
+        // Then whom it has not seen for long, with all that are in him. It does not know of them any more, as if they had gone.
+        if let Some(eyes) = self.eyes.as_ref().filter(|eyes| eyes.leavesOut && self.turn.is_multiple_of(32)) {
+            let hasSlept = |it: &&Twin| it.told.id != 0 && !it.isUnknown && !it.told.isAwake && self.turn - it.sleepsSince > FORGOTTEN;
+            let mut left: Vec<Obj> = self.twins.iter().filter(hasSlept).filter_map(|it| w.find::<Object>(it.told.id)).filter(|it| isLeftOut(w, *it, self.fog.seat, eyes)).collect();
+            while let Some(who) = left.pop() {
+                left.extend(w[who].m_contain.iter().flat_map(|it| &w[*it].m_containList));
+                let twin = self.of(who);
+                if !twin.isUnknown && twin.told.id == w.number(who) {
+                    to.push(twin.told.id);
+                    to[count] += 1;
+                    twin.isUnknown = true;
+                    twin.told = Told::nothing(twin.told.id)
+                }
+            }
+        }
         self.things(w, to, false);
         self.lent.tell(w, to);
 
         let players = w.the::<PlayerList>().m_players.clone();
+        // Of each player how many units that live the page does not know of: as long as he has one he has not lost.
+        to.push(players.len() as u32);
+        to.extend((0..players.len()).map(|at| self.unseen.get(at).copied().unwrap_or(0)));
+        // A saved game says it, and some whom the page does not know have the last ones.
+        to.push(w.nextObjectID());
         self.players.resize(players.len(), Vec::new());
         to.push(players.len() as u32);
         for (row, told) in players.iter().zip(&mut self.players) {
@@ -661,6 +742,7 @@ impl Twins {
         // Whoever came last is the last, so they come by their numbers, and the page makes them in this order.
         let all = std::mem::take(&mut w.the_mut::<GameLogic>().objects);
         let (eyes, turn, seat) = (self.eyes.take(), self.turn, self.fog.seat);
+        let mut unseen = Vec::new();
         for object in all.iter().copied() {
             let number = w.number(object);
             let twin = self.of(object);
@@ -672,20 +754,30 @@ impl Twins {
                 *twin = Twin {
                     template: w[object].m_template,
                     kind: kindOf(w, object),
-                    told: Told { id: number, deeds: u32::MAX, isAwake: true, ..Default::default() },
+                    told: Told::nothing(number),
                     ..Default::default()
                 };
                 twin.kind.isSlave = w.ask(|w| Object::getSlavedUpdate(w, object).is_some())
             }
             let isNew = isOther || twin.isUnknown;
-            let Twin { kind, told, isLent, isUnknown, .. } = twin;
+            let Twin { kind, told, isLent, isUnknown, sleepsSince, .. } = twin;
             // Of somebody new no place has been told yet.
             let at = w[object].getPosition();
             let place = if isNew { [at.x, at.y] } else { [3, 7].map(|at| f32::from_bits(told.transform[at])) };
-            let isAwake = !kind.sleeps.0 || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.sleeps.1.then_some(seat)));
-            *isUnknown = isNew && !isAwake && kind.isUnasked;
+            // Of thousands whom nobody sees hardly one comes into sight in a frame, and whoever becomes his who sits there waits half a second.
+            let isFar = *isUnknown && !isOther && kind.isOfCrowd && !isDue(number, turn) && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y));
+            let isAwake = !isFar && (!kind.sleeps.0 || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.sleeps.1.then_some(seat))));
+            *isUnknown = isFar || isNew && (!isAwake && kind.isUnasked || eyes.as_ref().is_some_and(|eyes| isLeftOut(w, object, seat, eyes)));
             if *isUnknown {
+                if let Some(team) = w[object].m_team.filter(|_| kind.isOfCrowd && !w[object].isEffectivelyDead()) {
+                    let at = w[team].m_player as usize;
+                    unseen.resize(unseen.len().max(at + 1), 0);
+                    unseen[at] += 1
+                }
                 continue;
+            }
+            if isAwake || isNew || told.isAwake {
+                *sleepsSince = turn
             }
             // Who falls asleep is told once more, or he would be seen where he stood last.
             if !isAwake && !isNew && !told.isAwake && (isBetween || !isDue(number, turn)) {
@@ -740,7 +832,8 @@ impl Twins {
             put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 6], &now.powers[..]].concat());
             put(isNew || now.bonus != told.bonus, has::BONUS, &now.bonus);
             put(now.disguise != told.disguise, has::DISGUISE, &now.disguise.map(|it| it.wrapping_sub(1)));
-            put(kind.hasWeapons && (isNew || now.weapons != told.weapons), has::WEAPONS, &now.weapons);
+            let isArmed = isNew || now.weapons != told.weapons;
+            put(isArmed, has::WEAPONS, &if isArmed { weapons(w, object) } else { now.weapons });
             put(kind.hasTurrets && (isNew || now.turrets != told.turrets), has::TURRETS, &now.turrets);
             put(now.accel != told.accel, has::ACCEL, &now.accel);
             put(now.drives != told.drives, has::DRIVES, &now.drives);
@@ -777,6 +870,9 @@ impl Twins {
         #[cfg(test)]
         {
             self.last = last
+        }
+        if !isBetween {
+            self.unseen = unseen
         }
         self.eyes = eyes
     }
@@ -888,7 +984,9 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         }
         Seen::Hit { victim, source, damageType, amount } => {
             begin(to, Says::HIT);
-            to.extend([victim.0 as u32, source.0 as u32, damageType.0 as u32, amount.to_bits()])
+            to.extend([victim.0 as u32, source.0 as u32, damageType.0 as u32, amount.to_bits()]);
+            // Whose he is: the page may not know him.
+            to.push(w.find::<Object>(source.0 as u32).and_then(|it| w[it].m_team).map_or(u32::MAX, |team| w[team].m_player as u32))
         }
         Seen::Died { who, killer, damageType, deathType } => {
             begin(to, Says::DIED);

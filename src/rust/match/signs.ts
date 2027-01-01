@@ -1,6 +1,6 @@
 // The number of each in a match of many armies: at his base, at the one whom the mouse points at, and on the radar around the mouse.
 
-import { Coord3D, type DisplayString, Drawable, G, GameMakeColor, ICoord2D, type Object as Thing, ref, shownColor, W3DRadar } from '../../engine/all.ts'
+import { Coord3D, type DisplayString, Drawable, G, GameMakeColor, ICoord2D, type Object as Thing, type ObjectID, ref, shownColor, W3DRadar } from '../../engine/all.ts'
 import { readable } from '../../engine/manycolours.ts'
 import type { Member, Tally } from './tally.ts'
 
@@ -43,9 +43,9 @@ export class Signs {
     }
   }
 
-  attacks(thing: Thing): void {
+  attacks(who: ObjectID): void {
     if (this.attackers.size > 200) this.attackers.clear()
-    this.attackers.set(thing.getID(), performance.now())
+    this.attackers.set(who, performance.now())
   }
 
   private onThing(drawable: Drawable, thing: Thing): void {

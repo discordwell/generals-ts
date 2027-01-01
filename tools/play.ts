@@ -72,6 +72,7 @@ import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
 import { lookAtFight, middleOfMap, orderMen, placeArmies, placeMen, sumsOf, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
+import { Snapshot } from './laptop/heap.ts'
 import { serve } from './page.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -83,6 +84,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   /** Points of the screen in one pixel of the page. */
   ratio?: number
   browser?: 'chromium' | 'firefox' | 'webkit'
+  /** With ?rust nobody has a twin of a unit of the others that he does not see (src/rust/eyes.ts). Without this a tool finds all of them, and the page has more to do than a player's. */
+  isAsPlayed?: boolean
   /** Chromium alone: the graphics card of this machine draws. */
   hasCard?: boolean
   /** With a window, which needs a screen, or xvfb-run: only there a tab behind another one is hidden. */
@@ -168,6 +171,10 @@ export interface Game {
   memory(isScreen?: boolean): Promise<{ objects: number; buffers: number; page: number } | null>
   /** Of the worker, or of the one that draws, for so many seconds or as long as this work takes. Only from Chromium. */
   profile(time: number | (() => Promise<unknown>), isScreen?: boolean): Promise<Profile | null>
+  /** All that the worker holds, one by one. Only from Chromium. */
+  heap(isScreen?: boolean): Promise<Snapshot | null>
+  /** Bytes that each function of the worker makes in so many seconds, by its name and its line, without what it calls: what the garbage collector has to clear away. Only from Chromium. */
+  allocations(seconds: number): Promise<Map<string, number> | null>
   shot(file: string): Promise<void>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
@@ -344,7 +351,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, art, onMessage = () => {}, onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -410,6 +417,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   // Firefox crashes when its debugger asks the worker something while that reads a file. So there the page asks, and the answer comes between two frames.
   const evaluate = <T>(code: string): Promise<T> =>
     browser === 'chromium' ? worker.evaluate(code) : page.evaluate(code => (window as unknown as { ask(code: string): Promise<T> }).ask(code), code)
+  if (!isAsPlayed) void evaluate('void (globalThis.hasAllTwins = true)').catch(() => {})
   const ask = async <T, A>(question: (argument: A) => T | Promise<T>, argument?: A): Promise<T> => {
     let isAnswered = false
     const answer = evaluate<T>(`(${question})(${JSON.stringify(argument) ?? ''})`).catch(async (error: unknown) => {
@@ -426,7 +434,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     return (await Promise.race([answer, isStopped])) as T
   }
   /** Asks Chromium's debugger about the worker, which is a target of its own that Playwright's session reaches only by letters. */
-  const debug = async <T>(work: (letter: (method: string, params?: object) => Promise<any>, session: CDPSession) => Promise<T>, isScreen = false): Promise<T | null> => {
+  const debug = async <T>(work: (letter: (method: string, params?: object) => Promise<any>, session: CDPSession) => Promise<T>, isScreen = false, hear: (method: string, data: unknown) => void = () => {}): Promise<T | null> => {
     if (browser !== 'chromium') return null
     const session = await context.newCDPSession(page)
     const attached = new Promise<string>(resolve => session.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => targetInfo.type === 'worker' && SCREEN.test(targetInfo.url) === isScreen && resolve(sessionId)))
@@ -435,6 +443,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     const waiting = new Map<number, (result: unknown) => void>()
     session.on('Target.receivedMessageFromTarget', ({ message }) => {
       const answer = JSON.parse(message)
+      if (answer.method) hear(answer.method, answer.params)
       waiting.get(answer.id)?.(answer.result)
     })
     let last = 0
@@ -460,9 +469,29 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     await (typeof time === 'number' ? sleep(time * 1000) : time())
     return (await letter('Profiler.stop')).profile
   }, isScreen)
+  const heap = async (isScreen = false): Promise<Snapshot | null> => {
+    const snapshot = new Snapshot()
+    return debug(async letter => {
+      await letter('HeapProfiler.takeHeapSnapshot')
+      return snapshot
+    }, isScreen, (method, data) => { if (method === 'HeapProfiler.addHeapSnapshotChunk') snapshot.hear((data as { chunk: string }).chunk) })
+  }
+  const allocations = (seconds: number): Promise<Map<string, number> | null> => debug(async letter => {
+    await letter('HeapProfiler.enable')
+    await letter('HeapProfiler.startSampling', { samplingInterval: 16384, includeObjectsCollectedByMajorGC: true, includeObjectsCollectedByMinorGC: true })
+    await sleep(seconds * 1000)
+    interface Node { callFrame: { functionName: string; lineNumber: number }; selfSize: number; children: Node[] }
+    const sums = new Map<string, number>(), add = ({ callFrame: { functionName, lineNumber }, selfSize, children }: Node): void => {
+      const name = `${functionName || '(anonymous)'} ${lineNumber + 1}`
+      sums.set(name, (sums.get(name) ?? 0) + selfSize)
+      children.forEach(add)
+    }
+    add(((await letter('HeapProfiler.stopSampling')) as { profile: { head: Node } }).profile.head)
+    return sums
+  })
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    ratio, page, worker, evaluate, frame, check, ask, memory, profile,
+    ratio, page, worker, evaluate, frame, check, ask, memory, heap, profile, allocations,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },

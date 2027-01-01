@@ -85,6 +85,31 @@ const alpha = ref(0)
 const refX = ref(0)
 const refY = ref(0)
 
+/**
+ * adjust the alpha for stealth units so they "fade/blink" on the radar for the controller
+ * Now it twinkles for any stealthed object, whether locally controlled or neutral-observier-viewed
+ */
+function fading(c: number): number {
+  GameGetColorComponents(c, red, green, blue, alpha)
+
+  const framesForTransition = LOGICFRAMES_PER_SECOND
+  const minAlpha = 32
+
+  const alphaScale = fround(INT_TO_REAL(G.TheGameLogic!.getFrame() % framesForTransition) / fround(framesForTransition / 2))
+  if (alphaScale > 0) alpha.value = REAL_TO_UNSIGNEDBYTE(fround(fround(fround(alphaScale - 1) * (255 - minAlpha)) + minAlpha))
+  else alpha.value = REAL_TO_UNSIGNEDBYTE(fround(fround(alphaScale * (255 - minAlpha)) + minAlpha))
+  return GameMakeColor(red.value, green.value, blue.value, alpha.value)
+}
+
+/** draw the blip, but make sure the points are legal */
+function drawBlip(surface: SurfaceClass, { x, y }: ICoord2D, c: number, isCrowded: boolean): void {
+  if (isCrowded) for (const [right, up] of BESIDE) if (legalRadarPoint(x + right, y + up)) surface.DrawPixel(x + right, y + up, c)
+  if (legalRadarPoint(x, y)) surface.DrawPixel(x, y, c)
+  if (legalRadarPoint(x, y + 1)) surface.DrawPixel(x, y + 1, c)
+  if (legalRadarPoint(x + 1, y + 1)) surface.DrawPixel(x + 1, y + 1, c)
+  if (legalRadarPoint(x + 1, y)) surface.DrawPixel(x + 1, y, c)
+}
+
 /** The radar as it is drawn. */
 export class W3DRadar extends Radar {
   /** format to use for terrain texture */
@@ -415,37 +440,37 @@ export class W3DRadar extends Radar {
       // get the color we're going to draw in
       let c = shownColor(rObj.getColor())
 
-      // adjust the alpha for stealth units so they "fade/blink" on the radar for the controller
-      // Now it twinkles for any stealthed object, whether locally controlled or neutral-observier-viewed
       if (obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)) {
-        if (
-          player.getRelationship(obj.getTeam()) === Relationship.ENEMIES && !obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) &&
-          !(RTS.GENERALS ? obj.getStealth()?.isDisguised() : obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED))
-        ) continue
-
-        GameGetColorComponents(c, red, green, blue, alpha)
-
-        const framesForTransition = LOGICFRAMES_PER_SECOND
-        const minAlpha = 32
-
-        const alphaScale = fround(INT_TO_REAL(G.TheGameLogic!.getFrame() % framesForTransition) / fround(framesForTransition / 2))
-        if (alphaScale > 0) alpha.value = REAL_TO_UNSIGNEDBYTE(fround(fround(fround(alphaScale - 1) * (255 - minAlpha)) + minAlpha))
-        else alpha.value = REAL_TO_UNSIGNEDBYTE(fround(fround(alphaScale * (255 - minAlpha)) + minAlpha))
-        c = GameMakeColor(red.value, green.value, blue.value, alpha.value)
+        const isEnemy = player.getRelationship(obj.getTeam()) === Relationship.ENEMIES, isDisguised = RTS.GENERALS ? obj.getStealth()?.isDisguised() : obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+        if (isEnemy && !obj.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && !isDisguised) continue
+        c = fading(c)
       }
-
-      // draw the blip, but make sure the points are legal
-      const { x, y } = radarPoint
       if (isCrowded && round === 0) {
-        if (legalRadarPoint(x, y)) surface.DrawPixel(x, y, NOBODYS)
+        if (legalRadarPoint(radarPoint.x, radarPoint.y)) surface.DrawPixel(radarPoint.x, radarPoint.y, NOBODYS)
         continue
       }
-      if (isCrowded) for (const [right, up] of BESIDE) if (legalRadarPoint(x + right, y + up)) surface.DrawPixel(x + right, y + up, c)
-      if (legalRadarPoint(x, y)) surface.DrawPixel(x, y, c)
-      if (legalRadarPoint(x, y + 1)) surface.DrawPixel(x, y + 1, c)
-      if (legalRadarPoint(x + 1, y + 1)) surface.DrawPixel(x + 1, y + 1, c)
-      if (legalRadarPoint(x + 1, y)) surface.DrawPixel(x + 1, y, c)
+      drawBlip(surface, radarPoint, c, isCrowded)
     }
+    surface.Release_Ref()
+  }
+
+  /** Not in the C++: units of the others that are no objects here, by the same rules. They belong behind the houses of their players. */
+  private renderFar(texture: TextureClass): void {
+    const elsewhere = G.TheGameEngine!.m_logicElsewhere
+    if (!elsewhere?.forEachFar) return
+    const surface = texture.Get_Surface_Level()!, player = G.ThePlayerList!.getLocalPlayer()!, place = player.getPlayerIndex(), isCrowded = G.ThePlayerList!.getPlayerCount() > MANY, at = new Coord3D()
+    elsewhere.forEachFar(({ x, y, template, player: owner, status }) => {
+      if (status.test(ObjectStatusTypes.OBJECT_STATUS_MASKED)) return // He is in something.
+      const priority = status.test(ObjectStatusTypes.OBJECT_STATUS_IS_CARBOMB) ? RadarPriorityType.RADAR_PRIORITY_UNIT : template.getDefaultRadarPriority()
+      if (!this.isPriorityVisible(priority) || (priority === RadarPriorityType.RADAR_PRIORITY_LOCAL_UNIT_ONLY && player.isPlayerActive())) return
+      at.set_Real_Real_Real(x, y, 0)
+      if (G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(place, at) !== CellShroudStatus.CELLSHROUD_CLEAR) return
+      const isStealthed = status.test(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)
+      if (isStealthed && !status.test(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && player.getRelationship(owner.getDefaultTeam()) === Relationship.ENEMIES) return
+      this.worldToCell(at, radarPoint)
+      const colour = shownColor(owner.getPlayerColor())
+      drawBlip(surface, radarPoint, isStealthed ? fading(colour) : colour, isCrowded)
+    })
     surface.Release_Ref()
   }
 
@@ -777,6 +802,7 @@ export class W3DRadar extends Radar {
 
       // rebuild the object overlay
       this.renderObjectList(this.getObjectList(), this.m_overlayTexture)
+      this.renderFar(this.m_overlayTexture!)
       this.renderObjectList(this.getLocalObjectList(), this.m_overlayTexture)
     }
 

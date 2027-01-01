@@ -5,11 +5,11 @@
 // A twin that is lent goes on being asked: it stands where its thing stands, and its model is as far in its movement.
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Build_Matrix3D, Crate, type Drawable, G, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
-  type RenderObjClass, shroudStatusOf, W3DModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
+  Animatable3DObjClass_SINGLE_ANIM, Build_Matrix3D, Crate, type Drawable, G, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
+  type RenderObjClass, shroudStatusOf, W3DModelDraw, W3DProjectedShadow, W3DScienceModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
 } from '../engine/all.ts'
-import { BARREL, DRIVE_WORDS, driveOf, isDriven, type Joint, jointsOf, leans, MOVES, takeBack } from './drive.ts'
-import { isSeenBehind } from '../browser/cratelook.ts'
+import { BARREL, DRIVE_WORDS, type DriveLooks, driveOf, isDriven, type Joint, jointsOf, leans, looksOfDrive, takeBack } from './drive.ts'
+import { isSeenBehind, roomFor } from '../browser/cratelook.ts'
 import { findLayer } from './layer.ts'
 import { ofThisGame } from './thisgame.ts'
 import type { Words } from './words.ts'
@@ -23,9 +23,6 @@ const IS_MAN = 1, STANDS = 2, DRIVES = 4, IS_ONE_OF_MANY = 8
 const FRAME = 3, TREADS = 10, ID = 12, CONTROLS = 14, SCALE = 15
 /** `Unit::hidden` */
 const PARTS_WITH_A_BIT = 32
-/** ModelConditionFlags */
-const CONDITION_WORDS = 4
-const asReal = new Float32Array(1), asWord = new Uint32Array(asReal.buffer)
 const turn = new Quaternion()
 /** Place, turn, treads and how far the shadow reaches */
 const LEANING: ReadonlySet<number> = new Set([0, 1, 2, 4, 5, 10, 16])
@@ -57,6 +54,7 @@ interface Part {
   isMan: boolean
   /** Of what drives or has turrets, as driveOf has said it, and its joints */
   drive: Uint32Array | null
+  driveLooks: DriveLooks
   joints: readonly Joint[]
   /** Something of it is to be told. */
   isOther: boolean
@@ -76,12 +74,12 @@ interface Lease {
   opacity: number
   glow: number
   /** One of our own men shows by himself what his conditions say. */
-  conditions: number[] | null
+  conditions: ModelConditionFlags | null
   isShrouded: boolean
 }
 interface Offer { robj: RenderObjClass; row: Uint32Array; others: Uint32Array; isMan: boolean; isShrouded: boolean }
 
-/** What of the program in Rust is called here. */
+/** What of the program in Rust is called here. What `back` and `draw` give is good until the next call. */
 export interface LenderCalls { lend(words: Uint32Array): boolean; patch(words: Uint32Array): void; back(id: number): Uint32Array; draw(time: number): Uint32Array }
 
 const matrix = new Matrix3D()
@@ -95,8 +93,9 @@ export class Lent implements Lender {
   private moving = 0
   private readonly offers = new Map<Drawable, Offer[]>()
   private readonly others: Part[] = []
-  /** The rows of the last picture */
+  /** The rows of the last picture, and what was said of them */
   private drawn = new Uint32Array(0)
+  private said = new Uint32Array(0)
   /** For tests: the client draws everybody, and the picture has to be the same. */
   isOff = false
 
@@ -162,18 +161,16 @@ export class Lent implements Lender {
     let isOther = false
     const color = draw.getTintColor(), chosen = draw.getSelectionColor(), red = (color?.X ?? 0) + (chosen?.X ?? 0), green = (color?.Y ?? 0) + (chosen?.Y ?? 0), blue = (color?.Z ?? 0) + (chosen?.Z ?? 0), opacity = draw.getEffectiveOpacity()
     if (red !== tint[0] || green !== tint[1] || blue !== tint[2] || opacity !== lease.opacity || draw.m_secondMaterialPassOpacity !== lease.glow) {
-      lease.tint = [red, green, blue]
+      tint[0] = red
+      tint[1] = green
+      tint[2] = blue
       lease.opacity = opacity
       lease.glow = draw.m_secondMaterialPassOpacity
       isOther = true
     }
-    if (conditions) {
-      const now = draw.getModelConditionFlags().m_bits
-      for (let at = 0; at < conditions.length; at++) {
-        if (conditions[at] === (now[at] ?? 0)) continue
-        conditions[at] = now[at] ?? 0
-        isOther = true
-      }
+    if (conditions && !conditions.equals(draw.getModelConditionFlags())) {
+      conditions.assign(draw.getModelConditionFlags())
+      isOther = true
     }
     if (isDue) {
       if (!canBeLent(draw, thing)) return false
@@ -183,7 +180,13 @@ export class Lent implements Lender {
         isOther = true
       }
     }
-    for (const part of lease.parts) if (!this.isPartKept(part, isOther, isDue)) return false
+    let isGoing = draw.isRestless()
+    for (let at = 0; at < lease.parts.length; at++) {
+      const part = lease.parts[at]!
+      if (!this.isPartKept(part, isOther, isDue)) return false
+      isGoing ||= part.module.isRecoiling()
+    }
+    if (!isGoing) G.TheGameClient!.m_table.touched[draw.m_row] = 0
     return true
   }
   private isPartKept(part: Part, isOther: boolean, isDue: boolean): boolean {
@@ -222,7 +225,8 @@ export class Lent implements Lender {
     }
     if (isDue) {
       const look = lookOfPart(robj, draw, isShrouded)
-      if (!module.movesAlone() || (part.drive && !isSameDrive(part.drive, driveOf(draw, thing, module, robj)))) return false
+      if (!module.movesAlone() || (part.drive && !looksOfDrive(thing, module, robj, part.driveLooks))) return false
+      restSpot(module, robj)
       if (look !== part.look) {
         if (robj.Get_Num_Sub_Objects() > PARTS_WITH_A_BIT) return false
         part.look = look
@@ -262,16 +266,18 @@ export class Lent implements Lender {
     const color = draw.getTintColor(), chosen = draw.getSelectionColor()
     const lease: Lease = {
       id: thing.getID(), draw, thing, stands, loco, raisesDust, parts: [], opacity: draw.getEffectiveOpacity(), glow: draw.m_secondMaterialPassOpacity, tint: [(color?.X ?? 0) + (chosen?.X ?? 0), (color?.Y ?? 0) + (chosen?.Y ?? 0), (color?.Z ?? 0) + (chosen?.Z ?? 0)],
-      conditions: isMan ? Array.from({ length: CONDITION_WORDS }, (_, at) => draw.getModelConditionFlags().m_bits[at] ?? 0) : null, isShrouded,
+      conditions: isMan ? draw.getModelConditionFlags().clone() : null, isShrouded,
     }
     for (const { robj, isMan } of offers) {
       const module = modules.find(module => module.m_renderObject === robj), mode = modeOf(robj), joints = module && jointsOf(module, robj)
       if (!module || !joints) return
       const needsDrive = raisesDust || joints.length > 0 || (!stands && ((loco !== null && leans(loco.getAppearance())) || module.getW3DModelDrawModuleData().m_attachToDrawableBone !== '')), drive = needsDrive ? driveOf(draw, thing, module, robj) : null
       if (needsDrive && !drive) return
+      const driveLooks: DriveLooks = { maxSpeed: 0, treads: 0, canSlide: false, hasVolume: false }
+      if (drive) looksOfDrive(thing, module, robj, driveLooks)
       lease.parts.push({
         lease, module, robj, number: robj.Get_Number(), state: module.m_curState!, motion: mode?.Motion ?? null, pace: mode?.frameRateMultiplier ?? 1, frame: mode?.Frame ?? 0, time: mode?.LastSyncTime ?? 0, hidden: robj.Get_Hidden_Parts(), shots: module.m_shots, hits: draw.m_hits,
-        goesOn: module.hasMoreToShow(), look: lookOfPart(robj, draw, isShrouded), isMan, drive, joints, isOther: false,
+        goesOn: module.hasMoreToShow(), look: lookOfPart(robj, draw, isShrouded), isMan, drive, driveLooks, joints, isOther: false,
       })
     }
     if (!lease.parts.every((part, at) => this.calls.lend(wordsOf(part, offers[at]!)))) {
@@ -279,55 +285,63 @@ export class Lent implements Lender {
       return
     }
     for (const part of lease.parts) {
+      restSpot(part.module, part.robj)
       const behind = this.order.findIndex(({ number }) => number > part.number)
       this.order.splice(behind < 0 ? this.order.length : behind, 0, part)
     }
     this.of.set(lease.id, lease)
     if (!stands) this.moving += lease.parts.length
     draw.m_lease = lease
-    draw.setLent(true)
+    draw.setLent(true, stands)
   }
 
   /** What has become of them since the last picture: `Lent::patch` of rust/engine/src/lent.rs */
   private patch(): void {
-    const words: number[] = [], real = (value: number): void => {
-      asReal[0] = value
-      words.push(asWord[0]!)
-    }
-    for (const part of this.others.splice(0)) {
+    const { others } = this, words = (this.said = roomFor(this.said, others.reduce((sum, { joints }) => sum + 2 + MOTION + UNIT_WORDS + 2 * joints.length, 0))), reals = new Float32Array(words.buffer)
+    let to = 0
+    for (const part of others) {
       part.isOther = false
       const { lease: { draw, isShrouded }, module, robj, number, joints } = part
       if (draw.m_lease !== part.lease) continue // It was taken back meanwhile.
-      words.push(number, ...motionOf(module, robj), ...Crate.rows!.rowOf(robj, draw, isShrouded))
-      const shifts = joints.some(({ part }) => part === BARREL) ? module.getRecoils() : null, barrels = shifts ? [...joints.entries()].filter(([, { part }]) => part === BARREL) : []
-      words.push(barrels.length)
-      for (const [at, { bone }] of barrels) {
-        words.push(at)
-        real(-(shifts!.get(bone) ?? 0))
+      words[to] = number
+      putMotion(module, robj, words, reals, to + 1)
+      words.set(Crate.rows!.rowOf(robj, draw, isShrouded), to + 1 + MOTION)
+      const count = (to += 1 + MOTION + UNIT_WORDS)
+      to++
+      words[count] = 0
+      if (!joints.some(({ part }) => part === BARREL)) continue
+      for (let at = 0; at < joints.length; at++) {
+        if (joints[at]!.part !== BARREL) continue
+        words[count]!++
+        words[to++] = at
+        reals[to++] = -(module.getRecoil(joints[at]!.bone) ?? 0)
       }
     }
-    if (words.length > 0) this.calls.patch(new Uint32Array(words))
+    others.length = 0
+    if (to > 0) this.calls.patch(words.subarray(0, to))
   }
 
   /** The rows of all of them for a picture of this moment: how many, how many controls they have, and both. */
   draw(time: number): { units: number; controls: number; words: Uint32Array } | null {
     if (this.others.length > 0) this.patch()
     if (this.of.size === 0) return null
-    const words = (this.drawn = this.calls.draw(time)), units = words[0]!, reals = new Float32Array(words.buffer, words.byteOffset, words.length)
+    const fresh = this.calls.draw(time), words = (this.drawn = roomFor(this.drawn, fresh.length)), units = fresh[0]!, reals = new Float32Array(words.buffer, words.byteOffset, words.length)
+    words.set(fresh)
     if (units !== this.order.length) {
       // A fault of ours. The client draws all of them from the next picture on.
       console.error(`Rust draws ${units} models, and ${this.order.length} are lent.`)
       this.endAll()
       return null
     }
-    for (const [at, part] of this.order.entries()) {
+    for (let at = 0; at < this.order.length; at++) {
+      const part = this.order[at]!
       if (!part.motion) continue
       const mode = modeOf(part.robj)!
       part.frame = mode.Frame = reals[HEAD + UNIT_WORDS * at + FRAME]!
       part.time = mode.LastSyncTime = time
     }
     if (this.isWatched) this.compare(words)
-    return { units, controls: words[1]!, words: words.subarray(HEAD) }
+    return { units, controls: words[1]!, words: words.subarray(HEAD, fresh.length) }
   }
 
   /** Its models go to where they were seen last, with their turrets: somebody asks for a place on them. */
@@ -393,25 +407,26 @@ function wordsOf({ lease, module, robj, isMan, drive }: Part, { row, others }: O
   words[0] = lease.id
   words[1] = (isMan ? IS_MAN : 0) | (lease.stands ? STANDS : 0) | (drive ? DRIVES : 0) | (lease.parts.length > 1 ? IS_ONE_OF_MANY : 0)
   words.set(row, HEAD)
-  words.set(motionOf(module, robj), HEAD + UNIT_WORDS)
+  putMotion(module, robj, words, new Float32Array(words.buffer), HEAD + UNIT_WORDS)
   if (drive) words.set(drive, behind)
   words.set(others, behind + (drive?.length ?? 0))
   return words
 }
 /** `Motion` there */
-function motionOf(module: W3DModelDraw, robj: RenderObjClass): Uint32Array {
-  const words = new Uint32Array(MOTION), reals = new Float32Array(words.buffer), mode = modeOf(robj), motion = mode?.Motion
-  if (!motion) return words
-  reals[0] = mode.Frame
-  words[1] = mode.LastSyncTime
-  reals[2] = motion.Get_Num_Frames()
-  reals[3] = motion.Get_Frame_Rate()
-  reals[4] = mode.frameRateMultiplier
-  reals[5] = mode.animDirection
-  words[6] = mode.AnimMode
-  reals[7] = module.getCurAnimDistanceCovered()
-  return words
+function putMotion(module: W3DModelDraw, robj: RenderObjClass, words: Uint32Array, reals: Float32Array, at: number): void {
+  const mode = modeOf(robj), motion = mode?.Motion
+  if (!motion) return void words.fill(0, at, at + MOTION)
+  reals[at] = mode.Frame
+  words[at + 1] = mode.LastSyncTime
+  reals[at + 2] = motion.Get_Num_Frames()
+  reals[at + 3] = motion.Get_Frame_Rate()
+  reals[at + 4] = mode.frameRateMultiplier
+  reals[at + 5] = mode.animDirection
+  words[at + 6] = mode.AnimMode
+  reals[at + 7] = module.getCurAnimDistanceCovered()
 }
+/** The dark spot below a soldier the crate lays onto the ground, if it can: then nobody else has to ask for it. */
+const restSpot = (module: W3DModelDraw, robj: RenderObjClass): void => module.restShadows(robj.Own_Shadow instanceof W3DProjectedShadow && robj.Own_Shadow.m_isInCrate, false)
 /** One movement at a time, and none there and back */
 const canPlay = (robj: RenderObjClass): boolean => motionModeOf(robj) <= Animatable3DObjClass_SINGLE_ANIM && modeOf(robj)?.AnimMode !== RenderObjClass_AnimMode.ANIM_MODE_LOOP_PINGPONG
 const hasSameJoints = ({ joints }: Part, now: readonly Joint[] | null): boolean => now !== null && joints.length === now.length && joints.every(({ bone, part, art }, at) => bone === now[at]!.bone && part === now[at]!.part && (part === BARREL || art === now[at]!.art))
@@ -431,16 +446,16 @@ function raiseDust({ thing, parts, loco }: Lease, framesAirborne: number): void 
     else if (module instanceof W3DTruckDraw) module.raiseDust(thing, physics, loco?.isMovingBackwards() && (module.m_frontLeftTireBone || module.m_rearLeftTireBone) ? -physics.getVelocityMagnitude() : physics.getVelocityMagnitude(), framesAirborne)
   }
 }
-/** Its locomotor, its treads and its shadow: what is not how far it has come by now */
-const isSameDrive = (before: Uint32Array, now: Uint32Array | null): boolean => now !== null && before.length === now.length && before.every((word, at) => word === now[at] || MOVES.has(at))
 
+/** A crate that only whoever has a science sees: once he sees it it is like any other. */
+const isPlain = (module: W3DModelDraw): boolean => module instanceof W3DScienceModelDraw
 /** What keeps Rust from drawing it, or null: one that goes by itself, or stands for good, with nothing on it that the client moves and Rust does not. */
 function whyNot(draw: Drawable, thing: Thing | null): string | null {
   if (!thing) return 'it has no thing'
   if (draw.getClientUpdateModules() !== null) return 'the client has turns for it'
   if (draw.getInstanceScale() !== 1) return 'its size is its own'
   const modules = draw.getDrawModules(), stands = thing.isKindOf(KindOfType.KINDOF_IMMOBILE)
-  const other = modules.find(module => !(module instanceof W3DModelDraw && (stands ? module.doDrawModule === W3DModelDraw.prototype.doDrawModule : isDriven(module))))
+  const other = modules.find(module => !(module instanceof W3DModelDraw && (isPlain(module) || (stands ? module.doDrawModule === W3DModelDraw.prototype.doDrawModule : isDriven(module)))))
   if (other) return `its module ${other.constructor.name}`
   if (stands) return null
   // Who has no AI flies as he was thrown, and leans by nothing.

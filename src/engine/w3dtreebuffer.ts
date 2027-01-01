@@ -788,9 +788,11 @@ export class W3DTreeBuffer extends Snapshot {
     // Just iterate all trees, as even non-collidable ones get removed.
     const info = new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, false, 5 * TREE_RADIUS_APPROX, 2 * TREE_RADIUS_APPROX, 2 * TREE_RADIUS_APPROX)
     const treePos = new Coord3D()
+    // Not in the C++: nearly all of them are so far away that nobody has to look closer, and where many players build that is thousands in each frame.
+    const reach = geom.getBoundingCircleRadius() + 3 * TREE_RADIUS_APPROX
     for (let i = 0; i < this.m_numTrees; i++) {
       const tree = this.m_trees[i]!
-      if (tree.treeType < 0) continue // already deleted.
+      if (tree.treeType < 0 || Math.abs(tree.location.X - pos.x) > reach || Math.abs(tree.location.Y - pos.y) > reach) continue // already deleted.
       treePos.set_Real_Real_Real(tree.location.X, tree.location.Y, tree.location.Z)
       if (G.ThePartitionManager!.geomCollidesWithGeom(pos, geom, angle, treePos, info, 0)) {
         tree.treeType = DELETED_TREE_TYPE

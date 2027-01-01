@@ -1,11 +1,12 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
+  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
+import { seeFlight } from './air.ts'
 import { seeBlast } from './blast.ts'
 import { readDisabled } from './disabled.ts'
 import { letSleep } from './eyes.ts'
@@ -14,6 +15,7 @@ import { seeWhetherItSwims } from './dying.ts'
 import { findLayer } from './layer.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { playMisc, seeBonus, seeDisguise, seeStatus } from './small.ts'
+import { ofThisGame } from './thisgame.ts'
 import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
@@ -21,7 +23,7 @@ const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TE
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
 const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16
-export const AWAKE = 1 << 14
+export const LANDS = 32, HUNTED = 64, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -51,6 +53,17 @@ export function beTwin(thing: Thing): void {
   const contain = thing.getContain()
   // Whoever sits in it moves with it in Rust. A parachute hangs above its man by this.
   if (contain && !(contain instanceof ParachuteContain)) contain.containReactToTransformChange = nothing
+}
+/** For tools, which hand over once more what stands here: those with whom a transport or a bike comes are there already for a twin, and the page does not know it. They would come a second time. */
+export function withPayloads(logic: GameLogic, act: () => void): void {
+  const all: TransportContain[] = []
+  for (let it = logic.getFirstObject(); it; it = it.getNextObject()) {
+    const contain = it.getContain()
+    if (contain instanceof TransportContain && !contain.m_payloadCreated && Object.hasOwn(it, 'updateUpgradeModules')) all.push(contain)
+  }
+  for (const contain of all) contain.m_payloadCreated = true
+  act()
+  for (const contain of all) contain.m_payloadCreated = false
 }
 
 /** Only Rust says who goes. What a twin's own modules would take with them stays: riders, slaves, a gun on a roof. */
@@ -88,7 +101,7 @@ export function remove(logic: GameLogic, thing: Thing): void {
 }
 /** What modules make of themselves beside it comes from Rust, if at all. They get numbers behind all others: Rust may have told of the real ones before. */
 export function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, team: Team | null): Thing {
-  const first = logic.m_objVector.length
+  const first = logic.m_objVector.length, next = logic.getObjectIDCounter()
   logic.setObjectIDCounter(first)
   const thing = G.TheThingFactory!.newObject(template, team)!
   for (let extra = first + 1, last = logic.getObjectIDCounter(); extra < last; extra++) {
@@ -98,7 +111,7 @@ export function make(logic: GameLogic, id: ObjectID, template: ThingTemplate, te
   thing.setID(id)
   logic.m_objVector.length = Math.max(first, id + 1)
   // A saved game says it, and while one is loaded whoever is new gets numbers from there on: nobody may have one of them already. Rust may have made and lost some meanwhile of whom it never told.
-  logic.setObjectIDCounter(logic.m_objVector.length)
+  logic.setObjectIDCounter(Math.max(next, logic.m_objVector.length))
   beTwin(thing)
   return thing
 }
@@ -134,6 +147,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     thing = make(logic, id, template, G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
   }
   const own = thing.getDrawable()
+  own?.touch()
   // Of who goes his place is told elsewhere: if it is told here it is that of a house.
   if (mask & (NEW | INSIDE | PLACE | TEAM | DISGUISE | BUILT) && own?.isLent()) Crate.lender!.end(own)
   // It may have stood here before, in the game or for the engine before this one, and slept. If it sleeps now it is said below.
@@ -149,7 +163,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     thing.setTransformMatrix(matrix)
   }
   if (mask & SPEED) readSpeed(words, thing)
-  const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
+  const health = mask & HEALTH ? words.real : 0, most = mask & HEALTH ? words.real : 0
   // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
   let isOtherwise = false
   if (mask & STATUS) {
@@ -396,6 +410,7 @@ export function readMore(words: Words, thing: Thing): void {
     const frame = words.int >>> 0, body = thing.getBodyModule()
     if (body instanceof ActiveBody) body.m_lastHealingTimestamp = frame
   }
+  seeFlight(thing, has & LANDS ? words.int as ChinookFlightStatus : ChinookFlightStatus.CHINOOK_FLYING, has & HUNTED ? words.int >>> 0 : 0)
   if (has & EXECUTED) noteUpgrades(thing, words.int)
 }
 
@@ -530,12 +545,19 @@ function seeDefeat(this: Player): void {
 const readTeam = (words: Words): Team | null => teamOf(words.int, words.int, words.int)
 /** The same the other way round, for the page of a guest (src/guest/twins.ts). */
 export const wordsOfTeam = (team: Team, player: Player): number[] => [team.getID(), team.getPrototype()!.getID(), player.getPlayerIndex()]
+/** By their numbers: among many armies there are thousands, and the original goes over all. Only the engine that plays takes one away. */
+const teams = ofThisGame(new Map<number, Team>())
+let teamsOf: unknown = null
 /** The twin of a team: Rust makes new ones of the kinds that the map has. A computer that stands in for somebody has kinds of teams that were not there when the map began: who is in one of them is in his player's own team here. */
 export function teamOf(id: number, kind: number, player: number): Team | null {
-  const factory = G.TheTeamFactory!, known = factory.findTeamByID(id), prototype = factory.findTeamPrototypeByID(kind)
+  const factory = G.TheTeamFactory!
+  if (factory !== teamsOf) teams.clear()
+  teamsOf = factory
+  const known = teams.get(id) ?? factory.findTeamByID(id), prototype = known ? null : factory.findTeamPrototypeByID(kind)
   if (!known && !prototype) return G.ThePlayerList!.getNthPlayer(player)?.getDefaultTeam() ?? null
   const team = known ?? factory.createTeamOnPrototype(prototype)
   if (!known) team.setID(id)
+  teams.set(id, team)
   // A script gives a whole team to another player, as the men of a post that has been held: they stay in it.
   const owner = G.ThePlayerList!.getNthPlayer(player)
   if (owner && team.getControllingPlayer() !== owner) team.setControllingPlayer(owner)

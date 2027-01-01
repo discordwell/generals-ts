@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Instant;
 
-/// With fewer who move one thread does all. With some hundreds, eight computers on a machine that was busy with something else, four took twice as long as one; with 8,000 on an idle one two took half as long. The number between them is a guess.
-const MANY: usize = 1000;
+/// With fewer things that have an AI one thread does all. In the page, two armies at each other, one thread and four, on workers that were busy with something else too: with 150 units it is the same, with 300 four are a tenth faster, with 600 a quarter.
+const MANY: usize = 400;
 /// It is asked anew each time so many frames have gone by.
 const FRAMES: u32 = 30;
 
@@ -144,6 +144,11 @@ impl Play {
         self.rows.clear();
         // While the last seconds are played again the world is an older one.
         if self.game.is_healing() { self.rows.extend([0, 0]) } else { self.twins.near(&mut self.game.world, &mut self.rows) }
+    }
+    /// `Twins::far`, in the place of the rows
+    pub fn far(&mut self) {
+        self.rows.clear();
+        if self.game.is_healing() { self.rows.push(0) } else { self.twins.far(&self.game.world, &mut self.rows) }
     }
     /// For src/rust/lent.ts: the words of `Lent::lend`, whether it could be done; what is another about them (`Lent::patch`); who is the page's again, with what `Lent::back` says of him in the place of the rows; and in the place of the rows what `Lent::draw` says
     pub fn lend(&mut self, words: &[u8]) -> bool {

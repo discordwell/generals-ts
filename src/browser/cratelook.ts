@@ -90,6 +90,10 @@ function writeTurn(Row: Float32Array, scale: number, to: Int16Array, at: number)
   to[at + 3] = w * s
 }
 
+const NOTHING = new Uint32Array(0)
+/** An array that is taken again and again, and only grows. A new one for each frame would bring the garbage collector, which goes over the whole game. */
+export const roomFor = (words: Uint32Array, count: number): Uint32Array => (words.length >= count ? words : new Uint32Array(Math.ceil(1.5 * count)))
+
 /** A list of words that grows. */
 class List {
   f32 = new Float32Array(1 << 14)
@@ -197,10 +201,11 @@ export class RowWriter {
     u32[at + 17] = draw.getID()
   }
 
-  /** `others`: rows that somebody else has made, in the same order, and behind them their controls. `logic`: the frame of the logic. */
+  private block = NOTHING
+  /** `others`: rows that somebody else has made, in the same order, and behind them their controls. `logic`: the frame of the logic. What comes out is good until the next block. */
   end(frame: number, clock = 0, others: { units: number; controls: number; words: Uint32Array } | null = null, logic = 0): Uint32Array {
-    const { units, controls, lights } = this, more = others?.words ?? new Uint32Array(0)
-    const block = new Uint32Array(HEAD_WORDS + units.length + more.length + controls.length + lights.length), count = units.length / UNIT_WORDS + (others?.units ?? 0)
+    const { units, controls, lights } = this, more = others?.words ?? NOTHING
+    const block = (this.block = roomFor(this.block, HEAD_WORDS + units.length + more.length + controls.length + lights.length)), count = units.length / UNIT_WORDS + (others?.units ?? 0)
     block.set([MAGIC, frame, count, controls.length / CONTROL_WORDS + (others?.controls ?? 0), lights.length / LIGHT_WORDS, clock, logic])
     const end = UNIT_WORDS * (others?.units ?? 0), behind = (controls.length / CONTROL_WORDS) << 8
     let at = HEAD_WORDS
@@ -217,7 +222,7 @@ export class RowWriter {
       block.set(words, at)
       at += words.length
     }
-    return block
+    return block.subarray(0, at)
   }
 }
 

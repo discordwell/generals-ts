@@ -35,14 +35,14 @@ export class Eyes {
     const box = this.look()
     return box ? (x, y) => x > box[0]! - MARGIN && y > box[1]! - MARGIN && x < box[2]! + MARGIN && y < box[3]! + MARGIN : () => true
   }
-  /** What goes into the room before a frame. `hearsAll`: of each shot, wherever it falls */
+  /** What goes into the room before a frame. `hearsAll`: of each shot, wherever it falls. In a mission its scripts speak of units that nobody sees: there each has a twin. */
   tell(hearsAll: boolean): Uint8Array {
     const bytes = this.bytes.empty(), box = this.look()
     this.isOn = box !== null
     if (!box) return bytes.done()
     this.told = [box[0]! - MARGIN, box[1]! - MARGIN, box[2]! + MARGIN, box[3]! + MARGIN]
     bytes.real(...this.told)
-    bytes.int(hearsAll ? 1 : 0)
+    bytes.int((hearsAll ? 1 : 0) | (G.TheGameLogic!.isInSinglePlayerGame() || (globalThis as { hasAllTwins?: boolean }).hasAllTwins ? 0 : 2)) // tools/play.ts sets it.
     const say = (draw: Drawable | null | undefined): void => {
       const thing = draw?.getObject()
       if (thing) bytes.int(thing.getID())

@@ -92,6 +92,12 @@ export class Tally {
         this.stands.push({ x, y, owner: member.number, counts: 1 })
       }
     }
+    G.TheGameEngine!.m_logicElsewhere?.forEachFar?.(({ x, y, template, player }) => {
+      const member = this.byPlayer.get(player)
+      if (!member || template.isKindOf(KindOfType.KINDOF_DOZER) || template.isKindOf(KindOfType.KINDOF_HARVESTER)) return
+      member.units++
+      this.stands.push({ x, y, owner: member.number, counts: 1 })
+    })
     for (const it of this.members) {
       it.isSeen = it.near > 0
       if (!it.isAlive || it.player.isPlayerActive()) continue

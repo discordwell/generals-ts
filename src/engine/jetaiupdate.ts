@@ -1577,7 +1577,8 @@ export class JetAIUpdate extends AIUpdateInterface {
     }
   }
 
-  positionLockon(): void {
+  /** `isHeard`: with Rust he hears it from there. */
+  positionLockon(isHeard = true): void {
     if (!this.m_lockonDrawable) return
 
     if (this.m_untargetableExpireFrame === 0) {
@@ -1616,7 +1617,7 @@ export class JetAIUpdate extends AIUpdateInterface {
     const lastPhase = (toInt(fround(factor * elapsedTimeSumPrev)) & 1) !== 0
     const thisPhase = (toInt(fround(factor * elapsedTimeSumCurr)) & 1) !== 0
 
-    if (lastPhase && !thisPhase) {
+    if (isHeard && lastPhase && !thisPhase) {
       const lockonSound = G.TheAudio!.getMiscAudio()!.m_lockonTickSound.clone()
       lockonSound.setObjectID(this.getObject()!.getID())
       G.TheAudio!.addAudioEvent(lockonSound)
@@ -1626,7 +1627,7 @@ export class JetAIUpdate extends AIUpdateInterface {
     }
   }
 
-  buildLockonDrawableIfNecessary(): void {
+  buildLockonDrawableIfNecessary(isHeard = true): void {
     if (this.m_untargetableExpireFrame === 0) return
 
     const d = this.getJetAIUpdateModuleData()
@@ -1634,7 +1635,7 @@ export class JetAIUpdate extends AIUpdateInterface {
       const tt = G.TheThingFactory!.findTemplate(d.m_lockonCursor)
       if (tt) this.m_lockonDrawable = G.TheThingFactory!.newDrawable(tt)
     }
-    this.positionLockon()
+    this.positionLockon(isHeard)
   }
 
   override addTargeter(id: ObjectID, add: Bool): void {

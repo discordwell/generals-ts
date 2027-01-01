@@ -48,6 +48,8 @@ export abstract class DrawModule extends DrawableModule {
   abstract reactToGeometryChange(): void
   /** What Drawable.workOutReach asks: the model that it has in the scene. */
   getSceneObject(): RenderObjClass | null { return null }
+  /** Shadow.rest of its shadow, and of the mark below it. Not in the C++. */
+  restShadows(_shadow: boolean, _mark: boolean): void {}
   /** Whether what it has in the scene stands where the drawable does, and may go there only when somebody asks (Drawable.lag). Then it has followPlace and leaveTracks. */
   canLag(): boolean { return false }
   followPlace(): void {}

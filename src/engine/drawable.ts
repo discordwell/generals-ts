@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: Drawable.cpp and Drawable.h.
 
 import {
-  ASLEEP, LENT, REMEMBERED, D3D8, RenderObjClass, Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
+  ASLEEP, Crate, LENT, REMEMBERED, STANDS, D3D8, RenderObjClass, Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
   DEF_SUSTAIN_FRAMES, DRAWABLE_FRAMES_PER_FLASH, DisabledType, type DisplayString, type DrawModule, DrawableID, DrawableIconType, DrawableInfo, DrawableStatus, Drawable_FadingMode,
   DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList, FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor,
   type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D, type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D,
@@ -514,15 +514,25 @@ export class Drawable extends Thing implements Snapshot {
   /** Not in the C++: its object has moved since it was put there. Drawable.lag */
   m_isLagging = false
   /** With ?rust: the logic says what has become of it only now and then, since nobody sees it (src/rust/eyes.ts). Until it is awake again nothing here is done for it. */
-  setLent(is: boolean): void { if (this.m_row >= 0) G.TheGameClient!.m_table.asleep[this.m_row] = is ? LENT : 0 }
+  setLent(is: boolean, stands = false): void {
+    if (this.m_row < 0) return // It has gone, and its modules with it.
+    G.TheGameClient!.m_table.asleep[this.m_row] = !is ? 0 : stands ? STANDS : LENT
+    if (!is) for (const module of this.getDrawModulesNonDirty()) module.restShadows(false, false)
+  }
   isAsleep(): boolean {
     const state = G.TheGameClient!.m_table.asleep[this.m_row]
     return state === ASLEEP || state === REMEMBERED
   }
-  isLent(): boolean { return G.TheGameClient!.m_table.asleep[this.m_row] === LENT }
+  isLent(): boolean { return G.TheGameClient!.m_table.asleep[this.m_row]! >= LENT }
+  /** It may look otherwise from now on: whoever draws it elsewhere asks. */
+  touch(): void { if (this.m_row >= 0) G.TheGameClient!.m_table.touched[this.m_row] = 1 }
   /** What Crate.lender knows of it */
   m_lease: unknown = null
-  setAsleep(is: boolean): void { if (this.m_row >= 0) G.TheGameClient!.m_table.asleep[this.m_row] = !is ? 0 : this.isKindOf(KindOfType.KINDOF_IMMOBILE) ? REMEMBERED : ASLEEP }
+  setAsleep(is: boolean): void {
+    if (this.m_row < 0) return
+    G.TheGameClient!.m_table.asleep[this.m_row] = !is ? 0 : this.isKindOf(KindOfType.KINDOF_IMMOBILE) ? REMEMBERED : ASLEEP
+    for (const module of this.getDrawModulesNonDirty()) module.restShadows(is, is)
+  }
   private m_canLag: boolean | null = null
   private m_isCatchingUp = false
   private m_isDrawnNext = false
@@ -738,7 +748,10 @@ export class Drawable extends Thing implements Snapshot {
   getNextDrawable(): Drawable | null { return this.m_nextDrawable }
   getPrevDrawable(): Drawable | null { return this.m_prevDrawable }
 
-  setTintStatus(statusBits: TintStatus): void { this.m_tintStatus |= statusBits }
+  setTintStatus(statusBits: TintStatus): void {
+    this.m_tintStatus |= statusBits
+    this.touch()
+  }
   clearTintStatus(statusBits: TintStatus): void { this.m_tintStatus &= ~statusBits }
   testTintStatus(statusBits: TintStatus): boolean { return (this.m_tintStatus & statusBits) !== 0 }
   getColorTintEnvelope(): TintEnvelope | null { return this.m_colorTintEnvelope }
@@ -810,7 +823,10 @@ export class Drawable extends Thing implements Snapshot {
   getSecondMaterialPassOpacity(): number { return this.m_secondMaterialPassOpacity }
   setSecondMaterialPassOpacity(op: number): void { this.m_secondMaterialPassOpacity = op }
 
-  setFlashCount(count: number): void { this.m_flashCount = count }
+  setFlashCount(count: number): void {
+    this.m_flashCount = count
+    this.touch()
+  }
   setFlashColor(color: number): void { this.m_flashColor = color }
 
   killIcon(t: DrawableIconType): void { if (this.m_iconInfo) this.m_iconInfo.killIcon(t) }
@@ -1016,6 +1032,7 @@ export class Drawable extends Thing implements Snapshot {
   }
 
   setShadowsEnabled(enable: boolean): void {
+    if (this.isLent()) Crate.lender!.end(this)
     this.m_hasShadows = enable
     // set status bit
     if (enable) this.setDrawableStatus(DRAWABLE_STATUS_SHADOWS)
@@ -1028,6 +1045,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** frees all shadow resources used by this module - used by Options screen. */
   releaseShadows(): void {
+    if (this.isLent()) Crate.lender!.end(this)
     for (const dm of this.getDrawModules()) {
       dm.releaseShadows()
     }
@@ -1035,6 +1053,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** create shadow resources if not already present. Used by Options screen. */
   allocateShadows(): void {
+    if (this.isLent()) Crate.lender!.end(this)
     for (const dm of this.getDrawModules()) {
       dm.allocateShadows()
     }
@@ -1042,6 +1061,7 @@ export class Drawable extends Thing implements Snapshot {
 
   setFullyObscuredByShroud(fullyObscured: boolean): void {
     if (this.m_drawableFullyObscuredByShroud !== fullyObscured) {
+      this.touch()
       for (const dm of this.getDrawModules()) {
         dm.setFullyObscuredByShroud(fullyObscured)
       }
@@ -1066,6 +1086,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** Flash the drawable with the color */
   colorFlash(color: RGBColor | null, decayFrames: number = DEF_DECAY_FRAMES, attackFrames: number = 0, sustainAtPeak: number = 0): void {
+    this.touch()
     if (this.m_colorTintEnvelope === null) this.m_colorTintEnvelope = new TintEnvelope()
 
     if (color) {
@@ -1136,6 +1157,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** fades the object out gradually...how gradually is determined by number of frames */
   fadeOut(frames: number): void {
+    this.touch()
     this.setDrawableOpacity(1)
     this.m_fadeMode = FADING_OUT
     this.m_timeToFade = frames
@@ -1144,6 +1166,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** fades the object in gradually...how gradually is determined by number of frames */
   fadeIn(frames: number): void {
+    this.touch()
     this.setDrawableOpacity(0)
     this.m_fadeMode = FADING_IN
     this.m_timeToFade = frames
@@ -1335,6 +1358,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** drawable takes care of the details if you spec no color */
   flashAsSelected(color: RGBColor | null = null): void {
+    this.touch()
     if (this.m_selectionFlashEnvelope === null) this.m_selectionFlashEnvelope = new TintEnvelope()
 
     if (color) {
@@ -2251,6 +2275,7 @@ export class Drawable extends Thing implements Snapshot {
   }
 
   setStealthLook(look: StealthLookType): void {
+    this.touch()
     if (look !== this.m_stealthLook) {
       this.m_stealthOpacity = 1 // assume not transparent
       switch (look) {
@@ -3290,6 +3315,7 @@ export class Drawable extends Thing implements Snapshot {
   }
 
   handleWeaponFireFX(wslot: WeaponSlotType, specificBarrelToUse: number, fxl: FXList | null, weaponSpeed: number, recoilAmount: number, recoilAngle: number, victimPos: Coord3D | null, damageRadius: number): boolean {
+    this.touch()
     if (recoilAmount !== 0) {
       // adjust recoil from absolute to relative.
       if (this.getObject()) recoilAngle = fround(recoilAngle - this.getObject()!.getOrientation())
@@ -3582,6 +3608,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** Hide or un-hide drawable */
   setDrawableHidden(hidden: boolean): void {
+    this.touch()
     if (hidden !== this.m_hidden) {
       this.m_hidden = hidden
       this.updateHiddenStatus()

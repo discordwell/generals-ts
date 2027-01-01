@@ -12,6 +12,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { middleOfMap } from './armies.ts'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { MOST } from '../src/rust/enhance.ts'
@@ -223,6 +224,42 @@ const steps: Record<string, () => Promise<void>> = {
     const { enemies } = await lookAround(), buildings = enemies.filter(it => it.isBuilding).length
     check(buildings > 3 && enemies.length - buildings > 3, `the computer builds and trains: ${buildings} buildings and ${enemies.length - buildings} units`)
     await shot('enemy')
+  },
+  /** On the page of a player whom he does not see has no twin (src/rust/eyes.ts). The steps of this program ask for everybody, so it is so here only. */
+  async unseen() {
+    const [center] = await things('KINDOF_COMMANDCENTER', true), home = (await look(center!))!, to = await game.evaluate<{ x: number; y: number }>(`(({ x, y }) => ({ x, y }))((${middleOfMap})(Engine))`)
+    const known = new Set(await things('KINDOF_VEHICLE', false)), count = (): Promise<{ twins: number; far: number; unseen: number; isAlive: boolean }> => game.ask(known => {
+      const { G, KindOfType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!, of = { twins: 0, far: 0, unseen: 0, isAlive: true }
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.isKindOf(KindOfType.KINDOF_VEHICLE) && it.getControllingPlayer()?.isSkirmishAIPlayer() && !known.includes(it.getID())) of.twins++
+      rust.forEachFar(({ player }) => { if (player !== me && player.isPlayableSide()) of.far++ })
+      for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) {
+        const player = G.ThePlayerList!.getNthPlayer(at)!
+        if (!player.isSkirmishAIPlayer()) continue
+        of.unseen += player.m_unseen
+        of.isAlive &&= player.hasAnyUnits()
+      }
+      return of
+    }, [...known])
+    await lookAt(home.x, home.y)
+    await game.evaluate('void (globalThis.hasAllTwins = false)')
+    await game.ask(putTanks, { count: 0, theirs: 20, ...to })
+    await wait(8)
+    const far = await count()
+    check(far.twins === 0 && far.far >= 20 && far.unseen === far.far && far.isAlive, `twenty tanks that nobody sees have no twin, and the page knows that they are there: ${JSON.stringify(far)}`)
+    await lookAt(to.x, to.y)
+    await wait(3)
+    const near = await count()
+    check(near.twins === 20 && near.far === far.far - 20, `he looks there, and they have: ${JSON.stringify(near)}`)
+    await game.evaluate('void (globalThis.hasAllTwins = true)')
+    await lookAt(home.x, home.y)
+    await wait(8)
+    check((await count()).far === 0, 'a tool finds everybody')
+    await game.ask(known => {
+      const { G, KindOfType } = Engine
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.isKindOf(KindOfType.KINDOF_VEHICLE) && it.getControllingPlayer()?.isSkirmishAIPlayer() && !known.includes(it.getID())) G.TheGameLogic!.destroyObject(it)
+      rust.again()
+    }, [...known])
+    await wait(4)
   },
   async save() {
     // While somebody is on his way: after loading he goes on from there.

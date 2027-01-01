@@ -44,7 +44,12 @@ export class RadarObject extends Snapshot {
   friend_setObject(obj: Object | null): void { this.m_object = obj }
   friend_getObject(): Object | null { return this.m_object }
 
-  friend_setNext(next: RadarObject | null): void { this.m_next = next }
+  /** Not in the C++: who stands before it, so that whoever goes is not looked for. */
+  m_prev: RadarObject | null = null
+  friend_setNext(next: RadarObject | null): void {
+    this.m_next = next
+    if (next) next.m_prev = this
+  }
   friend_getNext(): RadarObject | null { return this.m_next }
 
   isTemporarilyHidden(): boolean {
@@ -418,31 +423,25 @@ export abstract class Radar extends Snapshot implements SubsystemInterface {
 
   /** Try to delete an object from a specific list */
   deleteFromList(obj: Object | null, list: Ref<RadarObject | null>): boolean {
-    let prevObject: RadarObject | null = null
+    const radarObject = obj!.friend_getRadarData()!, { m_prev: prevObject } = radarObject
+    if (list.value !== radarObject && prevObject?.friend_getNext() !== radarObject) return false // object was not found in this list
 
-    // find the object in list
-    for (let radarObject = list.value; radarObject; radarObject = radarObject.friend_getNext()) {
-      if (radarObject.friend_getObject() === obj) {
-        // unlink the object from list
-        if (prevObject === null) list.value = radarObject.friend_getNext() // removing head of list
-        else prevObject.friend_setNext(radarObject.friend_getNext())
+    // unlink the object from list
+    const nextObject = radarObject.friend_getNext()
+    if (list.value === radarObject) {
+      list.value = nextObject // removing head of list
+      if (nextObject) nextObject.m_prev = null
+    } else prevObject!.friend_setNext(nextObject)
+    radarObject.friend_setNext(null)
 
-        // set the object radar data to NULL
-        obj!.friend_setRadarData(null)
+    // set the object radar data to NULL
+    obj!.friend_setRadarData(null)
 
-        // delete the object instance
-        radarObject.destroy()
+    // delete the object instance
+    radarObject.destroy()
 
-        // all done, object found and deleted
-        return true
-      }
-
-      // save this object as previous one encountered in the list
-      prevObject = radarObject
-    }
-
-    // object was not found in this list
-    return false
+    // all done, object found and deleted
+    return true
   }
 
   /** Remove an object from the radar, the object may reside in any list */

@@ -870,6 +870,13 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     }
 
     // Just a handy spot to handle that groovy client effect of the rotor wash
+    this.washGround()
+
+    return super.update()
+  }
+
+  /** Apart, since with Rust only the page does it. */
+  washGround(): void {
     if (!RTS.GENERALS && this.getObject()!.getShroudedStatus(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) === ObjectShroudStatus.OBJECTSHROUD_CLEAR) {
       if (this.m_flightStatus === CHINOOK_LANDING || this.m_flightStatus === CHINOOK_TAKING_OFF || this.m_flightStatus === CHINOOK_LANDED) {
         const pos = washPos.set(this.getObject()!.getPosition()!)
@@ -886,8 +893,6 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
         }
       }
     }
-
-    return super.update()
   }
 
   setMyState(cmd: number, target: Object | null, pos: Coord3D | null, cmdSource: CommandSourceType): void {

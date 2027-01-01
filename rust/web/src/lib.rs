@@ -104,6 +104,11 @@ extern "C" fn play_eyes() {
 extern "C" fn play_near() {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").near())
 }
+/// Units of the others of which the page has no twin, in the place of the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_far() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").far())
+}
 
 /// In the room: whom this engine draws from now on. Whether it does
 #[unsafe(no_mangle)]

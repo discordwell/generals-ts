@@ -340,8 +340,11 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       }
       // The place and the reach are enough for the crate, which looks for itself. What reaches nobody knows how far asks its sphere.
       const isInSight = reach[row] === Infinity ? null : !outside.hasPoint(x, y, z, reach[row]!)
-      if (asleep[row] === LENT) {
+      if (asleep[row]! >= LENT) {
         if (!isOutside && isInSight !== null) {
+          const now = isInSight ? 2 : 1
+          if (shown[row] === now) continue
+          shown[row] = now
           for (const dm of draw.getDrawModulesNonDirty()) {
             const robj = dm.getSceneObject()
             if (robj && robj.Is_Really_Visible() !== isInSight) robj.Set_Visible(isInSight)

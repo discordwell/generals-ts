@@ -208,8 +208,8 @@ export class Match {
       this.camera?.see(at, 1)
     }
     this.logic.onLaunch = at => this.camera?.launch(at)
-    this.logic.onHit = (victim, source) => {
-      const me = tally.me, by = tally.of(source.getControllingPlayer())
+    this.logic.onHit = (victim, source, player) => {
+      const me = tally.me, by = tally.of(player)
       if (!me || !by || by === me || victim.getControllingPlayer() !== me.player) return
       this.attacks.set(by, performance.now())
       signs.attacks(source)

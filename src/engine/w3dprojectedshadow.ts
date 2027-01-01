@@ -595,8 +595,9 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
   }
 
   removeShadow(shadow: W3DProjectedShadow): void {
-    if (!shadow.m_list) return
-    shadow.m_list.remove(shadow)
+    if (!shadow.m_list && !shadow.m_restsIn) return
+    shadow.m_list?.remove(shadow)
+    shadow.m_restsIn = null
     shadow.destroy()
   }
 }
@@ -668,6 +669,8 @@ export class W3DProjectedShadow extends Shadow {
   m_next: W3DProjectedShadow | null = null
   m_prev: W3DProjectedShadow | null = null
   m_list: ShadowList | null = null
+  /** The list to which it belongs and in which it is not: rest */
+  m_restsIn: ShadowList | null = null
   /** texture coordinate offset so not centered at object origin. */
   m_decalOffsetU: Real = 0
   m_decalOffsetV: Real = 0
@@ -684,6 +687,16 @@ export class W3DProjectedShadow extends Shadow {
     for (let i = 0; i < MAX_SHADOW_LIGHTS; i++) {
       this.m_shadowTexture[i]?.Release_Ref()
       this.m_shadowTexture[i] = null
+    }
+  }
+
+  override rest(isResting: boolean): void {
+    if (isResting) {
+      this.m_restsIn ??= this.m_list
+      this.m_list?.remove(this)
+    } else if (this.m_restsIn) {
+      this.m_restsIn.insert(this)
+      this.m_restsIn = null
     }
   }
 

@@ -258,7 +258,6 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **Teams and armies** are as in the original: who is in which team, what state it is in and which scripts hang on it is the same byte for byte 100 frames after loading in four saved games. From 20 cuts out of ten battles of computers the same people are in all teams in each of 2,000 frames, and the whole block of teams is the same (`judge/rustjudge.ts` says it in its first lines; it gives Rust the other engine's random numbers in each frame). All states of an AI are there. The one difference: a team does not forget by itself a common target that it may not attack any more, whoever asks for it is told that there is none.
 - **Driving, hovering and flying** are whole: `judge/seconds.ts --only drive` finds all things of the game the same that have a class of their own here. In Optimized, at 60 steps a second, a vehicle that turns on its way needs up to a tenth of a second less than at 30, since it looks twice as often where it has to go, and where a plane is on its circle when it gets an order is another place.
 - **Being inside**, different: in TypeScript a vehicle that comes with a turret of its own on top gets a second one whenever a game is loaded, which belongs to nobody, stands on the map and is bumped into; here none is made.
-- **In the page:** open: the dust below a Chinook that lands, and the mark of a missile that has locked on to a jet.
 - **What is small:** the static variable by which the original lets the first `UpgradedBoost` that is ever looked at decide for all others is left out, in Original too. The bones of a detector, the shimmer of who hides and the mark below a horde are the page's (`src/rust/small.ts`); a bomb truck does not show a new disguise by the crate that draws.
 - **Saved games:** the block of what each player has seen goes on as it was read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
   before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
@@ -332,11 +331,37 @@ for and nobody has written yet stands in the upper right corner of the page.
   passes by him. Rust keeps for each thing what the page knows of it: when he comes into sight the difference is told, as ever, and there is no second way. Whoever is chosen, under the pointer or followed by the camera, and the buildings and dozers of whoever sits there, never sleep. When the camera jumps, or the game stands still and
   the player looks around, those who are there now are told at once (`RustLogic.see`). A house out of sight is still asked now and then whether it is seen, since it is remembered as it was then.
 - **A shell or a piece of debris far away has no twin at all.** What is seen of it and lasts, such as its model and its smoke, waits until it comes near (`Twins::sift`). Flashes of guns that nobody sees are not told.
+- **Nobody has a twin of a unit that he does not see and that is another's** (`isLeftOut` in `eyes.rs`), by the rules Optimized and but for missions, whose scripts speak of units by name. With 64 armies these are nearly all. Whoever is seen
+  gets his twin in that moment, and whom nobody has seen for a minute loses it again. Whoever sits in something is here when that is. What the page needs of the others all the same it asks Rust for, place by place (`RustLogic.forEachFar`): their points on the radar, and how many each army has. `Player.m_unseen` says
+  whether somebody still has units. Code in `src/` that goes over all things finds those that have a twin, so it has to ask there too if it means everybody.
 - **Who has nothing new is drawn by Rust** (`rust/engine/src/lent.rs`, `src/rust/lent.ts`). Of all that is in the picture hardly anything has something new in a frame but its place, its turn and the next moment of its movement. So when the client has drawn something once it lends the rows that it has written for the crate `draw`
   ([rust-draw.md](rust-draw.md)). From then on they go from here into the picture, and only those numbers are made anew, here: also how a vehicle leans, sways and bounces, its treads, wheels and turrets (`lean.rs`, which is the client's part of Drawable.cpp and of the draw modules). In each frame a look at some fields says whether anything else
   has become of it: another state of its model, a shot, a tint, a choice, a part that is hidden. Then the client has it back before it draws, with how far it leans by now, and may lend it again behind the next picture. Houses and rocks are lent like all others. The client keeps the dust, the tracks on the ground, the bars and the marks above
   it, and the twin stands where its thing stands. What is lent is the same picture: `tools/thin.ts` holds each row against the one that the client would write, in every picture.
 - `rust.eyes.isOff = rust.lent.isOff = true` in the page lets nobody sleep and has the client draw everybody: `tools/thin.ts --all`, `tools/parts.ts --awake`.
+
+### What a frame costs in the page
+
+`node tools/parts.ts FOLDER` says it part by part: a fight of two in the middle of Meridian with as many units as one wants, or `--armies 64`, first looked at from a corner of the map and then from the middle of the fight. The card is idle. `--awake` is the page before: everybody has a twin that is told of in
+each frame, and the client draws them all. `--profile` and `--garbage` name the functions, `--memory` says what the page holds. Milliseconds of the processor for a thirtieth of a second in the thread of the game, in the mean, on rented machines that were busy with something else too, without the files that are read for the first time:
+
+| | logic | words of Rust | twins | client | scene and rows | tape | beside the logic | before |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| 500 units, out of sight | 7.5 | 0.5 | 1.4 | 7.8 | 1.0 | 2.8 | 13.5 | |
+| 500, in sight | 6.4 | 0.9 | 3.3 | 4.2 | 3.8 | 3.1 | 15.4 | |
+| 1,000, out of sight | 15.0 | 0.8 | 5.0 | 5.2 | 0.9 | 1.8 | 13.7 | 18.6 |
+| 1,000, in sight | 12.8 | 1.8 | 7.4 | 7.4 | 3.8 | 2.7 | 23.0 | 37.0 |
+| 2,000, out of sight | 50.7 | 2.5 | 5.4 | 8.0 | 2.1 | 5.5 | 23.4 | |
+| 2,000, in sight | 31.7 | 3.8 | 12.3 | 10.8 | 6.5 | 4.2 | 37.7 | |
+| 4,000, out of sight | 37.6 | 1.3 | 4.6 | 9.8 | 5.0 | 3.1 | 23.8 | 36.9 |
+| 4,000, in sight | 33.1 | 2.9 | 8.8 | 11.0 | 6.5 | 4.8 | 34.0 | 41.5 |
+| 64 armies with 5,000, four threads, out of sight | 56.4 | 2.2 | 7.1 | 4.8 | 0.9 | 3.9 | 18.9 | 46.5 |
+| the same, in sight | 47.9 | 2.9 | 12.5 | 6.2 | 2.6 | 4.6 | 28.8 | 46.5 |
+
+"Client" is what stands behind the twins in the frame, the loop over all drawables, the windows and the sound. The lines are of different machines, so only what stands beside each other can be compared, and best as a part of the logic in the same line. A new twin takes a third of a millisecond there, so a camera that jumps to an army of 300 which
+nobody has seen for a minute stands still for a tenth of a second.
+
+**From 400 things with an AI on several threads work** (`MANY` in `rust/engine/src/play.rs`). Two armies at each other on busy machines, one thread and four, four games each, milliseconds of the logic that a quarter of the frames stay below: with 150 units 2.9 to 4.0 and 2.9 to 5.3, with 300 4.9 to 5.8 and 4.7 to 5.1, with 600 7.7 to 10.5 and 6.7 to 8.1.
 
 `node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
 

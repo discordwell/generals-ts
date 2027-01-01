@@ -9,11 +9,12 @@ import { Eyes } from '../src/rust/eyes.ts'
 const view = { x: 1000, getCameraLock: () => 77, get3DCameraPosition: () => ({ x: view.x, y: 900, z: 300 }), getScreenCornerWorldPointsAtZ(...corners: Coord3D[]) {
   ;[[-200, 1300], [200, 1300], [200, 1000], [-200, 1000]].forEach(([x, y], at) => corners[at]!.set_Real_Real_Real(view.x + x!, y!, 0))
 } }
-function setUp(): void {
+function setUp(isMission = false): void {
   G.TheTacticalView = view as unknown as typeof G.TheTacticalView
   G.TheWritableGlobalData = { m_headless: false } as unknown as typeof G.TheWritableGlobalData
   G.TheInGameUI = { getAllSelectedDrawables: () => [{ getObject: () => ({ getID: () => 12 }) }], getMousedOverDrawableID: () => 0 } as unknown as typeof G.TheInGameUI
   G.TheGameClient = { findDrawableByID: () => null, m_table: new DrawableTable() } as unknown as typeof G.TheGameClient
+  G.TheGameLogic = { isInSinglePlayerGame: () => isMission } as unknown as typeof G.TheGameLogic
   Large.on = true
   view.x = 1000
 }
@@ -23,7 +24,11 @@ test('Rust hears of a box around what the camera sees and around the camera, and
   const words = new Eyes().tell(false), view = new DataView(words.buffer, words.byteOffset, words.byteLength)
   const box = [0, 4, 8, 12].map(at => view.getFloat32(at, true))
   assert.ok(box[0]! < 800 && box[1]! < 900 && box[2]! > 1200 && box[3]! > 1300, String(box))
-  assert.deepEqual([view.getInt32(16, true), view.getInt32(20, true), view.getInt32(24, true), words.length], [0, 12, 77, 28])
+  // 2: units of the others that nobody sees have no twin, but in a mission, whose scripts speak of them.
+  assert.deepEqual([view.getInt32(16, true), view.getInt32(20, true), view.getInt32(24, true), words.length], [2, 12, 77, 28])
+  setUp(true)
+  const inMission = new Eyes().tell(true)
+  assert.equal(new DataView(inMission.buffer, inMission.byteOffset).getInt32(16, true), 1)
 })
 
 test('a camera that has gone elsewhere since the last frame looks beyond what was told, one that has moved a little does not', () => {
@@ -48,7 +53,7 @@ test('the client passes by whoever sleeps, and asks a building now and then whet
   setUp()
   const table = G.TheGameClient!.m_table, done: string[] = []
   const draw = (name: string, isBuilding: boolean): Drawable => {
-    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { isKindOf: (kind: KindOfType) => isBuilding && kind === KindOfType.KINDOF_IMMOBILE, updateDrawable: () => done.push(name), updateShroud: () => done.push(`${name}?`) })
+    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { isKindOf: (kind: KindOfType) => isBuilding && kind === KindOfType.KINDOF_IMMOBILE, updateDrawable: () => done.push(name), updateShroud: () => done.push(`${name}?`), getDrawModulesNonDirty: () => [] })
     it.m_row = table.add(it)
     return it
   }
@@ -69,7 +74,7 @@ test('the client passes by whoever sleeps, and asks a building now and then whet
 test('whom the engine in Rust draws is still there for whoever asks who is in the picture: his health bar and the signs of his rank are drawn here', () => {
   setUp()
   const table = G.TheGameClient!.m_table, all = ['drawn here', 'drawn by Rust', 'asleep'].map((name, at) => {
-    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { name, isKindOf: () => false })
+    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { name, isKindOf: () => false, getDrawModulesNonDirty: () => [] })
     it.m_row = table.add(it)
     table.move(it.m_row, new Coord3D(10 * at, 0, 0))
     return it

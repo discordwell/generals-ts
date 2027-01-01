@@ -1301,12 +1301,16 @@ export class Player extends Snapshot {
     return false
   }
 
+  /** So many units of his live of which this engine has no object: GameEngine.m_logicElsewhere.forEachFar */
+  m_unseen = 0
   hasAnyUnits(): boolean {
+    if (this.m_unseen > 0) return true
     for (const it of this.m_playerTeamPrototypes) if (it.hasAnyUnits()) return true
     return false
   }
 
   hasAnyObjects(): boolean {
+    if (this.m_unseen > 0) return true
     for (const it of this.m_playerTeamPrototypes) if (it.hasAnyObjects()) return true
     return false
   }

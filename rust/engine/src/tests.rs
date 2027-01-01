@@ -6,7 +6,7 @@
 #[allow(dead_code)]
 mod field;
 
-use crate::eyes::Eyes;
+use crate::eyes::{Eyes, FORGOTTEN};
 use crate::twins::Twins;
 use ai::AIUpdateInterfaceMembers;
 use draw::format::{Unit, rows, words};
@@ -54,6 +54,22 @@ Object House
   End
   Geometry = CYLINDER
   GeometryMajorRadius = 10
+  GeometryHeight = 10
+End
+Object Truck
+  KindOf = VEHICLE TRANSPORT
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = TransportContain Tag_2
+    Slots = 5
+    AllowInsideKindOf = INFANTRY
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
   GeometryHeight = 10
 End
 Object Shell
@@ -133,6 +149,67 @@ fn who_is_chosen_never_sleeps_and_neither_do_the_buildings_of_who_sits_there() {
         assert!(is_known(&f.w, &twins, chosen))
     }
     assert!(twins.is_awake(&f.w, own) && !twins.is_awake(&f.w, theirs))
+}
+
+/// From `at` on to both sides, as a page that leaves others out
+fn see(twins: &mut Twins, at: f32) {
+    twins.look_at(Eyes::read(&[at.to_bits(), at.to_bits(), (at + 400.0).to_bits(), (at + 400.0).to_bits(), 2]))
+}
+fn far(f: &Field, twins: &Twins) -> Vec<u32> {
+    let mut to = Vec::new();
+    twins.far(&f.w, &mut to);
+    to
+}
+
+#[test]
+fn whoever_sits_in_something_far_away_has_a_twin_when_that_has_one() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    // One man was there before what he sits in, and one came later.
+    let (first, truck, second) = (f.put(b"Soldier", 2, 1500.0, 1500.0), f.put(b"Truck", 2, 1500.0, 1500.0), f.put(b"Soldier", 2, 1500.0, 1500.0));
+    let (own, theirs) = (f.put(b"Soldier", 1, 1600.0, 1600.0), f.put(b"Truck", 2, 1600.0, 1600.0));
+    for (man, truck) in [(first, truck), (second, truck), (own, theirs)] {
+        f.w.now(truck, |w| ContainModuleInterface::addToContain(w, w[truck].m_contain.unwrap(), man))
+    }
+    let [first, truck, second, own, theirs] = [first, truck, second, own, theirs].map(|it| f.w.number(it));
+    let mut twins = Twins::default();
+    twins.sit(1);
+    see(&mut twins, 0.0);
+    // In the other one sits one of his own.
+    assert_eq!(frame(&mut f, &mut twins), [own, theirs]);
+    assert_eq!(far(&f, &twins)[0], 3);
+    see(&mut twins, 1400.0);
+    let told = frame(&mut f, &mut twins);
+    assert!([first, truck, second].iter().all(|it| told.contains(it)), "{told:?}")
+}
+
+#[test]
+fn a_unit_of_the_others_has_no_twin_until_it_is_seen_and_a_minute_later_none_again() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let (own, theirs, house) = (f.put(b"Soldier", 1, 1500.0, 1500.0), f.put(b"Soldier", 2, 1600.0, 1700.0), f.put(b"House", 2, 1400.0, 1700.0));
+    let [own, theirs, house] = [own, theirs, house].map(|it| f.w.number(it));
+    let mut twins = Twins::default();
+    twins.sit(1);
+    see(&mut twins, 0.0);
+    assert_eq!(frame(&mut f, &mut twins), [own, house]);
+    let all = far(&f, &twins);
+    assert_eq!((all[0], all.len(), f32::from_bits(all[1]), f32::from_bits(all[2]), all[4]), (1, 9, 1600.0, 1700.0, 2));
+
+    see(&mut twins, 1400.0);
+    assert!(frame(&mut f, &mut twins).contains(&theirs));
+    assert_eq!(far(&f, &twins), [0]);
+
+    see(&mut twins, 0.0);
+    let gone = |f: &mut Field, twins: &mut Twins| {
+        logic::update(&mut f.w);
+        let mut to = Vec::new();
+        twins.write(&mut f.w, &mut to);
+        to[1..=to[0] as usize].to_vec()
+    };
+    let when: Vec<_> = (0..FORGOTTEN + 64).filter_map(|at| Some((at, gone(&mut f, &mut twins))).filter(|(_, who)| !who.is_empty())).collect();
+    assert!(when.len() == 1 && when[0].0 > FORGOTTEN - 64 && when[0].1 == [theirs], "{when:?}");
+    assert_eq!(far(&f, &twins)[0], 1);
+    see(&mut twins, 1400.0);
+    assert!(frame(&mut f, &mut twins).contains(&theirs))
 }
 
 #[test]

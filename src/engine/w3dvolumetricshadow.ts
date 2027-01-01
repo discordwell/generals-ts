@@ -752,6 +752,8 @@ function getClampedLightPos(lightIndex: Int, shadowLengthScale: Real, out: Vecto
 export class W3DVolumetricShadow extends Shadow {
   /** for the shadow manager list */
   m_next: W3DVolumetricShadow | null = null
+  /** Not in the C++, where whoever goes is looked for in the whole list. */
+  m_prev: W3DVolumetricShadow | null = null
   /** this is our current geometry we will derive the shadow from */
   private m_geometry: W3DShadowGeometry | null = null
   /** render object belonging to model casting shadow */
@@ -1416,22 +1418,20 @@ export class W3DVolumetricShadowManager {
 
     // add to our shadow list through the shadow next links
     shadow.m_next = this.m_shadowList
+    if (shadow.m_next) shadow.m_next.m_prev = shadow
     this.m_shadowList = shadow
     return shadow
   }
 
   /** Removes the shadows for this hierarchy from the shadow manger.  No further shadows from this caster will be rendered. */
   removeShadow(shadow: W3DVolumetricShadow): void {
-    // search for this shadow
-    let prev_shadow: W3DVolumetricShadow | null = null
-    for (let next_shadow = this.m_shadowList; next_shadow; prev_shadow = next_shadow, next_shadow = next_shadow.m_next) {
-      if (next_shadow !== shadow) continue
-      if (prev_shadow) prev_shadow.m_next = shadow.m_next
-      else this.m_shadowList = shadow.m_next
-
-      shadow.destroy()
-      break
-    }
+    const { m_prev, m_next } = shadow
+    if (!m_prev && this.m_shadowList !== shadow) return
+    if (m_prev) m_prev.m_next = m_next
+    else this.m_shadowList = m_next
+    if (m_next) m_next.m_prev = m_prev
+    shadow.m_prev = shadow.m_next = null
+    shadow.destroy()
   }
 }
 

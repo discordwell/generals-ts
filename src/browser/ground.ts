@@ -180,8 +180,10 @@ export class GroundTeller {
   private tellHeights(map: WorldHeightMap): void {
     const { heights } = this, now = map.getDataPtr()!, columns = map.getXExtent(), rows = map.getYExtent(), across = Math.ceil(columns / SQUARE_CELLS)
     const changed = new Map<number, [left: number, below: number, right: number, above: number]>()
+    const fours = now.byteOffset % 4 === 0 ? heights.length >> 2 : 0, known = new Uint32Array(heights.buffer, 0, fours), all = new Uint32Array(now.buffer, now.byteOffset, fours)
     for (let at = 0; at < heights.length; at++) {
-      if (heights[at] === now[at]) continue
+      if (at % 4 === 0) while (at >> 2 < fours && known[at >> 2] === all[at >> 2]) at += 4
+      if (at >= heights.length || heights[at] === now[at]) continue
       heights[at] = now[at]!
       const x = at % columns, y = (at - x) / columns, square = Math.floor(y / SQUARE_CELLS) * across + Math.floor(x / SQUARE_CELLS), box = changed.get(square)
       if (!box) changed.set(square, [x, y, x, y])

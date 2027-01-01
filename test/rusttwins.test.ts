@@ -23,7 +23,7 @@ function thing(id: number, onDestroy: () => void = () => {}): Thing {
   logic.addObjectToLookupTable(it)
   return it
 }
-const logic: GameLogic = Object.assign(Object.create(GameLogic.prototype), { m_objVector: [], m_objectsToDestroy: [], m_frame: 1 })
+const logic: GameLogic = Object.assign(Object.create(GameLogic.prototype), { m_objVector: [], m_objectsToDestroy: [], m_frame: 1, m_nextObjID: 1 })
 G.TheGameLogic = logic
 
 test('a tank is made with a turret beside it, and the turret that Rust has told of before is still there', () => {

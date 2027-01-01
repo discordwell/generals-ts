@@ -1,6 +1,6 @@
 // What the crate air says to the page: circles on the ground that show where something comes down, and who is selected by himself. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
-import { ChinookAIUpdate, ChinookCombatDropState, type Drawable, type GameLogic, GameClientRandomValueReal, G, Matrix3D, RadiusDecal, RadiusDecalTemplate, type ShadowType, WaveGuideUpdate } from '../engine/all.ts'
+import { ChinookAIUpdate, ChinookCombatDropState, ChinookFlightStatus, type Drawable, type GameLogic, GameClientRandomValueReal, G, JetAIUpdate, Matrix3D, RadiusDecal, RadiusDecalTemplate, type ShadowType, type Object as Thing, WaveGuideUpdate } from '../engine/all.ts'
 import type { Words } from './small.ts'
 import { ofThisGame } from './thisgame.ts'
 
@@ -12,6 +12,26 @@ const decals = new Map<string, RadiusDecal>()
 
 /** Of a helicopter that lets people down, by their numbers */
 const ropes = new Map<number, Map<number, Drawable>>()
+
+/** Helicopters near the ground, which stir up the dust, and jets that a missile has locked on to */
+const flying = ofThisGame(new Set<ChinookAIUpdate | JetAIUpdate>())
+export function seeFlight(thing: Thing, status: ChinookFlightStatus, until: number): void {
+  const ai = thing.getAIUpdateInterface()
+  if (ai instanceof ChinookAIUpdate) ai.m_flightStatus = status
+  else if (ai instanceof JetAIUpdate) ai.m_untargetableExpireFrame = until
+  else return
+  if (status !== ChinookFlightStatus.CHINOOK_FLYING || until !== 0) flying.add(ai)
+  else if (flying.delete(ai) && ai instanceof JetAIUpdate) ai.positionLockon(false)
+}
+/** Once for each of the logic's steps */
+export function fly(): void {
+  for (const ai of flying) {
+    const thing = ai.getObject()!
+    if (thing.isDestroyed()) flying.delete(ai)
+    else if (ai instanceof ChinookAIUpdate) ai.washGround()
+    else ai.buildLockonDrawableIfNecessary(false)
+  }
+}
 
 /** False: nobody knows this kind. */
 export function seeAir(kind: number, isMine: boolean, words: Words, logic: GameLogic): boolean {

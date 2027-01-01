@@ -60,12 +60,22 @@ export class Bytes {
 
 /** Reads the words of twins.rs. */
 export class Words {
-  private readonly ints: Int32Array
-  private readonly reals: Float32Array
+  private ints = new Int32Array(0)
+  private reals = new Float32Array(0)
   private at = 0
-  constructor(memory: ArrayBufferLike, from: number, count: number) {
-    this.ints = new Int32Array(memory, from, count).slice()
-    this.reals = new Float32Array(this.ints.buffer)
+  private end = 0
+  /** They are copied: whoever reads them calls the program again before he is through. */
+  constructor(memory: ArrayBufferLike, from: number, count: number) { this.read(memory, from, count) }
+  /** The next ones, into the same room: in each frame there are as many again. */
+  read(memory: ArrayBufferLike, from: number, count: number): this {
+    if (this.ints.length < count) {
+      this.ints = new Int32Array(Math.ceil(1.5 * count))
+      this.reals = new Float32Array(this.ints.buffer)
+    }
+    this.ints.set(new Int32Array(memory, from, count))
+    this.at = 0
+    this.end = count
+    return this
   }
   get int(): number { return this.ints[this.at++]! }
   get real(): number { return this.reals[this.at++]! }
@@ -76,7 +86,7 @@ export class Words {
     read()
     this.at = end
   }
-  get isAtEnd(): boolean { return this.at >= this.ints.length }
+  get isAtEnd(): boolean { return this.at >= this.end }
   get text(): string {
     const length = this.int, bytes = new Uint8Array(this.ints.buffer, this.at * 4, length)
     this.at += (length + 3) >> 2

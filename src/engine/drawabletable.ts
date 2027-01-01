@@ -6,6 +6,8 @@ import type { Coord3D, Drawable } from './all.ts'
 export const ASLEEP = 1, REMEMBERED = 2
 /** Also there: the engine in Rust draws it (src/rust/lent.ts). */
 export const LENT = 3
+/** LENT, and it stands still for good: if nobody has touched it it is asked in each fourth frame only what has become of it. */
+export const STANDS = 4
 
 export class DrawableTable {
   /** In the order in which they were made. The list of the client begins with the last one. */
@@ -26,6 +28,8 @@ export class DrawableTable {
   shown = new Uint8Array(1024)
   /** Drawable.m_isAsleep. It is out of sight, and `places` has it where it was last said to be. */
   asleep = new Uint8Array(1024)
+  /** Something may have become of it: Drawable.touch */
+  touched = new Uint8Array(1024)
   private holes = 0
   /** So often the rows have got other numbers. */
   closings = 0
@@ -33,7 +37,9 @@ export class DrawableTable {
   add(draw: Drawable): number {
     const row = this.drawables.push(draw) - 1
     if (row === this.dirty.length) {
-      const { asleep, before, dirty, movedIn, places, reach, shadowReach, shown } = this
+      const { asleep, before, dirty, movedIn, places, reach, shadowReach, shown, touched } = this
+      this.touched = new Uint8Array(2 * row)
+      this.touched.set(touched)
       this.asleep = new Uint8Array(2 * row)
       this.asleep.set(asleep)
       this.dirty = new Uint8Array(2 * row)
@@ -54,6 +60,7 @@ export class DrawableTable {
     this.reach[row] = NaN
     this.shown[row] = 1
     this.asleep[row] = 0
+    this.touched[row] = 0
     this.dirty[row] = 0
     this.movedIn[row] = 0
     return row
@@ -87,7 +94,7 @@ export class DrawableTable {
 
   /** Nobody may be on his way through the rows. */
   closeHoles(): void {
-    const { asleep, before, dirty, drawables, movedIn, places, reach, shadowReach, shown } = this
+    const { asleep, before, dirty, drawables, movedIn, places, reach, shadowReach, shown, touched } = this
     if (this.holes < 256 || this.holes < drawables.length / 4) return
     let to = 0
     for (let from = 0; from < drawables.length; from++) {
@@ -96,6 +103,7 @@ export class DrawableTable {
       drawables[to] = draw
       draw.m_row = to
       asleep[to] = asleep[from]!
+      touched[to] = touched[from]!
       dirty[to] = dirty[from]!
       movedIn[to] = movedIn[from]!
       reach[to] = reach[from]!

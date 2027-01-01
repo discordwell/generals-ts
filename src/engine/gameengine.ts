@@ -27,7 +27,7 @@ import {
   INILoadType, InitRandom, type KeptRules, type LocalFileSystem, LocomotorStore, MapCache, MessageStream, MetaMap, type ModuleFactory, MultiplayerSettings, NameKeyGenerator,
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
-  WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
+  type ObjectStatusMaskType, type Player, type ThingTemplate, WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
   parseCommandLine, toLower, Large, applyChanges, enforceProRules, repairFiles,
 } from './all.ts'
 
@@ -54,6 +54,8 @@ function resetSubsystems(): void {
   G.TheGameLogic!.reset()
   G.TheSubsystemList!.resetAll()
 }
+
+export interface FarUnit { x: number; y: number; template: ThingTemplate; player: Player; status: ObjectStatusMaskType }
 
 /** The implementation of the game engine */
 export abstract class GameEngine extends SubsystemInterface {
@@ -375,6 +377,8 @@ export abstract class GameEngine extends SubsystemInterface {
     UPDATE(): void
     /** The picture is about to be made, and the camera stands where it will be seen from. */
     see?(): void
+    /** Units that live, belong to others and are seen by nobody here: among many they are no objects of this engine. The next one is told of with the same `unit`. */
+    forEachFar?(look: (unit: FarUnit) => void): void
   } | null = null
 
   /** Has a frame of the logic run behind the last whole picture? */

@@ -77,6 +77,7 @@ if (values.empty) {
 }
 const peak = new Peak(process.pid)
 const game = await openGame(folder, {
+  isAsPlayed: true,
   width, height, rust: values.match || values.rust === '0' ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance, ...(values.armies && { asked: { armies: values.armies, seed: '1' } }),
   onBrowser: async () => void (machine.slow = values.slow ? new SlowCores(CORES, part, () => below(process.pid).map(({ id }) => id)) : null),
   onMessage: text => console.log(`[page] ${text.slice(0, 300)}`),

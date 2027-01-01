@@ -32,9 +32,6 @@ const WHEELS = {
 } as const satisfies Partial<Record<Name, keyof DrawableLocoInfo['m_wheelInfo']>>
 const TURNED = { frontTurned: 'm_frontWheelRotation', rearTurned: 'm_rearWheelRotation', midFrontTurned: 'm_midFrontWheelRotation', midRearTurned: 'm_midRearWheelRotation' } as const
 
-/** The places of what is another in each picture */
-export const MOVES: ReadonlySet<number> = new Set(([...Object.keys(LOCO), ...Object.keys(WHEELS), ...Object.keys(TURNED), 'treadLeft', 'treadRight', 'lookedX', 'lookedY', 'isSliding'] as Name[]).map(name => at[name]))
-
 type Wheeled = W3DTruckDraw | W3DTankTruckDraw
 const isWheeled = (module: W3DModelDraw): module is Wheeled => module.constructor === W3DTruckDraw || module.constructor === W3DTankTruckDraw
 const isTank = (module: W3DModelDraw): module is W3DTankDraw => module.constructor === W3DTankDraw || module.constructor === W3DOverlordTankDraw
@@ -69,7 +66,9 @@ export function jointsOf(module: W3DModelDraw, robj: RenderObjClass): Joint[] | 
     pair(module.m_midRearLeftTireBone, module.m_midRearRightTireBone, REAR_WHEEL, 2, 3)
     if (module instanceof W3DTruckDraw) pair(module.m_midMidLeftTireBone, module.m_midMidRightTireBone, REAR_WHEEL, 2, 3)
   }
-  for (const [bone, shift] of module.getRecoils()) add(bone, BARREL, -shift)
+  const barrels = new Set<number>()
+  for (const slot of state.m_weaponBarrelInfoVec) for (const { m_recoilBone } of slot) barrels.add(m_recoilBone)
+  for (const bone of barrels) add(bone, BARREL, -(module.getRecoil(bone) ?? 0))
   const moved = new Set(joints.map(({ bone }) => bone))
   if (moved.size !== joints.length || !(robj.Get_HTree()?.Held_Bones ?? []).every(bone => moved.has(bone))) return null
   return joints.sort((a, b) => a.bone - b.bone)
@@ -163,6 +162,19 @@ function putTreads(put: (name: Name, value: number) => void, module: W3DTankDraw
 function treadsOf({ m_treads, m_treadCount }: W3DTankDraw | W3DTankTruckDraw): [RenderObjClass_Material_Override | null, RenderObjClass_Material_Override | null] {
   const all = m_treads.slice(0, m_treadCount)
   return [all.find(tread => tread.m_type === TREAD_LEFT) ?? all.find(tread => tread.m_type !== TREAD_RIGHT) ?? null, all.find(tread => tread.m_type === TREAD_RIGHT) ?? null].map(tread => tread?.m_materialSettings ?? null) as [RenderObjClass_Material_Override | null, RenderObjClass_Material_Override | null]
+}
+
+/** What of a vehicle can become another without another model, movement or locomotor, as numbers */
+export interface DriveLooks { maxSpeed: number; treads: number; canSlide: boolean; hasVolume: boolean }
+export function looksOfDrive(thing: Thing, module: W3DModelDraw, robj: RenderObjClass, looks: DriveLooks): boolean {
+  const maxSpeed = thing.getAIUpdateInterface()?.getCurLocomotorSpeed() ?? 0, treads = isTank(module) || module instanceof W3DTankTruckDraw ? module.m_treadCount : 0, canSlide = isWheeled(module) && module.canSlide()
+  const shadow = robj.Own_Shadow, hasVolume = shadow instanceof W3DVolumetricShadow && shadow.m_isEnabled && !shadow.m_isInvisibleEnabled
+  const isSame = looks.maxSpeed === maxSpeed && looks.treads === treads && looks.canSlide === canSlide && looks.hasVolume === hasVolume
+  looks.maxSpeed = maxSpeed
+  looks.treads = treads
+  looks.canSlide = canSlide
+  looks.hasVolume = hasVolume
+  return isSame
 }
 
 /** It is the client's again, as far as Rust has come with it. */

@@ -6,10 +6,10 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, Crate, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
+  type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
   stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
-import { seeAir, throb } from './air.ts'
+import { fly, seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
@@ -31,7 +31,7 @@ import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
 import { digAsThere } from './ground.ts'
 import { forgetGame } from './thisgame.ts'
-import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
+import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove, withPayloads } from './twins.ts'
 import { Bytes, readHead, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -47,6 +47,7 @@ export interface Exports {
   // Not there when the words are made of letters (src/guest): a host sends nobody more than he sees, and no thing stands there whose place could be made anew.
   play_eyes?(): void
   play_near?(): void
+  play_far?(): void
   play_lend?(): number
   play_patch?(): void
   play_back?(id: number): void
@@ -248,8 +249,9 @@ export class RustLogic {
     if (this.loaded && isOurs(logic)) this.beginOrGiveUp(logic, null)
     // As it stands, without a frame of this engine: its twins do not know all that a turn asks for.
     else if (this.isChanged && this.frame !== -1 && isOurs(logic)) {
+      this.bringEverybody(logic)
       this.steps = stepsOf(logic)
-      this.beginOrGiveUp(logic, null)
+      withPayloads(logic, () => this.beginOrGiveUp(logic, null))
     }
     this.isChanged = false
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
@@ -267,7 +269,7 @@ export class RustLogic {
   /** For whoever watches (src/rust/match): where somebody has hit, and who has shot, or 0 when somebody has died there. */
   onFight: ((at: Coord3D, who: ObjectID) => void) | null = null
   /** And who has hit whom. */
-  onHit: ((victim: Thing, source: Thing) => void) | null = null
+  onHit: ((victim: Thing, source: ObjectID, by: Player) => void) | null = null
   /** And where a superweapon will strike. */
   onLaunch: ((at: Coord3D) => void) | null = null
 
@@ -327,17 +329,24 @@ export class RustLogic {
   goOn(state: Uint8Array<ArrayBuffer>): void { if (!this.healer.take(state)) throw new Error('This is no state of this game.') }
   private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }
 
-  private call(act: () => void): Words {
+  private run(act: () => void): void {
     try {
       act()
     } catch (error) {
       throw this.complaints.length === 0 ? error : new Error(this.complaints.splice(0).join('\n'), { cause: error })
     }
-    return new Words(this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words())
   }
+  /** `words`: what takes them. Only the words of a frame have some of their own, since others come while they are read. */
+  private call(act: () => void, words: Words | null = null): Words {
+    this.run(act)
+    const from = [this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words()] as const
+    return words?.read(...from) ?? new Words(...from)
+  }
+  private readonly ofFrame = new Words(new ArrayBuffer(0), 0, 0)
+  /** Where the program has them, until it is called again */
   private wordsOf(act: () => void): Uint32Array {
-    this.call(act)
-    return new Uint32Array(this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words()).slice()
+    this.run(act)
+    return new Uint32Array(this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words())
   }
   private put(bytes: Uint8Array): void {
     const at = this.exports.room(bytes.length)
@@ -405,6 +414,7 @@ export class RustLogic {
     this.lent.endAll()
     Crate.lender = null
     this.frame = -1
+    for (let at = 0, count = G.ThePlayerList?.getPlayerCount() ?? 0; at < count; at++) G.ThePlayerList!.getNthPlayer(at)!.m_unseen = 0
     forgetGame()
     this.tellMissing([])
   }
@@ -491,7 +501,7 @@ export class RustLogic {
       this.tellEyes()
       this.put(orders.done())
       this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-      if (!this.readAll(this.call(() => this.exports.play_frame()), logic)) {
+      if (!this.readAll(this.call(() => this.exports.play_frame(), this.ofFrame), logic)) {
         G.TheCommandList!.reset()
         logic.m_isInUpdate = false
         this.together!.behind()
@@ -502,6 +512,7 @@ export class RustLogic {
       keepMobsTogether(logic)
       swell(logic.getFrame())
       throb()
+      fly()
       sway()
       this.lookAround()
       // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
@@ -527,6 +538,29 @@ export class RustLogic {
     const logic = G.TheGameLogic!
     if (this.frame === -1 || this.isFirst || logic.getFrame() !== this.frame || !this.eyes.isBeyond) return
     this.tellEyes()
+    this.readNear(logic)
+  }
+  private readonly ofFar = new Words(new ArrayBuffer(0), 0, 0)
+  forEachFar(look: (unit: FarUnit) => void): void {
+    if (this.frame === -1 || !this.exports.play_far) return
+    const words = this.call(() => this.exports.play_far!(), this.ofFar), unit = { status: new ObjectStatusMaskType() } as FarUnit
+    for (let left = words.int; left > 0; left--) {
+      unit.x = words.real
+      unit.y = words.real
+      unit.template = this.kinds.templates[words.int]!
+      unit.player = G.ThePlayerList!.getNthPlayer(words.int)!
+      words.bits(unit.status)
+      look(unit)
+    }
+  }
+  /** Everybody is here and awake, as for a page that looks at the whole map. */
+  private bringEverybody(logic: GameLogic): void {
+    if (!this.exports.play_eyes || this.isHealing || this.isFirst) return
+    this.put(new Uint8Array(0))
+    this.exports.play_eyes()
+    this.readNear(logic)
+  }
+  private readNear(logic: GameLogic): void {
     const words = this.call(() => this.exports.play_near!()), near: Thing[] = []
     onlyByRust(logic, () => {
       for (let left = words.int; left > 0; left--) near.push(readThing(words, logic, this.kinds))
@@ -628,7 +662,11 @@ export class RustLogic {
     const all = new Set<Thing>()
     for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
     putEarly(logic)
-    if (this.exports.play_eyes) this.lent.read(words, logic.getFrame())
+    if (this.exports.play_eyes) {
+      this.lent.read(words, logic.getFrame())
+      for (let at = 0, count = words.int; at < count; at++) G.ThePlayerList!.getNthPlayer(at)!.m_unseen = words.int
+      logic.setObjectIDCounter(words.int)
+    }
     if (this.isFirst) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!all.has(it)) remove(logic, it)
     this.isFirst = false
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
@@ -643,9 +681,9 @@ export class RustLogic {
     const isMine = audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     switch (kind) {
       case SHOT: {
-        const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
+        const id = words.int as ObjectID, who = logic.findObjectByID(id), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
         if (who && weapon) seeShot(who, weapon, slot, barrel, victim, pos)
-        if (who) this.onFight?.(victim?.getPosition() ?? pos, who.getID())
+        this.onFight?.(victim?.getPosition() ?? pos, id)
         break
       }
       case BURST: {
@@ -654,9 +692,10 @@ export class RustLogic {
         break
       }
       case HIT: {
-        const victim = logic.findObjectByID(words.int), source = logic.findObjectByID(words.int)
+        const victim = logic.findObjectByID(words.int), id = words.int as ObjectID, source = logic.findObjectByID(id)
         seeHit(victim, source, words.int as DamageType, words.real)
-        if (victim && source) this.onHit?.(victim, source)
+        const by = source?.getControllingPlayer() ?? (this.exports.play_far ? G.ThePlayerList!.getNthPlayer(words.int) : null)
+        if (victim && by) this.onHit?.(victim, id, by)
         break
       }
       case DIED: {

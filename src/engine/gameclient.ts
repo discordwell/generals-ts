@@ -23,7 +23,7 @@
 // and its loop waits for a clock that may stand still here.
 
 import {
-  ASLEEP, Crate, LENT, REMEMBERED, D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
+  ASLEEP, Crate, LENT, REMEMBERED, STANDS, Large, D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
   type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableTable, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
   type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager,
   HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType, KindOfType,
@@ -409,7 +409,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     GameClientFile.lastFrame = this.m_frame
 
     if (!freezeTime) {
-      G.TheGhostObjectManager!.updateOrphanedObjects(null, 0)
+      if (!Large.on || this.m_frame % 4 === 0) G.TheGhostObjectManager!.updateOrphanedObjects(null, 0) // Of thousands hardly one is an orphan.
 
       this.updateDrawables(localPlayerIndex)
     }
@@ -444,10 +444,11 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     const { m_table } = this
     for (let row = m_table.drawables.length - 1; row >= 0; row--) {
       const asleep = m_table.asleep[row]!
-      if (asleep === ASLEEP || (asleep === REMEMBERED && (row + this.m_frame) % 8 !== 0)) continue
+      const turn = (row + this.m_frame) % 8
+      if (asleep === ASLEEP || (asleep === REMEMBERED && turn !== 0) || (asleep === STANDS && turn % 4 !== 0 && m_table.touched[row] === 0)) continue
       const draw = m_table.drawables[row]
       if (!draw) continue
-      if (asleep === LENT && (row + this.m_frame) % 8 !== 0 && Crate.lender!.goesOn(draw, false)) continue
+      if (asleep >= LENT && turn !== 0 && Crate.lender!.goesOn(draw, false)) continue
 
       // immobile objects need to take snapshots whenever they become fogged
       // so need to refresh their status.  We can't rely on external calls
