@@ -60,7 +60,7 @@ def depth_of(solid):
 class Piece:
     """One part of the man on one side: its net at rest, weights, which limb it belongs to, and what it is: stiff, body or cloth."""
     def __init__(s, p, rest, side):
-        s.part, s.only, s.loop, s.rest = p, p.only, p.loop, rest; s.side = side if len(p.places) > 1 else ''; s.net = move(rest, p.net.reshape(-1, 3)).reshape(p.net.shape); q = strewn(p.net, p.loop); s.points = move(rest, q); s.weight = s.weights(q)
+        s.part, s.only, s.loop, s.rest = p, p.only, p.loop, rest; s.side = side if len(p.places) > 1 or side == '_r' else ''; s.net = move(rest, p.net.reshape(-1, 3)).reshape(p.net.shape); q = strewn(p.net, p.loop); s.points = move(rest, q); s.weight = s.weights(q)
         s.limb = limb_of(NAMES[s.weight.sum(0).argmax()]); s.stiff = np.ptp(s.weight, axis=0).max() < .02; s.cloth = False
     def weights(s, q):
         """Of points in the net's own space."""
@@ -84,7 +84,7 @@ class Solid:
                     k = np.roll(known, d, ax) & ~new; W[k] = np.roll(W, d, ax)[k]; s.which[k] = np.roll(s.which, d, ax)[k]; new |= k
             known = new
         s.W = W; s.nearest = np.where(known, W.argmax(-1) if len(s.bones) else 0, -1).astype(np.int8)
-        while (s.nearest < 0).any():
+        while known.any() and (s.nearest < 0).any():
             for ax in range(3):
                 for d in (1, -1): q = np.roll(s.nearest, d, ax); s.nearest = np.where(s.nearest < 0, q, s.nearest)
     def near(s, q, wide, k):
@@ -228,7 +228,7 @@ def times(row, most):
 
 def clashes(man, moves, name):
     """The faults of one movement, and how many more there are that one sees from no side."""
-    R, T, pose, size = frames(moves, name); X = man.posed(R, T); n = len(R); rows = {}; limbs = np.array([p.limb for p in man.pieces]); gone = {l: size[l] < .5 for l in HELD}; out, unseen = [], 0; what = name.split('/')[1]; floor = what not in IN_THE_AIR; joint = {k: pose['arm_' + k][:, :3, 3] for k in 'lr'}
+    R, T, pose, size = frames(moves, name); X = man.posed(R, T); n = len(R); rows = {}; limbs = np.array([p.limb for p in man.pieces]); gone = {l: q < .5 for l, q in size.items()}; out, unseen = [], 0; what = name.split('/')[1]; floor = what not in IN_THE_AIR; joint = {k: pose['arm_' + k][:, :3, 3] for k in 'lr'}
     def tell(row, who, a, b, words, pair, near=None):
         nonlocal unseen
         for q in times(row, SEEN):
@@ -236,7 +236,7 @@ def clashes(man, moves, name):
             for i in tries:
                 if best and row[i] <= best[0]: break
                 p, s_, k, d = who(i); first = a if b is None else np.arange(len(limbs)) == p; second = b if b is None else limbs == man.pieces[s_].limb
-                hide = np.array([any(clashing(o, man.pieces[j]) for j in (p, s_) if j is not None) or o.limb in HELD and gone[o.limb][i] for o in man.pieces]); skin = man.posed(R[i:i + 1], T[i:i + 1], man.corner, man.corner_weight)[0]
+                hide = np.array([any(clashing(o, man.pieces[j]) for j in (p, s_) if j is not None) or o.limb in gone and gone[o.limb][i] for o in man.pieces]); skin = man.posed(R[i:i + 1], T[i:i + 1], man.corner, man.corner_weight)[0]
                 v = seen(man, skin, X[i, k], first, second, hide, floor, near and pose[near][i, :3, 3])
                 if v[0] > LINE: best = (row[i], i, v, (p, s_, k, d))
             if best is None: unseen += 1; continue
@@ -245,7 +245,7 @@ def clashes(man, moves, name):
         e = d - man.rest[S][N]; a = man.piece[N]; index = [man.pieces.index(p) for p in S.pieces]
         for i in np.unique(a):
             p = man.pieces[i]; on = np.nonzero(a == i)[0]
-            for b in {p.limb, S.limb} & set(HELD): on = on[~gone[b][F[on]]]
+            for b in {p.limb, S.limb} & set(gone): on = on[~gone[b][F[on]]]
             if not len(on): continue
             most = man.gives(p, S, N[on])
             if {p.limb, S.limb} & set(HELD) and {p.limb[:4], S.limb[:4]} & {'trun', 'arm_'}:
@@ -256,7 +256,7 @@ def clashes(man, moves, name):
     if floor:
         firm = ~np.array([p.cloth for p in man.pieces])                         # a coat may lie in it: to the eye it ends where the ground begins
         for l in sorted(set(limbs[firm])):
-            on = np.nonzero(((limbs == l) & firm)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in HELD else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > GROUND, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
+            on = np.nonzero(((limbs == l) & firm)[man.piece])[0]; low = -X[:, on, 2].min(1); low = np.where(gone[l], 0, low) if l in gone else low; who = lambda i: (lambda k: (man.piece[k], None, k, float(-X[i, k, 2])))(on[X[i, on, 2].argmin()]); tell(np.where(low > GROUND, low, 0), who, limbs == l, None, lambda p, q: f'{called(man.pieces[p])} in the ground', (l, 'ground'))
     if what.startswith(('die', 'crash')):
         z = X[-1, :, 2]; on = np.nonzero(~np.isin(limbs, HELD)[man.piece])[0]; k = on[z[on].argmin()]; on = np.nonzero(np.isin(limbs, ('trunk', 'pack', 'bag'))[man.piece])[0]; k = on[z[on].argmin()] if z[on].min() > 1.2 else k
         if z[k] > FLOATS: out.append(Fault(name, n - 1, 9., float(z[k]), 'lies above the ground', X[-1, k], [man.pieces[man.piece[k]]], (1, 0, 12)))

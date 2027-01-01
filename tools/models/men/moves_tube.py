@@ -35,10 +35,14 @@ def tube_run():
     m, (w, c1, c2) = running(lean=20.); m.lie.update({k: V(*v) for k, v in LIE_TUBE.items()}); return m.hold('weapon', level_run(w)).hold('hand_l', UNDER).hold('hand_r', HANDLE).set('elbow_r', FAST_ELBOW)
 def tube_walk():
     m, (w, c1, c2) = walking(); m.lie.update({k: V(*v) for k, v in LIE_TUBE.items()}); return m.hold('weapon', level_walk(w)).hold('hand_l', UNDER).hold('hand_r', HANDLE).set('elbow_r', ELBOW)
+def shrug(m, a, b, on=True):
+    """Between the seconds a and b the strap goes on his shoulder, or off it. On: the shoulder drops and comes up under it. Off: it jerks up and drops away below it."""
+    d = b - a; o = (0, 0, 0); y = curve([(a - .1, o), (a + .45 * d, (-17, 9, 7)), (b + .01, (10, -4, -5)), (min(b + .16, m.seconds), o)] if on else [(a - .12, o), (a + .1 * d, (11, -3, -4)), (a + .6 * d, (-16, 8, 7)), (b + .12, (3, 0, -1)), (b + .26, o)], m.t)
+    return m.add('shoulder_r', y[:, :2]).add('back.turn', y[:, 2], 2)
 def first_steps(go, level, elbow, first, worn, tube_, left, right, out):
     """From `stand` into walking or running: the round without its beginning, so that the left foot stands below him and the right one goes ahead. The tube comes down from the shoulder, the right hand goes from the grip through the strap to the handle, and the left one stays below the tube."""
     whole, (w, *_) = go(); n = int(round(first * (whole.n - 1))); m = Move((whole.n - 1 - n) / RATE, False, STANDS, LIE_TUBE); m.ch = {k: v[n:].copy() for k, v in whole.ch.items()}; T = whole.seconds; m.about.update(way=whole.about['way'] * (1 - n / (whole.n - 1)), steps=[m.seconds, whole.about['steps'][1] - n / RATE]); t = m.t
-    m.hold('weapon', ON_SHOULDER, (.0, worn[1], level(w[n:]), tube_)).hold('hand_l', BELOW, (.0, .3, UNDER, left)).hold('hand_r', RIGHT, (.05, worn[1] - .06, HANDLE, right)); m.key('elbow_r', (0, None), (worn[1], elbow), (m.seconds, elbow)); m.key('elbow_l', (0, None), (.25, out), (.5, None), (m.seconds, None)); m.about['worn'] = soft((t - worn[0]) / (worn[1] - worn[0])); return m
+    m.hold('weapon', ON_SHOULDER, (.0, worn[1], level(w[n:]), tube_)).hold('hand_l', BELOW, (.0, .3, UNDER, left)).hold('hand_r', RIGHT, (.05, worn[1] - .06, HANDLE, right)); m.key('elbow_r', (0, None), (worn[1], elbow), (m.seconds, elbow)); m.key('elbow_l', (0, None), (.25, out), (.5, None), (m.seconds, None)); m.about['worn'] = soft((t - worn[0]) / (worn[1] - worn[0])); return shrug(m, *worn)
 def tube_set_off(): return first_steps(walking, level_walk, ELBOW, .21, (.16, .6), (-.38, -.92, -.63), (-.05, .49, 1.85), (-1.36, 1.64, -.26), (.44, 1.19, -.71))
 def tube_dash_off(): return first_steps(lambda: running(lean=20.), level_run, FAST_ELBOW, .1, (.14, .5), (-.17, -.73, -.87), (-.56, .28, .82), (-.91, 1.76, .01), (-.19, .81, -.63))
 
@@ -133,39 +137,61 @@ def tube_lower(seconds=.9):
 def tube_take_aim(seconds=.55):
     """Out of the run to `aim`: the strap slips off his shoulder while the tube goes up past it, the hands change from the handle to the grips."""
     low = {**AIM, 'hips.place': (.25, .1, 7.0), 'hips.turn': (-6, 7, 0), 'back.turn': (4, 9, 0), 'look.turn': (0, 5, 0), 'elbow_r': ELBOW}; m = tube(seconds, low).feet((AIM_FEET[0],), ((-.5, -.95, -20), (0., .24, *AIM_FEET[1], .5)), dict(l=[(0, -14), (.1, 0)], r=[(0, 0)])); t = m.t; on_the_way(m, low, AIM, soft(t / .42)); k = lambda *q: curve(q, t); o = (0, 0, 0)
-    m.add('hips.place', k((0, o), (.2, (0, 0, -.2)), (.36, (0, 0, .06)), (.55, o))).add('back.turn', k((0, o), (.16, (-7, 0, 5)), (.34, (2, -3, -2)), (.55, o))).add('shoulder_r', k((0, (0, 0)), (.16, (-9, 4)), (.32, (6, 0)), (.55, (0, 0))))
-    m.about['worn'] = 1 - soft((t - .02) / .3); return m.hold('weapon', SLUNG_RUN, (.02, .44, TO_SIGHT, (1.56, -1.95, .11))).hold('hand_l', UNDER, (.06, .34, LEFT, (.3, .3, 0))).hold('hand_r', HANDLE, (.13, .37, RIGHT, (.28, 1.33, -.34)))
+    m.add('hips.place', k((0, o), (.2, (0, 0, -.2)), (.36, (0, 0, .06)), (.55, o))).add('back.turn', k((0, o), (.16, (-7, 0, 5)), (.34, (2, -3, -2)), (.55, o)))
+    m.about['worn'] = 1 - soft((t - .02) / .3); shrug(m, .02, .3, False); return m.hold('weapon', SLUNG_RUN, (.02, .44, TO_SIGHT, (1.56, -1.95, .11))).hold('hand_l', UNDER, (.06, .34, LEFT, (.3, .3, 0))).hold('hand_r', HANDLE, (.13, .37, RIGHT, (.28, 1.33, -.34)))
 def tube_halt(seconds=.9):
     """Out of walking or running to `stand`: he comes up, sets the right foot beside the left, shrugs the strap off and has the tube on his shoulder."""
     low = {**STANDS, 'hips.place': (.2, .05, 7.25), 'hips.turn': (-6, 5, 0), 'back.turn': (4, 7, 0), 'look.turn': (0, 4, 0), 'elbow_r': ELBOW}; m = tube(seconds, low).feet((EASE_FEET[0],), ((-1.1, -.95, -14), (.02, .3, *EASE_FEET[1], .5)), dict(l=[(0, -12), (.1, 0)], r=[(0, 20), (.06, 0)])); t = m.t; on_the_way(m, low, STANDS, soft(t / .6)); k = lambda *q: curve(q, t); o = (0, 0, 0)
-    m.add('hips.place', k((0, o), (.22, (.12, 0, -.22)), (.5, (-.05, 0, .04)), (.7, (0, 0, -.06)), (.9, o))).add('back.turn', k((0, o), (.18, (-4, 5, 5)), (.46, (2, -5, -2)), (.7, (0, 2, 0)), (.9, o))).add('shoulder_r', k((0, (0, 0)), (.16, (-10, 4)), (.4, (8, 0)), (.7, (0, 0)), (.9, (0, 0))))
-    m.key('elbow_l', (0, None), (.3, (.2, .92, -.62)), (.7, None), (seconds, None)); m.about['worn'] = 1 - soft((t - .08) / .34); return m.hold('weapon', SLUNG_RUN, (.06, .62, ON_SHOULDER, (-.47, -1.28, -.55))).hold('hand_l', UNDER, (.3, .64, BELOW, (.12, .08, .14))).hold('hand_r', HANDLE, (.2, .52, RIGHT, (-.39, 1.77, -.34)))
+    m.add('hips.place', k((0, o), (.22, (.12, 0, -.22)), (.5, (-.05, 0, .04)), (.7, (0, 0, -.06)), (.9, o))).add('back.turn', k((0, o), (.18, (-4, 5, 5)), (.46, (2, -5, -2)), (.7, (0, 2, 0)), (.9, o)))
+    m.key('elbow_l', (0, None), (.3, (.2, .92, -.62)), (.7, None), (seconds, None)); m.about['worn'] = 1 - soft((t - .12) / .34); shrug(m, .12, .46, False); return m.hold('weapon', SLUNG_RUN, (.06, .62, ON_SHOULDER, (-.47, -1.28, -.55))).hold('hand_l', UNDER, (.3, .64, BELOW, (.12, .08, .14))).hold('hand_r', HANDLE, (.2, .52, RIGHT, (-.39, 1.77, -.34)))
 
 # ---------------------------------------------------------------- a new tube
 BAR = lambda bone, x=(0, 0, -1), high=1.13: Hold(bone, (0, 0, high), x, (1, 0, 0))                              # the right hand on the handle of a tube, from above or from its side
-def thrown(m, bone, at, lies=1., sinks=2.6, deep=4.4):
-    """What flies out of his hand at the time `at` while `bone` is where it was: it goes on as that was going, falls, turns over a little, lies there, and sinks slowly into the ground."""
-    m.solve(); i = int(round(at * RATE)); P, R = m.W[bone]; del m.W; p0, R0 = P[i], R[i]; v = (P[i] - P[i - 2]) * RATE / 2; s = np.maximum(m.t - i / RATE, 0); high = .98; end = (v[2] + np.sqrt(v[2] ** 2 + 2 * G * max(p0[2] - high, .01))) / G; air = np.minimum(s, end); on = s - air
-    hop = np.maximum(1.1 * np.sin(np.clip(on / .24, 0, 1) * np.pi), 0) * .35; z = p0[2] + v[2] * air - G * air ** 2 / 2 + hop - deep * soft((on - lies) / sinks); way = air + .25 * (1 - np.exp(-on / .25)); yaw = np.degrees(np.arctan2(R0[1, 0], R0[0, 0])); flat = turn(yaw - 24 * way, 0, 90. + 0 * s)
-    Q = part_way(np.repeat(R0[None], m.n, 0), flat, soft(s / (end + .1))) @ turn(0, 9 * np.exp(-on / .12) * np.sin(on * 22) * (on > 0), 0); before = (np.arange(m.n) < i)[:, None]; Q = np.where(before[..., None], R, Q)
-    return Hold('ground', np.where(before, P, np.stack([p0[0] + v[0] * way, p0[1] + v[1] * way, z], -1)), Q[:, :, 0], Q[:, :, 2]), (np.arange(m.n) >= i) * (on < lies + sinks)
-def tube_load(seconds=6.):
-    """In the quiet: down from the shoulder, the right hand takes the empty tube by its handle, turns it loose and draws it off the sight; it drops into its strap, and by that he swings it behind his back and lets it fly. A new one by strap and handle from behind his pack, up in a swing, onto
-    the sight, and up again. The left hand holds the sight all the time.
-    The new one is `load` from the moment in which the old one flies: `other`, the old one, appears exactly where `load` is, behind his back, and goes on while his hand stays. So nothing comes out of nothing, and whoever breaks it off has a tube in his hand."""
-    m = tube_stand(seconds, True); T = seconds; H = Hold; dip = lambda *q: curve([*q, (T, (0, 0, 0))], m.t); o = (0, 0, 0); lie = V(*LIE_TUBE['load']); t = m.t
-    gone = 1.9; on = 3.72; there = 4.05                                                                        # the old one flies; the new one meets the sight; it is fast
-    m.add('hips.place', dip((0, o), (.6, (.05, .1, -.22)), (1.3, (-.05, .1, -.2)), (1.62, (.0, .2, -.36)), (1.95, (-.05, .15, -.2)), (2.3, (.1, .1, -.34)), (3.0, (0, .1, -.3)), (3.75, (-.06, .1, -.26)), (4.1, (.05, .05, -.2)), (4.6, (.03, 0, -.28)), (5.1, (0, 0, .02)), (5.6, o)))
-    m.add('hips.turn', dip((0, o), (.6, (4, 2, 0)), (1.25, (-4, 2, -1)), (1.55, (2, 2, 2)), (1.95, (-20, 2, 2)), (2.5, (-18, 1, 1)), (3.1, (-3, 3, 0)), (3.8, (4, 2, 0)), (4.6, (2, 1, 0)), (5.6, o)))
-    m.add('back.turn', dip((0, o), (.6, (4, 9, 2)), (1.25, (-4, 10, 1)), (1.55, (2, 10, -4)), (1.95, (-26, 6, 6)), (2.2, (-22, 8, 5)), (2.35, (-26, 6, 7)), (2.55, (-20, 7, 4)), (3.15, (-4, 7, -2)), (3.75, (5, 11, 0)), (4.15, (4, 10, 0)), (4.7, (2, 3, 0)), (5.1, (0, -2, 0)), (5.6, o)))
-    m.add('look.turn', dip((0, o), (.5, (-6, 24, 0)), (1.2, (-22, 27, 3)), (1.65, (-44, 26, 4)), (2.0, (-62, 20, 4)), (2.5, (-60, 24, 4)), (3.1, (-28, 20, 0)), (3.7, (-12, 27, 0)), (4.15, (-10, 25, 0)), (4.6, (-8, 8, 0)), (5.2, o), (5.6, o)))
-    wob = 1.6 * knock(t, 1.14, 2.2, .4) - 2.6 * knock(t, on, 2.6, .4) - 1.2 * knock(t, there, 3, .4); low = moved(SLUNG_RUN, np.stack([0 * wob, .03 * wob, .05 * wob], -1), turn(wob, wob, 0)); grip = H('weapon', (-.06, 1.39, -.05), (1.27, .22, -.23), (-.48, .17, .89)); reach = V(0, .5, 0) * (soft((t - .4) / .3) * soft((4.32 - t) / .25))[:, None]
-    m.hold('weapon', ON_SHOULDER, (.05, .78, moved(low, reach), (1.56, -1.95, .11)), (4.45, 5.2, ON_SHOULDER, (1.56, -1.95, .11))).hold('hand_l', BELOW, (.05, .32, Loose('chest', (2.3, 1.9, -.2))), (.5, .95, grip, (1.69, 1.19, .03)), (4.08, 4.36, UNDER, (-.44, .5, -.17)), (4.45, 4.75, Loose('chest', (2.3, 1.9, -.2))), (4.85, 5.3, BELOW)).key('elbow_r', (0, None), (.6, ELBOW), (1.6, ELBOW), (2.2, (-.41, -1.91, -.36)), (2.7, (.05, -.8, -.08)), (3.2, ELBOW), (4.5, ELBOW), (5.1, None), (T, None)).key('elbow_l', (0, None), (.5, (0, .55, -.71)), (4.4, (-.1, .8, -.6)), (5., None), (T, None))
-    free = H('weapon', lie); loose = H('weapon', lie, (1, 0, 0), (0, .35, .94)); off = H('weapon', lie + V(-2.47, -1.03, 0.41), (1, 0, .08), (0, .35, .94)); dropped = H('chest', (1.01, -3.81, -2.29), (.93, .3, .14), (.21, -.5, .76))
-    flung = H('chest', (-4.46, -1, -2.04), (-.21, -.88, .2), (.52, -.17, .86)); behind = H('chest', (-3.73, -2.45, -0.04), (-0.58, 0.51, 1.57), (-0.22, 0.61, -0.53)); beside = H('chest', (-0.09, -3.75, -1.14), (0.23, -1.01, 0.65), (-0.95, -1.73, -0.03)); up = H('chest', (1.11, -4.94, -0.79), (.55, .4, .7), (.3, -.85, .4)); take = BAR('load', (0, -0.73, 0.68)); slip = BAR('load', (0, -0.88, 0.47), 2.4); new = H('load', (0, 0, 1.13), (0, -0.84, 0.55), (1, 0, 0))
-    m.hold('load', free, (1.05, 1.15, loose), (1.15, 1.5, off, (.58, .23, -.15)), (1.48, 1.68, dropped), (1.62, 2.1, flung, (-2.28, -2.29, .17)), (2.02, 2.45, behind), (2.45, 2.85, beside, (-1.15, -.2, .51)), (2.75, 3.2, up), (3.08, 3.52, off), (3.48, on, loose, (-.29, -.49, -.89)), (on + .18, there, free))
-    m.hold('hand_r', RIGHT, (.17, .6, take, (.47, 2.25, -.41)), (1.5, 1.68, slip), (2.0, 2.18, new), (4.64, 5.07, RIGHT, (.93, 2.32, -.12))).key('fist_r', (0, None), (.15, None), (.35, .15), (.65, .9), (4.6, .9), (4.8, .15), (5.1, None), (T, None))
-    m.about['by_hand'] = soft((t - 1.46) / .06) * soft((2.1 - t) / .08); old, seen = thrown(m, 'load', gone); m.hold('other', old).set('other.size', seen); return m
+def thrown(m, bone, at, lies=1.9, sinks=.85, deep=4.4):
+    """What flies out of his hand at the time `at` while `bone` is where it was: it goes on as that was going, falls, turns over a little and lies there, and then the ground takes it, slowly at first and faster and faster, so that nothing of it is left lying."""
+    m.solve(); i = int(round(at * RATE)); P, R = m.W[bone]; C, c = m.W['chest'][1][i], m.W['chest'][0][i]; h, H_ = m.W['hand_r'][0], m.W['hand_r'][1] @ SKELETON.turn['weapon']; g = h + mul(m.W['hand_r'][1], SKELETON.way('hand_r', 'weapon')); del m.W
+    p0, R0 = P[i], R[i]; v = (P[i] - P[i - 2]) * RATE / 2; s = np.maximum(m.t - i / RATE, 0); high = .98; end = (v[2] + np.sqrt(v[2] ** 2 + 2 * G * max(p0[2] - high, .01))) / G; air = np.minimum(s, end); on = s - air
+    hop = np.maximum(1.1 * np.sin(np.clip(on / .24, 0, 1) * np.pi), 0) * .35; z = p0[2] + v[2] * air - G * air ** 2 / 2 + hop - deep * np.clip((on - lies) / sinks, 0, 1) ** 2.4; way = air + .25 * (1 - np.exp(-on / .25)); yaw = np.degrees(np.arctan2(R0[1, 0], R0[0, 0])); flat = turn(yaw - 24 * way, 0, 90. + 0 * s)
+    Q = part_way(np.repeat(R0[None], m.n, 0), flat, soft(s / (end + .1))) @ turn(0, 9 * np.exp(-on / .12) * np.sin(on * 22) * (on > 0), 0); before = (np.arange(m.n) <= i)[:, None]; Q = np.where(before[..., None], R, Q)
+    hand = Hold('chest', back(C) @ (g[i] - c) + .05 * (1 - np.exp(-s / .05))[:, None] * (back(C) @ (g[i] - g[i - 2]) * RATE / 2), back(C) @ H_[i][:, 0], back(C) @ H_[i][:, 2])          # the hand that let it go swings on a little
+    return Hold('ground', np.where(before, P, np.stack([p0[0] + v[0] * way, p0[1] + v[1] * way, z], -1)), Q[:, :, 0], Q[:, :, 2]), (np.arange(m.n) > i) * (on < lies + sinks), hand
+def by_its_handle(t, hand, points, handle, space='chest'):
+    """A tube that hangs from his fist by its handle: keys of where the handle is, where the mouth points and where the handle looks, in the space of a bone."""
+    at, x, z = (curve(k, t) for k in (hand, points, handle)); x = unit(x); z = unit(z - x * (x * z).sum(-1, keepdims=True)); return Hold(space, at - 1.13 * z, x, z)
+GRIP = [(0, -40), (2.7, -40), (3.2, -80), (3.5, -75), (3.82, 15), (4.06, 33), (6.5, 33)]
+def round_the_bar(t, keys):
+    """The right fist on the handle of `load`: keys of how far it has turned round it, 90 from below and -90 from above."""
+    a = np.radians(curve(keys, t)[:, 0]); return Hold('load', (0, 0, 1.13), np.stack([0 * a, -np.cos(a), np.sin(a)], -1), (1, 0, 0))
+def tube_load(seconds=6.5):
+    """In the quiet: down from the shoulder, the right hand takes the empty tube by its handle, turns it loose and draws it off the sight; it drops into its strap, and by that he swings it behind his back and lets it fly. With that swing he goes down on his haunches: another one lies in the sand
+    beside his right foot, where nobody has seen it. He tears it out by its handle, its whole weight hangs from his arm, he leans against it, comes up with it and lets it swing round his right side, steps under it with the right foot and catches it with a bent knee; the sight goes on, both hands
+    heave it up, the shoulder gives way below it, and he lets go of his breath.
+    `load` is the old one until it flies. Then that is `other`, and `load` is not there until he pulls: then it is the new one, still below the ground."""
+    m = tube_stand(seconds, True); T = m.seconds; H = Hold; t = m.t; o = (0, 0, 0); dip = lambda *q: curve([*q, (T, o)], t); lie = V(*LIE_TUBE['load'])
+    gone, grasp, pulls, caught, on, there = 1.9, 2.5, 2.6, 3.72, 3.96, 4.25                                  # the old one flies; his hand closes round the handle of the new one; it comes out of the sand; its weight is before him; it meets the sight; it is fast
+    m.feet((EASE_FEET[0],), (EASE_FEET[1], (3.14, 3.48, .95, -2.0, -34, .55), (5.4, 5.72, *EASE_FEET[1], .4)), dict(l=[(0, 0), (2.1, 0), (2.46, 10), (3.1, 12), (3.6, 0), (T, 0)], r=[(0, 0), (2.1, 0), (2.44, 16), (2.8, 10), (3.14, 0), (T, 0)]))
+    m.add('hips.place', dip((0, o), (.6, (.05, .1, -.22)), (1.3, (-.05, .1, -.2)), (1.62, (.0, .2, -.36)), (1.95, (-.05, .15, -.3)), (2.2, (-.1, -.1, -2.0)), (2.46, (-.15, -.4, -4.4)), (2.62, (-.1, -.25, -4.2)), (2.85, (0, .1, -3.0)), (3.12, (.1, .45, -1.5)), (3.45, (.04, .1, -.5)), (caught, (.12, -.26, -1.15)), (4.1, (.04, -.1, -.52)), (4.48, (0, -.05, -.86)), (4.86, (.06, -.05, .02)), (5.08, (.02, -.05, .04)), (5.26, (-.02, -.12, -.5)), (5.6, (0, 0, -.06)), (6.05, (0, 0, -.1)), (6.4, o)))
+    m.add('hips.turn', dip((0, o), (.6, (4, 2, 0)), (1.25, (-4, 2, -1)), (1.55, (2, 2, 2)), (1.95, (-20, 2, 2)), (2.46, (-34, 16, 4)), (2.64, (-33, 18, 2)), (3.12, (-14, 8, -10)), (3.45, (8, 3, -6)), (caught, (10, -1, 2)), (4.1, (5, 3, 1)), (4.48, (2, 9, 0)), (4.86, (0, -4, 1)), (5.26, (-2, 4, 4)), (5.7, o)))
+    m.add('back.turn', dip((0, o), (.6, (4, 9, 2)), (1.25, (-4, 10, 1)), (1.55, (2, 10, -4)), (1.95, (-26, 6, 6)), (2.46, (-34, 42, 16)), (2.64, (-33, 42, 11)), (2.86, (-27, 33, 0)), (3.12, (-15, 18, -11)), (3.45, (6, 7, -9)), (caught, (8, -5, -1)), (4.1, (6, 10, 0)), (4.48, (4, 17, 0)), (4.86, (0, -8, 0)), (5.08, (0, -7, 0)), (5.26, (0, 8, 4)), (5.65, (0, -5, 0)), (6.1, (0, 4, 0)), (6.45, o)))
+    m.add('look.turn', dip((0, o), (.5, (-6, 24, 0)), (1.2, (-22, 27, 3)), (1.65, (-44, 26, 4)), (1.95, (-62, 20, 4)), (2.36, (-66, 44, 4)), (2.64, (-62, 43, 4)), (3.15, (-46, 32, 0)), (3.5, (-10, 30, 0)), (4, (-8, 30, 0)), (4.45, (-6, 27, 0)), (4.86, (-2, 0, 0)), (5.26, (-6, 9, 5)), (5.65, (-2, -8, 0)), (6.1, (0, 8, 0)), (6.45, o)))
+    m.add('shoulder_r', curve([(0, (0, 0)), (1.95, (0, 0)), (2.46, (-12, 4)), (2.66, (-16, 2)), (3.15, (-10, 4)), (3.5, (-5, 8)), (caught, (-9, 4)), (4.2, (0, 0)), (4.8, (8, 0)), (5.27, (-11, 2)), (5.6, (3, -3)), (6.1, (-2, 0)), (T, (0, 0))], t))
+    m.add('shoulder_l', curve([(0, (0, 0)), (4.5, (0, 0)), (4.9, (9, 3)), (5.27, (-3, 0)), (5.65, (7, -3)), (6.1, (-4, 0)), (T, (0, 0))], t))
+    down = soft((t - 2.05) / .35) * soft((3.3 - t) / .5); m.add('bag.turn', dip((0, o), (1.2, o), (1.57, (0, 0, -12)), (2.1, (0, 0, -10)), (2.5, (0, 0, -25)), (3.8, (0, 0, -40)), (4.6, (0, 0, -30)), (5.4, (0, 0, -28)), (5.8, o)))
+    wob = 1.6 * knock(t, 1.14, 2.2, .4) - 1.6 * knock(t, caught, 2.2, .4) - 2.6 * knock(t, on, 2.6, .4) - 1.2 * knock(t, there, 3, .4); low = moved(SLUNG_RUN, np.stack([0 * wob, .03 * wob, .05 * wob], -1), turn(wob, wob, 0)); grip = H('weapon', (-.06, 1.39, -.05), (1.27, .22, -.23), (-.48, .17, .89)); reach = V(0, .5, 0) * (soft((t - .4) / .3) * soft((4.52 - t) / .25))[:, None] + down[:, None] * V(.6, .8, .8)
+    m.hold('weapon', ON_SHOULDER, (.05, .78, moved(low, reach), (1.56, -1.95, .11)), (4.58, 5.3, ON_SHOULDER, (.08, -1.48, -.76)))
+    m.hold('hand_l', BELOW, (.05, .32, Loose('chest', (2.3, 1.9, -.2))), (.5, .95, grip, (1.69, 1.19, .03)), (4.24, 4.54, moved(BELOW, turn_=turn(40)), (-.41, .72, -.66)), (4.6, 5.15, BELOW))
+    m.key('elbow_r', (0, None), (.6, ELBOW), (1.6, ELBOW), (2.2, (-.9, -1.2, .1)), (2.7, (-.6, -1.2, -.3)), (3.5, ELBOW), (4.6, ELBOW), (5.25, None), (T, None)).key('elbow_l', (0, None), (.5, (0, .55, -.71)), (4.5, (-.1, .8, -.6)), (5.2, None), (T, None))
+    take = BAR('load', (0, -0.73, 0.68)); slip = BAR('load', (0, -0.88, 0.47), 2.4); new = round_the_bar(t, GRIP)
+    free = H('weapon', lie); loose = H('weapon', lie, (1, 0, 0), (0, .35, .94)); off = H('weapon', lie + V(-2.47, -1.03, 0.41), (1, 0, .08), (0, .35, .94)); dropped = H('chest', (1.01, -3.81, -2.29), (.93, .3, .14), (.21, -.5, .76)); flung = H('chest', (-4.46, -1, -2.04), (-.21, -.88, .2), (.52, -.17, .86))
+    parts = [(1.05, 1.15, loose), (1.15, 1.5, off, (.58, .23, -.15)), (1.48, 1.68, dropped), (1.62, 2.1, flung, (-2.28, -2.29, .17))]; hands = [(.17, .6, take, (.47, 2.25, -.41)), (1.5, 1.68, slip)]
+    m.hold('load', free, *parts).hold('hand_r', RIGHT, *hands); old, seen, open_ = thrown(m, 'load', gone); then = gone + .01, gone + .03
+    torn = by_its_handle(t, [(grasp, (-1.2, -4.0, -.06)), (pulls, (-1.2, -4.0, -.04)), (2.74, (-1.15, -3.95, 1.2)), (2.88, (-.9, -3.85, 2.7)), (3.0, (-.5, -3.65, 4.1)), (3.12, (0, -3.65, 5.2)), (3.26, (.6, -3.7, 6.0)), (3.44, (1.4, -3.65, 6.6))], [(grasp, (.80, -.60, -.0)), (pulls + .02, (.8, -.6, -.01)), (2.74, (.8, -.58, -.16)), (2.94, (.83, -.54, -.26)), (3.2, (.93, -.3, -.32)), (3.44, (.95, .1, -.3))], [(grasp, (.0, .1, 1)), (2.94, (.1, .3, .95)), (3.3, (.15, .3, .95))], 'ground')
+    swing = by_its_handle(t, [(3.4, (1.3, -3.1, -3.15)), (caught, (2.8, -2.3, -2.0)), (3.9, (2.9, -2.1, -1.1))], [(3.4, (.98, .1, -.2)), (caught, (.55, .8, .02)), (3.9, (.42, .9, .1))], [(3.4, (.15, .3, .95)), (caught, (.2, .2, .95)), (3.9, (.2, 0, 1))])
+    m.hold('load', free, *parts, (*then, torn), (3.26, 3.54, swing), (3.6, 3.86, off), (3.8, on, loose), (on + .1, there, free))
+    m.hold('hand_r', RIGHT, *hands, (*then, open_), (1.97, grasp, new, (.3, -1.6, .5)), (4.76, 5.18, RIGHT, (.64, 2.74, -.31))).key('fist_r', (0, None), (.15, None), (.35, .15), (.65, .9), (1.86, .9), (1.94, .25), (2.3, .2), (grasp + .03, .95), (4.8, .9), (4.96, .2), (5.25, None), (T, None))
+    i, comes = (int(round(a * RATE)) for a in (gone, pulls)); k = np.arange(m.n); m.about.update(by_hand=soft((t - 1.46) / .06) * (k <= i), anew=i + 1)
+    for b in ('load', 'strap', 'strap2', 'strap3'): m.ch[b + '.size'] = np.where((k > i) & (k < comes), 0., 1.)
+    m.hold('other', old).set('other.size', seen); return m
 
 # ---------------------------------------------------------------- the strap. It hangs on two rings of the tube, and its quarters on bones of their own: `strap` behind, `strap2`, `strap3` (Javelin.strap of weapons.py says how it lies at rest)
 STRAP_REST = lambda t: np.stack([-3.47 + 5. * t, -.62 - .48 * t * (1 - t), -.30 - 1.05 * (4 * t * (1 - t)) ** .8], -1)
@@ -174,7 +200,7 @@ STRAP_REST = lambda t: np.stack([-3.47 + 5. * t, -.62 - .48 * t * (1 - t), -.30 
 ALONG = (0., .16, .32, .5, .68, .84, 1.)
 WORN = np.array([(-1.32, -1.5, 1.05), (.02, -1.14, 2.36), (1.5, -.72, 1.0)]); PRESSED = np.array([(1, .25, -.1), (.1, .1, -1), (-1, 0, -.15)])
 WEBS = (6.9, 10.2)                                                                                          # how long it is when it hangs loose, and over the shoulder
-BODY = [('hips', (-.1, .5, .1), 'chest', (-.05, .5, 1.2), 1.3), ('hips', (-.1, -.5, .1), 'chest', (-.05, -.5, 1.2), 1.3), ('pack', (-.3, 0, -.8), 'pack', (-.3, 0, .7), .95), ('arm_r', (0, 0, 0), 'forearm_r', (0, 0, 0), .95), ('forearm_r', (0, 0, 0), 'hand_r', (0, 0, 0), .75), ('leg_r', (0, 0, 0), 'shin_r', (0, 0, 0), .85), ('shin_r', (0, 0, 0), 'foot_r', (0, 0, 0), .6), ('leg_l', (0, 0, 0), 'shin_l', (0, 0, 0), .85), ('head', (0, 0, .5), 'head', (0, 0, 1.3), 1.25)]
+BODY = [('hips', (-.1, .5, .1), 'chest', (-.05, .5, 1.2), 1.3), ('hips', (-.1, -.5, .1), 'chest', (-.05, -.5, 1.2), 1.3), ('pack', (-.3, 0, -.8), 'pack', (-.3, 0, .7), .95), ('arm_r', (0, 0, 0), 'forearm_r', (0, 0, 0), 1.1), ('forearm_r', (0, 0, 0), 'hand_r', (0, 0, 0), .85), ('leg_r', (0, 0, 0), 'shin_r', (0, 0, 0), .85), ('shin_r', (0, 0, 0), 'foot_r', (0, 0, 0), .6), ('leg_l', (0, 0, 0), 'shin_l', (0, 0, 0), .85), ('head', (0, 0, .5), 'head', (0, 0, 1.3), 1.25)]
 def strap(m, worn=0., wind=0., by_hand=None):
     """What the strap does while he does all that: a cord with weight that is drawn along by the tube, falls, swings, is stopped by him and by the ground, and is held by the shoulder where `worn` is 1, lies with its middle on the arm between hand and shoulder where it is less, hangs from the tube where it is 0 (for each picture), and is held in its middle by his right hand as far as `by_hand` says."""
     if not hasattr(m, 'W'): m.solve()
@@ -182,10 +208,14 @@ def strap(m, worn=0., wind=0., by_hand=None):
     W, n, N = m.W, m.n, 17; worn = np.broadcast_to(np.asarray(worn, float), (n,)); t = np.linspace(0, 1, N); (lp, lR), (cp, cR) = W['load'], W['chest']; A, B = (lp + mul(lR, STRAP_REST(k)) for k in (0., 1.)); pins = cp[:, None] + np.einsum('tij,kj->tki', cR, WORN); quarter = np.array([4, 8, 12])
     away = lambda a, b, p: unit((p - lp) - unit(b - a) * ((p - lp) * unit(b - a)).sum(-1, keepdims=True)); wrist, elbow, top = (W[k][0] for k in ('hand_r', 'forearm_r', 'arm_r')); upper = (elbow + top) / 2; tips = fist + unit(fist - wrist) * .9                 # the side of his arm that is turned away from the tube
     arm = np.stack([tips, fist + away(wrist, fist, fist) * .7, wrist + away(elbow, wrist, wrist) * .8, elbow + away(wrist, top, elbow) * .95, upper + away(elbow, top, upper) * 1.1, top + unit(mul(cR, V(-.1, -.8, 1.))) * 1.1, pins[:, 1]], 1); k = np.clip(np.searchsorted(ALONG, worn, 'right') - 1, 0, len(ALONG) - 2); f = (worn - np.array(ALONG)[k]) / np.diff(ALONG)[k]; i = np.arange(n)
-    pins[:, 1] = smooth(arm[i, k] * (1 - f)[:, None] + arm[i, k + 1] * f[:, None], .02, m.loop); firm = np.stack([soft((worn - .74) / .26), soft(worn / .1), soft((worn - .74) / .26)], -1)[..., None]
+    lies = arm[i, k] * (1 - f)[:, None] + arm[i, k + 1] * f[:, None]
+    solid_ = [(top, elbow, 1.25), (elbow, wrist, 1.), (wrist, tips, .8)] + [(W[a][0] + mul(W[a][1], V(*x)), W[b][0] + mul(W[b][1], V(*y)), r + .15) for a, x, b, y, r in BODY[:2]] + [tuple(W['weapon'][0] + mul(W['weapon'][1], V(x, .8, 1.3)) for x in (-.5, .8)) + (.95,)]
+    for _ in range(3):                                                       # from one side of the arm to the other it goes round it
+        lies = smooth(lies, .02, m.loop)
+        for p0, p1, r in solid_: d = p1 - p0; q = lies - p0 - d * np.clip(((lies - p0) * d).sum(1) / (d * d).sum(1), 0, 1)[:, None]; l = np.linalg.norm(q, axis=1); lies = lies + q / np.maximum(l, 1e-6)[:, None] * (np.maximum(r - l, 0) * np.clip((.97 - worn) / .1, 0, 1))[:, None]
+    pins[:, 1] = lies; firm = np.stack([soft((worn - .74) / .26), soft(worn / .1), soft((worn - .74) / .26)], -1)[..., None]
     limbs = [(W[a][0] + mul(W[a][1], V(*x)), W[b][0] + mul(W[b][1], V(*y)), r) for a, x, b, y, r in BODY] + [(lp + mul(lR, V(-4.9, 0, 0)), lp + mul(lR, V(4.9, 0, 0)), .68)]; a, b, rad = np.stack([l[0] for l in limbs], 1), np.stack([l[1] for l in limbs], 1), np.array([l[2] for l in limbs])
-    low = V(0, 0, .07); out = unit(((A + B) / 2 - cp)[0] * V(1, 1, 0)); dt = 1 / RATE / 6; fall = V(0, 0, -G + wind); w_ = np.where(np.arange(N) % (N - 1) == 0, 0., 1.)
-    x = A[0] + (B[0] - A[0]) * t[:, None] + (out * 1.6 + V(0, 0, -1.6)) * (4 * t * (1 - t))[:, None]; v = x * 0
+    low = np.minimum(.07, lp[:, 2] + .2); out = unit(((A + B) / 2 - cp)[0] * V(1, 1, 0)); dt = 1 / RATE / 6; fall = V(0, 0, -G + wind); w_ = np.where(np.arange(N) % (N - 1) == 0, 0., 1.)
     def hold_apart(x, e0, e1):
         d = e1 - e0; s = np.clip(np.einsum('nkj,kj->nk', x[:, None] - e0, d) / np.maximum((d * d).sum(-1), 1e-9), 0, 1); q = x[:, None] - (e0 + d * s[..., None]); far = np.linalg.norm(q, axis=-1); deep = np.maximum(rad - far, 0); return x + (q / np.maximum(far, 1e-6)[..., None] * deep[..., None]).sum(1) * w_[:, None]
     def step_(x, v, i, j, f, slow):
@@ -194,18 +224,24 @@ def strap(m, worn=0., wind=0., by_hand=None):
             for first in (0, 1):
                 k = np.arange(first, N - 1, 2); d = new[k + 1] - new[k]; l = np.linalg.norm(d, axis=1); c = np.maximum(l - long_, 0) / np.maximum(l, 1e-9) / np.maximum(w_[k] + w_[k + 1], 1); new[k] += d * (c * w_[k])[:, None]; new[k + 1] -= d * (c * w_[k + 1])[:, None]
             new[quarter] += (P - new[quarter]) * held; new[N // 2] += (mix(fist) - new[N // 2]) * mix(by_hand)
-            if z < .9: new = hold_apart(new, e0, e1)
-            new[1:-1, 2] = np.maximum(new[1:-1, 2], low[2])
-        v = (new - x) / dt * (1 - slow); on = new[:, 2] < low[2] + .01; v[on] *= .7; return new, v
-    for _ in range(360): x, v = step_(x, v, 0, 0, 0., .03)
+            if z < .97: new = hold_apart(new, e0, e1)
+            new[1:-1, 2] = np.maximum(new[1:-1, 2], mix(low))
+        v = (new - x) / dt * (1 - slow); on = new[:, 2] < mix(low) + .01; v[on] *= .7; return new, v
+    def at_rest(i):
+        x = A[i] + (B[i] - A[i]) * t[:, None] + (out * 1.6 + V(0, 0, -1.6)) * (4 * t * (1 - t))[:, None]; v = x * 0
+        for _ in range(360): x, v = step_(x, v, i, i, 0., .03)
+        return x, v
+    x, v = at_rest(0); anew = m.about.get('anew')                                                            # from the picture `anew` on it is another strap
     turns = 3 if m.loop and m.seconds < 5.2 else 1; X = np.empty((n, N, 3)); X[0] = x
     for _ in range(turns):
         X[0] = x
         for i in range(1, n):
-            for q in range(6): x, v = step_(x, v, i - 1, i, (q + 1) / 6, .012)
+            if i == anew: x, v = at_rest(i)
+            else:
+                for q in range(6): x, v = step_(x, v, i - 1, i, (q + 1) / 6, .012)
             X[i] = x
     if m.loop: k = min(max(3, n // 4), 12); X[-k:] += (X[0] - X[-1]) * soft((np.arange(k) + 1) / k)[:, None, None]
-    X = smooth(X, .018, m.loop); m.web = X; rest = STRAP_REST(t); toward = mul(np.swapaxes(cR, -1, -2) * 0 + cR, unit(PRESSED)[:, None])                # the side that lies on him
+    X = np.concatenate([smooth(q, .018) for q in (X[:anew], X[anew:])]) if anew else smooth(X, .018, m.loop); m.web = X; rest = STRAP_REST(t); toward = mul(np.swapaxes(cR, -1, -2) * 0 + cR, unit(PRESSED)[:, None])                # the side that lies on him
     for k, (bone, q) in enumerate(zip(('strap', 'strap2', 'strap3'), quarter)):
         T = X[:, q + 2] - X[:, q - 2]; face = unit(lR[:, :, 1] * (1 - worn)[:, None] + toward[k] * worn[:, None]); F = frame(T, face); F0 = frame(rest[q + 2] - rest[q - 2], V(0, 1, 0)); W[bone] = (X[:, q], F @ F0.T)
     m.place_bones(); return m
@@ -223,19 +259,19 @@ def tube_shift_weight(seconds=6.6):
     m.hold('weapon', ON_SHOULDER, (.1, .9, low, (2.06, -1.59, .52)), (4.7, 5.5, ON_SHOULDER, (1.69, -1.6, -.08))).hold('hand_r', RIGHT, (.24, .7, HANDLE, (.28, 1.51, -.23)), (1.15, 1.75, under_strap, (.5, -.5, .2)), (3.75, 4.35, HANDLE, (.5, -.5, .2)), (4.9, 5.37, RIGHT, (.12, 1.61, -.49)))
     m.hold('hand_l', BELOW, (.1, .4, Loose('chest', (2.3, 1.9, -.2))), (.75, 1.1, UNDER), (1.3, 1.9, SIDE, (.2, .7, 0)), (4.0, 4.5, UNDER, (.2, .6, 0)), (4.7, 5.0, Loose('chest', (2.3, 1.9, -.2))), (5.15, 5.7, BELOW)); m.key('elbow_r', (0, None), (.7, ELBOW), (1.2, ELBOW), (1.8, (-.2, -.9, -.4)), (3.7, (-.2, -.9, -.4)), (4.3, ELBOW), (4.8, ELBOW), (5.5, None), (seconds, None))
     for h, a, b in (('r', 1.15, 3.9), ('l', 1.3, 4.1)): m.key(f'fist_{h}', (0, None), (a, None), (a + .3, .3), (a + .6, .75 if h == 'r' else .35), (b, .6 if h == 'r' else .35), (b + .5, None), (seconds, None))
-    m.about['worn'] = soft((t - .4) / .5) * soft((5.28 - t) / .5); return m
+    m.about['worn'] = soft((t - .4) / .5) * soft((5.28 - t) / .5); shrug(m, .4, .9); return shrug(m, 4.78, 5.28, False)
 OVERHAND = Hold('load', (0, 0, 1.13), (0, 1, 0), (-1, 0, 0))                                                  # the handle from above, the thumb to the rear
 def tube_look_about(seconds=8.6):
     """He tips it over his shoulder and sets it upright on its front cap, leans on the other end, looks to the left and over his right shoulder, bends for the handle and has it up again."""
     m = tube_stand(seconds, True); t = m.t; k = lambda *q: curve(q, t); o = (0, 0, 0); tap = .3 * knock(t, 1.22, 2.6, .35)
-    m.add('hips.place', k((0, o), (.6, (.25, -.15, -.35)), (1.2, (.2, -.5, -1.9)), (1.9, (.25, -.55, -.12)), (4.4, (.25, -.6, -.1)), (6.2, (.25, -.5, -.3)), (6.8, (.2, -.5, -1.95)), (7.5, (0, 0, -.3)), (7.9, (0, 0, .03)), (8.3, o), (seconds, o))).add('hips.turn', k((0, o), (1.2, (-16, 8, 7)), (2.0, (-4, 2, 5)), (6.1, (-4, 2, 5)), (6.8, (-16, 9, 7)), (7.7, o), (seconds, o)))
-    m.add('back.turn', k((0, o), (.6, (-4, 10, 3)), (1.2, (-12, 18, -1)), (2.0, (-6, 4, 5)), (3.0, (6, 4, 4)), (4.4, (-10, 3, 5)), (6.0, (-6, 4, 5)), (6.8, (-12, 20, -1)), (7.5, (0, 5, 0)), (7.9, (0, -3, 0)), (8.3, o), (seconds, o))).add('look.turn', k((0, o), (.7, (-20, 24, 0)), (1.3, (-22, 30, -30)), (2.1, (10, 4, 0)), (2.8, (44, 2, -3)), (3.7, (48, 3, -3)), (4.6, (-46, 1, 3)), (5.6, (-50, 3, 3)), (6.4, (-22, 24, 0)), (6.9, (-20, 30, -30)), (7.7, o), (seconds, o)))
+    m.add('hips.place', k((0, o), (.6, (.25, -.15, -.35)), (1.2, (.2, -.5, -1.9)), (1.9, (.15, -.22, -.1)), (4.4, (.15, -.26, -.07)), (6.2, (.2, -.3, -.3)), (6.8, (.2, -.5, -1.95)), (7.5, (0, 0, -.3)), (7.9, (0, 0, .03)), (8.3, o), (seconds, o))).add('hips.turn', k((0, o), (1.2, (-16, 8, 7)), (2.0, (-4, 2, 5)), (6.1, (-4, 2, 5)), (6.8, (-16, 9, 7)), (7.7, o), (seconds, o)))
+    m.add('back.turn', k((0, o), (.6, (-4, 10, 3)), (1.2, (-12, 18, -1)), (2.0, (-6, 4, 5)), (3.0, (6, 4, 4)), (4.4, (-10, 3, 5)), (6.0, (-6, 4, 5)), (6.8, (-12, 20, -1)), (7.5, (0, 5, 0)), (7.9, (0, -3, 0)), (8.3, o), (seconds, o))).add('shoulder_r', np.stack([9 * soft((t - 1.5) / .4) * soft((6.3 - t) / .4), 0 * t], -1)).add('look.turn', k((0, o), (.7, (-20, 24, 0)), (1.3, (-22, 30, -30)), (2.1, (10, 4, 0)), (2.8, (44, 2, -3)), (3.7, (48, 3, -3)), (4.6, (-46, 1, 3)), (5.6, (-50, 3, 3)), (6.4, (-22, 24, 0)), (6.9, (-20, 30, -30)), (7.7, o), (seconds, o)))
     m.add('hips.place', -.14 * soft((t - .8) / .8) * soft((7.2 - t) / .8), 1).add('knee_r.out', -2. * soft((t - .6) / .4) * soft((7.4 - t) / .4))                 # it stands beside his knee and not before it
     stands = Hold('ground', np.stack([2.41 + .02 * tap, -5.19 + 0 * t, 2.66 + .06 * np.abs(tap)], -1), V(.04, .0, -1) + np.stack([.06 * tap, .04 * tap, 0 * tap], -1), V(-.95, -.3, 0)); over = Hold('ground', (2.64, -4.15, 11.49), (0.97, 0.13, -0.54), (-0.54, -0.72, -1.26))
-    m.hold('weapon', ON_SHOULDER, (.1, .82, over, (-1.35, 0.60, 2.65)), (.72, 1.25, stands, (-0.16, -1.63, 0.73)), (6.85, 7.35, over, (0.37, -1.66, -0.25)), (7.1, 7.85, ON_SHOULDER, (0.21, 1.24, 2.69))); top = Hold('ground', (1.22, -4.02, 10.68), (0.92, 0.39, -.1), (-0.39, 0.92, .2))
-    m.hold('hand_r', RIGHT, (.2, .6, OVERHAND, (.03, -.76, .14)), (1.22, 1.8, top, (.67, -1.34, .31)), (6.15, 6.75, OVERHAND, (-1.14, 1.09, .92)), (7.42, 7.93, RIGHT, (.75, .6, -.23))); m.hold('hand_l', BELOW, (.15, .45, Loose('chest', (2.2, 1.9, -.8))), (.6, 1.5, SIDE), (7.1, 7.5, Loose('chest', (2.3, 1.6, .2))), (7.6, 8.2, BELOW))
+    m.hold('weapon', ON_SHOULDER, (.1, .82, over, (-1.35, 0.60, 2.65)), (.72, 1.25, stands, (-0.16, -1.63, 0.73)), (6.85, 7.35, over, (0.37, -1.66, -0.25)), (7.1, 7.85, ON_SHOULDER, (0.21, 1.24, 2.69))); top = Loose('ground', (2.95, -3.55, 10.5))          # his lower arm lies across the cap, and the hand hangs over
+    m.hold('hand_r', RIGHT, (.2, .6, OVERHAND, (.03, -.76, .14)), (1.3, 1.84, top, (0, -2.2, 2.7)), (6.05, 6.75, OVERHAND, (-2, 1.09, 2)), (7.42, 7.93, RIGHT, (.75, .6, -.23))); m.hold('hand_l', BELOW, (.15, .45, Loose('chest', (2.2, 1.9, -.8))), (.6, 1.5, SIDE), (7.1, 7.5, Loose('chest', (2.3, 1.6, .2))), (7.6, 8.2, BELOW))
     for h, a, b in (('r', 1.3, 6.3), ('l', .3, 7.5)): m.key(f'fist_{h}', (0, None), (a, None), (a + .4, .3), (b, .3), (b + .5, None), (seconds, None))
-    return m.key('elbow_r', (0, None), (1.0, (-.5, -.9, -.2)), (1.9, (-.3, -1, .0)), (6.2, (-.3, -1, .0)), (6.9, (-.5, -.9, -.2)), (7.7, None), (seconds, None))
+    return m.key('elbow_r', (0, None), (1.0, (-.5, -.9, -.2)), (1.9, (-.3, -1, .66)), (6.2, (-.3, -1, .66)), (6.9, (-.5, -.9, -.2)), (7.7, None), (seconds, None))
 
 # ---------------------------------------------------------------- under the parachute, hurt, and dying: what is special for him
 def tube_limp(): m = limp('tube'); return m.hold('weapon', moved(m.holds['weapon'][0], (-.03, -1.31, 2.22), turn(9.3, -38.1, -5.8))).hold('hand_l', UNDER).hold('hand_r', HANDLE).set('elbow_r', (-2.37, -1.19, 0))
@@ -250,7 +286,7 @@ def falls(m, at, push, spin=40., slide=.9, heavy=.12):
     c = np.stack([c0[0] + v[0] * way, c0[1] + v[1] * way, z], -1); m.hold('weapon', first, *then, (at - .5 / RATE, at + .5 / RATE, Hold('ground', c - mul(Q, middle), Q[:, :, 0], Q[:, :, 2]))); return m.solve()
 AWAY = {'die_back': (.07, (2.1, -12, 4.7), 34.), 'die_front': (.05, (2.8, -16.7, 4.1), 45.), 'die_spin': (.07, (-.6, -13, 3.5), 46.), 'die_poison': (.27, (-3, -17, 3), 50.), 'crash': (0., (0, -4, -18), 60.)}                # when he loses it, how it is pushed, how it turns
 CARRY['tube_low'] = {**CARRY['tube'], 'weapon': SLUNG_RUN, 'left': UNDER, 'right': HANDLE}                  # as he has it while he walks and runs: so he dies who is hit then
-AWAY_LOW = {'die_back': (.034, (-3.3, -8.5, -4.7), 34.), 'die_front': (.034, (3.8, -14.4, 0), 68.), 'die_spin': (.034, (1.3, -7, -5.8), 47.)}          # at once, and downwards: it is not lifted by the blow
+AWAY_LOW = {'die_back': (.034, (-3.3, -11, -4.7), 5.), 'die_front': (.034, (1.8, -16.4, 0), 45.), 'die_spin': (.034, (1.3, -7, -5.8), 5.)}          # at once, and downwards: it is not lifted by the blow, and hardly turns, or its mouth would come round onto his shins
 def first_of(name): return name.removesuffix('_2').removesuffix('_3')          # of movements that take turns
 def tube_dies_low(name):
     m = falls(ALL[name]('tube_low'), *AWAY_LOW[first_of(name)]); m.about['worn'] = 1 - soft((m.t - .03) / .22); return m

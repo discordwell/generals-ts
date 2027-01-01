@@ -37,6 +37,28 @@ Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 | China's Red Guard | `redguard.py` | `nicnsc_skn.glb` | the soft cap, the bayonet, the blanket across his pack |
 | China's tank hunter | `tankhunter.py` | `nimsst_skn.glb` | a round steel helmet, a launcher with a pointed rocket, the points of more rockets above his back, trousers in the army's colour |
 | The GLA's rebel | `rebel.py` | `uirgrd_skn.glb` | all in black, cloth round head and neck and round his feet, a belt of cartridges |
+| Colonel Burton | `burton.py` | `aihero_skn.glb` | bare strong arms, cropped hair, an open waistcoat, a heavy rifle with a drum |
+| American pathfinder | `pathfinder.py` | `aipfdr_skn.glb` | a suit of rags from hood to calves, a very long rifle with cloth in the army's colour round it |
+| American pilot | `pilot.py` | `airplt_skn.glb` | a white flying helmet with a dark visor, the pack of his parachute |
+| American who cleans poison away | `biotech.py` | `aitech_skn.glb` | an orange suit with a hood and a pane, a tank, a hose to a long silver lance |
+| American officer | `usofficer.py` | `aiofcr_skn.glb` | a white cap, a dark blue tunic, white belt and gloves |
+| Man of the CIA | `ciaman.py` | `aiciaoff_skn.glb` | a dark blue jacket, sunglasses, a pistol held low |
+| American secret service | `secretservice.py` | `aissrv_skn.glb` | a broad man in black with a large flat case in the army's colour |
+| China's ambassador | `ambassador.py` | `niambsdr_skn.glb` | a bald crown, a broad red tie, empty hands |
+| China's Minigunner | `minigunner.py` | `nicnsci_skn.glb` | six pale barrels, upright at his shoulder while he waits, a round drum on his back |
+| China's hacker | `hacker.py` | `nihckr_skn.glb` | a bright green cap, a large pack with a tall aerial, a green case |
+| China's officer | `chinaofficer.py` | `niofcr_skn.glb` | a long green coat whose tails fly, a cap of grey fur |
+| China's secret police | `secretpolice.py` | `nihacker.glb` | the hacker, with a lamp at the tip of his aerial |
+| Black Lotus | `blacklotus.py` | `nihero_skn.glb` | a slim woman with black hair cut to the chin, a large dark case |
+| The GLA's tunnel defender | `tunneldefender.py` | `uitunf_skn.glb` | a pale head cloth, large dark spots, a thick green launcher, three rockets in his pack |
+| The same with poison | `toxintunneldefender.py` | `uitunftox_skn.glb` | a fat barrel in the army's colour on his back |
+| The GLA's Stinger soldier | `stinger.py` | `uismsd_skn.glb` | a long bright square box on his shoulder |
+| Jarmen Kell | `jarmenkell.py` | `uihero_skn.glb` | a turban with a round crown, a cloak, the longest rifle of all |
+| The GLA's terrorist | `terrorist.py` | `uitrst_skn.glb` | a red block before his chest, a tall pack with a yellow and black top |
+| The GLA's rebel with poison | `toxinrebel.py` | `uirgrdtox_skn.glb` | a mask with two pale panes, two canisters, a yellow bottle below his gun |
+| The GLA's hijacker | `hijacker.py` | `uihjck_skn.glb` | a flat cap, a shawl over a long pale coat, a satchel with a long iron |
+| The GLA's saboteur | `saboteur.py` | `uisabotr_skn.glb` | a black hood with goggles on the brow, rope across his chest, a yellow pack |
+| The GLA's worker | `worker.py` | `uiwrkr_skn.glb` | bare arms and feet, a cloth down his neck, a hammer as long as he is, a large crate |
 
 The example packs have men of their own, who stand in nobody's place: three wizards (`wizard.py`, `redwizard.py`, `whitewizard.py`), a ghost and the king of the ghosts (`ghost.py`, `ghostking.py`), a snowman (`snowman.py`), and a radish, a carrot and a pumpkin (`radish.py`, `carrot.py`, `pumpkin.py`). They show that somebody needs neither trousers nor feet nor a neck to have all movements. What they wear is in `magic_parts.py` and `vegetables_parts.py`, and their files lie in `packs/NAME/assets/`. `make.py ... --portrait FILE.png` paints them for their buttons, `title.py` makes the title pictures and the logos of those packs out of them, and `tools/packs/sounds.py` their voices and their music.
 
@@ -59,6 +81,7 @@ paints several of them at the size of the game, plain grey and in an army's colo
 - **`weapons.py`**: what he holds, in the space of the bone `weapon`, and where hands, eye and load belong on it.
 - **`stage.py`**: how he stands for a picture, and the pictures.
 - **`china.py`**: what all men of China wear alike: its greens, the tunic, bands, cloth round the lower legs, straps, faces. Change it there and all of them change.
+- **`FAMILY_parts.py`** (`usa_field_parts.py`, `china_parts.py` and so on): what a few men share and nobody else has, as coats, cloaks, hoses and canisters. Those of `lotus_parts.py` make a woman.
 - **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his, `WITHOUT` a part of the game's model that is not to be seen any more.
 
 What a man must have:
@@ -79,8 +102,9 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach. Who falls comes to lie on the ground and not in it: trunk, knees and boots by what they measure, empty hands flat on palm or back. What he holds stays above the ground too: a long gun tips up about his hand, a case is lifted (`ends` and `box` in `lie`), and a pack gives way before a head that is thrown back.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
-  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle` (shoots in bursts), `bayonet` (the same rifle with one heavy shot a second, out of a lunge), `long` (a hunter's rifle, low over bent knees, with a bolt), `commando` (a heavy rifle fired from below the arm), `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `thrower`, `bomber`, `worker`, `stinger`, `burning` and `gas`.
-- **`moves_tube.py`** has the movements of `tube`, whose man does most of his own: what the shot does to him, and how he uses strap and handle. `moves.py` takes them in among the others (`SETS`).
+  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle` (shoots in bursts), `bayonet` (the same rifle with one heavy shot a second, out of a lunge), `long` (a hunter's rifle, low over bent knees, with a bolt), `sniper` (the same for the pathfinder, who sets it down on its two legs in a long quiet), `commando` (a heavy rifle with a drum, fired from the shoulder, a knife and a charge), `hip` (the gun of six barrels), `spray` (a long lance with a hose), `pistol`, `case`, `lotus` (a case, by a woman's shoulder, and deaths of her own), `bare`; and for who does more with the same hands `thrower`, `bomber`, `worker`, `stinger`, `pilot` (he has a radio), `thief`, `sneak`, `burning` and `gas`.
+- **`moves_tube.py`** has the movements of `tube`, whose man does most of his own: what the shot does to him, and how he uses strap and handle. `moves.py` takes them in among the others (`SETS`). In the same way **`moves_field.py`** has what Burton and the pathfinder do in a way of their own, **`moves_usa_crew.py`** the pilot and who cleans poison away, **`moves_china.py`** the Minigunner, hacker, secret police and officer, **`moves_lotus.py`** Black Lotus.
+- **What hangs on a man** lies on `sway`, `sway2` and `sway3` on his chest (a hose, a belt of cartridges, an aerial, the tails of a coat), and what turns on his gun on `spin`. Like the strap it is worked out while the movement is written.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 - **`clash.py NAME`** says in words, the worst first, what goes through what on this man in all movements of his way to carry (the sight in his body, a leg out of the skirt, a hand in the ground), with second and depth, and what `check.py` finds too: `python3 tools/models/men/clash.py defender --look FOLDER` also draws each from the side on which one sees it. It takes 5 to 30 seconds of one processor.
@@ -88,7 +112,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 Both need Python with numpy, which Blender brings along: `blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb`.
 
 **The file**, `models/men/movements.glb`, is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
-man's own file. `load` and `other` also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
+man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
 ### How large
@@ -110,12 +134,20 @@ The missile defender's tube has a strap and a handle, and one sees what they are
 
 - **While he runs, walks or hangs below the parachute** the strap lies over his right shoulder and bears the tube across before him, his right hand holds it by the handle, his left steadies it from below. The sight is above it and ahead of him, never in his body. While he runs the tube stays level,
   whatever his shoulders do, and it is darker than he is, so that one sees from above what he carries.
-- **Between that and his shoulder** the tube has a movement each way: `set_off` and `dash_off` into walking and running, `halt` and `take_aim` out of them. His hand goes through the loop, the strap up his arm and over the elbow onto the shoulder, and off the same way. When he shoots it whips.
-- **In the quiet** he lets the tube down into the strap and rolls his shoulder (`shift_weight`), or sets it upright and leans on it (`look_about`), and lifts it again by the handle.
-- **A new tube** (`load`) he brings by its handle from behind his pack; the empty one drops into its strap, by that he swings it behind his back and lets it fly, and it lies there and sinks slowly into the ground.
+- **Between that and his shoulder** the tube has a movement each way: `set_off` and `dash_off` into walking and running, `halt` and `take_aim` out of them. His hand goes through the loop, the strap up his arm and over the elbow onto the shoulder, and off the same way; the shoulder drops and comes up under it, or jerks it off. When he shoots it whips.
+- **In the quiet** he lets the tube down into the strap and rolls his shoulder (`shift_weight`), or sets it upright and lays his arm across it (`look_about`), and lifts it again by the handle.
+- **A new tube** (`load`): the empty one drops into its strap, by that he swings it behind his back and lets it fly, and it lies there until the ground takes it. With that swing he goes down on his haunches, tears another one out of the sand beside his right foot by its handle, leans against its weight,
+  comes up with it, lets it swing round his right side and catches it with bent knees. The sight goes on, both hands heave it up, and the shoulder gives way below it.
 
-Nothing in it grows or comes out of the air, and so it is done: behind his back a second tube, `other`, appears exactly where the first one is, `load`. Nobody can see that. The second one flies on as the empty one, and the first one stays in his hand as the new one. So he has a tube in his hand in each
-picture, also when an order breaks it off. A thing that comes or goes in a movement does so like that, or below the ground, or inside something: its size is 0 or 1, and `test/men.test.ts` looks that it is so with the tube.
+**Nobody sees a second tube on him outside of `load`.** One hung behind his pack for a while, so that the new one had a place to come from: in a match that was a black cross behind each of them, as long as he is tall. So the new one lies in the sand, as if he had laid it down there.
+
+Nothing in it grows or comes out of the air, and so it is done: `load` is the old one until it flies, and in the next picture that goes on as `other`. Then `load` has the size 0 until he pulls at the new one; in that picture it is there, still below the ground, and three pictures later it is out.
+A thing that comes or goes in a movement does so like that: where another one is that looks the same, or below the ground. Its size is 0 or 1, and `test/men.test.ts` looks at his tubes in each picture.
+
+Two things no movement can do, and the drawing does them (`enhance_men.rs`):
+
+- **What he has thrown away lies where he stood** when an order comes in the middle of it. It falls, lies and sinks there as if he were still beside it.
+- **What `load` takes from him for good stays away** until his next shot: the bone whose size is 1 at its beginning and 0 at its end. Nobody has such a thing now.
 
 What the strap does is worked out while the movement is written (`strap` of `moves_tube.py`): a cord with weight, drawn along by the tube, stopped by him and by the ground, held by his shoulder or his hand. In the game it is three bones more in a movement that lies on the card,
 and costs nothing for each man.
@@ -126,7 +158,8 @@ and costs nothing for each man.
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
 | `walk`, `run` | rounds of two steps |
-| `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot |
+| `walk_fire` | only for who sprays: he goes and sprays on |
+| `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot. Where `fire` is a round (`spray`) he goes on with it from shot to shot |
 | `brace`, `fire_on`, `fire_on_2`, `fire_on_3`, `recover` | only for those whose shot throws them off their feet (`tube`, `rpg`). There `fire` ends a step back, braced; `brace` is the round in which he aims on from there; `fire_on` is each further shot, from braced to braced, in three kinds that take turns; `recover` is the step ahead again, and `aim`. One knows a tank hunter by the rocket in the mouth of his launcher (`rpg`), so it is never away for long: it is gone in the second picture of each shot, and half a second later the next one is pushed forward out of the tube (`pushed`), smaller while it is inside |
 | `raise`, `lower`, `take_aim` | from `stand` to `aim` and back, one foot set after the other; and out of the run into `aim`. No shot waits for them |
 | `set_off`, `dash_off`, `halt` | only for who carries his weapon low while he goes (`tube`): from `stand` into `walk` and into `run`, the round without its first part, so that his feet do not slide and the round goes on behind it; and out of both to `stand` |
@@ -137,11 +170,12 @@ and costs nothing for each man.
 | `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot from ahead, from behind, in the shoulder; by gas; `burning` is a round of a mad run |
 | `die_back_low`, `die_front_low`, `die_spin_low` | the same for who carries his weapon low (`tube`) and is hit while he goes: it falls from there |
 | `blown_up`, `flail`, `crash` | thrown into the air, a round up there, head over heels, and down again: he strikes the ground, is thrown up once more and lies on his back |
-| `die_back_2`, `die_back_3`, `crash_2`, `crash_3`, `die_back_low_2`, `die_back_low_3` | the same fall with another end (`LIES` in `moves.py`): it goes off to the other side, and arms, legs and head lie elsewhere. So three who fall side by side are not one man three times |
+| `die_back_2`, `die_back_3`, `crash_2`, `crash_3`, `die_back_low_2`, `die_back_low_3` | the same fall with another end (`LIES` in `moves.py`): it goes off to the other side, and arms, legs and head lie elsewhere. So three who fall side by side are not one man three times. `thief` and `sneak` have only their own |
+| `die_at_work` | only `lotus`: shot at the keys she falls over the open case |
 | `die_back_empty`, `crash_3_empty` and so on | only for who has a rocket in the mouth of his launcher (`rpg`, `stinger`): each way to fall, and `blown_up` and `flail`, without it, for who has just fired and not loaded yet |
 | `free_fall`, `chute_opens`, `hang`, `touch_down` | with the parachute, one after the other |
 | `cheer`, `give_up` | a leap with fist and weapon in the air and two thrusts more; on both knees |
-| `unpack`, `pack`, `raise_flag` | what the game calls so, whatever it is: the flag of a rifleman (`rifle`), the charge of a `commando`, the case that a hacker opens (`case`) |
+| `unpack`, `pack`, `raise_flag` | what the game calls so, whatever it is: the flag of a rifleman (`rifle`), the charge of a `commando` or of a `pistol`, the case that a hacker opens (`case`, `lotus`) |
 | `ready`, `strike`; `ready_b`, `strike_b` | a weapon that is no gun: the arm goes back, and it strikes in the first pictures. `b` for a second weapon. A `thrower` throws, a `bomber` lifts the trigger, a `commando` stabs |
 | `busy` | he fires, in the game's words, and it is no shot: at the keys of the `case` |
 | `climb`, `slide_down` | up a wall, down a rope |

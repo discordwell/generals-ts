@@ -42,6 +42,10 @@
     {"name": "fist2_r", "parent": "fist_r", "place": [-0.15, -7.5, 11.35], "near": true},
     {"name": "strap", "parent": "load", "place": [-0.384, -2.2, 12.71], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true},
     {"name": "strap2", "parent": "load", "place": [-0.6, -3.45, 12.74], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true},
-    {"name": "strap3", "parent": "load", "place": [-0.384, -4.7, 12.71], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true}
+    {"name": "strap3", "parent": "load", "place": [-0.384, -4.7, 12.71], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true},
+    {"name": "sway", "parent": "chest", "place": [-1.6, 0, 11.5], "near": true},
+    {"name": "sway2", "parent": "chest", "place": [-1.6, 0, 13.5], "near": true},
+    {"name": "sway3", "parent": "chest", "place": [-1.6, 0, 15.5], "near": true},
+    {"name": "spin", "parent": "weapon", "place": [-0.05, -9.3, 11.11], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true}
   ]
 }

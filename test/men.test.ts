@@ -1,4 +1,5 @@
-// What the missile defender has in his hands neither grows out of nothing nor is suddenly gone where one sees it (docs/men.md, "What he carries he uses"). Once the empty tube vanished from the ground while its strap stood in the air, and the new one grew beside his open hand.
+// The missile defender has one tube, and only while he takes a new one does one see a second: that one comes neither out of nothing nor is the empty one suddenly gone where one sees it (docs/men.md, "What he carries he uses"). Once the empty tube vanished from the ground while its strap stood in the
+// air, once the new one came out of the empty one, and once it hung behind his pack all the time: in a match that was a black cross, as long as he is tall.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
@@ -6,9 +7,11 @@ import { type Men, type Movement, PLACE, readMen, SIZE, TURN } from '../src/form
 
 const men: Men = readMen(readFileSync(new URL('../models/men/movements.glb', import.meta.url)))
 const numberOf = (bone: string): number => men.bones.findIndex(({ name }) => name === bone)
-const LOAD = numberOf('load'), OTHER = numberOf('other')
+const LOAD = numberOf('load'), OTHER = numberOf('other'), BAG = numberOf('bag')
 /** Half as thick as the tube is at its caps */
 const THICK = 1.01
+/** From the tube's middle to its handle, and from there to the wrist of a hand that holds it */
+const HANDLE = 1.13, WRIST = 1.1
 
 type Pose = { place: number[]; turn: number[]; size: number }
 const times = ([a, b, c, d]: number[], [e, f, g, h]: number[]): number[] => [d! * e! + a! * h! + b! * g! - c! * f!, d! * f! - a! * g! + b! * h! + c! * e!, d! * g! + a! * f! - b! * e! + c! * h!, d! * h! - a! * e! - b! * f! - c! * g!]
@@ -29,36 +32,53 @@ function pose({ tracks }: Movement, bone: number, second: number): Pose {
   return { place: turned(on.turn, own.place).map((k, i) => k + on.place[i]!), turn: times(on.turn, own.turn), size: own.size }
 }
 
+const pictures = ({ seconds }: Movement): number[] => Array.from({ length: Math.round(seconds * 30) + 1 }, (_, picture) => Math.min(picture / 30, seconds))
+const apart = (a: number[], b: number[]): number => Math.hypot(...a.map((k, i) => k - b[i]!))
+
+/** Farther than this, or turned by more than 60 degrees, no tube goes from one picture to the next, and a shot or a blow moves it farthest. */
+const STEP = 3.5, TURNS = Math.cos(60 * Math.PI / 180)
+type Tube = { bone: string; middle: number[]; mouth: number[] }
+/** Those that one sees: what is in the ground as deep as it is thick is gone. */
+function tubes(movement: Movement, second: number): Tube[] {
+  return ['load', 'other'].flatMap(bone => {
+    const { size, place, turn } = pose(movement, numberOf(bone), second)
+    assert.ok(size < 1e-3 || Math.abs(size - 1) < 1e-3, `${bone} has the size ${size} at ${second.toFixed(2)} s`)
+    return size > 0.5 && place[2]! > -THICK ? [{ bone, middle: place, mouth: turned(turn, [1, 0, 0]) }] : []
+  })
+}
+const isSame = (a: Tube, b: Tube): boolean => Math.hypot(...a.middle.map((k, i) => k - b.middle[i]!)) < STEP && a.mouth.reduce((sum, k, i) => sum + k * b.mouth[i]!, 0) > TURNS
+
 for (const movement of men.movements.filter(({ name }) => name.startsWith('tube/'))) {
-  test(`${movement.name}: no tube comes or goes where one sees it`, () => {
-    let was: Record<number, Pose> | undefined
-    const last = Math.round(movement.seconds * 30)
-    for (let picture = 0; picture <= last; picture++) {
-      const second = Math.min(picture / 30, movement.seconds), is: Record<number, Pose> = { [LOAD]: pose(movement, LOAD, second), [OTHER]: pose(movement, OTHER, second) }
-      for (const [bone, beside] of [[LOAD, OTHER], [OTHER, LOAD]] as const) {
-        const { size, place, turn } = is[bone]!, when = `${men.bones[bone]!.name} at ${second.toFixed(2)} s`
-        assert.ok(size < 1e-3 || Math.abs(size - 1) < 1e-3, `${when} has the size ${size}`)
-        const changes = was ? Math.abs(was[bone]!.size - size) > 0.5 : false, ends = picture === last && bone === OTHER && size > 0.5
-        if (!changes && !ends) continue
-        const shown = size > 0.5 ? is : was!, one = shown[bone]!, two = shown[beside]!
-        const isInside = two.size > 0.5 && Math.hypot(...one.place.map((k, i) => k - two.place[i]!)) < 0.05 && Math.abs(one.turn.reduce((sum, k, i) => sum + k * two.turn[i]!, 0)) > 0.999
-        assert.ok(isInside || one.place[2]! < -THICK, `${when} ${size > 0.5 ? 'comes' : 'goes'} in sight, at ${place.map(k => k.toFixed(2)).join(' ')}, turned ${turn.map(k => k.toFixed(2)).join(' ')}`)
+  test(`${movement.name}: no tube comes or goes where one sees it${movement.name === 'tube/load' ? '' : ', and he has only one'}`, () => {
+    // The drawing leaves away until his next shot what has the size 0 at the end of `load` (`used_up` in rust/draw/src/enhance_men.rs).
+    assert.ok(!movement.tracks.some(track => track.bone === BAG && track.what === SIZE), 'the bag at his hip is always there')
+    let was = tubes(movement, 0), came = 0
+    for (const second of pictures(movement)) {
+      const is = tubes(movement, second), when = `at ${second.toFixed(2)} s`
+      if (movement.name !== 'tube/load') assert.deepEqual(is.map(({ bone }) => bone), ['load'], when)
+      const goes = was.filter(tube => !is.some(after => isSame(tube, after))), comes = is.filter(tube => !was.some(before => isSame(before, tube)))
+      assert.equal(is.length - comes.length, was.length - goes.length, `one tube becomes two, or two become one, ${when}`)
+      for (const { bone, middle } of goes) assert.ok(middle[2]! < 0, `the tube on ${bone} is gone ${when}`)
+      for (const { bone, middle } of comes) {
+        const { place, turn } = pose(movement, numberOf(bone), second), handle = turned(turn, [0, -HANDLE, 0]).map((k, i) => k + place[i]!)
+        assert.ok(middle[2]! < 0 && apart(handle, pose(movement, numberOf('hand_r'), second).place) < WRIST, `the tube on ${bone} comes out of nothing ${when}, at ${middle.map(k => k.toFixed(2)).join(' ')}`)
       }
+      came += comes.length
       was = is
     }
+    assert.deepEqual([was.map(({ bone }) => bone), came], [['load'], movement.name === 'tube/load' ? 1 : 0])
   })
 }
 
 const at = (name: string): Movement => men.movements.find(movement => movement.name === name)!
-const pictures = ({ seconds }: Movement): number[] => Array.from({ length: Math.round(seconds * 30) + 1 }, (_, picture) => Math.min(picture / 30, seconds))
-const apart = (a: number[], b: number[]): number => Math.hypot(...a.map((k, i) => k - b[i]!))
 
 test('no magazine hangs in the air: it is in the weapon, in his hand or not to be seen', () => {
+  const inHand = (name: string): number => name === 'commando/load' ? 1.5 : 1.3          // a drum is thicker, and he has it by its flat side
   for (const movement of men.movements.filter(({ name }) => /^(rifle|bayonet|commando)\/load$|^pistol\/reload$/.test(name))) {
     const inWeapon = apart(pose(movement, LOAD, 0).place, pose(movement, numberOf('weapon'), 0).place)
     for (const second of pictures(movement)) {
       const { place, size } = pose(movement, LOAD, second)
-      if (size > 0.5) assert.ok(apart(place, pose(movement, numberOf('weapon'), second).place) < inWeapon + 0.1 || apart(place, pose(movement, numberOf('hand_l'), second).place) < 1.3, `${movement.name} at ${second.toFixed(2)} s: ${place.map(k => k.toFixed(2)).join(' ')}`)
+      if (size > 0.5) assert.ok(apart(place, pose(movement, numberOf('weapon'), second).place) < inWeapon + 0.1 || apart(place, pose(movement, numberOf('hand_l'), second).place) < inHand(movement.name), `${movement.name} at ${second.toFixed(2)} s: ${place.map(k => k.toFixed(2)).join(' ')}`)
     }
   }
 })
@@ -75,9 +95,18 @@ test('who falls with an empty launcher has no rocket in it, and else falls as he
 })
 
 test('who falls on his back comes to lie in three ways: of hands, feet and head at least three lie elsewhere', () => {
-  for (const { name } of men.movements.filter(({ name }) => /\/(die_back|crash)$/.test(name))) {
+  const falls = men.movements.filter(({ name }) => /\/(die_back|crash)$/.test(name)), hasOne = falls.filter(({ name }) => !men.movements.some(movement => movement.name === `${name}_2`))
+  assert.deepEqual(hasOne.map(({ name }) => name).sort(), ['sneak/die_back', 'thief/die_back'])          // these two fall on their faces, each in his own way
+  for (const { name } of falls.filter(fall => !hasOne.includes(fall))) {
     const ends = ['', '_2', '_3'].map(ending => at(name + ending)).map(movement => ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(bone => pose(movement, numberOf(bone), movement.seconds).place))
     for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) assert.ok(ends[a]!.filter((place, i) => apart(place, ends[b]![i]!) > 1.5).length >= 3, `${name}: the endings ${a + 1} and ${b + 1}`)
+  }
+})
+
+test('a pistol lies within a step of the hand that has let it go', () => {
+  for (const movement of men.movements.filter(({ name }) => /^pistol\/(die_(back|front|spin)|crash)/.test(name))) {
+    const far = apart(pose(movement, numberOf('weapon'), movement.seconds).place, pose(movement, numberOf('hand_r'), movement.seconds).place)
+    assert.ok(far < 4, `${movement.name}: ${far.toFixed(1)}`)
   }
 })
 
@@ -119,7 +148,7 @@ test('the tank hunter has a rocket in the mouth of his launcher, but for half a 
 
 test('who aims and is hit ducks where he stands, and is back in his aim within a third of a second', () => {
   const hurt = men.movements.filter(({ name }) => /\/hurt_(aim|brace)$/.test(name))
-  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
+  assert.deepEqual(hurt.map(({ name }) => name).sort(), ['bayonet/hurt_aim', 'commando/hurt_aim', 'hip/hurt_aim', 'long/hurt_aim', 'pistol/hurt_aim', 'rifle/hurt_aim', 'rpg/hurt_aim', 'rpg/hurt_brace', 'sniper/hurt_aim', 'spray/hurt_aim', 'stinger/hurt_aim', 'tube/hurt_aim', 'tube/hurt_brace'])
   for (const movement of hurt) {
     const stance = at(movement.name.replace('hurt_', '')), far = (bone: string, second: number): number => apart(pose(movement, numberOf(bone), second).place, pose(stance, numberOf(bone), 0).place)
     assert.ok(movement.seconds < 0.34, movement.name)

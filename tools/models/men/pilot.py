@@ -1,7 +1,7 @@
-# The American pilot: a white flying helmet with a dark visor and a mask, a blue suit with shoulders in the army's colour, and on his back the pack of his parachute. His pistol stays in its holster.
+# The American pilot: a white flying helmet with a dark visor and a mask, a blue suit with shoulders in the army's colour, and on his back the pack of his parachute. His pistol stays in its holster; with the radio from his belt he calls for help.
 from usa_crew_parts import *
 
-REPLACES, CARRIES = 'airplt_skn', 'bare'
+REPLACES, CARRIES = 'airplt_skn', carries('pilot', 'bare')
 CHOICES = {'a': ('head', 'a dark visor', 'an amber visor', 'darker, a dark visor'), 'b': ('leg', 'a pad for notes on the thigh', 'a pocket')}
 
 def make():
@@ -13,11 +13,12 @@ def make():
     def shins(c):          # and a pale strip down each thigh, from the strap of the harness to the knee
         leg(c); c.lay((1 - step(-.03, .03, np.abs((c.v - .5) * c.p.lv) - .11 - .06 * (c.z - 4.6))) * (1 - step(-.06, -.02, c.z - loop_at(c.v))), rgb(146, 166, 172), .9, .012); on = 1 - step(4.84, 4.88, c.z); c.H *= 1 - .3 * on; c.lay(on, ARMY, .9, .015, team=True)
     sleeve.paint = arm; m.leg.paint = shins
-    harness(m); parachute(m); holster(m); flying_helmet(m); mask(m)
+    harness(m); parachute(m); holster(m); flying_helmet(m); mask(m); radio_pouch(m)
+    if CARRIES == 'pilot': radio(m)          # only there is a movement in which he takes it
     m.only = 'a:1'; m.head('head1', beard=.2); visor(m, 'visor1')
     m.only = 'a:2'; m.head('head2', beard=.4, jaw=1.06); visor(m, 'visor2', lens=(rgb(74, 46, 26), rgb(150, 104, 58)))
     m.only = 'a:3'; m.head('head3', beard=.1, jaw=.94, skin=rgb(128, 86, 62)); visor(m, 'visor3')
     m.only = 'b:1'; board(m)
     m.only = 'b:2'; pocket(m)
     m.only = None; smaller(m, .92); return m
-MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('look_about', 1, 30), ('give_up', 2, -40), ('hurt', .1, 30), ('cheer', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]
+MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('look_about', 3, 30), ('look_about', 4.6, 60), ('look_about', 5.9, 30), ('shift_weight', 1.3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

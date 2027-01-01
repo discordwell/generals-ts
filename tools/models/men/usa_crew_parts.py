@@ -1,6 +1,10 @@
 # What the pilot and the man who cleans poison away need beyond body.py: each a function that takes the man, as those of body.py do.
 from body import *
 
+def carries(own, other):
+    """His own way to stand, go and fall, as soon as the movements have it (moves_usa_crew.py)."""
+    b = open(os.path.join(HERE, '../../../models/men/movements.glb'), 'rb').read(); J = json.loads(b[20:20 + struct.unpack('<I', b[12:16])[0]]); return own if any(a['name'] == own + '/stand' for a in J['animations']) else other
+
 def right(f): return lambda P: {k.replace('_l', '_r'): x for k, x in f(P * V(1, -1, 1)).items()}          # weights of the left side for a thing that he has on his right alone
 
 def smaller(m, k):
@@ -45,10 +49,10 @@ def mask(m, name='mask', rubber=rgb(84, 90, 92)):
     def paint(c): c.lay(c.all, rubber, .8); light(c, .08); d = np.maximum(np.abs(c.y) - .20, np.abs(c.z - 12.84) - .22); c.lay((1 - step(-.03, .03, d)) * (c.x > .6), rubber * 1.28, .7, .035); seam(c, np.where(c.x > .5, np.abs(c.y) - .36, 9), .03)
     m.add(name, np.array(R), HEAD, paint, loop=False, fine=1.3, inside=(.2, 0, 12.8))
     for s, side in ((1, ''), (-1, '2')): m.add(name + '-strap' + side, np.array([[V(*p) * V(1, s, 1) + o * V(0, 0, .075) for o in (-1, 1)] for p in [(.66, .42, 12.84), (.56, .70, 12.86), (.34, .96, 12.90), (.10, 1.02, 12.96)]]), HEAD, plain(m.look['strap']), loop=False, fine=.7, inside=(0, 0, 12.9))
-    way = [(.92, .03, 12.56), (1.06, .05, 12.40), (1.22, .12, 12.16), (1.32, .26, 11.82), (1.34, .46, 11.40), (1.26, .64, 10.98), (1.06, .74, 10.66)]; end = unit(V(*way[1]) - V(*way[0]))
-    m.add(name + '-ring', pipe([V(*way[0]) + end * t for t in (-.06, .0, .17, .20)], [.20, .24, .24, .14], 8, up=(0, 1, 0), close=(False, False)), HEAD, plain(rubber * 1.28, .7), flat=2, fine=.8)
-    m.add(name + '-joint', turned([(-.10, .20), (.04, .20), (.07, 0)], 7, way[-1], about('y', -30)), stuck(W_TRUNK, way[-1]), plain(rgb(140, 144, 142), .6), fine=.8)
-    ribbed(m, name + '-hose', way, .125, chain(('chest',), ('head', Z, 11.0, 12.15)), rubber * .92)
+    lies = lambda y, z, off: (lambda q, n: q + n * off)(*m.body.near(V(2, y, z))); way = [V(.92, .03, 12.56), V(1.03, .05, 12.38), V(1.05, .12, 12.14), (V(1.05, .12, 12.14) + lies(.38, 11.58, .17)) / 2 + V(.03, -.02, .06), lies(.38, 11.58, .17), lies(.52, 11.22, .17), lies(.60, 10.88, .17)]; end = unit(way[1] - way[0]); down = unit(way[-1] - way[-2])          # from his chin straight to the chest, and it lies there: so it stands in no bow over who lies on his back
+    m.add(name + '-ring', pipe([way[0] + end * t for t in (-.06, .0, .17, .20)], [.20, .24, .24, .14], 8, up=(0, 1, 0), close=(False, False)), HEAD, plain(rubber * 1.28, .7), flat=2, fine=.8)
+    m.add(name + '-joint', turned([(-.07, .12), (-.05, .19), (.06, .19), (.08, .155), (.34, .155), (.38, 0)], 8, way[-1], np.stack([down, unit(np.cross(V(1, 0, 0), down)), unit(np.cross(down, np.cross(V(1, 0, 0), down)))], 1)), stuck(W_TRUNK, way[-1]), plain(rgb(150, 154, 150), .6), flat=2, fine=.8)          # the hose ends in it, on the strap
+    ribbed(m, name + '-hose', way, .125, chain(('chest',), ('head', Z, 11.55, 12.25)), rubber * .92)
 
 def ribbed(m, name, path, r, bones, colour):
     """A hose with ribs."""
@@ -63,17 +67,16 @@ def parachute(m, w=2.5, h=2.7, d=1.05, z=10.66, colour=rgb(46, 50, 54)):
         seam(c, np.where(on & (e > .22) & (e < .95), np.abs(y) - np.abs(q), 9), .035, .03, .20)
         c.lay(on * (1 - step(.17, .21, np.hypot(c.y, c.z - z))), colour * 1.3, rise=.04); c.lay(band(-.06, .06, c.y, .012) * on * (e < .6), colour * 1.45, rise=.02); c.lay(step(z + h * .5 - .66, z + h * .5 - .62, c.z), ARMY, .9, .03, team=True)
     m.add('pack', pillow((x, 0, z), (0, -1, 0), (-.06, 0, 1), (-1, 0, -.06), w, h, d, .26, rows=2, cols=2, sink=0, bulge=.16, wall=.62, top=1.06), B, paint, loop=False, flat=1.4)
-    m.back('pack-back', (x - .02, 0, z), (0, -1, 0), (0, 0, 1), w * .96, h * .96, colour, B)
+    m.add('pack-back', np.array([[(x - .02, y * w / 2 * k, z + q * h / 2) for y in (1, 0, -1)] for q, k in ((-1, 1.), (1, 1.06))]), B, plain(colour * .8), loop=False, fine=.3, inside=(x - 1, 0, z))          # as wide as the pack, else one looks past it at the colour inside
 
 def loop_at(v): return 7.02 - .34 * np.cos(v * 2 * np.pi - np.pi / 2)          # how high the loop round a thigh lies, round the leg
 def harness(m, colour=None, width=.34, thighs=True, apart=1.):
     """The straps that hold what is on his back: from the belt over both shoulders, across the chest with a buckle, and those of a parachute round each thigh too. apart: how far from each other they lie on the shoulders; less below a wide collar."""
-    C = m.look['web'] if colour is None else colour; over = lambda p: V(p[0], p[1] * (1 - (1 - apart) * step(9.2, 11.4, p[2])), p[2]); near = lambda p: m.body.near(over(p))
+    C = m.look['web'] if colour is None else colour; over = lambda p: V(p[0], p[1] * (1 - (1 - apart) * step(9.2, 11.4, p[2])), p[2]); near = lambda p: (lambda q, n: (q + n * .07 * step(10.4, 11.0, p[2]), n))(*m.body.near(over(p)))          # under the collar it lies a little higher, else the coarse mesh of the chest comes through
     def web(c): c.lay(c.all, C); d = np.minimum(c.t, c.p.lv - c.t); seam(c, d - .09, .02, .01, .12)
-    def bones(P): t = step(-.80, -1.08, X(P)); return {**{b: w * (1 - t) for b, w in W_SPINE(P).items()}, 'pack': t}
-    way = [near(p) for p in [(2, .50, 8.9), (2, .58, 9.6), (2, .68, 10.4), (2, .78, 11.1), (1.4, .84, 11.6)]] + [(over(p), unit(V(*n))) for p, n in [((.40, .86, 12.05), (.7, .15, 1)), ((-.12, .87, 12.20), (0, .15, 1)), ((-.62, .86, 12.06), (-.7, .15, 1)), ((-1.02, .82, 11.66), (-1, 0, .4)), ((-1.14, .80, 11.2), (-1, 0, 0))]]
+    way = [near(p) for p in [(2, .50, 8.9), (2, .58, 9.6), (2, .68, 10.4), (2, .78, 11.0), (1.9, .81, 11.35), (1.5, .84, 11.62)]] + [(over(p), unit(V(*n))) for p, n in [((.40, .86, 12.05), (.7, .15, 1)), ((-.12, .87, 12.20), (0, .15, 1)), ((-.62, .86, 12.06), (-.7, .15, 1)), ((-1.02, .82, 11.66), (-1, 0, .4)), ((-1.14, .80, 11.2), (-1, 0, 0))]]
     p, n = np.array([q[0] for q in way]), np.array([q[1] for q in way]); n = unit(n); t = unit(np.gradient(p, axis=0)); w = unit(np.cross(n, t)) * width / 2
-    m.add('harness', np.array([[a - b - e * .05, a - b * .92 + e * .05, a + b * .92 + e * .05, a + b - e * .05] for a, b, e in zip(p, w, n)]), bones, web, loop=False, both=True, fine=.9, inside=(0, .8, 10.8))
+    m.add('harness', np.array([[a - b - e * .05, a - b * .92 + e * .05, a + b * .92 + e * .05, a + b - e * .05] for a, b, e in zip(p, w, n)]), W_SPINE, web, loop=False, both=True, fine=.9, inside=(0, .8, 10.8))          # not with the pack: that is torn off whoever falls on his back
     def buckle(c): web(c); c.lay(1 - step(.15, .18, np.maximum(np.abs(c.y), np.abs(c.z - 10.55) * 1.2)), rgb(150, 152, 148), .5, .04)
     m.over_chest('harness-chest', [(-.72, 10.6), (-.3, 10.56), (.3, 10.56), (.72, 10.6)], width * .8, buckle, thick=.09)
     if not thighs: return
@@ -102,6 +105,19 @@ def board(m, colour=rgb(176, 172, 152)):
     c0 = V(.76, .86, 5.9); n = (1, .10, .02)
     def paint(c): c.lay(c.all, rgb(84, 88, 84), .8); d = edge_of(c, .17); c.lay(step(0, .03, d), colour, .8, -.01); [seam(c, np.where(d > .05, c.z - q, 9), .02, .0, .16) for q in np.arange(5.55, 6.3, .14)]
     m.add('board', pillow(c0, (-.10, 1, 0), (0, 0, 1), n, .78, 1.05, .12, .05, sink=.10), stuck(W_LEG, c0), paint, loop=False, flat=3, fine=1.1)
+
+RADIO_AT = V(-.06, 1.20, 8.30)
+def radio(m, colour=rgb(44, 48, 50)):
+    """What he calls for help with: a black set as long as a hand, in the left one (`other`), its aerial on `load`, which draws it out. As long as he does not need it, it is in the pouch on his belt before the left hip."""
+    B, turned_ = solid('other'), about('y', -90); on = lambda name, net, paint, **k: m.add(name, net, B, paint, space='other', **k)
+    def case(c): c.lay(c.all, colour, .8); seam(c, c.c - .86, .03); c.lay(band(.50, .78, c.c, .015) * band(-.15, .15, c.b, .015) * (c.a > .2), rgb(126, 148, 126), .4, .01); [c.lay((1 - step(.035, .05, np.hypot(c.b - y, c.c - z))) * (c.a > .2), rgb(188, 186, 172), .7, .02) for y in (-.1, 0, .1) for z in (.30, .18, .06)]
+    on('radio', block([-.52, 1.12], -.25, .25, -.27, .27, .09, R=turned_), case, flat=3, fine=1.2); on('radio-knob', turned([(1.08, .10), (1.26, .10), (1.28, 0)], 7, (-.10, -.11, 0), turned_), plain(rgb(150, 150, 142), .6), flat=2, fine=.6)
+    m.add('aerial', turned([(-.1, .05), (1.42, .045), (1.44, .085), (1.62, .085), (1.66, 0)], 5, (0, 0, 0), turned_), solid('load'), lambda c: (c.lay(c.all, rgb(120, 122, 120), .5), c.lay(step(1.40, 1.43, c.c), rgb(206, 92, 40), .7)), space='load', flat=2, fine=.6)
+def radio_pouch(m):
+    """Where the radio is: a stiff case with a lid, upright on his belt at the left side, behind the thigh that he lifts when he kneels."""
+    q, n = m.body.near(RADIO_AT * V(1, 2, 1)); C = m.look['strap']
+    def paint(c): c.lay(c.all, C * .92, .9); drape(c, .02); z = c.z - q[2]; c.lay(step(.14, .17, z), C * 1.16, rise=.05); c.lay(band(-.10, .10, c.x - q[0], .012) * band(-.06, .30, z, .012), m.look['web'], rise=.03); seam(c, edge_of(c) - .09, .025)
+    m.add('radio-pouch', pillow(q, unit(np.cross((0, 0, 1), n)), (0, 0, 1), n, .74, 1.12, .44, .11, sink=.14, top=1.05), stuck(W_TRUNK, q), paint, loop=False, flat=3)
 
 # ---------------------------------------------------------------- the man who cleans poison away
 def face_behind(m, c, **head):
@@ -156,33 +172,42 @@ def tank(m, r=.86, low=9.15, high=12.0, colour=rgb(206, 180, 58), sign=rgb(244, 
     m.add('valve', turned([(high + .10, .17), (high + .34, .17), (high + .36, .30), (high + .50, .30), (high + .52, 0)], 8, (x, 0, 0), up), B, plain(rgb(112, 50, 44), .7), flat=2, fine=.8)
     def plate(c): c.lay(c.all, dark); drape(c, .01); seam(c, edge_of(c) - .34, .03)
     m.add('frame', pillow((-1.06, 0, 10.45), (0, -1, 0), (-.04, 0, 1), (-1, 0, -.04), 2.02, 2.7, .30, .12, sink=.12, top=1.0), B, plate, loop=False, flat=3, fine=.7)
-    m.add('pump', pillow((-1.10, -.10, 8.90), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.15, .62, 1.05, .12, sink=0, wall=.8), B, plain(dark * 1.25, .8), loop=False, flat=3, fine=.8)
+    m.add('pump', pillow((-1.36, -.10, 8.96), (0, -1, 0), (0, 0, 1), (-1, 0, 0), 1.15, .56, .92, .12, sink=0, wall=.8), B, plain(dark * 1.25, .8), loop=False, flat=3, fine=.8)
 
 class Sprayer:
-    """What he sprays with: a thick silver cone that grows wider ahead, from it a barrel that goes over into blue, the grip of a pistol below and a ribbed waist for the left hand. In the space of `weapon`."""
-    Y, Z = .10, 1.0; HOSE = (.62, .10, .62); MUZZLE = (7.42, .10, 1.0)
+    """What he sprays with: one long pale wedge that grows from a narrow end behind his hand to a dark rim far ahead, from it a long barrel that goes over into blue. Below it the grip of a pistol, and a bar for the left hand with the wedge lying over it, so that from above it is one piece. In the space of `weapon`."""
+    Y, Z = .10, 1.10; MUZZLE = (9.84, .10, 1.10)
     def __init__(l, m):
-        L = m.look; steel = rgb(146, 152, 156); dark = L['rubber']; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); at = (0, l.Y, l.Z); seat('muzzle', 'weapon', l.MUZZLE)
-        def metal(c): c.lay(c.all, steel, .45); light(c, .24)
-        def rear(c): metal(c); [c.lay(band(q - .06, q + .06, c.a, .012), dark, .9, .03) for q in (-.72, .72)]
-        on('housing', turned([(-1.16, 0), (-1.14, .22), (-.94, .40), (.86, .50), (1.08, .34)], 11, at), rear)
+        L = m.look; steel = rgb(176, 182, 184); dark = L['rubber']; green = rgb(58, 84, 76); on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', l.MUZZLE)
+        #     along  below  above  half width
+        R = [(-1.30, 1.30, 1.30, 0), (-1.28, 1.12, 1.48, .20), (-1.10, 1.00, 1.62, .30), (-.30, .86, 1.74, .41), (.90, .66, 1.89, .55), (.96, .66, 1.90, .56), (1.72, .54, 1.97, .64), (2.48, .42, 2.03, .72), (2.54, .42, 2.03, .72), (4.24, .25, 2.12, .87), (4.44, .25, 2.12, .87), (4.52, .36, 2.01, .76), (4.42, .66, 1.70, .46)]
+        net = np.array([ring((x, l.Y, (a + b) / 2), (b - a) / 2, (b - a) / 2, w, w, 2.4, sides(28, 62, 90, 118, 152), axes=((0, 0, 1), (0, 1, 0))) for x, a, b, w in R]); net[5:8, :, 2] = np.maximum(net[5:8, :, 2], 1.46)          # open over his hand
+        def wedge(c):
+            c.lay(c.all, steel, .5); up = (c.c - 1.19) / .9; c.col = c.col * (.80 + .22 * step(-.3, 1., up) - .26 * step(.1, -1., up))[..., None]; c.lay(band(-1.02, -.88, c.a, .012), dark, .9, .03)
+            c.lay(step(4.14, 4.20, c.a + .85 * np.clip(1 - np.abs(up), 0, 1)) + (c.u > c.row(11)), green, .8, .02); c.col = c.col * (1 - .5 * band(.93, 2.51, c.a, .04) * step(1.56, 1.47, c.c))[..., None]
+        on('wedge', net, wedge, flat=3)
         def waist(c): c.lay(c.all, dark * 1.45, .9); w = .5 + .5 * np.sin(c.a * 30); c.H += .02 * w; c.col = c.col * (.85 + .2 * w)[..., None]
-        on('waist', turned([(1.00, .22), (2.50, .22)], 9, (0, l.Y + .14, l.Z + .05)), waist, fine=.8)          # where his fingers close
-        def cone(c): metal(c); c.lay(band(2.50, 2.62, c.a, .012), dark, .9, .03); c.lay(step(4.66, 4.70, c.a) + (c.u > c.row(3)), rgb(62, 84, 78), .8, .03)
-        on('cone', turned([(2.36, .28), (2.54, .48), (4.76, .84), (4.92, .84), (5.03, .70), (4.99, .22)], 13, at), cone)
-        def barrel(c): metal(c); c.col = mix(c.col, rgb(52, 76, 158), step(5.3, 6.5, c.a)); c.lay((c.u > c.row(4)) * 1., rgb(34, 40, 56), .8)
-        on('barrel', turned([(4.90, .27), (6.92, .25), (7.06, .32), (7.40, .34), (7.42, .25), (7.16, .13), (7.14, 0)], 9, at), barrel)
-        on('grip', pipe([(.10, .06, .72), (.06, .02, .42), (0, 0, .12), (-.06, 0, -.22), (-.14, 0, -.58)], [(.13, .22), (.12, .19), (.12, .17), (.12, .17), (.14, .19)], 8, up=(0, 1, 0)), plain(dark, .9), fine=.8)
+        on('waist', turned([(.86, .22), (2.60, .22)], 9, (0, .24, 1.05)), waist, fine=.8)          # where his fingers close
+        def barrel(c): c.lay(c.all, steel * .92, .5); light(c, .16); c.col = mix(c.col, rgb(46, 70, 160), step(6.3, 8.5, c.a)); c.lay(c.rows(1, 2), dark, .8); c.lay((c.u > c.row(6)) * 1., rgb(34, 40, 56), .8)
+        on('barrel', turned([(4.38, .42), (4.78, .42), (4.84, .34), (9.16, .32), (9.28, .41), (9.80, .43), (9.84, .32), (9.56, .17), (9.54, 0)], 9, (0, l.Y, l.Z)), barrel)
+        on('grip', pipe([(.12, .07, .92), (.06, .02, .42), (0, 0, .12), (-.06, 0, -.22), (-.14, 0, -.58)], [(.13, .22), (.12, .19), (.12, .17), (.12, .17), (.14, .19)], 8, up=(0, 1, 0)), plain(dark, .9), fine=.8)
         on('guard', pipe([(.24, .04, .62), (.26, 0, .0), (.54, 0, -.05), (.74, .04, .62)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), plain(dark * .9), fine=.4)
 
-def hose(m, start, end, out, r=.15, colour=None, pose='hip/stand', rows=14, half=.64):
-    """A hose from a place on his pack to one on what he holds (in the space of `weapon`). It is laid out as he stands, hanging in a bow past his right hip, and brought back from there to the rest. Up to `half` it goes with his hips, from there on with the weapon, and no point with both: so, when the
-    weapon has left his hands, it is a plain line from the one to the other, and never stands up in the air. out: the two places that draw the bow, in the space of his chest."""
-    import stage
-    P = stage.Moves(os.path.join(HERE, '../../../models/men/movements.glb')).pose(pose, 0); D = {n: P[n] @ inv(REST[n]) for n in ('pack', 'hips', 'weapon', 'chest')}; spot = lambda n, p: move(D[n], V(*p)[None])[0]
-    Q = np.array([spot('pack', start), *[spot('chest', q) for q in out], move(P['weapon'], V(*end)[None])[0]]); t = np.linspace(0, 1, rows)[:, None]; way = (1 - t) ** 3 * Q[0] + 3 * t * (1 - t) ** 2 * Q[1] + 3 * t * t * (1 - t) * Q[2] + t ** 3 * Q[3]
-    net = pipe(way, [r] * rows, 6, up=(0, 1, 0), close=(False, False)); low = step(.05, .42, t[:, 0]); mine = t[:, 0] < half; length = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]; C = m.look['rubber'] if colour is None else colour
-    rest = np.array([move(inv((1 - w) * D['pack'] + w * D['hips'] if on else D['weapon']), row) for w, on, row in zip(low, mine, net)])
-    def bones(X_): i = np.concatenate([((x[:, None] - rest.mean(1)[None]) ** 2).sum(-1).argmin(1) for x in np.array_split(X_, 1 + len(X_) // 4000)]); w, on = low[i], mine[i]; return {'pack': (1 - w) * on, 'hips': w * on, 'weapon': 1. - on}
-    def ribs(c): c.lay(c.all, C, .8); w = .5 + .5 * np.sin(np.interp(c.u, c.p.ku, length) * 28); c.H += .02 * w; c.col = c.col * (.86 + .16 * w)[..., None]
-    return m.add('hose', rest, bones, ribs, flat=-3, fine=.6)
+# From the pump over his right arm to the foot of the grip, as it lies when his arms are straight out. The places come from a cord six units long that hung in all movements of `hip`, and are the best that these weights can do for all of them.
+HOSE = [(-1.62, -.57, 8.88), (-1.64, -.86, 8.69), (-1.43, -1.21, 8.34), (-.99, -1.85, 7.89), (-.42, -2.90, 7.74), (.03, -4.04, 8.25), (.18, -4.83, 9.20), (.06, -5.29, 9.92), (-.26, -5.67, 10.24), (-.70, -5.81, 10.37), (-.97, -5.76, 10.45), (-1.05, -5.87, 10.52), (-1.10, -6.14, 10.61), (-1.14, -6.38, 10.72), (-1.09, -6.59, 10.82), (-.92, -6.80, 10.88), (-.60, -6.87, 10.93)]
+def hose(m, way=HOSE, r=.165, colour=None):
+    """For the movements of `hip`, where nothing moves it by itself (else cord() below, and this goes as soon as the movements have `spray`). A hose from what he has on his back to what he holds in his right hand, hanging in a bow. It goes with chest, arm and hand, and neither with the pack nor with the weapon: as long as he has both, nobody sees the difference, and when they are torn from him or fall, the hose is torn off and stays with him."""
+    C = m.look['rubber'] if colour is None else colour; way = np.array(way); n = len(way); thick = r * (1 + .18 * np.sin(np.linspace(0, np.pi, n)))          # a little thicker where the bones draw it thin
+    def bones(P):
+        t = np.concatenate([((x[:, None] - way[None]) ** 2).sum(-1).argmin(1) for x in np.array_split(P, 1 + len(P) // 4000)]) / (n - 1); arm, fore, hand = step(.05, .5, t), step(.3, .7, t), step(.55, .9, t)
+        return {'chest': (1 - arm) * (1 - fore) * (1 - hand), 'arm_r': arm * (1 - fore) * (1 - hand), 'forearm_r': fore * (1 - hand), 'hand_r': hand}
+    def ribs(c): c.lay(c.all, C, .8); w = .5 + .5 * np.sin(np.interp(c.u, c.p.ku, np.arange(len(c.p.ku))) * 12); c.H += .02 * w; c.col = c.col * (.86 + .16 * w)[..., None]; c.lay(c.u > c.row(n - 2), rgb(150, 152, 146), .5)
+    return m.add('hose', pipe(way, thick, 6, up=(0, 1, 0), close=(False, True)), bones, ribs, fine=.6)
+
+def cord(m, colour=None):
+    """The same hose where movements move it (`spray` in moves_usa_crew.py): in his own file it hangs straight down from the pump, and its thirds end at the bones `sway`, `sway2` and `sway3`."""
+    import moves, moves_usa_crew as ways
+    C = m.look['rubber'] * .92 if colour is None else colour; (top, down), long_, n = ways.HOSE_AT_REST, ways.LONG, 19; t = np.linspace(0, 1, n); way = top + down * (t * long_)[:, None]; names = ('pack', 'sway', 'sway2', 'sway3')
+    def bones(P): u = np.clip((P - top) @ down / long_, 0, 1) * 3; return {b: np.clip(1 - np.abs(u - k), 0, 1) ** 2 * (3 - 2 * np.clip(1 - np.abs(u - k), 0, 1)) for k, b in enumerate(names)}
+    def ribs(c): c.lay(c.all, C, .8); w = .5 + .5 * np.sin((top[2] - c.z) * 30); c.H += .02 * w; c.col = c.col * (.86 + .16 * w)[..., None]; c.lay(c.u > c.row(n - 2), rgb(150, 152, 146), .5)
+    return m.add('hose', pipe(way, [ways.HALF] * n, 6, up=(0, 1, 0), close=(False, True)), bones, ribs, fine=.6)

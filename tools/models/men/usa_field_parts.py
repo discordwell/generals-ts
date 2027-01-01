@@ -1,44 +1,66 @@
 # What the Americans of the field have beyond body.py and weapons.py: a suit of rags with its hood, bare arms, an open waistcoat, a knife, a sniper's rifle and a heavy one. Functions that take `m`, as those of Man do.
 from body import *
+from gla_street_parts import lay_on
+from moves_field import GRIP_AT, BLADE, BACK, FOREGRIP, HINGE, LEG, CHARGE_AT          # where his knife hangs, where his left hand is on the rifle and where the legs of the long one hang is said once, there
 
-MOSS = (rgb(128, 156, 32), rgb(168, 180, 60), rgb(44, 62, 24), rgb(174, 164, 84))          # green, light, dark, straw
-DUSK = (rgb(104, 120, 38), rgb(134, 144, 56), rgb(54, 70, 28), rgb(134, 124, 64))          # the same for what stands out into the light: arms, rifle
-SHARE = (.20, .38, .32, .10)          # how much of each: little of the middle, so that dark lies beside light
+MOSS = (rgb(102, 160, 6), rgb(132, 194, 10), rgb(78, 130, 8), rgb(152, 132, 60), rgb(100, 74, 36))          # three greens, straw, brown: sacking that was dyed by hand, as calm as the three grounds allow. The sky's light takes much of a colour away: a duller green than this is lost on snow and grass, and what carries him there first of all are light boots
+DUSK = tuple(c * .96 for c in MOSS)          # the same for arms and rifle
+SHARE, EDGE = (.24, .12, .12, .28, .24), (.25, .75, 0, 0, 0)          # how much of each; and at his sides, where he stands out against the ground: nothing dark there, no brown, and no straw, which is the colour of sand: a little brown at the edge costs more than a lot of it inside
+TURNS = (4, 3, 2, 4, 2, 4, 3, 4, 3, 2)          # the strips in between: brown and straw beside green
 
 # ---------------------------------------------------------------- rags
-def torn(net, notch=.45, rough=.25, out=.12, seed=1, loop=True):
-    """The last row of a smooth net becomes teeth: each second column hangs down as a tip, one longer than the other, those between end at `notch`. Needs an even number of columns (loop), or an odd one."""
-    g = np.random.default_rng(seed); N = np.array(net, float); mid = N[-2].mean(0); n = N.shape[1]
-    for i in range(1, len(N)):          # no two of one width
-        e = np.roll(N[i], -1, 0) - np.roll(N[i], 1, 0); e = e if loop else e * (np.arange(n) % (n - 1) > 0)[:, None]; N[i] += e * (g.uniform(-.16, .16, n) * (np.arange(n) % 2 == 0))[:, None]
-    a, b = N[-2].copy(), N[-1].copy()
-    for j in range(n):
-        if j % 2 == 0: N[-1, j] = a[j] + (b[j] - a[j]) * notch * g.uniform(.6, 1.2); continue
-        side = (b[(j + 1) % n] - b[j - 1]) * g.uniform(-.28, .28); N[-1, j] = a[j] + (b[j] - a[j]) * (1 + g.uniform(-rough, rough)) + side + unit((b[j] - mid) * V(1, 1, .3)) * g.uniform(-.3, 1) * out
+def cut(n, seed=1, span=180, unlike=.62):
+    """Where a row of `n` strips is cut, as angles over his back, `span` to each side, 180: all round him. No two are of one width. Each strip has three columns: the slit before it and its two edges."""
+    g = np.random.default_rng(seed + 100); w = g.uniform(1 - unlike, 1 + unlike, n); w *= 2 * span / w.sum(); at = 180 - span + np.r_[0, np.cumsum(w)]; out = [x for a, b in zip(at, w) for x in (a, a + .2 * b, a + .8 * b)]; return out if span == 180 else out + [at[-1]]
+def frayed(net, notch=.2, rough=.4, out=.1, seed=1):
+    """The last row of a smooth net over the columns of `cut` is torn into strips: each ends blunt and a little askew, one longer than the next, and the slits between them reach up to `notch`."""
+    g = np.random.default_rng(seed); N = np.array(net, float); a, b = N[-2].copy(), N[-1].copy(); mid = a.mean(0); n = N.shape[1]
+    for j in range(0, n, 3):
+        N[-1, j] = a[j] + (b[j] - a[j]) * notch * g.uniform(.4, 1.8)
+        if j + 2 >= n: break
+        le, slim, lean, off = 1 + g.uniform(-rough, .55 * rough), g.uniform(.80, 1.38), g.uniform(-.28, .28), g.uniform(-.3, 1) * out; c = (b[j + 1] + b[j + 2]) / 2; side = (b[j + 2] - b[j + 1]) * lean; away = unit((c - mid) * V(1, 1, .3)) * off
+        for k in (j + 1, j + 2): N[-1, k] = a[k] + (c + (b[k] - c) * slim - a[k]) * le * g.uniform(.90, 1.04) + side + away
     return N
-def moss(colours=MOSS, seed=1, root=.46):
-    """Paint of rags: each tooth a piece of cloth of its own green with a fold down its middle, dark where it comes out from below the next ones."""
+def woven(c, k=.035, seed=1):
+    """Coarse sacking near by: thick and thin threads across and along, each a little lighter or darker than the next; from where one plays it is one calm colour."""
+    a, b = c.s * 4.4 + .35 * np.sin(c.t * 1.9 + seed), c.t * 4.4 + .35 * np.sin(c.s * 1.7 + seed); thick = noise(np.stack([b * 1.0, c.s * .12, 0 * a + seed], -1), 1.) + noise(np.stack([a * 1.0, c.t * .12, 0 * a + seed + 7], -1), 1.) - 1
+    return 1 + k * np.sin(2 * np.pi * b) * (.55 + .45 * np.sin(2 * np.pi * a)) + 1.6 * k * thick
+class Rag(Part):
+    """A row of rags. The light falls on it as on the whole cloth from which it is cut, and not on each strip by itself: strips that each have a bright middle and dark edges look like leaves."""
+    def __init__(s, name, cloth, net, *a, **k): s.cloth = np.asarray(cloth, float); super().__init__(name, net, *a, **k)
+    def at(s, u, v): return curve(s.kv, curve(s.ku, s.cloth, u, False, s.flat).transpose(1, 0, 2), v, s.loop, s.flat).transpose(1, 0, 2)
+def sacking(colours=MOSS, seed=1, root=.70, bleached=.22, army=(), sides=.36):
+    """Paint of rags: each strip is a piece of coarse sacking of one colour, a little unlike itself from top to bottom, with its weave, and its end is frayed out into pale threads. Dark only where it comes out from below the next row. sides: so much of him at his left and right is light, 1: all. army: which strips are cut from cloth in the army's colour."""
     def paint(c):
-        g = np.random.default_rng(seed); cols = c.p.net.shape[1]; k = np.interp(c.v, np.r_[c.p.kv, 1.] if c.p.loop else c.p.kv, np.arange(cols + (1 if c.p.loop else 0))) / 2; n = cols // 2; i = np.minimum(k.astype(int), n - 1); f = k - i
-        pick = g.choice(len(colours), n, p=SHARE); C = (np.array(colours)[pick] * g.uniform(.80, 1.10, n)[:, None])[i]; C = mix(C, np.broadcast_to(colours[0], C.shape), .08 + 0 * f); C = mix(C, colours[2], .55 * step(.50, .62, cloud(c.P * V(1, 1, .8), .55, 41, 2)))
-        c.lay(c.all, C, .95)
-        t = (f - .5) * 2; c.H += .03 * np.cos(t * np.pi * .5) + .010 * np.cos(2 * np.pi * (f * 1.5 + .10 * np.sin(c.s * 2.2 + i * 1.7))); edge = step(.45, 1., np.abs(t)) * step(.05, .45, c.u); c.open = .3
-        c.col = c.col * ((root + (1.06 - root) * step(0, .70, c.u)) * (1 - .22 * edge) * (.93 + .12 * noise(np.stack([k * 1.5, c.s * .8, 0 * k + seed], -1), 1.)))[..., None]
+        g = np.random.default_rng(seed); cols = c.p.net.shape[1]; k = np.interp(c.v, np.r_[c.p.kv, 1.] if c.p.loop else c.p.kv, np.arange(cols + (1 if c.p.loop else 0))) / 3; n = cols // 3; i = np.minimum(k.astype(int), n - 1); f = k - i
+        pick, tone, edge = np.array(TURNS)[(np.arange(n) + seed * 3) % len(TURNS)], g.uniform(.90, 1.08, n), g.choice(len(colours), n, p=EDGE); mid = c.P[:, np.searchsorted(k[0], np.arange(n) + .5).clip(0, c.w - 1)].mean(0); pick = np.where(np.abs(mid[:, 1]) >= (1 - sides) * np.abs(mid[:, 1]).max(), edge, pick); C = np.array(colours)[pick][i] * tone[i][..., None]; C = mix(C, np.array(colours)[1], .20 * step(.35, .75, cloud(c.P * V(1, 1, .6), .9, seed + 5, 2)))          # dye that has run
+        c.lay(c.all, C, .98); c.lay(np.isin(i, army) * 1., ARMY * .94, .95, team=True); threads = noise(np.stack([c.t * 9, c.s * .8, 0 * c.s + seed], -1), 1.); end = step(.72, .98, c.u + .10 * (threads - .5)); c.open = .45
+        c.H += .006 * (threads - .5); slit = step(.5, 1., np.abs(f - .5) * 2) * step(.15, .6, c.u)
+        c.col = c.col * ((root + (1 - root) * step(0, .30, c.u)) * (1 - .16 * slit) * (.97 + .06 * (threads - .5)) * woven(c, .025, seed))[..., None]; c.col = mix(c.col, np.minimum(c.col * (1 + bleached) + .05 * (1 - c.team[..., None]), 1), end * (.6 + .6 * (threads - .3)))
     return paint
-def rags(m, name, net, bones, seed=1, colours=MOSS, root=.46, notch=.26, rough=.34, out=.26, loop=True, fine=.62, **k):
-    """A row of rags out of a smooth net from where they are sewn on to where they end."""
-    return m.add(name, torn(net, notch, rough, out, seed, loop), bones, moss(colours, seed, root), loop=loop, fine=fine, **k)
-def tatters(c, colours=MOSS, high=1.05, wide=.50, seed=3):
+def rags(m, name, net, bones, seed=1, colours=MOSS, root=.70, notch=.2, rough=.4, out=.16, loop=True, fine=.37, army=(), sides=.36, **k):
+    """A row of rags out of a smooth net over the columns of `cut`, from where they are sewn on to where they end."""
+    p = Rag(name, net, frayed(net, notch, rough, out, seed), bones, sacking(colours, seed, root, army=army, sides=sides), **{'only': m.only, 'loop': loop, 'fine': fine, **k}); m.parts.append(p); return p
+def tatters(c, colours=MOSS, high=1.3, wide=.50, seed=3):
     """The same rags painted on what lies below them, so that the suit has no bare place where it opens."""
-    n = max(3, round(c.p.lv / wide)); g = np.random.default_rng(seed); pick = g.choice(len(colours), (64, n), p=SHARE); tone = g.uniform(.80, 1.05, (64, n)); t = c.t / c.p.lv * n; best = np.broadcast_to(colours[2] * .55, c.P.shape).copy()
+    n = max(3, round(c.p.lv / wide)); g = np.random.default_rng(seed); pick = g.choice(len(colours), (64, n), p=SHARE); tone, le = g.uniform(.76, 1.05, (64, n)), g.uniform(.95, 1.4, (64, n)); t = c.t / c.p.lv * n; best = np.broadcast_to(colours[2] * .55, c.P.shape).copy()
     for lag in (1, 0):          # the row above hangs over the one below
-        r = np.floor(c.s / high).astype(int) + lag - 1; u = c.s / high - np.floor(c.s / high) + 1 - lag; q = t + .5 * (r % 2); i = np.floor(q).astype(int) % n; x = (q % 1 - .5) * 2; k = np.clip(r + 2, 0, 63); on = step(.06, -.06, np.abs(x) - 1.15 * (1 - np.clip((u - .55) / .85, 0, 1))) * (u < 1.4)
-        C = np.array(colours)[pick[k, i]] * (tone[k, i] * (.62 + .38 * step(0, .8, u)) * (1 - .22 * np.abs(x) ** 3))[..., None]; best = mix(best, C, on); c.H += .03 * on * np.cos(x * np.pi / 2)
-    c.lay(c.all, best, .95)
-def turn_back(teeth, span=180):
-    """Angles for so many teeth: all round him, or over his back from side to side, `span` to each."""
-    return round_(2 * teeth) if span == 180 else list(np.linspace(180 - span, 180 + span, 2 * teeth + 1))
-
+        r = np.floor(c.s / high).astype(int) + lag - 1; u = c.s / high - np.floor(c.s / high) + 1 - lag; q = t + .5 * (r % 2) + .12 * np.sin(c.s * 2.2 + 1.7 * r); i = np.floor(q).astype(int) % n; x = (q % 1 - .5) * 2; k = np.clip(r + 2, 0, 63); on = step(.06, -.06, np.abs(x) - .96 + .45 * np.clip((u - .6) / .7, 0, 1)) * step(.02, -.02, u - le[k, i])
+        C = np.array(colours)[pick[k, i]] * (tone[k, i] * (.58 + .42 * step(0, .6, u)) * (1 - .18 * np.abs(x) ** 3))[..., None]; best = mix(best, C, on); c.H += .02 * on * np.cos(x * np.pi / 2)
+    c.lay(c.all, best, .97)
+def wrapped_boots(m, colour=rgb(154, 204, 26), tie=rgb(112, 92, 44)):
+    """Strips of sacking wound round shaft and shoe, over each other and askew, tied with cord, and three ends of them that hang over the instep to both sides: so they are torn as all the rest of him, and a worn toecap of pale leather looks out. They are the lightest of his greens: everybody stands in a dark spot of his own, in which dark or brown boots are lost (a tenth of how well he is found, on sand, snow and grass alike)."""
+    def wind(c):
+        end = 1.86 + .08 * np.sin(c.y * 9) + .15 * (c.y - .8); on = step(.30, .36, c.z) * step(end + .05, end - .03, c.x); c.lay((1 - on) * step(.30, .36, c.z), rgb(158, 130, 78), .98); c.H += .03 * on; best = np.broadcast_to(colour * .84, c.P.shape).copy(); H = 0 * c.x
+        for k, (lean, wide, seed) in enumerate(((1.15, 1.15, 1), (-.95, 1.0, 2), (.35, 1.3, 3))):          # three layers of strips, each wound another way
+            w = (c.x * .8 + c.z * 1.25 + lean * .6 * (c.y - .8) * np.where(c.x > .2, 1, .4) + .10 * noise(np.stack([c.x * 2, c.y * 2, c.z * 2 + seed], -1), 1.)) * wide + .37 * k; i, f = np.floor(w), w % 1; g = lambda q: (np.sin(i * 12.9898 + q * 78.233 + seed * 37.7) * 43758.5453) % 1
+            there = (g(1) > .30) * step(.02, .06, f) * step(1., .94 - .14 * g(2), f); C = colour * (.84 + .28 * g(3))[..., None]; C = mix(C, mix(MOSS[3], colour, .45) * 1.1, (g(4) > .74) * .9); C = C * (1 - .30 * step(.20, .04, f) - .10 * step(.7, .95, f))[..., None]; best = mix(best, C, there); H = np.where(there > .5, .022 * np.sin(np.pi * np.clip(f, 0, 1)) + .010 * k, H)
+        c.H *= 1 - .7 * on; c.lay(on, best, .98); c.H += on * H; c.col = c.col * (1 + (woven(c, .035) - 1) * on)[..., None]
+        for lean, at in ((.5, 1.02), (-.55, 1.30)): d = c.x * .55 + c.z + lean * (c.y - .8) - at; c.lay(on * step(.055, .03, np.abs(d)), tie, .98, .02)          # the cord
+    p = m.part('shaft'); m.parts.remove(p); m.add('shaft', p.net[[0, 1, 3, 4], ::2], W_LEG, p.paint, both=True, fine=p.fine)          # hardly seen below the rags: half as many faces
+    for name in ('shaft', 'foot'): over(m, name, wind).fine *= .8
+    for name, e, k in (('instep', 1, 41), ('instep2', -1, 44)):          # the loose ends
+        x = .10 + 1.15 * (np.array(cut(3, k, 90)) - 90) / 180 * (1 if e < 0 else 1); N = np.array([np.stack([x, .8 + .087 * x + e * o * (1 - .10 * np.maximum(x - .7, 0)), h - dh * np.maximum(x, 0)], 1) for o, h, dh in ((.02, 1.50, .36), (.44, 1.24, .30), (.78, .52, .10))]); m.add(name, frayed(N, .25, .35, .05, k), solid('foot_l'), sacking((colour * .96, colour * 1.06, colour * .90, colour, colour * .84), k, .78, sides=1.), loop=False, both=True, fine=.26, inside=(.3, .8, .4), like=None if e > 0 else 'instep')
 def W_CAPE(P):
     """What hangs from the shoulders to the calves: the spine, and below the hips each half with its leg, behind him only half as far: there it hangs free of the knee."""
     back = step(.2, -1., X(P)); out = W_SPINE(P); d = (.9 - .35 * back) * step(8.3, 6.2, Z(P)); s = step(-.6, .6, Y(P)); k = (.75 - .45 * back) * step(4.9, 3.2, Z(P)); out = {b: x * (1 - d) for b, x in out.items()}
@@ -50,47 +72,60 @@ def W_MANTLE(P):
 W_HOOD = chain(('chest',), ('neck', Z, 11.9, 12.5), ('head', Z, 12.4, 13.2))
 
 def hood(m, name='hood', cloth=None):
-    """A wide hood of cloth whose peak juts out over his brow: its hem in the army's colour frames the face, a calm field of cloth lies on top, and it falls down his back without a neck."""
-    C = (rgb(128, 140, 46), rgb(152, 160, 60), rgb(84, 102, 34)) if cloth is None else cloth; q = np.array([0, .18, .36, .54, .70, .85, 1]); R = []
+    """A wide hood of cloth that lies open round his face: brow, nose and chin stand out of it, so an eye gets to the sight, and who lies on his back still has a face. Its hem in the army's colour frames the face, a calm field of cloth lies on top, and it falls down his back without a neck."""
+    C = (MOSS[0], MOSS[1], (MOSS[0] + MOSS[2]) / 2) if cloth is None else cloth; q = np.array([0, .18, .36, .54, .70, .85, 1]); R = []
     #    x, z of its top; x, half width, z beside the temples; the same where it lies on the shoulders
-    for xt, zt, xs, ys, zs, xl, yl, zl in [(.35, 14.18, .20, .86, 13.4, .25, .84, 12.5), (1.26, 13.84, .80, .92, 13.34, .70, .84, 12.2), (1.44, 13.88, .96, 1.02, 13.34, .84, .94, 12.1), (1.38, 14.06, .88, 1.12, 13.40, .72, 1.05, 12.05), (1.06, 14.33, .58, 1.21, 13.46, .44, 1.18, 12.0),
-                                           (.45, 14.70, .12, 1.30, 13.50, .0, 1.34, 11.95), (-.35, 14.84, -.48, 1.28, 13.50, -.58, 1.40, 11.9), (-1.06, 14.54, -1.06, 1.08, 13.35, -1.2, 1.24, 11.85), (-1.54, 13.8, -1.48, .72, 13.0, -1.7, .88, 11.8), (-1.78, 12.8, -1.74, .36, 12.4, -1.95, .46, 11.75)]:
+    for xt, zt, xs, ys, zs, xl, yl, zl in [(.30, 14.20, .02, .84, 13.4, .05, .84, 12.5), (.74, 14.06, .24, .93, 13.38, .20, .88, 12.2), (.88, 14.14, .36, 1.04, 13.38, .30, .98, 12.1), (.82, 14.32, .28, 1.14, 13.42, .20, 1.08, 12.05), (.60, 14.54, .10, 1.22, 13.46, .0, 1.20, 12.0),
+                                           (.22, 14.76, -.16, 1.30, 13.50, -.26, 1.34, 11.95), (-.40, 14.84, -.58, 1.28, 13.50, -.68, 1.40, 11.9), (-1.06, 14.54, -1.06, 1.08, 13.35, -1.2, 1.24, 11.85), (-1.54, 13.8, -1.48, .72, 13.0, -1.7, .88, 11.8), (-1.78, 12.8, -1.74, .36, 12.4, -1.95, .46, 11.75)]:
         a = np.minimum(q / .7, 1) * np.pi / 2; d = np.clip((q - .7) / .3, 0, 1); half = np.stack([xs + (xt - xs) * np.cos(a) + (xl - xs) * d, ys * np.sin(a) ** .92 + (yl - ys) * d, zs + (zt - zs) * np.cos(a) + (zl - zs) * d], 1); R.append(np.r_[half[::-1], half[1:] * V(1, -1, 1)])
     def paint(c):
         c.lay(c.all, camo(c, *C, size=.8, seed=5, k=.8)); drape(c, .05, 1.0, (1, 1, 1)); folds(c, c.p.lu * .62, .8, 7, .04, .13, 1.0, (-.3, .3), seed=7); seam(c, np.where(c.u > c.row(4), c.y, 9), .035, .02, .14)
-        c.col = c.col * (1 - .66 * (1 - step(c.row(1) - .02, c.row(1) + .01, c.u)))[..., None]; on = band(c.row(1) + .004, c.row(3) + .8 * (c.row(4) - c.row(3)), c.u, .004); c.H *= 1 - .6 * on; c.lay(on, ARMY * .94, .9, .04, team=True); seam(c, np.where(on > .5, (c.u - c.row(3)) * c.p.lu - .02, 9), .03)
-    return m.add(name, np.array(R), W_HOOD, paint, loop=False, fine=1., inside=(-.2, 0, 13.2))
+        c.col = c.col * (1 - .66 * (1 - step(c.row(1) - .02, c.row(1) + .01, c.u)))[..., None]; hem = c.row(4) + .25 * (c.row(5) - c.row(4)); on = band(c.row(1) + .004, hem, c.u, .004); c.H *= 1 - .6 * on; c.lay(on, ARMY * .94, .9, .04, team=True); seam(c, np.where(on > .5, (hem - c.u) * c.p.lu - .09, 9), .03)
+    return m.add(name, np.array(R), W_HOOD, paint, loop=False, fine=.85, inside=(-.2, 0, 13.2))
+def sheared(f, x0, by):
+    """Cloth that hangs from an arm and reaches out as it goes back from x0: every point goes with the spot of the arm from which it hangs."""
+    return lambda P: f(P - np.outer(np.maximum(x0 - X(P), 0) * by, V(0, 1, 0)))
 def ghillie(m, seed=0):
-    """The whole suit: a hood, a mantle that rounds his back and shoulders, rags round trunk, arms and legs, and behind him down to the calves."""
-    for name in ('trunk', 'sleeve', 'trouser'): over(m, name, tatters)
-    hood(m)
+    """The whole suit: a hood, a yoke of calm cloth in the army's colour over shoulders and back, below it a mantle of rags that falls over the shoulders and lies on the arms, a curtain of rags that hangs from each arm, rags round trunk and legs, and behind him a wide cape down to the ground. What is broad hangs from arms and legs or lies behind his back: so it spreads over the ground when he crouches or lies, and what is in front and at his sides lies close."""
+    for name in ('trunk', 'sleeve', 'trouser'): over(m, name, lambda c: tatters(c, (MOSS[0] * .84, MOSS[0] * .92, MOSS[2] * .9, MOSS[2] * .78, MOSS[4] * .9))).fine = .17          # hardly seen: a small piece of the picture is enough, and it is dark, so that no pale bars look out where the rags open
+    wrapped_boots(m); hood(m)
     def crown(a, rows):
-        """rows: z before him, at the sides, behind; reach before, behind, to the sides."""
+        """Cloth over the shoulders. rows: z before him, at the sides, behind; reach before, behind, to the sides. What reaches farther out than his shoulders lies along the arm, which at rest is stretched out, and nowhere else: behind and before it the cloth hangs close to him, or it would stand there like a board when the arm is down."""
         c_, s_ = np.cos(np.radians(a)), np.abs(np.sin(np.radians(a))); out = []
-        for zf, zs, zb, f, b, w in rows: P = ring((-.10, 0, 0), f, b, w, w, 2.1, a); P[:, 2] = np.where(c_ > 0, zf, zb) * (1 - s_ ** 2) + zs * s_ ** 2; out.append(P)
+        for zf, zs, zb, f, b, w in rows: P = ring((-.10, 0, 0), f, b, 1, 1, 2., a); P[:, 1] = np.sign(P[:, 1]) * (min(w, 1.75) * s_ + max(w - 1.75, 0) * s_ ** 8); P[:, 2] = np.where(c_ > 0, zf, zb) * (1 - s_ ** 2) + zs * s_ ** 2; out.append(P)
         return np.array(out)
     def on_hood(r, v, lift):
         """Places so far above the hood, in its row r (also between two rows), at the parts v of its way across."""
         h = m.part('hood'); u = np.interp(r, range(len(h.ku)), h.ku); G = h.at(np.array([u - .01, u, u + .01]), v); return G[1] + normals(G, False)[1] * h.sign * lift
-    for name, teeth, rows, wide, n in (('tuft', 5, (5.5, 6.2, 7.1), .17, 25), ('crown', 9, (6.3, 7.0, 8.0), .32, 11), ('crown2', 11, (7.1, 7.8, 8.9), .43, 27)):          # sewn on straight across, one row behind the other, as on a roof: so they meet nowhere
-        rags(m, name, np.array([on_hood(r, np.linspace(.5 - wide * k, .5 + wide * k, 2 * teeth + 1), lift) for r, k, lift in zip(rows, (.92, 1, 1.06), (.02, .06, .12))]), HEAD, n + seed, root=.68, loop=False, inside=(-.2, 0, 13.2), notch=.34, out=.05)
-    a = turn_back(11, 112); rags(m, 'cheeks', crown(a, [(13.5, 13.60, 13.7, 1.1, 1.55, 1.30), (13.0, 13.0, 13.1, 1.3, 1.92, 1.50), (12.0, 11.75, 11.6, 1.3, 2.45, 1.96)]), W_HOOD, 12 + seed, loop=False)
-    a = turn_back(23); rags(m, 'mantle', crown(a, [(12.5, 12.95, 13.2, .72, 1.40, .96), (11.95, 12.60, 12.4, 1.16, 2.10, 1.76), (11.0, 12.30, 11.1, 1.38, 2.55, 2.45), (9.7, 11.70, 9.4, 1.50, 2.74, 3.0)]), W_MANTLE, 13 + seed)
-    a = np.linspace(-92, 92, 13); rags(m, 'collar', crown(a, [(12.60, 12.8, 12.8, .62, .7, .84), (12.1, 12.5, 12.5, 1.14, 1.1, 1.3), (10.9, 11.9, 11.9, 1.56, 1.6, 1.95)]), W_MANTLE, 26 + seed, loop=False)
-    def round_him(name, teeth, rows, n, span=180, **k): a = turn_back(teeth, span); rags(m, name, np.array([ring((cx, 0, z), f, b, w, w, 2.3, a) for z, cx, f, b, w in rows]), W_CAPE, n + seed, loop=span == 180, **k)
-    round_him('chest', 15, [(11.2, -.08, .98, 1.8, 1.45), (10.3, -.08, 1.20, 2.24, 1.68), (8.5, -.05, 1.28, 2.42, 1.80)], 14)
-    round_him('waist', 15, [(9.5, -.06, 1.06, 1.75, 1.50), (8.6, -.04, 1.14, 2.02, 1.68), (6.7, 0, 1.26, 2.28, 1.98)], 15)
-    round_him('hem', 15, [(7.9, 0, 1.06, 1.6, 1.66), (7.1, 0, 1.12, 1.86, 1.82), (5.3, .05, 1.24, 2.22, 2.16)], 16)
-    round_him('cape', 11, [(6.5, 0, 1.3, 1.76, 1.88), (5.4, 0, 1.3, 1.94, 2.06), (3.1, 0, 1.3, 2.26, 2.34)], 17, span=96)
-    round_him('train', 11, [(4.7, 0, 1.3, 1.84, 1.98), (3.5, 0, 1.3, 2.00, 2.12), (1.3, 0, 1.3, 2.34, 2.34)], 18, span=92)
-    a = turn_back(5, 94); m.add('lining', torn(np.array([ring((0, 0, z), 1.2, b, w, w, 2.3, a) for z, b, w in ((7.4, 1.45, 1.6), (4.8, 1.76, 1.94), (1.2, 2.20, 2.20))]), .6, .1, 0, 5, False), W_CAPE, lambda c: (tatters(c, [x * .55 for x in MOSS]), setattr(c, 'open', .2)), loop=False, fine=.3, inside=(-9, 0, 5))          # dark, for who sees the cape from before, between his legs
-    leg = lambda name, teeth, rows, n: rags(m, name, np.array([ring((x, .8, z), f, b, w, w * .92, 2.1, round_(2 * teeth)) for z, x, f, b, w in rows]), W_LEG, n + seed, both=True, notch=.42, root=.72)
-    leg('thigh', 7, [(6.5, .03, .78, .84, .76), (5.6, .05, .90, .96, .88), (3.7, .07, .92, .98, .92)], 19)
-    leg('calf', 7, [(4.35, .07, .68, .60, .66), (3.7, .04, .80, .78, .76), (2.1, 0, .90, .94, .86)], 20)
-    leg('ankle', 7, [(2.55, -.04, .62, .68, .64), (2.0, -.04, .78, .82, .76), (.9, 0, .96, 1.0, .90)], 21)
-    arm = lambda name, teeth, rows, n: rags(m, name, np.array([ring((-.05 + x, y, 11.45), a, b, l, r, 2., round_(2 * teeth), None, ((0, 0, 1), (1, 0, 0))) for y, x, a, b, l, r in rows]), W_ARM, n + seed, both=True, colours=DUSK, root=.70, notch=.55, rough=.25)
-    arm('upper', 6, [(2.0, 0, .70, .70, .72, .72), (2.7, 0, .78, .78, .76, .80), (4.2, -.05, .78, .78, .72, .88)], 22)
-    arm('elbow', 6, [(3.3, 0, .56, .56, .56, .60), (4.0, -.04, .68, .68, .62, .78), (5.5, -.12, .66, .64, .56, .84)], 23)
+    for name, n, rows, wide, k in (('tuft', 4, (5.5, 6.2, 7.1), .17, 25), ('crown', 7, (6.3, 7.0, 8.0), .32, 11), ('crown2', 7, (7.1, 7.8, 8.9), .43, 27)):          # sewn on straight across, one row behind the other, as on a roof: so they meet nowhere
+        v = (np.array(cut(n, 11, 90)) - 90) / 180; rags(m, name, np.array([on_hood(r, .5 + wide * q * (2 * v - 1), lift) for r, q, lift in zip(rows, (.92, 1, 1.06), (.02, .06, .10))]), HEAD, k + seed, root=.74, loop=False, inside=(-.2, 0, 13.2), notch=.25, out=.04, like='crown' if name == 'crown2' else None)
+    a = cut(8, 12, 108); rags(m, 'cheeks', crown(a, [(13.5, 13.60, 13.7, 1.0, 1.55, 1.30), (13.0, 13.0, 13.1, 1.1, 1.86, 1.50), (12.5, 12.35, 12.2, 1.1, 2.05, 1.70)]), W_HOOD, 12 + seed, loop=False)
+    a = cut(11, 31); rows = crown(np.array(a), [(12.5, 12.78, 12.8, .62, .80, .84), (12.15, 12.68, 12.5, 1.00, 1.28, 1.40), (11.95, 12.55, 11.95, 1.16, 1.62, 1.95), (11.6, 12.40, 11.0, 1.28, 1.90, 2.40)])
+    def calm(c): c.lay(c.all, ARMY * .94, .95, team=True); drape(c, .05, 1.1, (1, 1, 1), 21); folds(c, c.p.lu * .5, .6, 9, .05, .13, .9, (-.4, .4), seed=22); c.col = c.col * ((1 - .14 * step(.80, 1., c.u)) * woven(c, .03))[..., None]
+    m.parts.append(Rag('yoke', rows, frayed(rows, .55, .22, .06, 31), W_MANTLE, calm, fine=.58, only=m.only))
+    a = cut(16, 13); rags(m, 'mantle', crown(a, [(11.9, 12.42, 12.2, 1.10, 1.45, 1.9), (11.1, 12.24, 11.2, 1.34, 1.78, 2.6), (9.3, 11.80, 8.9, 1.52, 2.25, 3.6)]), W_MANTLE, 13 + seed, fine=.33)
+    # Rows of one kind take the picture of the first of them (`like`), turned a little round him, so that the file stays small
+    def round_him(name, n, rows, k, span=180, torn=None, by=0, rise=0., split=0., **more):
+        """rise: how much higher it ends at his sides than behind him. split: how high it is open in the middle behind him."""
+        a = np.array(cut(n, k, span)) + by; N = np.array([ring((cx, 0, z), f, b, w, w, 2.3, a) for z, cx, f, b, w in rows]); N[-1, :, 2] += rise * np.clip(np.abs(np.sin(np.radians(a))) * 1.9 - .9, 0, 1) + split * np.exp(-(np.sin(np.radians(a)) / .26) ** 2) * (np.cos(np.radians(a)) < 0); rags(m, name, N, W_CAPE, torn or k + seed, loop=span == 180, **more)
+    round_him('chest', 11, [(11.2, -.08, .98, 1.8, 1.45), (9.9, -.07, 1.20, 2.20, 1.70), (7.6, -.03, 1.26, 2.34, 1.90)], 15, fine=.34)
+    round_him('hem', 11, [(8.9, -.03, 1.04, 1.6, 1.52), (7.5, 0, 1.13, 1.92, 1.84), (5.0, .05, 1.22, 2.3, 2.3)], 14, torn=16, by=-9, like='chest')
+    round_him('cape', 10, [(10.9, -.1, 1.3, 2.0, 1.66), (7.6, 0, 1.3, 2.75, 2.65), (4.0, 0, 1.3, 3.20, 3.30)], 17, span=98, fine=.26)
+    round_him('train', 10, [(7.2, 0, 1.3, 2.1, 2.10), (4.2, 0, 1.3, 2.75, 2.85), (.8, 0, 1.3, 3.45, 3.60)], 17, torn=18, span=98, like='cape', rise=1.9, split=2.5)          # at his sides it ends above the boot: there it would stand out below the sole of a raised foot. In the middle it is open, as the coat of who rides: each half goes with its leg, and no board hangs between them when he stands wide
+    N = m.part('train').net[[0, 2]].copy(); N[..., :2] -= .09 * unit(N[..., :2]); inside = tuple(mix(MOSS[2], MOSS[4], q) * k for q, k in ((.0, .80), (.5, .72), (1, .78), (.3, .66), (.8, .60)))
+    m.parts.append(Rag('lining', N, N, W_CAPE, sacking(inside, 5, .80, bleached=.0), loop=False, fine=.14, only=m.only))          # the inner side of the same strips, dull and dark: what one sees between his legs is the inside of a torn cloth and not a board, and it ends where its outside ends
+    def apron(P): w = .62 * step(7.0, 5.4, Z(P)); return {'hips': 1 - w, 'leg_l': w / 2, 'leg_r': w / 2}          # it hangs between the thighs, half way with both: so his lap is covered when he lies on his back with his legs apart
+    v = np.array(cut(4, 6, 90)) / 90 - 2; rags(m, 'apron', np.array([np.stack([x - .10 * v ** 2, w * v, 0 * v + z], 1) for z, x, w in ((7.5, 1.00, .62), (6.3, 1.02, .66), (4.3, .96, .62))]), apron, 33, loop=False, fine=.3, inside=(-3, 0, 6), notch=.3, sides=0)
+    leg = lambda name, n, rows, k, **more: rags(m, name, np.array([ring((x, .8, z), f, b, w, w * .92, 2.1, np.array(cut(n, 19)) + 31 * (k - 19)) for z, x, f, b, w in rows]), W_LEG, k + seed, both=True, notch=.3, root=.70, rough=.3, out=.08, sides=1., **more)
+    leg('thigh', 5, [(6.5, .03, .78, .84, .76), (5.6, .05, .90, .96, .88), (3.7, .07, .92, .98, .94)], 19)
+    leg('calf', 5, [(4.35, .07, .68, .60, .66), (3.7, .04, .80, .78, .76), (1.9, 0, .92, .98, .90)], 20, like='thigh')
+    leg('ankle', 5, [(2.75, -.04, .62, .68, .64), (2.3, -.04, .78, .80, .76), (1.25, 0, .94, .90, .92)], 21, army=(0, 2, 3), fine=.3)          # torn from the cloth that is wound round his rifle. It ends above the boot: what hangs behind a heel stands out below the sole when he lies
+    def curtain(name, n, y0, y1, out, rows, k, **more):
+        """Rags that hang from the back of an arm between y0 and y1 and reach `out` along it for each unit they hang down. The arm at rest is stretched out: what goes back there hangs down as soon as it bends."""
+        v = (np.array(cut(n, 22, 90)) - 90) / 180; y = y0 + (y1 - y0) * v; rags(m, name, np.array([np.stack([x + 0 * y, y + (rows[0][0] - x) * out, z + 0 * y], 1) for x, z in rows]), sheared(W_ARM, rows[0][0], out), k + seed, both=True, colours=DUSK, root=.66, notch=.18, rough=.4, out=.1, loop=False, inside=(-1, 3, 9), **more)
+    curtain('elbow', 6, 3.2, 5.75, .05, [(-.25, 11.92), (-.62, 11.66), (-1.35, 11.05)], 23)
+    for name, y0, z, k in (('over', 2.0, 1, 24), ('under', 3.9, 1, 28)):          # and some close round the sleeve
+        rags(m, name, np.array([ring((-.05 + x, y, 11.45), a_, b_, l, r, 2., np.array(cut(5, 24)) + 23 * (k - 24), None, ((0, 0, 1), (1, 0, 0))) for y, x, a_, b_, l, r in [(y0, 0, .66, .64, .66, .64), (y0 + .7, -.02, .74, .68, .70, .76), (y0 + 1.9, -.06, .66, .60, .60, .78)]]), W_ARM, k + seed, both=True, colours=DUSK, root=.70, notch=.4, rough=.25, out=.05, like=None if name == 'over' else 'over')
 
 def veil(m, name='veil', colour=None):
     """A cloth over mouth and nose, tied behind."""
@@ -98,12 +133,12 @@ def veil(m, name='veil', colour=None):
     def paint(c): c.lay(c.all, C); drape(c, .05, 1.1, (1, 1, 1.4), 9); folds(c, c.p.lu * .5, .5, 6, .05, .12, 1.0, (-.3, .3), seed=6)
     return m.add(name, np.array(R), HEAD, paint, loop=False, fine=1., inside=(0, 0, 12.8))
 
-def coarse(m, sleeves=True, trousers=True, collar=True, bull=1.):
+def coarse(m, sleeves=True, trousers=True, collar=True, bull=1., cols=8):
     """Trunk, sleeves and trousers for who wears something over them: the same man with a third of the faces. bull: how thick his bare neck is."""
     def paint(c): m.cloth(c); drape(c, .05)
     a = round_(12); m.body = m.add('trunk', np.array([ring((x, 0, z), f, b, w, w, 2.3, a) for z, x, f, b, w in [(7.0, 0, .3, .42, .55), (7.5, 0, .9, 1.0, 1.45), (8.6, -.03, .92, 1.0, 1.44), (9.7, -.07, 1.06, 1.04, 1.48), (10.9, -.10, 1.08, 1.02, 1.5), (11.66, -.11, .80, .88, 1.3)] + ([(12.05, -.11, .55, .60, .72), (12.3, -.06, .55, .58, .58)] if collar else [(11.95, -.12, .60, .74, 1.0), (12.2, -.10, .47 * bull, .60 * bull, .62 * bull), (12.5, -.05, .44 * bull, .50 * bull, .47 * bull), (12.7, -.08, .26 * bull, .46 * bull, .44 * bull)])]), W_TRUNK, paint, fine=.5)
-    if sleeves: m.add('sleeve', limb([((-.05, y, 11.45), r, r, r, r * 1.04, 2.) for y, r in [(1.0, .46), (1.6, .72), (2.4, .66), (3.3, .56), (3.9, .55), (4.5, .54), (5.2, .50), (5.75, .46), (5.98, .36)]], round_(8), ((0, 0, 1), (1, 0, 0))), W_ARM, paint, both=True, fine=.6)
-    if trousers: m.add('trouser', limb([((x, .8, z), f, b, l, w, 2.1) for x, z, f, b, l, w in [(0, 8.0, .72, .84, .66, .60), (0, 7.2, .84, .92, .82, .72), (.05, 5.9, .78, .79, .77, .70), (.07, 4.8, .70, .67, .68, .66), (.07, 4.2, .68, .58, .64, .62), (.05, 3.6, .64, .68, .64, .62), (-.02, 2.6, .64, .72, .66, .64), (-.03, 2.2, .52, .60, .55, .53)]], round_(8), ((1, 0, 0), (0, 1, 0))), W_LEG, paint, both=True, fine=.6)
+    if sleeves: m.add('sleeve', limb([((-.05, y, 11.45), r, r, r, r * 1.04, 2.) for y, r in [(1.0, .46), (1.6, .72), (2.4, .66), (3.3, .56), (3.9, .55), (4.5, .54), (5.2, .50), (5.75, .46), (5.98, .36)]], round_(cols), ((0, 0, 1), (1, 0, 0))), W_ARM, paint, both=True, fine=.6)
+    if trousers: m.add('trouser', limb([((x, .8, z), f, b, l, w, 2.1) for x, z, f, b, l, w in [(0, 8.0, .72, .84, .66, .60), (0, 7.2, .84, .92, .82, .72), (.05, 5.9, .78, .79, .77, .70), (.07, 4.8, .70, .67, .68, .66), (.07, 4.2, .68, .58, .64, .62), (.05, 3.6, .64, .68, .64, .62), (-.02, 2.6, .64, .72, .66, .64), (-.03, 2.2, .52, .60, .55, .53)]], round_(cols), ((1, 0, 0), (0, 1, 0))), W_LEG, paint, both=True, fine=.6)
 
 def over(m, name, more):
     """Paints something over what a part has already."""
@@ -115,32 +150,32 @@ def army_gloves(m): [over(m, n, lambda c: c.lay(c.all, ARMY * .96, .9, team=True
 # ---------------------------------------------------------------- what they hold
 def sniper(m, wrapped=True, hung=True):
     """A very long rifle with a bolt: a scope, two legs folded below the barrel; cloth in the army's colour wound round barrel and stock so that it does not shine."""
-    L = m.look; dark = lambda k=1.: lambda c: (c.lay(c.all, L['gun'] * k, .65), light(c, .14)); on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', (8.6, 0, .55)); seat('load', 'weapon', (1., 0, .2))
+    L = m.look; dark = lambda k=1.: lambda c: (c.lay(c.all, L['gun'] * k, .65), light(c, .14)); on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', (8.6, 0, .55)); seat('load', 'weapon', HINGE)
     def body(c): c.lay(c.all, camo(c, L['iron'], L['iron'] * 1.12, L['iron'] * .86, 1.2), .8); light(c, .12)
     on('grip', pipe([(.06, 0, .40), (0, 0, .08), (-.10, 0, -.26), (-.18, 0, -.56)], [(.14, .20), (.12, .17), (.12, .17), (.13, .18)], 6, up=(0, 1, 0)), body, fine=.6)
     on('guard', pipe([(.10, 0, .08), (.24, 0, -.06), (.56, 0, -.06), (.76, 0, .52)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), dark(), fine=.3)
-    k = [-3.0, -2.2, -1.5, -.7, .75, 1.5, 2.0, 3.3, 3.9, 4.3]; S = block(k, -1, 1, 0, 1, .22); x = S[..., 0]; lo, hi = np.interp(x, k, [-.34, -.26, -.06, .42, .46, .10, -.06, .00, .22, .30]), np.interp(x, k, [.54, .56, .58, .68, .70, .70, .70, .70, .72, .72])
-    S[..., 2] = lo + (hi - lo) * S[..., 2]; S[..., 1] *= np.interp(x, k, [.17, .17, .16, .16, .20, .30, .32, .31, .20, .17]); on('stock', S, body, flat=1.6, fine=.8)
-    on('action', turned([(-.45, 0), (-.42, .15), (1.9, .17), (2.0, .12)], 8, (0, 0, .66), start=-67.5), dark(), flat=2, fine=.6); on('bolt', pipe([(.30, -.12, .68), (.16, -.34, .62), (.05, -.46, .56)], [.05, .05, .09], 5), dark(1.1), fine=.3)
-    m.add('magazine', pipe([(0, 0, .36), (.04, 0, -.42)], [(.10, .28)] * 2, 4, up=(0, 1, 0), turn=45), solid('load'), dark(.9), space='load', fine=.4)
+    k = [-3.0, -2.2, -1.5, -.7, .75, 1.5, 2.0, 3.3, 3.9, 4.3]; S = block(k, -1, 1, 0, 1, .22); x = S[..., 0]; lo, hi = np.interp(x, k, [-.34, -.26, -.06, .42, .46, .24, .12, .12, .22, .30]), np.interp(x, k, [.54, .56, .58, .68, .70, .70, .70, .70, .72, .72])
+    S[..., 2] = lo + (hi - lo) * S[..., 2]; S[..., 1] *= np.interp(x, k, [.17, .17, .16, .16, .20, .19, .165, .165, .18, .17]); on('stock', S, body, flat=1.6, fine=.8)
+    on('action', turned([(-.45, 0), (-.42, .15), (2.5, .17), (2.6, .12)], 8, (0, 0, .66), start=-67.5), dark(), flat=2, fine=.6); on('bolt', pipe([(.30, -.12, .68), (.16, -.34, .62), (.05, -.46, .56)], [.05, .05, .09], 5), dark(1.1), fine=.3)
+    on('magazine', pipe([(1., 0, .56), (1.04, 0, -.22)], [(.10, .28)] * 2, 4, up=(0, 1, 0), turn=45), dark(.9), fine=.4)
     on('barrel', turned([(1.95, .13), (4.3, .12), (7.75, .095), (7.78, .16), (8.55, .16), (8.6, .09), (8.5, 0)], 8, (0, 0, .58)), dark(), flat=2, fine=.5)
-    def tube(c): c.lay(c.all, L['gun'] * .92, .6); light(c, .14); glass(c, (c.a > 2.16) * 1., 0, 1.28, .24, rgb(26, 46, 56), rgb(70, 120, 132), .4); c.lay((c.a < -.62) * (c.u < c.row(1)) * 1., rgb(40, 52, 56), .3)
-    on('scope', turned([(-.60, 0), (-.72, .22), (-.28, .22), (-.12, .14), (1.35, .14), (1.62, .26), (2.24, .27), (2.16, .2), (2.17, 0)], 10, (0, 0, 1.28)), tube, flat=2, fine=.9); on('knob', turned([(0, .11), (.30, .11), (.32, 0)], 6, (.62, 0, 1.38), about('y', -90)), dark(.9), flat=2, fine=.4)
-    for i, x in enumerate((.0, 1.15)): on(f'mount{i}', pipe([(x, 0, .74), (x, 0, 1.24)], [(.10, .12)] * 2, 4, up=(0, 1, 0), turn=45, close=(False, False)), dark(.9), fine=.3)
-    pale = lambda c: (c.lay(c.all, rgb(132, 132, 118), .5), light(c, .16), c.lay(step(6.62, 6.68, c.a), L['gun'] * .7, .9))
+    def tube(c): c.lay(c.all, L['gun'] * .92, .6); light(c, .14); glass(c, (c.a > 3.16) * 1., 0, 1.28, .24, rgb(26, 46, 56), rgb(70, 120, 132), .4); c.lay((c.a < 1.0) * (c.u < c.row(1)) * 1., rgb(40, 52, 56), .3)
+    on('scope', turned([(1.02, 0), (.90, .22), (1.28, .22), (1.44, .14), (2.45, .14), (2.66, .26), (3.24, .27), (3.16, .2), (3.17, 0)], 10, (0, 0, 1.28)), tube, flat=2, fine=.9); on('knob', turned([(0, .11), (.30, .11), (.32, 0)], 6, (1.9, 0, 1.38), about('y', -90)), dark(.9), flat=2, fine=.4)          # so far ahead that the shot throws neither brow nor hood into it
+    for i, x in enumerate((1.50, 2.36)): on(f'mount{i}', pipe([(x, 0, .66), (x, 0, 1.24)], [(.10, .12)] * 2, 4, up=(0, 1, 0), turn=45, close=(False, False)), dark(.9), fine=.3)
+    pale = lambda c: (c.lay(c.all, rgb(132, 132, 118), .5), light(c, .16), c.lay(step(LEG - .32, LEG - .28, c.a), L['gun'] * .7, .9))
     on('clamp', block([4.10, 4.50], -.27, .27, .20, .52, .06), dark(1.05), flat=3, fine=.5)
-    for n, y in (('legR', -1), ('legL', 1)): on(n, pipe([(4.30, .25 * y, .34), (4.50, .27 * y, .20), (6.60, .25 * y, .06), (6.72, .25 * y, .05), (7.0, .25 * y, .04)], [.08, .075, .065, .11, .11], 5), pale, fine=.5)
+    for n, y in (('legR', -1), ('legL', 1)): m.add(n, pipe([(0, .16 * y, .02), (.30, .19 * y, 0), (LEG - .34, .34 * y, 0), (LEG - .24, .35 * y, 0), (LEG, .37 * y, 0)], [.08, .075, .065, .11, .11], 5), solid('load'), pale, space='load', fine=.5)          # they hang on the bone `load`: folded at rest, swung down when he sets the rifle on them
     def wound(c): c.lay(c.all, ARMY, .95, team=True); d = (c.a * 1.7 + c.v + .12 * np.sin(c.a * 5)) % 1; c.H += .05 * step(0, .25, d) * (1 - step(.7, 1, d)); c.col = c.col * (1 - .12 * np.exp(-(np.minimum(d, 1 - d) / .09) ** 2))[..., None]; drape(c, .03, 2., (1, 1, 1))
     if wrapped:
         g = np.random.default_rng(4); xs = np.linspace(4.5, 7.7, 7); on('wrap', pipe([(x, 0, .62) for x in xs], [.20] + [.32 + g.uniform(-.02, .04) for _ in xs[2:]] + [.19], 8), wound, fine=.8)
         on('wrap2', pipe([(x, 0, z) for x, z in ((-2.90, .10), (-2.75, .10), (-2.1, .16), (-1.55, .25), (-1.4, .28))], [(.19, .44), (.24, .50), (.23, .44), (.22, .38), (.17, .30)], 8, up=(0, 1, 0)), wound, fine=.8)
-    if hung:          # some rags from the stock, behind the two legs
-        for n, y, d in (('tufts', 1, 0), ('tufts2', -1, 5)): x = np.linspace(2.9, 4.1, 7); on(n, torn(np.array([[(q + .10 * k * y, (o + .31) * y, z) for q in x] for k, o, z in ((0, .0, .50), (1, .06, .06), (2, -.04, -.42))]), .6, .25, .05, 8 + d, False), moss(DUSK, 31 + d, .78), loop=False, fine=.55, inside=(3.5, -y, 0))
+    if hung:          # some rags from the stock, behind the two legs and clear of the hand
+        for n, y, k in (('tufts', 1, 8), ('tufts2', -1, 13)): x = 3.15 + 1.0 * (np.array(cut(3, 8, 90)) - 90) / 180; on(n, frayed(np.array([[(q + .10 * i * y, (o + .24) * y, z) for q in x] for i, o, z in ((0, .0, .46), (1, .05, .10), (2, -.03, -.34))]), .5, .3, .03, k), sacking(DUSK, 31 + k, .78), loop=False, fine=.55, inside=(3.5, -y, 0), like=None if y > 0 else 'tufts')
 
 # ---------------------------------------------------------------- bare arms, an open waistcoat
 def W_WRIST(P):
     """A bare arm and its hand in one skin bend softly at the wrist."""
-    return chain(('chest',), ('shoulder_l', Y, .6, 1.3), ('arm_l', Y, 1.15, 2.1), ('forearm_l', Y, 3.62, 4.58), ('twist_l', Y, 4.6, 5.3), ('hand_l', Y, 5.5, 6.25), ('fist_l', Y, 6.86, 7.12), ('fist2_l', Y, 7.38, 7.62))(P)
+    return chain(('chest',), ('shoulder_l', Y, .6, 1.3), ('arm_l', Y, 1.1, 2.3), ('forearm_l', Y, 3.62, 4.58), ('twist_l', Y, 4.6, 5.3), ('hand_l', Y, 5.5, 6.25), ('fist_l', Y, 6.86, 7.12), ('fist2_l', Y, 7.38, 7.62))(P)
 def holding(m, thumb=((.18, 6.22, 11.33), (.38, 6.40, 11.30), (.58, 6.58, 11.34), (.76, 6.73, 11.41), (.88, 6.83, 11.47))):
     """His left hand holds on and pulls no trigger: its index finger closes with the three others, and its thumb, at rest as given, lies along what he holds."""
     def half(P): out = W_FIST(P); far = .4 * out['fist2_l']; return {**out, 'fist2_l': out['fist2_l'] - far, 'fist_l': out['fist_l'] + far}
@@ -153,11 +188,11 @@ def bare_arms(m, name='arm', strong=1., band_=True, skin=None):
     """Both arms bare from the shoulder to the wrist, round where the muscles are. band_: a broad band in the army's colour round each wrist."""
     S = m.look['skin'] if skin is None else skin; k = lambda y: 1 + (strong - 1) * step(1.2, 2., y)
     #    y     above below before behind
-    R = [(1.00, .50, .48, .50, .50), (1.38, .78, .64, .74, .76), (1.62, .85, .69, .79, .81), (1.92, .85, .70, .80, .82), (2.25, .78, .68, .74, .76), (2.65, .66, .66, .76, .70), (3.05, .63, .66, .80, .68), (3.45, .59, .61, .72, .65), (3.80, .52, .52, .56, .58), (4.12, .51, .50, .50, .60), (4.50, .57, .53, .60, .59), (4.90, .55, .51, .58, .54), (5.30, .44, .43, .47, .44), (5.62, .36, .35, .40, .38), (5.92, .30, .29, .345, .335), (6.20, .255, .245, .33, .32)]
+    R = [(1.00, .50, .48, .50, .50), (1.30, .71, .61, .68, .70), (1.70, .83, .69, .78, .80), (2.10, .82, .71, .79, .79), (2.50, .75, .70, .79, .74), (2.90, .68, .69, .79, .70), (3.30, .62, .64, .74, .66), (3.72, .54, .55, .61, .60), (4.12, .52, .51, .53, .60), (4.50, .56, .53, .59, .59), (4.90, .55, .51, .58, .54), (5.30, .44, .43, .47, .44), (5.62, .36, .35, .40, .38), (5.92, .30, .29, .345, .335), (6.20, .255, .245, .33, .32)]
     net = limb([((-.05, y, 11.45 + .05 * step(2.4, 1.4, y)), *(r * k(y) ** (1 - step(5.3, 6., y)) for r in rs), 2.) for y, *rs in R], round_(11), ((0, 0, 1), (1, 0, 0)))
     def paint(c):
-        c.open = .3; c.lay(c.all, S, .7); y, z = c.y, c.z - 11.45; x = c.x + .05; c.H += .05 * (np.exp(-((y - 1.85) / .42) ** 2) * step(-.2, .5, z) + np.exp(-((y - 3.0) / .42) ** 2) * step(.1, .6, x) + .8 * np.exp(-((y - 4.65) / .36) ** 2) * step(-.2, .5, x))
-        groove = np.exp(-((y - 2.45 - .25 * x) / .10) ** 2) * step(.0, .5, np.abs(x)) + .8 * np.exp(-((y - 4.0) / .07) ** 2) * step(.1, .4, x); c.H -= .02 * groove; c.col = c.col * (1 - .05 * groove[..., None]); c.col = mix(c.col, S * V(1.02, .88, .80), .35 * np.exp(-((y - 4.12) / .25) ** 2) * step(-.1, -.5, x)); c.col = c.col * (.95 + .09 * cloud(c.P, 1.2, 4, 2))[..., None]
+        c.open = .3; c.lay(c.all, S, .7); y, z = c.y, c.z - 11.45; x = c.x + .05; c.H += .03 * (np.exp(-((y - 1.9) / .6) ** 2) * step(-.5, .7, z) + np.exp(-((y - 2.95) / .55) ** 2) * step(-.2, .8, x) + .8 * np.exp(-((y - 4.65) / .45) ** 2) * step(-.4, .6, x))          # the muscles run softly into each other: no ring round the arm
+        c.col = mix(c.col, S * V(1.02, .88, .80), .35 * np.exp(-((y - 4.12) / .25) ** 2) * step(-.1, -.5, x)); c.col = c.col * (.96 + .07 * cloud(c.P, 1.2, 4, 2) - .05 * np.exp(-((y - 2.45 + .55 * np.abs(x)) / .22) ** 2) * step(.1, .5, z))[..., None]          # a soft shade where the shoulder ends, as a V on its outer side alone
         if band_: on = band(4.92, 5.52, y, .02); c.H *= 1 - on; c.lay(on, ARMY, .9, .05, team=True); seam(c, np.where(on > .5, np.abs(y - 5.22) - .22, 9), .03)
     return m.add(name, net, W_WRIST, paint, both=True)
 def singlet(m, shirt, low=11.35):
@@ -166,7 +201,7 @@ def singlet(m, shirt, low=11.35):
     def paint(c):
         on = step(8.50, 8.54, c.z); c.H *= 1 - .6 * on; c.lay(on, shirt); drape(c, .03, 1., (1, 1, .5), 31); folds(c, c.p.lu * .42, .5, 6, .04, .14, .9, (-.4, .4), seed=14); c.H += .05 * on * np.exp(-((c.z - 10.75) / .45) ** 2 - ((np.abs(c.y) - .5) / .42) ** 2) * (c.x > 0)
         bare = step(-.03, .03, c.z - np.where(c.x > 0, low, 11.75) - .55 * np.abs(c.y) ** 2.5); c.lay(bare, S * .97, .7); seam(c, c.z - np.where(c.x > 0, low, 11.75) - .55 * np.abs(c.y) ** 2.5 + .07, .03)
-        c.H += .03 * bare * np.exp(-((c.z - 11.86 + .1 * np.abs(c.y)) / .07) ** 2) * (c.x > 0) * step(.06, .2, np.abs(c.y))
+        c.H += .010 * bare * np.exp(-((c.z - 11.86 + .1 * np.abs(c.y)) / .10) ** 2) * (c.x > 0) * step(.06, .2, np.abs(c.y))
     return over(m, 'trunk', paint)
 def waistcoat(m, name='waistcoat', colour=None, to=8.2):
     """Open before him, without sleeves."""
@@ -177,12 +212,17 @@ def waistcoat(m, name='waistcoat', colour=None, to=8.2):
         c.lay(c.all, C); drape(c, .05, .9, (1, 1, .5), 12); folds(c, c.p.lu * .28, .7, 7, .04, .14, .9, (-.5, .5), seed=5); d = np.minimum(c.t, c.p.lv - c.t); hem = np.minimum(np.minimum(d - .13, c.s), c.p.lu - c.s); c.lay(1 - step(.13, .16, hem), C * .86, rise=.025); seam(c, hem - .10, .025)
         seam(c, np.where((c.z > 10.9) & (c.x < .2), np.abs(c.y) - 1.12, 9), .03); seam(c, np.where(c.x < 0, c.z - 11.3, 9), .03)
     return m.add(name, np.array(R), W_TRUNK, paint, loop=False, inside=(0, 0, 10))
-def armholes(m, colour=None):
-    """The hemmed edge of a waistcoat round each arm: a soft roll that lies where the arm comes out, and goes a little with the shoulder."""
-    C = (m.look['vest'] if colour is None else colour) * .90; o, X_, U = V(-.05, 1.33, 11.42), V(1, .0, 0), V(0, -.27, .965); N = np.cross(X_, U); a = np.radians(round_(14)); R = []
-    for t in np.radians([0, 72, 144, 216, 288, 360]): r, n = .05 * np.cos(t), .11 * np.sin(t); R.append(o + np.outer(np.sin(a) * (.84 + r), X_) + np.outer(np.cos(a) * (np.where(np.cos(a) > 0, .87, .83) + r), U) + n * N)
-    def w(P): body, arm = W_TRUNK(P), W_WRIST(P); return {b: .85 * body.get(b, 0) + .15 * arm.get(b, 0) for b in {**body, **arm}}
-    m.add('armhole', np.array(R), w, lambda c: (c.lay(c.all, C), drape(c, .02, 1.5, (1, 1, 1))), both=True, fine=.6, inside=None)
+def armholes(m, coat, colour=None):
+    """The hem of a waistcoat round each arm: a flat band that lies on the waistcoat itself, where the arm comes out of it, and goes with it. So it stands off nowhere."""
+    C = (m.look['vest'] if colour is None else colour) * .84; N = m.part('arm').net; u, v = np.linspace(0, 1, 90), np.linspace(0, 1, 90); G = coat.at(u, v); W = normals(G, False) * coat.sign; G, W = G.reshape(-1, 3), W.reshape(-1, 3); spots, out = [], []
+    for k in range(0, N.shape[1]):          # along each line of the arm from the shoulder out: the first place where it has come through the cloth
+        y = np.linspace(.55, 1.75, 60); L = np.stack([np.interp(y, N[:, k, 1], N[:, k, q]) for q in range(3)], 1); d = ((L[:, None] - G[None]) ** 2).sum(-1).argmin(1); up = ((L - G[d]) * W[d]).sum(1); i = int(np.argmax(up > 0)) if (up > 0).any() else len(y) - 1; spots.append(G[d[i]]); out.append(W[d[i]])
+    turns = lambda a: (a + np.roll(a, 1, 0) + np.roll(a, -1, 0)) / 3; P, n = turns(np.array(spots)), unit(turns(np.array(out))); away = P - V(-.05, 1.2, 11.45); away = unit(away - n * (away * n).sum(1, keepdims=True))
+    m.add('armhole', np.array([P + away * a + n * b for a, b in ((-.10, -.05), (-.07, .05), (.05, .075), (.15, .05), (.19, -.05))]), coat.bones, lambda c: (c.lay(c.all, C), drape(c, .02, 1.5, (1, 1, 1)), seam(c, c.p.lu * .72 - c.s, .025)), both=True, fine=.6, inside=(0, 1.2, 11.2))
+def shoulder_straps(m, coat, colour):
+    """The two straps of his small pack: from its lid over the shoulders and down to his sides, flat on the waistcoat."""
+    def paint(c): c.lay(c.all, colour); drape(c, .02, 1.5, (1, 1, 1)); seam(c, np.minimum(c.t, c.p.lv - c.t) - .09, .02)
+    lay_on(m, 'packstrap', [coat], [(-1.25, .66, 11.2), (-.98, .84, 11.7), (-.60, .96, 12.0), (-.10, 1.0, 12.1), (.40, .98, 11.95), (.80, .92, 11.6), (1.05, .88, 11.0), (1.12, 1.02, 10.4), (.90, 1.32, 9.8), (.45, 1.6, 9.5), (-.1, 1.7, 9.45), (-.6, 1.5, 9.5), (-1.0, 1.1, 9.65), (-1.2, .72, 9.9)], .28, paint, (.05,) * 8 + (.07, .09, .09, .09, .08, .06), coat.bones, fine_=1, aim=True, both=True, fine=.7)
 def sash_belt(m, colour, buckle=rgb(186, 152, 84)):
     """A broad belt as a ring of its own, with a buckle."""
     def paint(c): c.lay(c.all, colour, .8); seam(c, np.minimum(c.s, c.p.lu - c.s) - .10, .025); on = (c.x > 0) * band(-.24, .24, c.y, .015); c.lay(on, buckle, .45, .04); c.lay(on * band(-.14, .14, c.y, .015) * band(8.42, 8.62, c.z, .015), colour * .8, .8, -.03)
@@ -206,19 +246,20 @@ def bare_head(m, name='head', crop=None, brows=rgb(84, 58, 38), **k):
         net.append(ring((-.15, 0, z), front + .15, back - .15, w, w, 2.15, A) if w else np.repeat([[-.15, 0., z]], len(A), 0))
     def face(c):
         keep, L['hair'] = L['hair'], L['skin'] * .97; p.paint(c); L['hair'] = keep; y, z = np.abs(c.y), c.z; f = step(.15, .55, c.x)
+        cheek = f * step(.16, .26, y) * band(12.60, 13.23, z, .05) + f * band(12.86, 12.97, z, .02) + f * (1 - step(12.66, 12.72, z)); c.col = mix(c.col, L['skin'] * (.99 + .03 * step(12.9, 13.1, z))[..., None], .85 * np.clip(cheek, 0, 1)); c.H *= 1 - .75 * f          # clean tanned skin, its relief flat: what looks up or down there is a pale or a brown spot
         low = f * band(.10, .53, y, .03); arch = 13.435 + .30 * (y - .10) * step(.56, .30, y) + .03 * step(.10, .3, y); c.col = c.col * (1 - .20 * low * np.exp(-((z - 13.40) / .035) ** 2))[..., None]; c.lay(.9 * low * band(-.045, .040, z - arch, .016), brows, rise=.03)
-        c.H += .03 * f * np.exp(-((z - 13.45) / .12) ** 2) * step(.62, .4, y); c.H -= .012 * f * np.exp(-(y / .035) ** 2) * band(13.42, 13.54, z, .04)          # the ridge below the brows, and the crease between them
+        c.H += .03 * f * np.exp(-((z - 13.45) / .12) ** 2) * step(.62, .4, y);          # the ridge below the brows; nothing between them, a crease there is a mole from two steps away
         stubble = step(12.98, 12.66, z - .25 * step(.35, -.15, c.x)) * step(-.32, -.10, c.x) * (1 - .8 * np.exp(-((z - 12.80) / .07) ** 2 - (y / .26) ** 4)); c.col = mix(c.col, L['skin'] * V(.74, .70, .70), .45 * stubble); c.col = mix(c.col, L['skin'] * V(.62, .5, .45), .5 * f * np.exp(-((z - 12.815 - .5 * (y - .2)) / .016) ** 2) * band(.20, .30, y, .02))          # and the corners of the mouth go up
         line = np.interp(np.degrees(np.arctan2(y, c.x + .12)), [0, 34, 56, 74, 92, 112, 180], [13.90, 13.99, 13.92, 13.55, 13.42, 13.15, 12.85]); on = step(-.07, .09, z - line); c.col = mix(c.col, crop * (.95 + .10 * cloud(c.P, 2.2, 3, 2))[..., None], .85 * on); c.H += .025 * on; c.rough = c.rough + (.9 - c.rough) * on
     return m.add(name, np.array(net), HEAD, face, fine=p.fine, only=p.only)
 def shin_guards(m):
-    """From the knee pads half way down the shin, in the army's colour."""
-    a = np.radians([-66, -44, -22, 0, 22, 44, 66]); R = [[(x + (.66 + (o if abs(t) < 1 else -.10)) * math.cos(t), .8 + (.66 + (o if abs(t) < 1 else -.10)) * math.sin(t), z) for t in a] for z, x, o in [(3.72, .04, -.02), (3.58, .03, .14), (3.0, .0, .20), (2.56, -.02, .18), (2.42, -.02, -.02)]]
-    def paint(c): c.lay(c.all, m.look['pad'], .85); d = edge_of(c, .10); c.lay(step(0, .05, d), ARMY, .85, .03, team=True); c.H += .05 * np.exp(-((c.y - .8) / .12) ** 2)
+    """From the knee pads down over the shaft of the boot, in the army's colour: dark shins and boots are lost in the dark spot in which everybody stands."""
+    a = np.radians([-66, -44, -22, 0, 22, 44, 66]); R = [[(x + (.66 + (o if abs(t) < 1 else -.10)) * math.cos(t), .8 + (.66 + (o if abs(t) < 1 else -.10)) * math.sin(t), z) for t in a] for z, x, o in [(3.72, .04, -.02), (3.58, .03, .14), (3.0, .0, .20), (2.35, -.02, .17), (1.62, .04, .14), (1.24, .34, .10), (1.16, .36, -.05)]]
+    def paint(c): c.lay(c.all, m.look['pad'], .85); d = edge_of(c, .10); c.lay(step(0, .05, d), ARMY, .85, .03, team=True); c.H += .05 * np.exp(-((c.y - .8) / .12) ** 2); seam(c, c.z - 2.45, .035)
     m.add('shinguard', np.array(R), W_LEG, paint, loop=False, both=True)
-def small_pack(m, w=1.5, h=1.55, d=.78, z=10.72, colour=None):
-    """A small pack high on his back, its lid in the army's colour."""
-    L = m.look; C = L['canvas'] if colour is None else colour; B = solid('pack'); x = -1.20
+def small_pack(m, w=1.5, h=1.55, d=1.10, z=10.72, colour=None):
+    """A small pack high on his back, its lid in the army's colour. It begins inside his back: so no gap opens when it bounces."""
+    L = m.look; C = L['canvas'] if colour is None else colour; B = solid('pack'); x = -.88
     def body(c): c.lay(c.all, C); drape(c, .04, 1., (1, 1, .6), 12); e = np.maximum(np.abs(c.y) - .48, np.abs(c.z - z + .32) - .30); on = c.x < x - .6 * d; c.lay((1 - step(-.03, .03, e)) * on, C * 1.08, rise=.05); seam(c, np.where(on, e + .08, 9), .025)
     m.add('pack', pillow((x, 0, z), (0, -1, 0), (0, 0, 1), (-1, 0, 0), w, h, d, .18, rows=2, cols=2, sink=0, bulge=.10, wall=.72), B, body, loop=False, flat=1.6); m.back('pack-back', (x - .02, 0, z), (0, -1, 0), (0, 0, 1), w * .97, h * .97, C, B); t = z + h / 2
     def lid(c): c.lay(c.all, C * .8); q = edge_of(c, .07); c.lay(step(0, .04, q), ARMY, .9, .02, team=True); drape(c, .02, 1., (1, 1, 1), 14)
@@ -229,34 +270,51 @@ def thigh_strap(m, name, z, colour):
     m.add(name, np.array([ring((.03, .8, z + dz), f, b, w, w, 2.1, round_(9)) for dz, f, b, w in [(.13, .80, .86, .80), (.09, .87, .93, .86), (-.09, .87, .93, .86), (-.13, .80, .86, .80)]]), W_LEG, plain(colour), fine=.5)
 
 # ---------------------------------------------------------------- a knife and its sheath, a heavy rifle
-def sheath(m, colour=rgb(190, 178, 146), handle=rgb(66, 60, 54), leather=rgb(98, 76, 52)):
-    """A large knife on the outer side of his left thigh, held by two straps. A cap with a strap closes over its haft: so nobody sees a second haft there when he has the knife in his hand."""
-    c0 = V(.02, 1.64, 6.4); W = stuck(W_LEG, c0); tilt = about('x', 4) @ about('y', -5); o = V(.05, 1.70, 6.5); lay = lambda N: np.asarray(N) @ tilt.T + o
-    def pale(c): c.lay(c.all, colour, .75); z = (c.P - o) @ tilt[:, 2]; c.lay(step(1.02, 1.06, z), colour * .62, .8, .03); c.lay(step(-1.40, -1.46, z), colour * .62, .6, .03); seam(c, np.abs((c.P - o) @ tilt[:, 0]) - .24, .03)
-    rows = [(1.45, .34, .14), (1.40, .36, .18), (.2, .34, .17), (-1.1, .30, .15), (-1.55, .20, .11), (-1.72, 0, 0)]; a = round_(8)
-    m.add('sheath', lay([ring((0, .05, z), w, w, t, t, 2.6, a) if w else [(0, .05, z)] * 8 for z, w, t in rows]), W, pale, flat=1.6, fine=.9)
-    def cap(c): c.lay(c.all, leather, .8); z, x = (c.P - o) @ tilt[:, 2], (c.P - o) @ tilt[:, 0]; c.lay(band(1.74, 1.98, z, .02), handle, .8, .03); c.lay((1 - step(.06, .09, np.hypot(x, z - 1.86))) * (c.LN[..., 1] > .3), rgb(176, 160, 112), .5, .03); seam(c, np.abs(x) - .17, .03)
-    m.add('haft', lay([ring((0, .05, z), w, w, t, t, 2.4, round_(8)) if w else [(0, .05, z)] * 8 for z, w, t in [(1.38, .30, .12), (1.44, .37, .19), (1.70, .29, .19), (2.30, .25, .19), (2.58, .25, .18), (2.68, .15, .11), (2.70, 0, 0)]]), W, cap, flat=1.6, fine=.9)
-    for i, z in enumerate((7.0, 5.75)): thigh_strap(m, f'strap{i}', z, m.look['web'])
-def knife(m, handle=rgb(66, 60, 54)):
-    """The same knife in his left hand: on the bone `other`, which is seen in the movements that name it."""
-    only, m.only = m.only, 'other'; on = lambda name, net, paint, **k: m.add(name, net, solid('other'), paint, space='other', **k)
-    def steel(c): c.lay(c.all, rgb(172, 176, 174), .35); c.col = c.col * (1 + .10 * step(.0, -.14, c.c))[..., None]
-    on('blade', np.array([[(x, .045 * k * math.sin(a), z + h * math.cos(a)) for a in np.radians([0, 90, 180, 270])] for x, h, z, k in [(.55, .22, 0, 1), (.9, .25, 0, 1), (2.1, .25, 0, 1), (2.75, .15, .09, .8), (3.05, .01, .18, .1)]]), steel, flat=2, fine=.9)
-    on('haft2', pipe([(-.72, 0, 0), (-.60, 0, 0), (-.1, 0, 0), (.42, 0, 0)], [(.14, .19), (.12, .16), (.13, .18), (.12, .15)], 6, up=(0, 0, 1)), plain(handle, .8), fine=.6); on('crossguard', block([.42, .58], -.10, .10, -.34, .36, .05), plain(rgb(150, 150, 142), .4), flat=3, fine=.5); m.only = only
-def heavy(m, colour=rgb(62, 80, 60)):
-    """A heavy automatic rifle: a tall housing, a thick guard with slots round its barrel that fills the left hand, a large drum below, a stock that drops to the shoulder. It has no handle: nobody would carry it by one."""
-    L = m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', (6.6, 0, .60)); seat('load', 'weapon', (1., 0, .2)); dark = lambda k=1.: lambda c: (c.lay(c.all, L['gun'] * k, .6), light(c, .14))
+def sheath(m, colour=rgb(66, 50, 38), edge=rgb(172, 148, 104)):
+    """A large knife on the outer side of his left thigh, in an open sheath: a plate of dark leather sewn with a pale thong, two loops over the blade and a cup for its point. So its long white blade is seen there as long as he does not use it, and when it is in his hand the sheath is empty. The knife itself hangs on the bone `bag` (moves_field.py)."""
+    B = solid('leg_l'); flat = np.cross(BACK, BLADE); T = np.stack([BLADE, flat, BACK], 1); lay = lambda N: GRIP_AT + np.asarray(N, float) @ T.T
+    def plate(c): x, _, z = np.moveaxis((c.P - GRIP_AT) @ T, -1, 0); c.lay(c.all, colour, .85); light(c, .10); w = np.interp(x, [.6, 3.3, 4.05], [.53, .50, .20]); c.lay(step(.05, .03, np.abs(np.abs(z) - w + .07)) * step(.66, .72, x), edge, .8, .02)
+    m.add('sheath', lay([[(x, y, w * k) for y, k in ((-.07, -1), (-.10, -.5), (-.10, .5), (-.07, 1), (-.20, .9), (-.24, 0), (-.20, -.9))] for x, w in ((.62, .53), (1.7, .53), (3.3, .50), (3.85, .32), (4.05, .16))]), B, plate, flat=1.6, fine=.9)
+    def loop(c): c.lay(c.all, colour * 1.25, .85); light(c, .12)
+    for i, (x, w) in enumerate(((1.2, .52), (2.6, .51))): m.add(f'loop{i}', lay([[(x + d, y, z) for z, y in ((-w, -.14), (-w * .9, .05), (-.25, .15), (.25, .15), (w * .9, .05), (w, -.14))] for d in (-.13, .13)]), B, loop, loop=False, fine=.6, like='loop0' if i else None)
+    m.add('cup', lay([[(x, y * k, z * k) for z, y in ((-.47, -.12), (-.37, .07), (0, .14), (.37, .07), (.47, -.12))] for x, k in ((3.28, 1.), (3.7, .84), (4.02, .42), (4.10, .05))]), B, loop, loop=False, fine=.6)
+    for i, z in enumerate((6.75, 5.45)): thigh_strap(m, f'strap{i}', z, m.look['web'])
+def knife(m, handle=rgb(206, 184, 136)):
+    """Long and broad, its blade nearly white, its grip of pale bone between steel: it has to be seen from where one plays. One hangs at his thigh (`bag`), one lies in his left hand (`other`), and moves_field.py shows one of them at a time."""
+    T = np.stack([BLADE, np.cross(BACK, BLADE), BACK], 1)
+    def steel(c): c.open = .8; c.lay(c.all, rgb(238, 242, 240), .5); c.col = c.col * (1 - .16 * step(-.02, .02, c.c) * step(.30, .24, c.c))[..., None]
+    grey = plain(rgb(150, 150, 142), .4)
+    def grip(c): c.lay(c.all, handle, .7); light(c, .14); [seam(c, c.a - q, .05, .02, .2) for q in (-.34, -.14, .06, .26)]
+    N = dict(blade=(np.array([[(x, .06 * k * math.sin(a), z + h * math.cos(a)) for a in np.radians([0, 90, 180, 270])] for x, h, z, k in [(.55, .32, 0, 1), (.9, .40, 0, 1), (2.75, .41, 0, 1), (3.45, .25, .14, .8), (3.9, .01, .30, .1)]]), steel, dict(flat=2, fine=.9)),
+             haft=(pipe([(-.64, 0, 0), (-.56, 0, 0), (-.1, 0, 0), (.42, 0, 0)], [(.12, .16), (.13, .17), (.14, .19), (.12, .15)], 6, up=(0, 0, 1)), grip, dict(fine=.7)), crossguard=(block([.42, .58], -.13, .13, -.46, .48, .05), grey, dict(flat=3, fine=.5)), pommel=(block([-.84, -.62], -.17, .17, -.22, .22, .07), grey, dict(flat=3, fine=.4)))
+    for name, (net, paint, k) in N.items(): m.add(name, GRIP_AT + net @ T.T, solid('bag'), paint, **k)
+    only, m.only = m.only, 'other'
+    for name, (net, paint, k) in N.items(): m.add(name + '2', net, solid('other'), paint, space='other', like=name, **k)
+    m.only = only
+def charge(m, colour=rgb(206, 200, 150)):
+    """A pale brick with two dark bands round it and a small box with a lamp on it. It hangs on the bone `strap` and lies inside the drum of his rifle, where nobody sees it, until he takes it out of his pack (moves_field.py)."""
+    x, y, z = CHARGE_AT; B = solid('strap')
+    def brick(c): c.lay(c.all, colour, .8); light(c, .12); [c.lay(band(x + q - .07, x + q + .07, c.a, .01), rgb(60, 58, 50), .8, .01) for q in (-.38, .38)]
+    m.add('charge', block([x - .64, x + .64], y - .24, y + .16, z - .42, z + .42, .05), B, brick, space='strap', flat=3, fine=.5)
+    m.add('timer', block([x - .17, x + .17], y + .14, y + .30, z - .20, z + .20, .03, ends=(False, False)), B, lambda c: (c.lay(c.all, rgb(56, 62, 56), .8), c.lay((np.abs(c.LN[..., 1]) > .8) * step(.07, .05, np.hypot(c.a - x, c.c - z)), rgb(220, 60, 40), .4)), space='strap', flat=3, fine=.3)
+def heavy(m, colour=rgb(66, 88, 60), top=rgb(118, 146, 104)):
+    """A heavy automatic rifle, larger than life: a tall housing with a pale lid, a thick guard with slots round its barrel and an upright grip below it for the left hand, a well that goes down into a large drum, and a stock that drops away at once, so that his right forearm has room above it when he lets the rifle hang. It has no handle: nobody would carry it by one."""
+    L = m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); seat('muzzle', 'weapon', (7.08, 0, 1.0)); seat('load', 'weapon', (1., 0, -.35)); dark = lambda k=1.: lambda c: (c.lay(c.all, L['gun'] * k, .6), light(c, .14))
+    def lid(c, low, high): c.lay(step(low, high, c.LN[..., 2]), top, .8)          # what one sees from above is pale
+    def plate(c, k=1.): c.lay(c.all, mix(colour * k * .72, colour * k * 1.18, step(.35, 1.6, c.c)), .75); light(c, .22)          # its broad sides are light above and dark below, so that it is one large clear piece
     def housing(c):
-        c.lay(c.all, colour, .75); light(c, .22); side = step(.9, .99, np.abs(c.LN[..., 1])); [seam(c, np.where(side > .5, c.a - q, 9), .04, .02, .08) for q in (-.45, 1.72)]; c.lay(side * band(.05, 1.35, c.a, .03) * band(.68, .90, c.c, .03), colour * .72, .7, -.03)
+        plate(c); side = step(.9, .99, np.abs(c.LN[..., 1])); [seam(c, np.where(side > .5, c.a - q, 9), .04, .02, .08) for q in (.0, 1.86)]; c.lay(side * band(.30, 1.55, c.a, .03) * band(.66, .90, c.c, .03), colour * .62, .7, -.03); lid(c, .45, .75)
     def jacket(c):
-        c.lay(c.all, colour * .94, .75); light(c, .22); side = step(.7, .95, np.abs(c.LN[..., 1])); [c.lay(side * (1 - step(.7, 1., ((c.a - q) / .19) ** 4 + ((c.c - .68) / .11) ** 4)), colour * .48, .8, -.04) for q in np.arange(2.55, 4.7, .58)]; seam(c, np.where(side > .5, c.c - .40, 9), .04, .02, .08)
-    on('housing', block([-1.0, .5, 2.05], -.36, .36, .52, 1.10, .13), housing, flat=3); on('well', block([.64, 1.2, 1.90], -.31, .31, -.16, .62, .09), housing, flat=3, fine=.7)
-    J = block([1.95, 3.3, 4.95], -.38, .38, .03, 1.06, .15); q = step(3.2, 4.95, J[..., 0]); J[..., 1] *= 1 - .24 * q; J[..., 2] += np.where(J[..., 2] < .5, .26, -.06) * q; on('jacket', J, jacket, flat=3)
-    on('barrel', turned([(4.8, .19), (5.70, .19), (5.74, .31), (6.54, .31), (6.6, .20), (6.45, 0)], 8, (0, 0, .60)), dark(), flat=2, fine=.8)
-    on('grip', pipe([(.06, 0, .58), (.03, 0, .10), (-.05, 0, -.24), (-.14, 0, -.58)], [(.14, .22), (.12, .17), (.12, .17), (.13, .18)], 8, up=(0, 1, 0)), dark(.8), fine=.8); on('guard', pipe([(.14, 0, .10), (.22, 0, -.06), (.56, 0, -.08), (.70, 0, .06)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), dark(), fine=.4)
-    def butt(c): c.lay(c.all, colour * .84, .8); light(c, .18); c.lay(step(-2.50, -2.56, c.a), L['gun'] * .7, .9)
-    S = block([-2.70, -2.2, -1.7, -1.3, -.85], -.17, .17, 0, 1, .09); x = S[..., 0]; lo, hi = np.interp(x, [-2.7, -2.2, -1.7, -1.3, -.85], [-.24, -.20, -.06, .24, .50]), np.interp(x, [-2.7, -2.2, -1.7, -1.3, -.85], [.42, .42, .46, .70, .98]); S[..., 2] = lo + (hi - lo) * S[..., 2]; S[..., 1] -= .10 * step(-1.0, -1.9, x); on('stock', S, butt, flat=1.6)
-    def round_box(c): c.lay(c.all, colour * .86, .7); r = np.hypot(c.a - .12, c.c + 1.04); side = step(.7, .95, np.abs(c.LN[..., 1])); [c.lay(side * band(q - .035, q + .035, r, .015), colour * .62, .7, -.02) for q in (.30, .64)]; c.col = c.col * (1 + .22 * step(.2, 1, c.LN[..., 2]))[..., None]
-    m.add('drum', turned([(-.52, 0), (-.52, .76), (-.43, .88), (.43, .88), (.52, .76), (.52, 0)], 16, (.12, 0, -1.04), about('z', 90)), solid('load'), round_box, space='load', flat=3, fine=.9); m.add('neck-of-drum', block([-.26, .52], -.22, .22, -.45, -.10, .04), solid('load'), dark(.8), space='load', flat=3, fine=.4)
-    on('cover', block([.0, .9, 1.80], -.24, .24, 1.04, 1.17, .05), dark(.95), flat=3, fine=.5); on('bead', block([4.5, 4.74], -.05, .05, .92, 1.34, .02), dark(), flat=3, fine=.5)
+        plate(c, .96); side = step(.7, .95, np.abs(c.LN[..., 1])); [c.lay(side * (1 - step(.7, 1., ((c.a - q) / .21) ** 4 + ((c.c - 1.04) / .25) ** 4)), colour * .36, .8, -.04) for q in np.arange(2.62, 4.9, .62)]; lid(c, .5, .8)
+    B = block([-.62, .5, 2.15], -.52, .47, .44, 1.64, .17); B[..., 2] -= np.where(B[..., 2] > .9, 1, 0) * np.interp(B[..., 1], [-.38, .47], [0, .74]) * step(2.3, 1.7, B[..., 0]); on('housing', B, housing, flat=3)          # its lid slopes down to the left, where his chest is; on('well', block([.66, 1.45, 2.22], -.43, .43, -.30, .56, .12), lambda c: (c.lay(c.all, colour * .9, .75), light(c, .2), [seam(c, np.where(np.abs(c.LN[..., 1]) > .7, c.c - z, 9), .04, .02, .1) for z in (.02, .20)]), flat=3, fine=.7)          # as broad as the drum is thick, so that the two are one piece also when the gun flies or lies
+    J = block([2.05, 3.4, 5.25], -.60, .60, .38, 1.76, .22); q = step(3.3, 5.25, J[..., 0]); J[..., 1] *= 1 - .22 * q; J[..., 2] += np.where(J[..., 2] < .9, .16, -.26) * q; on('jacket', J, jacket, flat=3)
+    x, _, z = FOREGRIP          # an upright grip below the guard: round it the left hand can close
+    def ribs(c): c.lay(c.all, L['gun'] * .72, .85); light(c, .16); [seam(c, c.c - z - q, .05, .03, .14) for q in (-.42, -.21, 0, .21, .42)]
+    on('foregrip', pipe([(x - .04, 0, .46), (x - .02, 0, .12), (x, 0, -.20), (x + .04, 0, -.56), (x + .05, 0, -.74)], [(.19, .16), (.16, .135), (.17, .145), (.17, .145), (.20, .18)], 6, up=(0, 1, 0)), ribs, fine=.7)
+    on('barrel', turned([(5.1, .27), (5.95, .27), (6.0, .46), (6.98, .46), (7.08, .30), (6.86, 0)], 8, (0, 0, 1.0)), lambda c: (c.lay(c.all, L['gun'], .6), light(c, .20), [c.lay(band(q - .07, q + .07, c.a, .02) * band(-.16, .30, c.c - 1.0, .03), L['gun'] * .35, .8, -.03) for q in (6.22, 6.46, 6.70)]), flat=2, fine=.8)
+    on('grip', pipe([(.06, 0, .56), (.03, 0, .10), (-.05, 0, -.24), (-.14, 0, -.58)], [(.14, .22), (.12, .17), (.12, .17), (.13, .18)], 8, up=(0, 1, 0)), dark(.8), fine=.8); on('guard', pipe([(.14, 0, .10), (.22, 0, -.06), (.56, 0, -.08), (.76, 0, .06)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), dark(), fine=.4)
+    def butt(c): c.lay(c.all, colour * .84, .8); light(c, .22); lid(c, .6, .85); c.lay(step(-2.50, -2.56, c.a), L['gun'] * .7, .9)
+    S = block([-2.70, -2.2, -1.6, -1.05, -.50], -.15, .15, 0, 1, .09); x = S[..., 0]; k = [-2.7, -2.2, -1.6, -1.05, -.5]; lo, hi = np.interp(x, k, [-.24, -.20, -.12, .04, .48]), np.interp(x, k, [.44, .36, .32, .46, 1.04]); S[..., 2] = lo + (hi - lo) * S[..., 2]; S[..., 1] -= .03 * step(-.45, -.95, x); on('stock', S, butt, flat=1.6)
+    def round_box(c): c.lay(c.all, colour * .80, .7); r = np.hypot(c.a - .45, c.c + .10); side = step(.7, .95, np.abs(c.LN[..., 1])); [c.lay(side * band(q - .035, q + .035, r, .015), colour * .52, .7, -.02) for q in (.30, .62)]; c.col = c.col * (1 + .30 * step(.2, 1, c.LN[..., 2]))[..., None]
+    m.add('drum', turned([(-.60, 0), (-.60, .79), (-.49, .92), (.49, .92), (.60, .79), (.60, 0)], 16, (.45, 0, -.10), about('z', 90)), solid('load'), round_box, space='load', flat=3, fine=.9)
+    on('bead', block([4.62, 4.94], -.08, .08, 1.44, 2.0, .02), dark(), flat=3, fine=.5); on('notch', block([-.34, .04], -.44, -.12, 1.42, 1.80, .05), dark(), flat=3, fine=.4)
