@@ -1,7 +1,8 @@
 // What anybody can do with lines to the page and the rooms: tools/relay/server.ts and limits.ts.
 
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import type { IncomingMessage } from 'node:http'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { type AddressInfo, connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -10,6 +11,7 @@ import { test, type TestContext } from 'node:test'
 import { setTimeout as pause } from 'node:timers/promises'
 import { Unread } from '../tools/relay/limits.ts'
 import { Page, relayServer, type ServerOptions } from '../tools/relay/server.ts'
+import { WebSocketLine } from '../tools/relay/websocket.ts'
 
 /** Of the range that is kept for examples. */
 const example = (last: number): string => [203, 0, 113, last].join('.')
@@ -87,4 +89,44 @@ test('a line has one question, and what stands behind it costs nothing and is no
   assert.equal(said.match(/^HTTP\/1.1 200/gm)?.length, 1)
   assert.deepEqual(warnings, [])
   assert.equal((await say(question)).status, '200')
+})
+
+test('a line that answers and takes nothing is given up, and until then little waits for it', context => {
+  const ends: string[] = []
+  let now = 0
+  context.mock.method(performance, 'now', () => now)
+  const lineOf = (name: string): { line: WebSocketLine; socket: { writableLength: number; bytesWritten: number }; answer(): void } => {
+    const socket = Object.assign(new EventEmitter(), {
+      writableLength: 0, bytesWritten: 0, setTimeout() {}, setNoDelay() {}, resume() {}, pause() {}, end() {},
+      write(bytes: Uint8Array | string) { socket.writableLength += bytes.length; socket.bytesWritten += bytes.length },
+      destroy() { ends.push(name) },
+    })
+    const line = new WebSocketLine({ headers: {} } as IncomingMessage, socket as unknown as Socket, Buffer.alloc(0), 1000, now)
+    return { line, socket, answer: () => void socket.emit('data', Buffer.from([0x82, 0x81, 0, 0, 0, 0, 1])) }
+  }
+  const dead = lineOf('takes nothing'), slow = lineOf('is slow'), large = lineOf('gets too much')
+  for (const { line, answer } of [dead, slow]) {
+    answer()
+    line.send(new Uint8Array(100_000))
+  }
+  for (; now < 30_000; now += 2000) {
+    for (const { line, answer } of [dead, slow]) {
+      answer()
+      line.look(now)
+    }
+    slow.socket.writableLength -= 1000
+  }
+  assert.ok(ends.length > 0 && ends.every(name => name === 'takes nothing'), ends.join())
+  ends.length = 0
+  for (let i = 0; i < 20; ++i) large.line.send(new Uint8Array(1 << 16))
+  assert.ok(ends.includes('gets too much'))
+})
+
+test('a page of somebody else gets no line, also not one that a visitor of his has opened on the machine of the host', async context => {
+  const { say } = await begin(context, { first: 'https://first.example.org' })
+  const from = async (host: string, origin: string): Promise<string> => (await say(lineWith(`host: ${host}`, `origin: ${origin}`))).status
+  assert.deepEqual([await from('localhost:8080', 'http://localhost:8080'), await from('play.example.org', 'https://play.example.org')], ['101', '101'])
+  for (const origin of ['https://other.example.org', 'http://localhost:3000', 'null', 'https://localhost:8080.example.org']) assert.equal(await from('localhost:8080', origin), '403', origin)
+  // That of the relay for which this one stands by may come, and no other.
+  assert.deepEqual([await from('second.example.org', 'https://first.example.org'), await from('second.example.org', 'http://first.example.org')], ['101', '403'])
 })

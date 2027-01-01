@@ -16,8 +16,8 @@ const UNFIT = 1002
 const FIRST_WORD = 10_000
 const ASKED = 6000
 const GIVEN_UP = 20_000
-/** So much may wait for a line that takes nothing. */
-const WAITING = 4 << 20
+/** So much may wait for a line that takes nothing. A player gets some KB a second, and of what is large only a little at once. */
+const WAITING = 1 << 20
 /** Bytes that may come: at once, and for a long time in a second. Each piece of the stream and each frame costs something beside its bytes. */
 const BURST = 1 << 19
 const RATE = 200_000
@@ -62,6 +62,9 @@ export class WebSocketLine {
   private partsSize: number = 0
   private readonly openedAt: number
   private heardAt: number
+  /** So many bytes have gone into the network, and when the last ones did of which others wait behind. */
+  private gone: number = 0
+  private goneAt: number
   private hasSpoken = false
   private isAsked = false
   /** Only the last of several pings gets its answer. */
@@ -73,7 +76,7 @@ export class WebSocketLine {
   constructor(request: IncomingMessage, socket: Socket, head: Buffer, most: number, now: number) {
     this.socket = socket
     this.most = most
-    this.openedAt = this.heardAt = this.budgetAt = now
+    this.openedAt = this.heardAt = this.goneAt = this.budgetAt = now
     socket.setTimeout(0)
     socket.setNoDelay(true)
     const accepted = createHash('sha1').update(`${request.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64')
@@ -95,10 +98,13 @@ export class WebSocketLine {
     setTimeout(() => this.socket.destroy(), 2000).unref()
     this.end()
   }
-  /** Now and then: asks who is silent, and gives up who stays so. */
+  /** Now and then: asks who is silent, and gives up who stays so or takes nothing. */
   look(now: number): void {
-    const silence = now - this.heardAt
-    if (silence > GIVEN_UP || (!this.hasSpoken && now - this.openedAt > FIRST_WORD)) this.socket.destroy()
+    const silence = now - this.heardAt, { writableLength, bytesWritten } = this.socket, gone = bytesWritten - writableLength
+    if (writableLength === 0 || gone !== this.gone) this.goneAt = now
+    this.gone = gone
+    // One that answers and takes nothing is no better than a silent one.
+    if (silence > GIVEN_UP || now - this.goneAt > GIVEN_UP || (!this.hasSpoken && now - this.openedAt > FIRST_WORD)) this.socket.destroy()
     else if (silence > ASKED && !this.isAsked) {
       this.isAsked = true
       this.write(PING, Buffer.alloc(0))
