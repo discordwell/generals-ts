@@ -102,9 +102,9 @@ class Hills {
     V.set([v + one + more, v + one + more, v, v])
   }
   getAlphaUVData(x: number, y: number, U: Float32Array, V: Float32Array): void { this.getUVData(x, y, U, V) }
-  /** Somebody builds there. */
-  flatten(x: number, y: number, size: number): void {
-    const height = this.heights[y * this.side + x]!
+  /** Somebody builds there. What was flat already goes up or down by `step`, so that the ground changes as long as the battle lasts. */
+  flatten(x: number, y: number, size: number, step: number): void {
+    const height = this.heights[y * this.side + x]! + step
     for (let row = y; row < y + size; row++) this.heights.fill(height, row * this.side + x, row * this.side + x + size)
   }
 }
@@ -157,7 +157,7 @@ export class Battle {
     // Everybody builds his first houses in the same picture, and then here and there.
     for (let army = 0; army < armies; army++) if (frame === 1 || (frame + army) % 20 === 0) {
       const [x, y] = this.placeOf(army)
-      hills.flatten(Math.floor(x) + (frame % 7) * 8 - 24, Math.floor(y) + (Math.floor(frame / 7) % 5) * 8 - 16, 7)
+      hills.flatten(Math.floor(x) + (frame % 7) * 8 - 24, Math.floor(y) + (Math.floor(frame / 7) % 5) * 8 - 16, 7, Math.floor(frame / 20) % 2 === 0 ? 2 : -2)
     }
     this.tellGround()
     drawing.takeFrame(this.rows(armies, things))
