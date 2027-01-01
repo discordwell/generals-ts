@@ -1,0 +1,322 @@
+//! Two machines for one match. One leads. The other one works the same match out beside it from the orders of each step, keeps its state on its own disk every minute, which costs the first one nothing, and compares the sums. When the first one is
+//! gone it goes on, at the same step or hardly before it.
+//!
+//! Who leads the guests decide, so that two never lead at once: a page that hears nothing goes to the other machine and knocks there. The second one begins when it hears nothing of the first one itself and more than half of those who
+//! were there have knocked. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
+
+use crate::SPARE;
+use crate::form::Is;
+use crate::game::Game;
+use crate::log::{Entry, Log};
+use crate::net::{Event, Net};
+use crate::ours::{Heard, Ours, Stands, Wish};
+use crate::people::{People, Person};
+use crate::play::{Before, End, Play, SAVES};
+use crate::replay::Follower;
+use crate::setup::Setup;
+use crate::websocket::{self, Came, Incoming};
+use files::FileSystem;
+use std::io::{ErrorKind, Read, Write};
+use std::net::{TcpStream, ToSocketAddrs};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, Instant};
+use threads::Threads;
+
+/// The first one sends something with each thirtieth of a second. So long without a word, and it is taken for dead.
+const SILENT: Duration = Duration::from_millis(1500);
+/// Who has knocked within so long still stands at the door.
+const KNOCKS: Duration = Duration::from_secs(6);
+/// After so long one of them is enough: the others may have gone to bed.
+const LONG: Duration = Duration::from_secs(20);
+
+pub struct Stand {
+    pub files: Arc<FileSystem>,
+    pub threads: Arc<Threads>,
+    /// Where the other machine is, when there is one
+    pub other: Option<String>,
+    pub key: String,
+    pub save: PathBuf,
+}
+
+/// What comes from the first machine, read on a thread of its own
+struct Line {
+    entries: Receiver<(Vec<u8>, Instant)>,
+}
+fn connect(address: &str, key: &str) -> std::io::Result<Line> {
+    let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
+    let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(1))?;
+    socket.set_nodelay(true)?;
+    socket.set_read_timeout(Some(Duration::from_secs(3)))?;
+    write!(
+        socket,
+        "GET {SPARE} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    )?;
+    socket.write_all(&websocket::masked(key.as_bytes(), [1, 2, 3, 4]))?;
+    let (sender, entries) = channel();
+    let (mut head, mut piece) = (Vec::new(), vec![0; 1 << 18]);
+    let end = loop {
+        let count = socket.read(&mut piece)?;
+        head.extend_from_slice(&piece[..count]);
+        match head.windows(4).position(|four| four == b"\r\n\r\n") {
+            _ if count == 0 || head.len() > 1 << 20 => return Err(ErrorKind::ConnectionRefused.into()),
+            Some(end) => break end,
+            None => {}
+        }
+    };
+    if !head.starts_with(b"HTTP/1.1 101") {
+        return Err(ErrorKind::ConnectionRefused.into());
+    }
+    // The next step comes soon or never.
+    socket.set_read_timeout(Some(Duration::from_secs(5)))?;
+    let mut rest = head.split_off(end + 4);
+    std::thread::Builder::new().name("the first machine".into()).spawn(move || {
+        let mut incoming = Incoming::default();
+        loop {
+            for came in incoming.take(&rest, 1 << 30, true) {
+                match came {
+                    Came::Message(bytes) => {
+                        if sender.send((bytes, Instant::now())).is_err() {
+                            return;
+                        }
+                    }
+                    Came::Life => {}
+                    Came::Answer(bytes) => {
+                        // The mask may be anything: nobody stands between the two who could be misled.
+                        let answer = [&[bytes[0], bytes[1] | 0x80, 0, 0, 0, 0], &bytes[2..]].concat();
+                        let _ = socket.write_all(&answer);
+                    }
+                    Came::End => return,
+                }
+            }
+            match socket.read(&mut piece) {
+                Ok(0) | Err(_) => return,
+                Ok(count) => rest = piece[..count].into(),
+            }
+        }
+    })?;
+    Ok(Line { entries })
+}
+
+/// Whether the machine at this address plays a match now
+pub fn leads(address: &str) -> bool {
+    let ask = || -> std::io::Result<String> {
+        let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
+        let mut socket = TcpStream::connect_timeout(&to, Duration::from_millis(150))?;
+        socket.set_read_timeout(Some(Duration::from_millis(150)))?;
+        write!(socket, "GET /health HTTP/1.1\r\nHost: {address}\r\n\r\n")?;
+        let mut answer = String::new();
+        let _ = socket.read_to_string(&mut answer);
+        Ok(answer)
+    };
+    ask().is_ok_and(|answer| answer.starts_with("HTTP/1.1 200"))
+}
+
+/// A match that goes on here
+struct Leads {
+    setup: Setup,
+    game: Game,
+    before: Before,
+    log: Option<Log>,
+}
+/// What the machine that does not lead has of the match
+struct Beside {
+    follower: Follower,
+    people: People,
+    log: Log,
+    /// The step of the last state on the disk
+    savedAt: u32,
+}
+impl Beside {
+    fn begin(stand: &Stand, setup: &Setup, log: Log) -> Result<Beside, String> {
+        let follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
+        Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0 })
+    }
+    /// An entry of the first machine
+    fn take(&mut self, bytes: &[u8], entry: Entry) -> Result<(), String> {
+        let error = |error: std::io::Error| error.to_string();
+        if let Entry::State { step, .. } = entry {
+            self.savedAt = step;
+            self.log.keep(step, bytes).map_err(error)?
+        } else {
+            self.log.add(bytes).map_err(error)?
+        }
+        self.follower.take(entry)?;
+        let Follower { step, setup, game, .. } = &self.follower;
+        if *step >= self.savedAt + SAVES * setup.steps {
+            self.savedAt = *step;
+            let state = Entry::State { step: *step, stands: self.follower.stands(), bytes: game.state() };
+            self.log.keep(self.savedAt, &state.write()).map_err(error)?
+        }
+        Ok(())
+    }
+    /// How many of those who were there stand at this door now, of how many, and whether anybody does
+    fn knocks(&self, now: Instant) -> (usize, usize, bool) {
+        let stands = self.follower.stands();
+        let hasKnocked = |it: &Person| it.knockedAt.is_some_and(|at| now.duration_since(at) < KNOCKS);
+        let here: Vec<&Person> = stands.iter().filter(|it| it.is == Is::Here).filter_map(|it| self.people.all.get(usize::from(it.who))).collect();
+        (here.iter().filter(|it| hasKnocked(it)).count(), here.len(), self.people.all.iter().any(hasKnocked))
+    }
+}
+
+impl Stand {
+    /// Whatever comes: follows the other machine when that one leads, goes on with what lies on the disk, or plays `first`. With `isOnce` it ends with the match.
+    pub fn run(&self, mut net: Net, mut first: Option<Setup>, isOnce: bool) -> Result<(), String> {
+        let mut ours = Ours::new(&self.key);
+        loop {
+            net.leads(false);
+            ours.sendAway(&net);
+            let line = self.connect();
+            let found = if line.is_none() && first.is_none() { Log::again(&self.save, 0).map_err(|error| error.to_string())? } else { None };
+            let leads = match (line, found, first.take()) {
+                (None, None, None) => {
+                    first = self.wait(&net, &mut ours);
+                    continue;
+                }
+                (None, None, Some(setup)) => {
+                    let game = Game::begin(&self.files, &setup, self.threads.clone())?;
+                    let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
+                    Play::new(net, ours, setup, game, None, Some(log), self.other.clone())
+                }
+                (line, found, _) => {
+                    let Some(Leads { setup, game, before, log }) = self.follow(&net, &mut ours, line, found)? else {
+                        if isOnce {
+                            return Ok(());
+                        }
+                        continue;
+                    };
+                    Play::new(net, ours, setup, game, Some(before), log, self.other.clone())
+                }
+            };
+            let end;
+            (net, ours, end) = leads.run();
+            if end == End::Over {
+                Log::remove(&self.save).map_err(|error| error.to_string())?;
+                if isOnce {
+                    return Ok(());
+                }
+            }
+        }
+    }
+    fn connect(&self) -> Option<Line> {
+        connect(self.other.as_ref()?, &self.key).ok()
+    }
+    /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants.
+    fn wait(&self, net: &Net, ours: &mut Ours) -> Option<Setup> {
+        ours.tell(net, Stands::default());
+        let until = Instant::now() + Duration::from_millis(300);
+        while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            match ours.hear(net, event) {
+                Heard::Wish(Wish::Begin(setup)) => return Some(setup),
+                Heard::Friend(_) => ours.sendAway(net),
+                Heard::Other(Event::Message { link, .. }) => net.close(link),
+                _ => {}
+            }
+        }
+        None
+    }
+
+    /// Plays along until the match is over (None) or this machine's turn.
+    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>, Option<Entry>)>) -> Result<Option<Leads>, String> {
+        let mut beside = None;
+        if let Some((log, entries, state)) = found {
+            let Some(Entry::Begin(setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
+            let mut own = Beside::begin(self, &setup, log)?;
+            for entry in state.into_iter().chain(entries) {
+                if let Entry::Seat(seat) = &entry {
+                    own.people.sit(seat)
+                }
+                own.follower.take(entry)?
+            }
+            println!("a match lies here as far as step {}", own.follower.step);
+            own.savedAt = own.follower.step;
+            beside = Some(own)
+        }
+        let (mut heardAt, mut triedAt) = (Instant::now(), Instant::now());
+        loop {
+            let mut isSilent = true;
+            while let Some(from) = &line {
+                let (bytes, at) = match from.entries.try_recv() {
+                    Ok(it) => it,
+                    Err(TryRecvError::Empty) => {
+                        isSilent = heardAt.elapsed() > SILENT;
+                        break;
+                    }
+                    Err(TryRecvError::Disconnected) => {
+                        println!("the first machine is gone");
+                        line = None;
+                        break;
+                    }
+                };
+                heardAt = at;
+                let entry = Entry::read(&bytes).map_err(|_| "the first machine says what nobody understands")?;
+                match (entry, &mut beside) {
+                    (Entry::Seat(seat), Some(own)) => {
+                        own.people.sit(&seat);
+                        own.take(&bytes, Entry::Seat(seat))?
+                    }
+                    (Entry::End, _) => {
+                        println!("the match is over");
+                        Log::remove(&self.save).map_err(|error| error.to_string())?;
+                        return Ok(None);
+                    }
+                    (Entry::Begin(setup), _) => {
+                        println!("follows match {}", setup.number);
+                        let log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
+                        beside = Some(Beside::begin(self, &setup, log)?)
+                    }
+                    (entry, Some(own)) => {
+                        own.take(&bytes, entry)?;
+                        if own.follower.hasParted {
+                            // One of the two has a fault, and nobody knows which. The one that plays is right.
+                            println!("the sums differ before step {}: takes the whole match anew", own.follower.step);
+                            own.follower.hasParted = false;
+                            line = self.connect()
+                        }
+                    }
+                    (_, None) => {}
+                }
+            }
+            let Some(own) = &mut beside else {
+                if line.is_none() {
+                    return Ok(None);
+                }
+                std::thread::sleep(Duration::from_millis(2));
+                continue;
+            };
+            ours.tell(net, Stands::default());
+            while let Ok(event) = net.events.try_recv() {
+                match ours.hear(net, event) {
+                    Heard::Other(event) => drop(own.people.hear(net, event, false)),
+                    // Both of them follow, and nobody leads: each of the two has to hear it.
+                    Heard::Friend(_) => ours.sendAway(net),
+                    Heard::Wish(Wish::End { of }) if of == own.follower.setup.name => {
+                        Log::remove(&self.save).map_err(|error| error.to_string())?;
+                        return Ok(None);
+                    }
+                    _ => {}
+                }
+            }
+            std::thread::sleep(Duration::from_millis(2));
+            if !isSilent {
+                continue;
+            }
+            if line.is_none() && triedAt.elapsed() > Duration::from_millis(500) {
+                triedAt = Instant::now();
+                line = self.connect();
+                if line.is_some() {
+                    heardAt = triedAt;
+                    continue;
+                }
+            }
+            let (knocks, here, isAny) = own.knocks(Instant::now());
+            if knocks * 2 > here || isAny && (here == 0 || heardAt.elapsed() > LONG) {
+                println!("goes on with the match at step {}: {knocks} of {here} have come here", own.follower.step);
+                let Some(Beside { follower, log, .. }) = beside.take() else { continue };
+                let before = follower.before();
+                return Ok(Some(Leads { setup: follower.setup, game: follower.game, before, log: Some(log) }));
+            }
+        }
+    }
+}

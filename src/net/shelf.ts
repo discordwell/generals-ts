@@ -1,7 +1,7 @@
 // What is kept of a room, so that it stands again when the relay's program has ended: who is there, what the players have agreed on, and the stream of the last game as it grows. A frame is written down before anybody gets
 // it, so nobody has more than the relay will have. No address is in it. Where it is kept is for others to say (tools/relay/shelf.ts).
 
-import { blob, flag, fromBytes, joined, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, withLength, word } from './bytes.ts'
+import { blob, exactly, flag, fromBytes, joined, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, withLength, word } from './bytes.ts'
 import { CHANGES } from './line.ts'
 import { MOST, PLACES, PROTOCOL, room, SLOTS } from './protocol.ts'
 import { mark, savedState } from './saves.ts'
@@ -45,6 +45,8 @@ export const keptRoom = record({
   began: list(record({ place: upTo(SLOTS - 1), token: text(TOKEN) }), SLOTS),
   /** From where it can go on (saves.ts). It has gone on itself behind the frame `from`, and games before it have come to `reached`. */
   marks: list(mark, 0xFF), states: list(savedState, 0xFF), from: uint, reached: uint,
+  /** The match that a machine plays for this room, if one does, and who has which ticket. */
+  played: list(record({ name: text(40), tickets: list(record({ token: text(TOKEN), ticket: exactly(16) }), 0xFFFF) }), 1),
 })
 export type KeptRoom = ValueOf<typeof keptRoom>
 

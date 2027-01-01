@@ -11,7 +11,8 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts'
-import { NO_LIST, Page, relayServer } from './server.ts'
+import { PlayingMachines } from './machines.ts'
+import { HAS_MACHINES, NO_LIST, Page, relayServer } from './server.ts'
 import { Disk } from './shelf.ts'
 import { tryPage } from './trial.ts'
 import { WebSocketLine } from './websocket.ts'
@@ -34,9 +35,11 @@ const exit = (code = 0): void => process.exit(code)
 
 function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean): void {
   const say = (message: FromVersion): void => void process.send!(message)
-  const page = new Page(dist, sign, hasList ? '' : NO_LIST)
+  const { MACHINES: machines, MACHINES_KEY: key = '' } = process.env
+  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`)
   const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }) })
   const { relay } = rooms
+  if (machines) rooms.letPlay(new PlayingMachines(machines, key))
   const count = (): Count => {
     const { user, system } = process.cpuUsage()
     const { up, down } = WebSocketLine.traffic

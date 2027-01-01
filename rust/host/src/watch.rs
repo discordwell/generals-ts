@@ -1,0 +1,104 @@
+//! What the match costs, second by second, and the few words that the program says. No name, no address and no ticket is ever in them.
+
+use crate::net::Net;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Instant;
+
+/// What one second has cost
+#[derive(Clone, Copy, Default, Debug)]
+pub struct Second {
+    /// Since the beginning
+    pub at: u32,
+    /// Milliseconds of the rules and of the letters, and of the longest step with both
+    pub rules: f64,
+    pub letters: f64,
+    pub longest: f64,
+    pub steps: u32,
+    /// Letters and their bytes, without heads, and all bytes of all lines
+    pub count: u32,
+    pub bytes: u64,
+    pub up: u64,
+    pub down: u64,
+}
+pub struct Watch {
+    steps: u32,
+    began: Instant,
+    secondAt: Instant,
+    pub beats: u32,
+    now: Second,
+    last: Second,
+    /// All of them
+    pub seconds: Vec<Second>,
+    traffic: (usize, usize),
+}
+impl Watch {
+    pub fn new(steps: u32) -> Watch {
+        let now = Instant::now();
+        Watch {
+            steps,
+            began: now,
+            secondAt: now,
+            beats: 0,
+            now: Second::default(),
+            last: Second { steps, ..Default::default() },
+            seconds: Vec::new(),
+            traffic: (0, 0),
+        }
+    }
+    pub fn say(&self, text: &str) {
+        println!("{:>6} s: {text}", self.began.elapsed().as_secs())
+    }
+    pub fn letter(&mut self, size: usize) {
+        self.now.count += 1;
+        self.now.bytes += size as u64
+    }
+    pub fn letters(&mut self, from: Instant, to: Instant) {
+        self.now.letters += to.duration_since(from).as_secs_f64() * 1000.0
+    }
+    /// How fast the clock of the match goes, in percent
+    pub fn speed(&self) -> u32 {
+        (self.last.steps * 100 / self.steps).clamp(1, 100)
+    }
+    pub fn step(&mut self, goes: bool, began: Instant, ran: Instant, net: &Net) {
+        self.beats += 1;
+        self.now.steps += u32::from(goes);
+        self.now.rules += ran.duration_since(began).as_secs_f64() * 1000.0;
+        let all = began.elapsed().as_secs_f64() * 1000.0;
+        if all > self.now.longest {
+            self.now.longest = all
+        }
+        if self.secondAt.elapsed().as_secs_f64() < 1.0 {
+            return;
+        }
+        let (up, down) = (net.up.load(Relaxed), net.down.load(Relaxed));
+        (self.now.up, self.now.down) = ((up - self.traffic.0) as u64, (down - self.traffic.1) as u64);
+        self.traffic = (up, down);
+        self.now.at = self.began.elapsed().as_secs() as u32;
+        self.last = std::mem::take(&mut self.now);
+        self.seconds.push(self.last);
+        self.secondAt = Instant::now();
+        if self.seconds.len().is_multiple_of(60) {
+            self.say(&self.minute())
+        }
+    }
+    /// The last minute in a line
+    pub fn minute(&self) -> String {
+        let last = &self.seconds[self.seconds.len().saturating_sub(60)..];
+        let count = last.len().max(1) as f64;
+        let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
+        let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
+        format!(
+            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}); the longest step {:.1} ms; {:.2} Mbit/s out ({:.2} at most), {:.2} in",
+            mean(|it| f64::from(it.steps)),
+            last.iter().map(|it| it.steps).min().unwrap_or(0),
+            mean(|it| it.rules),
+            most(|it| it.rules),
+            mean(|it| it.letters),
+            most(|it| it.letters),
+            most(|it| it.longest),
+            mean(|it| it.down as f64) * 8e-6,
+            most(|it| it.down as f64) * 8e-6,
+            mean(|it| it.up as f64) * 8e-6,
+        )
+    }
+}

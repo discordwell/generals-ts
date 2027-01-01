@@ -1,0 +1,144 @@
+//! The engine with one match in it: it begins, runs its steps, and gives and takes its whole state.
+
+use crate::form::{Player, Score};
+use crate::setup::Setup;
+use files::{FileSystem, Folder};
+use object::{PlayerList, Rules, Shown};
+use orders::{Message, Selections};
+use players::VictoryConditions;
+use std::path::Path;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+
+pub struct Game {
+    pub world: World,
+    /// Of each slot his number in the engine
+    pub players: Vec<Option<u8>>,
+    /// The line of settings with what chance has decided
+    info: start::GameInfo,
+}
+/// The player's folders, as rust/page says where they are, and maps of one's own beside them
+pub fn files(maps: Option<&Path>) -> Arc<FileSystem> {
+    let mut files = FileSystem::default();
+    let first = b"C:\\Generals\\";
+    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
+        files.mount(path, disk)
+    }
+    for map in maps.into_iter().flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten()) {
+        files.mount(format!("Maps\\{}", map.file_name().to_string_lossy()).as_bytes(), Folder::new(map.path()))
+    }
+    files.init(first);
+    Arc::new(files)
+}
+impl Game {
+    pub fn begin(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
+        let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
+        let order = if setup.isOptimized { Order::Fast(1) } else { Order::Exact };
+        if setup.isOptimized {
+            rules.repairFiles()
+        }
+        orders::fill();
+        let mut info = start::GameInfo::parse(&setup.settings, &rules).ok_or("these settings are not understood")?;
+        let (mut world, _) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
+        world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
+        // No two start at the same place.
+        let numberOf = |slot: &start::GameSlot| {
+            let list = &world.the::<PlayerList>().m_players;
+            list.iter().position(|player| slot.isOccupied() && world[*player].m_mpStartIndex == slot.m_startPos).map(|at| at as u8)
+        };
+        let players = info.m_slot.iter().map(|slot| if slot.isObserver() { None } else { numberOf(slot) }).collect();
+        Ok(Game { world, players, info })
+    }
+    /// What is to be seen and heard of this step is in the world until the next one.
+    pub fn step(&mut self, all: &[Message]) {
+        self.world.the_mut::<Shown>().0.clear();
+        logic::updateWith(&mut self.world, |w| all.iter().for_each(|one| orders::dispatch(w, one)));
+    }
+    pub fn sum(&self) -> u64 {
+        self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it)
+    }
+    pub fn state(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        self.world.put_state(&mut bytes);
+        bytes
+    }
+    pub fn take(&mut self, mut state: &[u8]) -> Result<(), &'static str> {
+        self.world.take_state(&mut state).map_err(|error| error.0)?;
+        if state.is_empty() { Ok(()) } else { Err("there is more than a state") }
+    }
+    /// Who has lost, by his number in the engine
+    pub fn isDefeated(&self, player: u8) -> bool {
+        self.world.the::<VictoryConditions>().m_isDefeated.has(player)
+    }
+    pub fn isOver(&self) -> bool {
+        self.world.the::<VictoryConditions>().m_singleAllianceRemaining
+    }
+    /// Who plays, as the one in slot `me` may know it at the start: what chance has decided for somebody who is not on his side he sees when he sees him. `names` are those of people.
+    pub fn playersFor(&self, settings: &str, me: Option<usize>, names: &[Option<String>]) -> Vec<Player> {
+        let asked = askedFor(settings);
+        let teamOf = |slot: usize| self.info.m_slot[slot].m_teamNumber;
+        let isOurs = |slot: usize| me.is_none_or(|me| me == slot || teamOf(me) >= 0 && teamOf(me) == teamOf(slot));
+        let row = |(slot, index): (usize, &Option<u8>)| {
+            let it = &self.info.m_slot[slot];
+            let index = (*index)?;
+            let known = |is: i32, asked: Option<i32>| if isOurs(slot) || asked != Some(-1) { (is + 1) as u32 } else { 0 };
+            let [side, start] = asked.get(slot).copied().unwrap_or([None; 2]);
+            let name = names.get(slot).cloned().flatten();
+            Some(Player {
+                slot: slot as u8,
+                index,
+                isComputer: !it.isHuman(),
+                name: name.unwrap_or_default(),
+                // A colour is no secret: every thing of his has it.
+                color: (it.m_color + 1) as u32,
+                side: known(it.m_playerTemplate, side),
+                start: known(it.m_startPos, start),
+                team: (it.m_teamNumber + 1) as u32,
+            })
+        };
+        self.players.iter().enumerate().filter_map(row).collect()
+    }
+    pub fn scores(&self, outAt: &[Option<u32>]) -> Vec<Score> {
+        let seconds = self.world.frame / self.world.steps();
+        let row = |(slot, index): (usize, &Option<u8>)| {
+            let index = (*index)?;
+            let score = &self.world[self.world.the::<PlayerList>().getNthPlayer(index)].m_scoreKeeper;
+            let others = |all: &std::collections::BTreeMap<u8, i32>| all.iter().filter(|(whose, _)| **whose != index).map(|(_, count)| count).sum();
+            let numbers: [i32; 7] = [
+                score.m_totalUnitsBuilt,
+                score.m_totalUnitsLost,
+                others(&score.m_totalUnitsDestroyed),
+                score.m_totalBuildingsBuilt,
+                score.m_totalBuildingsLost,
+                others(&score.m_totalBuildingsDestroyed),
+                score.m_totalMoneyEarned,
+            ];
+            let mut all = [outAt.get(slot).copied().flatten().unwrap_or(seconds); 8];
+            all.iter_mut().zip(numbers).for_each(|(to, it)| *to = it.max(0) as u32);
+            Some(Score { slot: slot as u8, hasWon: self.isOver() && !self.isDefeated(index), numbers: all })
+        };
+        self.players.iter().enumerate().filter_map(row).collect()
+    }
+}
+/// Of each slot the side and the place as the line of settings asks for them, -1 for by chance: behind the colour of a computer, and of a person behind his address, his port and whether he is ready
+fn askedFor(settings: &str) -> Vec<[Option<i32>; 2]> {
+    let slots = settings.split(';').find_map(|pair| pair.strip_prefix("S=")).unwrap_or("");
+    let one = |slot: &str| {
+        let words: Vec<&str> = slot.split(',').collect();
+        let first = if slot.starts_with('H') { 5 } else { 2 };
+        [first, first + 1].map(|at| words.get(at)?.parse().ok())
+    };
+    slots.split(':').map(one).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_left_to_chance_is_found_in_the_settings() {
+        let asked = askedFor("M=07maps/x;SD=5;S=HAnn,7f000001,8088,TT,-1,3,-1,0:CH,-1,-1,2,-1:X:;");
+        assert_eq!(asked[..3], [[Some(3), Some(-1)], [Some(-1), Some(2)], [None, None]])
+    }
+}

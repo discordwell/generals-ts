@@ -1,0 +1,177 @@
+//! Lines of our own: the second machine, which follows the match, and the relay, which says what shall be played. Both have to say the key before anything else.
+
+use crate::bytes::*;
+use crate::form::Ticket;
+use crate::net::{Event, Link, Net, Number};
+use crate::setup::Setup;
+use crate::{SPARE, STEER};
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+/// So often the relay hears how the match stands.
+const TELLS: Duration = Duration::from_secs(1);
+
+/// What the relay wants: src/net/machines.ts has the same forms.
+#[derive(Debug, PartialEq)]
+pub enum Wish {
+    Begin(Setup),
+    Seat { of: String, ticket: Ticket, name: String },
+    End { of: String },
+}
+impl Wish {
+    fn read(mut bytes: &[u8]) -> Read<Wish> {
+        let from = &mut bytes;
+        let wish = match byte(from)? {
+            0 => Wish::Begin(Setup::read(from)?),
+            1 => Wish::Seat { of: text(from, 40)?, ticket: exactly(from)?, name: text(from, 60)? },
+            2 => Wish::End { of: text(from, 40)? },
+            _ => return Err(Malformed),
+        };
+        if from.is_empty() { Ok(wish) } else { Err(Malformed) }
+    }
+}
+/// How this machine stands
+#[derive(Clone, Default, PartialEq)]
+pub struct Stands {
+    /// The match that it leads, or nothing
+    pub of: String,
+    pub seconds: u32,
+    pub here: u32,
+    pub isOver: bool,
+}
+impl Stands {
+    fn write(&self) -> Vec<u8> {
+        let to = &mut Writer::default();
+        to.byte(0);
+        to.text(&self.of);
+        to.uint(self.seconds);
+        to.uint(self.here);
+        to.flag(self.isOver);
+        std::mem::take(&mut to.0)
+    }
+}
+
+#[derive(PartialEq, Clone, Copy)]
+enum Kind {
+    Friend,
+    Relay,
+}
+struct One {
+    kind: Kind,
+    link: Link,
+    isKnown: bool,
+}
+pub enum Heard {
+    /// The second machine is here, and needs the whole match.
+    Friend(Number),
+    Wish(Wish),
+    /// It was something of ours, and is done.
+    Nothing,
+    /// It comes from a guest.
+    Other(Event),
+}
+pub struct Ours {
+    key: Vec<u8>,
+    all: BTreeMap<Number, One>,
+    told: Option<(Stands, Instant)>,
+}
+impl Ours {
+    pub fn new(key: &str) -> Ours {
+        Ours { key: key.into(), all: BTreeMap::new(), told: None }
+    }
+    pub fn hear(&mut self, net: &Net, event: Event) -> Heard {
+        match event {
+            Event::Opened { link, path } if path == SPARE || path == STEER => {
+                let kind = if path == SPARE { Kind::Friend } else { Kind::Relay };
+                self.all.insert(link.number, One { kind, link, isKnown: false });
+                Heard::Nothing
+            }
+            Event::Closed { link } if self.all.contains_key(&link) => {
+                self.all.remove(&link);
+                Heard::Nothing
+            }
+            Event::Message { link, bytes, .. } if self.all.contains_key(&link) => {
+                let Some(one) = self.all.get_mut(&link) else { return Heard::Nothing };
+                if !one.isKnown {
+                    let isRight = bytes.len() == self.key.len() && bytes.iter().zip(&self.key).fold(0, |all, (a, b)| all | (a ^ b)) == 0;
+                    if !isRight {
+                        self.all.remove(&link);
+                        net.close(link);
+                        return Heard::Nothing;
+                    }
+                    one.isKnown = true;
+                    one.link.know();
+                    self.told = None;
+                    return if one.kind == Kind::Friend { Heard::Friend(link) } else { Heard::Nothing };
+                }
+                match if one.kind == Kind::Relay { Wish::read(&bytes) } else { Err(Malformed) } {
+                    Ok(wish) => Heard::Wish(wish),
+                    Err(_) => {
+                        net.close(link);
+                        Heard::Nothing
+                    }
+                }
+            }
+            other => Heard::Other(other),
+        }
+    }
+    fn known(&self, kind: Kind) -> impl Iterator<Item = Number> {
+        self.all.iter().filter(move |(_, it)| it.isKnown && it.kind == kind).map(|(link, _)| *link)
+    }
+    pub fn hasFriends(&self) -> bool {
+        self.known(Kind::Friend).next().is_some()
+    }
+    /// For the second machine
+    pub fn send(&self, net: &Net, bytes: &[u8]) {
+        net.send(self.known(Kind::Friend).map(|link| (link, bytes.to_vec())))
+    }
+    /// For the relay: each second, and at once when something else is played.
+    pub fn tell(&mut self, net: &Net, stands: Stands) {
+        let isNew = self.told.as_ref().is_none_or(|(last, at)| at.elapsed() > TELLS || (&last.of, last.isOver) != (&stands.of, stands.isOver));
+        if isNew {
+            let bytes = stands.write();
+            net.send(self.known(Kind::Relay).map(|link| (link, bytes.clone())));
+            self.told = Some((stands, Instant::now()))
+        }
+    }
+    /// This machine does not lead any more, or not yet: whoever follows it has to look elsewhere.
+    pub fn sendAway(&mut self, net: &Net) {
+        let friends: Vec<Number> = self.all.iter().filter(|(_, it)| it.kind == Kind::Friend).map(|(link, _)| *link).collect();
+        for link in friends {
+            self.all.remove(&link);
+            net.close(link)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::setup::Seat;
+
+    /// The lines that test/machines.test.ts writes of the same values
+    fn line(number: usize) -> Vec<u8> {
+        let hex = include_str!("wishes.txt").lines().nth(number).expect("so many lines");
+        (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hexadecimal digits")).collect()
+    }
+    #[test]
+    fn the_relay_and_this_program_mean_the_same() {
+        let seat = |slot: u8, name: &str| Seat { ticket: std::array::from_fn(|i| (i as u8).wrapping_add(slot)), slot, name: name.into() };
+        let setup = Setup {
+            name: "abc-2".into(),
+            number: 2,
+            settings: "US=1;S=HP1:;".into(),
+            isOptimized: true,
+            steps: 60,
+            patience: 20,
+            strength: 1,
+            watchDelay: 180,
+            gathering: 120,
+            seats: vec![seat(0, "Änne"), seat(255, "W")],
+        };
+        let all = [Wish::Begin(setup), Wish::Seat { of: "abc-2".into(), ticket: [7; 16], name: "Zoë".into() }, Wish::End { of: "abc-2".into() }];
+        all.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(i)).as_ref(), Ok(wish)));
+        assert_eq!(Stands { of: "abc-2".into(), seconds: 300, here: 8, isOver: true }.write(), line(3));
+        assert_eq!(Wish::read(&line(3)), Err(Malformed))
+    }
+}

@@ -94,6 +94,8 @@ export class Client implements Line, States {
   closed: Closed | null = null
   /** The file that was asked for. `bytes` is null until all has come. */
   file: { name: string; size: number; have: number; bytes: Uint8Array | null } | null = null
+  /** A machine plays this game of the room for all, and lets this player in with the ticket: HostedLine in hosted.ts. With the game 0 none could be found. Another object each time. */
+  played: { game: number; match: string; ticket: Uint8Array } | null = null
   /** Milliseconds to the relay and back. */
   roundTrip: number = 0
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
@@ -642,6 +644,9 @@ export class Client implements Line, States {
         this.lastFrame = letter.frames
         if (this.hasRun === 0) this.setup = null // Nobody has to begin a game that is over.
         return this.lookForEnd()
+      case 'played':
+        this.played = { game: letter.game, match: letter.match, ticket: letter.ticket.slice() }
+        return
       case 'state':
         this.promised = letter // It may be here before the first frame of its game.
         return

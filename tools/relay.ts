@@ -5,6 +5,7 @@
 //   node tools/relay.ts install [PORT] [options]    the first, as a service of this user that systemd starts with the machine and after each fault
 //
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
+// --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key.
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
 // rooms of a process and the addresses of its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the process that it is for, so no
@@ -167,7 +168,7 @@ class Worker {
     mkdirSync(rooms, { recursive: true })
     // It can read its own folder and nothing else, write nothing but its rooms, and start nothing.
     this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, rooms, ...options], {
-      cwd: folder, env: {}, execArgv: ['--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
+      cwd: folder, env: machinesOf(options), execArgv: [...PERMITTED, '--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
     this.child.on('error', () => {}) // What cannot be told to one that has just ended.
     this.child.on('message', (message: FromVersion) => {
@@ -457,6 +458,13 @@ async function knock(commit: string): Promise<string> {
   return said
 }
 const FAILED = 'It stays as it was: '
+/** What a version has to know of the machines that play. It cannot read the key itself. */
+function machinesOf(options: readonly string[]): { MACHINES?: string; MACHINES_KEY?: string } {
+  const [machines, key] = ['--machines=', '--key='].map(name => options.find(option => option.startsWith(name))?.slice(name.length))
+  return machines === undefined ? {} : { MACHINES: machines, MACHINES_KEY: readFileSync(key ?? '', 'utf8').trim() }
+}
+/** A newer Node lets a process with permissions reach nobody unless it says so. */
+const PERMITTED = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--allow-net'] : []
 
 async function serve(port: number, options: readonly string[]): Promise<void> {
   const front = new Front(options)
@@ -517,14 +525,14 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const isOption = (word: string): boolean => word === '--proxy' || word === '--no-list'
+  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+)$/.test(word)
   const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
     if (command === 'update') await update(more)
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [--proxy] [--no-list] | update [COMMIT] | install [PORT] [--proxy] [--no-list]')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options], with --proxy, --no-list, --machines=ADDRESSES and --key=FILE')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

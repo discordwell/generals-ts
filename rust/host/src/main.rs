@@ -1,0 +1,142 @@
+//! One machine plays a match for all, without a window, and sends each player only what he can see. docs/hosted.md says how.
+//!
+//!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 minutes=90
+//!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
+//!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
+//!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
+//!
+//! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
+
+// Nothing here is part of the rules: what a machine is told in which millisecond may differ.
+#![allow(clippy::disallowed_methods, clippy::disallowed_types)]
+
+mod bytes;
+mod door;
+mod flow;
+mod form;
+mod game;
+mod log;
+mod net;
+mod ours;
+mod people;
+mod play;
+mod replay;
+mod robots;
+mod setup;
+mod stand;
+mod watch;
+mod websocket;
+
+use form::{LARGEST_UP, Ticket, WATCHER};
+use setup::{Seat, Setup};
+use std::path::Path;
+use std::sync::Arc;
+use threads::Threads;
+
+/// Where the second machine comes, and the relay. How the lines of guests begin.
+pub const SPARE: &str = "/spare";
+pub const STEER: &str = "/steer";
+pub const GUESTS: &str = "/play/";
+
+pub struct Words(Vec<String>);
+impl Words {
+    fn text(&self, name: &str) -> Option<&str> {
+        self.0.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+    }
+    fn number(&self, name: &str, other: u32) -> Result<u32, String> {
+        self.text(name).map_or(Ok(other), |text| text.parse().map_err(|_| format!("{name}={text} is no number")))
+    }
+}
+
+fn main() {
+    let mut words = std::env::args().skip(1);
+    let command = words.next().unwrap_or_default();
+    let words = Words(words.collect());
+    let done = match command.as_str() {
+        "play" => stand(&words, true),
+        "stand" => stand(&words, false),
+        "guests" => robots::guests(&words),
+        _ => Err("host play|stand|guests [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+    };
+    if let Err(error) = done {
+        eprintln!("{error}");
+        std::process::exit(1)
+    }
+}
+
+/// Bytes that nobody can guess
+pub fn chance<const N: usize>() -> [u8; N] {
+    use std::io::Read;
+    let mut bytes = [0; N];
+    std::fs::File::open("/dev/urandom").and_then(|mut file| file.read_exact(&mut bytes)).expect("the system has random numbers");
+    bytes
+}
+pub fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|it| format!("{it:02x}")).collect()
+}
+
+/// A match that nobody but this program has made up: people first, then computers, each for himself or in so many teams
+fn made(words: &Words) -> Result<Setup, String> {
+    let (people, computers) = (words.number("people", 2)?, words.number("computers", 0)?);
+    let (watchers, teams, side) = (words.number("watchers", 0)?, words.number("teams", 0)?, words.text("side").unwrap_or("-1"));
+    let levels = words.text("level").unwrap_or("M").as_bytes();
+    let count = people + computers;
+    if !(2..=64).contains(&count) {
+        return Err("2 to 64 can play".into());
+    }
+    let team = |slot: u32| if teams == 0 { -1 } else { (slot % teams) as i32 };
+    let slot = |slot: u32| match slot {
+        _ if slot < people => format!("HP{slot},0,0,TT,-1,{side},-1,{}:", team(slot)),
+        _ if slot < count => format!("C{},-1,{side},-1,{}:", levels[(slot - people) as usize % levels.len()] as char, team(slot)),
+        _ => "X:".into(),
+    };
+    let slots: String = (0..count.max(8)).map(slot).collect();
+    let (map, seed, cash) = (words.text("map").unwrap_or("Meridian"), words.number("seed", u32::from_le_bytes(chance()) >> 1)?, words.number("cash", 10000)?);
+    let seat = |slot: u8, name: String| Seat { ticket: chance(), slot, name };
+    let seats = (0..people as u8)
+        .map(|slot| seat(slot, format!("Player {}", slot + 1)))
+        .chain((0..watchers).map(|i| seat(WATCHER, format!("Watcher {}", i + 1))))
+        .collect();
+    Ok(Setup {
+        name: format!("own-{}", hex(&chance::<4>())),
+        number: 1,
+        settings: format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};"),
+        isOptimized: words.text("rules") != Some("original"),
+        steps: words.number("steps", if words.text("rules") == Some("original") { 30 } else { 60 })?,
+        patience: words.number("patience", if count >= 32 { 20 } else { 30 })?,
+        strength: 1,
+        watchDelay: 0,
+        gathering: words.number("gathering", 120)?,
+        seats,
+    })
+}
+fn listen(words: &Words) -> Result<net::Net, String> {
+    let proxies = words.text("proxies").unwrap_or("").split(',').filter_map(|it| it.parse().ok()).collect();
+    let options = net::Options { proxies, most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER] };
+    let address = format!("{}:{}", words.text("at").unwrap_or("0.0.0.0"), words.number("port", 8100)?);
+    net::Net::listen(&address, options).map_err(|error| format!("{address}: {error}"))
+}
+/// The key of those who are ours, from a file that lies on both machines
+fn key(words: &Words) -> Result<String, String> {
+    let Some(file) = words.text("key") else { return Ok(hex(&chance::<32>())) };
+    let key = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?.trim().to_string();
+    if key.len() < 32 { Err(format!("{file}: a key has 32 letters at least")) } else { Ok(key) }
+}
+
+/// `host play` begins with a match that it makes up itself, `host stand` with what the other machine or its own disk has.
+fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
+    let first = if isFirst { Some(made(words)?) } else { None };
+    let stand = stand::Stand {
+        files: game::files(words.text("maps").map(Path::new)),
+        threads: Arc::new(Threads::from_environment()),
+        other: words.text("other").map(Into::into),
+        key: key(words)?,
+        save: words.text("save").unwrap_or("build/host").into(),
+    };
+    let net = listen(words)?;
+    println!("port {}", net.address.port());
+    for Seat { ticket, slot, .. } in first.iter().flat_map(|it| &it.seats) {
+        println!("ticket {slot} {}", hex(ticket as &Ticket))
+    }
+    stand.run(net, first, isFirst)
+}

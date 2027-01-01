@@ -1,0 +1,74 @@
+// The machines that play matches for a room with Anti-maphack (rust/host), as the relay sees them: what a match is before its first frame, and what the two sides say about it. docs/hosted.md says how such a match works.
+//
+// The relay knows nothing of the game. It hands on what the room has agreed on as the line of settings that stands in the head of a recording too, and gives each who sits there a ticket.
+
+import { exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
+import { type Room, type Seat, SLOTS } from './protocol.ts'
+
+/** The place of somebody who only watches. */
+export const WATCHES = 255
+
+const seat = record({ ticket: exactly(16), slot: upTo(255), name: text(60) })
+export type Ticketed = ValueOf<typeof seat>
+/** rust/host/src/setup.rs has the same. */
+export const setup = record({
+  /** Two machines that stand by for each other, and a relay that has started again, know a match by it. */
+  name: text(40),
+  /** The matches of a room are counted from 1. */
+  number: uint,
+  settings: text(20_000), isOptimized: flag, steps: uint,
+  /** Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2 */
+  patience: uint, strength: uint,
+  /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */
+  watchDelay: uint, gathering: uint,
+  seats: list(seat, SLOTS + 200),
+})
+export type Match = ValueOf<typeof setup>
+
+/** From the relay to a machine. The first thing is the key that both have. */
+export const toMachine = message({
+  /** Nothing else is played there. */
+  begin: { setup },
+  /** Somebody more who watches. */
+  seat: { match: text(40), ticket: exactly(16), name: text(60) },
+  /** The room is no more, or its host ends the match. */
+  end: { match: text(40) },
+})
+/** From a machine to the relay, each second and whenever it changes. */
+export const fromMachine = message({
+  /** It leads this match, or '': nothing. */
+  state: { match: text(40), seconds: uint, here: uint, isOver: flag },
+})
+export type ToMachine = ValueOf<typeof toMachine>
+export type FromMachine = ValueOf<typeof fromMachine>
+
+const LEVELS: Readonly<Record<string, string>> = { easy: 'E', medium: 'M', hard: 'H' }
+const number = (value: string | undefined, other: number): number => (/^-?\d{1,9}$/.test(value ?? '') ? Number(value) : other)
+/** Nothing that would end a slot or the line. */
+const plain = (value: string): string => value.replace(/[:;\x00-\x1f]/g, '')
+
+function slotOf({ kind, place, values }: Seat): string {
+  const choices = `${number(values.get('color'), -1)},${number(values.get('side'), -1)},${number(values.get('start'), -1)},${number(values.get('team'), -1)}`
+  if (kind === 'player') return `HP${place + 1},0,0,TT,${choices},1:`
+  return kind === 'computer' ? `C${LEVELS[values.get('level') ?? ''] ?? 'E'},${choices}:` : 'X:'
+}
+/** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. */
+export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number): string {
+  const map = plain(values.get('map') ?? '').replaceAll('\\', '/').replace(/\/[^/]*\.map$/i, '')
+  const slots = seats.filter(({ place }) => place < SLOTS).map(slotOf)
+  while (slots.length < 8) slots.push('X:')
+  const more = [['R', values.get('rules') ?? '0'], ['P', values.get('pro') ?? ''], ['Z', values.get('reach') ?? '']].filter(([, value]) => value !== '' && value !== '0').map(([name, value]) => `${name}${plain(value!)}:`)
+  return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')};`
+}
+
+/** Whoever can play matches for the rooms of this relay. */
+export interface Machines {
+  /** A match of this name begins. False: no machine is free. */
+  begin(match: Match): boolean
+  seat(match: string, ticket: Uint8Array, name: string): void
+  end(match: string): void
+  /** Null: no machine has said anything of it for a while, or ever. */
+  stateOf(match: string): { seconds: number; isOver: boolean } | null
+  /** Whether a room can have Anti-maphack now. */
+  readonly areThere: boolean
+}

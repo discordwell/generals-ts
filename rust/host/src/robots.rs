@@ -1,0 +1,315 @@
+//! Guests that a program makes: each has three lines like a page, confirms his letters, looks somewhere and gives orders. They say how long everything takes, and whether anything has stood still.
+
+use crate::form::*;
+use crate::websocket::{self, Came, Incoming};
+use crate::{GUESTS, Words, chance, hex};
+use std::io::{ErrorKind, Read, Write};
+use std::net::TcpStream;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// Without a word for so long another way is tried.
+const SILENT: Duration = Duration::from_millis(2500);
+
+struct Single {
+    socket: TcpStream,
+    incoming: Incoming,
+    hasHead: bool,
+    out: Vec<u8>,
+}
+fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
+    let to = std::net::ToSocketAddrs::to_socket_addrs(address)?.next().ok_or(ErrorKind::NotFound)?;
+    let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(2))?;
+    socket.set_nodelay(true)?;
+    write!(
+        socket,
+        "GET {GUESTS}{name}{number} HTTP/1.1\r\nHost: {address}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    )?;
+    socket.set_nonblocking(true)?;
+    Ok(Single { socket, incoming: Incoming::default(), hasHead: false, out: Vec::new() })
+}
+impl Single {
+    fn send(&mut self, bytes: &[u8]) {
+        self.out.extend(websocket::masked(bytes, [7, 1, 9, 4]));
+        self.flush()
+    }
+    fn flush(&mut self) {
+        while !self.out.is_empty()
+            && let Ok(count) = self.socket.write(&self.out)
+        {
+            self.out.drain(..count);
+        }
+    }
+    /// The messages that have come. None: it has ended.
+    fn take(&mut self) -> Option<Vec<Vec<u8>>> {
+        self.flush();
+        let (mut all, mut piece) = (Vec::new(), [0; 0x4000]);
+        loop {
+            let count = match self.socket.read(&mut piece) {
+                Ok(0) => return None,
+                Ok(count) => count,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return Some(all),
+                Err(_) => return None,
+            };
+            let mut bytes = &piece[..count];
+            if !self.hasHead {
+                // The answer comes in one piece, and a message behind it at the most.
+                let end = bytes.windows(4).position(|four| four == b"\r\n\r\n")?;
+                if !bytes.starts_with(b"HTTP/1.1 101") {
+                    return None;
+                }
+                self.hasHead = true;
+                bytes = &bytes[end + 4..]
+            }
+            for came in self.incoming.take(bytes, 0x20000, true) {
+                match came {
+                    Came::Message(bytes) => all.push(bytes),
+                    Came::Answer(_) | Came::Life => {}
+                    Came::End => return None,
+                }
+            }
+        }
+    }
+}
+
+/// What one guest has to say at the end
+#[derive(Default, Clone, Debug)]
+pub struct Told {
+    pub letters: u32,
+    pub bytes: u64,
+    /// Milliseconds from an order to the letter that says it has counted
+    pub orders: Vec<f64>,
+    /// Milliseconds between two letters, the longest of them, and how often more than 250
+    pub longest: f64,
+    pub stood: u32,
+    /// How often his lines broke off, and the milliseconds until letters came again
+    pub back: Vec<f64>,
+    pub closed: Option<u8>,
+    pub isOver: bool,
+}
+struct Guest {
+    addresses: Vec<String>,
+    turn: usize,
+    ticket: Ticket,
+    life: u32,
+    lines: Vec<Option<Single>>,
+    lineTurn: usize,
+    isAnswered: bool,
+    heardAt: Instant,
+    /// One more than that of the last letter
+    series: u32,
+    newest: Option<u32>,
+    before: u64,
+    newsHere: u32,
+    blocks: Vec<(UpBlock, Instant, Option<Instant>)>,
+    first: u32,
+    letterAt: Option<Instant>,
+    gaps: bool,
+    lostAt: Option<Instant>,
+    told: Told,
+}
+impl Guest {
+    fn connect(&mut self) {
+        let address = self.addresses[self.turn % self.addresses.len()].clone();
+        self.turn += 1;
+        let name = hex(&chance::<16>());
+        self.lines = (0..3).map(|number| open(&address, &name, number).ok()).collect();
+        self.isAnswered = false;
+        self.heardAt = Instant::now();
+        self.blocks.iter_mut().for_each(|(.., sent)| *sent = None);
+        if self.lines.iter().any(Option::is_some) {
+            self.send(true)
+        }
+    }
+    fn send(&mut self, hasConfirm: bool) {
+        let now = Instant::now();
+        let due = |sent: &Option<Instant>| sent.is_none_or(|at| now.duration_since(at) > Duration::from_millis(400));
+        let from = self.blocks.iter().position(|(.., sent)| due(sent));
+        let blocks = from.map(|from| {
+            let list = self.blocks[from..].iter_mut().take(20).map(|(block, _, sent)| {
+                *sent = Some(now);
+                block.clone()
+            });
+            (self.first + from as u32, list.collect())
+        });
+        let up = Up {
+            hello: (!self.isAnswered).then_some(Hello { ticket: self.ticket, life: self.life, series: self.series, news: self.newsHere }),
+            letters: self.newest.filter(|_| hasConfirm).map(|newest| Confirmed { series: self.series - 1, newest, before: self.before, held: 0 }),
+            news: Some(self.newsHere),
+            view: Some(View { x: 1000, y: 1000, across: 300, up: 200 }),
+            blocks,
+            ..Default::default()
+        };
+        let bytes = up.write();
+        for _ in 0..3 {
+            self.lineTurn = (self.lineTurn + 1) % 3;
+            if let Some(line) = &mut self.lines[self.lineTurn] {
+                return line.send(&bytes);
+            }
+        }
+    }
+    fn heard(&mut self, bytes: &[u8]) {
+        let Ok(heard) = Down::read(bytes) else { return };
+        let now = Instant::now();
+        self.heardAt = now;
+        if let Some(why) = heard.closed {
+            self.lines.clear();
+            if why != Closed::Later as u8 {
+                self.told.closed = Some(why)
+            }
+            return;
+        }
+        self.isAnswered = true;
+        while heard.heard.is_some_and(|heard| heard > self.first) && !self.blocks.is_empty() {
+            let (_, given, _) = self.blocks.remove(0);
+            self.first += 1;
+            self.told.orders.push(now.duration_since(given).as_secs_f64() * 1000.0)
+        }
+        if let Some((first, blocks)) = heard.news {
+            for (number, block) in (first..).zip(blocks) {
+                if number == self.newsHere {
+                    self.newsHere += 1;
+                    self.told.isOver |= block.first() == Some(&4)
+                }
+            }
+        }
+        let Some(letter) = heard.letter.filter(|it| it.series + 1 >= self.series) else { return };
+        if letter.series + 1 > self.series {
+            (self.series, self.newest, self.before) = (letter.series + 1, None, 0)
+        }
+        let low = u32::from(letter.bytes[0]) | u32::from(letter.bytes[1]) << 8;
+        let newest = self.newest.unwrap_or(0);
+        let number = newest.wrapping_add_signed(i32::from(low.wrapping_sub(newest) as i16));
+        match self.newest {
+            Some(newest) if number <= newest => {
+                let back = newest - number;
+                if (1..=64).contains(&back) {
+                    self.before |= 1 << (back - 1)
+                }
+            }
+            Some(newest) => {
+                let more = number - newest;
+                self.before = if more > 64 { 0 } else { self.before.checked_shl(more).unwrap_or(0) | 1 << (more - 1) };
+                self.newest = Some(number)
+            }
+            None => self.newest = Some(number),
+        }
+        self.told.letters += 1;
+        self.told.bytes += letter.bytes.len() as u64;
+        if let Some(at) = self.lostAt.take() {
+            self.told.back.push(now.duration_since(at).as_secs_f64() * 1000.0)
+        } else if let Some(at) = self.letterAt.filter(|_| self.gaps) {
+            let gap = now.duration_since(at).as_secs_f64() * 1000.0;
+            self.told.stood += u32::from(gap > 250.0);
+            if gap > self.told.longest {
+                self.told.longest = gap
+            }
+        }
+        self.letterAt = Some(now);
+        self.gaps = letter.speed > 0;
+        self.send(true)
+    }
+    fn run(mut self, until: &AtomicBool, orders: Duration) -> Told {
+        let mut next = Instant::now() + orders;
+        while !until.load(Relaxed) && self.told.closed.is_none() {
+            if self.lines.iter().all(Option::is_none) || self.heardAt.elapsed() > SILENT {
+                if self.letterAt.is_some() {
+                    self.lostAt.get_or_insert(self.heardAt);
+                }
+                std::thread::sleep(Duration::from_millis(200));
+                self.connect();
+                continue;
+            }
+            for number in 0..3 {
+                let Some(line) = self.lines.get_mut(number).and_then(Option::as_mut) else { continue };
+                match line.take() {
+                    Some(all) => all.iter().for_each(|bytes| self.heard(bytes)),
+                    None => self.lines[number] = None,
+                }
+            }
+            if self.letterAt.is_some() && Instant::now() > next {
+                next += orders;
+                let words: [u32; 5] = [1, 0, 0, 0, 0];
+                let bytes = words.iter().flat_map(|it| it.to_le_bytes()).collect();
+                let order = UpBlock::Order { series: self.series.saturating_sub(1), letter: self.newest.unwrap_or(0), bytes };
+                self.blocks.push((order, Instant::now(), None));
+                self.send(true)
+            }
+            std::thread::sleep(Duration::from_millis(2))
+        }
+        self.told
+    }
+}
+
+fn middle(all: &mut [f64], share: f64) -> f64 {
+    all.sort_by(f64::total_cmp);
+    all.get((all.len() as f64 * share) as usize).copied().unwrap_or(0.0)
+}
+/// `at=ADDRESS[,ADDRESS]` of the host and of the second machine, `tickets=FILE` with a ticket in each line behind its slot, as `host play` says them, and `seconds=60`
+pub fn guests(words: &Words) -> Result<(), String> {
+    let addresses: Vec<String> = words.text("at").unwrap_or("127.0.0.1:8100").split(',').map(Into::into).collect();
+    let file = words.text("tickets").ok_or("tickets=FILE")?;
+    let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+    let ticketOf = |line: &str| {
+        let ticket = line.strip_prefix("ticket ")?.split(' ').nth(1)?.to_string();
+        let bytes: Vec<u8> = (0..16).filter_map(|i| u8::from_str_radix(ticket.get(2 * i..2 * i + 2)?, 16).ok()).collect();
+        Ticket::try_from(bytes).ok()
+    };
+    let tickets: Vec<Ticket> = text.lines().filter_map(ticketOf).take(words.number("count", 1000)? as usize).collect();
+    let (isOver, all) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+    let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
+    let threads: Vec<_> = (tickets.into_iter().enumerate())
+        .map(|(i, ticket)| {
+            let (isOver, all, addresses) = (isOver.clone(), all.clone(), addresses.clone());
+            std::thread::spawn(move || {
+                let now = Instant::now();
+                let life = u32::from_le_bytes(chance());
+                let guest = Guest {
+                    addresses,
+                    turn: 0,
+                    ticket,
+                    life,
+                    lines: Vec::new(),
+                    lineTurn: 0,
+                    isAnswered: false,
+                    heardAt: now,
+                    series: 0,
+                    newest: None,
+                    before: 0,
+                    newsHere: 0,
+                    blocks: Vec::new(),
+                    first: 0,
+                    letterAt: None,
+                    gaps: false,
+                    lostAt: None,
+                    told: Told::default(),
+                };
+                let told = guest.run(&isOver, orders);
+                all.lock().expect("nobody panics with it").push((i, told))
+            })
+        })
+        .collect();
+    std::thread::sleep(Duration::from_secs(u64::from(words.number("seconds", 60)?)));
+    isOver.store(true, Relaxed);
+    for thread in threads {
+        thread.join().map_err(|_| "a guest has broken off")?
+    }
+    let mut all = std::mem::take(&mut *all.lock().expect("they have ended"));
+    all.sort_by_key(|(i, _)| *i);
+    for (i, told) in &mut all {
+        println!(
+            "guest {i}: {} letters, {} bytes each; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}{}{}",
+            told.letters,
+            told.bytes / u64::from(told.letters.max(1)),
+            middle(&mut told.orders, 0.5),
+            middle(&mut told.orders, 0.95),
+            told.stood,
+            told.longest,
+            told.back.iter().map(|it| *it as u32).collect::<Vec<_>>(),
+            if told.isOver { "; saw the end" } else { "" },
+            told.closed.map_or(String::new(), |why| format!("; closed: {why}"))
+        )
+    }
+    Ok(())
+}

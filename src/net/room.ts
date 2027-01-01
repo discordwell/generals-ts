@@ -8,7 +8,8 @@ import { type Listed, SHOWN, SHOWN_OF_HOST } from './listing.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
 import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
-import { downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
+import { type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
+import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, SOLE, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { Saves } from './saves.ts'
 import { cleanLine, cleanName } from './words.ts'
 import { HEAD } from './streams.ts'
@@ -46,6 +47,8 @@ const CHEAP = 100
 const KEEPS = 5000
 /** When the disk was full, or something else has failed, all of it is tried again after so many. */
 const KEEPS_AGAIN = 30_000
+/** So long no machine may say that it plays the match of this room until it is given up: the second one needs some seconds to go on with it. */
+const UNHEARD = 60_000
 /** Whoever was sent away so often does not come again. */
 const SENT_AWAY = 2
 /** A line of a chat has so many letters, some more than fit into the window of the game. */
@@ -88,6 +91,7 @@ export interface RoomOptions {
   isStanding?: boolean
   /** Another code for it, which the relay knows from then on. Null: this relay gives none. */
   renew?: ((room: RelayRoom) => string) | null
+  machines?: Machines | null
 }
 
 export class RelayRoom {
@@ -120,6 +124,9 @@ export class RelayRoom {
   /** So many have been here. */
   private people: number = 0
   private isLocked = false
+  /** The match that a machine plays for this room, and the ticket of each who was given one. */
+  private played: { name: string; tickets: Map<string, Uint8Array>; heardAt: number } | null = null
+  private readonly machines: Machines | null
   /** So many games have begun here. */
   games: number
   private isChanged = false
@@ -139,7 +146,7 @@ export class RelayRoom {
   private keepsAt: number = -Infinity
 
   /** `isStanding`: its code was given away before anybody was there. */
-  constructor(code: string, random: (size: number) => Uint8Array, now: number, { games = 0, shelf = null, isStanding = false, renew = null }: RoomOptions = {}) {
+  constructor(code: string, random: (size: number) => Uint8Array, now: number, { games = 0, shelf = null, isStanding = false, renew = null, machines = null }: RoomOptions = {}) {
     this.games = games
     this.code = code
     this.random = random
@@ -147,12 +154,13 @@ export class RelayRoom {
     this.shelf = shelf
     this.isStanding = isStanding
     this.renew = renew
+    this.machines = machines
   }
 
   /** What Shelf has kept stands again. All who were there are gone for now. `isWhole`: nothing of it can be missing. */
-  static again({ room, isUsualWait, isStanding, isPaused, before, members, sentAway, pending, began, marks, states, from, reached }: KeptRoom, stream: Uint8Array,
-    { random, now, shelf, isWhole, renew }: { random: (size: number) => Uint8Array; now: number; shelf: Shelf; isWhole: boolean; renew: RoomOptions['renew'] }): RelayRoom {
-    const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding, renew })
+  static again({ room, isUsualWait, isStanding, isPaused, before, members, sentAway, pending, began, marks, states, from, reached, played }: KeptRoom, stream: Uint8Array,
+    { random, now, shelf, isWhole, renew, machines }: { random: (size: number) => Uint8Array; now: number; shelf: Shelf; isWhole: boolean; renew: RoomOptions['renew']; machines: Machines | null }): RelayRoom {
+    const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding, renew, machines })
     Object.assign(own, { before, slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, isLocked: room.isLocked, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed, reached })
     for (const [name, value] of room.values) own.values.set(name, value)
     own.sentAway.push(...sentAway.map(token => ({ token, address: '' })))
@@ -171,8 +179,9 @@ export class RelayRoom {
     own.people = Math.max(0, ...room.seats.map(({ id }) => id))
     for (const { place, token } of began) own.began.set(token, place)
     own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now }
+    for (const { name, tickets } of played) own.played = { name, tickets: new Map(tickets.map(({ token, ticket }) => [token, ticket])), heardAt: now }
     if (stream.length === 0) {
-      if (room.phase !== 'room') throw new Malformed('game')
+      if (room.phase !== 'room' && !own.played) throw new Malformed('game')
       return own
     }
     const setup = fromBytes(roomField, blocksOf(stream).next().value!.block)
@@ -191,6 +200,7 @@ export class RelayRoom {
     return this.game?.isAwaited ? this.next - this.period : this.next
   }
   get phase(): Room['phase'] {
+    if (this.played) return 'playing'
     return this.game && this.game.phase !== 'over' ? this.game.phase : 'room'
   }
   /** Bytes that it keeps. */
@@ -264,6 +274,7 @@ export class RelayRoom {
       if (has) this.goOn(member, has)
       if (member.seat.place === this.host) this.askNewHost()
     }
+    if (this.played) this.giveTicket(member)
     this.isChanged = true
     return member
   }
@@ -309,7 +320,7 @@ export class RelayRoom {
     this.isChanged = true
   }
   private get running(): Game | null {
-    return this.phase === 'room' ? null : this.game
+    return this.phase === 'room' || this.played ? null : this.game
   }
   private watchersPlace(): number | null {
     return this.watch === null ? null : this.emptyPlace()
@@ -454,6 +465,10 @@ export class RelayRoom {
         seat.loaded = letter.percent
         break
       case 'leave':
+        if (this.played && letter.game === this.games) {
+          member.hasLeft = true
+          break
+        }
         if (letter.game !== member.game?.number) return
         if (isPlaying) game.leave(member)
         if (seat.place < SLOTS) member.hasLeft = true
@@ -593,6 +608,7 @@ export class RelayRoom {
     for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [] })
     for (const member of this.members) member.hasLeft = false
     this.handover = null
+    if (this.values.get(ANTI_MAPHACK) === '1') return this.haveItPlayed(players)
     this.game?.saves.forget()
     this.reached = 0
     this.began = new Map(players.map(({ token, seat }) => [token, seat.place]))
@@ -661,6 +677,50 @@ export class RelayRoom {
     this.changeSetup()
   }
 
+  /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */
+  private haveItPlayed(players: Member[]): void {
+    const { slots, values, machines, members } = this
+    const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
+    const wait = this.wait ?? usualWaiting(players.length), isOptimized = values.get('rules') === '1'
+    const seats: Ticketed[] = members.map(({ token, seat }) => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name }))
+    const hasBegun = machines?.begin({
+      name, number: game, settings: settingsOf({ seats: slots, values }, this.seed), isOptimized, steps: isOptimized ? 60 : 30,
+      // Nobody waits here, so a computer comes sooner than where all of them stand still for him.
+      patience: wait.each, strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats,
+    })
+    if (!hasBegun) {
+      for (const member of members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: '', ticket: new Uint8Array(16) })
+      return this.changeSetup()
+    }
+    this.games = game
+    this.game?.saves.forget()
+    this.game = null
+    this.reached = 0
+    this.played = { name, tickets, heardAt: this.next }
+    for (const member of members) {
+      member.watch(null)
+      this.giveTicket(member)
+    }
+    this.isChanged = true
+  }
+  /** Whoever comes later watches. */
+  private giveTicket(member: Member): void {
+    const { name, tickets } = this.played!
+    let ticket = tickets.get(member.token)
+    if (!ticket) {
+      tickets.set(member.token, ticket = this.random(16))
+      this.machines?.seat(name, ticket, member.seat.name)
+    }
+    member.tell({ kind: 'played', game: this.games, match: name, ticket })
+  }
+  private lookAtMatch(now: number): void {
+    const played = this.played!, state = this.machines?.stateOf(played.name)
+    if (state) played.heardAt = now
+    if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
+    this.played = null
+    this.changeSetup()
+  }
+
   // What goes to the players
 
   /** As many lines as somebody may say now. The others wait, only his, and the orders that he gives do not wait for them. */
@@ -680,7 +740,7 @@ export class RelayRoom {
     const watchers = this.members.map(({ seat }) => seat).filter(({ place }) => place >= SLOTS)
     const { code, host, phase, seed, watch, isLocked, back, changes, values, game } = this
     const wait = this.wait ?? usualWaiting(this.slots.filter(({ kind }) => kind === 'player').length)
-    return { code, me, host, phase, game: game?.number ?? 0, seed, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, isLocked, back, changes, values, seats: [...this.slots, ...watchers] }
+    return { code, me, host, phase, game: this.played ? this.games : game?.number ?? 0, seed: this.played ? 0 : seed, held: game?.held ?? null, slow: game?.slow ?? [], wait, watch, isLocked, back, changes, values, seats: [...this.slots, ...watchers] }
   }
   private askFor(name: string): void {
     const host = this.members.find(({ seat }) => seat.place === this.host)
@@ -762,6 +822,7 @@ export class RelayRoom {
       }),
       sentAway: this.sentAway.map(({ token }) => token), pending: game?.pending ?? [],
       began: [...this.began].map(([token, place]) => ({ token, place })), marks: game?.saves.marks ?? [], states: game?.saves.states ?? [], from: game?.from ?? 0, reached: this.reached,
+      played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [],
     }
   }
   /** The room is no more. */
@@ -769,6 +830,7 @@ export class RelayRoom {
     if (this.kept) this.shelf!.remove(this.kept.name)
     this.kept = null
     this.game?.saves.forget()
+    if (this.played) this.machines?.end(this.played.name)
   }
   /** What of it lies on the shelf beside the room itself. */
   get saved(): string[] {
@@ -807,6 +869,7 @@ export class RelayRoom {
       game.isChanged = false
       if (this.phase === 'room') this.changeSetup()
     }
+    if (this.played) this.lookAtMatch(now)
     this.lookForHost(now)
     if (this.back !== this.toldBack) this.isChanged = true
     for (const member of this.members) {

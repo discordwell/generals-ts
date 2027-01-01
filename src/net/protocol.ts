@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 14
+export const PROTOCOL = 15
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -258,6 +258,8 @@ export const downLetter = message({
    * that place has the sum `before` (sumOn).
    */
   state: { game: uint, frame: uint, sum: word, at: uint, before: word },
+  /** A machine plays this game for all (Anti-maphack), and lets in whoever has this ticket: at /play/MATCH beside the address of the relay (src/net/hosted.ts). Without a name there is no such game any more, or no machine for it. */
+  played: { game: uint, match: text(40), ticket: exactly(16) },
 })
 export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
