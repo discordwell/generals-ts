@@ -73,7 +73,7 @@ impl NeutronMissileUpdate {
         onDie: Some(|w, this, _| Self::clearDecal(w, own(this))),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launchAt(w, own(this), launch),
-            projectileFireAtObjectOrPosition: |w, this, victim, pos, _| Self::fire(w, own(this), victim, *pos),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, _, exhaust| Self::fire(w, own(this), victim, *pos, exhaust),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
@@ -88,17 +88,13 @@ impl NeutronMissileUpdate {
     fn launchAt(w: &mut Now, this: Idx<Self>, launch: &ProjectileLaunch) {
         let launcherID = w.getID(launch.launcher);
         let itsVelocity = w[launch.launcher].m_physics.map_or(Coord3D::default(), |physics| w[physics].m_vel);
-        let exhaust = match launch.detWeap.is_some() {
-            true => rules(w).TheWeaponStore[launch.detWeap].m_projectileExhausts[w[launch.launcher].m_experienceTracker.m_currentLevel.0 as usize],
-            false => ParticleSystemTemplateRef::NONE,
-        };
         let it = &mut w[this];
         (it.m_launcherID, it.m_attach_wslot, it.m_attach_specificBarrelToUse, it.m_vel) = (launcherID, launch.slot, launch.barrel, itsVelocity);
-        it.m_exhaustSysTmpl = exhaust;
-        Self::fire(w, this, launch.victim, launch.victimPos)
+        Self::fire(w, this, launch.victim, launch.victimPos, launch.exhaust)
     }
     /// The actual firing of the missile once setup.
-    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D) {
+    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D, exhaust: ParticleSystemTemplateRef) {
+        w[this].m_exhaustSysTmpl = exhaust;
         let (d, now, me) = (data::<NeutronMissileUpdateModuleData>(w, this), w.getFrame(), w.owner::<_, Object>(this));
         // in this case, we are aiming at the ground and need to stay aiming at the ground.
         let target = victim.map_or(victimPos, |victim| *w[victim].getPosition());

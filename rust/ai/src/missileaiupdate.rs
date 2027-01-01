@@ -88,7 +88,7 @@ impl MissileAIUpdate {
         update: Some(|w, this| Self::update(w, this.cast())),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
-            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, exhaust| Self::fire(w, own(this), victim, *pos, weapon, exhaust),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
@@ -116,13 +116,13 @@ impl MissileAIUpdate {
         let it = &mut w[this];
         (it.m_launcherID, it.m_extraBonusFlags) = (launcherID, bonus);
         Weapon::positionProjectileForLaunch(w, obj, Some(launch.launcher), launch.slot, launch.barrel);
-        Self::fire(w, this, launch.victim, launch.victimPos, launch.detWeap)
+        Self::fire(w, this, launch.victim, launch.victimPos, launch.detWeap, launch.exhaust)
     }
     /// projectileFireAtObjectOrPosition: Actually fire this missile.
-    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D, detWeap: WeaponTemplateRef) {
+    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D, detWeap: WeaponTemplateRef, exhaust: ParticleSystemTemplateRef) {
         let d = data::<MissileAIUpdateModuleData>(w, this);
         let Some(obj) = w.owner::<_, Object>(this) else { return };
-        w[this].m_detonationWeaponTmpl = detWeap;
+        (w[this].m_detonationWeaponTmpl, w[this].m_exhaustSysTmpl) = (detWeap, exhaust);
         let mut w = w.be(obj);
         let this = w.mine(this);
         let mut initialVelToUse = d.m_initialVel;
@@ -278,6 +278,9 @@ impl MissileAIUpdate {
         let maxAccel = w[this].m_maxAccel;
         Self::setLocomotor(w, this, maxAccel, 0.0);
         effectOn(w, d.m_ignitionFX, me);
+        // It flies with it until it is gone.
+        let exhaust = w[this].m_exhaustSysTmpl;
+        particlesOn(w, exhaust);
         // arm the missile's "warhead"
         w[this].m_isArmed = true;
         w[this].m_fuelExpirationDate = if d.m_fuelLifetime != 0 { now + d.m_fuelLifetime } else { 0x7fffffff };

@@ -36,7 +36,12 @@ class!(AssistedTargetingUpdate = classes::ASSISTED_TARGETING_UPDATE, private, is
 impl AssistedTargetingUpdate {
     /// The original looks for its lasers here: they are known since the rules were read.
     pub const MODULE: ModuleClass = ModuleClass {
-        constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
+        constructor: Some(|w, this| {
+            // Zero Hour forgets it: there it has one turn, in which it does nothing.
+            if RTS::GENERALS() {
+                constructAsleep(w, this, UPDATE_SLEEP_FOREVER)
+            }
+        }),
         update: Some(|_, _| UPDATE_SLEEP_FOREVER),
         ..ModuleClass::of::<Self>()
     };

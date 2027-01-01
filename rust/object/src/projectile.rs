@@ -33,6 +33,8 @@ pub struct ProjectileLaunch {
     pub slot: WeaponSlotType,
     pub barrel: i32,
     pub detWeap: WeaponTemplateRef,
+    /// Its trail, by the rank of whoever shoots
+    pub exhaust: ParticleSystemTemplateRef,
 }
 
 /// All of it is asked in deeds.
@@ -40,7 +42,7 @@ pub struct ProjectileLaunch {
 pub struct ProjectileUpdateInterface {
     pub projectileLaunchAtObjectOrPosition: fn(&mut Now, Idx<BehaviorModule>, &ProjectileLaunch),
     /// The second half of it, for what a plane lets go: it is where it is, and flies from there to the victim or the place.
-    pub projectileFireAtObjectOrPosition: fn(&mut Now, Idx<BehaviorModule>, Option<Obj>, &Coord3D, WeaponTemplateRef),
+    pub projectileFireAtObjectOrPosition: fn(&mut Now, Idx<BehaviorModule>, Option<Obj>, &Coord3D, WeaponTemplateRef, ParticleSystemTemplateRef),
     /// It has met somebody, or the ground: true if that is all there is to it.
     pub projectileHandleCollision: fn(&mut Now, Idx<BehaviorModule>, Option<Obj>) -> bool,
     /// It has come to the ground a little before the end of its way: true if it bursts as at the end of it.

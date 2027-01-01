@@ -834,7 +834,8 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
     }
     // With a scatter radius, don't follow the victim (overriding the intent).
     let victim = if scatters { None } else { shot.victim };
-    let launch = ProjectileLaunch { victim, victimPos: destination, launcher: source, slot: shot.slot, barrel: shot.barrel, detWeap: shot.template };
+    let exhaust = Object::getProjectileExhaust(w, source, shot.template);
+    let launch = ProjectileLaunch { victim, victimPos: destination, launcher: source, slot: shot.slot, barrel: shot.barrel, detWeap: shot.template, exhaust };
     match Object::getProjectileUpdateInterface(w, projectile) {
         Some((module, pui)) => (pui.projectileLaunchAtObjectOrPosition)(w, module, &launch),
         // actually, this is ok, for things like Firestorm.... (srj)

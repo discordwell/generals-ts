@@ -49,6 +49,10 @@ impl Object {
     pub fn isReloadTimeShared(w: &W, this: Obj) -> bool {
         Self::getWeaponTemplateSet(w, this).is_some_and(|set| set.m_isReloadTimeShared)
     }
+    /// WeaponTemplate::getProjectileExhaust by his rank
+    pub fn getProjectileExhaust(w: &W, this: Obj, weapon: WeaponTemplateRef) -> ParticleSystemTemplateRef {
+        rules(w).TheWeaponStore[weapon].m_projectileExhausts[w[this].m_experienceTracker.m_currentLevel.0 as usize]
+    }
     pub fn isAirborneTarget(&self) -> bool {
         self.testStatus(ObjectStatusTypes::OBJECT_STATUS_AIRBORNE_TARGET)
     }

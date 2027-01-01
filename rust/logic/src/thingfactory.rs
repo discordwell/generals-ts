@@ -18,8 +18,10 @@
 
 //! Translated to Rust and changed: ThingFactory.cpp, ModuleFactory.cpp, and of Object.cpp and GameLogic.cpp how an object comes.
 
-use bitflags::{KindOfMaskType, ObjectStatusMaskType};
+use bitflags::{KindOfMaskType, ObjectStatusMaskType, WeaponSetFlags};
+use damage::ExperienceTrackerMembers;
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 
 use crate::GameLogic;
@@ -36,6 +38,13 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
         if variations.is_empty() { ThingTemplateRef::NONE } else { rules(w).knownTemplate(&variations[w.int(0, variations.len() as i32 - 1) as usize]) };
     let template = if chosen.is_some() { chosen } else { template };
     let me = construct(w, template, team, statusBits);
+    if let Some(team) = w[me].m_team {
+        // Then I have a Player I can ask about my starting level
+        let player = Team::getControllingPlayer(w, team);
+        if let Some(level) = players::changeFor(w, &w[player], |side| &side.m_productionVeterancyLevels, Object::getTemplate(w, me)) {
+            ExperienceTracker::setVeterancyLevelUnseen(w, me, level)
+        }
+    }
     let modules = w[me].m_behaviors.clone();
     // allow for inter-Module resolution
     for module in modules.iter() {
@@ -67,6 +76,12 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
 }
 /// Object::initObject
 fn initObject(w: &mut Now, me: Obj) {
+    if RTS::GENERALS() {
+        // It clears them once more, so an object that is born as a veteran has the weapons of one only after its next promotion.
+        w[me].m_curWeaponSetFlags = WeaponSetFlags::NONE;
+        Object_updateWeaponSet(w, me);
+        w[me].m_weaponBonusCondition = 0
+    }
     w[me].m_lastWeaponCondition = [WeaponSetConditionType::WSF_INVALID; WEAPONSLOT_COUNT];
     let hasUpgrades = w[me].m_behaviors.clone().iter().any(|module| moduleClass(w, *module).upgradeMux.is_some());
     if hasUpgrades {
@@ -87,7 +102,9 @@ fn initObject(w: &mut Now, me: Obj) {
     }
     tellScripts(w, me);
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change. Also of who has no weapon: that is a set too.
-    Object_updateWeaponSet(w, me)
+    if !RTS::GENERALS() {
+        Object_updateWeaponSet(w, me)
+    }
 }
 
 /// Its modules that have turns, and when in a frame

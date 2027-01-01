@@ -387,6 +387,33 @@ fn a_thing_with_variations_is_one_of_them() {
     assert_eq!(s.w[it].m_template, soldier)
 }
 
+/// Who is made for a team is as eager as the team wants it, and a veteran if his side has such ones. Nobody has to change his team for that.
+#[test]
+fn who_is_made_is_as_his_team_and_his_side_want_him() {
+    let mut s = sceneWith(
+        FAST,
+        7,
+        |_| {},
+        |rules| {
+            let (side, soldier) = (rules.TheNameKeyGenerator.nameToKey(b"side"), rules.TheNameKeyGenerator.nameToKey(b"soldier"));
+            let veterans = PlayerTemplate { m_productionVeterancyLevels: vec![(soldier, VeterancyLevel::LEVEL_ELITE)], ..Default::default() };
+            rules.ThePlayerTemplateStore.put(side, veterans, false);
+            let soldier = rules.findTemplate(b"soldier");
+            rules.TheThingFactory[soldier].m_nameString = b"soldier"[..].into()
+        },
+    );
+    let side = s.w.rules::<Rules>().ThePlayerTemplateStore.iter().next().unwrap().0;
+    let (soldier, team) = (s.soldier, s.teams[1]);
+    s.w.now(Obj::default(), |w| {
+        let (proto, player) = (w[team].m_proto, Team::getControllingPlayer(w, team));
+        w[proto].m_teamTemplate.m_initialTeamAttitude = AttitudeType::AI_AGGRESSIVE;
+        w[player].m_playerTemplate = side
+    });
+    let [other, one] = [0, 1].map(|side| s.thing(soldier, side, 0.0, 0.0, 0.0));
+    let how = |it: Obj| (s.w[s.w[it].m_ai.unwrap()].m_attitude, s.w[it].m_experienceTracker.m_currentLevel);
+    assert_eq!([how(other), how(one)], [(AttitudeType::AI_NORMAL, VeterancyLevel::LEVEL_REGULAR), (AttitudeType::AI_AGGRESSIVE, VeterancyLevel::LEVEL_ELITE)])
+}
+
 /// Two equal sides that shoot at each other win equally often in the fast order, although one of them was made first. How long each waits between two shots goes by chance, so no game is like the other.
 #[test]
 fn equal_sides_win_equally_often() {

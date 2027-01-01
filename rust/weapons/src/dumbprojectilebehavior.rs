@@ -59,7 +59,7 @@ impl DumbProjectileBehavior {
         loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
-            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, _| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileComesDown: |w, this| {
                 if let Some(shell) = w.owner::<_, Object>(this) {

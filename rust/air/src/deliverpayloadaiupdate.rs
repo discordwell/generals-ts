@@ -355,7 +355,9 @@ mod delivering {
         }
         // Are we firing a missile?
         if let Some((module, missile)) = Object::getProjectileUpdateInterface(w, payload).filter(|_| d.m_visiblePayloadWeaponTemplate.is_some()) {
-            return (missile.projectileFireAtObjectOrPosition)(w, module, None, &m_targetPos, d.m_visiblePayloadWeaponTemplate);
+            let weapon = d.m_visiblePayloadWeaponTemplate;
+            let exhaust = Object::getProjectileExhaust(w, me, weapon);
+            return (missile.projectileFireAtObjectOrPosition)(w, module, None, &m_targetPos, weapon, exhaust);
         }
         // If not, are we dropping a bomb? If the payload needs to pitch, do so now.
         if let Some(physics) = w[payload].m_physics.filter(|_| d.m_exitPitchRate != 0.0) {
