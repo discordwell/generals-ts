@@ -360,7 +360,7 @@ export class Robot {
     for (let i = foes + 1; i < this.seats; i++) await this.choose(`SkirmishGameOptionsMenu.wnd:ComboBoxPlayer${i}`, 1)
     this.seats = foes + 1
     if (Number(options.cash) >= 0) chosen.push(await this.choose('SkirmishGameOptionsMenu.wnd:ComboBoxStartingCash', Number(options.cash)))
-    await this.game.page.getByLabel('Rules', { exact: true }).selectOption(options.large ? 'Optimized' : 'Original')
+    await this.game.page.getByLabel('Rules', { exact: true }).filter({ visible: true }).selectOption(options.large ? 'Optimized' : 'Original')
     if (options.large) chosen.push('large battles')
     this.say(`chosen: ${chosen.join(', ')}`)
     await this.shot('menu')
