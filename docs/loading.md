@@ -1,0 +1,68 @@
+# From the click to the first picture
+
+In 2003 a map took half a minute, and nobody minded. In a browser a game should be there when one has clicked. This page says what happens in between, what is left out of it or done at another time, and what it costs.
+
+## What is done when
+
+| When | What | Where |
+|---|---|---|
+| The player looks at the menu | The map that stands chosen there for half a second is unpacked, and the models of what stands on it and of what the sides begin with and can build are read. He chooses another one: that is dropped, and the next begins. In a room everybody does so, and behind the film of a mission its map | `chooseMap`, `readBefore` in `readahead.ts` |
+| He clicks | The game as in the original, `GameLogic.startNewGame`: map, sides, scripts, who sees what, ground for path finding, objects, first buildings. The loading screen is drawn up to seven times a second, and its bar goes by the time that a step takes and not by its number | `gamelogic.ts` |
+| The camera stands | The textures of what is around it | `readInSight` |
+| The game runs | In what a frame leaves over: textures of everything else, the nearest first; what the players can build; how all of it looks when it is hit, in ruins, half built; the ground of large battles for each kind of vehicle, and the ways through it | `readAhead` |
+| The game is over | What was loaded stays for the next one, until it is 200 MB of textures | `W3DDisplay.doSmartAssetPurgeAndPreload` |
+
+Nothing of this can change a game: a model, a texture or a way says the same whenever it is read or worked out. What the logic asks before its turn has come is done at once, and comes to the same.
+
+- **Files come together.** A browser takes as long for one small file as for a megabyte. Who knows which files come next says so to `expectFiles` (`expected.ts`), and the disk gets them with one question (`src/browser/disk.ts`): the program of the download sends many parts of a file with one answer, and of a folder that the player has chosen all parts are read as one Blob.
+  Then everybody reads as ever. What a map has read beside that the page keeps in the browser, as places in the player's files and not what stands there, for the last twenty maps, and the next time it comes with the first question. When the files have changed since, it costs a little time and is not used.
+- **Textures are read when they are first drawn.** The original reads them with the first model that has them.
+- **A model's other states wait.** The original works out the bones of all states of a kind of object when the first one is made, and reads all their models for that. `ModelConditionInfo.settle` does it when somebody asks for the state, with the size of that first one, so the numbers are the same.
+- **Cells of the ground are numbers.** A map of 1,800 by 1,800 cells has three million of them. An object for a cell is made when somebody asks for it. Water, cliffs, heights, zones and who sees what go over flat arrays once, where the C++ asks for each cell and each corner anew.
+
+## What it costs
+
+Seconds from the click to the first picture of the game in the engine's worker, in the page with a card that draws nothing (`--idle`), four players, rules of large battles. The middle one of three runs; before and now took turns on the same machine, a busy virtual one. *Before* is the evening of December 31, 2026, *now* the morning after.
+
+| Map | Before | First time | Once more |
+|---|---:|---:|---:|
+| Tournament Desert | 5.9 | 2.3 | 1.3 |
+| Twilight Flame | 9.3 | 3.5 | 1.5 |
+| Whitehorn | 9.6 | 2.7 | 1.4 |
+| Cinder Lake | 11.4 | 4.2 | 2.1 |
+| The Long Thirst | 14.7 | 4.6 | 2.0 |
+| Reedwater | 22.6 | 3.8 | 2.6 |
+| Meridian | 21.7 | 5.4 | 3.4 |
+| Lantern City | 24.2 | 6.2 | 4.2 |
+
+Two runs of one version lie up to a third apart, and now and then one takes twice as long. When the map had stood in the menu for five seconds before the click, the middle one was between half a second less and the same: there the files come from the same machine, and that is most of what is read ahead. Who gets them over a line has more of it.
+
+By step, milliseconds of the processor in Node, where files cost next to nothing, again the middle one of three. Before, now, and now once more. The middle of a sum is not the sum of the middles.
+
+| | Tournament Desert | Meridian | Lantern City | A mission |
+|---|---:|---:|---:|---:|
+| Old game away, loading screen, particles | 96, 119, 85 | 109, 134, 81 | 84, 159, 112 | 96, 93 |
+| The map: unpacked, heights, textures of the ground | 281, 196, 50 | 1,846, 832, 515 | 1,332, 922, 710 | 567, 396 |
+| Sides, players, scripts, radar | 249, 178, 136 | 375, 227, 128 | 212, 263, 213 | 153, 67 |
+| Who sees what | 28, 21, 0 | 914, 389, 203 | 614, 527, 197 | 56, 25 |
+| Water, roads, bridges | 23, 19, 12 | 205, 255, 83 | 244, 414, 415 | 96, 87 |
+| The ground for path finding | 85, 37, 50 | 3,234, 721, 488 | 2,041, 726, 629 | 266, 141 |
+| Objects and first buildings | 466, 210, 82 | 2,548, 1,405, 969 | 4,822, 3,251, 2,566 | 1,759, 752 |
+| Models read ahead, camera | 453, 27, 10 | 541, 53, 31 | 893, 75, 42 | 368, 66 |
+| First picture, with the first orders of the computers | 393, 305, 168 | 7,462, 494, 326 | 8,257, 955, 701 | 652, 673 |
+| **All** | **2,048, 1,114, 602** | **18,583, 4,825, 2,970** | **20,713, 6,973, 5,465** | **4,028, 2,338** |
+
+Meridian and Lantern City have a few more objects now than they had then. What a graphics card takes to translate its shaders comes on top, in the worker that draws; `tools/loading.ts` says when the first picture is on the screen.
+
+**In a room** all wait for the slowest. Two pages on one machine, from the host's click until the last of them had its first frame, two runs each: Tournament Desert 3.8 and 3.7 seconds before, 1.3 and 2.8 now; Meridian 46.9 and 41.1 before, 8.2 and 6.3 now.
+
+**The loading screen** is drawn from inside the steps, so it stands while one of them lasts. In the same runs the longest of them took 1.3 to 2.6 seconds before, by the map, and takes 0.3 to 0.9 now. Behind the last one, with the bar full, the screen fades and the first frame and the first picture of the game are made: that took 0.8 to 8.7 seconds, and takes 0.5 to 1.1 now.
+
+## Measuring
+
+    node tools/loading.ts FOLDER --map "Tournament Desert,Meridian" --large --again          by step, each map twice
+    node tools/loading.ts FOLDER --map Meridian --large --chosen 5                            when the map has stood chosen in the menu
+    node tools/loading.ts FOLDER --map Meridian --large --card --settings best --again        with this machine's graphics card, as a player has it
+    node tools/loading.ts FOLDER --map Meridian --large --idle --profile                      by function
+
+Whoever changes something here compares the state behind it: the checksum of the logic, the cells and zones of the path finder, each tile of the ground of large battles, who sees what. On all 87 maps of both games it was the same as before.
