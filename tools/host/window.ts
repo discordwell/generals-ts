@@ -70,6 +70,8 @@ export async function showWindow(program: URL): Promise<void> {
   /** Behind each link: '' is Zero Hour. */
   let game: '' | '#generals' = ''
   let isVisited = false
+  /** All guests come from one address. */
+  let isShared = false
   let door: Door | null = null
   let tunnel: Tunnel | null = null
   /** The way that is being opened or closed. */
@@ -129,6 +131,7 @@ export async function showWindow(program: URL): Promise<void> {
         ...(i > 0 ? [`  ${shown(best(), code)}`] : []),
       ]), '',
       ...(thin ? [thin.enough > 1 ? `Your line is too thin for ${thin.people} players: ${thin.enough} at most.` : 'Your line is too thin for so many rooms.', ''] : []),
+      ...(isShared ? ['Your tunnel does not say who comes, so all guests count as one: some 60 at most.', ''] : []),
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody, through Cloudflare${size > 0 ? `: fetches ${size} MB first` : ''} (terms: cloudflare.com/website-terms)`}`]),
       `[R] ${door ? 'close the port again' : 'link for everybody, through your router: opens a port in it'}`,
@@ -286,6 +289,7 @@ export async function showWindow(program: URL): Promise<void> {
     } else if (message.kind === 'recordings') recordings = message.count
     else if (message.kind === 'rooms') ({ rooms, thin } = message)
     else if (message.kind === 'visited') isVisited = true
+    else if (message.kind === 'shared') isShared = true
     else {
       console.log(message.why)
       void end(1)

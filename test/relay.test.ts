@@ -14,6 +14,7 @@ process.on('disconnect', () => process.exit())
 process.on('message', ({ kind, head }, socket) => {
   if (kind !== 'visit') return
   if (head.includes('/end')) process.exit(1)
+  if (head.includes('/shared')) process.send({ kind: 'shared', why: 'Everybody comes from one address.' })
   socket.end('HTTP/1.1 200 OK\\r\\ncontent-length: 2\\r\\nconnection: close\\r\\n\\r\\n' + sign)
 })
 process.send({ kind: 'ready' })
@@ -52,4 +53,11 @@ test('connections that never say what they want keep nobody else out', async () 
   await pause(500)
   assert.match(await ask('/'), /^HTTP\/1.1 200 /)
   for (const socket of silent) socket.destroy()
+})
+
+test('whoever looks how the relay stands reads what he has to put right', async () => {
+  assert.doesNotMatch(await ask('/health'), /warning/)
+  await ask('/shared')
+  await pause(100)
+  assert.match(await ask('/health'), /"warning":"Everybody comes from one address\."/)
 })

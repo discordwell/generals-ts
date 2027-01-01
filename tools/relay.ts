@@ -45,6 +45,8 @@ export type ToVersion =
   /** The rooms that another process of this version has in its list, by the sign of that process. */
   | { kind: 'rooms'; from: string; rooms: Told[] }
 export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count } | { kind: 'rooms'; rooms: Told[] }
+  /** All guests come from one address, whose limits they share. */
+  | { kind: 'shared'; why: string }
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const place = join(root, 'build/relay')
@@ -207,6 +209,9 @@ class Worker {
       own()
     })
   }
+  onShared(then: (why: string) => void): void {
+    this.child.on('message', (message: FromVersion) => void (message.kind === 'shared' && then(message.why)))
+  }
   tell(message: ToVersion): void {
     if (this.child.connected) this.child.send(message)
   }
@@ -244,6 +249,8 @@ export class Front {
   private readonly missing = new Set<string>()
   private readonly unread = new Set<Socket>()
   private shrunkAt: number = -Infinity
+  /** What whoever runs it has to put right. */
+  private warning = ''
   private newest: Version | null = null
   /** The versions before it, the oldest first. */
   private readonly older: Version[] = []
@@ -284,6 +291,10 @@ export class Front {
     worker.onRooms(() => {
       for (const other of this.beside(worker)) worker.tell({ kind: 'rooms', from: other.sign, rooms: other.rooms })
     }, () => this.tellBeside(worker))
+    worker.onShared(why => {
+      if (this.warning !== why) log(why)
+      this.warning = why
+    })
     this.workers.set(worker.sign, worker)
     worker.onEnd(() => this.ended(worker))
     return worker
@@ -399,7 +410,7 @@ export class Front {
     return versions
   }
   private health(): object {
-    return { commit: this.newest?.commit ?? null, ...this.numbers(), versions: this.versions }
+    return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), ...this.numbers(), versions: this.versions }
   }
   /** Processor in percent of one, memory and bytes in megabytes, since the hour began. */
   private numbers(): { [K in keyof Count]: number } {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { household, visitor } from '../tools/relay/limits.ts'
+import { Before, household, visitor } from '../tools/relay/limits.ts'
 
 /** Of the range that is kept for examples. */
 const example = (last: number): string => [203, 0, 113, last].join('.')
@@ -13,4 +13,21 @@ test('behind a proxy each visitor has an address of his own, also when a helper 
   assert.equal(visitor('127.0.0.1'), '')
   assert.equal(visitor(''), '')
   assert.notEqual(household(visitor(`${example(7)}, 127.0.0.1`)), household(visitor(`${example(8)}, 127.0.0.1`)))
+})
+
+test('a relay says it when all guests come from one address, and nobody can make it say so', () => {
+  const sharedBy = (isTold: boolean, ...requests: [address: string, isLoopback: boolean, forwarded: string, isOwn?: boolean][]): string => {
+    const before = new Before()
+    for (const [address, isLoopback, forwarded, isOwn = false] of requests) before.comes(address, isLoopback, forwarded, isOwn, isTold)
+    return before.shared
+  }
+  const proxy = '127.0.0.1', house = [192, 168, 1, 2].join('.')
+  assert.match(sharedBy(false, [proxy, true, example(1)]), /Start it with --proxy\.$/)
+  assert.match(sharedBy(false, [proxy, true, '']), /Start it with --proxy\.$/)
+  assert.match(sharedBy(true, [proxy, true, '']), /does not say who comes/)
+  assert.match(sharedBy(false, ...[1, 2, 3].map(last => [house, false, example(last)] as [string, boolean, string])), /Let the proxy run on this machine/)
+  assert.equal(sharedBy(true, [proxy, true, example(1)], [proxy, true, example(2)], [proxy, true, '', true]), '')
+  assert.equal(sharedBy(false, [proxy, true, '', true], [example(1), false, '']), '')
+  // Somebody who writes names himself, beside guests who come as they are.
+  assert.equal(sharedBy(false, [example(9), false, ''], ...[1, 2, 3, 4].map(last => [example(8), false, example(last)] as [string, boolean, string])), '')
 })

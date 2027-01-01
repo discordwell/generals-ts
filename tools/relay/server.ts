@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { isOfRoom } from '../../src/net/words.ts'
-import { household, Unread, visitor, Visitors } from './limits.ts'
+import { Before, household, Unread, visitor, Visitors } from './limits.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
 const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' }
@@ -122,11 +122,13 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
   connections?: number
   /** Whoever sits at this machine. Hears of every request. */
   isHere?: (request: IncomingMessage) => boolean
+  /** Hears once when all guests come from one address, and why. */
+  tellShared?: (why: string) => void
   /** Is asked before the page, and says whether it has taken the request. */
   answer?: (request: IncomingMessage, response: ServerResponse) => boolean
 }
-export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, isHere = isFromHere, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
-  const visitors = new Visitors(), unread = new Unread()
+export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, isHere = isFromHere, tellShared = () => {}, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
+  const visitors = new Visitors(), unread = new Unread(), before = new Before()
   setInterval(() => visitors.forget(performance.now()), 60_000).unref()
   let connections = 0
   const behindProxy = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string => isProxied && isLoopback(remoteAddress) ? visitor(String(headers['x-forwarded-for'] ?? '')) : ''
@@ -135,6 +137,11 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   const comes = (request: IncomingMessage): boolean => {
     const address = addressOf(request), isOwner = isHere(request)
     unread.said(request.socket)
+    if (before.shared === '') {
+      const { headers, socket: { remoteAddress = '' } } = request
+      before.comes(household(remoteAddress), isLoopback(remoteAddress), visitor(String(headers['x-forwarded-for'] ?? '')), isFromHere(request), isProxied)
+      if (before.shared !== '') tellShared(before.shared)
+    }
     if (connections >= most && !isOwner || !visitors.comes(address, performance.now(), behindProxy(request) ? linesBehindProxy : undefined)) return false
     connections += 1
     request.socket.once('close', () => {
@@ -153,7 +160,7 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
       const entry = rooms.relay.entryOf(request.url!.split('/')[3]!)
       response.shouldKeepAlive = false
       // Whoever sits at this machine hosts, and comes into his own rooms always.
-      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(entry !== 'none' && isFromHere(request) ? 'open' : entry)
+      response.writeHead(200, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(entry !== 'none' && isHere(request) ? 'open' : entry)
     } else if (!answer(request, response)) page.answer(request, response)
   })
   // No line is used twice. What somebody asks behind his first question gets a short no.

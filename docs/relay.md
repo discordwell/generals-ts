@@ -12,7 +12,7 @@ node tools/relay.ts install 8080      the same as a service of systemd for this 
 node tools/relay.ts update            gets the newest version, builds it and tries it, and hands it out from then on
 ```
 
-- **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`.
+- **HTTPS** is the work of a web server or tunnel before it, which has to let WebSockets pass and to send the original `Host`. If it runs on the same machine add `--proxy`: then nobody else reaches the port, and whoever comes is told apart by `x-forwarded-for`. Without that all guests count as one address, whose limits they share. The log and `/health` say so as soon as the first ones have come: "Everybody comes from one address."
 - **A referee** plays along in games with the engine in Rust when `--referee=8200` says at which port of this machine it is: [multiplayer.md](multiplayer.md#the-engine-in-rust).
 - **ONLINE** in the game's menu shows the rooms here whose hosts want to be found. With `--no-list` there is no list, and only a link leads into a room.
 - **An update ends no game.** Each version runs from `build/relay/COMMIT` in processes of its own, one for each processor. The link of a room begins with the sign of its version, so whoever follows it gets the program

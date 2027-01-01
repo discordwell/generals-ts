@@ -74,3 +74,34 @@ export class Unread {
     this.lines.delete(line)
   }
 }
+
+/** What is wrong when all guests come from one address, whose limits they then share. */
+const SHARED = {
+  untold: 'Everybody comes from one address. Start it with --proxy.',
+  silent: 'Everybody comes from one address: the proxy before this does not say who comes, in x-forwarded-for.',
+  elsewhere: 'Everybody comes from one address. Let the proxy run on this machine, and start this with --proxy.',
+}
+/** So many names of visitors from one address are no accident. */
+const NAMES = 3
+/** Looks whether something stands before this server of which it has not been told. */
+export class Before {
+  /** '' as long as it does not look so. */
+  shared = ''
+  private readonly names = new Map<string, Set<string>>()
+  private hasDirect = false
+
+  /** `forwarded`: whom a proxy has named, or anybody who wants to mislead. `isOwn`: the request is from this machine and asks for it by the name that only it uses. `isTold`: a proxy on this machine is expected. */
+  comes(address: string, isLoopback: boolean, forwarded: string, isOwn: boolean, isTold: boolean): void {
+    if (this.shared !== '' || isOwn) return
+    if (isLoopback) {
+      if (!isTold) this.shared = SHARED.untold
+      else if (forwarded === '') this.shared = SHARED.silent
+    } else if (forwarded === '') this.hasDirect = true
+    else if (!this.hasDirect) {
+      const names = this.names.get(address) ?? new Set()
+      this.names.set(address, names.add(forwarded))
+      if (this.names.size === 1 && names.size >= NAMES) this.shared = SHARED.elsewhere
+      this.hasDirect = this.names.size > 1
+    }
+  }
+}

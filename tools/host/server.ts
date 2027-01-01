@@ -28,6 +28,8 @@ export type FromServer =
   | { kind: 'renewed'; old: string; code: string }
   /** So many recordings are in the folder. */
   | { kind: 'recordings'; count: number }
+  /** All guests come from one address, whose limits they share. */
+  | { kind: 'shared'; why: string }
   /** Somebody has come from another machine. */
   | { kind: 'visited' }
   | { kind: 'failed'; why: string }
@@ -69,7 +71,7 @@ export function serve(folder: string, { port: wanted, hasList, word }: HostOptio
   // A rented machine may play the matches of this house: docs/hosted.md.
   const machines = namedMachines()
   const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? (machines.isHere ? HAS_OWN_MACHINE : HAS_MACHINES) : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
-  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, isHere: here.is, answer: (request, response) => {
+  const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, isHere: here.is, tellShared: why => say({ kind: 'shared', why }), answer: (request, response) => {
     if (here.opens(request, response)) return true
     const isVisit = !isFromHere(request)
     if (isVisit && !isVisited) say({ kind: 'visited' })

@@ -38,7 +38,7 @@ function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean
   const say = (message: FromVersion): void => void process.send!(message)
   const machines = namedMachines(), { REFEREE: referee } = process.env
   const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`)
-  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }) })
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
   if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
