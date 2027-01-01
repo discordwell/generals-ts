@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StealthDetectorUpdateModuleData : UpdateModuleData {
         m_updateRate: u32 = 1, "DetectionRate": INI::parseDurationUnsignedInt;
         m_detectionRange: Real, "DetectionRange": INI::parseReal;

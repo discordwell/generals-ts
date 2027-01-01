@@ -56,8 +56,8 @@ pub type UpgradeCenter = Overridables<UpgradeTemplate>;
 
 impl UpgradeTemplate {
     /// Calculate the time it takes (in logic frames) for a player to build this UpgradeTemplate
-    pub fn calcTimeToBuild(&self) -> i32 {
-        math::basetype::REAL_TO_INT(self.m_buildTime * LOGICFRAMES_PER_SECOND as Real)
+    pub fn calcTimeToBuild(&self, steps: u32) -> i32 {
+        ini::framesToSteps(math::basetype::REAL_TO_INT(self.m_buildTime * LOGICFRAMES_PER_SECOND as Real) as u32, steps) as i32
     }
     /// Calculate the cost takes this player to build this upgrade
     pub fn calcCostToBuild(&self) -> i32 {

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct NeutronBlastBehaviorModuleData : UpdateModuleData {
         m_blastRadius: Real = 10.0, "BlastRadius": INI::parseReal;
         m_isAffectAirborne: bool = true, "AffectAirborne": INI::parseBool;

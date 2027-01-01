@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FXListDieModuleData : DieModuleData {
         /// default fx to make
         m_defaultDeathFX: FXListRef, "DeathFX": parseFXList;

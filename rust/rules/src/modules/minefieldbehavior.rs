@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MinefieldBehaviorModuleData : UpdateModuleData {
         /// what happens when we detonate
         m_detonationWeapon: WeaponTemplateRef, "DetonationWeapon": parseWeaponTemplate;

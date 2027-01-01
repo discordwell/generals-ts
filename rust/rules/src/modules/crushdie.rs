@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CrushDieModuleData : DieModuleData {
         m_crushSounds: [AsciiString; CrushEnum::CRUSH_COUNT.0 as usize], "TotalCrushSound": place(CrushEnum::TOTAL_CRUSH.0, parseAudioEventRTS), "BackEndCrushSound": place(CrushEnum::BACK_END_CRUSH.0, parseAudioEventRTS), "FrontEndCrushSound": place(CrushEnum::FRONT_END_CRUSH.0, parseAudioEventRTS);
         m_crushSoundPercent: [i32; CrushEnum::CRUSH_COUNT.0 as usize] = [100; CrushEnum::CRUSH_COUNT.0 as usize], "TotalCrushSoundPercent": place(CrushEnum::TOTAL_CRUSH.0, INI::parseInt), "BackEndCrushSoundPercent": place(CrushEnum::BACK_END_CRUSH.0, INI::parseInt), "FrontEndCrushSoundPercent": place(CrushEnum::FRONT_END_CRUSH.0, INI::parseInt);

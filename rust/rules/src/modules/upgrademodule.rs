@@ -39,6 +39,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct UpgradeModuleData : BehaviorModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
     }

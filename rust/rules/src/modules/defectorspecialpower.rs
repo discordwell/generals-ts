@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DefectorSpecialPowerModuleData : SpecialPowerModuleData {
         /// the distance around the target we will reveal
         m_fatCursorRadius: Real, "FatCursorRadius": INI::parseReal;

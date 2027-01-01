@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StatusBitsUpgradeModuleData : UpgradeModuleData {
         m_statusToSet: ObjectStatusMaskType, "StatusToSet": ObjectStatusMaskType::parseFromINI;
         m_statusToClear: ObjectStatusMaskType, "StatusToClear": ObjectStatusMaskType::parseFromINI;

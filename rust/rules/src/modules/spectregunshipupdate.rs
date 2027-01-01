@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpectreGunshipUpdateModuleData : BehaviorModuleData {
         m_specialPowerTemplate: SpecialPowerTemplateRef, "SpecialPowerTemplate": parseSpecialPowerTemplate;
         m_howitzerWeaponTemplate: WeaponTemplateRef, "HowitzerWeaponTemplate": parseWeaponTemplate;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireWeaponPowerModuleData : SpecialPowerModuleData {
         m_maxShotsToFire: u32 = 1, "MaxShotsToFire": INI::parseUnsignedInt;
     }

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RepairDockUpdateModuleData : DockUpdateModuleData {
         /// time (in frames) something becomes fully repaired. 1 frame, instant heal by default (keeps away from divide by 0's)
         m_framesForFullHeal: Real = 1.0, "TimeForFullHeal": INI::parseDurationReal;

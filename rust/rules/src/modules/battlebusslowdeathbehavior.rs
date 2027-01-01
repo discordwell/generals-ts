@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BattleBusSlowDeathBehaviorModuleData : SlowDeathBehaviorModuleData {
         /// fx list executed on start of throw
         m_fxStartUndeath: FXListRef, "FXStartUndeath": parseFXList;
@@ -32,7 +33,7 @@ fields! {
         /// OCL for when we land
         m_oclHitGround: ObjectCreationListRef, "OCLHitGround": parseObjectCreationList;
         /// How hard we are thrown in to the air
-        m_throwForce: Real = 1.0, "ThrowForce": INI::parseReal;
+        m_throwForce: Real = 1.0, "ThrowForce": perFrame(INI::parseReal);
         /// At the moment we throw up, how hard the people inside are hit
         m_percentDamageToPassengers: Real, "PercentDamageToPassengers": INI::parsePercentToReal;
         /// Another reason this is a BattleBus module, and not a generic two stage death.  If non-zero, time empty before we kill ourselves.

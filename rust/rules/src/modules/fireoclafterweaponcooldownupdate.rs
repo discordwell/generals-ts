@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireOCLAfterWeaponCooldownUpdateModuleData : UpdateModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_ocl: ObjectCreationListRef, "OCL": parseObjectCreationList;

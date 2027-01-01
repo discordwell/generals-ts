@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct OverchargeBehaviorModuleData : UpdateModuleData {
         /// when active, this much health is drained
         m_healthPercentToDrainPerSecond: Real, "HealthPercentToDrainPerSecond": INI::parsePercentToReal;

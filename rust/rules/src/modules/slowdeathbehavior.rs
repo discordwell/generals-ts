@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SlowDeathBehaviorModuleData : UpdateModuleData {
         m_dieMuxData: DieMuxData, fields;
         m_sinkRate: Real, "SinkRate": INI::parseVelocityReal;
@@ -35,8 +36,8 @@ fields! {
         m_fx: [Vec<FXListRef>; SlowDeathPhaseType::SD_PHASE_COUNT.0 as usize];
         m_ocls: [Vec<ObjectCreationListRef>; SlowDeathPhaseType::SD_PHASE_COUNT.0 as usize];
         m_weapons: [Vec<WeaponTemplateRef>; SlowDeathPhaseType::SD_PHASE_COUNT.0 as usize];
-        m_flingForce: Real, "FlingForce": INI::parseReal;
-        m_flingForceVariance: Real, "FlingForceVariance": INI::parseReal;
+        m_flingForce: Real, "FlingForce": perFrame(INI::parseReal);
+        m_flingForceVariance: Real, "FlingForceVariance": perFrame(INI::parseReal);
         m_flingPitch: Real, "FlingPitch": INI::parseAngleReal;
         m_flingPitchVariance: Real, "FlingPitchVariance": INI::parseAngleReal;
         /// used to keep track of whether m_fx,m_ocls,m_weapons actually contain anything.

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct JetAIUpdateModuleData : AIUpdateModuleData {
         m_outOfAmmoDamagePerSecond: Real, "OutOfAmmoDamagePerSecond": INI::parsePercentToReal;
         /// percent of distance from start (100%) to end (0%) that gives us max lift. Higher value lifts off sooner.

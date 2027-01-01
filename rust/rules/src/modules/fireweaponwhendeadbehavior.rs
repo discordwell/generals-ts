@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireWeaponWhenDeadBehaviorModuleData : BehaviorModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_initiallyActive: bool, "StartsActive": INI::parseBool;

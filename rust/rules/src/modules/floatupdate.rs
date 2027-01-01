@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FloatUpdateModuleData : UpdateModuleData {
         m_enabled: bool, "Enabled": INI::parseBool;
     }

@@ -60,6 +60,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct TransitionDamageFXModuleData : DamageModuleData {
         /// flags used to play or not play the effects
         m_damageFXTypes: DamageTypeFlags = DamageTypeFlags::ALL, "DamageFXTypes": DamageTypeFlags::parseFlags;

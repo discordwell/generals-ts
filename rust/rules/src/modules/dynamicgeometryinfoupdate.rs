@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DynamicGeometryInfoUpdateModuleData : BehaviorModuleData {
         m_initialDelay: u32, "InitialDelay": INI::parseDurationUnsignedInt;
         m_initialHeight: Real, "InitialHeight": INI::parseReal;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireWeaponUpdateModuleData : UpdateModuleData {
         m_weaponTemplate: WeaponTemplateRef, "Weapon": parseWeaponTemplate;
         m_initialDelayFrames: u32, "InitialDelay": INI::parseDurationUnsignedInt;

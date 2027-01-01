@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct LockWeaponCreateModuleData : CreateModuleData {
         /// slot to lock
         m_slotToLock: WeaponSlotType = WeaponSlotType::PRIMARY_WEAPON, "SlotToLock": INI::parseLookupList(TheWeaponSlotTypeNamesLookupList);

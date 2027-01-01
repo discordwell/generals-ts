@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BaikonurLaunchPowerModuleData : SpecialPowerModuleData {
         m_detonationObject: AsciiString, "DetonationObject": INI::parseAsciiString;
     }

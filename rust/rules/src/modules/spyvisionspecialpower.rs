@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpyVisionSpecialPowerModuleData : SpecialPowerModuleData {
         /// duration of the demoralization (in frames)
         m_baseDurationInFrames: u32, "BaseDuration": INI::parseDurationUnsignedInt;

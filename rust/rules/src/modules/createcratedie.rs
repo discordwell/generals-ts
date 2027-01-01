@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CreateCrateDieModuleData : DieModuleData {
         m_crateNameList: Vec<AsciiString>;
         "CrateData": parseCrateData;

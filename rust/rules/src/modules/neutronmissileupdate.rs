@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct NeutronMissileUpdateModuleData : UpdateModuleData {
         m_initialDist: Real, "DistanceToTravelBeforeTurning": INI::parseReal;
         m_maxTurnRate: Real = 999.0, "MaxTurnRate": INI::parseAngularVelocityReal;

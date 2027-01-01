@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct WorkerAIUpdateModuleData : AIUpdateModuleData {
         m_maxBoxesData: i32, "MaxBoxes": INI::parseInt;
         /// how many health points per second the dozer repairs at

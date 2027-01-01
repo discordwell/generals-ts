@@ -63,3 +63,66 @@ fn armor_takes_its_part_of_the_damage() {
         [4.0, 16.0, 0.0, 8.0]
     );
 }
+
+#[test]
+fn everything_stays_the_same_in_seconds() {
+    let mut rules = Rules::default();
+    let text = "Weapon Gun\n DelayBetweenShots = 110\n ClipReloadTime = 2000\n WeaponSpeed = 600\n AttackRange = 150\nEnd\n\
+        Locomotor Treads\n Speed = 60\n Acceleration = 90\n TurnRate = 180\n Extra2DFriction = 3\nEnd\n\
+        Object Hut\n Behavior = DozerAIUpdate ModuleTag_01\n  BoredTime = 5000\n  Turret\n   TurretTurnRate = 60\n   RecenterTime = 1000\n  End\n End\n OcclusionDelay = 1000\nEnd\n";
+    load(&mut rules, text, FILES).unwrap();
+    let rules = rules.finish(60);
+    let gun = rules.TheWeaponStore.iter().next().unwrap().1;
+    // 110 ms are 3.3 frames, which the original rounds up to 4.
+    assert_eq!((gun.m_minDelayBetweenShots, gun.m_clipReloadTime, gun.m_attackRange), (8, 120, 150.0));
+    let about = |a: f32, b: f32| assert!((a - b).abs() < 1e-5 * b.abs(), "{a} {b}");
+    about(gun.m_weaponSpeed, 10.0);
+    assert_eq!((gun.m_minWeaponSpeed, gun.m_continuousFireOneShotsNeeded), (999999.0, i32::MAX));
+    let treads = rules.TheLocomotorStore.iter().next().unwrap().1;
+    about(treads.m_maxSpeed, 1.0);
+    about(treads.m_acceleration, 0.025);
+    about((1.0 - treads.m_extra2DFriction) * (1.0 - treads.m_extra2DFriction), 0.9);
+    let hut = rules.TheThingFactory.iter().next().unwrap().1;
+    let ai = rules.moduleDatas.get::<DozerAIUpdateModuleData>(hut.m_behaviorModuleInfo[0].data);
+    let turret = ai.m_turretData[0].as_ref().unwrap();
+    assert_eq!((hut.m_occlusionDelay, turret.m_recenterTime, ai.m_moodAttackCheckRate), (60, 60, 120));
+    about(ai.m_boredTime, 300.0);
+    about(turret.m_turnRate, 1.0f32.to_radians());
+}
+
+#[test]
+fn players_change_a_number_of_one_thing() {
+    let mut rules = Rules::default();
+    let text = "Weapon Gun\n DelayBetweenShots = 1000\nEnd\n\
+        Object Tank\n BuildCost = 500\n Body = ActiveBody ModuleTag_Body\n  MaxHealth = 300\n  InitialHealth = 300\n End\nEnd\n\
+        ObjectReskin BlueTank Tank\nEnd\n";
+    load(&mut rules, text, FILES).unwrap();
+    let change = |kind, name: &str, module: &str, field: &str, value: &str| Change {
+        kind,
+        name: name.into(),
+        module: module.into(),
+        field: field.into(),
+        value: value.into(),
+    };
+    rules
+        .change(&[
+            change(Kind::Object, "Tank", "ActiveBody", "MaxHealth", "450"),
+            change(Kind::Object, "Tank", "", "BuildCost", "700"),
+            change(Kind::Weapon, "Gun", "", "DelayBetweenShots", "500"),
+        ])
+        .unwrap();
+    for wrong in [
+        change(Kind::Weapon, "Gunn", "", "AttackRange", "1"),
+        change(Kind::Weapon, "Gun", "", "AttackRage", "1"),
+        change(Kind::Object, "Tank", "Wings", "MaxHealth", "1"),
+        change(Kind::Weapon, "Gun", "", "AttackRange", "1\nEnd\nWeapon Other"),
+    ] {
+        assert!(rules.change(std::slice::from_ref(&wrong)).is_err(), "{wrong:?}")
+    }
+    let rules = rules.finish(60);
+    let of = |name: &[u8]| rules.TheThingFactory.iter().find(|(_, it)| it.m_nameString.as_bytes() == name).unwrap().1;
+    let health = |it: &ThingTemplate| rules.moduleDatas.get::<ActiveBodyModuleData>(it.m_behaviorModuleInfo[0].data).m_maxHealth;
+    assert_eq!((of(b"Tank").m_buildCost, health(of(b"Tank"))), (700, 450.0));
+    assert_eq!((of(b"BlueTank").m_buildCost, health(of(b"BlueTank"))), (500, 300.0));
+    assert_eq!(rules.TheWeaponStore.iter().next().unwrap().1.m_maxDelayBetweenShots, 30);
+}

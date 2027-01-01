@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct WaveGuideUpdateModuleData : UpdateModuleData {
         /// delay in frames to start the wave from when we become enabled
         m_waveDelay: Real, "WaveDelay": INI::parseDurationReal;

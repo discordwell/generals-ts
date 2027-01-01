@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RebuildHoleBehaviorModuleData : UpdateModuleData {
         /// delay in frames from death of object till respawn of worker
         m_workerRespawnDelay: Real, "WorkerRespawnDelay": INI::parseDurationReal;

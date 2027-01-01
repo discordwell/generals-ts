@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpectreGunshipDeploymentUpdateModuleData : BehaviorModuleData {
         m_specialPowerTemplate: SpecialPowerTemplateRef, "SpecialPowerTemplate": parseSpecialPowerTemplate;
         /// science required (if any) to actually execute this power

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CommandSetUpgradeModuleData : UpgradeModuleData {
         m_newCommandSet: AsciiString, "CommandSet": INI::parseAsciiString;
         m_newCommandSetAlt: AsciiString, "CommandSetAlt": INI::parseAsciiString;

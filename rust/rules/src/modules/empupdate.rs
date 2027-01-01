@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct EMPUpdateModuleData : UpdateModuleData {
         m_lifeFrames: u32 = 1, "Lifetime": INI::parseDurationUnsignedInt;
         m_startFadeFrame: u32, "StartFadeTime": INI::parseDurationUnsignedInt;
@@ -47,6 +48,7 @@ module_data!(EMPUpdateModuleData: UpdateModuleData);
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct LeafletDropBehaviorModuleData : UpdateModuleData {
         m_delayFrames: u32 = 1, "Delay": INI::parseDurationUnsignedInt;
         m_disabledDuration: u32, "DisabledDuration": INI::parseDurationUnsignedInt;

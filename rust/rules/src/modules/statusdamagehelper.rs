@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StatusDamageHelperModuleData : BehaviorModuleData {}
 }
 module_data!(StatusDamageHelperModuleData: BehaviorModuleData);

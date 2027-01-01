@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ConvertToHijackedVehicleCrateCollideModuleData : CrateCollideModuleData {
         m_rangeOfEffect: u32;
     }

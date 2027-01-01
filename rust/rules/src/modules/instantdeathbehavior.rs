@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct InstantDeathBehaviorModuleData : DieModuleData {
         m_fx: Vec<FXListRef>, "FX": parseFX;
         m_ocls: Vec<ObjectCreationListRef>, "OCL": parseOCL;

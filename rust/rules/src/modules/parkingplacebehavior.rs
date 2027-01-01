@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ParkingPlaceBehaviorModuleData : UpdateModuleData {
         m_healAmount: Real, "HealAmountPerSecond": INI::parseReal;
         m_numRows: i32, "NumRows": INI::parseInt;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RebuildHoleExposeDieModuleData : DieModuleData {
         /// name of hole object to create
         m_holeName: AsciiString, "HoleName": INI::parseAsciiString;

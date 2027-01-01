@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpawnPointProductionExitUpdateModuleData : UpdateModuleData {
         m_spawnPointBoneNameData: AsciiString, "SpawnPointBoneName": INI::parseAsciiString;
     }

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BeaconClientUpdateModuleData : BehaviorModuleData {
         m_framesBetweenRadarPulses: u32 = 30, "RadarPulseFrequency": INI::parseDurationUnsignedInt;
         m_radarPulseDuration: u32 = 15, "RadarPulseDuration": INI::parseDurationUnsignedInt;

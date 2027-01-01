@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct TunnelContainModuleData : OpenContainModuleData {
         /// time (in frames) something becomes fully healed. By default, takes no time to heal ppl
         m_framesForFullHeal: Real = 1.0, "TimeForFullHeal": INI::parseDurationReal;

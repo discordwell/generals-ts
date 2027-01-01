@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct UnitCrateCollideModuleData : CrateCollideModuleData {
         m_unitCount: u32, "UnitCount": INI::parseUnsignedInt;
         m_unitType: AsciiString, "UnitName": INI::parseAsciiString;

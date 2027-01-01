@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MissileAIUpdateModuleData : AIUpdateModuleData {
         /// if true, attack object, not pos
         m_tryToFollowTarget: bool = true, "TryToFollowTarget": INI::parseBool;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HackInternetAIUpdateModuleData : AIUpdateModuleData {
         m_unpackTime: u32, "UnpackTime": INI::parseDurationUnsignedInt;
         m_packTime: u32, "PackTime": INI::parseDurationUnsignedInt;

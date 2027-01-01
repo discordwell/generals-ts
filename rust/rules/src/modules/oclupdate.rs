@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct OCLUpdateModuleData : UpdateModuleData {
         m_ocl: ObjectCreationListRef, "OCL": parseObjectCreationList;
         m_factionOCL: Vec<OCLUpdateModuleData_FactionOCLInfo>, "FactionOCL": parseFactionObjectCreationList;

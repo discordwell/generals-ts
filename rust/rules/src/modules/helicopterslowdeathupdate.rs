@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HelicopterSlowDeathBehaviorModuleData : SlowDeathBehaviorModuleData {
         /// (rads per frame) rate at which we do big circles down toward the ground
         m_spiralOrbitTurnRate: Real, "SpiralOrbitTurnRate": INI::parseAngularVelocityReal;

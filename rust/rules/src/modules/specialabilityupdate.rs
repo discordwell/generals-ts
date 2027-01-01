@@ -24,6 +24,7 @@ pub const SPECIAL_ABILITY_HUGE_DISTANCE: Real = 10000000.0;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpecialAbilityUpdateModuleData : UpdateModuleData {
         m_specialObjectName: AsciiString, "SpecialObject": INI::parseAsciiString;
         m_specialObjectAttachToBoneName: AsciiString, "SpecialObjectAttachToBone": INI::parseAsciiString;

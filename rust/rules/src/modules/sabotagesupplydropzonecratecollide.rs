@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SabotageSupplyDropzoneCrateCollideModuleData : CrateCollideModuleData {
         m_stealCashAmount: u32, "StealCashAmount": INI::parseUnsignedInt;
     }

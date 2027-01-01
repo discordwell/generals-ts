@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HealContainModuleData : OpenContainModuleData {
         /// time (in frames) something becomes fully healed
         m_framesForFullHeal: u32, "TimeForFullHeal": INI::parseDurationUnsignedInt;

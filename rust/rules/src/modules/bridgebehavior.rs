@@ -48,6 +48,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BridgeBehaviorModuleData : BehaviorModuleData {
         m_lateralScaffoldSpeed: Real = 1.0, "LateralScaffoldSpeed": INI::parseVelocityReal;
         m_verticalScaffoldSpeed: Real = 1.0, "VerticalScaffoldSpeed": INI::parseVelocityReal;
@@ -85,4 +86,14 @@ fn parseTimeAndLocationInfo(ini: &mut INI, info: &mut TimeAndLocationInfo) -> Re
         info.boneName = ini.getNextAsciiString()
     }
     Ok(())
+}
+impl Rated for BridgeFXInfo {
+    fn rate(&mut self, steps: u32, _: &str) {
+        self.timeAndLocationInfo.delay.rate(steps, "parseDuration")
+    }
+}
+impl Rated for BridgeOCLInfo {
+    fn rate(&mut self, steps: u32, _: &str) {
+        self.timeAndLocationInfo.delay.rate(steps, "parseDuration")
+    }
 }

@@ -22,15 +22,16 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RailroadBehaviorModuleData : PhysicsBehaviorModuleData {
         m_carriageTemplateNameData: Vec<AsciiString>, "CarriageTemplateName": INI::parseAsciiStringVectorAppend;
         /// prefix to use for waypoint start and end points we'll look for
         m_pathPrefixName: AsciiString, "PathPrefixName": INI::parseAsciiString;
         m_CrashFXTemplateName: AsciiString, "CrashFXTemplateName": INI::parseAsciiString;
         m_isLocomotive: bool, "IsLocomotive": INI::parseBool;
-        m_runningGarrisonSpeedMax: Real = 1.0, "RunningGarrisonSpeedMax": INI::parseReal;
-        m_killSpeedMin: Real = 1.0, "KillSpeedMin": INI::parseReal;
-        m_speedMax: Real = 4.0, "SpeedMax": INI::parseReal;
+        m_runningGarrisonSpeedMax: Real = 1.0, "RunningGarrisonSpeedMax": perFrame(INI::parseReal);
+        m_killSpeedMin: Real = 1.0, "KillSpeedMin": perFrame(INI::parseReal);
+        m_speedMax: Real = 4.0, "SpeedMax": perFrame(INI::parseReal);
         m_acceleration: Real = 1.01, "Acceleration": INI::parseReal;
         m_braking: Real = 0.99, "Braking": INI::parseReal;
         m_friction: Real = 0.97, "Friction": INI::parseReal;

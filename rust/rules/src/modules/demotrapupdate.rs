@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DemoTrapUpdateModuleData : BehaviorModuleData {
         m_detonationWeaponTemplate: WeaponTemplateRef, "DetonationWeapon": parseWeaponTemplate;
         m_ignoreKindOf: KindOfMaskType, "IgnoreTargetTypes": KindOfMaskType::parseFromINI;

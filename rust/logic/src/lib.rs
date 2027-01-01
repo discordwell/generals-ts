@@ -108,7 +108,9 @@ const FIELD_CELLS: Real = 50.0;
 /// A world by these rules, with so many players, each against all.
 pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads: Arc<Threads>) -> World {
     fill();
+    let steps = rules.steps();
     let mut w = World::new(order, seed, rules, threads);
+    w.setSteps(steps);
     let relation = |a, b| if a == b { Relationship::ALLIES } else { Relationship::ENEMIES };
     w.put(ModuleClasses::new(MODULES));
     w.put(PlayerList {

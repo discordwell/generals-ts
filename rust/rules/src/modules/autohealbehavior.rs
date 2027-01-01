@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AutoHealBehaviorModuleData : UpdateModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_initiallyActive: bool, "StartsActive": INI::parseBool;

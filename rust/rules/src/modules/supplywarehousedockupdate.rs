@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SupplyWarehouseDockUpdateModuleData : DockUpdateModuleData {
         m_startingBoxesData: i32 = 1, "StartingBoxes": INI::parseInt;
         m_deleteWhenEmpty: bool, "DeleteWhenEmpty": INI::parseBool;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CrateCollideModuleData : CollideModuleData {
         /// the kind(s) of units that can be collided with
         m_kindof: KindOfMaskType, "RequiredKindOf": KindOfMaskType::parseFromINI;

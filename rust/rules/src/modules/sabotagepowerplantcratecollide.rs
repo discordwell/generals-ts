@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SabotagePowerPlantCrateCollideModuleData : CrateCollideModuleData {
         m_powerSabotageFrames: u32, "SabotagePowerDuration": INI::parseDurationUnsignedInt;
     }

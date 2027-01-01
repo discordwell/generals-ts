@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DynamicShroudClearingRangeUpdateModuleData : UpdateModuleData {
         /// wait until
         m_shrinkDelay: u32, "ShrinkDelay": INI::parseDurationUnsignedInt;

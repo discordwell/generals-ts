@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CreateObjectDieModuleData : DieModuleData {
         /// object creation list to make
         m_ocl: ObjectCreationListRef, "CreationList": parseObjectCreationList;

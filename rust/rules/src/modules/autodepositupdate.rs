@@ -30,6 +30,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AutoDepositUpdateModuleData : UpdateModuleData {
         m_depositFrame: u32, "DepositTiming": INI::parseDurationUnsignedInt;
         m_depositAmount: i32, "DepositAmount": INI::parseInt;

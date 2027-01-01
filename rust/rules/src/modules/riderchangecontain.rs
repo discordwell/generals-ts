@@ -37,6 +37,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RiderChangeContainModuleData : TransportContainModuleData {
         m_riders: [RiderInfo; MAX_RIDERS as usize], "Rider1": place(0, parseRiderInfo), "Rider2": place(1, parseRiderInfo), "Rider3": place(2, parseRiderInfo), "Rider4": place(3, parseRiderInfo), "Rider5": place(4, parseRiderInfo), "Rider6": place(5, parseRiderInfo), "Rider7": place(6, parseRiderInfo), "Rider8": place(7, parseRiderInfo);
         m_scuttleFrames: u32, "ScuttleDelay": INI::parseDurationUnsignedInt;

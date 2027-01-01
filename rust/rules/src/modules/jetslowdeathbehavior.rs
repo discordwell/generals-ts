@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct JetSlowDeathBehaviorModuleData : SlowDeathBehaviorModuleData {
         /// fx list executed on death when destoyed on ground
         m_fxOnGroundDeath: FXListRef, "FXOnGroundDeath": parseFXList;
@@ -40,11 +41,11 @@ fields! {
         m_fxFinalBlowUp: FXListRef, "FXFinalBlowUp": parseFXList;
         m_oclFinalBlowUp: ObjectCreationListRef, "OCLFinalBlowUp": parseObjectCreationList;
         /// our initial roll rate
-        m_rollRate: Real, "RollRate": INI::parseReal;
+        m_rollRate: Real, "RollRate": perFrame(INI::parseReal);
         /// how our roll rate changes over time
         m_rollRateDelta: Real = 1.0, "RollRateDelta": INI::parsePercentToReal;
         /// spin speed on another axis after hitting the ground
-        m_pitchRate: Real, "PitchRate": INI::parseReal;
+        m_pitchRate: Real, "PitchRate": perFrame(INI::parseReal);
         /// a fraction of gravity we use to modify the jet locmotor lift
         m_fallHowFast: Real, "FallHowFast": INI::parsePercentToReal;
         m_deathLoopSound: AsciiString, "DeathLoopSound": parseAudioEventRTS;

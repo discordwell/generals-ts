@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CostModifierUpgradeModuleData : UpgradeModuleData {
         m_percentage: Real, "Percentage": INI::parsePercentToReal;
         m_kindOf: KindOfMaskType, "EffectKindOf": KindOfMaskType::parseFromINI;

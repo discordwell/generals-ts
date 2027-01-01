@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StructureCollapseUpdateModuleData : UpdateModuleData {
         m_dieMuxData: DieMuxData, fields;
         m_minCollapseDelay: i32, "MinCollapseDelay": signed(INI::parseDurationUnsignedInt);

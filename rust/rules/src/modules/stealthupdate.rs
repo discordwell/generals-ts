@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StealthUpdateModuleData : UpdateModuleData {
         m_hintDetectableStates: ObjectStatusMaskType, "HintDetectableConditions": ObjectStatusMaskType::parseFromINI;
         m_requiredStatus: ObjectStatusMaskType, "RequiredStatus": ObjectStatusMaskType::parseFromINI;

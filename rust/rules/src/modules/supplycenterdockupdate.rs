@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SupplyCenterDockUpdateModuleData : DockUpdateModuleData {
         m_grantTemporaryStealthFrames: u32, "GrantTemporaryStealth": INI::parseDurationUnsignedInt;
     }

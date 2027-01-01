@@ -24,6 +24,7 @@ const MAX_TURRETS: usize = WhichTurretType::MAX_TURRETS.0 as usize;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AIUpdateModuleData : UpdateModuleData {
         m_locomotorTemplates: Vec<(LocomotorSetType, Vec<LocomotorTemplateRef>)>;
         m_turretData: [Option<Box<TurretAIData>>; MAX_TURRETS], "Turret": place(0, parseTurret), "AltTurret": place(1, parseTurret);

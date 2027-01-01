@@ -30,6 +30,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StructureToppleUpdateModuleData : UpdateModuleData {
         m_dieMuxData: DieMuxData, fields;
         m_minToppleDelay: i32, "MinToppleDelay": signed(INI::parseDurationUnsignedInt);

@@ -21,7 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
-use ini::{Fields, SECONDS_PER_LOGICFRAME_REAL};
+use ini::{Fields, Rated, perFrame};
 use math::basetype::Coord3D;
 
 /// What one entry of a list does
@@ -34,6 +34,18 @@ pub enum ObjectCreationNugget {
     Attack(AttackNugget),
     /// Aircraft that bring something
     DeliverPayload(Box<DeliverPayloadNugget>),
+}
+
+impl Rated for ObjectCreationNugget {
+    fn rate(&mut self, steps: u32, parse: &str) {
+        match self {
+            ObjectCreationNugget::Generic(it) => it.rate(steps, parse),
+            ObjectCreationNugget::ApplyRandomForce(it) => it.rate(steps, parse),
+            ObjectCreationNugget::FireWeapon(it) => it.rate(steps, parse),
+            ObjectCreationNugget::Attack(it) => it.rate(steps, parse),
+            ObjectCreationNugget::DeliverPayload(it) => it.rate(steps, parse),
+        }
+    }
 }
 
 /// All that a list makes. It returns the first object that is created.
@@ -96,8 +108,8 @@ fields! {
     #[derive(Clone)]
     pub struct ApplyRandomForceNugget {
         m_spinRate: Real, "SpinRate": INI::parseAngularVelocityReal;
-        m_minMag: Real, "MinForceMagnitude": INI::parseReal;
-        m_maxMag: Real, "MaxForceMagnitude": INI::parseReal;
+        m_minMag: Real, "MinForceMagnitude": perFrame(INI::parseReal);
+        m_maxMag: Real, "MaxForceMagnitude": perFrame(INI::parseReal);
         m_minPitch: Real, "MinForcePitch": INI::parseAngleReal;
         m_maxPitch: Real, "MaxForcePitch": INI::parseAngleReal;
     }
@@ -118,17 +130,17 @@ fields! {
         m_ignorePrimaryObstacle: bool, "IgnorePrimaryObstacle": INI::parseBool;
         m_orientInForceDirection: bool, "OrientInForceDirection": INI::parseBool;
         m_extraBounciness: Real, "ExtraBounciness": INI::parseReal;
-        m_extraFriction: Real, "ExtraFriction": |ini: &mut INI| INI::parseReal(ini).map(|perSec| perSec * SECONDS_PER_LOGICFRAME_REAL);
+        m_extraFriction: Real, "ExtraFriction": parseFrictionPerSec;
         m_offset: Coord3D, "Offset": INI::parseCoord3D;
         /// Bits of DebrisDisposition
         m_disposition: u32 = DebrisDisposition::ON_GROUND_ALIGNED.0 as u32, "Disposition": INI::parseBitString32(DebrisDispositionNames);
-        m_dispositionIntensity: Real, "DispositionIntensity": INI::parseReal;
+        m_dispositionIntensity: Real, "DispositionIntensity": perFrame(INI::parseReal);
         m_spinRate: Real = -1.0, "SpinRate": INI::parseAngularVelocityReal;
         m_yawRate: Real = -1.0, "YawRate": INI::parseAngularVelocityReal;
         m_rollRate: Real = -1.0, "RollRate": INI::parseAngularVelocityReal;
         m_pitchRate: Real = -1.0, "PitchRate": INI::parseAngularVelocityReal;
-        m_minMag: Real, "MinForceMagnitude": INI::parseReal;
-        m_maxMag: Real, "MaxForceMagnitude": INI::parseReal;
+        m_minMag: Real, "MinForceMagnitude": perFrame(INI::parseReal);
+        m_maxMag: Real, "MaxForceMagnitude": perFrame(INI::parseReal);
         m_minPitch: Real, "MinForcePitch": INI::parseAngleReal;
         m_maxPitch: Real, "MaxForcePitch": INI::parseAngleReal;
         m_minFrames: u32, "MinLifetime": INI::parseDurationUnsignedInt;

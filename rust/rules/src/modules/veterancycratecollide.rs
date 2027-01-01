@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct VeterancyCrateCollideModuleData : CrateCollideModuleData {
         m_rangeOfEffect: u32, "EffectRange": INI::parseUnsignedInt;
         m_addsOwnerVeterancy: bool, "AddsOwnerVeterancy": INI::parseBool;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ChinookAIUpdateModuleData : SupplyTruckAIUpdateModuleData {
         m_ropeName: AsciiString = "GenericRope".into(), "RopeName": INI::parseAsciiString;
         m_rotorWashParticleSystem: AsciiString, "RotorWashParticleSystem": INI::parseAsciiString;

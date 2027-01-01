@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FlammableUpdateModuleData : UpdateModuleData {
         /// How long before I am ::Burned.  0 means never
         m_burnedDelay: u32, "BurnedDelay": INI::parseDurationUnsignedInt;

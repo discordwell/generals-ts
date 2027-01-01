@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AssaultTransportAIUpdateModuleData : AIUpdateModuleData {
         m_membersGetHealedAtLifeRatio: Real, "MembersGetHealedAtLifeRatio": INI::parseReal;
         m_clearRangeRequiredToContinueAttackMove: Real = 50.0, "ClearRangeRequiredToContinueAttackMove": INI::parseReal;

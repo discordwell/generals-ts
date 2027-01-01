@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct InternetHackContainModuleData : TransportContainModuleData {}
 }
 module_data!(InternetHackContainModuleData: TransportContainModuleData);

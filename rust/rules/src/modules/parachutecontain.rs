@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ParachuteContainModuleData : OpenContainModuleData {
         m_pitchRateMax: Real, "PitchRateMax": INI::parseAngularVelocityReal;
         m_rollRateMax: Real, "RollRateMax": INI::parseAngularVelocityReal;

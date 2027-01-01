@@ -3,6 +3,7 @@
 use files::FileSystem;
 use object::PhysicsBehavior;
 use rules::*;
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::time::Instant;
 use text::NameKeyType;
@@ -136,6 +137,43 @@ fn show(rules: &Rules, before: &str) {
         if armor.is_some() {
             line(rules, "ArmorTemplate", &name, &rules.TheArmorStore[armor]);
         }
+    }
+}
+
+/// Each field whose number is another one at 60 steps a second: what the one is of the other, and how often.
+pub fn rates(files: &FileSystem) {
+    let [original, game] = [30, 60].map(|steps| Rules::load(files).unwrap_or_else(|e| panic!("{e}")).finish(steps));
+    let mut found: BTreeMap<(String, String), usize> = BTreeMap::new();
+    let mut compare = |a: String, b: String| {
+        let words = |text: &str| -> Vec<String> { text.split_inclusive([' ', ',', '(', ')', '[', ']']).map(str::to_string).collect() };
+        let (class, mut field) = (a.split(' ').next().unwrap_or("").to_string(), String::new());
+        for (a, b) in words(&a).iter().zip(&words(&b)) {
+            let plain = |it: &str| it.trim_end_matches([' ', ',', '(', ')', '[', ']']).to_string();
+            if let Some(name) = plain(a).strip_suffix(':') {
+                field = name.to_string()
+            }
+            if a != b {
+                let ratio = plain(b).parse::<f64>().unwrap_or(0.0) / plain(a).parse::<f64>().unwrap_or(1.0);
+                let ratio = if field.contains("riction") {
+                    "of two steps as much as of one".into()
+                } else {
+                    format!("{ratio:.4}").trim_end_matches('0').trim_end_matches('.').to_string()
+                };
+                *found.entry((format!("{class}.{field}"), ratio)).or_default() += 1
+            }
+        }
+    };
+    compare(format!("{:?}", original.TheGlobalData), format!("{:?}", game.TheGlobalData));
+    compare(format!("{:?}", original.TheAIData), format!("{:?}", game.TheAIData));
+    macro_rules! stores {
+        ($($store:ident)*) => { $(original.$store.iter().zip(game.$store.iter()).for_each(|((_, a), (_, b))| compare(format!("{a:?}"), format!("{b:?}")));)* };
+    }
+    stores!(TheWeaponStore TheLocomotorStore TheSpecialPowerStore TheUpgradeCenter TheObjectCreationListStore TheThingFactory);
+    for at in 0..original.moduleDatas.len() as u32 {
+        compare(format!("{:?}", original.moduleDatas.whole(at)), format!("{:?}", game.moduleDatas.whole(at)))
+    }
+    for ((field, ratio), count) in found {
+        println!("{field}\t{ratio}\t{count}")
     }
 }
 

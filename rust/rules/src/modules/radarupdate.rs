@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RadarUpdateModuleData : UpdateModuleData {
         /// in frames, time it takes the radar tower to build
         m_radarExtendTime: Real, "RadarExtendTime": INI::parseDurationReal;

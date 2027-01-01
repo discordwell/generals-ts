@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SalvageCrateCollideModuleData : CrateCollideModuleData {
         /// Chance to get a weapon upgrade, if possible
         m_weaponChance: Real = 1.0, "WeaponChance": INI::parsePercentToReal;

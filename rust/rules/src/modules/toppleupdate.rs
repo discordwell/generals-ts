@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ToppleUpdateModuleData : UpdateModuleData {
         m_toppleFX: FXListRef, "ToppleFX": parseFXList;
         m_bounceFX: FXListRef, "BounceFX": parseFXList;

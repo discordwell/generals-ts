@@ -26,6 +26,7 @@ mod armorset;
 pub mod classes;
 mod controlbar;
 mod cratesystem;
+mod finish;
 mod geometry;
 mod globaldata;
 mod handicap;
@@ -50,6 +51,7 @@ pub use armor::*;
 pub use armorset::*;
 pub use controlbar::*;
 pub use cratesystem::*;
+pub use finish::*;
 pub use geometry::*;
 pub use globaldata::*;
 pub use handicap::*;
@@ -84,6 +86,8 @@ use text::{AsciiString, NameKeyGenerator, UnicodeString, equalNoCase, isNone};
 pub struct Rules {
     /// All files are read: what comes now is a map's.
     pub isLoaded: bool,
+    /// For a game of how many steps a second the numbers are: `finish`. 0: of the files' 30, and more may be read.
+    pub rate: u32,
     pub TheNameKeyGenerator: NameKeyGenerator,
     pub TheGameText: GameText,
     pub TheGlobalData: GlobalData,

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PilotFindVehicleUpdateModuleData : BehaviorModuleData {
         m_scanFrames: u32, "ScanRate": INI::parseDurationUnsignedInt;
         m_scanRange: Real, "ScanRange": INI::parseReal;

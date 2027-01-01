@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct EnemyNearUpdateModuleData : UpdateModuleData {
         m_enemyScanDelayTime: u32 = LOGICFRAMES_PER_SECOND as u32, "ScanDelayTime": INI::parseDurationUnsignedInt;
     }

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpyVisionUpdateModuleData : UpdateModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_needsUpgrade: bool, "NeedsUpgrade": INI::parseBool;

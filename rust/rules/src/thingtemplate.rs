@@ -22,12 +22,12 @@ use crate::*;
 use bitflags::*;
 use enums::*;
 use fields::fields;
-use ini::Fields;
+use ini::{Fields, Rated};
 use std::any::Any;
 use text::shown;
 
 /// What an INI file says of one module of a template. `base` is what the class above has of it: `fields!` keeps it in the field of that name.
-pub trait ModuleData: Any + Send + Sync + std::fmt::Debug + Fields<Rules> {
+pub trait ModuleData: Any + Send + Sync + std::fmt::Debug + Fields<Rules> + Rated {
     fn as_any(&self) -> &dyn Any;
     fn as_any_mut(&mut self) -> &mut dyn Any;
     fn base(&self) -> Option<&dyn ModuleData> {
@@ -37,6 +37,7 @@ pub trait ModuleData: Any + Send + Sync + std::fmt::Debug + Fields<Rules> {
         None
     }
     fn setModuleTagNameKey(&mut self, key: NameKeyType);
+    fn copy(&self) -> Box<dyn ModuleData>;
     /// A new one, before its block is read. Some take a value from the other rules.
     fn begin(rules: &mut Rules) -> Self
     where
@@ -64,6 +65,9 @@ macro_rules! module_data {
             fn setModuleTagNameKey(&mut self, key: $crate::NameKeyType) {
                 self.m_moduleTagNameKey = key
             }
+            fn copy(&self) -> Box<dyn $crate::ModuleData> {
+                Box::new(self.clone())
+            }
             #[allow(unused_variables, unused_mut)]
             fn begin(rules: &mut $crate::Rules) -> Self {
                 let mut data = Self::default();
@@ -87,6 +91,12 @@ impl ModuleDatas {
     pub fn push(&mut self, data: Box<dyn ModuleData>) -> u32 {
         self.0.push(data);
         self.0.len() as u32 - 1
+    }
+    pub fn replace(&mut self, number: u32, data: Box<dyn ModuleData>) {
+        self.0[number as usize] = data
+    }
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut Box<dyn ModuleData>> {
+        self.0.iter_mut()
     }
     pub fn len(&self) -> usize {
         self.0.len()

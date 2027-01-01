@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ActiveShroudUpgradeModuleData : UpgradeModuleData {
         m_newShroudRange: Real, "NewShroudRange": INI::parseReal;
     }

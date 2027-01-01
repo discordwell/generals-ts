@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct OpenContainModuleData : UpdateModuleData {
         m_dieMuxData: DieMuxData, fields;
         /// how many things we can have inside (-1 = "I don't care")

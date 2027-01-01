@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct UnpauseSpecialPowerUpgradeModuleData : UpgradeModuleData {
         m_specialPower: SpecialPowerTemplateRef, "SpecialPowerTemplate": parseSpecialPowerTemplate;
     }

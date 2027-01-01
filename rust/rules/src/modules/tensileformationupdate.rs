@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct TensileFormationUpdateModuleData : UpdateModuleData {
         m_enabled: bool, "Enabled": INI::parseBool;
         m_crackSound: AsciiString, "CrackSound": parseAudioEventRTS;

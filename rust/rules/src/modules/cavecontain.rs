@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CaveContainModuleData : OpenContainModuleData {
         /// By default, all Caves will be grouped together as number 0
         m_caveIndexData: i32, "CaveIndex": INI::parseInt;

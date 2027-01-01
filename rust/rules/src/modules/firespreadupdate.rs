@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireSpreadUpdateModuleData : UpdateModuleData {
         m_oclEmbers: ObjectCreationListRef, "OCLEmbers": parseObjectCreationList;
         m_minSpreadTryDelayData: u32, "MinSpreadDelay": INI::parseDurationUnsignedInt;

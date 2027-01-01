@@ -22,9 +22,10 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ProneUpdateModuleData : BehaviorModuleData {
         /// Conversion from damage dealt to number of frames we cower
-        m_damageToFramesRatio: Real = 1.0, "DamageToFramesRatio": INI::parseReal;
+        m_damageToFramesRatio: Real = 1.0, "DamageToFramesRatio": inFrames(INI::parseReal);
     }
 }
 module_data!(ProneUpdateModuleData: BehaviorModuleData);

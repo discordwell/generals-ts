@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct UpgradeDieModuleData : DieModuleData {
         m_upgradeName: AsciiString, "UpgradeToRemove": INI::parseAsciiString;
     }

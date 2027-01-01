@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct GrantUpgradeCreateModuleData : CreateModuleData {
         /// name of the upgrade to be granted.
         m_upgradeName: AsciiString, "UpgradeToGrant": INI::parseAsciiString;

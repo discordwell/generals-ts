@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct VeterancyGainCreateModuleData : CreateModuleData {
         /// Level to set Object at
         m_startingLevel: VeterancyLevel = VeterancyLevel::LEVEL_REGULAR, "StartingLevel": INI::parseIndexList(TheVeterancyNames);

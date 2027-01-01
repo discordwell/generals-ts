@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SubObjectsUpgradeModuleData : UpgradeModuleData {
         m_showSubObjectNames: Vec<AsciiString>, "ShowSubObjects": INI::parseAsciiStringVectorAppend;
         m_hideSubObjectNames: Vec<AsciiString>, "HideSubObjects": INI::parseAsciiStringVectorAppend;

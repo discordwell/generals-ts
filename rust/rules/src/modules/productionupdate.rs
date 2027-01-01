@@ -31,6 +31,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ProductionUpdateModuleData : UpdateModuleData {
         /// has a door animation(s) upon unit built and exit
         m_numDoorAnimations: i32, "NumDoorAnimations": INI::parseInt;

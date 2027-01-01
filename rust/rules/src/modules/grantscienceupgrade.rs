@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct GrantScienceUpgradeModuleData : UpgradeModuleData {
         m_grantScienceName: AsciiString, "GrantScience": INI::parseAsciiString;
     }

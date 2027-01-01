@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct StickyBombUpdateModuleData : UpdateModuleData {
         m_attachToBone: AsciiString, "AttachToTargetBone": INI::parseAsciiString;
         m_offsetZ: Real = 10.0, "OffsetZ": INI::parseReal;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HiveStructureBodyModuleData : StructureBodyModuleData {
         m_damageTypesToPropagateToSlaves: DamageTypeFlags, "PropagateDamageTypesToSlavesWhenExisting": DamageTypeFlags::parseFlags;
         /// A subset of the damage types to propagate. Do not take them ourselves

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct TechBuildingBehaviorModuleData : UpdateModuleData {
         /// FXList to play when bldg is owned is updated
         m_pulseFX: FXListRef, "PulseFX": parseFXList;

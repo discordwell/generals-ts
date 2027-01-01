@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DockUpdateModuleData : UpdateModuleData {
         /// A positive number is an absolute, DYNAMIC_APPROACH_VECTOR_FLAG means dynamic vector
         m_numberApproachPositionsData: i32, "NumberApproachPositions": INI::parseInt;

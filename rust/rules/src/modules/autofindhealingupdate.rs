@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AutoFindHealingUpdateModuleData : BehaviorModuleData {
         m_scanFrames: u32, "ScanRate": INI::parseDurationUnsignedInt;
         m_scanRange: Real, "ScanRange": INI::parseReal;

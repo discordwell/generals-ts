@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BunkerBusterBehaviorModuleData : BehaviorModuleData {
         /// Upgrade required to kill garrisoned units
         m_upgradeRequired: AsciiString, "UpgradeRequired": INI::parseAsciiString;

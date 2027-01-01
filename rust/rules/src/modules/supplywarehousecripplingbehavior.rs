@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SupplyWarehouseCripplingBehaviorModuleData : UpdateModuleData {
         /// Time since last damage until I can start to heal
         m_selfHealSupression: u32, "SelfHealSupression": INI::parseDurationUnsignedInt;

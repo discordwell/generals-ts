@@ -102,6 +102,9 @@ impl<T> Overridables<T> {
         }
         at
     }
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.all.iter_mut().map(|entry| &mut entry.template)
+    }
     /// Under which name it was put here
     pub fn keyOf(&self, at: Ref<T>) -> NameKeyType {
         self.all[at.index()].key

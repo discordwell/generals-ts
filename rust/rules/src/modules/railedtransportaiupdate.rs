@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RailedTransportAIUpdateModuleData : AIUpdateModuleData {
         /// prefix to use for waypoint start and end points we'll look for
         m_pathPrefixName: AsciiString, "PathPrefixName": INI::parseAsciiString;

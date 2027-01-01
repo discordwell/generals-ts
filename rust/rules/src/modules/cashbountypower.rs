@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CashBountyPowerModuleData : SpecialPowerModuleData {
         m_defaultBounty: Real, "Bounty": INI::parsePercentToReal;
     }

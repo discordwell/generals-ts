@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ParticleUplinkCannonUpdateModuleData : BehaviorModuleData {
         m_beginChargeFrames: u32, "BeginChargeTime": INI::parseDurationUnsignedInt;
         m_raiseAntennaFrames: u32, "RaiseAntennaTime": INI::parseDurationUnsignedInt;

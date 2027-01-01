@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FirestormDynamicGeometryInfoUpdateModuleData : DynamicGeometryInfoUpdateModuleData {
         m_fxList: FXListRef, "FXList": parseFXList;
         m_particleSystem: [ParticleSystemTemplateRef; MAX_FIRESTORM_SYSTEMS as usize], "ParticleSystem1": place(0, parseParticleSystemTemplate), "ParticleSystem2": place(1, parseParticleSystemTemplate), "ParticleSystem3": place(2, parseParticleSystemTemplate), "ParticleSystem4": place(3, parseParticleSystemTemplate), "ParticleSystem5": place(4, parseParticleSystemTemplate), "ParticleSystem6": place(5, parseParticleSystemTemplate), "ParticleSystem7": place(6, parseParticleSystemTemplate), "ParticleSystem8": place(7, parseParticleSystemTemplate), "ParticleSystem9": place(8, parseParticleSystemTemplate), "ParticleSystem10": place(9, parseParticleSystemTemplate), "ParticleSystem11": place(10, parseParticleSystemTemplate), "ParticleSystem12": place(11, parseParticleSystemTemplate), "ParticleSystem13": place(12, parseParticleSystemTemplate), "ParticleSystem14": place(13, parseParticleSystemTemplate), "ParticleSystem15": place(14, parseParticleSystemTemplate), "ParticleSystem16": place(15, parseParticleSystemTemplate);

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ConvertToCarBombCrateCollideModuleData : CrateCollideModuleData {
         m_rangeOfEffect: u32;
         m_fxList: FXListRef, "FXList": parseFXList;

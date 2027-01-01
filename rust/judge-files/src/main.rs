@@ -5,6 +5,7 @@
 //!     judge-files show <name> <Zero Hour> [<Generals>]     all numbers of one file with their names
 //!     judge-files time <Zero Hour> [<Generals>]            how long it takes by kinds, without the reading from the disk
 //!     judge-files wagon | numbers                          what judge/ini.ts hands over, read by the crate `ini`
+//!     judge-files rates FOLDER                             which numbers of the rules are others in a game of 60 steps a second, and by how much
 //!     judge-files tokens                                   which tokens of the modules the crate `rules` does not know, of those that judge/rustrules.ts sends
 //!     judge-files saved                                    a PhysicsBehavior that judge/rustrules.ts has saved
 //!     judge-files rules <Zero Hour> [<Generals>]           the templates that rust/rules has, for judge/rustrules.ts
@@ -69,6 +70,7 @@ fn main() {
         Some("numbers") => wagon::numbers(),
         Some("saved") => templates::saved(),
         Some("tokens") => templates::tokens(),
+        Some("rates") => templates::rates(&open(&words[1..])),
         Some("rules") => templates::rules(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }

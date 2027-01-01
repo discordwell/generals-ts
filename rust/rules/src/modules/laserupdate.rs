@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct LaserUpdateModuleData : BehaviorModuleData {
         /// Used for the muzzle flare while laser active.
         m_particleSystemName: AsciiString, "MuzzleParticleSystem": INI::parseAsciiString;

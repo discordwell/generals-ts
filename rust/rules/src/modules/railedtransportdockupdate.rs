@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RailedTransportDockUpdateModuleData : DockUpdateModuleData {
         /// how long it takes to pull object inside once they're at the dock action point
         m_pullInsideDurationInFrames: u32, "PullInsideDuration": INI::parseDurationUnsignedInt;

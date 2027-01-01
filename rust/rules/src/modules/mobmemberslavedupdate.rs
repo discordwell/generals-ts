@@ -25,6 +25,7 @@ pub const DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS: i32 = 25;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MobMemberSlavedUpdateModuleData : UpdateModuleData {
         /// Distance from master I'm allowed when he's idle. If I go too far away, I'll come back.
         m_mustCatchUpRadius: i32 = DEFAULT_MUST_CATCH_UP_RADIUS, "MustCatchUpRadius": INI::parseInt;
@@ -32,7 +33,7 @@ fields! {
         m_noNeedToCatchUpRadius: i32 = DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS, "NoNeedToCatchUpRadius": INI::parseInt;
         m_squirrellinessRatio: Real, "Squirrelliness": INI::parseReal;
         /// after this many times outside the catchup radius, I die
-        m_catchUpCrisisBailTime: u32 = 999999, "CatchUpCrisisBailTime": INI::parseUnsignedInt;
+        m_catchUpCrisisBailTime: u32 = 999999, "CatchUpCrisisBailTime": inFrames(INI::parseUnsignedInt);
     }
 }
 module_data!(MobMemberSlavedUpdateModuleData: UpdateModuleData);

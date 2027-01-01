@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MaxHealthUpgradeModuleData : UpgradeModuleData {
         m_addMaxHealth: Real, "AddMaxHealth": INI::parseReal;
         m_maxHealthChangeType: MaxHealthChangeType = MaxHealthChangeType::SAME_CURRENTHEALTH, "ChangeType": INI::parseIndexList(TheMaxHealthChangeTypeNames);

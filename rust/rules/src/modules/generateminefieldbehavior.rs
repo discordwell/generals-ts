@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct GenerateMinefieldBehaviorModuleData : BehaviorModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_mineName: AsciiString, "MineName": INI::parseAsciiString;

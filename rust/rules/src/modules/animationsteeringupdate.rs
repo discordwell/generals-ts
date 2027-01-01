@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AnimationSteeringUpdateModuleData : UpdateModuleData {
         m_transitionFrames: u32, "MinTransitionTime": INI::parseDurationUnsignedInt;
     }

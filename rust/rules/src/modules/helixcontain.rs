@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HelixContainModuleData : TransportContainModuleData {
         m_payloadTemplateNameData: Vec<AsciiString>, "PayloadTemplateName": INI::parseAsciiStringVectorAppend;
         m_drawPips: bool = true, "ShouldDrawPips": INI::parseBool;

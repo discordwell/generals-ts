@@ -35,6 +35,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DieModuleData : BehaviorModuleData {
         m_dieMuxData: DieMuxData, fields;
     }

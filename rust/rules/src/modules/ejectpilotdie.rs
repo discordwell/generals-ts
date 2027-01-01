@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct EjectPilotDieModuleData : DieModuleData {
         m_oclInAir: ObjectCreationListRef, "AirCreationList": parseObjectCreationList;
         m_oclOnGround: ObjectCreationListRef, "GroundCreationList": parseObjectCreationList;

@@ -405,7 +405,7 @@ pub(crate) use crate::*;
 pub(crate) use bitflags::*;
 pub(crate) use enums::*;
 pub(crate) use fields::fields;
-pub(crate) use ini::{LOGICFRAMES_PER_SECOND, Seps};
+pub(crate) use ini::{LOGICFRAMES_PER_SECOND, Rated, Seps, inFrames, perFrame};
 pub(crate) use math::basetype::{Coord3D, RGBColor};
 pub(crate) use math::randomvalue::{DistributionType, RandomVariable};
 

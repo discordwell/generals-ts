@@ -61,6 +61,7 @@ fields! {
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BoneFXUpdateModuleData : UpdateModuleData {
         /// flags used to play or not play the effects
         m_damageFXTypes: DamageTypeFlags = DamageTypeFlags::ALL, "DamageFXTypes": DamageTypeFlags::parseFlags;
@@ -102,3 +103,21 @@ fn parseBoneParticleSystem(ini: &mut INI, info: &mut BoneParticleSystemInfo, rul
     info.particleSysTemplate = rules.findParticleSystemTemplate(ini.getNextSubToken("psys")?);
     Ok(())
 }
+impl Rated for BaseBoneListInfo {
+    fn rate(&mut self, steps: u32, _: &str) {
+        for delay in [&mut self.gameClientDelay, &mut self.gameLogicDelay] {
+            delay.m_low.rate(steps, "parseDurationReal");
+            delay.m_high.rate(steps, "parseDurationReal")
+        }
+    }
+}
+macro_rules! rated {
+    ($($Info:ident)*) => {$(
+        impl Rated for $Info {
+            fn rate(&mut self, steps: u32, parse: &str) {
+                self.base.rate(steps, parse)
+            }
+        }
+    )*};
+}
+rated!(BoneFXListInfo BoneOCLInfo BoneParticleSystemInfo);

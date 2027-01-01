@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpecialPowerModuleData : BehaviorModuleData {
         m_specialPowerTemplate: SpecialPowerTemplateRef, "SpecialPowerTemplate": parseSpecialPowerTemplate;
         m_initiateSound: AsciiString, "InitiateSound": parseAudioEventRTS;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PowerPlantUpdateModuleData : UpdateModuleData {
         /// in frames, time it takes the rods to be built
         m_rodsExtendTime: u32, "RodsExtendTime": INI::parseDurationUnsignedInt;

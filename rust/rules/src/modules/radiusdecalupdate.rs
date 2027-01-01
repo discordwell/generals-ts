@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RadiusDecalUpdateModuleData : UpdateModuleData {}
 }
 module_data!(RadiusDecalUpdateModuleData: UpdateModuleData);

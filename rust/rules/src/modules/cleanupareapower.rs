@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CleanupAreaPowerModuleData : SpecialPowerModuleData {
         m_cleanupMoveRange: Real, "MaxMoveDistanceFromLocation": INI::parseReal;
     }

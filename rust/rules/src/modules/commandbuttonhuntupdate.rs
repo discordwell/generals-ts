@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CommandButtonHuntUpdateModuleData : BehaviorModuleData {
         m_scanFrames: u32 = LOGICFRAMES_PER_SECOND as u32, "ScanRate": INI::parseDurationUnsignedInt;
         m_scanRange: Real = 9999.0, "ScanRange": INI::parseReal;

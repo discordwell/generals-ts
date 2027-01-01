@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HijackerUpdateModuleData : UpdateModuleData {
         m_attachToBone: AsciiString, "AttachToTargetBone": INI::parseAsciiString;
         m_parachuteName: AsciiString, "ParachuteName": INI::parseAsciiString;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct WeaponBonusUpdateModuleData : UpdateModuleData {
         /// Must be set on target
         m_requiredAffectKindOf: KindOfMaskType, "RequiredAffectKindOf": KindOfMaskType::parseFromINI;

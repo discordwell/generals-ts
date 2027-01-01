@@ -31,12 +31,13 @@ const DEFAULT_AERO_FRICTION: Real = 0.0;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PhysicsBehaviorModuleData : UpdateModuleData {
         m_mass: Real = DEFAULT_MASS, "Mass": INI::parsePositiveNonZeroReal;
         m_shockResistance: Real, "ShockResistance": INI::parsePositiveNonZeroReal;
-        m_shockMaxYaw: Real = DEFAULT_SHOCK_YAW, "ShockMaxYaw": INI::parsePositiveNonZeroReal;
-        m_shockMaxPitch: Real = DEFAULT_SHOCK_PITCH, "ShockMaxPitch": INI::parsePositiveNonZeroReal;
-        m_shockMaxRoll: Real = DEFAULT_SHOCK_ROLL, "ShockMaxRoll": INI::parsePositiveNonZeroReal;
+        m_shockMaxYaw: Real = DEFAULT_SHOCK_YAW, "ShockMaxYaw": perFrame(INI::parsePositiveNonZeroReal);
+        m_shockMaxPitch: Real = DEFAULT_SHOCK_PITCH, "ShockMaxPitch": perFrame(INI::parsePositiveNonZeroReal);
+        m_shockMaxRoll: Real = DEFAULT_SHOCK_ROLL, "ShockMaxRoll": perFrame(INI::parsePositiveNonZeroReal);
         m_forwardFriction: Real = DEFAULT_FORWARD_FRICTION, "ForwardFriction": parseFrictionPerSec;
         m_lateralFriction: Real = DEFAULT_LATERAL_FRICTION, "LateralFriction": parseFrictionPerSec;
         m_ZFriction: Real = DEFAULT_Z_FRICTION, "ZFriction": parseFrictionPerSec;

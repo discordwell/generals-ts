@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DozerAIUpdateModuleData : AIUpdateModuleData {
         /// how many health points per second the dozer repairs at
         m_repairHealthPercentPerSecond: Real, "RepairHealthPercentPerSecond": INI::parsePercentToReal;

@@ -24,6 +24,7 @@ const DEFAULT_UPDATE_RATE: u32 = LOGICFRAMES_PER_SECOND as u32;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HordeUpdateModuleData : BehaviorModuleData {
         /// how often to recheck our horde status
         m_updateRate: u32 = DEFAULT_UPDATE_RATE, "UpdateRate": INI::parseDurationUnsignedInt;

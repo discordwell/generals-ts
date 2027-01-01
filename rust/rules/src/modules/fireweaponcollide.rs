@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct FireWeaponCollideModuleData : CollideModuleData {
         m_collideWeaponTemplate: WeaponTemplateRef, "CollideWeapon": parseWeaponTemplate;
         m_requiredStatus: ObjectStatusMaskType, "RequiredStatus": ObjectStatusMaskType::parseFromINI;

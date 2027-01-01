@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MobNexusContainModuleData : OpenContainModuleData {
         /// max units that can be inside us
         m_slotCapacity: i32, "Slots": INI::parseInt;

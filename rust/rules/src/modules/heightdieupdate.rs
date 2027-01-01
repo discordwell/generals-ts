@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct HeightDieUpdateModuleData : UpdateModuleData {
         /// die at this height above terrain
         m_targetHeightAboveTerrain: Real, "TargetHeight": INI::parseReal;

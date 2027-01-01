@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct MoneyCrateCollideModuleData : CrateCollideModuleData {
         m_moneyProvided: u32, "MoneyProvided": INI::parseUnsignedInt;
         m_upgradeBoost: Vec<upgradePair>, "UpgradedBoost": parseUpgradePair;

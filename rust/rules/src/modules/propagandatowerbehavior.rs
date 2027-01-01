@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PropagandaTowerBehaviorModuleData : UpdateModuleData {
         m_scanRadius: Real = 1.0, "Radius": INI::parseReal;
         /// how frequently we do an update scan

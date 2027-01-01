@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SupplyTruckAIUpdateModuleData : AIUpdateModuleData {
         m_maxBoxesData: i32, "MaxBoxes": INI::parseInt;
         m_centerDelay: u32, "SupplyCenterActionDelay": INI::parseDurationUnsignedInt;

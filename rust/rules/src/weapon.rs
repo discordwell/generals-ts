@@ -21,7 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
-use ini::{ConvertDurationFromMsecsToFrames, Seps};
+use ini::{ConvertDurationFromMsecsToFrames, Seps, perFrame};
 use math::basetype::{Coord2D, REAL_TO_INT, REAL_TO_INT_FLOOR};
 use text::equalNoCase;
 
@@ -87,7 +87,7 @@ fields! {
         m_primaryDamageRadius: Real, "PrimaryDamageRadius": INI::parseReal;
         m_secondaryDamage: Real, "SecondaryDamage": INI::parseReal;
         m_secondaryDamageRadius: Real, "SecondaryDamageRadius": INI::parseReal;
-        m_shockWaveAmount: Real, "ShockWaveAmount": INI::parseReal;
+        m_shockWaveAmount: Real, "ShockWaveAmount": perFrame(INI::parseReal);
         m_shockWaveRadius: Real, "ShockWaveRadius": INI::parseReal;
         m_shockWaveTaperOff: Real, "ShockWaveTaperOff": INI::parseReal;
         m_attackRange: Real, "AttackRange": INI::parseReal;

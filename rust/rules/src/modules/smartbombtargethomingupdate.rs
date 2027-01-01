@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SmartBombTargetHomingUpdateModuleData : UpdateModuleData {
         m_courseCorrectionScalar: Real = 0.99, "CourseCorrectionScalar": INI::parseReal;
     }

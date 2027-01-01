@@ -24,6 +24,7 @@ const DEFAULT_MAX_LIFESPAN: u32 = 10 * LOGICFRAMES_PER_SECOND as u32;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DumbProjectileBehaviorModuleData : UpdateModuleData {
         /// The first airborne control point will be this high above the highest intervening terrain
         m_firstHeight: Real, "FirstHeight": INI::parseReal;

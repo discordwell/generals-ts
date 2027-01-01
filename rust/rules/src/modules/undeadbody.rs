@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct UndeadBodyModuleData : ActiveBodyModuleData {
         m_secondLifeMaxHealth: Real = 1.0, "SecondLifeMaxHealth": INI::parseReal;
     }

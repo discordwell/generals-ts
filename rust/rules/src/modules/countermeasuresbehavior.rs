@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CountermeasuresBehaviorModuleData : UpdateModuleData {
         m_upgradeMuxData: UpgradeMuxData, fields;
         m_flareTemplateName: AsciiString, "FlareTemplateName": INI::parseAsciiString;

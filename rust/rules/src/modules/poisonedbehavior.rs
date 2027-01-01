@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PoisonedBehaviorModuleData : UpdateModuleData {
         /// How often I retake poison damage dealt me
         m_poisonDamageIntervalData: u32, "PoisonDamageInterval": INI::parseDurationUnsignedInt;

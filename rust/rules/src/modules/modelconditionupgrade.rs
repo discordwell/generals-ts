@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ModelConditionUpgradeModuleData : UpgradeModuleData {
         m_conditionFlag: ModelConditionFlagType = ModelConditionFlagType::MODELCONDITION_INVALID, "ConditionFlag": ModelConditionFlags::parseSingleBitFromINI;
     }

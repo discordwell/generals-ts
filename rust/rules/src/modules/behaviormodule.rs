@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BehaviorModuleData {
         /// ModuleData's: module tag key, unique among all modules for an object instance
         m_moduleTagNameKey: NameKeyType;

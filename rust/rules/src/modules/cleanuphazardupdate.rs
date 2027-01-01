@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CleanupHazardUpdateModuleData : BehaviorModuleData {
         m_weaponSlot: WeaponSlotType = WeaponSlotType::PRIMARY_WEAPON, "WeaponSlot": INI::parseLookupList(TheWeaponSlotTypeNamesLookupList);
         m_scanFrames: u32, "ScanRate": INI::parseDurationUnsignedInt;

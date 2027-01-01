@@ -21,11 +21,13 @@
 use crate::*;
 use enums::*;
 use fields::fields;
+use ini::perFrame;
 
 pub const BIGNUM: Real = 99999.0;
 
 // -1 for a damaged one means "make the same as undamaged if not explicitly specified": see validate().
 fields! {
+    in Rules;
     #[derive(Clone)]
     pub struct LocomotorTemplate {
         m_name: AsciiString;
@@ -90,7 +92,7 @@ fields! {
         /// Thrust roll around X axis
         m_thrustRoll: Real, "ThrustRoll": INI::parseReal;
         /// how fast thrust things "wobble"
-        m_wobbleRate: Real, "ThrustWobbleRate": INI::parseReal;
+        m_wobbleRate: Real, "ThrustWobbleRate": perFrame(INI::parseReal);
         /// how much thrust things "wobble"
         m_minWobble: Real, "ThrustMinWobble": INI::parseReal;
         /// how much thrust things "wobble"

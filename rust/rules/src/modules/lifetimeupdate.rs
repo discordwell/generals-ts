@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct LifetimeUpdateModuleData : UpdateModuleData {
         m_minFrames: u32, "MinLifetime": INI::parseDurationUnsignedInt;
         m_maxFrames: u32, "MaxLifetime": INI::parseDurationUnsignedInt;

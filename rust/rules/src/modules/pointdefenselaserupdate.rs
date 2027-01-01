@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct PointDefenseLaserUpdateModuleData : BehaviorModuleData {
         m_weaponTemplate: WeaponTemplateRef, "WeaponTemplate": parseWeaponTemplate;
         m_primaryTargetKindOf: KindOfMaskType, "PrimaryTargetTypes": KindOfMaskType::parseFromINI;

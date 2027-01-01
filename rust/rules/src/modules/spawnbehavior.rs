@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SpawnBehaviorModuleData : BehaviorModuleData {
         /// How many spawn I maintain
         m_spawnNumberData: i32, "SpawnNumber": INI::parseInt;

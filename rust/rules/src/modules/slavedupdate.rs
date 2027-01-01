@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SlavedUpdateModuleData : UpdateModuleData {
         /// Distance from master I'm allowed when he's idle. If I go too far away, I'll come back.
         m_guardMaxRange: i32, "GuardMaxRange": INI::parseInt;

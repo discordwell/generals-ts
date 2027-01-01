@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct DeliverPayloadAIUpdateModuleData : AIUpdateModuleData {
         m_doorDelay: u32, "DoorDelay": INI::parseDurationUnsignedInt;
         /// How far away from target I can unload, plus how far after target I need to turn around at

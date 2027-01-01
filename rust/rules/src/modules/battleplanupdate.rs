@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct BattlePlanUpdateModuleData : BehaviorModuleData {
         m_specialPowerTemplate: SpecialPowerTemplateRef, "SpecialPowerTemplate": parseSpecialPowerTemplate;
         m_bombardmentPlanAnimationFrames: u32, "BombardmentPlanAnimationTime": INI::parseDurationUnsignedInt;

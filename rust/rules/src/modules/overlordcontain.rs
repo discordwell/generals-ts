@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct OverlordContainModuleData : TransportContainModuleData {
         m_payloadTemplateNameData: Vec<AsciiString>, "PayloadTemplateName": INI::parseAsciiStringVectorAppend;
         m_experienceSinkForRider: bool = true, "ExperienceSinkForRider": INI::parseBool;

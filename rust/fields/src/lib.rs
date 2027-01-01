@@ -41,6 +41,8 @@
 //! - `state` in the place of `version 2` is for a class that the original does not save at all.
 //! - Without either nothing is saved, as for what an INI file says, or the class writes `impl Snapshot` and `impl State` by hand.
 //!
+//! `in Rules` also writes `impl Rated`: all numbers turned from 30 frames a second into the steps of a game, by what the functions of the table read (crate `ini`, rate.rs).
+//!
 //! `Debug` comes with it: `{:?}` writes all fields with their names, and judge/rustrules.ts holds them against the same fields in the TypeScript engine, and `X::TOKENS`, the tokens with their fields and
 //! functions, against its table.
 
@@ -137,6 +139,7 @@ macro_rules! declaration {
                 Ok(true)
             }
         }
+        $crate::rated! { [$($generic)*] $class [$($base)?] $( [$(, fields $($as)?)?] $field [$($(stringify!($parse), " ",)+)?]; )* }
         $crate::snapshot! { [$($version)?] $class [$($base)?] $( [$(, save $(($($how)*))?)?] $field; )* }
         $crate::state! {
             [$(version $version)? $(state $($isState)?)?] $class [$($base)?] $( [$(save $(($($how)*))?)? $(state $($state)?)? $(derived $($derived)?)?] $field; )*
@@ -164,6 +167,23 @@ macro_rules! also {
             return Ok(true);
         }
     };
+}
+
+/// Only for what an INI file says: `in Rules`.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! rated {
+    ([] $class:ident [$($base:ident)?] $( [$($as:tt)*] $field:ident [$($parse:tt)*]; )*) => {
+        impl $crate::ini::Rated for $class {
+            #[allow(unused_variables, unused_imports)]
+            fn rate(&mut self, steps: u32, _: &str) {
+                use $crate::ini::Unrated as _;
+                $( <$base as $crate::ini::Rated>::rate(&mut self.base, steps, ""); )?
+                $( $crate::ini::Field(&mut self.$field).rate(steps, concat!($($parse)*)); )*
+            }
+        }
+    };
+    ($($other:tt)*) => {};
 }
 
 #[doc(hidden)]

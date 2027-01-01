@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ExperienceScalarUpgradeModuleData : UpgradeModuleData {
         m_addXPScalar: Real, "AddXPScalar": INI::parseReal;
     }

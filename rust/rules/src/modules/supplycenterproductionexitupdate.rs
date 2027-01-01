@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct SupplyCenterProductionExitUpdateModuleData : UpdateModuleData {
         m_unitCreatePoint: Coord3D, "UnitCreatePoint": INI::parseCoord3D;
         m_naturalRallyPoint: Coord3D, "NaturalRallyPoint": INI::parseCoord3D;

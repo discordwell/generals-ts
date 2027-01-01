@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct GarrisonContainModuleData : OpenContainModuleData {
         /// if T, then I heal objects that are inside of me
         m_doIHealObjects: bool, "HealObjects": INI::parseBool;

@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct RadarUpgradeModuleData : UpgradeModuleData {
         /// Super radar, ignores radarDisabled checks
         m_isDisableProof: bool, "DisableProof": INI::parseBool;

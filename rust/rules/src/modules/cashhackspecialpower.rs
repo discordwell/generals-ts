@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct CashHackSpecialPowerModuleData : SpecialPowerModuleData {
         m_upgrades: Vec<CashHackSpecialPowerModuleData_Upgrades>, "UpgradeMoneyAmount": parseCashHackUpgradePair;
         /// the amount of money that we will steal

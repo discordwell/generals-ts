@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct ReplaceObjectUpgradeModuleData : UpgradeModuleData {
         m_replaceObjectName: AsciiString, "ReplaceObject": INI::parseAsciiString;
     }

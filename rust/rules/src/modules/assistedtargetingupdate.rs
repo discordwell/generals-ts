@@ -22,6 +22,7 @@ use super::*;
 
 fields! {
     in Rules;
+    #[derive(Clone)]
     pub struct AssistedTargetingUpdateModuleData : UpdateModuleData {
         m_clipSize: i32 = 1, "AssistingClipSize": INI::parseInt;
         m_weaponSlot: WeaponSlotType = WeaponSlotType::PRIMARY_WEAPON, "AssistingWeaponSlot": INI::parseLookupList(TheWeaponSlotTypeNamesLookupList);
