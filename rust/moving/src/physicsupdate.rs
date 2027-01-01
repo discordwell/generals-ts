@@ -111,7 +111,7 @@ impl PhysicsBehavior {
         w[this].m_motiveForceExpires = w.getFrame() + frames(w, MOTIVE_FRAMES)
     }
 
-    /// Apply a shockwave force at the object's CG
+    /// Apply a shockwave force at the object's CG. The rules have it for the steps of this game.
     pub fn applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D) {
         let mut resistedForce = *force;
         let resistance = data::<PhysicsBehaviorModuleData>(w, this.idx()).m_shockResistance;
@@ -124,7 +124,6 @@ impl PhysicsBehavior {
                 resistance
             },
         );
-        resistedForce.scale(perStep(w, 1.0));
         Self::applyForce(w, this, &resistedForce)
     }
     /// Apply a random rotation at the object's CG

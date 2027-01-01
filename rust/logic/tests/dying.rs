@@ -266,6 +266,44 @@ fn a_helicopter_comes_down_in_a_spiral_and_leaves_its_wreck() {
     }
 }
 
+/// With 60 steps it threw him up half as fast and a quarter as high: the force was turned over twice.
+#[test]
+fn a_blast_throws_as_high_however_fine_the_steps_are() {
+    let high = WAYS.map(|way| {
+        let mut files = Files::new();
+        let physics = files.physics();
+        let soldier = files.thing("soldier", &[KindOfType::KINDOF_INFANTRY], 100.0, post(10.0), &[physics]);
+        let m_affectsMask = (WeaponAffectsMaskType::WEAPON_AFFECTS_ENEMIES.0 | WeaponAffectsMaskType::WEAPON_AFFECTS_NEUTRALS.0) as u32;
+        let bomb = WeaponTemplate {
+            m_primaryDamage: 1.0,
+            m_primaryDamageRadius: 50.0,
+            m_shockWaveAmount: 3.0,
+            m_shockWaveRadius: 100.0,
+            m_affectsMask,
+            ..Default::default()
+        };
+        let bomb = files.0.TheWeaponStore.put(files.0.TheNameKeyGenerator.nameToKey(b"bomb"), bomb, false);
+        let mut game = files.begin(way);
+        let (from, it) = (game.put(soldier, 0, -10.0, 0.0, 0.0), game.put(soldier, 1, 20.0, 0.0, 0.0));
+        game.wait(0.1);
+        game.w.now(from, |w| {
+            let id = w.getID(from);
+            weapons::dealDamageInternal(w, bomb, id, ObjectID::INVALID_ID, &Coord3D::default(), &WeaponBonus::default(), false)
+        });
+        let mut high = 0.0;
+        for _ in 0..3 * game.steps {
+            logic::update(&mut game.w);
+            let z = game.w[it].getPosition().z;
+            if z > high {
+                high = z
+            }
+        }
+        high
+    });
+    assert!(high[0] > 20.0, "{high:?}");
+    same(&high, 1.0)
+}
+
 #[test]
 fn whoever_is_poisoned_is_hurt_for_a_while_until_he_is_healed() {
     let left = WAYS.map(|way| {
