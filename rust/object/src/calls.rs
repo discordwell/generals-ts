@@ -568,6 +568,8 @@ calls! {
     fn ActionManager_canDoSpecialPower(w: &W, object: Obj, power: SpecialPowerTemplateRef, target: Option<Obj>, loc: Option<&Coord3D>, source: CommandSourceType, commandOptions: u32) -> bool = false;
     fn ScriptEngine_notifyOfTriggeredSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
     fn ScriptEngine_notifyOfCompletedSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
+    /// Runs `does`, in which thousands of things may look anew, and draws what they see together when it is over. It must not ask who sees what.
+    fn PartitionManager_manyLooks(w: &mut Now, does: &mut dyn FnMut(&mut Now)) -> () = does(w);
     fn PartitionManager_doShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
     fn PartitionManager_undoShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
     fn PartitionManager_doShroudCover(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);

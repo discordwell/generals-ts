@@ -275,8 +275,10 @@ pub struct Ground {
     rows: Vec<u32>,
     rowLengths: Vec<u8>,
     longRows: BTreeMap<u32, Vec<u32>>,
-    /// Gates between which a way exists have the same number. It is worked out when somebody asks.
+    /// Gates between which a way exists have the same number. It is worked out when somebody asks, and kept where a change of the map leaves them together: see `reconnect`.
     parts: OnceLock<Vec<u32>>,
+    /// Numbers for parts that come later: no gate has them.
+    nextPart: u32,
     pub memory: Memory,
     /// Those that got new fields when it was made anew last
     newTiles: Vec<u32>,
@@ -323,6 +325,7 @@ impl Ground {
             rowLengths: vec![0; tiles],
             longRows: BTreeMap::new(),
             parts: OnceLock::new(),
+            nextPart: 0,
             memory: Memory::default(),
             newTiles: Vec::new(),
         }
@@ -338,6 +341,12 @@ impl Ground {
     }
     pub fn partOfGate(&self, gate: u32) -> u32 {
         self.parts.get_or_init(|| self.connectGates())[gate as usize]
+    }
+
+    /// For a test: has nobody to work out what hangs together?
+    #[cfg(test)]
+    pub fn isConnected(&self) -> bool {
+        self.parts.get().is_some()
     }
 
     // ---- made anew
@@ -510,6 +519,14 @@ impl Ground {
         }
         inOrder(&mut again);
         let before: Vec<Vec<u32>> = again.iter().map(|tile| self.gatesOf(*tile).to_vec()).collect();
+        // Most buildings stand in the open, and around them everything still hangs together.
+        let parts = self.parts.take().filter(|_| !isTailNew).map(|parts| {
+            let mut near = Vec::new();
+            again.iter().for_each(|tile| shape.around(*tile, |tile| near.push(tile)));
+            inOrder(&mut near);
+            let together = self.partsWithin(&near);
+            (parts, near, together)
+        });
         if isTailNew {
             self.renewTail(shape)
         }
@@ -517,7 +534,9 @@ impl Ground {
         for &tile in &again {
             self.fields[tile as usize] = self.makeFields(shape, tile, known)
         }
-        self.parts.take();
+        if let Some(parts) = parts.and_then(|(parts, near, together)| self.reconnect(parts, &near, &together)) {
+            self.parts = OnceLock::from(parts)
+        }
         self.version = version;
         if isTailNew {
             self.memory = Memory::default()
@@ -714,6 +733,59 @@ impl Ground {
             padded[to..to + countY as usize].copy_from_slice(&self.cells[from..from + countY as usize])
         }
         padded
+    }
+    /// The gates of these tiles, in their order, and for each of them the place of the first one to which a way leads that stays inside of these tiles
+    fn partsWithin(&self, tiles: &[u32]) -> (Vec<u32>, Vec<usize>) {
+        let mut gates: Vec<u32> = tiles.iter().flat_map(|tile| self.gatesOf(*tile)).copied().collect();
+        inOrder(&mut gates);
+        let mut part: Vec<usize> = (0..gates.len()).collect();
+        let root = |part: &[usize], mut at: usize| {
+            while part[at] != at {
+                at = part[at]
+            }
+            at
+        };
+        for tile in tiles {
+            let row = self.gatesOf(*tile);
+            for (slot, with) in self.fields(*tile).part.iter().enumerate().filter(|(slot, with)| **with as usize != *slot) {
+                let [a, b] = [row[slot], row[*with as usize]].map(|gate| root(&part, gates.partition_point(|it| *it < gate)));
+                part[a.max(b)] = a.min(b)
+            }
+        }
+        (0..gates.len()).for_each(|at| part[at] = root(&part, at));
+        (gates, part)
+    }
+    /// What hangs together after something has changed in the middle of the tiles `near`, out of what did before: `parts` of all gates, and `before` of those within. Only gates through which one leaves these tiles matter to the rest of the map. As long as
+    /// those that hung together within still do, nothing has come apart anywhere. Else None, and it is worked out anew for the whole map.
+    fn reconnect(&mut self, mut parts: Vec<u32>, near: &[u32], before: &(Vec<u32>, Vec<usize>)) -> Option<Vec<u32>> {
+        let (gates, now) = self.partsWithin(near);
+        let leadsOut = |gate: u32| self.gateTile[gate as usize * 2..][..2].iter().any(|tile| near.binary_search(tile).is_err());
+        let mut became = vec![None; before.0.len()];
+        for (at, gate) in gates.iter().enumerate().filter(|(_, gate)| leadsOut(**gate)) {
+            let was = before.1[before.0.binary_search(gate).ok()?];
+            if *became[was].get_or_insert(now[at]) != now[at] {
+                return None;
+            }
+        }
+        // The first one of each part comes before the others.
+        let mut numbers: Vec<Option<u32>> = vec![None; gates.len()];
+        for (at, gate) in gates.iter().enumerate().filter(|(_, gate)| leadsOut(**gate)) {
+            let mine = parts[*gate as usize];
+            let number = *numbers[now[at]].get_or_insert(mine);
+            if number != mine {
+                // Two parts of the map have become one.
+                parts.iter_mut().filter(|it| **it == mine).for_each(|it| *it = number);
+                numbers.iter_mut().filter(|it| **it == Some(mine)).for_each(|it| *it = Some(number))
+            }
+        }
+        self.nextPart = self.nextPart.max(self.gateCount as u32);
+        for (at, gate) in gates.iter().enumerate() {
+            parts[*gate as usize] = *numbers[now[at]].get_or_insert_with(|| {
+                self.nextPart += 1;
+                self.nextPart
+            })
+        }
+        Some(parts)
     }
     /// Finds out which gates hang together.
     fn connectGates(&self) -> Vec<u32> {

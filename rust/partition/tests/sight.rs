@@ -7,6 +7,7 @@ use partition::PartitionManager;
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
+use xfer::State;
 
 const PLAYERS: u8 = 6;
 const FAST: Order = Order::Fast(1);
@@ -60,8 +61,23 @@ fn circles_for_many_sets_of_players_leave_it_too() {
     let sets: Vec<Players> = (0..64).flat_map(|i| [Players::of(i), Players(all.0 & !Players::of(i).0), Players(3 << (i % 63))]).chain([all]).collect();
     circles(64, &sets, 1200, 60)
 }
+fn draw(p: &mut PartitionManager, (isLook, isNew, pos, radius, players): (bool, bool, Coord3D, f32, Players)) {
+    match (isLook, isNew) {
+        (true, true) => p.doShroudReveal(&pos, radius, players),
+        (true, false) => p.undoShroudReveal(&pos, radius, players),
+        (false, true) => p.doShroudCover(&pos, radius, players),
+        (false, false) => p.undoShroudCover(&pos, radius, players),
+    }
+}
+fn bytesOf(p: &PartitionManager) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    p.sight.put(&mut bytes);
+    bytes
+}
 fn circles(count: u8, sets: &[Players], rounds: usize, compared: usize) {
-    let mut w = world(FAST, 1, Rules::default());
+    // The same once more, many circles at a time and on three threads
+    let (mut w, mut other) = (world(FAST, 1, Rules::default()), world(FAST, 3, Rules::default()));
+    let mut waiting: Vec<(bool, bool, Coord3D, f32, Players)> = Vec::new();
     let p = w.the_mut::<PartitionManager>();
     let mut theirs = vec![vec![[1i16, 0]; count as usize]; p.cells.count()];
     assert_eq!(levels(p, count), theirs, "before anybody has looked");
@@ -89,18 +105,21 @@ fn circles(count: u8, sets: &[Players], rounds: usize, compared: usize) {
         for cell in cells {
             (0..count).filter(|player| players.has(*player)).for_each(|player| change(&mut theirs[cell][player as usize]))
         }
-        match (isLook, isNew) {
-            (true, true) => p.doShroudReveal(&pos, radius, players),
-            (true, false) => p.undoShroudReveal(&pos, radius, players),
-            (false, true) => p.doShroudCover(&pos, radius, players),
-            (false, false) => p.undoShroudCover(&pos, radius, players),
+        draw(p, (isLook, isNew, pos, radius, players));
+        waiting.push((isLook, isNew, pos, radius, players));
+        if round % 20 == 0 {
+            let all = std::mem::take(&mut waiting);
+            other.now_nobody(|w| PartitionManager_manyLooks(w, &mut |w| all.iter().for_each(|it| draw(w.the_mut(), *it))));
+            assert!(bytesOf(p) == bytesOf(other.the()), "round {round}: one after the other and together")
         }
+        let too = other.the_mut::<PartitionManager>();
         // The whole map, once, for good, and dark again
         let player = dice.below(count as usize);
         let all = theirs.iter_mut().map(|cell| &mut cell[player]);
         match round % 100 {
             20 => {
                 p.revealMapForPlayer(player as u8);
+                too.revealMapForPlayer(player as u8);
                 all.for_each(|it| {
                     addLooker(it);
                     removeLooker(it)
@@ -108,13 +127,16 @@ fn circles(count: u8, sets: &[Players], rounds: usize, compared: usize) {
             }
             40 => {
                 p.revealMapForPlayerPermanently(player as u8);
+                too.revealMapForPlayerPermanently(player as u8);
                 all.for_each(addLooker);
                 assert_eq!(levels(p, count), theirs, "round {round}, all for player {player}");
                 p.undoRevealMapForPlayerPermanently(player as u8);
+                too.undoRevealMapForPlayerPermanently(player as u8);
                 theirs.iter_mut().for_each(|cell| removeLooker(&mut cell[player]))
             }
             60 => {
                 p.shroudMapForPlayer(player as u8);
+                too.shroudMapForPlayer(player as u8);
                 all.for_each(|it| {
                     addShrouder(it);
                     removeShrouder(it)

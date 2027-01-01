@@ -403,6 +403,10 @@ impl<'a> Now<'a> {
     pub fn the_mut<T: One>(&mut self) -> &mut T {
         self.0.world_mut().the_mut()
     }
+    /// For work that several threads can share, while nobody else is at work
+    pub fn threads(&self) -> std::sync::Arc<threads::Threads> {
+        self.0.world().threads.clone()
+    }
     /// For a function of something that is there once and needs the world beside it.
     pub fn with<T: One, R>(&mut self, does: impl FnOnce(&mut T, &mut Now) -> R) -> R {
         let mut one = self.0.world_mut().lend::<T>();

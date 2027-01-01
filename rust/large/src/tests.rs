@@ -74,7 +74,7 @@ fn a_ground_that_is_made_anew_in_parts_is_the_whole_one() {
         .map(|(surfaces, isCrusher, radius)| Kind { surfaces, isCrusher, radius, isInside: false })
         .to_vec();
     let threads = Threads::new(3);
-    let (mut map, mut number, mut kept, mut tails) = (LargeMap::default(), 1, 0, [0; 2]);
+    let (mut map, mut number, mut kept, mut tails, mut still) = (LargeMap::default(), 1, 0, [0; 2], 0);
     for round in 0..40 {
         for _ in 0..if round == 0 { 260 } else { 1 + chance.upTo(2) } {
             let (x, y) = (chance.upTo(WIDTH - 1), chance.upTo(HEIGHT - 1));
@@ -107,6 +107,7 @@ fn a_ground_that_is_made_anew_in_parts_is_the_whole_one() {
         let isSite = |id: ObjectID| id.0 % 5 == 0 && id.0 + 3 > number;
         map.renew(&pf, &threads, &mut touched, round as u32 + 1, &kinds, isSite);
         pf.m_cells.m_changed = touched;
+        still += (0..kinds.len()).filter(|i| round > 0 && map.at(*i).alone.isConnected()).count();
         map.prepare(&threads, 50);
         let mut whole = LargeMap::default();
         whole.renew(&pf, &threads, &mut [], round as u32 + 1, &kinds, isSite);
@@ -136,5 +137,6 @@ fn a_ground_that_is_made_anew_in_parts_is_the_whole_one() {
         }
     }
     assert!(kept > 100, "no search was ever kept");
+    assert!(still > 20, "what hangs together was worked out anew nearly each time: kept {still} times");
     assert!(tails[0] > 20 && tails[1] > 20, "no border was ragged, or no tile had many gates: {tails:?}")
 }

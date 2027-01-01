@@ -41,8 +41,10 @@ fn holeModule(w: &W, hole: Obj) -> Option<Idx<RebuildHoleBehavior>> {
 }
 /// Wiggle it a little :) Places around `from`, on the edges of squares that grow until `limit`, two at a time: on the one edge and across from it. `isCoarse`: with twice the steps. A fault of the C++: where it does not stop
 /// at both, a good place on the second edge is lost unless it is the last of its row.
-pub(crate) fn wiggle(from: &Coord3D, limit: Real, isCoarse: bool, stopsAtBoth: bool, isGood: impl Fn(&Coord3D) -> bool) -> Option<Coord3D> {
+pub(crate) fn wiggle(w: &Now, from: &Coord3D, limit: Real, isCoarse: bool, stopsAtBoth: bool, isGood: impl Fn(&W, &Coord3D) -> bool + Sync) -> Option<Coord3D> {
     const CELL: Real = PATHFIND_CELL_SIZE_F;
+    /// Near a base that is full it looks at hundreds of places, and each takes a while: so many pairs at a time, on all threads.
+    const PAIRS: usize = 16;
     let more = if isCoarse { CELL } else { 0.0 };
     let mut posOffset: Real = 0.0;
     while posOffset < limit {
@@ -52,20 +54,24 @@ pub(crate) fn wiggle(from: &Coord3D, limit: Real, isCoarse: bool, stopsAtBoth: b
             let (along, across) = if isAlongX { (from.x, from.y) } else { (from.y, from.x) };
             let place = |along, across| if isAlongX { Coord3D { x: along, y: across, z: from.z } } else { Coord3D { x: across, y: along, z: from.z } };
             let edge = across - offset;
-            let mut at = along - offset;
-            let mut last = None;
+            let (mut at, mut pairs) = (along - offset, Vec::new());
             while at <= along + offset {
                 at += more;
-                let pos = place(at, edge);
-                if isGood(&pos) {
-                    return Some(pos);
-                }
-                let pos = place(at, edge + posOffset);
-                last = Some(pos).filter(&isGood);
-                if stopsAtBoth && last.is_some() {
-                    return last;
-                }
+                pairs.push([place(at, edge), place(at, edge + posOffset)]);
                 at += CELL
+            }
+            let mut last = None;
+            for pairs in pairs.chunks(PAIRS) {
+                let good = w.ask_each(pairs.len(), |w, i| pairs[i].map(|pos| isGood(w, &pos)));
+                for ([one, other], [isOneGood, isOtherGood]) in pairs.iter().zip(good) {
+                    if isOneGood {
+                        return Some(*one);
+                    }
+                    last = isOtherGood.then_some(*other);
+                    if stopsAtBoth && last.is_some() {
+                        return last;
+                    }
+                }
             }
             if last.is_some() {
                 return last;
@@ -247,7 +253,7 @@ impl AIPlayer {
         }
         pos.z += TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
         w[dozer].m_ai?;
-        let isLegal = |w: &Now, pos: &Coord3D, options: i32| {
+        let isLegal = |w: &W, pos: &Coord3D, options: i32| {
             BuildAssistant::isLocationLegalToBuild(w, pos, bldgPlan, angle, options, Some(dozer), Some(player)) == LegalBuildCode::LBC_OK
         };
         // If there's enemy units or structures, don't build/rebuild.
@@ -258,7 +264,7 @@ impl AIPlayer {
         if !isLegal(w, &pos, FREE_AND_REACHABLE) {
             let isSkirmish = Self::isSkirmishAI(w, this);
             let limit = if isSkirmish { 120.0 } else { 10.0 } * PATHFIND_CELL_SIZE_F;
-            if let Some(better) = wiggle(&pos, limit, isSkirmish, false, |pos| isLegal(w, pos, FREE_AND_REACHABLE)) {
+            if let Some(better) = wiggle(w, &pos, limit, isSkirmish, false, |w, pos| isLegal(w, pos, FREE_AND_REACHABLE)) {
                 pos = better
             } // or where we meant to: no enemy stands there.
         }

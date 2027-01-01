@@ -142,7 +142,7 @@ fn isFar(from: &Coord3D, to: &Coord3D) -> bool {
 /// Into a building that he need not go around (he enters it, captures it, unloads there), or out of it, only the original's search finds a way, and that looks at cell after cell in all directions, up to 30,000 of them. So in a large battle whoever is
 /// far away, or for whom that search has given up, has his way up to the wall read off the ground, and searches only from there on.
 fn goUpAndIn(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> {
-    let mut way = object::Large_findPath(w, set, from, to, 0.0).flatten()?;
+    let mut way = w.timed("largePath", |w| object::Large_findPath(w, set, from, to, 0.0)).flatten()?;
     let end = way.m_nodes.last()?.m_pos;
     // No way leads near it. He goes as far as he comes.
     if isFar(&end, to) {
@@ -233,7 +233,7 @@ pub fn fill() {
         }
         if w.isOptimized()
             && object::Large_isWay(w, to, ignore)
-            && let Some(way) = object::Large_findPath(w, set, from, to, 0.0)
+            && let Some(way) = w.timed("largePath", |w| object::Large_findPath(w, set, from, to, 0.0))
         {
             return way;
         }
@@ -257,7 +257,7 @@ pub fn fill() {
         }
         if w.isOptimized()
             && object::Large_isWay(w, to, ignore)
-            && let Some(way) = object::Large_findPath(w, set, from, to, pathCostMultiplier)
+            && let Some(way) = w.timed("largePath", |w| object::Large_findPath(w, set, from, to, pathCostMultiplier))
         {
             if let Some(end) = way.as_ref().and_then(|way| way.m_nodes.last()) {
                 *to = end.m_pos
@@ -282,7 +282,7 @@ pub fn fill() {
         if w.isOptimized() {
             let (from, end) = (*w[w.me()].getPosition(), w[original].m_nodes.last()?.m_pos);
             if object::Large_isWay(w, &end, ObjectID::INVALID_ID)
-                && let Some(way) = object::Large_findPath(w, set, &from, &end, 0.0)
+                && let Some(way) = w.timed("largePath", |w| object::Large_findPath(w, set, &from, &end, 0.0))
             {
                 return way;
             }

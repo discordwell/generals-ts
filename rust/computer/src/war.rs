@@ -165,9 +165,9 @@ impl AISkirmishPlayer {
     pub fn wageWar(w: &mut Now, this: Idx<AISkirmishPlayer>) {
         let (every, turn) = (2 * stepsPerSecond(w), w[this].m_playerIndex as u32);
         if (w.getFrame() + turn * 7) % every == 0 {
-            Self::leadArmies(w, this);
-            Self::callStrays(w, this);
-            Self::setOut(w, this)
+            w.timed("leadArmies", |w| Self::leadArmies(w, this));
+            w.timed("callStrays", |w| Self::callStrays(w, this));
+            w.timed("setOut", |w| Self::setOut(w, this))
         }
     }
 

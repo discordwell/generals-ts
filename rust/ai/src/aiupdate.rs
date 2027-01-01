@@ -683,7 +683,7 @@ impl AIUpdateInterface {
             let ignore = w[this].m_ignoreObstacleID;
             Pathfinder_setIgnoreObstacleID(w, ignore);
             // compute a ground-based path
-            let way = if w.isOptimized() { Large_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon) } else { None };
+            let way = if w.isOptimized() { w.timed("largeAttackPath", |w| Large_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon)) } else { None };
             let path = match way {
                 Some(LargeAttackWay::Way(path)) => Some(path),
                 Some(LargeAttackWay::NoWay) => None,

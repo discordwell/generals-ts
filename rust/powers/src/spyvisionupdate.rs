@@ -154,25 +154,28 @@ impl SpyVisionUpdate {
         let enemies = list.m_enemies[playerToSetFor as usize];
         let players: Vec<Idx<Player>> =
             (0..list.getPlayerCount() as u8).filter(|player| enemies.has(*player) || isNoted && !setting).map(|player| list.getNthPlayer(player)).collect();
-        for enemy in players {
-            if RTS::GENERALS() {
-                let it = &mut w[enemy];
-                if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, playerToSetFor) {
-                    Player::objects(w, enemy).collect::<Vec<_>>().into_iter().for_each(|it| Object_handlePartitionCellMaintenance(w, it))
+        // All that they have looks anew.
+        PartitionManager_manyLooks(w, &mut |w| {
+            for enemy in players.iter().copied() {
+                if RTS::GENERALS() {
+                    let it = &mut w[enemy];
+                    if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, playerToSetFor) {
+                        Player::objects(w, enemy).collect::<Vec<_>>().into_iter().for_each(|it| Object_handlePartitionCellMaintenance(w, it))
+                    }
+                    continue;
                 }
-                continue;
-            }
-            if isNoted {
-                let spies = &mut w[enemy].m_spies;
-                match spies.iter().position(|it| *it == spy) {
-                    _ if setting => spies.push(spy.clone()),
-                    Some(at) => _ = spies.remove(at),
-                    None => continue,
+                if isNoted {
+                    let spies = &mut w[enemy].m_spies;
+                    match spies.iter().position(|it| *it == spy) {
+                        _ if setting => spies.push(spy.clone()),
+                        Some(at) => _ = spies.remove(at),
+                        None => continue,
+                    }
                 }
+                let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, spy.m_whichUnits)).collect();
+                spied.into_iter().for_each(|it| setVisionSpied(w, it, setting, playerToSetFor))
             }
-            let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, spy.m_whichUnits)).collect();
-            spied.into_iter().for_each(|it| setVisionSpied(w, it, setting, playerToSetFor))
-        }
+        });
         w[this].m_currentlyActive = setting
     }
 }

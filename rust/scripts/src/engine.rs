@@ -23,7 +23,7 @@
 //!
 //! All of it is a deed in HEAD, before any unit has its turn: a script sees what the one before it has done, in both orders.
 
-use crate::conditions::{KindsNamed, isCommandButtonReady, isTeamContained};
+use crate::conditions::{KindsAsked, isCommandButtonReady, isTeamContained};
 use crate::page::{ActionRef, showAction};
 use crate::scripts::*;
 use crate::templates::*;
@@ -229,8 +229,8 @@ fields! {
         m_allObjectTypeLists: Vec<ObjectTypes>, state;
         /// How often a script has changed one of them
         m_listsChanged: u32, state;
-        /// By the number of a condition: of which kinds of things it asks. From its words and m_allObjectTypeLists, after so many changes
-        m_templatesOf: (u32, Vec<Option<Arc<KindsNamed>>>), derived;
+        /// By the number of a condition: of which kinds of things it asks. From its words and m_allObjectTypeLists
+        m_kindsAsked: KindsAsked, derived;
         m_objectsShouldReceiveDifficultyBonus: bool = true, state;
         m_ChooseVictimAlwaysUsesNormal: bool, state;
         m_shownMPLocalDefeatWindow: bool, state;

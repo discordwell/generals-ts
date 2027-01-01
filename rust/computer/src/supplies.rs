@@ -233,8 +233,8 @@ impl AIPlayer {
         let mut location = towards(&at, &away, radius);
         let angle = template.m_placementViewAngle;
         if !Self::isFree(w, this, thing, &location, angle) {
-            let isGood = |pos: &Coord3D| isLegal(w, player, thing, pos, angle, FREE_AND_REACHABLE);
-            if let Some(better) = wiggle(&location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, !RTS::GENERALS(), isGood) {
+            let isGood = |w: &W, pos: &Coord3D| isLegal(w, player, thing, pos, angle, FREE_AND_REACHABLE);
+            if let Some(better) = wiggle(w, &location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, !RTS::GENERALS(), isGood) {
                 location = better
             }
         }
@@ -248,7 +248,7 @@ impl AIPlayer {
         if Self::isFree(w, this, thing, location, angle) {
             return None;
         }
-        wiggle(location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, false, |pos| isLegal(w, player, thing, pos, angle, FREE_AND_REACHABLE))
+        wiggle(w, location, 2.0 * SUPPLY_CENTER_CLOSE_DIST, false, false, |w, pos| isLegal(w, player, thing, pos, angle, FREE_AND_REACHABLE))
     }
     fn isFree(w: &W, this: Idx<AIPlayer>, thing: ThingTemplateRef, pos: &Coord3D, angle: Real) -> bool {
         isLegal(w, w[this].m_player, thing, pos, angle, Options::NO_OBJECT_OVERLAP.0)

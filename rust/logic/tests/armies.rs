@@ -380,7 +380,10 @@ fn who_strikes_back_asks_at_once_who_has_hit_him() {
             w[body].m_lastDamageCleared = false
         });
         assert!(!hasForgotten(&mut f));
-        f.order(&[one], AICommandParms { m_obj: Some(enemy), m_pos: at(0.0, 0.0), m_intValue: NO_MAX_SHOTS_LIMIT, ..says(AICommandType::AICMD_GUARD_RETALIATE) });
+        f.order(
+            &[one],
+            AICommandParms { m_obj: Some(enemy), m_pos: at(0.0, 0.0), m_intValue: NO_MAX_SHOTS_LIMIT, ..says(AICommandType::AICMD_GUARD_RETALIATE) },
+        );
         assert!(hasForgotten(&mut f), "{order:?}: before his next turn")
     }
 }

@@ -57,6 +57,7 @@ pub fn fill() {
     slots::Object_handlePartitionCellMaintenance.fill(handlePartitionCellMaintenance);
     slots::Object_onPartitionCellChange.fill(handlePartitionCellMaintenance);
     slots::Object_getShroudedStatus.fill(|w, it, player| w.the::<PartitionManager>().getShroudedStatus(w, it, player));
+    slots::PartitionManager_manyLooks.fill(PartitionManager::manyLooks);
     slots::PartitionManager_doShroudReveal.fill(|w, pos, radius, players| manager(w).doShroudReveal(pos, radius, Players(players)));
     slots::PartitionManager_undoShroudReveal.fill(|w, pos, radius, players| manager(w).undoShroudReveal(pos, radius, Players(players)));
     slots::PartitionManager_doShroudCover.fill(|w, pos, radius, players| manager(w).doShroudCover(pos, radius, Players(players)));
@@ -78,7 +79,7 @@ pub fn fill() {
 }
 
 /// just a little slop
-const SLOP: Real = 1.1;
+pub(crate) const SLOP: Real = 1.1;
 
 /// return the Objects that would collide with the given geometry.
 fn iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: Real, use2D: bool) -> Vec<Obj> {

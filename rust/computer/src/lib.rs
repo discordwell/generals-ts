@@ -56,7 +56,7 @@ pub fn fill() {
         if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| !holds && isManyPlayers(w)) {
             AISkirmishPlayer::wageWar(w, ai)
         }
-        Player::updateGenericScripts(w, player)
+        w.timed("updateGenericScripts", |w| Player::updateGenericScripts(w, player))
     });
     slots::Player_getPlayerDifficulty.fill(Player::getPlayerDifficulty);
     slots::Player_getAiBaseCenter.fill(|w, whose| Player::getAiBaseCenter(w, Object::getControllingPlayer(w, whose)?));

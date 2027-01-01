@@ -367,7 +367,7 @@ fn endLooks(w: &mut World) {
     if p.sight.hasNews() {
         p.noteSeen(&fixed, &threads)
     }
-    p.endLooks(now);
+    p.endLooks(now, &threads);
     if asksWhoSees {
         let things: Vec<Obj> = w.all().collect();
         w.with(|p: &mut PartitionManager, w| {

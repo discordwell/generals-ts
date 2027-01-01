@@ -18,6 +18,8 @@
 
 //! Translated to Rust and changed: of PartitionManager.cpp findPositionAround: a free place near another one.
 
+use crate::slots::SLOP;
+use crate::{Shape, geomCollidesWithGeom};
 use enums::*;
 use math::basetype::{Coord3D, REAL_TO_INT_CEIL, TWO_PI};
 use math::trig::{Cos, Sin};
@@ -26,6 +28,45 @@ use world::W;
 
 /// How far one ring lies from the next
 const RING_SPACING: Real = 5.0;
+/// So large it has to be free around the place.
+const ROOM: Real = 5.0;
+
+/// All who may stand in the way anywhere on the rings: where it is full hundreds of places are looked at, and each would search for the same ones.
+struct Crowd(Vec<(Obj, Shape)>);
+impl Crowd {
+    fn around(w: &W, center: &Coord3D, options: &FindPositionOptions) -> Crowd {
+        // Somewhat farther than there is, for what is lost in rounding
+        let (range, dc) = (options.maxRadius + ROOM * SLOP + 1.0, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D);
+        let all = iterateObjectsInRange(w, Around::Pos(*center), range, dc, |it| isInTheWay(w, it, options));
+        Crowd(all.into_iter().map(|(it, _)| (it, Shape::of(&w[it]))).collect())
+    }
+    /// As PartitionManager_iteratePotentialCollisions says it
+    fn isIn(&self, w: &W, place: &Coord3D, shape: &Shape) -> bool {
+        let isNear = |it: Obj| {
+            let his = &w[it];
+            distance(DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, place, None, his.getPosition(), Some(&his.m_geometryInfo)).0
+                < (ROOM * SLOP) * (ROOM * SLOP)
+        };
+        self.0.iter().any(|(it, his)| isNear(*it) && geomCollidesWithGeom(shape, his))
+    }
+}
+fn isInTheWay(w: &W, them: Obj, options: &FindPositionOptions) -> bool {
+    let has = |flag: FindPositionFlags| options.flags & flag.0 as u32 != 0;
+    let isIgnored = || {
+        let Some(me) = options.relationshipObject else { return false };
+        let isEnemy = Object::getRelationship(w, me, them) == Relationship::ENEMIES;
+        let isUnit = Object::isKindOf(w, them, KindOfType::KINDOF_INFANTRY) || Object::isKindOf(w, them, KindOfType::KINDOF_VEHICLE);
+        let isStructure = Object::isKindOf(w, them, KindOfType::KINDOF_STRUCTURE);
+        has(FindPositionFlags::FPF_IGNORE_ALLY_OR_NEUTRAL_UNITS) && !isEnemy && isUnit
+            || has(FindPositionFlags::FPF_IGNORE_ALLY_OR_NEUTRAL_STRUCTURES) && !isEnemy && isStructure
+            || has(FindPositionFlags::FPF_IGNORE_ENEMY_UNITS) && isEnemy && isUnit
+            || has(FindPositionFlags::FPF_IGNORE_ENEMY_STRUCTURES) && isEnemy && isStructure
+    };
+    !(options.ignoreMines && Object::isKindOf(w, them, KindOfType::KINDOF_MINE))
+        && Some(them) != options.ignoreObject
+        && Some(them) != options.sourceToPathToDest
+        && !isIgnored()
+}
 
 pub fn findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOptions) -> Option<Coord3D> {
     // If the goal is off the map, it is a scripted setup, so just use the center.
@@ -36,18 +77,22 @@ pub fn findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOpt
     let startAngle = options.startAngle.unwrap_or_else(|| w.real(0.0, TWO_PI));
     // start the search at the most inner ring (minRadius) and expand to outer most ring (maxRadius)
     let mut dist = options.minRadius;
+    let mut crowd = None;
     while dist <= options.maxRadius {
+        if dist > options.minRadius && crowd.is_none() && !w.isExact() {
+            crowd = Some(Crowd::around(w, center, options))
+        }
         // given the spacing that we've been using for the angles on the 'idea' inner circle, we will need more points on larger circles to cover more ground
         let angleSpacing = if dist == options.minRadius { TWO_PI } else { RING_SPACING / (dist + 1.0) * (TWO_PI / 6.0) };
         // on this "ring", try all the angles available to us in a circle ... we'll start at the 'startAngle', then try 'angleSpacing' to the left, then 'angleSpacing' to the right, and so on
         let samples = REAL_TO_INT_CEIL(TWO_PI / angleSpacing / 2.0);
         for i in 0..samples {
             let turn = angleSpacing * i as Real;
-            if let Some(found) = tryPosition(w, center, dist, startAngle + turn, options) {
+            if let Some(found) = tryPlace(w, center, dist, startAngle + turn, options, crowd.as_ref()) {
                 return Some(found);
             }
             if i != 0
-                && let Some(found) = tryPosition(w, center, dist, startAngle - turn, options)
+                && let Some(found) = tryPlace(w, center, dist, startAngle - turn, options, crowd.as_ref())
             {
                 return Some(found);
             }
@@ -58,6 +103,9 @@ pub fn findPositionAround(w: &mut W, center: &Coord3D, options: &FindPositionOpt
 }
 
 pub fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &FindPositionOptions) -> Option<Coord3D> {
+    tryPlace(w, center, dist, angle, options, None)
+}
+fn tryPlace(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &FindPositionOptions, crowd: Option<&Crowd>) -> Option<Coord3D> {
     let has = |flag: FindPositionFlags| options.flags & flag.0 as u32 != 0;
     // compute the spot on the terrain we've picked
     let mut pos = Coord3D { x: dist * Cos(angle) + center.x, y: dist * Sin(angle) + center.y, z: 99999.0 };
@@ -90,24 +138,12 @@ pub fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &F
     }
     // the potential collisions at this location, with a very small sphere geometry around the point
     if !has(FindPositionFlags::FPF_IGNORE_ALL_OBJECTS) {
-        let geometry = GeometryInfo::new(GeometryType::GEOMETRY_SPHERE, true, 5.0, 5.0, 5.0);
-        let isIgnored = |them: Obj| {
-            let Some(me) = options.relationshipObject else { return false };
-            let isEnemy = Object::getRelationship(w, me, them) == Relationship::ENEMIES;
-            let isUnit = Object::isKindOf(w, them, KindOfType::KINDOF_INFANTRY) || Object::isKindOf(w, them, KindOfType::KINDOF_VEHICLE);
-            let isStructure = Object::isKindOf(w, them, KindOfType::KINDOF_STRUCTURE);
-            has(FindPositionFlags::FPF_IGNORE_ALLY_OR_NEUTRAL_UNITS) && !isEnemy && isUnit
-                || has(FindPositionFlags::FPF_IGNORE_ALLY_OR_NEUTRAL_STRUCTURES) && !isEnemy && isStructure
-                || has(FindPositionFlags::FPF_IGNORE_ENEMY_UNITS) && isEnemy && isUnit
-                || has(FindPositionFlags::FPF_IGNORE_ENEMY_STRUCTURES) && isEnemy && isStructure
+        let geometry = GeometryInfo::new(GeometryType::GEOMETRY_SPHERE, true, ROOM, ROOM, ROOM);
+        let isTaken = match crowd {
+            Some(crowd) => crowd.isIn(w, &pos, &Shape::new(&pos, &geometry, angle)),
+            None => PartitionManager_iteratePotentialCollisions(w, &pos, &geometry, angle, true).into_iter().any(|them| isInTheWay(w, them, options)),
         };
-        let isInTheWay = |them: &Obj| {
-            !(options.ignoreMines && Object::isKindOf(w, *them, KindOfType::KINDOF_MINE))
-                && Some(*them) != options.ignoreObject
-                && Some(*them) != options.sourceToPathToDest
-                && !isIgnored(*them)
-        };
-        if PartitionManager_iteratePotentialCollisions(w, &pos, &geometry, angle, true).iter().any(isInTheWay) {
+        if isTaken {
             return None;
         }
     }

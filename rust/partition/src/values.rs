@@ -211,7 +211,7 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let all: Option<Vec<Obj>> = w.isExact().then(|| object::allObjects(w).collect());
     let p = w.the_mut::<PartitionManager>();
     // Can't have any lingering looks persist over the resize, so flush the queue now
-    p.processPendingUndoShroudRevealQueue(u32::MAX);
+    p.processPendingUndoShroudRevealQueue(u32::MAX, None);
     let fogged = p.sight.fogged();
     let here = all.unwrap_or_else(|| p.registered());
     let here: Vec<(Obj, Players)> = here.into_iter().map(|it| (it, if p.isRegistered(it) { *p.sight.everSeen(it) } else { Players::NONE })).collect();

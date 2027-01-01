@@ -32,6 +32,7 @@ use math::basetype::Coord3D;
 use math::real::toInt;
 use object::*;
 use players::*;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use teams::*;
 use text::AsciiString;
@@ -93,25 +94,36 @@ pub struct KindsNamed {
     isList: bool,
 }
 /// They are asked for again and again, and looked up once, until a script changes a list.
+#[derive(Clone, Default, Debug)]
+pub struct KindsAsked {
+    /// ScriptEngine::m_listsChanged, as it was then
+    since: u32,
+    byCondition: Vec<Option<Arc<KindsNamed>>>,
+    /// All computer players have the same scripts.
+    byName: BTreeMap<AsciiString, Arc<KindsNamed>>,
+}
 fn templatesFor(w: &mut Now, c: &Condition, p: &Parameter) -> Arc<KindsNamed> {
     let at = c.number as usize;
     let it = w.the_mut::<ScriptEngine>();
-    if it.m_templatesOf.0 != it.m_listsChanged {
-        it.m_templatesOf = (it.m_listsChanged, Vec::new())
+    if it.m_kindsAsked.since != it.m_listsChanged {
+        it.m_kindsAsked = KindsAsked { since: it.m_listsChanged, ..Default::default() }
     }
-    if let Some(Some(known)) = it.m_templatesOf.1.get(at) {
+    if let Some(Some(known)) = it.m_kindsAsked.byCondition.get(at) {
         return known.clone();
     }
-    let all = templatesOf(w, p);
-    let flies = all.iter().any(|it| rules(w).TheThingFactory[*it].isKindOf(KindOfType::KINDOF_PROJECTILE));
-    let like = (!flies).then(|| rules(w).likeAnyOf(&all));
-    let isList = engine(w).getObjectTypes(p.getString()).is_some() && findTemplate(w, p.getString()).is_none();
-    let named = Arc::new(KindsNamed { all, like, isList });
-    let known = &mut w.the_mut::<ScriptEngine>().m_templatesOf.1;
-    if known.len() <= at {
-        known.resize(at + 1, None)
+    let named = it.m_kindsAsked.byName.get(p.getString()).cloned().unwrap_or_else(|| {
+        let all = templatesOf(w, p);
+        let flies = all.iter().any(|it| rules(w).TheThingFactory[*it].isKindOf(KindOfType::KINDOF_PROJECTILE));
+        let like = (!flies).then(|| rules(w).likeAnyOf(&all));
+        let isList = engine(w).getObjectTypes(p.getString()).is_some() && findTemplate(w, p.getString()).is_none();
+        Arc::new(KindsNamed { all, like, isList })
+    });
+    let known = &mut w.the_mut::<ScriptEngine>().m_kindsAsked;
+    known.byName.insert(p.getString().clone(), named.clone());
+    if known.byCondition.len() <= at {
+        known.byCondition.resize(at + 1, None)
     }
-    known[at] = Some(named.clone());
+    known.byCondition[at] = Some(named.clone());
     named
 }
 /// Who is in a team, the newest first
