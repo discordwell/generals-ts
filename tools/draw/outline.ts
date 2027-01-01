@@ -345,9 +345,11 @@ function report(title: string, units: Unit[], grounds: [Ground, Ground]): void {
   writeFileSync(join(values.out, `${title}.json`), JSON.stringify({ grounds, units: units.map(({ cuts, ...unit }) => unit) }, null, 1))
 }
 
-const places = values.map?.map(map => ({ map, maps: undefined, time: '', fields: [null] as (Field | null)[] })) ?? (values.time.split(',') as Time[]).map(time => {
-  const maps = join(values.out, 'maps')
-  return { map: writeGrounds(maps, time), maps, time, fields: values.grounds!.split(',').flatMap(name => (name === 'all' ? FIELDS : [name as Field])) }
+/** So many grounds for a game: in a longer one somebody has lost. */
+const GROUNDS_A_GAME = 6
+const places = values.map?.map(map => ({ map, maps: undefined, time: '', fields: [null] as (Field | null)[] })) ?? (values.time.split(',') as Time[]).flatMap(time => {
+  const maps = join(values.out, 'maps'), map = writeGrounds(maps, time), fields = values.grounds!.split(',').flatMap(name => (name === 'all' ? FIELDS : [name as Field]))
+  return Array.from({ length: Math.ceil(fields.length / GROUNDS_A_GAME) }, (_, i) => ({ map, maps, time, fields: fields.slice(i * GROUNDS_A_GAME, (i + 1) * GROUNDS_A_GAME) }))
 })
 for (const { map, maps, time, fields } of places) {
   const game = await openGame(folder, { width, height, ratio, draw: 'new', maps, art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })

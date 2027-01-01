@@ -236,7 +236,7 @@ impl Brush {
                 + 0.10 * wet.points[at];
             sheet.tone.points[at] = 0.5 * wide.points[at] + 0.3 * clod - 0.4 * wet.points[at];
         }
-        self.scatter(&mut sheet, Stones { count: 3800, sizes: [0.22, 1.6], steep: 2.2, round: 0.25, value: [-0.35, 0.5], tone: [0.2, 1.4], seed: 49 }, |at| {
+        self.scatter(&mut sheet, Stones { count: 3800, sizes: [0.22, 1.6], steep: 2.2, round: 0.25, value: [-0.35, 0.3], tone: [0.0, 0.9], seed: 49 }, |at| {
             (1.0 - wet.points[at]) * smooth(-0.5, 0.6, wide.points[at])
         });
         sheet.shade(self.points(0.6) as usize, 0.14);
@@ -312,20 +312,21 @@ impl Brush {
                 continue;
             }
             let large = dice.size(0.4, 1.3, 1.5);
-            let (fresh, count) = (dice.between(0.5, 1.6), (34.0 + 80.0 * large) as usize);
+            let (fresh, count, value) = (dice.between(0.5, 1.6), (26.0 + 60.0 * large) as usize, dice.between(-0.05, 0.15));
             for number in 0..count {
                 let turn = dice.between(0.0, std::f32::consts::TAU);
                 let far = self.points(0.7 * large) * dice.part().sqrt();
-                let bright = dice.between(-0.35, 0.25);
-                let length = self.points(large * dice.between(0.4, 1.0));
-                let rise = 0.9 * large * (0.5 + number as f32 / count as f32);
+                let bright = value + dice.between(-0.14, 0.14);
+                let length = self.points(large * dice.between(0.5, 1.2));
+                let rise = 0.7 * large * (0.5 + number as f32 / count as f32);
+                // Nearly as the wind goes, those at the rim a little outwards
                 sheet.blade(
                     [x + far * turn.cos(), y + far * turn.sin()],
-                    turn + dice.between(-1.3, 1.3),
-                    dice.between(-0.7, 0.7),
-                    [length, self.points(0.18)],
+                    WIND + 0.5 * (turn - WIND).sin() + dice.between(-0.5, 0.5),
+                    dice.between(-0.5, 0.5),
+                    [length, self.points(0.16)],
                     rise,
-                    [bright - 0.75, bright + 0.1],
+                    [bright - 0.24, bright + 0.14],
                     fresh,
                 );
             }

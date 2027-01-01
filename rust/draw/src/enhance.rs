@@ -12,7 +12,7 @@ pub struct Enhance {
     pub strength: f32,
     /// What is left out of the light: the bits of `Without`.
     pub without: u32,
-    /// How lively grass and gravel are, 1 to 3 (`LIVELY` in enhance_ground.rs), for whoever compares. 0, as players have it, is the usual way.
+    /// How lively the ground is, 1 to 3 (`LIVELY` in enhance_ground.rs), for whoever compares. 0, as players have it, is the usual way.
     pub lively: u32,
 }
 

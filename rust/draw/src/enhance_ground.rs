@@ -35,9 +35,12 @@ fn grain(kind: Kind) -> f32 {
 }
 
 /// How lively the grounds are that the eye stays on. A row for each of three ways, the first one nearly as calm as the game's own: how far a point goes from the middle in brightness and in colour, how bright the whole is, and how steep.
-const LIVELY: [(Kind, [[f32; 4]; 3]); 2] = [
+const LIVELY: [(Kind, [[f32; 4]; 3]); 5] = [
     (Kind::Grass, [[0.38, 0.6, 0.97, 0.28], [0.6, 1.0, 1.02, 0.45], [0.95, 1.5, 1.07, 0.7]]),
+    (Kind::Tufts, [[0.5, 0.8, 1.0, 0.35], [0.7, 0.9, 1.0, 0.55], [1.0, 1.0, 1.0, 1.0]]),
     (Kind::Gravel, [[0.55, 0.3, 1.0, 0.45], [0.75, 0.55, 1.0, 0.7], [1.0, 1.0, 1.0, 1.0]]),
+    (Kind::Earth, [[0.55, 0.4, 1.0, 0.45], [0.72, 0.65, 1.0, 0.62], [1.0, 1.0, 1.0, 1.0]]),
+    (Kind::Sand, [[0.6, 0.8, 1.0, 0.6], [0.8, 1.0, 1.0, 0.8], [1.0, 1.0, 1.0, 1.0]]),
 ];
 /// Which of them players get: 1, 2 or 3
 const USUAL: usize = 2;
