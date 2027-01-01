@@ -46,9 +46,9 @@ The first game is played by the same engine with its own files and rules.
 ## Games that people played on the program that was sold
 
 The recording of a game over a network holds a checksum of each player's whole simulation in every hundredth frame, made by the program that was sold, on Windows. So recordings say what the reference cannot: whether the original itself calculates the same.
-These are public recordings of Zero Hour 1.04, of two to eight players, with and without computer players, 10 from a collection for tests and 47 that were played on one day in December 2026.
+These are public recordings of Zero Hour 1.04, of two to eight players, with and without computer players, 10 from a collection for tests and 47 that were played on one day in December 2026. By the checksum and the date in their heads 51 were written by the program that was sold, and 6 by others with the same rules: two by a build of October 2026, four by one that we do not know. Those are counted apart.
 
-**With the engine as it is every one differs at the first checksum.** The reference does too, and in the ten of the collection its value is the one of the port: both calculate in doubles and with the sine of GameMath, so that all machines agree. The program that was sold was made with Visual C++ 6 for the processor's old
+**With the engine as it is every one differs at the first checksum.** The reference does too, and in all 57 its value is the one of the port: both calculate in doubles and with the sine of GameMath, so that all machines agree. The program that was sold was made with Visual C++ 6 for the processor's old
 unit, at 24 bits, and its last bits are others. The numbers that do not depend on that are the original's: the checksum of the rules, and those of all maps.
 
 **In a copy of the engine that calculates as Visual C++ made it, whole games are the same.** `judge/retail/arithmetic.ts` writes this copy: five general rules, and a list of places where the compiler had its own order. No rule of the game is changed.
@@ -56,11 +56,12 @@ unit, at 24 bits, and its last bits are others. The numbers that do not depend o
 | Recordings | Number | The same to the end | Checksums that are the same | Half of them are the same for at least |
 | --- | ---: | ---: | ---: | ---: |
 | From the collection for tests | 10 | 2 | 2,498 of 5,513 | 18,500 frames |
-| Of one day | 47 | 20 | 12,357 of 17,841 | 20,300 frames |
+| Of one day | 41 | 17 | 10,170 of 15,127 | 17,200 frames |
+| Of one day, written by other programs | 6 | 3 | 2,187 of 2,714 | 46,600 frames |
 
-The longest that is the same to the end took 32 minutes, and one is a game with three computer players. What is left is the order of operations in places that are not in the list yet. In seven of them the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
+The longest that is the same to the end took 29 minutes, and one is a game with three computer players. What is left is mostly the order of operations in places that are not in the list yet. In seven of all these games the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
 One of the last bits is a whole frame: a script's timer of 20 seconds counts 600 frames in the program that was sold, and 601 in the reference and here.
-The recordings of Generals differ at the first checksum still.
+The six recordings of Generals in the same collection differ at the first checksum still: the list was read from a program of Zero Hour, and Generals was compiled by itself.
 
 `node judge/retail.ts <Zero Hour> <folder of recordings> --as-sold` plays a whole folder, in another engine too with `--engine`. `judge/retail/words.ts` finds the first frame and the first number that differ, with TheSuperHackers' build for Visual C++ as a second reference
 ([tools/original/visualc](../tools/original/README.md#the-program-that-was-sold)). Recordings are of real people: neither they nor their names are in this repository.

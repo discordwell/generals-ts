@@ -64,6 +64,8 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
 
   // Angles that come unrounded out of fpatan, or go so into the sine.
   ['locomotor.ts', /const desiredAngle = WWMath\.Atan2\(/g, 'const desiredAngle = Math.atan2('],
+  // Wheels and climbers: the difference is made before the angle is rounded. Legs round it first.
+  ['locomotor.ts', /let desiredAngle = WWMath\.Atan2(\(.*\))(\n +let relAngle = stdAngleDiff\(desiredAngle, angle\)\n)/g, 'let desiredAngle = Math.atan2$1$2    desiredAngle = fround(desiredAngle)\n'],
   ['weapon.ts', /const angle = WWMath\.Atan2\(dir\.y, dir\.x\)/g, 'const angle = Math.atan2(dir.y, dir.x)'],
   ['locomotor.ts', 'obj.getOrientation() : WWMath.Atan2(dy, dx)', 'obj.getOrientation() : Math.atan2(dy, dx)'],
   ['physicsupdate.ts', 'const pitchAngle = WWMath.Atan2(', 'const pitchAngle = Math.atan2('],
@@ -177,6 +179,11 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   // A formation of planes: dx * c + dx is dx * (c + 1).
   ['objectcreationlist.ts', /= fround\(fround\(fround\(dx \* c\) \+ fround\(dy \* -s\)\) \+ dx\)/g, '= KEEP(fround(fround(fround(c + 1) * dx) - fround(s * dy)))'],
   ['objectcreationlist.ts', /= fround\(fround\(fround\(dx \* s\) \+ fround\(dy \* c\)\) \+ dy\)/g, '= KEEP(fround(fround(fround(c + 1) * dy) + fround(s * dx)))'],
+
+  // The fourth corner of a box, and the height and direction of a collision.
+  ['partitionmanager.ts', 'fround(fround(a.position.x + exc) + eys)', 'KEEP(fround(fround(a.position.x + eys) + exc))'],
+  ['partitionmanager.ts', 'fround(fround(a.position.z + b.position.z) + b.geom.getMaxHeightAbovePosition())', 'KEEP(fround(fround(b.geom.getMaxHeightAbovePosition() + a.position.z) + b.position.z))'],
+  ['partitionmanager.ts', /(calcSqrDist_3D\(diff\)[\s\S]*?cinfo\.normal\.)normalize\(\)/, '$1normalizeInOrder()'],
 
   // Lengths whose parts lie in registers.
   ['vector3.ts', '  Normalize(): void {', `  Length2InOrder(): number { return KEEP(fround(fround(fround(this.X * this.X) + fround(this.Y * this.Y)) + fround(this.Z * this.Z))) }
