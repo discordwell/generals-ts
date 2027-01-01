@@ -105,6 +105,14 @@ These tables are written from the code (`node tools/packs.ts`).
 | `sound` | A sound of the game | `sound: "SoundName"` |
 <!-- /words -->
 
+## What they cannot do yet
+
+- **One by one** something happens only to units that events have made for the army (`dies`, `enters`): for what players have made themselves there are `loses`, `in` and `brings`, which say that it is so and not to whom. Two who are lost in the same thirtieth of a second count as one.
+- **`"the killer"`** is known in the moment of the death, and not any more with `after`.
+- **With `after`** an event waits once: what happens while it waits begins the waiting anew.
+- **Nobody looks whether there is a way:** who is sent to a place that cannot be reached goes as near as he can. Water and cliffs are looked at, and houses are not.
+- **There is one army.** Several with friends among them would need a player each.
+
 ## What becomes of them
 
 An event is a script of the original, as its missions have them: with the conditions and actions that WorldBuilder knows, looked at thirty times a second by the same script engine. `src/packs/events.ts` makes them when a set is read, with names and seconds settled; what hangs on who plays and on the map both engines fill in when the game begins (`src/engine/events.ts`; `rust/start/src/events.rs`, `rust/ground/src/places.rs`). So they have to do the same there, and have nothing more to do from then on.
