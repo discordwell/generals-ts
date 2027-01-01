@@ -399,6 +399,7 @@ impl PathfindZoneManager {
     /// For a cell that stands for another thing now.
     pub fn forgetZone(&mut self, cells: &mut Cells, x: i32, y: i32) {
         cells.setZone(cells.ground(x, y), UNINITIALIZED_ZONE);
+        cells.findsZone(cells.ground(x, y), true);
         if let Some(block) = self.blockAt(x, y) {
             self.m_zoneBlocks[block].m_isUnzoned = true
         }
@@ -425,20 +426,25 @@ impl PathfindZoneManager {
                 let zones = &mut self.m_zoneBlocks[(xBlock * self.m_zoneBlockExtent.y + yBlock) as usize];
                 zones.m_interactsWithBridge = false;
                 // All below is for cells without a zone. The bounds of a fence reach to the end of the map, and the C++ looks at each cell up to there.
-                if !zones.m_isUnzoned {
+                let first = cells.ground(block.lo.x, block.lo.y);
+                if !zones.m_isUnzoned || !cells.mayFindZone(first) {
                     continue;
                 }
+                let mut isFound = false;
                 // Forward each cell without a zone takes that of the one before it, then backward of the one behind it.
                 for isForward in [true, false] {
                     for at in 0..(block.width() + 1) * (block.height() + 1) {
                         let (row, column) = (at / (block.width() + 1), at % (block.width() + 1));
                         let (i, j) = if isForward { (block.lo.x + column, block.lo.y + row) } else { (block.hi.x - column, block.hi.y - row) };
-                        takeZone(cells, &block, i, j, if isForward { -1 } else { 1 })
+                        isFound |= takeZone(cells, &block, i, j, if isForward { -1 } else { 1 })
                     }
                 }
                 let whole = blockBounds(xBlock, yBlock, globalBounds);
                 let isUnzoned = (whole.lo.x..=whole.hi.x).any(|i| (whole.lo.y..=whole.hi.y).any(|j| cells.getZone(cells.ground(i, j)) == UNINITIALIZED_ZONE));
-                self.m_zoneBlocks[(xBlock * self.m_zoneBlockExtent.y + yBlock) as usize].m_isUnzoned = isUnzoned
+                self.m_zoneBlocks[(xBlock * self.m_zoneBlockExtent.y + yBlock) as usize].m_isUnzoned = isUnzoned;
+                if isUnzoned && !isFound && block == whole {
+                    cells.findsZone(first, false)
+                }
             }
         }
     }
@@ -884,11 +890,11 @@ fn lookAround(cells: &Cells, zones: &[u32], bounds: &IRegion2D, firstOf: impl Fn
     touching.shrink_to_fit()
 }
 
-/// Of updateZonesForModify: a cell without a zone takes that of a neighbour of the same type which had its turn before it.
-fn takeZone(cells: &mut Cells, bounds: &IRegion2D, i: i32, j: i32, step: i32) {
+/// Of updateZonesForModify: a cell without a zone takes that of a neighbour of the same type which had its turn before it. Whether it found one.
+fn takeZone(cells: &mut Cells, bounds: &IRegion2D, i: i32, j: i32, step: i32) -> bool {
     let cell = cells.ground(i, j);
     if cells.getZone(cell) != UNINITIALIZED_ZONE {
-        return;
+        return false;
     }
     let kind = cells.getType(cell);
     let isIn = |i: i32, j: i32| i >= bounds.lo.x && i <= bounds.hi.x && j >= bounds.lo.y && j <= bounds.hi.y;
@@ -905,4 +911,5 @@ fn takeZone(cells: &mut Cells, bounds: &IRegion2D, i: i32, j: i32, step: i32) {
             cells.setZone(cell, cells.getZone(cells.ground(i + 1, j + step)))
         }
     }
+    cells.getZone(cell) != UNINITIALIZED_ZONE
 }

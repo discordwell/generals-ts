@@ -21,6 +21,7 @@
 //! What stands on a cell is here. The original keeps it in a PathfindCellInfo, of which there are 30,000, together with what a search writes; that is in `field.rs`, once for each thread.
 
 use crate::seeker::Room;
+use crate::zones::ZONE_BLOCK_SIZE;
 use enums::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D};
@@ -134,6 +135,8 @@ fields! {
         m_changed: Vec<u64>, derived;
         /// The same for whoever counts zones (`zones.rs`), which has its own time for it
         m_rezoned: Vec<u64>, derived;
+        /// For each block of zones: none of its cells without a zone found one when `updateZonesForModify` looked at all of it, and nothing in it has changed since
+        m_findsNoZone: Vec<bool>, derived;
         /// Grid extent limits, of the ground: it begins at 0.
         m_extent: IRegion2D = NO_MAP, state;
     }
@@ -248,6 +251,26 @@ impl Cells {
             }
             bits[at >> 6] |= 1 << (at & 63)
         }
+        self.findsZone(cell, true)
+    }
+    fn blockOf(&self, cell: Cell) -> usize {
+        let (column, size) = (self.column().max(1) as usize, ZONE_BLOCK_SIZE as usize);
+        cell.at() / column / size * column.div_ceil(size) + cell.at() % column / size
+    }
+    /// Whether it is worth a look if the cells without a zone in the block of this one find one
+    pub fn mayFindZone(&self, cell: Cell) -> bool {
+        self.m_findsNoZone.get(self.blockOf(cell)) != Some(&true)
+    }
+    pub fn findsZone(&mut self, cell: Cell, may: bool) {
+        // A bridge has cells too, behind those of the ground.
+        if cell.at() >= self.groundCount() || may && self.m_findsNoZone.is_empty() {
+            return;
+        }
+        let block = self.blockOf(cell);
+        if self.m_findsNoZone.len() <= block {
+            self.m_findsNoZone.resize(block + 1, false)
+        }
+        self.m_findsNoZone[block] = !may
     }
     #[inline(always)]
     pub fn getPinched(&self, cell: Cell) -> bool {
