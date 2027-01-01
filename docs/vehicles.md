@@ -86,6 +86,25 @@ painted on the side away from the sun), and `Loose`: what turns, or what the gam
 **Who sits on it** is a model of his own in the game, with a skeleton and a few movements. `rider_parts.py` makes one of our soldiers fit onto it: `make = ride(rebel, 'REPGRD', measure(...), slung=across(...))` is a whole file; `fix=` changes what is other about him here than on foot (a pack that has to sit lower, since his head lies back in his neck). He is our man of `tools/models/men`, made to the measure of the
 other one's joints and hung on his bones, so the game's own movements move him; his fists are closed, his weapon hangs on his back, faces that nobody sees while he rides, wherever he turns his head, are gone, and his shade is that of a man on our bike. `make.py` makes him like a vehicle. Where the game shows the same model on foot, `replaces` says `uirgrd_skn rider`.
 
+## What swims
+
+`boats_parts.py` has what ships and boats need, on top of this toolbox and of that of the houses (`tools/models/buildings/kit.py`, from which a `Ship` has its two pictures of 1,024 points, its windows that are lit by night, and a file a quarter smaller). `battleship.py` is the pattern for a large one, `tugboat.py` for a small one.
+
+- **`Ship(coat, mid=, pages=)`**: its own middle line is y = 0 in every call, wherever the game's model has it (`mid`); `both=True` mirrors at it. `keep=True` with a piece that one sees from the side only, such as a hull that leans in: the toolbox throws away what nobody sees from above.
+- **The hull**: `curve` makes a smooth way out of few places, `shell` a skin through several ways (waterline, bend, rail), `rail` the top of the bulwark and its inner side, `deck` what lies between; `lower` says how wide the hull is further down, or a deck would stick out of a bow that leans. All ways end at the stem on the middle line (y 0), and `stem` lays a post over the edge where both sides meet: look from ahead at 20 degrees, one must not see through.
+- **Paint**: `navy` (pale above, grey-green walls), `scuttles` (rows of round windows, none cut by an edge), `windows`, `door`, `sign` (our own star and shield), `rain`, `line` and `every` for joints.
+- **On deck**: `bollards`, `raft`, `launch`, `tub` (a round tub with a small twin gun), `strut` (bars with flat sides: lattice masts, rails, stays).
+- **Hit**: `v.burns`, `v.wounds`, `v.hits`, `v.charred`, `v.smoke` and `v.lip`, all said before one builds. `charred` blackens whole deckhouses and the side in large blotches and leaves the paint between them as pale as before; `hits` are groups of small holes; smoke goes up the walls and aft. A hole in steel has one or two
+  short broad tongues of its lip bent out (`tongue`, in the dark grey `BENT`); in wood it has none (`v.lip = None`). A thin bright line along it is lace, and on soot it is writing.
+- **Broken**: `v.zone` says for each place along the ship which matrix moves it, `v.tilt` leans what is built next. Paint knows of neither, so windows and joints go along with their wall. `battleship.py` has `BREAKS`, where her back is broken, and `torn_open`: skin and decks end in torn plates
+  of unlike size (`ragged`, and never in even teeth), a few long and bent, with frames and pipes in the gap. Her mast (`fallen_mast`) lies on what it fell on and is crushed there, and its foot still stands.
+- No foam is painted, and the lower side stays plain: the water of the map goes up to where it wants.
+
+## Holes that one sees through
+
+`torn.py` is for whatever wears no army's colour, for there the alpha of the picture is free: `class Plane(Torn, Craft)`, then `v.cuts = [hole(..), off(..), rags(..)]` before one builds: a burn that has gone through a wing, all that lies beyond a ragged line, a hole in a sail from whose upper edge strips still hang.
+The edges are as fine as the picture and cost no triangles. Around them it is black; `v.bared` gives short bright bits. What is solid, such as a fuselage, gets no such hole: one would look through both of its sides. `lightplane_parts.py` has that `Plane`, and `cabin`, which closes a `cockpit` with a windscreen.
+
 ## What a vehicle must have
 
 - **Its outline from above, as people have known it for twenty years**, and nothing larger than the game's in any direction. A turret that stands off from the hull, wheels and skirts that one can count, a round barrel.
