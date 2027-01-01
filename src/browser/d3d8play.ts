@@ -26,7 +26,7 @@ export interface CrateHere {
   setRelief(number: number, relief: Uint8Array): void
   onBound: ((texture: WebGLTexture | null) => void) | null
   /** Packs its own pictures: larger.ts */
-  pack: Larger['pack'] | null
+  beside: Pick<Larger, 'pack' | 'simplify'> | null
   /** How many pictures it still waits for. Until they are there the game's own are shown. */
   readonly waiting: number
   /** Puts one texture in the place of another that it has. */
@@ -334,7 +334,7 @@ export class Player {
           if (!isFlat && larger && this.crate) {
             this.crate.onBound = larger.onBound
             larger.raise = (number, relief) => this.crate?.setRelief(number, relief)
-            this.crate.pack = larger.pack
+            this.crate.beside = larger
             larger.addSkin(w[at]!, textures, own, filters, w[at + 5] === 2 ? Kind.BODY : Kind.THING)
           }
           if (isFlat) this.flat.set(w[at]!, textures[0]!)

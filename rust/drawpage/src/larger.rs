@@ -66,6 +66,15 @@ pub extern "C" fn pack_picture(width: usize, height: usize, form: u32) -> usize 
     })
 }
 
+/// The block has a model of our own as `set_own` takes it. Behind it there are its simpler forms, which come behind it: how many words, or 0.
+#[unsafe(no_mangle)]
+pub extern "C" fn simplify_own() -> usize {
+    PAGE.with_borrow_mut(|Page { block, .. }| {
+        *block = draw::enhance_own::less_of(block).unwrap_or_default();
+        block.len()
+    })
+}
+
 fn packed(large: Picture, form: u32) -> Vec<u32> {
     let pack = match form {
         0 => enlarge::bc7::pack,

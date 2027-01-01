@@ -81,6 +81,8 @@ struct Words<'a> {
     corners: &'a [u32],
     /// Of one of our men: `Man::read`
     man: Option<&'a [u32]>,
+    /// What `less_of` has made of all this, if somebody has asked it before
+    less: &'a [u32],
 }
 
 impl<'a> Words<'a> {
@@ -96,8 +98,9 @@ impl<'a> Words<'a> {
         let (parts, rest) = rest.split_at_checked(count)?;
         let (choices, rest) = rest.split_at_checked(count)?;
         let (corners, rest) = rest.split_at_checked(3 * triangles)?;
-        let man = if man > 0 { Some(rest.get(..man as usize)?) } else { None };
-        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, choices, corners, man };
+        let (him, less) = rest.split_at_checked(man as usize)?;
+        let man = (man > 0).then_some(him);
+        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, choices, corners, man, less };
         let is_whole =
             corners.iter().all(|&corner| (corner as usize) < count) && own.materials.iter().map(|material| material.count as usize).sum::<usize>() == triangles;
         is_whole.then_some(own)
@@ -105,6 +108,30 @@ impl<'a> Words<'a> {
 }
 
 impl Words<'_> {
+    /// Fewer and fewer faces, without the first level, which has all
+    fn fewer(&self) -> Vec<Fewer> {
+        let goals = SHARES.map(|share| self.corners.len() / 3 / share);
+        let apart = |a: u32, b: u32| {
+            let (a, b) = (a as usize, b as usize);
+            let hold = |v: usize, bone: u8| (0..4).filter(|&k| self.bones[v][k] == bone).map(|k| self.weights[v][k] as u32).sum::<u32>();
+            let both: u32 = (0..4).map(|k| (self.weights[a][k] as u32).min(hold(b, self.bones[a][k]))).sum();
+            1.0 - both as f32 / 255.0
+        };
+        fewer(&Surface { places: self.places, apart: &apart }, self.corners, &goals[1..])
+    }
+    /// The same out of `less`. None if it is not there or not of this file.
+    fn known(&self) -> Option<Vec<Fewer>> {
+        let (count, mut rest) = (self.places.len() as u32, self.less);
+        let levels = (1..FEWER).map(|_| {
+            let (&[error, triangles], next) = rest.split_first_chunk()?;
+            let (from, next) = next.split_at_checked((triangles as usize).checked_mul(4)?)?;
+            rest = next;
+            let triangles: Vec<_> = from.as_chunks().0.iter().map(|&[number, a, b, c]| (number, [a, b, c])).collect();
+            let fits = triangles.iter().all(|&(number, t)| (number as usize) < self.corners.len() / 3 && t.iter().all(|&corner| corner < count));
+            fits.then_some(Fewer { triangles, error: f32::from_bits(error) })
+        });
+        levels.collect()
+    }
     /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
     fn shade(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner], geometry: &mut Geometry) {
         let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
@@ -120,6 +147,16 @@ impl Words<'_> {
             rims(&places, &triangles, bone as u32 | part << 16, top, &mut geometry.rims);
         }
     }
+}
+
+/// What takes longest of all that a new model needs, its simpler forms, for whoever works it out beside the one who draws (rust/drawpage/src/larger.rs): words that come behind those of the model.
+pub fn less_of(words: &[u32]) -> Option<Vec<u32>> {
+    let mut all = Vec::new();
+    for Fewer { triangles, error } in Words::read(words)?.fewer() {
+        all.extend([error.to_bits(), triangles.len() as u32]);
+        all.extend(triangles.iter().flat_map(|&(number, [a, b, c])| [number, a, b, c]));
+    }
+    Some(all)
 }
 
 /// A corner that goes with up to four bones, and lies on each of them
@@ -270,18 +307,8 @@ impl Ours {
         }
 
         // Fewer and fewer faces, by the materials
-        let goals = SHARES.map(|share| own.corners.len() / 3 / share);
-        let apart = |a: u32, b: u32| {
-            let (a, b) = (a as usize, b as usize);
-            let hold = |v: usize, bone: u8| (0..4).filter(|&k| own.bones[v][k] == bone).map(|k| own.weights[v][k] as u32).sum::<u32>();
-            let both: u32 = (0..4).map(|k| (own.weights[a][k] as u32).min(hold(b, own.bones[a][k]))).sum();
-            1.0 - both as f32 / 255.0
-        };
         let all = Fewer { triangles: (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect(), error: 0.0 };
-        let less = self
-            .fewer
-            .entry(sum_of(&[crate::format::words(own.places), own.corners]))
-            .or_insert_with(|| fewer(&Surface { places: own.places, apart: &apart }, own.corners, &goals[1..]));
+        let less = self.fewer.entry(sum_of(&[crate::format::words(own.places), own.corners])).or_insert_with(|| own.known().unwrap_or_else(|| own.fewer()));
         let levels: Vec<&Fewer> = std::iter::once(&all).chain(&*less).collect();
         let mut made = Own {
             materials: own.materials.to_vec(),
@@ -510,6 +537,12 @@ mod tests {
         let good = made(2, 1);
         assert!(Words::read(&good).is_some());
         assert!((0..good.len()).all(|end| Words::read(&good[..end]).is_none()));
+        // Its simpler forms come behind it, and those of another file are none.
+        let less = less_of(&good).unwrap();
+        let with = |less: &[u32]| [good.as_slice(), less].concat();
+        assert_eq!(Words::read(&with(&less)).unwrap().known().unwrap().len(), FEWER - 1);
+        assert!(Words::read(&good).unwrap().known().is_none() && Words::read(&with(&less[..less.len() - 1])).unwrap().known().is_none());
+        assert!(Words::read(&with(&[0, 1, 0, 0, 1, 3, 0, 0, 0, 0])).unwrap().known().is_none());
         assert!(Words::read(&made(3, 1)).is_none() && Words::read(&made(2, 2)).is_none());
         assert!(Words::read(&[u32::MAX; 40]).is_none());
     }

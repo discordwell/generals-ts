@@ -10,6 +10,7 @@ interface Exports {
   add_model(): number
   add_animation(model: number): number
   set_own(model: number): number
+  is_there(model: number): number
   set_men(): number
   add_skin(number: number): void
   add_texture(number: number, texture: number, layers: number): void
@@ -123,10 +124,12 @@ export class Drawing {
     if (answer !== undefined && (name.startsWith('add_') && name !== 'add_tracks' ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
   }
   /** A model of our own in the place of the one with this number, as fitOwnModel (src/formats/ownmodel.ts) has laid it. False if it does not fit: then the game's own stays. */
-  setOwn(model: number, words: Uint32Array): boolean {
-    this.put(words)
+  setOwn(model: number, words: Uint32Array, less: Uint32Array | null = null): boolean {
+    this.put(words, less ?? new Uint32Array(0))
     return this.crate.set_own(model) !== 0
   }
+  /** Somebody in the newest frame has this model. */
+  isThere(model: number): boolean { return this.crate.is_there(model) !== 0 }
   /** The skeleton and the movements of our own men (src/formats/movements.ts), before the first of them. */
   setMen(words: Uint32Array): void {
     this.put(words)

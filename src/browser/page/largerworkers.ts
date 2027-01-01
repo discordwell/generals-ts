@@ -34,6 +34,7 @@ export function largerWorkers(player: () => Player, addresses: () => string[], i
     const hand = linkTo(new Worker(script, { type: 'module' })), way = wayToArt()
     hand.send('tools', { crate, net, art: way } satisfies Tools, way ? [way] : [])
     hand.on<FromLarger['there']>('there', letter => player().larger?.there(letter))
+    hand.on<FromLarger['simpler']>('simpler', letter => player().larger?.simpler(letter))
     hand.on<number>('missing', id => player().larger?.missing(id))
     hand.on<number>('failed', id => player().larger?.failed(id))
     return hand

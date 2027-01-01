@@ -11,8 +11,6 @@ export interface OwnWish extends Theirs { address: string; men: string | null }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
-/** So many seconds before each round through the addresses of a file */
-const AGAIN = [0, 2, 15]
 
 interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number; /** Packed by now, in the place of which one: for the next picture */ packed: [number, WebGLTexture][] }
 
@@ -20,7 +18,8 @@ export class OwnModels {
   private readonly gl: WebGL2RenderingContext
   /** By their addresses. Null: it is on its way, or of no use. */
   private readonly files = new Map<string, Ready | null>()
-  private readonly wishes: { number: number; wish: OwnWish }[] = []
+  /** `words` once it is laid on the game's, and `less` its simpler forms: undefined as long as they are on their way. */
+  private readonly wishes: { number: number; wish: OwnWish; words?: Uint32Array; less?: Uint32Array | null }[] = []
   /** How many files are on their way. */
   waiting = 0
   private last = SKINS
@@ -29,7 +28,13 @@ export class OwnModels {
   /** The crate that draws now has them. */
   private hasMen = false
 
-  constructor(gl: WebGL2RenderingContext) { this.gl = gl }
+  /** So many seconds before each round through the addresses of a file */
+  private readonly again: readonly number[]
+
+  constructor(gl: WebGL2RenderingContext, again: readonly number[] = [0, 2, 15]) {
+    this.gl = gl
+    this.again = again
+  }
 
   /** The crate has got this model of the game, for which we have one. */
   want(number: number, wish: OwnWish): void { this.wishes.push({ number, wish }) }
@@ -41,24 +46,39 @@ export class OwnModels {
     for (const [address, ready] of this.files) if (ready?.textures.some(texture => !this.gl.isTexture(texture))) this.files.delete(address)
   }
 
-  /** Between two pictures: what has come goes to the crate, one model at a time, since it takes some milliseconds (enhance_fewer.rs). True if there was something. */
-  look(drawing: Drawing, pack: Larger['pack'] | null = null): boolean {
+  /** Between two pictures: what has come goes to the crate, one model at a time. Its simpler forms (enhance_fewer.rs) take many milliseconds, so a worker beside makes them, if there is one.
+   * `isThere`: somebody on the map has this model. What the engine has only read, whatever may be built in this game, stays where it lies. True if there was something. */
+  look(drawing: Drawing, beside: Pick<Larger, 'pack' | 'simplify'> | null = null, isThere: (number: number) => boolean = () => true): boolean {
     for (const ready of this.files.values()) for (const [i, packed] of ready?.packed.splice(0) ?? []) this.change(ready!, i, packed, drawing)
-    for (let i = 0; i < this.wishes.length; i++) {
-      const { number, wish } = this.wishes[i]!, ready = this.files.get(wish.address)
+    for (const one of [...this.wishes]) {
+      const { number, wish } = one
+      if (!one.words && !isThere(number)) continue
+      const ready = this.files.get(wish.address)
       if (ready === undefined) void this.fetch(wish.address)
       if (wish.men !== null && this.men === undefined) void this.fetchMen(wish.men)
       if (!ready || (wish.men !== null && !this.men)) continue
-      this.wishes.splice(i--, 1)
       try {
-        const skins = this.skinsOf(ready, drawing, pack)
+        if (!one.words) {
+          one.words = fitOwnModel(ready.model, wish, this.skinsOf(ready, drawing, beside?.pack ?? null), this.men)
+          if (beside) {
+            this.waiting++
+            beside.simplify(one.words, less => {
+              this.waiting--
+              one.less = less
+            })
+            return false
+          }
+        } else if (one.less === undefined) continue
+        this.wishes.splice(this.wishes.indexOf(one), 1)
         if (wish.men !== null && !this.hasMen) {
           drawing.setMen(wordsOfMen(this.men!))
           this.hasMen = true
         }
-        if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins, this.men))) throw new Error('It does not fit on the bones.')
+        if (!drawing.setOwn(number, one.words, one.less)) throw new Error('It does not fit on the bones.')
         return true
       } catch (error) {
+        const at = this.wishes.indexOf(one)
+        if (at >= 0) this.wishes.splice(at, 1)
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
       }
     }
@@ -68,7 +88,7 @@ export class OwnModels {
   /** From the first address that has it. A host has none for who comes from outside (docs/hosting.md), and a line can be bad for a moment. */
   private async get(addresses: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
     let why = ''
-    for (const seconds of AGAIN) {
+    for (const seconds of this.again) {
       if (seconds > 0) await new Promise(resolve => setTimeout(resolve, 1000 * seconds))
       for (const address of addresses) {
         try {

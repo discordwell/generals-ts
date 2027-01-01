@@ -77,11 +77,11 @@ Packs with models of their own are not built yet ([packs.md](packs.md)). When th
 
 - `tools/page.ts` puts the files of `models/` beside the scripts of the page, and a list of them, `models.json`. The engine's worker reads the list (`page/pagemodels.ts`). When it meets a model of the game for which there is one of ours
   (`cratemodels.ts`), it has all bones sent to the card, and says to the worker that draws which file it is, what the bones are called, where they lie at rest, and what the parts are called.
-- That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
+- That worker (`src/browser/ownmodels.ts`) fetches the file as soon as the better graphics are on and somebody on the map has the model. `src/formats/ownmodel.ts` reads it and lays it on the bones. Until it is there, and if it cannot be read, hangs on a bone that the player's model does
   not have or that lies elsewhere there, or has more than 30,000 triangles, the game's own model is shown.
 - Its pictures go to the card as they are, and when a worker beside has packed them (`Larger.pack`) the packed ones take their place: a quarter of the room, 1 MB and a third for 1,024 by 1,024 points. Wider ones stay as they are.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
-  away when the file comes, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
+  away when the file comes, in a worker beside, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
 - A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
 - **Our men** (`enhance_men.rs`): a movement is worked out when somebody makes it for the first time, all bones 30 times a second, and stays on the card. For each frame of the logic a man has twelve numbers there: his movement, the one before it, where he
   is in both and how far he has passed over. The vertex shader mixes them. So the processor does not touch a bone, however many men there are.

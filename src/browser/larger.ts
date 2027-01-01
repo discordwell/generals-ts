@@ -30,6 +30,8 @@ export interface ToLarger {
   ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; kind: Kind; cuts?: Cut[] }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
   make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
+  /** A model of our own, as the crate takes it: its simpler forms are wanted. */
+  simplify: { id: number; words: ArrayBuffer }
 }
 export interface FromLarger {
   /** The larger picture. */
@@ -38,6 +40,8 @@ export interface FromLarger {
   missing: number
   /** None can be made. */
   failed: number
+  /** The simpler forms of a model. */
+  simpler: { id: number; words: ArrayBuffer }
 }
 export interface LargerWorkers {
   send<K extends keyof ToLarger>(kind: K, data: ToLarger[K], transfer?: Transferable[]): void
@@ -119,6 +123,8 @@ const ROOM = 4e8
 const LITTLE_ROOM = 1.2e8
 /** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
 const RISE = 600
+/** Milliseconds after which the one that draws does himself what was asked of a worker beside */
+const PATIENCE = 30_000
 /** Steps for each level on that way */
 export const BLURS = 8
 
@@ -139,6 +145,8 @@ export class Larger {
   private readonly reliefs = new Map<string, Uint8Array>()
   private readonly wanted = new Map<number, Wanted>()
   private readonly toRead: Wanted[] = []
+  /** Who waits for the simpler forms of a model of our own */
+  private readonly forms = new Map<number, (less: Uint32Array | null) => void>()
   private readonly reading: { wanted: Wanted; buffer: WebGLBuffer; sync: WebGLSync }[] = []
   private readonly toSend: { wanted: Wanted; picture: Packed; parts: Part[]; row: number }[] = []
   private readonly skins = new Map<number, Skin>()
@@ -235,6 +243,18 @@ export class Larger {
   readonly pack = (from: WebGLTexture, width: number, height: number, filters: number[], done: (packed: WebGLTexture) => void): void => {
     if (Math.max(width, height) > LARGEST || width % 4 || height % 4) return
     this.ask({ sum: [0, 0], colour: 0 }, { from, level: 0, x: 0, y: 0, width, height, layer: 0, square: null, target: { size: null, layers: 1, isFlat: true, filters, name: null, missing: 1, done, isGone: () => false } }, 1, Kind.THING)
+  }
+  /** Has the simpler forms of a model of our own worked out beside: `done` gets the words that come behind those of the model, or null when nobody has done it in time. */
+  readonly simplify = (words: Uint32Array, done: (less: Uint32Array | null) => void): void => {
+    const id = ++this.last, own = words.slice()
+    this.forms.set(id, done)
+    this.workers.send('simplify', { id, words: own.buffer }, [own.buffer])
+    setTimeout(() => this.simpler({ id, words: null }), PATIENCE)
+  }
+  simpler({ id, words }: { id: number; words: ArrayBuffer | null }): void {
+    const done = this.forms.get(id)
+    this.forms.delete(id)
+    done?.(words && words.byteLength > 0 ? new Uint32Array(words) : null)
   }
   /** The crate draws with this one: so it is in sight. */
   readonly onBound = (texture: WebGLTexture | null): void => {

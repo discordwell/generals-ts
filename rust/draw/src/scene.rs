@@ -409,6 +409,9 @@ impl Scene {
         self.is_new = true;
         Some(())
     }
+    pub fn is_there(&self, model: usize) -> bool {
+        self.frames.groups.iter().any(|group| group.model == model)
+    }
     /// The skeleton and the movements of our men, before the first of them comes: enhance_men.rs. None if the words are none.
     pub fn set_men(&mut self, words: &[u32]) -> Option<()> {
         self.men = Some(Men::read(words)?);

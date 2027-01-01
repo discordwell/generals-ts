@@ -23,6 +23,7 @@ interface Exports {
   finish_larger(width: number, height: number, scale: number, by: number, form: number, kind: Kind): number
   make_larger(width: number, height: number, scale: number, form: number, kind: Kind): number
   pack_picture(width: number, height: number, form: number): number
+  simplify_own(): number
 }
 
 /** Another number for another way to make them: what was made before then goes. */
@@ -52,6 +53,11 @@ link.on<Tools>('tools', given => {
   if (tools.art) askSet = waysTo(tools.art)
 })
 link.on<ToLarger['ask']>('ask', order => void answer(order).catch(failed(order.id)))
+link.on<ToLarger['simplify']>('simplify', ({ id, words }) => void (program ??= start()).then(crate => {
+  put(crate, new Uint8Array(words))
+  const less = taken(crate, crate.simplify_own())
+  send('simpler', { id, words: less.buffer }, [less.buffer])
+}).catch(error => console.warn('A model is not simplified here:', error)))
 link.on<ToLarger['make']>('make', letter => void (last = last.then(() => make(letter)).catch(failed(letter.order.id))))
 
 async function answer(order: ToLarger['ask']): Promise<void> {

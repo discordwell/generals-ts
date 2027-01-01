@@ -67,7 +67,7 @@ test('the drawing goes on without a file that is of no use', async () => {
   Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: (address: URL) => answers[address.pathname]!() })
   console.warn = (text: string) => void said.push(text)
   try {
-    const models = new OwnModels({} as WebGL2RenderingContext), drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing
+    const models = new OwnModels({} as WebGL2RenderingContext, [0]), drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing
     Object.keys(answers).forEach((address, number) => models.want(number, { address: address.slice(1), men: null, ...theirs }))
     models.look(drawing)
     while (models.waiting > 0) await new Promise(resolve => setTimeout(resolve, 1))
@@ -78,5 +78,28 @@ test('the drawing goes on without a file that is of no use', async () => {
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1] })
     console.warn = before[2]
+  }
+})
+
+// The first sight of each of our models held up the picture for as long as it takes to make its simpler forms.
+test('a model comes when a worker beside has made its simpler forms, and without them when none does', async () => {
+  const before = [globalThis.fetch, globalThis.self] as const, asked: ((less: Uint32Array | null) => void)[] = [], taken: [number, number | undefined][] = []
+  Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(file() as Uint8Array<ArrayBuffer>) })
+  try {
+    const models = new OwnModels({} as WebGL2RenderingContext, [0]), drawing = { setOwn: (number: number, _: Uint32Array, less: Uint32Array | null) => taken.push([number, less?.length]) > 0 } as unknown as Drawing
+    const beside = { pack: () => {}, simplify: (_: Uint32Array, done: (less: Uint32Array | null) => void) => void asked.push(done) }
+    for (const number of [0, 1]) models.want(number, { address: 'good.glb', men: null, ...theirs })
+    models.look(drawing, beside, () => false)
+    assert.equal(models.waiting, 0, 'nobody on the map has it, so it is not fetched')
+    models.look(drawing, beside)
+    while (models.waiting > 0) await new Promise(resolve => setTimeout(resolve, 1))
+    for (let i = 0; i < 4; i++) assert.equal(models.look(drawing, beside), false)
+    assert.deepEqual([asked.length, models.waiting, taken.length], [2, 2, 0])
+    asked[0]!(null)
+    asked[1]!(new Uint32Array(7))
+    assert.ok(models.look(drawing, beside) && models.look(drawing, beside) && !models.look(drawing, beside))
+    assert.deepEqual([taken, models.waiting], [[[0, undefined], [1, 7]], 0])
+  } finally {
+    Object.assign(globalThis, { fetch: before[0], self: before[1] })
   }
 })

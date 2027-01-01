@@ -74,6 +74,12 @@ pub extern "C" fn set_own(model: u32) -> bool {
     with(|scene, block| scene.set_own(model, block).is_some())
 }
 
+/// Somebody in the newest frame has this model.
+#[unsafe(no_mangle)]
+pub extern "C" fn is_there(model: u32) -> bool {
+    with(|scene, _| scene.is_there(model as usize))
+}
+
 /// The skeleton and the movements of our own men: what src/formats/movements.ts makes of their file
 #[unsafe(no_mangle)]
 pub extern "C" fn set_men() -> bool {
