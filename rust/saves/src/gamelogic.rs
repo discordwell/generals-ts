@@ -24,6 +24,7 @@
 use crate::*;
 use economy::BuildAssistant;
 use enums::{KindOfType, ObjectID, ObjectStatusTypes};
+use ground::TerrainLogic;
 use math::basetype::ICoord2D;
 use object::*;
 use rules::Rules;
@@ -119,9 +120,20 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
             return Err(whose(w, object, Error("not all of it was read")));
         }
     }
+    // in the order of the original's list
     let list: Vec<Obj> = heads.iter().filter_map(|head| w.find(head.id)).collect();
+    w.now_nobody(|w| {
+        let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
+        w.restoreTurns(&turns)
+    });
+    let mut areas = Vec::new();
+    xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
+    if xfer.position() == bytes.len() { Ok(areas) } else { Err(Error("a block of GameLogic of which not all was read")) }
+}
+/// GameState::gameStatePostProcessLoad: what the modules make of what they have read, in the order of the original's list. Behind it comes what each player sees, and then `logic::settle`.
+pub(crate) fn loadPostProcess(w: &mut World) {
+    let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     layOutMap(w, &list);
-    // loadPostProcess, in the order of the original's list
     w.now(Obj::default(), |w| {
         for object in &list {
             for module in w[*object].m_behaviors.clone().iter() {
@@ -136,12 +148,7 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
                 PartitionManager_registerObject(w, *object)
             }
         }
-        let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
-        w.restoreTurns(&turns)
     });
-    let mut areas = Vec::new();
-    xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
-    if xfer.position() == bytes.len() { Ok(areas) } else { Err(Error("a block of GameLogic of which not all was read")) }
 }
 /// The path finder knows what stands on the map, and who is where, before anybody asks it for the cells to which he goes.
 fn layOutMap(w: &mut World, list: &[Obj]) {
@@ -184,10 +191,13 @@ fn xferBehindObjects(w: &mut World, campaign: &[u8], areas: &mut Vec<u8>, xfer: 
     logic.m_tunnelTrackerVector.iter_mut().try_for_each(|it| Snapshot::xfer(it, xfer))?;
     logic.m_isScoringEnabled.xfer(xfer)?;
     if isLoading {
-        *areas = readAreas(xfer)?
+        *areas = readAreas(xfer)?;
+        moveWater(w, areas, true)
     } else {
+        moveWater(w, areas, false);
         xfer.xferImplementation(areas)?
     }
+    let logic = w.the_mut::<GameLogic>();
     logic.m_rankLevelLimit.xfer(xfer)?;
     counted::<i32, _>(&mut w.the_mut::<BuildAssistant>().m_sellList, xfer)?;
     let logic = w.the_mut::<GameLogic>();
@@ -199,6 +209,27 @@ fn xferBehindObjects(w: &mut World, campaign: &[u8], areas: &mut Vec<u8>, xfer: 
     endedByNoName(&mut logic.m_controlBarOverrides, xfer)?;
     logic.m_rankPointsToAddAtGameStart.xfer(xfer)?;
     logic.m_superweaponRestriction.xfer(xfer)
+}
+/// The points of each area out of these bytes onto the map, or back
+fn moveWater(w: &mut World, areas: &mut [u8], isLoading: bool) {
+    let triggers = &mut w.the_mut::<TerrainLogic>().m_triggers;
+    let word = |areas: &[u8], at: usize| i32::from_le_bytes([areas[at], areas[at + 1], areas[at + 2], areas[at + 3]]);
+    let mut at = 4;
+    while at < areas.len() {
+        let (id, count) = (word(areas, at), word(areas, at + 5) as usize);
+        at += 9;
+        if let Some(area) = triggers.iter_mut().find(|it| it.m_triggerID == id && it.m_points.len() == count) {
+            for (i, point) in area.m_points.iter_mut().enumerate() {
+                let z = at + 12 * i + 8;
+                if isLoading { point.z = word(areas, z) } else { areas[z..z + 4].copy_from_slice(&point.z.to_le_bytes()) }
+            }
+        }
+        at += count * 12 + 16 + 4 + 1
+    }
+}
+/// The names of the areas, in their order
+pub(crate) fn areasOf(w: &World) -> Vec<AsciiString> {
+    w.the::<TerrainLogic>().m_triggers.iter().map(|it| it.m_triggerName.clone()).collect()
 }
 /// Pairs by name, the last one behind an empty name
 fn endedByNoName<T: Saved + Default>(all: &mut BTreeMap<AsciiString, T>, xfer: &mut dyn Xfer) -> Result<()> {
@@ -252,6 +283,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     let mut names = Names::new(rules);
     names.unknown = kept.unknown.clone();
     names.isLargeBattle = kept.game.isLargeBattle();
+    names.areas = areasOf(w);
     w.the::<GameLogic>().objects.iter().for_each(|object| names.addObject(*object, ObjectID(w.number(*object) as i32)));
     w.all::<Team>().for_each(|team| names.addTeam(team, w[team].m_id));
     names

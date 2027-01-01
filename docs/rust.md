@@ -186,6 +186,8 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Being inside:** the barrel and the flash at a window, and how a parachute sways, are seen by nobody yet. A bike does not take over the selection of whoever gets on it.
 - **What is small:** the static variable by which the original lets the first `UpgradedBoost` that is ever looked at decide for all others is left out, in Original too. What an academy advises after a game is not counted. The bones of a detector, the shimmer of who hides and the mark below a horde are the page's (`src/rust/small.ts`); a bomb truck does not show a new disguise by the crate that draws.
+- **Saved games:** the blocks of the scripts and of what each player has seen go on as they were read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
+  before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
 - **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
 
 ## Building
@@ -374,7 +376,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
-| `saves` | Saved games of the original: read, and written again byte for byte. A block that no crate knows yet goes on as it was |
+| `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | What the INI files say: things with the data of all their modules, weapons, armor, locomotors, sciences, upgrades, special powers, object creation lists, sides, ranks, crates, command buttons and sets, what is said to computer players, global data. `Rules::load` reads a player's folder as the game does, in some 10 ms. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
@@ -411,3 +413,6 @@ through a gap 426 are there after 6,000 frames and half of them after 1,840; in 
 
 `node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is
 `rust/x run saves frames FILE ...`. A recording can be saved for it too (`node judge/port.ts <Zero Hour> <recording.rep> --save 100 --to <folder>`).
+
+`node judge/rustblocks.ts <Zero Hour> 6000.sav` lets both load the file and save it again, and compares the teams and the players field by field; with `--last 6030` after some frames. `rust/x run saves again FILE ...` says whether each file comes out byte for byte as it went in, and
+`rust/x run saves things` makes every thing of the game once and lets ten frames pass.

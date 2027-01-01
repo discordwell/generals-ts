@@ -40,8 +40,8 @@ fn physics_as_in_the_typescript_engine() {
         let mut w = logic::begin(Order::Exact, 7, Arc::new(rules), 1, Arc::new(Threads::new(1)));
         slots::TerrainLogic_getLayerHeight.fill(|_, x, _, _| x * 0.05);
         let it = w.now(Obj::default(), |w| {
-            let team = w.add_free(Team { m_id: 1, ..Default::default() });
-            TheThingFactory_newObject(w, template, Some(team))
+            let team = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+            TheThingFactory_newObject(w, template, team)
         });
         w.now(it, |w| {
             let this = w.mine(w[it].m_physics.unwrap());

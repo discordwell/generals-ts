@@ -388,7 +388,7 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
     let (locomotor, weapon) = (from.text(), from.text());
     while (teams.len() as i32) <= team {
         let m_id = teams.len() as u32;
-        teams.push(w.add_free(Team { m_id, m_player: isComputers as u8, ..Default::default() }))
+        teams.push(w.now_nobody(|w| players::addTeam(w, Some(m_id), Default::default(), isComputers as u8)))
     }
     let team = (team >= 0).then(|| teams[team as usize]);
     let rules = w.rules::<Rules>();

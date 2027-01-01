@@ -113,7 +113,7 @@ impl SavedGame {
 #[derive(Clone, Default)]
 pub struct Kept {
     pub game: SavedGame,
-    /// Of the block of GameLogic the areas of the map, until the ground has them
+    /// Of the block of GameLogic the areas of the map. In a game only the height of water changes.
     pub areas: Vec<u8>,
     pub unknown: Unknown,
     /// The frame in which the game was loaded: as long as it is that one, what it sees stands in the file as it was.
@@ -146,6 +146,17 @@ pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
 }
 /// The same for whoever knows more of the ground than the file says: what has been dug, and the bridges. `prepare` has the world with the map, before anything stands on it.
 pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>, prepare: impl FnOnce(&mut World)) -> Result<World> {
+    let mut w = read(bytes, rules, order, seed, threads, prepare)?;
+    loadPostProcess(&mut w);
+    // What each player sees, since those who have just come onto the map have looked around
+    if let Some(block) = w.the::<Kept>().game.block(PARTITION).map(<[u8]>::to_vec) {
+        partition::xferPartition(&mut w, &mut XferLoad::new(&block))?
+    }
+    logic::settle(&mut w);
+    Ok(w)
+}
+/// Everything as it stands in the file. Only good to be written again: units have to find their cells, and who is near.
+pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>, prepare: impl FnOnce(&mut World)) -> Result<World> {
     let mut game = SavedGame::read(bytes)?;
     let mut w = logic::begin(order, seed, rules.clone(), enums::MAX_PLAYER_COUNT as usize, threads);
     if let Some(ground) = game.ground(&rules, order == Order::Exact)? {
@@ -154,6 +165,7 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     prepare(&mut w);
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
+    names.areas = areasOf(&w);
     loadSides(&mut w, &names.rules.clone(), &game)?;
     loadTeams(&mut w, &mut names, &game)?;
     loadPlayers(&mut w, &mut names, &game)?;
@@ -161,10 +173,6 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     if let Some(client) = game.block(b"CHUNK_GameClient") {
         gameclient::loadConditions(&mut w, client)?
     }
-    if let Some(block) = game.block(PARTITION) {
-        partition::xferPartition(&mut w, &mut XferLoad::new(block))?
-    }
-    logic::settle(&mut w);
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());
     let frame = w.frame;

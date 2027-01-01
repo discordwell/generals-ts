@@ -47,12 +47,24 @@ pub struct Names {
     pub rules: Arc<Rules>,
     objects: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
     teams: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
+    /// The areas of the map, whose places are those in TerrainLogic::m_triggers
+    pub areas: Vec<AsciiString>,
     pub unknown: Unknown,
     pub isLargeBattle: bool,
+    /// Class and field that come next, for whoever asks why it failed
+    at: (&'static str, &'static str),
 }
 impl Names {
     pub fn new(rules: Arc<Rules>) -> Self {
-        Names { rules, objects: Default::default(), teams: Default::default(), unknown: Unknown::default(), isLargeBattle: false }
+        Names {
+            rules,
+            objects: Default::default(),
+            teams: Default::default(),
+            areas: Vec::new(),
+            unknown: Unknown::default(),
+            isLargeBattle: false,
+            at: ("", ""),
+        }
     }
     pub fn addObject(&mut self, object: Obj, id: ObjectID) {
         self.objects.0.insert(object.bits(), id.0 as u32);
@@ -81,6 +93,7 @@ impl Names {
             Pointed::UpgradeTemplate => rules.TheUpgradeCenter[Ref::new(i)].m_name.clone(),
             Pointed::ParticleSystemTemplate => rules.TheParticleSystemManager[Ref::new(i)].m_name.clone(),
             Pointed::CommandButton => rules.TheControlBar.m_commandButtons[Ref::new(i)].m_name.clone(),
+            Pointed::PolygonTrigger => self.areas.get(i).cloned().ok_or(Error("XFER_POINTER"))?,
             _ => return Err(Error("XFER_POINTER")),
         })
     }
@@ -96,6 +109,7 @@ impl Names {
             Pointed::UpgradeTemplate => at(&self.rules.TheUpgradeCenter, key),
             Pointed::ParticleSystemTemplate => at(&self.rules.TheParticleSystemManager, key),
             Pointed::CommandButton => at(&self.rules.TheControlBar.m_commandButtons, key),
+            Pointed::PolygonTrigger if self.areas.contains(&name) => self.areas.iter().position(|it| *it == name),
             _ => {
                 let known = self.unknown.0.iter().position(|it| *it == name);
                 let place = known.unwrap_or_else(|| {
@@ -113,6 +127,29 @@ impl Names {
 pub struct Linked<'a> {
     pub xfer: &'a mut dyn Xfer,
     pub names: &'a mut Names,
+}
+impl Linked<'_> {
+    fn pointer(&mut self, to: Pointed, at: &mut Option<u32>) -> Result<()> {
+        let isLoading = self.getXferMode() == XferMode::XFER_LOAD;
+        // What a place of a new list has before it is read is nobody.
+        *at = at.filter(|_| !isLoading);
+        if let Pointed::Object | Pointed::Team = to {
+            let table = if to == Pointed::Object { &self.names.objects } else { &self.names.teams };
+            // INVALID_ID and TEAM_ID_INVALID are 0.
+            let mut id = at.map_or(Ok(0), |at| table.0.get(&at).copied().ok_or(Error("XFER_POINTER")))?;
+            id.xfer(&mut *self.xfer)?;
+            if isLoading {
+                *at = if id == 0 { None } else { Some(*table.1.get(&id).ok_or(Error("XFER_POINTER"))?) }
+            }
+            return Ok(());
+        }
+        let mut name = at.map_or(Ok(AsciiString::default()), |at| self.names.nameOf(to, at))?;
+        self.xfer.xferAsciiString(&mut name)?;
+        if isLoading {
+            *at = if name.is_empty() { None } else { Some(self.names.find(to, name)?) }
+        }
+        Ok(())
+    }
 }
 impl Xfer for Linked<'_> {
     fn getXferMode(&self) -> XferMode {
@@ -146,31 +183,15 @@ impl Xfer for Linked<'_> {
         self.xfer.xferMatrix3D(mtx)
     }
     fn at(&mut self, class: &'static str, field: &'static str) {
+        self.names.at = (class, field);
         self.xfer.at(class, field)
     }
     fn isLargeBattle(&self) -> bool {
         self.names.isLargeBattle
     }
     fn xferPointer(&mut self, to: Pointed, at: &mut Option<u32>) -> Result<()> {
-        let isLoading = self.getXferMode() == XferMode::XFER_LOAD;
-        // What a place of a new list has before it is read is nobody.
-        *at = at.filter(|_| !isLoading);
-        if let Pointed::Object | Pointed::Team = to {
-            let table = if to == Pointed::Object { &self.names.objects } else { &self.names.teams };
-            // INVALID_ID and TEAM_ID_INVALID are 0.
-            let mut id = at.map_or(Ok(0), |at| table.0.get(&at).copied().ok_or(Error("XFER_POINTER")))?;
-            id.xfer(&mut *self.xfer)?;
-            if isLoading {
-                *at = if id == 0 { None } else { Some(*table.1.get(&id).ok_or(Error("XFER_POINTER"))?) }
-            }
-            return Ok(());
-        }
-        let mut name = at.map_or(Ok(AsciiString::default()), |at| self.names.nameOf(to, at))?;
-        self.xfer.xferAsciiString(&mut name)?;
-        if isLoading {
-            *at = if name.is_empty() { None } else { Some(self.names.find(to, name)?) }
-        }
-        Ok(())
+        let from = self.names.at;
+        self.pointer(to, at).inspect_err(|_| eprintln!("{to:?} of {}.{} is nobody, or not known", from.0, from.1))
     }
     fn xferUpgradeMask(&mut self, bits: &mut u128) -> Result<()> {
         xfer::xferVersion(&mut *self.xfer, 1)?;

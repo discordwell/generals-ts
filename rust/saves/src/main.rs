@@ -43,7 +43,7 @@ fn again(files: &[String]) {
     for file in files {
         let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
         for order in [Order::Exact, Order::Fast(1)] {
-            match load(file, None, &rules, order, 1).and_then(|mut w| saves::save(&mut w, rules.clone())) {
+            match saves::read(&bytes, rules.clone(), order, 0, Arc::new(Threads::new(1)), |_| {}).and_then(|mut w| saves::save(&mut w, rules.clone())) {
                 Err(error) => println!("{file} {order:?}: {}", error.0),
                 Ok(again) if again == bytes => good += 1,
                 Ok(again) => {

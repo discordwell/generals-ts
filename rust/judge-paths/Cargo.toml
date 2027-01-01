@@ -16,6 +16,7 @@ math = { path = "../math" }
 moving = { path = "../moving" }
 object = { path = "../object" }
 paths = { path = "../paths" }
+players = { path = "../players" }
 saves = { path = "../saves" }
 threads = { path = "../threads" }
 weapons = { path = "../weapons" }
