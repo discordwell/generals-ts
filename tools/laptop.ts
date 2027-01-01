@@ -23,7 +23,8 @@
 //   --out FILE          all numbers, for a program
 //   --before FILE       such a file of an earlier day: by how much it has grown since. tools/watch/laptop.sh does that each day
 //
-// Such a laptop has two processors that count as four, and the page goes by that: taskset -c 0-3 in front of it gives the browser as many.
+// Such a laptop has two processors that count as four, and the page goes by that: taskset -c 0-3 in front of it gives the browser as many. It has 8 GB, and the page goes by that too: DEVICE_MEMORY=8 in front of this or of any other
+// tool that opens the page.
 //
 // The card draws nothing and counts (tools/idlecard.ts), so what is left is our own code. What a card needs memory for it says too: on such a laptop that is the same memory.
 

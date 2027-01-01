@@ -22,6 +22,7 @@ With `--limit` it says yes or NO to memory, to 28 frames of the logic and to 30 
 
 - **The card** draws nothing, counts, and has the name of an Intel UHD Graphics 620, so the page chooses for that one. What lies on it is counted, since on such a laptop that is the same memory.
 - **The two slow processors** are made by control groups: no thread of the browser gets more than a part of one. How large a part says a small piece of work whose time on a quiet machine is known (`tools/laptop/speed.ts`). A second of the processor is worth less on a machine that has much to do: 0.4 to 0.9 of a quiet one on ours. Each line says how much it was.
+- **How much memory it has** the page asks the browser. `DEVICE_MEMORY=8` in front of any tool that opens the page answers for it: where there is more, the page makes larger pictures itself, and a guest with 8 GB gets none of that.
 - **Who holds the memory:** `--heap worker` reads a snapshot of a worker and adds it up by the way to each thing, `--makers` says it of the card, and `rust/x run start` with `memory=yes` of the engine in Rust, natively.
 
 ## What it costs

@@ -3,10 +3,11 @@
 . "$(dirname "$0")/head.sh"
 [ -d "$Z" ] || { echo 'ZEROHOUR is no folder'; exit 75; }
 # Megabytes, a minute into the game: what the page has behind a garbage collection, in all its workers, objects, buffers and WebAssembly; what it has on the card by our count; and all processes of the browser when they had most since it
-# began, by what the system says. The last one goes up and down with the machine and with what else is at work there, so it may be a third larger.
-declare -A was=([memory:page]=660 [memory:card]=330 [memory:most]=2000) more=([memory:page]=10 [memory:card]=10 [memory:most]=33)
+# began, by what the system says. The last one goes up and down with the machine and with what else is at work there, so it may be a fifth larger.
+# It is the page of a machine with 8 GB (DEVICE_MEMORY): with more of it the page makes larger pictures itself, and had 260 to 500 MB more at its highest moment.
+declare -A was=([memory:page]=630 [memory:card]=254 [memory:most]=1440) more=([memory:page]=10 [memory:card]=10 [memory:most]=20)
 { rust/x wasm web && rust/x wasm drawpage; } > "$out/build.txt" 2>&1 || { bad memory:build "$(grep -A6 -m1 '^error' "$out/build.txt" || tail -5 "$out/build.txt")"; echo @done; exit; }
-timeout 900 node tools/laptop.ts "$Z" --map 'Tournament Desert' --rust 4 --size 1440x900 --card 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)' --out "$out/all.json" > "$out/said.txt" 2>&1 || bad memory:run "$(grep -m3 -E 'Error' "$out/said.txt" || tail -3 "$out/said.txt")"
+DEVICE_MEMORY=8 timeout 900 node tools/laptop.ts "$Z" --map 'Tournament Desert' --rust 4 --size 1440x900 --card 'ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)' --out "$out/all.json" > "$out/said.txt" 2>&1 || bad memory:run "$(grep -m3 -E 'Error' "$out/said.txt" || tail -3 "$out/said.txt")"
 numbers=$(node -e '
   const all = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")), game = all.findIndex(({ stage }) => stage.includes("after 60 s")), sum = list => Math.round(list.reduce((a, b) => a + b, 0))
   console.log(sum(all[game].settled.map(({ taken, buffers, programs }) => taken + buffers + programs)), sum(Object.values(all[game].held)) / 1e6 | 0, Math.round(Math.max(...all.slice(0, game + 1).map(({ highest }) => highest))), sum(all[game].rested.map(({ megabytes }) => megabytes)))' "$out/all.json") || bad memory:run 'it says no numbers'

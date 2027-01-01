@@ -162,7 +162,8 @@ export async function serve(port: number, games: string | null = null, maps?: st
       const rust = built('web'), drawing = built('drawpage')
       const names: Names = { ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }) }
       // The map of a script in a file of its own: inside of it each worker would hold it too, 77 MB of text in the engine's alone.
-      const { outputFiles } = await build({ ...settings(true, true, names), write: false, outdir: root, sourcemap: 'linked' })
+      const all = settings(true, true, names), { DEVICE_MEMORY: memory } = process.env // DEVICE_MEMORY=8: the page takes this machine for one with so many gigabytes.
+      const { outputFiles } = await build({ ...all, ...(memory && { define: { ...all.define, 'navigator.deviceMemory': String(Number(memory)) } }), write: false, outdir: root, sourcemap: 'linked' })
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models), ...packFiles(packs)])
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)

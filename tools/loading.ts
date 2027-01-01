@@ -10,7 +10,7 @@
 //   --wait SECONDS          so long the player looks at the menu before he clicks. 1 if nothing is said
 //   --chosen SECONDS        so long the map and the players stand chosen in the menu before that, as a player has it: the game begins with its models then
 //   --shell                 with the battle behind the menu, as a player has it
-//   --draw old, --settings best, --large, --generals    as for tools/play.ts
+//   --rust 4, --draw old, --settings best, --large, --generals    as for tools/play.ts
 //   --card                  with this machine's graphics card. Without it the processor draws, which takes its time in another worker
 //   --idle                  the card draws nothing: only what our own code costs, with --draw old
 //   --profile               also the functions that take the most time, by themselves and with all that they call. --inside NAME: only what this one calls
@@ -132,7 +132,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     map: { type: 'string' }, mission: { type: 'string' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:CE,-1,-1,-1,-1' }, again: { type: 'boolean', default: false }, wait: { type: 'string', default: '1' }, chosen: { type: 'string' },
-    shell: { type: 'boolean', default: false }, draw: { type: 'string' }, settings: { type: 'string', default: '{}' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
+    shell: { type: 'boolean', default: false }, rust: { type: 'string' }, draw: { type: 'string' }, settings: { type: 'string', default: '{}' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
     card: { type: 'boolean', default: false }, idle: { type: 'boolean', default: false }, profile: { type: 'boolean', default: false }, screen: { type: 'boolean', default: false }, inside: { type: 'string' }, json: { type: 'boolean', default: false }, lines: { type: 'string', default: '45' }, out: { type: 'string' },
   },
 })
@@ -140,7 +140,7 @@ const [games] = positionals
 if (!games) throw new Error('usage: node tools/loading.ts FOLDER --map NAME, see the head of this file')
 const once = [...(values.map?.split(',') ?? []).map(map => ({ name: map, skirmish: { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL } })), ...(values.mission ? [{ name: values.mission, mission: values.mission }] : [])]
 const game = await openGame(games, {
-  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: values.idle, hasCard: values.card, draw: values.idle ? 'old' : values.draw, isGenerals: values.generals,
+  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: values.idle, hasCard: values.card, draw: values.idle ? 'old' : values.draw, rust: values.rust, isGenerals: values.generals,
   settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), onMessage: text => console.log(`[page] ${text.slice(0, 500)}`),
 })
 try {
