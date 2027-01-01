@@ -11,7 +11,7 @@ is_good() { "$1" -e 'process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)
 fail() {
   rm -f node.tar.gz
   echo
-  echo " That did not work. Is there room on this disk? If so, install Node.js from https://nodejs.org, then start this again."
+  echo " That did not work. Is this computer on the internet, and is there room on this disk? If so, install Node.js from https://nodejs.org, then start this again."
   exit 1
 }
 
