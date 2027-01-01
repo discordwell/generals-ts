@@ -689,7 +689,7 @@ export class Robot {
     }
     // Nobody saves for a building who has nobody to build it.
     const kept = (count('dozer') > 0 ? this.saving : 0) + (this.isRefused('put by') ? this.putBy : 0)
-    const units = seen.buttons.filter(({ row, command, isEnabled, cost }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - kept)
+    const units = seen.buttons.filter(({ row, command, isEnabled, cost, role }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - (needsTrucks && role === 'harvester' ? 0 : kept))
     const wanted = units.filter(({ role, cost }) =>
       role === 'dozer' ? (count('dozer') < 2 || cost * 12 < seen.money) && count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
       role === 'harvester' ? count('harvester') < 2 + 2 * count('supply') :
