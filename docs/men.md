@@ -34,6 +34,7 @@ Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 | American missile defender | `defender.py` | `nithnt_skn.glb` | the launcher on his shoulder with its sight and round caps, pads on his knees |
 | American ranger | `ranger.py` | `airngr_skn.glb` | the plate before his chest, bare lower arms, a short rifle |
 | China's Red Guard | `redguard.py` | `nicnsc_skn.glb` | the soft cap, the bayonet, the blanket across his pack |
+| China's tank hunter | `tankhunter.py` | `nimsst_skn.glb` | a round steel helmet, a launcher with a pointed rocket, the points of more rockets above his back, trousers in the army's colour |
 | The GLA's rebel | `rebel.py` | `uirgrd_skn.glb` | cloth round head and neck, a waistcoat, a belt of cartridges |
 
 America is tidy and full of gear, China wears a uniform with caps and tunics, with the GLA nothing matches. Whoever has no model of ours yet is the game's own.
@@ -54,6 +55,7 @@ paints several of them at the size of the game, plain grey and in an army's colo
 - **`body.py`**: trunk, sleeves, trousers, boots, hands, head, helmet, pouches, pack: functions with numbers to turn. `Man(cloth=..., vest=...)` takes his colours.
 - **`weapons.py`**: what he holds, in the space of the bone `weapon`, and where hands, eye and load belong on it.
 - **`stage.py`**: how he stands for a picture, and the pictures.
+- **`china.py`**: what all men of China wear alike: its greens, the tunic, bands, cloth round the lower legs, straps, faces. Change it there and all of them change.
 - **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his, `WITHOUT` a part of the game's model that is not to be seen any more.
 
 What a man must have:
