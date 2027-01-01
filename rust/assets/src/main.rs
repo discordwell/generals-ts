@@ -34,7 +34,7 @@ fn main() {
         if words.get(1).is_some_and(|wanted| wanted.as_bytes() != name) {
             continue;
         }
-        let Some(mut loaded) = assets.model(name, Wanted::default()) else { continue };
+        let Some(mut loaded) = assets.model(name, Wanted { has_treads: true, ..Wanted::default() }) else { continue };
         for part in loaded.parts.meshes.iter_mut().flat_map(|mesh| &mut mesh.passes).flat_map(|pass| &mut pass.parts) {
             [part.texture, part.detail] = [part.texture, part.detail].map(|number| if number == 0 { 0 } else { of_name(assets.skin_name(number)) });
         }

@@ -134,7 +134,7 @@ Chromium itself counts there.
 
 - `format.rs`, `frame.rs`, `pose.rs`, `scene.rs`, `shader.rs`, `ground.rs`, `shadow.rs`: they do not know how the logic keeps its units. Whoever writes the client in Rust fills rows, and nothing else changes.
 - `rust/assets` has the models, their bones and animations and the pictures on them by their names, straight from the player's files. `tools/draw/models.ts` holds all of them against the TypeScript engine: 7,655 models and 4,080 animations are the
-  same bit for bit, and so are 5,576 of 5,582 pictures. The other six are the sky and the tracks of trains, for which the engine's code sets something itself.
+  same bit for bit, and so are 5,568 of 5,582 pictures. Of the others six are the sky and the tracks of trains, for which the engine's code sets something itself, and eight are those of soldiers, which have two layers more here for the colours of players.
 - `tools/draw/intake.ts` and `ground.ts` take the same out of the TypeScript engine while it runs, for comparing pictures and for the field. The ground has no reader in Rust yet: `Ground::tell` wants a height for each corner and the pictures of each
   cell, as `WorldHeightMap` has them.
 - Not here yet, and each can stand beside what is here: roads, bridges, water, small things that stand around, tracks and scorch marks, fog, the windows. What is
