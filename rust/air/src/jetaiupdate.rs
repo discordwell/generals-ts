@@ -376,12 +376,7 @@ mod taxi {
             (Taxi::ToParking, true) => {
                 // We're on an aircraft carrier. We just landed... see if we can get a better space forward so we don't stop and pause at our initially assigned spot.
                 let mut all = Parking::getTaxiLocations(w, pp, id);
-                // A fault of the C++: when there is no better one it rolls on to the corner of the map at 0, 0, until it finds one on its way.
-                all.push(ask(w, |w, id| Parking::calcBestParkingAssignment(w, pp, id)).flatten().unwrap_or(if w.isOptimized() {
-                    prep
-                } else {
-                    Coord3D::default()
-                }));
+                all.push(ask(w, |w, id| Parking::calcBestParkingAssignment(w, pp, id)).flatten().unwrap_or(prep));
                 all
             }
             (Taxi::ToParking, false) => [prep].into_iter().chain(corner).chain([place]).collect(),
@@ -1015,6 +1010,9 @@ impl JetAIUpdate {
     }
     pub fn friend_isTakeoffOrLandingInProgress(&self) -> bool {
         self.getFlag(Flag::TAKEOFF_IN_PROGRESS) || self.getFlag(Flag::LANDING_IN_PROGRESS)
+    }
+    pub fn friend_getPendingCommandType(&self) -> AICommandType {
+        if self.getFlag(Flag::HAS_PENDING_COMMAND) { self.m_mostRecentCommand.m_cmd } else { AICommandType::AICMD_NO_COMMAND }
     }
     pub fn friend_purgePendingCommand(&mut self) {
         self.setFlag(Flag::HAS_PENDING_COMMAND, false)

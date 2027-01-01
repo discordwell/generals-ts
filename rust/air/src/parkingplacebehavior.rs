@@ -130,6 +130,61 @@ fn isInTheAir(w: &W, who: Obj) -> bool {
     Object::isAboveTerrain(w, who) && !JetAIUpdate::of(w, who).is_some_and(|jet| w[jet].friend_isTakeoffOrLandingInProgress())
 }
 
+// ---- what an airfield and a carrier have in common
+
+type Healing = Vec<ParkingPlaceBehavior_HealingInfo>;
+/// When somebody of them gets something next
+pub(crate) fn nextHealFrame(w: &W, healing: &Healing) -> u32 {
+    if healing.is_empty() { FOREVER } else { w.getFrame() + frames(w, HEAL_RATE_FRAMES) }
+}
+/// Whether that changes anything
+pub(crate) fn changeHealing(w: &W, healing: &mut Healing, healee: Obj, add: bool) -> bool {
+    let (m_gettingHealedID, m_healStartFrame) = (w.getID(healee), w.getFrame());
+    let isHealed = |it: &ParkingPlaceBehavior_HealingInfo| it.m_gettingHealedID == m_gettingHealedID;
+    if healing.iter().any(isHealed) == add {
+        return false;
+    }
+    if add {
+        healing.push(ParkingPlaceBehavior_HealingInfo { m_gettingHealedID, m_healStartFrame })
+    } else {
+        healing.retain(|it| !isHealed(it))
+    }
+    true
+}
+pub(crate) fn healAll(w: &mut W, healing: &Healing, healAmount: Real) {
+    let me = w.me().idx();
+    let amount = HEAL_RATE_FRAMES as Real * healAmount * (1.0 / LOGICFRAMES_PER_SECOND as Real);
+    for it in healing {
+        if let Some(healee) = w.findObjectByID(it.m_gettingHealedID).filter(|it| !w[*it].isEffectivelyDead()) {
+            w.then(rank::DAMAGE, healee, move |w| Object::attemptHealing(w, healee, amount, Some(me)))
+        }
+    }
+}
+/// It changes hands, and with it all who stand there. Who is in the air loses his place, if he does not go to the same player.
+pub(crate) fn defectAll(w: &mut Now, me: Obj, parked: Vec<Obj>, newTeam: Idx<Team>, detectionTime: u32, releaseSpace: impl Fn(&mut Now, ObjectID)) {
+    for it in parked {
+        if w[it].isEffectivelyDead() {
+            continue;
+        }
+        if !isInTheAir(w, it) {
+            Object_defect(w, it, Some(newTeam), detectionTime)
+        } else if Some(Team::getControllingPlayer(w, newTeam)) != Object::getControllingPlayer(w, it) {
+            let id = w.getID(it);
+            releaseSpace(w, id);
+            if w[it].m_producerID == w.getID(me) {
+                w[it].m_producerID = NOBODY
+            }
+        }
+    }
+}
+pub(crate) fn killAll(w: &mut Now, parked: Vec<Obj>) {
+    for it in parked {
+        if !w[it].isEffectivelyDead() && !isInTheAir(w, it) {
+            Object_kill(w, it)
+        }
+    }
+}
+
 impl ParkingPlaceBehavior {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
@@ -404,21 +459,15 @@ impl ParkingPlaceBehavior {
     // ---- who is repaired
 
     fn resetWakeFrame(w: &mut Now, this: Idx<Self>) {
-        let next = w.getFrame() + frames(w, HEAL_RATE_FRAMES);
-        w[this].m_nextHealFrame = if w[this].m_healing.is_empty() { FOREVER } else { next }
+        w[this].m_nextHealFrame = nextHealFrame(w, &w[this].m_healing)
     }
     fn setHealee(w: &mut Now, this: Idx<Self>, healee: Obj, add: bool) {
-        let (m_gettingHealedID, m_healStartFrame) = (w.getID(healee), w.getFrame());
-        let isHealed = |it: &ParkingPlaceBehavior_HealingInfo| it.m_gettingHealedID == m_gettingHealedID;
-        if w[this].m_healing.iter().any(isHealed) == add {
-            return;
+        let mut healing = std::mem::take(&mut w[this].m_healing);
+        let isNew = changeHealing(w, &mut healing, healee, add);
+        w[this].m_healing = healing;
+        if isNew {
+            Self::resetWakeFrame(w, this)
         }
-        if add {
-            w[this].m_healing.push(ParkingPlaceBehavior_HealingInfo { m_gettingHealedID, m_healStartFrame })
-        } else {
-            w[this].m_healing.retain(|it| !isHealed(it))
-        }
-        Self::resetWakeFrame(w, this)
     }
 
     // ---- when it changes hands or falls
@@ -428,30 +477,13 @@ impl ParkingPlaceBehavior {
         w[this].m_spaces.iter().filter_map(|it| w.findObjectByID(it.m_objectInSpace)).collect()
     }
     fn defectAllParkedUnits(w: &mut Now, this: Idx<Self>, newTeam: Idx<Team>, detectionTime: u32) {
-        let me = buildingOf(w, this.up());
-        for it in Self::parked(w, this) {
-            if w[it].isEffectivelyDead() {
-                continue;
-            }
-            if !isInTheAir(w, it) {
-                Object_defect(w, it, Some(newTeam), detectionTime)
-            } else if Some(Team::getControllingPlayer(w, newTeam)) != Object::getControllingPlayer(w, it) {
-                // if the new team is a different controlling player, this guys loses his space.
-                let id = w.getID(it);
-                Self::releaseSpace(w, this, id);
-                if w[it].m_producerID == w.getID(me) {
-                    w[it].m_producerID = NOBODY
-                }
-            }
-        }
+        let (me, parked) = (buildingOf(w, this.up()), Self::parked(w, this));
+        defectAll(w, me, parked, newTeam, detectionTime, |w, id| Self::releaseSpace(w, this, id));
         Self::purgeDead(w, this)
     }
     fn killAllParkedUnits(w: &mut Now, this: Idx<Self>) {
-        for it in Self::parked(w, this) {
-            if !w[it].isEffectivelyDead() && !isInTheAir(w, it) {
-                Object_kill(w, it)
-            }
-        }
+        let parked = Self::parked(w, this);
+        killAll(w, parked);
         Self::purgeDead(w, this)
     }
 
@@ -464,12 +496,8 @@ impl ParkingPlaceBehavior {
         let now = w.getFrame();
         if now >= w[this].m_nextHealFrame {
             w[this].m_nextHealFrame = now + frames(w, HEAL_RATE_FRAMES);
-            let amount = HEAL_RATE_FRAMES as Real * data::<ParkingPlaceBehaviorModuleData>(w, this.idx()).m_healAmount * (1.0 / LOGICFRAMES_PER_SECOND as Real);
-            for it in w[this].m_healing.clone() {
-                if let Some(healee) = w.findObjectByID(it.m_gettingHealedID).filter(|it| !w[*it].isEffectivelyDead()) {
-                    w.then(rank::DAMAGE, healee, move |w| Object::attemptHealing(w, healee, amount, Some(me)))
-                }
-            }
+            let (healing, healAmount) = (w[this].m_healing.clone(), data::<ParkingPlaceBehaviorModuleData>(w, this.idx()).m_healAmount);
+            healAll(w, &healing, healAmount)
         }
         UPDATE_SLEEP_NONE
     }

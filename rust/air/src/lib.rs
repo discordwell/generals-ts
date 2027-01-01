@@ -44,6 +44,11 @@ pub fn fill() {
         }
         plane.is_some()
     });
+    // Object::getCarrierDeckHeight: of the one whose producer it is
+    slots::Object_getCarrierDeckHeight.fill(|w, jet| {
+        let deck = w.findObjectByID(w[jet].m_producerID).and_then(|it| Object::getParkingPlaceBehaviorInterface(w, it));
+        deck.map_or(0.0, |it| ParkingPlaceBehaviorInterface::getLandingDeckHeightOffset(w, it))
+    });
     slots::ParkingPlaceBehavior_hasReservedSpace.fill(|w, airfield, who| {
         Object::getParkingPlaceBehaviorInterface(w, airfield).is_some_and(|it| ParkingPlaceBehaviorInterface::hasReservedSpace(w, it, who))
     })

@@ -1,10 +1,10 @@
 // What the crate air says to the page: circles on the ground that show where something comes down, and who is selected by himself. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
-import { type GameLogic, GameClientRandomValueReal, G, RadiusDecal, RadiusDecalTemplate, type ShadowType } from '../engine/all.ts'
+import { type GameLogic, GameClientRandomValueReal, G, Matrix3D, RadiusDecal, RadiusDecalTemplate, type ShadowType } from '../engine/all.ts'
 import type { Words } from './small.ts'
 
 /** `kind` in twins.rs. */
-const DECAL = 60, DECAL_ENDS = 61, DECAL_MOVES = 62, SELECTED = 63, STRAFED = 64
+const DECAL = 60, DECAL_ENDS = 61, DECAL_MOVES = 62, SELECTED = 63, STRAFED = 64, PARTICLES_AT = 65
 
 /** By the thing whose they are, and its number for it */
 const decals = new Map<string, RadiusDecal>()
@@ -37,6 +37,13 @@ export function seeAir(kind: number, isMine: boolean, words: Words, logic: GameL
       pos.y += GameClientRandomValueReal(-5, 5)
       pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
       system.setPosition(pos)
+      return true
+    }
+    case PARTICLES_AT: {
+      const at = new Matrix3D()
+      for (let i = 0; i < 12; i++) at.Row[i] = words.real
+      const manager = G.TheParticleSystemManager!, template = manager.findTemplate(words.text), system = isMine && template ? manager.createParticleSystem(template) : null
+      system?.setLocalTransform(at)
       return true
     }
     case SELECTED: {

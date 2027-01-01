@@ -1,9 +1,12 @@
 //! An airfield with things that are made up here, in both orders and at 30 and 60 steps a second: what it makes rolls out of its hangar, takes off when it is sent somewhere, comes home, lands, and is loaded and repaired there. Two
-//! share one runway. And what becomes of those who have lost their airfield.
+//! share one runway. And what becomes of those who have lost their airfield. A carrier makes its jets by itself, sends them out and takes them in again.
 
 #![allow(clippy::unwrap_used)]
 
-use air::{JetAIUpdate, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, ParkingPlaceBehavior_RunwayInfo};
+use air::{
+    FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, FlightDeckBehavior_RunwayInfo, JetAIUpdate, ParkingPlaceBehavior,
+    ParkingPlaceBehavior_ParkingPlaceInfo, ParkingPlaceBehavior_RunwayInfo,
+};
 use bitflags::KindOfMaskType;
 use economy::ProductionUpdate;
 use enums::*;
@@ -17,10 +20,14 @@ const FAST: Order = Order::Fast(1);
 /// In which order, how many steps a second, on how many threads
 const GAMES: [(Order, u32, usize); 3] = [(Order::Exact, 30, 1), (FAST, 30, 3), (FAST, 60, 8)];
 
+/// How high the deck of a carrier is
+const DECK: Real = 20.0;
+
 struct Base {
     w: World,
     airfield: Obj,
     jet: ThingTemplateRef,
+    carrier: ThingTemplateRef,
     steps: i32,
 }
 
@@ -111,6 +118,25 @@ fn base((order, steps, threads): (Order, u32, usize)) -> Base {
         info(ProductionUpdate::NUMBER, datas.add(ProductionUpdateModuleData { m_maxQueueEntries: 9, ..Default::default() })),
         info(ParkingPlaceBehavior::NUMBER, datas.add(places)),
     ];
+    let deck = FlightDeckBehaviorModuleData {
+        m_thingTemplateName: "jet".into(),
+        m_landingDeckHeightOffset: DECK,
+        m_approachHeight: 50.0,
+        m_numRows: 2,
+        m_numCols: 1,
+        m_cleanupFrames: 15,
+        m_humanFollowFrames: 10,
+        m_replacementFrames: 30,
+        m_launchWaveFrames: 60,
+        m_launchRampFrames: 20,
+        m_lowerRampFrames: 20,
+        ..Default::default()
+    };
+    let carrier = vec![
+        info(ActiveBody::NUMBER, datas.add(body(500.0))),
+        info(ProductionUpdate::NUMBER, datas.add(ProductionUpdateModuleData { m_maxQueueEntries: 9, ..Default::default() })),
+        info(FlightDeckBehavior::NUMBER, datas.add(deck)),
+    ];
     let mut thing = |name: &str, kinds: &[KindOfType], seconds: Real, modules: Vec<ModuleInfo>, weapons: Vec<WeaponTemplateSet>| {
         let template = ThingTemplate {
             m_nameString: name.as_bytes().into(),
@@ -127,19 +153,22 @@ fn base((order, steps, threads): (Order, u32, usize)) -> Base {
     armed.m_template[0] = rockets;
     let jet = thing("jet", &[K::KINDOF_VEHICLE, K::KINDOF_AIRCRAFT, K::KINDOF_CAN_ATTACK], 1.0, jet, vec![armed]);
     let airfield = thing("airfield", &[K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_FS_AIRFIELD], 1.0, airfield, vec![]);
+    let carrier = thing("carrier", &[K::KINDOF_STRUCTURE, K::KINDOF_IMMOBILE, K::KINDOF_FS_AIRFIELD], 1.0, carrier, vec![]);
     rules.moduleDatas = datas;
     let button = CommandButton { m_command: GUICommandType::GUI_COMMAND_UNIT_BUILD, m_thingTemplate: jet, ..Default::default() };
     let button = rules.TheControlBar.m_commandButtons.put(NameKeyType(1), button, false);
     let mut set = CommandSet::default();
     set.m_command[0] = button;
     rules.TheControlBar.m_commandSets.put(rules.TheNameKeyGenerator.nameToKey(b"jets"), set, false);
-    rules.TheThingFactory[airfield].m_commandSetString = "jets".into();
+    for it in [airfield, carrier] {
+        rules.TheThingFactory[it].m_commandSetString = "jets".into()
+    }
 
     let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
     let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
     w.the_mut::<PlayerList>().setPlayerRelationship(1, 1, Relationship::ALLIES);
     let airfield = w.now_nobody(|w| TheThingFactory_newObject(w, airfield, team));
-    let mut base = Base { w, airfield, jet, steps: steps as i32 };
+    let mut base = Base { w, airfield, jet, carrier, steps: steps as i32 };
     base.givePlaces(airfield, 0.0);
     base
 }
@@ -312,5 +341,58 @@ fn an_airfield_falls() {
         b.until(60, |b| b.state(jets[1]) == 1013);
         let time = b.until(10, |b| b.jets().is_empty());
         assert!((time - 5.0).abs() < 0.2, "{game:?}: {time}")
+    }
+}
+
+/// A carrier far from the corner of the map. It makes its two jets itself, and each of them goes up its ramp when it is at the front. Home again they roll over the deck to their places, and nowhere else:
+/// whoever has the best place already has no better one to go to, and once rolled to the corner at 0, 0 instead.
+#[test]
+fn a_carrier_keeps_its_jets_on_deck() {
+    let on = |x: Real| Coord3D { x: 700.0 + x, y: 600.0, z: DECK };
+    for game in GAMES {
+        let mut b = base(game);
+        let (template, jet, team) = (b.carrier, b.jet, b.w[b.airfield].m_team);
+        let carrier = b.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, template, team);
+            setPosition(&mut w.be(it), &at(700.0, 600.0));
+            it
+        });
+        let deck: Idx<FlightDeckBehavior> = b.w[carrier].m_behaviors.iter().find_map(|module| module.down()).unwrap();
+        let it = &mut b.w[deck];
+        it.m_spaces = [0.0, -40.0].map(|x| FlightDeckBehavior_FlightDeckInfo { m_prep: on(x), ..Default::default() }).into();
+        it.m_runways = vec![FlightDeckBehavior_RunwayInfo {
+            m_start: on(0.0),
+            m_end: on(150.0),
+            m_landingStart: on(-150.0),
+            m_landingEnd: on(-20.0),
+            m_taxi: vec![on(-30.0)],
+            m_creation: vec![on(-100.0), on(-80.0)],
+            ..Default::default()
+        }];
+        (it.m_thingTemplate, it.m_gotInfo) = (jet, true);
+        let order = |b: &mut Base, command: AICommandType| {
+            b.w.now(carrier, |w| {
+                let ai = w.mine(w[carrier].m_ai.unwrap());
+                let parms = AICommandParms::new(command, CommandSourceType::CMD_FROM_PLAYER);
+                AIInterface::aiDoCommand(w, ai, &AICommandParms { m_pos: at(1500.0, 600.0), m_intValue: NO_MAX_SHOTS_LIMIT, ..parms })
+            })
+        };
+        let isParked = |b: &Base| {
+            let jets = b.jets();
+            jets.len() == 2 && [0.0, -40.0].iter().all(|x| jets.iter().any(|jet| b.isHome(*jet, on(*x))))
+        };
+        b.until(40, isParked);
+        let jets = b.jets();
+        order(&mut b, AICommandType::AICMD_ATTACK_POSITION);
+        b.until(60, |b| jets.iter().all(|jet| b.w[*jet].getPosition().x > 1000.0));
+        order(&mut b, AICommandType::AICMD_IDLE);
+        for _ in 0..120 * b.steps {
+            logic::update(&mut b.w);
+            for jet in &jets {
+                let (pos, away) = (*b.w[*jet].getPosition(), b.away(*jet, on(0.0)));
+                assert!(pos.z > DECK + 5.0 || away < 250.0, "{game:?}: it has left the deck: {pos:?}")
+            }
+        }
+        assert!(isParked(&b) && jets.iter().all(|jet| b.ammo(*jet) == 4), "{game:?}: {:?}", jets.iter().map(|jet| *b.w[*jet].getPosition()).collect::<Vec<_>>())
     }
 }

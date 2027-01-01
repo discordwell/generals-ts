@@ -451,6 +451,7 @@ mod kind {
     pub const DECAL_MOVES: u32 = 62;
     pub const SELECTED: u32 = 63;
     pub const STRAFED: u32 = 64;
+    pub const PARTICLES_AT: u32 = 65;
     // What src/rust/small.ts shows
     pub const MISC_SOUND: u32 = 23;
     pub const HEALED: u32 = 24;
@@ -637,6 +638,11 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, kind::DECAL_MOVES);
             to.extend([who.0 as u32, *place as u32]);
             to.extend(coord(pos))
+        }
+        Seen::ParticlesAt { system, at } => {
+            begin(to, kind::PARTICLES_AT);
+            to.extend(at.Row.iter().flatten().map(|it| it.to_bits()));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
         Seen::Strafed { system, pos } => {
             begin(to, kind::STRAFED);

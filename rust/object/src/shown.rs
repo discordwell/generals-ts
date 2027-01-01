@@ -3,6 +3,7 @@
 use crate::*;
 use enums::*;
 use math::basetype::Coord3D;
+use math::matrix3d::Matrix3D;
 use std::ops::Range;
 use world::One;
 use xfer::State;
@@ -45,6 +46,8 @@ pub enum Seen {
     Stream { stream: ObjectID, source: ObjectID, projectile: ObjectID, victim: ObjectID, pos: Coord3D },
     /// A particle system by its name, on a thing for so many frames, or for 0 as long as the system itself goes on
     Particles { system: NameKeyType, who: ObjectID, offset: Coord3D, frames: u32 },
+    /// The same at a place, and turned like this
+    ParticlesAt { system: NameKeyType, at: Matrix3D },
     /// A sound that goes on from a thing until the same comes with `isOn` false
     Loop { name: AsciiString, who: ObjectID, isOn: bool },
     /// The animation in which it is takes so many frames: once (setAnimationCompletionTime), or each time anew (setAnimationLoopDuration).
