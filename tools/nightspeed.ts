@@ -9,7 +9,7 @@
 //   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
 // --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
-// --note FILE: a line for each, with a line above the first that says what is what, and tabs between. Below full speed in the worst ten seconds it ends with 1, and when more than 2 % of its time was taken from a rented machine meanwhile: then the line is no figure.
+// --note FILE: a line for each, with a line above the first that says what is what, and tabs between. Below full speed in the worst ten seconds it ends with 1, and when more than 2 % of its time was taken from a rented machine meanwhile: then the line is no figure. Nor is it when the match was over before half of the scene's seconds; what comes behind the end of a match is never counted.
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -46,8 +46,12 @@ interface Seen { at: number; pictures: number; took: number; enhance: number }
 /** In the engine's worker. `ran`: when each frame of the rules began, by their own clock where they have one, and how many steps a second it had. */
 function watch(): void {
   const { G } = Engine, looks: Look[] = [], ran: [at: number, steps: number][] = [], { UPDATE } = rust, now = { ruled: 0, told: 0, longest: 0, busy: 0, late: 0, worked: 0, telling: 0 }, was = rust.onTook, { update } = G.TheGameEngine!
+  // What comes behind the end of a match is not the match: nothing is counted from there on.
+  let isOver = false
+  const isPlayed = (): boolean => !(isOver ||= !G.TheGameLogic!.isInGame())
   rust.onTook = (ruled, told, late) => {
     was(ruled, told, late)
+    if (!isPlayed()) return
     ran.push([performance.timeOrigin + rust.ranAt + late, rust.steps])
     now.late = Math.max(now.late, late)
     now.ruled = Math.max(now.ruled, ruled)
@@ -59,7 +63,7 @@ function watch(): void {
   rust.UPDATE = function (isFollowed) {
     const begun = performance.timeOrigin + performance.now(), frame = G.TheGameLogic!.getFrame()
     UPDATE.call(this, isFollowed)
-    if (G.TheGameLogic!.getFrame() > frame) ran.push([begun, rust.steps])
+    if (isPlayed() && G.TheGameLogic!.getFrame() > frame) ran.push([begun, rust.steps])
   }
   G.TheGameEngine!.update = function () {
     const begun = performance.now()
@@ -70,11 +74,12 @@ function watch(): void {
   }
   let units = 0
   setInterval(() => {
+    if (!isPlayed()) return
     if (looks.length % 20 === 0) {
       units = 0
       for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.isKindOf(Engine.KindOfType.KINDOF_INFANTRY) || it.isKindOf(Engine.KindOfType.KINDOF_VEHICLE)) units++
     }
-    looks.push({ at: performance.timeOrigin + performance.now(), frame: G.TheGameLogic!.getFrame(), steps: rust.steps, tapes: 0, frames: 0, units, spared: (globalThis as unknown as { spared?: string }).spared ?? '0', why: `${rust.isFree ? '' : 'called '}${G.TheFramePacer!.isCoupled() ? 'coupled ' : ''}${G.TheGameLogic!.isGamePaused() ? 'paused ' : ''}${G.TheGameLogic!.isInGame() ? '' : 'over '}${G.TheGameEngine!.isWaiting() ? 'waits ' : ''}`, ...now })
+    looks.push({ at: performance.timeOrigin + performance.now(), frame: G.TheGameLogic!.getFrame(), steps: rust.steps, tapes: 0, frames: 0, units, spared: (globalThis as unknown as { spared?: string }).spared ?? '0', why: `${rust.isFree ? '' : 'called '}${G.TheFramePacer!.isCoupled() ? 'coupled ' : ''}${G.TheGameLogic!.isGamePaused() ? 'paused ' : ''}${G.TheGameEngine!.isWaiting() ? 'waits ' : ''}`, ...now })
     Object.assign(now, { ruled: 0, told: 0, longest: 0, busy: 0, late: 0, worked: 0, telling: 0 })
   }, 250)
   Object.assign(globalThis, { looks, ran })
@@ -218,17 +223,17 @@ for (const name of values.only.split(',')) {
       }
     }
     await sleep(1000 * seconds)
-    const after = taken(), lost = (after[0] - before[0]) / Math.max(1, after[1] - before[1]) * 100, isNone = lost > MOST_TAKEN
+    const after = taken(), lost = (after[0] - before[0]) / Math.max(1, after[1] - before[1]) * 100
     const looks = JSON.parse(await game.evaluate<string>('JSON.stringify(looks)')) as Look[], seen = (await game.screen()?.evaluate('seen') ?? []) as Seen[]
-    const ran = JSON.parse(await game.evaluate<string>('JSON.stringify(ran)')) as [number, number][], rules = worstOf(ran), heard = worst(looks), first = looks[0]!, last = looks.at(-1)!, mean = (last.frame - first.frame) / (last.at - first.at) / 0.0003
+    const ran = JSON.parse(await game.evaluate<string>('JSON.stringify(ran)')) as [number, number][], rules = worstOf(ran), heard = worst(looks), first = looks[0]!, last = looks.at(-1)!, lasted = (last.at - first.at) / 1000, isOver = lasted < seconds - 1, isShort = lasted < seconds / 2, isNone = lost > MOST_TAKEN || isShort, mean = (last.frame - first.frame) / (last.at - first.at) / 0.0003
     const between = (from: number, to: number): string => {
       const some = seen.filter(({ at }) => at >= from && at <= to), own = looks.filter(({ at }) => at >= from && at <= to), [one, two] = [some[0], some.at(-1)]
       if (!one || !two || one === two) return 'no pictures'
       return `${a((two.pictures - one.pictures) / (two.at - one.at) * 1000)} pictures a second of ${a((two.took - one.took) / (two.pictures - one.pictures))} ms, the page at work for ${a(own.reduce((sum, { busy }) => sum + busy, 0) / (to - from) * 100)} %, the rules for ${a(own.reduce((sum, { worked }) => sum + worked, 0) / (to - from) * 100)} % (telling ${a(own.reduce((sum, { telling }) => sum + telling, 0) / (to - from) * 100)}), their longest frame ${a(Math.max(...own.map(({ ruled }) => ruled)))} ms and its telling ${a(Math.max(...own.map(({ told }) => told)))}, at most ${a(Math.max(...own.map(({ late }) => late)))} late, the longest round ${a(Math.max(...own.map(({ longest }) => longest)))}`
     }
     const at = looks.findLast(look => look.at <= rules.at) ?? first, whole = (ran.length - 1) / (ran.at(-1)![0] - ran[0]![0]) / 0.0003, shown = (from: number): Seen | undefined => seen.find(it => it.at >= from), thirty = looks.filter(({ steps }) => steps === 30).length / looks.length * 100
-    const given = `enhance ${shown(first.at)?.enhance.toString(16)} to ${shown(at.at + SPAN)?.enhance.toString(16)}, level ${looks.find(look => look.at >= at.at + SPAN)?.spared} of what gives way, ${looks.map(({ spared }) => spared).sort().at(-1)} at most, 30 steps for ${a(thirty)} % of the time`
-    console.log(`${name}, ${threads || 'as many as it takes'} threads, ${last.units} units that the page knows, load ${a(load)}, ${a(lost)} % of its time taken from the machine${isNone ? ': SO THIS IS NO FIGURE' : ''}${scene.isSlow ? `, each thread with ${part.toFixed(2)} of a processor` : ''}
+    const given = `${isOver ? `the match was over after ${a(lasted)} s of ${seconds}${isShort ? ', too soon for a figure' : ''}; ` : ''}enhance ${shown(first.at)?.enhance.toString(16)} to ${shown(at.at + SPAN)?.enhance.toString(16)}, level ${looks.find(look => look.at >= at.at + SPAN)?.spared} of what gives way, ${looks.map(({ spared }) => spared).sort().at(-1)} at most, 30 steps for ${a(thirty)} % of the time`
+    console.log(`${name}, ${threads || 'as many as it takes'} threads, ${last.units} units that the page knows, load ${a(load)}, ${a(lost)} % of its time taken from the machine${isOver ? `, the match was over after ${a(lasted)} s of ${seconds}` : ''}${isNone ? ': SO THIS IS NO FIGURE' : ''}${scene.isSlow ? `, each thread with ${part.toFixed(2)} of a processor` : ''}
   WORST TEN SECONDS ${a(rules.speed)} % with ${a(rules.steps)} steps a second by the clock of the rules, ${a((at.at - first.at) / 1000)} s after the beginning (the page heard of ${a(heard.speed)} % in its worst ones): ${between(at.at, at.at + SPAN)}
   the whole ${a(whole)} % (heard of: ${a(mean)}): ${between(first.at, last.at)}
   ${given}`)
