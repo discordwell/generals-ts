@@ -52,3 +52,18 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   pass(5)
   assert.deepEqual(shown(), ['P1'])
 })
+
+test('whoever has his army led by a computer is told that it is his, and the others whose it is', () => {
+  const lobby = { room: null, isLost: false, setup: null, closed: null, step() {}, events: () => [], tell() {} }, words: string[] = []
+  const room = new LANRoom(lobby as unknown as Lobby), seats = [{ place: 0, name: 'Fred', isLetGo: true, isOut: false }, { place: 1, name: 'Anna', isLetGo: false, isOut: false }]
+  Object.assign(room, { m_room: { me: 0, seats, wait: usualWaiting(8) }, say: (word: string) => void words.push(word) })
+  Object.assign(room.m_currentGame, { getConstSlot: (slot: number) => ({ getName: () => seats[slot]!.name }) })
+  Object.assign(G, { TheNetwork: { getLocalPlayerID: () => 0 }, TheAudio: { addAudioEvent() {} } })
+  const hear = (slot: number, change: string): void => (room as unknown as { OnChange(change: object): void }).OnChange({ slot, change })
+  hear(1, 'computer')
+  hear(0, 'computer')
+  assert.equal(room.getWithout(), 'A computer plays your army until you have caught up.')
+  hear(0, 'back')
+  assert.equal(room.getWithout(), '')
+  assert.deepEqual(words, ['Anna: Computer', 'A computer plays your army until you have caught up.', 'You have your army back.'])
+})

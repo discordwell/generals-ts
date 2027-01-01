@@ -89,6 +89,9 @@ export const LANRoomFile = {
 /** For what the game has no text. */
 const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', version: 'This page is older than the program of the host. Load it again.' }
 
+/** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
+const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const
+
 /** Once. */
 export function sayWhyClosed(): void {
   const { reason } = LANRoomFile
@@ -515,7 +518,7 @@ export class LANRoom {
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
     if (this.m_isLost) return 'Reconnecting'
     if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
-    return this.m_without ? `${this.GetMyName()}: ${THEN_WORDS[this.m_without]}` : ''
+    return this.m_without ? WITHOUT[this.m_without] : ''
   }
   /** For whom the clock stands still. The original has a window for it in the middle of the picture, whose button to leave the game lies under the mouse of whoever is fighting. Here the page says it at the edge (src/browser/page/room.ts). */
   getGone(): readonly Gone[] { return this.m_gone }
@@ -871,7 +874,8 @@ export class LANRoom {
     if (isMine) this.m_without = change === 'computer' || change === 'stands' ? change : null
     if (change === 'left') {
       if (!isMine) this.say(format(G.TheGameText!.fetch('Network:PlayerLeftGame'), name))
-    } else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(`${name}: ${change === 'back' ? 'Back' : THEN_WORDS[change]}`)
+    } else if (isMine && (change === 'computer' || change === 'stands' || change === 'back')) this.say(WITHOUT[change])
+    else if (change !== 'lost' && (change !== 'allies' || hasLivingAlly(slot))) this.say(`${name}: ${change === 'back' ? 'Back' : THEN_WORDS[change]}`)
     if (isMine && change === 'back') G.TheAudio!.addAudioEvent(new AudioEventRTS('GUIMessageReceived'))
   }
 
