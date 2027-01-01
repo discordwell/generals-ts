@@ -7,7 +7,6 @@ mod handed;
 mod pack;
 pub mod rate;
 pub mod recording;
-mod shelf;
 pub use began::*;
 pub use game::*;
 pub use handed::*;

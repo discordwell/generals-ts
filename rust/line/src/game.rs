@@ -438,7 +438,7 @@ mod tests {
     fn game() -> Game {
         let rules = Arc::new(Rules::default());
         let world = logic::begin(Order::Fast(1), 1, rules.clone(), 2, Arc::new(Threads::new(1)));
-        let nothing = || Arc::new(crate::shelf::Shelf(Vec::new()));
+        let nothing = || files::Folder::new("");
         Game::of(&[nothing(), nothing()], world, rules, Start::default(), 0)
     }
     /// Plays on until it has said a word. Behind which step, and the word

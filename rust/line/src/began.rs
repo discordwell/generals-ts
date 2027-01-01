@@ -1,7 +1,6 @@
 //! How a game begins: from what a page hands over, or from its settings alone.
 
 use crate::Handed;
-use crate::shelf::Shelf;
 use enums::*;
 use files::{Disk, FileSystem};
 use ground::TerrainLogic;
@@ -69,15 +68,17 @@ impl State for Start {
     }
 }
 
-/// The player's folders, and in memory the map of a game if only the page has it
-fn filesOf(folders: &[Arc<dyn Disk>; 2], map: Option<(&[u8], Shelf)>) -> Arc<FileSystem> {
+/// The player's folders, and the map of a game if the page has handed it over: the name of its folder, and its files. What it does not have must not be looked for in a map of the game that has the same name.
+fn filesOf(folders: &[Arc<dyn Disk>; 2], map: Option<(Vec<u8>, Vec<(Vec<u8>, Vec<u8>)>)>) -> Arc<FileSystem> {
     let mut files = FileSystem::default();
     files.mount(b"", folders[0].clone());
     files.mount(b"C:\\Generals\\", folders[1].clone());
-    if let Some((name, shelf)) = map {
-        files.mount(&[b"Maps\\", name].concat(), Arc::new(shelf))
-    }
     files.init(b"C:\\Generals\\");
+    if let Some((folder, own)) = map {
+        for (name, bytes) in ["map.ini", "solo.ini"].map(|name| (name.into(), Vec::new())).into_iter().chain(own) {
+            files.writeFile(&[b"Maps\\", &folder[..], b"\\", &name].concat(), bytes, 0.0)
+        }
+    }
     Arc::new(files)
 }
 
@@ -182,7 +183,7 @@ impl Start {
                     readRulesOfMap(&mut rules, &mut handed)?;
                     rules
                 } else {
-                    let game = gameOf(&text::shown(&handed.settings), &rules)?;
+                    let game = handed.game(&rules)?;
                     rulesOnMap(rules, &files, &game)?.0
                 }
             }
@@ -194,7 +195,16 @@ impl Handed {
     /// The player's folders, and the map's files if it has brought them
     fn files(&mut self, folders: &[Arc<dyn Disk>; 2]) -> Arc<FileSystem> {
         let map = (!self.mapFiles.is_empty()).then(|| self.mapFiles.split_off(1));
-        filesOf(folders, map.map(|files| (&self.mapFiles[0].0[..], Shelf(files))))
+        filesOf(folders, map.map(|files| (self.mapFiles[0].0.clone(), files)))
+    }
+    /// What its settings say. The name of a map may be any bytes, and stands in them as text.
+    fn game(&self, rules: &Rules) -> Result<GameInfo, String> {
+        let settings = String::from_utf8_lossy(&self.settings);
+        let mut game = GameInfo::parse(&settings, rules).ok_or_else(|| format!("these settings are not understood: {settings}"))?;
+        if let Some((folder, _)) = self.mapFiles.first() {
+            game.m_map = [b"Maps\\", &folder[..]].concat().into()
+        }
+        Ok(game)
     }
 }
 /// Of a game that stands at the page already: what its map changes, and the file of balance that it is played with
@@ -223,11 +233,10 @@ fn goOn(mut rules: Rules, mut handed: Handed, order: Order, threads: Arc<Threads
     Ok((world, rules))
 }
 /// A skirmish, a game against others or a mission from its beginning
-fn beginHere(rules: Rules, files: &FileSystem, handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
-    let settings = text::shown(&handed.settings);
-    let mut game = match handed.mission {
+fn beginHere(rules: Rules, files: &FileSystem, mut handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
+    let mut game = match handed.mission.take() {
         Some(mission) => mission.info(),
-        None => GameInfo::parse(&settings, &rules).ok_or_else(|| format!("these settings are not understood: {settings}"))?,
+        None => handed.game(&rules)?,
     };
     let (mut world, rules) = startNewGame(rules, files, &mut game, order, handed.steps as u32, threads)?;
     let broken = |error: xfer::Error| format!("what the page hands over: {}", error.0);
@@ -301,4 +310,47 @@ fn crowd(w: &mut World, count: u32) {
         }
     }
     logic::settle(w)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use files::DiskEntry;
+
+    /// A folder with one archive in it, which has one file
+    struct Archive(Vec<u8>);
+    impl Disk for Archive {
+        fn list(&self, path: &str) -> Vec<DiskEntry> {
+            let it = DiskEntry { name: "Maps.big".into(), isDirectory: false, size: self.0.len() as u64, time: 0.0 };
+            if path.is_empty() { vec![it] } else { Vec::new() }
+        }
+        fn read(&self, _: &str, offset: u64, buffer: &mut [u8]) -> usize {
+            let rest = &self.0[offset as usize..];
+            let count = rest.len().min(buffer.len());
+            buffer[..count].copy_from_slice(&rest[..count]);
+            count
+        }
+    }
+
+    /// It has letters that are not English, in UTF-8 as on a disk or in one byte each as in old archives, and the game has a map of this name with rules of its own.
+    #[test]
+    fn a_map_of_ones_own_is_found_by_any_name_and_takes_nothing_of_the_games() {
+        for folder in ["Müller".as_bytes(), b"M\xfcller", b"Lake"] {
+            let (path, text) = ([b"Maps\\", folder, b"\\map.ini\0"].concat(), b"the game's");
+            let table = 24 + path.len() as u32;
+            let numbers = [1, table, table, text.len() as u32].map(u32::to_be_bytes).concat();
+            let archive = [b"BIGF\0\0\0\0", &numbers[..], &path, text].concat();
+            let mut handed = Handed {
+                settings: [b"US=1;M=07maps/", folder, b";MC=0;MS=0;SD=3;C=100;SR=0;SC=0;O=N;S=X:X:X:X:X:X:X:X:;"].concat(),
+                mapFiles: vec![(folder.into(), Vec::new()), ([folder, b".map"].concat(), b"my own".into())],
+                ..Default::default()
+            };
+            let files = handed.files(&[Arc::new(Archive(archive)), files::Folder::new("")]);
+            let rules = Rules::default();
+            let game = handed.game(&rules).unwrap();
+            let (_, place) = rulesOnMap(rules, &files, &game).unwrap();
+            let read = |name: &[u8]| files.readFile(&[&place[..], b"\\", name].concat());
+            assert_eq!((read(&[folder, b".map"].concat()), read(b"map.ini")), (Some(b"my own".to_vec()), Some(Vec::new())))
+        }
+    }
 }

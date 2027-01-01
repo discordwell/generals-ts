@@ -371,7 +371,7 @@ fn scripts(history: &History, words: &Words) -> bool {
 /// A game that a page has handed over, beside one that begins with its settings alone, as a referee has it. Both have to have the same states.
 fn room(history: &History, words: &Words) -> bool {
     let Start::Handed(bytes) = &history.began else { return false };
-    let settings = Start::Room(text::shown(&line::Handed::read(bytes).settings));
+    let settings = Start::Room(String::from_utf8_lossy(&line::Handed::read(bytes).settings).into());
     let (mut page, mut referee) = (begin(history, words), begin(&History { began: settings, ..Default::default() }, words));
     for (step, orders) in orders(history) {
         if page.sum() != referee.sum() {
