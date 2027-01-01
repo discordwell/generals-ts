@@ -122,6 +122,7 @@ Each repair asks `Pro.repairs` in the logic, at the place where the fault begins
 
 - **What players do:** as with unfinished buildings above, they sell an oil derrick, or a house in which their soldiers sit.
 - **The repair:** the orders that a game over a network leaves out (`isOrderHarmless`) are left out in every game with the repairs. One of them is `MSG_SELL` when anything that is chosen has no button to sell it.
+  The button stands in the command set or, for what makes something every so often (`OCLUpdate`), in the window of its timer: so a supply drop zone, which has no command set, can be sold, and an oil derrick cannot.
 
 ## Buildings in one and the same place
 
