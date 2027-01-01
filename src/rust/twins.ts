@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
   ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
@@ -335,6 +335,11 @@ function putInside(rider: Thing, container: Thing | null): void {
   keepPlaces([rider, ...peopleIn(before), ...peopleIn(container)], () => {
     before?.getContain()?.removeFromContain(rider)
     container?.getContain()?.addToContain(rider)
+    // A parachute shows who hangs in it. When it lies in a plane already he is in the plane too: the original lets it in with him.
+    for (let at = container; at; at = at.getContainedBy()) {
+      const around = at.getContainedBy()?.getContain()
+      if (around instanceof OpenContain && around.isEnclosingContainerFor(at)) return around.addOrRemoveObjFromWorld(rider, false)
+    }
   })
 }
 /** Who has got off a bike in this frame */

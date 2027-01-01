@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, OpenContain, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
 import { fly, seeJet } from '../src/rust/air.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
@@ -13,7 +13,7 @@ import { findLayer } from '../src/rust/layer.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { seeHit } from '../src/rust/seen.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore, teamOf, shownInBar } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, putEarly, readThing, readMore, teamOf, shownInBar } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -320,6 +320,25 @@ test('whoever goes into a house or out of it moves nobody else who is there', ()
   const both: Thing[] = [first!, second!], places = (): number[] => both.map(it => it.getTransformMatrix().Row[3]!)
   keepPlaces(both, () => { for (const it of both) it.setTransformMatrix(new Matrix3D(true)) })
   assert.deepEqual(places(), [60, 61])
+})
+
+// By ?rust all who jump out of a plane stood on the ground at the place where they had been made, until the plane was there.
+test('a soldier whose parachute lies in a plane is in the plane, also when the page hears of him first', () => {
+  const INSIDE = 8192, hidden: number[] = []
+  const [man, chute, plane] = [80, 82, 81].map((id, at) => {
+    const contain: OpenContain = Object.assign(Object.create(OpenContain.prototype), {
+      isEnclosingContainerFor: () => at === 2, addToContain: (it: Thing) => { it.m_containedBy = own }, addOrRemoveObjFromWorld: (it: Thing) => hidden.push(it.getID()),
+    })
+    const own: Thing = Object.assign(thing(id), { getContain: () => contain, getBodyModule: () => null })
+    return own
+  })
+  const say = (who: Thing, into: number): void => void readThing(new Words(Int32Array.of(who.getID(), INSIDE, into).buffer, 0, 3), logic, { templates: [], weapons: [], upgrades: [], ofLost: () => null })
+  logic.removeObjectFromLookupTable(chute!)
+  say(man!, 82)
+  logic.addObjectToLookupTable(chute!)
+  say(chute!, 81)
+  putEarly(logic)
+  assert.deepEqual([man!.getContainedBy(), chute!.getContainedBy(), hidden], [chute, plane, [80]])
 })
 
 test('whoever shoots with his people knows them, they know him, and a dozer says what he builds', () => {
