@@ -348,8 +348,9 @@ impl Trees {
         }
     }
 
-    /// Has the program built that draws them so.
+    /// Has the programs built that draw them so, and their spots.
     pub fn prepare(&mut self, is_sampled: bool) {
+        self.spot_program.get_or_insert_with(|| build(SPOT, SPOT_PIXEL));
         self.programs[is_sampled as usize].get_or_insert_with(|| {
             let head = if is_sampled { "#define SAMPLED\n" } else { "" };
             build(&VERTEX.replace("SAID", &SAID.to_string()).replace("SWAYS", &SWAYS.to_string()), &format!("{head}{PIXEL}"))
@@ -398,7 +399,8 @@ impl Trees {
         if self.seen.list.is_empty() {
             return;
         }
-        let program = self.spot_program.get_or_insert_with(|| build(SPOT, SPOT_PIXEL));
+        self.prepare(self.is_sampled);
+        let Some(program) = &self.spot_program else { return };
         gl::use_program(program.number);
         let head = &ground.head;
         let mut said = turn.camera.to_vec();

@@ -439,13 +439,13 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     G.TheInGameUI!.UPDATE()
   }
 
-  /** call the update for all client drawables: in the order of the list, which begins with the last one. update() could free the Drawable. */
-  updateDrawables(localPlayerIndex: number): void {
+  /** call the update for all client drawables: in the order of the list, which begins with the last one. update() could free the Drawable. `areAll`: also those who have no turn in this frame. */
+  updateDrawables(localPlayerIndex: number, areAll = false): void {
     const { m_table } = this
     for (let row = m_table.drawables.length - 1; row >= 0; row--) {
       const asleep = m_table.asleep[row]!
       const turn = (row + this.m_frame) % 8
-      if (asleep === ASLEEP || (asleep === REMEMBERED && turn !== 0) || (asleep === STANDS && turn % 4 !== 0 && m_table.touched[row] === 0) || (asleep >= LENT && turn % 4 !== 0 && m_table.shown[row] !== IN_SIGHT)) continue
+      if (!areAll && (asleep === ASLEEP || (asleep === REMEMBERED && turn !== 0) || (asleep === STANDS && turn % 4 !== 0 && m_table.touched[row] === 0) || (asleep >= LENT && turn % 4 !== 0 && m_table.shown[row] !== IN_SIGHT))) continue
       const draw = m_table.drawables[row]
       if (!draw) continue
       if (asleep >= LENT && turn !== 0 && Crate.lender!.goesOn(draw, false)) continue

@@ -309,8 +309,8 @@ export abstract class GameEngine extends SubsystemInterface {
     // Whoever comes late to a game over a network shall not wait longer for the pictures of what has been.
     if (G.TheNetwork?.isInGame() && G.TheNetwork.isCatchingUp() && Clock.QueryPerformanceCounter() - this.m_pictureBegun < HURRIED_PICTURE) return this.updateUnseen()
 
-    // As in the C++ nothing else goes on while a loaded game waits for the others.
-    if (G.TheGameLogic!.m_isWaitingForOthers) return G.TheGameLogic!.UPDATE()
+    // As in the C++ nothing else goes on while a loaded game waits for the others. Alone it waits for the card.
+    if (G.TheGameLogic!.m_isWaitingForOthers) return (G.TheNetwork ? G.TheGameLogic! : this.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
 
     this.runDue()
     if (this.m_wait) return

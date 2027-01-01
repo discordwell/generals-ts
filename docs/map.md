@@ -47,6 +47,7 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 | `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
 | `node tools/film.ts` | makes a film out of matches that were played ([film.md](film.md)) |
 | `node tools/loading.ts FOLDER --map NAME` | says where the time goes from the click on Start to the first picture |
+| `node tools/firstpictures.ts FOLDER` | says when each of the first pictures of a game came, and what stood between two of them |
 | `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
 | `node judge/port.ts FOLDER recording.rep --income FILE` | counts meanwhile what each army lives on besides its supplies, how it guards that and who attacks it: `judge/income.ts` |
 

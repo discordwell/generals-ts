@@ -12,6 +12,7 @@ import { makeLayers, type Texture } from './d3d8resources.ts'
 import type { Cut } from './cuts.ts'
 import { Kind, Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
+import { programsSoFar } from './newprograms.ts'
 import { Places } from './places.ts'
 
 /** `View` of rust/draw/src/scene.rs */
@@ -158,6 +159,34 @@ function leaves(reel: Reel, next: Reel): boolean {
   return [...targetsOf(reel).drawn].some(texture => !wiped.has(texture))
 }
 
+/** Milliseconds of this thread that a bit of a rehearsal takes at most, but for what cannot be parted. */
+const BIT = 8
+/** Of a picture that nobody sees so much as is drawn at once: what draws by itself, from one on, until a program has come that the card has never drawn with, or `BIT` has passed. */
+class Bit {
+  private readonly from: number
+  private readonly programs: () => number
+  private readonly begun = performance.now()
+  private readonly had: number
+  /** What has come by, and where the next bit begins. */
+  count = 0
+  next = 0
+  isFull = false
+  constructor(from: number, programs: () => number) {
+    this.from = from
+    this.programs = programs
+    this.had = programs()
+  }
+  takes(): boolean {
+    const at = this.count++
+    if (at < this.from || this.next > 0) return false
+    if (at > this.from && (this.isFull ||= this.programs() !== this.had || performance.now() - this.begun > BIT)) {
+      this.next = at
+      return false
+    }
+    return true
+  }
+}
+
 type Buffer = IDirect3DVertexBuffer8 & IDirect3DIndexBuffer8
 interface Picture { texture: IDirect3DBaseTexture8; kind: number; levels: number; format: number }
 
@@ -233,6 +262,7 @@ export class Player {
     if (this.isReset) this.isHeld = this.isReset = false
   }
   private leave(reel: Reel): void {
+    if (this.rehearsed && this.rehearsed.reel !== reel) this.rehearsed.reel.freed.push(...reel.freed.splice(0)) // That one may still need it.
     for (const number of reel.freed) {
       ;(this.buffers[number] ?? this.pictures[number]?.texture)?.Release()
       delete this.buffers[number]
@@ -512,6 +542,57 @@ export class Player {
     if (larger?.hasWork) (this.device as Device).lendCard(() => larger.work())
   }
 
+  /** A picture that nobody will see, the first one of a game, and what of it was drawn. */
+  private rehearsed: { reel: Reel; from: number } | null = null
+  /** While the loading screen stands the card gets all that this needs: here what lasts, and the programs, which are built beside this thread. `rehearseOn` does the rest. */
+  rehearse(tape: Tape, isDrawn = true): void {
+    const reel = new Reel(tape)
+    this.look(reel)
+    reel.freed.push(...this.owed.splice(0))
+    if (this.isHeld || !isDrawn) return this.leave(reel)
+    this.rehearsed = { reel, from: 0 }
+    this.larger?.setStep(picturesOf(this.enhance))
+    const device = this.device as Device, had = programsSoFar()
+    device.onlyPrograms = true
+    try {
+      this.playUnseen(reel, null)
+    } finally {
+      device.onlyPrograms = false
+    }
+    this.prepare(this.enhance)
+    if (programsSoFar() === had) this.endRehearsal() // The next picture is as good for what is left.
+  }
+  private endRehearsal(): void {
+    const { rehearsed } = this
+    this.rehearsed = null
+    if (rehearsed) this.leave(rehearsed.reel)
+  }
+  get isRehearsing(): boolean { return this.rehearsed !== null }
+  /** How many programs of it are still being built */
+  get programsToCome(): number { return this.rehearsed && !this.isHeld ? (this.device as Device).programsToCome + (this.prepare(this.enhance) ? 0 : 1) : 0 }
+  /** Draws a bit of it, and says how much is done, from 0 to 1. */
+  rehearseOn(): number {
+    const { rehearsed } = this
+    if (!rehearsed) return 1
+    const bit = new Bit(rehearsed.from, () => (this.device as Device).counts.programs)
+    if (!this.isHeld) this.playUnseen(rehearsed.reel, bit)
+    rehearsed.from = bit.next
+    if (bit.next > 0 && !this.isHeld) return bit.next / bit.count
+    this.endRehearsal()
+    return 1
+  }
+  private playUnseen(reel: Reel, bit: Bit | null): void {
+    const { now, before } = this
+    this.now = reel
+    this.before = null
+    try {
+      this.play(1, false, null, bit)
+    } finally {
+      this.now = now
+      this.before = before
+    }
+  }
+
   /** Whether all is there that this needs (src/rust/enhance.ts). What is not is being made, beside the pictures that go on. */
   prepare(enhance: number): boolean {
     let missing = 0
@@ -519,7 +600,7 @@ export class Player {
     return missing === 0
   }
 
-  private play(phase: number, isUnseen: boolean, told: Float32Array | null = null): void {
+  private play(phase: number, isUnseen: boolean, told: Float32Array | null = null, bit: Bit | null = null): void {
     const reel = this.now!, device = this.device!, { w, f, pieces, tape: { count } } = reel, { textureAt, generated, counts } = this
     reel.isPlayed = true
     counts.draws = counts.moved = counts.movedVertices = counts.written = 0
@@ -555,12 +636,12 @@ export class Player {
     let isDarkened = false, isLeftOut = false
     /** The crate has tracks of its own, and the original's are left out. */
     let areOurs = false
-    const { crate, enhance } = this, card = device as Device | null
+    const { enhance } = this, card = device as Device | null, onlyPrograms = card!.onlyPrograms, crate = onlyPrograms ? null : this.crate
     if (!isUnseen && reel.hasTracks && crate && card) card.lendCard(() => crate.pressTracks(this.viewOf(isCameraMoving ? this.camera : f.subarray(reel.view, reel.view + 16), f.subarray(reel.projection, reel.projection + 16), phase, 0), enhance, this.strength))
     if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
     if (card) card.shoreBias = crate && (enhance >> 4 & 15) >= 2 ? 4 : 0 // From that step of the shapes on hills are round.
     const beforeDraw = (): boolean => {
-      if (isUnseen && isScreen) return false
+      if (isUnseen && isScreen || bit && !bit.takes()) return false
       counts.draws++
       const moves = isBeside ? this.beside(who, phase, isCameraMoving) : this.way(who, phase)
       if (moves) {
@@ -708,16 +789,17 @@ export class Player {
           isBeside = (word & 255) === OP.BESIDE
           break
         case OP.GROUND:
-          if (this.crate && beforeDraw()) {
+          if (crate && beforeDraw()) {
             const numbers = f.subarray(at + 5, at + 5 + w[at + 4]!)
-            ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => this.crate!.drawGround(w[at]!, turn, numbers, Math.min(phase, 1), this.enhance, this.strength))
+            ;(device as Device).lendDraw(w[at + 1]!, w[at + 2]!, turn => crate.drawGround(w[at]!, turn, numbers, Math.min(phase, 1), this.enhance, this.strength))
           }
           break
         case OP.WORLD:
-          if ((isUnseen && isScreen) || !this.crate) break
+          if ((isUnseen && isScreen) || !crate || bit && !bit.takes()) break
+          if (bit) bit.isFull = true
           for (const texture of this.flat.values()) texture.ready()
           device.GetRenderState(D3DRS_STENCILMASK, stencilMask)
-          ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, this.strength, stencilMask.value))
+          ;(device as Device).lendCard(() => crate.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, this.strength, stencilMask.value))
           break
         case OP.DARKEN:
           if (!card!.isInstead) break
