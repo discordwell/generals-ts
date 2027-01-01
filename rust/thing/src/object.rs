@@ -226,9 +226,13 @@ impl Object {
             set.m_totalDamageTypeMask = Default::default();
             (0..32).filter(|i| mask & 1 << i != 0).for_each(|i| set.m_totalDamageTypeMask.set(i, true))
         }
-        // Twice in the C++ too, so m_hasPitchLimit is not saved.
+        // Twice in the C++ too, so m_hasPitchLimit is not saved: it has that from the weapons with which it makes the thing before it reads it.
         set.m_hasDamageWeapon.xfer(xfer)?;
         set.m_hasDamageWeapon.xfer(xfer)?;
-        if RTS::GENERALS() { Ok(()) } else { set.m_totalDamageTypeMask.xfer(xfer) }
+        if isLoading {
+            let weapons = set.m_weapons;
+            w[this].m_weaponSet.m_hasPitchLimit = weapons.iter().flatten().any(|weapon| w[*weapon].m_pitchLimited)
+        }
+        if RTS::GENERALS() { Ok(()) } else { w[this].m_weaponSet.m_totalDamageTypeMask.xfer(xfer) }
     }
 }

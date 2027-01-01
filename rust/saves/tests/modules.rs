@@ -161,6 +161,25 @@ fn a_weapon_that_the_file_does_not_have_is_gone() {
     assert!(saved(&mut w, object, &rules) == bytes)
 }
 
+/// How steeply a gun can aim the file says, and not that the thing has one for which that counts: a loaded platform aimed at soldiers far below it, whom it could not hit.
+#[test]
+fn a_gun_out_of_a_file_aims_no_steeper_than_before() {
+    let module = findModuleTemplate(b"ActiveBody", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    for order in [Order::Exact, Order::Fast(1)] {
+        let (mut w, object, rules) = with(module, "", order);
+        let gun = rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(b"Gun").unwrap());
+        w.now(object, |w| {
+            let weapon = w.add(Weapon { m_template: gun, m_pitchLimited: true, ..Default::default() }, object);
+            w[object].m_weaponSet.m_weapons[0] = Some(weapon)
+        });
+        let bytes = saved(&mut w, object, &rules);
+        let (mut w, object, rules) = with(module, "", order);
+        let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+        w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names })).unwrap();
+        assert!(w[object].m_weaponSet.m_hasPitchLimit, "{order:?}")
+    }
+}
+
 /// Whoever had loaded a game had the power of his plants without their upgrade, and his base stood still.
 #[test]
 fn a_power_plant_out_of_a_file_gives_what_its_upgrade_adds() {
