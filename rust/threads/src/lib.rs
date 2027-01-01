@@ -15,8 +15,9 @@ pub use gather::Gathered;
 use std::cell::UnsafeCell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering::SeqCst};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
 use std::thread::{Builder, JoinHandle, available_parallelism, park, yield_now};
+use std::time::Instant;
 
 /// So many looks a thread takes for new work before it sleeps: some 20 microseconds, longer than from one batch of a frame to the next.
 const LOOKS: u32 = 2000;
@@ -75,6 +76,9 @@ pub struct Threads {
     shared: Arc<Shared>,
     helpers: Vec<Helper>,
     is_busy: AtomicBool,
+    /// For whoever measures: whether the time is taken in which `run` is at work, and how long that was so far, in nanoseconds
+    pub watched: AtomicBool,
+    pub shared_time: AtomicU64,
 }
 
 impl Threads {
@@ -98,7 +102,7 @@ impl Threads {
                 Some(Helper { sleeps, thread: Some(thread) })
             })
             .collect();
-        Threads { shared, helpers, is_busy: AtomicBool::new(false) }
+        Threads { shared, helpers, is_busy: AtomicBool::new(false), watched: AtomicBool::new(false), shared_time: AtomicU64::new(0) }
     }
 
     /// As many as THREADS says, or as the machine can run at once. In WebAssembly nobody but THREADS knows.
@@ -113,6 +117,14 @@ impl Threads {
 
     /// Calls `work` once with each number below `parts`, in no order. Within a part it does everything on its own thread.
     pub fn run(&self, parts: usize, work: impl Fn(usize) + Sync) {
+        if !self.watched.load(Relaxed) {
+            return self.run_parts(parts, work);
+        }
+        let begin = Instant::now();
+        self.run_parts(parts, work);
+        self.shared_time.fetch_add(begin.elapsed().as_nanos() as u64, Relaxed);
+    }
+    fn run_parts(&self, parts: usize, work: impl Fn(usize) + Sync) {
         if self.helpers.is_empty() || parts < 2 || self.is_busy.swap(true, SeqCst) {
             return (0..parts).for_each(work);
         }

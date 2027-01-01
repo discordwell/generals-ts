@@ -4,7 +4,7 @@
 //! its gates is worked out when somebody asks for the first time, on whatever thread: it comes to the same.
 
 use crate::gates::Memory;
-use crate::tile::{Fields, TileFields};
+use crate::tile::{Fields, Known, TileFields};
 use enums::*;
 use fields::fields;
 use math::basetype::IRegion2D;
@@ -246,6 +246,7 @@ pub struct Source<'a> {
     sites: &'a [ObjectID],
     /// Of each tile: has it and have those around it nothing but clear cells?
     clear: &'a [u8],
+    known: &'a Known,
 }
 
 impl Ground {
@@ -296,11 +297,11 @@ impl Ground {
         }
         // Which tiles lead onto a bridge depends on more than the cells that a mover sees.
         if self.findLinks(shape, from.cells, &mut changed) || !isSame {
-            self.renewTiles(shape, &changed, version)
+            self.renewTiles(shape, &changed, version, from.known)
         }
     }
     /// The same for a crowd, out of the ground for one alone. How wide a place is depends on what is up to NARROW cells away, which is less than a tile.
-    fn renewFromBase(&mut self, shape: &Shape, base: &Ground, cells: &Cells) {
+    fn renewFromBase(&mut self, shape: &Shape, base: &Ground, cells: &Cells, known: &Known) {
         if self.version == base.version {
             return;
         }
@@ -314,7 +315,7 @@ impl Ground {
             *changed = self.readWidths(shape, tile as u32, base) || self.version == 0
         }
         self.findLinks(shape, cells, &mut changed);
-        self.renewTiles(shape, &changed, base.version)
+        self.renewTiles(shape, &changed, base.version, known)
     }
 
     /// Writes `cells` for a tile. Returns false if they were like that already.
@@ -434,7 +435,7 @@ impl Ground {
         self.kinds[tile] & self.kinds[tile - 1] & self.kinds[tile + 1] & self.kinds[tile - next] & self.kinds[tile + next] & OPEN != 0
     }
 
-    fn renewTiles(&mut self, shape: &Shape, changed: &[bool], version: u32) {
+    fn renewTiles(&mut self, shape: &Shape, changed: &[bool], version: u32, known: &Known) {
         let mut again = changed.to_vec();
         for tile in 0..shape.tileCount() {
             for (isNextY, next) in shape.nextTiles(tile as u32).into_iter().enumerate() {
@@ -449,7 +450,7 @@ impl Ground {
         }
         self.countGates(shape);
         for tile in (0..shape.tileCount()).filter(|tile| again[*tile]) {
-            self.fields[tile] = self.makeFields(shape, tile as u32)
+            self.fields[tile] = self.makeFields(shape, tile as u32, known)
         }
         self.connectGates();
         self.version = version;
@@ -602,7 +603,7 @@ impl Ground {
         }
         places
     }
-    fn makeFields(&self, shape: &Shape, tile: u32) -> Fields {
+    fn makeFields(&self, shape: &Shape, tile: u32, known: &Known) -> Fields {
         let gates = self.placesOf(shape, tile);
         // Most tiles have nothing in them and nothing beside them, and are all the same.
         if gates.is_empty() {
@@ -610,7 +611,7 @@ impl Ground {
         } else if self.kinds[tile as usize] & PLAIN != 0 && gates == OPEN_GATES {
             Fields::Open
         } else {
-            Fields::Own(Box::new(TileFields::new(gates, &self.pad(shape, tile))))
+            Fields::Own(known.fields(gates, &self.pad(shape, tile)))
         }
     }
     /// The cells of a tile, with a closed border around them
@@ -700,6 +701,9 @@ pub struct LargeMap {
     inside: IRegion2D,
     /// Buildings of which nothing stands yet, and where they are: when something does, the ground is another one.
     sites: Vec<(ObjectID, Vec<u32>)>,
+    known: Known,
+    /// How far `prepare` has come
+    prepared: usize,
 }
 impl LargeMap {
     /// The ground as this kind of mover sees it, if it is there.
@@ -767,6 +771,8 @@ impl LargeMap {
         if !hasChanged && before == self.grounds.len() {
             return false;
         }
+        self.prepared = 0;
+        self.known.forget();
         for tile in (0..tiles).filter(|tile| changed[*tile]) {
             self.noteSites(cells, tile as u32, &isSite);
             self.clear[tile] = if self.isTileClear(cells, tile as u32) { CLEAR } else { NOT_CLEAR }
@@ -786,11 +792,12 @@ impl LargeMap {
         }
         let all = vec![true; tiles];
         let sites: Vec<ObjectID> = self.sites.iter().map(|(id, _)| *id).collect();
-        let (shape, from) = (&self.shape, Source { cells, inside: self.inside, sites: &sites, clear: &self.clear });
+        let (shape, from) = (&self.shape, Source { cells, inside: self.inside, sites: &sites, clear: &self.clear, known: &self.known });
+        let known = &self.known;
         threads.each(&mut self.grounds[..], 1, |i, pair| {
             let Pair { alone, crowd } = &mut pair[0];
             alone.renew(shape, &from, if i < before { &around } else { &all }, version);
-            crowd.renewFromBase(shape, alone, cells)
+            crowd.renewFromBase(shape, alone, cells, known)
         });
         true
     }
@@ -829,6 +836,27 @@ impl LargeMap {
                 None => self.sites.push((id, vec![tile])),
             }
         }
+    }
+    /// Works out what somebody will ask for, in the time that a frame leaves over: so the first order after a building does not wait for it. At most so many tiles; what comes of it is the same.
+    pub fn prepare(&mut self, threads: &Threads, most: usize) {
+        let tiles = self.shape.tileCount();
+        let count = self.grounds.len() * 2 * tiles;
+        let at = |i: usize| {
+            let pair = &self.grounds[i / (2 * tiles)];
+            (if i / tiles % 2 == 0 { &pair.alone } else { &pair.crowd }, (i % tiles) as u32)
+        };
+        let mut next = Vec::new();
+        while self.prepared < count && next.len() < most {
+            let (ground, tile) = at(self.prepared);
+            if !ground.isReady(tile) {
+                next.push(self.prepared)
+            }
+            self.prepared += 1
+        }
+        threads.run(next.len(), |i| {
+            let (ground, tile) = at(next[i]);
+            ground.between(&self.shape, tile);
+        })
     }
     /// What may be forgotten since nobody has asked for it for a while: it is worked out again when somebody does.
     pub fn forget(&mut self) {

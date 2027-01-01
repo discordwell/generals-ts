@@ -83,6 +83,7 @@ pub fn processPathfindQueue(w: &mut World) {
         return;
     }
     Large_beforeWays(w);
+    w.mark("the ground");
     let steps = w.steps();
     let pf = w.the_mut::<Pathfinder>();
     let waiting = pf.m_queuedPathfindRequests.len() as u32;

@@ -134,6 +134,8 @@ fn renewBetween(w: &mut World) {
         })
     })
 }
+/// Some two milliseconds on one thread, and six seconds until a large map is ready
+const TILES_PER_FRAME: usize = 32;
 /// Before all think
 fn beginFrame(w: &mut World) {
     if w.isExact() {
@@ -151,6 +153,7 @@ fn beginFrame(w: &mut World) {
     w.with(|large: &mut Large, w| {
         large.forgetWaits();
         large.map.forget();
+        large.map.prepare(&threads, TILES_PER_FRAME);
         large.crowd.fill(w, &threads)
     })
 }

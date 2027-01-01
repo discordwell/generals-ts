@@ -203,6 +203,9 @@ impl OpenContain {
     }
     /// Our transform changed, which means our bones moved, and we keep people positioned on bones.
     pub(crate) fn containReactToTransformChange(w: &mut W, this: Mine<OpenContain>) {
+        if w[this].m_containList.is_empty() {
+            return; // Nobody is there who would have to be moved, as in nearly all of them.
+        }
         Self::redeploy(w, this)
     }
     /// redeployOccupants of whatever class, as its own turn

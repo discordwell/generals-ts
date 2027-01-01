@@ -101,6 +101,7 @@ pub fn update(w: &mut World) {
         }
         p.contacts = contacts
     });
+    w.mark("who touches whom");
     let count = w.the::<PartitionManager>().contacts.turns.len();
     // Also when there is none: what is left from before is settled here.
     w.batch(TOUCH, count, Sees::All, |w, i| {

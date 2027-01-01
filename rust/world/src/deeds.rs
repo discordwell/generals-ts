@@ -63,6 +63,8 @@ pub(crate) struct Out {
     pub random: UnitRandom,
     /// The module whose turn it is.
     pub current: u32,
+    /// For whoever measures: how long the modules of each class have had their turns, and how many there were
+    turns: Vec<(u16, std::time::Duration, u32)>,
     #[cfg(debug_assertions)]
     pub told: Vec<u32>,
 }
@@ -76,6 +78,7 @@ impl Default for Out {
             gone: Vec::new(),
             random: UnitRandom::new(0, 0, 0, 0),
             current: u32::MAX,
+            turns: Vec::new(),
             #[cfg(debug_assertions)]
             told: Vec::new(),
         }
@@ -83,6 +86,13 @@ impl Default for Out {
 }
 
 impl Out {
+    #[cold]
+    pub fn note_turn(&mut self, class: u16, time: std::time::Duration) {
+        match self.turns.iter_mut().find(|it| it.0 == class) {
+            Some(it) => (it.1, it.2) = (it.1 + time, it.2 + 1),
+            None => self.turns.push((class, time, 1)),
+        }
+    }
     /// One of the last `mine` copies.
     #[inline(always)]
     pub fn copy(&self, mine: u32, bits: u32) -> Option<*mut u8> {
@@ -180,6 +190,13 @@ impl World {
         }
         later.gather(&mut self.out, false);
         let lots = lots(self.seed, self.frame, batch);
+        if let Some(watch) = &mut self.watch {
+            for (class, time, count) in self.outs.iter_mut().flat_map(|out| out.turns.drain(..)) {
+                let name = self.pools[class as usize].as_ref().map_or("", |pool| pool.info.name);
+                let all = watch.turns.entry(name).or_default();
+                (all.0, all.1) = (all.0 + time, all.1 + count as u64)
+            }
+        }
         let mut passes = [0u8; 256];
         while let Some(rank) = later.notes.iter().map(|note| note.rank).min_by_key(|rank| rank.place) {
             later.order.clear();
@@ -200,6 +217,10 @@ impl World {
             let pass = &mut passes[rank.place as usize];
             *pass = pass.saturating_add(1);
             let occasion = occasion(*pass, batch, rank);
+            if let Some(watch) = &mut self.watch {
+                let counts = watch.deeds.entry((batch, rank.place)).or_default();
+                *(if is_alone { &mut counts.0 } else { &mut counts.1 }) += later.order.len() as u64
+            }
             if is_alone {
                 self.do_alone(&later, occasion)
             } else {

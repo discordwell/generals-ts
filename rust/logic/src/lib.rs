@@ -175,14 +175,17 @@ fn run(w: &mut World, (part, update): (Part, fn(&mut World))) {
     if let Some(done) = w.done {
         done(w, Done::Part(part.name()))
     }
+    w.mark(part.name())
 }
 
 /// GameLogic::update, in the order of docs/fast-order.md, which is the original's. The orders of the players come before it, from whoever has them.
 pub fn update(w: &mut World) {
+    w.mark("between frames");
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
     head.into_iter().for_each(|part| run(w, part));
     Large_beginFrame(w);
+    w.mark("who is seen");
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
     let behind: [(Part, fn(&mut World)); 7] = [
         (Part::paths, Pathfinder_processPathfindQueue),
@@ -199,6 +202,7 @@ pub fn update(w: &mut World) {
     for object in disabled {
         w.now(object, |w| Object::checkDisabledStatus(w, object))
     }
+    w.mark("disabled");
     w.next_frame();
     settleTruce(w)
 }

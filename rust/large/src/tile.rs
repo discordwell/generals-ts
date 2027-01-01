@@ -1,7 +1,8 @@
 //! What a tile of the ground knows of its gates: the direction and the cost from every cell to each of them.
 
 use crate::ground::{Ground, OPEN_GATES, PADDED, Padded, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, Shape, TILE, TILE_CELLS};
-use std::sync::{LazyLock, OnceLock};
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock, OnceLock, PoisonError, RwLock};
 
 /// Instead of a step: here is the gate, and from here no way leads to it.
 pub const HERE: u8 = 8;
@@ -18,7 +19,7 @@ pub enum Fields {
     Closed,
     /// In the open, as most are
     Open,
-    Own(Box<TileFields>),
+    Own(Arc<TileFields>),
 }
 static OPEN: LazyLock<TileFields> = LazyLock::new(|| {
     let mut padded = [0; _];
@@ -41,6 +42,31 @@ impl Fields {
             Fields::Own(fields) => fields,
             Fields::Open => &OPEN,
             _ => &CLOSED,
+        }
+    }
+}
+
+/// To most kinds of movers a tile looks as it does to some other kind: then they have one together. By a sum of its cells and gates.
+#[derive(Default)]
+pub struct Known(RwLock<BTreeMap<u64, Vec<(Padded, Arc<TileFields>)>>>);
+/// Each house makes new ones of those around it. More than this are forgotten: twice as many as the largest map has at its beginning.
+const MOST_KNOWN: usize = 80000;
+impl Known {
+    pub fn fields(&self, gate: Vec<u8>, padded: &Padded) -> Arc<TileFields> {
+        let key = xfer::sum(padded) ^ xfer::sum(&gate).rotate_left(17);
+        let isSame = |(cells, fields): &&(Padded, Arc<TileFields>)| cells == padded && fields.gate == gate;
+        if let Some((_, fields)) = self.0.read().unwrap_or_else(PoisonError::into_inner).get(&key).and_then(|all| all.iter().find(isSame)) {
+            return fields.clone();
+        }
+        let fields = Arc::new(TileFields::new(gate, padded));
+        self.0.write().unwrap_or_else(PoisonError::into_inner).entry(key).or_default().push((*padded, fields.clone()));
+        fields
+    }
+    /// While nobody else is at work
+    pub fn forget(&mut self) {
+        let all = self.0.get_mut().unwrap_or_else(PoisonError::into_inner);
+        if all.len() > MOST_KNOWN {
+            all.clear()
         }
     }
 }
@@ -80,6 +106,10 @@ impl Ground {
     pub fn ways(&self, shape: &Shape, tile: u32) -> &Ways {
         let fields = self.fields(tile);
         fields.ways.get().unwrap_or_else(|| fields.fill(&self.pad(shape, tile)))
+    }
+    /// Is there nothing of this tile that somebody would have to wait for?
+    pub fn isReady(&self, tile: u32) -> bool {
+        self.fields(tile).between.get().is_some()
     }
     /// From gate to gate: to slot s from slot t at s * (number of gates) + t
     #[inline]

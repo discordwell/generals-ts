@@ -53,7 +53,9 @@ impl World {
     fn batch_of(&mut self, piece: usize, batch: u32, count: usize, sees: Sees, turn: impl Fn(&mut W, usize) + Sync) {
         assert!(!self.isExact() && batch <= BETWEEN);
         self.pieces(count, piece, if sees == Sees::All { Mode::Copies } else { Mode::InPlace }, turn);
-        self.settle(batch)
+        self.mark(crate::watch::TURNS[batch as usize]);
+        self.settle(batch);
+        self.mark(crate::watch::DEEDS[batch as usize])
     }
     /// A new frame begins.
     pub fn next_frame(&mut self) {

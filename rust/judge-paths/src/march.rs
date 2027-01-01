@@ -91,6 +91,18 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
             setOrientation(w, angle)
         })
     }
+    // Each army is a player's, and all are enemies.
+    w.the_mut::<PlayerList>().m_hasTeamRelations = false;
+    for (player, order) in scene.orders.iter().enumerate() {
+        let player = w.the::<PlayerList>().getNthPlayer(player as u8);
+        w[player].m_playerType = PlayerType::PLAYER_HUMAN;
+        let team = w[player].m_defaultTeam;
+        for id in &order.who {
+            if let Some(it) = w.find::<Object>(*id) {
+                w.now(it, |w| Object_setTeam(w, it, team))
+            }
+        }
+    }
     logic::settle(w);
     let k = w.steps() / 30;
     for _ in 0..2 * k {
@@ -103,6 +115,22 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
             unit.from = (pos.x, pos.y)
         }
     }
+    if isShown {
+        println!(
+            "bytes of a row: Object {}, AIUpdateInterface {}, AIStates {}, AIAttackState {}, PhysicsBehavior {}, LocomotorSet {}, Path {}, TurretAI {}, Weapon {}, ActiveBody {}",
+            size_of::<Object>(),
+            size_of::<AIUpdateInterface>(),
+            size_of::<AIStates>(),
+            size_of::<AIAttackState>(),
+            size_of::<PhysicsBehavior>(),
+            size_of::<LocomotorSet>(),
+            size_of::<Path>(),
+            size_of::<TurretAI>(),
+            size_of::<Weapon>(),
+            size_of::<ActiveBody>()
+        )
+    }
+    w.watch_it();
     let begin = Instant::now();
     for order in &scene.orders {
         let who: Vec<Obj> = order.who.iter().filter_map(|id| w.find::<Object>(*id)).collect();
@@ -148,6 +176,29 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> u64 {
     let never = units.iter().filter(|unit| unit.went.is_none() && unit.arrived.is_none()).count();
     if isShown && !arrivals.is_empty() {
         println!("{never} never go; half of those that arrive are there after {} frames, 95 of 100 after {}", share(&arrivals, 0.5), share(&arrivals, 0.95))
+    }
+    if let Some(watch) = w.watch.take() {
+        let count = times.len() as f64;
+        let of = |time: std::time::Duration| time.as_secs_f64() * 1e6 / count;
+        let mut stages: Vec<(&str, f64, f64)> = watch
+            .stages
+            .iter()
+            .filter(|stage| stage.name != "between frames")
+            .map(|stage| (stage.name, of(stage.time), of(stage.time.saturating_sub(stage.shared))))
+            .collect();
+        stages.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let sum = |of: fn(&(&str, f64, f64)) -> f64| stages.iter().map(of).sum::<f64>();
+        let (all, alone) = (sum(|it| it.1), sum(|it| it.2));
+        println!("{} threads: {all:.0} us in each step, {alone:.0} of them on one thread; stages and what of them is on one thread:", w.threads.count());
+        let text = |(name, time, alone): &(&str, f64, f64)| format!("{name} {time:.0} ({alone:.0})");
+        let deeds = watch.deeds.iter().map(|((batch, rank), (done, told))| (format!("{batch}/{rank}"), *done as f64 / count, *told as f64 / count));
+        let deeds: Vec<String> = deeds.filter(|it| it.1 + it.2 >= 1.0).map(|(name, done, told)| format!("{name} {done:.0}+{told:.0}")).collect();
+        println!("    deeds in a step by batch and rank, and what was told: {}", deeds.join(", "));
+        let mut turns: Vec<(&str, f64, f64)> = watch.turns.iter().map(|(name, (time, n))| (*name, of(*time), *n as f64 / count)).collect();
+        turns.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let turns: Vec<String> = turns.iter().take(16).map(|(name, time, n)| format!("{name} {time:.0} ({n:.0})")).collect();
+        println!("    turns, how long and how many in a step: {}", turns.join(", "));
+        println!("    {}", stages.iter().filter(|it| it.1 >= 1.0).map(text).collect::<Vec<_>>().join(", "))
     }
     let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
     println!("{} steps a second, {} threads: a step takes{} ms, the state {sum:016x}", w.steps(), w.threads.count(), parts(&times));

@@ -169,6 +169,9 @@ Counters for a player and a cell exist only in the squares of the map where some
 `Threads` cuts a batch into pieces of 64 units, and whoever is free takes the next one. What each leaves behind lies on cache lines of its own. Turns, what somebody is told, the filling of the cells, searches and sums run on all threads; deeds run on one. The result is the same with any
 number, and tests run on one, three and eight, and with every batch from its end (`World::backwards`).
 
+**Where the time of a frame goes:** `World::watch_it` begins to measure, and `w.mark("cells")` says what the time since the last mark was for. Each batch does it by itself, for its turns and for its deeds, and a new stage gets a mark of its own. For each stage it says how much of it all threads could help with, for each class of modules how
+long its turns take, and for each rank how many deeds there are. `march=600` of `judge-paths` prints it. What is on one thread are the deeds (`then`) and whatever goes over all objects in a loop.
+
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
 
 ### What is open

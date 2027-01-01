@@ -36,7 +36,8 @@ impl ObjectWeaponStatusHelper {
         update: Some(|w, _| {
             Object_adjustModelConditionForWeaponStatus(w);
             // unlike other helpers, this one must run every frame.
-            UPDATE_SLEEP_NONE
+            // In a large battle whoever attacks looks after it himself in each frame (AIAttackState::chooseWeapon), and the rest can wait.
+            if w.isOptimized() { frames(w, 8) } else { UPDATE_SLEEP_NONE }
         }),
         // Its update has to run after all "normal" update modules of the user.
         phase: Some(world::PHASE_FINAL),

@@ -20,6 +20,7 @@
 //!
 //! What stands on a cell is here. The original keeps it in a PathfindCellInfo, of which there are 30,000, together with what a search writes; that is in `field.rs`, once for each thread.
 
+use crate::seeker::Room;
 use enums::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D};
@@ -341,6 +342,30 @@ impl Cells {
                 all.m_posUnit[cell.at()] = unit;
                 all.setFlagsOfUnits(cell)
             })
+        }
+    }
+    /// A unit on the ground goes from one cell to another one: what both have of it stays as it is, and that is most.
+    pub fn moveUnit(&mut self, unit: ObjectID, room: Room, from: ICoord2D, to: ICoord2D) {
+        let (lo, above) = (-room.radius, room.cellsAbove());
+        let column = self.column();
+        let has = |cell: ICoord2D, x: i32, y: i32| x >= cell.x + lo && x < cell.x + above && y >= cell.y + lo && y < cell.y + above;
+        if from.x >= 0 && from.y >= 0 {
+            for x in (from.x + lo).max(0)..(from.x + above).min(self.m_extent.hi.x + 1) {
+                for y in (from.y + lo).max(0)..(from.y + above).min(column) {
+                    let cell = self.ground(x, y);
+                    if !has(to, x, y) && self.getPosUnit(cell) == unit {
+                        self.setPosUnit(cell, ObjectID::INVALID_ID)
+                    }
+                }
+            }
+        }
+        for x in (to.x + lo).max(0)..(to.x + above).min(self.m_extent.hi.x + 1) {
+            for y in (to.y + lo).max(0)..(to.y + above).min(column) {
+                let cell = self.ground(x, y);
+                if self.getPosUnit(cell) != unit {
+                    self.setPosUnit(cell, unit)
+                }
+            }
         }
     }
     pub fn setGoalAircraft(&mut self, cell: Cell, unit: ObjectID) {

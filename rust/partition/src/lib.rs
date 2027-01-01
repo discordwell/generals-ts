@@ -152,6 +152,11 @@ impl PartitionManager {
         all.into_iter().map(|(_, it)| it).collect()
     }
 
+    /// He has only turned, or is not among the others at all: nobody who searches meanwhile reads what `placed` writes then.
+    fn isStillAt(&self, it: Obj, x: Real, y: Real) -> bool {
+        let entry = self.entries[it.place()].load(Relaxed);
+        entry == NONE || self.sets[setOf(entry)].x.real(placeOf(entry)) == x && self.sets[setOf(entry)].y.real(placeOf(entry)) == y
+    }
     /// He stands elsewhere now, or looks elsewhere. Only called when nobody else searches.
     #[inline]
     fn placed(&self, it: Obj, x: Real, y: Real) {
@@ -302,7 +307,7 @@ pub fn moved(w: &mut W) {
         return;
     }
     let pos = *w[me].getPosition();
-    if !w.othersLook() {
+    if !w.othersLook() || p.isStillAt(me, pos.x, pos.y) {
         return p.placed(me, pos.x, pos.y);
     }
     w.then(rank::PLACE, me, move |w| {
@@ -318,9 +323,12 @@ pub fn update(w: &mut World) {
         return endLooks(w);
     }
     w.with(|p: &mut PartitionManager, w| p.sort(w));
+    w.mark("cells");
     lookAround(w);
+    w.mark("sight");
     contacts::update(w);
-    endLooks(w)
+    endLooks(w);
+    w.mark("sight")
 }
 /// Object::onPartitionCellChange for all who have come into another cell
 fn lookAround(w: &mut World) {

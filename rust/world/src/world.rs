@@ -82,6 +82,8 @@ pub struct World {
     pub done: Option<fn(&mut World, Done)>,
     /// For the judge too: each random number of the exact order since he has looked last, its bounds, and who has drawn it.
     pub drawn: Option<Vec<String>>,
+    /// For whoever measures: `watch.rs`
+    pub watch: Option<Box<crate::watch::Watch>>,
 }
 
 // SAFETY: the pointers of `table` go to rows that `pools` own, and those are Send and Sync.
@@ -114,6 +116,7 @@ impl World {
             backwards: false,
             done: None,
             drawn: None,
+            watch: None,
         }
     }
     pub fn order(&self) -> Order {

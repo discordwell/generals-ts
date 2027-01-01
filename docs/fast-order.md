@@ -103,6 +103,8 @@ TestU01's Crush, 144 statistics, finds no pattern in the numbers, forwards or wi
 | A healer for a patient, the last box of a warehouse, a goal cell, a missile that is shot down | whoever comes first | CLAIM: the nearest, then by lot. The others choose again in their second step |
 | A crate that two touch in the same frame | both get it: a known fault, repaired in Optimized | CLAIM: the one with the lower number of those who touch it, since each is asked in turn |
 | Capture by two players at once | the later one takes it from the first | CLAIM: by lot. The other one finds that the building is no longer whose it was when his turn began, and goes without it |
+| A place to shoot from, when many attack at once ([large-battles.md](large-battles.md)) | each sees whom the one before him has sent where | CLAIM: whoever has waited longest. The others look again, up to eight times in a frame, and see then who goes where |
+| Who stands in whose way | as the others stand at the moment of his turn | as all stood when THINK began. Who stands there makes room when he is told (ORDER), by the lot of those who ask |
 | The last money | orders one after the other | the same: HEAD and PLAYERS |
 | Stealing from one player | each up to what is left | MONEY: by lot, each up to what is left |
 | Crushed and shot in one frame | shots come before crushing | the same: TOUCH is behind THINK and REST |

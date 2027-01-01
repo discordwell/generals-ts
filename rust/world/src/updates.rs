@@ -24,7 +24,8 @@ use crate::handles::{Idx, Mine};
 use crate::turn::W;
 use crate::world::{Done, World};
 use fields::fields;
-use xfer::{Snapshot, Xfer};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use xfer::{Snapshot, State, Xfer};
 
 /// UpdateSleepTime: for how many frames a module sleeps. 1, UPDATE_SLEEP_NONE, is the next frame.
 pub type SleepTime = u32;
@@ -56,22 +57,46 @@ fields! {
     #[derive(Clone)]
     pub struct UpdateModule : BehaviorModule, state {
         /// An absolute frame, with the phase in its two lowest bits. Only this file writes it.
-        m_nextCallFrameAndPhase: u32, state;
+        m_nextCallFrameAndPhase: NextCall, state;
         /// Its number in the heap, or its place among the modules of its object. NOT_THERE while nobody waits for it.
         m_indexInLogic: u32 = NOT_THERE, state;
     }
 }
 pub(crate) const NOT_THERE: u32 = u32::MAX;
+/// It is written behind each turn. Atomic, so that it can be written where it stands while others read the same row, and a module that changes nothing else of itself is not copied for it.
+#[derive(Default, Debug)]
+pub struct NextCall(AtomicU32);
+impl NextCall {
+    fn get(&self) -> u32 {
+        self.0.load(Relaxed)
+    }
+    fn set(&self, to: u32) {
+        self.0.store(to, Relaxed)
+    }
+}
+impl Clone for NextCall {
+    fn clone(&self) -> Self {
+        NextCall(AtomicU32::new(self.get()))
+    }
+}
+impl State for NextCall {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.get().put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.0.get_mut().take(from)
+    }
+}
 impl Snapshot for UpdateModule {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
         xfer::xferVersion(xfer, 1)?;
         self.base.xfer(xfer)?;
-        let phase = self.m_nextCallFrameAndPhase & 3;
+        let phase = self.m_nextCallFrameAndPhase.get() & 3;
         xfer.at("UpdateModule", "m_nextCallFrameAndPhase");
-        xfer::Saved::xfer(&mut self.m_nextCallFrameAndPhase, xfer)?;
+        xfer::Saved::xfer(self.m_nextCallFrameAndPhase.0.get_mut(), xfer)?;
         if xfer.getXferMode() == xfer::XferMode::XFER_LOAD {
             // ensure the phase matches.
-            self.m_nextCallFrameAndPhase = self.m_nextCallFrameAndPhase & !3 | phase;
+            self.m_nextCallFrameAndPhase.set(self.m_nextCallFrameAndPhase.get() & !3 | phase);
             // It is restored when all is loaded.
             self.m_indexInLogic = NOT_THERE
         }
@@ -84,22 +109,22 @@ crate::class!(UpdateModule = 2, private, open, is BehaviorModule);
 impl UpdateModule {
     /// For a constructor whose module begins later than as soon as it can: `setWakeFrame` before the object is in the game.
     pub fn of(when: u32) -> UpdateModule {
-        UpdateModule { m_nextCallFrameAndPhase: priority(when, 0), ..Default::default() }
+        UpdateModule { m_nextCallFrameAndPhase: NextCall(AtomicU32::new(priority(when, 0))), ..Default::default() }
     }
     /// The same for a row that is there already: in a constructor, as `setWakeFrame` in that of the C++.
     pub fn setFirstFrame(&mut self, when: u32) {
-        self.m_nextCallFrameAndPhase = priority(when, 0)
+        self.m_nextCallFrameAndPhase.set(priority(when, 0))
     }
     pub fn friend_getNextCallFrame(&self) -> u32 {
-        self.m_nextCallFrameAndPhase >> 2
+        self.m_nextCallFrameAndPhase.get() >> 2
     }
     pub fn getUpdatePhase(&self) -> u8 {
-        self.m_nextCallFrameAndPhase as u8 & 3
+        self.m_nextCallFrameAndPhase.get() as u8 & 3
     }
     #[inline(always)]
-    fn friend_setNextCallFrame(&mut self, frame: u32) -> u32 {
-        self.m_nextCallFrameAndPhase = priority(frame, self.getUpdatePhase());
-        self.m_nextCallFrameAndPhase
+    fn friend_setNextCallFrame(&self, frame: u32) -> u32 {
+        self.m_nextCallFrameAndPhase.set(priority(frame, self.getUpdatePhase()));
+        self.m_nextCallFrameAndPhase.get()
     }
 }
 /// anything greater than "forever" is still "forever"
@@ -236,7 +261,7 @@ pub(crate) fn enter(world: &mut World, module: Idx<UpdateModule>, phase: u8, whe
         // that didn't bother to call setWakeFrame() in its ctor. this is legal.
         first = if world.frame == 0 { 1 } else { world.frame }
     }
-    world[module].m_nextCallFrameAndPhase = phase as u32;
+    world[module].m_nextCallFrameAndPhase.set(phase as u32);
     let priority = world[module].friend_setNextCallFrame(first);
     let who = world.owner_of(module.bits());
     let updates = &mut world.updates;
@@ -272,7 +297,7 @@ pub(crate) fn restore(world: &mut World, modules: impl Iterator<Item = (Idx<Upda
             }
             when => when,
         };
-        world[module].m_nextCallFrameAndPhase = phase as u32;
+        world[module].m_nextCallFrameAndPhase.set(phase as u32);
         let priority = world[module].friend_setNextCallFrame(when);
         let heap = &mut world.updates.heap;
         let number = heap.modules.len() as u32;
@@ -324,7 +349,7 @@ pub(crate) fn awaken(w: &mut W, module: Mine<UpdateModule>, when: u32) {
         return;
     }
     // SAFETY: only this file has a way to write to a module as one of the class UpdateModule.
-    let priority = w.module_mut(module).friend_setNextCallFrame(when);
+    let priority = w[module].friend_setNextCallFrame(when);
     let number = w[module].m_indexInLogic;
     // Something that happens while the object is made: it does not wait for its turn yet.
     if number != NOT_THERE {
@@ -376,9 +401,13 @@ pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
         let Some(module) = Idx::<UpdateModule>::of_bits(module) else { continue };
         w.out.current = module.bits();
         w.begin_random(module.class());
+        let begin = w.world().watch.is_some().then(std::time::Instant::now);
         let sleep = turn(w, Mine(module));
+        if let Some(begin) = begin {
+            w.out.note_turn(module.class(), begin.elapsed())
+        }
         w.out.current = NOT_THERE;
-        let priority = w.module_mut(Mine(module)).friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });
+        let priority = w[Mine(module)].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep });
         // SAFETY: as in `set_next`.
         unsafe { *w.next_ptr(phase, place, i) = priority >> 2 }
     }
@@ -391,10 +420,6 @@ impl W<'_> {
     #[inline(always)]
     fn current(&self) -> u32 {
         if self.isExact() { self.world().updates.heap.current } else { self.out.current }
-    }
-    #[inline(always)]
-    fn module_mut(&mut self, module: Mine<UpdateModule>) -> &mut UpdateModule {
-        &mut self[module]
     }
     /// The module whose `update` runs now, if one does.
     pub fn turnOf(&self) -> Option<Idx<UpdateModule>> {

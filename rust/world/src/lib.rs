@@ -83,6 +83,7 @@ mod slots;
 mod state;
 mod turn;
 mod updates;
+mod watch;
 mod world;
 
 pub use batch::Sees;
@@ -92,4 +93,5 @@ pub use handles::{Idx, Mine, Pointed};
 pub use slots::{Slot, missing, notYet};
 pub use turn::{Now, W};
 pub use updates::*;
+pub use watch::{Stage, Watch};
 pub use world::{Done, One, Order, World};

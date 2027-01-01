@@ -176,6 +176,9 @@ pub fn updatePos(w: &mut W, newPos: &Coord3D) {
     w[ai].m_pathfindCurCell = cell;
     let id = w.getID(me.idx());
     w.then(rank::COUNT, me.idx(), move |w| {
+        if layer == GROUND {
+            return w.the_mut::<Pathfinder>().m_cells.moveUnit(id, room, old, cell);
+        }
         leave(w, id, Place { cell: old, room, layer, isOnGround: true });
         Place { cell, room, layer, isOnGround }.each(w, |cells, cell| cells.setPosUnit(cell, id))
     })
