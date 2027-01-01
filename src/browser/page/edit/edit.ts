@@ -15,7 +15,9 @@ import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
 import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
 import { CAMPAIGN_TAB, takeCampaign } from './campaign.ts'
+import { newMap } from '../../../editor/newmap.ts'
 import { HAPPENS } from './happens.ts'
+import { LessonCard } from './lessoncard.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
 import type { Beside, Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
@@ -148,6 +150,7 @@ export class Editor implements Desk {
       case 'over':
         this.isPlaying = false
         this.played = words.played
+        this.lesson?.played()
         this.panel?.now.redraw()
         this.root.classList.remove('playing')
         this.tell({ do: 'chosen', chosen: this.chosen })
@@ -177,7 +180,7 @@ export class Editor implements Desk {
       if (one) void this.openFile(one).catch(error => this.say(`${one.name} cannot be opened: ${error instanceof Error ? error.message : error}.`, true))
     }
     const open = make('div', { className: 'open' },
-      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), file),
+      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a map or a campaign from your disk', () => file.click()), press('Learn it in five minutes', () => this.learn()), file),
       list('Yours', mine.map(map => ({
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
@@ -239,6 +242,15 @@ export class Editor implements Desk {
     this.root.append(dialog)
     dialog.showModal()
   }
+  /** A level map with nothing on it, and a card that says what comes next */
+  private learn(): void {
+    const map = newMap({ size: 100, country: 'green', hills: 0, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 1 })
+    void this.begin({ id: crypto.randomUUID(), title: 'My first mission', path: '', isOfGame: false, bytes: writeMap(map), beside: [], at: 0, changed: Date.now() }, true).then(() => {
+      this.lesson = new LessonCard(this.doc)
+      this.root.append(this.lesson.element)
+    })
+  }
+  private lesson: LessonCard | null = null
   private makeNew(title: string, wish: Start): void {
     try {
       const rooms = new Map(this.lists.kinds.map(({ name, room }) => [name, room])), { armies, soldiers } = this.lists.names
@@ -263,6 +275,8 @@ export class Editor implements Desk {
     }
     const deeds = isNew ? [] : await this.shelf?.deeds(map.id).catch(() => []) ?? []
     this.stop()
+    this.lesson?.end()
+    this.lesson = null
     this.open = new MapDoc(data, deeds, Math.min(map.at, deeds.length))
     this.opened = map
     this.chosen = NOBODY
@@ -293,7 +307,7 @@ export class Editor implements Desk {
     this.drawTop()
     if (!this.panel) this.drawLeft()
     this.drawRight()
-    this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right, ...this.panel.now.below ? [this.panel.now.below] : []] : [this.left, this.map, this.right]), this.below)
+    this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right, ...this.panel.now.below ? [this.panel.now.below] : []] : [this.left, this.map, this.right]), this.below, ...this.lesson && !this.lesson.isOver ? [this.lesson.element] : [])
   }
   /** Null is the map itself. */
   private turnTo(kind: PanelKind | null): void {

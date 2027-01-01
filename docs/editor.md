@@ -1,5 +1,7 @@
 # The editor
 
+**New here?** [A mission in five minutes](five-minutes.md).
+
 Put `?edit` behind the address of the page, and choose the folder of your game as ever. What you open there is a map of your own game, a `.map` file, or one that you have edited before. **Play (F5)** is the mission as it stands, and F5 again brings you back to the same place.
 
 **New map** asks for a size, a country, who fights whom, and what shall be there to begin with: a river, a road with its bridges, a village, woods, ambushes along the way. All of it is ordinary ground and ordinary things, and you change it by hand.

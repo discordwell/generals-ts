@@ -20,7 +20,7 @@ const STYLE = `
 .edit .happens h3 { margin: 1rem 0 .3rem; color: var(--dim); font-size: .78rem; font-weight: 600 }
 .edit .happens h3:first-child { margin-top: 0 }
 .edit .happens .patterns { display: grid; gap: .25rem }
-.edit .happens .patterns button { text-align: left; padding: .3rem .6rem }
+.edit .happens .patterns button { text-align: left; white-space: normal; padding: .3rem .6rem }
 .edit .happens .scripts button, .edit .happens .list button { display: block; width: 100%; padding: .2rem .4rem; border: 0; border-radius: .2rem; text-align: left; font-weight: 400; white-space: normal; overflow-wrap: anywhere }
 .edit .happens .scripts button:hover:not([aria-pressed=true]), .edit .happens .list button:hover:not([aria-pressed=true]) { background: #2b2a22 }
 .edit .happens .scripts button.off { opacity: .55 }

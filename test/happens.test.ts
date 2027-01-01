@@ -4,7 +4,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { BLANKS, blankOf, kindOf, say, sayAll, sayBlank, THEN, valueOf, WHEN } from '../src/editor/blanks.ts'
 import { inOrder, MapDoc } from '../src/editor/doc.ts'
-import type { Script } from '../src/editor/map.ts'
+import { at, LESSON } from '../src/editor/lesson.ts'
+import { FLAG, type Script } from '../src/editor/map.ts'
 import { missing, never } from '../src/editor/missing.ts'
 import { namesOf, rename, usesOf } from '../src/editor/names.ts'
 import { type Ground, NEW, PATTERNS, type PatternName } from '../src/editor/patterns.ts'
@@ -169,4 +170,24 @@ test('a map for a skirmish has room for a mission as soon as somebody plays ther
   assert.equal(nameOf(enemyOf(map)!), 'Wolves')
   while (map.sides.size < 15) doc.do('more', newSide(map, newId, `More${map.sides.size}`, 'More', 'FactionTwo', false))
   assert.throws(() => newSide(map, newId, 'Last', 'Last', 'FactionTwo', false), /room for 15/)
+})
+
+test('the lesson goes on by what stands on the map, and not back when something is taken away', () => {
+  const { doc, ground } = field(), { map } = doc, done = (): number => at(map, false), side = (id: number, name: string) => ({ id, name, layer: '', number: 1, isWater: true, isRiver: false, riverStart: 0, points: [] })
+  assert.equal(done(), 0)
+  doc.do('river', [{ in: 'areas', was: null, is: side(doc.newId(), 'River 1') }])
+  assert.equal(done(), 1)
+  doc.do('road', [{ in: 'things', was: null, is: { id: doc.newId(), name: 'Road', x: 0, y: 0, z: 0, angle: 0, flags: FLAG.roadFrom, props: {} } }])
+  doc.do('village', setCount(map, ground.newId, 'teamPlyrCivilian', 'House', 4, [700, 700]))
+  assert.equal(done(), 3)
+  doc.do('men', setCount(map, ground.newId, 'teamYou', 'Man', 5))
+  put(doc, ground, 'ambush', [500, 500], [300, 300])
+  assert.equal(done(), 5)
+  doc.do('ten', setCount(map, ground.newId, 'Ambush 1', 'Wolf', 10))
+  put(doc, ground, 'reached', [700, 700])
+  put(doc, ground, 'lost')
+  assert.equal(done(), 8)
+  assert.equal(at(map, true), LESSON.length)
+  doc.undo()
+  assert.equal(at(map, false, 8), 8)
 })
