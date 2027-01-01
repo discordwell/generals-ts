@@ -17,6 +17,7 @@
  *   0 money 1 5000                    he has so much
  *   0 energy 1 100                    so much more power than his buildings make
  *   0 ready 5                         its special powers need no more waiting
+ *   0 dark 1                          the player sees only what his things see, and not the whole map as else
  *   0 watch 5                         from here on its place is told in each step
  *   0 follow 5                        and that of whatever it makes
  *   0 bonus 5 NAME                    a condition of WeaponBonusConditionType
@@ -42,6 +43,7 @@
  *   T state 5 STEALTHED DISABLED_EMP  all that it is now, by the names of ObjectStatusTypes, DisabledType and, with BONUS_ before them, WeaponBonusConditionType, when that has changed
  *   T place 5 X Y Z ANGLE             T turret 5 ANGLE PITCH            T ammo 5 SLOT COUNT, when it has changed
  *   T has 1 UPGRADE                   the player has this upgrade now, or the thing: has 5 UPGRADE
+ *   T seen 5 yes | no                 in the dark: whether player 1 sees this thing of player 2
  *   T rank 5 1 | owner 5 2 | in 5 6 (0 for nobody) | built 5 0.5 | money 1 5000 | energy 1 MADE USED | power 5 POWER ready | waiting
  */
 export type Word = string | number

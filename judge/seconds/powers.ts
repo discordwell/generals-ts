@@ -2,7 +2,7 @@
 import { CommandOption, CrateCollideModuleData, KindOfType as K, KEYNAME, OCLSpecialPowerModuleData, ScienceType, type SpecialPowerTemplate, SupplyCenterDockUpdateModuleData } from '../../src/engine/all.ts'
 import { type Cell, cellOf, enter, type Experiment, HEALTH, ORDER, type Place, players, type World } from './cells.ts'
 import type { Kind } from './kinds.ts'
-import { drive, energy, fate, money, newcomers, only, returns, thrown, type Values, volleys } from './reading.ts'
+import { drive, energy, fate, money, named, newcomers, only, returns, thrown, type Values, volleys } from './reading.ts'
 import type { Line, Word } from './scene.ts'
 
 const OBJECT = CommandOption.NEED_TARGET_ENEMY_OBJECT | CommandOption.NEED_TARGET_NEUTRAL_OBJECT | CommandOption.NEED_TARGET_ALLY_OBJECT
@@ -54,6 +54,24 @@ export const powers: Record<string, Experiment> = {
   power: (kind, world) => usesOf(kind).flatMap(each => [false, ...(kind.upgrades.length ? [true] : [])].map(hasAll => use(kind, each, world, 'power', 90, result(kind), hasAll))),
   /** Until it can be used once more. */
   again: (kind, world) => usesOf(kind).filter(({ science, option }) => !science && option <= CHOICES[0]!).map(each => use(kind, each, world, 'again', ORDER + each.power.getReloadTime() / 30 + 45, log => only(returns(log, 1, ORDER)), true)),
+  /** What one sees by it of the enemy, and for how long. */
+  see: (kind, world) => usesOf(kind).filter(({ aim }) => aim === 'none' || aim === 'place').map(each => {
+    const cell = use(kind, each, world, 'see', 90, log => {
+      const values: Values = {}
+      for (const [n, name] of [[2, 'the soldier'], [4, 'the house']] as const) {
+        const from = log.first('seen', n, ([, , , seen]) => seen === 'yes', ORDER), to = log.first('seen', n, ([, , , seen]) => seen === 'no', from)
+        Object.assign(values, only({ [`${name}: is seen after`]: [from - ORDER, 's'], [`${name}: is seen for`]: [to - from, 's'] }))
+      }
+      return values
+    }, true)
+    // His own tank would see them.
+    return { ...cell, lines: at => [[0, 'dark', 1], ...cell.lines(at).filter(([, , who]) => who !== at.n(5))] } satisfies Cell
+  }),
+  /** A unit that is at it is told to go elsewhere: before, in the middle and when it is done. */
+  then: (kind, world) => (kind.moves && !kind.is(K.KINDOF_STRUCTURE) ? usesOf(kind) : []).filter(({ aim, science }) => aim !== 'mine' && !science).flatMap(each => [3, 6, 10, 15, 25].map(late => {
+    const cell = use(kind, each, world, 'then', ORDER + late + 12, log => named(`goes away at ${late} s`, drive(log, 1, ORDER + late)), true)
+    return { ...cell, how: `${cell.how}, goes away at ${late} s`, lines: at => [...cell.lines(at), [ORDER + late, 'move', at.n(1), at.x(-150), at.y(0)]] } satisfies Cell
+  })),
   /** Goes into what is the enemy's, as thieves, saboteurs and bombs on two legs do. */
   sneak(kind, { sides, targets }) {
     if (!kind.moves || !kind.modules.some(({ data }) => data instanceof CrateCollideModuleData)) return []

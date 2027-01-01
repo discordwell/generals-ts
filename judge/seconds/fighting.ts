@@ -1,8 +1,8 @@
 // Who shoots at whom: rate of fire, harm, aiming, and what is left when nobody shoots any more.
 import { CountermeasuresBehaviorModuleData, KindOfType as K, PointDefenseLaserUpdateModuleData, TheWeaponBonusNames } from '../../src/engine/all.ts'
 import { ANTI, type Cell, cellOf, distanceTo, enter, type Experiment, HEALTH, lasts, ORDER, players, say, type With } from './cells.ts'
-import { armours, type Kind } from './kinds.ts'
-import { drive, fate, harm, named, newcomers, ranks, shots, subdual, thrown, turret, volleys } from './reading.ts'
+import { armours, isPlayers, type Kind } from './kinds.ts'
+import { drive, fate, harm, named, newcomers, only, ranks, shots, subdual, thrown, turret, volleys } from './reading.ts'
 import type { Line } from './scene.ts'
 
 /** Shoots at somebody who stands still and does nothing. */
@@ -43,7 +43,13 @@ export const fighting: Record<string, Experiment> = {
     const mine = kind.weapons.flatMap(set => set.weapons.map(({ name }) => name)), isFirst = mine.some(name => firstWith(kinds).get(name) === kind)
     if (!isFirst) return []
     armoursOf ??= armours(kinds)
-    return armoursOf.flatMap(({ armour, kind: target }) => (Object.values(targets).includes(target) ? [] : fire(kind, target, `${armour} of ${target.name}`, {}, { about: 'armour' })))
+    return armoursOf.flatMap(({ armour, kind: target, wearing }) => fire(kind, target, `${armour} of ${[target.name, say(wearing)].filter(Boolean).join(', ')}`, {}, { about: 'armour' }).map(cell => ({
+      ...cell, shared: (wearing.upgrades ?? []).filter(isPlayers).map(name => `upgrade 2 ${name}`),
+      lines: at => [
+        ...cell.lines(at), ...(wearing.upgrades ?? []).filter(name => !isPlayers(name)).map(name => [ORDER, 'give', at.n(2), name] as Line), ...(wearing.salvage ? [[ORDER, 'salvage', at.n(2), wearing.salvage] as Line] : []),
+        ...(wearing.rank ? [[ORDER, 'rank', at.n(2), wearing.rank] as Line] : []),
+      ],
+    } satisfies Cell)))
   },
   /** With each of the conditions that change weapons, by the first one who has the weapon. */
   bonus(kind, { kinds, targets }) {
@@ -74,14 +80,29 @@ export const fighting: Record<string, Experiment> = {
   kill: (kind, { targets }) => [0, 3].flatMap(rank => Object.entries(targets).flatMap(([name, target]) => fire(kind, target, `a ${name}`, { rank }, { about: 'kill' }).map(cell => ({
     ...cell, end: 40, lines: at => cell.lines(at).filter(([, verb]) => verb !== 'health' && verb !== 'watch'), read: log => ({ ...fate(log, 2, ORDER), ...ranks(log, 1, ORDER) }),
   } satisfies Cell)))),
+  /** At somebody who drives across, there and back. */
+  chase(kind, { kinds, targets }) {
+    if (!kind.weapons.some(({ weapons }) => weapons.some(({ name }) => firstWith(kinds).get(name) === kind))) return []
+    return (['tank', 'aircraft'] as const).flatMap(name => fire(kind, targets[name]!, `a ${name}`, {}, { about: 'chase' }).map(cell => {
+      const away = distanceTo(kind, targets[name]!)!.distance * 0.75, turns = Array.from({ length: 6 }, (_, i) => 6 * i)
+      return {
+        ...cell, reach: cell.reach + 120, end: ORDER + 36,
+        lines: at => [
+          ...enter(at, kind, {}), [ORDER, 'put', at.n(2), targets[name]!.name, 2, at.x(away), at.y(-90), Math.PI / 2, ...(targets[name]!.flies ? [targets[name]!.height] : [])], ...cell.lines(at).filter(([, verb]) => verb !== 'still' && verb !== 'put'),
+          ...turns.map((time, i): Line => [ORDER + time, 'move', at.n(2), at.x(away), at.y(i % 2 ? -90 : 90)]),
+        ],
+        read: log => ({ ...shots(log, ORDER, who => who === 1 || who > 10), ...harm(log, 2, ORDER) }),
+      } satisfies Cell
+    }))
+  },
   /** What is still burning, poisoned, thrown or disabled when he who did it is gone. */
   after(kind, { kinds, targets }) {
     if (!kind.weapons.some(({ weapons }) => weapons.some(({ name }) => firstWith(kinds).get(name) === kind))) return []
     return Object.entries(targets).flatMap(([name, target]) => fire(kind, target, `at a ${name}`, {}, { about: 'after' }).map(cell => {
       const until = ORDER + 2 + Math.max(...distanceTo(kind, target)!.weapons.map(({ cycle }) => cycle)) / 2
       return {
-        ...cell, end: until + 25, lines: at => [...cell.lines(at).map(line => (line[1] === 'watch' ? [line[0], 'watch', at.n(2)] as Line : line)), [until, 'remove', at.n(1)]],
-        read: log => ({ ...fate(log, 2, until), ...thrown(log, 2, ORDER), ...newcomers(log, ORDER) }),
+        ...cell, end: until + 25, lines: at => [...cell.lines(at).map(line => (line[1] === 'watch' ? [line[0], 'watch', at.n(2)] as Line : line)), [0, 'follow', at.n(1)], [until, 'remove', at.n(1)]],
+        read: log => ({ ...fate(log, 2, until), ...named('disabling', subdual(log, 2, until)), ...thrown(log, 2, ORDER), ...newcomers(log, ORDER) }),
       } satisfies Cell
     }))
   },
@@ -108,7 +129,10 @@ export const fighting: Record<string, Experiment> = {
         const lines = cell.lines(at).filter(([, verb]) => verb !== 'health' && verb !== 'watch'), more = lines.filter(([time, , who]) => time === ORDER && who === at.n(2))
         return [...lines, ...Array.from({ length: 11 }, (_, i) => more.map(([time, verb, , ...rest]): Line => [time, verb, at.n(i + 3), ...rest.map((word, k) => (verb === 'put' && k === 3 ? (word as number) + (i % 2 ? 9 : -9) * Math.ceil((i + 1) / 2) : word))])).flat()]
       },
-      read: log => ({ ...ranks(log, 1, ORDER), 'dead in all': [log.of('dead').length, 'x'], 'the last one dead after': [(log.of('dead').at(-1)?.[0] ?? ORDER) - ORDER, 's'] }),
+      read(log) {
+        const dead = log.of('dead').filter(([time, , who]) => time >= ORDER && who !== 1)
+        return only({ ...ranks(log, 1, ORDER), 'dead in all': [dead.length, 'x'], 'the last one dead after': [(dead.at(-1)?.[0] ?? NaN) - ORDER, 's'] })
+      },
     }))
   },
 }

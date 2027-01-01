@@ -1,7 +1,7 @@
 /** The engine in TypeScript, as one of those that answer a scene (scene.ts). By the rules Original it is the original, bit for bit (docs/battles.md). */
 import { resolve } from 'node:path'
 import {
-  type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectStatusTypes, type Object as Thing, type Player,
+  type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectShroudStatus, ObjectStatusTypes, type Object as Thing, type Player,
   playGenerals, setStringInRegistry, SpecialPowerType, type UpgradeMaskType, UpgradeStatusType, Version, WeaponBonusConditionType, WeaponSetType, WeaponTemplate, WhichTurretType,
 } from '../../src/engine/all.ts'
 import { nodeFolder } from '../disk.ts'
@@ -40,7 +40,7 @@ export function openEngine(game: string, isGenerals: boolean, widths: readonly n
 }
 
 /** What was last said of a thing, so that only what has changed is said. */
-interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; upgrades: UpgradeMaskType; ammo: number[]; isDead: boolean }
+interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; upgrades: UpgradeMaskType; ammo: number[]; isSeen: boolean; isDead: boolean }
 
 /** Plays the scene and gives back all that happens. */
 export function playInTypeScript({ name, width, factions, seed, end, lines }: Scene, { isGenerals, behind = '' }: { isGenerals: boolean; behind?: string }): Line[] {
@@ -80,7 +80,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     numbers.set(o.getID(), number)
     things.set(number, o)
     const body = o.getBodyModule()
-    said.set(number, { thing: o, health: body?.getHealth() ?? 0, subdued: 0, status: '', owner: players.indexOf(o.getControllingPlayer()!), rank: o.getVeterancyLevel(), holder: 0, built: -1, powers: '', upgrades: o.getObjectCompletedUpgradeMask().clone(), ammo: [], isDead: false })
+    said.set(number, { thing: o, health: body?.getHealth() ?? 0, subdued: 0, status: '', owner: players.indexOf(o.getControllingPlayer()!), rank: o.getVeterancyLevel(), holder: 0, built: -1, powers: '', upgrades: o.getObjectCompletedUpgradeMask().clone(), ammo: [], isSeen: false, isDead: false })
   }
   const thing = (number: Word): Thing => {
     const o = things.get(number as number)
@@ -108,6 +108,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     else if (rest.length === 1) order(T.MSG_DO_SPECIAL_POWER_AT_OBJECT, who, power, id(thing(a!)), int(0), id(o))
     else order(T.MSG_DO_SPECIAL_POWER_AT_LOCATION, who, power, at(spot(a!, b!)), ...(isGenerals ? [] : [real(0)]), id(null), int(c ?? 0), id(o))
   }
+  let isDark = false
   const energies = [0, 0, 0], upgrades = players.map(player => player.getCompletedUpgradeMask().clone())
   const sayUpgrades = (who: number, old: UpgradeMaskType, now: UpgradeMaskType): void => {
     if (now.equals(old)) return
@@ -176,6 +177,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     energy: (player, amount) => players[player as number]!.getEnergy()!.adjustPower(amount as number, true),
     ready: who => {
       for (const { power } of powersOf(thing(who))) power.setReadyFrame(G.TheGameLogic!.getFrame())
+    },
+    dark: player => {
+      G.ThePartitionManager!.undoRevealMapForPlayerPermanently(players[player as number]!.getPlayerIndex())
+      isDark = true
     },
     watch: who => void watched.add(who as number),
     follow: who => void followed.add(who as number),
@@ -263,6 +268,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
         if (o.isEffectivelyDead() && !was.isDead) {
           was.isDead = true
           say('dead', number)
+        }
+        if (isDark && was.owner === 2) {
+          const seen = o.getShroudedStatus(players[1].getPlayerIndex()) <= ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
+          if (seen !== was.isSeen) say('seen', number, (was.isSeen = seen) ? 'yes' : 'no')
         }
         if (watched.has(number)) {
           const { x, y, z } = o.getPosition()!, ai: AIUpdateInterface | null = o.getAIUpdateInterface(), angle = { value: 0 }, pitch = { value: 0 }

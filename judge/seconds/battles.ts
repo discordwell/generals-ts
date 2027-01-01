@@ -1,0 +1,128 @@
+/**
+ * Whole battles of computer players, each side against each, to see whether two engines or two rates of steps give the same game: who wins, how long it takes, what is built, earned and lost. No battle is like another, so they are compared as a whole, with the doubt that so many leave.
+ *
+ *   node judge/seconds/battles.ts <folder of Zero Hour, with Generals in ZH_Generals> --games 0-199 --to FILE [--at-once 4]     each game a line of JSON; a file that is there is gone on with
+ *   node judge/seconds/battles.ts --compare FILE,FILE
+ *
+ * --map NAME       the folder of a map for two. Without it the smallest of the game's own
+ * --minutes 30     so long a battle goes at most: then whoever has destroyed more has won
+ * --level 2        0 easy, 1 medium, 2 hard
+ * --optimized      by the rules Optimized, in the engine in TypeScript as far as it has them
+ * --generals       the first game: <folder> is that of Generals
+ * --engine "PROGRAM WORDS" --rate 60 --rules optimized      another engine: a program that is given `battle NAME MAP FACTION FACTION SEED LEVEL` and `end SECOND`, and says `T over WINNER` (1, 2 or 0) and `T score PLAYER WHAT NUMBER` for each of the words in WHAT
+ *
+ * Game n is the same pair of sides with the same seed in every engine. The sides change places from one round to the next.
+ */
+import { execFile } from 'node:child_process'
+import { appendFileSync, existsSync, readFileSync } from 'node:fs'
+import { parseArgs, promisify } from 'node:util'
+import { G, NAMEKEY } from '../../src/engine/all.ts'
+import { start } from '../start.ts'
+import { factions } from './kinds.ts'
+import { ask } from './program.ts'
+import { openEngine } from './typescript.ts'
+
+const WHAT = ['earned', 'spent', 'units', 'buildings', 'unitsLost', 'buildingsLost'] as const
+type Score = Record<(typeof WHAT)[number], number>
+interface Battle { game: number; sides: [string, string]; /** 0 and 1, or -1 for nobody */ winner: number; seconds: number; isOver: boolean; scores: [Score, Score] }
+
+const { values, positionals: [folder] } = parseArgs({
+  allowPositionals: true,
+  options: {
+    games: { type: 'string', default: '0-77' }, to: { type: 'string' }, map: { type: 'string', default: '' }, minutes: { type: 'string', default: '30' }, level: { type: 'string', default: '2' }, optimized: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false },
+    'at-once': { type: 'string', default: '4' }, one: { type: 'string' }, engine: { type: 'string' }, rate: { type: 'string', default: '30' }, rules: { type: 'string', default: 'original' }, compare: { type: 'string' },
+  },
+})
+const read = (path: string): Battle[] => readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Battle)
+
+if (values.compare) compare(...values.compare.split(',').map(read) as [Battle[], Battle[]])
+else if (!folder) throw new Error('usage: node judge/seconds/battles.ts <folder of Zero Hour> --games 0-199 --to FILE | --compare FILE,FILE')
+else if (values.one !== undefined) {
+  console.log(JSON.stringify(play(folder, Number(values.one))))
+  process.exit()
+} else {
+  if (!values.to) throw new Error('--to says where the battles are kept')
+  const [from = 0, to = from] = values.games.split('-').map(Number), done = new Set(existsSync(values.to) ? read(values.to).map(({ game }) => game) : []), left = Array.from({ length: to - from + 1 }, (_, i) => from + i).filter(game => !done.has(game))
+  await Promise.all(Array.from({ length: Number(values['at-once']) }, async () => {
+    for (let game = left.shift(); game !== undefined; game = left.shift()) {
+      try {
+        const { stdout } = await promisify(execFile)(process.execPath, [...process.execArgv, ...process.argv.slice(1), '--one', String(game)], { maxBuffer: 2 ** 28 }), line = stdout.split('\n').find(line => line.startsWith('{"game"'))!
+        appendFileSync(values.to!, `${line}\n`)
+        const { sides, winner, seconds } = JSON.parse(line) as Battle
+        console.log(`${game}: ${sides.join(' against ')}: ${winner < 0 ? 'nobody' : sides[winner]} wins after ${(seconds / 60).toFixed(1)} minutes`)
+      } catch (error) {
+        console.log(`${game} has broken off: ${String((error as { stderr?: string }).stderr ?? error).split('\n').filter(line => /Error|panicked/.test(line))[0] ?? String(error)}`)
+      }
+    }
+  }))
+}
+
+/** Which two play game n: all pairs in turn, each side also against itself, and in the next round with their places changed. */
+function pairOf(game: number, sides: readonly string[]): [string, string] {
+  const pairs = sides.flatMap((one, i) => sides.slice(i).map(other => [one, other] as [string, string])), pair = pairs[game % pairs.length]!
+  return Math.floor(game / pairs.length) % 2 ? [pair[1], pair[0]] : pair
+}
+
+function play(folder: string, game: number): Battle {
+  openEngine(folder, values.generals, [])
+  const sides = pairOf(game, factions().map(({ name }) => name)), seed = game * 7919 + 13, last = Number(values.minutes) * 60
+  const area = ({ m_extent: { lo, hi } }: { m_extent: { lo: { x: number; y: number }; hi: { x: number; y: number } } }): number => (hi.x - lo.x) * (hi.y - lo.y)
+  const map = values.map || [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial && map.m_numPlayers === 2).sort((a, b) => area(a[1]) - area(b[1]) || (a[0] < b[0] ? -1 : 1))[0]![0].split(/[\\/]/).at(-2)!
+  const scores: [Score, Score] = [0, 1].map(() => Object.fromEntries(WHAT.map(what => [what, 0]))) as [Score, Score]
+  if (values.engine) {
+    const text = `battle ${game} ${map.replaceAll(' ', '_')} ${sides.join(' ')} ${seed} ${values.level}\nend ${last}\n`, { answers: [lines = []] } = ask(values.engine, text, { rate: Number(values.rate), rules: values.rules, isGenerals: values.generals, game: folder })
+    for (const [, verb, player, what, number] of lines) if (verb === 'score') scores[(player as number) - 1]![what as 'units'] = number as number
+    const over = lines.find(([, verb]) => verb === 'over')
+    return { game, sides, scores, winner: over ? (over[2] as number) - 1 : byHarm(scores), seconds: over?.[0] ?? last, isOver: over !== undefined }
+  }
+  const level = ['CE', 'CM', 'CH'][Number(values.level)]!, slots = sides.map((side, i) => `${level},${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(side)},${i},-1`)
+  start(`skirmish ${values.generals ? '' : 'US=1;SR=0;SC=10000;O=N;'}M=07maps/${map};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${values.optimized ? 'R1:F1:' : ''};`)
+  const step = (): void => {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    G.TheGameLogic!.UPDATE()
+  }
+  do step(); while (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 10)
+  const players = [0, 1].map(i => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!)
+  let lost = [false, false]
+  const count = (): void => players.forEach((player, i) => {
+    const score = player.getScoreKeeper()!
+    Object.assign(scores[i]!, { earned: score.getTotalMoneyEarned(), spent: score.m_totalMoneySpent, units: score.getTotalUnitsBuilt(), buildings: score.getTotalBuildingsBuilt(), unitsLost: score.getTotalUnitsLost(), buildingsLost: score.getTotalBuildingsLost() } satisfies Score)
+  })
+  while (G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() < last * 30 && !lost.some(Boolean)) {
+    step()
+    if (!G.TheGameLogic!.isInGame()) break
+    lost = players.map(player => G.TheVictoryConditions!.hasSinglePlayerBeenDefeated(player))
+    if (G.TheGameLogic!.getFrame() % 300 === 0 || lost.some(Boolean)) count()
+  }
+  const isOver = lost.some(Boolean)
+  return { game, sides, scores, winner: lost[0] && lost[1] ? -1 : isOver ? lost.indexOf(false) : byHarm(scores), seconds: G.TheGameLogic!.getFrame() / 30, isOver }
+}
+/** Of a battle that does not end: who has lost less. */
+function byHarm([a, b]: [Score, Score]): number {
+  const of = ({ unitsLost, buildingsLost }: Score): number => unitsLost + 3 * buildingsLost
+  return of(a) === of(b) ? -1 : of(a) < of(b) ? 0 : 1
+}
+
+/** So many standard errors lie between two means. Beyond 3 it is hardly chance. */
+function between(a: readonly number[], b: readonly number[]): { a: number; b: number; sigma: number; doubt: number } {
+  const mean = (list: readonly number[]): number => list.reduce((sum, n) => sum + n, 0) / Math.max(1, list.length), [x, y] = [mean(a), mean(b)]
+  const spread = (list: readonly number[], middle: number): number => list.reduce((sum, n) => sum + (n - middle) ** 2, 0) / Math.max(1, list.length - 1) / Math.max(1, list.length), error = Math.sqrt(spread(a, x) + spread(b, y))
+  return { a: x, b: y, sigma: error ? (y - x) / error : x === y ? 0 : Infinity, doubt: 2 * error }
+}
+function compare(here: readonly Battle[], there: readonly Battle[]): void {
+  const sides = [...new Set(here.flatMap(({ sides }) => sides))], both = (battle: Battle): Score[] => battle.scores
+  const rows: [string, readonly number[], readonly number[]][] = [
+    ['ends within the time, of 100', here.map(({ isOver }) => 100 * Number(isOver)), there.map(({ isOver }) => 100 * Number(isOver))], ['minutes', here.map(({ seconds }) => seconds / 60), there.map(({ seconds }) => seconds / 60)],
+    ['the first one wins, of 100', here.filter(({ winner }) => winner >= 0).map(({ winner }) => 100 * Number(winner === 0)), there.filter(({ winner }) => winner >= 0).map(({ winner }) => 100 * Number(winner === 0))],
+    ...WHAT.map((what): [string, number[], number[]] => [what, here.flatMap(battle => both(battle).map(score => score[what])), there.flatMap(battle => both(battle).map(score => score[what]))]),
+    // What goes by the minute says more than what there is at the end, which goes with how long it was.
+    ...WHAT.map((what): [string, number[], number[]] => [`${what} a minute`, here.flatMap(battle => both(battle).map(score => 60 * score[what] / battle.seconds)), there.flatMap(battle => both(battle).map(score => 60 * score[what] / battle.seconds))]),
+  ]
+  const wins = (all: readonly Battle[], side: string): number[] => all.filter(({ sides: [a, b], winner }) => a !== b && winner >= 0 && (a === side || b === side)).map(({ sides, winner }) => 100 * Number(sides[winner] === side))
+  for (const side of sides) rows.push([`${side} wins, of 100`, wins(here, side), wins(there, side)])
+  const results = rows.map(([name, a, b]) => ({ name, ...between(a, b) })), far = results.filter(({ sigma }) => Math.abs(sigma) > 3)
+  console.log(`${here.length} battles here, ${there.length} there. ${far.length === 0 ? 'Nothing differs by more than chance' : `${far.length} of ${results.length} differ by more than chance`}: ${results.filter(({ sigma }) => Math.abs(sigma) > 2).length} of ${results.length} lie beyond two standard errors, where chance alone puts ${(0.046 * results.length).toFixed(1)}`)
+  console.log(`${'here'.padStart(44)}${'there'.padStart(10)}${'doubt'.padStart(10)}`)
+  for (const { name, a, b, sigma, doubt } of results) console.log(`${name.padEnd(34)}${a.toFixed(1).padStart(10)}${b.toFixed(1).padStart(10)}${`± ${doubt.toFixed(1)}`.padStart(10)}${Math.abs(sigma) > 3 ? '  DIFFERENT' : Math.abs(sigma) > 2 ? '  ?' : ''}`)
+}

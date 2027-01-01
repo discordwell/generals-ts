@@ -1,6 +1,6 @@
 /** What there is to be measured, read from the player's own files by the engine in TypeScript: every thing that can fight, move, be built or be bought, in both games. It only says what is worth a scene; all numbers come from playing. */
 import {
-  type ArmorTemplate, type CommandButton, G, KEYNAME, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, UpgradeMuxData, type UpgradeTemplate,
+  ArmorSetType, type ArmorTemplate, type CommandButton, G, KEYNAME, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, type UpgradeMuxData, type UpgradeTemplate,
   UpgradeType, WeaponSetType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import { buttonsOf } from '../people.ts'
@@ -37,7 +37,8 @@ export interface Kind {
 export interface Offer { kind: Kind; maker: Kind }
 export interface Faction { name: string; side: string; template: PlayerTemplate }
 
-export const factions = (): Faction[] => G.ThePlayerTemplateStore!.m_playerTemplates.filter(t => t.isPlayableSide() && t.getStartingBuilding() !== '').map(t => ({ name: t.getName(), side: t.getSide(), template: t }))
+/** Those that somebody can begin with. */
+export const factions = (): Faction[] => G.ThePlayerTemplateStore!.m_playerTemplates.filter(t => t.isPlayableSide() && t.getStartingBuilding() !== '' && (G.TheChallengeGenerals?.getGeneralByTemplateName(t.getName())?.isStartingEnabled() ?? true)).map(t => ({ name: t.getName(), side: t.getSide(), template: t }))
 
 function* templates(): Generator<ThingTemplate> { for (let t = G.TheThingFactory!.firstTemplate(); t; t = t.friend_getNextTemplate()) yield t }
 export function* allUpgrades(): Generator<UpgradeTemplate> { for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext()) yield u }
@@ -79,16 +80,19 @@ export function listKinds(): Kind[] {
   return [...order].map((template, number) => kindOf(template, number, [...makers.get(template) ?? []]))
 }
 
+/** The upgrades that a module waits for, each list to be given at once. */
+function upgradesOf(data: ModuleData): string[][] {
+  const mux = (data as { m_upgradeMuxData?: UpgradeMuxData }).m_upgradeMuxData
+  if (!mux) return []
+  const names = [...new Set([...mux.m_activationUpgradeNames, ...mux.m_triggerUpgradeNames])].sort()
+  return (mux.m_requiresAllTriggers ? [names] : names.map(name => [name])).filter(list => list.length > 0)
+}
+
 export function kindOf(template: ThingTemplate, number: number, makers: string[] = []): Kind {
   const is = (...kinds: K[]): boolean => kinds.every(kind => template.isKindOf(kind)), modules = template.getBehaviorModuleInfo().m_info.map(({ first, second }) => ({ name: first, data: second }))
   const weapons = template.m_weaponTemplateSets.map(set => ({ when: SETS.filter(([, bit]) => set.m_types.test(bit)).map(([name]) => name).join(' '), weapons: set.m_template.flatMap((weapon, slot) => (weapon ? [weaponOf(weapon, slot)] : [])) })).filter(set => set.weapons.length > 0)
   const upgrades = new Map<string, string[]>()
-  for (const { data } of modules) {
-    const mux = data instanceof UpgradeMuxData ? data : (data as { m_upgradeMuxData?: UpgradeMuxData }).m_upgradeMuxData
-    if (!mux) continue
-    const names = [...new Set([...mux.m_activationUpgradeNames, ...mux.m_triggerUpgradeNames])].sort()
-    for (const list of mux.m_requiresAllTriggers ? [names] : names.map(name => [name])) if (list.length) upgrades.set(list.join(), list)
-  }
+  for (const { data } of modules) for (const list of upgradesOf(data)) upgrades.set(list.join(), list)
   const locomotors = template.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []
   return {
     number, name: template.getName(), side: template.getDefaultOwningSide(), template, is, radius: template.getTemplateGeometryInfo().getBoundingCircleRadius(), weapons, range: Math.max(0, ...weapons.flatMap(set => set.weapons.map(weapon => weapon.range))),
@@ -100,14 +104,26 @@ export function kindOf(template: ThingTemplate, number: number, makers: string[]
 export const upgradeNamed = (name: string): UpgradeTemplate | null => G.TheUpgradeCenter!.findUpgrade(name)
 export const isPlayers = (name: string): boolean => upgradeNamed(name)?.getUpgradeType() === UpgradeType.UPGRADE_TYPE_PLAYER
 
-/** One thing for each kind of armour, the first that has it and stands still or does no harm by itself. Behind its name the upgrades with which it has this armour. */
-export function armours(kinds: readonly Kind[]): { armour: string; kind: Kind }[] {
-  const found = new Map<ArmorTemplate, Kind>()
+/** What a thing needs so that it has one of its other armours. */
+export interface Wearing { rank?: number; upgrades?: readonly string[]; salvage?: number }
+/** One thing for each kind of armour, the first that has it, and with what it has it. */
+export function armours(kinds: readonly Kind[]): { armour: string; kind: Kind; wearing: Wearing }[] {
+  const found = new Map<ArmorTemplate, { kind: Kind; wearing: Wearing }>()
   for (const kind of kinds) {
-    const [first] = kind.template.m_armorTemplateSets, armour = first?.getArmorTemplate()
-    if (armour && !found.has(armour) && kind.modules.some(({ data }) => /Body/.test(data.constructor.name)) && !kind.is(K.KINDOF_MOB_NEXUS)) found.set(armour, kind)
+    if (!kind.modules.some(({ data }) => /Body/.test(data.constructor.name)) || kind.is(K.KINDOF_MOB_NEXUS)) continue
+    for (const { m_types: when, m_template: armour } of kind.template.m_armorTemplateSets) {
+      if (!armour || found.has(armour)) continue
+      const upgrades = kind.modules.filter(({ name }) => name === 'ArmorUpgrade').flatMap(({ data }) => upgradesOf(data).flat())
+      if (!when.any()) found.set(armour, { kind, wearing: {} })
+      else if (when.test(ArmorSetType.ARMORSET_PLAYER_UPGRADE) && upgrades.length) found.set(armour, { kind, wearing: { upgrades } })
+      else if (when.test(ArmorSetType.ARMORSET_CRATE_UPGRADE_TWO)) found.set(armour, { kind, wearing: { salvage: 2 } })
+      else if (when.test(ArmorSetType.ARMORSET_CRATE_UPGRADE_ONE)) found.set(armour, { kind, wearing: { salvage: 1 } })
+      else if (when.test(ArmorSetType.ARMORSET_HERO)) found.set(armour, { kind, wearing: { rank: 3 } })
+      else if (when.test(ArmorSetType.ARMORSET_ELITE)) found.set(armour, { kind, wearing: { rank: 2 } })
+      else if (when.test(ArmorSetType.ARMORSET_VETERAN)) found.set(armour, { kind, wearing: { rank: 1 } })
+    }
   }
-  return [...found].map(([armour, kind]) => ({ armour: nameOfArmour(armour), kind }))
+  return [...found].map(([armour, one]) => ({ armour: nameOfArmour(armour), ...one }))
 }
 function nameOfArmour(armour: ArmorTemplate): string {
   for (const [key, template] of G.TheArmorStore!.m_armorTemplates) if (template === armour) return G.TheNameKeyGenerator!.keyToName(key as never)

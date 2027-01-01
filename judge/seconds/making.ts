@@ -6,6 +6,8 @@ import { drive, fate, type Log, money, newcomers, only, ranks, type Values } fro
 import type { Line } from './scene.ts'
 
 const isHouse = (kind: Kind): boolean => kind.is(K.KINDOF_STRUCTURE)
+/** Of some only one or so may be there, and in a scene with others one may be. */
+const isLimited = (kind: Kind): { alone?: boolean } => (kind.template.getMaxSimultaneousOfType() > 0 ? { alone: true } : {})
 const RICH: Line = [0, 'money', 1, 1e6]
 /** What is paid, and what is left of it. */
 const paid = (log: Log, order: number): Values => {
@@ -16,12 +18,18 @@ const paid = (log: Log, order: number): Values => {
 export const making: Record<string, Experiment> = {
   /** From the click until it is there and until it stands before the door, for each side that has it. */
   make: (kind, { sides, kinds }) => (isHouse(kind) ? [] : sides.flatMap(({ faction, offers }) => offers.filter(offer => offer.kind === kind).map(({ maker }) => cellOf('make', kind, `for ${faction.name}`, {
-    reach: 320 + maker.radius, faction: faction.name, sciences: [...needs(kind, kinds).sciences], end: ORDER + kind.template.getBuildTime() + 15,
+    reach: 320 + maker.radius, ...isLimited(kind), faction: faction.name, sciences: [...needs(kind, kinds).sciences], end: ORDER + kind.template.getBuildTime() + 15,
     lines: at => [RICH, ...standing(at, kind, kinds, [maker]), ...enter(at, maker, {}), [0, 'follow', at.n(1)], [ORDER, 'make', at.n(1), kind.name]],
     read(log) {
       const [born, , who] = log.of('born').find(([time, , , name, , , , , from]) => time >= ORDER && name === kind.name && from === 1) ?? [NaN]
       return who === undefined ? {} : { 'is there after': [born - ORDER, 's'], ...ranks(log, who as number, ORDER), ...drive(log, who as number, born) }
     },
+  })))),
+  /** Four of one kind ordered at once: how they leave the building, for the first unit of each. */
+  row: (kind, { sides, kinds }) => (isHouse(kind) ? [] : sides.flatMap(({ faction, offers }) => offers.filter((offer, i) => offer.kind === kind && isHouse(offer.maker) && offers.findIndex(other => other.maker === offer.maker && !isHouse(other.kind)) === i).map(({ maker }) => cellOf('row', kind, `for ${faction.name}`, {
+    reach: 320 + maker.radius, ...isLimited(kind), faction: faction.name, sciences: [...needs(kind, kinds).sciences], end: ORDER + 4 * kind.template.getBuildTime() + 15,
+    lines: at => [RICH, ...standing(at, kind, kinds, [maker]), ...enter(at, maker, {}), ...[0, 1, 2, 3].map((): Line => [ORDER, 'make', at.n(1), kind.name])],
+    read: log => Object.fromEntries(log.of('born').filter(([time, , , name]) => time >= ORDER && name === kind.name).map(([time], i) => [`number ${i + 1} is there after`, [time - ORDER, 's'] as const])),
   })))),
   /** The same with too little power, for the first two that each side has. */
   poor: (kind, { sides, kinds }) => sides.flatMap(({ faction, offers }) => offers.filter(offer => !isHouse(offer.kind) && isHouse(offer.maker)).slice(0, 2).filter(offer => offer.kind === kind).flatMap(({ maker }) => [0.75, 0.5, 0.2].map(part => cellOf('poor', kind, `for ${faction.name}, ${part} of the power`, {
@@ -32,7 +40,7 @@ export const making: Record<string, Experiment> = {
   })))),
   /** From the click until the building stands. */
   build: (kind, { sides, kinds }) => (!isHouse(kind) ? [] : sides.flatMap(({ faction, offers }) => offers.filter(offer => offer.kind === kind && !isHouse(offer.maker)).map(({ maker }) => cellOf('build', kind, `for ${faction.name}`, {
-    reach: 320 + kind.radius, faction: faction.name, sciences: [...needs(kind, kinds).sciences], end: ORDER + kind.template.getBuildTime() + 20,
+    reach: 320 + kind.radius, ...isLimited(kind), faction: faction.name, sciences: [...needs(kind, kinds).sciences], end: ORDER + kind.template.getBuildTime() + 20,
     lines: at => [RICH, ...standing(at, kind, kinds, [kind]), [0, 'put', at.n(1), maker.name, 1, at.x(-kind.radius - 60), at.y(0), 0], [ORDER, 'build', at.n(1), kind.name, at.x(0), at.y(0), 0]],
     read(log) {
       const [placed, , who] = log.of('born').find(([time, , , name]) => time >= ORDER && name === kind.name) ?? [NaN]

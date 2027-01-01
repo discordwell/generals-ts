@@ -5,7 +5,7 @@ import {
 } from '../../src/engine/all.ts'
 import { type Cell, cellOf, enter, type Experiment, HEALTH, ORDER, players, RANKS, say, type With } from './cells.ts'
 import { type Kind, kindOf } from './kinds.ts'
-import { fate, money, named, newcomers, ranks, shots, states, volleys } from './reading.ts'
+import { fate, money, named, newcomers, ranks, shots, states, thrown, volleys } from './reading.ts'
 import type { Line } from './scene.ts'
 
 const has = (kind: Kind, ...types: (new (...args: never[]) => unknown)[]): boolean => kind.modules.some(({ data }) => types.some(type => data instanceof type))
@@ -61,8 +61,8 @@ export const living: Record<string, Experiment> = {
   /** Dies: how long it lies there, what comes out of it, whom it hurts. */
   die: (kind, { targets }) => (isAlive(kind) ? [cellOf('die', kind, '', {
     reach: kind.sight + 180, end: 60,
-    lines: at => [...enter(at, kind, {}), ...(kind.is(K.KINDOF_STRUCTURE) ? [] : [[0, 'watch', at.n(1)] as Line]), [0, 'put', at.n(2), targets.tank!.name, 2, at.x(kind.radius + targets.tank!.radius + 10), at.y(0), 0], [0, 'health', at.n(2), HEALTH], [0, 'still', at.n(2)], [ORDER, 'kill', at.n(1)]],
-    read: log => ({ ...fate(log, 1, ORDER), ...newcomers(log, ORDER), ...volleys(log, ORDER), ...fate(log, 2, ORDER, 'who stands beside it') }),
+    lines: at => [...enter(at, kind, {}), [0, 'watch', at.n(1)], [0, 'follow', at.n(1)], [0, 'put', at.n(2), targets.tank!.name, 2, at.x(kind.radius + targets.tank!.radius + 10), at.y(0), 0], [0, 'health', at.n(2), HEALTH], [0, 'still', at.n(2)], [ORDER, 'kill', at.n(1)]],
+    read: log => ({ ...fate(log, 1, ORDER), ...thrown(log, 1, ORDER), ...newcomers(log, ORDER), ...volleys(log, ORDER), ...fate(log, 2, ORDER, 'who stands beside it') }),
   })] : []),
 }
 
@@ -78,6 +78,11 @@ export const lasting: Record<string, (world: { targets: Record<string, Kind> }) 
     reach: 220 + kind.radius, alone: true, end: 40,
     lines: at => [[0, 'money', 2, 1000], [0, 'money', 1, 1000], ...enter(at, kind, {}), [ORDER, 'put', at.n(2), targets[name]!.name, 2, at.x(-kind.radius - 60), at.y(0), 0], [ORDER + 0.5, 'move', at.n(2), at.x(kind.radius + 60), at.y(0)], [18, 'move', at.n(2), at.x(-kind.radius - 60), at.y(0)]],
     read: log => ({ ...fate(log, 1, ORDER), ...fate(log, 2, ORDER, 'who comes'), ...ranks(log, 2, ORDER), ...newcomers(log, ORDER), ...volleys(log, ORDER), ...money(log, ORDER) }),
+  }))),
+  /** Somebody stands on it. */
+  stand: ({ targets }) => everything(kind => kind.is(K.KINDOF_MINE)).flatMap(kind => ['soldier', 'tank'].map(name => cellOf('stand', kind, `a ${name}`, {
+    reach: 120 + kind.radius, end: 20, lines: at => [...enter(at, kind, {}), [ORDER, 'put', at.n(2), targets[name]!.name, 2, at.x(2), at.y(0), 0], [ORDER, 'health', at.n(2), HEALTH]],
+    read: log => ({ ...fate(log, 1, ORDER), ...fate(log, 2, ORDER, 'who stands there'), ...volleys(log, ORDER) }),
   }))),
 }
 

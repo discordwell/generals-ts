@@ -13,6 +13,32 @@ The same is what lies within one step of 60, or within 1 of 100 for what adds up
 
 `--to FILE` keeps what was measured, `--compare FILE,FILE` holds two of them against each other. With `--part 3/8 --at-once 4` everything of a game goes through in parts of some minutes. `--fault "weapon NAME m_primaryDamage 1.02"` makes a mistake on purpose, to see that it is found.
 
+## Whole battles
+
+`node judge/seconds/battles.ts <folder> --games 0-233 --to FILE` lets computer players fight, each side against each, and keeps who wins, how long it takes and what is earned, built and lost. Game number n is the same pair with the same seed in every engine. `--compare FILE,FILE` says what differs by more than chance leaves open. A battle takes some ten seconds of a processor in TypeScript.
+
+## Scripts of maps
+
+With 60 steps in a second the scripts of a map still have their turn 30 times in a second: in every second step. Then nothing that counts turns has to be read anew, and only what a script hands to a unit, a power or the picture is turned into steps of the game. `node judge/seconds/scripts.ts <folder>` goes through the scripts of all maps, 152 of Zero Hour and 57 of Generals with the sets for skirmishes, and lists what goes by the clock in them:
+
+| What | In Zero Hour | In Generals | With 60 steps in a second |
+|---|---:|---:|---|
+| Timer in seconds | 6,157 | 1,828 | 30 for each second, rounded up, and one less in each turn of the scripts |
+| Timer in turns | 1,413 | 239 | the number as it stands: turns of the scripts, 30 in a second |
+| Guard, wait or turn around for so many turns | 511 | 152 | the number as it stands, counted in turns of the scripts. What the unit does meanwhile goes in steps of the game |
+| Countdown of a special power, in seconds | 130 | 42 | seconds times the steps of the game: it lies with the power and not with the scripts |
+| Flash of a unit or a button, in seconds | 220 | 91 | seconds times the steps of the game |
+| Camera: moves and turns, in seconds | 1,576 | 774 | seconds, in the picture |
+| Fading in and out, in turns | 304 | 71 | the number as it stands: turns of the scripts |
+| Shaking the screen, uncovering a place, captions for a while | 603 | 174 | seconds or milliseconds times the steps of the game |
+| Speed of the game and of the picture | 193 | 120 | a number of steps in a second means those of 30: doubled at 60 |
+| Has a timer run out? | 6,140 | 2,020 | asked in each turn of the scripts |
+| Has somebody come in, gone out, been seen, been hit? Only true for a moment | 2,405 | 830 | whatever happened in the two steps since the last turn: a short visit must not be missed |
+| Looked at only each so many seconds | 2,171 | 383 | each so many seconds of 30 turns, the first time after up to two seconds by chance |
+| Runs in each turn and adds something | 52 | 26 | right as long as the scripts have 30 turns; with 60 it would go twice as fast |
+
+The last row is what goes wrong first where scripts run in each step: money that is given in each turn for which a player has too little of it, harm in each turn, and counters of what is only true for a moment.
+
 ## How it works
 
 - **A cell** (`judge/seconds/cells.ts`) is a game of one or a few things: somebody at 1, a target at 2, an order at second 1. It says what lines go into the scene and what is to be read from what happened.

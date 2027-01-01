@@ -180,9 +180,15 @@ export function turret(log: Log, who: number, order: number): Values {
 
 /** What came into the world, by kinds: when the first one, how many, and how long they stay. */
 export function newcomers(log: Log, order: number): Values {
-  const values: Values = {}, kinds = new Map<string, { born: number; gone: number }[]>()
-  for (const [time, , who, kind] of log.of('born')) if (time >= order) (kinds.get(kind as string) ?? kinds.set(kind as string, []).get(kind as string)!).push({ born: time, gone: log.first('gone', who) })
+  const values: Values = {}, kinds = new Map<string, { who: number; born: number; gone: number }[]>()
+  for (const [time, , who, kind] of log.of('born')) if (time >= order) (kinds.get(kind as string) ?? kinds.set(kind as string, []).get(kind as string)!).push({ who: who as number, born: time, gone: log.first('gone', who) })
   for (const [kind, list] of kinds) {
+    // Who was in a plane or a house and gets out of it, one after the other.
+    const outs = list.flatMap(({ who }) => log.of('in', who).filter(([, , , holder]) => holder === 0).slice(0, 1).map(([time]) => time)).sort((a, b) => a - b), flights = list.map(({ who }) => thrown(log, who, 0))
+    const middle = (what: string): readonly [number, Unit] => [median(flights.flatMap(flight => (flight[what] ? [flight[what][0]] : []))), 'x']
+    Object.assign(values, only({
+      [`${kind}: gets out after`]: [(outs[0] ?? NaN) - order, 's'], [`${kind}: one after the other`]: [median(gaps(outs)), 's'], [`${kind}: flies so far`]: middle('is thrown so far'), [`${kind}: flies so high`]: middle('so high'),
+    }))
     Object.assign(values, only({ [`${kind}: comes after`]: [list[0]!.born - order, 's'], [`${kind}: how many`]: [list.length, 'n'], [`${kind}: stays`]: [median(list.map(({ born, gone }) => gone - born).filter(Number.isFinite)), 's'] }))
   }
   return values

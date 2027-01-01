@@ -7,7 +7,7 @@ const ABOUT: Record<string, string> = {
   pause: 'What is loaded meanwhile', kill: 'Until somebody is dead', after: 'Fire, poison, sliding and disabling when the shooting is over', defend: 'Shooting down rockets, leading them away', rise: 'Ranks', drive: 'Setting off, speed, turning, stopping',
   leave: 'Driving on after shooting, packing up', march: 'Attacking on the way', fall: 'Falling', inside: 'Going in and out, shooting from inside', sortie: 'From the airfield and back, loading there', make: 'Units, from the click to the door', poor: 'Units with too little power', build: 'Buildings',
   research: 'Upgrades', sell: 'Selling', income: 'Money', heal: 'Healing by itself', mend: 'Healing and repair by others', hide: 'Hiding and being seen again', find: 'Finding who hides', die: 'Dying, wrecks', power: 'What special powers do', again: 'Until a power is ready again',
-  sneak: 'Thieves and saboteurs', life: 'How long fields, wrecks and crates stay', step: 'Mines, traps, crates',
+  see: 'What a power uncovers', chase: 'Shooting at who drives across', row: 'Four units one after the other', then: 'Orders while an ability is at work and after it', stand: 'Standing on mines', sneak: 'Thieves and saboteurs', life: 'How long fields, wrecks and crates stay', step: 'Mines, traps, crates',
 }
 const show = ({ here, there, unit }: Difference): string => `${[here, there].map(n => (Number.isNaN(n) ? 'nothing' : `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`)).join(' here, there ')}`
 const part = (same: number, all: number): string => (all === 0 ? '-' : same === all ? 'all' : `${Math.floor((1000 * same) / all) / 10} of 100`)

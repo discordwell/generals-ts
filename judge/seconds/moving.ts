@@ -77,7 +77,7 @@ export const moving: Record<string, Experiment> = {
       const ammo = log.of('ammo', 1).filter(([time]) => time >= order), most = Math.max(...ammo.map(([, , , , count]) => count as number)), empty = ammo.findIndex(([, , , , count]) => count === 0)
       return empty < 0 ? {} : only({ 'is empty after': [ammo[empty]![0] - order, 's'], 'is full again after': [(ammo.slice(empty).find(([, , , , count]) => count === most)?.[0] ?? NaN) - order, 's'] })
     }
-    return [0, 3].flatMap(rank => (['tank', 'aircraft'] as const).filter(name => distanceTo(kind, targets[name]!)).map(name => cellOf('sortie', kind, say({ rank }) ? `at a ${name}, ${say({ rank })}` : `at a ${name}`, {
+    return [0, 3].flatMap(rank => (['tank', 'house', 'aircraft'] as const).filter(name => distanceTo(kind, targets[name]!)).map(name => cellOf('sortie', kind, say({ rank }) ? `at a ${name}, ${say({ rank })}` : `at a ${name}`, {
       reach: 900, faction: side.faction.name, sciences: [...needs(kind, kinds).sciences], end: second + 60,
       lines: at => [
         [0, 'money', 1, 1e6], ...standing(at, kind, kinds, [maker]), [0, 'put', at.n(9), maker.name, 1, at.x(-500), at.y(0), 0], [ORDER, 'make', at.n(9), kind.name], [ready - 1, 'take', at.n(1), kind.name, at.n(9)],
