@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
@@ -159,6 +159,20 @@ test('an upgrade that is done is found by the number that Rust has for it', () =
   Object.assign(thing(30), { isLocallyControlled: () => true, getPosition: () => null })
   seeDone(RESEARCHED, 30, 0, 1, [null, upgrade])
   assert.deepEqual(said, ['UPGRADE:UpgradeComplete', 'radar', 'voice'])
+})
+
+test('a tree is told of a tank that drives over it, and of no building that is put there', () => {
+  const told: Thing[] = []
+  G.TheGameClient = { notifyTerrainObjectMoved: (it: Thing) => told.push(it) } as unknown as typeof G.TheGameClient
+  const [tank, house] = [KindOfType.KINDOF_VEHICLE, KindOfType.KINDOF_IMMOBILE].map((kind, n) => ({ kind, n, at: new Coord3D() })).map(({ kind, n, at }) => Object.assign(thing(50 + n), { isKindOf: (it: KindOfType) => it === kind, m_iPos: new ICoord3D(), getPosition: () => at })) as [Thing, Thing]
+  for (const it of [tank, house]) {
+    beTwin(it)
+    for (const x of [20, 20.5, 21]) {
+      it.getPosition()!.x = x
+      it.setTriggerAreaFlagsForChangeInPosition()
+    }
+  }
+  assert.deepEqual(told, [tank, tank])
 })
 
 test('a twin shows how it drives and where it aims', () => {

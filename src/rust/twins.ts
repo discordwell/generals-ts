@@ -2,7 +2,7 @@
 
 import {
   ActiveBody, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType, type WeaponStatus,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType, type WeaponStatus,
   type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -30,9 +30,16 @@ const nothing = (): void => {}
 function leaveTeam(this: Thing, team: Team | null): void {
   if (team === null) Thing.prototype.setTeam.call(this, null)
 }
-/** In which areas of the scripts a twin stands nobody asks. */
+/** In the place of setTriggerAreaFlagsForChangeInPosition: in which areas of the scripts a twin stands nobody asks. But a tree falls before whoever drives over it, and a bush bends. */
+function pushTrees(this: Thing): void {
+  if (this.isKindOf(KindOfType.KINDOF_IMMOBILE) || !(this.isKindOf(KindOfType.KINDOF_INFANTRY) || this.isKindOf(KindOfType.KINDOF_VEHICLE))) return
+  const { x, y } = this.getPosition()!, toX = REAL_TO_INT(x), toY = REAL_TO_INT(y)
+  if (this.m_iPos.x === toX && this.m_iPos.y === toY) return
+  this.m_iPos.set_Int_Int_Int(toX, toY, 0)
+  G.TheGameClient!.notifyTerrainObjectMoved(this)
+}
 export function beTwin(thing: Thing): void {
-  thing.setTriggerAreaFlagsForChangeInPosition = nothing
+  thing.setTriggerAreaFlagsForChangeInPosition = pushTrees
   thing.setTeam = leaveTeam
   thing.attemptDamage = nothing // A parachute lets go of its soldier here too, and kills him if he comes down where nobody can walk. This page's map of ways is not Rust's.
   seeWhetherItSwims(thing)
