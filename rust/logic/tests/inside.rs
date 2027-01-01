@@ -119,6 +119,8 @@ End
 const HOUSE: &str = "
 Object House
   KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 200
+  ShroudClearingRange = 200
   Geometry = BOX
   GeometryMajorRadius = 20
   GeometryMinorRadius = 20
@@ -294,6 +296,10 @@ fn men_in_a_house_shoot_where_the_house_is_told_to() {
         f.until(10, "he is in", |w| inside(w, house) == 1);
         let [near, far] = [(75.0, 30.0), (30.0, 92.0)].map(|(x, y)| f.put(b"Man", 0, x, y));
         let health = |w: &W, it: Obj| w[Object::getActiveBody(w, it).unwrap()].m_currentHealth;
+        for man in [near, far] {
+            let body = f.w.ask(|w| Object::getActiveBody(w, man)).unwrap();
+            f.w[body].m_currentHealth = 100.0
+        }
         logic::update(&mut f.w);
         f.w.now(house, |w| AIGroup_groupAttackObject(w, &[house], far, NO_MAX_SHOTS_LIMIT, PLAYER));
         f.until(10, "he shoots at the one who was meant", |w| health(w, far) < 50.0);

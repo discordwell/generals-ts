@@ -183,6 +183,20 @@ fn a_search_finds_whom_a_loop_over_all_finds() {
     assert!(found > 50_000, "{found}")
 }
 
+/// In the original's order too only those are found whose players were asked for. Once friends of the enemy came to help whoever was shot at.
+#[test]
+fn a_search_in_the_original_order_finds_nobody_elses() {
+    let mut f = Field::new(Order::Exact, 1);
+    partition::update(&mut f.w);
+    f.w.now_nobody(|w| {
+        let (around, dc, of) = (Around::Pos(Coord3D::default()), DistanceCalculationType::FROM_CENTER_2D, 1 << 1 | 1 << 3);
+        let isHis = |it: Obj| of >> Object::getPlayerIndex(w, it).unwrap() & 1 != 0;
+        let (all, his) = (iterateObjectsInRange(w, around, 400.0, dc, |_| true), iterateObjectsInRangeOf(w, of, around, 400.0, dc, |_| true));
+        assert!(his.len() > 20 && his == all.into_iter().filter(|it| isHis(it.0)).collect::<Vec<_>>());
+        assert!(isHis(getClosestObjectOf(w, of, around, 400.0, dc, |_| true).unwrap().0))
+    })
+}
+
 /// All pairs whose shapes touch, but for those of which both are fixed: with the place as each of the two sees it.
 fn touching(f: &Field) -> Vec<(u32, u32, [Coord3D; 2])> {
     let mut all = Vec::new();

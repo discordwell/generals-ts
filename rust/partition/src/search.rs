@@ -32,6 +32,11 @@ use std::sync::atomic::Ordering::Relaxed;
 /// As far as any map goes
 const HUGE_DIST: Real = 1000000.0;
 
+/// Whether it is one of these players'
+fn belongsTo(w: &W, it: Obj, of: u128) -> bool {
+    of == ANYBODY || Object::getPlayerIndex(w, it).is_some_and(|player| of >> player & 1 != 0)
+}
+
 /// From where somebody looks
 struct Look {
     around: Around,
@@ -163,7 +168,11 @@ impl PartitionManager {
         if self.exact {
             // A SimpleObjectIterator puts each before the others, so whoever was found last comes first.
             let mut found = Vec::new();
-            self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| found.push((it, distSqr)));
+            self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| {
+                if belongsTo(w, it, of) {
+                    found.push((it, distSqr))
+                }
+            });
             return found.into_iter().rev().for_each(|(it, distSqr)| each(it, distSqr));
         }
         let mut found = Few::<(Real, u32, Obj), 32>::new();
@@ -184,7 +193,7 @@ impl PartitionManager {
         let mut closest: Option<(Obj, Real)> = None;
         if self.exact {
             self.searchExact(w, &around, maxDist, dc, &mut |it, distSqr, most| {
-                if allow(it) {
+                if belongsTo(w, it, of) && allow(it) {
                     *most = distSqr;
                     closest = Some((it, distSqr))
                 }
