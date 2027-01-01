@@ -7,9 +7,12 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
-use world::{Now, Order, World};
+use world::{Now, World};
 
 const THINGS: &str = "
+GameData
+  MaxTunnelCapacity = 10
+End
 Locomotor Treads
   Surfaces = GROUND
   Speed = 60
@@ -95,6 +98,19 @@ Object Truck
   Behavior = AIUpdateInterface ModuleTag_04
   End
   Locomotor = SET_NORMAL Treads
+End
+Object Tunnel
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 100
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 10
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+  End
+  Behavior = TunnelContain ModuleTag_02
+    TimeForFullHeal = 2000
+  End
 End
 Object Wall
   KindOf = STRUCTURE IMMOBILE SELECTABLE
@@ -185,6 +201,24 @@ fn ten_men_get_into_one_transport() {
     }
 }
 
+/// Whoever is sent into something that lies behind a long wall goes around it and in.
+#[test]
+fn a_man_gets_into_what_lies_far_behind_a_wall() {
+    for game in [(FAST, 30, 1), (FAST, 60, 3)] {
+        let mut f = fieldOf(4000.0, game, THINGS);
+        for x in 0..6 {
+            f.put(b"Wall", 0, 300.0 + 600.0 * x as Real, 2000.0);
+        }
+        let tunnel = f.put(b"Tunnel", 1, 100.0, 2200.0);
+        let man = f.put(b"Man", 1, 100.0, 1800.0);
+        // Who sees it for him
+        f.put(b"Man", 1, 150.0, 2200.0);
+        logic::update(&mut f.w);
+        order(&mut f, &[man], |w, men| AIGroup_groupEnter(w, men, tunnel, PLAYER));
+        f.until(400, "he is in", |w| w[man].m_containedBy == Some(tunnel))
+    }
+}
+
 /// Whoever comes late gets the state as it is, in the middle of a march through others, and goes on as all the others do, with another number of threads, and from the end of each batch.
 #[test]
 fn who_comes_late_goes_on_as_the_others() {
@@ -216,4 +250,3 @@ fn who_comes_late_goes_on_as_the_others() {
         }
     }
 }
-const _: Order = FAST;

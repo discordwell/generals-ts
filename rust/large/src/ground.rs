@@ -101,8 +101,8 @@ type Lie = (PathfindLayerEnum, u32, (i32, i32), (i32, i32));
 fn liesOf(pf: &Pathfinder) -> Vec<Lie> {
     let extent = pf.m_cells.m_extent;
     let map = (PathfindLayerEnum::LAYER_GROUND, 0, (extent.lo.x, extent.lo.y), (extent.hi.x - extent.lo.x + 1, extent.hi.y - extent.lo.y + 1));
-    let layers = &pf.m_layers[PathfindLayerEnum::LAYER_GROUND.0 as usize + 1..PathfindLayerEnum::LAYER_LAST.0 as usize];
-    let bridges = layers.iter().filter(|layer| !layer.isUnused() && layer.m_width * layer.m_height > 0);
+    let layers = &pf.m_layers[PathfindLayerEnum::LAYER_GROUND.0 as usize + 1..];
+    let bridges = layers.iter().filter(|layer| layer.m_layer != PathfindLayerEnum::LAYER_WALL && !layer.isUnused() && layer.m_width * layer.m_height > 0);
     std::iter::once(map)
         .chain(bridges.map(|layer| (layer.m_layer, layer.m_first, (layer.m_xOrigin, layer.m_yOrigin), (layer.m_width, layer.m_height))))
         .collect()
@@ -133,6 +133,10 @@ impl Shape {
     }
     #[inline(always)]
     pub fn sheetOf(&self, cell: u32) -> &Sheet {
+        // Nearly always the ground
+        if self.sheets.get(1).is_none_or(|bridge| cell < bridge.firstCell) {
+            return &self.sheets[0];
+        }
         self.sheets.iter().rfind(|sheet| cell >= sheet.firstCell).unwrap_or(&self.sheets[0])
     }
     pub fn sheetOfLayer(&self, layer: PathfindLayerEnum) -> &Sheet {

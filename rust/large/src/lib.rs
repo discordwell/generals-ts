@@ -198,10 +198,7 @@ fn newFlow(w: &mut Now) -> u32 {
 // ---- what others call
 
 /// Pathfinder::findPath and findClosestPath. None: it is a way for the original's search.
-fn findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID, lazy: Real) -> Option<Option<Path>> {
-    if !way::isLargeWay(w, to, ignore) {
-        return None;
-    }
+fn findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, lazy: Real) -> Option<Option<Path>> {
     let me = w.me();
     let ai = w[me].m_ai.map(|ai| w.mine(ai))?;
     let who = Who::of(w, me.idx()).with(&w[set]);
@@ -275,6 +272,7 @@ pub fn fill() {
     Large_beginFrame.fill(beginFrame);
     Large_beforeWays.fill(renewBetween);
     Large_findPath.fill(findPath);
+    Large_isWay.fill(way::isLargeWay);
     Large_findAttackPath.fill(findAttackPath);
     Large_pointOnPath.fill(follow::pointOnPath);
     Large_groupPlaces.fill(group::groupPlaces);

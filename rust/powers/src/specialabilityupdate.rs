@@ -465,6 +465,8 @@ impl SpecialAbilityUpdate {
             return target.is_some_and(|target| PartitionManager_iteratePotentialCollisions(w, &pos, shape, 0.0, false).contains(&target));
         }
         // Make sure we can see the target!
+        // The original looks 2.5 less far than he has come near, so whoever ends just there stands beside an oil derrick for ever and never captures it. In a large battle he begins.
+        let range = if w.isOptimized() { limit } else { range };
         !requiresLOS || target.is_some_and(|target| getDistanceSquared(w, me, target, sphere) <= range * range && isClearLineOfSightTerrain(w, me, target))
     }
 

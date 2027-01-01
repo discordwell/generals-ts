@@ -1040,7 +1040,8 @@ mod dead {
             const FACTOR: Real = 0.8; // 0.8 ^ 30 == 0.012, so they slow to 4% of speed over 1 sec
             let physics = w.mine(physics);
             let vel = w[physics].getVelocityMagnitude();
-            w[physics].scrubVelocity2D(vel * FACTOR)
+            let slower = eachStep(w, FACTOR);
+            w[physics].scrubVelocity2D(vel * slower)
         }
         Continue
     }

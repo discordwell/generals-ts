@@ -325,8 +325,10 @@ fn map(w: &mut World, from: &mut Words) {
     let extent = IRegion2D { lo: ICoord2D::default(), hi: from.cell() };
     let (m_width, m_height, m_borderSize) = (from.int(), from.int(), from.int());
     let m_boundaries = from.list().as_chunks::<2>().0.iter().map(|[x, y]| ICoord2D { x: *x as i32, y: *y as i32 }).collect();
-    w.put(TerrainLogic::new(WorldHeightMap { m_width, m_height, m_borderSize, m_boundaries, ..Default::default() }));
-    heights(w, from);
+    let m_data = from.list().into_iter().map(|it| it as u8).collect();
+    let mut heights = WorldHeightMap { m_boundaries, ..WorldHeightMap::of(m_width, m_height, m_borderSize, m_data) };
+    heights.initCliffFlagsFromHeights();
+    w.put(TerrainLogic::new(heights));
     let wallHeight = from.real();
     for _ in 0..from.int() {
         let mut bridge = Bridge { m_layer: PathfindLayerEnum(from.int()), curDamageState: BodyDamageType(from.int()), ..Default::default() };

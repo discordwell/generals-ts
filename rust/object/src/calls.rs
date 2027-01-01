@@ -256,8 +256,10 @@ calls! {
     /// Out of the way of somebody else, and of a second one
     fn Pathfinder_getMoveAwayFromPath(w: &mut Now, other: Obj, pathToAvoid: Idx<Path>, other2: Option<Obj>, pathToAvoid2: Option<Idx<Path>>) -> Option<Path> = None;
     // large battles (crate large): asked first in a game that is not the original's, and with None the original's function goes on
+    /// Is it a way for `Large_findPath`? The original's search has those into a building and on walls.
+    fn Large_isWay(w: &W, to: &Coord3D, ignore: ObjectID) -> bool = false;
     /// Of the one whose turn it is: his way, or that there is none. `lazy` is findClosestPath's pathCostMultiplier, and 0 for findPath.
-    fn Large_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID, lazy: Real) -> Option<Option<Path>> = None;
+    fn Large_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, lazy: Real) -> Option<Option<Path>> = None;
     fn Large_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<LargeAttackWay> = None;
     /// Path::computePointOnPath
     fn Large_pointOnPath(w: &mut W, path: Mine<Path>, pos: &Coord3D) -> Option<ClosestPointOnPathInfo> = None;

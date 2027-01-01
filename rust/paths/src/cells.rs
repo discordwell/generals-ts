@@ -247,9 +247,9 @@ impl Cells {
         let at = cell.at();
         self.m_type[at] == CELL_OBSTACLE || self.m_goalAircraft[at] != NOBODY || self.m_hasLimits && self.m_flags[at] != NO_UNITS
     }
-    /// How many infos are left for a search
+    /// How many infos are left for a search. In Optimized what stands there takes none of them, but there are no more either: a search into a building would look at all of a large map.
     pub fn infosLeft(&self) -> u32 {
-        if self.m_hasLimits { CELL_INFOS.saturating_sub(self.m_infos) } else { u32::MAX }
+        CELL_INFOS.saturating_sub(if self.m_hasLimits { self.m_infos } else { 0 })
     }
 
     fn writeType(&mut self, cell: Cell, kind: u8) {

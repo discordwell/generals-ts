@@ -170,18 +170,22 @@ pub fn fill() {
             return straight(w, to);
         }
         if w.isOptimized()
-            && let Some(way) = object::Large_findPath(w, set, from, to, ignore, 0.0)
+            && object::Large_isWay(w, to, ignore)
+            && let Some(way) = object::Large_findPath(w, set, from, to, 0.0)
         {
             return way;
         }
-        find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to))
+        let path = find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to));
+        // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
+        if path.is_none() && w.isOptimized() { object::Large_findPath(w, set, from, to, 0.0).flatten() } else { path }
     });
     Pathfinder_findClosestPath.fill(|w, set, from, to, blocked, pathCostMultiplier, _, ignore| {
         if !isReady(w) {
             return straight(w, to);
         }
         if w.isOptimized()
-            && let Some(way) = object::Large_findPath(w, set, from, to, ignore, pathCostMultiplier)
+            && object::Large_isWay(w, to, ignore)
+            && let Some(way) = object::Large_findPath(w, set, from, to, pathCostMultiplier)
         {
             if let Some(end) = way.as_ref().and_then(|way| way.m_nodes.last()) {
                 *to = end.m_pos
@@ -198,7 +202,9 @@ pub fn fill() {
         }
         if w.isOptimized() {
             let (from, end) = (*w[w.me()].getPosition(), w[original].m_nodes.last()?.m_pos);
-            if let Some(way) = object::Large_findPath(w, set, &from, &end, ObjectID::INVALID_ID, 0.0) {
+            if object::Large_isWay(w, &end, ObjectID::INVALID_ID)
+                && let Some(way) = object::Large_findPath(w, set, &from, &end, 0.0)
+            {
                 return way;
             }
         }
