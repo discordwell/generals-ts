@@ -110,10 +110,11 @@ impl SlavedUpdate {
         if Object::getRelationship(w, master, me.idx()) != Relationship::ALLIES {
             // slaver must have been hijacked or something.. we will join his team
             let team = w[master].m_team;
-            w.then(rank::ORDER, me.idx(), move |w| Object_setTeam(w, me.idx(), team))
+            w.then(rank::ORDER, me.idx(), move |w| Object_defect(w, me.idx(), team, 0))
         }
         if data.m_stayOnSameLayerAsMaster {
-            w[me].m_layer = w[master].m_layer
+            let layer = w[master].m_layer;
+            Object_setLayer(w, layer)
         }
         // Get my master's AI. If he is attacking something, grant him a range bonus, and I'll fly over the target.
         let masterAI = w[master].m_ai;
@@ -326,7 +327,7 @@ impl SlavedUpdate {
         (w[this].m_slaver, w[this].m_guardPointOffset) = (w.getID(slaver), offsetTo(range, direction));
         // mark selves as not selectable
         w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
-        if w[slaver].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && w[me].m_stealth.is_some() {
+        if !RTS::GENERALS() && w[slaver].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && w[me].m_stealth.is_some() {
             // once stealth is granted to this drone (or such), let its own stealthupdate govern the allowedtostealth cases
             StealthUpdate_receiveGrant(w, me, true, 0)
         }

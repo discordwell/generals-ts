@@ -402,7 +402,7 @@ pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
 }
 /// We are in the AI_DOCK state, execute the docking behavior.
 pub fn update(w: &mut W, ai: Ai) -> StateReturn {
-    w[ai].m_canPathThroughUnits = true;
+    w[ai].setCanPathThroughUnits(true);
     let states = AIStateMachine::states(w, ai);
     // even if the sub-machine sleeps, we still need to be called every frame.
     dontSleep(DOCK.updateStateMachine(w, states))

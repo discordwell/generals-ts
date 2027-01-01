@@ -926,6 +926,8 @@ pub(crate) mod fire {
         match victim {
             Some(victim) if isAttackingObject => {
                 Object::fireCurrentWeapon(w, Target::Object(victim));
+                // Before he looks for the next one: of those he takes only whom he can see.
+                setStatus(w, ObjectStatusTypes::OBJECT_STATUS_IGNORING_STEALTH, false);
                 // The original goes on reading here: has the shot killed him, then who is next? That is known when all shots of this frame have been counted.
                 w.again(move |w| chooseNextVictim(w, this, victim, weapon))
             }
@@ -970,6 +972,7 @@ pub(crate) mod fire {
         let (lastCmdSource, his) = (w[ai].m_lastCommandSource, Object::getPlayerIndex(w, victim));
         let next = getClosestObject(w, Around::Pos(around), continueRange, DistanceCalculationType::FROM_CENTER_2D, |it| {
             Object::getPlayerIndex(w, it) == his
+                && w[it].isOffMap() == w[me].isOffMap()
                 && isPossible(Object::getAbleToAttackSpecificObject(w, me, AbleToAttackType::ATTACK_NEW_TARGET, Some(it), lastCmdSource))
         });
         if let Some((next, _)) = next {

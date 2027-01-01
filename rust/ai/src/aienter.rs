@@ -176,7 +176,9 @@ pub mod exit {
     fn leave(w: &mut W, goal: Obj, isInstant: bool) {
         let (me, state) = (w.me().idx(), if isInstant { AIStateType::AI_EXIT_INSTANTLY } else { AIStateType::AI_EXIT });
         w.then(rank::CONTAIN, goal, move |w| {
-            if Object_exitViaDoor(w, goal, me, isInstant) == ExitResult::Waits {
+            let result = Object_exitViaDoor(w, goal, me, isInstant);
+            // Whoever gets out at once ends this state himself, in his next turn.
+            if result == ExitResult::Waits || isInstant && result == ExitResult::Out {
                 return;
             }
             let mut w = w.be(me);

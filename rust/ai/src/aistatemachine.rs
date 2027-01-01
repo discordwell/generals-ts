@@ -944,7 +944,9 @@ pub mod followPath {
         }
         let mut index = state.m_index;
         let ourPos = *w[w.me()].getPosition();
-        let tooClose = |pos: &Coord3D| sqr(pos.x - ourPos.x) + sqr(pos.y - ourPos.y) < sqr(PATHFIND_CELL_SIZE_F);
+        // In a large battle whoever comes out of a factory does not stop before its door, though he is there: somebody may still stand in it, and then he goes on to a place that is free.
+        let comesOut = w.isOptimized() && isComingOut(w, ai);
+        let tooClose = |pos: &Coord3D| !comesOut && sqr(pos.x - ourPos.x) + sqr(pos.y - ourPos.y) < sqr(PATHFIND_CELL_SIZE_F);
         let mut next = AIStateMachine::getGoalPathPosition(w, ai, index);
         while next.as_ref().is_some_and(tooClose) {
             index += 1;

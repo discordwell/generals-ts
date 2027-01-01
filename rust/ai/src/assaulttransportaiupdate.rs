@@ -73,8 +73,12 @@ impl AssaultTransportAIUpdate {
     };
 
     fn reset(w: &mut W, this: Assault) {
+        // A fault of the original: what somebody has left behind in a place beyond the last one stays, and whoever gets that place next does not get out to fight.
+        let many = if w.isExact() { w[this].m_currentMembers as usize } else { MAX_TRANSPORT_SLOTS };
         let it = &mut w[this];
-        (it.m_memberIDs, it.m_memberHealing, it.m_newMember) = Default::default();
+        it.m_memberIDs[..many].fill(ObjectID::INVALID_ID);
+        it.m_memberHealing[..many].fill(false);
+        it.m_newMember[..many].fill(false);
         (it.m_currentMembers, it.m_framesRemaining) = (0, 0);
         (it.m_attackMoveGoalPos, it.m_designatedTarget, it.m_state) = (Coord3D::default(), ObjectID::INVALID_ID, AssaultStateTypes::IDLE);
         (it.m_isAttackMove, it.m_isAttackObject, it.m_newOccupantsAreNewMembers) = (false, false, false)

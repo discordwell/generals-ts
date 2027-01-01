@@ -168,7 +168,11 @@ fn updatePursuit(w: &mut W, this: States) -> StateReturn {
     if goal.is_none()
         && let Some(victim) = teamVictim(w)
     {
-        return attack(w, this, victim, false);
+        // The time for the pursuit goes on.
+        let m_attackGiveUpFrame = w[this].m_guard.m_exitConditions.m_attackGiveUpFrame;
+        let result = attack(w, this, victim, false);
+        w[this].m_guard.m_exitConditions.m_attackGiveUpFrame = m_attackGiveUpFrame;
+        return result;
     }
     updateAttack(w, this)
 }
