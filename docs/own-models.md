@@ -62,7 +62,7 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 
 ## In a pack
 
-Packs are not built yet ([packs.md](packs.md)). When they are, they can use the same way for what their authors have modelled:
+Packs with models of their own are not built yet ([packs.md](packs.md)). When they are, they can use the same way for what their authors have modelled:
 
 - **A new look for a thing that is there:** a `.glb` in `assets/` whose `replaces` names the game's model. Whoever plays with the pack sees it, with every setting of the graphics and not only with Upscaled, since it is what the author wants to be seen. What
   the crate needs for that is one more reason to choose ours in `Ours::level`, and the list of `page/pagemodels.ts` with the files of the pack behind it.

@@ -112,7 +112,7 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 ## The other pages for whoever works on it
 
 - [translating.md](translating.md): how C++ becomes TypeScript here. [order.md](order.md): what is settled where the C++ leaves an order open.
-- [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md) and [pro-rules.md](pro-rules.md): what is ours in the rules.
+- [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md), [pro-rules.md](pro-rules.md) and [balance.md](balance.md): what is ours in the rules.
 - [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it. [two-engines.md](two-engines.md): which engine plays, and what goes from the one to the other.
 - [many-players.md](many-players.md): what Beyond All Reason does for very many players, and what of it we take.
 - [loading.md](loading.md): from the click to the first picture, what is done when, and what it costs.
