@@ -136,8 +136,10 @@ void windOn(inout Soil soil, vec3 dry) {
     soil.lean = mix(soil.lean, sand.lean, blown);
   }
   soil.lean.xy -= slope * max(loose, .25 * dry.y) * shown() * desert[0].w;
-  // Crests are dry and pale, in the hollows lies what is coarse and dark. What leans throws back less light on the whole: that is given back, for units are darker than the sand, and stand out by it.
-  soil.colour = mix(soil.colour * (1. + loose * (.035 + .05 * (here.w - .5))), vec3(1.), .025 * loose);
+  // Crests are dry and pale, in the hollows lies what is coarse and dark. What leans throws back less light on the whole: that is given back, for units are darker than the sand, and stand out by it. Given back as light and not as white: that
+  // takes the yellow out of dark sand, by which one tells blue units from it at night (tools/draw/outline.ts).
+  float bright = max(dot(soil.colour, vec3(.3, .59, .11)), .25);
+  soil.colour *= 1. + loose * (.035 + .05 * (here.w - .5) + .025 * (1. / bright - 1.));
   float veil = .5 * lively[MOODS - 1].y * veilAt(2.5) * (dry.x + .7 * dry.y);
   soil.colour = mix(soil.colour, desert[0].rgb * 1.15, .3 * veil);
   soil.lean *= 1. - .5 * veil;
