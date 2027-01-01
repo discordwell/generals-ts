@@ -40,7 +40,7 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
   /** Of two relays the other one. */
   const other = first || second
   const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? (machines.takesPass ? HAS_MACHINES_FOR_PASS : HAS_MACHINES) : ''}${doesOneRun() ? PAGES_PLAY : ''}`, '', { second: other, own, name })
-  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, pages: [other, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, name, pages: [other, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
   if (relay.oneRuns) rooms.letPagesPlay()

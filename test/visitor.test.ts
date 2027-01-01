@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Before, household, visitor, Visitors } from '../tools/relay/limits.ts'
+import { Before, household, NameServer, visitor, Visitors } from '../tools/relay/limits.ts'
 
 /** Of the range that is kept for examples. */
 const example = (last: number): string => [203, 0, 113, last].join('.')
@@ -13,6 +13,21 @@ test('behind a proxy each visitor has an address of his own, also when a helper 
   assert.equal(visitor('127.0.0.1'), '')
   assert.equal(visitor(''), '')
   assert.notEqual(household(visitor(`${example(7)}, 127.0.0.1`)), household(visitor(`${example(8)}, 127.0.0.1`)))
+})
+
+test('guests who load the page by a name on another server are told apart, and nobody else is believed who says so', async () => {
+  const server = new NameServer('https://localhost') // Of this name everybody knows the address.
+  await server.look()
+  const own = example(9), leads = (address: string): boolean => address === own
+  assert.ok(server.has('127.0.0.1') && !server.has(own))
+  assert.equal(visitor(`${example(7)}, ${own}`, leads), example(7))
+  // What he has written himself stands before what that server says.
+  assert.equal(visitor(`${example(1)}, ${example(7)}, ${own}`, leads), example(7))
+  // Whoever comes straight to the relay can write that server into his own words, and it does not help him.
+  assert.equal(visitor(`${example(1)}, ${own}, ${example(7)}`, leads), example(7))
+  assert.equal(visitor(own, leads), own)
+  const visitors = new Visitors(), refused = (from: (guest: number) => string): number => Array.from({ length: 300 * 14 }, (_, i) => visitors.comes(visitor(from(i % 300), leads), 0)).filter(is => !is).length
+  assert.equal(refused(guest => `${[198, 51, 100 + Math.floor(guest / 250), guest % 250].join('.')}, ${own}`), 0)
 })
 
 test('sixty-four people behind one address get to the second relay when the first one dies, and nobody can come like that for long', () => {

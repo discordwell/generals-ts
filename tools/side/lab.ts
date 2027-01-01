@@ -3,7 +3,8 @@
 //
 //   node tools/side/lab.ts up FOLDER [r1,side]   makes them, or only these, where others are on other machines: in the place of each of those something stands that leads to the files build/evening-lab/lab/far/NAME-443 and NAME-22, to which
 //                                        ssh -R can lead its doors. Its own doors are at 127.0.0.1:47443 and 47022, and one more for each of r1, r2, m1, m2. FOLDER has Zero Hour, for the browsers
-//   node tools/side/lab.ts side WORDS    node tools/evening-side.ts WORDS on ours. `up` gets the names and addresses by itself, and with --calls those that play have none
+//   node tools/side/lab.ts side WORDS    node tools/evening-side.ts WORDS on ours. `up` gets the names and addresses by itself, with --calls those that play have none, and with --named people come by a name on a
+//                                        server of its own
 //   node tools/side/lab.ts down          takes them away
 //
 // The machines have no system of their own: they see that of this one, and cannot write into it.
@@ -18,7 +19,9 @@ export const FOUR = ['r1', 'r2', 'm1', 'm2'] as const
 export const NEW = 'm3'
 const DOORS = [...FOUR, NEW] as const
 type Doors = (typeof DOORS)[number]
-const ALL = [...DOORS, 'pages', 'side'] as const
+/** The server of the name by which people come. It only leads to the first relay. */
+const BY_NAME = 'https://name.evening.test'
+const ALL = [...DOORS, 'name', 'pages', 'side'] as const
 export type Name = (typeof ALL)[number]
 const root = resolve(import.meta.dirname, '../..')
 export const LAB = join(root, 'build/evening-lab')
@@ -46,7 +49,8 @@ const runAt = (name: Name, ...words: string[]): string => {
 interface Real { relays: ({ name: string; url: string } | null)[]; machines: ({ name: string } | null)[]; pages: { name: string; folder: string }; ssh: string }
 const real = process.env.EVENING_LAB === 'real' ? JSON.parse(readFileSync(join(root, 'build/evening-side/evening.json'), 'utf8')) as Real : null
 /** Where the evening is, and where the pages find the game. */
-export const address = real ? real.relays[0]!.url : 'https://r1.evening.test', game = real ? real.pages.folder : '/game'
+export const addressNow = (): string => { const { name = '', relays } = JSON.parse(written('evening.json')) as { name?: string; relays: { url: string }[] }; return name || relays[0]!.url }
+export const game = real ? real.pages.folder : '/game'
 const realName = (name: Name): string => name === 'pages' ? real!.pages.name : [...real!.relays, ...real!.machines][FOUR.indexOf(name as 'r1')]!.name
 /** The command for a program on one of them. */
 export const commandOf = (name: Name, ...words: string[]): [string, string[]] => !real ? commandAt(name, 'docker', 'exec', '-e', 'PLAYWRIGHT_BROWSERS_PATH=/browsers', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box(name), ...words)
@@ -64,7 +68,8 @@ export function tryInside(name: Name, ...words: string[]): string {
 
 /** What stands before the port, as a web server or a tunnel does. */
 export const openDoor = (name: Doors, port = PORTS[name]): void => void runAt(name, 'docker', 'exec', '-d', '-w', '/', box(name), 'node', '/repository/tools/side/proxy.ts', String(port), '/lab/key.pem', '/lab/cert.pem')
-export const shutDoor = (name: Doors): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
+export const openName = (): void => void runAt('name', 'docker', 'exec', '-d', '-w', '/', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('name'), 'node', '/repository/tools/side/proxy.ts', 'https://r1.evening.test', '/lab/key.pem', '/lab/cert.pem')
+export const shutDoor = (name: Doors | 'name'): void => void tryInside(name, 'pkill', '-9', '-f', 'side/proxy.ts')
 /** Nothing leaves it any more, and nobody is told. */
 const line = (name: Name, ...words: string[]): void => void runAt(name, 'sudo', '-n', 'nsenter', '-t', runAt(name, 'docker', 'inspect', '-f', '{{.State.Pid}}', box(name)), '-n', 'tc', 'qdisc', ...words)
 export const cut = (name: Name): void => line(name, 'replace', 'dev', 'eth0', 'root', 'netem', 'loss', '100%')
@@ -135,13 +140,14 @@ for (const port of [443, 22]) net.createServer(from => {
     docker('run', ...called, ...(here.length < ALL.length && isFour ? ['-p', `127.0.0.1:${47443 + number}:443`, '-p', `127.0.0.1:${47022 + number}:22`] : []), '--shm-size', '1g', '--tmpfs', `/run/user/${process.getuid!()}:uid=${process.getuid!()}`, '-w', home,
       '-e', `HOME=${home}`, '-e', 'PATH=/node/bin:/usr/local/bin:/usr/bin:/bin', ...mounts.flatMap(([from, to, how = 'ro']) => ['-v', `${from}:${to}:${how}`]), IMAGE, '/usr/sbin/sshd', '-D', '-e', '-f', '/lab/sshd')
     if (isFour) openDoor(name as Doors)
+    if (name === 'name') openName()
   }
   if (here.includes('side')) inside('side', 'bash', '-c', 'mkdir -m 700 ~/.ssh && cp /lab/config ~/.ssh/config')
 }
 /** A certificate for the doors, and keys for ssh. */
 export function makeKeys(keys: string): void {
   mkdirSync(keys, { recursive: true })
-  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${DOORS.map(name => `DNS:${name}.evening.test`).join(',')}`)
+  run('openssl', 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem'), '-days', '3', '-subj', '/CN=evening.test', '-addext', `subjectAltName=${[...DOORS, 'name'].map(name => `DNS:${name}.evening.test`).join(',')}`)
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'id'))
   run('ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', join(keys, 'host'))
   writeFileSync(join(keys, 'sshd'), ['HostKey /lab/host', 'AuthorizedKeysFile /lab/id.pub', 'StrictModes no', 'UsePAM no', 'PidFile none', 'Port 22', 'SetEnv PATH=/node/bin:/usr/local/bin:/usr/bin:/bin PLAYWRIGHT_BROWSERS_PATH=/browsers'].join('\n'))
@@ -151,14 +157,16 @@ export function makeKeys(keys: string): void {
 /** With these the browsers take our certificate. */
 export const browserWords = (): string => real ? '' : `--browser=--ignore-certificate-errors-spki-list=${inside('side', 'bash', '-c', 'openssl x509 -in /lab/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64')}`
 /** The words for `up` on ours. */
-function words(isCalling: boolean): string[] {
-  return [...FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
+function words(isCalling: boolean, isNamed: boolean): string[] {
+  return [...FOUR.map(name => isCalling && name.startsWith('m') ? name : `${name}=https://${name}.evening.test`), '--pages', 'pages:/game', ...isNamed ? ['--name', BY_NAME] : [], '--environment', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', browserWords(), '--until', new Date(Date.now() + 24 * 3600_000).toISOString()]
 }
 /** Behind `side up`: the two that play have no address, and call the relays. */
 const CALLS = '--calls'
+/** And people come by a name whose server only leads to the first relay. */
+const NAMED = '--named'
 /** evening-side.ts on ours. Gives how it has ended. */
 export function side(...given: string[]): number {
-  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => word !== CALLS), ...(given[0] === 'up' ? words(given.includes(CALLS)) : []))
+  const [program, rest] = commandAt('side', 'docker', 'exec', '-w', '/repository', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', box('side'), 'node', 'tools/evening-side.ts', ...given.filter(word => word !== CALLS && word !== NAMED), ...(given[0] === 'up' ? words(given.includes(CALLS), given.includes(NAMED)) : []))
   return spawnSync(program, rest, { stdio: 'inherit' }).status ?? 1
 }
 /** What that program writes down. */

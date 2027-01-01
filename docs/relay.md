@@ -45,7 +45,7 @@ node tools/relay.ts update            gets the newest version whose page is buil
   ```
 
   The page comes from NAME and opens its lines at A, and the links that are given away have NAME. When the server of the name dies in a match nobody notices, and whoever loads his page anew then gets it from his own browser and from A. Who does not get to A plays by way of NAME. Two relays both get `--name`, and each its own address as `--own`.
-  The certificate of A is its own matter, and the server of the name may send either of the two as `Host`.
+  All who load the page by NAME come to A from the one address of that server. So A looks up where NAME leads, and whoever comes from there is the one whom that server names in `x-forwarded-for`, which it has to send. The certificate of A is its own matter, and the server of the name may send either of the two as `Host`.
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.
   An `update` that finds a relay which does not answer changes nothing and ends with an error.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment, and where machines play for rooms for how many matches they have room, and for how many more now.

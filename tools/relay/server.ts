@@ -5,7 +5,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { isOfRoom } from '../../src/net/words.ts'
-import { Before, household, Unread, visitor, Visitors } from './limits.ts'
+import { Before, household, NameServer, Unread, visitor, Visitors } from './limits.ts'
 import { type Body, hasModelsElsewhere, held, isModel, isPacked, modelsAt, OnDisk, pack, type Way, WAYS } from './packed.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
@@ -161,6 +161,8 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell' | '
   isProxied: boolean
   /** So many lines at once has an address behind a proxy that does not carry many itself. */
   linesBehindProxy?: number
+  /** https://NAME, by which people come over a server that only leads here (Addresses.name). */
+  name?: string
   connections?: number
   /** Whoever sits at this machine. Hears of every request. */
   isHere?: (request: IncomingMessage) => boolean
@@ -169,11 +171,11 @@ export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell' | '
   /** Is asked before the page, and says whether it has taken the request. */
   answer?: (request: IncomingMessage, response: ServerResponse) => boolean
 }
-export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, connections: most = CONNECTIONS, isHere = isFromHere, tellShared = () => {}, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
-  const visitors = new Visitors(), unread = new Unread(), before = new Before()
+export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, name = '', connections: most = CONNECTIONS, isHere = isFromHere, tellShared = () => {}, answer = () => false, ...list }: ServerOptions): { server: Server; rooms: Rooms } {
+  const nameServer = new NameServer(name), visitors = new Visitors(), unread = new Unread(), before = new Before()
   setInterval(() => visitors.forget(performance.now()), 60_000).unref()
   let connections = 0
-  const behindProxy = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string => isProxied && isLoopback(remoteAddress) ? visitor(String(headers['x-forwarded-for'] ?? '')) : ''
+  const behindProxy = ({ headers, socket: { remoteAddress = '' } }: IncomingMessage): string => isProxied && isLoopback(remoteAddress) ? visitor(String(headers['x-forwarded-for'] ?? ''), nameServer.has) : ''
   const addressOf = (request: IncomingMessage): string => household(behindProxy(request) || (request.socket.remoteAddress ?? ''))
   /** Counts the connection until it ends, unless there are too many. */
   const comes = (request: IncomingMessage): boolean => {

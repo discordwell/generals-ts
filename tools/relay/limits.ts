@@ -1,5 +1,6 @@
 // How often and with how many lines one address may come. What it may do in rooms is in src/net/relay.ts. An address is compared and never written down.
 
+import { lookup } from 'node:dns/promises'
 import { isIPv6, type Socket } from 'node:net'
 
 /**
@@ -18,10 +19,34 @@ const UNREAD_OF_ADDRESS = 200
 
 /**
  * Whoever came to the proxy, by its X-Forwarded-For. What stands in front anybody can have written, so the last entry counts. Behind it a helper on this machine may have added itself, and everybody would
- * come from there.
+ * come from there. `leads`: whether this is the server of the name by which people come (NameServer). Then it has said before itself who came to it.
  */
-export const visitor = (forwarded: string): string =>
-  forwarded.split(',').map(entry => entry.trim().slice(0, 50)).findLast(entry => entry !== '' && !/^(::ffff:)?127\.|^::1$/.test(entry)) ?? ''
+export function visitor(forwarded: string, leads: (address: string) => boolean = () => false): string {
+  const entries = forwarded.split(',').map(entry => entry.trim().slice(0, 50)).filter(entry => entry !== '' && !/^(::ffff:)?127\.|^::1$/.test(entry)), last = entries.pop() ?? ''
+  return leads(last) ? entries.pop() ?? last : last
+}
+
+/** Milliseconds between two looks at where a name leads: on the evening it may be led elsewhere. */
+const LOOKS = 60_000
+/** The server of a name that only leads to this relay (--name). All who load the page by that name come from its address, and would share what one may have. Nobody else can come from there, so what it says of its guests is believed. */
+export class NameServer {
+  private addresses: ReadonlySet<string> = new Set()
+  private readonly hostname: string
+
+  /** `name`: https://NAME, or '' */
+  constructor(name: string) {
+    this.hostname = name && new URL(name).hostname
+    if (!this.hostname) return
+    void this.look()
+    setInterval(() => void this.look(), LOOKS).unref()
+  }
+  async look(): Promise<void> {
+    // When nobody knows the name for a moment it is where it was.
+    const found = await lookup(this.hostname, { all: true }).catch(() => [])
+    if (found.length > 0) this.addresses = new Set(found.map(({ address }) => household(address)))
+  }
+  readonly has = (address: string): boolean => this.addresses.has(household(address))
+}
 
 /** Of IPv6 the half that a household has as a whole. */
 export function household(address: string): string {

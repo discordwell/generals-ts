@@ -7,7 +7,7 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { address, browserWords, commandOf, cut, type FOUR, game, hasPage, inside, join_, leadToNew, type Name, NEW, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
+import { addressNow, browserWords, commandOf, cut, type FOUR, game, hasPage, inside, join_, leadToNew, type Name, NEW, openDoor, openName, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
 import type { Saying, Who } from './watch.ts'
 
 const { values } = parseArgs({ options: { only: { type: 'string', default: '' }, people: { type: 'string', default: '2' }, out: { type: 'string', default: '' } } })
@@ -87,6 +87,7 @@ const breaks: (() => Break)[] = [
     leadToNew('r1')
     replace('r1', NEW, () => powerOn('r2'))
   }], needs: 'relay1', within: 900 }),
+  () => ({ what: 'the server of the name is dead for 40 s', hurt: () => shutDoor('name'), heal: [40, openName] }),
   () => ({ what: 'our own computer: the program that watches is killed', hurt: () => kill('side', 'evening-side.ts stay') }),
   () => ({ what: 'our own computer: no line for 40 s', hurt: () => cut('side'), heal: [40, () => join_('side')] }),
 ]
@@ -118,7 +119,7 @@ async function play(): Promise<void> {
     return spawn(program, rest, { stdio: ['ignore', 'pipe', 'pipe'] })
   }
   const crowd = Number(values.people) - 2
-  const child = pages = begin(`exec node tools/hostedroom.ts ${game} --at ${address} --pass ${(JSON.parse(written('evening.json')) as { pass: string }).pass} --matches 1 --minutes 300 --pulse ~/evening-pages/pulse --crowd ${crowd} ${browserWords() && `'${browserWords()}'`}`)
+  const child = pages = begin(`exec node tools/hostedroom.ts ${game} --at ${addressNow()} --pass ${(JSON.parse(written('evening.json')) as { pass: string }).pass} --matches 1 --minutes 300 --pulse ~/evening-pages/pulse --crowd ${crowd} ${browserWords() && `'${browserWords()}'`}`)
   let said = ''
   for (const stream of [child.stdout!, child.stderr!]) stream.on('data', piece => (said = (said + String(piece)).slice(-3000)))
   const isOn = (): boolean => beats().slice(-10).filter(({ ran }) => ran > 300).length > 5
