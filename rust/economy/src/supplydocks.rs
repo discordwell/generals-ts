@@ -174,6 +174,19 @@ pub fn findBestDock(w: &W, truck: Obj, isWarehouse: bool) -> Option<Obj> {
     let nearest = |best: Option<(Obj, Real)>, it: (Obj, Real)| if best.is_none_or(|best| it.1 < best.1) { Some(it) } else { best };
     costs.filter(|(_, cost)| !isWarehouse || *cost < far * far).fold(None, nearest).map(|(dock, _)| dock)
 }
+/// Of findBestSupplyWarehouse and findBestSupplyCenter: whoever looks for one strikes those off his player's list that are gone.
+pub fn forgetGoneDocks(w: &mut W, truck: Obj, isWarehouse: bool) {
+    let Some(player) = Object::getControllingPlayer(w, truck) else { return };
+    let all = if isWarehouse { &w[player].m_supplyWarehouses } else { &w[player].m_supplyCenters };
+    if all.iter().all(|id| w.findObjectByID(*id).is_some()) {
+        return;
+    }
+    w.then(rank::COUNT, player, move |w| {
+        let all = if isWarehouse { &w[player].m_supplyWarehouses } else { &w[player].m_supplyCenters };
+        let left = all.iter().copied().filter(|id| w.findObjectByID(*id).is_some()).collect();
+        *(if isWarehouse { &mut w[player].m_supplyWarehouses } else { &mut w[player].m_supplyCenters }) = left
+    })
+}
 /// Every player hears of every warehouse and every center. SupplyWarehouseCreate and SupplyCenterCreate call it.
 pub fn addSupplyDock(w: &mut Now, dock: Obj, isWarehouse: bool) {
     let id = w.getID(dock);

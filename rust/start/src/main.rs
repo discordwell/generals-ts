@@ -7,7 +7,7 @@
 //!         save=OUT         the game as it stands then, with the blocks that this engine knows
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
-//!         every=300        says how everybody stands, each so many frames
+//!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
 
 use files::FileSystem;
 use object::{Player, PlayerList, Rules};
@@ -79,7 +79,8 @@ fn play(words: &[String]) -> Result<(), String> {
 }
 /// What each player has
 fn standing(w: &mut World) -> String {
-    let mut text = format!("frame {}:", w.frame);
+    let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
+    let mut text = format!("frame {}, the sum of all {sum:016x}:", w.frame);
     for player in w.the::<PlayerList>().m_players.clone() {
         let things = w.now(player, |w| Player::objects(w, player).filter(|it| !w[*it].isEffectivelyDead()).count());
         let row = &w[player];

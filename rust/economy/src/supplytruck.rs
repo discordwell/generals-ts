@@ -144,6 +144,7 @@ fn wantDock<T: Truck>(w: &mut W, this: Mine<T>) -> StateReturn {
     }
     let isEmpty = SupplyTruckInterface::getNumberBoxes(w, ai.idx()) == 0;
     // we aren't going to wait right here, we will go back to base and wait for wanting to succeed some place safe.
+    forgetGoneDocks(w, me, isEmpty);
     let Some(dock) = findBestDock(w, me, isEmpty) else { return Failure };
     AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj: Some(dock), ..AICommandParms::new(AICommandType::AICMD_DOCK, CommandSourceType::CMD_FROM_AI) });
     Success
@@ -183,6 +184,12 @@ pub fn remember<T: Truck>(w: &mut W, this: Mine<T>, parms: &AICommandParms) {
     }
 }
 
+/// Of W3DModelDraw::updateDrawModuleSupplyStatus: with boxes it is another model.
+fn showLoad(w: &mut Now, this: Idx<AIUpdateInterface>, isLoaded: bool) {
+    let me = buildingOf(w, this.up());
+    w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_CARRYING, isLoaded)
+}
+
 /// SupplyTruckAIInterface, the same for all who are a `Truck`
 pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
     SupplyTruckInterface {
@@ -191,6 +198,8 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             let boxes = w[this.cast::<T>()].load().boxes;
             let has = *boxes > 0;
             *boxes -= has as i32;
+            let isLoaded = *boxes > 0;
+            showLoad(w, this, isLoaded);
             has
         },
         gainOneBox: |w, this, remainingStock| {
@@ -198,6 +207,8 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             let boxes = w[this.cast::<T>()].load().boxes;
             let hasRoom = *boxes < most;
             *boxes += hasRoom as i32;
+            let isLoaded = *boxes > 0;
+            showLoad(w, this, isLoaded);
             // if I just took the last box, i will announce that this supply source is now empty, unless the best one is not considerably far from it
             if hasRoom && remainingStock == 0 {
                 let me = buildingOf(w, this.up());

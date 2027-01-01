@@ -355,7 +355,13 @@ fn act(w: &mut W, this: This) -> StateReturn {
         let goesOn = DockInterface::action(w, dock, me, drone);
         w[states].m_dock.m_answer = if goesOn { YES } else { NO }
     });
-    if w[this].m_dock.m_answer == NO { Success } else { Continue }
+    // In the exact order the dock has answered already. The next state asks for something else.
+    if w[this].m_dock.m_answer == NO {
+        w[this].m_dock.m_answer = NOT_ASKED;
+        Success
+    } else {
+        Continue
+    }
 }
 /// If I have a drone, the drone will get repaired too.
 fn findMyDrone(w: &mut W, this: This) -> Option<Obj> {
