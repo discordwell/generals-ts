@@ -73,7 +73,7 @@ pub fn outOfWalls(w: &W, unit: Obj) -> Option<Coord3D> {
     let isHere = w[ai].m_lastCommandSource == CommandSourceType::CMD_FROM_PLAYER
         && object.m_containedBy.is_none()
         && object.m_layer == PathfindLayerEnum::LAYER_GROUND
-        && Pathfinder_getCellType(w, object.m_layer, object.getPosition()) == PathfindCell_CellType::CELL_OBSTACLE
+        && Pathfinder_getCellType(w, object.m_layer, object.getPosition()) == Some(PathfindCell_CellType::CELL_OBSTACLE)
         && Object::isMobile(w, unit)
         && !Object::isKindOf(w, unit, KindOfType::KINDOF_AIRCRAFT)
         && AIUpdateInterface::isDoingGroundMovement(w, ai)

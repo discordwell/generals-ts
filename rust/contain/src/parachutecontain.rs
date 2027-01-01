@@ -339,9 +339,9 @@ impl ParachuteContain {
             return;
         }
         // Kill if we landed on impassable ground. If we land outside the map from a faulty parachute, we die too. Otherwise we exist outside the PartitionManger like a cheater.
-        let cellType = Pathfinder_getCellType(w, w[rider].m_layer, w[rider].getPosition());
+        let cellType = Pathfinder_getCellType(w, w[rider].m_layer, &cellBelow(w, rider));
         let deadly = [PathfindCell_CellType::CELL_CLIFF, PathfindCell_CellType::CELL_WATER, PathfindCell_CellType::CELL_IMPASSABLE];
-        if w[rider].isOffMap() || deadly.contains(&cellType) {
+        if w[rider].isOffMap() || cellType.is_none_or(|cell| deadly.contains(&cell)) {
             // The Paradrop command was legal, the parachute destination was legal, but the parachute can still fail to adjust back on the map.  SO this is the place to cap the cheater.
             Object_kill(w, rider)
         }

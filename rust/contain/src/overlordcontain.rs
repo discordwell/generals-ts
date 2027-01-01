@@ -185,9 +185,7 @@ pub(crate) fn createPayload(w: &mut Now, this: Idx<TransportContain>, names: &[A
     let object = owner(w, this.up());
     if let Some(contain) = w[object].m_contain {
         let (templates, team) = (names.iter().filter_map(|name| findTemplate(w, name)).collect::<Vec<_>>(), w[object].m_team);
-        loadAll(w, contain, templates.into_iter(), team);
-        // This happens before it has a picture, so it does not look loaded.
-        w[object].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_LOADED, false)
+        loadAll(w, contain, templates.into_iter(), team)
     }
     w[this].m_payloadCreated = true
 }

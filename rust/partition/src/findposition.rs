@@ -72,7 +72,7 @@ pub fn tryPosition(w: &W, center: &Coord3D, dist: Real, angle: Real, options: &F
         return None;
     }
     // we don't usually find positions on cliffs or impassable areas. Off the map there is no cell at all.
-    let cell = Pathfinder_getCellType(w, layer, &pos);
+    let cell = Pathfinder_getCellType(w, layer, &pos)?;
     if !TerrainLogic_getMaximumPathfindExtent(w).isInRegionNoZ(&pos)
         || cell == PathfindCell_CellType::CELL_IMPASSABLE
         || layer == ground && TerrainLogic_isCliffCell(w, pos.x, pos.y)

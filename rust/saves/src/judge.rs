@@ -3,7 +3,6 @@
 
 use crate::gamelogic::namesOf;
 use crate::*;
-use contain::GarrisonContain;
 use logic::GameLogic;
 use object::*;
 use std::collections::BTreeMap;
@@ -64,14 +63,8 @@ fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<
     }
     let mut judge = XferJudge::new(detail);
     judge.leavesOut = true;
-    // When a recording begins each empty house notes its team, since the player at the screen changes: judge/rustturns.ts leaves it out too.
-    let house = w[object].m_contain.and_then(|contain| w.down::<_, GarrisonContain>(contain)).filter(|house| w[*house].getContainCount() == 0);
-    let team = house.and_then(|house| w[house].m_originalTeam.take());
-    let result = w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut judge, names }));
-    if let Some(house) = house {
-        w[house].m_originalTeam = team
-    }
-    result.map(|()| judge)
+    w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut judge, names }))?;
+    Ok(judge)
 }
 fn piecesOf(w: &mut World, rules: &Arc<Rules>, object: Obj) -> Pieces {
     let mut names = namesOf(w, rules.clone());

@@ -724,11 +724,11 @@ impl AIUpdateInterface {
         Self::destroyPath(w, this);
         Self::withCurLocomotor(w, this, |loco, _| loco.setFlag(Locomotor_LocoFlag::NO_SLOW_DOWN_AS_APPROACHING_DEST, true));
         let ok = Self::computePath(w, this, &mut victimPos.clone());
-        let Some((mut end, layer)) = Self::endOfPath(w, this) else { return false };
+        let Some((mut end, _)) = Self::endOfPath(w, this) else { return false };
         let near = PATHFIND_CELL_SIZE_F * if RTS::GENERALS() { 2.0 } else { 3.0 };
         if sqr(victimPos.x - end.x) + sqr(victimPos.y - end.y) < sqr(near) {
             // jam in the coordinates of the target.
-            let path = Self::pathRow(w, this);
+            let (path, layer) = (Self::pathRow(w, this), TerrainLogic_getLayerForDestination(w, victimPos));
             w[path].updateLastNode(victimPos, layer);
             end = *victimPos
         }

@@ -471,7 +471,8 @@ pub mod internalMoveTo {
             // If we were already moving, go immediately to the animation.
             // This is so if you redirect a moving infantry or other animated model, he doesn't pop into idle for 1 frame.  jba.
             // Determine if we are on a cliff cell... if so, use the climbing model condition instead of moving.
-            let isCliff = Pathfinder_getCellType(w, w[me].m_layer, w[me].getPosition()) == PathfindCell_CellType::CELL_CLIFF;
+            // A fault of the original: a plane beside the map, where there is no cell, climbs too.
+            let isCliff = Pathfinder_getCellType(w, w[me].m_layer, &cellBelow(w, me.idx())).is_none_or(|cell| cell == PathfindCell_CellType::CELL_CLIFF);
             setModelCondition(w, if isCliff { ModelConditionFlagType::MODELCONDITION_CLIMBING } else { ModelConditionFlagType::MODELCONDITION_MOVING }, true)
         } else if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_DOZER) && Object::isKindOf(w, me.idx(), KindOfType::KINDOF_HARVESTER) {
             // Since the worker can go into its attack modelcondition in AIAttack::OnEnter(), it needs to get its
@@ -571,8 +572,8 @@ pub mod internalMoveTo {
         use ModelConditionFlagType as Condition;
         let mut setConditionFlag = Condition::MODELCONDITION_MOVING;
         // Totally hacky set of conditions to make col. burton not slide down the cliffs backwards. jba. 31DEC2002
-        let (layer, pos) = (w[me].m_layer, *w[me].getPosition());
-        if Pathfinder_getCellType(w, layer, &pos) == PathfindCell_CellType::CELL_CLIFF && !Pathfinder_isPinched(w, layer, &pos) {
+        let (layer, pos) = (w[me].m_layer, cellBelow(w, me.idx()));
+        if Pathfinder_getCellType(w, layer, &pos) == Some(PathfindCell_CellType::CELL_CLIFF) && !Pathfinder_isPinched(w, layer, &pos) {
             if AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)) {
                 setConditionFlag = Condition::MODELCONDITION_RAPPELLING;
                 setModelCondition(w, Condition::MODELCONDITION_CLIMBING, false)

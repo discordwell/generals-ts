@@ -21,7 +21,7 @@
 use crate::*;
 use bitflags::ObjectStatusMaskType;
 use enums::*;
-use math::basetype::{Coord3D, Region3D};
+use math::basetype::{Coord3D, REAL_TO_INT, Region3D};
 use math::matrix3d::Matrix3D;
 use text::AsciiString;
 use world::{Idx, Mine, Now, W, World, calls};
@@ -238,7 +238,8 @@ calls! {
     fn Pathfinder_isLinePassable(w: &W, obj: Obj, surfaces: u32, layer: PathfindLayerEnum, from: &Coord3D, to: &Coord3D, blocked: bool, allowPinched: bool, ignoreObstacleID: ObjectID) -> bool = true;
     /// The place in the set of the fastest one of all that can be used there.
     fn Pathfinder_chooseBestLocomotorForPosition(w: &W, layer: PathfindLayerEnum, set: Mine<LocomotorSet>, pos: &Coord3D) -> Option<u32> = Some(0);
-    fn Pathfinder_getCellType(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellType = PathfindCell_CellType::CELL_CLEAR;
+    /// None beside the map
+    fn Pathfinder_getCellType(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> Option<PathfindCell_CellType> = Some(PathfindCell_CellType::CELL_CLEAR);
     fn Pathfinder_isPinched(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> bool = false;
     /// clientSafeQuickDoesPathExist for somebody who is not there yet, on these kinds of ground
     fn Pathfinder_doesPathExistOn(w: &W, surfaces: u32, from: &Coord3D, to: &Coord3D) -> bool = true;
@@ -640,6 +641,12 @@ pub fn setPosition(w: &mut W, pos: &Coord3D) {
     let (oldPos, oldAngle) = (*w[me].getPosition(), w[me].getOrientation());
     w[me].keepPosition(pos);
     Object_reactToTransformChange(w, me, &oldPos, oldAngle)
+}
+/// A place in the cell on which somebody stands, as the original counts it here: towards 0, so that whoever is a little to the left of the map or below it counts as on its first cell.
+pub fn cellBelow(w: &W, who: Obj) -> Coord3D {
+    let pos = w[who].getPosition();
+    let middle = |x: Real| (REAL_TO_INT(x / PATHFIND_CELL_SIZE as Real) * PATHFIND_CELL_SIZE) as Real + PATHFIND_CELL_SIZE as Real / 2.0;
+    Coord3D { x: middle(pos.x), y: middle(pos.y), z: pos.z }
 }
 /// Object::setOrientation for the one whose turn it is.
 pub fn setOrientation(w: &mut W, angle: Real) {

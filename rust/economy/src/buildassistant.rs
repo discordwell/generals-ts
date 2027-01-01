@@ -449,7 +449,7 @@ impl BuildAssistant {
                 }
                 let sample = Coord3D { x: v.X, y: v.Y, z: getGroundHeight(w, v.X, v.Y) };
                 let forbidden = [PathfindCell_CellType::CELL_WATER, PathfindCell_CellType::CELL_CLIFF, PathfindCell_CellType::CELL_IMPASSABLE];
-                if forbidden.contains(&Pathfinder_getCellType(w, PathfindLayerEnum::LAYER_GROUND, &sample)) {
+                if Pathfinder_getCellType(w, PathfindLayerEnum::LAYER_GROUND, &sample).is_none_or(|cell| forbidden.contains(&cell)) {
                     return None;
                 }
                 lo = if sample.z < lo { sample.z } else { lo };

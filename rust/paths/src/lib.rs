@@ -178,7 +178,10 @@ pub fn fill() {
     });
     Pathfinder_getCellType.fill(|w, layer, pos| {
         let pf = w.the::<Pathfinder>();
-        PathfindCell_CellType(pf.getCellAt(layer, pos).map_or(CELL_CLEAR, |cell| pf.m_cells.getType(cell)) as i32)
+        if !pf.m_isMapReady {
+            return Some(PathfindCell_CellType::CELL_CLEAR);
+        }
+        pf.getCellAt(layer, pos).map(|cell| PathfindCell_CellType(pf.m_cells.getType(cell) as i32))
     });
     Pathfinder_getCellFlags.fill(|w, layer, pos| {
         let pf = w.the::<Pathfinder>();
@@ -202,7 +205,8 @@ pub fn fill() {
     });
     Pathfinder_isQuickPathAvailable.fill(|w, who, to| {
         let (from, surfaces, pf) = (w[who].getPosition(), surfacesOf(w, who), w.the::<Pathfinder>());
-        let isThere = || if RTS::GENERALS() { pf.quickDoesPathExist(w, surfaces, from, to, ignored(w)) } else { pf.quickDoesPathExistForUI(w, surfaces, from, to) };
+        let isThere =
+            || if RTS::GENERALS() { pf.quickDoesPathExist(w, surfaces, from, to, ignored(w)) } else { pf.quickDoesPathExistForUI(w, surfaces, from, to) };
         w[who].m_ai.is_some() && (!isReady(w) || isThere())
     });
     Pathfinder_findBrokenBridge.fill(|w, surfaces, from, to| w.the::<Pathfinder>().findBrokenBridge(w, surfaces, from, to));

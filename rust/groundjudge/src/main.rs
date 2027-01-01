@@ -175,7 +175,7 @@ fn searches(w: &mut Now, from: &mut Words, tally: &mut Tally) {
         // Off the map there is none.
         let theirs = from.int();
         if theirs >= 0 {
-            tally.same("what a cell is for the path finder", theirs, cell.0, || format!("{center:?}"))
+            tally.same("what a cell is for the path finder", Some(theirs), cell.map(|cell| cell.0), || format!("{center:?}"))
         }
         tally.same("a free place", isFound.then_some(place), ours, || {
             format!("near {center:?} of {minRadius} to {maxRadius} from {startAngle:?} with {flags:x}")

@@ -15,7 +15,6 @@ bitflags = { path = "../bitflags" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 ground = { path = "../ground" }
-contain = { path = "../contain" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

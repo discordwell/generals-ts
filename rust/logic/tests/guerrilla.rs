@@ -154,7 +154,7 @@ fn who_settles_down_beside_a_tunnel_stands_in_the_open() {
             assert!((one - other).length() > 7.0, "{game:?}, side {side}: {one:?} and {other:?}");
             for pos in [one, other] {
                 let cell = f.w.ask(|w| Pathfinder_getCellType(w, PathfindLayerEnum::LAYER_GROUND, &pos));
-                assert!(cell != PathfindCell_CellType::CELL_OBSTACLE, "{game:?}, side {side}: {pos:?} is in the wall")
+                assert!(cell != Some(PathfindCell_CellType::CELL_OBSTACLE), "{game:?}, side {side}: {pos:?} is in the wall")
             }
         }
     }

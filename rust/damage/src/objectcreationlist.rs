@@ -398,7 +398,7 @@ fn dieOnBadLand(w: &mut Now, obj: Obj) {
     }
     // Kill if materialized on impassable ground. If we land outside the map, we die too.
     let bad = [PathfindCell_CellType::CELL_CLIFF, PathfindCell_CellType::CELL_WATER, PathfindCell_CellType::CELL_IMPASSABLE];
-    if bad.contains(&Pathfinder_getCellType(w, layer, &pos)) {
+    if w[obj].isOffMap() || Pathfinder_getCellType(w, layer, &cellBelow(w, obj)).is_none_or(|cell| bad.contains(&cell)) {
         Object::kill(w, obj)
     }
 }
