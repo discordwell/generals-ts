@@ -173,6 +173,8 @@ impl State for GameLogic {
         self.m_tunnelTrackerVector.take(from)
     }
     fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
+        // The same number of a frame comes once more.
+        self.m_seers = Seers::default();
         self.m_scriptHulkMaxLifetimeOverride.retime(xfer::Unit::Left, to);
         self.m_frameObjectsChangedTriggerAreas.retime(xfer::Unit::At, to);
         self.m_tunnelTrackerVector.retime(xfer::Unit::Nothing, to)
