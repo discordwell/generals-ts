@@ -194,6 +194,8 @@ fields! {
         /// The first is the default, with an empty name.
         m_attackPriorityInfo: Vec<AttackPriorityInfo>, state;
         m_endGameTimer: i32 = -1, state;
+        /// What a script has said at the end: DEFEAT, and not VICTORY
+        m_isLost: bool, state;
         m_closeWindowTimer: i32 = -1, state;
         m_callingTeam: Option<Idx<Team>>, state;
         m_callingObject: Option<Obj>, state;

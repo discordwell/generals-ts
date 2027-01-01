@@ -197,8 +197,17 @@ impl Game {
     pub fn isDefeated(&self, player: u8) -> bool {
         self.world.the::<VictoryConditions>().m_isDefeated.has(player)
     }
+    /// A pack's events may say that it is over, for all alike: true when it is won.
+    fn saidByEvents(&self) -> Option<bool> {
+        let scripts = self.world.the::<scripts::ScriptEngine>();
+        (self.rules.eventArmy().is_some() && scripts.isGameEnding()).then_some(!scripts.m_isLost)
+    }
     pub fn isOver(&self) -> bool {
-        self.world.the::<VictoryConditions>().m_singleAllianceRemaining
+        let isAgainstArmy = self.rules.eventArmy().is_some() && !start::playersAgainstEachOther(&self.info);
+        isAtItsEnd(self.saidByEvents().is_some(), isAgainstArmy, self.world.the::<VictoryConditions>().m_singleAllianceRemaining)
+    }
+    fn hasWon(&self, player: u8) -> bool {
+        self.isOver() && self.saidByEvents().unwrap_or(!self.isDefeated(player))
     }
     /// Who plays, as the one in slot `me` may know it at the start: what chance has decided for somebody who is not on his side he sees when he sees him. `names` are those of people.
     pub fn playersFor(&self, settings: &str, me: Option<usize>, names: &[Option<String>]) -> Vec<Player> {
@@ -255,14 +264,14 @@ impl Game {
     }
     /// What a record says of each: also whoever has fallen has won when his allies have.
     pub fn rows(&mut self, outAt: &[Option<u32>]) -> Vec<Row> {
-        let scores = self.scores(outAt);
+        let (scores, said) = (self.scores(outAt), self.saidByEvents());
         let more = |score: &Score| {
             let slot = usize::from(score.slot);
             let player = self.players.get(slot).copied().flatten()?;
             let isLed = self.isLed(slot);
             let (side, hasWon) = self.world.ask(|w| {
                 let of = w.the::<PlayerList>().getNthPlayer(player);
-                (String::from_utf8_lossy(&w[of].m_side).into_owned(), VictoryConditions::hasAchievedVictory(w, player))
+                (String::from_utf8_lossy(&w[of].m_side).into_owned(), said.unwrap_or_else(|| VictoryConditions::hasAchievedVictory(w, player)))
             });
             Some(Row { slot: score.slot, side, isLed, hasWon, out: outAt.get(slot).copied().flatten(), numbers: std::array::from_fn(|i| score.numbers[i]) })
         };
@@ -285,10 +294,14 @@ impl Game {
             ];
             let mut all = [outAt.get(slot).copied().flatten().unwrap_or(seconds); 8];
             all.iter_mut().zip(numbers).for_each(|(to, it)| *to = it.max(0) as u32);
-            Some(Score { slot: slot as u8, hasWon: self.isOver() && !self.isDefeated(index), numbers: all })
+            Some(Score { slot: slot as u8, hasWon: self.hasWon(index), numbers: all })
         };
         self.players.iter().enumerate().filter_map(row).collect()
     }
+}
+/// Who plays together against the army of a pack is the only alliance from the first step on. Then the events alone say when it ends.
+fn isAtItsEnd(isSaidByEvents: bool, isAgainstArmy: bool, isOneAllianceLeft: bool) -> bool {
+    isSaidByEvents || isOneAllianceLeft && !isAgainstArmy
 }
 /// Of each slot the side and the place as the line of settings asks for them, -1 for by chance: behind the colour of a computer, and of a person behind his address, his port and whether he is ready
 fn askedFor(settings: &str) -> Vec<[Option<i32>; 2]> {
@@ -305,6 +318,14 @@ fn askedFor(settings: &str) -> Vec<[Option<i32>; 2]> {
 mod tests {
     use super::*;
 
+    /// packs/towers for two was over in its first step, before anybody had a tower.
+    #[test]
+    fn who_plays_together_against_an_army_plays_until_its_events_end_it() {
+        assert!(!isAtItsEnd(false, true, true), "the only alliance, and the army still comes");
+        assert!(isAtItsEnd(true, true, true), "lost or won, as the events say");
+        assert!(isAtItsEnd(false, false, true), "any other match, when one alliance is left");
+        assert!(!isAtItsEnd(false, false, false))
+    }
     #[test]
     fn what_was_left_to_chance_is_found_in_the_settings() {
         let asked = askedFor("M=07maps/x;SD=5;S=HAnn,7f000001,8088,TT,-1,3,-1,0:CH,-1,-1,2,-1:X:;");

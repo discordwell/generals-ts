@@ -201,7 +201,7 @@ table! {
     RESET_INFANTRY_LIGHTING_OVERRIDE() => Page;
     QUICKVICTORY() => Both(doQuickVictory);
     VICTORY() => Both(doVictory);
-    DEFEAT() => Both(doVictory);
+    DEFEAT() => Both(doDefeat);
     NO_OP() => Here(noOp);
     SET_TIMER(COUNTER, INT) => Here(setTimer);
     SET_RANDOM_TIMER(COUNTER, INT, INT) => Here(setRandomTimer);

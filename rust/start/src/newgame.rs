@@ -238,7 +238,7 @@ fn startOf(ground: &TerrainLogic, place: i32) -> Option<Coord3D> {
     waypoint(ground, format!("Player_{}_Start", place + 1))
 }
 /// Two or more who are not all in one team
-fn playersAgainstEachOther(game: &GameInfo) -> bool {
+pub fn playersAgainstEachOther(game: &GameInfo) -> bool {
     let (mut count, mut last) = (0, -1);
     for slot in game.m_slot.iter().filter(|slot| slot.isOccupied() && !slot.isObserver()) {
         if slot.m_teamNumber == -1 || slot.m_teamNumber != last {

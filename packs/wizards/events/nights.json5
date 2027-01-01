@@ -1,7 +1,7 @@
 // Every two minutes the dead rise, more of them each time. Who holds out longest wins, as in every other game.
 {
   army: { name: "The dead", color: "#7f9f9a" },          // they belong to nobody, and everybody is their enemy
-  counters: { night: 0 },
+  counters: { night: 0, last: 0 },
 
   "Hello": { at: 2, say: "Wizards make gold. After three minutes the dead come for it." },
 
@@ -17,6 +17,11 @@
   "A great one": {
     at: 600, every: 300,
     do: [{ say: "The king of the dead is awake" }, { spawn: "Ghost King", for: "each player", owner: "the dead", at: "edge near his start", attack: "his start" }],
+  },
+  // Each game has an end: from then on more kings come than anybody can lay.
+  "The last night": {
+    at: 1500, every: 60,
+    do: [{ add: { last: 1 } }, { say: "The night does not end any more" }, { spawn: "Ghost King", for: "each player", owner: "the dead", count: "2 + 2 * last", most: 60, at: "edge near his start", attack: "his start" }],
   },
   "He is laid": { when: { dies: "Ghost King" }, do: [{ give: 2000, to: "the killer" }, { say: "{killer} has laid the king of the dead" }] },
 

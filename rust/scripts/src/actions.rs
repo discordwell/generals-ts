@@ -2053,6 +2053,11 @@ pub(crate) fn deleteAllUnmanned(w: &mut Now, _: &[Parameter]) {
 pub(crate) fn doVictory(w: &mut Now, _: &[Parameter]) {
     w.the_mut::<ScriptEngine>().startEndGameTimer()
 }
+pub(crate) fn doDefeat(w: &mut Now, _: &[Parameter]) {
+    let it = w.the_mut::<ScriptEngine>();
+    it.m_isLost = true;
+    it.startEndGameTimer()
+}
 pub(crate) fn doQuickVictory(w: &mut Now, _: &[Parameter]) {
     w.the_mut::<ScriptEngine>().m_endGameTimer = 1
 }
