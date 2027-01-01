@@ -384,7 +384,8 @@ export class W3DDisplay extends Display {
 
     if (!freezeTime) {
       // for now, use constant time steps to avoid animations running independent of framerate
-      F.syncTime = (F.syncTime + W3DViewFile.TheW3DFrameLengthInMsec) >>> 0
+      // Not in the C++: where the logic runs several frames for a picture, movements go on by as many. In the scenes of missions a rocket was late for its own flames on a slow machine.
+      F.syncTime = (F.syncTime + W3DViewFile.TheW3DFrameLengthInMsec * (G.TheFramePacer?.getRanFrames() ?? 1)) >>> 0
     }
     // allow W3D to update its internals
     WW3D.Sync(F.syncTime)

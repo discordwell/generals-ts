@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AnimTypes, AnimateWindowManager, BETWEEN, Clock, type Display, FilterTypes, FramePacer, G, GameEngine, type GameWindow, type GlobalData, type View } from '../src/engine/all.ts'
+import { AnimTypes, AnimateWindowManager, BETWEEN, Clock, type Display, FilterTypes, FramePacer, G, GameEngine, type GameWindow, type GlobalData, type View, W3DDisplay, WW3D } from '../src/engine/all.ts'
 
 // The original and the reference have no pictures between the frames of the logic, so no comparison sees this.
 let filter: FilterTypes = FilterTypes.FT_VIEW_DEFAULT
@@ -132,4 +132,24 @@ test('a window that slides in is there after the same time on a slow graphics ca
   for (const isElsewhere of [false, true]) {
     for (const rounds of [10, 15, 30]) assert.ok(Math.abs(slide(rounds, isElsewhere) - usual) < 0.35, `${slide(rounds, isElsewhere)} s with ${rounds} pictures a second, ${usual} s with 60`)
   }
+})
+
+test('movements go on by as many steps as the logic has gone between two pictures', () => {
+  const usual = { ...G }, display = Object.assign(Object.create(W3DDisplay.prototype) as W3DDisplay, { updateAverageFPS() {}, getFirstView: () => null, renderFrame() {} })
+  let frame = 0
+  const pacer = new FramePacer()
+  pacer.m_isElsewhere = true
+  Object.assign(G, {
+    TheFramePacer: pacer, TheGameLODManager: { setDynamicLODLevel() {} }, TheWritableGlobalData: { m_loadScreenRender: true }, TheScriptEngine: { isTimeFrozenScript: () => false }, TheGameClient: { getFrame: () => frame },
+    TheGameLogic: { isGamePaused: () => false, getFrame: () => frame }, TheTerrainRenderObject: null,
+  })
+  const passes = (seconds: number): number => {
+    const before = WW3D.Get_Sync_Time()
+    pacer.update(seconds, 30)
+    pacer.takeLogicFrames()
+    frame++
+    display.draw()
+    return WW3D.Get_Sync_Time() - before
+  }
+  try { assert.deepEqual([passes(1 / 30), passes(3 / 30), passes(1 / 30)], [33, 99, 33]) } finally { Object.assign(G, usual) }
 })
