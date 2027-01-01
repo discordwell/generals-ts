@@ -1,8 +1,9 @@
 // Two engines on one page: which one plays (src/browser/page/which.ts), who can play with whom, and which files of the one the other takes. docs/two-engines.md
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { isSameEngine } from '../src/engine/all.ts'
-import { askedFor, chooseEngine, chosenEngine, lackingForRust, USUAL, wordForOthers } from '../src/browser/page/which.ts'
+import { GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLogic, isSameEngine, PlayedBy } from '../src/engine/all.ts'
+import { isOurs } from '../src/rust/line.ts'
+import { aboutMissions, askedFor, chooseEngine, chosenEngine, lackingForRust, leavesMissions, USUAL, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
 import { refusal } from '../tools/fallback.ts'
 import { gameOf } from '../tools/fault-rust.ts'
@@ -41,6 +42,19 @@ test('only who has chosen the other engine keeps his choice, so that all others 
   assert.equal(wordForOthers(new URLSearchParams(`${word}&threads=4`)), word)
   assert.equal(wordForOthers(new URLSearchParams(`${word}&pack=some-body/wizard.wars&threads=4`)), `${word}&pack=some-body/wizard.wars`, 'and his pack')
   assert.equal(wordForOthers(new URLSearchParams('?pack=../wizards')), '')
+})
+
+test('missions can stay with TypeScript, for each of the two games, and nothing else goes with them', t => {
+  const only = { zeroHour: 'rust', generals: 'typescript' } as const, both = { zeroHour: 'typescript', generals: 'typescript' } as const
+  assert.deepEqual([leavesMissions(false, only), leavesMissions(true, only)], [false, true])
+  assert.equal(aboutMissions(only), 'Missions of Generals play with TypeScript.')
+  assert.equal(aboutMissions(both), 'Missions play with TypeScript.')
+  assert.equal(aboutMissions({ zeroHour: 'rust', generals: 'rust' }), '')
+  const running = (mode: number) => ({ isInGame: () => true, isInShellGame: () => false, isInReplayGame: () => false, isInMultiplayerGame: () => false, m_startNewGame: false, m_isWaitingForOthers: false, getGameMode: () => mode }) as unknown as GameLogic
+  t.after(() => void (PlayedBy.leavesMissions = false))
+  assert.deepEqual([isOurs(running(GAME_SINGLE_PLAYER)), isOurs(running(GAME_SKIRMISH))], [true, true])
+  PlayedBy.leavesMissions = true
+  assert.deepEqual([isOurs(running(GAME_SINGLE_PLAYER)), isOurs(running(GAME_SKIRMISH))], [false, true])
 })
 
 test('two builds of the engine in Rust are one engine, and the one in TypeScript is another', () => {

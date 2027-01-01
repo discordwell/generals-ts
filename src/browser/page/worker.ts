@@ -6,7 +6,7 @@ import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, GadgetStaticTextGetText, GadgetStaticTextSetText, type GameWindow, NAMEKEY, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
-  StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf,
+  StartPressed, lookAtPlayer, type Spare, timeOfFrame, signOf, PlayedBy
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -65,7 +65,7 @@ import { differences } from '../../packs/differences.ts'
 import { playableSides, sheetOf } from '../../packs/sheet.ts'
 import { canStayAwake, neverIdle } from './neveridle.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
-import { lackingForRust } from './which.ts'
+import { lackingForRust, leavesMissions } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
@@ -412,6 +412,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     if (logic) {
       starting.m_logicElsewhere = logic
       logic.onUnable = withoutRust
+      PlayedBy.leavesMissions = asked.get('rust') !== 'asked' && leavesMissions(isGenerals)
       LANRoomFile.strengths = () => (starting.m_logicElsewhere === logic ? logic.strengths() : [])
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)

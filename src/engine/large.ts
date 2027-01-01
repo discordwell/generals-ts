@@ -14,7 +14,11 @@ export const RULES_NUMBERS = ['1 exact', '5 exact']
 /**
  * Who has the frames of the games that begin here: where the engine in Rust is there, its name and its build (src/rust/line.ts), as in rust1.5D0C41AA. '' is this engine. A room plays the one that all its players have (room.ts), and a recording is played by the one that has made it.
  */
-export const PlayedBy = { engine: '' }
+export const PlayedBy = {
+  engine: '',
+  /** Missions and the battles of the Generals Challenge are left to the engine in TypeScript: MISSIONS in src/browser/page/which.ts. */
+  leavesMissions: false,
+}
 /** Two builds of it may come to other states. */
 export const isSameEngine = (a: string, b: string): boolean => a.split('.')[0] === b.split('.')[0]
 

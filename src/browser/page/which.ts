@@ -9,6 +9,18 @@ export type Which = 'rust' | 'typescript'
 /** The one that plays when nobody has said anything. The day on which everybody plays the engine in Rust is this word. */
 export const USUAL: Which = 'typescript'
 
+/**
+ * Who plays the missions and the Generals Challenge of each game where the engine in Rust is the one that plays. 'typescript' leaves them to the other one, in a game as in a saved one of either; skirmish and rooms are not touched by it, and whoever
+ * asks for Rust in the address gets it in missions too.
+ */
+export const MISSIONS: { zeroHour: Which; generals: Which } = { zeroHour: 'rust', generals: 'rust' }
+export const leavesMissions = (isGenerals: boolean, missions = MISSIONS): boolean => missions[isGenerals ? 'generals' : 'zeroHour'] === 'typescript'
+/** What the settings say below "Engine". */
+export function aboutMissions(missions = MISSIONS): string {
+  const [zeroHour, generals] = [leavesMissions(false, missions), leavesMissions(true, missions)]
+  return zeroHour && generals ? 'Missions play with TypeScript.' : zeroHour ? 'Missions of Zero Hour play with TypeScript.' : generals ? 'Missions of Generals play with TypeScript.' : ''
+}
+
 /** A program of one function that does nothing but use SIMD. */
 const SIMD = Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11)
 

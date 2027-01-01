@@ -382,7 +382,7 @@ export class RecorderClass extends SubsystemInterface {
     writeInt(file, G.TheWritableGlobalData!.m_iniCRC)
 
     // Write the slot list. Of a game in a room the room has said who plays it.
-    if (!G.TheNetwork) (G.TheSkirmishGameInfo ?? this.m_gameInfo).setEngine(PlayedBy.engine)
+    if (!G.TheNetwork) (G.TheSkirmishGameInfo ?? this.m_gameInfo).setEngine(PlayedBy.leavesMissions && this.m_originalGameMode === GAME_SINGLE_PLAYER ? '' : PlayedBy.engine)
     let theSlotList: string
     let localIndex = -1
     if (G.TheNetwork) {

@@ -1,6 +1,6 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, type GameLogic, GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, GAME_SINGLE_PLAYER, type GameLogic, GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
 import { Bytes, type Head } from './words.ts'
 
@@ -10,9 +10,12 @@ const ENGINE = 'rust1'
 /** Null: it is not there any more. */
 export const nameEngine = (build: string | null): void => void (PlayedBy.engine = build === null ? '' : `${ENGINE}.${build}`)
 
+/** A mission, or a battle of the Generals Challenge, that the engine in TypeScript plays although this one is there. A recording of one says for itself who has played it. */
+export const isLeftToTypeScript = (logic: GameLogic): boolean => PlayedBy.leavesMissions && logic.getGameMode() === GAME_SINGLE_PLAYER
+
 /** A room and a recording say who has the frames of their game. */
 export const isSaidToBeOurs = (logic: GameLogic): boolean =>
-  !logic.isInReplayGame() && !logic.isInMultiplayerGame() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : G.TheGameInfo!).getEngine(), ENGINE)
+  !isLeftToTypeScript(logic) && (!logic.isInReplayGame() && !logic.isInMultiplayerGame() || isSameEngine((logic.isInReplayGame() ? G.TheRecorder!.m_gameInfo : G.TheGameInfo!).getEngine(), ENGINE))
 /** Whether the engine in Rust has the frames of this game. Not those of the map behind the menu, and not where the other one has them. */
 export const isOurs = (logic: GameLogic): boolean => logic.isInGame() && !logic.isInShellGame() && !logic.m_startNewGame && !logic.m_isWaitingForOthers && isSaidToBeOurs(logic)
 

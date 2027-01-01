@@ -19,7 +19,7 @@ import { type Letter, pageFunctions } from './functions.ts'
 import { beginsThere, handedOver, stepsOf } from './handed.ts'
 import { Kept } from './history.ts'
 import { helperFrom, mayShare, processors } from './helper.ts'
-import { beginsNow, type Healer, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
+import { beginsNow, type Healer, isLeftToTypeScript, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { Lent } from './lent.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
@@ -479,7 +479,7 @@ export class RustLogic {
       this.prepared = null
       const file = XferDisk.files.get(state.getFilePathInSaveDirectory(game.filename)), steps = file ? stepsOfFile(file) : 0
       const code = loadGame.call(state, game)
-      if (steps !== 0 && code === SaveCode.SC_OK) {
+      if (steps !== 0 && code === SaveCode.SC_OK && !isLeftToTypeScript(G.TheGameLogic!)) {
         this.loaded = file!.slice()
         this.steps = steps
         G.TheGameLogic!.m_frame = G.TheGameLogic!.getFrame() * 30 / steps

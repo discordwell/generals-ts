@@ -20,6 +20,8 @@ The page has both: the one in Rust (`rust/`, [rust.md](rust.md)) and the one in 
 | It cannot begin a game all the same | the error, behind the first frame. The engine in TypeScript has that frame already and goes on with it. Not in a room |
 | The page was built without it | `tools/page.ts` |
 
+**Missions** and the Generals Challenge can be left to the engine in TypeScript while skirmish and rooms play in Rust: `MISSIONS` in `which.ts`, a word for Zero Hour and one for the first game. Both are 'rust'. Where one of them is not, the settings say so below "Engine", a saved mission of either engine goes on in TypeScript, and `?engine=rust` plays them in Rust all the same.
+
 A tool that has asked for it in the address gets the error instead. **Threads are no condition:** where a page may not share memory, or gets too little for several threads, the engine in Rust runs on one and comes to the same states. **WebGL 2 in a worker is a condition for both,** so a Safari from before macOS 14 and iOS 17 plays neither, and the start page says so.
 
 What is fetched: the program of the engine in Rust (10 MB, 3 packed) only where it plays, and as soon as the start page is there. The one in TypeScript is always there, since windows, control bar, pointer and sound are still its own. It can become a build of its own when the engine in Rust has a client.

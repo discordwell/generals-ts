@@ -48,7 +48,7 @@ import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
 import { keepPack } from './packs.ts'
 import { showSaid } from './sets.ts'
 import { packIn } from '../../packs/address.ts'
-import { chosenEngine, chooseEngine, type Which } from './which.ts'
+import { aboutMissions, chosenEngine, chooseEngine, type Which } from './which.ts'
 import type { PackSaid } from './packseat.ts'
 import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
@@ -283,8 +283,12 @@ function prepareForRoom(): void {
 if (!door.isAsking) prepareForRoom()
 
 const engines = element('engine').querySelector('select')!
+/** Only where Rust plays there is something to say about missions. */
+const tellMissions = (): void => { element('missions').textContent = engines.value === 'rust' ? aboutMissions() : '' }
 engines.value = chosenEngine()
+tellMissions()
 engines.addEventListener('change', () => {
+  tellMissions()
   chooseEngine(engines.value as Which)
   prepared?.worker.terminate()
   prepared = null
