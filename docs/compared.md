@@ -55,11 +55,11 @@ unit, at 24 bits, and its last bits are others. The numbers that do not depend o
 
 | Recordings | Number | The same to the end | Checksums that are the same | Half of them are the same for at least |
 | --- | ---: | ---: | ---: | ---: |
-| From the collection for tests | 10 | 2 | 2,498 of 5,513 | 18,500 frames |
-| Of one day | 41 | 17 | 10,170 of 15,127 | 17,200 frames |
+| From the collection for tests | 10 | 2 | 2,801 of 5,513 | 20,800 frames |
+| Of one day | 41 | 25 | 11,863 of 15,127 | 25,200 frames |
 | Of one day, written by other programs | 6 | 3 | 2,187 of 2,714 | 46,600 frames |
 
-The longest that is the same to the end took 29 minutes, and one is a game with three computer players. What is left is mostly the order of operations in places that are not in the list yet. In seven of all these games the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
+The longest that is the same to the end took 46 minutes, and one is a game with three computer players. What is left is mostly the order of operations in places that are not in the list yet. In seven of all these games the players' own programs lost their step shortly before the end; from there on there is nothing to compare with.
 One of the last bits is a whole frame: a script's timer of 20 seconds counts 600 frames in the program that was sold, and 601 in the reference and here.
 The six recordings of Generals in the same collection differ at the first checksum still: the list was read from a program of Zero Hour, and Generals was compiled by itself.
 
