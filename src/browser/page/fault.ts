@@ -127,6 +127,7 @@ export function watchFaults(link: Link, worker: Worker, canvas: HTMLCanvasElemen
   })
   // In a game against others.
   link.on('differs', () => show('Out of sync.', button(SAVE, () => void keep('link'))))
+  link.on('parted', () => show('Your game was out of step with the others and is back in step.', button(SAVE, () => void keep('link'))))
   const watch = setInterval(() => {
     // Seconds in which this page ran. By the clock they would be many when the computer has slept.
     const is = !document.hidden && ++silent > SILENCE

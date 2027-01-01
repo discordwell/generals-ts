@@ -3,6 +3,7 @@
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
+import type { Referees } from './referee.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
 import { type Entry, RelayRoom, type RoomNow } from './room.ts'
@@ -68,6 +69,8 @@ export class Relay {
   shelf: Shelf | null = null
   /** Who plays matches for rooms with Anti-maphack. Null: nobody, and no room can have it. */
   machines: Machines | null = null
+  /** Who plays games along that are worked out on each machine. Null: nobody. */
+  referees: Referees | null = null
   private readonly rooms = new Map<string, Kept>()
   /** Codes that rooms have had before. They are good only for those who have a place there. */
   private readonly before = new Map<string, RelayRoom>()
@@ -96,7 +99,7 @@ export class Relay {
       const { kept, stream, size } = entries
       const { code } = kept.room
       if (this.rooms.has(code) || !code.startsWith(this.sign) || (isOld && kept.room.phase === 'room')) return null
-      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines })
+      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew, machines: this.machines, referees: this.referees })
       if (kept.isStanding) this.standing.set(code, room.games)
       for (const code of room.before) this.before.set(code, room)
       this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now })
@@ -248,7 +251,7 @@ export class Relay {
   }
   private add(code: string, address: string, maker: string, now: number): Kept {
     const games = this.standing.get(code)
-    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines }), address, maker, madeAt: now, usedAt: now }
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew, machines: this.machines, referees: this.referees }), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
   }

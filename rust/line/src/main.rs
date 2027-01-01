@@ -1,7 +1,9 @@
 //! Plays games without a picture: those that a page or a robot has kept (`Game::history`), and battles that begin here. The player's folders are ZEROHOUR and GENERALS.
 //!
 //!     line again GAME [NAME=VALUE...]     plays it, and says whether all sums are those that stand in it
+//!                                         tell=600: after so many steps each time, what each player has.
 //!     line hand GAME [every=30]           every so many steps a second world takes the state of the first as bytes, and both go on side by side until the next time
+//!                                         With anew=1 it is a fresh world each time, as of a page that has just been loaded.
 //!     line save GAME [every=30]           every so many steps the first of two worlds is saved, and both go on side by side: whoever saves a game plays the same one as before
 //!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
@@ -18,6 +20,7 @@
 //!                                         in this battle so many superweapons, a third of each kind, stand around two armies and are fired in one frame by orders of their players: how many struck, and the same as `time`
 //!     line scripts GAME [from=0] [last=900]
 //!                                         which scripts of its map are carried out, and what each does
+//!     line room GAME                      a game that a page has handed over, beside one that begins with its settings alone, as a referee has it: are they the same?
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
@@ -29,6 +32,7 @@
 //!                                         A fourth of them, or all with `rates`, goes on with the other number of frames a second each time after so many steps
 //!     line late GAME [every=600]          plays it with frames that begin with a high number, lets a copy go on with 30 in place of 60 a second now and then, and names whatever has such a number still: it stands in no list
 //!                                         of xfer/src/rate.rs
+//!     line referee [port=8200] [most=4]   plays along in rooms of a relay on this machine, in so many games at once: src/net/referee.ts
 //!     line where                          where this program lies
 //!
 //! GAME is such a file, a recording of the original's form (NAME.rep), or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
@@ -44,6 +48,7 @@
 
 mod flip;
 mod hundred;
+mod referee;
 mod time;
 mod trucks;
 mod wild;
@@ -155,12 +160,29 @@ fn units(game: &Game) -> usize {
     game.world.all::<object::Object>().count()
 }
 
+/// What each player has: money, buildings, and what of his can drive or walk
+fn tell(game: &Game) {
+    let w = &game.world;
+    let has = |player: &object::Idx<object::Player>| {
+        let index = w[*player].m_playerIndex;
+        let his: Vec<_> = w.all::<Object>().filter(|it| w[*it].m_team.is_some_and(|team| w[team].m_player == index) && !w[*it].isEffectivelyDead()).collect();
+        let buildings = his.iter().filter(|it| w.rules::<object::Rules>().thing(w[**it].m_template).isKindOf(enums::KindOfType::KINDOF_STRUCTURE)).count();
+        format!("{index}: {} money, {buildings} buildings, {} units", w[*player].m_money.countMoney(), his.len() - buildings)
+    };
+    let all = w.the::<object::PlayerList>().m_players.iter().filter(|player| w[**player].m_isPlayableSide).map(has);
+    println!("frame {}: {}", w.frame, all.collect::<Vec<_>>().join("; "))
+}
+
 fn play(history: &History, words: &Words) -> Option<Game> {
     let mut game = begin(history, words);
     let begins = Instant::now();
     let mut words_said = history.words.iter().peekable();
-    for (_, orders) in orders(history) {
+    let tells = words.number("tell", u32::MAX);
+    for (step, orders) in orders(history) {
         game.frame(orders);
+        if step % tells == tells - 1 {
+            tell(&game)
+        }
         for (step, word) in game.said() {
             if words_said.next_if(|(at, _)| *at == step).is_some_and(|(_, other)| *other != word) {
                 println!("another game within the last steps before step {step}, frame {}", game.world.frame);
@@ -332,6 +354,24 @@ fn scripts(history: &History, words: &Words) -> bool {
     true
 }
 
+/// A game that a page has handed over, beside one that begins with its settings alone, as a referee has it. Both have to have the same states.
+fn room(history: &History, words: &Words) -> bool {
+    let Start::Handed(bytes) = &history.began else { return false };
+    let settings = Start::Room(text::shown(&line::Handed::read(bytes).settings));
+    let (mut page, mut referee) = (begin(history, words), begin(&History { began: settings, ..Default::default() }, words));
+    for (step, orders) in orders(history) {
+        if page.sum() != referee.sum() {
+            println!("step {step}: the referee has another state than the page");
+            show(&referee, &page.state());
+            return false;
+        }
+        page.frame(orders);
+        referee.frame(orders);
+    }
+    println!("behind frame {} both are the same, {} things", page.world.frame, units(&page));
+    true
+}
+
 fn hand(history: &History, words: &Words) -> bool {
     let every = words.number("every", 30);
     let (mut first, mut second) = (begin(history, words), begin(history, words));
@@ -340,10 +380,20 @@ fn hand(history: &History, words: &Words) -> bool {
         if step % every == 0 {
             let state = first.state();
             bytes = state.len();
+            if words.get("anew").is_some() {
+                second = begin(history, words)
+            }
             if let Err(error) = second.take(&state) {
                 println!("step {step}: {}", error.0);
                 return false;
             }
+        }
+        if first.sum() != second.sum() {
+            println!("step {step}: the sums are not the same when the state has just been taken");
+            for (one, other) in first.world.sums().into_iter().zip(second.world.sums()).filter(|(one, other)| one != other) {
+                println!("  {}: {:x}, {:x}", one.0, one.1, other.1)
+            }
+            return false;
         }
         first.frame(orders);
         second.frame(orders);
@@ -459,6 +509,7 @@ fn main() {
     let words = Words(std::env::args().skip(1).collect());
     let isGood = match &words.0.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["again", _, ..] => play(&history(&words), &words).is_some(),
+        ["room", _, ..] => room(&history(&words), &words),
         ["hand", _, ..] => hand(&history(&words), &words),
         ["save", _, ..] => save(&history(&words), &words),
         ["turns", _, ..] => turns(&history(&words), &words).inspect_err(|error| eprintln!("{error}")).is_ok(),
@@ -474,6 +525,9 @@ fn main() {
         ["time", _, ..] => time::time(&history(&words), &words),
         ["trucks", _, ..] => trucks::trucks(&history(&words), &words),
         ["hundred", _, ..] => hundred::hundred(&history(&words), &words),
+        ["referee", ..] => referee::referee(words.number("port", 8200) as u16, words.number("most", 4) as usize, words.number("threads", 1) as usize)
+            .inspect_err(|error| eprintln!("{error}"))
+            .is_ok(),
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["differ", _, a, b] => {
             let history = history(&words);

@@ -23,6 +23,8 @@ pub enum Start {
     Handed(Vec<u8>),
     /// The settings as they stand in the head of a recording, 30 or 60 frames a second, and by which rules: Optimized or Original. Whether several machines play it: then an order that a client would not let its player give does nothing. For whoever measures: so many units beside what the map has, half of them on their way to the others.
     Settings { text: String, units: u32, steps: u32, isOptimized: bool, isAmongOthers: bool },
+    /// The same as in a room: by the rules that the settings say, and nobody sits at a screen. So it has the state of everybody's page.
+    Room(String),
 }
 impl Default for Start {
     fn default() -> Start {
@@ -42,25 +44,26 @@ impl State for Start {
                 (*units, *steps).put(to);
                 (*isOptimized, *isAmongOthers).put(to)
             }
+            Start::Room(text) => {
+                2u8.put(to);
+                text.as_bytes().to_vec().put(to)
+            }
         }
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let (mut kind, mut bytes, mut numbers) = (0u8, Vec::new(), (0u32, 0u32));
         kind.take(from)?;
         bytes.take(from)?;
-        *self = if kind == 0 {
-            Start::Handed(bytes)
-        } else {
-            numbers.take(from)?;
-            let mut are = (false, false);
-            are.take(from)?;
-            Start::Settings {
-                text: String::from_utf8(bytes).map_err(|_| xfer::Error("STATE_TEXT"))?,
-                units: numbers.0,
-                steps: numbers.1,
-                isOptimized: are.0,
-                isAmongOthers: are.1,
+        let text = |bytes| String::from_utf8(bytes).map_err(|_| xfer::Error("STATE_TEXT"));
+        *self = match kind {
+            0 => Start::Handed(bytes),
+            1 => {
+                numbers.take(from)?;
+                let mut are = (false, false);
+                are.take(from)?;
+                Start::Settings { text: text(bytes)?, units: numbers.0, steps: numbers.1, isOptimized: are.0, isAmongOthers: are.1 }
             }
+            _ => Start::Room(text(bytes)?),
         };
         Ok(())
     }
@@ -121,6 +124,28 @@ impl Start {
                 crowd(&mut world, *units);
                 Ok((world, rules, 0))
             }
+            Start::Room(text) => {
+                let files = filesOf(folders, None);
+                let fresh = || Rules::load(&files).map_err(|error| error.to_string());
+                let mut game = GameInfo::parse(text, &fresh()?).ok_or("these settings are not understood")?;
+                let (order, steps) = if game.m_isLargeBattle { (Order::Fast(1), 60) } else { (Order::Exact, 30) };
+                let begin = |game: &mut GameInfo| {
+                    let mut rules = fresh()?;
+                    if order != Order::Exact {
+                        rules.repairFiles(game.repairs())
+                    }
+                    startNewGame(rules, &files, game, order, steps, threads.clone())
+                };
+                // A page lets chance choose sides, colours and places first, and then begins with what has been chosen and with the same dice anew.
+                if game.m_slot.iter().any(|slot| slot.isOccupied() && (slot.m_playerTemplate < 0 || slot.m_color < 0 || slot.m_startPos < 0)) {
+                    begin(&mut game)?;
+                }
+                let (mut world, rules) = begin(&mut game)?;
+                let scripts = world.the_mut::<ScriptEngine>();
+                scripts.m_localPlayer = None;
+                scripts.leaveToPages();
+                Ok((world, rules, 1))
+            }
         }
     }
 }
@@ -131,7 +156,7 @@ impl Start {
         let load = |files: &Arc<FileSystem>| Rules::load(files).map_err(|error| error.to_string());
         let gameOf = |settings: &str, rules: &Rules| GameInfo::parse(settings, rules).ok_or("these settings are not understood");
         let rules = match self {
-            Start::Settings { text, .. } => {
+            Start::Settings { text, .. } | Start::Room(text) => {
                 let files = filesOf(folders, None);
                 let mut rules = load(&files)?;
                 let game = gameOf(text, &rules)?;

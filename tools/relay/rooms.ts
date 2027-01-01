@@ -7,6 +7,7 @@ import { performance } from 'node:perf_hooks'
 import { Bundles } from '../../src/net/abreast.ts'
 import { Listing, type Told } from '../../src/net/listing.ts'
 import { closeWith } from '../../src/net/member.ts'
+import type { Referees } from '../../src/net/referee.ts'
 import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
@@ -80,6 +81,10 @@ export class Rooms {
   /** They play the matches of rooms with Anti-maphack, and the lines of guests are led on to them. */
   letPlay(machines: PlayingMachines): void {
     this.relay.machines = this.machines = machines
+  }
+  /** They play along where each machine works the game out for itself. */
+  letJudge(referees: Referees): void {
+    this.relay.referees = referees
   }
   /** `comes` may refuse a line. */
   take(server: Server, comes: (request: IncomingMessage) => boolean = () => true): void {

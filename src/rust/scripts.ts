@@ -68,9 +68,9 @@ export function writeScripts(hasPage: boolean): Uint8Array {
     const type = condition.getConditionType()
     if (type === Condition_ConditionType.HAS_FINISHED_SPEECH || type === Condition_ConditionType.HAS_FINISHED_AUDIO) waited.add(condition.getParameter(0)!.getString())
   }
-  out.list([...waited].sort(), name => {
+  out.list(isNetworkGame() ? [] : [...waited].sort(), name => {
     out.ascii(name)
-    out.real(isNetworkGame() ? 0 : G.TheAudio!.getAudioLengthMS(new AudioEventRTS(name)))
+    out.real(G.TheAudio!.getAudioLengthMS(new AudioEventRTS(name)))
   })
   // Whether somebody says when a film or the camera has come to its end. Among others nobody waits for that.
   out.boolean(hasPage && !isNetworkGame())

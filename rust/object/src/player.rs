@@ -302,7 +302,8 @@ fields! {
         /// The name in the map's file: "player0", "Skirmish..."
         m_playerName: AsciiString, state;
         m_playerNameKey: NameKeyType, state;
-        m_playerDisplayName: UnicodeString, state;
+        /// Only to be shown: a program that plays along knows nobody's name.
+        m_playerDisplayName: UnicodeString, derived;
         /// Of his side: what is cheaper and faster for it, and the sciences that it begins with. The neutral player has none.
         m_playerTemplate: PlayerTemplateRef, state;
         m_side: AsciiString, state;

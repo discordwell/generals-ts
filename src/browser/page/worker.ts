@@ -27,6 +27,7 @@ import { abreast } from '../../net/abreast.ts'
 import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
+import { Partings } from '../../rust/line.ts'
 import { type Built, RustLogic } from '../../rust/logic.ts'
 import { GuestMatch } from '../../guest/match.ts'
 import type { Asked } from '../../rust/match/asked.ts'
@@ -163,6 +164,8 @@ const kept = new KeptFiles()
 /** The card of the worker that draws, if this one does not. */
 let cardThere: Card | null = null
 const faults = keepFaultLog(link, times.frames, () => cardThere?.name ?? graphicsOf(canvas))
+// He hears of it, and nobody else.
+Partings.onParting = () => link.send('parted', null)
 let journal: RunningFile | null = null
 
 kept.onLost = (name, content, reason) =>

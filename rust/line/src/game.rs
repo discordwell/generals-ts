@@ -98,6 +98,11 @@ fn eachOf(mut orders: &[u8]) -> impl Iterator<Item = &[u8]> {
         Some(one)
     })
 }
+/// The other way round
+pub fn bytesOf(it: &Message) -> Vec<u8> {
+    let words = [it.kind.0 as u32, it.player as u32, it.arguments.len() as u32].into_iter().chain(it.arguments.iter().flat_map(|argument| argument.0));
+    words.flat_map(u32::to_le_bytes).collect()
+}
 fn messageOf(one: &[u8]) -> Message {
     let words: Vec<u32> = one.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
     let arguments = words[3..].as_chunks::<4>().0.iter().map(|it| Argument(*it)).collect();
@@ -136,21 +141,9 @@ impl Game {
         game.passFirstFrames();
         Ok(game)
     }
-    pub fn passFirstFrames(&mut self) {
-        while self.first > 0 {
-            self.first -= 1;
-            (0..stepsInFrame(&self.world)).for_each(|_| logic::update(&mut self.world))
-        }
-        self.world.the_mut::<Shown>().0.clear();
-        // Whether the camera is on its way the page says before the next frame.
-        let scripts = self.world.the_mut::<ScriptEngine>();
-        scripts.m_cameraMoves = scripts.m_hasPage
-    }
-    /// A game that begins here as its map has it, in frame 0. Any other stands in the frame in which the page has handed it over.
-    pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
-        let (world, rules, first) = began.world(folders, Arc::new(Threads::new(threads)))?;
+    fn of(folders: &[Arc<dyn Disk>; 2], world: World, rules: Arc<Rules>, began: Start, first: u32) -> Game {
         let history = History { began, ..Default::default() };
-        Ok(Game {
+        Game {
             world,
             allRules: RulesByRate::new(folders, rules.clone()),
             rules,
@@ -166,7 +159,22 @@ impl Game {
             said: Vec::new(),
             stood: false,
             differences: Vec::new(),
-        })
+        }
+    }
+    pub fn passFirstFrames(&mut self) {
+        while self.first > 0 {
+            self.first -= 1;
+            (0..stepsInFrame(&self.world)).for_each(|_| logic::update(&mut self.world))
+        }
+        self.world.the_mut::<Shown>().0.clear();
+        // Whether the camera is on its way the page says before the next frame.
+        let scripts = self.world.the_mut::<ScriptEngine>();
+        scripts.m_cameraMoves = scripts.m_hasPage
+    }
+    /// A game that begins here as its map has it, in frame 0. Any other stands in the frame in which the page has handed it over.
+    pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
+        let (world, rules, first) = began.world(folders, Arc::new(Threads::new(threads)))?;
+        Ok(Game::of(folders, world, rules, began, first))
     }
 
     /// A step of the game with the orders that came for it: see `eachOf`. Whether time has stood still.
@@ -328,11 +336,15 @@ impl Game {
     pub fn differs(&mut self, step: u32, words: &[u32]) {
         let said = self.history.words.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| self.history.words[at].1);
         let wanted = words.iter().copied().find(|word| words.iter().filter(|it| *it == word).count() * 2 > words.len());
-        let (Some(said), None) = (said, &self.again) else { return };
-        if wanted == Some(said) {
+        if self.again.is_some() || said.is_some() && wanted == said {
             return;
         }
-        let Some(state) = self.copies.take_before(step, SHARES + WORDS) else { return };
+        let state = said.and_then(|_| self.copies.take_before(step, SHARES + WORDS));
+        let (Some(said), Some(state)) = (said, state) else {
+            // It has taken the state of another one only a moment ago, and has no copy from before.
+            self.healed = Some((if wanted.is_some() { Healed::NeedsState } else { Healed::AsBefore }, step));
+            return;
+        };
         let wrong = self.state();
         let until = self.step;
         self.set(&state).expect("it is a copy of this very world");
@@ -385,5 +397,71 @@ impl Game {
             let first = self.history.words.partition_point(|(step, _)| *step < again.step);
             self.said = self.history.words[first..].to_vec()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use threads::Threads;
+    use world::Order;
+
+    /// A world with two players and nothing in it
+    fn game() -> Game {
+        let rules = Arc::new(Rules::default());
+        let world = logic::begin(Order::Fast(1), 1, rules.clone(), 2, Arc::new(Threads::new(1)));
+        let nothing = || Arc::new(crate::shelf::Shelf(Vec::new()));
+        Game::of(&[nothing(), nothing()], world, rules, Start::default(), 0)
+    }
+    /// Plays on until it has said a word. Behind which step, and the word
+    fn word(game: &mut Game) -> (u32, u32) {
+        loop {
+            game.frame(&[]);
+            if let Some(said) = game.said().pop() {
+                return said;
+            }
+        }
+    }
+
+    #[test]
+    fn whoever_has_no_copy_from_before_says_so_and_does_not_stay_apart() {
+        let (mut giver, mut game) = (game(), game());
+        (0..500).for_each(|_| _ = giver.frame(&[]));
+        game.take(&giver.state()).unwrap();
+        let (step, own) = word(&mut game);
+        game.differs(step, &[own ^ 1, own ^ 1, own]);
+        assert!(matches!(game.healed(), Some((Healed::NeedsState, at)) if at == step));
+        game.differs(step, &[own ^ 1, own]);
+        assert!(matches!(game.healed(), Some((Healed::AsBefore, at)) if at == step));
+        // The most have what this one has.
+        game.differs(step, &[own ^ 1, own, own]);
+        assert!(game.healed().is_none())
+    }
+
+    #[test]
+    fn a_bit_that_has_flipped_is_right_again_when_the_last_seconds_are_played_again() {
+        let (mut truth, mut game) = (game(), game());
+        for _ in 0..400 {
+            truth.frame(&[]);
+            game.frame(&[]);
+        }
+        game.said();
+        truth.said();
+        (7..1000).find_map(|number| game.world.spoil(number)).expect("something can flip");
+        assert_ne!(game.sum(), truth.sum());
+        let (step, own) = loop {
+            let (said, right) = (word(&mut game), word(&mut truth));
+            if said != right {
+                break said;
+            }
+        };
+        let right = truth.history.words.iter().find(|(at, _)| *at == step).unwrap().1;
+        game.differs(step, &[right, right, own]);
+        while game.is_healing() {
+            truth.frame(&[]);
+            game.frame(&[]);
+        }
+        assert!(matches!(game.healed(), Some((Healed::Back, at)) if at == step));
+        assert_eq!(game.sum(), truth.sum())
     }
 }

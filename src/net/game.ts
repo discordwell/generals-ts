@@ -7,6 +7,7 @@ import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
 import { Patience } from './patience.ts'
 import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting } from './protocol.ts'
+import type { Referee } from './referee.ts'
 import { beginning, EACH, Memory, Saves } from './saves.ts'
 import type { Shelf } from './shelf.ts'
 import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
@@ -59,6 +60,10 @@ const FULL = LARGEST_BLOCK - MOST.order - 0x1000
 const KEPT = 1 << 20
 /** The game sends a checksum each 100 frames. No more than one for so many are kept. */
 const SUMS = 20
+/** So many sums of the referee wait for those of the players. */
+const JUDGED = 200
+/** When he is so many frames behind, the others do not wait for his word. */
+const LATE = 10 * FRAMES_PER_SECOND
 
 /** What a game knows beside its stream. */
 export interface Past {
@@ -81,6 +86,13 @@ export interface View {
   at: number
   early: number
 }
+
+/** What the players, or the referee, have come to, and those who shall come to the same again */
+export interface Differing {
+  sums: { slot: number; sum: number }[]
+  parted: Member[]
+}
+const allOf = (sums: ReadonlyMap<number, number>): Differing['sums'] => [...sums].map(([slot, sum]) => ({ slot, sum }))
 
 const sizeOf = (entry: FrameEntry): number => 'bytes' in entry ? entry.bytes.length + 4 : 1
 
@@ -144,6 +156,10 @@ export class Game {
   private differsAt: number = Infinity
   /** Who was in the game when the relay ended, and has not come back yet. */
   private readonly returning = new Set<Member>()
+  /** One more machine that plays along, if there is one, and what it has come to behind the last of its frames */
+  private judge: Referee | null = null
+  private readonly judged = new Map<number, number>()
+  private judgedTo = 0
   /** Who has worked that frame out again, and came to the same as before. */
   private readonly stuckAt = new Set<Member>()
 
@@ -544,31 +560,56 @@ export class Game {
     for (const [of, sums] of this.sums) if (of > frame) sums.delete(seat.place)
   }
   /** The checksums of all when they are there and differ. `parted` are those who get the state of the others, and nobody else has to hear of it. Without them it is for everybody, and only the first time. */
-  compare(member: Member, frame: number, sum: number): { sums: { slot: number; sum: number }[]; parted: Member[] } | null {
+  compare(member: Member, frame: number, sum: number): Differing | null {
     if (frame > this.closed) return null
     const isPlayer = this.players.includes(member)
     const sums = this.sums.get(frame) ?? new Map<number, number>()
-    const all = (): { slot: number; sum: number }[] => [...sums].map(([slot, sum]) => ({ slot, sum }))
-    if (!isPlayer) return !member.isParted && sums.size > 0 && all().every(other => other.sum !== sum) ? { sums: all(), parted: this.canTake(member) ? [member] : [] } : null
+    if (!isPlayer) return !member.isParted && sums.size > 0 && allOf(sums).every(other => other.sum !== sum) ? { sums: allOf(sums), parted: this.canTake(member) ? [member] : [] } : null
     if (sums.size === 0 && this.sums.size * SUMS > this.closed + 1000) return null
     sums.set(member.seat.place, sum)
     this.sums.set(frame, sums)
+    return this.weigh(frame, sums)
+  }
+  get referee(): Referee | null {
+    return this.judge
+  }
+  set referee(referee: Referee | null) {
+    this.judge = referee
+    this.judged.clear()
+    this.judgedTo = 0
+  }
+  /** As compare, when the referee has said his sum. */
+  compareWithReferee(frame: number, sum: number): Differing | null {
+    this.judged.set(frame, sum)
+    this.judgedTo = Math.max(this.judgedTo, frame)
+    if (this.judged.size > JUDGED) this.judged.delete(this.judged.keys().next().value!)
+    const sums = this.sums.get(frame)
+    return sums ? this.weigh(frame, sums) : null
+  }
+  private weigh(frame: number, sums: ReadonlyMap<number, number>): Differing | null {
+    const its = this.judge ? this.judged.get(frame) : undefined
+    if (this.judge && its === undefined && frame - this.judgedTo < LATE) return null // He will say it in a moment.
     const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
     if (here.some(player => !player.isParted && !sums.has(player.seat.place))) return null
     const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, sum: sums.get(player.seat.place)! }] : [])
-    const right = usual(said)
+    const right = its === undefined ? usual(said) : usual([...said, { isParted: false, sum: its }]) ?? its
+    if (its !== undefined && its !== right) {
+      this.judge!.end('wrong')
+      this.referee = null
+    }
     for (const { player, sum } of said) if (sum === right) player.isParted = false
-    if (new Set(sums.values()).size < 2) {
+    if (new Set(sums.values()).size < 2 && (its !== right || sums.values().next().value === right)) {
       if (frame >= this.differsAt) this.differsAt = Infinity // They have worked it out again, and are together once more.
       return null
     }
     const parted = right === null ? [] : said.flatMap(({ player, isParted, sum }) => sum === right || isParted ? [] : [player])
-    if (parted.length > 0 && parted.every(player => this.canTake(player))) return { sums: all(), parted }
+    const all = its === right && its !== undefined ? [{ slot: 0, sum: its }] : allOf(sums)
+    if (parted.length > 0 && parted.every(player => this.canTake(player))) return { sums: all, parted }
     if (said.some(({ isParted }) => isParted)) return null
     if (frame >= this.differsAt) return null
     this.differsAt = frame
     this.stuckAt.clear()
-    return { sums: all(), parted: [] }
+    return { sums: all, parted: [] }
   }
   /** Behind a frame for which nobody has the sum of the most. When all have tried in vain the one in the first slot is right, and the others get his state. */
   stuck(member: Member, frame: number): void {

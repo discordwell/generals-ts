@@ -12,6 +12,7 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants, gzip } from 'node:zlib'
 import { type Count, Front, type FromVersion, type ToVersion } from '../relay.ts'
 import { namedMachines } from './machines.ts'
+import { NativeReferees } from './referee.ts'
 import { HAS_MACHINES, NO_LIST, Page, relayServer } from './server.ts'
 import { Disk } from './shelf.ts'
 import { tryPage } from './trial.ts'
@@ -35,11 +36,12 @@ const exit = (code = 0): void => process.exit(code)
 
 function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean): void {
   const say = (message: FromVersion): void => void process.send!(message)
-  const machines = namedMachines()
+  const machines = namedMachines(), { REFEREE: referee } = process.env
   const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`)
   const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
+  if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
   const count = (): Count => {
     const { user, system } = process.cpuUsage()
     const { up, down } = WebSocketLine.traffic

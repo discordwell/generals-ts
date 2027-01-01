@@ -1,7 +1,11 @@
 // Invented time and invented lines, so that hours of games over the relay run in seconds: the relay and the clients are the real ones.
 
 import type { Client, Connect } from '../src/net/client.ts'
-import { BRIDGED, CHANGES } from '../src/net/line.ts'
+import { blocksOf } from '../src/net/game.ts'
+import { BRIDGED, CHANGES, type FrameEntry } from '../src/net/line.ts'
+import { giverIn, isAnew, Pack } from '../src/net/pack.ts'
+import { type Referee } from '../src/net/referee.ts'
+import type { Store } from '../src/net/streams.ts'
 import type { Connection } from '../src/net/member.ts'
 import { joined } from '../src/net/bytes.ts'
 import { Relay } from '../src/net/relay.ts'
@@ -288,6 +292,54 @@ function numberIn(bytes: Uint8Array): number {
 /** What a machine says of its state in each hundredth frame: as in the engine in Rust another number than when it is asked for the sum of all of it. */
 export const wordOf = (state: number): number => ~state >>> 0
 
+/** The state of a game behind an entry of a frame */
+const mixed = (state: number, entry: FrameEntry): number => Math.imul(Math.imul(state ^ entry.slot, 0x01000193) ^ ('bytes' in entry ? sumOf(entry.bytes) : CHANGES.indexOf(entry.change)), 0x01000193)
+
+/** A referee as the relay sees him, who reckons as the robots do. */
+export class Seeing implements Referee {
+  private pack: Pack
+  private readonly slots: number
+  private at = 0
+  private isAsked = false
+  private said: { frame: number; sum: number }[] = []
+  private readonly given = new Map<number, number>()
+  readonly states: number[] = [0]
+  /** In this frame something goes wrong in this machine. */
+  partsAt = Infinity
+  isGone = false
+  ended: 'over' | 'wrong' | null = null
+
+  constructor(slots: number) {
+    this.slots = slots
+    this.pack = new Pack(slots)
+  }
+  follow(stream: Store): void {
+    for (const { at, block } of blocksOf(stream.read(this.at, stream.length))) {
+      if (this.at + at === 0) continue
+      if (isAnew(block)) {
+        this.pack = new Pack(this.slots)
+        this.isAsked = giverIn(block) !== null
+        continue
+      }
+      const frame = this.states.length, state = (this.pack.read(block).reduce(mixed, this.states[frame - 1]!) ^ Number(frame === this.partsAt)) >>> 0
+      this.states.push(state)
+      if (this.isAsked || frame % 100 === 0) this.said.push({ frame, sum: this.isAsked ? state : wordOf(state) })
+      if (this.isAsked) this.given.set(frame, state)
+      this.isAsked = false
+    }
+    this.at = stream.length
+  }
+  sums(): readonly { frame: number; sum: number }[] { return this.said.splice(0) }
+  state(frame: number): { sum: number; bytes: Uint8Array } | null {
+    const sum = this.given.get(frame)
+    return sum === undefined ? null : { sum, bytes: bytesOf(sum, 1 << 20) }
+  }
+  end(why: 'over' | 'wrong'): void {
+    this.ended = why
+    this.isGone = true
+  }
+}
+
 /** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
 export class Robot {
   client: Client
@@ -386,14 +438,10 @@ export class Robot {
       const entries = client.take(frame)!
       let state = this.states[frame - 1]!
       for (const entry of entries) {
-        state = Math.imul(state ^ entry.slot, 0x01000193)
-        if (!('bytes' in entry)) {
-          state = Math.imul(state ^ CHANGES.indexOf(entry.change), 0x01000193)
-          this.changes.push({ frame, slot: entry.slot, change: entry.change, at: now })
-        }
+        state = mixed(state, entry)
+        if (!('bytes' in entry)) this.changes.push({ frame, slot: entry.slot, change: entry.change, at: now })
         else {
           const sum = sumOf(entry.bytes)
-          state = Math.imul(state ^ sum, 0x01000193)
           if (entry.slot !== this.slot || this.orders.length === 0) continue
           const place = this.orders.findIndex(order => order.sum === sum)
           if (place < 0 && this.isReloaded) continue // From the page before.

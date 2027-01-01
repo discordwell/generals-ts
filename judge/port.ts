@@ -17,6 +17,7 @@
  * --sums <file> writes a line "frame checksum" for each checksum of a recording's game that the port makes, - prints it: judge/retail.ts.
  * --turns, --parts, --holes and --deeds leave parts of the engine out, to compare one that is not whole yet: judge/holes.ts.
  * --trace <file> writes each script that is asked and what it says, and each action that is done: judge/rustscripts.ts.
+ * --rust 4 lets the engine in Rust play, with four threads, as ?rust does in a page: after `rust/x wasm web`. Of a recording of its own it says whether all checksums came out again. --game FILE keeps the game for `rust/x run line again FILE`.
  * --beside <file> writes what a saved game that is loaded does not say of its map: src/rust/beside.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -24,6 +25,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { G, GAME_REPLAY, GAME_SKIRMISH, GameInfoToAsciiString, GameLogicRandomValue, GlobalDataFile, HeadlessGameEngine, mountFolder, ParseAsciiStringToGameInfo, playGenerals, RecorderModeType, SaveCode, SaveFileType, setStringInRegistry, SkirmishGameInfo, Version, XferDisk } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
+import type { RustLogic } from '../src/rust/logic.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { makeHoles } from './holes.ts'
@@ -35,7 +37,7 @@ import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, 'user-maps': { type: 'string' }, sums: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
   start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' }, trace: { type: 'string' } } })
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' }, trace: { type: 'string' }, rust: { type: 'string' }, game: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -59,6 +61,12 @@ G.TheVersion.setVersion(1, values.generals ? 8 : 4, 0, 0, '', '', '', '')
 if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
+let rust: RustLogic | null = null
+if (values.rust) {
+  const { rustLogic } = await import('../tools/rust/node-logic.ts')
+  rust = await rustLogic(values.generals ? [resolve(game)] : [resolve(game), resolve(game, 'ZH_Generals')], Number(values.rust))
+  engine.m_logicElsewhere = rust
+}
 engine.init_int_char(2, ['port', '-headless'])
 console.log(`engine ready after ${seconds()}`)
 
@@ -102,6 +110,7 @@ function save(frame: number): void {
   writeFileSync(join(values.to ?? '.', name), XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory(name))!)
 }
 let frames = 0
+let played: Uint8Array | null = null
 const replay = what.startsWith('replay ')
 const playing = (): boolean => replay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff : frames === 0 || G.TheGameLogic!.isInGame()
 try {
@@ -117,11 +126,13 @@ try {
   }
   while (playing() && G.TheGameLogic!.getFrame() <= last) {
     speed?.begin()
+    // In the last round of a recording the game is cleared away.
+    if (values.game && rust?.isPlaying) played = rust.history()
     G.TheGameClient!.updateHeadless()
     if (values.view && G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() > 0) updateView()
     if (values.scripts && G.TheGameLogic!.isInGame()) runScript(values.scripts)
-    if (!replay) G.TheMessageStream!.propagateMessages()
-    G.TheGameLogic!.UPDATE()
+    if (!replay || rust) G.TheMessageStream!.propagateMessages() // The page does it in each round, and by this way its own checksum comes to be compared with that of the recording.
+    ;(engine.m_logicElsewhere ?? G.TheGameLogic!).UPDATE()
     if (speed) await speed.end()
     const frame = G.TheGameLogic!.getFrame()
     if (fault && frame === Number(when)) plantFault()
@@ -135,8 +146,10 @@ try {
   await speed?.finish()
   console.log(`${frames} frames, the logic stands at frame ${G.TheGameLogic?.getFrame()}, after ${seconds()}`)
   if (scriptsRun()) console.log(scriptsRun())
+  if (replay) console.log(G.TheRecorder!.m_crcInfo?.sawCRCMismatch() ? 'the checksums are not those of the recording' : 'the checksums are those of the recording')
 }
 if (values.record) {
   G.TheRecorder!.stopRecording()
   writeFileSync(values.record, XferDisk.files.get(`${G.TheRecorder!.getReplayDir()}${G.TheRecorder!.getLastReplayFileName()}${G.TheRecorder!.getReplayExtention()}`)!)
 }
+if (values.game && played) writeFileSync(values.game, played)

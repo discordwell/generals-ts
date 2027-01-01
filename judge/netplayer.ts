@@ -122,6 +122,13 @@ export interface Report {
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
+/** What the recorder has of this game, where its files are in the memory of this program */
+function ownRecording(): Uint8Array | undefined {
+  const recorder = G.TheRecorder!
+  recorder.stopRecording()
+  return XferDisk.files.get(`${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`)
+}
+
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
 const LONGEST_ROUND = 50
@@ -407,6 +414,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         say({ kind: 'file', name: 'rep', data: base64(XferDisk.files.get(`${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`)!) })
       }
     }
+    const recording = elsewhere && ownRecording()
+    if (recording) say({ kind: 'file', name: 'rep', data: base64(recording) })
     letGo(performance.now())
     say({ kind: 'done', report: {
       ...report, slot, since: performance.timeOrigin + playsSince, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], slowest, thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,

@@ -288,6 +288,7 @@ export class RustLogic {
 
   /** All that is needed to play this game again without a page, for rust/line, and the whole state as it is now. */
   history(): Uint8Array { return this.bytesOf(this.exports.play_history()) }
+  get isPlaying(): boolean { return this.frame !== -1 }
   state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
   /** For a test: a bit of Rust's state is another one. What it was. */
   spoil(number: number): string { return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number))) }

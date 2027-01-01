@@ -11,6 +11,7 @@ import { Freight } from './freight.ts'
 import type { Game } from './game.ts'
 import type { Member } from './member.ts'
 import { downPacket, FRAMES_PER_SECOND, type HasState, NEAR, type OfState, SLOTS, type UpLetter } from './protocol.ts'
+import { REFEREE } from './referee.ts'
 import type { SavedState } from './saves.ts'
 import { HEAD, Inflow, Store, sumOn } from './streams.ts'
 
@@ -40,8 +41,9 @@ interface State {
   /** Behind this frame, and the place in the stream from which on the frames go on. */
   frame: number
   at: number
-  /** Null: it was kept. */
+  /** Null: it was kept, or the referee gives it. */
   giver: Member | null
+  isOfReferee: boolean
   inflow: Inflow
   store: Store
   /** 0 until the first bytes have come. */
@@ -73,7 +75,8 @@ export class Handover {
   /** The newest last. */
   private states: State[] = []
   /** Who was asked last, as long as it is not in the stream, and behind which frame. */
-  private asked: { giver: Member; at: number } | null = null
+  private asked: { giver: Member | null; at: number } | null = null
+  private refereeRests = -Infinity
   /** To whom it goes. */
   private readonly flows = new Map<Member, Flow>()
   private members: readonly Member[] = []
@@ -115,7 +118,7 @@ export class Handover {
     const { game, asked } = this
     this.members = members
     if (asked && game.marked && game.marked.frame > asked.at) {
-      this.states.push({ ...this.begin(game.marked, now), giver: asked.giver })
+      this.states.push({ ...this.begin(game.marked, now), giver: asked.giver, isOfReferee: asked.giver === null })
       this.asked = null
     }
     for (const state of [...this.states]) this.look(state, members, now)
@@ -131,7 +134,7 @@ export class Handover {
   }
   private begin({ frame, at }: { frame: number; at: number }, now: number): State {
     return {
-      frame, at, giver: null, inflow: new Inflow(), store: new Store(0x10000), size: 0, sum: null, sums: new Map(), movedAt: now, cameAt: 0, usedAt: now, before: sumOn(0, this.game.stream.read(0, at)), taken: 0, refused: new Set(), isKept: false,
+      frame, at, giver: null, isOfReferee: false, inflow: new Inflow(), store: new Store(0x10000), size: 0, sum: null, sums: new Map(), movedAt: now, cameAt: 0, usedAt: now, before: sumOn(0, this.game.stream.read(0, at)), taken: 0, refused: new Set(), isKept: false,
     }
   }
   /** One that is there, or null: it has to come first. */
@@ -144,7 +147,7 @@ export class Handover {
     const kept = this.game.saves.states.findLast(({ frame }) => isGood({ frame }, Infinity) && !this.states.some(state => state.frame === frame && state.refused.has(member)))
     // Whoever sees the game later gets one of then, and the others one of now, if there is anybody who can give it.
     if (isLate && kept && isGood(kept, FAR)) return this.fromShelf(kept, now)
-    if (this.asked || this.states.some(({ frame, giver }) => giver && frame > frames)) return null
+    if (this.asked || this.states.some(({ frame, giver, isOfReferee }) => (giver || isOfReferee) && frame > frames)) return null
     const place = this.game.phase === 'playing' ? this.nextGiver(now) : null // Before that no frame is closed in which somebody could be asked.
     if (place !== null) this.game.ask(place)
     return place === null && kept ? this.fromShelf(kept, now) : null
@@ -164,6 +167,13 @@ export class Handover {
     return state
   }
   private look(state: State, members: readonly Member[], now: number): void {
+    if (state.isOfReferee && state.size === 0) {
+      const its = this.game.referee?.state(state.frame)
+      if (!its) return this.game.referee && now - state.movedAt <= PATIENCE ? undefined : this.fail(state, now)
+      state.store.append(its.bytes)
+      Object.assign(state, { size: its.bytes.length, sum: its.sum, cameAt: now, movedAt: now })
+      this.game.saves.take(state.frame, its.bytes, true)
+    }
     const { giver, store, size, sums, cameAt, movedAt, frame } = state
     const isWhole = size > 0 && store.length === size
     if (!isWhole && (now - movedAt > PATIENCE || !giver || !members.includes(giver))) return this.fail(state, now)
@@ -174,7 +184,7 @@ export class Handover {
     }
     if (isWhole && state.sum !== null && !state.isKept) {
       state.isKept = true
-      if (giver) this.game.saves.keep({ frame, at: state.at, sum: state.sum, size })
+      if (giver || state.isOfReferee) this.game.saves.keep({ frame, at: state.at, sum: state.sum, size })
     }
     for (const flow of this.flows.values()) if (flow.state === state) state.usedAt = now
     // Those who see the game later need it later.
@@ -191,6 +201,10 @@ export class Handover {
    */
   private nextGiver(now: number): number | null {
     const { members, game, given } = this
+    if (game.referee && !this.asked && now > this.refereeRests) {
+      this.asked = { giver: null, at: game.closed }
+      return REFEREE
+    }
     const cost = (member: Member): number => {
       const { seat, ran, isOwner } = member
       return (seat.place < SLOTS ? 1e6 : 0) + (isOwner ? 1e5 : 0) + seat.delay + (game.closed - ran) * 1000 / FRAMES_PER_SECOND + (given.get(member) ?? 0) * HAS_GIVEN
@@ -203,6 +217,7 @@ export class Handover {
   }
   private fail(state: State, now: number): void {
     if (state.giver) state.giver.isNotAskedUntil = now + NOT_ASKED
+    if (state.isOfReferee) this.refereeRests = now + NOT_ASKED
     this.game.saves.drop(state.frame)
     this.drop(state)
   }
