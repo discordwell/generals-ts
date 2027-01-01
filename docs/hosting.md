@@ -151,6 +151,25 @@ whether his browser and his graphics card can draw it, whether a battle of 500 r
 
 The link works as long as the address does. One of the house or the router stays the same, and a tunnel has another one on the next evening.
 
+## How old may a computer be
+
+Nobody's computer holds up the others, however old it is: one second of the match takes one second for all. What an old one decides is how its own player fares. So it is for eight who are at war for a quarter of an hour, by [an emulated laptop](old-laptop.md#in-a-room) with two processors and no measured graphics card, one run each:
+
+| Of a guest's computer one processor is | Up to eight players, where each computer works the match out | Where a machine plays the match for all ([Anti-maphack](hosted.md)) | What you may say to him |
+|---|---|---|---|
+| a laptop's of 2018, such as an Intel i3-8130U (Geekbench 6: [1,141](https://www.cpu-monkey.com/en/benchmark-intel_core_i3_8130u-geekbench_6_single_core) for one core) | On a map for eight of the game's own he is with the others all the time, with 46 to 60 pictures a second. On Meridian, our largest, for nine minutes, and then now and then with a few pictures a second and up to ten seconds late. He keeps his army | Full speed | "Come. Close other programs, and plug in the charger." |
+| two thirds as fast, some 800 | On a map of the game's own as the one above. On Meridian he falls back after four minutes, and two minutes later a computer leads his army | Full speed | "Come. Not on the largest maps, unless a machine plays." |
+| half as fast, some 600 | He falls back within five minutes, also on a map of the game's own | Full speed | "You can play where a machine plays the match for all." |
+| a third as fast, such as an [i5-3317U](https://www.cpu-monkey.com/en/benchmark-intel_core_i5_3317u-geekbench_6_single_core) of 2012 or a [Celeron N4020](https://www.cpu-monkey.com/en/compare_cpu-intel_celeron_n4020-vs-intel_core_i5_3317u) of 2019, some 400 | Not tried | 29 to 30 of 30 frames and some 43 pictures a second, also after a quarter of an hour. It takes two minutes until he sees the map | "You can play there too. Open the link five minutes before the others." |
+
+- **Memory:** 8 GB are enough for eight on the largest map: the browser takes 2.3 GB there, with what lies on the card. Nobody has tried 4 GB.
+- **The graphics card is what nobody has measured:** all of this is without the time that an old card needs for a picture. The page takes back by itself what makes it late.
+- **For the others** there is one difference: as soon as one computer cannot do 60 steps of the match a second, all go on with 30. Everything lasts as long and is as fast.
+- **The host himself** may sit at such a laptop, with this program on it: on Meridian the others had full speed too. That was tried with a laptop that was somewhat faster than the first row.
+- **Who wants to know it** presses "Check my computer" behind the link of [the check](#are-you-ready), some days before. It plays a battle of 500 on his own computer and says what it can do.
+
+When he is fifteen seconds late a computer leads his army, until he is with the others again. He reads "Your computer is too slow. Close other programs." and nobody else reads anything.
+
 ## What nobody has tried
 
 - Windows' warning before `host.cmd` and its question about the firewall, on a computer at home.

@@ -22,7 +22,7 @@ Everybody has the rest: only what somebody on the map has becomes round, the unp
 With `--limit` it says yes or NO to memory, to 28 frames of the logic and to 30 pictures a second, and ends with 1 when something is a NO. So it says when it gets worse.
 
 - **The card** draws nothing, counts, and has the name of an Intel UHD Graphics 620, so the page chooses for that one. What lies on it is counted, since on such a laptop that is the same memory.
-- **The two slow processors** are made by control groups: no thread of the browser gets more than a part of one. How large a part says a small piece of work whose time on a quiet machine is known (`tools/laptop/speed.ts`). A second of the processor is worth less on a machine that has much to do: 0.4 to 0.9 of a quiet one on ours. Each line says how much it was.
+- **The two slow processors** are made by control groups: no thread of the browser gets more than a part of one. How large a part says a small piece of work whose time on a quiet machine is known (`tools/laptop/speed.ts`). A second of the processor is worth less on a machine that has much to do: 0.4 to 0.9 of a quiet one on ours. Each line says how much it was. What a thread had too much is taken from its next half second, since the kernel is not exact in such small parts. `--of 0.18` makes an older laptop.
 - **How much memory it has** the page asks the browser. `DEVICE_MEMORY=8` in front of any tool that opens the page answers for it: where there is more, the page makes larger pictures itself, and a guest with 8 GB gets none of that.
 - **Who holds the memory:** `--heap worker` reads a snapshot of a worker and adds it up by the way to each thing, `--makers` says it of the card, and `rust/x run start` with `memory=yes` of the engine in Rust, natively.
 
@@ -39,10 +39,34 @@ On 1 January 2027, 1366 by 768, Graphics Upscaled as the page chooses it, with `
 | Eight on Meridian, our largest map, after ten minutes, in the thick of it | 2,125 (426) | 29.4 | 55 |
 | A guest of a match of 64 that another machine plays, after a minute | 1,276 (153) | 30.0 | 60 |
 
-So a game for two stays far below 2.5 GB, and eight on the largest map are 51 MB above it. That one was measured three times in an afternoon: twice it went at full speed, and once with 20 frames a second and a halt of two seconds, and nobody knows why. In the last run there were 14 halts of 0.15 to 0.46 seconds in 20 seconds, while the debugger looked on. How the page of a guest goes late in a match of 64 is not known: the machine that played it for all was the slow one in that run, with 14 to 27 of its 60 steps a second, and the page was idle for 61 of 100.
+These rows are of a laptop that was faster than it should be: until the evening of that day the kernel let each thread have up to twice its part of a processor. With the same tool eight on Meridian after ten minutes took 1,585 MB and 331 on the card in the evening, and no halt of the engine's worker was longer than 0.15 seconds but the one in which the debugger began. In the afternoon there had been 14 in 20 seconds; the same commit had none on a machine with less to do, so they were most likely not the game's.
+
+## In a room
+
+    FAST=1 rust/x wasm web && FAST=1 rust/x wasm drawpage
+    node tools/netrobot.ts FOLDER --war --large --rust 1 --map Meridian --seconds 900 --lines 25/0,40/0,60/0,90/0.5,125/0,60/1,35/0,80/0.5 --in node,light,light,light,light,light,light,laptop
+
+plays a match of eight people in real time over a real relay and bad lines. The last one has the laptop: the whole page, two slow processors. Computers lead all armies, so that there is a war (`--war`), but the relay waits for nobody less than in a match of people. `--laptop 0.25x2` is an older one, and `--relay-on 7` lets the relay run on it too, as for somebody who hosts. For each minute it says how the clock of all goes, how far behind he is and how far the others are, and how much of a processor his busiest thread had, which shows whether the laptop was as slow as it should be.
+
+On 1 January 2027, fifteen to eighteen minutes each, one run each, with the limits that hold. The clock went at 100 % for all others in every minute of every run, and they were 0.1 to 0.3 seconds behind in the middle.
+
+| A processor, of a quiet one of ours | Map | How long he keeps up | Pictures a second meanwhile | Then |
+|---:|---|---|---:|---|
+| 0.36 | Twilight Flame, for eight, some 500 things in the end | to the end | 46 to 60 | 2.8 seconds behind at most |
+| 0.25 | Twilight Flame | to the end | 49 to 59 | 2.1 seconds behind at most |
+| 0.18 | Twilight Flame | less than five minutes | not kept | 78 seconds behind after five minutes |
+| 0.36 | Meridian, some 3,200 things | nine minutes, but for the first, in which he was up to 20 seconds behind | 51 to 59 | 1 to 6 pictures a second in some minutes and 56 in others, up to 10.6 seconds behind. He keeps his army |
+| 0.25 | Meridian | four minutes | 37 to 58 | a computer leads his army from the sixth minute on, and he does not come back |
+| 0.18 | Meridian | five minutes | 55 to 58 | from the eleventh minute on |
+
+As a guest of a match that a machine plays he works nothing out. With 0.13 of a processor, eight armies on Meridian and 3,400 things after fifteen minutes he had 28.8 frames and 42 pictures a second and 1.1 GB, but the first picture came after 129 seconds.
+
+**What held all others up until that afternoon was no slow machine.** Where a worker of its own draws, a page that was three frames behind ran ten a second and was idle three quarters of the time, and the relay took it for a slow one: the clock of all fell to 20 % again and again, 83 % in the mean with one laptop among eight on Twilight Flame and 72 % on Meridian. `FramePacer.isRoundDue` is the repair, and since then the relay slows its clock for nobody ([multiplayer.md](multiplayer.md#the-relay-sets-the-pace)).
+
+**Once a day** `tools/watch/laptop.sh` plays three games for two on it and says by how much memory has grown and speed has fallen since the day before.
 
 ## What nobody knows yet
 
-- **What a real card takes.** All of this is our own code. What the driver and an Intel UHD Graphics 620 need for a picture nobody has measured. Intel's paper on the architecture (*The Compute Architecture of Intel Processor Graphics Gen9*) says 24 units with 384 operations a cycle together, and nothing of points or triangles. By count our own ground reads 12 to 17 textures for each point and the game's 4. Where a processor draws it took three to six times as long.
-- **How slow the laptop really is.** One of its processors is taken for 0.36 of a quiet one of ours, by published numbers of Geekbench 6 of which only the laptop's was looked up. Nobody has run the two beside each other.
+- **What a real card takes.** All of this is our own code. What the driver and an Intel UHD Graphics 620 need for a picture nobody has measured. Intel's paper on the architecture (*The Compute Architecture of Intel Processor Graphics Gen9*) says 24 units with 384 operations a cycle together, and nothing of points or triangles. By count our own ground reads 12 to 17 textures for each point and the game's 4. Where a processor draws a picture with it took about four times as long, and with what a weak card gets of it less than twice ([better-graphics.md](better-graphics.md)).
+- **How slow the laptop really is.** One of its processors is taken for 0.36 of a quiet one of ours, by published numbers of Geekbench 6 of which only the laptops' were looked up ([hosting.md](hosting.md#how-old-may-a-computer-be)). Nobody has run the two beside each other.
 - **The browser's own twelve tabs,** and a machine that begins to put memory onto its disk.
