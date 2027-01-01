@@ -229,7 +229,13 @@ pub fn dealDamageInternal(
     let dealer = source.filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_PROJECTILE)).and_then(|it| Object::getProjectileUpdateInterface(w, it));
     let dealerID = dealer.map_or(sourceID, |(module, pui)| (pui.projectileGetLauncherID)(w, module));
 
+    // A field clears away those that were at its place before it. In the original it shoots while it is made, and one that comes with it, out of the same bomb, is not on the map yet. In this order both are there when they shoot.
+    let isField = w.isOptimized() && t.m_damageType == DamageType::DAMAGE_HAZARD_CLEANUP;
+    let madeIn = |w: &Now, it: Obj| w[it].m_safeOcclusionFrame.wrapping_sub(Object::getTemplate(w, it).m_occlusionDelay);
     for (curVictim, curVictimDistSqr) in victims {
+        if isField && source.is_some_and(|source| madeIn(w, curVictim) >= madeIn(w, source)) {
+            continue;
+        }
         let mut killSelf = false;
         // anytime something is designated as the "primary victim" (ie, the direct target of the weapon), we ignore all the "affects" flags.
         if let Some(source) = source

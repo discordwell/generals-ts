@@ -346,6 +346,55 @@ Object Fireman
   End
   Locomotor = SET_NORMAL Legs
 End
+Weapon Core
+  PrimaryDamage = 200
+  PrimaryDamageRadius = 10
+  AttackRange = 15
+  DamageType = HAZARD_CLEANUP
+  RadiusDamageAffects = ALLIES ENEMIES NEUTRALS
+  ClipSize = 1
+  ClipReloadTime = 100000
+End
+Object Puddle
+  KindOf = IMMOBILE CLEANUP_HAZARD INERT NO_COLLIDE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 1
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = FireWeaponUpdate Tag_2
+    Weapon = Core
+  End
+  Behavior = DestroyDie Tag_3
+  End
+End
+ObjectCreationList Puddles
+  CreateObject
+    ObjectNames = Puddle
+    Count = 2
+  End
+End
+Object Canister
+  KindOf = IMMOBILE INERT NO_COLLIDE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 1
+  GeometryHeight = 1
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = LifetimeUpdate Tag_2
+    MinLifetime = 1000
+    MaxLifetime = 1000
+  End
+  Behavior = CreateObjectDie Tag_3
+    CreationList = Puddles
+  End
+  Behavior = DestroyDie Tag_4
+  End
+End
 ";
 
 fn hit(game: &mut Field, it: Obj, m_damageType: DamageType, m_deathType: DeathType, m_amount: Real, source: Option<Obj>) {
@@ -658,4 +707,19 @@ fn in_the_originals_order_questions_are_asked_one_after_the_other() {
     assert_eq!(all, each);
     assert!(each.iter().any(|count| *count > 20), "{each:?}");
     assert!(asked.into_inner().unwrap().into_iter().eq((0..100).chain(0..100)))
+}
+
+/// A field clears away the older one at its place and leaves the one that came with it, out of the same bomb. In the fast order both were gone in their first frame: a carpet of nuclear bombs left nothing.
+#[test]
+fn a_field_clears_away_older_ones_and_not_its_twin() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let old = game.put(b"Puddle", 1, 300.0, 300.0);
+        let old = game.w.number(old);
+        game.put(b"Canister", 1, 300.0, 300.0);
+        run(&mut game, 0.5);
+        assert!(game.w.find::<Object>(old).is_some(), "{way:?}");
+        run(&mut game, 1.5);
+        assert_eq!((game.w.find::<Object>(old).is_some(), soldiers(&game).len()), (false, 2), "{way:?}")
+    }
 }
