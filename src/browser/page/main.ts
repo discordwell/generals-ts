@@ -27,7 +27,6 @@ import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchOut } from './out.ts'
 import { watchResults } from './results.ts'
 import { takePass } from './pass.ts'
-import { watchPutAway } from './putaway.ts'
 import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { keepFull } from './full.ts'
@@ -670,7 +669,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     if (document.hasFocus()) link.send('focus', true)
     if (awake && !document.hidden) stayAwake(true) // A hidden page loses it.
   }, { signal })
-  watchPutAway(() => link.send('put away', new Date().toLocaleString()), signal)
+  document.addEventListener('freeze', () => link.send('put away'), { signal })
   addEventListener('beforeunload', event => event.preventDefault(), { signal }) // Or the game would be lost by a slip of the hand.
 
   canvas.width = start.width

@@ -3,24 +3,25 @@
 /** So long a tab is hidden before its game is saved, in milliseconds. Browsers wait for ten minutes and more. */
 export const HIDDEN = 60_000
 
-/** Calls `save` once whenever the page has been hidden for so long, or when the browser stops it sooner. */
-export function watchPutAway(save: () => void, signal: AbortSignal, page: Pick<Document, 'hidden' | 'addEventListener'> = document): void {
+/** Calls `save` once whenever the page has been hidden for so long, or when the browser stops it sooner. For a worker: in Safari no timer of a hidden page goes off. */
+export function watchPutAway(save: () => void): { hide(is: boolean): void; stop(): void } {
   let timer: ReturnType<typeof setTimeout> | undefined
   const end = (): void => {
     clearTimeout(timer)
     timer = undefined
   }
-  const now = (): void => {
+  const stop = (): void => {
     if (timer === undefined) return // It is saved, or not hidden.
     end()
     save()
   }
-  page.addEventListener('visibilitychange', () => {
-    end()
-    if (page.hidden) timer = setTimeout(now, HIDDEN)
-  }, { signal })
-  page.addEventListener('freeze', now, { signal })
-  signal.addEventListener('abort', end)
+  return {
+    hide(is) {
+      end()
+      if (is) timer = setTimeout(stop, HIDDEN)
+    },
+    stop,
+  }
 }
 
 /** Whether the browser has thrown this page away and made it anew. */
