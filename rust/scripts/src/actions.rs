@@ -21,6 +21,7 @@
 //!
 //! Camera, films, sounds, texts and windows are the page's: such an action goes there as it stands (`Does::Page`).
 
+use std::cell::Cell;
 use crate::buttons::*;
 use crate::conditions::*;
 use crate::engine::*;
@@ -1844,7 +1845,8 @@ fn useOnNearestOf(w: &mut Now, p: &[Parameter], alsoNeutral: bool, types: Option
     let (Some(source), Some(pos)) = (sourceOf(w, &group, button), centerOf(w, &group)) else { return };
     let player = Team::getControllingPlayer(w, team);
     let these = [Relationship::ENEMIES, if alsoNeutral { Relationship::NEUTRAL } else { Relationship::ENEMIES }];
-    let may = |it: &Obj| isOfThese(w, player, *it, &these) && isOffMap(w, *it) == isOffMap(w, source) && is(w, *it);
+    // First what nearly none of them is: all things of the map are asked.
+    let may = |it: &Obj| is(w, *it) && isOffMap(w, *it) == isOffMap(w, source) && isOfThese(w, player, *it, &these);
     let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(&it)).into_iter().map(|(it, _)| it);
     let isExact = w.isExact();
     let isValid = |it: &Obj| isValidToUseOn(w, button, source, Some(*it));
@@ -1882,7 +1884,14 @@ pub(crate) fn doTeamUseCommandButtonOnNearestBuildingClass(w: &mut Now, p: &[Par
 }
 pub(crate) fn doTeamUseCommandButtonOnNearestObjectType(w: &mut Now, p: &[Parameter]) {
     let types = templatesNamed(w, p[2].getString());
-    useOnNearestOf(w, p, true, Some(&types), |w, it| isOneOf(w, it, &types))
+    // Of each template it is asked once: in a war of sixty-four each computer asks this every second of ten thousand things and a long list.
+    let known = vec![Cell::new(None); rules(w).TheThingFactory.room()];
+    useOnNearestOf(w, p, true, Some(&types), |w, it| {
+        let known = &known[w[it].m_template.index()];
+        let is = known.get().unwrap_or_else(|| isOneOf(w, it, &types));
+        known.set(Some(is));
+        is
+    })
 }
 /// The dearest enemy within this distance
 pub(crate) fn doSkirmishCommandButtonOnMostValuable(w: &mut Now, p: &[Parameter]) {
