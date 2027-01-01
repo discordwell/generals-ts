@@ -795,7 +795,9 @@ impl Scene {
         if self.enhance.shapes > 0 {
             self.shapes.work(&self.models, &self.geometry, self.frames.groups.iter().map(|group| group.model), lay_round);
         }
+        let (hour, falls) = (self.weather.hour(), self.effects.snow.map_or(0.0, |snow| snow.velocity));
         if let Some(ground) = &mut self.ground {
+            ground.land.go_on(view.time, falls, hour);
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
             ground.winter.is_night = self.weather.is_night();
@@ -897,7 +899,6 @@ impl Scene {
             }
         }
         ground.grown = Pressed { texture: self.green.draw(self.trees.as_ref(), &mut self.tracks, ground, view, way, sun), way };
-        ground.land.go_on(view.time, self.effects.snow.map_or(0.0, |snow| snow.velocity), hour);
     }
 
     /// The shade of trees, over the ground and its roads
@@ -1728,6 +1729,29 @@ mod tests {
         let mut items = [1, 2, 2].map(|triangle| Item { place: [0.0, 0.0, 0.5], turn: 7, triangle, ..Item::default() });
         layers(&mut items, &mut Vec::new());
         assert_eq!(items.map(|item| item.layer), [0, 1, 1]);
+    }
+
+    /// The view for which tracks are pressed, before a picture, has no time.
+    #[test]
+    fn the_land_dries_when_the_rain_has_ended() {
+        let mut scene = Scene::default();
+        scene.set_ground(&[0, 9, 9, 0, 10f32.to_bits(), 1f32.to_bits(), 0, 0]).unwrap();
+        let mut time = 0.0;
+        let mut pass = |scene: &mut Scene, seconds: u32, velocity: f32| {
+            scene.effects.snow = Some(crate::effects::Snow { velocity, ..Default::default() });
+            for _ in 0..10 * seconds {
+                time += 100.0;
+                let view = |time: f32| View::look([0.0, 0.0, 300.0], [40.0, 40.0, 0.0], [64, 64], 1.0, time);
+                scene.press_tracks(&view(0.0));
+                scene.begin(&view(time));
+            }
+            1.0 - scene.ground.as_ref().unwrap().land.on_roads()[0]
+        };
+        let wet = pass(&mut scene, 5, 25.0);
+        assert!(wet > 0.2);
+        assert!((0.3..0.7).contains(&(pass(&mut scene, 120, 0.0) / wet)));
+        pass(&mut scene, 200, 0.0);
+        assert_eq!(scene.ground.as_ref().unwrap().land.on_roads(), [0.0; 3]);
     }
 
     #[test]
