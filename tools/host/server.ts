@@ -65,7 +65,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
     if (!isHere && !isVisited) say({ kind: 'visited' })
     isVisited ||= !isHere
     if (request.url!.startsWith(RECORDING)) {
-      recordings.answer(request.url!.slice(RECORDING.length), request, response).catch(() => response.destroy())
+      recordings.answer(request.url!.slice(RECORDING.length), request, response, isHere).catch(() => response.destroy())
       return true
     }
     if (request.url!.startsWith(PICTURES)) {
