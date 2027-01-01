@@ -18,7 +18,7 @@
 
 //! What INI files say of the modules of a thing: the data of each class, a file for each of the original's, and the list of all classes that ModuleFactory::init has. Translated to Rust and changed.
 //!
-//! The data of a class stand here with the table of their tokens, and what the class does in the crate of its area. Of the modules that draw only the names are kept: their blocks are read over.
+//! The data of a class stand here with the table of their tokens, and what the class does in the crate of its area. Of the modules that draw only what the logic asks is kept, the names of models and bones.
 
 mod activebody;
 mod activeshroudupgrade;
@@ -207,6 +207,7 @@ mod upgradedie;
 mod upgrademodule;
 mod veterancycratecollide;
 mod veterancygaincreate;
+mod w3dmodeldraw;
 mod waveguideupdate;
 mod weaponbonusupdate;
 mod workeraiupdate;
@@ -397,6 +398,7 @@ pub use upgradedie::*;
 pub use upgrademodule::*;
 pub use veterancycratecollide::*;
 pub use veterancygaincreate::*;
+pub use w3dmodeldraw::*;
 pub use waveguideupdate::*;
 pub use weaponbonusupdate::*;
 pub use workeraiupdate::*;
@@ -431,21 +433,25 @@ const fn module<D: ModuleData>(name: &'static str, moduleType: ModuleType, class
     ModuleTemplate { name, moduleType, class, interfaces, newModuleData: read::<D> }
 }
 const fn draw(name: &'static str) -> ModuleTemplate {
-    /// Blocks within the block are states of the model.
-    fn over(ini: &mut INI, _: &mut Rules) -> Result<Box<dyn ModuleData>> {
-        let mut depth = 1;
-        while depth > 0 {
-            ini.nextLine();
-            match ini.getNextTokenOrNull() {
-                Some(token) if equalNoCase(token, b"End") => depth -= 1,
-                Some(b"DefaultConditionState" | b"ConditionState" | b"TransitionState") => depth += 1,
-                _ if ini.isEOF() => return error("INI_MISSING_END_TOKEN", ""),
-                _ => {}
-            }
-        }
-        Ok(Box::new(BehaviorModuleData::default()))
+    seen::<BehaviorModuleData>(name)
+}
+/// W3DModelDraw, or one that is derived from it
+const fn model(name: &'static str) -> ModuleTemplate {
+    seen::<W3DModelDrawModuleData>(name)
+}
+const fn seen<D: ModuleData>(name: &'static str) -> ModuleTemplate {
+    fn read<D: ModuleData>(ini: &mut INI, rules: &mut Rules) -> Result<Box<dyn ModuleData>> {
+        let mut data = D::begin(rules);
+        w3dmodeldraw::readOver(ini, &mut data, rules)?;
+        Ok(Box::new(data))
     }
-    ModuleTemplate { name, moduleType: ModuleType::MODULETYPE_DRAW, class: 0, interfaces: ModuleInterfaceType::MODULEINTERFACE_DRAW.0, newModuleData: over }
+    ModuleTemplate {
+        name,
+        moduleType: ModuleType::MODULETYPE_DRAW,
+        class: 0,
+        interfaces: ModuleInterfaceType::MODULEINTERFACE_DRAW.0,
+        newModuleData: read::<D>,
+    }
 }
 /// ModuleFactory::findModuleTemplate. A name that is there twice, WeaponBonusUpgrade, is the same class twice.
 pub fn findModuleTemplate(name: &[u8], moduleType: ModuleType) -> Option<&'static ModuleTemplate> {
@@ -758,21 +764,21 @@ pub static TheModuleFactory: &[ModuleTemplate] = &[
     module::<BeaconClientUpdateModuleData>("BeaconClientUpdate", ModuleType::MODULETYPE_CLIENT_UPDATE, 0, 2048),
     draw("W3DDefaultDraw"),
     draw("W3DDebrisDraw"),
-    draw("W3DModelDraw"),
+    model("W3DModelDraw"),
     draw("W3DLaserDraw"),
-    draw("W3DOverlordTankDraw"),
-    draw("W3DOverlordTruckDraw"),
-    draw("W3DOverlordAircraftDraw"),
+    model("W3DOverlordTankDraw"),
+    model("W3DOverlordTruckDraw"),
+    model("W3DOverlordAircraftDraw"),
     draw("W3DProjectileStreamDraw"),
-    draw("W3DPoliceCarDraw"),
+    model("W3DPoliceCarDraw"),
     draw("W3DRopeDraw"),
-    draw("W3DScienceModelDraw"),
-    draw("W3DSupplyDraw"),
-    draw("W3DDependencyModelDraw"),
-    draw("W3DTankDraw"),
-    draw("W3DTruckDraw"),
+    model("W3DScienceModelDraw"),
+    model("W3DSupplyDraw"),
+    model("W3DDependencyModelDraw"),
+    model("W3DTankDraw"),
+    model("W3DTruckDraw"),
     draw("W3DTracerDraw"),
-    draw("W3DTankTruckDraw"),
+    model("W3DTankTruckDraw"),
     draw("W3DTreeDraw"),
     draw("W3DPropDraw"),
 ];

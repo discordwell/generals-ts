@@ -114,10 +114,6 @@ calls! {
     fn SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w: &W, this: Obj, t: AbleToAttackType, victim: Option<Obj>, pos: &Coord3D, cmdSource: CommandSourceType) -> CanAttackResult = CanAttackResult::ATTACKRESULT_NOT_POSSIBLE;
     /// Of a bomb truck: whose it seems to be
     fn StealthUpdate_getDisguisedPlayerIndex(w: &W, this: Obj) -> Option<u8> = None;
-    // the picture's bones
-    /// How many muzzles the weapon has in the model
-    fn Drawable_getBarrelCount(w: &W, this: Obj, wslot: WeaponSlotType) -> i32 = 1;
-    fn Drawable_getProjectileLaunchOffset(w: &W, this: Obj, wslot: WeaponSlotType, specificBarrelToUse: i32, tur: Option<WhichTurretType>) -> Option<LaunchOffset> = None;
     // ai
     /// Of jets: where a shot goes that is meant for one that rolls
     fn AIUpdateInterface_getSneakyTargetingOffset(w: &W, this: Idx<AIUpdateInterface>) -> Option<Coord3D> = None;

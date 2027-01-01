@@ -34,7 +34,7 @@ pub fn theRules(rate: u32, isOptimized: bool) -> How {
         files.mount(path, disk)
     }
     files.init(first);
-    let rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}")).finish(rate);
+    let rules = Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")).finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
     How { rules: Arc::new(rules), templates, rate, isOptimized }
 }

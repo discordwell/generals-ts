@@ -20,6 +20,7 @@
 
 use crate::*;
 use files::FileSystem;
+use std::sync::Arc;
 
 const FILES: INILoadType = INILoadType::INI_LOAD_OVERWRITE;
 const NOTHING: INIBlockParse<Rules> = |_, _| Ok(());
@@ -65,8 +66,9 @@ impl Rules {
         INI::new(&bytes, name, loadType, None).load(self, theTypeTable)
     }
     /// All rules of a player's folder, in the order of GameEngine::init. A file of which nothing is kept yet is not read.
-    pub fn load(files: &FileSystem) -> Result<Rules> {
-        let mut rules = Rules::default();
+    /// Models are read from the same files later, when somebody asks for their bones.
+    pub fn load(files: &Arc<FileSystem>) -> Result<Rules> {
+        let mut rules = Rules { theBones: Bones::of(files), ..Rules::default() };
         let file = |name: &str| files.readFile(name.as_bytes());
         rules.TheGameText =
             GameText::new(file("data\\Generals.str").as_deref(), file("data\\english\\Generals.csf").as_deref(), file("data\\patch.str").as_deref());
@@ -147,6 +149,7 @@ impl Rules {
         self.TheControlBar.m_commandButtons.reset();
         self.TheControlBar.m_commandSets.reset();
         self.resetAIData();
-        self.resetGlobalData()
+        self.resetGlobalData();
+        self.forgetBones()
     }
 }

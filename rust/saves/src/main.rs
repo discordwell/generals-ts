@@ -22,7 +22,7 @@ fn theRules() -> Arc<Rules> {
         files.mount(path, disk)
     }
     files.init(first);
-    Arc::new(Rules::load(&files).unwrap_or_else(|error| panic!("{error}")))
+    Arc::new(Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")))
 }
 fn load(file: &str, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
     let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));

@@ -28,7 +28,7 @@ impl Play {
         files.mount(b"", folders[0].clone());
         files.mount(b"C:\\Generals\\", folders[1].clone());
         files.init(b"C:\\Generals\\");
-        let mut rules = Rules::load(&files).unwrap_or_else(|e| panic!("{e}"));
+        let mut rules = Rules::load(&Arc::new(files)).unwrap_or_else(|e| panic!("{e}"));
         for text in handed.rulesOfMap {
             rules.loadMapText(b"map.ini", text).unwrap_or_else(|e| panic!("{e}"))
         }

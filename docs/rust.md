@@ -302,11 +302,19 @@ All with `save` or `state` go into the state as bytes (`xfer::State`: `put` and 
 
 - A template is a `Ref`, a number in its store: `rules(w).TheWeaponStore[weapon]`. `rules(w).thing(it)`, `specialPower(it)` give the last override, which is what the functions of the original ask. `keyOf` gives its name back.
 - The data of a module stand in `rust/rules/src/modules/`, a file for each of the original's, with the table of their tokens. `TheModuleFactory` lists all 212 kinds with the numbers of their classes. Where a constructor says more than `=` can, `module_data!(X: Base, set)` calls `X::set`.
-- **What is not kept yet:** of effects, particles and damage effects only the names (`names.rs`), of a sound its name, of modules that draw their name and tag. Of global data what the logic asks.
+- **What is not kept yet:** of effects, particles and damage effects only the names (`names.rs`), of a sound its name, of modules that draw which model stands for which condition and its bones. Of global data what the logic asks.
 - **The rules of one game** are made in this order: `Rules::load(files)`, `loadMap` for what the map says, `change(&[Change])` for what its players have chosen (kind, name, module, field, value, as if this line stood in the file), `finish(steps)`. After that they stay as they are.
 - **Thirty or sixty steps a second:** the files are always read as the original reads them, in frames of 30 a second, and `finish(60)` turns all numbers over in one place (`rust/ini/src/rate.rs`): durations twice, so that one which the original rounds up stays as long as it was; speeds, turning and pushes half; acceleration and gravity a quarter; friction so that two steps leave as much as one frame.
   What a number counts says the function that reads it in the table. Where the file counts in frames without saying so, the table says `inFrames(..)` or `perFrame(..)`: whoever finds one more puts it there. What a rule multiplies in each frame (damping, a train's braking) stays in the files' form and goes through `eachStep`. `rust/x run judge-files rates <Zero Hour>` lists all numbers that change.
 - A new game takes its rules fresh from the files. `Rules::reset` is there as well, since the original goes from one map to the next with what the last one has left behind: weapons, upgrades and locomotors of shared modules.
+
+### Bones
+
+The logic asks models for places: windows from which one shoots, doors, docks, runways, muzzles. They are those of the model that stands for the thing's condition (`Object.m_modelCondition`), at the beginning of the first animation of that condition, and never those of the picture. `rust/rules/src/bones.rs` reads them from the player's files when somebody asks for the first time. They depend on nothing but the files.
+
+- `Object::getSingleLogicalBonePosition(w, it, b"ExitStart")`: in the world, and the thing's own place if there is no such bone. `getMultiLogicalBonePosition(w, it, b"FIREPOINT", 10, true)`: FIREPOINT01, 02 and so on. `getPristineBonePosition(s)`: seen from the thing itself. `getSingleLogicalBonePositionOnTurret`: as its turret stands.
+- `Drawable_getProjectileLaunchOffset` and `Drawable_getBarrelCount`: the muzzles of a weapon.
+- `node judge/rustbones.ts <Zero Hour>` holds all 137,000 bones and muzzles that the logic can ask for against those of the engine in TypeScript.
 
 ### Written by a tool, then by hand
 

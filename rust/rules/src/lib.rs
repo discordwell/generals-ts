@@ -23,6 +23,7 @@
 mod aidata;
 mod armor;
 mod armorset;
+mod bones;
 pub mod classes;
 mod controlbar;
 mod cratesystem;
@@ -49,6 +50,7 @@ mod weaponset;
 pub use aidata::*;
 pub use armor::*;
 pub use armorset::*;
+pub use bones::*;
 pub use controlbar::*;
 pub use cratesystem::*;
 pub use finish::*;
@@ -113,6 +115,7 @@ pub struct Rules {
     pub TheThingFactory: ThingFactory,
     pub m_nextTemplateID: u16,
     pub moduleDatas: ModuleDatas,
+    pub theBones: Bones,
     // These have only their names yet.
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,

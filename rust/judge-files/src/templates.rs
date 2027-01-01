@@ -5,6 +5,8 @@ use object::PhysicsBehavior;
 use rules::*;
 use std::collections::BTreeMap;
 use std::fmt::Debug;
+use std::io::Write;
+use std::sync::Arc;
 use std::time::Instant;
 use text::NameKeyType;
 
@@ -13,7 +15,7 @@ macro_rules! tables {
     ($($Class:ident)*) => { &[$((stringify!($Class), $Class::TOKENS)),*] };
 }
 
-pub fn rules(files: &FileSystem) {
+pub fn rules(files: &Arc<FileSystem>) {
     let start = Instant::now();
     let mut rules = Rules::load(files).unwrap_or_else(|e| panic!("{e}"));
     eprintln!("Rust: all these rules in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
@@ -141,7 +143,7 @@ fn show(rules: &Rules, before: &str) {
 }
 
 /// Each field whose number is another one at 60 steps a second: what the one is of the other, and how often.
-pub fn rates(files: &FileSystem) {
+pub fn rates(files: &Arc<FileSystem>) {
     let [original, game] = [30, 60].map(|steps| Rules::load(files).unwrap_or_else(|e| panic!("{e}")).finish(steps));
     let mut found: BTreeMap<(String, String), usize> = BTreeMap::new();
     let mut compare = |a: String, b: String| {
@@ -208,5 +210,17 @@ pub fn saved() {
         physics.xfer(&mut judge).unwrap();
         let hex: String = save.data.iter().map(|b| format!("{b:02x}")).collect();
         println!("{hex}\t{:08x}\t{:08x}\t{physics:?}", crc.getCRC(), judge.sum);
+    }
+}
+
+/// A line for each bone: the thing, its module, the state, the name of the bone, its number and its matrix in bits.
+pub fn bones(files: &Arc<FileSystem>) {
+    let rules = Rules::load(files).unwrap_or_else(|e| panic!("{e}"));
+    let mut out = std::io::BufWriter::new(std::io::stdout());
+    for (_, thing) in rules.TheThingFactory.iter() {
+        rules.eachBone(thing, |module, state, name, index, mtx| {
+            let bits: Vec<String> = mtx.Row.iter().flatten().map(|x| format!("{:08x}", (x + 0.0).to_bits())).collect();
+            writeln!(out, "{}|{module}|{state}|{name}|{index}|{}", text::shown(&thing.m_nameString), bits.join(" ")).unwrap()
+        })
     }
 }

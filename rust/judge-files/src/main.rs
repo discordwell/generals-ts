@@ -9,6 +9,7 @@
 //!     judge-files tokens                                   which tokens of the modules the crate `rules` does not know, of those that judge/rustrules.ts sends
 //!     judge-files saved                                    a PhysicsBehavior that judge/rustrules.ts has saved
 //!     judge-files rules <Zero Hour> [<Generals>]           the templates that rust/rules has, for judge/rustrules.ts
+//!     judge-files bones <Zero Hour> [<Generals>]           where all bones are that the logic can ask for, of each thing in each condition, for judge/rustbones.ts
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
 
 mod templates;
@@ -37,7 +38,7 @@ use text::{AsciiString, NameKeyGenerator};
 const FIRST_GAME: &[u8] = b"C:\\Generals\\";
 
 /// Those that stand behind the command, or else ZEROHOUR and GENERALS, which a page or Node hands over.
-fn open(folders: &[String]) -> FileSystem {
+fn open(folders: &[String]) -> Arc<FileSystem> {
     let disks: Vec<Arc<dyn Disk>> = match folders {
         [] => page::folders().into_iter().filter(|disk| !disk.list("").is_empty()).collect(),
         some => some.iter().map(|folder| Folder::new(folder) as Arc<dyn Disk>).collect(),
@@ -48,7 +49,7 @@ fn open(folders: &[String]) -> FileSystem {
         files.mount(path, disk)
     }
     files.init(first);
-    files
+    Arc::new(files)
 }
 
 /// How many bones each hierarchy has. Of two of one name the first counts.
@@ -72,6 +73,7 @@ fn main() {
         Some("tokens") => templates::tokens(),
         Some("rates") => templates::rates(&open(&words[1..])),
         Some("rules") => templates::rules(&open(&words[1..])),
+        Some("bones") => templates::bones(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }
 }

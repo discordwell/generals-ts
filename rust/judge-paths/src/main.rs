@@ -104,7 +104,7 @@ fn main() {
     let mut all = FileSystem::default();
     all.mount(b"", Folder::new(&folder));
     all.init(b"");
-    let rules = Arc::new(Rules::load(&all).unwrap_or_else(|error| panic!("{error}")));
+    let rules = Arc::new(Rules::load(&Arc::new(all)).unwrap_or_else(|error| panic!("{error}")));
     let mut isGood = true;
     for file in files {
         let bytes = std::fs::read(&file).unwrap_or_else(|error| panic!("{file}: {error}"));
