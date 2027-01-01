@@ -57,6 +57,8 @@ fields! {
         m_cumulativeCellsAllocated: u32, state;
         /// In the exact order: the obstacle that was not in the way of who has asked last. The original does not take it back when his way was a straight line, and then it is in nobody's way until somebody else asks for one.
         m_ignoreObstacleID: ObjectID, state;
+        /// In the exact order, while GameLogic::processDestroyList takes away the first one of its list. Never between two steps.
+        m_classifyFenceZeroInit: bool, derived;
     }
 }
 impl One for Pathfinder {
@@ -505,7 +507,8 @@ impl Pathfinder {
         let template = Object::getTemplate(w, obj);
         let pos = *w[obj].getPosition();
         // Electronic Arts sets no hi. These are the reference's values for what lay on the stack.
-        let mut bounds = IRegion2D { lo: cellNear(pos.x, pos.y), hi: ICoord2D { x: 1000000, y: 1000000 } };
+        let hi = if self.m_classifyFenceZeroInit { 0 } else { 1000000 };
+        let mut bounds = IRegion2D { lo: cellNear(pos.x, pos.y), hi: ICoord2D { x: hi, y: hi } };
         let halfsizeX = template.m_fenceWidth / 2.0;
         const halfsizeY: Real = PATHFIND_CELL_SIZE_F / 10.0;
         let didAnything = self.putBox(&who, insert, &mut bounds, &pos, w[obj].getOrientation(), (template.m_fenceXOffset, halfsizeX, halfsizeY));

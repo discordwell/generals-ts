@@ -24,6 +24,7 @@ struct Field {
     w: World,
     tank: ThingTemplateRef,
     house: ThingTemplateRef,
+    fence: ThingTemplateRef,
     bridge: Obj,
 }
 fn at(x: Real, y: Real) -> Coord3D {
@@ -80,6 +81,14 @@ fn field(order: Order, threads: usize) -> Field {
     let house = thing("house", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE], shape(20.0, 20.0), Vec::new(), false);
     let bridge = thing("bridge", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE], shape(100.0, 30.0), bridge, true);
     thing("tower", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE_TOWER], shape(5.0, 5.0), tower, false);
+    let fence = ThingTemplate {
+        m_kindof: KindOfMaskType::of([KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE]),
+        m_geometryInfo: shape(20.0, 2.0),
+        m_fenceWidth: 40.0,
+        m_fenceXOffset: 20.0,
+        ..Default::default()
+    };
+    let fence = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"fence"), fence, false);
     let road = TerrainRoadType { m_name: "bridge".into(), m_towerObjectName: std::array::from_fn(|_| "tower".into()), ..Default::default() };
     rules.TheTerrainRoads.put(rules.TheNameKeyGenerator.nameToKey(b"bridge"), road, false);
 
@@ -99,7 +108,7 @@ fn field(order: Order, threads: usize) -> Field {
     small::addLandmarkBridgeToLogic(&mut w, bridge);
     Pathfinder_newMap(&mut w);
     logic::settle(&mut w);
-    Field { w, tank, house, bridge }
+    Field { w, tank, house, fence, bridge }
 }
 impl Field {
     fn put(&mut self, x: Real, y: Real) -> Obj {
@@ -285,4 +294,34 @@ fn who_stands_where_the_ground_sinks_is_not_in_the_air() {
         assert!(before == LEVEL && after < LEVEL - 5.0, "{order:?}: {before} {after}");
         assert_eq!(f.w.ask(|w| !Object::isSignificantlyAboveTerrain(w, first)), isKept, "{order:?}")
     }
+}
+
+/// Where a fence goes the original works the zones out anew up to a corner that it never sets, and forgets on the way which blocks have a bridge. For the first thing that goes in a step it finds 0 there, and for all others a place behind the end of the map: then nobody
+/// finds over a bridge behind the fence until all zones are counted anew, a second later.
+#[test]
+fn where_a_fence_goes_the_bridges_behind_it_are_forgotten_or_not() {
+    let isKnown = |order: Order, isFirst: bool| {
+        let mut f = field(order, 1);
+        let (fence, tank) = (f.fence, f.put(200.0, 200.0));
+        let fence = f.w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, fence, None);
+            setPosition(&mut w.be(it), &Coord3D { z: LEVEL, ..at(100.0, 100.0) });
+            Pathfinder_addObjectToPathfindMap(w, it);
+            it
+        });
+        (0..40).for_each(|_| logic::update(&mut f.w));
+        let ends = |f: &Field| {
+            let pathfinder = f.w.the::<Pathfinder>();
+            let bridge = pathfinder.m_layers.iter().find(|layer| !layer.isUnused() && layer.m_startCell.x > 0).unwrap();
+            pathfinder.m_zoneManager.interactsWithBridge(bridge.m_startCell.x, bridge.m_startCell.y)
+        };
+        assert!(ends(&f), "{order:?}: all zones have been counted");
+        for it in if isFirst { [fence, tank] } else { [tank, fence] } {
+            f.w.now_nobody(|w| TheGameLogic_destroyObject(w, it))
+        }
+        logic::update(&mut f.w);
+        ends(&f)
+    };
+    assert_eq!([true, false].map(|isFirst| isKnown(Order::Exact, isFirst)), [true, false]);
+    assert_eq!([true, false].map(|isFirst| isKnown(FAST, isFirst)), [false, false])
 }

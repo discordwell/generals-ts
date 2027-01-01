@@ -280,8 +280,13 @@ fn processDestroyList(w: &mut World) {
     if gone.is_empty() {
         return;
     }
+    // What Pathfinder::classifyFence finds in a variable that nobody has set: docs/order.md.
+    w.the_mut::<paths::Pathfinder>().m_classifyFenceZeroInit = w.isExact();
     while !gone.is_empty() {
-        gone.into_iter().for_each(|object| goForGood(w, object));
+        for object in gone {
+            goForGood(w, object);
+            w.the_mut::<paths::Pathfinder>().m_classifyFenceZeroInit = false
+        }
         gone = w.take_gone::<Object>()
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)))
