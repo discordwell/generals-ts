@@ -13,6 +13,7 @@ use players::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use threads::Threads;
+use weapons::DumbProjectileBehavior;
 use world::{Order, World};
 
 type Type = GameMessage_Type;
@@ -20,6 +21,8 @@ const FOREVER: u32 = 0x3fffffff;
 /// The flat ground of judge/seconds/flat.ts: 20 high, and with so many cells around it that planes come from
 const LEVEL: u8 = 32;
 const BORDER: i32 = 10;
+/// So many steps a second has at most, and all times here are counted in them
+const MOST_STEPS: u32 = 60;
 /// Numbers of those who came later
 const NEW: u32 = 1_000_000;
 
@@ -27,13 +30,15 @@ pub struct How {
     pub rules: Arc<Rules>,
     pub templates: BTreeMap<String, ThingTemplateRef>,
     pub rate: u32,
+    /// Each so many seconds the scene goes on with the other number of steps a second, as in a room one of whose machines is slow: the rules for both
+    pub flips: Option<(u32, [Arc<Rules>; 2])>,
     /// How many of Optimized, 0 for the rules of the original
     pub repairs: i32,
     pub files: Arc<files::FileSystem>,
 }
 
 /// `balance`: a file with the list of a balance set. `known`: as in a match that a machine plays for all
-pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>, known: bool) -> How {
+pub fn theRules(rate: u32, flips: Option<u32>, repairs: i32, isGenerals: bool, balance: Option<&str>, known: bool) -> How {
     RTS::setGenerals(isGenerals);
     let mut files = files::FileSystem::default();
     // The first game stands alone.
@@ -43,16 +48,20 @@ pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>
     }
     files.init(first);
     let files = Arc::new(files);
-    let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
-    rules.repairFiles(repairs);
-    if let Some(file) = balance {
-        let list = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
-        Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
-    }
-    rules.known = known;
-    let rules = rules.finish(rate);
+    let of = |rate: u32| {
+        let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
+        rules.repairFiles(repairs);
+        if let Some(file) = balance {
+            let list = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+            Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
+        }
+        rules.known = known;
+        Arc::new(rules.finish(rate))
+    };
+    let rules = of(rate);
+    let flips = flips.map(|each| (each * MOST_STEPS, [rules.clone(), of(if rate == MOST_STEPS { MOST_STEPS / 2 } else { MOST_STEPS })]));
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
-    How { rules: Arc::new(rules), templates, rate, repairs, files }
+    How { rules, templates, rate, flips, repairs, files }
 }
 
 pub struct Scene<'a> {
@@ -136,17 +145,31 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         })
         .collect();
     let (_, end) = lines.pop().expect("a scene has an end");
-    let steps = |second: f64| (second * how.rate as f64).round() as u32;
-    let last = steps(end[0].parse().expect("the end is a second"));
+    let (mut at, mut rate) = (0, how.rate);
+    let isReached = |second: f64, at: u32, rate: u32| (second * rate as f64).round() as u32 * (MOST_STEPS / rate) <= at;
+    let last: f64 = end[0].parse().expect("the end is a second");
     lines.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut waiting = lines.into_iter().peekable();
-    for step in 0..=last {
-        scene.said.now = step as f64 / how.rate as f64;
-        while let Some((_, words)) = waiting.next_if(|(second, _)| steps(*second) <= step) {
+    loop {
+        if let Some((each, both)) = &how.flips
+            && at > 0
+            && at % each == 0
+        {
+            let to = &both[(at / each) as usize % 2];
+            rate = to.steps();
+            scene.w.goOnWith(rate, to.clone());
+            DumbProjectileBehavior::goOnWith(&mut scene.w, rate)
+        }
+        scene.said.now = at as f64 / MOST_STEPS as f64;
+        while let Some((_, words)) = waiting.next_if(|(second, _)| isReached(*second, at, rate)) {
             scene.act(&words);
         }
         logic::update(&mut scene.w);
-        scene.look()
+        scene.look();
+        if isReached(last, at, rate) {
+            break;
+        }
+        at += MOST_STEPS / rate
     }
     scene.said.out
 }
