@@ -82,6 +82,8 @@ pub enum Answer {
     VideoCompleted(AsciiString),
     /// signalUIInteract: a button was pressed, and the flag of this name is true for one turn.
     UIInteract(AsciiString),
+    /// The piece of music that is heard, and how many times it has come to its end
+    MusicTrack(AsciiString, i32),
 }
 impl ScriptEngine {
     pub fn hear(w: &mut Now, answer: Answer) {
@@ -90,6 +92,7 @@ impl ScriptEngine {
             Answer::CameraMovementFinished => it.m_cameraMoves = false,
             Answer::VideoCompleted(name) => it.m_completedVideo.push(name),
             Answer::UIInteract(name) => it.m_uiInteractions.insert(0, name),
+            Answer::MusicTrack(name, times) => it.m_musicTrack = (name, times),
         }
     }
     /// Of the script `script` its action: for whoever shows it
@@ -131,9 +134,10 @@ pub(crate) fn hasFinishedSpeech(w: &mut Now, _: &Condition, p: &[Parameter]) -> 
 pub(crate) fn hasFinishedAudio(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     hasFinished(w, p[0].getString(), |it| &mut it.m_testingAudio)
 }
-/// The page goes through its music by itself: no script hears that a piece is over.
-pub(crate) fn hasMusicTrackCompleted(_: &mut Now, _: &Condition, _: &[Parameter]) -> bool {
-    false
+/// It is heard now, and has been through so many times.
+pub(crate) fn hasMusicTrackCompleted(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
+    let (name, times) = &engine(w).m_musicTrack;
+    !name.is_empty() && name == p[0].getString() && *times >= p[1].getInt()
 }
 pub(crate) fn isNamedSelected(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let Some(player) = engine(w).m_localPlayer else { return false };

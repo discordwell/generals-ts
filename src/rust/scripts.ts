@@ -7,6 +7,7 @@ function chain<T>(first: T | null, next: (it: T) => T | null): T[] {
   for (let it = first; it; it = next(it)) all.push(it)
   return all
 }
+const conditionsOf = (script: Script): Condition[] => chain(script.getOrCondition(), or => or.getNextOrCondition()).flatMap(or => chain(or.getFirstAndCondition(), and => and.getNext()))
 const scriptsOf = (of: ScriptList | ScriptGroup): Script[] => chain(of.getScript(), it => it.getNext())
 
 /** All scripts of the game as they stand now, each side's with the names of its player: `Begin` in rust/scripts/src/engine.rs. Which script is which the engine in Rust says by its place in `allScripts`. */
@@ -57,13 +58,9 @@ export function writeScripts(hasPage: boolean): Uint8Array {
   out.boolean(!isNetworkGame())
   if (!isNetworkGame()) out.bytes(Uint8Array.of(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()))
   const waited = new Set<string>()
-  for (const it of allScripts()) {
-    for (const or of chain(it.getOrCondition(), or => or.getNextOrCondition())) {
-      for (const condition of chain(or.getFirstAndCondition(), and => and.getNext())) {
-        const type = condition.getConditionType()
-        if (type === Condition_ConditionType.HAS_FINISHED_SPEECH || type === Condition_ConditionType.HAS_FINISHED_AUDIO) waited.add(condition.getParameter(0)!.getString())
-      }
-    }
+  for (const condition of allScripts().flatMap(conditionsOf)) {
+    const type = condition.getConditionType()
+    if (type === Condition_ConditionType.HAS_FINISHED_SPEECH || type === Condition_ConditionType.HAS_FINISHED_AUDIO) waited.add(condition.getParameter(0)!.getString())
   }
   out.list([...waited].sort(), name => {
     out.ascii(name)
@@ -81,11 +78,14 @@ export function allScripts(): Script[] {
 }
 
 /** What the engine in Rust hears from the page is an order with a number of its own: `answerOf` in rust/orders/src/lib.rs. */
-const CAMERA_FINISHED = 3000, VIDEO_COMPLETED = 3001, UI_INTERACT = 3002
+const CAMERA_FINISHED = 3000, VIDEO_COMPLETED = 3001, UI_INTERACT = 3002, MUSIC_TRACK = 3003
 
 /** The page's half of the scripts: it does what only a page can (camera, films, sounds, texts), and says what they wait for. */
 export class PageOfScripts {
   private all: Script[] | null = null
+  /** How many times scripts want a piece of music to have been heard, for each piece: the most first */
+  private music: Map<string, number[]> | null = null
+  private musicTold = '0 '
   /** An action has sent the camera somewhere, and nobody has been told yet that it is there. */
   private isCameraOnItsWay = false
 
@@ -122,8 +122,27 @@ export class PageOfScripts {
     }
     for (const name of scripts.m_completedVideo.splice(0)) all.push([VIDEO_COMPLETED, wordsOf(name)])
     for (const name of scripts.m_uiInteractions.splice(0)) all.push([UI_INTERACT, wordsOf(name)])
+    const music = this.musicNow()
+    if (music !== this.musicTold) all.push([MUSIC_TRACK, wordsOf(music)])
+    this.musicTold = music
     return all
   }
+
+  /** What is heard, if a script asks for it, behind how many times it has been through, as far as somebody asks */
+  private musicNow(): string {
+    this.music ??= musicAskedFor()
+    const name = G.TheAudio!.getMusicTrackName(), asked = this.music.get(name)
+    return asked ? `${asked.find(times => G.TheAudio!.hasMusicTrackCompleted(name, times)) ?? 0} ${name}` : '0 '
+  }
+}
+function musicAskedFor(): Map<string, number[]> {
+  const all = new Map<string, number[]>()
+  for (const condition of allScripts().flatMap(conditionsOf)) {
+    if (condition.getConditionType() !== Condition_ConditionType.MUSIC_TRACK_HAS_COMPLETED) continue
+    const name = condition.getParameter(0)!.getString(), times = all.get(name) ?? []
+    all.set(name, [...new Set([...times, condition.getParameter(1)!.getInt()])].sort((a, b) => b - a))
+  }
+  return all
 }
 /** `movesCamera` in rust/scripts/src/page.rs */
 const CAMERA: ReadonlySet<ScriptAction_ScriptActionType> = new Set([

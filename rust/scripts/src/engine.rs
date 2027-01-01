@@ -205,6 +205,8 @@ fields! {
         m_audioLengths: BTreeMap<AsciiString, f32>, state;
         /// The camera is on a way on which a script has sent it. Only where there is a page to say that it has come to its end.
         m_cameraMoves: bool, state;
+        /// The piece of music that is heard, and how many times it has come to its end
+        m_musicTrack: (AsciiString, i32), state;
         /// Time stands still for that long.
         m_freezeForCamera: bool, state;
         /// How many steps of the game there have been

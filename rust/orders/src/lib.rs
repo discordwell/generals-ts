@@ -113,6 +113,12 @@ fn answerOf(msg: &Message) -> Option<scripts::Answer> {
         3000 => Some(scripts::Answer::CameraMovementFinished),
         3001 => Some(scripts::Answer::VideoCompleted(name())),
         3002 => Some(scripts::Answer::UIInteract(name())),
+        3003 => {
+            let text = name();
+            let space = text.iter().position(|byte| *byte == b' ')?;
+            let times = std::str::from_utf8(&text[..space]).ok()?.parse().ok()?;
+            Some(scripts::Answer::MusicTrack(text[space + 1..].into(), times))
+        }
         _ => None,
     }
 }

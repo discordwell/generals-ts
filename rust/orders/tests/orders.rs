@@ -132,3 +132,22 @@ fn a_weapon_is_chosen_by_its_button_and_shoots() {
     (0..300).for_each(|_| logic::update(&mut w));
     assert!(!w.isThere(tanks[2]))
 }
+
+/// What only the page knows, and scripts wait for.
+#[test]
+fn scripts_hear_what_the_page_says() {
+    use scripts::ScriptEngine;
+    let mut w = logic::begin(Order::Fast(1), 1, Arc::new(Rules::default()), 2, Arc::new(Threads::new(1)));
+    let mut say = |kind: i32, text: &str| {
+        let mut bytes = text.as_bytes().to_vec();
+        bytes.resize((bytes.len() / 16 + 1) * 16, 0);
+        let word = |four: &[u8]| u32::from_le_bytes(four.try_into().unwrap());
+        let arguments = bytes.chunks(16).map(|it| Argument([0, 4, 8, 12].map(|at| word(&it[at..at + 4])))).collect();
+        dispatch(&mut w, &Message { kind: GameMessage_Type(kind), player: 0, arguments })
+    };
+    say(3001, "A film of more than sixteen letters");
+    say(3003, "2 Some music");
+    let scripts = w.the::<ScriptEngine>();
+    assert_eq!(scripts.m_completedVideo, ["A film of more than sixteen letters"]);
+    assert_eq!(scripts.m_musicTrack, ("Some music".into(), 2))
+}
