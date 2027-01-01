@@ -8,15 +8,17 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
   const get = <T>(number: number): T | null => objects[number] as T | null
   const uniforms: { program: WebGLProgram; name: string; place?: WebGLUniformLocation | null }[] = []
   // A program that has just been said is built beside the thread that draws, and only who draws with it has to wait for it. Until then nothing is asked of it, and what it is told first is kept.
-  const building = new Map<WebGLProgram, { shaders: WebGLShader[]; told: (() => void)[] }>()
-  let parallel: KHR_parallel_shader_compile | null = null
+  const building = new Map<WebGLProgram, { shaders: WebGLShader[]; told: (() => void)[]; begin: (() => void) | null }>()
+  // Without it a browser builds them one after the other, and the next picture waits for all that were asked for before it. So they are kept, and begun when somebody draws with them or one at a time, for each question how many are to come.
+  let parallel: KHR_parallel_shader_compile | null | undefined
   /** The program that is bound next, as soon as somebody needs it */
   let program: WebGLProgram | null = null
   const settle = (): void => {
     if (program === null) return
-    const now = program, { shaders, told } = building.get(now)!
+    const now = program, { shaders, told, begin } = building.get(now)!
     building.delete(now)
     program = null
+    begin?.()
     if (!gl.getProgramParameter(now, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`A program does not link: ${[gl.getProgramInfoLog(now), ...shaders.map(shader => gl.getShaderInfoLog(shader))].join('\n')}`)
     for (const shader of shaders) gl.deleteShader(shader)
     const block = gl.getUniformBlockIndex(now, 'Picture')
@@ -180,17 +182,26 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     draw_elements: (mode, count, kind, offset) => (settle(), gl.drawElements(mode!, count!, kind!, offset!)),
     draw_elements_instanced: (mode, count, kind, offset, instances) => (settle(), gl.drawElementsInstanced(mode!, count!, kind!, offset!, instances!)),
     make_program: (vertex, vertexLength, pixel, pixelLength) => {
-      parallel ??= gl.getExtension('KHR_parallel_shader_compile') // Without it the browser builds when it is asked for the result.
-      const made = gl.createProgram()!, sources = [text(vertex!, vertexLength!), text(pixel!, pixelLength!)] as const
+      if (parallel === undefined) parallel = gl.getExtension('KHR_parallel_shader_compile')
+      const made = gl.createProgram()!, sources = [text(vertex!, vertexLength!), text(pixel!, pixelLength!)] as const, shaders: WebGLShader[] = []
       hearOfProgram(...sources)
-      const shaders = [build(gl.VERTEX_SHADER, sources[0]), build(gl.FRAGMENT_SHADER, sources[1])]
-      for (const shader of shaders) gl.attachShader(made, shader)
-      gl.linkProgram(made)
-      building.set(made, { shaders, told: [] })
+      const begin = (): void => {
+        shaders.push(build(gl.VERTEX_SHADER, sources[0]), build(gl.FRAGMENT_SHADER, sources[1]))
+        for (const shader of shaders) gl.attachShader(made, shader)
+        gl.linkProgram(made)
+      }
+      building.set(made, { shaders, told: [], begin: parallel ? null : begin })
+      if (parallel) begin()
       return add(made)
     },
     /** How many are still being built, as far as the browser tells. */
-    programs_to_come: () => [...building.keys()].filter(program => parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)).length,
+    programs_to_come: () => {
+      if (parallel) return [...building.keys()].filter(program => !gl.getProgramParameter(program, parallel!.COMPLETION_STATUS_KHR)).length
+      const kept = [...building.values()].filter(({ begin }) => begin !== null)
+      kept[0]?.begin!()
+      if (kept[0]) kept[0].begin = null
+      return kept.length
+    },
     find_uniform: (program, name, length) => uniforms.push({ program: get<WebGLProgram>(program!)!, name: text(name!, length!) }) - 1,
     fill_uniform4: (place, from, count) => gl.uniform4fv(placeOf(place!), new Float32Array(memory().buffer, from!, count!)),
   }

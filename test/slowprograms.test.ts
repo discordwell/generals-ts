@@ -36,10 +36,12 @@ function slowly() {
   assert.ok(steps(80) > 0, 'what the first pictures need is waited for, behind the loading screen')
   return { battle, drawing: battle.drawing, card, steps }
 }
+/** What a page says of the tiles of a map: `OWN` of rust/draw/src/ground.rs */
+const OWN = 5
 const floats = (...numbers: number[]): number[] => [...new Uint32Array(Float32Array.from(numbers).buffer)]
 
 test('our own ground is asked for before it is shown, and then nobody waits for its programs', { skip }, () => {
-  const { battle, drawing, card, steps } = slowly(), OWN = 5, GRASS = 0, { gl } = drawing
+  const { battle, drawing, card, steps } = slowly(), GRASS = 0, { gl } = drawing
   drawing.setGround(Uint32Array.from([OWN, 1, 4, 4, 128, GRASS, ...floats(0.3, 0.4, 0.2, 0.1, 0.1, 0.1, 0, 0.1)]))
   assert.notEqual(drawing.ownGrounds(), 0)
   assert.ok(drawing.prepare(MOST) > 0, 'src/browser/ownpaint.ts asks until none is to come')
@@ -48,6 +50,26 @@ test('our own ground is asked for before it is shown, and then nobody waits for 
   assert.equal(drawing.prepare(MOST), 0)
   drawing.setOwnGrounds(gl.createTexture(), gl.createTexture(), new Int32Array(16).fill(0))
   assert.equal(steps(40), 0)
+  battle.end()
+})
+
+test('a browser that builds one program after the other is asked for one at a time, and not for a dozen before the next picture', { skip }, () => {
+  const { gl } = new IdleCard(true), { linkProgram } = gl, battle = new Battle(gl, new WebAssembly.Module(program![0]!), { armies: 2, cells: 200, things: 40, width: 1440, height: 900, enhance: MOST, kinds: 2 })
+  let built = 0
+  Object.assign(gl, { linkProgram: (made: WebGLProgram) => (built++, linkProgram.call(gl, made)) })
+  for (let i = 0; i < 80; i++) battle.step()
+  while (battle.drawing.prepare(MOST) > 0);
+  battle.drawing.setGround(Uint32Array.from([OWN, 1, 4, 4, 128, 0, ...floats(0.3, 0.4, 0.2, 0.1, 0.1, 0.1, 0, 0.1)]))
+  const each: number[] = []
+  for (let isMissing = true; isMissing; each.push(built)) {
+    built = 0
+    isMissing = battle.drawing.prepare(MOST) > 0
+  }
+  assert.ok(each.length > 4 && each.every(built => built <= 1), each.join())
+  built = 0
+  battle.drawing.setOwnGrounds(gl.createTexture(), gl.createTexture(), new Int32Array(16).fill(0))
+  battle.step()
+  assert.equal(built, 0)
   battle.end()
 })
 
