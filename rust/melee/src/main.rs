@@ -1,15 +1,15 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [deal=yes] [track=FILE] [pro=RULES] [balance=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE]
 //!
-//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws. `pro` has the rules of docs/pro-rules.md.
+//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws, and `sweep=FILE` beside it which squads search the map for somebody who hides. `pro` has the rules of docs/pro-rules.md.
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
 mod look;
 
 use files::FileSystem;
-use look::Look;
+use look::{Look, squadsOf};
 use object::{Player, PlayerList, REPAIRS, Rules, Shown};
 use std::io::Write;
 use std::sync::Arc;
@@ -79,6 +79,7 @@ fn play(words: &[String]) -> Result<(), String> {
         }
         None => None,
     };
+    let mut sweep = word("sweep").map(std::fs::File::create).transpose().map_err(failed)?.map(std::io::BufWriter::new);
     let (last, mut began) = (number("minutes", 60)? * 60 * steps, Instant::now());
     while w.frame < last && !look.isOver {
         logic::update(&mut w);
@@ -88,6 +89,12 @@ fn play(words: &[String]) -> Result<(), String> {
             if w.frame.is_multiple_of(steps) {
                 file.write_all(&war.second(&mut w)).map_err(failed)?
             }
+        }
+        if let Some(file) = &mut sweep
+            && w.frame.is_multiple_of(steps)
+            && let Some(line) = squadsOf(&mut w)
+        {
+            file.write_all(line.as_bytes()).map_err(failed)?
         }
         if w.frame % (60 * steps) == 0 || look.isOver {
             let took = std::mem::replace(&mut began, Instant::now()).elapsed().as_secs_f64();

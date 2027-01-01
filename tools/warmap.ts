@@ -3,6 +3,7 @@
  *
  *   node judge/melee.ts <folder of Zero Hour> --map Meridian --count 64 --to FOLDER -- track=FOLDER/war.track        plays it
  *   node tools/warmap.ts FOLDER/war.track --to war.mp4 [--seconds 90] [--rate 30] [--title "..."] [--line "..."]      needs ffmpeg
+ *        --sweep FOLDER/war.sweep       also who searches the map for somebody who hides (`track=... sweep=FOLDER/war.sweep` when it is played)
  *   node tools/warmap.ts FOLDER/war.track --to picture.jpg --at 20                                                     one picture, of the 20th minute
  */
 import { spawn } from 'node:child_process'
@@ -14,10 +15,11 @@ import { build } from 'esbuild'
 import { chromium } from 'playwright'
 import { Wars } from '../src/warmap/picture.ts'
 import { readTrack, type Second, wordsOf } from '../src/warmap/track.ts'
+import type { Squad } from './warmap/draw.ts'
 import { fallsOf } from './warmap/falls.ts'
 
 const { values, positionals: [path] } = parseArgs({ allowPositionals: true, options: {
-  to: { type: 'string', default: 'war.mp4' }, seconds: { type: 'string', default: '90' }, rate: { type: 'string', default: '30' }, at: { type: 'string' }, title: { type: 'string' }, line: { type: 'string', default: 'Every army for itself. One is left.' },
+  to: { type: 'string', default: 'war.mp4' }, seconds: { type: 'string', default: '90' }, rate: { type: 'string', default: '30' }, at: { type: 'string' }, title: { type: 'string' }, sweep: { type: 'string' }, line: { type: 'string', default: 'Every army for itself. One is left.' },
 } })
 if (!path) throw new Error('usage: node tools/warmap.ts TRACK --to war.mp4')
 const track = readTrack(readFileSync(path)), { players, seconds, steps } = track
@@ -27,6 +29,8 @@ function colourOf(number: number): string {
   const hue = number * 137.508 % 360 / 60, [light, strong] = ([[1, 0.95], [1, 0.5], [0.8, 1]] as const)[number % 3]!
   return '#' + [5, 3, 1].map(n => Math.round(255 * light * (1 - strong * Math.max(0, Math.min((n + hue) % 6, 4 - (n + hue) % 6, 1)))).toString(16).padStart(2, '0')).join('')
 }
+/** By frame: of each squad whose it is, where it is and where it goes */
+const squads = new Map((values.sweep ? readFileSync(values.sweep, 'utf8').trim().split('\n') : []).filter(Boolean).map(line => JSON.parse(line) as { frame: number; squads: Squad[] }).map(({ frame, squads }) => [frame, squads]))
 const numberOf = new Map(players.map(({ player, number }) => [player, number]))
 /** Who is still in the war in a second: whoever has not fallen for good */
 const falls = fallsOf(players.map(({ player }) => player), seconds), fellAt = new Map(falls.map(({ player, at }) => [player, at]))
@@ -65,7 +69,7 @@ function momentOf(part: Second[]): object {
   const at = Math.floor(last.frame / steps), players = [...alive.keys()]
   return {
     clock: `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`, wars: wars.now, alive: players, sizes: players.map(player => alive.get(player)!), said, past,
-    share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(players[0]!) : null,
+    squads: squads.get(last.frame) ?? [], share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(players[0]!) : null,
     bytes: [last.things, join6(part.map(it => it.gone)), join6(part.map(it => it.strikes))].map(part => Buffer.from(part).toString('base64')),
   }
 }

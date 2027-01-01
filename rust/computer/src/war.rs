@@ -454,7 +454,8 @@ impl AISkirmishPlayer {
             Some(goal) => (whom, goal),
             None => {
                 army.m_stoodSince = now;
-                let next = Self::bestEnemy(w, this, middle, None, &[army.m_whom]).and_then(|next| Some((next, nearestBuilding(w, me, next, soldiers)?)));
+                let others = Self::enemiesByWorth(w, this, middle, None, &[army.m_whom]);
+                let next = others.into_iter().find_map(|next| Some((next, nearestBuilding(w, me, next, soldiers)?)));
                 match next {
                     Some(next) => next,
                     None if goal.is_none() => return false,

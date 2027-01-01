@@ -374,6 +374,21 @@ fn enemyOf(w: &World, player: Idx<Player>) -> Option<u8> {
 fn warOf(w: &World, player: Idx<Player>) -> Option<&War> {
     Some(&w[w.down::<AIPlayer, AISkirmishPlayer>(w[player].m_ai?)?].m_war)
 }
+/// Who looks for somebody of whom nobody knows where he is, as a line of JSON: of each squad whose it is, where it is and where it goes. Nothing when there are none.
+pub fn squadsOf(w: &mut World) -> Option<String> {
+    let (players, frame) = (computers(w), w.frame);
+    let all: Vec<String> = w.ask(|w| {
+        let squad = |player: Idx<Player>, squad: &Seekers| {
+            let at = squad.m_soldiers.iter().find_map(|id| w.findObjectByID(*id)).map(|obj| *w[obj].getPosition())?;
+            Some(format!("[{},{:.0},{:.0},{:.0},{:.0}]", w[player].m_playerIndex, at.x, at.y, squad.m_goal.x, squad.m_goal.y))
+        };
+        let ofPlayer = |player: &Idx<Player>| {
+            computer::skirmishAI(w, *player).into_iter().flat_map(|ai| &w[ai].m_war.m_search).filter_map(|it| squad(*player, it)).collect::<Vec<_>>()
+        };
+        players.iter().flat_map(ofPlayer).collect()
+    });
+    (!all.is_empty()).then(|| format!("{{\"frame\":{frame},\"squads\":[{}]}}\n", all.join(",")))
+}
 /// His armies that are out: how many, against whom, and where the first of them is
 fn armiesOf(w: &W, player: Idx<Player>) -> Vec<String> {
     let army = |army: &Army| {

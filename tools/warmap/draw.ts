@@ -3,18 +3,22 @@
 import { type Land, WarPicture } from '../../src/warmap/picture.ts'
 
 export interface War extends Omit<Land, 'armies' | 'heights'> { armies: { player: number; number: number; x: number; y: number; colour: string }[]; title: string; line: string }
+/** Whose squad it is, where it is, and the piece of the map to which it goes to look */
+export type Squad = [player: number, x: number, y: number, toX: number, toY: number]
 export interface Moment {
+  squads: Squad[]
   clock: string; things: Uint8Array; gone: Uint8Array; strikes: Uint8Array; wars: [number, number, number][]
   alive: number[]; sizes: number[]; said: string[]; past: number[]; share: number; winner: string | null
 }
 
 const MAP = 1080
 let screen: CanvasRenderingContext2D, picture: WarPicture, armies: Map<number, War['armies'][number]>
-let title = '', line = '', shown = 0
+let title = '', line = '', shown = 0, scale = 1
 
 export function begin(war: War, heights: Uint8Array): void {
   screen = document.querySelector('canvas')!.getContext('2d')!
   ;({ title, line } = war)
+  scale = MAP / Math.max(war.width, war.height)
   armies = new Map(war.armies.map(army => [army.player, army]))
   picture = new WarPicture({ ...war, armies, heights }, MAP)
 }
@@ -27,8 +31,29 @@ export function draw(now: Moment): void {
   screen.fillStyle = '#0a0d11'
   screen.fillRect(0, 0, screen.canvas.width, screen.canvas.height)
   picture.draw(screen, { wars: now.wars, alive: new Set(now.alive) })
+  now.squads.forEach(search)
   side(now)
   if (now.winner) crown(now, now.winner)
+}
+/** A few who look for somebody: a ring around them, and a broken line to where they look next */
+function search([player, x, y, toX, toY]: Squad): void {
+  const [fromX, fromY, endX, endY] = [x * scale, MAP - y * scale, toX * scale, MAP - toY * scale]
+  screen.strokeStyle = armies.get(player)?.colour ?? '#ffffff'
+  screen.lineWidth = 2
+  screen.globalAlpha = 0.55
+  screen.setLineDash([3, 6])
+  screen.beginPath()
+  screen.moveTo(fromX, fromY)
+  screen.lineTo(endX, endY)
+  screen.stroke()
+  screen.setLineDash([])
+  screen.globalAlpha = 0.95
+  for (const [atX, atY, size] of [[fromX, fromY, 10], [endX, endY, 4]] as const) {
+    screen.beginPath()
+    screen.arc(atX, atY, size, 0, 2 * Math.PI)
+    screen.stroke()
+  }
+  screen.globalAlpha = 1
 }
 /** One is left: who, over the whole map */
 function crown(now: Moment, name: string): void {
@@ -84,5 +109,6 @@ function side(now: Moment): void {
     text(`${army.number}`, left + 34, y + 15, '700 18px', '#ffffff', 'right')
     text(`${size}`, left + 52 + (wide - 110) * size / most, y + 15, '400 16px', '#c3cdd6')
   })
+  if (now.squads.length) text(`${now.squads.length} ${now.squads.length === 1 ? 'squad searches' : 'squads search'} the map for who hides`, left, 908, '400 18px', '#93a1ad')
   now.said.slice(-4).forEach((what, i, all) => text(what, left, 944 + i * 30, '400 21px', i === all.length - 1 ? '#ffffff' : '#7f8c97'))
 }
