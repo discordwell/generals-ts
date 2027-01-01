@@ -35,7 +35,7 @@ export function make(plan: MapPlan): MapFile {
   const all = waysFor({ width, height: width, border, heights, areas: maker.areas, things, starts })
   const ways = plan.hasComputers === false ? { things: all.things.filter(({ properties }) => /^Player_\d+_Start$/.test(String(properties.waypointName))), areas: [], links: [] } : all
   return {
-    width, height: width, border, heights, kinds, textures: look.layers, things: [...ways.things, ...things, ...trees], areas: [...maker.areas, ...ways.areas], links: ways.links, starts,
+    width, height: width, border, heights, kinds, textures: look.layers, things: [...ways.things, ...things, ...trees], areas: [...maker.areas, ...ways.areas], links: ways.links, starts, apart: maker.apart.map(p => maker.units(p)),
     ...(plan.teams && { teams: plan.teams }), world: { weather: look.isSnowing ? 1 : 0, compression: 1 },
     timeOfDay: look.timeOfDay, lights: [look.lights, look.lights, look.lights, look.lights], shadow: 0x7fa0a0a0,
   }

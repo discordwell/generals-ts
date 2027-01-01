@@ -51,6 +51,8 @@ export class Maker {
   readonly trees: MapThing[] = []
   readonly areas: MapArea[] = []
   readonly starts: Start[] = []
+  /** Places where somebody goes though no way leads there from a start (MapFile.apart) */
+  readonly apart: Point[] = []
   hasWater = false
 
   constructor(plan: MapPlan) {

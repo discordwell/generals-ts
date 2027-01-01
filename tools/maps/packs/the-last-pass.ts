@@ -16,6 +16,7 @@ export const plan: MapPlan = {
     for (const line of [[[-62, 64], [0, 66], [62, 64]], [[-62, -64], [0, -66], [62, -64]], [[-65, 64], [-66, 0], [-65, -64]], [[65, 64], [66, 0], [65, -64]]] as Point[][]) map.range(line, { width: 9, height: 90 })
     map.way(ROAD, { width: 9, heights: [34, 34] })
     map.paint('worn', ROAD, 7)
+    map.apart.push(ROAD[0]!)
     // Between the legs, on the same height as all that can be built on
     map.starts.push({ number: 1, at: [0, 19], front: [0, 38] }, { number: 2, at: [0, -19], front: [0, -38] })
     for (const at of [[0, 19], [0, -19]] as const) map.paint('yard', [at], 9)

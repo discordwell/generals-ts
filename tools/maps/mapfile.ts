@@ -36,6 +36,8 @@ export interface MapFile {
   things: readonly MapThing[]
   areas: readonly MapArea[]
   starts: readonly MapStart[]
+  /** Places where somebody goes though no way leads there from a start, as the road below the towers of a tower defence. All other ground without a way is closed. */
+  apart?: readonly Point[]
   /** Which starts belong together when so many teams play. What is not said here goes by the numbers: of 32 starts and 4 teams the first eight are the first team. */
   teams?: Record<number, readonly (readonly number[])[]>
   /** Pairs of way points, from the first to the second. */
@@ -63,7 +65,7 @@ export function isCliff(heights: Uint8Array, width: number, k: number): boolean 
  * For each cell whether it is closed: too steep, or a hollow or a top among the mountains where nobody gets on the ground. Left open, those fall into thousands of pieces, which the path finder of the original has no numbers for
  * (it has 16,383, and room for 24,000 while it counts), and somebody could put a building there from the air that nobody gets to.
  */
-function closedCells({ width, height, border, heights, starts }: MapFile): Uint8Array {
+function closedCells({ width, height, border, heights, starts, apart = [] }: MapFile): Uint8Array {
   const steep = new Uint8Array(width * height), wide = new Uint8Array(width * height).fill(1), closed = new Uint8Array(width * height).fill(1)
   const around = (k: number, reach: number, visit: (near: number) => void): void => {
     const i = k % width, j = (k - i) / width
@@ -81,7 +83,7 @@ function closedCells({ width, height, border, heights, starts }: MapFile): Uint8
     wide[k] = 0
     way.push(k)
   }
-  for (const { at: [x, y] } of starts) reach((Math.floor(y / 10) + border) * width + Math.floor(x / 10) + border)
+  for (const [x, y] of [...starts.map(({ at }) => at), ...apart]) reach((Math.floor(y / 10) + border) * width + Math.floor(x / 10) + border)
   for (let k = way.pop(); k !== undefined; k = way.pop()) {
     around(k, 2, near => { closed[near] = steep[near]! })
     if (k % width > 0) reach(k - 1)

@@ -4,6 +4,7 @@
  *   node judge/packplay.ts <folder of Zero Hour, with Generals in ZH_Generals> packs/towers [--robot towers] [--people 1] [--computers E] [--map NAME] [--seed 1] [--skill 1] [--last 54000] [--every 1800] [--rust 1]
  *
  * --robot is the folder's name if it is not said, and nobody: nobody does anything, which every defence has to lose. --people 0-4. --computers EH: one easy and one hard. --seed 1-8 plays eight of them, one after the other.
+ * --where Radish: also where all of these are, and what the first of them does.
  * --rust N: the engine in Rust on N threads, after `rust/x wasm web`, with the robot of the person who sits here alone.
  */
 import { basename, resolve } from 'node:path'
@@ -19,7 +20,7 @@ import { start as begin } from './start.ts'
 
 const { values, positionals: [game, folder] } = parseArgs({ allowPositionals: true, options: {
   robot: { type: 'string' }, people: { type: 'string', default: '1' }, computers: { type: 'string', default: '' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, skill: { type: 'string', default: '1' },
-  last: { type: 'string', default: '54000' }, every: { type: 'string', default: '1800' }, rust: { type: 'string' },
+  last: { type: 'string', default: '54000' }, every: { type: 'string', default: '1800' }, rust: { type: 'string' }, where: { type: 'string' },
 } })
 if (!game || !folder) throw new Error('usage: node judge/packplay.ts <folder of Zero Hour> packs/towers')
 
@@ -49,6 +50,14 @@ if (inSet.length > 0) wrong(inSet.map(({ line, text }) => ({ ...whereIs(pack.set
 for (const { line, text } of notes) console.log(`note: ${whereIs(pack.set, line).file}:${whereIs(pack.set, line).line}: ${text}`)
 console.log(`${pack.name}: ${list.length} letters`)
 
+let said = ''
+for (const [name, word] of [['doVictory', 'won'], ['doQuickVictory', 'won'], ['doDefeat', 'lost'], ['doLocalDefeat', 'lost']] as const) {
+  const actions = G.TheScriptActions as unknown as Record<string, () => void>, act = actions[name]!
+  actions[name] = function (this: unknown) {
+    said ||= word
+    act.call(this)
+  }
+}
 const robot = values.robot ?? basename(resolve(folder)), people = Number(values.people), [from, to = from] = values.seed.split('-').map(Number) as [number, number?]
 const argument = (word: Argument): Word => (typeof word === 'number' ? [A.ARGUMENTDATATYPE_INTEGER, word | 0] : typeof word === 'boolean' ? [A.ARGUMENTDATATYPE_BOOLEAN, word]
   : word instanceof Coord3D ? [A.ARGUMENTDATATYPE_LOCATION, word] : 'real' in word ? [A.ARGUMENTDATATYPE_REAL, Math.fround(word.real)] : [A.ARGUMENTDATATYPE_OBJECTID, word.id])
@@ -60,6 +69,11 @@ function stands(player: Player): string {
     if (!it.isEffectivelyDead()) kinds.set(title, (kinds.get(title) ?? 0) + 1)
   }, null)
   return `$${player.getMoney()!.countMoney()} ${[...kinds].sort().map(([title, count]) => (count > 1 ? `${count} ${title}` : title)).join(', ') || 'nothing'}`
+}
+function where(title: string): string {
+  const all: string[] = []
+  for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getTemplate()!.getDisplayName() === title) all.push(`${it.getPosition()!.x.toFixed()},${it.getPosition()!.y.toFixed()}`)
+  return `${all.length} ${title} at ${all.join(' ')}`
 }
 for (let seed = from; seed <= to!; seed++) {
   const team = (i: number): number => (pack.play.allied ? (i < people ? 0 : 1) : -1)
@@ -82,17 +96,18 @@ for (let seed = from; seed <= to!; seed++) {
       for (const [i, player] of mine.entries()) robots.set(player, robotFor(await import('../src/engine/all.ts'), robot, (who, order, words) => void G.TheCommandList!.appendMessage(messageOf(who, order as 0, words.map(argument))), Number(values.skill), seed * 10 + i))
     }
     if (frame > 5) for (const [i, [player, it]] of [...robots].entries()) if ((frame + i * 7) % Math.round(15 / Math.max(0.1, Number(values.skill))) === 0) it.look(player)
-    // Once a second is often enough to ask who is left.
-    const isOver = frame % 30 === 0 && (G.TheScriptEngine!.m_endGameTimer >= 0 || everybody().some(it => it.isPlayableSide() && G.TheVictoryConditions!.hasAchievedVictory(it)))
+    // The scripts say that it is over, and a few seconds later the score comes.
+    const isOver = frame % 30 === 0 && G.TheScriptEngine!.m_endGameTimer >= 0
     if (frame % 30 === 0) for (const player of everybody()) if (player.isPlayableSide() && !out.has(player) && G.TheVictoryConditions!.hasBeenDefeated(player)) {
       out.add(player)
       console.log(`${time()} ${nameOf(player)} has lost`)
     }
     if (frame % every === 0 || isOver) for (const player of everybody()) if (player.isPlayableSide() && !player.isPlayerObserver() || player.getPlayerNameKey() === NAMEKEY('PackArmy')) console.log(`${time()} ${nameOf(player).padEnd(12)} ${stands(player).slice(0, 220)}`)
+    if (values.where && frame % every === 0) console.log(`${time()} ${where(values.where).slice(0, 700)}`)
     if (isOver) break
   }
-  const winners = everybody().filter(it => it.isPlayableSide() && G.TheVictoryConditions!.hasAchievedVictory(it)).map(nameOf)
-  console.log(`SEED ${seed}: ${winners.length > 0 ? `${winners.join(' and ')} won` : out.size > 0 ? 'all have lost' : 'nobody has won yet'} after ${time()}; ${((performance.now() - begun) / 1000).toFixed(0)} s here. ${[...robots.values()].map(({ did }) => JSON.stringify(did)).join(' ')}`)
+  console.log(`SEED ${seed}: ${said === '' ? 'nobody has won yet' : `the first player has ${said}`} after ${time()}; ${((performance.now() - begun) / 1000).toFixed(0)} s here. ${[...robots.values()].map(({ did }) => JSON.stringify(did)).join(' ')}`)
+  said = ''
   logic.clearGameData(false)
 }
 process.exit(0)
