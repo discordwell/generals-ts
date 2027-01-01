@@ -1,7 +1,7 @@
 // What the crate rust/draw draws in the place of the engine's own code, thing by thing: here each is asked for, and what is taken goes onto the tape as a row (rust/draw/src/format.rs). docs/rust-draw.md
 
 import {
-  type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
+  type AABoxClass, Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, DX8Wrapper, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
   type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
   type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
@@ -168,10 +168,17 @@ export class CrateRows implements Rows {
         this.hasEffects = !isEmpty
       }
     } else if (isMirror() || stage === Stage.GROUND || !this.hasRows) return
+    DX8Wrapper.Apply_View()
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
-  darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
-  water(isBegin: boolean): void { this.tape.water(isBegin ? null : WW3D.Get_Sync_Time()) }
+  darken(color: number, mask: number): void {
+    DX8Wrapper.Apply_View()
+    if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask)
+  }
+  water(isBegin: boolean): void {
+    DX8Wrapper.Apply_View()
+    this.tape.water(isBegin ? null : WW3D.Get_Sync_Time())
+  }
   painted(what: 0 | 1 | 2): void { this.tape.painted(what) }
   done(): void { this.tape.done() }
 

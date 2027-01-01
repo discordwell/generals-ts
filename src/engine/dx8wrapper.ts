@@ -782,6 +782,13 @@ export class DX8Wrapper {
     }
   }
 
+  /** Not in the C++: the crate that draws takes the camera from the device, which hears of it with the engine's own next draw. Before that it still has what the windows were drawn with: nothing. */
+  static Apply_View(): void {
+    if (!(render_state_changed & VIEW_CHANGED)) return
+    DX8Wrapper._Set_DX8_Transform(D3DTS_VIEW, render_state.view)
+    render_state_changed &= ~VIEW_CHANGED
+  }
+
   static Get_Transform(transform: D3DTRANSFORMSTATETYPE, m: Matrix4x4): void {
     switch (transform) {
       case D3DTS_WORLD:

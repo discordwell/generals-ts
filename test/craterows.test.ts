@@ -2,7 +2,7 @@
 // it gave up, and the engine drew the whole game by itself.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Animatable3DObjClass, type CameraClass, type HAnimClass, Outside, type RenderObjClass, RenderObjClass_AnimMode, W3DProjectedShadow, W3DVolumetricShadow, WW3D } from '../src/engine/all.ts'
+import { Animatable3DObjClass, type CameraClass, D3DTS_VIEW, DX8Wrapper, type HAnimClass, Matrix4x4, Outside, type RenderObjClass, RenderObjClass_AnimMode, Stage, W3DProjectedShadow, W3DVolumetricShadow, WW3D } from '../src/engine/all.ts'
 import type { Recorder } from '../src/browser/d3d8record.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
 import { fits } from '../src/browser/cratemodels.ts'
@@ -53,4 +53,18 @@ test('the bones of what the crate draws go on with its animation, also when it s
   }
   WW3D.Sync(was)
   assert.deepEqual(heights.map(Math.round), [30, 60, 90])
+})
+
+// Windows are drawn without a view, and the card hears of the camera with the engine's own next draw. Where the crate came first, as over the docks of the USA's second mission, it took nothing for the camera: no unit was in sight.
+test('the crate has the camera again behind somebody who draws without one', () => {
+  const was = DX8Wrapper.D3DDevice, heard: string[] = []
+  DX8Wrapper.D3DDevice = { SetTransform: (_: number, { 12: x }: { 12: number }) => void heard.push(`view ${x}`) } as unknown as typeof DX8Wrapper.D3DDevice
+  const rows = new CrateRows({ tellCrate() {}, turn: () => void heard.push('turn') } as unknown as Recorder), camera = new Matrix4x4(true)
+  Object.assign(rows, { hasRows: true })
+  camera.Row[3] = 7
+  DX8Wrapper.Set_Transform(D3DTS_VIEW, camera)
+  rows.turn(Stage.SOLID)
+  rows.turn(Stage.SOLID)
+  DX8Wrapper.D3DDevice = was
+  assert.deepEqual(heard, ['view 7', 'turn', 'turn'])
 })
