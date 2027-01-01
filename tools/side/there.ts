@@ -39,9 +39,12 @@ export async function on(name: string, script: string, { seconds = 60, hear, sig
   return said.trim()
 }
 
-/** Copies what is in a folder here into one in the home folder there. */
+/** Copies what is in a folder here into one in the home folder there. Where both have zstd it takes a few seconds for what a match needs, and with gzip up to half a minute, whatever the line bears. */
 export async function send(folder: string, name: string, place: string, seconds = 1200): Promise<void> {
-  const child = spawn('bash', ['-c', 'set -o pipefail; tar -C "$1" -cz . | ssh ${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$2" "mkdir -p $3 && tar -C $3 -xz"', 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
+  const child = spawn('bash', ['-c', `set -o pipefail
+there() { ssh \${EVENING_SSH:+-F "$EVENING_SSH"} -o BatchMode=yes "$@"; }
+how=-z; command -v zstd > /dev/null && there "$2" 'command -v zstd' > /dev/null && how=--zstd
+tar -C "$1" $how -c . | there "$2" "mkdir -p $3 && tar -C $3 $how -x"`, 'send', folder, name, place], { stdio: ['ignore', 'inherit', 'inherit'] })
   await ended(child, `${name}: to copy everything there`, seconds)
 }
 
