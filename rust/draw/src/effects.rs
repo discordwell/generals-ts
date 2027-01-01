@@ -145,6 +145,8 @@ pub const BEGINS: u8 = 1;
 const DEPTH: usize = 6;
 /// Where two parts of a band meet at a sharp angle their corner reaches out no farther than this. `MergeAbortFactor`
 const FARTHEST_CORNER: f32 = 1.5;
+/// Each run costs some calls.
+const MOST_RUNS: usize = 32;
 /// Steps of a whole circle
 const TURNS: usize = 1024;
 
@@ -535,13 +537,23 @@ impl Effects {
                 glass[next].run = self.runs.len() as u32;
                 next += 1;
             }
-            if waits < next && glass[waits..next].iter().any(|item| lies_over(&self.sorted[at], view, wide, item.place)) {
-                self.runs.push(at);
-                waits = next;
+            if waits < next {
+                let [x, y, radius] = circle(&self.sorted[at], view, wide);
+                if glass[waits..next].iter().any(|item| (item.place[0] - x).abs().max((item.place[1] - y).abs()) < item.place[2] + radius) {
+                    self.runs.push(at);
+                    waits = next;
+                }
             }
         }
         glass[next..].iter_mut().for_each(|item| item.run = self.runs.len() as u32);
         self.runs.push(self.order.len());
+        // In a crowd by night hundreds of lamps and clouds lie through each other, and nobody sees which of two neighbours is before the other.
+        let together = self.runs.len().div_ceil(MOST_RUNS);
+        if together > 1 {
+            glass.iter_mut().for_each(|item| item.run /= together as u32);
+            let last = self.runs.len() - 1;
+            self.runs = (0..=last).filter(|&run| run % together == together - 1 || run == last).map(|run| self.runs[run]).collect();
+        }
     }
 
     /// Behind all else of the world: what one sees through writes no depth. So many runs there are, each with the glass behind it.
@@ -667,14 +679,13 @@ impl Effects {
     }
 }
 
-/// Whether both circles meet on the picture: that around a quad, and one of `Item::place`.
-fn lies_over(quad: &Quad, view: &View, wide: f32, [x, y, radius]: [f32; 3]) -> bool {
+/// What a quad covers of the picture, as `Item::place`
+fn circle(quad: &Quad, view: &View, wide: f32) -> [f32; 3] {
     let middle = times(add(quad.from, quad.to), 0.5);
-    let [at_x, at_y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
+    let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
     let length = |a: Vector| dot(a, a).sqrt();
     let (from, to) = (length(quad.from_half), length(quad.to_half));
-    let reach = radius + (0.5 * length(minus(quad.to, quad.from)) + if from > to { from } else { to }) * wide / depth;
-    (at_x / depth - x).abs() < reach && (at_y / depth - y).abs() < reach
+    [x / depth, y / depth, (0.5 * length(minus(quad.to, quad.from)) + if from > to { from } else { to }) * wide / depth]
 }
 
 /// Points the attributes to the quads from this one on.
@@ -905,5 +916,29 @@ mod tests {
         // Each edge is one away from the line, so its corner is a little farther.
         let length = dot(first.to_half, first.to_half).sqrt();
         assert!((length - 1.0 / (std::f32::consts::PI / 8.0).cos()).abs() < 1e-3, "{length}");
+    }
+
+    /// How long it takes say the words --nocapture.
+    #[test]
+    fn a_battle_by_night() {
+        let chance =
+            |i: u32, k: u32| (((i + 1).wrapping_mul(0x9e37_79b1) ^ k.wrapping_mul(0x85eb_ca77)).wrapping_mul(0xc2b2_ae3d) >> 12) as f32 / (1 << 20) as f32;
+        let puffs: Vec<Puff> = (0..3000)
+            .map(|i| Puff {
+                place: [chance(i, 1) * 180.0 - 90.0, chance(i, 2) * 180.0 - 90.0, chance(i, 3) * 50.0],
+                size: 4.0 + 20.0 * chance(i, 4),
+                way: ALPHA,
+                ..Puff::default()
+            })
+            .collect();
+        let mut glass: Vec<(f32, f32)> = (0..900).map(|i| (chance(i, 5) * 180.0 - 90.0, 50.0 + 50.0 * chance(i, 6))).collect();
+        glass.sort_by(|a, b| b.1.total_cmp(&a.1));
+        let mut effects = effects(&puffs, &[]);
+        let begun = std::time::Instant::now();
+        for _ in 0..100 {
+            draw(&mut effects, 1.0, &glass);
+        }
+        println!("{:?} a picture, {} runs", begun.elapsed() / 100, effects.runs.len());
+        assert!(effects.runs.len() <= MOST_RUNS && effects.runs.last() == Some(&effects.order.len()));
     }
 }
