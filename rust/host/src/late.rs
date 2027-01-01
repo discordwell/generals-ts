@@ -13,8 +13,11 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
 use threads::Threads;
 
+/// So long the late match goes on at most before its next letters. Where it cannot go as fast as the one that is played they come all the same, and it comes later; and it makes up for that as fast as it can.
+const AT_ONCE: Duration = Duration::from_millis(60);
 /// Beats after which nothing is kept any more for somebody who gets no letters
 const FORGOTTEN: u32 = 150;
 
@@ -127,17 +130,18 @@ impl Match {
     }
     /// What is to be seen gathers in the world until the door looks.
     fn advance(&mut self, to: u32) {
-        while let Some(entry) = self.entries.front()
-            && entry.step().unwrap_or(0) < to
-        {
-            let Some(entry) = self.entries.pop_front() else { return };
+        let isThere = goesOn(AT_ONCE, || {
+            let Some(entry) = self.entries.pop_front_if(|entry| entry.step().unwrap_or(0) < to) else { return false };
             // It has the same rules and the same orders as the match itself, and nobody can do anything about it here.
             if let Err(error) = self.follower.take(entry) {
                 eprintln!("who watches later sees another match: {error}")
             }
-        }
+            true
+        });
         // Nothing has happened in the steps that are left, if the match has come as far.
-        self.follower.runTo(to)
+        if isThere {
+            self.follower.runTo(to)
+        }
     }
     fn letters(&mut self, turns: Vec<Turn>) -> Vec<Made> {
         let (door, secret) = (&self.door, self.secret);
@@ -154,19 +158,57 @@ impl Match {
             *beats += 1;
             *beats < FORGOTTEN
         });
-        self.viewers.values_mut().for_each(|(.., viewer)| viewer.look(door));
-        let write = |Turn { who, series, confirmed, view, room }: Turn| {
-            let (.., viewer) = self.viewers.get_mut(&who)?;
-            // As in play.rs: a fault in the letters of one is his alone. His page confirms none of those that come then, and so they begin anew (`Person::listens`).
-            let letter = catch_unwind(AssertUnwindSafe(|| {
-                confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
-                viewer.letter(door, &viewOf(view), room)
-            }));
-            if letter.is_err() {
-                self.viewers.remove(&who);
+        let mut turns: BTreeMap<usize, Turn> = turns.into_iter().map(|turn| (turn.who, turn)).collect();
+        // As in play.rs: a fault in the letters of one is his alone. His page confirms none of those that come then, and so they begin anew (`Person::listens`).
+        type One<'a> = (usize, &'a mut Viewer, Option<Turn>, Option<Made>, bool);
+        let mut all: Vec<One> = self.viewers.iter_mut().map(|(who, (.., viewer))| (*who, viewer, turns.remove(who), None, false)).collect();
+        self.follower.game.world.threads.each(&mut all[..], 1, |_, some| {
+            for (who, viewer, turn, made, isBroken) in some {
+                let write = || {
+                    viewer.look(door);
+                    let Turn { series, confirmed, view, room, .. } = turn.take()?;
+                    confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
+                    Some(Made { who: *who, series, room, letter: viewer.letter(door, &viewOf(view), room) })
+                };
+                match catch_unwind(AssertUnwindSafe(write)) {
+                    Ok(letter) => *made = letter,
+                    Err(_) => *isBroken = true,
+                }
             }
-            Some(Made { who, series, room, letter: letter.ok()? })
+        });
+        let broken: Vec<usize> = all.iter().filter(|it| it.4).map(|it| it.0).collect();
+        let made = all.into_iter().filter_map(|(.., made, _)| made).collect();
+        broken.iter().for_each(|who| drop(self.viewers.remove(who)));
+        made
+    }
+}
+/// One after the other until there is none (`next` says so), but not for much longer than this. Whether all are done
+fn goesOn(longest: Duration, mut next: impl FnMut() -> bool) -> bool {
+    let began = Instant::now();
+    while next() {
+        if began.elapsed() > longest {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_match_that_cannot_keep_up_is_shown_all_the_same_and_later() {
+        let (mut left, mut beats) = (30, 0);
+        let mut step = || {
+            std::thread::sleep(Duration::from_millis(10));
+            left -= 1;
+            left > 0
         };
-        turns.into_iter().filter_map(write).collect()
+        while !goesOn(Duration::from_millis(40), &mut step) {
+            beats += 1
+        }
+        // All at once they would be one beat, and the next one would be longer still.
+        assert!((3..=7).contains(&beats), "{beats}")
     }
 }

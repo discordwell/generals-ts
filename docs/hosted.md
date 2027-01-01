@@ -157,7 +157,7 @@ With `MINUTE=10` in the environment the program that plays says its lines every 
 ## Who watches
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
-like and come and go, and the match that is played never waits for theirs. What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
+like and come and go, and the match that is played never waits for theirs. Where the machine has no room for both it falls behind by more than that, goes on being shown, and makes up for it as fast as it can. What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
 
 ## Nobody takes more than his part
 
