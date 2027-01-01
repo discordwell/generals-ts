@@ -20,7 +20,7 @@
 
 import {
   CrateCollide, CrateCollide_SabotageVictimType, CrateCollideModuleData, EvaMessage, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
-  type Object, Relationship, StaticNameKey, type Thing, type Xfer, ref,
+  type Object, Relationship, StaticNameKey, type Thing, type Xfer, ref, withFriends,
 } from './all.ts'
 
 const nk = new StaticNameKey('SabotagePowerPlantCrateCollide')
@@ -90,6 +90,7 @@ export class SabotagePowerPlantCrateCollide extends CrateCollide {
 
       // Trigger the callback function that will turn everything off.
       player.onPowerBrownOutChange(true)
+      for (const friend of withFriends(player).slice(1)) friend.onPowerBrownOutChange(!friend.getEnergy().hasSufficientPower())
 
       // Note: Player::update() will check to turn it back on again once the timer expires.
     }

@@ -730,7 +730,7 @@ export class Player extends Snapshot {
 
     if (this.m_energy.getPowerSabotagedTillFrame() !== 0 && G.TheGameLogic!.getFrame() > this.m_energy.getPowerSabotagedTillFrame()) {
       this.m_energy.setPowerSabotagedTillFrame(0) // Tells us we're no longer sabotaged for above check.
-      this.onPowerBrownOutChange(!this.m_energy.hasSufficientPower())
+      this.m_energy.changed()
     }
 
     // Update the academy stats (this only checks applicable things that require a polling method)

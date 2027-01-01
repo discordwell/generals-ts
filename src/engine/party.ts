@@ -280,6 +280,13 @@ export const areTogether = (one: Player | null, other: Player | null): boolean =
 export const keeperOfTunnels = (player: Player): Player => membersWith(player)?.[0] ?? player
 /** As many people have room in it as in the nets that each of them would have alone. */
 export const netsInOne = (player: Player | null): number => (player && membersWith(player)?.length) || 1
+/** Whoever has too little power gets what the others have to spare: whether all together make as much as all together use. */
+export function isHelpedWithPower(player: Player): boolean {
+  const members = membersWith(player)
+  return members !== undefined && members.reduce((sum, it) => sum + it.getEnergy().getProduction() - it.getEnergy().getConsumption(), 0) >= 0
+}
+/** He first, and then the others who play a mission with him */
+export const withFriends = (player: Player): readonly Player[] => [player, ...(membersWith(player) ?? []).filter(it => it !== player)]
 /** Each of them lets people out of it, whosever it is. */
 export const opensTunnel = (player: Player | null, obj: Object | null): boolean => obj !== null && Boolean(obj.getContain()?.isTunnelContain()) && areTogether(player, obj.getControllingPlayer())
 

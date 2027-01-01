@@ -75,6 +75,26 @@ Object Store
     StartingBoxes = 40
   End
 End
+Object Plant
+  KindOf = STRUCTURE SELECTABLE
+  EnergyProduction = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = DestroyDie ModuleTag_02
+  End
+End
+Object Beam
+  KindOf = STRUCTURE POWERED
+  EnergyProduction = -6
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = DestroyDie ModuleTag_02
+  End
+End
 Object Scout
   KindOf = VEHICLE SELECTABLE
 End

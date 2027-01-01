@@ -56,7 +56,7 @@ impl ThingTemplate {
         buildTime = REAL_TO_INT(buildTime as Real * factionModifier);
 
         // Adjust build time based on energy supply.
-        let ratio = player.m_energy.getEnergySupplyRatio(w.getFrame()); // I'm at 80% Energy
+        let ratio = Energy::supplyRatio(w, owner); // I'm at 80% Energy
         let EnergyPercent = if ratio > 1.0 { 1.0 } else { ratio }; // it is a true ratio, but we don't care about excess.
         let EnergyShort = (1.0 - EnergyPercent) * data.m_LowEnergyPenaltyModifier; // so I am 20% short, which is a 40% penalty, or a 10% penalty
         let mut penaltyRate = 1.0 - EnergyShort;

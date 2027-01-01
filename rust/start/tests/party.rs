@@ -178,6 +178,38 @@ fn each_of_two_can_earn_what_the_one_alone_could() {
     assert_eq!([0, 1, 2].map(|partners| holds(&mut begin(partners, Order::Exact))), [vec![40], vec![80], vec![120]])
 }
 
+/// One has captured the plants and the other the weapon that needs them: without this nobody could ever fire it.
+#[test]
+fn whoever_has_too_little_power_gets_what_the_other_has_to_spare() {
+    let isOn = |w: &mut World, who: Idx<Player>| {
+        w.ask(|w| {
+            let mut its = Player::objects(w, who).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_POWERED));
+            its.by_ref().next().map(|it| !w[it].isDisabledByType(DisabledType::DISABLED_UNDERPOWERED))
+        })
+    };
+    for order in ORDERS {
+        let near = (SPOT.0, SPOT.1 - 200.0);
+        let people = [("Beam", "teamHero", (400.0, 400.0)), ("Plant", "teamHero", near)];
+        let partner = Partner { m_shares: 300.0, m_x: SPOT.0, m_y: SPOT.1, ..Default::default() };
+        let mut w = beginWith(vec![partner], &people, order);
+        let [first, second] = ["Hero", "player1"].map(|name| player(&w, name));
+        assert_eq!([has(&mut w, first).len(), has(&mut w, second).len()], [1, 1], "{order:?}");
+        assert_eq!(isOn(&mut w, first), Some(true), "{order:?}: the second one's plant makes 10, and the weapon takes 6");
+        assert!(script(&mut w, C::PLAYER_HAS_POWER, vec![hero()], vec![]), "{order:?}");
+        // A second weapon is more than both together can feed. Whoever has enough by himself keeps what he has.
+        does(&mut w, A::CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT, vec![of(P::OBJECT_TYPE, "Beam"), of(P::TEAM, "teamHero"), of(P::WAYPOINT, "Gate")]);
+        assert_eq!([isOn(&mut w, first), isOn(&mut w, second)], [Some(false), Some(true)], "{order:?}");
+        // And when the plant falls both stand without.
+        let plant = w.ask(|w| Player::objects(w, second).find(|it| !Object::isKindOf(w, *it, KindOfType::KINDOF_POWERED))).unwrap();
+        w.now(plant, |w| Object_kill(w, plant));
+        (0..3).for_each(|_| logic::update(&mut w));
+        assert_eq!([isOn(&mut w, first), isOn(&mut w, second)], [Some(false), Some(false)], "{order:?}");
+        // Whoever plays alone has what he has.
+        let mut alone = beginWith(vec![], &people[..1], order);
+        assert_eq!(isOn(&mut alone, first), Some(false), "{order:?}")
+    }
+}
+
 #[test]
 fn what_a_script_gives_and_asks_goes_for_the_two() {
     let more = |count: i32| vec![hero(), number(P::COMPARISON, Parameter_GREATER_EQUAL), number(P::INT, count), of(P::OBJECT_TYPE, "House")];

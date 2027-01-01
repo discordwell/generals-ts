@@ -137,7 +137,8 @@ export function W3DPowerDraw(window: GameWindow, instData: WinInstanceData): voi
   if (!energy) return
 
   const consumption = energy.getConsumption()
-  const production = energy.getProduction()
+  // What a friend helps out with is as good as one's own.
+  const production = energy.hasSufficientPower() ? Math.max(energy.getProduction(), consumption) : energy.getProduction()
 
   getPlace(window)
 

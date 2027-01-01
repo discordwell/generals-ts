@@ -499,6 +499,11 @@ pub fn areTogether(w: &W, one: Option<u8>, other: Option<u8>) -> bool {
     let party = |it: Option<u8>| it.and_then(|player| ScriptEngine_getParty(w, player));
     one == other || party(one).is_some_and(|it| party(other) == Some(it))
 }
+/// Those who play a mission together with him, he among them, or nobody
+pub fn partyOf(w: &W, player: Idx<Player>) -> Vec<Idx<Player>> {
+    let Some(party) = ScriptEngine_getParty(w, w[player].m_playerIndex) else { return Vec::new() };
+    w.the::<PlayerList>().m_players.iter().copied().filter(|it| ScriptEngine_getParty(w, w[*it].m_playerIndex) == Some(party)).collect()
+}
 /// All who play a mission together have one net of tunnels: this one's.
 pub fn keeperOfTunnels(w: &W, player: Idx<Player>) -> Idx<Player> {
     ScriptEngine_getParty(w, w[player].m_playerIndex).map_or(player, |(first, _)| w.the::<PlayerList>().getNthPlayer(first))

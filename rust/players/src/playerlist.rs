@@ -126,10 +126,9 @@ fn updateAcademy(w: &mut Now, player: Idx<Player>) {
     }
     // A fault of the original: it looks for what a supply center costs in a set of buttons that it never finds, so it always takes this.
     const SUPPLY_CENTER_COST: u32 = 1000;
-    let (now, me) = (w.getFrame(), &w[player]);
+    let (now, me, hasPower) = (w.getFrame(), &w[player], Energy::isEnough(w, player));
     let it = &me.m_academyStats;
     let isPoor = it.m_supplyCentersBuilt == 0 && !it.m_spentCashBeforeBuildingSupplyCenter && me.m_money.countMoney() < SUPPLY_CENTER_COST;
-    let hasPower = me.m_energy.hasSufficientPower(now);
     let hasChanged = hasPower != it.m_hadPowerLastCheck;
     if isPoor || hasChanged {
         let it = &mut w[player].m_academyStats;

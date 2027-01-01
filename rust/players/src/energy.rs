@@ -19,8 +19,9 @@
 //! Translated to Rust and changed: Energy.cpp, and Player::onPowerBrownOutChange.
 
 use enums::{DisabledType, KindOfType};
+use math::basetype::Real;
 use object::*;
-use world::{Idx, Now};
+use world::{Idx, Now, W};
 
 #[members::members]
 impl Energy {
@@ -56,8 +57,30 @@ impl Energy {
     }
     /// A repeated Brownout signal does nothing bad, and we need to handle more than just edge cases. Like low power, now even more low power, refresh disable.
     fn changed(w: &mut Now, player: Idx<Player>) {
-        let brownOut = !w[player].m_energy.hasSufficientPower(w.getFrame());
-        Self::onPowerBrownOutChange(w, player, brownOut)
+        let brownOut = !Self::isEnough(w, player);
+        Self::onPowerBrownOutChange(w, player, brownOut);
+        Self::changedForFriends(w, player)
+    }
+    /// Who plays a mission together with him may live on what he has to spare.
+    fn changedForFriends(w: &mut Now, player: Idx<Player>) {
+        for friend in partyOf(w, player).into_iter().filter(|it| *it != player) {
+            let brownOut = !Self::isEnough(w, friend);
+            Self::onPowerBrownOutChange(w, friend, brownOut)
+        }
+    }
+    /// Energy::hasSufficientPower. Of those who play a mission together whoever has too little gets what the others have to spare: all together make as much as all together use.
+    fn isEnough(w: &W, player: Idx<Player>) -> bool {
+        let (energy, now) = (&w[player].m_energy, w.getFrame());
+        energy.hasSufficientPower(now)
+            || now >= energy.m_powerSabotagedTillFrame && {
+                let party = partyOf(w, player);
+                !party.is_empty() && party.iter().map(|it| w[*it].m_energy.getProduction(now) - w[*it].m_energy.getConsumption()).sum::<i32>() >= 0
+            }
+    }
+    /// Energy::getEnergySupplyRatio, by the same
+    fn supplyRatio(w: &W, player: Idx<Player>) -> Real {
+        let ratio = w[player].m_energy.getEnergySupplyRatio(w.getFrame());
+        if ratio < 1.0 && Self::isEnough(w, player) && w[player].m_energy.m_energyConsumption != 0 { 1.0 } else { ratio }
     }
     /// Everything that changes due to Player's power supply goes in here.
     fn onPowerBrownOutChange(w: &mut Now, player: Idx<Player>, brownOut: bool) {

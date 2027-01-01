@@ -246,13 +246,13 @@ pub(crate) fn evaluatePlayerHasCredits(w: &mut Now, _: &Condition, p: &[Paramete
     })
 }
 pub(crate) fn evaluatePlayerHasPower(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
-    playerOf(w, &p[0]).is_some_and(|player| w[player].m_energy.hasSufficientPower(w.getFrame()))
+    playerOf(w, &p[0]).is_some_and(|player| Energy::isEnough(w, player))
 }
 pub(crate) fn evaluatePlayerHasNoPower(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
     !evaluatePlayerHasPower(w, c, p)
 }
 pub(crate) fn evaluatePlayerHasComparisonPercentPower(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
-    playerOf(w, &p[0]).is_some_and(|player| compare(w[player].m_energy.getEnergySupplyRatio(w.getFrame()), &p[1], p[2].getInt() as Real / 100.0))
+    playerOf(w, &p[0]).is_some_and(|player| compare(Energy::supplyRatio(w, player), &p[1], p[2].getInt() as Real / 100.0))
 }
 pub(crate) fn evaluatePlayerHasComparisonValueExcessPower(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     playerOf(w, &p[0]).is_some_and(|player| {

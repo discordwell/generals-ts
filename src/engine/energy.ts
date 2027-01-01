@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Energy.h, Energy.cpp.
 
-import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, isNetworkGame, ref, refTo, Pro } from './all.ts'
+import { G, type Object, type Player, RTS, Snapshot, type Xfer, XferMode, isHelpedWithPower, isNetworkGame, ref, refTo, Pro, withFriends } from './all.ts'
 
 const fround = Math.fround
 
@@ -50,7 +50,7 @@ export class Energy extends Snapshot {
 
   hasSufficientPower(): boolean {
     if (G.TheGameLogic!.getFrame() < this.m_powerSabotagedTillFrame) return false
-    return this.m_energyProduction >= this.m_energyConsumption
+    return this.m_energyProduction >= this.m_energyConsumption || this.m_owner !== null && isHelpedWithPower(this.m_owner)
   }
 
   /** If adding is false, we're supposed to be removing this. */
@@ -110,6 +110,7 @@ export class Energy extends Snapshot {
     if (G.TheGameLogic!.getFrame() < this.m_powerSabotagedTillFrame) return 0
 
     if (this.m_energyConsumption === 0) return fround(this.m_energyProduction)
+    if (this.m_energyProduction < this.m_energyConsumption && this.hasSufficientPower()) return 1
 
     return fround(fround(this.m_energyProduction) / fround(this.m_energyConsumption))
   }
@@ -139,18 +140,20 @@ export class Energy extends Snapshot {
   addProduction(amt: number): void {
     this.m_energyProduction = (this.m_energyProduction + amt) | 0
 
-    if (this.m_owner === null) return
-
-    // A repeated Brownout signal does nothing bad, and we need to handle more than just edge cases.
-    // Like low power, now even more low power, refresh disable.
-    this.m_owner.onPowerBrownOutChange(!this.hasSufficientPower())
+    this.changed()
   }
 
   addConsumption(amt: number): void {
     this.m_energyConsumption = (this.m_energyConsumption + amt) | 0
 
+    this.changed()
+  }
+
+  changed(): void {
     if (this.m_owner === null) return
 
-    this.m_owner.onPowerBrownOutChange(!this.hasSufficientPower())
+    // A repeated Brownout signal does nothing bad, and we need to handle more than just edge cases.
+    // Like low power, now even more low power, refresh disable.
+    for (const player of withFriends(this.m_owner)) player.onPowerBrownOutChange(!player.getEnergy().hasSufficientPower())
   }
 }

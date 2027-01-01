@@ -46,7 +46,8 @@ impl SabotagePowerPlantCrateCollide {
                 let frame = w.getFrame().wrapping_add(data::<SabotagePowerPlantCrateCollideModuleData>(w, this).m_powerSabotageFrames);
                 w[player].m_energy.m_powerSabotagedTillFrame = frame;
                 // Trigger the callback function that will turn everything off.
-                Energy::onPowerBrownOutChange(w, player, true)
+                Energy::onPowerBrownOutChange(w, player, true);
+                Energy::changedForFriends(w, player)
             }
             true
         },

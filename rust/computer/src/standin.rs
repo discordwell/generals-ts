@@ -406,7 +406,7 @@ impl StandInPlayer {
         }
         let player = w[this].m_player;
         let isPower = findTemplate(w, thingName).is_some_and(|plan| rules(w).thing(plan).isKindOf(KindOfType::KINDOF_FS_POWER));
-        if isPower && !w[player].m_energy.hasSufficientPower(w.getFrame()) {
+        if isPower && !Energy::isEnough(w, player) {
             return false;
         }
         let more = Self::find(w, this, |info| info.m_templateName == *thingName && !info.m_priorityBuild && !isMissing(w, info));
