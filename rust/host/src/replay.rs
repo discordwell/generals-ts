@@ -3,7 +3,7 @@
 use crate::faults;
 use crate::game::Game;
 use crate::log::{Entry, Stand};
-use crate::play::Before;
+use crate::play::{Before, SUMS};
 use crate::setup::Setup;
 use files::FileSystem;
 use orders::Message;
@@ -78,7 +78,7 @@ impl Follower {
                     return Ok(());
                 }
                 self.runTo(step);
-                self.hasParted |= self.game.sum() != sum
+                self.hasParted |= self.game.shareOf(step / SUMS) != sum
             }
             Entry::Rate { step, rate } => {
                 if step < self.step {

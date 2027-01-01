@@ -117,7 +117,7 @@ Whatever a guest sends is read as bytes that may be anything. What is no packet 
 
 ## Two machines
 
-The second machine follows the first one (`stand.rs`). It gets the orders of each step and works the same match out beside it, which is possible since the engine comes to the same state everywhere. Each minute it writes the whole state on its own disk, and the first one loses no moment for that. Every ten seconds of the match both compare the
+The second machine follows the first one (`stand.rs`). It gets the orders of each step and works the same match out beside it, which is possible since the engine comes to the same state everywhere. Each minute it writes the whole state on its own disk, and the first one loses no moment for that. Six times a second both compare the
 sums of their states.
 
 When the first one dies, the pages hear nothing for two seconds and knock at the next address. **They decide who leads:** the second one goes on when it hears nothing of the first one itself and more than half of those who were there have knocked. It has every step but perhaps the last, knows of everybody how many of his orders have counted,

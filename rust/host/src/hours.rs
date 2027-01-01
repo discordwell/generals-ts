@@ -143,10 +143,11 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
     let (entry, packs) = milliseconds(|| Entry::State { step, rate: game.rate(), stands: Vec::new(), bytes }.write());
     let (written, writes) = milliseconds(|| Log::writeState(folder, step, &entry));
     written.map_err(|error| error.to_string())?;
+    let (_, sums) = milliseconds(|| game.sum());
     let log = std::fs::metadata(folder.join("match")).map_or(0, |it| it.len());
     let armies = game.armies();
     println!(
-        "minute {}: {} armies, {} units, {} buildings, {} things since the beginning; {:.1} ms a step for the rules, {:.1} in the middle, {:.1} of 99, {:.0} the longest; {:.1} to read the engine, {:.1} for letters of {:.0} kB a step; {now} MB, at most {most}; the state {:.1} MB: {puts:.0} ms to take it, {packs:.0} to pack, {writes:.0} to write; the log {:.1} MB; {:.0} s since the beginning",
+        "minute {}: {} armies, {} units, {} buildings, {} things since the beginning; {:.1} ms a step for the rules, {:.1} in the middle, {:.1} of 99, {:.0} the longest; {:.1} to read the engine, {:.1} for letters of {:.0} kB a step; {now} MB, at most {most}; the state {:.1} MB: {puts:.0} ms to take it, {packs:.0} to pack, {writes:.0} to write, {sums:.0} for its sum; the log {:.1} MB; {:.0} s since the beginning",
         step / 60 / game.world.steps(),
         armies.len(),
         armies.iter().map(|it| it.units).sum::<u32>(),

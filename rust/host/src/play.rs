@@ -52,8 +52,9 @@ const ARMIES: Duration = Duration::from_secs(5);
 const FETCHES: u32 = 120;
 /// For so long it says what happens to a stream when the relay has asked for it.
 const STREAMS: Duration = Duration::from_secs(10);
-/// So many steps lie between two sums that the second machine compares, and seconds between two states that are kept.
-const SUMS: u32 = 600;
+/// So many steps lie between two sums that the second machine compares. Each is of one share of the state (`Game::shareOf`): all of it at once takes as long as some steps, and the clock would stand still for it.
+pub const SUMS: u32 = 10;
+/// Seconds between two states that are kept
 pub const SAVES: u32 = 60;
 /// A page that plays and has none beside it: each goes to the relay, and who goes on from there has to play everything behind the last one again.
 const SAVES_ALONE: u32 = if cfg!(target_family = "wasm") { 30 } else { SAVES };
@@ -884,7 +885,7 @@ impl Play {
         let step = self.step;
         let hasFriends = self.ours.hasFriends();
         if step.is_multiple_of(SUMS) && hasFriends {
-            let sum = self.game.sum();
+            let sum = self.game.shareOf(step / SUMS);
             self.write(&Entry::Sum { step, sum })
         }
         self.seeWhatIsSaved();

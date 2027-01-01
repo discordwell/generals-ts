@@ -173,6 +173,11 @@ impl Game {
     pub fn sum(&self) -> u64 {
         self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it)
     }
+    /// The sum of one of sixty shares of the state, one after the other: in a tenth of a minute all of it has been asked for.
+    pub fn shareOf(&self, turn: u32) -> u64 {
+        const SHARES: u32 = 60;
+        self.world.sum_of_share((turn % SHARES) as usize, SHARES as usize)
+    }
     pub fn state(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         self.world.put_state(&mut bytes);
