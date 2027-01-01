@@ -1148,7 +1148,8 @@ impl Locomotor {
                     if layerAtDest == PathfindLayerEnum::LAYER_GROUND {
                         layerAtDest = TerrainLogic_getHighestLayerForDestination(w, &pos);
                     }
-                    let surfaceHt = TerrainLogic_getLayerHeight(w, pos.x, pos.y, layerAtDest);
+                    // return the height, even if off the edge of the bridge proper.
+                    let surfaceHt = TerrainLogic_getLayerHeightUnclipped(w, pos.x, pos.y, layerAtDest);
                     let mut preferredHeight = self.m_preferredHeight + surfaceHt;
                     if self.getFlag(LocoFlag::PRECISE_Z_POS) {
                         preferredHeight = goalPos.z;

@@ -222,6 +222,20 @@ fn a_house_on_a_wall_does_not_stop_a_map() {
     }
 }
 
+/// Who flies over a bridge beside its master, and comes off its edge, stays as high as if it went on there: else a drone fell into the gorge and climbed out again.
+#[test]
+fn for_who_belongs_to_its_layer_a_bridge_has_no_edge() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let heights = f.w.ask(|w| {
+            let layer = TerrainLogic_getHighestLayerForDestination(w, &Coord3D { z: LEVEL + 5.0, ..at(500.0, 500.0) });
+            [500.0, 560.0].map(|y| (TerrainLogic_getLayerHeight(w, 500.0, y, layer), TerrainLogic_getLayerHeightUnclipped(w, 500.0, y, layer)))
+        });
+        assert!(heights[0].0 > LEVEL - 2.0 && heights[1].0 < 10.0, "{heights:?}");
+        assert_eq!(heights.map(|it| it.1), [heights[0].0; 2])
+    }
+}
+
 /// A fault of the original, and only by its rules: who comes off a bridge stands above the ground as high as he stood above the bridge, until he has moved.
 #[test]
 fn the_height_above_a_bridge_is_kept_for_a_step() {

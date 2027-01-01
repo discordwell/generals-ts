@@ -183,6 +183,8 @@ calls! {
     /// The normal of the ground there
     fn TerrainLogic_getGroundNormal(w: &W, x: Real, y: Real) -> Coord3D = Coord3D { x: 0.0, y: 0.0, z: 1.0 };
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
+    /// Its `clip` is false: also off the edge of a bridge it is the height of the bridge.
+    fn TerrainLogic_getLayerHeightUnclipped(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// If the ground there is under water: how high the water stands.
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
     /// How high the water stands here, also where the ground is above it. 0 where there is none.

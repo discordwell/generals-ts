@@ -30,6 +30,7 @@ pub fn fill() {
     }
     slots::TerrainLogic_update.fill(update);
     slots::TerrainLogic_getLayerHeight.fill(|w, x, y, layer| ground(w).getLayerHeight(w, x, y, layer));
+    slots::TerrainLogic_getLayerHeightUnclipped.fill(|w, x, y, layer| ground(w).getLayerHeightUnclipped(w, x, y, layer));
     slots::TerrainLogic_isUnderwater.fill(|w, x, y| ground(w).isUnderwater(x, y));
     slots::TerrainLogic_getWaterHeight.fill(|w, x, y| ground(w).getWaterHandle(x, y).map_or(0.0, |it| ground(w).m_triggers[it].getWaterHeight()));
     slots::TerrainLogic_getGroundNormal.fill(|w, x, y| ground(w).m_map.getNormal(x, y));

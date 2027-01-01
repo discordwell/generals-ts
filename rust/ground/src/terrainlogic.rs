@@ -234,16 +234,24 @@ impl TerrainLogic {
     }
     /// Get the height considering the layer.
     pub fn getLayerHeight(&self, w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real {
+        self.heightOf(w, x, y, layer, true)
+    }
+    /// The same beside the bridge too, as if it went on for ever
+    pub fn getLayerHeightUnclipped(&self, w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real {
+        self.heightOf(w, x, y, layer, false)
+    }
+    fn heightOf(&self, w: &W, x: Real, y: Real, layer: PathfindLayerEnum, clip: bool) -> Real {
         let height = self.m_map.getGroundHeight(x, y);
         if layer == PathfindLayerEnum::LAYER_GROUND {
             return height;
         }
         let at = Coord3D { x, y, z: height };
         if layer == PathfindLayerEnum::LAYER_WALL {
-            return if Pathfinder_isPointOnWall(w, &at) { Pathfinder_getWallHeight(w) } else { height };
+            return if !clip || Pathfinder_isPointOnWall(w, &at) { Pathfinder_getWallHeight(w) } else { height };
         }
         // Don't return bridge height if it's in the ground.
-        self.findBridgeLayerAt(&at, layer).map(|bridge| bridge.getBridgeHeight(&at)).filter(|it| *it > height).unwrap_or(height)
+        let bridge = self.bridgeOf(layer).filter(|bridge| !clip || bridge.isPointOnBridge(&at));
+        bridge.map(|bridge| bridge.getBridgeHeight(&at)).filter(|it| *it > height).unwrap_or(height)
     }
     /// The same with the normal there
     pub fn getLayerHeightAndNormal(&self, w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> (Real, Coord3D) {
