@@ -25,6 +25,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     enable: what => gl.enable(what!),
     disable: what => gl.disable(what!),
     blend_func: (source, target) => gl.blendFunc(source!, target!),
+    blend_equation: how => gl.blendEquation(how!),
     depth_mask: on => gl.depthMask(on !== 0),
     depth_func: compare => gl.depthFunc(compare!),
     color_mask: parts => gl.colorMask((parts! & 1) !== 0, (parts! & 2) !== 0, (parts! & 4) !== 0, (parts! & 8) !== 0),

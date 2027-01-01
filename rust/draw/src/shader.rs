@@ -25,11 +25,13 @@ pub const SAMPLED: u32 = 1 << 17;
 pub const GLOWS: u32 = 1 << 18;
 /// This one shines, and does not only hide what is behind it.
 pub const SHINES: u32 = 1 << 19;
+/// What of the sun it throws back goes into the second picture too: in a shadow there is none of it.
+pub const GLARES: u32 = 1 << 20;
 /// The second texture says how far one sees through. (`DETAILALPHA_DETAIL`)
 pub const DETAIL_ALPHA: u32 = 32;
 /// Of `shape_program`: in the colour of its player, or else as its heat shines
 pub const SILHOUETTE: u32 = 64;
-const NAMES: [(u32, &str); 12] = [
+const NAMES: [(u32, &str); 13] = [
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
     (DETAIL_SCALE, "DETAIL_SCALE"),
@@ -40,6 +42,7 @@ const NAMES: [(u32, &str); 12] = [
     (SAMPLED, "SAMPLED"),
     (GLOWS, "GLOWS"),
     (SHINES, "SHINES"),
+    (GLARES, "GLARES"),
     (DETAIL_ALPHA, "DETAIL_ALPHA"),
     (SILHOUETTE, "SILHOUETTE"),
 ];
@@ -393,7 +396,9 @@ void main() {
   c.rgb = min(c.rgb + glow, 1.);
   if (isShrouded != 0u) c.rgb *= shroudAt(world);
   pixel = c;
-#ifdef SHINES
+#ifdef GLARES
+  shed = vec4(mirrored * (isShrouded != 0u ? shroudAt(world) : vec3(1.)), c.a);
+#elif defined(SHINES)
   shed = c;
 #elif defined(GLOWS)
   shed = vec4(0., 0., 0., c.a);
@@ -427,7 +432,7 @@ pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
     let number = gl::program(
         &format!("{HEAD}{defines}invariant gl_Position;\n{vertex}"),
-        &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & GLOWS != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
+        &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );
     gl::use_program(number);
     for (unit, name) in SAMPLERS.iter().enumerate() {

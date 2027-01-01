@@ -19,7 +19,7 @@ pub const TOUCH: u32 = 3;
 pub const MIRROR: u32 = 4;
 
 /// How far a shadow's rim is soft to each side, and how far around itself a point is shaded by others: in the world, where a tank is 20 long.
-const SOFT: f32 = 0.9;
+const SOFT: f32 = 0.5;
 const AROUND: f32 = 14.0;
 /// So many rows have the pictures of the glow, the narrow one and the wide one, and so many of these it is wide.
 const GLOW: [(i32, f32); 2] = [(225, 2.6), (56, 4.0)];
@@ -70,6 +70,8 @@ struct Plate {
     /// Marks in the first number, shading in the second, the distance in the last two; then the same with shadows soft to the sides, and two at half the size
     facts: Sheet,
     soft: Sheet,
+    /// What of the sun is thrown back
+    glare: Sheet,
     halves: [Sheet; 2],
     /// For each of `GLOW` two
     glows: [[Sheet; 2]; 2],
@@ -101,9 +103,18 @@ impl Plate {
             deep: Sheet::new(gl::DEPTH24_STENCIL8, gl::DEPTH_STENCIL_ATTACHMENT, size),
             facts: sheet(gl::RGBA8, size),
             soft: sheet(gl::RGBA8, size),
+            glare: sheet(gl::RGBA8, size),
             halves: [half, half].map(|size| sheet(gl::RGBA8, size)),
             glows: GLOW.map(|(rows, _)| [0; 2].map(|_| sheet(gl::RGBA8, [(size[0] * rows / size[1]).max(1), rows]))),
         }
+    }
+
+    /// The second picture of the world
+    fn take_shed(&self, to: &Sheet) {
+        gl::bind_framebuffer(gl::READ_FRAMEBUFFER, self.world);
+        gl::read_buffer(gl::COLOR_ATTACHMENT0 + 1);
+        self.take(self.world, to, gl::COLOR_BUFFER_BIT);
+        gl::read_buffer(gl::COLOR_ATTACHMENT0);
     }
 
     /// The samples of each point become one.
@@ -120,7 +131,7 @@ impl Plate {
         for store in self.stores {
             gl::delete_renderbuffer(store);
         }
-        for sheet in [self.marked, self.deep, self.facts, self.soft].into_iter().chain(self.halves).chain(self.glows.into_iter().flatten()) {
+        for sheet in [self.marked, self.deep, self.facts, self.soft, self.glare].into_iter().chain(self.halves).chain(self.glows.into_iter().flatten()) {
             sheet.free();
         }
     }
@@ -141,6 +152,7 @@ struct Passes {
     smooth: Pass,
     soften: Pass,
     darken: Pass,
+    dull: Pass,
     show: Pass,
     gather: Pass,
     spread: Pass,
@@ -162,6 +174,8 @@ pub struct Light {
     pub is_open: bool,
     /// Something in this picture has shed its glow.
     has_glow: Cell<bool>,
+    /// The same for what is thrown back of the sun
+    has_glare: Cell<bool>,
 }
 
 impl Light {
@@ -198,10 +212,7 @@ impl Light {
         self.begin();
         let has_glow = self.has_glow.take();
         if has_glow {
-            gl::bind_framebuffer(gl::READ_FRAMEBUFFER, plate.world);
-            gl::read_buffer(gl::COLOR_ATTACHMENT0 + 1);
-            plate.take(plate.world, &plate.facts, gl::COLOR_BUFFER_BIT);
-            gl::read_buffer(gl::COLOR_ATTACHMENT0);
+            plate.take_shed(&plate.facts);
             let mut from = &plate.facts;
             for ([one, other], (_, wide)) in plate.glows.iter().zip(GLOW) {
                 gl::viewport(0, 0, one.size[0], one.size[1]);
@@ -247,6 +258,24 @@ impl Light {
         gl::active_texture(gl::TEXTURE0 + shader::FACTS);
         gl::bind_texture(gl::TEXTURE_2D, plate.facts.texture);
         true
+    }
+
+    /// From now on units say in a second picture what of the sun they throw back (`shader::GLARES`), until `end_glare`: `darken` takes it away where a shadow is. False if this step has no soft shadows.
+    pub fn begin_glare(&self) -> bool {
+        if !self.is_open {
+            return false;
+        }
+        gl::draw_buffers(2);
+        if !self.has_glare.replace(true) {
+            gl::clear_color_buffer(1);
+        }
+        true
+    }
+
+    pub fn end_glare(&self) {
+        if self.is_open {
+            gl::draw_buffers(1);
+        }
     }
 
     pub fn end_glow(&self) {
@@ -302,11 +331,22 @@ impl Light {
         let reach = SOFT * eye.points;
         onto(&plate.soft, [plate.facts.texture, 0]);
         run(&passes.soften, [reach, 0.0, 0.0, 0.0], [0.0; 4]);
+        let has_glare = self.has_glare.take() && mask != 0;
+        if has_glare {
+            plate.take_shed(&plate.glare);
+        }
 
         gl::bind_framebuffer(gl::FRAMEBUFFER, plate.world);
         gl::color_mask(gl::COLOUR);
         gl::viewport(left, low, wide, high);
         gl::enable(gl::BLEND);
+        if has_glare {
+            gl::blend_equation(gl::FUNC_REVERSE_SUBTRACT);
+            gl::blend_func(gl::ONE, gl::ONE);
+            see([plate.soft.texture, plate.glare.texture]);
+            run(&passes.dull, [0.0; 4], [0.0; 4]);
+            gl::blend_equation(gl::FUNC_ADD);
+        }
         gl::blend_func(gl::ZERO, gl::SRC_COLOR);
         see([plate.soft.texture, plate.halves[1].texture]);
         run(&passes.darken, [0.0, reach * eye.lying, 0.0, 0.0], [shade[0], shade[1], shade[2], if self.step >= TOUCH { self.strength } else { 0.0 }]);
@@ -503,7 +543,7 @@ void main() {
   vec3 below = here - spot(at - ivec2(0, 2), far(texelFetch(first, max(at - ivec2(0, 2), 0), 0))), above = spot(at + ivec2(0, 2), far(texelFetch(first, min(at + ivec2(0, 2), most), 0))) - here;
   vec3 normal = normalize(cross(abs(left.z) < abs(right.z) ? left : right, abs(below.z) < abs(above.z) ? below : above));
   if (dot(normal, here) > 0.) normal = -normal;
-  float reach = min(2. * numbers.z * numbers.w / distance, 120.), sum = 0.;
+  float reach = min(2. * numbers.z * numbers.w / distance, 120.), sum = 0., close = 0.;
   if (reach < 2.) return;
   ivec2 tile = middle & 3;
   float turn = float((tile.x * 4 + tile.y * 7 + (tile.x ^ tile.y) * 5) & 15) / 16.;
@@ -512,10 +552,11 @@ void main() {
     ivec2 there = at + ivec2(vec2(cos(angle), sin(angle)) * reach * (.03 + .97 * part * part));
     if (any(lessThan(there, ivec2(0))) || any(greaterThan(there, most))) continue;
     vec3 way = spot(there, far(texelFetch(first, there, 0))) - here;
-    float square = dot(way, way), fade = max(0., 1. - square / (numbers.z * numbers.z));
-    sum += fade * max(0., dot(way, normal) - .002 * distance) / sqrt(square + .3);
+    float square = dot(way, way), part2 = max(0., dot(way, normal) - .002 * distance) / sqrt(square + .3);
+    sum += part2 * max(0., 1. - square / (numbers.z * numbers.z));
+    close += part2 * max(0., 1. - square / 25.);
   }
-  pixel.g = max(0., 1. - sum / 12. * 3.2);
+  pixel.g = max(.25, (1. - min(sum / 12. * 1.6, 1.)) * (1. - min(close / 12. * 3., .6)));
 }";
 
 const SMOOTH: &str = "void main() {
@@ -529,6 +570,17 @@ const SMOOTH: &str = "void main() {
     weights += weight;
   }
   pixel = vec4(1., sum / weights, fact.zw);
+}";
+
+/// As dark as ever where it is not wider than its own rims: the shadow of a mast
+const WHOLE_SHADOW: &str = "
+float whole(float shadow) { return min(shadow * 1.6, 1.); }
+";
+
+/// In a shadow nothing throws back the sun.
+const DULL: &str = "void main() {
+  ivec2 at = ivec2(gl_FragCoord.xy);
+  pixel = vec4(texelFetch(second, at, 0).rgb * whole(texelFetch(first, at, 0).r), 0.);
 }";
 
 /// Shadows soft along `numbers`, in points at the distance 1; only over what lies about as far away
@@ -557,6 +609,7 @@ vec4 softened() {
   }
   return vec4(sum / weights, fact.yzw);
 }
+
 ";
 
 const SOFTEN: &str = "void main() { pixel = softened(); }";
@@ -582,7 +635,7 @@ void main() {
     }
     around = sum / weights;
   }
-  pixel = vec4(mix(vec3(1.), more.rgb, fact.r) * mix(1., around, more.w), 1.);
+  pixel = vec4(mix(vec3(1.), more.rgb, whole(fact.r)) * mix(1., around, more.w), 1.);
 }";
 
 /// Water: the picture, its depth with the water, how far away all was without it, and the shroud
@@ -671,7 +724,8 @@ fn passes() -> Passes {
         around: pass(&[AROUND_IT]),
         smooth: pass(&[SMOOTH]),
         soften: pass(&[SOFTENED, SOFTEN]),
-        darken: pass(&[SOFTENED, DARKEN]),
+        darken: pass(&[SOFTENED, WHOLE_SHADOW, DARKEN]),
+        dull: pass(&[WHOLE_SHADOW, DULL]),
         show: pass(&[SHOW]),
         gather: pass(&[GATHER]),
         spread: pass(&[SPREAD]),
@@ -680,9 +734,9 @@ fn passes() -> Passes {
 }
 
 /// How deep the darkest place of a picture lies below the brightest one, in the world, and how strong the shine is.
-const DEEP: &str = "1.";
-pub const DEEP_GROUND: &str = "1.3";
-const SHINE: &str = ".6";
+const DEEP: &str = "2.5";
+pub const DEEP_GROUND: &str = "2.2";
+const SHINE: &str = ".5";
 
 /// The light on a point of a unit, as `UNIT` in shader.rs works it out for its corners. `turned` is where its surface looks, `lamps` its set of suns and the numbers of the lights near it.
 pub const LIT: &str = "
@@ -722,6 +776,8 @@ vec3 litAt(vec3 n, vec3 uneven, out vec3 mirrored) {
     there += hue * max(dot(uneven, way), 0.);
     mirrored += hue * pow(max(dot(bright, normalize(sight + way)), 0.), 24.);
   }
+  // What is turned to the sun is a little brighter than it was, what is turned away a little darker.
+  there *= .8 + .45 * max(dot(n, suns[int(lamps.x)].xyz), 0.);
   // As bright as the original on average, also where that is as bright as it can get
   light = colour.rgb * light + all;
   return clamp(light, 0., 1.) * (colour.rgb * there + all) / max(light, .004);
@@ -743,7 +799,9 @@ vec3 bent(vec3 n, vec3 world, float beside, float above, float deep) {
   vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
   float size = dot(across, one);
   vec3 tilt = deep / size * (beside * one + above * other);
-  return n - tilt * min(1., .8 / max(length(tilt), .001));
+  // Small steps are paint and dirt and stay flat, large ones are seams and edges and get no steeper than that.
+  float steep = length(tilt);
+  return n - tilt * steep / (steep + .35) / (1. + .7 * steep);
 }
 ";
 
@@ -758,7 +816,10 @@ vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
     all += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, n), 0., 1.);
     there += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, uneven), 0., 1.5);
   }
-  light *= all / max(shone, .02);
+  // Hills have a side that looks to the sun and one that does not, a little more than in the original.
+  vec3 level = suns[0].rgb;
+  for (int i = 0; i < 3; i++) level += suns[2 * i + 2].rgb * clamp(suns[2 * i + 1].z, 0., 1.);
+  light *= all / max(shone, .02) * sqrt(max(all, .02) / max(level, .02));
   for (int i = 0; i < near; i++) {
     vec4 source = lights[3 * i], hue = lights[3 * i + 1];
     vec3 way = source.xyz - world;

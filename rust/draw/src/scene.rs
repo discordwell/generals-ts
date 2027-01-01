@@ -14,8 +14,8 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT,
-    Traits, VEILED,
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE,
+    SOFT, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead, Table, round_up};
@@ -205,6 +205,8 @@ pub struct Scene {
     pub light: Light,
     /// What is drawn now sheds its glow: `Light::begin_glow`.
     is_glowing: bool,
+    /// The same for `Light::begin_glare`
+    is_glaring: bool,
     geometry: Geometry,
     /// Vertices and triangles that the card has not got yet
     is_new: bool,
@@ -298,6 +300,7 @@ impl Scene {
             shapes: Shapes::default(),
             light: Light::default(),
             is_glowing: false,
+            is_glaring: false,
             geometry: Geometry::default(),
             is_new: false,
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
@@ -665,6 +668,7 @@ impl Scene {
 
     /// `marks`: with a stencil buffer that notes where somebody is seen who shines through buildings
     fn draw_stages(&mut self, stages: &[Stage], wants: impl Fn(&Group) -> bool, marks: bool) {
+        self.is_glaring = stages.contains(&Stage::Solid) && self.light.begin_glare();
         let group_of = self.group_of();
         let mut state = State::default();
         let runs = std::mem::take(&mut self.runs);
@@ -687,6 +691,9 @@ impl Scene {
             }
         }
         self.runs = runs;
+        if std::mem::take(&mut self.is_glaring) {
+            self.light.end_glare();
+        }
     }
 
     /// Units in one colour, a call for each group
@@ -940,6 +947,7 @@ impl Scene {
             (self.light.step >= enhance_light::FINE, FINE),
             (is_sampled, SAMPLED),
             (self.is_glowing, GLOWS),
+            (self.is_glaring, GLARES),
             (self.is_glowing && !is_veiled && matches!(look.blend, Blend::Add | Blend::Screen | Blend::Multiply), SHINES),
         ] {
             traits |= if is_so { bit } else { 0 };

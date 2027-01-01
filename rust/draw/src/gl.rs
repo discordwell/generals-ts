@@ -66,6 +66,8 @@ pub const ONE_MINUS_SRC_ALPHA: u32 = 0x0303;
 pub const DST_COLOR: u32 = 0x0306;
 pub const NEVER: u32 = 0x0200;
 pub const EQUAL: u32 = 0x0202;
+pub const FUNC_ADD: u32 = 0x8006;
+pub const FUNC_REVERSE_SUBTRACT: u32 = 0x800b;
 pub const LEQUAL: u32 = 0x0203;
 pub const NOTEQUAL: u32 = 0x0205;
 pub const GEQUAL: u32 = 0x0206;
@@ -108,6 +110,7 @@ functions! {
     enable(what: u32);
     disable(what: u32);
     blend_func(source: u32, target: u32);
+    blend_equation(how: u32);
     depth_mask(on: u32);
     depth_func(compare: u32);
     color_mask(parts: u32);
