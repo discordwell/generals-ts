@@ -143,6 +143,11 @@ function square(name: string, middle: { x: number; y: number }, half: number, ma
 // ---- The player whom nobody plays: before the sides become players
 
 export const hasEventArmy = (): boolean => Events.lines.some(({ does }) => does === 'army')
+/** Who plays together against him is the only alliance from the first frame on. Then the events alone say when it ends. */
+export function doEventsAloneEnd(game: GameInfo): boolean {
+  const all = hasEventArmy() ? whoPlays(game) : []
+  return all.length > 0 && all.every(who => who === all[0] || isFriend(who, all[0]!))
+}
 /** Behind all others, so that nobody has another number because of him */
 export function addEventArmy(game: GameInfo): void {
   const army = Events.lines.find(({ does }) => does === 'army')

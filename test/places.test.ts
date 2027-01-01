@@ -79,6 +79,8 @@ test('two that want the same place in the same moment both get one, and who find
   for (const place of places) place.tell()
   const states = relays.map((relay, i) => relay.stateOf(`m${i}`)), none = states.filter(state => state?.isRefused)
   assert.deepEqual(none, [{ seconds: 0, isOver: true, back: 0, isRefused: true, isFull: true }])
+  // Whoever asks first, such as the list of all rooms, takes it from nobody: its room waited twenty minutes.
+  assert.deepEqual(relays.map((relay, i) => relay.stateOf(`m${i}`)), states)
   assert.equal(states.filter(state => state && !state.isOver).length, 2)
   for (const relay of relays) relay.close()
 })
@@ -95,6 +97,12 @@ test('a match of more than eight armies goes only where it has a machine for its
   await turn()
   assert.equal(taken(places), 'AAAB')
   assert.equal(begin(relay, 'next', true), false)
+  relay.close()
+})
+
+test('places for matches beside a large one keep no other machine from small matches', () => {
+  const relay = new PlayingMachines(`${sums[0]},beside=${sums[1]}*2`, ''), places = stand([relay], [1, 2])
+  assert.deepEqual([relay.places, begin(relay, 'a'), places.length], [{ all: 1, free: 1 }, true, 3])
   relay.close()
 })
 

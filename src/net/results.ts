@@ -10,7 +10,7 @@ import type { Shelf } from './shelf.ts'
 
 /** So many stay. */
 const KEEPS = 50
-/** Milliseconds: so long the pages of the others have when one has said how it ended, as long as it runs, and when it is over. So long a referee has, and a machine. */
+/** Milliseconds: so long the pages of the others have when most have said how it ended, as long as it runs, and when it is over. So long a referee has, and a machine. */
 const LOOKS_ON = 60_000, SAYS = 5000, JUDGES = 25_000, COMES = 600_000
 
 /** A match whose record has not come yet, as the shelf keeps it with the room */
@@ -26,7 +26,7 @@ type Begun = ValueOf<typeof begun>
 const kept = list(result, KEEPS)
 interface Open extends Omit<Begun, 'names'> {
   names: Map<number, string>
-  /** What the pages of the players have said, by their tokens, and since when */
+  /** What the pages of the players have said, by their tokens, and when somebody has said something first */
   said: Map<string, Ending>
   saidAt: number
   overAt: number | null
@@ -68,7 +68,7 @@ export class Results {
   says(number: number, token: string, ending: Ending, now: number): void {
     const open = this.find(number)
     if (!open || open.match !== '') return
-    if (open.said.size === 0) open.saidAt = now
+    if (!open.said.has(token)) open.saidAt = now
     open.said.set(token, ending)
   }
   /** A machine plays it from now on, which knows it by this name. */
@@ -109,7 +109,9 @@ export class Results {
     if (said.size === 0) return null
     // Whoever leaves it has said before how it ended, if he knew.
     const areAll = players.every(token => said.has(token))
-    const isTime = overAt === null ? !referee && (areAll || now - saidAt > LOOKS_ON) : (areAll || now - overAt > SAYS) && (!referee || winners !== null || referee.isGone || now - overAt > JUDGES)
+    // As long as it runs the word of one page is not enough: it might say what is not so, and the match goes on.
+    const areMost = players.filter(token => said.has(token)).length * 2 > players.length
+    const isTime = overAt === null ? !referee && areMost && (areAll || now - saidAt > LOOKS_ON) : (areAll || now - overAt > SAYS) && (!referee || winners !== null || referee.isGone || now - overAt > JUDGES)
     const settled = isTime ? agreed([...said.values()], winners) : null
     return settled && resultOf(open, settled)
   }

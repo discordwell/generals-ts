@@ -437,7 +437,7 @@ export class LANRoom {
     if (room.main && room.phase === 'room' && this.AmIHost() && LANGameOptionsMenuFile.parentLanGameOptions) this.fitMap()
     this.lookForArmies(old, room)
     if (this.hasArmy()) this.m_livedUntil = G.TheGameLogic!.getFrame()
-    if (room.me < SLOTS && this.m_end && G.TheNetwork?.isInGame() && this.m_currentGame.isGameInProgress()) this.tellEnd(this.m_end.look(room))
+    if (room.me < SLOTS && this.m_end && G.TheNetwork?.isInGame() && this.m_currentGame.isGameInProgress()) this.tellEnd(this.m_end.look(room, this.m_currentGame))
     // Whether he has got it is said beside the game, which begins anew either way.
     if (this.m_wants !== null && room.me !== this.m_wants && this.m_lobby.armies === null && room.phase !== 'room') return
     this.m_wants = null
@@ -1271,7 +1271,7 @@ export class LANRoom {
     const { m_currentGame: game } = this
     this.m_setup = setup
     // A mission is won and lost by its own scripts.
-    this.m_end = crewOf(setup) ? null : new MatchEnd(setup.game)
+    this.m_end = crewOf(setup) ? null : new MatchEnd(setup.game, this.m_end && setup.back !== null ? { end: this.m_end, frame: setup.back } : null)
     this.fillGame(setup)
     this.writePreferences()
     game.setSeed(setup.seed)

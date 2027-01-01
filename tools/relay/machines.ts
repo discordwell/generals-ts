@@ -297,7 +297,10 @@ export class PlayingMachines implements Machines, Streams {
     if (pair.match === said.match) pair.match = ''
     one.tried.add(pair)
     // The room has read that a server plays it. To a player's own computer it goes only when they have read that.
-    if (!this.give(one, false)) this.unplaced.add(said.match)
+    if (this.give(one, false)) return
+    // Several ask for it, and the room is the last of them to do something about it.
+    this.unplaced.add(said.match)
+    if (this.unplaced.size > RECORDS) this.unplaced.delete(this.unplaced.values().next().value!)
   }
   /** What a machine says of a match for the window of a stream */
   onStreamed: ((match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }) => void) | null = null
@@ -325,7 +328,7 @@ export class PlayingMachines implements Machines, Streams {
    * Where some machines are shared the others are kept for large matches.
    */
   private pairFor(purpose: Purpose, tried?: ReadonlySet<Pair>): Pair | undefined {
-    const hasShared = this.pairs.some(({ places }) => places > 1), all = this.pairs.filter(pair => pair.isFor(purpose, hasShared) && pair.isFree && !tried?.has(pair)), large = all.filter(({ isLarge }) => isLarge), free = large.length > 0 ? large : all
+    const hasShared = this.pairs.some(({ places, isBeside }) => places > 1 && !isBeside), all = this.pairs.filter(pair => pair.isFor(purpose, hasShared) && pair.isFree && !tried?.has(pair)), large = all.filter(({ isLarge }) => isLarge), free = large.length > 0 ? large : all
     const loads = free.map(pair => this.loadOf(pair)), best = free.filter((_, i) => loads[i] === Math.min(...loads))
     return best[Math.floor(Math.random() * best.length)]
   }
@@ -431,7 +434,7 @@ export class PlayingMachines implements Machines, Streams {
     this.unplaced.delete(match)
   }
   stateOf(match: string): ReturnType<Machines['stateOf']> {
-    if (this.unplaced.delete(match)) return { seconds: 0, isOver: true, back: 0, isRefused: true, isFull: true }
+    if (this.unplaced.has(match)) return { seconds: 0, isOver: true, back: 0, isRefused: true, isFull: true }
     const pair = this.pairOf(match)
     if (pair?.machines.some(({ refuses }) => refuses === match)) return { seconds: 0, isOver: true, back: 0, isRefused: true }
     return pair?.leads(match)?.state ?? null

@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
+import type { MatchFile } from '../src/net/record.ts'
 import { robotFor } from './packs/robots.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
@@ -199,6 +200,11 @@ async function room(isHosted = false): Promise<void> {
       }
     })))
     await play(name, games)
+    // What the host can save of it: src/net/record.ts
+    const resultsOf = (): Promise<MatchFile[]> => host.page.evaluate(() => JSON.parse(localStorage.getItem('results') ?? '[]') as MatchFile[])
+    await until('result', async () => (await resultsOf()).length > 0, 90)
+    const said = await Promise.all(games.map(game => game.ask(() => (self as unknown as { said: string }).said))), [result] = await resultsOf()
+    check(result!.ended === 'won' && result!.seconds > 30 && result!.players.every(({ won }, i) => won === (said[i] === 'won')), `the host's result is that of the match: ${result!.ended} after ${result!.seconds} s, ${result!.players.map(({ won, out }) => `${won ? 'won' : 'lost'}${out === null ? '' : `, out after ${out} s`}`).join('; ')}; said by ${result!.saidBy.who}, ${result!.saidBy.same}:${result!.saidBy.otherwise}`)
     if (isHosted) return
     const differs = await Promise.all(games.map(game => game.ask(() => (self as unknown as { differs: number | null }).differs)))
     check(differs.every(it => it === null), `both have had the same all along${differs.some(it => it !== null) ? `: not from ${differs.join(' and ')}` : ''}`)

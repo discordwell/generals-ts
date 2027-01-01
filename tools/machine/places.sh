@@ -38,7 +38,7 @@ case $1 in
       systemctl $system stop "$(unit $i)" 2> /dev/null || true
       # When all of it has ended it starts again. When the program alone has, by a fault or since it had no more memory, `host keep` starts it again. Both go on with the match that lies in the folder.
       systemd-run $system --quiet --collect --unit="$(unit $i)" --setenv=PATH="$PATH" \
-        -p CPUQuota="$percent%" -p CPUQuotaPeriodSec=20ms -p CPUWeight=100 -p MemoryMax="${memory}M" -p MemorySwapMax=0 -p OOMPolicy=continue -p Restart=always -p RestartSec=1 \
+        -p CPUQuota="$percent%" -p CPUQuotaPeriodSec=20ms -p CPUWeight=100 -p MemoryMax="${memory}M" -p MemorySwapMax=0 -p OOMPolicy=continue -p Restart=always -p RestartSec=1 -p StartLimitIntervalSec=0 \
         -p StandardOutput="append:$here/place-$i/log" -p StandardError="append:$here/place-$i/log" \
         "$here/places.sh" run $i $((port + step * i)) "$theirs" "$@"
     done

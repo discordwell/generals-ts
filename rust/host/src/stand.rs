@@ -70,6 +70,26 @@ pub struct Stand {
     pub isLasting: bool,
 }
 
+/// What a machine that has a match and does not lead it does when the relay wants something
+#[derive(Debug, PartialEq)]
+enum Answer {
+    Ends,
+    Next(Next),
+    Busy(String),
+    Nothing,
+}
+/// `isAlone`: no other machine leads it now.
+fn ofFollower(wish: Wish, own: &Setup, isAlone: bool) -> Answer {
+    match wish {
+        Wish::End { of } if of == own.name => Answer::Ends,
+        // The relay may have said that it is over while this program was not there to hear it.
+        Wish::Begin(next) if isAlone && own.isBefore(&next.setup) => Answer::Next(next),
+        Wish::Begin(next) if next.setup.name != own.name => Answer::Busy(next.setup.name),
+        Wish::Along { of, .. } if of != own.name => Answer::Busy(of),
+        _ => Answer::Nothing,
+    }
+}
+
 /// What comes from the first machine, read on a thread of its own
 struct Line {
     entries: Receiver<(Vec<u8>, Instant)>,
@@ -437,7 +457,13 @@ impl Stand {
         let until = Instant::now() + if along.is_some() { Duration::from_millis(10) } else { Duration::from_millis(300) };
         while let Ok(event) = net.events.recv_timeout(until.saturating_duration_since(Instant::now())) {
             match ours.hear(net, event) {
-                Heard::Wish(Wish::Begin(next)) => return Some(next),
+                Heard::Wish(Wish::Begin(next)) => {
+                    // Another relay did not know of that one. Its room has to hear that it stays where it is.
+                    if let Some(it) = along.take() {
+                        ours.cannot(net, &it.of)
+                    }
+                    return Some(next);
+                }
                 Heard::Wish(Wish::Along { of, settings, map, state }) => {
                     println!("plays match {of} along, {} KB of it were there", state.len() >> 10);
                     *along = Some(Along::begin(
@@ -610,18 +636,20 @@ impl Stand {
                     Heard::Other(event) => drop(own.people.hear(net, event, false)),
                     // Both of them follow, and nobody leads: each of the two has to hear it.
                     Heard::Friend(_) => ours.sendAway(net),
-                    Heard::Wish(Wish::Begin(next)) if next.setup.name != own.follower.setup.name => ours.busy(net, &next.setup.name),
-                    Heard::Wish(Wish::End { of }) if of == own.follower.setup.name => {
-                        Log::remove(&self.save).map_err(|error| error.to_string())?;
-                        return Ok(Followed::Over(None));
-                    }
-                    // The relay may have said that it is over while this program was not there to hear it.
-                    Heard::Wish(Wish::Begin(next)) if line.is_none() && own.follower.setup.isBefore(&next.setup) => {
-                        println!("the room of the match that lies here wants its next one");
-                        Log::shelve(&self.save).map_err(|error| error.to_string())?;
-                        return Ok(Followed::Over(Some(next)));
-                    }
-                    _ => {}
+                    Heard::Wish(wish) => match ofFollower(wish, &own.follower.setup, line.is_none()) {
+                        Answer::Ends => {
+                            Log::remove(&self.save).map_err(|error| error.to_string())?;
+                            return Ok(Followed::Over(None));
+                        }
+                        Answer::Next(next) => {
+                            println!("the room of the match that lies here wants its next one");
+                            Log::shelve(&self.save).map_err(|error| error.to_string())?;
+                            return Ok(Followed::Over(Some(next)));
+                        }
+                        Answer::Busy(name) => ours.busy(net, &name),
+                        Answer::Nothing => {}
+                    },
+                    Heard::Nothing | Heard::OfFriend(_) => {}
                 }
             }
             std::thread::sleep(Duration::from_millis(2));
@@ -682,5 +710,18 @@ mod tests {
         say(&[state(2000)]);
         assert!(line.jump(702, 600, came).is_empty());
         assert_eq!(line.next().map(|(bytes, _)| bytes), Ok(ran(2000)));
+    }
+    /// It answered that it was busy with the match that lay there, and nobody comes to that one any more: its place was gone for half an hour.
+    #[test]
+    fn a_machine_with_a_match_that_nobody_leads_takes_the_next_one_of_its_room_and_no_other() {
+        let of = |name: &str| Setup { name: name.into(), ..Default::default() };
+        let begin = |name: &str| Wish::Begin(Next { setup: of(name), ..Default::default() });
+        let answer = |wish, isAlone| ofFollower(wish, &of("abcd-3"), isAlone);
+        let busy = |name: &str| Answer::Busy(name.into());
+        assert_eq!(answer(begin("abcd-4"), true), Answer::Next(Next { setup: of("abcd-4"), ..Default::default() }));
+        assert_eq!(answer(begin("abcd-4"), false), busy("abcd-4"), "the other machine leads the one that it has");
+        assert_eq!([answer(begin("efgh-9"), true), answer(begin("abcd-2"), true)], [busy("efgh-9"), busy("abcd-2")]);
+        assert_eq!(answer(begin("abcd-3"), true), Answer::Nothing, "it is said again");
+        assert_eq!([answer(Wish::End { of: "abcd-3".into() }, true), answer(Wish::End { of: "abcd-2".into() }, true)], [Answer::Ends, Answer::Nothing])
     }
 }

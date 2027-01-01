@@ -292,7 +292,7 @@ Of each match that is over, and not of missions, there is one record: who played
 | | |
 |---|---|
 | `number` | the how manieth match of its room |
-| `ended` | `won`: one side was left. `ended`: the host has ended it. `left`: nobody was there any more. `unclear`: the computers of the players have come to different ends, and nobody is named as winner |
+| `ended` | `won`: one side was left, or the events of a [pack](packs.md) have ended it, and where they say that it is lost nobody has won. `ended`: the host has ended it. `left`: nobody was there any more. `unclear`: the computers of the players have come to different ends, and nobody is named as winner |
 | `rules` | also `changes` (Pro Rules), `reach`, `balance` (the name of a balance set) and `pack`, where there are any. `superweapons`: `all`, or how many of each somebody may have |
 | `army` | as the game's files call the side, also where chance has chosen it |
 | `won` | he has, or his allies have |
@@ -303,7 +303,7 @@ Of each match that is over, and not of missions, there is one record: who played
 
 - **No name is on its way from a machine.** While a match runs the names of its players are on the machine that plays, since it says who is missing and who has won, in its memory and in the folder of the match; with the end of the match they are taken out. The machine says the record by places (`record` in `src/net/machines.ts`), and the relay, which knows who sat there, puts the names in. It gives it to the page of the host and to nobody else.
 - **The relay keeps it with the room,** also when it starts again, and forgets it with the room.
-- **Where each page works the match out** they say how it ended as soon as one side is left, or when the host ends it, and what most of them say counts. Where there is a referee his word counts before theirs.
+- **Where each page works the match out** they say how it ended as soon as one side is left, or when the host ends it, and what most of them say counts. What only one of several says while the match runs is no end yet. Where there is a referee his word counts before theirs.
 - When the host has the match go on from an earlier moment the record of how it had ended goes, and the match that goes on gets one.
 
 ## What lies on the machine

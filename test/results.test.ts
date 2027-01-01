@@ -97,8 +97,8 @@ test('where each page works the match out it counts what most of them say, and w
   }
 })
 
-test('whoever only watches, has gone long ago or speaks of another game says nothing that counts, and a page that looks on for long holds nothing up', () => {
-  const company = new Company(3)
+test('whoever only watches, speaks of another game or says alone in the middle of it that it is over says nothing that counts, and one page that looks on for long holds nothing up', () => {
+  const company = new Company(4)
   company.tell({ kind: 'move', from: 2, to: 64 }, 2)
   company.wait(1)
   company.begin()
@@ -106,11 +106,23 @@ test('whoever only watches, has gone long ago or speaks of another game says not
   company.tell({ kind: 'ends', game: 7, ...ending(1) }, 1)
   company.wait(10)
   assert.deepEqual(filesOf(company), [])
+  company.tell({ kind: 'ends', game: 1, ...ending(1) }, 1)
+  company.wait(100)
+  assert.deepEqual(filesOf(company), [], 'the match goes on for the two others')
   company.tell({ kind: 'ends', game: 1, ...ending(0) })
-  company.wait(50)
-  assert.deepEqual(filesOf(company), [], 'the other one may still say something else')
-  company.wait(15)
-  assert.deepEqual(filesOf(company).map(inShort), ['1 won 600 P0 won, P1 out 598 by 1:0 players'])
+  company.wait(2)
+  assert.deepEqual(filesOf(company), [], 'the third one says it in a moment')
+  company.tell({ kind: 'ends', game: 1, ...ending(0) }, 3)
+  company.wait(3)
+  assert.deepEqual(filesOf(company).map(inShort), ['1 won 600 P0 won, P1 out 598 by 2:1 players'])
+
+  const other = new Company(3)
+  other.begin()
+  for (const who of [0, 1]) other.tell({ kind: 'ends', game: 1, ...ending(0) }, who)
+  other.wait(50)
+  assert.deepEqual(filesOf(other), [], 'the last one may still say something else')
+  other.wait(15)
+  assert.deepEqual(filesOf(other).map(inShort), ['1 won 600 P0 won, P1 out 598 by 2:0 players'])
 })
 
 test('a host who has the match go on from an earlier moment takes back how it had ended', () => {
@@ -145,6 +157,11 @@ test('what a referee says counts before what the players say', () => {
   // Also when none of them has said so.
   assert.deepEqual(agreed([ending(0), ending(0)], [1])!.players.map(({ hasWon }) => hasWon), [false, true])
   assert.deepEqual(agreed([ending(0)], [])!.how, 'unclear')
+})
+
+test('somebody fell when those saw it who were there, and not when a page that was loaded again found him fallen', () => {
+  const late = { ...ending(0), players: [row(0, true), row(1, false, 900)] }
+  assert.deepEqual(agreed([late, ending(0), late], null)!.players.map(({ out }) => out), [0, 599])
 })
 
 test('the rules stand in a record by their names, and not with all the numbers of a balance set', () => {

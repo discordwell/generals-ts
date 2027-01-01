@@ -85,8 +85,10 @@ export function agreed(all: readonly Ending[], winners: readonly number[] | null
   const groups = new Map<string, Ending[]>()
   for (const one of all) groups.set(wordOf(one), [...groups.get(wordOf(one)) ?? [], one])
   const sorted = [...groups.values()].toSorted((a, b) => b.length - a.length)
-  const right = winners && sorted.find(([one]) => winnersOf(one!) === winners.join()), most = right ?? sorted[0], [one] = most ?? []
-  if (!most || !one) return null
+  const right = winners && sorted.find(([one]) => winnersOf(one!) === winners.join()), most = right ?? sorted[0], [first] = most ?? []
+  if (!most || !first) return null
+  // Whoever has loaded his page again meanwhile finds the fallen as they lie there, and has not seen when they fell.
+  const fellAt = (slot: number): number => Math.min(...most.map(({ players }) => players.find(each => each.slot === slot)!.out)), one = { ...first, players: first.players.map(each => ({ ...each, out: fellAt(each.slot) })) }
   const counts = { same: most.length, otherwise: all.length - most.length }
   // It has seen the whole match and belongs to nobody. What the armies have done it does not say.
   if (winners) return { ...one, ...counts, ...(!right && { same: 0, otherwise: all.length }), how: winners.length > 0 ? 'won' : one.how === 'won' ? 'unclear' : one.how, by: 'referee', players: one.players.map(each => ({ ...each, hasWon: winners.includes(each.slot) })) }
