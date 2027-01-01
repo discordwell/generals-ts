@@ -1,16 +1,16 @@
-// What the crate air says to the page: circles on the ground that show where something comes down. rust/engine/src/twins.rs writes it, logic.ts hands it on.
+// What the crate air says to the page: circles on the ground that show where something comes down, and who is selected by himself. rust/engine/src/twins.rs writes it, logic.ts hands it on.
 
-import { type GameLogic, G, RadiusDecal, RadiusDecalTemplate, type ShadowType } from '../engine/all.ts'
+import { type GameLogic, GameClientRandomValueReal, G, RadiusDecal, RadiusDecalTemplate, type ShadowType } from '../engine/all.ts'
 import type { Words } from './small.ts'
 
 /** `kind` in twins.rs. */
-const DECAL = 60, DECAL_ENDS = 61
+const DECAL = 60, DECAL_ENDS = 61, DECAL_MOVES = 62, SELECTED = 63, STRAFED = 64
 
 /** By the thing whose they are, and its number for it */
 const decals = new Map<string, RadiusDecal>()
 
 /** False: nobody knows this kind. */
-export function seeAir(kind: number, words: Words, logic: GameLogic): boolean {
+export function seeAir(kind: number, isMine: boolean, words: Words, logic: GameLogic): boolean {
   switch (kind) {
     case DECAL: {
       const place = `${words.int} ${words.int}`, player = G.ThePlayerList!.getNthPlayer(words.int), pos = words.coord(), radius = words.real, template = new RadiusDecalTemplate(), decal = new RadiusDecal()
@@ -24,6 +24,24 @@ export function seeAir(kind: number, words: Words, logic: GameLogic): boolean {
       decals.get(place)?.clear()
       template.createRadiusDecal(pos, radius, player, decal)
       decals.set(place, decal)
+      return true
+    }
+    case DECAL_MOVES: {
+      decals.get(`${words.int} ${words.int}`)?.setPosition(words.coord())
+      return true
+    }
+    case STRAFED: {
+      const pos = words.coord(), manager = G.TheParticleSystemManager!, template = manager.findTemplate(words.text), system = isMine && template ? manager.createParticleSystem(template) : null
+      if (!system) return true
+      pos.x += GameClientRandomValueReal(-5, 5)
+      pos.y += GameClientRandomValueReal(-5, 5)
+      pos.z = G.TheTerrainLogic!.getGroundHeight(pos.x, pos.y)
+      system.setPosition(pos)
+      return true
+    }
+    case SELECTED: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable()
+      if (draw && isMine) G.TheInGameUI!.selectDrawable(draw)
       return true
     }
     case DECAL_ENDS: {

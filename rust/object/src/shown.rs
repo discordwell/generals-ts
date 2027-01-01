@@ -59,12 +59,18 @@ pub enum Seen {
     SmokeEnds { who: ObjectID, slots: Range<u32> },
     /// A circle on the ground. One with the same number of the same thing goes.
     Decal { decal: Box<DecalSeen> },
+    /// Shots of the guns of a plane meet the ground about there.
+    Strafed { system: NameKeyType, pos: Coord3D },
+    /// It lies there from now on.
+    DecalMoves { who: ObjectID, place: u8, pos: Coord3D },
     /// It goes, and nothing comes for it.
     DecalEnds { who: ObjectID, place: u8 },
     /// The ground is burnt there.
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like
     Tint { who: ObjectID, tint: TintStatus, isOn: bool },
+    /// For one player: he has selected it, without doing anything for it.
+    Selected { who: ObjectID },
     /// Nobody has it selected any more.
     Deselected { who: ObjectID },
     /// So far from where it stands it is seen from now on, turned with it: one that collapses, a missile that shakes while its engine starts

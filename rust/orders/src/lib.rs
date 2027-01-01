@@ -87,6 +87,13 @@ impl Selections {
 }
 /// Puts what others call into its slots: whoever begins a world with [`Selections`] calls it once.
 pub fn fill() {
+    slots::GameLogic_selectObject.fill(|w, object, player| {
+        let who = w.getID(object);
+        if let Some(selected) = w.the_mut::<Selections>().0.get_mut(player as usize) {
+            *selected = vec![who]
+        }
+        show(&mut w.be(object), Audience::Player(player), Seen::Selected { who })
+    });
     slots::GameLogic_deselectObject.fill(|w, object| {
         let id = w.getID(object);
         w.the_mut::<Selections>().0.iter_mut().for_each(|selected| selected.retain(|it| *it != id));

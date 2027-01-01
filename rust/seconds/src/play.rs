@@ -16,8 +16,9 @@ use world::{Order, World};
 
 type Type = GameMessage_Type;
 const FOREVER: u32 = 0x3fffffff;
-/// The flat ground of judge/seconds/flat.ts: 20 high
+/// The flat ground of judge/seconds/flat.ts: 20 high, and with so many cells around it that planes come from
 const LEVEL: u8 = 32;
+const BORDER: i32 = 10;
 /// Numbers of those who came later
 const NEW: u32 = 1_000_000;
 
@@ -75,8 +76,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
     // The other engine begins the scene in its tenth frame. Whoever is there in the first is put into the middle of his cell.
     w.frame = 10;
-    let cells = width as i32 / 10;
-    logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::flat(cells, cells, LEVEL)));
+    let cells = width as i32 / 10 + 2 * BORDER;
+    logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::of(cells, cells, BORDER, vec![LEVEL; (cells * cells) as usize])));
     paths::newMap(&mut w);
     orders::fill();
     w.put(Selections::new(3));

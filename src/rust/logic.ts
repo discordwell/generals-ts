@@ -337,7 +337,7 @@ export class RustLogic {
         break
       }
       default: {
-        const isKnown = readMore(kind, audience, player, words, logic) || readDying(kind, words, logic) || seeSmall(kind, isMine, words, logic) || seeAir(kind, words, logic)
+        const isKnown = readMore(kind, audience, player, words, logic) || readDying(kind, words, logic) || seeSmall(kind, isMine, words, logic) || seeAir(kind, isMine, words, logic)
         if (!isKnown) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
       }
     }

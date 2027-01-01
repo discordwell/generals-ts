@@ -147,6 +147,10 @@ fn destroyObject(w: &mut Now, object: Obj) {
     deed!(w, GameLogic.destroyObject, "-", object);
     if !w[object].isDestroyed() {
         w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
+        // Object::onDestroy: This is the old cleanUpContain safeguard. Say goodbye so they don't try to look us up.
+        if let Some(contain) = w[object].m_containedBy.and_then(|it| w[it].m_contain) {
+            ContainModuleInterface::removeFromContain(w, contain, object, false)
+        }
         w.be(object).go();
         // Have to remove ourself from looking as well.  RebuildHoleWorkers definately hit here.
         Object_handlePartitionCellMaintenance(w, object)

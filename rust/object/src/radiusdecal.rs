@@ -27,6 +27,8 @@ fields! {
     #[derive(Clone)]
     pub struct RadiusDecal, state {
         m_empty: bool = true, state;
+        /// Where the players have it, so that only a circle that moves costs something
+        m_position: Coord3D, state;
     }
 }
 impl Snapshot for RadiusDecal {
@@ -56,10 +58,17 @@ impl RadiusDecal {
         self.clear(w, place);
         let Some(player) = owningPlayer.filter(|_| !template.m_name.is_empty() && radius > 0.0) else { return };
         // it is now considered nonEmpty, regardless of who sees it
-        self.m_empty = false;
+        (self.m_empty, self.m_position) = (false, *pos);
         let who = w.getID(w.me().idx());
         let decal = Box::new(DecalSeen { who, place, player, template: template.clone(), pos: *pos, radius });
         show(w, Audience::Place, Seen::Decal { decal })
+    }
+    pub fn setPosition(&mut self, w: &mut W, place: u8, pos: &Coord3D) {
+        if !self.m_empty && self.m_position != *pos {
+            self.m_position = *pos;
+            let who = w.getID(w.me().idx());
+            show(w, Audience::Place, Seen::DecalMoves { who, place, pos: *pos })
+        }
     }
     pub fn clear(&mut self, w: &mut W, place: u8) {
         if !std::mem::replace(&mut self.m_empty, true) {

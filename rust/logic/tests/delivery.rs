@@ -1,4 +1,4 @@
-//! Planes that are made up here: one lets a bomb fall on the place, one lets soldiers out on parachutes, and both are gone afterwards.
+//! Planes that are made up here: one lets a bomb fall on the place, one lets soldiers out on parachutes, one circles there and shoots for a while, and all are gone afterwards.
 
 #![allow(clippy::unwrap_used)]
 
@@ -151,6 +151,98 @@ Object House
     InitialHealth = 1000
   End
 End
+SpecialPower Circle
+  Enum = SPECIAL_SPECTRE_GUNSHIP
+  ReloadTime = 1000
+End
+Weapon Drill
+  PrimaryDamage = 1
+  PrimaryDamageRadius = 5
+  AttackRange = 400
+  DamageType = COMANCHE_VULCAN
+  DeathType = NORMAL
+  RadiusDamageAffects = ENEMIES NEUTRALS ALLIES
+  DelayBetweenShots = 100
+  ClipSize = 0
+End
+Object Caller
+  KindOf = STRUCTURE IMMOBILE
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 20
+  GeometryHeight = 20
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = SpecialAbility ModuleTag_02
+    SpecialPowerTemplate = Circle
+    UpdateModuleStartsAttack = Yes
+  End
+  Behavior = SpectreGunshipDeploymentUpdate ModuleTag_03
+    SpecialPowerTemplate = Circle
+    GunshipTemplateName = Gunship
+    CreateLocation = CREATE_AT_EDGE_NEAR_SOURCE
+  End
+End
+Object Gunship
+  KindOf = VEHICLE AIRCRAFT TRANSPORT
+  Geometry = CYLINDER
+  GeometryMajorRadius = 15
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = TransportContain ModuleTag_03
+    PassengersAllowedToFire = Yes
+    Slots = 1
+    AllowInsideKindOf = VEHICLE
+  End
+  Behavior = AIUpdateInterface ModuleTag_04
+  End
+  Behavior = SpecialAbility ModuleTag_05
+    SpecialPowerTemplate = Circle
+    UpdateModuleStartsAttack = Yes
+  End
+  Behavior = SpectreGunshipUpdate ModuleTag_06
+    SpecialPowerTemplate = Circle
+    GattlingTemplateName = Gun
+    OrbitTime = 15000
+    AttackAreaRadius = 150
+    TargetingReticleRadius = 25
+    GunshipOrbitRadius = 200
+    GattlingStrafeFXParticleSystem = None
+  End
+  Locomotor = SET_NORMAL Wings
+  Locomotor = SET_PANIC Wings
+End
+Object Gun
+  KindOf = VEHICLE
+  TransportSlotCount = 1
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 5
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Drill
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface ModuleTag_02
+    Turret
+      TurretTurnRate = 720
+      TurretPitchRate = 720
+      AllowsPitch = Yes
+      ControlledWeaponSlots = PRIMARY
+    End
+  End
+End
 ObjectCreationList Bombs
   DeliverPayload
     Transport = Plane
@@ -221,5 +313,34 @@ fn soldiers_come_down_on_parachutes() {
             assert!(at.z < 1.0 && (at.x - 1000.0).abs() < 150.0 && (at.y - 900.0).abs() < 100.0 && !f.w[man].isDisabled(), "{game:?}: {at:?}")
         }
         f.until(30, "nothing is left of it", |w| named(w, b"Plane").is_empty() && named(w, b"Parachute").is_empty())
+    }
+}
+
+/// It shoots only at what lies under the cross of its player, and only as long as it circles.
+#[test]
+fn a_gunship_circles_for_a_while() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let caller = f.put(b"Caller", 1, 300.0, 300.0);
+        let (near, far) = (f.put(b"House", 2, 1000.0, 900.0), f.put(b"House", 2, 1000.0, 1000.0));
+        let rules = f.w.rules::<Rules>();
+        let circle = rules.TheSpecialPowerStore.iter().find(|(_, it)| it.m_name[..] == *b"Circle").unwrap().0;
+        let middle = Coord3D { x: 1000.0, y: 900.0, z: 0.0 };
+        f.w.now(caller, |w| {
+            SpecialPowerModule_setReadyFrame(w, caller, circle, 0);
+            Object_doSpecialPowerAtLocation(w, caller, circle, &middle, 0.0, 0, false)
+        });
+        let ship = f.w.ask(|w| named(w, b"Gunship")[0]);
+        let health = |w: &W, it: Obj| w[Object::getActiveBody(w, it).unwrap()].m_currentHealth;
+        f.until(15, "it shoots", |w| health(w, near) < 1000.0);
+        for _ in 0..8 * f.steps {
+            logic::update(&mut f.w);
+            let away = (*f.w[ship].getPosition() - middle).length();
+            assert!(away < 400.0, "{game:?}: {away}")
+        }
+        assert_eq!(f.w.ask(|w| health(w, far)), 1000.0, "{game:?}");
+        f.until(30, "it is gone with its gun", |w| named(w, b"Gunship").is_empty() && named(w, b"Gun").is_empty());
+        let left = f.w.ask(|w| health(w, near));
+        f.until(2, "nobody shoots any more", |w| w.getFrame().is_multiple_of(50) && health(w, near) == left)
     }
 }

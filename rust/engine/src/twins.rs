@@ -448,6 +448,9 @@ mod kind {
     // src/rust/air.ts
     pub const DECAL: u32 = 60;
     pub const DECAL_ENDS: u32 = 61;
+    pub const DECAL_MOVES: u32 = 62;
+    pub const SELECTED: u32 = 63;
+    pub const STRAFED: u32 = 64;
     // What src/rust/small.ts shows
     pub const MISC_SOUND: u32 = 23;
     pub const HEALED: u32 = 24;
@@ -629,6 +632,20 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend([decal.radius, t.m_minOpacity, t.m_maxOpacity].map(Real::to_bits));
             to.extend([t.m_shadowType, t.m_opacityThrobTime, t.m_color as u32, t.m_onlyVisibleToOwningPlayer as u32]);
             text(to, &t.m_name)
+        }
+        Seen::DecalMoves { who, place, pos } => {
+            begin(to, kind::DECAL_MOVES);
+            to.extend([who.0 as u32, *place as u32]);
+            to.extend(coord(pos))
+        }
+        Seen::Strafed { system, pos } => {
+            begin(to, kind::STRAFED);
+            to.extend(coord(pos));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
+        }
+        Seen::Selected { who } => {
+            begin(to, kind::SELECTED);
+            to.push(who.0 as u32)
         }
         Seen::DecalEnds { who, place } => {
             begin(to, kind::DECAL_ENDS);
