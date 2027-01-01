@@ -19,7 +19,7 @@ pub const TOUCH: u32 = 3;
 pub const MIRROR: u32 = 4;
 
 /// How far a shadow's rim is soft to each side, and how far around itself a point is shaded by others: in the world, where a tank is 20 long.
-const SOFT: f32 = 0.5;
+const SOFT: f32 = 0.45;
 const AROUND: f32 = 14.0;
 /// So many rows have the pictures of the glow, the narrow one and the wide one, and so many of these it is wide.
 const GLOW: [(i32, f32); 2] = [(225, 2.6), (56, 4.0)];
@@ -556,7 +556,7 @@ void main() {
     sum += part2 * max(0., 1. - square / (numbers.z * numbers.z));
     close += part2 * max(0., 1. - square / 25.);
   }
-  pixel.g = max(.25, (1. - min(sum / 12. * 1.6, 1.)) * (1. - min(close / 12. * 3., .6)));
+  pixel.g = max(.25, (1. - min(sum / 12. * 1.2, 1.)) * (1. - min(close / 12. * 2., .4)));
 }";
 
 const SMOOTH: &str = "void main() {
@@ -565,7 +565,7 @@ const SMOOTH: &str = "void main() {
   float distance = far(fact), sum = 0., weights = 0.;
   for (int i = 0; i < 16; i++) {
     vec4 other = texelFetch(first, clamp(middle + ivec2(i & 3, i >> 2) - 2, ivec2(0), most), 0);
-    float weight = max(0., 1. - abs(far(other) - distance) * .25) + .001;
+    float weight = max(0., 1. - abs(far(other) - distance) * .7) + .001;
     sum += other.g * weight;
     weights += weight;
   }
@@ -574,7 +574,7 @@ const SMOOTH: &str = "void main() {
 
 /// As dark as ever where it is not wider than its own rims: the shadow of a mast
 const WHOLE_SHADOW: &str = "
-float whole(float shadow) { return min(shadow * 1.6, 1.); }
+float whole(float shadow) { return min(shadow * 1.35, 1.); }
 ";
 
 /// In a shadow nothing throws back the sun.
@@ -602,7 +602,7 @@ vec4 softened() {
     for (int k = 0; k < 2; k++) {
       float step = whole + float(k);
       vec4 other = texelFetch(first, clamp(at + int(step) * one, ivec2(0), most), 0);
-      float weight = (k == 0 ? 1. - way + whole : way - whole) * exp(-.13 * float(i * i)) * max(0., 1. - abs(far(other) - distance - slope * step) * .5);
+      float weight = (k == 0 ? 1. - way + whole : way - whole) * exp(-.13 * float(i * i)) * max(0., 1. - abs(far(other) - distance - slope * step) * 2.);
       sum += other.r * weight;
       weights += weight;
     }
