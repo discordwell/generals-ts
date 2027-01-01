@@ -47,6 +47,16 @@ Object Soldier
   GeometryMajorRadius = 3
   GeometryHeight = 10
 End
+Object Outpost
+  KindOf = VEHICLE SELECTABLE REVEALS_ENEMY_PATHS
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 10
+End
 Object House
   KindOf = STRUCTURE IMMOBILE SELECTABLE
   Body = ActiveBody Tag_1
@@ -183,6 +193,42 @@ fn a_colour_of_his_own_is_told_once_and_its_end_too() {
         f.w[house].m_indicatorColor = color;
         assert_eq!(frame(&mut f, &mut twins).contains(&number), isNew, "{color}")
     }
+}
+
+/// Else the page draws no lines while Alt is held.
+#[test]
+fn the_way_of_who_is_chosen_is_told_point_by_point_and_an_enemy_s_goal_to_an_outpost_alone() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let (own, post, foe) = (f.put(b"Soldier", 1, 100.0, 100.0), f.put(b"Outpost", 1, 200.0, 100.0), f.put(b"Soldier", 2, 300.0, 100.0));
+    let mut twins = Twins::default();
+    twins.sit(1);
+    let all = [own, post, foe].map(|it| f.w.number(it));
+    let way = |twins: &Twins, f: &Field, who: Obj| -> Option<(bool, Vec<[f32; 2]>)> {
+        let more = twins.more_told(&f.w, who);
+        let [isWay, count, places @ ..] = more.get(1..)? else { return None };
+        assert!(places.len() == 3 * *count as usize);
+        Some((*isWay == 1, places.chunks(3).map(|at| [at[0], at[1]].map(f32::from_bits)).collect()))
+    };
+    for x in [140.0, 180.0, 260.0] {
+        f.w.now(own, |w| {
+            let ai = w.mine(w[own].m_ai.unwrap());
+            AIUpdateInterface::aiFollowPathAppend(w, ai, &Coord3D { x, y: 100.0, z: 0.0 }, CommandSourceType::CMD_FROM_PLAYER)
+        });
+    }
+    walk(&mut f, foe, 300.0, 300.0);
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    frame(&mut f, &mut twins);
+    assert_eq!(way(&twins, &f, own), None);
+    look(&mut twins, [0.0; 2], [400.0; 2], &[all[0], all[2]]);
+    frame(&mut f, &mut twins);
+    assert_eq!(way(&twins, &f, own), Some((true, vec![[140.0, 100.0], [180.0, 100.0], [260.0, 100.0]])));
+    assert_eq!(way(&twins, &f, foe), None);
+    look(&mut twins, [0.0; 2], [400.0; 2], &[all[0], all[1], all[2]]);
+    (0..45).for_each(|_| drop(frame(&mut f, &mut twins)));
+    assert_eq!(way(&twins, &f, own), Some((true, vec![[180.0, 100.0], [260.0, 100.0]])));
+    assert_eq!(way(&twins, &f, foe), Some((false, vec![[300.0, 300.0]])));
+    (0..200).for_each(|_| drop(frame(&mut f, &mut twins)));
+    assert_eq!(way(&twins, &f, own), None)
 }
 
 #[test]

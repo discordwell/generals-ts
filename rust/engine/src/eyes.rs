@@ -45,6 +45,9 @@ impl Eyes {
         let less = if isSmall { SMALL } else { 0.0 };
         x >= self.lo[0] + less && x <= self.hi[0] - less && y >= self.lo[1] + less && y <= self.hi[1] - less
     }
+    pub fn chosen(&self) -> &[u32] {
+        &self.chosen
+    }
     pub fn isChosen(&self, number: u32) -> bool {
         self.chosen.binary_search(&number).is_ok()
     }

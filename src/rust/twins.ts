@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ActiveBody, type Coord3D, Crate, type BattlePlanStatus, BattlePlanUpdate, ChinookFlightStatus, DozerAIUpdate, type DozerTask, CaveContain, Energy, OpenContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
   ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, TransportContain, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
@@ -22,7 +22,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128, WAY = 256
 export const LANDS = 32, HUNTED = 64, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
@@ -421,6 +421,21 @@ export function readMore(words: Words, thing: Thing): void {
   seeFlight(thing, has & LANDS ? words.int as ChinookFlightStatus : ChinookFlightStatus.CHINOOK_FLYING, has & HUNTED ? words.int >>> 0 : 0)
   thing.setCustomIndicatorColor(has & COLOR ? words.int : 0)
   if (has & EXECUTED) noteUpgrades(thing, words.int)
+  noteWay(thing, (has & WAY) !== 0 && words.int === 1, has & WAY ? Array.from({ length: words.int }, () => words.coord()) : [])
+}
+
+const ways = new WeakMap<Thing, { isSet: boolean; places: Coord3D[] }>()
+/** Where somebody goes, for the lines on the ground: along waypoints (`isSet`), or to a goal. */
+function noteWay(thing: Thing, isSet: boolean, places: Coord3D[]): void {
+  const way = ways.get(thing), ai = thing.getAI()
+  if (way) return void Object.assign(way, { isSet, places })
+  if (!ai || places.length === 0) return
+  const now = { isSet, places }
+  ways.set(thing, now)
+  ai.friend_getWaypointGoalPathSize = () => now.isSet ? now.places.length : 0
+  ai.friend_getCurrentGoalPathIndex = () => 0
+  ai.friend_getGoalPathPosition = at => now.places[at] ?? null
+  ai.getGoalPosition = () => now.places.at(-1) ?? null
 }
 
 /** What lies there or is carried: how high the pile is seen to be, what the pointer says of it, and whether it can send its truck there. */

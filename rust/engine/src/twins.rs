@@ -8,8 +8,8 @@ use ai::AIUpdateInterfaceMembers;
 use air::{ChinookAIUpdate, JetAIUpdate};
 use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::{
-    BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectID,
-    ObjectStatusTypes, ProductionType, TransitionStatus,
+    AIStateType, BattlePlanStatus, ChinookFlightStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType,
+    ObjectID, ObjectStatusTypes, ProductionType, TransitionStatus,
 };
 use ground::TerrainLogic;
 use line::stepsInFrame;
@@ -94,6 +94,8 @@ mod more {
     pub const HUNTED: u32 = 64;
     /// Of whomever a script has given a colour of his own: which
     pub const COLOR: u32 = 128;
+    /// Of whoever is chosen and goes from one waypoint to the next, and of an enemy under the pointer whose way a chosen listening outpost sees: 1 for a way of waypoints, 0 for a goal alone, how many places are left, and 3 words of each
+    pub const WAY: u32 = 256;
 }
 
 /// What the page knows of a thing.
@@ -469,6 +471,23 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
         to.push(color as u32)
     }
     to
+}
+/// For the lines on the ground that W3DWaypointBuffer draws
+fn way(w: &World, object: Obj, isMine: bool) -> Option<Vec<u32>> {
+    let ai = &w[w[object].m_ai?];
+    let path = ai.m_states.filter(|_| ai.isInState(AIStateType::AI_FOLLOW_PATH)).map_or(&[][..], |it| &w[it].m_goalPath[..]);
+    let left = usize::try_from(ai.m_nextGoalPathIndex).ok().and_then(|at| path.get(at..)).unwrap_or_default();
+    let isGoal = left.is_empty() && !isMine && ai.m_stateMachine.m_goalPosition.length() > 1.0;
+    let places = if isGoal { std::slice::from_ref(&ai.m_stateMachine.m_goalPosition) } else { left };
+    (!places.is_empty()).then(|| [!isGoal as u32, places.len() as u32].into_iter().chain(places.iter().flat_map(coord)).collect())
+}
+/// Whether who sits there has chosen somebody who sees the ways of the others
+fn seesWays(w: &World, seat: u8, eyes: &Eyes) -> bool {
+    let isOne = |it: Obj| {
+        let reveals = w.rules::<Rules>().TheThingFactory[w[it].m_template].m_kindof.test(KindOfType::KINDOF_REVEALS_ENEMY_PATHS);
+        reveals && w[it].m_team.is_some_and(|team| w[team].m_player == seat)
+    };
+    eyes.chosen().iter().any(|number| w.find::<Object>(*number).is_some_and(isOne))
 }
 fn boxes(w: &World, kind: &Kind) -> Option<i32> {
     let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
@@ -897,6 +916,7 @@ impl Twins {
         let all = std::mem::take(&mut w.the_mut::<GameLogic>().objects);
         let (eyes, turn, frames, seat) = (self.eyes.take(), self.turn, self.frames, self.fog.seat);
         let mut unseen = Vec::new();
+        let seesWays = eyes.as_ref().is_some_and(|eyes| seesWays(w, seat, eyes));
         for object in all.iter().copied() {
             let (number, row) = (w.number(object), object.place());
             if let Some(still) = self.still.get(row).filter(|still| still.number == number)
@@ -960,7 +980,8 @@ impl Twins {
                 continue;
             }
             let (deeds, powers, mut more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
-            if !kind.upgrades.is_empty() && w[object].m_team.is_some_and(|team| w[team].m_player == seat) {
+            let isMine = w[object].m_team.is_some_and(|team| w[team].m_player == seat);
+            if !kind.upgrades.is_empty() && isMine {
                 let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
                 let executed = kind.upgrades.iter().take(32).enumerate().map(bit).fold(0, |all, it| all | it);
                 if more.is_empty() {
@@ -968,6 +989,16 @@ impl Twins {
                 }
                 more[0] |= more::EXECUTED;
                 more.push(executed)
+            }
+            if (isMine || seesWays)
+                && eyes.as_ref().is_some_and(|eyes| eyes.isChosen(number))
+                && let Some(way) = way(w, object, isMine)
+            {
+                if more.is_empty() {
+                    more.push(0)
+                }
+                more[0] |= more::WAY;
+                more.extend(way)
             }
             let mut now = Told { deeds, powers, more, isAwake, ..look(w, object, kind) };
             if *isLent {
@@ -1084,6 +1115,9 @@ impl Twins {
     }
     pub fn place_told(&self, w: &World, who: Obj) -> Option<[f32; 2]> {
         self.twinOf(w, ObjectID(w.number(who) as i32)).map(|twin| [3, 7].map(|at| f32::from_bits(twin.told.transform[at])))
+    }
+    pub fn more_told(&self, w: &World, who: Obj) -> Vec<u32> {
+        self.twinOf(w, ObjectID(w.number(who) as i32)).map(|twin| twin.told.more.clone()).unwrap_or_default()
     }
     pub fn is_awake(&self, w: &World, who: Obj) -> bool {
         self.twinOf(w, ObjectID(w.number(who) as i32)).is_some_and(|twin| twin.told.isAwake)
