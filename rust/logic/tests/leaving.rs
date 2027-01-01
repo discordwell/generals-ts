@@ -1,4 +1,4 @@
-//! Who comes out of a house together does not stay together on one spot, and whoever goes into a cave comes out of another one.
+//! Who comes out of a house together does not stay together on one spot, whoever comes out to fight loses no time, and whoever goes into a cave comes out of another one.
 
 #![allow(clippy::unwrap_used)]
 
@@ -6,6 +6,7 @@ mod field;
 
 use enums::*;
 use field::*;
+use math::basetype::Coord3D;
 use object::*;
 
 /// The soldiers are as large as those of the game: they settle to within 3 of their places.
@@ -102,6 +103,119 @@ fn who_leaves_a_house_goes_to_a_place_of_his_own() {
         for (i, one) in places.iter().enumerate() {
             assert!(places[i + 1..].iter().all(|other| (*other - *one).length() > 7.0), "{game:?}: {places:?}")
         }
+    }
+}
+
+const CRAWLER: &str = "
+Weapon Rifle
+  PrimaryDamage = 10
+  AttackRange = 100
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 60000
+End
+Weapon Sign
+  PrimaryDamage = 0.0001
+  DamageType = DEPLOY
+  AttackRange = 175
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 1000
+End
+Object Soldier
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  VisionRange = 150
+  TransportSlotCount = 1
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Rifle
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Object Crawler
+  KindOf = VEHICLE TRANSPORT SELECTABLE CAN_ATTACK
+  VisionRange = 200
+  Geometry = BOX
+  GeometryMajorRadius = 22
+  GeometryMinorRadius = 9
+  GeometryHeight = 13
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Sign
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = TransportContain ModuleTag_03
+    Slots = 4
+    InitialPayload = Soldier 4
+    AllowInsideKindOf = INFANTRY
+    ExitDelay = 250
+  End
+  Behavior = AssaultTransportAIUpdate ModuleTag_04
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
+
+/// A transport that lets its soldiers out to fight tells them so in each step as long as they are inside. Who had just got out was told once more, forgot his way out, and waited for two seconds for one to his victim.
+#[test]
+fn who_has_got_out_to_fight_is_not_told_once_more() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{CRAWLER}"));
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (crawler, house) = (f.put(b"Crawler", 1, 600.0, 600.0), f.put(b"House", 2, 740.0, 600.0));
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        let men = f.w.ask(|w| ContainModuleInterface::getContainedItemsList(w, w[crawler].m_contain.unwrap()).to_vec());
+        f.w.now(crawler, |w| AIGroup_groupAttackObject(w, &[crawler], house, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_PLAYER));
+        for left in (0..4).rev() {
+            f.until(3, "one more is out", |w| inside(w, crawler) == left);
+            let leaves = |it: &&Obj| f.w[**it].m_containedBy.is_none() && f.w[f.w[**it].m_ai.unwrap()].isInState(AIStateType::AI_EXIT);
+            assert_eq!(men.iter().filter(leaves).count(), 0, "{game:?}: {left} are left")
+        }
+    }
+}
+
+/// The way out of something has its end twice. Who finds one of his own there goes to a free place beside him, and does not stand behind him for five seconds.
+#[test]
+fn who_comes_out_behind_another_does_not_wait_for_his_place() {
+    for game in &GAMES[1..] {
+        // So large that he comes to a stand before he is near enough to be there
+        let things = THINGS
+            .replace("MajorRadius = 7", "MajorRadius = 9\n  GeometryMinorRadius = 9")
+            .replace("    MaxHealth = 100\n", "    MaxHealth = 100\n    InitialHealth = 100\n");
+        let mut f = field(*game, &things);
+        paths::newMap(&mut f.w);
+        let man = f.put(b"Man", 1, 545.0, 605.0);
+        (0..11 * f.steps).for_each(|_| logic::update(&mut f.w));
+        let end = Coord3D { x: 605.0, y: 605.0, z: 0.0 };
+        f.w.now(man, |w| {
+            let ai = w.mine(w[man].m_ai.unwrap());
+            let order = AICommandParms::new(AICommandType::AICMD_FOLLOW_PATH, CommandSourceType::CMD_FROM_AI);
+            AIInterface::aiDoCommand(w, ai, &AICommandParms { m_coords: vec![end; 2], ..order })
+        });
+        (0..f.steps / 2).for_each(|_| logic::update(&mut f.w));
+        // Another one is there first, has something to do, and moves aside for nobody.
+        let first = f.put(b"Man", 1, end.x, end.y);
+        f.w.now(first, |w| Object_setDisabledUntil(w, first, DisabledType::DISABLED_PARALYZED, object::FOREVER));
+        f.until(4, "the other one stands", |w| w[w[man].m_ai.unwrap()].isInState(AIStateType::AI_IDLE));
+        let far = (*f.w[man].getPosition() - end).length();
+        assert!(far > 7.0 && far < 30.0, "{game:?}: {far} away")
     }
 }
 

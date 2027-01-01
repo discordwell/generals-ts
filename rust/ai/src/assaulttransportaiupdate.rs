@@ -143,7 +143,12 @@ impl AssaultTransportAIUpdate {
                 let (contained, wounded) = (w[member].m_containedBy.is_some(), Self::isMemberWounded(w, this, member));
                 if contained && Self::isMemberHealthy(w, member) && !w[this].m_newMember[i] {
                     // This contained member is healthy so order him to exit to start fighting! New members are exempt!
-                    tellAI(w, member, move |w, ai| AIUpdateInterface::aiExit(w, ai, Some(transport), CMD_FROM_AI))
+                    // He may have got out in this very step. Told once more he would forget his way out, and wait for two seconds for one to his victim.
+                    tellAI(w, member, move |w, ai| {
+                        if w[w.me()].m_containedBy.is_some() {
+                            AIUpdateInterface::aiExit(w, ai, Some(transport), CMD_FROM_AI)
+                        }
+                    })
                 }
                 if contained {
                     continue;

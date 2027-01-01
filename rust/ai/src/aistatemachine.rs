@@ -664,7 +664,13 @@ pub mod internalMoveTo {
     }
     /// May it stay where it is when those who came before it stand on its place or around it?
     fn canSettle(w: &mut W, ai: Ai, class: &MoveTo) -> bool {
-        !isAttack(w, ai) && !isMakingRoom(w, ai) && !isComingOut(w, ai) && getAdjustsDestination(w, ai, class)
+        !isAttack(w, ai) && !isMakingRoom(w, ai) && !isComingOut(w, ai) && (getAdjustsDestination(w, ai, class) || goesThereTwice(w, ai))
+    }
+    /// Who gets out of something has the first point of his way twice, and looks for a free place only at the second one.
+    fn goesThereTwice(w: &W, ai: Ai) -> bool {
+        let index = w[AIStateMachine::states(w, ai)].m_followPath.m_index;
+        let at = |index: i32| AIStateMachine::getGoalPathPosition(w, ai, index);
+        w[ai].isInState(AIStateType::AI_FOLLOW_PATH) && at(index).zip(at(index + 1)).is_some_and(|(here, next)| here == next)
     }
     fn canRest(w: &W, ai: Ai) -> bool {
         let isGoing = w[ai].isInState(AIStateType::AI_MOVE_TO) && w[ai].m_stateMachine.m_goalObjectID == ObjectID::INVALID_ID;
