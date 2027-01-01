@@ -360,6 +360,8 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
   m_numEdgeTiles = 0
   /** Number of blended tiles created from bitmap tiles. There is 1, which is the implied transparent tile for non-blended tiles. */
   m_numBlendedTiles = 1
+  /** Not in the C++: cells that have got other pictures while the map is shown, from the first column and row to the last, for whoever draws them elsewhere. Only the editor does that (src/browser/page/edit/stage.ts). */
+  m_repainted: readonly [left: number, low: number, right: number, high: number] | null = null
 
   /** Tiles for m_textureClasses */
   m_sourceTiles: (TileData | null)[] = Array.from({ length: NUM_SOURCE_TILES }, () => null)

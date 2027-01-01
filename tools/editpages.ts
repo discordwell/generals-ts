@@ -76,6 +76,60 @@ try {
   assert.equal(after.links, before.links + 2, 'two ways more')
   await shot('6-way-and-area')
 
+  // The ground: a hill, a hole, paint with what is there and with something new
+  const isSame = async (): Promise<void> => {
+    await page.waitForTimeout(600)
+    const sum = `(...lists) => lists.map(list => { let sum = 7; for (const one of list) sum = Math.imul(sum, 31) + one | 0; return sum })`
+    const shown = await page.evaluate(code => (window as unknown as { ask(code: string): Promise<unknown> }).ask(code), `(map => (${sum})(map.getDataPtr(), map.m_tileNdxes, map.m_blendTileNdxes, map.m_extraBlendTileNdxes, map.m_cliffInfoNdxes, map.m_cellCliffState))(Engine.G.TheTerrainRenderObject.getMap())`)
+    const has = await page.evaluate(sum => { const { heights, tiles, blends, thirds, cliffs, closed } = editor.doc.map.ground; return (eval(sum) as (...lists: unknown[]) => number[])(heights, tiles, blends, thirds, cliffs, closed) }, sum)
+    assert.deepEqual(shown, has, 'the picture has the ground of the map')
+  }
+  const hold = async (key: string, dx: number, dy: number, seconds: number, toX = dx, toY = dy): Promise<void> => {
+    await page.keyboard.press(key)
+    const { at } = await said()
+    await page.mouse.move(middle.x + dx, middle.y + dy)
+    await page.mouse.down()
+    for (let n = 1; n <= 10; n++) {
+      await page.mouse.move(middle.x + dx + (toX - dx) * n / 10, middle.y + dy + (toY - dy) * n / 10)
+      await page.waitForTimeout(seconds * 100)
+    }
+    await page.mouse.up()
+    await page.waitForFunction(at => editor.doc.at > at, at)
+  }
+  await page.getByRole('button', { name: 'Ground' }).click()
+  await page.locator('.edit .swatches canvas').first().waitFor()
+  await page.locator('.edit .map').focus()
+  await hold('1', 60, 80, 2)
+  await isSame()
+  await shot('10-hill')
+  await hold('5', -150, 150, 0.5, 60, 80)
+  await hold('3', -120, 30, 1, -40, 60)
+  await isSame()
+  await page.locator('.edit .swatches button').nth(3).click()
+  await hold('6', -200, 60, 1, 150, 200)
+  await isSame()
+  await shot('11-painted')
+  const textures = await page.evaluate(() => editor.doc.map.ground.textures.length)
+  await page.locator('.edit .swatches h3', { hasText: 'Snow' }).first().locator('+ div button').first().click()
+  await page.locator('.edit .map').focus()
+  await hold('6', 120, 120, 0.5, 220, 60)
+  assert.equal(await page.evaluate(() => editor.doc.map.ground.textures.length), textures + 1)
+  await page.waitForTimeout(3000)
+  await isSame()
+  await shot('12-snow')
+  const grounded = await said()
+  while ((await said()).at > after.at) await page.keyboard.press('Control+z')
+  await page.waitForTimeout(3000)
+  await isSame()
+  await shot('13-flat-again')
+  while ((await said()).at < grounded.at) await page.keyboard.press('Control+Shift+z')
+  await page.waitForTimeout(3000)
+  await isSame()
+  while ((await said()).at > after.at) await page.keyboard.press('Control+z')
+  await page.waitForTimeout(3000)
+  await page.getByRole('button', { name: 'Things' }).click()
+  console.log(`${since()}: the ground goes up and down`)
+
   // All back, and all again
   for (let n = after.at; n-- > before.at;) await page.keyboard.press('Control+z')
   await page.waitForTimeout(500)
@@ -94,12 +148,14 @@ try {
     await page.waitForTimeout(200)
   }
   console.log(`the mission runs ${((performance.now() - pressed) / 1000).toFixed(1)} s after the key`)
+  await page.waitForTimeout(2500) // Where a processor draws, the picture is behind.
   await shot('8-played')
   const left = performance.now()
   await page.keyboard.press('F5')
   await page.waitForFunction(() => !document.querySelector('.edit')!.classList.contains('playing'), null, { timeout: 120_000 })
   console.log(`back in ${((performance.now() - left) / 1000).toFixed(1)} s`)
   assert.deepEqual(await said(), after, 'the map is as he left it')
+  await page.waitForTimeout(2500)
   await shot('9-back')
 
   // The list again, and what is his is there as he left it, with every step back

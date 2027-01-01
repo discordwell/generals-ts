@@ -1,7 +1,8 @@
 // Where one can drive, how far it is, and the way points and areas that the game's scripts for computer players ask for: Center, Flank and Backdoor lead into each base, Inner- and OuterPerimeter
 // lie around it, and CombatZone is where its armies meet those of its neighbour, each with the number of the start.
 
-import { type MapArea, type MapFile, type MapStart, type MapThing, isCliff } from './mapfile.ts'
+import { isCliff } from './cliffs.ts'
+import type { MapArea, MapFile, MapStart, MapThing } from './mapfile.ts'
 import { type Point, ahead, angleTo, between, distance, isInside } from './shape.ts'
 
 export const FLAG_BRIDGE_POINT1 = 16

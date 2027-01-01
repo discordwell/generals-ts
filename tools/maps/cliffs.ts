@@ -3,6 +3,12 @@
 
 import type { Texture } from './tiles.ts'
 
+/** Whether a cell is too steep to drive over: more than 9.8 between its corners, of which a step is 10 / 16 (WorldHeightMap::setCellCliffFlagFromHeights). */
+export function isCliff(heights: Uint8Array, width: number, k: number): boolean {
+  const a = heights[k]!, b = heights[k + 1]!, c = heights[k + width]!, d = heights[k + width + 1]!
+  return (Math.max(a, b, c, d) - Math.min(a, b, c, d)) * 0.625 > 9.8
+}
+
 /** Where the corners of a cell lie in the picture of `kind`, in parts of the 2,048 points that all pictures together are wide, from its lower left corner: lower left, lower right, upper right, upper left. */
 export interface Cliff { kind: number; corners: readonly (readonly [u: number, v: number])[] }
 

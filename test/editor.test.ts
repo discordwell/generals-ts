@@ -4,7 +4,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Change, inOrder, MapDoc } from '../src/editor/doc.ts'
 import { copy, paste, remove } from '../src/editor/deeds.ts'
-import { isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
+import { GroundWork } from '../src/editor/ground.ts'
+import { type Ground, isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
+import { isCliff } from '../tools/maps/cliffs.ts'
+import { layTiles, settle } from '../tools/maps/tiles.ts'
 
 const level = (): MapData => {
   const [width, height] = [8, 6], size = width * height
@@ -99,4 +102,66 @@ test('what is pasted has names and numbers of its own, and its ways lead to its 
   assert.deepEqual(inOrder(doc.map.areas).map(({ name, number, points }) => [name, number, points[0]!.x]), [['Hill', 1, 0], ['Hill 2', 2, 100], ['Hill 3', 3, 200]])
   assert.deepEqual(inOrder(doc.map.things).flatMap(({ props }) => props.objectName ?? []), ['Truck', 'Truck 2', 'Truck 3'])
   assert.equal(points[2]!.x, 120, 'its middle is where the mouse was')
+})
+
+// ---- The ground (src/editor/ground.ts)
+
+const TEXTURES = [{ name: 'Mud', tiles: 2 }, { name: 'Sand', tiles: 1 }, { name: 'Grass', tiles: 2 }, { name: 'Stone', tiles: 1 }]
+/** A field of these textures by their numbers for each corner, as our map maker lays it */
+function field(width: number, height: number, kinds: Uint8Array): Ground {
+  settle(kinds, width, height)
+  const { tiles, blendOf, extraOf, blends, first } = layTiles(kinds, width, height, TEXTURES)
+  return {
+    ...level().ground, width, height, sizes: [{ x: width - 2, y: height - 2 }], heights: new Uint8Array(width * height).fill(40), tiles, blends: blendOf, thirds: extraOf, cliffs: new Uint16Array(width * height), closed: new Uint8Array(height * ((width + 7) >> 3)),
+    textures: TEXTURES.map(({ name, tiles }, n) => ({ name, first: first[n]!, count: tiles * tiles, width: tiles, old: 0 })),
+    blendKinds: blends.slice(1).map(({ tile, shape: s }) => ({ tile, sides: Uint8Array.of(s.horiz, s.vert, s.right, s.left, s.inverted, s.long), edge: -1, mark: 0x7ada0000 })),
+  }
+}
+/** What one sees on each cell, whatever numbers the kinds of edges have */
+const seen = ({ width, height, tiles, blends, thirds, blendKinds }: Pick<Ground, 'width' | 'height' | 'tiles' | 'blends' | 'thirds' | 'blendKinds'>): string[] => {
+  const edge = (at: number): string => (at > 0 ? `${blendKinds[at - 1]!.tile}:${blendKinds[at - 1]!.sides.join('')}` : '-'), all: string[] = []
+  for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) all.push(`${tiles[j * width + i]} ${edge(blends[j * width + i]!)} ${edge(thirds[j * width + i]!)}`)
+  return all
+}
+
+test('paint changes the cells under the brush as the map maker would have laid them, and no others', () => {
+  const [width, height] = [40, 32], kinds = Uint8Array.from({ length: width * height }, (_, k) => (k % width < 13 ? 0 : Math.floor(k / width) < 11 ? 1 : 2)), ground = field(width, height, kinds.slice())
+  const map = { ...level(), ground }, doc = new MapDoc(map), before = seen(ground)
+  const work = new GroundWork(ground)
+  work.paint([[120, 90], [200, 160]], 4, 3)
+  assert.deepEqual(seen(ground), before, 'nothing is done to the map itself')
+  doc.do('Paint', work.changes())
+  const after = seen(map.ground), corners = (new GroundWork(map.ground) as unknown as { kindsOf(): Uint8Array }).kindsOf()
+  assert.deepEqual(after, seen({ ...field(width, height, corners.slice()), blendKinds: field(width, height, corners.slice()).blendKinds }), 'the same as a map that was made so')
+  const changed = after.flatMap((cell, n) => (cell === before[n] ? [] : [n]))
+  assert.ok(changed.length > 60, `${changed.length} cells are new`)
+  for (const n of changed) {
+    const x = n % (width - 1) - 1, y = Math.floor(n / (width - 1)) - 1, t = Math.min(1, Math.max(0, ((x - 12) * 8 + (y - 9) * 7) / 113))
+    assert.ok(Math.hypot(x - 12 - 8 * t, y - 9 - 7 * t) < 8, `the cell ${x}, ${y} lies far from the brush`)
+  }
+  doc.undo()
+  assert.deepEqual(seen(map.ground), before)
+})
+
+test('whoever makes the ground steep closes it, and who makes it soft opens it again', () => {
+  const [width, height] = [40, 32], ground = field(width, height, new Uint8Array(width * height)), map = { ...level(), ground }, doc = new MapDoc(map)
+  // Somebody has closed a cell by hand, far away.
+  ground.closed[30 * 5 + 4]! |= 0x80
+  const closed = (): number => map.ground.closed.reduce((sum, byte) => sum + byte.toString(2).replaceAll('0', '').length, 0)
+  const steep = (): number => { let sum = 0; for (let j = 0; j < height - 1; j++) for (let i = 0; i < width - 1; i++) if (isCliff(map.ground.heights, width, j * width + i)) sum++; return sum }
+  const up = new GroundWork(map.ground)
+  for (let n = 0; n < 12; n++) up.raise([150, 120], 5, 20)
+  doc.do('Raise', up.changes())
+  assert.ok(steep() > 20)
+  assert.equal(closed(), steep() + 1)
+  assert.ok(map.ground.cliffs.some(cliff => cliff > 0), 'the texture hangs on the wall')
+  const down = new GroundWork(map.ground)
+  for (let n = 0; n < 60; n++) down.flatten([150, 120], 12, 40, 1)
+  doc.do('Flatten', down.changes())
+  assert.equal(steep(), 0)
+  assert.equal(closed(), 1, 'what was closed by hand is so still')
+  assert.ok(map.ground.cliffs.every(cliff => cliff === 0))
+  doc.undo()
+  doc.undo()
+  assert.deepEqual([...map.ground.heights], new Array(width * height).fill(40))
 })

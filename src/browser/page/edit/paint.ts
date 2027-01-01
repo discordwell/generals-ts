@@ -1,11 +1,12 @@
 // What the editor draws over the map, in the same picture, so that it stays on its place when the camera moves: rings around what is chosen, way points with their ways, areas, and names.
 
-import { type DisplayString, G, GameMakeColor } from '../../../engine/all.ts'
+import { type DisplayString, G, GameMakeColor, RectClass, type W3DDisplay } from '../../../engine/all.ts'
 import { type Area, isRoadEnd, isWayPoint, type Spot, type Thing } from '../../../editor/map.ts'
 import type { Stage } from './stage.ts'
 
 const CHOSEN = GameMakeColor(255, 211, 77, 255), WAY = GameMakeColor(110, 190, 255, 255), AREA = GameMakeColor(255, 150, 60, 255), WATER = GameMakeColor(80, 220, 230, 255), ROAD = GameMakeColor(230, 230, 230, 160), UNKNOWN = GameMakeColor(255, 70, 60, 255)
 const SHADOW = GameMakeColor(0, 0, 0, 220)
+const STEEP = GameMakeColor(255, 50, 30, 150), rect = new RectClass()
 /** Corners of a ring, and how high above the ground all of it lies */
 const RING = 28, ABOVE = 2
 /** More names than this at once nobody reads. */
@@ -120,6 +121,14 @@ export class Paint {
       this.over(x, y, ...at, CHOSEN)
       this.square(stage.seen(...at, ABOVE), 5, CHOSEN)
     }
+    if (stage.shows.steep || stage.tool.is === 'brush' && stage.tool.does !== 'paint') this.steep()
+    if (stage.tool.is === 'brush') {
+      const { radius, does } = stage.tool
+      if (does === 'ramp' && stage.hold?.is === 'brush') {
+        const [x, y] = stage.hold.from, [toX, toY] = stage.at, far = Math.hypot(toX - x, toY - y) || 1, [dx, dy] = [(toY - y) / far * radius * 10, (x - toX) / far * radius * 10]
+        for (const side of [1, -1]) this.over(x + side * dx, y + side * dy, toX + side * dx, toY + side * dy, CHOSEN)
+      } else this.ring(...stage.at, radius * 10, CHOSEN)
+    }
     // What is half done
     const from = stage.wayFrom === null ? null : stage.pointOf(stage.wayFrom)
     if (from) this.over(from.x, from.y, ...stage.at, CHOSEN)
@@ -137,6 +146,19 @@ export class Paint {
       G.TheDisplayStringManager!.freeDisplayString(words)
       this.words.delete(text)
     }
+  }
+  /** Cells where nobody gets on the ground, as red squares around what the camera looks at */
+  private steep(): void {
+    const { m_2DRender } = G.TheDisplay as W3DDisplay, map = G.TheTerrainRenderObject!.getMap()!, border = map.getBorderSizeInline(), at = this.stage.looksAt, reach = Math.min(110, Math.round(60 * G.TheTacticalView!.getZoom() + 25))
+    const [column, row] = [Math.round(at.x / 10) + border, Math.round(at.y / 10) + border]
+    m_2DRender!.Reset()
+    m_2DRender!.Enable_Texturing(false)
+    for (let j = Math.max(0, row - reach); j <= Math.min(map.getYExtent() - 2, row + reach); j++) for (let i = Math.max(0, column - reach); i <= Math.min(map.getXExtent() - 2, column + reach); i++) {
+      if (!map.getCliffState(i, j)) continue
+      const spot = this.stage.seen((i - border + 0.5) * 10, (j - border + 0.5) * 10, ABOVE)
+      if (this.isIn(spot)) m_2DRender!.Add_Quad_RectClass_unsignedlong(rect.Set(spot[0] - 3, spot[1] - 3, spot[0] + 3, spot[1] + 3), STEEP)
+    }
+    m_2DRender!.Render()
   }
   private near(thing: Thing): Spot | null {
     const at = this.stage.seen(thing.x, thing.y, ABOVE)

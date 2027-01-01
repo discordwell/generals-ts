@@ -55,19 +55,23 @@ export class MapDoc {
     for (const { changes } of this.deeds.slice(0, at)) change(map, changes)
     // A number is never given twice, also not that of one who is gone and may come back.
     for (const list of [map.things, map.areas, map.links, map.sides, map.teams, map.folders, map.scripts, map.texts]) for (const id of list.keys()) this.last = Math.max(this.last, id)
-    for (const { changes } of this.deeds) for (const one of changes) if (isOfList(one) && one.is) this.last = Math.max(this.last, one.is.id)
+    for (const { changes } of this.deeds) this.learn(changes)
   }
 
+  /** Others give numbers too: the page and the worker have a document each. */
+  private learn(changes: readonly Change[]): void { for (const one of changes) if (isOfList(one) && one.is) this.last = Math.max(this.last, one.is.id) }
   /** The number of the next new one in any list */
   newId(): number { return ++this.last }
 
   /** `by` is who did it, so that he need not hear of it as news: 'stage' for the tools on the map. */
   do(name: string, changes: readonly Change[], by = ''): void {
     if (changes.length === 0) return
+    const deed = { name, changes }
+    this.learn(changes)
     this.deeds.length = this.at
-    this.deeds.push({ name, changes })
+    this.deeds.push(deed)
     this.at++
-    this.tell({ name, changes }, by)
+    this.tell(deed, by)
   }
   /** The name of what was taken back, or null when nothing was left */
   undo(): string | null {

@@ -20,6 +20,14 @@ const STYLE = `
 .edit .tools button { padding: .4rem .3rem }
 .edit [aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: #1a1508 }
 .edit .kinds { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 0 .5rem; border-top: 1px solid #3b3a31 }
+.edit .tools.head { padding-bottom: .6rem; border-bottom: 1px solid #3b3a31 }
+.edit input[type=range] { padding: 0; accent-color: var(--mark) }
+.edit .swatches { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 .7rem .7rem; border-top: 1px solid #3b3a31 }
+.edit .swatches h3 { margin: .5rem 0 .2rem; color: var(--dim); font-size: .75rem; font-weight: 600 }
+.edit .swatches div { display: grid; grid-template-columns: repeat(auto-fill, minmax(2.3rem, 1fr)); gap: .2rem }
+.edit .swatches button { position: relative; aspect-ratio: 1; padding: 0; border: 2px solid transparent; border-radius: .2rem; background: #2b2a22; overflow: hidden }
+.edit .swatches canvas { width: 100%; height: 100%; object-fit: fill }
+.edit .swatches button[aria-pressed=true] { border-color: var(--mark) }
 .edit .kinds button { display: block; width: 100%; padding: .18rem .7rem; border: 0; border-radius: 0; text-align: left; font-weight: 400; overflow: hidden; text-overflow: ellipsis }
 .edit .kinds small { color: var(--dim); display: block; font-size: .72rem; line-height: 1.1; overflow: hidden; text-overflow: ellipsis }
 .edit .kinds button[aria-pressed=true] small { color: inherit }

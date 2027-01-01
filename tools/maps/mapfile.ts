@@ -5,7 +5,7 @@ import { Dict } from '../../src/engine/dict.ts'
 import { G } from '../../src/engine/globals.ts'
 import { NAMEKEY, NameKeyGenerator } from '../../src/engine/namekeygenerator.ts'
 import { CompressionManager, CompressionType } from '../../src/formats/compression.ts'
-import { layCliffs } from './cliffs.ts'
+import { isCliff, layCliffs } from './cliffs.ts'
 import type { Point } from './shape.ts'
 import { type Texture, layTiles } from './tiles.ts'
 
@@ -54,12 +54,6 @@ export interface MapFile {
 const GENERALS = ['America', 'China', 'GLA', 'AmericaAirForceGeneral', 'AmericaLaserGeneral', 'AmericaSuperWeaponGeneral', 'ChinaTankGeneral', 'ChinaNukeGeneral', 'ChinaInfantryGeneral',
   'GLADemolitionGeneral', 'GLAToxinGeneral', 'GLAStealthGeneral']
 const SIDES = [['', '', 'Neutral'], ['PlyrCivilian', 'FactionCivilian', 'PlyrCivilian'], ...GENERALS.map(name => [`Skirmish${name}`, `Faction${name}`, `Skirmish${name}`])] as [name: string, faction: string, title: string][]
-
-/** Whether a cell is too steep to drive over: more than 9.8 between its corners, of which a step is 10 / 16 (WorldHeightMap::setCellCliffFlagFromHeights). */
-export function isCliff(heights: Uint8Array, width: number, k: number): boolean {
-  const a = heights[k]!, b = heights[k + 1]!, c = heights[k + width]!, d = heights[k + width + 1]!
-  return (Math.max(a, b, c, d) - Math.min(a, b, c, d)) * 0.625 > 9.8
-}
 
 /**
  * For each cell whether it is closed: too steep, or a hollow or a top among the mountains where nobody gets on the ground. Left open, those fall into thousands of pieces, which the path finder of the original has no numbers for

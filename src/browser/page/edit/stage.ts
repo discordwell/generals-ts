@@ -3,17 +3,18 @@
 
 import {
   Coord3D, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, MapObject, NAMEKEY, normalizeAngle, type Object as GameObject,
-  PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DView,
+  PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass, type TileData, terrainTypeNames,
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { freeName, nextArea, nextWayPoint, otherEnd, placeNames } from '../../../editor/deeds.ts'
-import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Spot, type Thing } from '../../../editor/map.ts'
+import { type Box, CELL, GroundWork, join, STEP } from '../../../editor/ground.ts'
+import { type Area, type Ground, isRoadEnd, isWayPoint, type MapData, type Props, type Spot, type Thing } from '../../../editor/map.ts'
 import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
 import type { KeptFiles } from '../../stored.ts'
 import { gameNames } from './gamenames.ts'
 import { Paint } from './paint.ts'
-import type { Beside, Camera, Chosen, FromStage, MapEntry, Shows, Tool, ToStage } from './words.ts'
+import type { Beside, Camera, Chosen, FromStage, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
 
 /** The folder in which the map lies while it is edited or tried. It stays in memory, and never in the list of maps. */
 const NAME = '_editor'
@@ -48,6 +49,8 @@ type Hold =
   | { is: 'corner'; of: Area; corner: number }
   | { is: 'box'; from: Spot; to: Spot; with: Chosen }
   | { is: 'put'; thing: Thing }
+  /** `level` is the height where he began. */
+  | { is: 'brush'; work: GroundWork; level: number; last: Spot; from: Spot; texture: number }
   | { is: 'pan'; at: Coord3D }
 
 export class Stage {
@@ -57,7 +60,7 @@ export class Stage {
   private declare readonly logic: { use(isPlayed: boolean): void }
   doc: MapDoc | null = null
   chosen: Chosen = { things: [], areas: [] }
-  shows: Shows = { names: true, ways: true, areas: true }
+  shows: Shows = { names: true, ways: true, areas: true, steep: false }
   tool: Tool = { is: 'choose' }
   hold: Hold | null = null
   /** The corners of an area that is being drawn */
@@ -92,6 +95,7 @@ export class Stage {
   hear(words: ToStage): void {
     switch (words.do) {
       case 'lists': return this.tellLists()
+      case 'swatches': return this.tell({ is: 'swatches', all: words.names.map(name => swatchOf(name, true)) })
       case 'read': return this.read(words.path)
       case 'open': return this.open(words.map, words.beside, words.camera)
       case 'deed':
@@ -128,7 +132,9 @@ export class Stage {
       const sort = EditorSortingNames[kind.m_editorSorting] ?? 'NONE'
       if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort })
     }
-    this.tell({ is: 'lists', maps, kinds, sides, names: gameNames() })
+    const grounds: Swatch[] = []
+    for (let one = G.TheTerrainTypes!.m_terrainList; one; one = one.m_next) if (one.getTexture() !== '') grounds.push(swatchOf(one.m_name, false))
+    this.tell({ is: 'lists', maps, kinds, sides, names: gameNames(), grounds })
   }
 
   private read(path: string): void {
@@ -172,6 +178,7 @@ export class Stage {
     this.clear()
     this.isPlaying = this.isBack = false
     this.logic.use(false)
+    this.again = null
     this.doc = new MapDoc(map)
     this.beside = beside
     this.chosen = { things: [], areas: [] }
@@ -185,6 +192,12 @@ export class Stage {
     logic.prepareNewGame(GAME_SINGLE_PLAYER, GameDifficulty.DIFFICULTY_NORMAL, 0)
     logic.startNewGame(false) // It only says that there will be one.
     logic.startNewGame(false)
+    this.opens = { camera }
+  }
+  /** The engine finishes a game some rounds after its map is loaded (GameLogic.rehearse). Then its clock is stopped, and the things are put there. */
+  private opened({ camera }: { camera: Camera | null }): void {
+    const logic = G.TheGameLogic!, { map } = this.doc!
+    this.opens = null
     logic.setGamePaused(true)
     G.TheScriptEngine!.m_fade = ScriptEngine_TFade.FADE_NONE // It would come out of the dark with the clock.
     HideControlBar()
@@ -197,7 +210,17 @@ export class Stage {
     if (camera) this.place(camera)
     this.paint.attach()
     this.unseen = 2
+    if (this.again) {
+      const { tool, chosen } = this.again
+      this.again = null
+      this.chosen = chosen
+      this.take(tool)
+    }
   }
+  /** The map is being loaded, and where the camera will stand */
+  private opens: { camera: Camera | null } | null = null
+  /** What he had in his hand when the map was loaded once more */
+  private again: { tool: Tool; chosen: Chosen } | null = null
   /** Who edits a map may look beyond its edge, and from high above. Who plays it may not. */
   private free(is: boolean): void {
     const view = this.view as W3DView
@@ -222,7 +245,7 @@ export class Stage {
     this.view.setZoom(zoom)
   }
   /** What the camera looks at */
-  private get looksAt(): Coord3D {
+  get looksAt(): Coord3D {
     const at = new Coord3D()
     this.view.getPosition(at)
     return at
@@ -279,7 +302,9 @@ export class Stage {
 
   /** What was done to the map, on the screen */
   private show(changes: readonly Change[]): void {
+    if (this.opens) return this.openAgain()
     const map = this.doc!.map
+    let raised: Box | null = null, painted: Box | null = null
     for (const change of changes) {
       if (change.in === 'things') {
         const { was, is } = change, object = is && this.made.get(is.id)
@@ -289,11 +314,76 @@ export class Stage {
           if (is) this.make(is)
         }
       } else if (change.in === 'areas') this.stale.areas = true
+      else if (change.in === 'ground') {
+        const { ground } = map
+        // Another texture has its place in the picture of all of them only when the map is loaded.
+        if (ground.textures.length !== groundNow().m_numTextureClasses) return this.openAgain()
+        layKinds(ground)
+      } else if (change.in === 'cells') {
+        const { width } = map.ground, left = change.at % width, low = (change.at - left) / width, box: Box = { left, low, right: left + change.wide - 1, high: low + change.is.length / change.wide - 1 }
+        if (change.of === 'heights') raised = join(raised, box)
+        else painted = join(painted, box)
+      }
     }
+    if (raised || painted) this.layGround(map.ground, raised, painted)
+    if (raised) this.follow(raised)
     this.chosen = { things: this.chosen.things.filter(id => map.things.has(id)), areas: this.chosen.areas.filter(id => map.areas.has(id)) }
     if (this.wayFrom !== null && !this.pointOf(this.wayFrom)) this.wayFrom = null
     this.refresh()
   }
+  /** The ground of the engine as it is there now, between these corners */
+  private layGround(from: Pick<Ground, 'heights' | 'tiles' | 'blends' | 'thirds' | 'cliffs' | 'closed' | 'width'>, raised: Box | null, painted: Box | null): void {
+    const map = groundNow(), ground = G.TheTerrainRenderObject!, { width } = from, rows = (box: Box, lay: (at: number, to: number) => void): void => { for (let y = box.low; y <= box.high; y++) lay(y * width + box.left, y * width + box.right + 1) }
+    if (raised) {
+      const data = map.getDataPtr()!
+      rows(raised, (at, to) => {
+        const row = from.heights.subarray(at, to)
+        data.set(row, at)
+        for (const height of row) {
+          ground.m_minHeight = Math.min(ground.m_minHeight, height * STEP)
+          ground.m_maxHeight = Math.max(ground.m_maxHeight, height * STEP)
+        }
+      })
+    }
+    if (painted) {
+      rows(painted, (at, to) => {
+        map.m_tileNdxes!.set(from.tiles.subarray(at, to), at)
+        map.m_blendTileNdxes!.set(from.blends.subarray(at, to), at)
+        map.m_extraBlendTileNdxes!.set(from.thirds.subarray(at, to), at)
+        map.m_cliffInfoNdxes!.set(from.cliffs.subarray(at, to), at)
+      })
+      const { left, low, right, high } = painted
+      map.m_repainted = [left, low, right, high]
+    }
+    map.m_cellCliffState!.set(from.closed)
+    ground.staticLightingChanged()
+    // What was known of places in the picture goes by the old ground.
+    this.view.forceRedraw()
+  }
+  /** What stands on ground that has gone up or down goes with it. */
+  private follow({ left, low, right, high }: Box): void {
+    const { ground, things } = this.doc!.map, x0 = (left - 1 - ground.border) * CELL, y0 = (low - 1 - ground.border) * CELL, x1 = (right + 1 - ground.border) * CELL, y1 = (high + 1 - ground.border) * CELL
+    for (const thing of things.values()) {
+      if (thing.x < x0 || thing.x > x1 || thing.y < y0 || thing.y > y1) continue
+      const object = this.made.get(thing.id)
+      if (object) this.stand(object, thing)
+      else if (isRoadEnd(thing)) this.stale.roads = true
+      else {
+        const kind = this.kindOf(thing)
+        if (kind) this.stale[this.sortOf(kind) === 'tree' ? 'trees' : 'props'] = true
+      }
+    }
+    // A road lies on the ground all along, and not only where its ends are.
+    this.stale.roads ||= [...things.values()].some(isRoadEnd)
+    this.stale.areas ||= [...this.doc!.map.areas.values()].some(({ isWater }) => isWater)
+  }
+  /** The same map from its beginning, for what the engine only takes when it loads one */
+  private openAgain(): void {
+    const again = { tool: this.tool, chosen: this.chosen }
+    this.open(this.doc!.map, this.beside, this.opens ? this.opens.camera : this.where())
+    this.again = again
+  }
+
   /** What the engine has only as a whole is made anew. */
   private refresh(): void {
     const ground = G.TheTerrainRenderObject!, map = this.doc!.map, { trees, props, roads, areas } = this.stale
@@ -413,7 +503,7 @@ export class Stage {
   roomOf(thing: Thing): number { return Math.max(6, this.kindOf(thing)?.getTemplateGeometryInfo().getBoundingCircleRadius() ?? 6) }
 
   private point({ what, button, x, y, shift, ctrl }: Extract<ToStage, { do: 'pointer' }>): void {
-    if (!this.doc || this.isPlaying) return
+    if (!this.doc || this.isPlaying || this.opens) return
     const pixel = this.pixel(x, y), spot = this.groundAt(pixel), at: Spot = [spot.x, spot.y]
     this.at = at
     this.pointer = pixel
@@ -444,6 +534,12 @@ export class Stage {
       return void (this.hold = { is: 'put', thing })
     }
     if (tool.is === 'way') return this.stepWay(pixel, at)
+    if (tool.is === 'brush') {
+      const work = new GroundWork(map.ground), swatch = tool.does === 'paint' ? widthOf(tool.texture) : 1, texture = tool.does === 'paint' ? work.texture(tool.texture, swatch) : 0
+      if (texture === null || swatch === 0) return this.tell({ is: 'failed', why: 'There is no room for one more texture on this map.' })
+      this.hold = { is: 'brush', work, level: work.heightAt(at), last: at, from: at, texture }
+      return this.brush(0.05)
+    }
     if (tool.is === 'area') {
       const first = this.corners[0]
       if (first && this.corners.length > 2 && this.distance(pixel, ...first) < NEAR) return this.finishArea()
@@ -494,7 +590,7 @@ export class Stage {
     } else if (hold.is === 'put') {
       if (isFar) hold.thing = { ...hold.thing, angle: Math.atan2(at[1] - hold.thing.y, at[0] - hold.thing.x) }
       if (this.ghost) this.stand(this.ghost, hold.thing)
-    } else {
+    } else if (hold.is === 'box') {
       hold.to = [pixel.x, pixel.y]
       const [left, right] = [Math.min(hold.from[0], pixel.x), Math.max(hold.from[0], pixel.x)], [top, bottom] = [Math.min(hold.from[1], pixel.y), Math.max(hold.from[1], pixel.y)]
       const isInside = (x: number, y: number): boolean => { const at = this.seen(x, y); return at !== null && at[0] >= left && at[0] <= right && at[1] >= top && at[1] <= bottom }
@@ -502,6 +598,25 @@ export class Stage {
       this.chosen = { things: [...new Set([...hold.with.things, ...things])], areas: hold.with.areas }
     }
   }
+  /** The brush works as long as it is held, also where the mouse rests. `passed` is in seconds. */
+  private brush(passed: number): void {
+    const { hold, tool, at } = this
+    if (hold?.is !== 'brush' || tool.is !== 'brush') return
+    const { work } = hold, { radius, strength } = tool, before = { raised: work.raised, painted: work.painted }
+    work.raised = work.painted = null
+    if (tool.does === 'raise' || tool.does === 'lower') work.raise(at, radius, (tool.does === 'raise' ? 1 : -1) * (8 + 80 * strength) * passed)
+    else if (tool.does === 'flatten') work.flatten(at, radius, hold.level, Math.min(1, (1 + 9 * strength) * passed))
+    else if (tool.does === 'soften') work.soften(at, radius, Math.min(1, (2 + 18 * strength) * passed))
+    else if (tool.does === 'paint' && (passed > 0.04 || Math.hypot(at[0] - hold.last[0], at[1] - hold.last[1]) > 2)) work.paint([hold.last, at], radius, hold.texture)
+    hold.last = at
+    // A texture that is new here is seen when the button is let go.
+    const isKnown = work.textures.length === groundNow().m_numTextureClasses
+    if (isKnown && work.painted) layKinds(work.now())
+    if (work.raised || work.painted && isKnown) this.layGround(work.now(), work.raised, isKnown ? work.painted : null)
+    work.raised = before.raised ? (work.raised ? join(before.raised, work.raised) : before.raised) : work.raised
+    work.painted = before.painted ? (work.painted ? join(before.painted, work.painted) : before.painted) : work.painted
+  }
+
   /** Shown already, and not told to anybody: the document has it as it was until the button is let go. */
   private readonly moved = new Map<number, Thing>()
   private readonly grown = new Map<number, Area>()
@@ -524,6 +639,12 @@ export class Stage {
     const doc = this.doc!
     if (hold.is === 'put') return this.do(`Put ${this.kindOf(hold.thing)?.getDisplayName() || hold.thing.name}`, [{ in: 'things', was: null, is: hold.thing }])
     if (hold.is === 'box') return this.choose(this.chosen)
+    if (hold.is === 'brush') {
+      const { tool } = this, does = tool.is === 'brush' ? tool.does : 'paint'
+      if (does === 'ramp' && tool.is === 'brush') hold.work.ramp(hold.from, this.at, tool.radius)
+      const changes = hold.work.changes()
+      return this.do(BRUSHES[does], changes)
+    }
     if (hold.is === 'move' && !hold.hasMoved) return this.choose(hold.one) // A click on one of several
     const changes: Change[] = [
       ...[...this.moved.values()].map((is): Change => ({ in: 'things', was: doc.map.things.get(is.id)!, is })),
@@ -586,7 +707,7 @@ export class Stage {
     this.tool = tool
     if (this.ghost) this.drop(this.ghost)
     this.ghost = null
-    if (tool.is !== 'put' || !this.doc || this.isPlaying) return
+    if (tool.is !== 'put' || !this.doc || this.isPlaying || this.opens) return
     const kind = G.TheThingFactory!.findTemplate(tool.name, false)
     if (!kind || this.sortOf(kind) !== 'object') return
     this.ghost = this.build(kind, typeof tool.props.originalOwner === 'string' ? tool.props.originalOwner : '')
@@ -602,6 +723,7 @@ export class Stage {
   private drift(): void {
     const { x, y, turn } = this.scroll, now = performance.now(), passed = Math.min(0.1, (now - this.drifted) / 1000)
     this.drifted = now
+    this.brush(passed)
     if (turn !== 0) this.view.setAngle(this.view.getAngle() + turn * passed * 1.5)
     if (x === 0 && y === 0) return
     const angle = this.view.getAngle(), far = 700 * this.view.getZoom() * passed, at = this.looksAt
@@ -642,6 +764,10 @@ export class Stage {
   /** Behind each round of the engine */
   passed(): void {
     if (!this.doc) return
+    if (this.opens) {
+      if (G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isLoadingMap()) this.opened(this.opens)
+      return
+    }
     if (!this.isPlaying) {
       if (this.unseen > 0 && --this.unseen === 0) this.tell({ is: this.isBack ? 'over' : 'open' })
       return this.drift()
@@ -658,6 +784,54 @@ export class Stage {
   otherEnd(thing: Thing): Thing | null { return otherEnd(this.doc!.map, thing) }
   /** Where the box is that he pulls up around things */
   get mouse(): Spot { return [this.pointer.x, this.pointer.y] }
+}
+/** What a step of undo is called */
+const BRUSHES = { raise: 'Raise', lower: 'Lower', flatten: 'Flatten', soften: 'Smooth', ramp: 'Ramp', paint: 'Paint' } as const
+
+const groundNow = (): WorldHeightMap => G.TheTerrainRenderObject!.getMap()!
+/** The kinds of edges and of cliffs that the cells name by their numbers. Most are there already. */
+function layKinds({ blendKinds, cliffKinds }: Pick<Ground, 'blendKinds' | 'cliffKinds'>): void {
+  const map = groundNow()
+  blendKinds.forEach(({ tile, sides: [horiz = 0, vert = 0, right = 0, left = 0, inverted = 0, long = 0], edge }, i) => {
+    const old = map.m_blendedTiles[i + 1]
+    if (old && old.blendNdx === tile && old.horiz === horiz && old.vert === vert && old.rightDiagonal === right && old.leftDiagonal === left && old.inverted === inverted && old.longDiagonal === long) return
+    map.m_blendedTiles[i + 1] = Object.assign(new TBlendTileInfo(), { blendNdx: tile, horiz, vert, rightDiagonal: right, leftDiagonal: left, inverted, longDiagonal: long, customBlendEdgeClass: edge })
+  })
+  map.m_numBlendedTiles = blendKinds.length + 1
+  cliffKinds.forEach(({ tile, corners: [u0 = 0, v0 = 0, u1 = 0, v1 = 0, u2 = 0, v2 = 0, u3 = 0, v3 = 0], isTurned }, i) => {
+    const old = map.m_cliffInfo[i + 1]
+    if (old && old.tileIndex === tile && old.u0 === u0 && old.v0 === v0 && old.u1 === u1 && old.v1 === v1 && old.u2 === u2 && old.v2 === v2) return
+    map.m_cliffInfo[i + 1] = Object.assign(new TCliffInfo(), { tileIndex: tile, u0, v0, u1, v1, u2, v2, u3, v3, flip: isTurned !== 0 })
+  })
+  map.m_numCliffInfo = cliffKinds.length + 1
+}
+
+/** The tiles of a texture, each 64 points wide, row by row from below, and how many are in a row. 0: there is no such picture. */
+function tilesOf(name: string): { tiles: (TileData | null)[]; wide: number } {
+  const kind = Object.assign(new TXTextureClass(), { name, numTiles: 100 }), file = openTexClass(kind), tiles: (TileData | null)[] = []
+  if (!file) return { tiles, wide: 0 }
+  const stream = new GDIFileStream(file), count = WorldHeightMap.countTiles(stream), wide = Math.min(10, Math.floor(Math.sqrt(count)))
+  stream.rewind()
+  if (wide > 0) WorldHeightMap.readTiles(stream, tiles, wide, 0)
+  file.close()
+  return { tiles, wide }
+}
+const widths = new Map<string, number>()
+function widthOf(name: string): number {
+  if (!widths.has(name)) widths.set(name, tilesOf(name).wide)
+  return widths.get(name)!
+}
+function swatchOf(name: string, hasPicture: boolean): Swatch {
+  const kind = G.TheTerrainTypes!.findTerrain(name), swatch: Swatch = { name, title: name.replace(/Type|(?<=[a-z])(?=[A-Z0-9])/g, ' ').replace(/ +/g, ' ').trim(), sort: terrainTypeNames[kind?.m_class ?? 0] ?? '', picture: null }
+  const tile = hasPicture ? tilesOf(name).tiles[0]?.getRGBDataForWidth(32) : null
+  if (!tile) return swatch
+  // Blue, green, red, and the lowest row first
+  const picture = new Uint8ClampedArray(32 * 32 * 4)
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) {
+    const from = ((31 - y) * 32 + x) * 4, to = (y * 32 + x) * 4
+    picture.set([tile[from + 2]!, tile[from + 1]!, tile[from]!, 255], to)
+  }
+  return { ...swatch, picture }
 }
 const world = new Coord3D(), screen = new ICoord2D(0, 0), corner = new ICoord3D()
 

@@ -141,8 +141,22 @@ export class GroundTeller {
       this.tellAll(map)
       this.burn(terrain.m_scorches, false)
       this.untilMade = 3
-    } else this.tellHeights(map)
+    } else {
+      this.tellHeights(map)
+      if (map.m_repainted) this.tellRepainted(map, map.m_repainted)
+    }
+    map.m_repainted = null
     this.tellSun(terrain)
+  }
+
+  /** In the editor: other pictures lie on these cells now. What is known of blends goes by their numbers, and those may mean others. */
+  private tellRepainted(map: WorldHeightMap, [left, low, right, high]: readonly [number, number, number, number]): void {
+    const columns = map.getXExtent(), rows = map.getYExtent()
+    this.blends.clear()
+    this.tellCells(map, left, low, Math.min(columns - 1, right + 1), Math.min(rows - 1, high + 1))
+    this.findThirds(map)
+    if (this.thirds.length === 0) this.send(this.thirdWords)
+    this.tellThirds(map, () => true)
   }
 
   /** With each picture: the ground itself is told only when it changes. */
@@ -172,11 +186,7 @@ export class GroundTeller {
     this.stretched.clear()
     this.tiles.clear()
     this.blends.clear()
-    this.thirds = []
-    const { m_extraBlendTileNdxes } = map
-    if (m_extraBlendTileNdxes && G.TheWritableGlobalData!.m_use3WayTerrainBlends) for (let at = 0; at < columns * (rows - 1); at++) if (m_extraBlendTileNdxes[at] !== 0 && at % columns < columns - 1) this.thirds.push(at)
-    this.thirdWords = new Uint32Array(2 + 4 * this.thirds.length)
-    this.thirdWords.set([THIRDS, this.thirds.length])
+    this.findThirds(map)
     const head = new Words()
     head.words([NEW, columns, rows, map.getBorderSizeInline()])
     head.numbers([MAP_XY_FACTOR, MAP_HEIGHT_SCALE, 1 / TEXTURE_WIDTH, 1 / map.m_terrainTexHeight])
@@ -187,6 +197,15 @@ export class GroundTeller {
     this.send(head.take())
     for (let y = 0; y < rows - 1; y += STRIP) this.tellCells(map, 0, y, columns - 1, Math.min(rows - 1, y + STRIP))
     this.tellThirds(map, () => true)
+  }
+
+  private findThirds(map: WorldHeightMap): void {
+    const [columns, rows] = [map.getXExtent(), map.getYExtent()]
+    this.thirds = []
+    const { m_extraBlendTileNdxes } = map
+    if (m_extraBlendTileNdxes && G.TheWritableGlobalData!.m_use3WayTerrainBlends) for (let at = 0; at < columns * (rows - 1); at++) if (m_extraBlendTileNdxes[at] !== 0 && at % columns < columns - 1) this.thirds.push(at)
+    this.thirdWords = new Uint32Array(2 + 4 * this.thirds.length)
+    this.thirdWords.set([THIRDS, this.thirds.length])
   }
 
   /**

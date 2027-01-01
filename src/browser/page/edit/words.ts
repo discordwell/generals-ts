@@ -28,12 +28,19 @@ export type Tool =
   | { is: 'way' }
   /** An area or water by its corners */
   | { is: 'area'; isWater: boolean; level: number }
+  /** Works on the ground as long as the button is down. `radius` is in cells, `strength` from 0 to 1. */
+  | { is: 'brush'; does: Brush; radius: number; strength: number; texture: string }
   /** What he clicks on is the answer to a question of a panel, and nothing is done to it. */
   | { is: 'ask'; for: 'thing' | 'area' | 'way point' | 'place' }
-export interface Shows { names: boolean; ways: boolean; areas: boolean }
+export type Brush = 'raise' | 'lower' | 'flatten' | 'soften' | 'ramp' | 'paint'
+/** A texture for the ground: `picture` has 32 by 32 points, four bytes each */
+export interface Swatch { name: string; title: string; sort: string; picture: Uint8ClampedArray<ArrayBuffer> | null }
+export interface Shows { steep: boolean;  names: boolean; ways: boolean; areas: boolean }
 
 export type ToStage =
   | { do: 'lists' }
+  /** The pictures of these textures */
+  | { do: 'swatches'; names: string[] }
   | { do: 'read'; path: string }
   | { do: 'open'; map: MapData; beside: Beside[]; camera: Camera | null }
   | { do: 'deed'; deed: Deed }
@@ -53,7 +60,8 @@ export type ToStage =
   | { do: 'back' }
 
 export type FromStage =
-  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[]; names: GameNames }
+  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[]; names: GameNames; grounds: Swatch[] }
+  | { is: 'swatches'; all: Swatch[] }
   | { is: 'map'; path: string; bytes: Uint8Array; beside: Beside[] }
   | { is: 'open' }
   /** A tool has done it, and the stage shows it already. */

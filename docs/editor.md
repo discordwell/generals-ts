@@ -10,6 +10,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 | Pull something | move it. By the small square before it: turn it |
 | Right button, or W A S D | move the map. Q and E turn it, the wheel comes nearer |
 | 1, 2, 3, 4 | choose, a way, an area, water. Enter closes an area, Esc ends a way |
+| Under "Ground": 1 to 6 | raise, lower, flatten, smooth, ramp, paint. [ and ] make the brush smaller and larger. Red is too steep for everybody on the ground |
 | Ctrl C, V, X, D, Z, Y, S | copy, paste where the mouse is, cut, double, undo, redo, save to disk |
 | Delete | delete |
 
@@ -19,7 +20,7 @@ What works so far: things, roads' ends, way points and areas can be put down, mo
 
 ## How it is made
 
-- `src/formats/map.ts` reads and writes the file. `src/editor/map.ts` is the map that is edited: the same as plain data, with a number for each thing. `src/editor/doc.ts` does a deed, which is a list of changes, and knows the way back. `src/editor/deeds.ts` has what one does to a map.
+- `src/formats/map.ts` reads and writes the file. `src/editor/map.ts` is the map that is edited: the same as plain data, with a number for each thing. `src/editor/doc.ts` does a deed, which is a list of changes, and knows the way back. `src/editor/deeds.ts` has what one does to a map, and `src/editor/ground.ts` what one does to its ground: whoever paints thinks of corners with a texture each, and the cells follow from them as in our [map maker](maps.md).
 - **The page has the document** (`src/browser/page/edit/edit.ts`) and keeps it in the browser (`shelf.ts`): the file as it was opened, and each deed since. Panels work on the document and never on the engine: `desk.ts` says what one gets, and `happens.ts` is one.
 - **Sentences:** `src/editor/sentences.ts` has them as Electronic Arts' source has them, `blanks.ts` what may stand in each blank, `names.ts` who speaks of whom by name, `patterns.ts` what goes in with one press, `missing.ts` what is missing. Texts for people lie in `map.str` beside the map, as in the original.
 - **The worker shows it** (`stage.ts`): a game on that map whose clock stands, in the engine in TypeScript, which has the map without its things; each of them is put there by the stage, so that it is known which is which. The tools work there, where the picture is, and the page hears of a deed when the button is let go.

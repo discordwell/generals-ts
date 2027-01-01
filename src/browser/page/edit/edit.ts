@@ -11,12 +11,16 @@ import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
 import { HAPPENS } from './happens.ts'
 import { check, choice, dress, field, make, press, text } from './look.ts'
 import { type OnShelf, Shelf } from './shelf.ts'
-import type { Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Tool, ToStage } from './words.ts'
+import type { Brush, Chosen, FromStage, GameNames, Kind, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
 
 const NOBODY: Chosen = { things: [], areas: [] }
 const TITLES: Record<string, string> = { STRUCTURE: 'Buildings', INFANTRY: 'Soldiers', VEHICLE: 'Vehicles', SHRUBBERY: 'Trees and bushes', MISC_MAN_MADE: 'Made by people', MISC_NATURAL: 'Rocks and the like', DEBRIS: 'Wrecks', AUDIO: 'Sounds', TEST: 'Others', FOR_REVIEW: 'Others' }
 const isMac = /^Mac/.test(navigator.platform)
 
+const BRUSHES: readonly (readonly [does: Brush, name: string, title: string])[] = [
+  ['raise', 'Raise', 'Hold the button down. 1'], ['lower', 'Lower', 'Hold the button down. 2'], ['flatten', 'Flatten', 'All becomes as high as where you begin. 3'], ['soften', 'Smooth', 'Hold the button down. 4'],
+  ['ramp', 'Ramp', 'Pull from the foot to the top. 5'], ['paint', 'Paint', 'With the texture that is chosen below. 6'],
+]
 /** Beside 'Map': whoever adds one writes it in here. */
 const PANELS: readonly PanelKind[] = [HAPPENS]
 
@@ -34,7 +38,7 @@ export class Editor implements Desk {
   private readonly kindList = make('div', { className: 'kinds' })
   private readonly ended = new AbortController()
   private shelf: Shelf | null = null
-  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} } }
+  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} }, grounds: [] }
   private kindOf = new Map<string, Kind>()
   private open: MapDoc | null = null
   /** Only while a map is open */
@@ -44,7 +48,12 @@ export class Editor implements Desk {
   private stop = (): void => {}
   chosen: Chosen = NOBODY
   private tool: Tool = { is: 'choose' }
-  private shows: Shows = { names: true, ways: true, areas: true }
+  private shows: Shows = { names: true, ways: true, areas: true, steep: false }
+  /** Whether the left side has the brushes for the ground */
+  private isGround = false
+  private brush: { radius: number; strength: number; texture: string } = { radius: 6, strength: 0.4, texture: '' }
+  private readonly swatches = new Map<string, Swatch>()
+  private readonly swatchList = make('div', { className: 'swatches' })
   private clip: Clip | null = null
   private owner = ''
   private isPlaying = false
@@ -93,6 +102,9 @@ export class Editor implements Desk {
         this.kindOf = new Map(words.kinds.map(kind => [kind.name, kind]))
         this.say('')
         return void this.offer()
+      case 'swatches':
+        for (const swatch of words.all) this.swatches.set(swatch.name, swatch)
+        return this.drawSwatches()
       case 'map': {
         const entry = this.lists.maps.find(({ path }) => path === words.path)
         return void this.begin({ id: crypto.randomUUID(), title: entry?.title ?? words.path, path: words.path, isOfGame: entry?.isOfGame ?? false, bytes: words.bytes, beside: words.beside, at: 0, changed: Date.now() }, true)
@@ -233,7 +245,7 @@ export class Editor implements Desk {
     this.tool = tool
     this.map.dataset.tool = tool.is
     this.tell({ do: 'tool', tool })
-    for (const button of this.left.querySelectorAll<HTMLElement>('[data-is]')) button.ariaPressed = String(button.dataset.is === (tool.is === 'area' && tool.isWater ? 'water' : tool.is === 'put' ? `put ${tool.name}` : tool.is))
+    for (const button of this.left.querySelectorAll<HTMLElement>('[data-is]')) button.ariaPressed = String(button.dataset.is === (tool.is === 'area' && tool.isWater ? 'water' : tool.is === 'put' ? `put ${tool.name}` : tool.is === 'brush' ? tool.does : tool.is))
   }
   private propsOfNew(): Props { return { originalOwner: this.owner, objectInitialHealth: 100, objectEnabled: true, objectIndestructible: false, objectUnsellable: false, objectPowered: true, objectRecruitableAI: true, objectTargetable: false } }
   private drawLeft(): void {
@@ -246,11 +258,30 @@ export class Editor implements Desk {
       this.shows = { ...this.shows, [key]: is }
       this.tell({ do: 'shows', shows: this.shows })
     })
+    const turn = (name: string, isGround: boolean): HTMLElement => Object.assign(press(name, () => {
+      this.isGround = isGround
+      this.drawLeft()
+    }), { ariaPressed: String(this.isGround === isGround) })
+    const head = make('div', { className: 'tools head' }, turn('Things', false), turn('Ground', true))
+    if (this.isGround) {
+      const shown = this.swatches.size > 0
+      this.left.replaceChildren(head, make('div', { className: 'tools' }, ...BRUSHES.map(([does, name, title]) => {
+        const button = press(name, () => this.takeBrush(does), title)
+        button.dataset.is = does
+        return button
+      })), this.slider('Width', 'radius', 1, 40, 1), this.slider('Strength', 'strength', 0.05, 1, 0.05), show('What is too steep', 'steep'), text(this.wantedGround, () => {}, { placeholder: 'Find a texture', type: 'search', oninput: event => {
+        this.wantedGround = (event.target as HTMLInputElement).value
+        this.drawSwatches()
+      } }), this.swatchList)
+      if (!shown) this.brush.texture ||= this.doc.map.ground.textures[0]?.name ?? ''
+      this.drawSwatches()
+      return this.takeBrush('raise')
+    }
     const search = text(this.wanted, () => {}, { placeholder: 'Find a thing', type: 'search', oninput: event => {
       this.wanted = (event.target as HTMLInputElement).value
       this.drawKinds()
     } })
-    this.left.replaceChildren(
+    this.left.replaceChildren(head,
       make('div', { className: 'tools' }, tool('Choose', { is: 'choose' }, 'Click or pull a box. 1'), tool('Way', { is: 'way' }, 'Each click is the next point. Esc ends the way. 2'), tool('Area', { is: 'area', isWater: false, level: 0 }, 'Each click is a corner. Enter closes it. 3'),
         tool('Water', { is: 'area', isWater: true, level: 7 }, 'Each click is a corner. Enter closes it. 4')),
       make('div', {}, show('Names', 'names'), show('Way points', 'ways'), show('Areas', 'areas')),
@@ -261,6 +292,45 @@ export class Editor implements Desk {
       search, this.kindList)
     this.drawKinds()
     this.take({ is: 'choose' })
+  }
+  private wantedGround = ''
+  private slider(name: string, key: 'radius' | 'strength', min: number, max: number, step: number): HTMLElement {
+    const input = make('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(this.brush[key]) })
+    input.oninput = () => {
+      this.brush[key] = Number(input.value)
+      if (this.tool.is === 'brush') this.takeBrush(this.tool.does)
+    }
+    input.dataset.key = key
+    return field(name, input)
+  }
+  private takeBrush(does: Brush): void { this.take({ is: 'brush', does, ...this.brush }) }
+  /** Those of this map first, then all others of the game by their sort. Their pictures come when they are needed. */
+  private drawSwatches(): void {
+    const own = new Set(this.doc.map.ground.textures.map(({ name }) => name)), wish = this.wantedGround.toLowerCase(), all = this.lists.grounds.filter(({ name, title }) => `${name} ${title}`.toLowerCase().includes(wish)), parts: Node[] = [], lacks: string[] = []
+    const draw = (title: string, some: readonly Swatch[]): void => {
+      if (some.length === 0) return
+      parts.push(make('h3', { textContent: title }), make('div', {}, ...some.map(({ name, title }) => {
+        const picture = this.swatches.get(name)?.picture, button = make('button', { type: 'button', title, ariaPressed: String(this.brush.texture === name), onclick: () => {
+          this.brush.texture = name
+          this.takeBrush('paint')
+          this.drawSwatches()
+        } })
+        if (!this.swatches.has(name)) lacks.push(name)
+        if (picture) {
+          const canvas = make('canvas', { width: 32, height: 32 })
+          canvas.getContext('2d')!.putImageData(new ImageData(picture, 32, 32), 0, 0)
+          button.append(canvas)
+        }
+        return button
+      })))
+    }
+    draw('On this map', all.filter(({ name }) => own.has(name)))
+    const others = all.filter(({ name }) => !own.has(name)), sorts = new Map<string, Swatch[]>()
+    for (const one of others) sorts.set(one.sort.replace(/_\d+$/, ''), [...sorts.get(one.sort.replace(/_\d+$/, '')) ?? [], one])
+    for (const [sort, some] of [...sorts].sort(([a], [b]) => a.localeCompare(b))) draw(sort.charAt(0) + sort.slice(1).toLowerCase().replaceAll('_', ' '), some)
+    this.swatchList.replaceChildren(...parts)
+    // A few at a time, so that the worker goes on showing the map.
+    if (lacks.length > 0) this.tell({ do: 'swatches', names: lacks.slice(0, 12) })
   }
   private drawKinds(): void {
     const wish = this.wanted.toLowerCase().split(/\s+/).filter(word => word !== ''), side = this.sideOfOwner()
@@ -380,6 +450,12 @@ export class Editor implements Desk {
       ...(area.isWater ? [field('Height', text(String(area.points[0]?.z ?? 0), to => set('Height of the water', { ...area, points: area.points.map(({ x, y }) => ({ x, y, z: Math.round(Number(to)) || 0 })) }), { type: 'number' }))] : [])]
   }
 
+  private widen(by: number): void {
+    const input = this.left.querySelector<HTMLInputElement>('input[data-key=radius]')
+    if (!input) return
+    input.value = String(Number(input.value) + by)
+    input.dispatchEvent(new Event('input'))
+  }
   /** One thing after the other: what is half done, the tool, and at last what is chosen */
   private escape(): void {
     const isIdle = this.tool.is === 'choose'
@@ -491,7 +567,10 @@ export class Editor implements Desk {
         : {
             Delete: () => this.remove(), Backspace: () => this.remove(), Enter: () => this.tell({ do: 'finish' }),
             Escape: () => this.escape(),
+            BracketLeft: () => this.widen(-1), BracketRight: () => this.widen(1),
+            ...(this.isGround && !this.panel ? Object.fromEntries(BRUSHES.map(([does], i) => [`Digit${i + 1}`, () => this.takeBrush(does)])) : {
             Digit1: () => this.take({ is: 'choose' }), Digit2: () => this.take({ is: 'way' }), Digit3: () => this.take({ is: 'area', isWater: false, level: 0 }), Digit4: () => this.take({ is: 'area', isWater: true, level: 7 }),
+            }),
           }
       const act = acts[event.code]
       if (act) {
