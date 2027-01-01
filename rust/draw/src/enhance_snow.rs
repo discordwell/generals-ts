@@ -39,7 +39,7 @@ const STEEPEST: f32 = 0.6;
 pub fn row(layer: u32, number: usize, white: Vector, is_on: bool) -> [[f32; 4]; 4] {
     let [r, g, b] = white;
     let layer = if is_on { -2.0 - layer as f32 } else { layer as f32 };
-    [[layer, 1.0 / paint::ground::Kind::Snow.extent(), number as f32, 0.035], [r, g, b, 0.025], [0.0, 0.0, 0.0, 1.0], [0.0; 4]]
+    [[layer, 1.0 / paint::ground::Kind::Snow.extent(), number as f32, 0.035], [r, g, b, 0.025], [0.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 0.0]]
 }
 
 fn bright([r, g, b]: Vector) -> f32 {

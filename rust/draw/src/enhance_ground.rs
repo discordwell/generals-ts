@@ -60,6 +60,11 @@ fn mood(kind: Kind) -> usize {
     LIVELY.iter().position(|own| own.0 == kind).map_or(0, |at| at + 1)
 }
 
+/// How far what stands out of a ground is lit: in full where the player's own tile has strong grain, less where that is nearly smooth, as on sand.
+fn uneven(fine: f32) -> f32 {
+    (0.25 + 5.0 * fine).min(1.0)
+}
+
 /// What flies up from a ground: its colour; how much dust there is, as a part of what sand gives, or None where enhance_snow.rs says it; and how many lumps, as a part of all
 pub struct Dust {
     pub colour: Vector,
@@ -323,7 +328,7 @@ impl Own {
                     [layer as f32, 1.0 / kind.extent(), number as f32, grain(kind) * class.fine],
                     [r, g, b, class.broad],
                     [u, v, w, back],
-                    [mood(kind) as f32, 0.0, 0.0, 0.0],
+                    [mood(kind) as f32, uneven(class.fine), 0.0, 0.0],
                     pressed(Some(kind), false),
                 ]
             })
@@ -414,7 +419,7 @@ pub const VERTEX: &str = "
 ";
 
 /// A class is five texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for patches 2 and how much has the other one, for grass
-/// what enhance_grass.rs says; its place in `lively`; `pressed`.
+/// what enhance_grass.rs says; its place in `lively` and `uneven`; `pressed`.
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
@@ -455,7 +460,7 @@ Soil ours(vec4 kind[4], float layer) {
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
   tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) + .7 * (wideFar.z + wideNear.z - 1.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
   vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
-  Soil soil = Soil(max(colour, 0.), vec3(-slope * live.w, 0.), look.z, 0.);
+  Soil soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y, 0.), look.z, 0.);
   if (layer == winter[0].x) snowOf(soil, look.y);
   return soil;
 }

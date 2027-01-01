@@ -12,6 +12,7 @@ const BY_WORDS: [RegExp, Kind | null][] = [
   // Cliffs, paving and snow with rock or grass in it were tried, and the game's own looked better.
   [/transition|blend|edge|parking|spill|toxic|wood|road|crop|leaves|cliff|cobble|pav(ing|ement)|(rock|sand|grass|dirt).*snow|snow.*rock|snow_rugged/i, null],
   [/snow/i, 'snow'],
+  [/sand.*rocky/i, 'sand'], // Smooth, with few stones
   [/rocks?|gravel|pebble|rubble/i, 'gravel'],
   [/grassy/i, 'tufts'],
   [/grass|lawn|meadow/i, 'grass'],

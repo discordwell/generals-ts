@@ -31,7 +31,7 @@ Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2
   // What is not dry has less red, and not more blue.
   vec3 colour = kind[1].rgb + live.y * dry * (dry > 0. ? kind[2].rgb : kind[2].rgb * vec3(.7, 0., -.25));
   colour = mix(vec3(dot(colour, vec3(.3, .59, .11))), colour, .82 + .22 * live.y) * max(.15, 1. + value) * live.z;
-  slope *= live.w * (1. + .3 * tall);
+  slope *= live.w * kind[3].y * (1. + .3 * tall);
 
   // The thinner it is, the higher have tufts to be that still stand.
   float earth = smoothstep(0., .22, 1.05 * bare - look.z - .1);
