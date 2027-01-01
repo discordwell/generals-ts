@@ -470,11 +470,15 @@ vec4 madeOf(out vec3 mirrored) {
   // There is no picture of what stands around: bright above, dark below.
   vec3 sky = (under + suns[int(lamps.x & 65535u) + 3].rgb * .5) * mix(vec3(.26, .24, .21), vec3(.9, .96, 1.05), smoothstep(-.4, .6, way.z));
   float edge = .5 * (1. - rough) * pow(1. - max(dot(uneven, -sight), 0.), 5.);
-  vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough);
   // Where all suns of the game fall together there is no light and no shade left: some of its form it gets by where it looks, up or down, and towards the eye or away.
   shade *= (.7 + .53 * (.5 + .5 * uneven.z)) * (.72 + .36 * max(dot(uneven, -sight), 0.));
+  light *= shade;
+  // In the original nothing is brighter than its paint. Here it ends softly a little above it, or what faces the sky gets pale.
+  float most = max(light.r, max(light.g, light.b));
+  if (most > .8) light *= (.8 + .28 * (1. - exp((.8 - most) / .28))) / most;
+  vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade;
   mirrored *= shade * min(back * (sharp + 8.) / 8., 1.5);
-  return vec4(c * shade, matter[2].x > 0. ? own.a * matter[2].x : 1.);
+  return vec4(c, matter[2].x > 0. ? own.a * matter[2].x : 1.);
 }
 ";
 
