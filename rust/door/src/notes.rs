@@ -1,0 +1,186 @@
+//! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
+
+use crate::capture::{Door, halves};
+use crate::deeds::{deeds, frames, powers, production, weapons};
+use bitflags::ObjectStatusMaskType;
+use enums::*;
+use object::*;
+use players::VictoryConditions;
+use seen::{About, For, M, NOTE, Note};
+use world::{W, World};
+
+/// What of a thing's status anybody can see, or finds out when he points at it. What it is at or can do is its owner's affair, and so is that it hides.
+const OPEN: [ObjectStatusTypes; 17] = [
+    ObjectStatusTypes::OBJECT_STATUS_DESTROYED,
+    ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION,
+    ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE,
+    ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS,
+    ObjectStatusTypes::OBJECT_STATUS_AIRBORNE_TARGET,
+    ObjectStatusTypes::OBJECT_STATUS_PARACHUTING,
+    ObjectStatusTypes::OBJECT_STATUS_HIJACKED,
+    ObjectStatusTypes::OBJECT_STATUS_AFLAME,
+    ObjectStatusTypes::OBJECT_STATUS_BURNED,
+    ObjectStatusTypes::OBJECT_STATUS_WET,
+    ObjectStatusTypes::OBJECT_STATUS_SOLD,
+    ObjectStatusTypes::OBJECT_STATUS_UNDERGOING_REPAIR,
+    ObjectStatusTypes::OBJECT_STATUS_RECONSTRUCTING,
+    ObjectStatusTypes::OBJECT_STATUS_MASKED,
+    ObjectStatusTypes::OBJECT_STATUS_DECK_HEIGHT_OFFSET,
+    ObjectStatusTypes::OBJECT_STATUS_FAERIE_FIRE,
+    ObjectStatusTypes::OBJECT_STATUS_DEPLOYED,
+];
+/// The same of its bonus: what a soldier wears or waves
+const SHOWN: [WeaponBonusConditionType; 8] = [
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_HORDE,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_NATIONALISM,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_ENTHUSIASTIC,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_SUBLIMINAL,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_FANATICISM,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_FRENZY_ONE,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_FRENZY_TWO,
+    WeaponBonusConditionType::WEAPONBONUSCONDITION_FRENZY_THREE,
+];
+/// The riders of a bike are seen on it.
+const RIDERS: std::ops::RangeInclusive<i32> = ObjectStatusTypes::OBJECT_STATUS_RIDER1.0..=ObjectStatusTypes::OBJECT_STATUS_RIDER8.0;
+
+/// A power of this thing has a clock on everybody's screen.
+pub(crate) fn hasClock(w: &World, it: Obj) -> bool {
+    clocks(w, it).next().is_some()
+}
+fn clocks(w: &World, it: Obj) -> impl Iterator<Item = (&SpecialPowerModule, &SpecialPowerTemplate)> {
+    let (rules, modules) = (w.rules::<Rules>(), w[it].m_behaviors.iter().filter(move |_| w[it].m_specialPowerBits.any()));
+    modules.filter_map(move |module| {
+        let module = &w[w.down::<BehaviorModule, SpecialPowerModule>(*module)?];
+        let data: &SpecialPowerModuleData = rules.moduleDatas.get(module.m_moduleData);
+        let power = data.m_specialPowerTemplate.is_some().then(|| rules.specialPower(data.m_specialPowerTemplate))?;
+        power.m_publicTimer.then_some((module, power))
+    })
+}
+
+pub(crate) fn read(w: &mut World, door: &mut Door) {
+    let mut notes = std::mem::take(&mut door.world.notes);
+    notes.clear();
+    let open = ObjectStatusMaskType::of(OPEN).0 | RIDERS.fold(0, |bits, rider| bits | 1 << rider);
+    let shown = SHOWN.iter().fold(0, |bits, it| bits | 1 << it.0);
+    let objects = w.the::<GameLogic>().objects.clone();
+    for it in &objects {
+        let (row, kind) = (door.twins[it.place()].row, door.twins[it.place()].kind.clone());
+        if row == u32::MAX {
+            continue;
+        }
+        let (me, marks) = (&w[*it], door.world.things[row as usize].marks);
+        let about = About::Thing(row);
+        let second = me.m_ai.and_then(|ai| w[ai].m_turretAI[1]).map(|turret| &w[turret]);
+        let steps = |angle: f32, steps: f32| ((angle / std::f32::consts::TAU * steps).round() as i32).rem_euclid(steps as i32);
+        // That it is hidden and has been found out is in its marks.
+        let seems = halves(me.m_status.0 & open).map(|word| word as i32);
+        let bonus = me.m_weaponBonusCondition & shown;
+        let isOff = marks & M::OFF != 0;
+        if me.m_status.0 & open != 0 || bonus != 0 || isOff || second.is_some() {
+            let mut words: Vec<i32> = seems.into();
+            words.extend(halves(me.m_disabledMask.0).map(|word| word as i32));
+            words.push(bonus as i32);
+            words.extend(second.map_or([0; 2], |it| [steps(it.m_angle, 256.0), steps(it.m_pitch, 64.0)]));
+            notes.push(Note { kind: NOTE::SEEMS, about, to: For::Thing, words, ..Note::default() })
+        }
+        let Some(owner) = me.m_team.map(|team| w[team].m_player) else { continue };
+        let player = w.the::<PlayerList>().getNthPlayer(owner);
+        // Nobody plays the neutral ones, and a shell has no buttons.
+        if !w[player].m_isPlayableSide || marks & M::SHOT != 0 {
+            continue;
+        }
+        if let Some(it) = me.m_stealth.map(|stealth| &w[stealth]).filter(|it| it.m_disguised) {
+            let look = w.rules::<Rules>().thing(it.m_disguiseAsTemplate).m_templateID as i32;
+            notes.push(Note { kind: NOTE::DISGUISE, about, to: For::Side(owner), words: vec![look, it.m_disguiseAsPlayerIndex], ..Note::default() })
+        }
+        let mut words: Vec<i32> =
+            [me.m_status.0, me.m_disabledMask.0, me.m_objectUpgradesCompleted.0].into_iter().flat_map(halves).map(|word| word as i32).collect();
+        let most = me.m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).map_or(0, |body| w[body].m_maxHealth.round() as i32);
+        let commands = me.m_more.map(|more| w[more].m_commandSetStringOverride.to_vec()).filter(|name| !name.is_empty());
+        let (made, builder) = (door.rowOfID(me.m_producerID), door.rowOfID(me.m_builderID));
+        let bonus = [me.m_weaponBonusCondition as i32, me.m_curWeaponSetFlags.0 as i32];
+        let to = For::One(owner);
+        if kind.hasWeapons {
+            notes.push(Note { kind: NOTE::WEAPONS, about, to, words: weapons(w, *it).map(|word| word as i32).into(), ..Note::default() })
+        }
+        if kind.hasPlaces {
+            let places = air::placesOf(w, *it);
+            let words = places.iter().map(|place| (*place == u32::MAX) as i32).collect();
+            let things = places.iter().map(|place| door.rowOfID(ObjectID(*place as i32))).collect();
+            notes.push(Note { kind: NOTE::PARKING, about, to, words, things, ..Note::default() })
+        }
+        let (at, powers, queue) = w.ask(|w: &W| (deeds(w, *it, &kind), powers(w, *it), kind.production.map(|it| production(w, it)).unwrap_or_default()));
+        words.push(at as i32);
+        words.extend(bonus);
+        words.push(most);
+        let names = commands.map(|name| door.nameOf(&name)).into_iter().collect();
+        notes.push(Note { kind: NOTE::STATE, about, to, words, things: vec![made, builder], names });
+        for (kind, words) in [(NOTE::POWERS, powers), (NOTE::PRODUCTION, queue)] {
+            if !words.is_empty() {
+                notes.push(Note { kind, about, to, words, ..Note::default() })
+            }
+        }
+    }
+    ofPlayers(w, door, &objects, &mut notes);
+    door.world.notes = notes
+}
+
+fn ofPlayers(w: &World, door: &mut Door, objects: &[Obj], notes: &mut Vec<Note>) {
+    let (list, rules, steps) = (w.the::<PlayerList>(), w.rules::<Rules>(), w.steps());
+    let victory = w.the::<VictoryConditions>();
+    let mut clocksOf = vec![(Vec::new(), Vec::new()); list.getPlayerCount()];
+    for it in objects {
+        // A building that is not finished has no clock.
+        let isReady = !w[*it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && !w[*it].isEffectivelyDead();
+        let Some(owner) = w[*it].m_team.map(|team| w[team].m_player).filter(|_| isReady) else { continue };
+        for (module, power) in clocks(w, *it) {
+            let (words, names) = &mut clocksOf[owner as usize];
+            words.extend([frames(steps, module.m_availableOnFrame) as i32, (module.m_pausedCount > 0) as i32]);
+            names.push(door.nameOf(&power.m_name))
+        }
+    }
+    for (i, player) in list.m_players.iter().enumerate() {
+        let (it, about) = (&w[*player], About::Player(i as u8));
+        if !it.m_isPlayableSide {
+            continue;
+        }
+        let isOut = victory.m_isDefeated.has(i as u8) || it.m_isPlayerDead;
+        notes.push(Note {
+            kind: NOTE::WHO,
+            about,
+            to: For::All,
+            words: vec![!isOut as i32, it.isPlayerObserver() as i32],
+            names: vec![door.nameOf(&it.m_side)],
+            ..Note::default()
+        });
+        let (words, names) = std::mem::take(&mut clocksOf[i]);
+        if !names.is_empty() {
+            notes.push(Note { kind: NOTE::CLOCKS, about, to: For::All, words, names, ..Note::default() })
+        }
+        let to = For::One(i as u8);
+        let mut words = vec![it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints, it.m_levelUp, it.m_levelDown];
+        words.extend([it.m_radarCount, it.m_disableProofRadarCount, it.m_radarDisabled as i32, frames(steps, it.m_energy.m_powerSabotagedTillFrame) as i32]);
+        words.extend([it.m_upgradesCompleted.0, it.m_upgradesInProgress.0].into_iter().flat_map(halves).map(|word| word as i32));
+        notes.push(Note { kind: NOTE::PLAYER, about, to, words, ..Note::default() });
+        let lists = [&it.m_sciences, &it.m_sciencesDisabled, &it.m_sciencesHidden];
+        let words = lists.iter().map(|all| all.len() as i32).collect();
+        let names = lists.into_iter().flatten().map(|science| door.nameOf(rules.TheNameKeyGenerator.keyToName(NameKeyType(science.0)))).collect();
+        notes.push(Note { kind: NOTE::SCIENCES, about, to, words, names, ..Note::default() });
+        if victory.m_singleAllianceRemaining {
+            let score = &it.m_scoreKeeper;
+            let destroyed = [&score.m_totalUnitsDestroyed, &score.m_totalBuildingsDestroyed].map(|all| all.values().sum::<i32>());
+            let words = vec![
+                score.m_totalUnitsBuilt,
+                score.m_totalUnitsLost,
+                destroyed[0],
+                score.m_totalBuildingsBuilt,
+                score.m_totalBuildingsLost,
+                destroyed[1],
+                score.m_totalMoneyEarned,
+                score.m_totalMoneySpent,
+                score.m_currentScore,
+            ];
+            notes.push(Note { kind: NOTE::SCORE, about, to: For::All, words, ..Note::default() })
+        }
+    }
+}

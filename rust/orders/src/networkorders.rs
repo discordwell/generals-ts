@@ -139,6 +139,10 @@ fn numberOf(rules: &Rules, letter: u8, name: &[u8]) -> Option<i32> {
 
 /// orderFromBytes
 pub fn fromBytes(rules: &Rules, player: u8, bytes: &[u8]) -> Option<Message> {
+    fromNames(rules, player, bytes, |number| number)
+}
+/// The same from somebody who calls things by other names than their numbers: `thing` gives the number, or 0 for nobody.
+pub fn fromNames(rules: &Rules, player: u8, bytes: &[u8], thing: impl Fn(i32) -> i32) -> Option<Message> {
     let mut from = Reader { rest: bytes, last: 0 };
     let kind = GameMessage_Type(from.int()?);
     let (mut letters, mut arguments) = (Vec::new(), Vec::new());
@@ -158,7 +162,7 @@ pub fn fromBytes(rules: &Rules, player: u8, bytes: &[u8]) -> Option<Message> {
                 b'r' => one(from.real().filter(|it| it.abs() <= WIDEST)?.to_bits()),
                 b'i' => one(from.int()? as u32),
                 b'b' => one((from.int()? != 0) as u32),
-                b'o' => one(from.id()? as u32),
+                b'o' => one(thing(from.id()?) as u32),
                 b'w' => one(from.int()? as u32 & 0xffff),
                 b'A'..=b'Z' => {
                     let name = from.name()?;

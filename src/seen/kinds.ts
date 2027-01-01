@@ -6,7 +6,7 @@ export const KIND = {
   EFFECT: 0,
   /** [from whom] {sound}, or from a place */
   SOUND: 1,
-  /** [who, at whom] {weapon} (slot), end: where it goes */
+  /** [who, at whom] {weapon} (slot, barrel), end: where it goes */
   SHOT: 2,
   /** [whose] {weapon}: it bursts there */
   BURST: 3,
@@ -26,7 +26,7 @@ export const KIND = {
   STREAM: 10,
   /** [on whom] {system} (frames, x, y, z seen from him) */
   PARTICLES: 11,
-  /** {system} (12 numbers of its matrix without its place, of 1024) */
+  /** {system} (the 9 numbers of its matrix that turn it, of 1024) */
   PARTICLES_AT: 12,
   /** [from whom] {sound} (is it on) */
   LOOP: 13,
@@ -77,6 +77,10 @@ export const KIND = {
   SUB_OBJECTS: 38,
   /** {script} (is it false, place, calling team, team, player) */
   SCRIPT: 39,
+  /** [who] (is it over): a wave runs from there */
+  WAVE: 40,
+  /** [who] (picture): its animation stands at this one of its pictures */
+  ANIMATION_AT: 41,
 } as const
 /** Their number is for a text. */
 export const NAMED: ReadonlySet<number> = new Set([
@@ -109,6 +113,8 @@ export const NOTE = {
   DISGUISE: 10,
   /** About the number that an event or a note gives: how many bytes the text has, and its bytes, four in a word */
   NAME: 11,
+  /** His airfield or carrier: of each of its places 1 when somebody is being made there, and then 1 + the name of who has it */
+  PARKING: 12,
   /** What has no place above, for who tries something */
   OTHER: 15,
 } as const

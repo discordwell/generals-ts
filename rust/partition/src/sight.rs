@@ -447,6 +447,20 @@ impl PartitionManager {
         }
         (all, some, known, count > 0)
     }
+    /// The cells that a thing touches, as `getShroudedStatus` asks them. None when it is not on the map, or inside of somebody
+    pub fn cellsTouched(&self, it: Obj, me: &Object, to: &mut Vec<u32>) {
+        if !self.isRegistered(it) {
+            return;
+        }
+        let (touched, geom) = (&self.sight.touched[it.place()], &me.m_geometryInfo);
+        if !touched.is_empty() {
+            to.extend(touched)
+        } else if geom.m_isSmall {
+            cellsOfSmall(&self.cells, me.getPosition(), geom.m_majorRadius, |cell| to.extend(self.cells.at(cell)))
+        } else {
+            to.extend(self.cellsOf(&crate::Shape::of(me), false, u32::MAX))
+        }
+    }
     /// Object::getShroudedStatus and PartitionData::getShroudedStatus
     pub fn getShroudedStatus(&self, w: &W, it: Obj, player: u8) -> ObjectShroudStatus {
         // What is not registered: objects that sit inside of somebody, or have just gone.

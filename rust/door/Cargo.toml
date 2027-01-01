@@ -1,0 +1,31 @@
+[package]
+name = "door"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ai = { path = "../ai" }
+air = { path = "../air" }
+bitflags = { path = "../bitflags" }
+economy = { path = "../economy" }
+enums = { path = "../enums" }
+files = { path = "../files" }
+logic = { path = "../logic" }
+line = { path = "../line" }
+math = { path = "../math" }
+object = { path = "../object" }
+orders = { path = "../orders" }
+page = { path = "../page" }
+partition = { path = "../partition" }
+players = { path = "../players" }
+powers = { path = "../powers" }
+seen = { path = "../seen" }
+start = { path = "../start" }
+text = { path = "../text" }
+threads = { path = "../threads" }
+world = { path = "../world" }

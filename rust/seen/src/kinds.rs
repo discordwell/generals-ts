@@ -42,6 +42,8 @@ pub mod KIND {
     pub const ICON: u8 = 37;
     pub const SUB_OBJECTS: u8 = 38;
     pub const SCRIPT: u8 = 39;
+    pub const WAVE: u8 = 40;
+    pub const ANIMATION_AT: u8 = 41;
 }
 
 #[allow(non_snake_case)]
@@ -58,6 +60,7 @@ pub mod NOTE {
     pub const SEEMS: u8 = 9;
     pub const DISGUISE: u8 = 10;
     pub const NAME: u8 = 11;
+    pub const PARKING: u8 = 12;
     pub const OTHER: u8 = 15;
 }
 

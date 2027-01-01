@@ -84,7 +84,7 @@ struct Kept {
 
 pub struct Viewer {
     pub player: u8,
-    settings: Settings,
+    pub settings: Settings,
     memory: Memory,
     /// By name, and the names by the numbers of the things
     known: Vec<Option<Known>>,
