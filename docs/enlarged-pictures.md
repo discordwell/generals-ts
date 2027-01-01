@@ -1,6 +1,6 @@
 # The set of enlarged pictures
 
-"Enhanced" ([better-graphics.md](better-graphics.md)) shows the pictures of the games two or four times as large. They are made of the player's own files by the programs told of here, and lie in a repository of their own, never in this one: they are Electronic Arts' pictures, changed, and not under the licence of this code.
+"Upscaled" ([better-graphics.md](better-graphics.md)) shows the pictures of the games two or four times as large. They are made of the player's own files by the programs told of here, and lie in a repository of their own, never in this one: they are Electronic Arts' pictures, changed, and not under the licence of this code.
 
 **Which pictures there are** the engine itself says. `tools/art/uses.ts` starts it with a card that draws nothing, goes through everything that it has read of the definitions, and writes down each text that is the name of a picture, with the class and the field it stands in, and which side has which models. `rust/artset list` goes through all models, joins both games, and writes a line for each picture: its size and format, whether it has holes, whether it goes on beyond its edges with its other side, how many of its points come upon a unit of the map, and who uses it.
 
