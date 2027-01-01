@@ -185,7 +185,11 @@ fn beginWith(
 }
 fn playersOf(w: &World, game: &GameInfo) -> Vec<u8> {
     let isAt = |place: i32| move |player: &world::Idx<Player>| w[*player].m_isPlayableSide && w[*player].m_mpStartIndex == place;
-    game.m_slot.iter().filter(|slot| slot.isOccupied()).map(|slot| w.the::<PlayerList>().m_players.iter().position(isAt(slot.m_startPos)).unwrap() as u8).collect()
+    game.m_slot
+        .iter()
+        .filter(|slot| slot.isOccupied())
+        .map(|slot| w.the::<PlayerList>().m_players.iter().position(isAt(slot.m_startPos)).unwrap() as u8)
+        .collect()
 }
 
 #[test]
@@ -255,12 +259,14 @@ fn skirmishScripts() -> Vec<u8> {
 /// A map of the first game knows its own sides and none of Zero Hour's generals. In the original a computer who plays one of them stands there and does nothing.
 #[test]
 fn a_computer_plays_also_what_the_map_does_not_know() {
-    let things = format!("{THINGS}\nPlayerTemplate FactionBlue\n  Side = Blue\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
+    let things =
+        format!("{THINGS}\nPlayerTemplate FactionBlue\n  Side = Blue\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
     for (order, doesBluePlay) in [(Order::Fast(1), true), (Order::Exact, false)] {
         let (w, game) = beginWith(&things, map(false), Some(skirmishScripts()), "CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
         let [red, blue] = playersOf(&w, &game)[..] else { panic!("two play") };
         let plays = |player: u8| {
-            let hasTeams = w.the::<TeamFactory>().m_prototypes.iter().any(|kind| w[*kind].m_owningPlayer == player && text::shown(&w[*kind].m_name).starts_with("Tanks"));
+            let hasTeams =
+                w.the::<TeamFactory>().m_prototypes.iter().any(|kind| w[*kind].m_owningPlayer == player && text::shown(&w[*kind].m_name).starts_with("Tanks"));
             (w[w.the::<PlayerList>().getNthPlayer(player)].m_isSkirmishAI, hasTeams)
         };
         assert_eq!((plays(red), plays(blue)), ((true, true), (doesBluePlay, doesBluePlay)))

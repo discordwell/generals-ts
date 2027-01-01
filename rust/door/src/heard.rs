@@ -173,6 +173,8 @@ impl Door {
                 lasts = Some((who, (KIND::ANIMATION_AT, 0), false));
                 sure(event(KIND::ANIMATION_AT, 0, &[who], &[frame as i32]))
             }
+            // The letter has no words for them yet.
+            Seen::Debris { .. } | Seen::Fade { .. } => return,
             Seen::Flash { who, by } => event(KIND::FLASH, 0, &[who, by], &[]),
             Seen::Uplink { who, status, laser, at, scorch } => {
                 end = Some(at);
@@ -280,7 +282,7 @@ impl Door {
                 let owner = ownerOf(w, who);
                 let own = owner.map_or(For::Thing, For::One);
                 let (to, number) = match what {
-                    Done::WorkBegins | Done::WorkEnds | Done::Veteran => (For::Thing, number),
+                    Done::WorkBegins | Done::WorkEnds | Done::Veteran | Done::Suited | Done::Dropped => (For::Thing, number),
                     Done::Paid | Done::Bounty => (own, number),
                     Done::Built | Done::Repaired | Done::Made | Done::Researched | Done::NoMoreSupplies | Done::Stands => (own, number),
                     Done::Promoted | Done::BeaconFailed | Done::TooManyBeacons => (For::One(number as u8), number),
