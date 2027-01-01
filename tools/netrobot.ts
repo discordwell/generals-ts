@@ -38,7 +38,7 @@
 //   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
 //   --least 1:50      each frame takes player 1 at least 50 milliseconds, more than there is time for. With --rust that is so with 60 steps a second, and with 30 it is half: from 20 on all go on with 30
-//   --tired 1:40+60   from second 40 on each frame takes player 1 at least 80 milliseconds, for 60 seconds
+//   --tired 1:40+60   from second 40 on each frame takes player 1 at least 80 milliseconds, for 60 seconds. With --rust 28, and half of them with 30 steps a second: all go on with 30, and later with 60 again
 //   --wait 30/180/computer   how long everybody waits for somebody each time and in the whole game, and what happens then: THEN in src/net/protocol.ts. Without it the usual
 //   --teams           those with even numbers against the others
 //   --patience 5      seconds after which the others want to go on without somebody who is gone
@@ -345,6 +345,8 @@ const WAITS: typeof SCENES = {
 
 /** Milliseconds for a frame of a machine that is tired. */
 const TIRED = 80
+/** With --rust: too many for 60 steps a second, and with 30 it is half. */
+const TIRED_OF_60 = 28
 const waitOf = (text: string | undefined): Waiting | undefined => {
   if (!text) return undefined
   const [each, inAll, then] = text.split('/')
@@ -495,7 +497,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -765,7 +767,7 @@ const about = ({ scene, players }: Result, i: number): string => {
   const say = (text: string | undefined, words: (event: Event) => string): string => eventsFor(i, text).map(words).join(', ')
   return [
     place, `${delay} ms`, say(scene.sleep, ({ length }) => `asleep for ${length} s`), say(scene.cheat, () => 'cheats'), loss !== '0' && `${loss} % lost`, uneven !== '0' && `uneven by ${uneven} ms`, say(scene.cut, ({ length }) => `line broken for ${length} s`), say(scene.reload, () => `page loaded again${Number(scene.patience) > 60 ? ', the others wait for him' : ''}`),
-    say(scene.snip, ({ at }) => `one of three connections ends every ${at} s`), say(scene.slower, () => 'half as fast'), say(scene.least, ({ at }) => `${at} ms a frame`), say(scene.tired, ({ length }) => `${TIRED} ms a frame for ${length} s`), say(scene.leave, () => 'leaves'), say(scene.close, () => 'closes the page'), isWatching && `comes later and watches${Number(scene.behind) ? `, ${scene.behind} s behind` : ''}`,
+    say(scene.snip, ({ at }) => `one of three connections ends every ${at} s`), say(scene.slower, () => 'half as fast'), say(scene.least, ({ at }) => `${at} ms a frame`), say(scene.tired, ({ length }) => `${values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED} ms a frame for ${length} s`), say(scene.leave, () => 'leaves'), say(scene.close, () => 'closes the page'), isWatching && `comes later and watches${Number(scene.behind) ? `, ${scene.behind} s behind` : ''}`,
   ].filter(Boolean).join(', ')
 }
 const heldFor = (report: Report | null): string => {
