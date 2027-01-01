@@ -34,7 +34,8 @@ pub enum ExitResult {
     Waits,
     NoDoor,
 }
-const EVERYWHERE: Region3D = Region3D { lo: Coord3D { x: -1e6, y: -1e6, z: 0.0 }, hi: Coord3D { x: 1e6, y: 1e6, z: 0.0 } };
+/// So far says a ground that is not there.
+pub const EVERYWHERE: Region3D = Region3D { lo: Coord3D { x: -1e6, y: -1e6, z: 0.0 }, hi: Coord3D { x: 1e6, y: 1e6, z: 0.0 } };
 
 calls! {
     // damage

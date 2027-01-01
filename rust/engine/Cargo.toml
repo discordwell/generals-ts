@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 assets = { path = "../assets" }
+bitflags = { path = "../bitflags" }
 draw = { path = "../draw" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }

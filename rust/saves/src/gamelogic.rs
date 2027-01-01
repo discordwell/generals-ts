@@ -119,7 +119,7 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
         for object in &list {
             for module in w[*object].m_behaviors.clone().iter() {
                 if let Some(loadPostProcess) = moduleClass(w, *module).loadPostProcess {
-                    loadPostProcess(w, *module)
+                    loadPostProcess(&mut w.be(*object), *module)
                 }
             }
         }

@@ -6,8 +6,8 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, SaveFileType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
+  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
@@ -26,14 +26,14 @@ interface Exports {
 }
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9
 
 /** Those that change nothing in the world, or only what the windows of this client ask for. They count here too. */
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
   GameMessage_Type.MSG_NEW_GAME, GameMessage_Type.MSG_CLEAR_GAME_DATA, GameMessage_Type.MSG_CREATE_SELECTED_GROUP, GameMessage_Type.MSG_CREATE_SELECTED_GROUP_NO_SOUND, GameMessage_Type.MSG_REMOVE_FROM_SELECTED_GROUP,
-  GameMessage_Type.MSG_DESTROY_SELECTED_GROUP, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_SET_BEACON_TEXT,
+  GameMessage_Type.MSG_DESTROY_SELECTED_GROUP, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_SET_BEACON_TEXT, GameMessage_Type.MSG_SET_RALLY_POINT,
 ])
 const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
@@ -101,6 +101,7 @@ class Words {
   }
   get int(): number { return this.ints[this.at++]! }
   get real(): number { return this.reals[this.at++]! }
+  ints5(): [number, number, number, number, number] { return [this.int, this.int, this.int, this.int, this.int] }
   get isAtEnd(): boolean { return this.at >= this.ints.length }
   get text(): string {
     const length = this.int, bytes = new Uint8Array(this.ints.buffer, this.at * 4, length)
@@ -174,6 +175,8 @@ export class RustLogic {
     if (isGame && !logic.m_startNewGame) this.begin(logic)
   }
 
+  /** For tests: the kinds of the last orders. */
+  readonly sent: GameMessage_Type[] = []
   /** For tests: what stands here has been changed around Rust, and is handed over anew. */
   again(): void { this.frame = -1 }
 
@@ -216,7 +219,7 @@ export class RustLogic {
     this.weapons = Array.from({ length: names.int }, () => G.TheWeaponStore!.findWeaponTemplate(names.text))
     this.frame = logic.getFrame()
     this.isDecided = false
-    for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = () => void this.beaten.push(at)
+    for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     this.tellMissing([])
   }
 
@@ -240,11 +243,12 @@ export class RustLogic {
     to.bytes(heights.getDataPtr()!.subarray(0, heights.getXExtent() * heights.getYExtent()))
 
     const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
-    to.list(players, player => to.list(players, that => to.int(player.getRelationship(that.getDefaultTeam()))))
+    to.list(players, player => handPlayer(to, player, players))
     const teams = new Set<Team>()
     for (const player of players) teams.add(player.getDefaultTeam()!)
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) if (thing.getTeam()) teams.add(thing.getTeam()!)
     to.list([...teams], team => to.int(team.getID(), team.getControllingPlayer()!.getPlayerIndex()))
+    to.int(G.TheVictoryConditions!.m_victoryConditions)
     return to.done()
   }
 
@@ -256,11 +260,11 @@ export class RustLogic {
     G.TheTerrainLogic!.UPDATE()
 
     const orders = new Bytes()
-    for (const player of this.beaten.splice(0)) orders.int(GameMessage_Type.MSG_SELF_DESTRUCT, player, 1, 0, 0, 0, 0)
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       const isOver = !logic.isInGame() || logic.m_startNewGame
       if (isOver || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
       if (isOver) continue
+      if (msg.getType() !== GameMessage_Type.MSG_FRAME_TICK && msg.getType() !== GameMessage_Type.MSG_SET_REPLAY_CAMERA && this.sent.push(msg.getType()) > 20) this.sent.shift()
       orders.int(msg.getType(), msg.getPlayerIndex(), msg.getArgumentCount())
       for (let at = 0; at < msg.getArgumentCount(); at++) orders.int(...msg.getArgument(at).ints)
     }
@@ -289,8 +293,6 @@ export class RustLogic {
     if (scripts.m_fade !== ScriptEngine_TFade.FADE_NONE) scripts.updateFades()
   }
 
-  /** Whom the conditions of victory have found beaten. What they do to him then is an order to Rust. */
-  private readonly beaten: number[] = []
   private isDecided = false
   /** What the scripts of every skirmish do when it is decided: the words on the screen, and a little later the score. */
   private decide(): void {
@@ -324,6 +326,7 @@ export class RustLogic {
       logic.destroyObject(thing)
     }
     for (let left = words.int; left > 0; left--) this.readThing(words, logic)
+    for (let at = 0, count = words.int; at < count; at++) this.readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
     for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
   }
 
@@ -368,6 +371,7 @@ export class RustLogic {
       thing.m_isDisabled = thing.m_disabledMask.any()
     }
     if (mask & PRODUCTION) this.readProduction(words, thing)
+    if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
     // Behind the level, which gives a twin more health by itself.
     const body = thing.getBodyModule()
     if (mask & HEALTH && body instanceof ActiveBody) {
@@ -375,6 +379,36 @@ export class RustLogic {
       body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
       body.m_currentHealth = health
     }
+  }
+
+  /** `player` in twins.rs */
+  private readPlayer(words: Words, player: Player): void {
+    const energy = player.getEnergy()!, score = player.getScoreKeeper()!
+    player.getMoney()!.m_money = words.int >>> 0
+    energy.m_energyProduction = words.int
+    energy.m_energyConsumption = words.int
+    energy.m_powerSabotagedTillFrame = words.int
+    if (words.int === 0) return
+    ;[player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = words.ints5()
+    player.m_radarCount = words.int
+    player.m_disableProofRadarCount = words.int
+    player.m_radarDisabled = words.int !== 0
+    words.bits(player.m_upgradesCompleted)
+    words.bits(player.m_upgradesInProgress)
+    ;[score.m_totalMoneyEarned, score.m_totalMoneySpent, score.m_totalUnitsBuilt, score.m_totalUnitsLost, score.m_totalBuildingsBuilt] = words.ints5()
+    score.m_totalBuildingsLost = words.int
+    score.m_totalTechBuildingsCaptured = words.int
+    score.m_totalFactionBuildingsCaptured = words.int
+    score.m_currentScore = words.int
+    for (let that = 0; that < G.ThePlayerList!.getPlayerCount(); that++) {
+      score.m_totalUnitsDestroyed[that] = words.int
+      score.m_totalBuildingsDestroyed[that] = words.int
+    }
+    const sciences = (): ScienceType[] => Array.from({ length: words.int }, () => G.TheNameKeyGenerator!.nameToKey(words.text) as unknown as ScienceType)
+    player.m_sciences = sciences()
+    player.m_sciencesDisabled = sciences()
+    player.m_sciencesHidden = sciences()
+    if (player.isLocalPlayer()) G.TheControlBar!.markUIDirty()
   }
 
   private readProduction(words: Words, thing: Thing): void {
@@ -446,6 +480,34 @@ export class RustLogic {
       default: throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
     }
   }
+}
+
+/** What is left here of Player::killPlayer: in Rust he dies by the conditions of victory there. */
+function seeDefeat(this: Player): void {
+  this.m_isPlayerDead = true
+  if (!this.isLocalPlayer()) return
+  this.becomingLocalPlayer(true)
+  G.TheControlBar!.setControlBarSchemeByPlayerTemplate(G.ThePlayerTemplateStore!.findPlayerTemplate(G.TheNameKeyGenerator!.nameToKey('FactionObserver')))
+}
+
+/** `HandedPlayer` in handed.rs */
+function handPlayer(to: Bytes, player: Player, all: Player[]): void {
+  const names = (sciences: readonly ScienceType[]): void => to.list(sciences, science => to.ascii(G.TheNameKeyGenerator!.keyToName(science)))
+  to.ascii(G.TheNameKeyGenerator!.keyToName(player.getPlayerNameKey()))
+  to.ascii(player.getPlayerTemplate()?.getName() ?? '')
+  to.int(player.getPlayerType())
+  to.boolean(player.isSkirmishAIPlayer())
+  to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player))
+  to.boolean(player.m_isPlayerDead)
+  to.int(player.getPlayerColor(), player.getPlayerNightColor(), player.getMpStartIndex(), player.getDefaultTeam()!.getID())
+  to.list(all, that => to.int(player.getRelationship(that.getDefaultTeam())))
+  to.int(player.getMoney()!.countMoney())
+  names(player.m_sciences)
+  names(player.m_sciencesDisabled)
+  names(player.m_sciencesHidden)
+  to.int(player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown)
+  to.bits(player.m_upgradesCompleted)
+  to.int(player.m_radarCount, player.m_disableProofRadarCount, player.m_radarDisabled ? 1 : 0)
 }
 
 /** What Rust reads of a saved game. The others are the picture, the windows and the map's own file. */

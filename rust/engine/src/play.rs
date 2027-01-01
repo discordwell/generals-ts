@@ -1,18 +1,21 @@
 //! A game under the client of the engine in TypeScript: that one starts the map, then this one has every frame, and says behind each what has become of whom (twins.rs).
 
-use crate::handed::Handed;
+use crate::handed::{Handed, HandedPlayer};
 use crate::twins::Twins;
 use enums::*;
 use files::{Disk, FileSystem};
-use logic::Ground;
+use logic::{Ground, MapExtent};
 use math::basetype::{Coord3D, Region3D, fast_float_floor};
 use math::real::toInt;
 use object::*;
 use orders::{Argument, Message, Selections};
 use partition::PartitionManager;
+use players::{Side, VictoryConditions};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
+
+const MAP_HEIGHT_SCALE: Real = 0.625;
 
 pub struct Play {
     world: World,
@@ -38,7 +41,9 @@ impl Play {
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
         // The map without its border
         let [across, up] = [0, 1].map(|i| (handed.size[i] - 2 * handed.size[2]) as Real * 10.0);
-        let map = Region3D { lo: Coord3D::default(), hi: Coord3D { x: across, y: up, z: 0.0 } };
+        let z = |height: Option<&u8>| *height.unwrap_or(&0) as Real * MAP_HEIGHT_SCALE;
+        let (lowest, highest) = (z(handed.heights.iter().min()), z(handed.heights.iter().max()));
+        let map = Region3D { lo: Coord3D { z: lowest, ..Default::default() }, hi: Coord3D { x: across, y: up, z: highest } };
         w.put(PartitionManager::new(map, w.rules::<Rules>().TheGlobalData.m_partitionCellSize, false));
         // Who is inside of somebody stands nowhere.
         let objects: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_containedBy.is_none()).collect();
@@ -46,19 +51,14 @@ impl Play {
             w.now(object, |w| PartitionManager_registerObject(w, object))
         }
         w.put(Ground(groundOf(handed.size, handed.heights)));
-        w.put(Selections::new(handed.relationships.len()));
-        for (this, all) in handed.relationships.iter().enumerate() {
-            for (that, r) in all.iter().enumerate() {
-                w.the_mut::<PlayerList>().setPlayerRelationship(this as u8, that as u8, Relationship(*r))
-            }
-        }
-        let teams: Vec<Idx<Team>> = w.all().collect();
-        for team in teams {
-            if let Some((_, player)) = handed.teams.iter().find(|(id, _)| *id == w[team].m_id) {
-                w[team].m_player = *player as u8
-            }
-        }
-        players::settleTeams(&mut w);
+        w.put(MapExtent(map));
+        w.put(Selections::new(handed.players.len()));
+        putPlayers(&mut w, &handed.players, &handed.teams);
+        let isPlaying = |(at, player): (usize, &HandedPlayer)| if player.takesPart { Players::of(at as u8) } else { Players::NONE };
+        let victory = w.the_mut::<VictoryConditions>();
+        victory.m_victoryConditions = handed.victoryConditions;
+        victory.m_players = handed.players.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
+        Pathfinder_newMap(&mut w);
         let mut twins = Twins::default();
         logic::settle(&mut w);
         twins.begin(&w);
@@ -99,10 +99,63 @@ impl Play {
     }
 }
 
+/// The players and teams that `saves::load` has made go, all but the teams in which somebody is.
+fn putPlayers(w: &mut World, all: &[HandedPlayer], teams: &[(u32, u32)]) {
+    for player in w.the::<PlayerList>().m_players.clone() {
+        w[player].m_defaultTeam.into_iter().for_each(|team| w.give_back(team));
+        w.give_back(player)
+    }
+    let loaded: Vec<Idx<Team>> = w.all().collect();
+    let rules = w.rules::<Rules>();
+    let key = |name: &AsciiString| rules.TheNameKeyGenerator.findKey(name);
+    let side = |it: &HandedPlayer| Side {
+        name: it.name.clone(),
+        template: key(&it.template).map_or(PlayerTemplateRef::NONE, |key| rules.ThePlayerTemplateStore.find(key)),
+        playerType: PlayerType(it.playerType),
+        isSkirmishAI: it.isSkirmishAI,
+        color: it.color,
+        nightColor: it.nightColor,
+        mpStartIndex: it.mpStartIndex,
+        ..Default::default()
+    };
+    let sides: Vec<Side> = all.iter().map(side).collect();
+    let sciences = |names: &[AsciiString]| names.iter().filter_map(key).map(|key| ScienceType(key.0)).collect::<Vec<_>>();
+    let sciences: Vec<[Vec<ScienceType>; 3]> =
+        all.iter().map(|it| [&it.sciences, &it.sciencesDisabled, &it.sciencesHidden].map(|names| sciences(names))).collect();
+    players::newGame(w, &sides);
+
+    for (at, (it, sciences)) in all.iter().zip(sciences).enumerate() {
+        for (that, relationship) in it.relationships.iter().enumerate() {
+            w.the_mut::<PlayerList>().setPlayerRelationship(at as u8, that as u8, Relationship(*relationship))
+        }
+        let player = w.the::<PlayerList>().getNthPlayer(at as u8);
+        let own = w[player].m_defaultTeam.expect("newGame gives him one");
+        match loaded.iter().find(|team| w[**team].m_id == it.team) {
+            Some(team) => {
+                w.give_back(own);
+                w[player].m_defaultTeam = Some(*team)
+            }
+            None => w[own].m_id = it.team,
+        }
+        let player = &mut w[player];
+        player.m_money.m_money = it.money;
+        player.m_isPlayerDead = it.isDead;
+        [player.m_sciences, player.m_sciencesDisabled, player.m_sciencesHidden] = sciences;
+        [player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = it.rank;
+        player.m_upgradesCompleted = it.upgradesCompleted;
+        (player.m_radarCount, player.m_disableProofRadarCount, player.m_radarDisabled) = (it.radar[0], it.radar[1], it.radar[2] != 0)
+    }
+    for team in loaded {
+        if let Some((_, player)) = teams.iter().find(|(id, _)| *id == w[team].m_id) {
+            w[team].m_player = *player as u8
+        }
+    }
+    players::settleTeams(w)
+}
+
 /// BaseHeightMapRenderObjClass::getHeightMapHeight, until there is a crate for the ground: no bridges yet.
 pub fn groundOf([width, height, border]: [i32; 3], data: Vec<u8>) -> Box<dyn Fn(Real, Real) -> Real + Send + Sync> {
     const MAP_XY_FACTOR_INV: Real = 0.1;
-    const MAP_HEIGHT_SCALE: Real = 0.625;
     Box::new(move |x, y| {
         let (xdiv, ydiv) = (x * MAP_XY_FACTOR_INV, y * MAP_XY_FACTOR_INV);
         let (ixf, iyf) = (fast_float_floor(xdiv), fast_float_floor(ydiv));

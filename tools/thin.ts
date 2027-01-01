@@ -8,11 +8,13 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { type Eyes, makeEyes, type Role } from './eyes.ts'
 import { openGame } from './play.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
 declare const rust: import('../src/rust/logic.ts').RustLogic
+declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
@@ -75,6 +77,7 @@ const things = (kind: string, isMine: boolean): Promise<number[]> => game.ask(({
 }, { kind, isMine })
 
 await game.until(5)
+await game.evaluate(`void (self.eyes = (${makeEyes})())`)
 // Every frame from here on.
 await game.ask(() => {
   const update = rust.UPDATE
@@ -108,6 +111,12 @@ const steps: Record<string, () => Promise<void>> = {
     const after = (await look(dozer!))!
     check(Math.hypot(after.x - goal.x, after.y - goal.y) < 25, `it drives where he clicks: from ${before.x.toFixed()},${before.y.toFixed()} to ${after.x.toFixed()},${after.y.toFixed()}, ${Math.hypot(after.x - goal.x, after.y - goal.y).toFixed()} from the click`)
     await shot('driven')
+  },
+  async build() {
+    for (const [role, size] of [['power', 120], ['barracks', 130], ['supply', 140], ['factory', 150]] as const) await construct(role, size)
+    await produce('barracks', button => button.role === 'fighter')
+    await produce('factory', button => button.role === 'fighter')
+    await shot('army')
   },
   async fight() {
     const [dozer] = await things('KINDOF_DOZER', true)
@@ -167,6 +176,57 @@ const steps: Record<string, () => Promise<void>> = {
     check((await game.windows()).some(window => /ScoreScreen/.test(window.name)), 'the score is there')
   },
 }
+const lookAround = () => game.ask(() => eyes.look())
+/** What the game tells the player at this moment, what waits for a place, and the last orders. */
+const said = (): Promise<string> => game.ask(() => {
+  const names = Object.entries(Engine.GameMessage_Type)
+  return `The screen says: "${eyes.message()}", waiting for a place: "${eyes.look().pendingPlace}", last orders: ${rust.sent.slice(-6).map(type => names.find(([, number]) => number === type)?.[0]).join(' ')}`
+})
+const selectIt = async (id: number): Promise<void> => {
+  const { x, y } = (await look(id))!
+  await lookAt(x, y)
+  await wait(4)
+  const { screenX, screenY } = (await look(id))!
+  await click(screenX, screenY)
+}
+/** With the dozer that is there, near the command center. */
+async function construct(role: Role, frames: number): Promise<void> {
+  const before = await lookAround(), dozer = before.mine.find(it => it.role === 'dozer')!, home = before.mine.find(it => it.role === 'center')!
+  await selectIt(dozer.id)
+  const button = (await lookAround()).buttons.find(it => it.command === 'DOZER_CONSTRUCT' && it.role === role)
+  if (!button?.isEnabled) return check(false, `there is a button to build: ${role}`)
+  const site = await game.ask(({ id, thing, x, y }) => eyes.site(id, thing, x, y), { id: dozer.id, thing: button.thing, x: home.x, y: home.y })
+  if (!site) return check(false, `there is room for ${role}`)
+  await click(button.x, button.y)
+  await lookAt(site.x, site.y)
+  await wait(6)
+  const at = await onScreen(site.x, site.y)
+  await click(at.x, at.y)
+  await wait(20)
+  await shot(`build-${role}`)
+  const placed = (await lookAround()).mine.find(it => it.name === button.thing)
+  if (!placed) return check(false, `${button.thing} is begun. ${await said()}`)
+  for (let left = frames; left > 0 && !(await lookAround()).mine.find(it => it.id === placed.id)?.isReady; left--) await wait(20)
+  const after = await lookAround()
+  check(after.mine.find(it => it.id === placed.id)?.isReady ?? false, `the dozer builds ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, the power from ${before.power} to ${after.power}`)
+  await shot(`built-${role}`)
+}
+async function produce(role: Role, isWanted: (button: { role: Role; cost: number }) => boolean): Promise<void> {
+  const maker = (await lookAround()).mine.find(it => it.role === role && it.isReady)
+  if (!maker) return check(false, `there is a ${role} that makes something`)
+  await selectIt(maker.id)
+  const before = await lookAround(), button = before.buttons.find(it => it.command === 'UNIT_BUILD' && it.isEnabled && isWanted(it))
+  if (!button) return check(false, `the ${role} has a button for a unit`)
+  await click(button.x, button.y)
+  await wait(10)
+  await shot(`train-${role}`)
+  const isNew = (it: { name: string; id: number }): boolean => it.name === button.thing && !before.mine.some(({ id }) => id === it.id)
+  for (let left = 60; left > 0 && !(await lookAround()).mine.some(isNew); left--) await wait(20)
+  await wait(60)
+  const after = await lookAround(), unit = after.mine.find(isNew)
+  check(unit !== undefined && !unit.isInside, `${maker.name} makes ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, and it comes out to ${unit?.x.toFixed()},${unit?.y.toFixed()}`)
+}
+
 /** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
 function putTanks({ count, x, y, isAlone = false }: { count: number; x: number; y: number; isAlone?: boolean }): void {
   const { BuildableStatus, Coord3D, DamageType, G, KindOfType, WeaponSetFlags } = Engine

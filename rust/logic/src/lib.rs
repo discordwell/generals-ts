@@ -61,6 +61,8 @@ fn fill() {
         slots::TheGameLogic_destroyObject.fill(destroyObject);
         // A stand-in, until the crate of the ground is there.
         slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
+        slots::TerrainLogic_getExtent.fill(|w| w.the::<MapExtent>().0);
+        slots::TerrainLogic_getMaximumPathfindExtent.fill(|w| w.the::<MapExtent>().0);
     })
 }
 
@@ -75,6 +77,18 @@ impl One for Ground {
     const NUMBER: usize = ones::TERRAIN_LOGIC;
 }
 impl State for Ground {
+    fn put(&self, _: &mut Vec<u8>) {}
+    fn take(&mut self, _: &mut &[u8]) -> xfer::Result<()> {
+        Ok(())
+    }
+}
+
+/// A stand-in too: how far the map goes, and between which heights
+pub struct MapExtent(pub Region3D);
+impl One for MapExtent {
+    const NUMBER: usize = ones::MAP_EXTENT;
+}
+impl State for MapExtent {
     fn put(&self, _: &mut Vec<u8>) {}
     fn take(&mut self, _: &mut &[u8]) -> xfer::Result<()> {
         Ok(())
@@ -113,6 +127,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(BuildAssistant::default());
     w.put(Shown::default());
     w.put(Ground(Box::new(|_, _| 0.0)));
+    w.put(MapExtent(EVERYWHERE));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
     w.put(GameLogic::default());

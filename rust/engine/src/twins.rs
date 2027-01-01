@@ -29,6 +29,8 @@ mod has {
     pub const DISABLED: u32 = 512;
     /// What a building makes: how many entries, and of each 8 words
     pub const PRODUCTION: u32 = 1024;
+    /// 4 for all bits of UpgradeMaskType: those that are the thing's own
+    pub const UPGRADES: u32 = 2048;
 }
 
 /// What the page knows of a thing.
@@ -45,6 +47,7 @@ struct Told {
     built: [u32; 2],
     disabled: u128,
     production: Vec<u32>,
+    upgrades: u128,
 }
 
 #[derive(Default)]
@@ -52,6 +55,34 @@ pub struct Twins {
     /// By the place of the thing's row
     told: Vec<Told>,
     missing: usize,
+    /// By number, what the page knows of each player behind his first words
+    players: Vec<Vec<u32>>,
+}
+
+/// What a player has: first, in every frame, his money, the power that is made and used and until when it is sabotaged. Then how many words follow, none if they are as before: his rank (5), his radars (3), the upgrades that he has and
+/// those that are being made (4 and 4), what stands in the score (9), of each player how many units and buildings of his he has destroyed, and the names of his sciences, in three lists.
+fn player(w: &World, player: Idx<Player>) -> ([u32; 4], Vec<u32>) {
+    let it = &w[player];
+    let (energy, score) = (&it.m_energy, &it.m_scoreKeeper);
+    let first = [it.m_money.m_money, energy.m_energyProduction as u32, energy.m_energyConsumption as u32, energy.m_powerSabotagedTillFrame];
+    let mut to: Vec<u32> = [it.m_rankLevel, it.m_skillPoints, it.m_sciencePurchasePoints, it.m_levelUp, it.m_levelDown].map(|it| it as u32).into();
+    to.extend([it.m_radarCount as u32, it.m_disableProofRadarCount as u32, it.m_radarDisabled as u32]);
+    to.extend(words(it.m_upgradesCompleted.0));
+    to.extend(words(it.m_upgradesInProgress.0));
+    to.extend(
+        [score.m_totalMoneyEarned, score.m_totalMoneySpent, score.m_totalUnitsBuilt, score.m_totalUnitsLost, score.m_totalBuildingsBuilt].map(|it| it as u32),
+    );
+    to.extend(
+        [score.m_totalBuildingsLost, score.m_totalTechBuildingsCaptured, score.m_totalFactionBuildingsCaptured, score.m_currentScore].map(|it| it as u32),
+    );
+    for that in 0..w.the::<PlayerList>().getPlayerCount() as u8 {
+        to.extend([&score.m_totalUnitsDestroyed, &score.m_totalBuildingsDestroyed].map(|all| all.get(&that).copied().unwrap_or(0) as u32))
+    }
+    for sciences in [&it.m_sciences, &it.m_sciencesDisabled, &it.m_sciencesHidden] {
+        to.push(sciences.len() as u32);
+        sciences.iter().for_each(|science| text(&mut to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(NameKeyType(science.0))))
+    }
+    (first, to)
 }
 
 /// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
@@ -100,6 +131,7 @@ fn look(w: &World, object: Obj) -> Told {
         built: [it.m_constructionPercent.to_bits(), it.m_builderID.0 as u32],
         disabled: it.m_disabledMask.0,
         production: production(w, object),
+        upgrades: it.m_objectUpgradesCompleted.0,
     }
 }
 
@@ -180,6 +212,7 @@ impl Twins {
             put(now.built != told.built, has::BUILT, &now.built);
             put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
             put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
+            put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
             if mask == 0 {
                 to.truncate(at);
                 continue;
@@ -190,6 +223,21 @@ impl Twins {
         }
         for told in self.told.iter_mut().filter(|it| gone.contains(&it.id)) {
             told.id = 0
+        }
+
+        let players = w.the::<PlayerList>().m_players.clone();
+        self.players.resize(players.len(), Vec::new());
+        to.push(players.len() as u32);
+        for (row, told) in players.iter().zip(&mut self.players) {
+            let (first, rest) = player(w, *row);
+            to.extend(first);
+            if *told == rest {
+                to.push(0)
+            } else {
+                to.push(rest.len() as u32);
+                to.extend(&rest);
+                *told = rest
+            }
         }
 
         let shown = std::mem::take(&mut w.the_mut::<Shown>().0);
