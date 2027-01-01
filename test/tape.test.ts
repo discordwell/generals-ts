@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import { type CrateHere, Player } from '../src/browser/d3d8play.ts'
 import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
-import { D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DTS_PROJECTION, D3DTS_VIEW } from '../src/engine/d3d8.ts'
+import { Stage } from '../src/engine/crate.ts'
+import { D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -39,4 +40,24 @@ test('the world is seen on its way between two tapes also where the windows have
   }
   player.draw(0.5)
   assert.deepEqual(seen, [10, 20, 15])
+})
+
+test('what the crate draws into a texture is there also when nobody has seen that tape: the blur of a flight shows the world of one picture for a second', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {})
+  const drawn: number[] = []
+  player.crate = { draw: (stage: number) => void drawn.push(stage) } as unknown as CrateHere
+  const recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const end = (frame: number): void => player.take(recorder.take({ frame, at: frame, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
+  const [texture, screen] = [1, 0], [intoTexture, ontoScreen] = [Stage.SOLID, Stage.GLASS]
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  tell(OP.TEXTURE, texture, 1, 100, 100, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT)
+  tell(OP.TARGET, texture, 0, 1)
+  tell(OP.WORLD, intoTexture, 0)
+  tell(OP.TARGET, screen, 0, 1)
+  tell(OP.WORLD, ontoScreen, 0)
+  end(1)
+  end(2)
+  assert.deepEqual(drawn, [intoTexture])
 })

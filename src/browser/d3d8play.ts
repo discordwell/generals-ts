@@ -643,7 +643,7 @@ export class Player {
           }
           break
         case OP.WORLD:
-          if (isUnseen || !this.crate) break
+          if ((isUnseen && isScreen) || !this.crate) break
           for (const texture of this.flat.values()) texture.ready()
           device.GetRenderState(D3DRS_STENCILMASK, stencilMask)
           ;(device as Device).lendCard(() => this.crate!.draw(w[at]!, this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), this.enhance, this.strength, stencilMask.value))
