@@ -319,10 +319,12 @@ export function parseCSF(file: Readable, stringInfo: StringInfo[]): boolean {
  * `filterLine` is what parseMapStringFile does with a text besides, which is the same function otherwise.
  */
 export function parseStringFile(file: Readable, stringInfo: StringInfo[], filterLine?: (text: string) => string): boolean {
-  let listCount = 0
+  let listCount = 0, isUtf8 = false
   for (;;) {
     if (!readLine(m_buffer, MAX_UITEXT_LENGTH, file)) break
     removeLeadingAndTrailing(m_buffer)
+    // Not in the C++, where each byte is a letter: the editor of this page says it so when a text has others (src/editor/texts.ts).
+    if (listCount === 0 && asciiString(m_buffer) === '// UTF-8') isUtf8 = true
     if ((memory[m_buffer] === SLASH && memory[m_buffer + 1] === SLASH) || !memory[m_buffer]) continue
     stringInfo[listCount]!.label = asciiString(m_buffer)
     let readString = false
@@ -335,7 +337,7 @@ export function parseStringFile(file: Readable, stringInfo: StringInfo[], filter
           // Copy string into new home
           translateCopy(m_tbuffer, m_buffer2)
           stripSpaces(m_tbuffer)
-          const text = unicodeString(m_tbuffer)
+          const letters = unicodeString(m_tbuffer), text = isUtf8 ? new TextDecoder().decode(Uint8Array.from(letters, letter => letter.charCodeAt(0))) : letters
           stringInfo[listCount]!.text = filterLine ? filterLine(text) : text
           stringInfo[listCount]!.speech = asciiString(m_buffer3)
           readString = true

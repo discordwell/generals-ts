@@ -8,7 +8,7 @@ import {
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { freeName, nextArea, nextWayPoint, otherEnd, placeNames } from '../../../editor/deeds.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Spot, type Thing } from '../../../editor/map.ts'
-import { writeMap } from '../../../editor/mapfile.ts'
+import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
 import type { KeptFiles } from '../../stored.ts'
 import { Paint } from './paint.ts'
@@ -164,7 +164,7 @@ export class Stage {
     const path = pathOfMap(), folder = path.slice(0, path.lastIndexOf('\\') + 1)
     for (const old of this.kept.keys()) if (toLower(old).startsWith(toLower(folder))) this.kept.entries.delete(toLower(old))
     this.kept.bring(path, writeMap(map) as Uint8Array<ArrayBuffer>)
-    for (const { name, bytes } of beside) this.kept.bring(folder + name, bytes as Uint8Array<ArrayBuffer>)
+    for (const { name, bytes } of besideOf(map, beside)) this.kept.bring(folder + name, bytes as Uint8Array<ArrayBuffer>)
   }
 
   open(map: MapData, beside: Beside[], camera: Camera | null): void {

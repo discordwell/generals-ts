@@ -36,6 +36,9 @@ export interface Team { readonly id: number; readonly props: Props }
 export interface Folder { readonly id: number; readonly side: number; readonly at: number; readonly name: string; readonly isActive: boolean; readonly isSubroutine: boolean }
 export interface Script extends InFile { readonly id: number; readonly side: number; readonly folder: number; readonly at: number }
 
+/** A text that the mission shows, by the name that its sentences call it by. They lie in map.str beside the map. */
+export interface Text { readonly id: number; readonly name: string; readonly text: string }
+
 /** The ground. Each list of numbers has one for each corner of a cell, row by row from the south, with the border. */
 export interface Ground {
   readonly width: number; readonly height: number; readonly border: number
@@ -53,7 +56,7 @@ export interface Ground {
 }
 
 /** The lists of a map */
-export interface Lists { things: Thing; areas: Area; links: Link; sides: Side; teams: Team; folders: Folder; scripts: Script }
+export interface Lists { things: Thing; areas: Area; links: Link; sides: Side; teams: Team; folders: Folder; scripts: Script; texts: Text }
 export interface MapData {
   ground: Ground
   world: Props
@@ -65,6 +68,7 @@ export interface MapData {
   readonly teams: Map<number, Team>
   readonly folders: Map<number, Folder>
   readonly scripts: Map<number, Script>
+  readonly texts: Map<number, Text>
   /** For mapfile.ts alone: how the file is made, so that it comes out as it went in */
   rest: unknown
 }

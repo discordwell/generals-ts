@@ -14,7 +14,7 @@ const level = (): MapData => {
       textures: [], edgeTextures: [], blendKinds: [], cliffKinds: [],
     },
     world: {}, lights: { hour: 2, lights: [], shadow: null }, rest: null,
-    things: new Map(), areas: new Map(), links: new Map(), sides: new Map(), teams: new Map(), folders: new Map(), scripts: new Map(),
+    things: new Map(), areas: new Map(), links: new Map(), sides: new Map(), teams: new Map(), folders: new Map(), scripts: new Map(), texts: new Map(),
   }
 }
 const thing = (id: number, x: number): Thing => ({ id, name: 'A', x, y: 0, z: 0, angle: 0, flags: 0, props: {} })

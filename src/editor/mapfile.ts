@@ -3,6 +3,7 @@
 import { type GameMap, type Group, Kind, type Properties, readMap as readFile, type Script as InFile, writeMap as writeFile } from '../formats/map.ts'
 import { inOrder } from './doc.ts'
 import type { Build, Folder, MapData, Props, Script, Value } from './map.ts'
+import { readTexts, writeTexts } from './texts.ts'
 
 /** What the file says besides, for the way back */
 type Rest = Pick<GameMap, 'file'> & { readonly tileCount: number; readonly edgeCount: number; readonly noCliffs: number }
@@ -13,7 +14,14 @@ const listOf = (props: Props): Properties => Object.entries(props).map(([name, v
   typeof value === 'string' ? { name, kind: Kind.ascii, value } : typeof value === 'number' ? { name, kind: Kind.int, value } : typeof value === 'boolean' ? { name, kind: Kind.bool, value }
     : 'real' in value ? { name, kind: Kind.real, value: value.real } : { name, kind: Kind.unicode, value: value.text })
 
-export function readMap(bytes: Uint8Array): MapData {
+/** A file in the folder of the map */
+type Beside = { readonly name: string; readonly bytes: Uint8Array }
+const TEXTS = 'map.str'
+const isTexts = ({ name }: Beside): boolean => name.toLowerCase() === TEXTS
+/** What lies beside the map, with its texts as they are now */
+export const besideOf = <T extends Beside>(map: MapData, beside: readonly T[]): (T | Beside)[] => [...beside.filter(file => !isTexts(file)), ...map.texts.size > 0 ? [{ name: TEXTS, bytes: writeTexts(map.texts) }] : []]
+
+export function readMap(bytes: Uint8Array, beside: readonly Beside[] = []): MapData {
   const file = readFile(bytes)
   let last = 0
   const numbered = <T, U extends { id: number }>(all: readonly T[], make: (one: T, id: number) => U): Map<number, U> => new Map(all.map(one => { const made = make(one, ++last); return [made.id, made] }))
@@ -32,6 +40,7 @@ export function readMap(bytes: Uint8Array): MapData {
     })
   })
   const rest: Rest = { file: file.file, tileCount: tiles.count, edgeCount: tiles.edgeCount, noCliffs: tiles.noCliffs }
+  const texts = beside.find(isTexts)
   return {
     ground: {
       width: file.ground.width, height: file.ground.height, border: file.ground.border, sizes: file.ground.sizes, heights: file.ground.heights, tiles: tiles.tiles, blends: tiles.blendOf, thirds: tiles.extraOf, cliffs: tiles.cliffOf, closed: tiles.closed,
@@ -42,6 +51,7 @@ export function readMap(bytes: Uint8Array): MapData {
     things: numbered(file.things, ({ properties, ...thing }, id) => ({ ...thing, id, props: propsOf(properties) })),
     areas: numbered(file.areas, (area, id) => ({ ...area, id })),
     links: numbered(file.links, (link, id) => ({ ...link, id })),
+    texts: numbered(texts ? readTexts(texts.bytes) : [], (text, id) => ({ ...text, id })),
   }
 }
 

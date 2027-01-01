@@ -54,7 +54,7 @@ export class MapDoc {
     this.at = at
     for (const { changes } of this.deeds.slice(0, at)) change(map, changes)
     // A number is never given twice, also not that of one who is gone and may come back.
-    for (const list of [map.things, map.areas, map.links, map.sides, map.teams, map.folders, map.scripts]) for (const id of list.keys()) this.last = Math.max(this.last, id)
+    for (const list of [map.things, map.areas, map.links, map.sides, map.teams, map.folders, map.scripts, map.texts]) for (const id of list.keys()) this.last = Math.max(this.last, id)
     for (const { changes } of this.deeds) for (const one of changes) if (isOfList(one) && one.is) this.last = Math.max(this.last, one.is.id)
   }
 

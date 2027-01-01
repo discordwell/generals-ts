@@ -3,7 +3,8 @@
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
-import { readMap, writeMap } from '../../../editor/mapfile.ts'
+import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
+import { writeZip } from '../../../formats/zip.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
 import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
@@ -161,7 +162,7 @@ export class Editor implements Desk {
     this.say(`Opening ${map.title}`)
     let data: MapData
     try {
-      data = readMap(map.bytes)
+      data = readMap(map.bytes, map.beside)
     } catch (error) {
       return this.say(`${map.title} cannot be read: ${error instanceof Error ? error.message : error}`, true)
     }
@@ -220,7 +221,10 @@ export class Editor implements Desk {
   }
   private save(): void {
     const name = (this.kept?.title ?? 'map').replace(/[^\w .-]+/g, ' ').trim() || 'map'
-    saveFile(`${name}.map`, new Blob([writeMap(this.doc.map) as Uint8Array<ArrayBuffer>]))
+    const { map } = this.doc, files = [{ name: `${name}.map`, bytes: writeMap(map) }, ...besideOf(map, this.kept?.beside ?? [])]
+    if (files.length === 1) return saveFile(files[0]!.name, new Blob([files[0]!.bytes as Uint8Array<ArrayBuffer>]))
+    // With its texts and whatever else lies beside it, as the folder that the game looks for
+    void writeZip(files.map(file => ({ name: `${name}/${file.name}`, content: file.bytes as Uint8Array<ArrayBuffer>, time: new Date() }))).then(zip => saveFile(`${name}.zip`, zip))
   }
 
   private take(tool: Tool): void {
