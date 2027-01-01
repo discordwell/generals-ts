@@ -175,15 +175,15 @@ impl DozerWork {
     pub fn getTaskTarget(&self, task: DozerTask) -> ObjectID {
         self.m_task.get(task.0 as usize).map_or(ObjectID::INVALID_ID, |task| task.m_targetObjectID)
     }
-    /// Get the most recently issued task
-    pub fn getMostRecentCommand(&self) -> DozerTask {
-        let mut most = (DozerTask::DOZER_TASK_INVALID, 0);
+    /// Get the most recently issued task. A closed fault: one of frame 0 counts too. In the original whoever is told to build in the first frame has the task and stands there for ever.
+    fn getMostRecentCommand(&self, isOptimized: bool) -> DozerTask {
+        let mut most = (!isOptimized).then_some((DozerTask::DOZER_TASK_INVALID, 0));
         for (i, task) in self.m_task.iter().enumerate() {
-            if task.m_targetObjectID != ObjectID::INVALID_ID && task.m_taskOrderFrame > most.1 {
-                most = (DozerTask(i as i32), task.m_taskOrderFrame)
+            if task.m_targetObjectID != ObjectID::INVALID_ID && most.is_none_or(|(_, when)| task.m_taskOrderFrame > when) {
+                most = Some((DozerTask(i as i32), task.m_taskOrderFrame))
             }
         }
-        most.0
+        most.map_or(DozerTask::DOZER_TASK_INVALID, |it| it.0)
     }
     pub fn getDockPoint(&self, task: DozerTask, point: DozerDockPoint) -> Option<Coord3D> {
         let point = self.m_dockPoint.get(task.0 as usize)?.get(point.0 as usize)?;
@@ -308,7 +308,7 @@ fn isShutIn(w: &W) -> bool {
     w.isOptimized() && w[w.me()].m_containedBy.is_some()
 }
 fn isMostImportant<T: Dozer>(w: &W, this: Mine<T>, task: DozerTask) -> bool {
-    AIInterface::isIdle(w, this.idx().up()) && !isShutIn(w) && w[this].work().getMostRecentCommand() == task
+    AIInterface::isIdle(w, this.idx().up()) && !isShutIn(w) && w[this].work().getMostRecentCommand(w.isOptimized()) == task
 }
 fn enterTask<T: Dozer>(w: &mut W, this: Mine<T>, task: DozerTask) -> StateReturn {
     w[this].work_mut().m_currentTask = task;

@@ -297,6 +297,16 @@ fn a_dozer_builds() {
     }
 }
 
+/// Whoever is told to build in frame 0, with which a game begins, goes there and builds.
+#[test]
+fn a_dozer_builds_who_was_told_in_the_first_frame() {
+    let mut b = base(FAST);
+    b.w.frame = 0;
+    let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+    let plant = b.build(dozer, b.plant, 200.0, 0.0).unwrap();
+    b.until(60 * SECOND, |b| b.isFinished(plant));
+}
+
 /// Mines lie where somebody builds. As long as he builds they stay. When the building is finished those of the enemy go off, and his own are taken away.
 #[test]
 fn a_finished_building_clears_the_mines_beneath_it() {

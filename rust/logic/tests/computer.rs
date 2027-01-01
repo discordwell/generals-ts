@@ -1054,3 +1054,18 @@ fn among_many_who_makes_dozers_is_built_again() {
         assert_eq!(s.count("Center") > 0, count == 9, "{count} players: {}", s.says())
     }
 }
+
+/// Brutal has its base as soon with few steps a second as with many. In macro mode it has its first turn in the first step of all, and a dozer who was told something in that step never did it: he stood there, had his task, and nobody else took it.
+#[test]
+fn brutal_builds_its_base_at_every_number_of_steps() {
+    let built = [60, 30, 15, 5].map(|steps| {
+        let mut s = skirmish((FAST, steps));
+        // As a game begins
+        s.w.frame = 0;
+        let ai = s.w[s.me].m_ai.unwrap();
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_BRUTAL;
+        (0..120 * steps).for_each(|_| logic::update(&mut s.w));
+        ["Plant", "Barracks", "Depot"].map(|name| s.count(name))
+    });
+    assert!(built[0][0] > 0 && built.iter().all(|it| *it == built[0]), "with 60, 30, 15 and 5 steps: {built:?}")
+}
