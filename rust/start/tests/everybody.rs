@@ -309,7 +309,8 @@ fn a_computer_plays_also_what_the_map_does_not_know() {
     let things =
         format!("{THINGS}\nPlayerTemplate FactionBlue\n  Side = Blue\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
     for (order, doesBluePlay) in [(Order::Fast(1), true), (Order::Exact, false)] {
-        let (w, game) = beginWith(&things, map(false), Some(skirmishScripts()), "SR=0;SC=5000;S=CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
+        let (w, game) =
+            beginWith(&things, map(false), Some(skirmishScripts()), "SR=0;SC=5000;S=CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
         let [red, blue] = playersOf(&w, &game)[..] else { panic!("two play") };
         let plays = |player: u8| {
             let hasTeams =
