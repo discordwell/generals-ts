@@ -999,7 +999,7 @@ export class Robot {
       if (!now.isInGame || now.isShell) return { how: 'left', frame: now.frame }
       if (now.hasWon || now.hasLost) return { how: now.hasWon ? 'won' : 'lost', frame: now.frame }
       if (now.frame > Number(options.frames)) return { how: 'too long', frame: now.frame }
-      if (options.rust && now.frame - lastKept > 200) {
+      if (isRust && now.frame - lastKept > 200) {
         lastKept = now.frame
         await this.keep('running') // The page takes an engine that has stopped away, with all it knew.
       }
