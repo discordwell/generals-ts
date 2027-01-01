@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: MaxHealthUpgrade.cpp and MaxHealthUpgrade.h.
 
 import {
-  type FieldParse, INI, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, TheMaxHealthChangeTypeNames,
+  ArmorSetType, type BodyModuleInterface, type FieldParse, G, INI, Pro, VeterancyLevel, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, TheMaxHealthChangeTypeNames,
   type Thing, UpgradeModule, UpgradeModuleData, type Xfer, ref,
 } from './all.ts'
 
@@ -43,6 +43,9 @@ const dataFieldParse: readonly FieldParse<MaxHealthUpgradeModuleData>[] = [
   [null, null, null, 0],
 ]
 
+/** The rank for which the body has more health already. Whoever is made with a rank gets his upgrades when he has it and his body does not know it yet. */
+const rankOf = (body: BodyModuleInterface): VeterancyLevel => (body.testArmorSetFlag(ArmorSetType.ARMORSET_HERO) ? VeterancyLevel.LEVEL_HEROIC : body.testArmorSetFlag(ArmorSetType.ARMORSET_ELITE) ? VeterancyLevel.LEVEL_ELITE : body.testArmorSetFlag(ArmorSetType.ARMORSET_VETERAN) ? VeterancyLevel.LEVEL_VETERAN : VeterancyLevel.LEVEL_REGULAR)
+
 /** UpgradeModule that increases an object's maximum health */
 export class MaxHealthUpgrade extends UpgradeModule {
   static friend_newModuleInstance(thing: Thing | null, moduleData: ModuleData | null): Module | null { return new MaxHealthUpgrade(thing, moduleData) }
@@ -61,7 +64,9 @@ export class MaxHealthUpgrade extends UpgradeModule {
 
     const body = obj.getBodyModule()
     if (body) {
-      body.setMaxHealth(fround(body.getMaxHealth() + data.m_addMaxHealth), data.m_maxHealthChangeType)
+      // A closed fault: a rank makes more of an armor that was there before it, and not of one that comes after it.
+      const bonus = Pro.repairs >= 4 ? G.TheWritableGlobalData!.m_healthBonus[rankOf(body)]! : 1
+      body.setMaxHealth(fround(body.getMaxHealth() + fround(data.m_addMaxHealth * bonus)), data.m_maxHealthChangeType)
     }
   }
 

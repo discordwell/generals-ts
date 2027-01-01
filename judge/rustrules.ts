@@ -23,6 +23,7 @@ import {
 import { applyChanges } from '../src/engine/changes.ts'
 import { repairFiles } from '../src/engine/filerepairs.ts'
 import { compile } from '../src/packs/compile.ts'
+import { REPAIRS } from '../src/engine/prorules.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
@@ -110,7 +111,7 @@ const names = new Map<unknown, string>()
 function learnNames(): void {
   for (const all of [G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap]) for (const [key, it] of all as Map<NameKeyType, unknown>) names.set(it, KEYNAME(key))
 }
-if (repaired) repairFiles(true)
+if (repaired) repairFiles(REPAIRS)
 putAll('')
 putThings('')
 const maps: string[] = []

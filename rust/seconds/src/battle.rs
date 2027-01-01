@@ -14,11 +14,9 @@ pub fn play(line: &str, how: &How) -> String {
     let (_, _, seconds, settings) = (words.next(), words.next(), words.next().unwrap(), words.next().expect("a battle has settings"));
     let last = seconds.parse::<u32>().expect("so many seconds at most") * how.rate;
     let mut rules = Rules::load(&how.files).unwrap_or_else(|error| panic!("{error}"));
-    if how.isOptimized {
-        rules.repairFiles()
-    }
+    rules.repairFiles(how.repairs);
     let mut game = start::GameInfo::parse(settings, &rules).expect("these settings are not understood");
-    let order = if how.isOptimized { Order::Fast(1) } else { Order::Exact };
+    let order = if how.repairs != 0 { Order::Fast(1) } else { Order::Exact };
     let (mut w, _) = start::startNewGame(rules, &how.files, &mut game, order, how.rate, Arc::new(Threads::new(1))).unwrap_or_else(|error| panic!("{error}"));
     let both: Vec<u8> = (0u8..).zip(&w.the::<PlayerList>().m_players).filter(|(_, player)| w[**player].m_isSkirmishAI).map(|(i, _)| i).collect();
     assert!(both.len() == 2, "a battle is one of two computers");

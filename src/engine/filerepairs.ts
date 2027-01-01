@@ -2,11 +2,12 @@
 // when a game starts, before its map is read, and taken back at its end. docs/repairs.md says what each fault is.
 
 import {
-  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, NAMEKEY, type LocomotorTemplate, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
+  type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DamageType, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, type FireWeaponWhenDeadBehaviorModuleData, G, KindOfType, LocomotorSetType, NAMEKEY, type LocomotorTemplate,
+  type ModuleInfo_Nugget, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
   STEALTH_NOT_WHILE_USING_ABILITY, type StealthUpdateModuleData, type ThingTemplate, WeaponAffectsMaskType, WeaponAntiMaskType, type WeaponTemplate, type CommandSet, type CommandSetUpgradeModuleData, GUICommandType,
 } from './all.ts'
 
-const { KINDOF_CAN_ATTACK, KINDOF_CLEANUP_HAZARD, KINDOF_INFANTRY, KINDOF_SELECTABLE, KINDOF_SPAWNS_ARE_THE_WEAPONS, KINDOF_STRUCTURE, KINDOF_UNATTACKABLE } = KindOfType
+const { KINDOF_CAN_ATTACK, KINDOF_CLEANUP_HAZARD, KINDOF_INFANTRY, KINDOF_PORTABLE_STRUCTURE, KINDOF_SELECTABLE, KINDOF_SPAWNS_ARE_THE_WEAPONS, KINDOF_STRUCTURE, KINDOF_UNATTACKABLE } = KindOfType
 
 let changes: (() => void)[] = []
 /** Another value for as long as the game lasts */
@@ -101,14 +102,48 @@ function keepPowers(before: CommandSet | null, after: CommandSet | null): void {
   if (buttons.some((button, i) => button !== after.m_command[i])) change(after, 'm_command', buttons)
 }
 
-/** For a game with the repairs, or back to what the files say */
-export function repairFiles(isOn: boolean): void {
+/** A module that somebody gets from another one, with a name of its own: a saved game finds each module by it, and he may have that of the other one already. */
+function forSomebodyElse(module: ModuleInfo_Nugget): ModuleInfo_Nugget {
+  const his = module.clone()
+  his.m_moduleTag = `ModuleTag_${his.first}`
+  his.second = Object.assign(Object.create(Object.getPrototypeOf(his.second)), his.second)
+  his.second.setModuleTagNameKey(NAMEKEY(his.m_moduleTag))
+  return his
+}
+
+/** What came with the repairs of number 4 */
+function repairThingsOf4(): void {
+  const all = [...things()], weaponsOf = (thing: ThingTemplate): WeaponTemplate[] => thing.m_weaponTemplateSets.flatMap(set => set.m_template).filter(weapon => weapon !== null)
+  for (const thing of all) {
+    // A gun that somebody carries does not turn itself. What its turret does not have it could fire only at whoever comes before it by chance.
+    const turrets = thing.friend_getAIModuleInfo()?.m_turretData.filter(turret => turret !== null) ?? [], slots = turrets.reduce((slots, { m_turretWeaponSlots }) => slots | m_turretWeaponSlots, 0)
+    if (slots !== 0 && thing.isKindOf(KINDOF_PORTABLE_STRUCTURE)) for (const set of thing.m_weaponTemplateSets) change(set, 'm_template', set.m_template.map((weapon, slot) => (slots >> slot & 1 ? weapon : null)))
+    // Of several fields that somebody leaves behind when he dies, each by another upgrade, one does no harm of its own: then none does.
+    const fields = [...dataOf<FireWeaponWhenDeadBehaviorModuleData>(thing, 'FireWeaponWhenDeadBehavior')].map(({ m_deathWeapon }) => m_deathWeapon).filter(weapon => weapon !== null && [...weapon.m_fireOCLs, ...weapon.m_fireOCLNames].some(list => list))
+    if (fields.some(field => field!.m_primaryDamage === 0)) for (const field of fields) change(field!, 'm_primaryDamage', 0)
+  }
+  // Who only disables vehicles does so by order only, when somebody with the same weapon does.
+  const jammers = all.filter(thing => weaponsOf(thing).length > 0 && weaponsOf(thing).every(({ m_damageType }) => m_damageType === DamageType.DAMAGE_SUBDUAL_VEHICLE))
+  const isOrdered = (thing: ThingTemplate): boolean => ((thing.friend_getAIModuleInfo()?.m_autoAcquireEnemiesWhenIdle ?? 0) & AutoAcquireStates.AAS_Idle_No) !== 0
+  const ordered = new Set(jammers.filter(isOrdered).flatMap(weaponsOf))
+  for (const thing of jammers) if (!isOrdered(thing) && weaponsOf(thing).some(weapon => ordered.has(weapon))) change(thing.friend_getAIModuleInfo()!, 'm_autoAcquireEnemiesWhenIdle', AutoAcquireStates.AAS_Idle_No)
+  // Who sabotages can do so to all that another one with the same picture can.
+  const sabotages = (thing: ThingTemplate): ModuleInfo_Nugget[] => modulesOf(thing).filter(({ first }) => /^Sabotage/.test(first)), saboteurs = all.filter(thing => sabotages(thing).length > 0), skills = saboteurs.map(thing => ({ picture: thing.m_pictureName, has: sabotages(thing) }))
+  for (const thing of saboteurs) for (const { picture, has: his } of skills) {
+    const lacks = his.filter(({ first }) => !modulesOf(thing).some(module => module.first === first))
+    if (picture === thing.m_pictureName && lacks.length) change(thing.getBehaviorModuleInfo(), 'm_info', [...modulesOf(thing), ...lacks.map(forSomebodyElse)])
+  }
+}
+
+/** For a game with so many of the repairs, or back to what the files say */
+export function repairFiles(repairs: number): void {
   for (const undo of changes.reverse()) undo()
   changes = []
-  if (!isOn) return
+  if (repairs === 0) return
   for (const weapon of G.TheWeaponStore!.m_weaponTemplateVector) repairWeapon(weapon)
   findWaysOfOthers()
   for (const thing of things()) repairThing(thing)
+  if (repairs >= 4) repairThingsOf4()
   // The shells of a barrage do not shoot each other down.
   for (const list of G.TheObjectCreationListStore!.m_ocls.values()) for (const nugget of list.m_nuggets) {
     const weapon = nugget instanceof DeliverPayloadNugget ? nugget.m_data.m_visiblePayloadWeaponTemplate : null
@@ -116,12 +151,6 @@ export function repairFiles(isOn: boolean): void {
   }
 
   // Whoever can be driven over by all is driven over by whoever touches him.
-  const squish = [...things()].flatMap(modulesOf).find(({ first }) => first === 'SquishCollide')?.clone()
-  if (squish) {
-    // With a name of its own: a saved game finds each module by it, and a man may have that of the other one already.
-    squish.m_moduleTag = 'ModuleTag_SquishCollide'
-    squish.second = Object.assign(Object.create(Object.getPrototypeOf(squish.second)), squish.second)
-    squish.second.setModuleTagNameKey(NAMEKEY(squish.m_moduleTag))
-  }
-  if (squish) for (const thing of things()) if (thing.isKindOf(KINDOF_INFANTRY) && thing.isKindOf(KINDOF_SELECTABLE) && thing.m_crushableLevel === 0 && !has(thing, /^SquishCollide$/)) change(thing.getBehaviorModuleInfo(), 'm_info', [...modulesOf(thing), squish.clone()])
+  const squish = [...things()].flatMap(modulesOf).find(({ first }) => first === 'SquishCollide')
+  if (squish) for (const thing of things()) if (thing.isKindOf(KINDOF_INFANTRY) && thing.isKindOf(KINDOF_SELECTABLE) && thing.m_crushableLevel === 0 && !has(thing, /^SquishCollide$/)) change(thing.getBehaviorModuleInfo(), 'm_info', [...modulesOf(thing), forSomebodyElse(squish)])
 }

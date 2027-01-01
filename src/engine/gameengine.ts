@@ -271,7 +271,7 @@ export abstract class GameEngine extends SubsystemInterface {
     resetSubsystems()
     Large.on = false
     enforceProRules('', 0)
-    repairFiles(false)
+    repairFiles(0)
 
     if (deleteNetwork) {
       G.TheNetwork?.destroy()

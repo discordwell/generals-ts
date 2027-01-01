@@ -39,7 +39,7 @@ impl Game {
         let mut info = start::GameInfo::parse(&setup.settings, &rules).ok_or("these settings are not understood")?;
         let order = if info.m_isLargeBattle { Order::Fast(1) } else { Order::Exact };
         if info.m_isLargeBattle {
-            rules.repairFiles()
+            rules.repairFiles(info.repairs())
         }
         let (world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
         // No two start at the same place. The map has players of its own, who start nowhere and take no part.

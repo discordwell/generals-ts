@@ -63,6 +63,7 @@ pub use changes::*;
 pub use controlbar::*;
 pub use cratesystem::*;
 pub use damagefx::*;
+pub use filerepairs::REPAIRS;
 pub use geometry::*;
 pub use globaldata::*;
 pub use handicap::*;
@@ -98,6 +99,8 @@ use text::{AsciiString, NameKeyGenerator, UnicodeString, equalNoCase, isNone};
 pub struct Rules {
     /// All files are read: what comes now is a map's.
     pub isLoaded: bool,
+    /// Which repairs they have: `repairFiles`. 0: none, as the files say it.
+    pub repairs: i32,
     /// For a game of how many steps a second the numbers are: `finish`. 0: of the files' 30, and more may be read.
     pub rate: u32,
     pub TheNameKeyGenerator: NameKeyGenerator,

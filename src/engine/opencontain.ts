@@ -583,6 +583,9 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
     // finally, we must have space to contain it.
     if (!this.isValidContainerFor(other, true)) return
 
+    // A closed fault: of two who touch each other the vehicle is asked first when he stands beside it already. Then a pilot sits in it before he can give it his rank.
+    if (Pro.repairs >= 4 && other.getBehaviorModules().some(module => module.getCollide()?.wouldLikeToCollideWith(this.getObject()))) return
+
     this.addToContain(other)
   }
 

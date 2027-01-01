@@ -25,7 +25,9 @@ import {
   PATHFIND_CELL_SIZE, PathfindCell_CellType, PathfindLayerEnum, PI, type RadiusDecalUpdate, RadiusDecalTemplate, type Real, REAL_TO_INT, type Ref, ref, SECONDS_PER_LOGICFRAME_REAL, ShadowType,
   Sin, Sqrt, StaticGameLODLevel, StaticNameKey, stricmp, SubsystemInterface, TheShadowNames, theTypeTable, TheWeaponSlotTypeNamesLookupList, type ThingTemplate, toInt, type UnsignedInt, Vector3,
   WeaponLockType, WeaponSlotType, type WeaponTemplate, WWMath, RTS,
-  isRuled, isOutOfReach,
+  isRuled,
+  isOutOfReach,
+  learnFrom, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -950,6 +952,7 @@ class GenericObjectCreationNugget extends ObjectCreationNugget {
         firstObject = debris
       }
       debris.setProducer(sourceObj)
+      if (Pro.repairs >= 4 && sourceObj) learnFrom(sourceObj, debris)
       if (this.m_preserveLayer && sourceObj !== null && container === null) {
         const layer = sourceObj.getLayer()
         if (layer !== LAYER_GROUND) debris.setLayer(layer)

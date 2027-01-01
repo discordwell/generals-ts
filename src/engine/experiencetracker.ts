@@ -70,6 +70,8 @@ export class ExperienceTracker extends Snapshot {
     this.m_experienceSink = sink
   }
 
+  getExperienceSink(): ObjectID { return this.m_experienceSink }
+
   /** Set Level to AT LEAST this... if we are already >= this level, do nothing. */
   setMinVeterancyLevel(newLevel: VeterancyLevel): void {
     // This does not check for IsTrainable, because this function is for explicit setting,

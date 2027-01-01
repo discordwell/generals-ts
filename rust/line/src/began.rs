@@ -96,10 +96,8 @@ impl Start {
                 let map = (!handed.mapFiles.is_empty()).then(|| handed.mapFiles.split_off(1));
                 let files = filesOf(folders, map.map(|files| (&handed.mapFiles[0].0[..], Shelf(files))));
                 let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
-                if handed.isOptimized {
-                    rules.repairFiles()
-                }
-                let order = if handed.isOptimized { Order::Fast(1) } else { Order::Exact };
+                rules.repairFiles(handed.repairs);
+                let order = if handed.repairs != 0 { Order::Fast(1) } else { Order::Exact };
                 let isNew = !handed.settings.is_empty() || handed.mission.is_some();
                 // Also when a script has stopped the time in the first of them.
                 let first = if isNew { handed.frame.max(1) } else { 0 };
@@ -109,11 +107,11 @@ impl Start {
             Start::Settings { text, units, steps, isOptimized, isAmongOthers } => {
                 let files = filesOf(folders, None);
                 let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+                let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
                 if *isOptimized {
-                    rules.repairFiles()
+                    rules.repairFiles(game.repairs())
                 }
                 let order = if *isOptimized { Order::Fast(1) } else { Order::Exact };
-                let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
                 let (mut world, rules) = startNewGame(rules, &files, &mut game, order, *steps, threads)?;
                 if !isAmongOthers {
                     // Whoever plays a recording watches.

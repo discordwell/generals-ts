@@ -104,7 +104,7 @@ pub struct GameInfo {
     pub m_slot: Slots,
     /// Who sits here, if one of them does
     pub m_localSlot: Option<usize>,
-    /// Of ours, behind the eighth slot: a large battle, the rules that the players have agreed on, and whether known faults are repaired
+    /// Of ours, behind the eighth slot: a large battle, the rules that the players have agreed on, and how many of the repairs it has (docs/repairs.md)
     pub m_isLargeBattle: bool,
     pub m_proRules: AsciiString,
     pub m_repairs: i32,
@@ -209,7 +209,12 @@ impl GameInfo {
                 _ => {}
             }
         }
-        Some(())
+        // Nobody here knows what comes after the newest ones.
+        (0..=REPAIRS).contains(&self.m_repairs).then_some(())
+    }
+    /// For a game by the rules Optimized: those that its settings name, and without a word the newest
+    pub fn repairs(&self) -> i32 {
+        if self.m_repairs == 0 { REPAIRS } else { self.m_repairs }
     }
 
     /// Where more play than there are colors nobody has one alone: taken is then whichever more of them have than another.

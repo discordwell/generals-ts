@@ -154,6 +154,8 @@ pub trait Turn {
     fn getID(&self, object: Obj) -> ObjectID;
     /// Optimized, with the known faults repaired (docs/repairs.md), or as the original. The two go together: who plays Optimized plays in the fast order.
     fn isOptimized(&self) -> bool;
+    /// How many of the repairs this game has: Optimized the newest from its start, and a recording or a saved game those of its day. What a later number has brought asks `w.repairs() >= 4`.
+    fn repairs(&self) -> i32;
 }
 impl Turn for W<'_> {
     #[inline(always)]
@@ -175,6 +177,10 @@ impl Turn for W<'_> {
     #[inline(always)]
     fn isOptimized(&self) -> bool {
         !self.isExact()
+    }
+    #[inline(always)]
+    fn repairs(&self) -> i32 {
+        rules(self).repairs
     }
 }
 

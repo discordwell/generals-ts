@@ -11,7 +11,7 @@ mod track;
 
 use files::FileSystem;
 use look::Look;
-use object::{Player, PlayerList, Rules};
+use object::{Player, PlayerList, REPAIRS, Rules};
 use std::sync::Arc;
 use std::time::Instant;
 use threads::Threads;
@@ -43,7 +43,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let isExact = word("order") == Some("exact");
     let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
     if !isExact {
-        rules.repairFiles()
+        rules.repairFiles(REPAIRS)
     }
     let steps = number("steps", if isExact { 30 } else { 60 })?;
     let settings = settings(

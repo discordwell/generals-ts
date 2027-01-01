@@ -36,6 +36,12 @@ export const isClearing = (object: Object, victim: Object): boolean => object.ge
 export const isLeftLying = (unit: Object, damage: DamageInfo | null): boolean => unit.getAI() !== null && !unit.isKindOf(KindOfType.KINDOF_PROJECTILE) && !unit.getBehaviorModules().some(module =>
   module.getSlowDeathBehaviorInterface()?.isDieApplicable(damage) || ((module instanceof DestroyDie || module instanceof InstantDeathBehavior || module instanceof KeepObjectDie || module instanceof CrushDie) && module.isDieApplicable(damage)))
 
+/** What somebody has dropped or left behind, as a fire or a mine, gives its kills to him, or to the one who learns from him. What has an AI, as a drone or a soldier who is sent for, is somebody of his own. */
+export function learnFrom(maker: Object, made: Object): void {
+  const his = maker.getExperienceTracker(), its = made.getExperienceTracker()
+  if (his?.isAcceptingExperiencePoints() && its && made.getAI() === null) its.setExperienceSink(his.getExperienceSink() || maker.getID())
+}
+
 /** Is it inside of something, itself or what carries it? */
 export function isShutUp(object: Object): boolean {
   for (let inside = object, outside = inside.getContainedBy(); outside; inside = outside, outside = inside.getContainedBy()) if (outside.getContain()?.isEnclosingContainerFor(inside)) return true

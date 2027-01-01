@@ -156,6 +156,23 @@ fn processHistoricDamage(w: &mut Now, this: WeaponTemplateRef, source: Option<Ob
     }
 }
 
+/// A closed fault: the full damage of a shell counts in a circle that is smaller than the shell, and the distance is measured to the ball around the victim. A round building does not fill it at the bottom and at the top, so there a rocket that has hit it
+/// does what it does to whoever stands beside it. A building that such a shell touches is hit. For soldiers it stays as it is: a rocket may miss them by a little.
+fn isHitByWideShell(w: &W, shell: Option<Obj>, victim: Obj, primaryRadius: Real) -> bool {
+    let isHit = |it: &&Object| primaryRadius < it.m_geometryInfo.m_majorRadius && Object::isKindOf(w, victim, KindOfType::KINDOF_STRUCTURE);
+    let Some(shell) = shell.map(|it| &w[it]).filter(isHit) else { return false };
+    let him = &w[victim];
+    PartitionManager_geomCollidesWithGeom(
+        w,
+        shell.getPosition(),
+        &shell.m_geometryInfo,
+        shell.getOrientation(),
+        him.getPosition(),
+        &him.m_geometryInfo,
+        him.getOrientation(),
+    )
+}
+
 /// WeaponTemplate::dealDamageInternal. Who has fired may be gone already.
 pub fn dealDamageInternal(
     w: &mut Now,
@@ -279,7 +296,9 @@ pub fn dealDamageInternal(
         // To kill yourself: a very high value of the intended damage type, since there are different types of deaths and it is possible to resist certain damage types.
         let amount = if killSelf {
             HUGE_DAMAGE_AMOUNT
-        } else if curVictimDistSqr <= sqr(primaryRadius) {
+        } else if curVictimDistSqr <= sqr(primaryRadius)
+            || w.repairs() >= 4 && isProjectileDetonation && primaryDamage > secondaryDamage && isHitByWideShell(w, source, curVictim, primaryRadius)
+        {
             primaryDamage
         } else {
             secondaryDamage

@@ -737,7 +737,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     else enforceProRules(game?.getProRules() ?? '', game?.getRepairs() ?? 0)
     enforceReach(Large.on ? RULES_LARGE_BATTLES : RULES_ORIGINAL, Pro.on ? writeProRules(Pro) : '', game?.getReach() ?? USUAL_REACH, G.TheNetwork !== null)
     G.TheTacticalView?.limitHeight()
-    repairFiles(Pro.repairs !== 0)
+    repairFiles(Pro.repairs)
     // What the players have changed goes behind the map's own rules. Its new things have the same numbers on each machine, whatever maps it has had before.
     const balance = loadingSaveGame ? G.TheGameState!.m_savedBalance : game?.getBalance() ?? ''
     if (balance !== '' && !isNetworkGame()) giveBackRules()

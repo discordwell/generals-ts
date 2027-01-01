@@ -31,7 +31,7 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
   to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
   to.int(G.TheVictoryConditions!.m_victoryConditions)
-  to.boolean(Pro.repairs !== 0)
+  to.int(Pro.repairs)
   to.int(steps)
   to.ascii(isSkirmish ? settingsOf(G.TheGameInfo!) : '')
   const leaf = folder.replace(/^.*[\\/]/, '')

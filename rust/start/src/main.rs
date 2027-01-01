@@ -66,10 +66,10 @@ fn play(words: &[String]) -> Result<(), String> {
     files.init(first);
     let files = Arc::new(files);
     let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
-    if order != Order::Exact {
-        rules.repairFiles()
-    }
     let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
+    if order != Order::Exact {
+        rules.repairFiles(game.repairs())
+    }
     let threads = Arc::new(Threads::new(numberOf("threads", 1)? as usize));
     let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, numberOf("steps", 30)?, threads)?;
 

@@ -1,4 +1,4 @@
-//! This engine as one that answers scenes: `seconds --rate 30|60 --rules original|optimized [--generals] [--threads 4]` reads scenes, as judge/seconds/scene.ts describes them, and writes what happens, in the same words. Of several scenes each has its
+//! This engine as one that answers scenes: `seconds --rate 30|60 --rules original|optimized [--repairs 3] [--generals] [--threads 4]` reads scenes, as judge/seconds/scene.ts describes them, and writes what happens, in the same words. Of several scenes each has its
 //! answer behind a line `scene NAME SEED`, up to a line `end`, in the order in which they are done. The games lie in the folders that ZEROHOUR and GENERALS say. judge/seconds.ts is the one that asks.
 //!
 //! Lines `battle NAME SEED SECONDS SETTINGS` in place of scenes are whole battles of computers (judge/seconds/battles.ts): it says who has won, and what each has earned, built and lost.
@@ -9,6 +9,7 @@ mod battle;
 mod play;
 mod say;
 
+use object::REPAIRS;
 use play::play;
 use std::collections::BTreeSet;
 use std::io::{Read, Write as _};
@@ -21,7 +22,9 @@ fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let word = |name: &str| words.iter().position(|word| word == name).and_then(|at| words.get(at + 1)).map(String::as_str);
     let rate = word("--rate").map_or(30, |rate| rate.parse().expect("--rate 30 or 60"));
-    let how = play::theRules(rate, word("--rules") == Some("optimized"), words.iter().any(|word| word == "--generals"), word("--balance"));
+    let repairs = word("--repairs").map_or(REPAIRS, |repairs| repairs.parse().expect("--repairs 3"));
+    let how =
+        play::theRules(rate, if word("--rules") == Some("optimized") { repairs } else { 0 }, words.iter().any(|word| word == "--generals"), word("--balance"));
     let mut text = String::new();
     std::io::stdin().read_to_string(&mut text).expect("scenes are text");
     for line in text.lines().filter_map(|line| line.strip_prefix("battle ")) {

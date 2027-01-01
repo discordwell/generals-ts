@@ -40,6 +40,13 @@ const ATTACK_RANGE_CALC_TYPE = DistanceCalculationType.FROM_BOUNDINGSPHERE_2D
 // damage is ALWAYS 3d
 const DAMAGE_RANGE_CALC_TYPE = DistanceCalculationType.FROM_BOUNDINGSPHERE_3D
 
+/**
+ * A closed fault: the full damage of a shell counts in a circle that is smaller than the shell, and the distance is measured to the ball around the victim. A round building does not fill it at the bottom and at the top, so there a rocket that has hit it does what it does to whoever stands beside it.
+ * A building that such a shell touches is hit. For soldiers it stays as it is: a rocket may miss them by a little.
+ */
+const isHitByWideShell = (shell: Object | null, victim: Object, primaryRadius: number): boolean => shell !== null && victim.isKindOf(KindOfType.KINDOF_STRUCTURE) && primaryRadius < shell.getGeometryInfo().getMajorRadius() &&
+  G.ThePartitionManager!.geomCollidesWithGeom(shell.getPosition()!, shell.getGeometryInfo(), shell.getOrientation(), victim.getPosition()!, victim.getGeometryInfo(), victim.getOrientation())
+
 // Note - undersize by 1/4 of a pathfind cell, so that the goal is not teetering on the edge
 // of firing range.  jba.
 const UNDERSIZE = fround(PATHFIND_CELL_SIZE_F * 0.25)
@@ -952,7 +959,7 @@ export class WeaponTemplate {
         }
         // note, don't bother with damage multipliers here...
         // that's handled internally by the attemptDamage() method.
-        damageInfo.in.m_amount = curVictimDistSqr.value <= primaryRadiusSqr ? primaryDamage : secondaryDamage
+        damageInfo.in.m_amount = curVictimDistSqr.value <= primaryRadiusSqr || (Pro.repairs >= 4 && isProjectileDetonation && primaryDamage > secondaryDamage && isHitByWideShell(source, curVictim, primaryRadius)) ? primaryDamage : secondaryDamage
 
         if (killSelf) {
           //Deal enough damage to kill yourself. I thought about getting the current health and applying

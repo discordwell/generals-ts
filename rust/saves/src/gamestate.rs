@@ -57,6 +57,10 @@ impl SavedGame {
             xfer.endBlock()?
         }
     }
+    /// How many of the repairs it began with: for `Rules::repairFiles`, before it is loaded
+    pub fn repairs(&self) -> Result<i32> {
+        self.block(PRO_RULES).map_or(Ok(0), |block| Ok(readProRules(block)?.1))
+    }
     pub fn write(&self) -> Result<Vec<u8>> {
         let mut xfer = XferSave::default();
         for (name, data) in &self.blocks {
@@ -198,11 +202,18 @@ const PRO_RULES: &[u8] = b"CHUNK_ProRules";
 /// The same: only a game with other numbers has it.
 const BALANCE: &[u8] = b"CHUNK_Balance";
 fn proRulesOf(block: &[u8], rules: &Rules) -> Result<ProRules> {
+    ProRules::read(&text::shown(&readProRules(block)?.0), rules).ok_or(Error("SC_INVALID_DATA"))
+}
+/// The names of the rules, and the number of the repairs
+fn readProRules(block: &[u8]) -> Result<(AsciiString, i32)> {
     let xfer = &mut XferLoad::new(block);
-    xferVersion(xfer, 2)?;
-    let mut text = AsciiString::default();
+    let version = xferVersion(xfer, 2)?;
+    let (mut text, mut repairs) = (AsciiString::default(), 0);
     text.xfer(xfer)?;
-    ProRules::read(&text::shown(&text), rules).ok_or(Error("SC_INVALID_DATA"))
+    if version >= 2 {
+        repairs.xfer(xfer)?
+    }
+    Ok((text, repairs))
 }
 
 /// GameState::loadGame: a world that goes on where the file ends. `seed` is that of the random numbers: no file of the original has them.

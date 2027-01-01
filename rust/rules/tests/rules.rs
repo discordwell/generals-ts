@@ -199,7 +199,7 @@ fn a_repair_gives_no_man_two_modules_of_one_name() {
     let rank = " Behavior = VeterancyGainCreate ModuleTag_02\n  StartingLevel = ELITE\n End\n";
     let text = man("Flat", " Behavior = SquishCollide ModuleTag_02\n End\n") + &man("Gunner", rank);
     load(&mut rules, &text, FILES).unwrap();
-    rules.repairFiles();
+    rules.repairFiles(REPAIRS);
     let gunner = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Gunner").unwrap());
     let modules = &rules.TheThingFactory[gunner].m_behaviorModuleInfo;
     assert_eq!(modules.iter().filter(|it| it.first == "SquishCollide").count(), 1);

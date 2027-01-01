@@ -2,7 +2,7 @@
 import { resolve } from 'node:path'
 import {
   Coord3D, DisabledType as D, G, GameMessage_Type as T, GameMessageArgumentDataType as A, HeadlessGameEngine, KindOfType as K, MAX_COMMANDS_PER_SET, type ModuleData, mountFolder, NAMEKEY, type Object as Thing, ObjectStatusTypes as S,
-  PathfindLayerEnum, type Player, type PlayerTemplate, Region3D, REPAIRS, setStringInRegistry, type SpecialPowerModuleInterface, SpecialPowerType as P, type ThingTemplate, UpgradeStatusType, Version,
+  PathfindLayerEnum, type Player, type PlayerTemplate, Region3D, setStringInRegistry, type SpecialPowerModuleInterface, SpecialPowerType as P, type ThingTemplate, UpgradeStatusType, Version,
 } from '../../src/engine/all.ts'
 import { nodeFolder } from '../disk.ts'
 import { type Argument, messageOf } from '../people.ts'
@@ -177,7 +177,7 @@ const numberOf = (isMine: (side: PlayerTemplate) => boolean): number => {
   return sides[0].i
 }
 /** A game on the largest map of the files, with two players who own nothing but what the files give them, and everybody sees everything */
-export function openGame(game: string, isClosed: boolean, isLarge: boolean, isMine: ((side: PlayerTemplate) => boolean) | null = null): void {
+export function openGame(game: string, repairs: number, isLarge: boolean, isMine: ((side: PlayerTemplate) => boolean) | null = null): void {
   mountFolder('', nodeFolder(resolve(game)))
   mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
   setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
@@ -190,7 +190,7 @@ export function openGame(game: string, isClosed: boolean, isLarge: boolean, isMi
   units = offers(t => kindOf(t, K.KINDOF_STRUCTURE))
   const sizeOf = ({ m_extent: { lo, hi } }: { m_extent: Region3D }): number => (hi.x - lo.x) * (hi.y - lo.y)
   const [path] = [...G.TheMapCache!].filter(([, map]) => map.m_isMultiplayer && map.m_isOfficial).sort((a, b) => sizeOf(b[1]) - sizeOf(a[1]) || (a[0] < b[0] ? -1 : 1))[0]!
-  const behind = `${isLarge ? 'R1:' : ''}${isClosed ? `F${REPAIRS}:` : ''}`
+  const behind = `${isLarge ? 'R1:' : ''}${repairs ? `F${repairs}:` : ''}`
   start(`skirmish US=1;SR=0;SC=50000;O=N;M=07maps/${path.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=3;C=100;S=HA,1,0,TT,0,${isMine ? numberOf(isMine) : 2},-1,-1,1:HB,2,0,TT,1,3,-1,-1,1:X:X:X:X:X:X:${behind};`)
   G.TheMessageStream!.propagateMessages()
   run(30)

@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: GenerateMinefieldBehavior.cpp and GenerateMinefieldBehavior.h: lays mines around its object, when it is upgraded or when it dies.
 
 use crate::*;
+use damage::ExperienceTrackerMembers;
 use enums::*;
 use fields::fields;
 use math::basetype::RTS;
@@ -182,6 +183,9 @@ impl Layer<'_> {
         setPosition(&mut w.be(mine), &pt);
         setOrientation(&mut w.be(mine), orient);
         w[mine].m_producerID = w.getID(self.me);
+        if w.repairs() >= 4 {
+            ExperienceTracker::learnFrom(w, self.me, mine)
+        }
         if let Some(field) = Object::findModule::<MinefieldBehavior>(w, mine) {
             let from = *w[self.me].getPosition();
             MinefieldBehavior::setScootParms(w, field, &from, &pt)

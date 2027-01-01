@@ -19,8 +19,8 @@ fields! {
         takesPart: Vec<bool>, state;
         /// What one has to have lost: bits of VictoryType
         victoryConditions: i32, state;
-        /// By which rules: Optimized, so the files are repaired too (docs/repairs.md), or Original, in the original's order of turns.
-        isOptimized: bool, state;
+        /// By which rules: the number of the repairs of Optimized (docs/repairs.md), or 0 for Original, in the original's order of turns.
+        repairs: i32, state;
         /// So many steps of the game in a second: 30 or 60. The page always has 30 frames.
         steps: i32, state;
         /// Of a skirmish that has just begun what its slots say, as in the head of a recording. Then this engine begins it by itself, and plays as many frames as the page has.

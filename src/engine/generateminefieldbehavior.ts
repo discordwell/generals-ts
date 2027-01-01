@@ -22,7 +22,7 @@ import {
   BehaviorModule, BehaviorModuleData, Coord3D, Cos, type DamageInfo, type DieModuleInterface, FXList, type FieldParse, G, GameLogicRandomValueReal, type GeometryInfo, GeometryType, INI, KindOfType,
   Matrix3D, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, PI, PathfindLayerEnum, REAL_TO_INT_CEIL, Sin,
   StaticNameKey, type Team, type Thing, type ThingTemplate, UpdateModule, UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, Vector3, WWMath, type Xfer,
-  XferMode, mixin, ref, refTo, sqr, RTS, UpdateModuleInterface,
+  XferMode, mixin, ref, refTo, sqr, RTS, UpdateModuleInterface, learnFrom, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -185,6 +185,7 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
     mine.setPosition(pt)
     mine.setOrientation(orient)
     mine.setProducer(producer)
+    if (Pro.repairs >= 4) learnFrom(producer, mine)
 
     for (const bmi of mine.getBehaviorModules()) {
       const lmi = bmi.getLandMineInterface()

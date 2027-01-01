@@ -40,6 +40,13 @@ impl ExperienceTracker {
     pub fn isAcceptingExperiencePoints(w: &W, this: Obj) -> bool {
         Self::isTrainable(w, this) || w[this].m_experienceTracker.m_experienceSink != ObjectID::INVALID_ID
     }
+    /// Repaired: what somebody has dropped or left behind, as a fire or a mine, gives its kills to him, or to the one who learns from him. What has an AI, as a drone or a soldier who is sent for, is somebody of his own.
+    pub fn learnFrom(w: &mut Now, maker: Obj, made: Obj) {
+        if Self::isAcceptingExperiencePoints(w, maker) && w[made].m_ai.is_none() {
+            let sink = w[maker].m_experienceTracker.m_experienceSink;
+            w[made].m_experienceTracker.m_experienceSink = if sink == ObjectID::INVALID_ID { w.getID(maker) } else { sink }
+        }
+    }
     fn getExperienceRequired(w: &W, this: Obj, level: VeterancyLevel) -> i32 {
         Object::getTemplate(w, this).m_experienceRequired[level.0 as usize]
     }

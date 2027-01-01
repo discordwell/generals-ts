@@ -110,6 +110,7 @@ A builder begins with `then` for everything that is not himself. Where a measure
 - What needs the world is a function of the class with `w` first and then `this`: `Weapon::isWithinAttackRange(w, weapon, source, target)`.
 - The struct stands in `object` when several areas look into it, and what it does in the crate of its area: `#[members] impl PhysicsBehavior { pub fn update(w: &mut W, this: Mine<PhysicsBehavior>) -> SleepTime { ... } }`. Whoever has `use moving::*` calls it as if it stood beside the struct.
 - **Upwards** (damage lies above movement, and a fall hurts): the function is declared in `object/src/calls.rs`, called `Object_attemptDamage(w, victim, &mut info)`, and its area puts it into the slot. A call costs what any call costs.
+- **Which of the two games it is** a rule asks by `w.isOptimized()`. A repair of a known fault that is newer than number 3 asks `w.repairs() >= 4`, since recordings and saved games go on with the number they have ([repairs.md](repairs.md)).
 - **What is not written yet does not stop the game.** A slot that nobody has filled is written down by its name and gives the answer that stands behind its type (`-> Real = 0.0`), or does nothing. In the middle of a rule `notYet("turrets")` says the same. `world::missing()` has all that was asked for, and the page shows it. A slot is also the place for a stand-in.
 
 ### Modules and virtual functions

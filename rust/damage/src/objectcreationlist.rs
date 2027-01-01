@@ -168,6 +168,9 @@ fn reallyCreate(w: &mut Now, d: &GenericObjectCreationNugget, at: &At) -> Option
             continue;
         }
         let debris = make(w, template);
+        if let Some(source) = at.source.filter(|_| w.repairs() >= 4) {
+            ExperienceTracker::learnFrom(w, source, debris)
+        }
         firstObject = firstObject.or(Some(debris));
         if let Some(source) = at.source.filter(|_| d.m_preserveLayer && container.is_none()) {
             let layer = w[source].m_layer;

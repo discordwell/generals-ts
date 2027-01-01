@@ -27,12 +27,13 @@ pub struct How {
     pub rules: Arc<Rules>,
     pub templates: BTreeMap<String, ThingTemplateRef>,
     pub rate: u32,
-    pub isOptimized: bool,
+    /// How many of Optimized, 0 for the rules of the original
+    pub repairs: i32,
     pub files: Arc<files::FileSystem>,
 }
 
 /// `balance`: a file with the list of a balance set
-pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool, balance: Option<&str>) -> How {
+pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>) -> How {
     RTS::setGenerals(isGenerals);
     let mut files = files::FileSystem::default();
     // The first game stands alone.
@@ -43,16 +44,14 @@ pub fn theRules(rate: u32, isOptimized: bool, isGenerals: bool, balance: Option<
     files.init(first);
     let files = Arc::new(files);
     let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
-    if isOptimized {
-        rules.repairFiles()
-    }
+    rules.repairFiles(repairs);
     if let Some(file) = balance {
         let list = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
         Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
     }
     let rules = rules.finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
-    How { rules: Arc::new(rules), templates, rate, isOptimized, files }
+    How { rules: Arc::new(rules), templates, rate, repairs, files }
 }
 
 pub struct Scene<'a> {
@@ -84,7 +83,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let head: Vec<&str> = lines.next().expect("a scene has a head").split(' ').collect();
     let (width, seed) = (number(head[1]), head.last().unwrap().parse().expect("the seed is a number"));
-    let order = if how.isOptimized { Order::Fast(1) } else { Order::Exact };
+    let order = if how.repairs != 0 { Order::Fast(1) } else { Order::Exact };
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
     // The other engine begins the scene in its tenth frame of 30 in a second: what goes by the clock of the game has to begin at the same time of it. Whoever is there in the first is put into the middle of his cell.
     w.frame = how.rules.steps() / 3;

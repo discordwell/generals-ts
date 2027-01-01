@@ -20,7 +20,7 @@ mod battle;
 
 use enums::VictoryType;
 use files::FileSystem;
-use object::{Holes, ModuleClasses, Obj, PlayerList, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
+use object::{Holes, ModuleClasses, Obj, PlayerList, REPAIRS, Rules, ThingTemplateRef, setTransformMatrix, swallowed};
 use players::VictoryConditions;
 use saves::SavedGame;
 use std::fmt::Write;
@@ -40,10 +40,11 @@ fn theRules(game: Option<&str>, isOptimized: bool) -> Rules {
     files.init(first);
     let files = Arc::new(files);
     let mut rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
-    if isOptimized {
-        rules.repairFiles()
-    }
     let game = game.and_then(|file| SavedGame::read(&std::fs::read(file).ok()?).ok());
+    if isOptimized {
+        // One by the rules of the original is played as if it had begun today.
+        rules.repairFiles(game.as_ref().and_then(|game| game.repairs().ok()).filter(|repairs| *repairs > 0).unwrap_or(REPAIRS))
+    }
     let map = game.as_ref().and_then(|game| game.mapName().ok()?);
     if let Some(at) = map.as_ref().and_then(|map| map.iter().rposition(|byte| *byte == b'\\')) {
         for name in ["map.ini", "solo.ini"] {

@@ -57,10 +57,10 @@ pub(crate) fn files(words: &Words) -> Arc<FileSystem> {
 pub(crate) fn begin(words: &Words, files: &Arc<FileSystem>, settings: &str) -> Result<(World, Arc<Rules>), String> {
     let isExact = words.get("order") == Some("exact");
     let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
-    if !isExact {
-        rules.repairFiles()
-    }
     let mut game = start::GameInfo::parse(settings, &rules).ok_or("these settings are not understood")?;
+    if !isExact {
+        rules.repairFiles(game.repairs())
+    }
     let order = if isExact { Order::Exact } else { Order::Fast(1) };
     orders::fill();
     start::startNewGame(

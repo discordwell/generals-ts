@@ -20,7 +20,7 @@ pub fn rules(files: &Arc<FileSystem>, isRepaired: bool, balance: Option<&str>) {
     let start = Instant::now();
     let mut rules = Rules::load(files).unwrap_or_else(|e| panic!("{e}"));
     if isRepaired {
-        rules.repairFiles()
+        rules.repairFiles(REPAIRS)
     }
     eprintln!("Rust: all these rules in {:.1} ms", start.elapsed().as_secs_f64() * 1000.0);
     show(&rules, "");

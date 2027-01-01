@@ -15,7 +15,7 @@
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
 
 use enums::KindOfType;
-use object::{Object, PlayerList, Rules};
+use object::{Object, PlayerList, REPAIRS, Rules};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Barrier, Mutex};
@@ -49,7 +49,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let rules = || -> Result<Rules, String> {
         let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
         if order != Order::Exact {
-            rules.repairFiles()
+            rules.repairFiles(REPAIRS)
         }
         Ok(rules)
     };

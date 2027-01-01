@@ -4,10 +4,11 @@
  *   node judge/faults.ts <folder of Zero Hour, with Generals in ZH_Generals> [--only tunnel,crate] [--large] [--at-once 4]
  *
  * It says of each scene what happens in the game without repairs and in the one with them, and ends with 1 when a fault does not happen in the first or happens in the second, or something right does not work in one of them. By the rules for large
- * battles (--large) some do not happen in the first either. What a scene needs it finds in the player's own files by what it is, not by its name. Each game has a process of its own.
+ * battles (--large) some do not happen in the first either. Those of number 4 are played by judge/faults/both.ts, in both engines. What a scene needs it finds in the player's own files by what it is, not by its name. Each game has a process of its own.
  */
 import { execFile } from 'node:child_process'
 import { parseArgs, promisify } from 'node:util'
+import { REPAIRS } from '../src/engine/all.ts'
 import { complained, sides } from './faults/complained.ts'
 import { forbidden } from './faults/forbidden.ts'
 import { openGame, type Result, type Scenes } from './faults/lab.ts'
@@ -22,7 +23,7 @@ if (!game) throw new Error('usage: node judge/faults.ts <folder of Zero Hour> [-
 const scenes: Scenes = { ...forbidden, ...complained }
 
 if (values.scene) {
-  openGame(game, values.closed, values.large, sides[values.scene])
+  openGame(game, values.closed ? REPAIRS : 0, values.large, sides[values.scene])
   console.log(JSON.stringify(scenes[values.scene]!()))
   process.exit(0)
 }

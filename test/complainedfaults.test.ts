@@ -203,9 +203,9 @@ test('the numbers of the files are repaired for a game and the same as before af
   G.TheWeaponStore = quiet({ m_weaponTemplateVector: [dummy, gun] })
   G.TheThingFactory = quiet()
   G.TheObjectCreationListStore = quiet({ m_ocls: new Map() })
-  repairFiles(true)
+  repairFiles(REPAIRS)
   assert.deepEqual([dummy.m_aimDelta, gun.m_aimDelta], [PI, 0])
-  repairFiles(false)
+  repairFiles(0)
   assert.deepEqual([dummy.m_aimDelta, gun.m_aimDelta], [0, 0])
 })
 
@@ -248,9 +248,9 @@ test('whoever blows himself up with one weapon does not turn his gun for it, and
   G.TheWeaponStore = quiet({ m_weaponTemplateVector: [] })
   G.TheThingFactory = quiet({ firstTemplate: () => thing })
   G.TheObjectCreationListStore = quiet({ m_ocls: new Map() })
-  repairFiles(true)
+  repairFiles(REPAIRS)
   const repaired = turret.m_turretWeaponSlots
-  repairFiles(false)
+  repairFiles(0)
   assert.deepEqual([repaired, turret.m_turretWeaponSlots], [1, 7])
 })
 
@@ -268,10 +268,10 @@ test('whoever gets a module by a repair has no two with one name, by which a sav
   const { TheNameKeyGenerator } = G
   G.TheNameKeyGenerator = quiet({ nameToKey: () => 8 })
   const tags = (thing: ThingTemplate) => thing.getBehaviorModuleInfo().m_info.map(({ first, m_moduleTag, second }) => [first, m_moduleTag, second.getModuleTagNameKey() === 7])
-  repairFiles(true)
+  repairFiles(REPAIRS)
   assert.deepEqual(tags(gunner), [['VeterancyGainCreate', 'ModuleTag_02', true], ['SquishCollide', 'ModuleTag_SquishCollide', false]])
   assert.deepEqual(tags(flat), [['SquishCollide', 'ModuleTag_02', true]])
-  repairFiles(false)
+  repairFiles(0)
   assert.deepEqual(tags(gunner), [['VeterancyGainCreate', 'ModuleTag_02', true]])
   G.TheNameKeyGenerator = TheNameKeyGenerator
 })

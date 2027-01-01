@@ -11,7 +11,7 @@ mod warden;
 
 use files::FileSystem;
 use math::randomvalue::RandomValue;
-use object::{ProRules, Rules};
+use object::{ProRules, REPAIRS, Rules};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
@@ -62,7 +62,7 @@ fn play(words: &[String]) -> Result<bool, String> {
     let isExact = word("order") == Some("exact");
     let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
     if !isExact {
-        rules.repairFiles()
+        rules.repairFiles(REPAIRS)
     }
     let seed = number("seed", 1)?;
     let mut dice = Dice(RandomValue::default());
