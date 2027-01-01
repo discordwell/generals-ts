@@ -41,6 +41,7 @@
 //   --room 2          --link is that of a room: chooses an army in it and says that he is ready, or begins as the host when so many are there. The next game is in the same room
 //   --hosted          as the host of that room he ticks Anti-maphack: a machine plays the match (docs/hosted.md). The relay needs one
 //   --mods            with the mods in the folder that have other rules, as if the player had pressed "Use it"
+//   --browser firefox  or webkit. With --by-hand and --blind, since neither of them draws on a machine without a graphics card
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -65,7 +66,7 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, lots: { type: 'string', default: '' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, mods: { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     among: { type: 'string' }, seat: { type: 'string', default: '1' }, side: { type: 'string', default: 'America' },
-    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, hosted: { type: 'boolean', default: false }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
+    browser: { type: 'string' }, draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, hosted: { type: 'boolean', default: false }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (isMain && !folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
@@ -1842,7 +1843,7 @@ if (isMain) {
   const said = new Map<string, number>()
   const game = await openGame(folder, {
     ...(options.generals && { isGenerals: true }),
-    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], ...(options.mods && { withMods: true }), isCardIdle: isBlind, ...((options.drawn || options['by-hand']) && { isDrawn: true }), draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], ...(options.mods && { withMods: true }), isCardIdle: isBlind, ...(options.browser && { browser: options.browser as 'firefox' | 'webkit' }), ...((options.drawn || options['by-hand']) && { isDrawn: true }), draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
     ...(options.among && { asked: { armies: options.among, play: options.seat, army: options.side, seed: options.seed, ...(options.map && { map: options.map }) }, settings: options.settings === 'best' ? BEST : {} }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
