@@ -244,7 +244,7 @@ It does stop: seeing through the fog and through disguise, reading other players
 What each player "may know" comes from the second witness, not from `World.isSeen`, so a mistake there is found too. `test/seen.test.ts` does the first on an invented world, without the game, and plants eleven leaks, each of which has to be noticed: numbers, counts, order of rows, what hides, who is inside, fronts, exact health, sounds from the dark, an
 ally's plans, the length of a letter.
 
-Played so far, each from its beginning until somebody had won or the recording ended (the recordings were made with the original's program, whose mathematics is another one, so after some minutes many orders go to units that are not there), over lines that lose 1 or 2 of 100 letters:
+Played so far, over lines that lose 1 or 2 of 100 letters: the three recorded games until somebody had won or the recording ended, the eight computer players for 12,000 frames, the battle for 1,200. The recordings were made with the original's program, whose mathematics is another one, so after some minutes many of their orders go to units that are not there.
 
 | Game | Letters to all players | Rows in them | Of 100 things that there were, hidden from a player | Letters that parted | Rows of things that he may not see | Rows that were not true | Things that the original shows and he had not |
 |---|---|---|---|---|---|---|---|
