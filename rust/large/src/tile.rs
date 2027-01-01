@@ -1,7 +1,7 @@
 //! What a tile of the ground knows of its gates: the direction and the cost from every cell to each of them.
 
 use crate::ground::{Ground, OPEN_GATES, PADDED, Padded, STEP_DIAGONAL, STEP_STRAIGHT, STEP_X, STEP_Y, Shape, TILE, TILE_CELLS};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, btree_map::Entry};
 use std::sync::{Arc, LazyLock, OnceLock, PoisonError, RwLock};
 
 /// Instead of a step: here is the gate, and from here no way leads to it.
@@ -50,8 +50,8 @@ impl Fields {
 #[derive(Default)]
 pub struct Known {
     all: RwLock<BTreeMap<u64, Vec<(Padded, Arc<TileFields>)>>>,
-    /// How many there were when those that no ground has any more were forgotten last
-    used: usize,
+    /// Where `forget` goes on
+    next: u64,
 }
 impl Known {
     pub fn fields(&self, gate: Vec<u8>, padded: &Padded) -> Arc<TileFields> {
@@ -70,15 +70,19 @@ impl Known {
         let sums = all.values().flatten().map(of).fold((0, 0), |sum, it| (sum.0 + it.0, sum.1 + it.1));
         [("tiles", sums.0), ("fields of tiles", sums.1)]
     }
-    /// While nobody else is at work. Each house makes new ones of those around it, and nobody asks for the old ones again.
+    /// While nobody else is at work. Each house makes new ones of those around it, and nobody asks for the old ones again. To look at all of them at once took up to a tenth of a second, so each time some have their turn.
     pub fn forget(&mut self) {
+        const AT_ONCE: usize = 300;
         let all = self.all.get_mut().unwrap_or_else(PoisonError::into_inner);
-        if all.len() > 2 * self.used + 1000 {
-            all.retain(|_, same| {
-                same.retain(|(_, fields)| Arc::strong_count(fields) > 1);
-                !same.is_empty()
-            });
-            self.used = all.len()
+        let keys: Vec<u64> = all.range(self.next..).take(AT_ONCE).map(|(key, _)| *key).collect();
+        self.next = if keys.len() < AT_ONCE { 0 } else { keys[AT_ONCE - 1].wrapping_add(1) };
+        for key in keys {
+            if let Entry::Occupied(mut same) = all.entry(key) {
+                same.get_mut().retain(|(_, fields)| Arc::strong_count(fields) > 1);
+                if same.get().is_empty() {
+                    same.remove();
+                }
+            }
         }
     }
 }

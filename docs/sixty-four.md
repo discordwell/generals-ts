@@ -1,0 +1,72 @@
+# What sixty-four armies cost
+
+How long a step of the Rust engine takes while 2 to 64 computer players, medium and hard, fight on one map, everybody against everybody, by the rules Optimized ([large-battles.md](large-battles.md)).
+A second has 60 steps. A step that takes longer than 16.7 ms is late, and a second whose steps take longer than a second together slows the game down.
+
+Measured on 2027-01-01 at `e928d3324` on our map Meridian with the same dice each time (seed 7), on a rented server with 8 processors (AMD EPYC) that had nothing else to do: **eight threads, and the clock on the wall.** The picture, the sound and the line to other players are not in it.
+
+## In short
+
+- **As a program of its own the engine plays 64 armies at full speed.** In half an hour of the match no second took longer than 0.93 s. With 3,800 units and 1,500 buildings a step takes 9 ms in the middle.
+- **In the page it nearly does.** In the minutes with the most units a step takes 12 ms in the middle there, one in six takes longer than 16, and the worst second took 1.3 s.
+- **With 32 armies and fewer** a step takes less than 5 ms in the middle, in the page too.
+
+## By number of players
+
+Minutes 5 to 10 of the match, milliseconds for a step: in the middle, for 99 of 100, and the longest. Beside the players' units and buildings at minute 10 there are 3,000 to 4,000 things that are nobody's, or no unit and no building.
+
+| Players | Units | Buildings | A program: middle | 99 of 100 | longest | The page: middle | 99 of 100 | longest | Memory of the page's engine |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2 | 86 | 49 | 0.3 | 0.7 | 15.7 | 0.5 | 1.2 | 12.9 | 608 MB |
+| 4 | 177 | 86 | 0.6 | 1.1 | 15.7 | 0.8 | 1.6 | 16.3 | 608 MB |
+| 8 | 194 | 131 | 0.6 | 1.4 | 14.6 | 0.8 | 1.9 | 29 | 640 MB |
+| 16 | 922 | 366 | 1.7 | 3.3 | 14.5 | 2.6 | 6.1 | 74 | 800 MB |
+| 32 | 1,717 | 728 | 3.4 | 6.8 | 29 | 4.6 | 10.0 | 69 | 832 MB |
+| 64 | 3,838 | 1,472 | 9.1 | 16.1 | 49 | 11.8 | 24 | 78 | 960 MB |
+
+## Sixty-four, minute by minute
+
+| Minutes | Armies left | Units | Buildings | A program: middle | 99 of 100 | longest | worst second | The page: middle | 99 of 100 | longest | worst second |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 to 5 | 64 | 2,632 | 1,134 | 5.6 | 11.9 | 63 | 0.60 s | 8.6 | 18.8 | 128 | 0.87 s |
+| 5 to 10 | 56 | 3,838 | 1,472 | 9.1 | 16.1 | 49 | 0.81 s | 11.8 | 24 | 78 | 1.30 s |
+| 10 to 20 | 29 | 2,567 | 981 | 10.4 | 18.6 | 76 | 0.93 s | 9.9 | 19.8 | 121 | 1.15 s |
+| 20 to 30 | 17 | 2,107 | 669 | 6.2 | 11.0 | 26 | 0.63 s | 7.3 | 14.3 | 27 | 0.81 s |
+
+A page with 64 armies holds 1.1 GB for the engine after half an hour. What the picture holds comes on top.
+
+## What it was meant to be, and is not
+
+The aim was 5 ms in the middle and 16 at most, in the page, with no step that stands out by more than 30.
+
+- With 32 armies that is so but for single steps. With 64 it is not: 12 in the middle, 24 for 99 of 100, and 44 of 108,000 steps took longer than 30.
+- **Half of a step is done by one thread alone:** the scripts of the computer players, what they decide, and what units do to each other. To get much further these have to be divided too.
+- **Single long steps:** in the first two of a match all armies begin to build at once (128 ms in the page). Three others were as long in the program as in the page (29 to 67 ms): in them the engine looked through all that it remembers of the ground, to throw away what is old. Since then it does that a little at a time, and in a match played twice without that change and twice with it such a step is gone.
+  The tables are from before. What else took more than 40 ms in the page took less than 33 at the same step of the program, so it is not the match's own work. What held the page up there is not known.
+
+## By the rules Original
+
+Original ends at eight players, and on our own maps its computers build next to nothing (7 units each at most), so this match says nothing about it. The trial fight without bases compares the two orders in which a step can be done ([fast-order.md](fast-order.md)). One thread each, the processor's time in the middle:
+
+| So many against so many | Optimized | Original |
+|---:|---:|---:|
+| 250 | 0.14 ms | 0.25 ms |
+| 1,000 | 0.81 ms | 1.27 ms |
+| 2,000 | 1.57 ms | 2.64 ms |
+| 4,000 | 3.62 ms | 5.87 ms |
+
+Only Optimized uses more than one thread. The published C++ itself has not been measured here.
+
+## To run it again
+
+With a folder of Zero Hour that has Generals in `ZH_Generals`, and nothing else at work on the machine:
+
+```
+node judge/limit.ts FOLDER --ways native,page --threads 8 -- computers=64 map=Meridian minutes=5,10,20,30
+FAST=1 THREADS=1 rust/x run fight time 4000 900 [exact]
+```
+
+The first says at its end whether all ways came to the same: a program and Chromium had the same state after 108,000 steps, to the last bit. `deep=1` says what the longest steps were spent on.
+
+**Before and after a change** nobody needs a quiet machine: `--threads 1 -- ... count=1 laid=8` counts the instructions of the processor, which are the same whatever else runs, and lays what threads can share on eight. Linux allows it where `kernel.perf_event_paranoid` is 2 or less. For the truth about speed these numbers are no good: they take five instructions for a nanosecond,
+and where one thread waits for memory it gets done less than half of that. For the minutes above they say 4 ms in the middle and not 9.

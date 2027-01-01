@@ -555,7 +555,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `orders` | What an order of a player does to his units, and who of them is selected |
 | `line` | A game as a room and a recording have it: how it began and the orders of each frame, its sums, and its whole state as bytes. Its program plays such a game again without a picture ([multiplayer.md](multiplayer.md)) |
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
-| `limit` | What many computer players cost, minute by minute: how long a step takes in the middle, for 95 and 99 of 100 and at worst, and for what. `node judge/limit.ts <Zero Hour> --threads 1,8 --ways native,node,page -- computers=64 minutes=5,10` plays them everywhere and says whether all came to the same |
+| `limit` | What many computer players cost, minute by minute: how long a step takes in the middle, for 95 and 99 of 100 and at worst, and for what. `node judge/limit.ts <Zero Hour> --threads 1,8 --ways native,node,page -- computers=64 minutes=5,10` plays them everywhere and says whether all came to the same. On a machine that has other work `count=1 laid=8` counts instructions in place of time, and lays what threads can share on eight. What came out stands in [sixty-four.md](sixty-four.md) |
 | `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
 | `travel` | Units sent over every map: who does not arrive |
 | `seen` | What a host tells each player, and nothing that he may not know: the same letters as `src/seen`, both ends ([seen-only.md](seen-only.md)) |
