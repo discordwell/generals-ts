@@ -96,6 +96,8 @@ export class PlayingMachines implements Machines {
   constructor(addresses: string, key: string) {
     this.pairs = addresses.split(',').map(pair => new Pair(pair.split('+'), key))
   }
+  /** One of them is this computer. */
+  get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ url }) => /^(localhost|127\.[\d.]+|\[::1\])$/.test(url.hostname))) }
   close(): void { for (const { machines } of this.pairs) for (const machine of machines) machine.close() }
   get areThere(): boolean { return this.pairs.some(pair => pair.machines.some(({ state }) => state)) }
   begin(match: Match): boolean {

@@ -104,6 +104,8 @@ export const isFromHere = ({ headers, socket }: IncomingMessage): boolean =>
 export const NO_LIST = '<meta name="no-list">'
 /** For the head of a page whose server has machines that play for all: its rooms can have Anti-maphack. */
 export const HAS_MACHINES = '<meta name="machines">'
+/** The same where the host plays on the very computer that plays the match for all: he could see everything. */
+export const HAS_OWN_MACHINE = '<meta name="machines" content="own">'
 /** Somebody in the same house, whose packets do not go over its line to the outside. */
 export const isNear = ({ headers, socket }: IncomingMessage): boolean =>
   headers['x-forwarded-for'] === undefined && /^((::ffff:)?(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|::1$|f[c-e])/i.test(socket.remoteAddress ?? '')

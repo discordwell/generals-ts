@@ -73,6 +73,7 @@ test('the lines of guests are led on to the machine that plays, and to the other
   const clock = setInterval(() => line.step(performance.now()), 20), news = setInterval(() => [a, b].forEach(it => it.say()), 300)
   try {
     await until(() => machines.areThere, 'no machine is there')
+    assert.ok(machines.isHere, 'who plays on this computer could see everything')
     await sleep(200)
     assert.ok(machines.begin(match))
     await until(() => a.match === 'abcd-1', 'the first one has heard nothing')

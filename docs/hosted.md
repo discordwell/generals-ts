@@ -27,7 +27,7 @@ FAST=1 rust/x run host keep stand port=8100 key=KEY other=B:8100           # wai
 
 Whoever [hosts](hosting.md) at home gives the same two words in the environment, `MACHINES` and `MACHINES_KEY` (the key itself), before he starts the download.
 
-The room of such a relay has the choice **Anti-maphack**. Where there is no machine nobody sees it.
+The room of such a relay has the choice **Anti-maphack**, and a line under it: "The host runs the game and sends you only what you can see." Where the program runs on the computer of the host who plays (`MACHINES` names an address of this computer), the line is "The host plays too and could see everything." Where there is no machine nobody sees the choice.
 
 ## Who is who
 

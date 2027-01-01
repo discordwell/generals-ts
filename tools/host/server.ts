@@ -8,7 +8,7 @@ import type { RoomNow } from '../../src/net/room.ts'
 import { Pictures } from './pictures.ts'
 import { Recordings } from './recordings.ts'
 import { namedMachines } from '../relay/machines.ts'
-import { HAS_MACHINES, isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
+import { HAS_MACHINES, HAS_OWN_MACHINE, isFromHere, isNear, NO_LIST, Page, relayServer } from '../relay/server.ts'
 import { Disk } from '../relay/shelf.ts'
 
 export type FromServer =
@@ -61,7 +61,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
   const PICTURES = `/${SIGN}/art/`
   // A rented machine may play the matches of this house: docs/hosted.md.
   const machines = namedMachines()
-  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
+  const page = new Page(join(folder, 'page'), SIGN, `<meta name="recordings">${hasList ? '' : NO_LIST}${machines ? (machines.isHere ? HAS_OWN_MACHINE : HAS_MACHINES) : ''}`, 'art/'), pictures = new Pictures(join(folder, '../pictures'), page.art)
   const { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, linesBehindProxy: LINES, hasList, answer: (request, response) => {
     const isHere = isFromHere(request)
     if (!isHere && !isVisited) say({ kind: 'visited' })

@@ -148,8 +148,8 @@ export interface Room {
 }
 
 const OFF = 'off'
-/** The name and its line are the owner's, word for word (2026-12-31). The other line, for a player who hosts himself, has its place when that can be. */
-const ANTI_MAPHACK_WORDS = ['Anti-maphack', 'The host runs the game and sends you only what you can see.'] as const
+/** The name and its two lines are the owner's, word for word (2026-12-31): the second one where the host plays on the computer that plays the match for all. */
+const ANTI_MAPHACK_WORDS = ['Anti-maphack', 'The host runs the game and sends you only what you can see.', 'The host plays too and could see everything.'] as const
 /** Seconds by which those who watch a tournament see it later, so that nobody can tell a player anything of use. */
 const LATE = 180
 /** The ready set that fits most games. Whoever has chosen another one keeps it. */
@@ -308,7 +308,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const name = document.createElement('label')
   name.append(shield, ANTI_MAPHACK_WORDS[0])
   const line = document.createElement('small')
-  line.textContent = ANTI_MAPHACK_WORDS[1]
+  line.textContent = ANTI_MAPHACK_WORDS[document.querySelector<HTMLMetaElement>('meta[name=machines]')?.content === 'own' ? 2 : 1]
   hosted.append(name, line)
   shield.addEventListener('change', () => {
     link.send('anti-maphack', shield.checked)
