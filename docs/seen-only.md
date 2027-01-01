@@ -307,8 +307,18 @@ outside. So there is no second client, and no rule of the game runs on that mach
 - `node tools/hostedroom.ts FOLDER` has two robots in a room with Anti-maphack: armies, a match, one gives up, the score, and the next match in the same room.
 - `judge/guesthost.ts` is a small host with the engine in TypeScript, for a day on which the other one does not stand.
 
-Measured on a busy worker (2027-01-01), a robot against a robot: 30 letters a second with 15 kbit/s, 45 with all heads. The letters take the page 0.3 ms a frame. With 150 ms there and back and 2 of 100 packets lost a unit's step is off its speed by 0.08 units of the map, 95 of 100 by 0.5: two points of the screen are one unit. A page that is
-loaded again is back in the match after 4.7 s; a browser that knew nothing yet is in it after 10 to 11.
+Measured on busy workers (2027-01-01), which say too much rather than too little:
+
+| | A robot against a robot | One of sixty-four, Meridian, minute 6 | Whoever has lost there and sees all, 6,000 things |
+|---|---|---|---|
+| Letters to him, kbit/s without heads, and all with heads | 15 to 20, 45 to 50 | 18, 45 | 60 to 140 |
+| The letters take the page, ms of a frame | 0.3 to 1.2 | 1.9 | 4 to 8 |
+| Memory of the engine's worker, MB | 383 to 426 | 883 | 1,070 |
+| From a browser that knew nothing to the match, s | 10 to 11 | 14 | |
+| The page loaded again in the middle, s | 4.7 | 9.4 to its first frame, 12.5 in all | |
+
+With 150 ms there and back and 2 of 100 packets lost a unit's step is off its speed by 0.08 units of the map, 95 of 100 by 0.5: two points of the screen are one unit. On an old laptop (`node tools/laptop.ts FOLDER --match ADDRESS,TICKET --many --slow 0.3 --settings original`: two processors, each a third as quick as a
+worker's) one of sixty-four is in the match after 22 s, has 30 frames and 28 pictures a second, and the whole browser takes 1.2 to 1.3 GB. Nothing of a game for sixty-four is made there but the map: no armies, no scripts, no teams, no AI, and none of the lists in which computer players look for prey (`GameLogic.m_onlyShows`).
 
 ## The first form that can be played
 
