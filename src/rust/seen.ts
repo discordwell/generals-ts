@@ -1,0 +1,132 @@
+// What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
+import {
+  AudioEventRTS, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
+} from '../engine/all.ts'
+
+/** What logic.ts reads the words with */
+interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
+
+const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18
+const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate')
+const NOT_SHARED = 0xffffffff
+
+const laserOf = (id: DrawableID): LaserUpdate | null => (G.TheGameClient!.findDrawableByID(id)?.findClientUpdateModule(key_LaserUpdate.key()) ?? null) as LaserUpdate | null
+const isHeard = (audience: number, player: number): boolean => audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+
+/** The handles of sounds that go on, by whose they are and their name */
+const loops = new Map<string, number>()
+
+export function hear(words: Words): void {
+  const who = words.int, pos = words.coord(), name = words.text
+  G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))
+}
+
+/** When each special power of a thing is ready again: for the buttons and the clocks of everybody. */
+export function readPowers(words: Words, thing: Thing): void {
+  const all = thing.m_interfaces.m_specialPower
+  for (let at = 0, count = words.int; at < count; at++) {
+    const module = all[at] as unknown as { m_availableOnFrame: number; m_pausedCount: number; m_pausedOnFrame: number; m_pausedPercent: number }
+    module.m_availableOnFrame = words.int >>> 0
+    module.m_pausedCount = words.int
+    module.m_pausedOnFrame = words.int >>> 0
+    module.m_pausedPercent = words.real
+    const shared = words.int >>> 0
+    if (shared !== NOT_SHARED) thing.getControllingPlayer()?.expressSpecialPowerReadyFrame(all[at]!.getSpecialPowerTemplate(), shared)
+  }
+}
+
+/** False: it is of no kind that is known here. */
+export function readMore(kind: number, audience: number, player: number, words: Words, logic: GameLogic): boolean {
+  switch (kind) {
+    case FLOATING: {
+      const amount = words.int, color = words.int >>> 0, pos = words.coord(), label = words.text
+      if (isHeard(audience, player)) G.TheInGameUI!.addFloatingText(format(G.TheGameText!.fetch(label), amount), pos, color)
+      return true
+    }
+    case LASER: {
+      const laser = logic.findObjectByID(words.int), from = logic.findObjectByID(words.int), to = logic.findObjectByID(words.int), start = words.coord(), end = words.coord()
+      const draw = laser?.getDrawable()
+      if (draw) laserOf(draw.getID())?.initLaser(from, to, start, end, '')
+      return true
+    }
+    case PARTICLES: {
+      const who = logic.findObjectByID(words.int), frames = words.int, offset = words.coord(), template = G.TheParticleSystemManager!.findTemplate(words.text)
+      const system = who && template ? G.TheParticleSystemManager!.createParticleSystem(template) : null
+      if (!system) return true
+      system.attachToObject(who)
+      system.setPosition(offset)
+      system.setSystemLifetime(frames)
+      return true
+    }
+    case LOOP: {
+      const who = words.int, isOn = words.int !== 0, name = words.text, key = `${who} ${name}`, old = loops.get(key)
+      if (old !== undefined) G.TheAudio!.removeAudioEvent(old)
+      loops.delete(key)
+      if (isOn) loops.set(key, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      return true
+    }
+    case ANIMATION: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable(), frames = words.int, isLoop = words.int !== 0
+      if (isLoop) draw?.setAnimationLoopDuration(frames)
+      else draw?.setAnimationCompletionTime(frames)
+      return true
+    }
+    case FLASH: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable(), by = logic.findObjectByID(words.int), color = new RGBColor(1, 1, 1)
+      if (!draw) return true
+      if (by) {
+        color.setFromInt(by.getIndicatorColor())
+        draw.saturateRGB(color, G.TheWritableGlobalData!.m_selectionFlashSaturationFactor)
+      }
+      draw.flashAsSelected(color)
+      const sound = G.TheAudio!.getMiscAudio()!.m_defectorTimerTickSound.clone()
+      sound.setObjectID(draw.getObject()!.getID())
+      G.TheAudio!.addAudioEvent(sound)
+      return true
+    }
+    case UPLINK: {
+      const thing = logic.findObjectByID(words.int), status = words.int as PUCStatus, laser = words.int as LaserStatus, scorch = words.int !== 0, at = words.coord()
+      const cannon = thing?.findUpdateModule(key_ParticleUplinkCannonUpdate.key()) as ParticleUplinkCannonUpdate | null | undefined
+      if (cannon) seeUplink(cannon, status, laser, scorch, at)
+      return true
+    }
+    case RADAR: {
+      const event = words.int as RadarEventType, thing = logic.findObjectByID(words.int), pos = words.coord()
+      if (!isHeard(audience, player)) return true
+      if (event === RadarEventType.RADAR_EVENT_INFILTRATION) G.TheRadar!.tryInfiltrationEvent(thing)
+      else if (event === RadarEventType.RADAR_EVENT_BATTLE_PLAN && thing) G.TheRadar!.createPlayerEvent(thing.getControllingPlayer(), pos, event)
+      else G.TheRadar!.createEvent(pos, event)
+      return true
+    }
+  }
+  return false
+}
+
+/** The twin of a particle cannon has the flares, beams and sounds of its own. */
+function seeUplink(cannon: ParticleUplinkCannonUpdate, status: PUCStatus, laser: LaserStatus, scorch: boolean, at: Coord3D): void {
+  cannon.setLogicalStatus(status)
+  const beam = cannon.m_orbitToTargetBeamID, data = cannon.getParticleUplinkCannonUpdateModuleData()
+  cannon.m_currentTargetPosition.set(at)
+  if (laser !== cannon.m_laserStatus) {
+    if (laser === LaserStatus.LASERSTATUS_BORN) {
+      cannon.m_initialTargetPosition.set(at)
+      cannon.createOrbitToTargetLaser(data.m_widthGrowFrames)
+    } else if (laser === LaserStatus.LASERSTATUS_DECAYING) laserOf(beam)?.setDecayFrames(data.m_widthGrowFrames)
+    else if (beam) {
+      G.TheAudio!.removeAudioEvent(cannon.m_annihilationSound.getPlayingHandle())
+      const drawable = G.TheGameClient!.findDrawableByID(beam)
+      if (drawable) G.TheGameClient!.destroyDrawable(drawable)
+      cannon.m_orbitToTargetBeamID = 0 as DrawableID
+    }
+    cannon.m_laserStatus = laser
+  }
+  const beamUpdate = laserOf(cannon.m_orbitToTargetBeamID)
+  if (!beamUpdate) return
+  const orbit = at.clone()
+  orbit.z += 500 * cameraHeightFactor()
+  beamUpdate.initLaser(null, null, orbit, at, '')
+  if (scorch) {
+    const radius = beamUpdate.getTemplateLaserRadius() * beamUpdate.getLaserRadiusUpdate().getWidthScale() * data.m_scorchMarkScalar
+    G.TheGameClient!.addScorch(at, radius, GameClientRandomValue(Scorches.SCORCH_1, Scorches.SCORCH_4) as Scorches)
+  }
+}

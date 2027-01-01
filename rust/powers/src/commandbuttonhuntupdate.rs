@@ -16,9 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of CommandButtonHuntUpdate.cpp and CommandButtonHuntUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: CommandButtonHuntUpdate.cpp and CommandButtonHuntUpdate.h: a unit that looks by itself for somebody on whom it can use a button of its own: capture, hack, hijack, sabotage.
 
+use crate::*;
+use ai::*;
+use enums::*;
 use fields::fields;
+use math::wwmath::WWMath;
 use object::*;
 use text::AsciiString;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
@@ -43,7 +47,141 @@ class!(CommandButtonHuntUpdate = classes::COMMAND_BUTTON_HUNT_UPDATE, private, i
 impl CommandButtonHuntUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
-        update: Some(|_, _| later("CommandButtonHuntUpdate.update")),
+        update: Some(|w, this| Self::update(w, this.cast())),
         ..ModuleClass::of::<Self>()
     };
+
+    /// The button of this name that it has in its set, from now on
+    pub fn setCommandButton(w: &mut Now, this: Idx<Self>, buttonName: &AsciiString) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        w[this].m_commandButtonName = buttonName.clone();
+        w[this].m_commandButton = CommandButtonRef::NONE;
+        let mut w = w.be(me);
+        let this = w.mine(this);
+        if let Some(ai) = w[me].m_ai.filter(|_| myButton(&w, buttonName).is_some()) {
+            // Stop whatever we're doing.
+            let ai = w.mine(ai);
+            AIUpdateInterface::aiIdle(&mut w, ai, CommandSourceType::CMD_FROM_AI);
+            setWakeFrame(&mut w, this, UPDATE_SLEEP_NONE)
+        }
+    }
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        use GUICommandType as C;
+        let me = w.me();
+        if w[this].m_commandButton.is_none() {
+            w[this].m_commandButton = myButton(w, &w[this].m_commandButtonName)
+        }
+        let (Some(ai), true) = (w[me].m_ai.map(|ai| w.mine(ai)), w[this].m_commandButton.is_some()) else { return UPDATE_SLEEP_FOREVER };
+        if w[ai].m_lastCommandSource != CommandSourceType::CMD_FROM_AI {
+            // If a script or the player (in this case should only be script, but either way) we quit hunting.
+            (w[this].m_commandButton, w[this].m_commandButtonName) = (CommandButtonRef::NONE, AsciiString::default());
+            return UPDATE_SLEEP_FOREVER;
+        }
+        let button = rules(w).commandButton(w[this].m_commandButton);
+        let data = data::<CommandButtonHuntUpdateModuleData>(w, this.idx());
+        let isIdle = AIInterface::isIdle(w, ai.idx());
+        match button.m_command {
+            C::GUI_COMMAND_SWITCH_WEAPON | C::GUI_COMMAND_FIRE_WEAPON => {
+                if isIdle {
+                    AIInterface::aiDoCommand(w, ai, &AICommandParms::new(AICommandType::AICMD_HUNT, CommandSourceType::CMD_FROM_AI))
+                }
+                // lock it just till the weapon is empty or the attack is "done"
+                if w[me].m_weaponSet.m_weapons[button.m_weaponSlot.0 as usize].is_some() {
+                    w[me].m_weaponSet.setWeaponLock(button.m_weaponSlot, WeaponLockType::LOCKED_TEMPORARILY);
+                }
+                return UPDATE_SLEEP_NONE;
+            }
+            C::GUI_COMMAND_SPECIAL_POWER if isIdle && button.m_specialPower.is_some() => {
+                let kind = rules(w).specialPower(button.m_specialPower).m_type;
+                let Some(ability) = Object::findSpecialAbilityUpdate(w, me.idx(), kind) else { return UPDATE_SLEEP_FOREVER };
+                // Periodic scanning (expensive)
+                if !w[ability].m_active
+                    && let Some(victim) = Self::scanClosestTarget(w, button, data.m_scanRange, kind)
+                {
+                    let (me, power) = (me.idx(), button.m_specialPower);
+                    let options = button.m_options | CommandOption::COMMAND_FIRED_BY_SCRIPT.0 as u32;
+                    w.then(rank::ORDER, me, move |w| Object::usePower(w, me, power, Use::At(victim), options, false))
+                }
+            }
+            C::GUICOMMANDMODE_HIJACK_VEHICLE | C::GUICOMMANDMODE_CONVERT_TO_CARBOMB | C::GUICOMMANDMODE_SABOTAGE_BUILDING if isIdle => {
+                let whom = if button.m_command == C::GUICOMMANDMODE_CONVERT_TO_CARBOMB { Relationship::NEUTRAL } else { Relationship::ENEMIES };
+                let me = me.idx();
+                let may = |it: Obj| {
+                    let source = CommandSourceType::CMD_FROM_AI;
+                    match button.m_command {
+                        C::GUICOMMANDMODE_HIJACK_VEHICLE => ActionManager::canHijackVehicle(w, me, it, source),
+                        C::GUICOMMANDMODE_SABOTAGE_BUILDING => ActionManager::canSabotageBuilding(w, me, it, source),
+                        _ => ActionManager::canConvertObjectToCarBomb(w, me, it, source),
+                    }
+                };
+                let all = iterateObjectsNearToFar(w, Around::Pos(*w[me].getPosition()), data.m_scanRange, DistanceCalculationType::FROM_CENTER_2D, |it| {
+                    isInSight(w, it) && Object::getRelationship(w, me, it) == whom && may(it)
+                });
+                if let Some((victim, _)) = all.first().copied() {
+                    let order = AICommandParms::new(AICommandType::AICMD_ENTER, CommandSourceType::CMD_FROM_AI);
+                    AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj: Some(victim), ..order })
+                }
+            }
+            C::GUI_COMMAND_SPECIAL_POWER | C::GUICOMMANDMODE_HIJACK_VEHICLE | C::GUICOMMANDMODE_CONVERT_TO_CARBOMB | C::GUICOMMANDMODE_SABOTAGE_BUILDING => {}
+            _ => return UPDATE_SLEEP_FOREVER,
+        }
+        data.m_scanFrames
+    }
+
+    /// The nearest one, or whom scripts have said that it likes most.
+    fn scanClosestTarget(w: &W, button: &CommandButton, scanRange: Real, kind: SpecialPowerType) -> Option<Obj> {
+        let me = w.me().idx();
+        let isCapture = kind == SpecialPowerType::SPECIAL_INFANTRY_CAPTURE_BUILDING;
+        let may = |it: Obj| {
+            let r = Object::getRelationship(w, me, it);
+            // It's ok (in fact necessary for oil derricks) to capture special buildings. It's not polite to capture allies buildings.
+            let isWanted = if isCapture {
+                r != Relationship::ALLIES && Object::getPlayerIndex(w, me) != Object::getPlayerIndex(w, it)
+            } else {
+                r == Relationship::ENEMIES
+            };
+            // The hack disables the vehicle, so we don't want to do it again.
+            let isDone = kind == SpecialPowerType::SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK && w[it].isDisabled();
+            isWanted
+                && !isDone
+                && isInSight(w, it)
+                && ActionManager::canDoSpecialPowerAtObject(w, me, it, CommandSourceType::CMD_FROM_AI, button.m_specialPower, 0, true)
+        };
+        let info = w[me].m_ai.map(|ai| w[ai].m_attackInfo).filter(|info| info.is_some());
+        let far = rules(w).TheAIData.m_attackPriorityDistanceModifier;
+        let (mut best, mut effectivePriority, mut actualPriority) = (None, 0, 0);
+        for (other, _) in iterateObjectsNearToFar(w, Around::Pos(*w[me].getPosition()), scanRange, DistanceCalculationType::FROM_CENTER_2D, may) {
+            let dist = WWMath::Sqrt(getDistanceSquared(w, me, other, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D));
+            let curPriority = match info {
+                Some(info) => AttackPriorityInfo_getPriority(w, info, other),
+                None => (scanRange - dist) as i32,
+            };
+            if curPriority == 0 {
+                continue; // don't attack 0 priority targets.
+            }
+            let modPriority = curPriority.wrapping_sub((dist / far) as i32).max(1);
+            if modPriority > effectivePriority || modPriority == effectivePriority && curPriority > actualPriority {
+                (best, effectivePriority, actualPriority) = (Some(other), modPriority, curPriority)
+            }
+        }
+        best
+    }
+}
+
+/// He lives, and nobody has to find him first.
+fn isInSight(w: &W, it: Obj) -> bool {
+    !w[it].isEffectivelyDead() && !isStealthedAndUndetected(w, w.me().idx(), it)
+}
+/// The button of this name in the set of whose turn it is
+fn myButton(w: &W, name: &AsciiString) -> CommandButtonRef {
+    let (me, rules) = (w.me(), rules(w));
+    let own = w[me].m_more.map(|more| &w[w.mine(more)].m_commandSetStringOverride).filter(|set| !set.is_empty());
+    let set = own.unwrap_or(&Object::getTemplate(w, me.idx()).m_commandSetString);
+    let set = rules.TheNameKeyGenerator.findKey(set).map_or(CommandSetRef::NONE, |key| rules.TheControlBar.m_commandSets.find(key));
+    if name.is_empty() || set.is_none() {
+        return CommandButtonRef::NONE;
+    }
+    let buttons = rules.commandSet(set).m_command;
+    buttons.into_iter().find(|it| it.is_some() && rules.commandButton(*it).m_name == *name).unwrap_or(CommandButtonRef::NONE)
 }

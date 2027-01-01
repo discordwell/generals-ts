@@ -36,7 +36,25 @@ pub enum Seen {
     Message { label: AsciiString },
     /// The voice of the headquarters, EvaMessage
     Eva { message: i32 },
+    /// A number that rises from a place and fades: what somebody has earned or lost. `label` is that of the text around it, the colour has red in its highest byte but one, as GameMakeColor.
+    Floating { label: AsciiString, amount: i32, pos: Coord3D, color: u32 },
+    /// A thing that is a laser goes from one thing, or from `start`, to another one, or to `end`, from now on.
+    Laser { laser: ObjectID, from: ObjectID, to: ObjectID, start: Coord3D, end: Coord3D },
+    /// A particle system by its name, on a thing for so many frames
+    Particles { system: NameKeyType, who: ObjectID, offset: Coord3D, frames: u32 },
+    /// A sound that goes on from a thing until the same comes with `isOn` false
+    Loop { name: AsciiString, who: ObjectID, isOn: bool },
+    /// The animation in which it is takes so many frames: once (setAnimationCompletionTime), or each time anew (setAnimationLoopDuration).
+    Animation { who: ObjectID, frames: u32, isLoop: bool },
+    /// Drawable::flashAsSelected: it shines up for a moment. In the colour of whoever this is, or white for 0.
+    Flash { who: ObjectID, by: ObjectID },
+    /// A particle cannon: its PUCStatus, LaserStatus, and where its beam burns now. `scorch`: it leaves a mark there.
+    Uplink { who: ObjectID, status: PUCStatus, laser: LaserStatus, at: Coord3D, scorch: bool },
+    /// Something at a place that a player should look at: RadarEventType
+    Radar { event: i32, who: ObjectID, pos: Coord3D },
 }
+pub const GREEN: u32 = 0xff00_ff00;
+pub const RED: u32 = 0xffff_0000;
 
 #[derive(Default)]
 pub struct Shown(pub Vec<(Audience, Seen)>);
@@ -55,4 +73,70 @@ impl State for Shown {
 pub fn show(w: &mut W, audience: Audience, seen: Seen) {
     let me = w.me().idx();
     w.then(rank::SHOWN, me, move |w| w.the_mut::<Shown>().0.push((audience, seen)))
+}
+
+/// A sound by its name, from whose turn it is. Nothing where the files give none.
+pub fn sound(w: &mut W, name: &AsciiString) {
+    let me = w.me().idx();
+    let (who, pos) = (w.getID(me), *w[me].getPosition());
+    if !name.is_empty() {
+        show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos })
+    }
+}
+/// UnitSpecificSounds of his template
+pub fn unitSound(w: &mut W, name: &str) {
+    let me = w.me().idx();
+    if let Some(name) = Object::getTemplate(w, me).getPerUnitSound(name.as_bytes()) {
+        sound(w, name)
+    }
+}
+pub fn soundAt(w: &mut W, name: &AsciiString, pos: &Coord3D) {
+    if !name.is_empty() {
+        show(w, Audience::Place, Seen::Sound { name: name.clone(), who: ObjectID::INVALID_ID, pos: *pos })
+    }
+}
+/// A sound that goes on with whoever's turn it is, or that ends.
+pub fn soundLoop(w: &mut W, name: &AsciiString, isOn: bool) {
+    let who = w.getID(w.me().idx());
+    if !name.is_empty() {
+        show(w, Audience::Thing, Seen::Loop { name: name.clone(), who, isOn })
+    }
+}
+/// How long the animation takes that he begins now
+pub fn animationTakes(w: &mut W, frames: u32, isLoop: bool) {
+    let who = w.getID(w.me().idx());
+    show(w, Audience::Thing, Seen::Animation { who, frames, isLoop })
+}
+/// FXList::doFXObj
+pub fn effectOn(w: &mut W, fx: FXListRef, on: Obj) {
+    if fx.is_some() {
+        let (fx, who, pos) = (rules(w).TheFXListStore.keyOf(fx), w.getID(on), *w[on].getPosition());
+        show(w, Audience::Thing, Seen::Effect { fx, who, pos })
+    }
+}
+/// FXList::doFXPos
+pub fn effectAt(w: &mut W, fx: FXListRef, pos: &Coord3D) {
+    if fx.is_some() {
+        let fx = rules(w).TheFXListStore.keyOf(fx);
+        show(w, Audience::Place, Seen::Effect { fx, who: ObjectID::INVALID_ID, pos: *pos })
+    }
+}
+/// What the headquarters says to the player of this object: only to him.
+pub fn evaTo(w: &mut W, whose: Obj, message: EvaMessage) {
+    if let Some(player) = Object::getPlayerIndex(w, whose) {
+        show(w, Audience::Player(player), Seen::Eva { message: message.0 })
+    }
+}
+/// `+$1000` so high above the one for whom it counts
+pub fn cashText(w: &mut W, label: &str, amount: u32, over: Obj, height: Real, color: u32) {
+    let mut pos = *w[over].getPosition();
+    pos.z += height;
+    show(w, Audience::Place, Seen::Floating { label: label.as_bytes().into(), amount: amount as i32, pos, color })
+}
+/// Radar::tryInfiltrationEvent: the player whose thing it is sees on his radar that somebody is at work on it.
+pub fn infiltration(w: &mut W, at: Obj) {
+    if let Some(player) = Object::getPlayerIndex(w, at) {
+        let (who, pos) = (w.getID(at), *w[at].getPosition());
+        show(w, Audience::Player(player), Seen::Radar { event: RadarEventType::RADAR_EVENT_INFILTRATION.0, who, pos })
+    }
 }

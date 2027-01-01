@@ -32,7 +32,7 @@ fields! {
         m_initialTargetPosition: Coord3D, state;
     }
 }
-class!(SpectreGunshipDeploymentUpdate = classes::SPECTRE_GUNSHIP_DEPLOYMENT_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
+class!(SpectreGunshipDeploymentUpdate = classes::SPECTRE_GUNSHIP_DEPLOYMENT_UPDATE, shared, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
 
 impl SpectreGunshipDeploymentUpdate {
     pub const MODULE: ModuleClass = ModuleClass {

@@ -16,11 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: SpecialPowerModule.cpp and SpecialPowerModule.h: when a special power is ready. What it does when it is used is not here yet.
+//! Translated to Rust and changed: of SpecialPowerModule.cpp and SpecialPowerModule.h when a special power is ready, and what the classes derived from it do each in their own way. What happens when it is used stands in the
+//! crate `powers`.
 
 use crate::*;
-use enums::ObjectStatusTypes;
+use enums::{ObjectStatusTypes, WaypointID};
 use fields::fields;
+use math::basetype::Coord3D;
 
 fields! {
     #[derive(Clone)]
@@ -37,10 +39,25 @@ class!(SpecialPowerModule = classes::SPECIAL_POWER_MODULE, shared, open, is Beha
 
 const PERCENT_WHILE_PAUSED: Real = 0.99999;
 
-impl SpecialPowerModule {
-    pub const MODULE: ModuleClass = ModuleClass { constructor: Some(|w, this| SpecialPowerModule::constructor(w, own(this))), ..ModuleClass::of::<Self>() };
+fn specialPowerClass(w: &W, this: Idx<SpecialPowerModule>) -> &'static SpecialPowerModuleInterface {
+    w.the::<ModuleClasses>().get(this.class()).specialPower.unwrap_or_else(|| panic!("{this:?} is no special power"))
+}
+virtuals! {
+    /// Of SpecialPowerModuleInterface what the classes do each in their own way. What is the same for all are functions of `SpecialPowerModule`.
+    pub struct SpecialPowerModuleInterface by specialPowerClass;
+    fn doSpecialPower(w: &mut Now, this: Idx<SpecialPowerModule>, commandOptions: u32);
+    fn doSpecialPowerAtObject(w: &mut Now, this: Idx<SpecialPowerModule>, obj: Obj, commandOptions: u32);
+    fn doSpecialPowerAtLocation(w: &mut Now, this: Idx<SpecialPowerModule>, loc: &Coord3D, angle: Real, commandOptions: u32);
+    fn doSpecialPowerUsingWaypoints(w: &mut Now, this: Idx<SpecialPowerModule>, way: WaypointID, commandOptions: u32);
+    /// The general has purchased this power, or the building that has it is finished.
+    fn onSpecialPowerCreation(w: &mut Now, this: Idx<SpecialPowerModule>);
+    /// If the special power launches a construction site, we need to know the final product for placement purposes.
+    fn getReferenceThingTemplate(w: &W, this: Idx<SpecialPowerModule>) -> ThingTemplateRef;
+}
 
-    fn constructor(w: &mut Now, this: Idx<SpecialPowerModule>) {
+impl SpecialPowerModule {
+    /// What a class does not say itself when its rows are made: `constructor` of `SpecialPowerModule::MODULE`.
+    pub fn construct(w: &mut Now, this: Idx<SpecialPowerModule>) {
         // if we're pre-built, start counting down. A sharedNSync special only startPowerRecharges when first scienced or when executed, since a new module with same SPTemplates may construct at any time.
         let isBuilt = w.owner::<_, Object>(this).is_some_and(|me| !w[me].m_status.test(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION));
         if isBuilt && Self::getSpecialPowerTemplate(w, this).is_some_and(|it| !it.m_sharedNSync) {
@@ -57,7 +74,7 @@ impl SpecialPowerModule {
         template.is_some().then(|| &rules(w).TheSpecialPowerStore[template])
     }
     /// The frame in which it is ready. A power that is shared between all of a player's command centers has it from the player.
-    fn getReadyFrame(w: &W, this: Idx<SpecialPowerModule>) -> u32 {
+    fn readyFrame(w: &W, this: Idx<SpecialPowerModule>) -> u32 {
         let shared = Self::getSpecialPowerTemplate(w, this).filter(|it| it.m_sharedNSync);
         let shared = shared.zip(w.owner::<_, Object>(this)).and_then(|(power, me)| Player_getSpecialPowerReadyFrame(w, me, power));
         shared.unwrap_or(w[this].m_availableOnFrame)
@@ -69,7 +86,7 @@ impl SpecialPowerModule {
     /// Is this special power ready to use
     pub fn isReady(w: &W, this: Idx<SpecialPowerModule>) -> bool {
         let isShared = || Self::getSpecialPowerTemplate(w, this).is_some_and(|it| it.m_sharedNSync);
-        !Self::isForbidden(w, this) && (w[this].m_pausedCount == 0 || isShared()) && w.getFrame() >= Self::getReadyFrame(w, this)
+        !Self::isForbidden(w, this) && (w[this].m_pausedCount == 0 || isShared()) && w.getFrame() >= Self::readyFrame(w, this)
     }
     /// Get the percentage ready a special power is to use: 1 is ready now, 0.5 is 50% ready
     pub fn getPercentReady(w: &W, this: Idx<SpecialPowerModule>) -> Real {
@@ -87,7 +104,26 @@ impl SpecialPowerModule {
             return it.m_pausedPercent;
         }
         let Some(power) = Self::getSpecialPowerTemplate(w, this) else { return 0.0 };
-        1.0 - Self::getReadyFrame(w, this).wrapping_sub(w.getFrame()) as Real / power.m_reloadTime as Real
+        1.0 - Self::readyFrame(w, this).wrapping_sub(w.getFrame()) as Real / power.m_reloadTime as Real
+    }
+    /// The same for the windows: as long as it is paused, the frame goes away from us.
+    pub fn getReadyFrame(w: &W, this: Idx<SpecialPowerModule>) -> u32 {
+        if Self::isForbidden(w, this) {
+            return u32::MAX;
+        }
+        let (it, isShared) = (&w[this], Self::getSpecialPowerTemplate(w, this).is_some_and(|it| it.m_sharedNSync));
+        let isPaused = it.m_pausedCount > 0 || w.owner::<_, Object>(this).is_some_and(|me| w[me].isDisabled());
+        if isPaused && !isShared { it.m_availableOnFrame.wrapping_add(w.getFrame().wrapping_sub(it.m_pausedOnFrame)) } else { Self::readyFrame(w, this) }
+    }
+    pub fn setReadyFrame(w: &mut Now, this: Idx<SpecialPowerModule>, frame: u32) {
+        let now = w.getFrame();
+        w[this].m_availableOnFrame = frame;
+        // If a script should change the ready frame, we need to update the paused frame. This value isn't used directly to determine if paused or not... it uses m_pausedCount.
+        w[this].m_pausedOnFrame = now
+    }
+    /// Nobody may use it: its object is disabled, or not finished yet.
+    pub fn isLocked(w: &W, this: Idx<SpecialPowerModule>) -> bool {
+        Self::isForbidden(w, this) || w.owner::<_, Object>(this).is_some_and(|me| w[me].isDisabled())
     }
     /// A special power has been used: start recharging
     pub fn startPowerRecharge(w: &mut Now, this: Idx<SpecialPowerModule>) {

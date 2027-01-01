@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DefectorSpecialPower.cpp and DefectorSpecialPower.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DefectorSpecialPower.cpp and DefectorSpecialPower.h: talks an enemy over.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,19 @@ fields! {
 class!(DefectorSpecialPower = classes::DEFECTOR_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl DefectorSpecialPower {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        specialPower: Some(&SpecialPowerModuleInterface {
+            // only allowed at objects
+            doSpecialPowerAtLocation: |_, _, _, _, _| {},
+            doSpecialPowerAtObject: |w, this, obj, commandOptions| {
+                let Some((_, player)) = SpecialPowerModule::who(w, this).filter(|(me, _)| !w[*me].isDisabled()) else { return };
+                SpecialPowerModule::doSpecialPowerAtObject(w, this, obj, commandOptions);
+                let time = SpecialPowerModule::getSpecialPowerTemplate(w, this).map_or(0, |power| power.m_detectionTime);
+                let team = w[player].m_defaultTeam;
+                Object::defect(w, obj, team, time)
+            },
+            ..SpecialPowerModule::SPECIAL_POWER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

@@ -32,5 +32,25 @@ fields! {
 class!(SpecialPowerCompletionDie = classes::SPECIAL_POWER_COMPLETION_DIE, private, is DieModule BehaviorModule);
 
 impl SpecialPowerCompletionDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("SpecialPowerCompletionDie.onDie")), ..ModuleClass::of::<Self>() };
+    /// Die method responsible for telling TheScriptEngine that a special power has been completed
+    pub const MODULE: ModuleClass = ModuleClass {
+        onDie: Some(|w, this, damageInfo| {
+            let Some(me) = crate::whoDies(w, this, damageInfo) else { return };
+            let this = own::<Self>(this);
+            let data = data::<SpecialPowerCompletionDieModuleData>(w, this);
+            let player = Object::getPlayerIndex(w, me);
+            if let Some(player) = player.filter(|_| w[this].m_creatorID != ObjectID::INVALID_ID) {
+                let creator = w[this].m_creatorID;
+                let name = &rules(w).specialPower(data.m_specialPowerTemplate).m_name;
+                ScriptEngine_notifyOfCompletedSpecialPower(w, player, name, creator)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+    /// Whose power it was. Only the first one counts.
+    pub fn setCreator(w: &mut Now, this: Idx<Self>, creatorID: ObjectID) {
+        if !w[this].m_creatorSet {
+            (w[this].m_creatorSet, w[this].m_creatorID) = (true, creatorID)
+        }
+    }
 }

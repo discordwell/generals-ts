@@ -302,7 +302,7 @@ pub fn findClosestEnemy(w: &W, me: Obj, range: Real, qualifiers: i32, info: Atta
 }
 
 /// PartitionFilterStealthedAndUndetected
-fn isStealthedAndUndetected(w: &W, me: Obj, it: Obj) -> bool {
+pub fn isStealthedAndUndetected(w: &W, me: Obj, it: Obj) -> bool {
     let him = &w[it];
     let isDetected = |it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
     let myPlayer = Object::getPlayerIndex(w, me);

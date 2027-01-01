@@ -207,6 +207,7 @@ mod upgradedie;
 mod upgrademodule;
 mod veterancycratecollide;
 mod veterancygaincreate;
+mod w3dlaserdraw;
 mod w3dmodeldraw;
 mod waveguideupdate;
 mod weaponbonusupdate;
@@ -398,6 +399,7 @@ pub use upgradedie::*;
 pub use upgrademodule::*;
 pub use veterancycratecollide::*;
 pub use veterancygaincreate::*;
+pub use w3dlaserdraw::*;
 pub use w3dmodeldraw::*;
 pub use waveguideupdate::*;
 pub use weaponbonusupdate::*;
@@ -773,7 +775,7 @@ pub static TheModuleFactory: &[ModuleTemplate] = &[
     draw("W3DDefaultDraw"),
     draw("W3DDebrisDraw"),
     model("W3DModelDraw"),
-    draw("W3DLaserDraw"),
+    seen::<W3DLaserDrawModuleData>("W3DLaserDraw"),
     model("W3DOverlordTankDraw"),
     model("W3DOverlordTruckDraw"),
     model("W3DOverlordAircraftDraw"),

@@ -16,9 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of OCLUpdate.cpp and OCLUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: OCLUpdate.cpp and OCLUpdate.h: makes something every so often: a supply drop zone, an oil derrick in a mission.
 
+use crate::*;
 use bitflags::DisabledMaskType;
+use damage::createAtPosition;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -34,6 +37,70 @@ fields! {
 class!(OCLUpdate = classes::OCL_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl OCLUpdate {
-    pub const MODULE: ModuleClass =
-        ModuleClass { update: Some(|_, _| later("OCLUpdate.update")), disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| Self::update(w, this.cast())),
+        // While it is disabled its time is put off.
+        disabledTypesToProcess: Some(|_, _| DisabledMaskType::ALL),
+        ..ModuleClass::of::<Self>()
+    };
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        let me = w.me();
+        if w[me].isDisabled() {
+            // 0 says that its time has not begun. A closed fault: whatever is disabled while it is finished counts up from there.
+            if w[this].m_nextCreationFrame != 0 || !w.isOptimized() {
+                w[this].m_nextCreationFrame = w[this].m_nextCreationFrame.wrapping_add(1)
+            }
+            return UPDATE_SLEEP_NONE;
+        }
+        let data = data::<OCLUpdateModuleData>(w, this.idx());
+        // Its player, if it is one who plays and not the neutral one or the civilians
+        let owner = Object::getControllingPlayer(w, me.idx());
+        if data.m_isFactionTriggered {
+            let color = owner.map(|player| &w[player]).filter(|player| player.m_isPlayableSide).map(|player| player.m_color);
+            match color {
+                // If this is no longer under player control, then we set the faction to neutral
+                None => w[this].m_isFactionNeutral = true,
+                // A player captures the building, or another one: reset the timer
+                Some(color) if w[this].m_isFactionNeutral || w[this].m_currentPlayerColor != color => {
+                    (w[this].m_currentPlayerColor, w[this].m_isFactionNeutral) = (color, false);
+                    Self::setNextCreationFrame(w, this)
+                }
+                _ => {}
+            }
+            if w[this].m_isFactionNeutral {
+                return UPDATE_SLEEP_NONE;
+            }
+        }
+        // too soon, or not built yet
+        if w.getFrame() < w[this].m_nextCreationFrame || w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+            return UPDATE_SLEEP_NONE;
+        }
+        // You don't get to actually spread the first try, you start on a timer, then go
+        let isFirst = w[this].m_nextCreationFrame == 0;
+        Self::setNextCreationFrame(w, this);
+        if isFirst {
+            return UPDATE_SLEEP_NONE;
+        }
+        let ocl = if data.m_isFactionTriggered {
+            let side = owner.map(|player| &w[player].m_side);
+            data.m_factionOCL.iter().find(|info| Some(&info.m_factionName) == side).map_or(ObjectCreationListRef::NONE, |info| info.m_ocl)
+        } else {
+            data.m_ocl
+        };
+        if ocl.is_some() {
+            let (me, pos, angle) = (me.idx(), *w[me].getPosition(), w[me].getOrientation());
+            let from = if data.m_isCreateAtEdge { findClosestEdgePoint(w, &pos) } else { pos };
+            w.then(rank::MAKE, me, move |w| {
+                createAtPosition(w, ocl, Some(me), &from, Some(pos), angle, 0);
+            })
+        }
+        UPDATE_SLEEP_NONE
+    }
+    pub fn setNextCreationFrame(w: &mut W, this: Mine<Self>) {
+        let data = data::<OCLUpdateModuleData>(w, this.idx());
+        let delay = w.int(data.m_minDelay as i32, data.m_maxDelay as i32) as u32;
+        let now = w.getFrame();
+        (w[this].m_timerStartedFrame, w[this].m_nextCreationFrame) = (now, now.wrapping_add(delay))
+    }
 }

@@ -30,5 +30,16 @@ fields! {
 class!(SpecialPowerCreate = classes::SPECIAL_POWER_CREATE, private, is CreateModule BehaviorModule);
 
 impl SpecialPowerCreate {
-    pub const MODULE: ModuleClass = ModuleClass { onBuildComplete: Some(|_, _| notYet("SpecialPowerCreate.onBuildComplete")), ..ModuleClass::of::<Self>() };
+    /// When a building is created, tell special powers to start counting down
+    pub const MODULE: ModuleClass = ModuleClass {
+        onBuildComplete: Some(|w, _| {
+            let me = w.me().idx();
+            for module in w[me].m_behaviors.clone().iter().copied() {
+                if moduleClass(w, module).specialPower.is_some() {
+                    SpecialPowerModuleInterface::onSpecialPowerCreation(w, module.cast())
+                }
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

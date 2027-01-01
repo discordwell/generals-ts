@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SpyVisionSpecialPower.cpp and SpyVisionSpecialPower.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SpyVisionSpecialPower.cpp and SpyVisionSpecialPower.h: its player sees what an enemy sees. The more prisoners, the longer.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,24 @@ fields! {
 class!(SpyVisionSpecialPower = classes::SPY_VISION_SPECIAL_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl SpyVisionSpecialPower {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        specialPower: Some(&SpecialPowerModuleInterface {
+            doSpecialPower: |w, this, commandOptions| {
+                let Some(me) = w.owner::<_, Object>(this).filter(|me| !w[*me].isDisabled()) else { return };
+                SpecialPowerModule::doSpecialPower(w, this, commandOptions);
+                let data = data::<SpyVisionSpecialPowerModuleData>(w, this);
+                let mut duration = data.m_baseDurationInFrames;
+                if let Some(contain) = w[me].m_contain {
+                    // for every captured unit we get a bonus, and cap at the max
+                    let prisoners = w[contain].m_containList.len() as u32;
+                    duration = duration.wrapping_add(prisoners.wrapping_mul(data.m_bonusDurationPerCapturedInFrames)).min(data.m_maxDurationInFrames)
+                }
+                if let Some(update) = Object::findModule::<SpyVisionUpdate>(w, me) {
+                    SpyVisionUpdate::activateSpyVision(w, update, duration)
+                }
+            },
+            ..SpecialPowerModule::SPECIAL_POWER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

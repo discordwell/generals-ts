@@ -41,7 +41,7 @@ fields! {
         m_targetingReticleDecal: RadiusDecal, state;
     }
 }
-class!(SpectreGunshipUpdate = classes::SPECTRE_GUNSHIP_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
+class!(SpectreGunshipUpdate = classes::SPECTRE_GUNSHIP_UPDATE, shared, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
 
 impl SpectreGunshipUpdate {
     pub const MODULE: ModuleClass = ModuleClass {

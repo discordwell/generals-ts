@@ -16,10 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of StickyBombUpdate.cpp and StickyBombUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: StickyBombUpdate.cpp and StickyBombUpdate.h: a bomb that sticks to somebody and rides with him, until its time is over or its owner says so.
 
+use crate::*;
+use damage::*;
 use enums::*;
 use fields::fields;
+use math::basetype::Coord3D;
 use object::*;
 
 fields! {
@@ -35,7 +38,108 @@ class!(StickyBombUpdate = classes::STICKY_BOMB_UPDATE, private, is UpdateModule 
 impl StickyBombUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
-        update: Some(|_, _| later("StickyBombUpdate.update")),
+        update: Some(|w, this| Self::update(w, this.cast())),
         ..ModuleClass::of::<Self>()
     };
+
+    /// RebuildHoleBehavior::transferBombs: those that stick to this one stick to that one.
+    pub fn transferBombs(w: &mut Now, from: ObjectID, to: Obj) {
+        let id = w.getID(to);
+        let bombs: Vec<Idx<StickyBombUpdate>> = w.all::<StickyBombUpdate>().filter(|bomb| w[*bomb].m_targetID == from).collect();
+        bombs.into_iter().for_each(|bomb| w[bomb].m_targetID = id)
+    }
+    pub fn isTimedBomb(&self) -> bool {
+        self.m_dieFrame > 0
+    }
+
+    /// It is put on `target` by `bomber`, or at a place of its own.
+    pub fn initStickyBomb(w: &mut Now, this: Idx<Self>, target: Option<Obj>, bomber: Option<Obj>, specificPos: Option<&Coord3D>) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let targetID = target.map_or(ObjectID::INVALID_ID, |target| w.getID(target));
+        w[this].m_targetID = targetID;
+        // Set the target as the producer ID -- so we can access it from other areas.
+        w[me].m_producerID = targetID;
+        let (now, second) = (w.getFrame(), stepsPerSecond(w));
+        let dieFrame = Object::findModule::<LifetimeUpdate>(w, me).map(|update| w[update].m_dieFrame);
+        (w[this].m_dieFrame, w[this].m_nextPingFrame) = match dieFrame {
+            // we are a timer bomb: it pings with each whole second that is left.
+            Some(die) => (die, die - die.wrapping_sub(now) / second * second),
+            // we are a remotely triggered bomb.
+            None => (0, now + second),
+        };
+        wake(w, me, this, UPDATE_SLEEP_NONE);
+
+        let Some(target) = target else { return };
+        let mut pos = *w[target].getPosition();
+        // On a structure the bomb stays where it was put, at ground height, so that a mine clearing unit can get to it later.
+        let put = specificPos.copied().or(bomber.filter(|_| Object::isKindOf(w, target, KindOfType::KINDOF_IMMOBILE)).map(|bomber| *w[bomber].getPosition()));
+        match put {
+            Some(put) => pos = Coord3D { z: groundHeight(w, put.x, put.y), ..put },
+            None => pos.z += data::<StickyBombUpdateModuleData>(w, this).m_offsetZ, // ride on the roof of the truck/tank
+        }
+        setPosition(&mut w.be(me), &pos);
+        // so the poor victim can trigger us from assorted places
+        if Object::isKindOf(w, me, KindOfType::KINDOF_BOOBY_TRAP) {
+            w[target].setStatus(ObjectStatusTypes::OBJECT_STATUS_BOOBY_TRAPPED, true)
+        }
+        unitSound(&mut w.be(me), "StickyBombCreated")
+    }
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        let me = w.me();
+        if let Some(target) = w.findObjectByID(w[this].m_targetID) {
+            if w[target].isEffectivelyDead() {
+                destroyMe(w);
+                return UPDATE_SLEEP_NONE;
+            }
+            let pos = if Object::isKindOf(w, target, KindOfType::KINDOF_IMMOBILE) {
+                // keep it at ground height for mine clearing units to reach
+                let pos = *w[me].getPosition();
+                Coord3D { z: groundHeight(w, pos.x, pos.y), ..pos }
+            } else {
+                // make the bomb follow the target around
+                let pos = *w[target].getPosition();
+                Coord3D { z: pos.z + data::<StickyBombUpdateModuleData>(w, this.idx()).m_offsetZ, ..pos }
+            };
+            setPosition(w, &pos)
+        }
+        if w.getFrame() >= w[this].m_nextPingFrame {
+            w[this].m_nextPingFrame += stepsPerSecond(w);
+            unitSound(w, "UnitBombPing")
+        }
+        UPDATE_SLEEP_NONE
+    }
+
+    pub fn detonate(w: &mut Now, this: Idx<Self>) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        deed!(w, StickyBombUpdate.detonate, me);
+        let data = data::<StickyBombUpdateModuleData>(w, this);
+        let on = w.findObjectByID(w[this].m_targetID);
+        if let Some(on) = on.filter(|_| data.m_geometryBasedDamageWeaponTemplate.is_some()) {
+            // We need to hurt people based on the size of the thing we are on.  The radius in our weapon is the radius beyond our borders
+            let weapon = &rules(w).TheWeaponStore[data.m_geometryBasedDamageWeaponTemplate];
+            let boundingCircle = w[on].m_geometryInfo.getBoundingCircleRadius();
+            let (primary, secondary) = (weapon.m_primaryDamageRadius + boundingCircle, weapon.m_secondaryDamageRadius + boundingCircle);
+            let radius = if primary > secondary { primary } else { secondary };
+            let pos = *w[on].getPosition();
+            let harm = DamageInfoInput {
+                m_damageType: weapon.m_damageType,
+                m_deathType: weapon.m_deathType,
+                m_sourceID: w.getID(me),
+                m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(0, |player| Players::of(player).mask()),
+                m_damageStatusType: weapon.m_damageStatusType,
+                ..Default::default()
+            };
+            for (victim, distance) in iterateObjectsInRange(w, Around::Pos(pos), radius, DistanceCalculationType::FROM_BOUNDINGSPHERE_3D, |_| true) {
+                let m_amount = if distance <= primary * primary { weapon.m_primaryDamage } else { weapon.m_secondaryDamage };
+                Object_attemptDamage(w, victim, &mut DamageInfo { in_: DamageInfoInput { m_amount, ..harm }, ..Default::default() })
+            }
+            // And we make FX based on that size too.
+            effectAt(&mut w.be(me), data.m_geometryBasedDamageFX, &pos)
+        }
+        if let Some(on) = on.filter(|_| Object::isKindOf(w, me, KindOfType::KINDOF_BOOBY_TRAP)) {
+            w[on].setStatus(ObjectStatusTypes::OBJECT_STATUS_BOOBY_TRAPPED, false)
+        }
+        Object_kill(w, me) // Most things just fire weapons in their death modules
+    }
 }

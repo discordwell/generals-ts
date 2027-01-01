@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of BaikonurLaunchPower.cpp and BaikonurLaunchPower.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: BaikonurLaunchPower.cpp and BaikonurLaunchPower.h: the gate of the rocket opens, or the rocket bursts somewhere.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +32,24 @@ fields! {
 class!(BaikonurLaunchPower = classes::BAIKONUR_LAUNCH_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl BaikonurLaunchPower {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { specialPower: Some(&Self::SPECIAL_POWER), ..ModuleClass::of::<Self>() };
+    const SPECIAL_POWER: SpecialPowerModuleInterface = SpecialPowerModuleInterface {
+        doSpecialPower: |w, this, commandOptions| {
+            let Some(me) = w.owner::<_, Object>(this).filter(|me| !w[*me].isDisabled()) else { return };
+            SpecialPowerModule::doSpecialPower(w, this, commandOptions);
+            w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_DOOR_1_OPENING, true)
+        },
+        doSpecialPowerAtLocation: |w, this, loc, angle, commandOptions| {
+            let Some(me) = w.owner::<_, Object>(this).filter(|me| !w[*me].isDisabled()) else { return };
+            SpecialPowerModule::doSpecialPowerAtLocation(w, this, loc, angle, commandOptions);
+            // Create the detonation
+            let what = findTemplate(w, &data::<BaikonurLaunchPowerModuleData>(w, this).m_detonationObject);
+            if what.is_some() {
+                let team = w[me].m_team;
+                let detonation = TheThingFactory_newObject(w, what, team);
+                setPosition(&mut w.be(detonation), loc)
+            }
+        },
+        ..SpecialPowerModule::SPECIAL_POWER
+    };
 }

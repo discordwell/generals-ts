@@ -46,4 +46,13 @@ impl DeletionUpdate {
         }),
         ..ModuleClass::of::<Self>()
     };
+    /// It is to live for so long from now on.
+    pub fn setLifetimeRange(w: &mut Now, this: Idx<Self>, minFrames: u32, maxFrames: u32) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let mut w = w.be(me);
+        let delay = w.int(minFrames as i32, maxFrames as i32).max(1) as u32;
+        w[this].m_dieFrame = w.getFrame().wrapping_add(delay);
+        let this = w.mine(this);
+        setWakeFrame(&mut w, this, delay)
+    }
 }

@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of CleanupAreaPower.cpp and CleanupAreaPower.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: CleanupAreaPower.cpp and CleanupAreaPower.h: its unit goes over a place and cleans it.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,18 @@ fields! {
 class!(CleanupAreaPower = classes::CLEANUP_AREA_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl CleanupAreaPower {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        specialPower: Some(&SpecialPowerModuleInterface {
+            // Does not call the base class: the power is neither triggered nor recharged.
+            doSpecialPowerAtLocation: |w, this, loc, _, _| {
+                let Some(me) = w.owner::<_, Object>(this).filter(|me| !w[*me].isDisabled()) else { return };
+                let range = data::<CleanupAreaPowerModuleData>(w, this).m_cleanupMoveRange;
+                if let Some(update) = Object::findModule::<CleanupHazardUpdate>(w, me) {
+                    CleanupHazardUpdate::setCleanupAreaParameters(w, update, loc, range)
+                }
+            },
+            ..SpecialPowerModule::SPECIAL_POWER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

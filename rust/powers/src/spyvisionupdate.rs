@@ -16,10 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SpyVisionUpdate.cpp and SpyVisionUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SpyVisionUpdate.cpp and SpyVisionUpdate.h: its player sees what all enemies see, or some kinds of their units: for a while, or as long as it stands.
 
+use crate::*;
 use fields::fields;
 use object::*;
+use world::BehaviorModule;
 
 fields! {
     #[derive(Clone)]
@@ -37,10 +39,115 @@ class!(SpyVisionUpdate = classes::SPY_VISION_UPDATE, private, is UpdateModule Be
 impl SpyVisionUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
-        update: Some(|_, _| later("SpyVisionUpdate.update")),
-        onDelete: Some(|_, _| notYet("SpyVisionUpdate.onDelete")),
-        upgradeImplementation: Some(|_, _| notYet("SpyVisionUpdate.upgradeImplementation")),
-        onCapture: Some(|_, _, _, _| notYet("SpyVisionUpdate.onCapture")),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        upgradeMux: Some(upgradeMux!(SpyVisionUpdate, SpyVisionUpdateModuleData)),
+        upgradeImplementation: Some(|w, this| {
+            let data = data::<SpyVisionUpdateModuleData>(w, this);
+            if data.m_needsUpgrade && !w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted {
+                // If zero, will turn on permanently.  And it does the wake up setting
+                Self::activateSpyVision(w, own(this), data.m_selfPoweredDuration)
+            }
+        }),
+        // If on, flick the switch real fast to get everything to update for the new owner
+        onCapture: Some(|w, this, old, new| {
+            if w[own::<Self>(this)].m_currentlyActive {
+                Self::doActivationWork(w, own(this), old, false);
+                Self::doActivationWork(w, own(this), new, true)
+            }
+        }),
+        onDisabledEdge: Some(|w, this, nowDisabled| Self::setDisabledUntilFrame(w, own(this), if nowDisabled { u32::MAX } else { 0 })),
+        // If I was left on at the time of death, then turn me off.
+        onDelete: Some(|w, this| Self::turn(w, own(this), false)),
         ..ModuleClass::of::<Self>()
     };
+
+    /// For so many frames, or for ever with 0
+    pub fn activateSpyVision(w: &mut Now, this: Idx<Self>, duration: u32) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        w[this].m_deactivateFrame = if duration == 0 { u32::MAX } else { w.getFrame().wrapping_add(duration) };
+        if let Some(player) = Object::getPlayerIndex(w, me) {
+            Self::doActivationWork(w, this, player, true)
+        }
+        wake(w, me, this, if duration == 0 { UPDATE_SLEEP_FOREVER } else { duration })
+    }
+    fn setDisabledUntilFrame(w: &mut Now, this: Idx<Self>, frame: u32) {
+        let (Some(me), now) = (w.owner::<_, Object>(this), w.getFrame()) else { return };
+        // Mark it so we can turn it on again on next update.
+        w[this].m_resetTimersNextUpdate = true;
+        if frame > now {
+            // Turn off the spy vision now since we are disabled, and sleep until the disabled has expired.
+            Self::turn(w, this, false);
+            w[this].m_disabledUntilFrame = frame;
+            wake(w, me, this, (frame - now).min(UPDATE_SLEEP_FOREVER))
+        } else {
+            // Else it is a wakeup message.  Update does the turning on.
+            w[this].m_disabledUntilFrame = now;
+            wake(w, me, this, UPDATE_SLEEP_NONE)
+        }
+    }
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        let data = data::<SpyVisionUpdateModuleData>(w, this.idx());
+        let (me, it, now) = (w.me().idx(), this.idx(), w.getFrame());
+        // Once disable has complete and we are waking up from it, then reset the interval so it has to wait before going on again. If it doesn't have an interval, we turn it on immediately, but only for self powered objects.
+        if std::mem::take(&mut w[this].m_resetTimersNextUpdate) && data.m_selfPowered {
+            if data.m_selfPoweredInterval != 0 {
+                return data.m_selfPoweredInterval;
+            }
+            w[this].m_currentlyActive = true;
+            w.then(rank::COUNT, me, move |w| Self::spy(w, it, true));
+            return UPDATE_SLEEP_FOREVER;
+        }
+        let wasActive = w[this].m_currentlyActive;
+        if wasActive && w[this].m_deactivateFrame <= now {
+            (w[this].m_currentlyActive, w[this].m_deactivateFrame) = (false, 0);
+            w.then(rank::COUNT, me, move |w| Self::spy(w, it, false))
+        } else if !wasActive && data.m_selfPowered {
+            w[this].m_currentlyActive = true;
+            w[this].m_deactivateFrame = if data.m_selfPoweredDuration == 0 { u32::MAX } else { now.wrapping_add(data.m_selfPoweredDuration) };
+            w.then(rank::COUNT, me, move |w| Self::spy(w, it, true))
+        }
+        match (data.m_selfPowered, w[this].m_currentlyActive) {
+            (false, _) => UPDATE_SLEEP_FOREVER,
+            (true, true) => data.m_selfPoweredDuration,
+            (true, false) => data.m_selfPoweredInterval,
+        }
+    }
+
+    /// On or off, unless it is that already
+    fn turn(w: &mut Now, this: Idx<Self>, setting: bool) {
+        if w[this].m_currentlyActive != setting {
+            w[this].m_currentlyActive = setting;
+            Self::spy(w, this, setting)
+        }
+    }
+    fn spy(w: &mut Now, this: Idx<Self>, setting: bool) {
+        if let Some(player) = w.owner::<_, Object>(this).and_then(|me| Object::getPlayerIndex(w, me)) {
+            Self::doActivationWork(w, this, player, setting)
+        }
+    }
+    fn doActivationWork(w: &mut Now, this: Idx<Self>, playerToSetFor: u8, setting: bool) {
+        let whichUnits = data::<SpyVisionUpdateModuleData>(w, this).m_spyOnKindof;
+        let enemies = w.the::<PlayerList>().m_enemies[playerToSetFor as usize];
+        for enemy in enemies.iter() {
+            let enemy = w.the::<PlayerList>().getNthPlayer(enemy);
+            let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, whichUnits)).collect();
+            spied.into_iter().for_each(|it| setVisionSpied(w, it, setting, playerToSetFor))
+        }
+        w[this].m_currentlyActive = setting
+    }
+}
+
+/// Object::setVisionSpied: what it sees that player sees too, as long as anybody does this for him.
+pub fn setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8) {
+    let Some(more) = w[this].m_more else { return };
+    let Some(count) = w[more].m_visionSpiedBy.get_mut(byWhom as usize) else { return notYet("spies among more than 16 players") };
+    *count += if setting { 1 } else { -1 };
+    // If this setting is an edge trigger on the reference count, I need to refresh
+    if *count == setting as i32 {
+        let bit = 1 << byWhom;
+        let mask = &mut w[more].m_visionSpiedMask;
+        *mask = if setting { *mask | bit } else { *mask & !bit };
+        Object_handlePartitionCellMaintenance(w, this)
+    }
 }

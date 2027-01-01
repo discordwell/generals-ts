@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of CashBountyPower.cpp and CashBountyPower.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: CashBountyPower.cpp and CashBountyPower.h: its player gets a part of what his victims have cost.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,31 @@ fields! {
 class!(CashBountyPower = classes::CASH_BOUNTY_POWER, shared, is SpecialPowerModule BehaviorModule);
 
 impl CashBountyPower {
-    pub const MODULE: ModuleClass = ModuleClass { onObjectCreated: Some(|_, _| notYet("CashBountyPower.onObjectCreated")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        onObjectCreated: Some(|w, this| {
+            let this: Idx<SpecialPowerModule> = own(this);
+            let needed = SpecialPowerModule::getSpecialPowerTemplate(w, this).map(|power| power.m_requiredScience);
+            if SpecialPowerModule::who(w, this).zip(needed).is_some_and(|((_, player), science)| w[player].hasScience(science)) {
+                Self::raise(w, this)
+            }
+        }),
+        specialPower: Some(&SpecialPowerModuleInterface {
+            doSpecialPower: |_, _, _| {},
+            onSpecialPowerCreation: |w, this| {
+                SpecialPowerModule::onSpecialPowerCreation(w, this);
+                Self::raise(w, this)
+            },
+            ..SpecialPowerModule::SPECIAL_POWER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+    /// The highest one counts.
+    fn raise(w: &mut Now, this: Idx<SpecialPowerModule>) {
+        let bounty = data::<CashBountyPowerModuleData>(w, this).m_defaultBounty;
+        if let Some((_, player)) = SpecialPowerModule::who(w, this)
+            && bounty > w[player].m_cashBountyPercent
+        {
+            w[player].m_cashBountyPercent = bounty
+        }
+    }
 }

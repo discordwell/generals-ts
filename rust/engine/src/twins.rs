@@ -35,6 +35,8 @@ mod has {
     pub const IDLE: u32 = 4096;
     /// Inside of whom it is, or 0. These words come before those of its place.
     pub const INSIDE: u32 = 8192;
+    /// How many special powers, and of each 5 words: in which frame it is ready, how often it is paused, since when, how far it was then, and when it is ready for all buildings of its player that have it
+    pub const POWERS: u32 = 1 << 20;
 }
 
 /// What the page knows of a thing.
@@ -54,6 +56,7 @@ struct Told {
     upgrades: u128,
     idle: u32,
     inside: u32,
+    powers: Vec<u32>,
 }
 
 #[derive(Default)]
@@ -104,6 +107,22 @@ fn production(w: &World, object: Obj) -> Vec<u32> {
     }
     to
 }
+/// A power that no building of its player shares has this in the place of its player's frame.
+const NOT_SHARED: u32 = u32::MAX;
+fn powers(w: &World, object: Obj) -> Vec<u32> {
+    let (it, rules) = (&w[object], w.rules::<Rules>());
+    let player = it.m_team.map(|team| w.the::<PlayerList>().getNthPlayer(w[team].m_player)).filter(|_| it.m_specialPowerBits.any());
+    let Some(player) = player else { return Vec::new() };
+    let all = it.m_behaviors.iter().filter_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module));
+    all.flat_map(|module| {
+        let data: &SpecialPowerModuleData = rules.moduleDatas.get(w[module].m_moduleData);
+        let power = Some(data.m_specialPowerTemplate).filter(|it| it.is_some()).map(|it| rules.specialPower(it)).filter(|it| it.m_sharedNSync);
+        let it = &w[module];
+        let shared = power.map_or(NOT_SHARED, |power| w[player].getSpecialPowerReadyFrame(power).unwrap_or(0));
+        [it.m_availableOnFrame, it.m_pausedCount as u32, it.m_pausedOnFrame, it.m_pausedPercent.to_bits(), shared]
+    })
+    .collect()
+}
 fn text(to: &mut Vec<u32>, text: &[u8]) {
     to.push(text.len() as u32);
     to.extend(text.chunks(4).map(|four| four.iter().rev().fold(0, |word, &byte| word << 8 | byte as u32)))
@@ -145,6 +164,7 @@ fn look(w: &World, object: Obj) -> Told {
         upgrades: it.m_objectUpgradesCompleted.0,
         idle: 0,
         inside: it.m_containedBy.map_or(0, |container| w.number(container)),
+        powers: powers(w, object),
     }
 }
 
@@ -230,6 +250,7 @@ impl Twins {
             put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
             put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
             put(now.idle != told.idle, has::IDLE, &[now.idle]);
+            put(now.powers != told.powers, has::POWERS, &[&[now.powers.len() as u32 / 5], &now.powers[..]].concat());
             if mask == 0 {
                 to.truncate(at);
                 continue;
@@ -283,6 +304,14 @@ mod kind {
     pub const EVA: u32 = 8;
     /// The names of what was asked for and is not written yet: all of them, when there is one more
     pub const MISSING: u32 = 9;
+    pub const FLOATING: u32 = 10;
+    pub const LASER: u32 = 11;
+    pub const PARTICLES: u32 = 12;
+    pub const LOOP: u32 = 13;
+    pub const ANIMATION: u32 = 14;
+    pub const FLASH: u32 = 15;
+    pub const UPLINK: u32 = 17;
+    pub const RADAR: u32 = 18;
 }
 /// Its kind, for whom it is (two words), and what it says.
 fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
@@ -334,6 +363,47 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Eva { message } => {
             begin(to, kind::EVA);
             to.push(*message as u32)
+        }
+        Seen::Floating { label, amount, pos, color } => {
+            begin(to, kind::FLOATING);
+            to.extend([*amount as u32, *color]);
+            to.extend(coord(pos));
+            text(to, label)
+        }
+        Seen::Laser { laser, from, to: target, start, end } => {
+            begin(to, kind::LASER);
+            to.extend([laser.0 as u32, from.0 as u32, target.0 as u32]);
+            to.extend(coord(start));
+            to.extend(coord(end))
+        }
+        Seen::Particles { system, who, offset, frames } => {
+            begin(to, kind::PARTICLES);
+            to.extend([who.0 as u32, *frames]);
+            to.extend(coord(offset));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
+        }
+        Seen::Loop { name, who, isOn } => {
+            begin(to, kind::LOOP);
+            to.extend([who.0 as u32, *isOn as u32]);
+            text(to, name)
+        }
+        Seen::Animation { who, frames, isLoop } => {
+            begin(to, kind::ANIMATION);
+            to.extend([who.0 as u32, *frames, *isLoop as u32])
+        }
+        Seen::Flash { who, by } => {
+            begin(to, kind::FLASH);
+            to.extend([who.0 as u32, by.0 as u32])
+        }
+        Seen::Uplink { who, status, laser, at, scorch } => {
+            begin(to, kind::UPLINK);
+            to.extend([who.0 as u32, status.0 as u32, laser.0 as u32, *scorch as u32]);
+            to.extend(coord(at))
+        }
+        Seen::Radar { event, who, pos } => {
+            begin(to, kind::RADAR);
+            to.extend([*event as u32, who.0 as u32]);
+            to.extend(coord(pos))
         }
     }
 }

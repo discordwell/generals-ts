@@ -200,6 +200,35 @@ fields! {
     }
 }
 fields! {
+    #[derive(Clone)]
+    pub struct BattlePlanBonuses, state {
+        m_armorScalar: Real, state;
+        /// Represents having weapon bonuses for bombardment plan
+        m_bombardment: i32, state;
+        /// Represents having weapon bonuses for searchAndDestroy plan
+        m_searchAndDestroy: i32, state;
+        /// Represents having weapon bonuses for holdTheLine plan
+        m_holdTheLine: i32, state;
+        m_sightRangeScalar: Real, state;
+        m_validKindOf: KindOfMaskType, state;
+        m_invalidKindOf: KindOfMaskType, state;
+    }
+}
+
+xfer::saved_fields!(BattlePlanBonuses { m_armorScalar m_bombardment m_searchAndDestroy m_holdTheLine m_sightRangeScalar m_validKindOf m_invalidKindOf });
+
+fields! {
+    /// A special power that all command centers of a player share
+    #[derive(Clone, Copy)]
+    pub struct SpecialPowerReadyTimerType, state {
+        /// The ID of a SpecialPowerTemplate
+        m_templateID: u32, state;
+        m_readyFrame: u32, state;
+    }
+}
+xfer::saved_fields!(SpecialPowerReadyTimerType { m_templateID m_readyFrame });
+
+fields! {
     /// A "player" is an entity that has a set of teams and things. Whoever wants to know who is his ally asks `PlayerList`.
     #[derive(Clone)]
     pub struct Player, state {
@@ -264,6 +293,11 @@ fields! {
         /// ResourceGatheringManager's: all that there are, whosever they are, in the order in which they have come
         m_supplyWarehouses: Vec<ObjectID>, state;
         m_supplyCenters: Vec<ObjectID>, state;
+        m_specialPowerReadyTimerList: Vec<SpecialPowerReadyTimerType>, state;
+        m_battlePlanBonuses: Option<BattlePlanBonuses>, state;
+        m_bombardBattlePlans: i32, state;
+        m_holdTheLineBattlePlans: i32, state;
+        m_searchAndDestroyBattlePlans: i32, state;
         /// Not in the C++: the building that hasAnyBuildings has found last. Mostly it still stands.
         m_foundBuilding: ObjectID, state;
         m_tunnelSystem: TunnelTracker, state;
@@ -289,6 +323,19 @@ impl Player {
     }
     pub fn hasScience(&self, science: ScienceType) -> bool {
         self.m_sciences.contains(&science)
+    }
+    pub fn getNumBattlePlansActive(&self) -> i32 {
+        self.m_bombardBattlePlans + self.m_holdTheLineBattlePlans + self.m_searchAndDestroyBattlePlans
+    }
+    /// Of a power that all command centers of a player share: when it is ready. None as long as none of them has had to do with it: then it is ready at once.
+    pub fn getSpecialPowerReadyFrame(&self, power: &SpecialPowerTemplate) -> Option<u32> {
+        self.m_specialPowerReadyTimerList.iter().find(|timer| timer.m_templateID == power.m_id).map(|timer| timer.m_readyFrame)
+    }
+    pub fn expressSpecialPowerReadyFrame(&mut self, power: &SpecialPowerTemplate, frame: u32) {
+        match self.m_specialPowerReadyTimerList.iter_mut().find(|timer| timer.m_templateID == power.m_id) {
+            Some(timer) => timer.m_readyFrame = frame,
+            None => self.m_specialPowerReadyTimerList.push(SpecialPowerReadyTimerType { m_templateID: power.m_id, m_readyFrame: frame }),
+        }
     }
     pub fn hasUpgradeComplete(&self, mask: UpgradeMaskType) -> bool {
         self.m_upgradesCompleted.testForAll(mask)

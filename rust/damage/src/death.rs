@@ -159,9 +159,7 @@ impl Object {
     }
 
     pub fn onDie(w: &mut Now, this: Obj, damageInfo: &DamageInfo) {
-        if w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_BOOBY_TRAPPED) {
-            notYet("Object.checkAndDetonateBoobyTrap")
-        }
+        Object_checkAndDetonateBoobyTrap(w, this, None); // Already dying, so no need to handle death case of explosion
         seen::died(w, this, damageInfo);
         // FIRST, call our die modules.
         let mut isSettled = false;

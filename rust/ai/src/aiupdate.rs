@@ -1093,6 +1093,15 @@ impl AIUpdateInterface {
     pub fn aiIdle(w: &mut W, this: Ai, source: CommandSourceType) {
         AIInterface::aiDoCommand(w, this, &AICommandParms::new(AICommandType::AICMD_IDLE, source))
     }
+    pub fn aiBusy(w: &mut W, this: Ai, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms::new(AICommandType::AICMD_BUSY, source))
+    }
+    pub fn aiFaceObject(w: &mut W, this: Ai, obj: Obj, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: Some(obj), ..AICommandParms::new(AICommandType::AICMD_FACE_OBJECT, source) })
+    }
+    pub fn aiFacePosition(w: &mut W, this: Ai, pos: &Coord3D, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_pos: *pos, ..AICommandParms::new(AICommandType::AICMD_FACE_POSITION, source) })
+    }
     pub fn aiFollowPath(w: &mut W, this: Ai, path: Vec<Coord3D>, ignoreObject: Option<Obj>, source: CommandSourceType) {
         let order = AICommandParms::new(AICommandType::AICMD_FOLLOW_PATH, source);
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_coords: path, m_obj: ignoreObject, ..order })

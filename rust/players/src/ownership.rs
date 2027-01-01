@@ -53,12 +53,14 @@ impl Object {
             && let Some(at) = w[old].m_members.iter().rposition(|it| *it == this)
         {
             w[old].m_members.remove(at);
-            Self::becomingTeamMember(w, this, old, false)
+            Self::becomingTeamMember(w, this, old, false);
+            joinBattlePlans(w, this, old, false, restoring)
         }
         w[this].m_team = team;
         if let Some(new) = team {
             w[new].m_members.push(this);
             Self::becomingTeamMember(w, this, new, true);
+            joinBattlePlans(w, this, new, true, restoring);
             // now, adjust the attitude of the unit to its new team.
             let attitude = w[new].m_initialTeamAttitude;
             if let Some(ai) = w[this].m_ai {
@@ -123,9 +125,9 @@ impl Object {
             if module.class() == classes::POWER_PLANT_UPGRADE && moduleClass(w, module).upgradeMux.is_some_and(|mux| (mux.mux)(w, module).m_upgradeExecuted) {
                 power += template.m_energyBonus
             }
-            if module.class() == classes::OVERCHARGE_BEHAVIOR {
-                notYet("OverchargeBehavior.isOverchargeActive")
-            }
+        }
+        if OverchargeBehavior_isOverchargeActive(w, this) {
+            power += template.m_energyBonus
         }
         Energy::adjustPower(w, player, power, !becomingDisabled)
     }
@@ -135,6 +137,14 @@ impl Object {
         if !(w[this].isDisabled() && energy > 0) {
             Energy::adjustPower(w, player, energy, incoming)
         }
+    }
+}
+
+/// Of Player::becomingTeamMember: who enters a team with active battle plans gets its bonuses, and who leaves it loses them. Who is being made gets them when he is whole, and out of a saved game he has them already.
+fn joinBattlePlans(w: &mut Now, this: Obj, team: Idx<Team>, yes: bool, restoring: bool) {
+    let player = Team::getControllingPlayer(w, team);
+    if !restoring && w[this].m_modulesReady && w[player].getNumBattlePlansActive() > 0 {
+        Player_joinBattlePlans(w, player, this, yes)
     }
 }
 

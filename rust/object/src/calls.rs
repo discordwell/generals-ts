@@ -376,6 +376,47 @@ calls! {
     // powers
     /// Its player has this science now: a power that waits for it can be used at once.
     fn SpecialPowerModule_onScience(w: &mut Now, this: Obj, science: ScienceType);
+    // special powers, each of the one thing that has it. `power` is the last override.
+    fn SpecialPowerModule_isReady(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> bool = false;
+    fn SpecialPowerModule_getReadyFrame(w: &W, object: Obj, power: SpecialPowerTemplateRef) -> u32 = u32::MAX;
+    fn SpecialPowerModule_setReadyFrame(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, frame: u32);
+    fn SpecialPowerModule_pauseCountdown(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, pause: bool);
+    /// SpecialPowerModuleInterface::doSpecialPowerAtLocation and AtObject: at once, and nobody asks whether he may
+    fn SpecialPowerModule_doSpecialPowerAtLocation(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, loc: &Coord3D, angle: Real, commandOptions: u32);
+    fn SpecialPowerModule_doSpecialPowerAtObject(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, target: Obj, commandOptions: u32);
+    /// Object::doSpecialPower and its kin: an order, `forced` by a script
+    fn Object_doSpecialPower(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, commandOptions: u32, forced: bool);
+    fn Object_doSpecialPowerAtObject(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, target: Obj, commandOptions: u32, forced: bool);
+    fn Object_doSpecialPowerAtLocation(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, loc: &Coord3D, angle: Real, commandOptions: u32, forced: bool);
+    fn Object_doSpecialPowerUsingWaypoints(w: &mut Now, object: Obj, power: SpecialPowerTemplateRef, way: WaypointID, commandOptions: u32, forced: bool);
+    /// ActionManager::canDoSpecialPower, AtObject, AtLocation: by the place alone when there is no target
+    fn ActionManager_canDoSpecialPower(w: &W, object: Obj, power: SpecialPowerTemplateRef, target: Option<Obj>, loc: Option<&Coord3D>, source: CommandSourceType, commandOptions: u32) -> bool = false;
+    fn ScriptEngine_notifyOfTriggeredSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
+    fn ScriptEngine_notifyOfCompletedSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
+    fn PartitionManager_doShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
+    fn PartitionManager_undoShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
+    /// The bombs that stick to this one stick to that one.
+    fn StickyBombUpdate_transferBombs(w: &mut Now, from: ObjectID, to: Obj);
+    /// Object::defect: he belongs to somebody else from now on, and his old comrades do not see it for so many frames.
+    fn Object_defect(w: &mut Now, this: Obj, newTeam: Option<Idx<Team>>, detectionTime: u32);
+    /// Whatever stands on it has the new owner too.
+    fn ParkingPlaceBehavior_defectAllParkedUnits(w: &mut Now, airfield: Obj, newTeam: Idx<Team>, detectionTime: u32);
+    /// Of a module that does something to whom its object touches: whether it would to this one. Without its range
+    fn CollideModuleInterface_wouldLikeToCollideWith(w: &W, this: Idx<BehaviorModule>, other: Obj) -> bool = false;
+    /// A power plant that gives more than it can for long
+    fn OverchargeBehavior_isOverchargeActive(w: &W, this: Obj) -> bool = false;
+    /// AutoHealBehavior::stopHealing: it does not grow again by itself any more.
+    fn AutoHealBehavior_stopHealing(w: &mut Now, this: Obj);
+    /// It sees who hides, or no more.
+    fn StealthDetectorUpdate_setSDEnabled(w: &mut Now, this: Obj, enabled: bool);
+    /// Where a waypoint of the map is, by its ID, and to which ones it leads
+    fn TerrainLogic_getWaypoint(w: &W, id: i32) -> Option<(Coord3D, Vec<i32>)> = None;
+    /// A new object of his, or one that goes: what his battle plans do to it
+    fn Player_joinBattlePlans(w: &mut Now, player: Idx<Player>, object: Obj, isIn: bool);
+    /// A bomb truck looks like this one from now on.
+    fn StealthUpdate_disguiseAsObject(w: &mut Now, this: Obj, target: Obj);
+    /// What a player has seen of the place, and sees of it now
+    fn PartitionManager_getShroudStatusForPlayer(w: &W, player: u8, loc: &Coord3D) -> CellShroudStatus = CellShroudStatus::CELLSHROUD_CLEAR;
     // economy
     fn ProductionUpdate_countUnitTypeInQueue(w: &W, producer: Obj, unitType: ThingTemplateRef) -> u32 = 0;
     /// addSupplyWarehouse, addSupplyCenter: all players hear of it.

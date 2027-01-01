@@ -30,7 +30,7 @@ use powers::{
     BaikonurLaunchPower, BattlePlanUpdate, CashBountyPower, CashHackSpecialPower, CleanupAreaPower, CleanupHazardUpdate, CommandButtonHuntUpdate,
     DefectorSpecialPower, DynamicShroudClearingRangeUpdate, FireWeaponPower, GenerateMinefieldBehavior, HackInternetAIUpdate, MinefieldBehavior,
     OCLSpecialPower, OCLUpdate, OverchargeBehavior, ParticleUplinkCannonUpdate, PowerPlantUpdate, RadarUpdate, RadiusDecalUpdate, SpecialAbility,
-    SpecialAbilityUpdate, SpyVisionSpecialPower, SpyVisionUpdate, StickyBombUpdate,
+    SpecialAbilityUpdate, SpecialPowerModuleSpecialPowerRules, SpyVisionSpecialPower, SpyVisionUpdate, StickyBombUpdate,
 };
 use small::{
     ActiveShroudUpgrade, AnimationSteeringUpdate, ArmorUpgrade, AutoDepositUpdate, AutoHealBehavior, BaseRegenerateUpdate, BridgeBehavior,

@@ -44,6 +44,43 @@ fields! {
         m_path: Option<Box<Path>>, state;
     }
 }
+impl AICommandParmsStorage {
+    /// An order that waits: whom it speaks of is kept by his number, since he may be gone by then.
+    pub fn store(w: &W, parms: &AICommandParms) -> AICommandParmsStorage {
+        let id = |it: Option<Obj>| it.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
+        AICommandParmsStorage {
+            m_cmd: parms.m_cmd,
+            m_cmdSource: parms.m_cmdSource,
+            m_pos: parms.m_pos,
+            m_obj: id(parms.m_obj),
+            m_otherObj: id(parms.m_otherObj),
+            m_teamName: AsciiString::default(), // Nobody who waits is ordered to attack a team.
+            m_coords: parms.m_coords.clone(),
+            m_waypoint: parms.m_waypoint,
+            m_polygon: parms.m_polygon,
+            m_intValue: parms.m_intValue,
+            m_damage: parms.m_damage,
+            m_commandButton: parms.m_commandButton,
+            m_path: None,
+        }
+    }
+    pub fn reconstitute(&self, w: &W) -> AICommandParms {
+        AICommandParms {
+            m_cmd: self.m_cmd,
+            m_cmdSource: self.m_cmdSource,
+            m_pos: self.m_pos,
+            m_obj: w.findObjectByID(self.m_obj),
+            m_otherObj: w.findObjectByID(self.m_otherObj),
+            m_team: None,
+            m_coords: self.m_coords.clone(),
+            m_waypoint: self.m_waypoint,
+            m_polygon: self.m_polygon,
+            m_intValue: self.m_intValue,
+            m_damage: self.m_damage,
+            m_commandButton: self.m_commandButton,
+        }
+    }
+}
 impl Saved for AICommandParmsStorage {
     /// doXfer: without a version. A fault of the C++: m_cmd stands there twice, and m_cmdSource is neither saved nor loaded.
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {

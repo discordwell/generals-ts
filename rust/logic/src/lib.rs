@@ -56,6 +56,7 @@ fn fill() {
         economy::fill();
         small::fill();
         contain::fill();
+        powers::fill();
         paths::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);

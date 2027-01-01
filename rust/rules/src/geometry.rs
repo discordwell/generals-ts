@@ -146,6 +146,48 @@ impl GeometryInfo {
         let minPitch = WWMath::Atan2((thatPos.z - that.getMaxHeightBelowPosition()) - thisCenter.z, dxy);
         (minPitch, maxPitch)
     }
+    pub fn expandFootprint(&mut self, radius: Real) {
+        self.m_majorRadius += radius;
+        self.m_minorRadius += radius;
+        self.calcBoundingStuff()
+    }
+    /// The nearest point to it that lies in the footprint. A box counts here as if it were not turned.
+    pub fn clipPointToFootprint(&self, geomCenter: &Coord3D, ptToClip: &mut Coord3D) {
+        if self.m_type == GeometryType::GEOMETRY_BOX {
+            let clamp = |lo: Real, val: Real, hi: Real| {
+                if val < lo {
+                    lo
+                } else if val > hi {
+                    hi
+                } else {
+                    val
+                }
+            };
+            ptToClip.x = clamp(geomCenter.x - self.m_majorRadius, ptToClip.x, geomCenter.x + self.m_majorRadius);
+            ptToClip.y = clamp(geomCenter.y - self.m_minorRadius, ptToClip.y, geomCenter.y + self.m_minorRadius);
+            return;
+        }
+        let (dx, dy) = (ptToClip.x - geomCenter.x, ptToClip.y - geomCenter.y);
+        let radius = WWMath::Sqrt(dx * dx + dy * dy);
+        if radius > self.m_majorRadius {
+            let ratio = self.m_majorRadius / radius;
+            (ptToClip.x, ptToClip.y) = (geomCenter.x + dx * ratio, geomCenter.y + dy * ratio)
+        }
+    }
+    pub fn isPointInFootprint(&self, geomCenter: &Coord3D, pt: &Coord3D) -> bool {
+        let (dx, dy) = (pt.x - geomCenter.x, pt.y - geomCenter.y);
+        if self.m_type == GeometryType::GEOMETRY_BOX {
+            let isWithin = |center: Real, half: Real, val: Real| center - half <= val && val <= center + half;
+            return isWithin(geomCenter.x, self.m_majorRadius, pt.x) && isWithin(geomCenter.y, self.m_minorRadius, pt.y);
+        }
+        WWMath::Sqrt(dx * dx + dy * dy) <= self.m_majorRadius
+    }
+    pub fn getFootprintArea(&self) -> Real {
+        match self.m_type {
+            GeometryType::GEOMETRY_BOX => 4.0 * self.m_majorRadius * self.m_minorRadius,
+            _ => PI * (self.getBoundingCircleRadius() * self.getBoundingCircleRadius()),
+        }
+    }
     /// given an object with this geom, located at 'pos', where is the "center" of the geometry?
     pub fn getCenterPosition(&self, pos: &Coord3D) -> Coord3D {
         Coord3D { x: pos.x, y: pos.y, z: pos.z + self.getZDeltaToCenterPosition() }

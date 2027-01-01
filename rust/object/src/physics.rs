@@ -123,6 +123,14 @@ impl PhysicsBehavior {
         self.m_velMag = INVALID_VEL_MAG
     }
     /// It keeps the answer until the velocity changes.
+    /// It stands still.
+    pub fn resetDynamicPhysics(&mut self) {
+        (self.m_accel, self.m_prevAccel, self.m_vel) = (Coord3D::default(), Coord3D::default(), Coord3D::default());
+        self.m_velMag = 0.0;
+        self.m_turning = PhysicsTurningType::TURN_NONE;
+        (self.m_yawRate, self.m_rollRate, self.m_pitchRate) = (0.0, 0.0, 0.0);
+        self.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, false)
+    }
     pub fn getVelocityMagnitude(&mut self) -> Real {
         if self.m_velMag == INVALID_VEL_MAG {
             self.m_velMag = Sqrt(self.m_vel.lengthSqr())

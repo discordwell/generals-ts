@@ -12,6 +12,7 @@ import {
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
+import { hear, readMore, readPowers } from './seen.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string }
@@ -26,7 +27,7 @@ interface Exports {
 }
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9
 
@@ -374,6 +375,7 @@ export class RustLogic {
     if (mask & PRODUCTION) this.readProduction(words, thing)
     if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
     if (mask & IDLE) this.noteIdle(thing, words.int)
+    if (mask & POWERS) readPowers(words, thing)
     // Behind the level, which gives a twin more health by itself.
     const body = thing.getBodyModule()
     if (mask & HEALTH && body instanceof ActiveBody) {
@@ -457,8 +459,7 @@ export class RustLogic {
 
   /** TODO: for whom it is stands there already, and nobody asks yet: all is for the one who sits here. */
   private readSeen(words: Words, logic: GameLogic): void {
-    const kind = words.int
-    words.int, words.int
+    const kind = words.int, audience = words.int, player = words.int
     switch (kind) {
       case SHOT: {
         const who = logic.findObjectByID(words.int), weapon = this.weapons[words.int], slot = words.int as WeaponSlotType, victim = logic.findObjectByID(words.int), pos = words.coord()
@@ -483,7 +484,7 @@ export class RustLogic {
         break
       }
       case SOUND: {
-        words.int, words.coord(), words.text
+        hear(words)
         break
       }
       case MESSAGE: {
@@ -491,14 +492,15 @@ export class RustLogic {
         break
       }
       case EVA: {
-        G.TheEva!.setShouldPlay(words.int as EvaMessage)
+        const message = words.int as EvaMessage
+        if (audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) G.TheEva!.setShouldPlay(message)
         break
       }
       case MISSING: {
         this.tellMissing(words.text.split('\n'))
         break
       }
-      default: throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
+      default: if (!readMore(kind, audience, player, words, logic)) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
     }
   }
 }

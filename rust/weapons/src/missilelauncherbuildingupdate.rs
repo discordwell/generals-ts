@@ -31,7 +31,7 @@ fields! {
         m_specialPowerModule: Option<Idx<SpecialPowerModule>>, state;
     }
 }
-class!(MissileLauncherBuildingUpdate = classes::MISSILE_LAUNCHER_BUILDING_UPDATE, private, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
+class!(MissileLauncherBuildingUpdate = classes::MISSILE_LAUNCHER_BUILDING_UPDATE, shared, is SpecialPowerUpdateModule UpdateModule BehaviorModule);
 
 impl MissileLauncherBuildingUpdate {
     pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("MissileLauncherBuildingUpdate.update")), ..ModuleClass::of::<Self>() };

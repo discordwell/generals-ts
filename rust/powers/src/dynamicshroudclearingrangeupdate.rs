@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DynamicShroudClearingRangeUpdate.cpp and DynamicShroudClearingRangeUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DynamicShroudClearingRangeUpdate.cpp and DynamicShroudClearingRangeUpdate.h: how far it sees grows, stays and shrinks again: satellites, scans.
 
+use crate::*;
 use enums::*;
 use fields::fields;
 use object::*;
@@ -62,7 +63,58 @@ impl DynamicShroudClearingRangeUpdate {
             it.m_doneForeverFrame = now + it.m_stateCountDown as u32;
             it.m_nativeClearingRange = range
         }),
-        update: Some(|_, _| later("DynamicShroudClearingRangeUpdate.update")),
+        update: Some(|w, this| Self::update(w, this.cast())),
         ..ModuleClass::of::<Self>()
     };
+
+    /// it is important that this gets called every frame without sleeping because it may need to respond to changing vision range from scripts & stuff
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        use DynamicShroudClearingRangeUpdate_DSCRU_STATE as S;
+        let (me, now) = (w.me(), w.getFrame());
+        let data = data::<DynamicShroudClearingRangeUpdateModuleData>(w, this.idx());
+        let it = &mut w[this];
+        if it.m_state == S::DSCRU_SLEEPING {
+            return UPDATE_SLEEP_FOREVER;
+        }
+        // The deadlines are unsigned: one that would lie before 0 is a very large number.
+        let left = it.m_stateCountDown as u32;
+        if it.m_stateCountDown <= 0 || now > it.m_doneForeverFrame {
+            it.m_state = S::DSCRU_DONE_FOREVER
+        } else if left <= it.m_shrinkStartDeadline {
+            it.m_state = S::DSCRU_SHRINKING
+        } else if left <= it.m_sustainDeadline {
+            it.m_state = S::DSCRU_SUSTAINING
+        } else if left <= it.m_growStartDeadline {
+            it.m_state = S::DSCRU_GROWING
+        }
+        let native = it.m_nativeClearingRange;
+        match it.m_state {
+            S::DSCRU_GROWING => {
+                it.m_currentClearingRange += native / data.m_growTime.max(1) as Real;
+                if it.m_currentClearingRange >= native {
+                    it.m_state = S::DSCRU_SUSTAINING
+                }
+            }
+            S::DSCRU_SUSTAINING => it.m_currentClearingRange = native,
+            S::DSCRU_SHRINKING => it.m_currentClearingRange -= (native - data.m_finalVision) / data.m_shrinkTime.max(1) as Real,
+            S::DSCRU_DONE_FOREVER => it.m_currentClearingRange = data.m_finalVision,
+            _ => {}
+        }
+        if it.m_stateCountDown > 0 {
+            it.m_stateCountDown -= 1
+        }
+        if it.m_changeIntervalCountdown > 0 {
+            it.m_changeIntervalCountdown -= 1
+        } else {
+            // reset per change timer
+            it.m_changeIntervalCountdown = if it.m_state == S::DSCRU_GROWING { data.m_growInterval } else { data.m_changeInterval };
+            // We are done forever, and have done the final update, so sleep.
+            if it.m_state == S::DSCRU_DONE_FOREVER {
+                it.m_state = S::DSCRU_SLEEPING
+            }
+            let (range, me) = (it.m_currentClearingRange, me.idx());
+            w.then(rank::COUNT, me, move |w| setShroudClearingRange(w, me, range))
+        }
+        UPDATE_SLEEP_NONE
+    }
 }

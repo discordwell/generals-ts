@@ -16,10 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of HackInternetAIUpdate.cpp and HackInternetAIUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: HackInternetAIUpdate.cpp and HackInternetAIUpdate.h: a hacker unpacks, earns money for as long as he sits there, and packs up before he goes anywhere.
 
+use crate::*;
+use ai::*;
+use damage::*;
+use enums::*;
 use fields::fields;
 use object::*;
+use players::{MoneyMembers, ScoreKeeperMembers};
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
@@ -39,7 +44,212 @@ impl Snapshot for HackInternetAIUpdate {
 }
 class!(HackInternetAIUpdate = classes::HACK_INTERNET_AI_UPDATE, shared, is AIUpdateInterface UpdateModule BehaviorModule);
 
+type Ai = Mine<AIUpdateInterface>;
+const UNPACKS: u32 = UNPACKING as u32;
+const HACKS: u32 = HACK_INTERNET as u32;
+const PACKS: u32 = PACKING as u32;
+
+/// Those of every AI, and three of his own: unpack, hack, pack.
+static HACK_INTERNET_STATES: [State<AIUpdateInterface>; AI_STATES.len() + 3] = {
+    const IDLE: u32 = AIStateType::AI_IDLE.0 as u32;
+    let mut all = [State::waits(IDLE, IDLE, IDLE); AI_STATES.len() + 3];
+    let mut at = 0;
+    while at < AI_STATES.len() {
+        all[at] = AI_STATES[at];
+        at += 1
+    }
+    all[at] = State {
+        id: UNPACKS,
+        onEnter: unpacking::onEnter,
+        update: unpacking::update,
+        onExit: unpacking::onExit,
+        success: HACKS,
+        failure: HACKS,
+        conditions: &[],
+    };
+    all[at + 1] =
+        State { id: HACKS, onEnter: hacking::onEnter, update: hacking::update, onExit: hacking::onExit, success: PACKS, failure: PACKS, conditions: &[] };
+    all[at + 2] =
+        State { id: PACKS, onEnter: packing::onEnter, update: packing::update, onExit: packing::onExit, success: IDLE, failure: IDLE, conditions: &[] };
+    all
+};
+static MACHINE: Machine<AIUpdateInterface> =
+    Machine { machine: |ai| &ai.m_stateMachine, machine_mut: |ai| &mut ai.m_stateMachine, states: &HACK_INTERNET_STATES };
+
 impl HackInternetAIUpdate {
-    pub const MODULE: ModuleClass =
-        ModuleClass { update: Some(|w, this| laterThan::<AIUpdateInterface>(w, this, "HackInternetAIUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| Self::update(w, this.cast())),
+        ai: Some(&AIInterface {
+            getMachine: |_, _| &MACHINE,
+            // scripting relies on us never claiming to be "idle" while an order waits.
+            isIdle: |w, this| !w[this.cast::<Self>()].m_hasPendingCommand && (AIUpdateInterface::AI.isIdle)(w, this),
+            aiDoCommand: |w, this, parms| Self::aiDoCommand(w, this.cast(), parms),
+            ..AIUpdateInterface::AI
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+
+    pub fn isHackingPackingOrUnpacking(&self) -> bool {
+        matches!(self.getCurrentStateID(), HACKS | PACKS | UNPACKS)
+    }
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        // have to call our parent's isIdle, because we override it to never return true when we have a pending command...
+        if w[this].m_hasPendingCommand && (AIUpdateInterface::AI.isIdle)(w, this.idx().up()) {
+            let parms = std::mem::take(&mut w[this].m_pendingCommand).reconstitute(w);
+            w[this].m_hasPendingCommand = false;
+            AIInterface::aiDoCommand(w, this.up(), &parms)
+        }
+        AIUpdateInterface::update(w, this.up());
+        UPDATE_SLEEP_NONE
+    }
+
+    fn aiDoCommand(w: &mut W, this: Mine<Self>, parms: &AICommandParms) {
+        let ai: Ai = this.up();
+        if !AIInterface::isAllowedToRespondToAiCommands(w, ai.idx(), parms) {
+            return;
+        }
+        // If our hacker is currently packing up his gear, we need to prevent him from moving until completed.
+        let state = w[this].getCurrentStateID();
+        if state == HACKS || state == PACKS {
+            // nuke any existing pending cmd
+            w[this].m_pendingCommand = AICommandParmsStorage::store(w, parms);
+            w[this].m_hasPendingCommand = true;
+            if state == HACKS {
+                MACHINE.clear(w, ai);
+                w[ai].m_lastCommandSource = CommandSourceType::CMD_FROM_AI;
+                MACHINE.setState(w, ai, PACKS);
+            }
+            return;
+        }
+        w[this].m_hasPendingCommand = false;
+        if parms.m_cmd == AICommandType::AICMD_HACK_INTERNET {
+            // privateHackInternet. We need to be able to hack in containers, so nobody asks isMobile() here.
+            MACHINE.clear(w, ai);
+            w[ai].m_lastCommandSource = parms.m_cmdSource;
+            MACHINE.setState(w, ai, UNPACKS);
+            return;
+        }
+        (AIUpdateInterface::AI.aiDoCommand)(w, ai, parms)
+    }
+}
+
+/// What a state has left to wait
+fn left<'a>(w: &'a mut W, ai: Ai) -> &'a mut u32 {
+    let states = w.mine(w[ai].m_states.expect("an AI has its states"));
+    &mut w[states].m_framesRemaining
+}
+/// For so long, a little more or less, and the animation with it
+fn takes(w: &mut W, ai: Ai, time: u32) -> StateReturn {
+    let factor = data::<HackInternetAIUpdateModuleData>(w, ai.idx()).m_packUnpackVariationFactor;
+    let variation = w.real(1.0 - factor, 1.0 + factor);
+    let frames = (time as Real * variation) as u32;
+    *left(w, ai) = frames;
+    animationTakes(w, frames, true);
+    Continue
+}
+fn countsDown(w: &mut W, ai: Ai) -> StateReturn {
+    let left = left(w, ai);
+    if *left == 0 {
+        return Success;
+    }
+    *left -= 1;
+    Continue
+}
+fn conditions(w: &mut W, packing: bool, hacking: bool, unpacking: bool) {
+    condition(w, ModelConditionFlagType::MODELCONDITION_PACKING, packing);
+    condition(w, ModelConditionFlagType::MODELCONDITION_FIRING_A, hacking);
+    condition(w, ModelConditionFlagType::MODELCONDITION_UNPACKING, unpacking)
+}
+
+mod unpacking {
+    use super::*;
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        conditions(w, false, false, true);
+        unitSound(w, "UnitUnpack");
+        takes(w, ai, data::<HackInternetAIUpdateModuleData>(w, ai.idx()).m_unpackTime)
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        // The unpacking modelconditionflag gets cleared by specialability::cleanup() after my onEnter() sets it!
+        condition(w, ModelConditionFlagType::MODELCONDITION_UNPACKING, true);
+        countsDown(w, ai)
+    }
+    pub fn onExit(w: &mut W, _: Ai, _: StateExitType) {
+        condition(w, ModelConditionFlagType::MODELCONDITION_UNPACKING, false)
+    }
+}
+mod packing {
+    use super::*;
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        condition(w, ModelConditionFlagType::MODELCONDITION_FIRING_A, false);
+        condition(w, ModelConditionFlagType::MODELCONDITION_PACKING, true);
+        unitSound(w, "UnitPack");
+        // We don't need to pack if exiting a building
+        let isInside = w[w.me()].m_containedBy.is_some();
+        takes(w, ai, if isInside { 0 } else { data::<HackInternetAIUpdateModuleData>(w, ai.idx()).m_packTime })
+    }
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        countsDown(w, ai)
+    }
+    pub fn onExit(w: &mut W, _: Ai, _: StateExitType) {
+        condition(w, ModelConditionFlagType::MODELCONDITION_PACKING, false)
+    }
+}
+mod hacking {
+    use super::*;
+    /// He is faster in a building.
+    fn cashUpdateDelay(w: &W, ai: Ai) -> u32 {
+        let data = data::<HackInternetAIUpdateModuleData>(w, ai.idx());
+        if w[w.me()].m_containedBy.is_some() { data.m_cashUpdateDelayFast } else { data.m_cashUpdateDelay }
+    }
+    /// Go into the hack internet stance.
+    pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
+        condition(w, ModelConditionFlagType::MODELCONDITION_UNPACKING, false);
+        condition(w, ModelConditionFlagType::MODELCONDITION_FIRING_A, true);
+        *left(w, ai) = cashUpdateDelay(w, ai);
+        Continue
+    }
+    /// This is a persistent state until told otherwise.
+    pub fn update(w: &mut W, ai: Ai) -> StateReturn {
+        let me = w.me();
+        // Don't hack while hacked, hehe.
+        if w[me].isDisabledByType(DisabledType::DISABLED_HACKED) {
+            return Continue;
+        }
+        if *left(w, ai) > 0 {
+            *left(w, ai) -= 1;
+            return Continue;
+        }
+        // We have waited the full amount of the delay, so hack some cash from the heavens! Reset timer and start a new cycle.
+        *left(w, ai) = cashUpdateDelay(w, ai) + lateBy(w);
+        let data = data::<HackInternetAIUpdateModuleData>(w, ai.idx());
+        // If entry missing, fall through!
+        let amounts = [data.m_heroicCashAmount, data.m_eliteCashAmount, data.m_veteranCashAmount, data.m_regularCashAmount];
+        let level = w[me].m_experienceTracker.m_currentLevel.0 as usize;
+        let amount = amounts[3 - level.min(3)..].iter().copied().find(|amount| *amount != 0).unwrap_or(1);
+        let (me, xp) = (me.idx(), data.m_xpPerCashUpdate as i32);
+        w.then(rank::MONEY, me, move |w| {
+            let Some(player) = Object::getControllingPlayer(w, me) else { return };
+            Money::deposit(w, player, amount);
+            ScoreKeeper::addMoneyEarned(w, player, amount as i32);
+            // Grant the unit some experience for a successful hack.
+            ExperienceTracker::addExperiencePoints(w, me, xp, true);
+            // Display cash income floating over the hacker: only to his own player as long as he is hidden, or who he sits in.
+            let isHidden =
+                |it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
+            let whom = if isHidden(me) || w[me].m_containedBy.is_some_and(isHidden) { Audience::Player(w[player].m_playerIndex) } else { Audience::Place };
+            let mut pos = *w[me].getPosition();
+            pos.z += 20.0; // add a little z to make it show up above the unit.
+            show(&mut w.be(me), whom, Seen::Floating { label: b"GUI:AddCash"[..].into(), amount: amount as i32, pos, color: GREEN });
+            unitSound(&mut w.be(me), "UnitCashPing")
+        });
+        Continue
+    }
+    /// The original counts the frame in which the money comes, and the one in which it begins to count: at another rate that one frame is as long as before.
+    fn lateBy(w: &W) -> u32 {
+        frames(w, 1) - 1
+    }
+    pub fn onExit(w: &mut W, _: Ai, _: StateExitType) {
+        condition(w, ModelConditionFlagType::MODELCONDITION_FIRING_A, false)
+    }
 }

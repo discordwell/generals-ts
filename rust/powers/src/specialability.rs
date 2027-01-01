@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of SpecialAbility.cpp and SpecialAbility.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: SpecialAbility.cpp and SpecialAbility.h: a power of a unit that has to go somewhere and do something: SpecialAbilityUpdate does it.
 
 use fields::fields;
 use object::*;

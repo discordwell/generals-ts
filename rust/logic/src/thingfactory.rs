@@ -67,6 +67,16 @@ fn initObject(w: &mut Now, me: Obj) {
     if hasUpgrades {
         Object_updateUpgradeModules(w, me)
     }
+    // If the player has battle plans (America Strategy Center), then apply those bonuses to this object if applicable.
+    if let Some(player) = Object::getControllingPlayer(w, me).filter(|player| w[*player].getNumBattlePlansActive() > 0) {
+        Player_joinBattlePlans(w, player, me, true)
+    }
+    // For each special power module that we have, add it's type to the specialpower bits. This is for optimal access later.
+    for power in powers::specialPowers(w, me) {
+        if let Some(power) = SpecialPowerModule::getSpecialPowerTemplate(w, power) {
+            w[me].m_specialPowerBits.set(power.m_type, true)
+        }
+    }
     // Everything (like weaponSet flags) is inited, so check if the WeaponSet needs to change.
     if Object::getTemplate(w, me).canPossiblyHaveAnyWeapon() {
         Object_updateWeaponSet(w, me)
