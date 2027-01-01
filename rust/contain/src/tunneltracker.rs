@@ -111,12 +111,21 @@ impl Tunnels {
     pub fn updateNemesis(self, w: &mut Now, target: Obj) {
         const KINDS: [KindOfType; 4] = [KindOfType::KINDOF_VEHICLE, KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_INFANTRY, KindOfType::KINDOF_AIRCRAFT];
         let (id, now) = (w.getID(target), w.getFrame());
+        self.forgetNemesis(w);
         let isNew = match self.getCurNemesis(w) {
             None => KINDS.iter().any(|kind| Object::isKindOf(w, target, *kind)),
             Some(current) => current == target,
         };
         if isNew && let Some(it) = self.get_mut(w) {
             (it.m_curNemesisID, it.m_nemesisTimestamp) = (id, now)
+        }
+    }
+    /// In the original each question for him does this, when the answer is nobody.
+    pub fn forgetNemesis(self, w: &mut Now) {
+        if self.getCurNemesis(w).is_none()
+            && let Some(it) = self.get_mut(w)
+        {
+            it.m_curNemesisID = ObjectID::INVALID_ID
         }
     }
     pub fn getCurNemesis(self, w: &W) -> Option<Obj> {

@@ -165,7 +165,10 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     w.put(holes);
     if word("victory").is_some() {
         VictoryConditions::cachePlayerPtrs(&mut w);
-        w.the_mut::<VictoryConditions>().m_victoryConditions = VictoryType::VICTORY_NOBUILDINGS.0
+        w.the_mut::<VictoryConditions>().m_victoryConditions = VictoryType::VICTORY_NOBUILDINGS.0;
+        // Somebody watches, and when one is left the game is over for him: from then on no script does anything.
+        let watcher = w.the::<PlayerList>().m_players.iter().position(|player| w[*player].m_observer).map(|at| at as u8);
+        w.the_mut::<scripts::ScriptEngine>().m_localPlayer = watcher
     }
     let (seeds, wanted) = (saves::seedsOf(&read("like")?), saves::wantedOf(&read("want")?));
     let last = word("last").and_then(|last| last.parse().ok()).unwrap_or(w.frame);

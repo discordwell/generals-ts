@@ -117,12 +117,13 @@ function leaveOut(): void {
     xferGarrison.call(this, xfer)
     if (xfer instanceof XferJudge) points.forEach((point, i) => { point.lastEffectFrame = flashes[i]! })
   }
-  // Also those that a module has beside the three of its thing.
+  // Also those that a module has beside the three of its thing. Who is asked notes it, and that is no business of the judge's: it can shoot sooner or later for it.
   const shooting = Weapon.prototype, xferShooting = shooting.xfer
   shooting.xfer = function (xfer) {
-    const status = xfer instanceof XferJudge ? this.getStatus() : WeaponStatus.PRE_ATTACK
+    const { m_status } = this, status = xfer instanceof XferJudge ? this.getStatus() : WeaponStatus.PRE_ATTACK
     if (status !== WeaponStatus.PRE_ATTACK) this.m_status = status
     xferShooting.call(this, xfer)
+    if (xfer instanceof XferJudge) this.m_status = m_status
   }
   hiding.xfer = function (xfer) {
     const { m_pulsePhase } = this

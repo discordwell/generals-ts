@@ -204,7 +204,11 @@ impl OpenContain {
     /// Our transform changed, which means our bones moved, and we keep people positioned on bones.
     pub(crate) fn containReactToTransformChange(w: &mut W, this: Mine<OpenContain>) {
         if w[this].m_containList.is_empty() {
-            return; // Nobody is there who would have to be moved, as in nearly all of them.
+            // Nobody is there who would have to be moved, as in nearly all of them.
+            if w.isExact() {
+                w[this].forgetPlaces()
+            }
+            return;
         }
         Self::redeploy(w, this)
     }
@@ -623,9 +627,7 @@ impl OpenContain {
 
     /// redeploy any objects at firepoints due to a model condition change
     pub(crate) fn redeployOccupants(w: &mut Now, this: Idx<OpenContain>) {
-        // because the state has changed, we will must give the deploy logic the opportunity to look for a new set of bones in the art
-        let it = &mut w[this];
-        (it.m_noFirePointsInArt, it.m_firePointStart, it.m_firePointNext, it.m_firePointSize) = (false, -1, 0, 0);
+        w[this].forgetPlaces();
         // redeploy the occupants, note that we're starting at the last occupant and going backwards to the start
         for rider in w[this].m_containList.clone().into_iter().rev() {
             Self::putObjAtNextFirePoint(w, this, rider)

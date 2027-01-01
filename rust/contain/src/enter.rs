@@ -53,6 +53,7 @@ pub fn fill() {
     });
     slots::TunnelTracker_getCurNemesis.fill(|w, player| Tunnels::OfPlayer(player).getCurNemesis(w));
     slots::TunnelTracker_updateNemesis.fill(|w, player, target| Tunnels::OfPlayer(player).updateNemesis(w, target));
+    slots::TunnelTracker_forgetNemesis.fill(|w, player| Tunnels::OfPlayer(player).forgetNemesis(w));
     slots::Object_orderAllPassengersToExit
         .fill(|w, container, source, instantly| withContain(w, container, |w, it| Contain::orderAllPassengersToExit(w, it, source, instantly)));
     slots::Object_markAllPassengersDetected.fill(|w, container| withContain(w, container, OpenContain::markAllPassengersDetected));

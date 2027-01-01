@@ -4,6 +4,7 @@
 
 mod field;
 use ai::{AIUpdateInterfaceMembers, AIUpdateInterfaceMood};
+use damage::ObjectDamage;
 use enums::*;
 use field::*;
 use math::basetype::Coord3D;
@@ -248,5 +249,100 @@ End
         f.w.now(man, |w| Object_kill(w, man));
         f.until(1, "the scripts know it", |w| changed(w) > before);
         assert!(f.w.find::<Object>(number).is_some(), "{game:?}: he still lies there")
+    }
+}
+
+/// Who attacks a tunnel and hides from those who guard it has shaken them off: when he is seen again he is nobody whom they are after.
+#[test]
+fn whoever_hides_from_the_guards_of_a_tunnel_has_shaken_them_off() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        f.put(b"Tunnel", 1, 1000.0, 1000.0);
+        let (man, target) = (f.put(b"Man", 1, 1060.0, 1000.0), f.put(b"Target", 2, 2000.0, 2000.0));
+        logic::update(&mut f.w);
+        let player = f.w.ask(|w| Object::getControllingPlayer(w, man).unwrap());
+        let isSought = |f: &mut Field| f.w.now(man, |w| TunnelTracker_getCurNemesis(w, player)) == Some(target);
+        let hides = |f: &mut Field, hides| f.w.now(target, |w| w[target].setStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED, hides));
+        f.w.now(man, |w| TunnelTracker_updateNemesis(w, player, target));
+        hides(&mut f, true);
+        assert!(!isSought(&mut f), "{game:?}");
+        hides(&mut f, false);
+        assert!(isSought(&mut f), "{game:?}: nobody has looked for him in the meantime");
+        hides(&mut f, true);
+        let order = AICommandParms {
+            m_intValue: GuardMode::GUARDMODE_NORMAL.0,
+            ..AICommandParms::new(AICommandType::AICMD_GUARD_TUNNEL_NETWORK, CommandSourceType::CMD_FROM_PLAYER)
+        };
+        f.w.now(man, |w| {
+            let mut w = w.be(man);
+            let ai = w.mine(w[man].m_ai.unwrap());
+            AIInterface::aiDoCommand(&mut w, ai, &order)
+        });
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        hides(&mut f, false);
+        assert!(!isSought(&mut f), "{game:?}")
+    }
+}
+
+/// Whoever strikes a guard of the tunnels is the enemy of all guards for four seconds, and no longer while that one shoots back.
+#[test]
+fn guards_are_after_an_aggressor_for_four_seconds() {
+    for game in GAMES {
+        let mut f = field(game, &THINGS.replace("AIData", "AIData\n  GuardChaseUnitsDuration = 20000"));
+        let players = f.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        players.setPlayerRelationship(2, 1, Relationship::ENEMIES);
+        f.put(b"Tunnel", 1, 1000.0, 1000.0);
+        let (man, target) = (f.put(b"Man", 1, 1400.0, 1000.0), f.put(b"Target", 2, 1500.0, 1000.0));
+        logic::update(&mut f.w);
+        let player = f.w.ask(|w| Object::getControllingPlayer(w, man).unwrap());
+        let order = AICommandParms {
+            m_intValue: GuardMode::GUARDMODE_NORMAL.0,
+            ..AICommandParms::new(AICommandType::AICMD_GUARD_TUNNEL_NETWORK, CommandSourceType::CMD_FROM_PLAYER)
+        };
+        f.w.now(man, |w| ai::groupDo(w, &[man], &order));
+        logic::update(&mut f.w);
+        let in_ = DamageInfoInput { m_sourceID: f.w.ask(|w| w.getID(target)), m_amount: 1.0, ..Default::default() };
+        f.w.now(man, |w| Object::attemptDamage(w, man, &mut DamageInfo { in_, ..Default::default() }));
+        let isSought = |w: &W| TunnelTracker_getCurNemesis(w, player) == Some(target);
+        f.until(1, "they are after him", isSought);
+        let health = |f: &mut Field| f.w.ask(|w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth);
+        f.until(5, "they have let him go", |w| !isSought(w));
+        let before = health(&mut f);
+        (0..2 * f.steps).for_each(|_| logic::update(&mut f.w));
+        assert!(health(&mut f) < before, "{game:?}: he still shoots back")
+    }
+}
+
+/// The original looks for what touches in cells, and something round that is smaller than a cell lies in one only: a bike with a bomb that is two cells from the middle of a hole drives on, although it is in it, and goes off a step later. By the rules Optimized it is there when it is there.
+#[test]
+fn a_bike_with_a_bomb_touches_a_hole_by_cells_in_the_original() {
+    const SHAPES: &str = "
+Object Bike
+  Geometry = BOX
+  GeometryMajorRadius = 11
+  GeometryMinorRadius = 2.5
+  GeometryHeight = 7.5
+  GeometryIsSmall = Yes
+End
+Object Hole
+  Geometry = CYLINDER
+  GeometryMajorRadius = 36
+  GeometryHeight = 10
+End
+";
+    for game in GAMES {
+        let mut f = field(game, SHAPES);
+        let mut touches = |y: i32| {
+            let (bike, hole) = (f.put(b"Bike", 1, 989.6, y as Real + 45.0), f.put(b"Hole", 2, 1000.0, y as Real));
+            // A circle is taken for a square where it meets a box, and this one stands on its corner.
+            f.w.now(hole, |w| setOrientation(w, -std::f32::consts::FRAC_PI_4));
+            logic::update(&mut f.w);
+            let is = f.w.ask(|w| PartitionManager_doesCollide(w, bike, hole));
+            [bike, hole].into_iter().for_each(|it| f.w.now(it, |w| TheGameLogic_destroyObject(w, it)));
+            is
+        };
+        let count = (1000..1040).filter(|y| touches(*y)).count();
+        assert!(if game.0 == world::Order::Exact { 0 < count && count < 40 } else { count == 40 }, "{game:?}: {count} of 40")
     }
 }

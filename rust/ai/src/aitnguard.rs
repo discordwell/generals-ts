@@ -21,7 +21,7 @@
 use crate::aienter::enter;
 use crate::aiguard::*;
 use crate::aihunt::{States, aiOf, hasNothingToFire, inner, setTeamTarget, teamTarget, teamVictim};
-use crate::aistates::{FIRE_WEAPON, friend_setGoalObject};
+use crate::aistates::friend_setGoalObject;
 use crate::*;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
@@ -37,7 +37,7 @@ static MACHINE: Machine<AIStates> = inner(&[
     state(AI_TN_GUARD_INNER, attackNemesis, updateInner, leaveAttack, (AI_TN_GUARD_OUTER, AI_TN_GUARD_OUTER), ATTACK_AGGRESSORS),
     state(AI_TN_GUARD_OUTER, pursue, updatePursuit, leaveAttack, (AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_GET_CRATE), &[]),
     CRATE,
-    state(AI_TN_GUARD_ATTACK_AGGRESSOR, attackAggressor, updateAggressor, leaveAttackAndTarget, (AI_TN_GUARD_RETURN, AI_TN_GUARD_RETURN), &[]),
+    state(AI_TN_GUARD_ATTACK_AGGRESSOR, attackAggressor, updateAttack, leaveAttackAndTarget, (AI_TN_GUARD_RETURN, AI_TN_GUARD_RETURN), &[]),
 ]);
 
 // ---- what he knows
@@ -55,8 +55,14 @@ fn findBestTunnel(w: &W, pos: &Coord3D) -> Option<Obj> {
     best.map(|(tunnel, _)| tunnel)
 }
 /// Whom all go for who guard these tunnels
-fn getCurNemesis(w: &W) -> Option<Obj> {
-    TunnelTracker_getCurNemesis(w, Object::getControllingPlayer(w, w.me().idx())?)
+fn getCurNemesis(w: &mut W) -> Option<Obj> {
+    let me = w.me().idx();
+    let player = Object::getControllingPlayer(w, me)?;
+    let nemesis = TunnelTracker_getCurNemesis(w, player);
+    if nemesis.is_none() && w[player].m_tunnelSystem.m_curNemesisID != ObjectID::INVALID_ID {
+        w.then(rank::COUNT, me, move |w| TunnelTracker_forgetNemesis(w, player))
+    }
+    nemesis
 }
 fn updateNemesis(w: &mut W, target: Obj) {
     let me = w.me().idx();
@@ -166,7 +172,7 @@ fn updatePursuit(w: &mut W, this: States) -> StateReturn {
     }
     updateAttack(w, this)
 }
-/// AITNGuardAttackAggressorState
+/// AITNGuardAttackAggressorState. While he shoots the original means to say his enemy to the tunnels again, and asks the wrong machine whether he shoots: so nobody hears of him after this.
 fn attackAggressor(w: &mut W, this: States) -> StateReturn {
     setLastDamageCleared(w, true);
     let source = Object::getActiveBody(w, w.me().idx()).map(|body| w[body].m_lastDamageInfo.in_.m_sourceID);
@@ -176,14 +182,6 @@ fn attackAggressor(w: &mut W, this: States) -> StateReturn {
     let Some(nemesis) = nemesisOf(w, this) else { return Success };
     updateNemesis(w, nemesis);
     attack(w, this, nemesis, true)
-}
-fn updateAggressor(w: &mut W, this: States) -> StateReturn {
-    let attack = w[aiOf(w)].m_attackState.map(|it| w.mine(it));
-    let isFiring = w[this].m_guard.m_hasAttackState && attack.is_some_and(|it| w[it].m_attackMachine.m_currentState == FIRE_WEAPON);
-    if isFiring && let Some(nemesis) = nemesisOf(w, this) {
-        updateNemesis(w, nemesis)
-    }
-    updateAttack(w, this)
 }
 
 // ---- in the tunnels, and the way there

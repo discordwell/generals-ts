@@ -71,6 +71,10 @@ fields! {
 class!(OpenContain = classes::OPEN_CONTAIN, shared, open, is UpdateModule BehaviorModule);
 
 impl OpenContain {
+    /// Whoever comes next is given the first place, and where that is the looks say then.
+    pub fn forgetPlaces(&mut self) {
+        (self.m_noFirePointsInArt, self.m_firePointStart, self.m_firePointNext, self.m_firePointSize) = (false, -1, 0, 0)
+    }
     pub fn getContainCount(&self) -> u32 {
         self.m_containList.len() as u32
     }

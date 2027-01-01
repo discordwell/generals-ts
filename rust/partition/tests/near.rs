@@ -364,6 +364,7 @@ fn for_a_weapon_that_touches_it_does_not_count_which_way_one_looks() {
         }
         let touches = |f: &mut Field, angle: f32| {
             f.put(a, &Coord3D { x: -920.0, y: -900.0, z: 0.0 }, angle);
+            partition::update(&mut f.w);
             f.w.ask(|w| PartitionManager_doesCollide(w, a, b))
         };
         // One behind the other, 24 long and 20 apart, they touch. Turned across he would be only 8 long in that direction.

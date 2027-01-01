@@ -369,6 +369,8 @@ calls! {
     /// TunnelTracker::getCurNemesis and updateNemesis of a player's tunnels: whom those go for who guard them
     fn TunnelTracker_getCurNemesis(w: &W, player: Idx<Player>) -> Option<Obj> = None;
     fn TunnelTracker_updateNemesis(w: &mut Now, player: Idx<Player>, target: Obj);
+    /// If nobody can go for him now: whoever hides has shaken them off for good.
+    fn TunnelTracker_forgetNemesis(w: &mut Now, player: Idx<Player>);
     fn Object_orderAllPassengersToExit(w: &mut Now, container: Obj, commandSource: CommandSourceType, instantly: bool);
     fn Object_markAllPassengersDetected(w: &mut Now, container: Obj);
     /// It has moved or turned, and somebody is inside: of whose turn it is.

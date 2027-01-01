@@ -54,14 +54,20 @@ pub fn wantedOf(text: &str) -> BTreeMap<u32, Vec<u32>> {
 }
 
 /// Whoever asks a weapon for its status lets it note that it has loaded, and in the original many ask only for the picture. Also those that a module has beside the three of its thing.
-fn askWeapons(w: &mut World, of: Option<Obj>) {
+/// The answer is what they had noted, for `forget`: that the judge has asked changes nothing in the game.
+fn askWeapons(w: &mut World, of: Option<Obj>) -> Vec<(Idx<Weapon>, enums::WeaponStatus)> {
     let all: Vec<Idx<Weapon>> = w.all::<Weapon>().filter(|it| of.is_none() || w.owner(*it) == of).collect();
-    for weapon in all {
-        let status = w[weapon].statusAt(w.frame);
+    let ask = |weapon: Idx<Weapon>| {
+        let (noted, status) = (w[weapon].m_status, w[weapon].statusAt(w.frame));
         if status != enums::WeaponStatus::PRE_ATTACK {
             w[weapon].m_status = status
         }
-    }
+        (weapon, noted)
+    };
+    all.into_iter().map(ask).collect()
+}
+fn forget(w: &mut World, noted: Vec<(Idx<Weapon>, enums::WeaponStatus)>) {
+    noted.into_iter().for_each(|(weapon, status)| w[weapon].m_status = status)
 }
 fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<XferJudge> {
     let mut judge = XferJudge::new(detail);
@@ -70,9 +76,11 @@ fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<
     Ok(judge)
 }
 fn piecesOf(w: &mut World, rules: &Arc<Rules>, object: Obj) -> Pieces {
-    askWeapons(w, Some(object));
+    let noted = askWeapons(w, Some(object));
     let mut names = namesOf(w, rules.clone());
-    match sumOf(w, &mut names, object, true) {
+    let sum = sumOf(w, &mut names, object, true);
+    forget(w, noted);
+    match sum {
         Ok(judge) => judge
             .detail
             .unwrap_or_default()
@@ -179,7 +187,7 @@ pub fn endFrame(w: &mut World, rules: &Arc<Rules>) -> String {
 fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
     let mut text = std::mem::take(&mut log().text);
     let _ = writeln!(text, "end {} {}", w.frame, seed(w));
-    askWeapons(w, None);
+    let noted = askWeapons(w, None);
     let mut names = namesOf(w, rules.clone());
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     for object in list {
@@ -191,6 +199,7 @@ fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
         let mut judge = XferJudge::new(false);
         crate::teamfactory::xferTeamFactory(w, &mut Linked { xfer: &mut judge, names: &mut names }).map(|()| judge.sum)
     });
+    forget(w, noted);
     let _ = writeln!(text, "b TeamFactory {}", sum.map_or_else(|error| error.0.into(), |sum| format!("{sum:08x}")));
     w.now_nobody(|w| {
         for kind in &w.the::<TeamFactory>().m_prototypes {
@@ -216,7 +225,7 @@ pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
     const EVERY: u32 = 30;
     let mut line = format!("x {} {}", w.frame, seed(w));
     if w.frame.is_multiple_of(EVERY) {
-        askWeapons(w, None);
+        let noted = askWeapons(w, None);
         let mut names = namesOf(w, rules.clone());
         let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
         let sum = list.into_iter().fold(XferJudge::BASIS, |sum, object| {
@@ -224,6 +233,7 @@ pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
             [w.number(object), own].iter().fold(sum, |sum, word| (sum ^ word).wrapping_mul(16777619))
         });
         let waiting = heap(w).iter().flat_map(|line| line.bytes()).fold(XferJudge::BASIS, |sum, byte| (sum ^ byte as u32).wrapping_mul(16777619));
+        forget(w, noted);
         let _ = write!(line, " {sum:x}.{waiting:x}");
     }
     line + "\n"
