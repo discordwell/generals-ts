@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, mountFolder, Object as Thing, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, WeaponSlotType, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, mountFolder, Object as Thing, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -87,6 +87,13 @@ function leaveOut(): void {
     xferGarrison.call(this, xfer)
     if (xfer instanceof XferJudge) points.forEach((point, i) => { point.lastEffectFrame = flashes[i]! })
   }
+  // Also those that a module has beside the three of its thing.
+  const shooting = Weapon.prototype, xferShooting = shooting.xfer
+  shooting.xfer = function (xfer) {
+    const status = xfer instanceof XferJudge ? this.getStatus() : WeaponStatus.PRE_ATTACK
+    if (status !== WeaponStatus.PRE_ATTACK) this.m_status = status
+    xferShooting.call(this, xfer)
+  }
   hiding.xfer = function (xfer) {
     const { m_pulsePhase } = this
     if (xfer instanceof XferJudge) this.m_pulsePhase = 0
@@ -94,14 +101,6 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge) this.m_pulsePhase = m_pulsePhase
   }
 }
-
-function askWeapons(it: Thing): void {
-  for (const slot of [WeaponSlotType.PRIMARY_WEAPON, WeaponSlotType.SECONDARY_WEAPON, WeaponSlotType.TERTIARY_WEAPON]) {
-    const weapon = it.getWeaponInWeaponSlot(slot), status = weapon?.getStatus() ?? WeaponStatus.PRE_ATTACK
-    if (weapon && status !== WeaponStatus.PRE_ATTACK) weapon.m_status = status
-  }
-}
-const askAllWeapons = (): void => { for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) askWeapons(it) }
 
 /** Who draws a number, and with --stack also those who have called him */
 function caller(): string {
@@ -123,7 +122,6 @@ class Pieces extends XferJudge {
   static of(it: Thing, isNamed: boolean): { names: string[]; pieces: string[] } {
     const xfer = new Pieces()
     if (isNamed) xfer.names = []
-    askWeapons(it)
     it.xfer(xfer)
     return { names: xfer.names ?? [], pieces: xfer.pieces }
   }
@@ -247,7 +245,6 @@ class Log {
     this.look('disabled')
     this.write(`end ${frame} ${RandomValue.TheJudgeLogicDraws} ${seed()}`)
     const sums = new XferJudge(text => { for (const line of text.split('\n')) if (/^(object|block) /.test(line)) this.write(line[0] + line.slice(line.indexOf(' '))) }, undefined)
-    askAllWeapons()
     sums.frame()
     sums.finish()
     for (const kind of G.TheTeamFactory!.m_prototypes.values()) {
@@ -308,7 +305,6 @@ function sumOfAll(): string {
       for (const word of [Number(words[1]), parseInt(words.at(-1)!, 16)]) sum = Math.imul(sum ^ word, 16777619)
     }
   }, undefined)
-  askAllWeapons()
   judge.frame()
   judge.finish()
   let waiting = 2166136261 | 0

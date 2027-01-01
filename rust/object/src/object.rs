@@ -427,7 +427,7 @@ impl Object {
         let pos = w[this].getPosition();
         pos.z - TerrainLogic_getLayerHeight(w, pos.x, pos.y, w[this].m_layer)
     }
-    /// At the end of each step of its physics, and before its layer becomes another one. A fault of the original, which works out the altitude once for each place: who comes off a bridge stands above the ground as high as he
+    /// At the end of each step of its physics and of its locomotor, and before its layer becomes another one. A fault of the original, which works out the altitude once for each place: who comes off a bridge stands above the ground as high as he
     /// stood above the bridge, until he has moved, and so does a tank below which the ground is made flat for a building.
     pub fn keepAltitude(w: &mut W) {
         let me = w.me();

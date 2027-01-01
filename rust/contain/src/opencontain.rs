@@ -641,12 +641,10 @@ impl OpenContain {
             let it = &mut w[this];
             it.m_firePointSize = bones.len() as i32;
             it.m_firePoints[..bones.len()].copy_from_slice(&bones);
-            if w[me].m_modulesReady
-                && let Some(behind) = w[this].m_firePoints.get_mut(bones.len())
-            {
+            if let Some(behind) = it.m_firePoints.get_mut(bones.len()) {
                 *behind = own // as the original leaves it: where its search for bones stops it writes the thing's own place
             }
-            w[this].m_noFirePointsInArt = bones.is_empty()
+            it.m_noFirePointsInArt = bones.is_empty()
         }
         // if there are no fire points in the art we just put the object at the center of the object
         if w[this].m_noFirePointsInArt {

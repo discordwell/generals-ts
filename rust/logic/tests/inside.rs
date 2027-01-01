@@ -240,6 +240,7 @@ fn a_gun_on_top_does_not_look_like_a_load() {
     const FORT: &str = "
 Object Gun
   KindOf = PORTABLE_STRUCTURE
+  TransportSlotCount = 1
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
   End

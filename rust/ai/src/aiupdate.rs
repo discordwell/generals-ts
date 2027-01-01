@@ -885,6 +885,7 @@ impl AIUpdateInterface {
                 w[this].m_blockedFrames = 1
             }
             // After our movement for the frame, update our AirborneTarget flag.
+            Object::keepAltitude(w);
             let isAirborne = Object::getHeightAboveTerrain(w, me.idx()) as f64 > loco.template(w).m_airborneTargetingHeight as f64;
             w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_AIRBORNE_TARGET, isAirborne);
             w[this].m_curMaxBlockedSpeed = FAST_AS_POSSIBLE;

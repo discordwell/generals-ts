@@ -40,7 +40,6 @@ pub struct LogicalBone {
 
 impl Object {
     /// Drawable::getPristineBonePositions: the bones called boneNamePrefix01, 02 and so on from `startIndex`, or with 0 the one of this name without a number, seen from the thing: as if it stood at 0, 0, 0 and looked along X.
-    /// As long as its modules are being made it has no picture yet, and so no bones.
     pub fn getPristineBonePositions(w: &W, this: Obj, boneNamePrefix: &[u8], startIndex: i32, maxBones: usize) -> Vec<Matrix3D> {
         // While its modules are made it has no drawable, and so no bones.
         if !w[this].m_modulesReady {

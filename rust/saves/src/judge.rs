@@ -53,20 +53,24 @@ pub fn wantedOf(text: &str) -> BTreeMap<u32, Vec<u32>> {
         .collect()
 }
 
-fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<XferJudge> {
-    // Whoever asks a weapon for its status lets it note that it has loaded, and in the original many ask only for the picture.
-    for weapon in w[object].m_weaponSet.m_weapons.into_iter().flatten() {
+/// Whoever asks a weapon for its status lets it note that it has loaded, and in the original many ask only for the picture. Also those that a module has beside the three of its thing.
+fn askWeapons(w: &mut World, of: Option<Obj>) {
+    let all: Vec<Idx<Weapon>> = w.all::<Weapon>().filter(|it| of.is_none() || w.owner(*it) == of).collect();
+    for weapon in all {
         let status = w[weapon].statusAt(w.frame);
         if status != enums::WeaponStatus::PRE_ATTACK {
             w[weapon].m_status = status
         }
     }
+}
+fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<XferJudge> {
     let mut judge = XferJudge::new(detail);
     judge.leavesOut = true;
     w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut judge, names }))?;
     Ok(judge)
 }
 fn piecesOf(w: &mut World, rules: &Arc<Rules>, object: Obj) -> Pieces {
+    askWeapons(w, Some(object));
     let mut names = namesOf(w, rules.clone());
     match sumOf(w, &mut names, object, true) {
         Ok(judge) => judge
@@ -175,6 +179,7 @@ pub fn endFrame(w: &mut World, rules: &Arc<Rules>) -> String {
 fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
     let mut text = std::mem::take(&mut log().text);
     let _ = writeln!(text, "end {} {}", w.frame, seed(w));
+    askWeapons(w, None);
     let mut names = namesOf(w, rules.clone());
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     for object in list {
@@ -211,6 +216,7 @@ pub fn brief(w: &mut World, rules: &Arc<Rules>) -> String {
     const EVERY: u32 = 30;
     let mut line = format!("x {} {}", w.frame, seed(w));
     if w.frame.is_multiple_of(EVERY) {
+        askWeapons(w, None);
         let mut names = namesOf(w, rules.clone());
         let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
         let sum = list.into_iter().fold(XferJudge::BASIS, |sum, object| {
