@@ -505,6 +505,9 @@ impl ParticleUplinkCannonUpdate {
             _ => {}
         }
         w[this].m_status = newStatus;
+        if w.isExact() && !w[this].m_defaultInfoCached {
+            Self::calculateDefaultInformation(w, this)
+        }
         // From where the beam goes up, once it stands there unpacked
         if newStatus.0 >= S::STATUS_ALMOST_READY.0 && !w[this].m_upBonesCached {
             let (me, data) = (w.me().idx(), Self::data(w, this));
@@ -512,6 +515,22 @@ impl ParticleUplinkCannonUpdate {
             (w[this].m_connectorNodePosition, w[this].m_laserOriginPosition, w[this].m_upBonesCached) = (connector, origin, true)
         }
         Self::showIt(w, this, false)
+    }
+    /// Where its outer nodes are. Only the picture needs that, which finds them by itself, but a saved game of the original has them, and a cannon without such bones does nothing there.
+    fn calculateDefaultInformation(w: &mut W, this: This) {
+        let (me, data) = (w.me().idx(), Self::data(w, this));
+        let (own, count) = (*w[me].getTransformMatrix(), data.m_outerEffectNumBones as usize);
+        let bones = Object::getMultiLogicalBonePosition(w, me, &data.m_outerEffectBaseBoneName, count, false);
+        if bones.len() != count {
+            w[this].m_invalidSettings = true;
+            return;
+        }
+        for (i, bone) in bones.iter().enumerate().take(MAX_OUTER_NODES) {
+            let at = Matrix3D::Transform_Vector(&own, &bone.Get_Translation());
+            w[this].m_outerNodePositions[i] = Coord3D { x: at.X, y: at.Y, z: at.Z };
+            w[this].m_outerNodeOrientations[i] = Matrix3D::Multiply(&own, bone)
+        }
+        w[this].m_defaultInfoCached = true
     }
     /// The picture has the flares, the beams and the sounds.
     fn showIt(w: &mut W, this: This, scorch: bool) {
