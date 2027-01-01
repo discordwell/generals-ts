@@ -5064,6 +5064,9 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   }
   /** Set up for a new map. */
   newMap(): void {
+    // Each cell of a building takes one of the 30,000 infos until a search of the original fails for want of one and the repair of the reference begins. On a map with some thousand houses all are gone from the first
+    // frame on: nobody finds into a building, and where a house without infos falls the ground stays closed.
+    if (Large.on) AIPathfind.s_useFixedPathfinding = true
     this.m_wallHeight = G.TheAI!.getAiData()!.m_wallHeight // may be updated by map.ini.
     const terrainExtent = new Region3D()
     G.TheTerrainLogic!.getMaximumPathfindExtent(terrainExtent)

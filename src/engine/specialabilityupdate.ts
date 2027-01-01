@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, type CommandButton, CommandOption, CommandSourceType, Coord3D, DisabledType, DistanceCalculationType, EvaMessage, type FieldParse, G, GameLogicRandomValueReal, GameMakeColor, INI, IterOrderType,
-  KINDOFMASK_NONE, KindOfType, type LaserUpdate, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type MultiIniFieldParse, ModelConditionFlagType,
+  KINDOFMASK_NONE, KindOfType, Large, type LaserUpdate, MAKE_KINDOF_MASK, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData, type MultiIniFieldParse, ModelConditionFlagType,
   NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptByKindOf, PartitionFilterLineOfSight, PartitionFilterSamePlayer,
   type ParticleSystemTemplate, RGBColor, Relationship, SPECIAL_ABILITY_HUGE_DISTANCE, SpecialAbilityUpdate_PackingState, type SpecialPowerModuleInterface, type SpecialPowerTemplate, SpecialPowerType, type SpecialPowerUpdateInterface,
   SpecialPowerUpdateModule, StaticNameKey, type StickyBombUpdate, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponLockType, WeaponSlotType, type Waypoint, type Xfer, XferType, format, ref, refTo,
@@ -641,7 +641,8 @@ export class SpecialAbilityUpdate extends SpecialPowerUpdateModule {
       if (data.m_approachRequiresLOS) {
         // Make sure we can see the target!
         const filterLOS = new PartitionFilterLineOfSight(self)
-        const iter = G.ThePartitionManager!.iterateObjectsInRange(self, range, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [filterLOS], IterOrderType.ITER_SORTED_NEAR_TO_FAR)!
+        // The original looks 2.5 less far than he has come near, so whoever ends just there stands beside an oil derrick for ever and never captures it. In a large battle he begins.
+        const iter = G.ThePartitionManager!.iterateObjectsInRange(self, Large.on ? data.m_startAbilityRange : range, DistanceCalculationType.FROM_BOUNDINGSPHERE_2D, [filterLOS], IterOrderType.ITER_SORTED_NEAR_TO_FAR)!
         let isVisible = false
         for (let theTarget = iter.first(); theTarget; theTarget = iter.next()) {
           if (target === theTarget) {

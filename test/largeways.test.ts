@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
+import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, ICoord2D, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCellInfo, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, SpecialAbilityUpdate, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -10,7 +10,7 @@ const random = (below: number): number => (seed = seed * 48271 % 2147483647) % b
 
 /** A flat map with walls of any length, and a unit that is three cells wide */
 function walled(order: LargeOrder | null = null, size = SIZE): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
-  const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = size * 10 } }
+  const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = size * 10 }, getExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = size * 10 } }
   G.TheTerrainLogic = { ...flat, isCliffCell: () => false, areCornersUnderwater: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height) } as unknown as typeof G.TheTerrainLogic
   G.TheGameLogic = { getFirstObject: () => null, findObjectByID: () => null, getFrame: () => 1 } as unknown as typeof G.TheGameLogic
   G.TheAI = { getAiData: () => ({ m_wallHeight: 0 }) } as unknown as typeof G.TheAI
@@ -244,6 +244,41 @@ test('a soldier goes up to a building far behind a wall, where the search into i
     Large.on = false
     AIPathfind.s_useFixedPathfinding = was
   }
+})
+
+test('a map full of houses leaves room for searches, and where one falls the ground is open again', () => {
+  const was = AIPathfind.s_useFixedPathfinding
+  Large.on = true
+  try {
+    const { pathfinder } = walled(null, 300), map = pathfinder.m_blockOfMapCells!, place = new ICoord2D()
+    const house = { getID: () => 5, getBodyModule: () => null, isKindOf: () => false } as unknown as Object
+    for (let cell = 0; cell < 40000; cell++) map.at(place.x = Math.floor(cell / 300), place.y = cell % 300).setTypeAsObstacle(house, false, place)
+    assert.ok(PathfindCellInfo.s_firstFree > 0)
+    for (let cell = 0; cell < 40000; cell++) map.at(Math.floor(cell / 300), cell % 300).removeObstacle(house)
+    assert.ok(map.m_type.every(type => type === PathfindCell_CellType.CELL_CLEAR))
+  } finally {
+    Large.on = false
+    AIPathfind.s_useFixedPathfinding = was
+  }
+})
+
+test('who has come near enough to a building to capture it begins, however near that is', () => {
+  const derrick = {}
+  let away = 0
+  G.TheGameLogic = { findObjectByID: () => derrick } as unknown as typeof G.TheGameLogic
+  G.ThePartitionManager = {
+    getDistanceSquared: () => away * away,
+    iterateObjectsInRange: (_: unknown, range: number) => ({ first: () => (away <= range ? derrick : null), next: () => null, destroy: () => {} }),
+  } as unknown as typeof G.ThePartitionManager
+  const capture: SpecialAbilityUpdate = globalThis.Object.assign(globalThis.Object.create(SpecialAbilityUpdate.prototype), {
+    m_targetID: 7, m_withinStartAbilityRange: false, getObject: () => ({}), getSpecialAbilityUpdateModuleData: () => ({ m_startAbilityRange: 5, m_approachRequiresLOS: true }),
+  })
+  Large.on = true
+  try {
+    for (away of [0, 2, 3.5, 5]) assert.equal(capture.isWithinStartAbilityRange(), true, `${away} away`)
+    away = 5.5
+    assert.equal(capture.isWithinStartAbilityRange(), false)
+  } finally { Large.on = false }
 })
 
 test('every bridge of a map can be driven over in a large battle, not only the first thirteen', () => {
