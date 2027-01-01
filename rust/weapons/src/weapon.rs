@@ -464,10 +464,10 @@ fn clipToTerrainExtent(w: &W, at: Coord3D) -> Coord3D {
 }
 
 pub(crate) fn getDelayBetweenShots(w: &mut W, t: &WeaponTemplate, bonus: &WeaponBonus) -> i32 {
-    // yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter we want the delay time to be. Random number thing doesn't like it when both are the same.
-    let (lo, hi) = (t.m_minDelayBetweenShots, t.m_maxDelayBetweenShots);
-    let delayToUse = if lo == hi { lo } else { w.int(lo, hi) };
-    REAL_TO_INT_FLOOR(delayToUse as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE))
+    // Random number thing doesn't like it when both are the same.
+    let (lo, hi, n) = (t.m_minDelayBetweenShots, t.m_maxDelayBetweenShots, t.m_stepsPerFrame);
+    let delayToUse = if lo == hi { lo } else { w.int(lo / n, hi / n) * n };
+    dividedTime(delayToUse, n, bonus)
 }
 
 fn rebuildScatterTargets(weapon: &mut Weapon, t: &WeaponTemplate) {

@@ -112,7 +112,7 @@ putAll('after all maps ')
 /** Whatever stands under a key in its store and does not know its name */
 const names = new Map<unknown, string>([G.TheFXListStore!.m_fxmap, G.TheObjectCreationListStore!.m_ocls, G.TheArmorStore!.m_armorTemplates, G.TheDamageFXStore!.m_dfxmap].flatMap(all => [...(all as Map<NameKeyType, unknown>)].map(([key, it]) => [it, KEYNAME(key)] as const)))
 /** What only one of the two engines has: numbers of its own, names that this one forgets when it has the picture, and things that it looks up later. */
-const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
+const own = new Set(['m_this', 'class', 'data', 'm_moduleData', 'm_indexInLogic', 'm_isProjectile', 'm_deckHeight', 'm_templates', 'm_containerTemplate', 'm_projectileTmpl', 'm_laserTmpl', 'm_stepsPerFrame', 'm_projectileStreamTmpl', 'm_fireOCLs', 'm_projectileDetonationOCLs', 'm_selectedPortraitImageName', 'm_buttonImageName'])
 
 // ---- what the Rust engine has, as its Debug writes it
 

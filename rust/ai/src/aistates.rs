@@ -955,6 +955,7 @@ impl AIAttackState {
         (state.m_approach, state.m_pursue, state.m_moveTo) = (begins.clone(), begins, Default::default());
         state.m_attackMachine = StateMachine { m_defaultStateID: AIM_AT_TARGET, ..Default::default() };
         state.m_isActive = true;
+        w[this].m_beganIn = w.getFrame();
 
         // tell the attack machine who the victim of the attack is
         let (goalID, goalPos) = outerGoal(w, ai);
@@ -1022,6 +1023,10 @@ impl AIAttackState {
 
     /// Execute one frame of "attack enemy" behavior.
     pub fn update(w: &mut W, this: Attack) -> StateReturn {
+        // He drives and turns in each step, but what he decides he decides 30 times a second.
+        if !beginsFrame(w, w[this].m_beganIn) {
+            return Continue;
+        }
         let (me, ai) = (w.me().idx(), myAI(w));
         // if all of our weapons are out of ammo, can't attack.
         if Self::hasNothingToFire(w) {

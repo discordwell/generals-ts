@@ -345,3 +345,20 @@ fn a_hit_is_seen_once_in_a_while() {
     (0..4).for_each(|_| assert!(hit(bullet, 1.0).is_empty()));
     assert_eq!(hit(bullet, 1.0), [minor])
 }
+
+/// A house that is taken away takes those with it who are inside, in the same frame: nobody has a turn in a house that is no longer there.
+#[test]
+fn who_is_inside_goes_with_the_house() {
+    for order in [Order::Exact, FAST] {
+        let mut s = scene(order, |_| {});
+        let (house, garrison) = s.house();
+        let (man, enemy) = (s.soldier(0, 5.0, 0.0), s.soldier(1, 80.0, 0.0));
+        s.w.now(man, |w| OpenContain::enter(w, garrison.up()));
+        s.attack(man, enemy);
+        logic::update(&mut s.w);
+        s.w.now(house, |w| TheGameLogic_destroyObject(w, house));
+        logic::update(&mut s.w);
+        assert!(!s.w.isThere(house) && !s.w.isThere(man), "{order:?}");
+        (0..3).for_each(|_| logic::update(&mut s.w))
+    }
+}

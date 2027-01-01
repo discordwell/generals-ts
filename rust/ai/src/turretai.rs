@@ -162,8 +162,8 @@ fn checkForIdleMoodTarget(w: &mut W, this: Turret) {
 fn turnTowardsAngle(w: &mut W, this: Turret, desiredAngle: Real, rateModifier: Real, relThresh: Real) -> bool {
     let me = w.me();
     let (desiredAngle, origAngle) = (normalizeAngle(desiredAngle), w[this].m_angle);
-    let turnRate = dataOf(w, this).m_turnRate * rateModifier;
-    let angleDiff = normalizeAngle(desiredAngle - origAngle);
+    let (turnRate, angleDiff) = (dataOf(w, this).m_turnRate * rateModifier, normalizeAngle(desiredAngle - origAngle));
+    let turnRate = rateOf(w, this, turnRate, angleDiff, relThresh);
     // Are we close enough to the desired angle to just snap there?
     let isCentered = angleDiff.abs() < turnRate;
     if w[me].m_modelCondition.test(ModelConditionFlagType::MODELCONDITION_TURRET_ROTATE) == isCentered {
@@ -181,7 +181,12 @@ fn turnTowardsAngle(w: &mut W, this: Turret, desiredAngle: Real, rateModifier: R
     if angle != origAngle && w[me].m_contain.is_some() {
         Object_containReactToTransformChange(w, me)
     }
-    (angle - desiredAngle).abs() <= relThresh
+    beginsFrame(w, w[this].m_aimsSince) && (angle - desiredAngle).abs() <= relThresh
+}
+/// How far it turns in this step. At 60 steps a second it goes half of the original's way in each, but for the frame in which it gets there: that one it makes in one go, so that it is there as soon as in the original.
+fn rateOf(w: &W, this: Turret, rate: Real, way: Real, relThresh: Real) -> Real {
+    let whole = rate * stepsPerFrame(w);
+    if beginsFrame(w, w[this].m_aimsSince) && way.abs() - whole <= relThresh { whole } else { rate }
 }
 /// friend_turnTowardsPitch
 fn turnTowardsPitch(w: &mut W, this: Turret, desiredPitch: Real, rateModifier: Real) -> bool {
@@ -191,6 +196,7 @@ fn turnTowardsPitch(w: &mut W, this: Turret, desiredPitch: Real, rateModifier: R
     }
     let (desiredPitch, pitch, pitchRate) = (normalizeAngle(desiredPitch), w[this].m_pitch, d.m_pitchRate * rateModifier);
     let pitchDiff = normalizeAngle(desiredPitch - pitch);
+    let pitchRate = rateOf(w, this, pitchRate, pitchDiff, 0.0);
     let actualPitch = if pitchDiff.abs() < pitchRate {
         desiredPitch
     } else {
@@ -198,7 +204,7 @@ fn turnTowardsPitch(w: &mut W, this: Turret, desiredPitch: Real, rateModifier: R
         if pitchDiff > 0.0 { pitch + pitchRate } else { pitch - pitchRate }
     };
     w[this].m_pitch = normalizeAngle(actualPitch);
-    w[this].m_pitch == desiredPitch
+    beginsFrame(w, w[this].m_aimsSince) && w[this].m_pitch == desiredPitch
 }
 
 /// TurretAIAimTurretState: Rotate our turret to point at the machine's goal.
@@ -391,6 +397,7 @@ impl TurretAI {
                 (TurretTargetType::TARGET_POSITION, None)
             }
         };
+        let now = w.getFrame();
         let it = &mut w[this];
         (it.m_target, it.m_targetWasSetByIdleMood) = (kind, false);
         if kind != TurretTargetType::TARGET_POSITION {
@@ -398,6 +405,9 @@ impl TurretAI {
         }
         let sid = it.m_turretStateMachine.m_currentState;
         let isAiming = sid == AIM || sid == FIRE;
+        if !isAiming {
+            it.m_aimsSince = now
+        }
         // if we're already in the aim state, don't call setState, since it would go thru the exit/enter stuff, which we don't really want to do... only change states if we are aiming.
         if target.is_some() != isAiming {
             Self::setState(w, this, if target.is_some() { AIM } else { HOLD })
@@ -442,7 +452,13 @@ impl TurretAI {
             (it.m_playRotSound, it.m_playPitchSound) = (false, false)
         }
         let mut subMachineSleep = UPDATE_SLEEP_FOREVER; // assume the best!
-        if it.m_enabled || it.m_turretStateMachine.m_currentState == RECENTER {
+        // It aims and turns in each step, but shoots 30 times a second.
+        let state = it.m_turretStateMachine.m_currentState;
+        let waits = state == FIRE && !beginsFrame(w, w[this].m_aimsSince);
+        let it = &mut w[this];
+        if waits {
+            subMachineSleep = UPDATE_SLEEP_NONE
+        } else if it.m_enabled || state == RECENTER {
             it.m_didFire = false;
             // run the behavior state machine BEFORE doing sound check
             let stRet = MACHINE.updateStateMachine(w, this);

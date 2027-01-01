@@ -381,6 +381,8 @@ fields! {
         /// The machine is there, for the C++.
         m_isActive: bool, state;
         m_attackMachine: StateMachine, state;
+        /// Its step: from here on the original's frames are counted.
+        m_beganIn: u32, state;
         m_victimTeam: Option<Idx<Team>>, state;
         m_originalVictimPos: Coord3D, state;
         m_isAttackingObject: bool = true, state;

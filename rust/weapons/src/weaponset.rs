@@ -234,7 +234,7 @@ impl Object {
         let me = w.me();
         // If we are going to be capable of firing our weapon NEXT frame, set the pre-attack up now. This gets called by AIAttackFireWeaponState::onEnter().. but the update happens next frame.
         if let Some(weapon) = w[me].m_weaponSet.getCurWeapon()
-            && w.getFrame() + 1 >= w[weapon].m_whenWeCanFireAgain
+            && w.getFrame() + frames(w, 1) >= w[weapon].m_whenWeCanFireAgain
         {
             let weapon = w.mine(weapon);
             Weapon::preFireWeapon(w, weapon, victim);

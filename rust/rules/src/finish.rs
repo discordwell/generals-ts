@@ -103,6 +103,7 @@ impl Rules {
         self.TheAIData.rate(steps, "");
         all(&mut self.TheWeaponStore, steps);
         for weapon in self.TheWeaponStore.iter_mut() {
+            weapon.m_stepsPerFrame = (steps / 30) as i32;
             // One line of the file says both.
             for frames in [&mut weapon.m_minDelayBetweenShots, &mut weapon.m_maxDelayBetweenShots] {
                 *frames = framesToSteps(*frames as u32, steps) as i32

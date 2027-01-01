@@ -46,6 +46,8 @@ fields! {
         /// The team of the victim at the BEGINNING of the attack. If it changes, we may need to stop the attack.
         m_victimInitialTeam: Option<Idx<Team>>, state;
         m_isForceAttacking: bool, state;
+        /// The step in which it has got its target: from here on the original's frames are counted.
+        m_aimsSince: u32, state;
         /// What the states of its machine remember: TurretAIIdleState, TurretAIIdleScanState and TurretAIHoldTurretState
         m_nextIdleScan: u32, state;
         m_desiredAngle: Real, state;

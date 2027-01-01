@@ -129,6 +129,8 @@ fields! {
         m_fireSoundLoopTime: u32, "FireSoundLoopTime": INI::parseDurationUnsignedInt;
         m_extraBonus: Option<WeaponBonusSet>;
         m_clipSize: i32, "ClipSize": INI::parseInt;
+        /// How many steps one frame has in this game: 1 or 2. Times are rounded to whole frames.
+        m_stepsPerFrame: i32 = 1;
         m_clipReloadTime: i32, "ClipReloadTime": signed(INI::parseDurationUnsignedInt);
         m_minDelayBetweenShots: i32;
         m_maxDelayBetweenShots: i32;
@@ -201,7 +203,7 @@ impl WeaponTemplate {
         if r < 0.0 { 0.0 } else { r }
     }
     pub fn getClipReloadTime(&self, bonus: &WeaponBonus) -> i32 {
-        REAL_TO_INT_FLOOR(self.m_clipReloadTime as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE))
+        dividedTime(self.m_clipReloadTime, self.m_stepsPerFrame, bonus)
     }
     pub fn getPrimaryDamage(&self, bonus: &WeaponBonus) -> Real {
         self.m_primaryDamage * bonus.getField(WeaponBonus_Field::DAMAGE)
@@ -216,7 +218,7 @@ impl WeaponTemplate {
         self.m_secondaryDamageRadius * bonus.getField(WeaponBonus_Field::RADIUS)
     }
     pub fn getPreAttackDelay(&self, bonus: &WeaponBonus) -> i32 {
-        REAL_TO_INT(self.m_preAttackDelay as Real * bonus.getField(WeaponBonus_Field::PRE_ATTACK))
+        REAL_TO_INT((self.m_preAttackDelay / self.m_stepsPerFrame) as Real * bonus.getField(WeaponBonus_Field::PRE_ATTACK)) * self.m_stepsPerFrame
     }
     pub fn isContactWeapon(&self) -> bool {
         self.m_attackRange - UNDERSIZE < PATHFIND_CELL_SIZE_F
@@ -251,6 +253,11 @@ impl WeaponTemplate {
         weapon.m_maxDelayBetweenShots = frames(max);
         Ok(())
     }
+}
+
+/// A time by a rate of fire, rounded down to one of the original's frames. yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter we want the delay time to be.
+pub fn dividedTime(steps: i32, stepsPerFrame: i32, bonus: &WeaponBonus) -> i32 {
+    REAL_TO_INT_FLOOR((steps / stepsPerFrame) as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE)) * stepsPerFrame
 }
 
 pub type WeaponTemplateRef = Ref<WeaponTemplate>;

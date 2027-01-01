@@ -51,6 +51,11 @@ pub fn perStep(w: &W, speed: Real) -> Real {
 pub fn stepsPerFrame(w: &W) -> Real {
     stepsPerSecond(w) as Real / ORIGINAL as Real
 }
+/// Whether one of the original's frames begins in this step, for something that has begun in the step `since`. What a state or a module does "in the next frame" waits for it: so a soldier who aims, shoots and aims again takes as many
+/// thirtieths of a second for it with 60 steps as with 30.
+pub fn beginsFrame(w: &W, since: u32) -> bool {
+    w.getFrame().wrapping_sub(since).is_multiple_of(stepsPerSecond(w) / ORIGINAL)
+}
 /// Gravity as the original has it, in a frame and a frame: for rules that make a height of it.
 pub fn gravityPerFrame(w: &W) -> Real {
     rules(w).TheGlobalData.m_gravity * stepsPerFrame(w) * stepsPerFrame(w)

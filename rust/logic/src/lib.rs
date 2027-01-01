@@ -202,28 +202,33 @@ pub fn update(w: &mut World) {
     w.next_frame();
     settleTruce(w)
 }
-/// GameLogic::processDestroyList: whoever is destroyed goes for good.
+/// GameLogic::processDestroyList: whoever is destroyed goes for good, and with him those inside: their turn comes in the same pass.
 fn processDestroyList(w: &mut World) {
-    for object in w.take_gone::<Object>() {
-        w.now(object, |w| PartitionManager_unRegisterObject(w, object));
-        let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
-        for module in modules.iter() {
-            if let Some(onDelete) = w.the::<ModuleClasses>().get(module.class()).onDelete {
-                w.now(object, |w| onDelete(w, *module))
-            }
-        }
-        w.now(object, |w| {
-            Pathfinder_removeObjectFromPathfindMap(w, object);
-            tellScripts(w, object);
-            Object_setTeam(w, object, None)
-        });
-        w.leaveModules(object, &modules);
-        weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
-        w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
-        modules.iter().for_each(|module| deleteModule(w, *module));
-        w.end(object)
+    let mut gone = w.take_gone::<Object>();
+    while !gone.is_empty() {
+        gone.into_iter().for_each(|object| goForGood(w, object));
+        gone = w.take_gone::<Object>()
     }
     w.with(|logic: &mut GameLogic, w| logic.objects.retain(|object| w.isThere(*object)))
+}
+fn goForGood(w: &mut World, object: Obj) {
+    w.now(object, |w| PartitionManager_unRegisterObject(w, object));
+    let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
+    for module in modules.iter() {
+        if let Some(onDelete) = w.the::<ModuleClasses>().get(module.class()).onDelete {
+            w.now(object, |w| onDelete(w, *module))
+        }
+    }
+    w.now(object, |w| {
+        Pathfinder_removeObjectFromPathfindMap(w, object);
+        tellScripts(w, object);
+        Object_setTeam(w, object, None)
+    });
+    w.leaveModules(object, &modules);
+    weapons.into_iter().flatten().for_each(|weapon| w.give_back(weapon));
+    w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
+    modules.iter().for_each(|module| deleteModule(w, *module));
+    w.end(object)
 }
 
 pub fn at(x: Real, y: Real, z: Real) -> Matrix3D {
