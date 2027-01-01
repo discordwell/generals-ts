@@ -117,6 +117,12 @@ export async function goOnFilm({ address, step }: { address: string; step: numbe
   // The first step was this engine's.
   const here = Engine.G.TheGameLogic!.getFrame()
   if (Math.abs(here - step) > 2) throw new Error(`the game stands at ${here} and not at ${step}`)
+  // A beam out of the sky belongs to nobody but the picture, and nobody takes it away.
+  const beams = new Engine.StaticNameKey('LaserUpdate')
+  for (let it = Engine.G.TheGameClient!.getDrawableList(), next; it; it = next) {
+    next = it.getNextDrawable()
+    if (!it.getObject() && it.findClientUpdateModule(beams.key())) Engine.G.TheGameClient!.destroyDrawable(it)
+  }
   // The world has the whole picture.
   Engine.HideControlBar(true)
   Engine.G.TheTacticalView!.setHeight(Engine.G.TheDisplay!.getHeight())
@@ -138,7 +144,7 @@ type Painter = typeof globalThis & {
   turns: { coming: import('../../src/browser/d3d8tape.ts').Tape[]; next(): null; tick(now: number): void }
   player: import('../../src/browser/d3d8play.ts').Player
   choose(most: number): void
-  shootFilm: { take(): Promise<void>; draw(phase: number, address: string, patience: number): Promise<number> }
+  shootFilm: { take(): Promise<void>; draw(phase: number, address: string, patience: number): Promise<string[]> }
 }
 
 /** In the worker that draws: only the film says what is drawn, with this number of src/rust/enhance.ts. */
@@ -159,7 +165,7 @@ export function beginPictures({ enhance }: { enhance: number }): void {
         while (!coming.some(tape => tape.time !== null)) await sleep(1)
         for (let tape = coming.shift(); tape; tape = coming.shift()) take.call(player, tape)
       },
-      /** `phase` of the way from the tape before the last one. Every texture that the better graphics want is there before: a film waits for it, for so many seconds at most. Says how many are missing. */
+      /** `phase` of the way from the tape before the last one. Every texture that the better graphics want is there before: a film waits for it, for so many seconds at most. Says which are missing: the checksum of the file, and how large it is. */
       async draw(phase: number, address: string, patience: number) {
         const waiting = (): number => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0)
         const show = (): void => {
@@ -175,21 +181,23 @@ export function beginPictures({ enhance }: { enhance: number }): void {
           OffscreenCanvas.prototype.transferToImageBitmap = own
         }
         const work = (): void => (player.device as import('../../src/browser/d3d8.ts').Device).lendCard(() => { for (let i = 0; i < 100 && larger(); i++) player.larger!.work() })
-        // What a picture shows for the first time it asks for, and only the next one has it.
+        // What a picture shows for the first time it asks for, and only the next one has it. Of what the crate waits for it takes a little in with each picture.
         for (const end = performance.now() + 1000 * patience; ;) {
           show()
           if ((waiting() === 0 && !larger()) || performance.now() > end) break
-          while ((waiting() > 0 || larger()) && performance.now() < end) {
+          do {
             if (larger()) work()
             await sleep(5)
-          }
+          } while (((player.larger?.waiting ?? 0) > 0 || larger()) && performance.now() < end)
         }
         const answer = await fetch(address, { method: 'POST', body: bytes! })
         if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
-        return waiting()
+        const { wanted } = player.larger as unknown as { wanted: Map<number, { width: number; height: number; order: { sum: readonly [number, number]; scale: number; kind: number } }> } ?? { wanted: new Map() }
+        const missing = [...wanted.values()].map(({ width, height, order: { sum: [low, high], scale, kind } }) => `${(high >>> 0).toString(16).padStart(8, '0')}${(low >>> 0).toString(16).padStart(8, '0')} ${width}x${height} times ${scale}, kind ${kind}`)
+        return [...missing, ...Array.from({ length: player.crate?.waiting ?? 0 }, () => 'of the crate')]
       },
     },
   })
 }
 
-export const drawFilm = ({ phase, address, patience }: { phase: number; address: string; patience: number }): Promise<number> => (self as unknown as Painter).shootFilm.draw(phase, address, patience)
+export const drawFilm = ({ phase, address, patience }: { phase: number; address: string; patience: number }): Promise<string[]> => (self as unknown as Painter).shootFilm.draw(phase, address, patience)
