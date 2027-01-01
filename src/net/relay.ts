@@ -277,7 +277,7 @@ export class Relay {
     }
     for (const kept of this.rooms.values()) {
       if (kept.room.members.some(member => member.connection)) kept.usedAt = now
-      if (kept.room.members.length === 0 || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
+      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
     }
     if (this.bytes > bytes) this.endLargest()
   }

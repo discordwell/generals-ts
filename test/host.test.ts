@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
-import { SLOTS, TOURNAMENT } from '../src/net/protocol.ts'
+import { PLACES, SLOTS, TOURNAMENT, USUAL_SLOTS } from '../src/net/protocol.ts'
 
 const names = (company: Company, who = 0): string[] => company.robots[who]!.client.room!.seats.filter(({ kind }) => kind === 'player').map(({ name }) => name)
 
@@ -224,4 +224,28 @@ test('whoever gives orders as large and as many as he can does not fill the line
   assert.ok(all < 6, `${all} Mbit a second`)
   const delays = company.robots.slice(2, 24).flatMap(({ delays }) => delays.slice(-5))
   assert.ok(delays.length > 50 && Math.max(...delays) < 300, `${delays}`)
+})
+
+test('a room is there for ten minutes when whoever has made it is gone without a word, and when he comes back a place is free for him, however many have come meanwhile', () => {
+  const company = new Company(1)
+  const { code } = company.room
+  company.kill(0)
+  company.wait(300)
+  company.reload(0, { code })
+  company.wait(2)
+  assert.equal(company.robots[0]!.client.closed, null)
+  for (let i = 1; i < 4; ++i) company.come({ code })
+  company.kill(0)
+  company.wait(90)
+  while (company.robots.at(-1)!.client.closed === null) company.come({ code })
+  assert.equal(company.robots.at(-1)!.client.closed, 'full')
+  assert.equal(company.robots.length, 1 + USUAL_SLOTS + PLACES - SLOTS) // He himself, all who have got in, and the one who has not.
+  company.reload(0, { code })
+  company.wait(2)
+  assert.deepEqual([company.robots[0]!.client.closed, company.robots[1]!.client.room!.host], [null, company.room.me])
+  // Whoever goes by the button leaves nothing behind when he was the last.
+  const alone = new Company(1), link = alone.room.code
+  alone.tell({ kind: 'bye' })
+  alone.wait(2)
+  assert.equal(alone.come({ code: link }).client.closed, 'no room')
 })

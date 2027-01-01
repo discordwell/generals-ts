@@ -214,6 +214,10 @@ export class RelayRoom {
     return own
   }
 
+  /** All have said that they go. Whoever is gone without a word may come back, and the link that he has given away is good until then. */
+  get isLeft(): boolean {
+    return this.members.length === 0 && this.absent.length === 0
+  }
   /** Milliseconds from one frame to the next. */
   private get period(): number {
     return PERIOD * 100 / (this.game?.speed ?? 100)
@@ -265,7 +269,7 @@ export class RelayRoom {
       isOwner ||= token === this.owner?.token
       if (!isOwner && this.staysAway(token, address)) return 'removed'
       if (this.isLocked && !isOwner && !this.knows(token)) return 'locked'
-      const place = (this.phase === 'room' ? this.slots.find(seat => seat.kind === 'open')?.place : undefined) ?? this.watchersPlace()
+      const place = (this.phase === 'room' ? this.slots.find(seat => seat.kind === 'open')?.place : undefined) ?? this.watchersPlace() ?? (isOwner ? this.emptyPlace() : null)
       if (place === null) return 'full'
       member = this.absent.find(member => member.token === token && member.life === life)
       this.absent = this.absent.filter(other => other !== member)
@@ -370,11 +374,12 @@ export class RelayRoom {
   private get running(): Game | null {
     return this.phase === 'room' || this.played ? null : this.game
   }
+  /** The last place is kept for whoever has made the room: when hundreds have the link his own may be gone before he is back. */
   private watchersPlace(): number | null {
-    return this.watch === null ? null : this.emptyPlace()
+    return this.watch === null ? null : this.emptyPlace(PLACES - 1)
   }
-  private emptyPlace(): number | null {
-    for (let place = SLOTS; place < PLACES; ++place) if (this.isFree(place)) return place
+  private emptyPlace(end = PLACES): number | null {
+    for (let place = SLOTS; place < end; ++place) if (this.isFree(place)) return place
     return null
   }
   private isFree(place: number): boolean {
