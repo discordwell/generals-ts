@@ -139,13 +139,13 @@ export class Service implements Shelf {
     for (const name of this.files.keys()) if (name.includes('-') && !relay.saved.has(name)) this.files.delete(name)
     runRelay(world, relay, () => this.relay === relay)
   }
-  /** With a power cut the last bytes of each file are lost: so many of them. */
+  /** With a power cut the last bytes of each file are lost: so many of them, but not of what it began with. A file that is written anew takes the place of the old one only when it is whole (tools/relay/shelf.ts). */
   end(lost = 0): void {
     this.relay = null
     this.isWhole = lost === 0
     for (const [code, pieces] of this.files) {
       const bytes = joined(pieces)
-      this.files.set(code, [bytes.slice(0, Math.max(0, bytes.length - lost))])
+      this.files.set(code, [bytes.slice(0, Math.max(code.includes('-') ? 0 : pieces[0]?.length ?? 0, bytes.length - lost))])
     }
   }
 }
@@ -408,13 +408,13 @@ export class Robot {
       if (this.setup || client.setup.game === this.game) this.isReloaded = true
       this.setup = client.setup
       this.game = client.setup.game
-      this.slot = client.slot
       this.states.length = 1
       this.changes.length = 0
       this.orders = []
       this.loadedAt = now + machine.load
       return machine.load
     }
+    this.slot = client.slot // The game may be here before the room, on a line that loses packets.
     if (now >= this.loadedAt) {
       this.loadedAt = Infinity
       client.loaded(100)

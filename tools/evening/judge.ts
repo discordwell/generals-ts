@@ -139,13 +139,15 @@ export function loadOf({ all }: Evening, { waits }: Evening['machines'][number])
   return { middle: Math.round(middle(during)), worst: Math.round(Math.max(0, ...during)) }
 }
 
-/** When the host's computer has gone down with all that was on it (--fall), and how long it took from then until each of the others, and he, played again. Null: it has not. */
+/** When the host's computer has gone down with all that was on it (--fall), and how long it took from then until the game of each of the others, and his, ran again. Null: it has not. */
 export function fallOf({ all }: Evening): { at: number; back: { who: string; seconds: number }[] } | null {
   const fall = of(all[0]!, 'away').find(({ why }) => why === 'close')
   if (!fall) return null
-  const { at } = fall, reached = Math.max(...all.flatMap(came => of(came, 'now')).filter(now => now.at <= at && now.place === 'match').map(({ closed }) => closed))
+  const { at } = fall
   return { at, back: all.filter(came => of(came, 'now').some(now => now.at < at && now.place === 'match')).map(came => {
-    const again = of(came, 'now').find(now => now.at > at && now.place === 'match' && now.frame > reached + 30 && now.closed - now.frame < 90)
+    // He says every five seconds how far he is. It counts from when he has gone on at half the speed or more until he says it again.
+    const after = of(came, 'now').filter(now => now.at > at && now.place === 'match' && now.closed - now.frame < 90)
+    const again = after.find((now, i) => after[i + 1] && after[i + 1]!.frame - now.frame > (after[i + 1]!.at - now.at) * 0.015)
     return { who: came.guest.name, seconds: again ? (again.at - at) / 1000 : Infinity }
   }) }
 }

@@ -342,31 +342,37 @@ function disasters(count: number, first: number): void {
     }, seed)
     company.begin(from(10, 130))
     const { service } = company, { code } = company.room, log: string[] = []
-    for (let times = Math.floor(from(1, 6)); times > 0; --times) {
-      const isRelay = is(0.5), dead = isRelay && is(0.3) ? [...company.robots.keys()] : [...company.robots.keys()].filter(() => is(0.4))
-      if (isRelay) {
-        ++seen.relay
-        service.end(is(0.2) ? Math.floor(from(0, 3000)) : 0)
+    try {
+      for (let times = Math.floor(from(1, 6)); times > 0; --times) {
+        const isRelay = is(0.5), dead = isRelay && is(0.3) ? [...company.robots.keys()] : [...company.robots.keys()].filter(() => is(0.4))
+        if (isRelay) {
+          ++seen.relay
+          service.end(is(0.2) ? Math.floor(from(0, 3000)) : 0)
+        }
+        for (const who of dead) company.kill(who)
+        seen.pages += dead.length
+        log.push(`${Math.round(company.world.now / SECOND)}: ${isRelay ? 'relay ' : ''}${dead}`)
+        company.wait(from(0.1, 15))
+        if (isRelay) service.start()
+        for (const who of dead) {
+          company.wait(from(0, 20 / players))
+          company.reload(who, { code })
+        }
+        company.wait(from(0, 15))
+        const { room } = company.host
+        if (is(0.5) && room?.back != null) {
+          ++seen.back
+          log.push(`${Math.round(company.world.now / SECOND)}: back to ${room.back}`)
+          company.tell({ kind: 'back', game: room.game, frame: room.back })
+        }
+        company.wait(from(0, 60))
       }
-      for (const who of dead) company.kill(who)
-      seen.pages += dead.length
-      log.push(`${Math.round(company.world.now / SECOND)}: ${isRelay ? 'relay ' : ''}${dead}`)
-      company.wait(from(0.1, 15))
-      if (isRelay) service.start()
-      for (const who of dead) {
-        company.wait(from(0, 20 / players))
-        company.reload(who, { code })
-      }
-      company.wait(from(0, 15))
-      const { room } = company.host
-      if (is(0.5) && room?.back != null) {
-        ++seen.back
-        log.push(`${Math.round(company.world.now / SECOND)}: back to ${room.back}`)
-        company.tell({ kind: 'back', game: room.game, frame: room.back })
-      }
-      company.wait(from(0, 60))
+      company.wait(100)
+    } catch (error) {
+      ++faults
+      console.log(`seed ${seed}: ${players} players, at ${Math.round(company.world.now / SECOND)} s ${String(error)}: ${log.join('; ')}`)
+      continue
     }
-    company.wait(100)
     const frames = company.frames(), { room } = company.host
     const isWell = room?.phase === 'playing' && Math.max(...frames) - Math.min(...frames) < 60 && company.robots.every(({ client }) => client.closed === null) && room.seats.every(({ isOut, isLetGo }) => !isOut && !isLetGo)
     if (company.isSame() && isWell) continue
