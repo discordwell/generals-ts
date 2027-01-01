@@ -91,6 +91,10 @@ impl Game {
         logic::updateWith(&mut self.world, |w| {
             for (i, one) in all.iter().enumerate() {
                 at.set(i);
+                if one.kind.0 == start::KEEP_ALIVE {
+                    start::keepAlive(w);
+                    continue;
+                }
                 if door::isLegal(w, one) { orders::dispatch(w, one) } else { orders::dispatch(w, &goThere(one)) }
             }
             at.set(usize::MAX)

@@ -103,19 +103,31 @@ pub fn watch() {
 pub fn taken() -> f64 {
     TAKEN.load(Relaxed) as f64 / 1e6
 }
-/// The peak and now, the largest first
+fn listed(what: &str, taken: f64, all: BTreeMap<String, (usize, usize)>, text: &mut String) {
+    let large = all.values().map(|(size, _)| size).sum::<usize>() as f64 / 1e6;
+    let _ = writeln!(text, "{what}: {taken:.0} MB, {large:.0} of it in large blocks");
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|(_, (size, _))| std::cmp::Reverse(*size));
+    for (who, (size, count)) in all.into_iter().take(25) {
+        let _ = writeln!(text, "  {:7.1} MB in {count:3} {who}", size as f64 / 1e6);
+    }
+}
+/// As it is now, the largest first
+pub fn now() -> String {
+    let (taken, mut text) = (taken(), String::new());
+    aside(|| {
+        let all = byOwner(&BLOCKS.lock().expect("nobody fails with it").live);
+        listed("now", taken, all, &mut text)
+    });
+    text
+}
+/// The peak and now
 pub fn told() -> String {
     IS_ON.store(false, Relaxed);
     let blocks = BLOCKS.lock().expect("nobody fails with it");
     let mut text = String::new();
     for (what, taken, all) in [("at most", blocks.peak as f64 / 1e6, blocks.atPeak.clone()), ("at the end", taken(), byOwner(&blocks.live))] {
-        let large = all.values().map(|(size, _)| size).sum::<usize>() as f64 / 1e6;
-        let _ = writeln!(text, "{what}: {taken:.0} MB, {large:.0} of it in large blocks");
-        let mut all: Vec<_> = all.into_iter().collect();
-        all.sort_by_key(|(_, (size, _))| std::cmp::Reverse(*size));
-        for (who, (size, count)) in all.into_iter().take(25) {
-            let _ = writeln!(text, "  {:7.1} MB in {count:3} {who}", size as f64 / 1e6);
-        }
+        listed(what, taken, all, &mut text)
     }
     text
 }

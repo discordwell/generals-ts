@@ -17,6 +17,7 @@
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
 //!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it).
 //!                          sizes=yes says each time which parts of the state are the largest.
+//!                          lasting=yes: whoever has lost everything with which one builds begins anew, so the war goes on for as long as `last` says.
 //!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.
 //!                          keep=FILE writes the whole state whenever it says how they stand, and from=FILE, with the same other words, goes on from there.
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
@@ -108,10 +109,13 @@ fn play(words: &[String]) -> Result<(), String> {
         println!("{}", standing(&mut w))
     }
     let mut changes = start::changesOf(word("changes").unwrap_or_default())?;
-    let mut isOver = false;
+    let (mut isOver, isLasting) = (false, word("lasting").is_some());
     while w.frame < last && !isOver {
         let now = w.frame;
         changes.extract_if(.., |it| it.0 == now).for_each(|(_, change)| orders::dispatch(&mut w, &change));
+        if isLasting && now.is_multiple_of(w.steps()) {
+            start::keepAlive(&mut w)
+        }
         let began = Instant::now();
         if word("turns").is_some() {
             turns += &saves::frame(&mut w, &rules, &Default::default(), &Default::default())
@@ -127,6 +131,9 @@ fn play(words: &[String]) -> Result<(), String> {
             isOver = watch.frame(&mut w, began.elapsed().as_secs_f64() * 1000.0);
             if w.frame % every == 0 || isOver {
                 watch.report(&mut w);
+                if isWatched && (w.frame / every).is_multiple_of(10) {
+                    println!("{}", memory::now())
+                }
                 watch.note(&mut w)?;
                 if let Some(keep) = word("keep") {
                     let mut state = Vec::new();

@@ -8,6 +8,8 @@
 //!
 //!     host again log=FOLDER watchers=1                                  plays a match that is over once more, for whoever watches: the last ten lie beside save=FOLDER, in FOLDER-past. It goes while somebody is there, and says their tickets
 //!     host pace people=0 computers=64 level=MH at=300,780 on=1,2,4,8      how fast the clock can go on so many threads, from the same moments of one match
+//!     host hours people=0 computers=64 minutes=240 every=15 lasting=yes save=FOLDER
+//!                                                                      what hours do to a match: how large everything has become, and how long it takes. `host opens` with the same words goes on with each state that it has left
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
@@ -28,6 +30,7 @@ mod flow;
 mod form;
 mod game;
 mod hand;
+mod hours;
 mod ill;
 mod late;
 mod letters;
@@ -83,6 +86,8 @@ fn main() {
         "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
         "again" => again(&words),
         "pace" => pace::pace(&words),
+        "hours" => hours::hours(&words),
+        "opens" => hours::opens(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),

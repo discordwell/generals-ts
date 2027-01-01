@@ -624,7 +624,7 @@ fn placeObjectAtPosition(w: &mut Now, name: &AsciiString, pos: &mut Coord3D, pla
     }
     Some(obj)
 }
-fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: Idx<Player>) {
+pub(crate) fn placeNetworkBuildingsForPlayer(w: &mut World, place: i32, player: Idx<Player>) {
     let ground = w.the::<TerrainLogic>();
     let (start, rally) = (startOf(ground, place), waypoint(ground, format!("Player_{}_Rally", place + 1)));
     let side = w[player].m_playerTemplate;

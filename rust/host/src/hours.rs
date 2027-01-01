@@ -1,0 +1,172 @@
+//! What hours do to a match: one is played as fast as it goes, without lines and without guests, with everything that this program does for it otherwise. Each so many minutes it says how large everything has become and how long it takes. What grows without end is a fault, and the lines
+//! below show whose: the parts of the state, and what lives how often.
+
+use crate::game::{Game, files};
+use crate::log::{Entry, Log};
+use crate::{Words, made};
+use door::{Door, Limit, Viewer, Who};
+use orders::Message;
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Instant;
+use threads::Threads;
+
+/// Steps from one look of the door to the next, as in a match of many
+const BEAT: u32 = 4;
+/// So large a letter may be.
+const ROOM: usize = 2400;
+/// So many parts of the state are named in each line.
+const NAMED: usize = 14;
+
+pub fn order(kind: i32) -> Message {
+    Message { kind: enums::GameMessage_Type(kind), player: 0, arguments: Vec::new() }
+}
+/// Memory of this program in megabytes: now, and at most since somebody has asked for it last
+pub fn memory() -> [usize; 2] {
+    let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+    let of = |name| status.lines().find_map(|line| line.strip_prefix(name)?.split_whitespace().next()?.parse::<usize>().ok()).unwrap_or(0) / 1024;
+    let all = [of("VmRSS:"), of("VmHWM:")];
+    let _ = std::fs::write("/proc/self/clear_refs", "5");
+    all
+}
+fn milliseconds<T>(does: impl FnOnce() -> T) -> (T, f64) {
+    let began = Instant::now();
+    let it = does();
+    (it, began.elapsed().as_secs_f64() * 1000.0)
+}
+/// What took how long since the last line
+#[derive(Default)]
+struct Took {
+    rules: Vec<f64>,
+    reads: f64,
+    letters: f64,
+    bytes: usize,
+}
+
+/// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
+/// `host opens`.
+pub fn hours(words: &Words) -> Result<(), String> {
+    let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
+    let (steps, isLasting) = (setup.steps, words.text("lasting").is_some());
+    let (last, every) = (words.number("minutes", 240)? * 60 * steps, words.number("every", 15)? * 60 * steps);
+    let folder = Path::new(words.text("save").unwrap_or("build/host-hours"));
+    let error = |error: std::io::Error| error.to_string();
+    let mut game = Game::begin(&files, &setup, Arc::new(Threads::from_environment()))?;
+    let mut log = Log::begin(folder, &setup).map_err(error)?;
+    game.step(&[]);
+    let mut door = Door::new(&mut game.world);
+    door.look(&mut game.world);
+    let players: Vec<u8> = game.players.iter().flatten().copied().cycle().take(words.number("viewers", 64)? as usize).collect();
+    let mut viewers: Vec<(Viewer, i32)> = players.iter().map(|it| (Viewer::new(Who::Player(*it), 7, Limit::default()), 0)).collect();
+    let middle = f64::from(door.world.across) / 2.0;
+    let (began, mut took, mut before) = (Instant::now(), Took::default(), BTreeMap::new());
+    for step in 0..last {
+        let orders = if isLasting && step.is_multiple_of(steps) { vec![order(start::KEEP_ALIVE)] } else { Vec::new() };
+        if !orders.is_empty() {
+            log.add(&Entry::Step { step, stands: Vec::new(), orders: orders.clone() }.write()).map_err(error)?
+        } else if step.is_multiple_of(steps / 30) {
+            log.add(&Entry::Ran(step).write()).map_err(error)?
+        }
+        took.rules.push(milliseconds(|| game.step(&orders)).1);
+        if (step + 1).is_multiple_of(BEAT) {
+            took.reads += milliseconds(|| door.read(&mut game.world)).1;
+            let (_, sees) = milliseconds(|| door.see());
+            let write = |(viewer, number): &mut (Viewer, i32)| {
+                viewer.look(&door);
+                let at = (step / BEAT) as usize * 37 % 4096;
+                let view = seen::View { x: middle * (0.2 + (at % 64) as f64 / 40.0), y: middle * (0.2 + (at / 64) as f64 / 40.0), across: 1200.0, up: 900.0 };
+                let size = viewer.letter(&door, &view, ROOM).len();
+                // It comes back a tenth of a second later.
+                viewer.confirm(*number - 2, u64::MAX);
+                *number += 1;
+                size
+            };
+            let (sizes, letters) = milliseconds(|| viewers.iter_mut().map(write).sum::<usize>());
+            took.letters += sees + letters;
+            took.bytes += sizes
+        }
+        if (step + 1).is_multiple_of(every) || step + 1 == last {
+            said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?
+        }
+        if game.isOver() {
+            println!("somebody has won");
+            break;
+        }
+    }
+    Ok(())
+}
+fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, before: &mut BTreeMap<&'static str, usize>) -> Result<(), String> {
+    let (mut rules, [now, most]) = (took.rules.clone(), memory());
+    rules.sort_by(f64::total_cmp);
+    let (count, at) = (rules.len().max(1) as f64, |share: f64| rules.get((rules.len() as f64 * share) as usize).copied().unwrap_or(0.0));
+    let (bytes, puts) = milliseconds(|| game.state());
+    let (entry, packs) = milliseconds(|| Entry::State { step, stands: Vec::new(), bytes }.write());
+    let (written, writes) = milliseconds(|| Log::writeState(folder, step, &entry));
+    written.map_err(|error| error.to_string())?;
+    let log = std::fs::metadata(folder.join("match")).map_or(0, |it| it.len());
+    let armies = game.armies();
+    println!(
+        "minute {}: {} armies, {} units, {} buildings, {} things since the beginning; {:.1} ms a step for the rules, {:.1} in the middle, {:.1} of 99, {:.0} the longest; {:.1} to read the engine, {:.1} for letters of {:.0} kB a step; {now} MB, at most {most}; the state {:.1} MB: {puts:.0} ms to take it, {packs:.0} to pack, {writes:.0} to write; the log {:.1} MB; {:.0} s since the beginning",
+        step / 60 / game.world.steps(),
+        armies.len(),
+        armies.iter().map(|it| it.units).sum::<u32>(),
+        armies.iter().map(|it| it.buildings).sum::<u32>(),
+        game.world.nextObjectID(),
+        rules.iter().sum::<f64>() / count,
+        at(0.5),
+        at(0.99),
+        at(0.999_999),
+        took.reads / count,
+        took.letters / count,
+        took.bytes as f64 / 1e3 / count,
+        entry.len() as f64 / 1e6,
+        log as f64 / 1e6,
+        began.elapsed().as_secs_f64()
+    );
+    let mut parts = game.world.weigh();
+    parts.sort_by_key(|(_, _, bytes)| std::cmp::Reverse(*bytes));
+    let part = |(name, rows, bytes): &(&'static str, usize, usize)| {
+        let was = before.insert(name, *bytes).unwrap_or(0);
+        format!("{name} {rows}: {} kB ({:+})", bytes / 1000, (*bytes as i64 - was as i64) / 1000)
+    };
+    println!("    {}", parts.iter().take(NAMED).map(part).collect::<Vec<_>>().join(", "));
+    Ok(())
+}
+
+/// `save=FOLDER`: each state that `host hours` has left there, with the words of its match: how long it takes to read it and to go on with it, and what a step costs then
+pub fn opens(words: &Words) -> Result<(), String> {
+    let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
+    let folder = Path::new(words.text("save").unwrap_or("build/host-hours"));
+    let names = std::fs::read_dir(folder)
+        .map_err(|error| error.to_string())?
+        .flatten()
+        .filter_map(|it| it.file_name().to_str()?.strip_prefix("state-")?.parse::<u32>().ok());
+    let mut all: Vec<u32> = names.collect();
+    all.sort();
+    let threads = Arc::new(Threads::from_environment());
+    for step in all {
+        let (game, begins) = milliseconds(|| Game::begin(&files, &setup, threads.clone()));
+        let mut game = game?;
+        game.step(&[]);
+        let (entry, reads) = milliseconds(|| Log::state(folder, step));
+        let Some(Entry::State { bytes, .. }) = entry else { return Err(format!("the state of step {step} cannot be read")) };
+        let (taken, takes) = milliseconds(|| game.take(&bytes));
+        taken?;
+        let (_, first) = milliseconds(|| game.step(&[]));
+        let (_, more) = milliseconds(|| {
+            (0..setup.steps * 10).for_each(|_| {
+                game.step(&[]);
+                game.forgetShown()
+            })
+        });
+        println!(
+            "minute {}: {:.1} MB; {begins:.0} ms to begin a game, {reads:.0} to read the state, {takes:.0} to take it, {first:.0} for the first step, {:.1} for each of the next ten seconds; {} MB",
+            step / 60 / setup.steps,
+            bytes.len() as f64 / 1e6,
+            more / f64::from(setup.steps * 10),
+            memory()[0]
+        )
+    }
+    Ok(())
+}

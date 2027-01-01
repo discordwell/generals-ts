@@ -4,8 +4,10 @@
 mod changes;
 mod events;
 mod gameinfo;
+mod lasting;
 mod newgame;
 mod sideslist;
 pub use changes::changesOf;
 pub use gameinfo::*;
+pub use lasting::{KEEP_ALIVE, keepAlive};
 pub use newgame::{rulesOnMap, startNewGame};
