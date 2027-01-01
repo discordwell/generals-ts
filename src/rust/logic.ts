@@ -29,6 +29,7 @@ import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
+import { digAsThere } from './ground.ts'
 import { forgetGame } from './thisgame.ts'
 import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, readHead, Words } from './words.ts'
@@ -65,6 +66,7 @@ export interface Exports {
   play_sums(): void
   play_history(): number
   play_state(): number
+  play_ground(): number
   play_bytes(): number
   play_rows(): number
   play_words(): number
@@ -289,6 +291,8 @@ export class RustLogic {
   state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
   /** For a test: a bit of Rust's state is another one. What it was. */
   spoil(number: number): string { return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number))) }
+  /** Goes on from the state of another machine that plays this game, as `state` gives it: maybe an hour further on. */
+  goOn(state: Uint8Array<ArrayBuffer>): void { if (!this.healer.take(state)) throw new Error('This is no state of this game.') }
   private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }
 
   private call(act: () => void): Words {
@@ -529,6 +533,7 @@ export class RustLogic {
       this.readAll(words, G.TheGameLogic!)
       if (isRight) this.kept.takes(this.frame - this.beganAt)
       if (isRight) this.readSquads()
+      if (isRight) digAsThere(this.bytesOf(this.exports.play_ground()))
       return isRight
     },
     differs: (frame, sums) => {

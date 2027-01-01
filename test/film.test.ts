@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Order } from '../src/browser/miles-orders.ts'
+import { mix, RATE } from '../tools/film/sound.ts'
+import { type Point, viewAt } from '../tools/film/way.ts'
+
+const way: Point[] = [{ at: 0, x: 0, y: 100, high: 1, turn: 0 }, { at: 2, x: 80, y: 100, high: 1.2, turn: 10 }, { at: 5, x: 100, y: 190, high: 1.5, turn: 10, down: 50 }]
+
+test('a film\'s camera is at each point at its time, and turns nowhere sharply', () => {
+  for (const { at, ...point } of way) for (const [part, value] of Object.entries({ down: 37, ...point })) assert.ok(Math.abs(viewAt(way, at, 37)[part as 'x'] - value) < 1e-9, `${part} at ${at}`)
+  const paceAt = (seconds: number): number[] => (['x', 'y', 'high', 'turn'] as const).map(part => (viewAt(way, seconds + 1e-4, 37)[part] - viewAt(way, seconds, 37)[part]) / 1e-4)
+  paceAt(2 - 2e-4).forEach((pace, i) => assert.ok(Math.abs(pace - paceAt(2 + 1e-4)[i]!) < 0.02 * (1 + Math.abs(pace))))
+})
+test('two points are a straight way at one pace', () => {
+  const [half, whole] = [1, 2].map(seconds => viewAt(way.slice(0, 2), seconds, 37).x)
+  assert.equal(half, 40)
+  assert.equal(whole, 80)
+})
+
+test('a sound of a film begins, comes from its side and ends when the engine says so', () => {
+  const samples = new Int16Array(RATE).fill(16384), place = { isFlat: false, volume: 0.5, x: 1, ahead: 0, up: 0 }
+  const orders: Order[] = [{ do: 'sound', sound: 1, channels: 1, rate: RATE, samples }, { do: 'play', handle: 7, sound: 1, rate: RATE, from: 0, after: false, muffle: 0, place }]
+  const sound = mix([{ at: 0.25, orders: { orders, changes: [] } }, { at: 0.75, orders: { orders: [{ do: 'stop', handle: 7 }], changes: [] } }], 1)
+  const at = (seconds: number, side: number): number => sound[2 * Math.round(seconds * RATE) + side]!
+  assert.equal(at(0.2, 1), 0)
+  assert.ok(at(0.5, 1) > 0.2 && at(0.5, 0) < 0.01)
+  assert.ok(Math.abs(at(0.95, 1)) < 1e-3)
+})

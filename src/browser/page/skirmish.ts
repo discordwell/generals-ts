@@ -37,7 +37,9 @@ export function chooseSkirmish({ map, seed, slots, cash, rules = RULES_ORIGINAL,
   const path = `${G.TheMapCache!.getMapDir()}\\${map}\\${map}.${G.TheMapCache!.getMapExtension()}`
   const mmd = G.TheMapCache!.findMap(toLower(path))
   if (mmd === null) throw new Error(`There is no map ${map}.`)
-  const closed = ':X'.repeat(MAX_SLOTS - slots.split(':').length)
+  const count = slots.split(':').length, closed = ':X'.repeat(MAX_SLOTS - count)
+  // Each has a colour of his own, and the original's are eight.
+  if (count > 8) G.TheMultiplayerSettings!.addColorsForMany()
   // Generals knows neither a limit of superweapons nor another cash than that of its rules.
   const options = `${RTS.GENERALS ? '' : 'US=1;'}M=07maps/${map};MC=${(mmd.m_CRC >>> 0).toString(16)};MS=${mmd.m_filesize};SD=${seed};C=100;${RTS.GENERALS ? '' : `SR=0;SC=${cash};O=N;`}S=${slots}${closed}:;`
   if (!ParseAsciiStringToGameInfo(game, options)) throw new Error(`The game does not take these slots: ${slots}`)

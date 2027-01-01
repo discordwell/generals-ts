@@ -44,6 +44,7 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 | `pnpm check` | checks the types |
 | `pnpm test` | runs the tests. Those in `test/browser` need `pnpm exec playwright install chromium firefox webkit` once |
 | `node tools/play.ts FOLDER --map NAME` | plays the page in a browser without a window, for tests |
+| `node tools/film.ts` | makes a film out of matches that were played ([film.md](film.md)) |
 | `node tools/loading.ts FOLDER --map NAME` | says where the time goes from the click on Start to the first picture |
 | `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
 

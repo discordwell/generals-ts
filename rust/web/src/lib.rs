@@ -193,6 +193,11 @@ extern "C" fn play_history() -> usize {
 extern "C" fn play_state() -> usize {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").state())
 }
+/// How high each point of the ground is
+#[unsafe(no_mangle)]
+extern "C" fn play_ground() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").ground())
+}
 #[unsafe(no_mangle)]
 extern "C" fn play_bytes() -> *const u8 {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(std::ptr::null(), |play| play.bytes().as_ptr()))

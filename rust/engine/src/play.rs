@@ -3,6 +3,7 @@
 use crate::eyes::Eyes;
 use crate::twins::{Twins, text};
 use files::Disk;
+use ground::TerrainLogic;
 use line::{Game, Start};
 use logic::GameLogic;
 use object::PlayerList;
@@ -206,6 +207,11 @@ impl Play {
     /// The whole state as it is now, packed.
     pub fn state(&mut self) -> usize {
         self.bytes = line::pack(&self.game.state());
+        self.bytes.len()
+    }
+    /// The height of each point of the ground. No row tells of it.
+    pub fn ground(&mut self) -> usize {
+        self.bytes = self.game.world.the::<TerrainLogic>().m_map.m_data.clone();
         self.bytes.len()
     }
 }
