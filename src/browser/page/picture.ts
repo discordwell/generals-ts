@@ -84,6 +84,12 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   let engineBehind = Infinity, pageBehind = Infinity
   const turns = new Turns(), camera = new Camera()
   let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
+  /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
+  let isAsked = true, drawn = 0
+  const shown = (every: number): void => {
+    if (isNew) engine.send('shown', { pictures: taken, every: between * every } satisfies ToEngine['shown'])
+    isNew = false
+  }
   engine.on<Tape>('tape', tape => {
     engineBehind = Math.min(engineBehind, performance.now() - tape.sent)
     turns.add(tape)
@@ -95,6 +101,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     isSettled = false
   })
   engine.on('read screen', () => {
+    if (!isAsked) player.draw(1)
     const screen = player.read()
     engine.send('screen', screen satisfies ToEngine['screen'], [screen.pixels.buffer])
   })
@@ -124,20 +131,22 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
-    if (!isDue) graphics.rest()
-    else if (++ticks % every === 0) {
+    if (!isDue || !isAsked) {
+      graphics.rest()
+      if (!isAsked) shown(every)
+    } else if (++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       graphics.draw(() => player.draw(turns.phase, sight), every * step)
       isSettled = turns.isSettled && camera.isSettled
       keep(times.pictures, performance.now() - now)
       keep(times.draws, player.counts.draws)
-      if (isNew) engine.send('shown', { pictures: taken, every: between * every } satisfies ToEngine['shown'])
-      isNew = false
+      drawn++
+      shown(every)
     }
     link.send('ticked')
   })
-  if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
+  if (DEVELOPMENT) Object.assign(self, { turns, choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, count, isSettled: () => isAsked ? isSettled : turns.isSettled && camera.isSettled, asks: (is: boolean) => (isAsked = is, drawn), clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {

@@ -1,7 +1,8 @@
 // Looks at a match of many armies (src/rust/match) as somebody does who has opened its address: http://localhost:8000/?rust&armies=64
 //
-//   node tools/match.ts FOLDER [--armies 8] [--map NAME] [--seed 1] [--play] [--threads 4] [--size 1440x900] [--at 20,60,120] [--steps 'wheel,follow'] [--out .audit/match] [--profile 10] [--blind] [--card]
+//   node tools/match.ts FOLDER [--armies 8] [--map NAME] [--seed 1] [--play] [--threads 4] [--size 1440x900] [--at 20,60,120] [--steps 'wheel,follow'] [--out .audit/match] [--profile 10] [--shots] [--blind] [--card]
 //
+// Pictures are drawn for --at, --row, --menu, --hands, --quick, --card and --shots, and only those that are kept; without any of these, and with --blind, nothing is drawn and it goes as fast as it can. --profile draws all of them.
 // --menu Watch, or Play: comes to it by the button in the menu of a skirmish, and says whether it begins (only where src/rust/match/offer.ts shows it). --hands: what whoever watches can do with mouse and keys, each with yes or NO. --quick 90: draws every 90th picture only and goes as fast as it can, until few are left. --end 60: behind that a line for each minute of the game, until one is left or so many minutes are over, with four pictures of the last minute before that, and one of who has won. --row 10,3: ten pictures instead of one each time, three seconds of the game from one to the next. --at: a picture after so many seconds of the game, and with --profile which functions took the most in so many seconds from there. --blind draws nothing, goes as fast as it can, and says every minute of the game who lives and what a frame costs.
 
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -18,15 +19,16 @@ declare const times: import('../src/browser/page/worker.ts').Times
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    armies: { type: 'string', default: '8' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, play: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, at: { type: 'string', default: '20,60,120' }, row: { type: 'string', default: '1,0' }, end: { type: 'string', default: '0' }, quick: { type: 'string', default: '0' },
+    armies: { type: 'string', default: '8' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, play: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, at: { type: 'string' }, row: { type: 'string' }, shots: { type: 'boolean', default: false }, end: { type: 'string', default: '0' }, quick: { type: 'string', default: '0' },
     out: { type: 'string', default: '.audit/match' }, profile: { type: 'string', default: '0' }, menu: { type: 'string' }, hands: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, card: { type: 'boolean', default: false },
   },
 })
 if (!folder) throw new Error('usage: node tools/match.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
+const isDrawn = Number(options.profile) > 0, isBlind = options.blind || !(options.at || options.row || options.menu || options.hands || options.card || options.shots || isDrawn || Number(options.quick) > 0)
 const [width, height] = options.size.split('x').map(Number) as [number, number]
 const game = await openGame(folder, {
-  width, height, rust: options.threads, ...(!options.menu && { asked: { armies: options.armies, seed: options.seed, ...(options.map && { map: options.map }), ...(options.play && { play: '1' }) } }), hasCard: options.card, isCardIdle: options.blind, fast: options.blind || Number(options.quick) > 0, isUnlimited: options.blind || Number(options.quick) > 0,
+  width, height, rust: options.threads, ...(!options.menu && { asked: { armies: options.armies, seed: options.seed, ...(options.map && { map: options.map }), ...(options.play && { play: '1' }) } }), hasCard: options.card, isCardIdle: isBlind, ...(isDrawn && { isDrawn }), fast: isBlind || Number(options.quick) > 0, isUnlimited: isBlind || Number(options.quick) > 0,
   settings: {}, onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const left = (): Promise<number> => game.page.evaluate(() => Number.parseInt(document.querySelector('.armies header')?.textContent ?? '99'))
@@ -52,12 +54,12 @@ if (options.menu) {
     }
   }
   await page.locator('.fold summary').click()
-  if (!options.blind) await game.shot(join(options.out, 'menu.png'))
+  if (!isBlind) await game.shot(join(options.out, 'menu.png'))
   await page.getByRole('button', { name: options.menu, exact: true }).click()
   const head = page.locator('.armies header')
   await head.waitFor({ timeout: 240_000 })
   await pause(10_000)
-  if (!options.blind) await game.shot(join(options.out, 'begun.png'))
+  if (!isBlind) await game.shot(join(options.out, 'begun.png'))
   console.log(`by the menu: ${await head.textContent()}`)
   await game.close()
   process.exit()
@@ -72,11 +74,11 @@ const now = (): Promise<string> => game.ask(() => {
   for (let it = Engine.G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) things++
   return `frame ${Engine.G.TheGameLogic!.getFrame()}, ${things} things, camera ${at.x.toFixed()},${at.y.toFixed()}, ms of a frame of the logic ${middle(times.logic)}, of a picture ${middle(times.pictures)}, of a round ${middle(times.frames)}`
 })
-for (const second of options.at.split(',').map(Number)) {
+for (const second of (options.at ?? '20,60,120').split(',').map(Number)) {
   await game.until(second * 30)
   console.log(`${second} s, ${((performance.now() - begun) / 1000).toFixed()} s here: ${await now()}\n    ${await list()}`)
-  const [count, apart] = options.row.split(',').map(Number) as [number, number]
-  for (let at = 0; at < count && !options.blind; at++) {
+  const [count, apart] = (options.row ?? '1,0').split(',').map(Number) as [number, number]
+  for (let at = 0; at < count && !isBlind; at++) {
     await game.until((second + at * apart) * 30)
     await game.shot(join(options.out, `${String(second).padStart(4, '0')}${count > 1 ? `-${at}` : ''}.png`))
   }
@@ -125,7 +127,7 @@ if (options.hands) {
       for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === player && Math.hypot(it.getPosition()!.x - view.x, it.getPosition()!.y - view.y) < 600) count++
       return count
     }), between)
-    if (!options.blind) await game.shot(join(options.out, 'fight.png'))
+    if (!isBlind) await game.shot(join(options.out, 'fight.png'))
     check(met.every(count => count > 0) && (await follow.isVisible()), `a click on a fight goes there: ${between.map((number, i) => `${met[i]} of number ${number}`).join(' and ')} stand around it after 13 s`)
   } else console.log('-   nobody fights yet: look later, as with --at 300')
 
@@ -182,7 +184,7 @@ if (Number(options.quick) > 0) {
 }
 let shots = 0, shotAt = 0
 async function look(): Promise<void> {
-  if (options.blind || (await game.frame()) < shotAt + EACH || (await left()) > FEW) return
+  if (isBlind || (await game.frame()) < shotAt + EACH || (await left()) > FEW) return
   if (shots === 0 && Number(options.quick) > 0) await game.ask(() => eyes.drawEvery(5))
   shotAt = await game.frame()
   await game.shot(join(options.out, `last-${shots++ % LAST}.png`))
@@ -197,10 +199,10 @@ for (let minute = Math.ceil((await game.frame()) / 1800); minute <= Number(optio
   console.log(`${minute} min: ${await now()}${memory ? `, MB ${JSON.stringify(memory)}` : ''}\n    ${await list()}`)
   if (!(await won.count())) continue
   console.log(`won: ${await won.textContent()}; the last picture before it is last-${(shots + LAST - 1) % LAST}.png`)
-  if (!options.blind) await game.shot(join(options.out, 'won.png'))
+  if (!isBlind) await game.shot(join(options.out, 'won.png'))
   // The game goes on to its numbers, and there it stands still.
   await new Promise(done => setTimeout(done, 30_000))
-  if (!options.blind) await game.shot(join(options.out, 'won-later.png'))
+  if (!isBlind) await game.shot(join(options.out, 'won-later.png'))
   console.log(`30 s later: ${(await won.count()) ? await won.textContent() : 'nothing'}, ${await now()}`)
   await game.page.mouse.click(700, 300)
   console.log(`behind a click: ${(await won.count()) ? await won.textContent() : 'nothing'}`)

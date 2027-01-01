@@ -24,10 +24,11 @@
 //   --everything      no battle but each building, unit and upgrade of an army once, by its button, with money for nothing: what does not come he names
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
-//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, often (each fifty seconds of the game, now at home and now where the fight is), quit-menu, options, save, loaded, away, won, lost, score, fault
+//   --shots LIST      pictures of these moments of each game, and nothing else is drawn, in --out .audit/robot: menu, start, middle, often (each fifty seconds of the game, now at home and now where the fight is), quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too, and --everything leaves one
-//   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
+//                     Without --shots nothing is drawn at all (--idle-card of tools/play.ts): several times as fast where there is no graphics card. --by-hand, --enhance and --graphics draw as a player has it
+//   --drawn           draws each picture, or each 20th with --every. --blind: nothing, whatever else is asked for
 //   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          the logic is the engine in Rust, on so many threads. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts)
 //   --settings best   the settings of a player who has changed none. Without it all is as in the original
@@ -61,13 +62,14 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, args: isMain ? process.argv.slice(2) : [],
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, mods: { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, mods: { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     among: { type: 'string' }, seat: { type: 'string', default: '1' }, side: { type: 'string', default: 'America' },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, hosted: { type: 'boolean', default: false }, match: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (isMain && !folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
 
+const isBlind = options.blind || !(options.shots || options.drawn || options['by-hand'] || options.enhance || options.graphics)
 /** Of the picture of the game. The options can change it. */
 let [width, height] = options.size.split('x').map(Number) as [number, number]
 /** Of the window of the browser, in which the picture lies as large as it fits. */
@@ -300,7 +302,7 @@ export class Robot {
   }
 
   private async shot(name: string): Promise<void> {
-    if (options.blind || !options.shots.split(',').includes(name)) return
+    if (isBlind || !options.shots.split(',').includes(name)) return
     await this.ask(() => eyes.drawEvery(1), null)
     await this.wait(3, 1500) // Without a graphics card the worker that draws is some pictures behind.
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
@@ -1821,7 +1823,7 @@ if (isMain) {
   const said = new Map<string, number>()
   const game = await openGame(folder, {
     ...(options.generals && { isGenerals: true }),
-    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], ...(options.mods && { withMods: true }), isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+    width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], ...(options.mods && { withMods: true }), isCardIdle: isBlind, ...((options.drawn || options['by-hand']) && { isDrawn: true }), draw: options.draw, rust: options.rust, link: options.link, match: matchOf(options.match), graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
     ...(options.among && { asked: { armies: options.among, play: options.seat, army: options.side, seed: options.seed, ...(options.map && { map: options.map }) }, settings: options.settings === 'best' ? BEST : {} }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
@@ -1863,7 +1865,7 @@ if (isMain) {
   } catch (error) {
     hasFailed = !(error instanceof OutOfTime)
     console.log(hasFailed ? error : 'The time is up.')
-    await game.shot(join(options.out, 'end.png')).catch(() => {})
+    if (!isBlind) await game.shot(join(options.out, 'end.png')).catch(() => {})
     await robot.keep('fault').catch(() => {})
     console.log(await game.state().catch(() => 'the engine has stopped'))
   } finally {

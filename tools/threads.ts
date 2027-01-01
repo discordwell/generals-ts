@@ -50,7 +50,7 @@ function processorTimes(): number[] {
 
 for (const threads of values.threads.split(',').map(Number)) {
   const game = await openGame(folder, {
-    width, height, isCardIdle: values['idle-card'], draw: threads > 1 ? 'new' : 'old', pictures: 60, settings: BEST, onMessage: text => /15 seconds/.test(text) || console.log(`[page] ${text.slice(0, 500)}`),
+    width, height, isCardIdle: values['idle-card'], isDrawn: true, draw: threads > 1 ? 'new' : 'old', pictures: 60, settings: BEST, onMessage: text => /15 seconds/.test(text) || console.log(`[page] ${text.slice(0, 500)}`),
     skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: count > 0 ? RULES_LARGE_BATTLES : RULES_ORIGINAL },
   })
   try {

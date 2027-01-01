@@ -123,7 +123,7 @@ and up to twice as long (`rust/enlarge/src/pieces.rs`; `tools/cardtrial.ts --net
 
 says for each of these minutes what is kept and what was sent, by who made it. `--card` takes the card of this machine, and then `tools/cardguard.ts` ends the browser before it has more than `--limit` gigabytes. On a Mac it adds up what
 `top` says of its own browser's processes, which has in it what the card holds for them. `ps` and the browser leave that out, and `ioreg` says it for all programs together, and has shown 0.03 GB where the page held 4.4.
-`tools/longevening.ts --idle-card` says what each of several games in one page leaves there. A branch pushed as `card` tries the battle of boxes on a Mac of GitHub's (`.github/workflows/card.yml`).
+`tools/longevening.ts` says what each of several games in one page leaves there. A branch pushed as `card` tries the battle of boxes on a Mac of GitHub's (`.github/workflows/card.yml`).
 
 The process that draws has more than the page counts. On GitHub's Mac (Chromium 161, `tools/cardtrial.ts --only kept` and `--battle 64 --programs 80`): 70 MB before anything is drawn; what is kept takes as much as the page says, packed pictures too, but
 a thousand small ones with all their levels twice as much; the largest buffer lies once more in ordinary memory, and only that one; a program takes an eighth of a megabyte. Besides, ANGLE lets go of old buffers only after 64 MB of new ones

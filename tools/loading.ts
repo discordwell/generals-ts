@@ -140,7 +140,7 @@ const [games] = positionals
 if (!games) throw new Error('usage: node tools/loading.ts FOLDER --map NAME, see the head of this file')
 const once = [...(values.map?.split(',') ?? []).map(map => ({ name: map, skirmish: { map, seed: 1, slots: values.slots, cash: 10000, speed: 30, rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL } })), ...(values.mission ? [{ name: values.mission, mission: values.mission }] : [])]
 const game = await openGame(games, {
-  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: values.idle, hasCard: values.card, draw: values.idle ? 'old' : values.draw, rust: values.rust, isGenerals: values.generals,
+  words: values.shell ? [] : ['-noshellmap', '-quickstart'], isCardIdle: values.idle, isDrawn: true, hasCard: values.card, draw: values.idle ? 'old' : values.draw, rust: values.rust, isGenerals: values.generals,
   settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), onMessage: text => console.log(`[page] ${text.slice(0, 500)}`),
 })
 try {

@@ -87,7 +87,7 @@ const { art } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as 
 async function open(match: MatchOfFilm, size: { width: number; height: number }): Promise<Game> {
   const said = new Set<string>()
   const opened = await openGame(game, {
-    ...size, held: true, rust: options.threads, enhance: options.enhance, hasCard: options.card, art: options.art ?? art[0], settings: BEST,
+    ...size, held: true, isDrawn: true, rust: options.threads, enhance: options.enhance, hasCard: options.card, art: options.art ?? art[0], settings: BEST,
     skirmish: { ...match, speed: FRAMES, rules: RULES_LARGE_BATTLES }, armies: null, ...(roomFor(match.slots) > 8 && { asked: { armies: '64' } }),
     onMessage: text => void (said.size < 40 && !said.has(text) && (said.add(text), console.log(`[page] ${text.slice(0, 600)}`))),
   })

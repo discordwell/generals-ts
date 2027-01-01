@@ -1,12 +1,12 @@
 // Two pages and more, in browsers of their own, meet in a room and play against each other, as players do: room, link, ready, orders by the mouse. Says how long a click takes until something moves, and whether all have the same game.
 //
-//   node tools/netpages.ts FOLDER [--lines 125/1] [--in chromium,firefox] [--seconds 60] [--idle-card] [--size 1024x768] [--shots FOLDER]
+//   node tools/netpages.ts FOLDER [--lines 125/1] [--in chromium,firefox] [--seconds 60] [--drawn] [--size 1024x768] [--shots FOLDER]
 //   node tools/netpages.ts FOLDER --table [--only 125/1,230/1] [--seconds 90]
 //   node tools/netpages.ts --write
 //
 // FOLDER as for tools/play.ts. --lines makes the line of each player as bad as this: milliseconds there and back / packets lost of a hundred. The last one goes for the rest too. Linux alone, with sudo (tools/netns.ts).
-// --rust 1: with ?rust, on so many threads. --rules optimized: or original, and without it what a room has from the start. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. --idle-card draws nothing, as on a machine whose graphics card
-// costs no time. --draw new,old,new: in which pages a worker of its own draws, and in which the engine's (?draw=old). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
+// --rust 1: with ?rust, on so many threads. --rules optimized: or original, and without it what a room has from the start. --net N, eight apart, for several runs on one machine at once. --table plays the lines of the table in docs/multiplayer.md and --write puts it there. Without --shots nothing is drawn, as on a machine whose graphics card
+// costs no time. --drawn: each picture with the processor, as the table had it. --draw new,old,new: in which pages a worker of its own draws, and in which the engine's (?draw=old). What is said of pictures is when they were made, not when that worker showed them. Firefox has no WebGL without a screen: xvfb-run -a node tools/netpages.ts ... WebKit has none in a worker on Linux, so its pages play only on a Mac.
 
 import { spawn, type ChildProcess } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -40,11 +40,11 @@ interface Result { line: string; ways: Way[]; lost: string; up: number; down: nu
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true,
   options: {
-    rust: { type: 'string' }, rules: { type: 'string' }, in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
+    rust: { type: 'string' }, rules: { type: 'string' }, in: { type: 'string', default: 'chromium,chromium' }, seconds: { type: 'string', default: '60' }, 'idle-card': { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, shots: { type: 'string' },
     lines: { type: 'string' }, net: { type: 'string', default: '0' }, table: { type: 'boolean', default: false }, only: { type: 'string', default: '25/0,25/1,125/0,125/1,230/0,230/1' }, write: { type: 'boolean', default: false }, relay: { type: 'string' }, draw: { type: 'string', default: '' },
   },
 })
-if (!folder && !values.write && !values.relay) throw new Error('usage: node tools/netpages.ts FOLDER [--lines 125/1] [--in chromium,firefox] [--seconds 60] [--idle-card]')
+if (!folder && !values.write && !values.relay) throw new Error('usage: node tools/netpages.ts FOLDER [--lines 125/1] [--in chromium,firefox] [--seconds 60] [--drawn]')
 const [width, height] = values.size.split('x').map(Number) as [number, number]
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = join(root, 'build/netpages')
@@ -223,7 +223,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
   const port = await run([...(network?.words('relay') ?? []), process.execPath, fileURLToPath(import.meta.url), '--relay', network ? String(PORT) : '0'], line => passed.push(JSON.parse(line) as Passed))
   const [address, ticket] = (await run([process.execPath, join(import.meta.dirname, 'page.ts'), 'serve', '0', folder])).split('#')
   const games: Game[] = []
-  const options = { width, height, isCardIdle: values['idle-card'], settings: BEST, words: ['-noshellmap', '-quickstart'], onMessage: (text: string): void => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`  ${text.slice(0, 200)}`) } }
+  const options = { width, height, isCardIdle: values['idle-card'] || !(values.shots || values.drawn), ...(values.drawn && { isDrawn: true }), settings: BEST, words: ['-noshellmap', '-quickstart'], onMessage: (text: string): void => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`  ${text.slice(0, 200)}`) } }
   try {
     for (const [i, browser] of places.entries()) {
       const link = `${address}${i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}#${ticket}`
@@ -252,7 +252,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       if (await game.ask(isWatching)) return
       if (!(await game.ask(chooseUnit))) throw new Error('nobody to move')
     }))
-    if (values.rust) console.log(`  ${await games[0]!.ask(() => (globalThis as unknown as { rust: { steps: number } }).rust.steps)} steps a second`)
+    if (values.rust && values.rust !== '0') console.log(`  ${await games[0]!.ask(() => (globalThis as unknown as { rust: { steps: number } }).rust.steps)} steps a second`)
     await sleep(1500)
     for (const game of games) {
       if (await game.ask(isWatching)) continue

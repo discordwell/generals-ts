@@ -52,6 +52,8 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 
 FOLDER is your own copy of the game. The head of each program says what else it can do.
 
+**What nobody looks at is not drawn.** Without a graphics card a browser draws with the processor, and that takes more of a machine than the game. So the tools draw only the pictures that are kept: with `--shots`, or `shot` among the steps of `tools/play.ts`, and without them none (`tools/idlecard.ts`; the code that draws runs all the same). A program of your own that takes `openGame()` gets the same: `game.shot()` and `page.screenshot()` have the picture of their moment drawn, and the time between is free. Whoever measures pictures, or asks the worker that draws, says `isDrawn: true`, and `--drawn` or `DRAWN=1` before the command does it for a tool as it stands. A picture alone lacks what those before it would have left in it, such as tracks in snow and larger pictures that come by and by.
+
 ## Two threads
 
 The page's own thread (`page/main.ts`) shows the picture, plays the sound and hears the mouse and the keyboard. The whole engine runs in one worker

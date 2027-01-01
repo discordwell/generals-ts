@@ -834,7 +834,7 @@ if (canStayAwake) letWait(new URL(WAITS, self.location.href))
 neverIdle(() => engine !== null && G.TheGameLogic?.isInGame() === true && quiet * STEP < 20 * UNSEEN, playsNow) // A slow machine shows few pictures, and that is seen too.
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
-const FILLED = 12
+const FILLED = asked.get('eyes') === 'blind' ? 45 : 12 // With nobody to look at it a tool's page waits for nothing else.
 const isHurried = (): boolean => isUnlimited() || (G.TheFramePacer!.isCoupled() && engine!.getFramesPerSecondLimit() > 60)
 
 let hasFocus = false

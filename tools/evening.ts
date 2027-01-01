@@ -2,13 +2,13 @@
 // the score, and play another one in the same room without loading anew. Meanwhile one is gone, one loads the page again, one closes his computer, one lets it sleep: tools/evening/plan.ts. Everything that they saw is compared and judged
 // (tools/evening/judge.ts), and all texts that came up are kept with a picture.
 //
-//   node tools/evening.ts FOLDER [--size 8] [--minutes 6,3] [--arrive 60] [--draw 3] [--way tunnel] [--plant bit] [--name try]
+//   node tools/evening.ts FOLDER [--size 8] [--minutes 6,3] [--arrive 60] [--draw 1] [--way tunnel] [--plant bit] [--name try]
 //
 // FOLDER holds Zero Hour and Generals. Linux alone, with sudo (tools/netns.ts): every guest has a network of his own, out of which no way leads but to the rooms here, so nothing is asked of anybody else's machine.
 //   --size N          so many players, with the host
 //   --minutes LIST    of each match. Then one after the other gives up, and the host is left
 //   --arrive SECONDS  until all have opened the link, but for who comes late
-//   --draw N          so many guests draw, with the processor, and the host. The others count only what they would draw
+//   --draw N          so many guests draw, with the processor, and the host: two pages where it is not said, for drawing takes most of a machine. The others count only what they would draw
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --browsers LIST   the guests have these, one after the other: chromium, firefox, webkit. The host has Chromium
 //   --uneven 20       each packet of a guest comes up to so many milliseconds sooner or later
@@ -56,7 +56,7 @@ import { withOurMaps } from '../judge/ourmaps.ts'
 const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
-    size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
+    size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '1' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
     trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, moves: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })

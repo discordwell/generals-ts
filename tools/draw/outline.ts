@@ -381,7 +381,7 @@ const places = values.map?.map(map => ({ map, maps: undefined, time: '', fields:
   return Array.from({ length: Math.ceil(fields.length / GROUNDS_A_GAME) }, (_, i) => ({ map, maps, time, fields: fields.slice(i * GROUNDS_A_GAME, (i + 1) * GROUNDS_A_GAME) }))
 })
 for (const { map, maps, time, fields } of places) {
-  const game = await openGame(folder, { width, height, ratio, draw: 'new', maps, models: values.models, art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
+  const game = await openGame(folder, { width, height, ratio, isDrawn: true, draw: 'new', maps, models: values.models, art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
   const [part = 0, parts = 1] = values.part.split('/').map(Number)
   try {
     await game.until(5)

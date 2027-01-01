@@ -10,7 +10,7 @@
 //   --armies 64       instead of --slots: so many computers fight each other and have the superweapons by turns (docs/rust.md)
 //   --seconds 36      how long it is watched from the shot on
 //   --card            the graphics card of this machine draws, at the pace of a player: for whoever measures
-//   --blind           draws nothing and counts what the card would have to do. --fast: and goes as fast as it can
+//   --drawn           draws each picture with the processor. Without it, --card and --shots nothing is drawn, and what the card would have to do is counted. --fast: and goes as fast as it can
 //   --shots 0,2,5     a picture in each of these seconds: OUT/02.png. `montage OUT/*.png -tile 3x -geometry 960x+6+6 sheet.png` puts them beside each other
 //   --puffs           says of which effects the puffs are in each of these seconds: name (priority) puffs of systems
 //   --save 8          saves and loads the game in this second, and it goes on
@@ -270,7 +270,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     count: { type: 'string', default: '100' }, army: { type: 'string', default: '300' }, threads: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, size: { type: 'string', default: '1440x900' },
-    slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,3,-1,-1,1:CE,-1,2,-1,-1' }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '36' }, card: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false },
+    slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,3,-1,-1,1:CE,-1,2,-1,-1' }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '36' }, card: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false },
     fast: { type: 'boolean', default: false }, shots: { type: 'string', default: '' }, save: { type: 'string' }, keep: { type: 'string' }, armies: { type: 'string' }, room: { type: 'string' }, puffs: { type: 'boolean', default: false }, far: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/hundred' }, enhance: { type: 'string' }, profile: { type: 'string', default: '' }, screen: { type: 'boolean', default: false },
   },
 })
@@ -279,7 +279,7 @@ const [width, height] = options.size.split('x').map(Number), count = Number(opti
 mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
-  width, height, rust: options.threads, hasCard: options.card, isCardIdle: options.blind, fast: options.fast, isUnlimited: options.fast, enhance: options.enhance, pictures: 60, settings: BEST,
+  width, height, rust: options.threads, hasCard: options.card, isCardIdle: options.blind || !(options.card || options.drawn || options.shots), ...(options.drawn && { isDrawn: true }), fast: options.fast, isUnlimited: options.fast, enhance: options.enhance, pictures: 60, settings: BEST,
   ...(options.armies ? { asked: { armies: options.armies, seed: '1', map: options.map } } : { skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES } }),
   onMessage: text => {
     said.set(text, (said.get(text) ?? 0) + 1)

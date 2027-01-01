@@ -21,6 +21,8 @@
 //   --pictures 60     pictures a second, so that some come between the frames of the logic
 //   --card            Chromium with the graphics card of this machine, still without a window and never the player's own browser: for whoever measures. Without a real card it refuses
 //   --idle-card       draws nothing: WebGL takes everything, does nothing and counts (tools/idlecard.ts). So `times` says what our own code costs, also without a graphics card
+//   --drawn           draws each picture with the processor. Without it only those are drawn that somebody asks for: `shot` and `both`, and all of them with pace, times, profile or there among the steps.
+//                     Where no step asks for one nothing is drawn, as with --idle-card. What the pictures before one leave in it, such as tracks in snow, needs --drawn. DRAWN=1 does the same for all tools
 //   --draw old        with ?draw=old behind the address of the page: the engine's worker draws, and none of its own (src/browser/page/picture.ts)
 //   --rust 1          the logic is the engine in Rust, on so many threads (src/rust/logic.ts). 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts)
 //   --match ws://127.0.0.1:8123,1    shows a match that another machine plays (src/guest/match.ts): where that is, and the ticket
@@ -89,9 +91,11 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isAsPlayed?: boolean
   /** Chromium alone: the graphics card of this machine draws. */
   hasCard?: boolean
+  /** Each picture is drawn, also with the processor: for whoever measures pictures or looks into the worker that draws. Without it Chromium draws those alone that are asked for, by shot(), page.screenshot() or lit(). */
+  isDrawn?: boolean
   /** With a window, which needs a screen, or xvfb-run: only there a tab behind another one is hidden. */
   hasWindow?: boolean
-  /** Chromium alone: more pictures than the screen shows. With `fast` the game then goes as fast as the machine. */
+  /** Chromium alone: more pictures than the screen shows, where each is drawn. Else it is left out: with `fast` the engine fills the time between two pictures anyway, and a browser that turns without end takes more than the game. */
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
   isByHand?: boolean
@@ -181,12 +185,31 @@ export interface Game {
   /** Bytes that each function of the worker makes in so many seconds, by its name and its line, without what it calls: what the garbage collector has to clear away. Only from Chromium. */
   allocations(seconds: number): Promise<Map<string, number> | null>
   shot(file: string): Promise<void>
+  /** Does this while the pictures are drawn, beginning with the one of this moment. Without GameOptions.isDrawn nobody draws them else. */
+  lit<T>(work: () => Promise<T>): Promise<T>
   /** Asks the worker, and throws if the engine stops meanwhile. */
   ask<T>(question: () => T | Promise<T>): Promise<T>
   ask<T, A>(question: (argument: A) => T | Promise<T>, argument: A): Promise<T>
   /** Throws what stopped the engine, if something did. */
   check(): Promise<void>
   close(): Promise<void>
+}
+
+/** What the worker that draws has for tools (src/browser/page/picture.ts). */
+interface Painter { asks(is: boolean): number; player: { larger?: { waiting: number; hasWork: boolean } | null; crate?: { waiting: number } | null } }
+
+/** In the worker that draws: from now on the pictures are drawn. Ends when one is there, and the larger pictures that it wants, but these have only so many milliseconds. */
+async function drawAgain(patience: number): Promise<void> {
+  const { asks, player } = self as unknown as Painter, begun = performance.now(), before = asks(true)
+  const waits = (): boolean => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0) > 0 || player.larger?.hasWork === true
+  for (let took = 0; asks(true) === before ? took < 30_000 : waits() && took < patience; took = performance.now() - begun) await new Promise(resolve => setTimeout(resolve, 20))
+}
+
+/** And this stops it, but not before the first picture: until that one is there the page says that it loads. */
+async function drawNoMore(): Promise<void> {
+  const painter = self as unknown as Partial<Painter>
+  for (const end = performance.now() + 60_000; performance.now() < end && !painter.asks?.(true); ) await new Promise(resolve => setTimeout(resolve, 20))
+  painter.asks?.(false)
 }
 
 /** ADDRESS,TICKET. A short ticket has zeros before it. */
@@ -357,7 +380,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -372,7 +395,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
   const launched = await { chromium, firefox, webkit }[browser].launch({ headless: !hasWindow, ...{
     // Without `channel` it is a smaller Chromium, which never asks for a card.
-    chromium: { ...(hasCard && { channel: 'chromium' }), ...(hasWindow && { ignoreDefaultArgs: NEVER_BEHIND }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []), ...browserWords] },
+    chromium: { ...(hasCard && { channel: 'chromium' }), ...(hasWindow && { ignoreDefaultArgs: NEVER_BEHIND }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited && (hasCard || isDrawn) ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []), ...browserWords] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
@@ -395,6 +418,24 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     }
     onMessage(`graphics card: ${card}`)
   }
+  const isLit = isDrawn || hasCard || more.isCardIdle || browser !== 'chromium' || draw === 'old'
+  let lights = 0
+  if (!isLit) page.on('worker', worker => { if (SCREEN.test(worker.url())) void worker.evaluate(drawNoMore).catch(() => {}) })
+  const lit = async <T>(work: () => Promise<T>): Promise<T> => {
+    const painter = isLit ? undefined : page.workers().find(one => SCREEN.test(one.url()))
+    if (!painter || !(await painter.evaluate(() => 'asks' in self))) return work()
+    lights++
+    try {
+      await painter.evaluate(drawAgain, 5000)
+      // The picture goes to the page as a letter.
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      return await work()
+    } finally {
+      if (--lights === 0) await painter.evaluate(drawNoMore).catch(() => {})
+    }
+  }
+  const screenshot = page.screenshot.bind(page)
+  page.screenshot = options => lit(() => screenshot(options))
   const begun = page.waitForEvent('worker')
   if (isByHand || more.isCardIdle) await page.addInitScript(more.isCardIdle ? () => void Object.assign(window, { hasEyes: true, isBlind: true }) : () => void Object.assign(window, { hasEyes: true }))
   const start: Partial<Start> & { line?: string } = { ...more, width, height }
@@ -498,7 +539,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   })
   const frame = (): Promise<number> => ask(() => (typeof Engine === 'undefined' ? -1 : (Engine.G.TheGameLogic?.getFrame() ?? -1)))
   return {
-    ratio, page, worker, evaluate, frame, check, ask, memory, heap, profile, allocations,
+    ratio, page, worker, evaluate, frame, check, ask, memory, heap, profile, allocations, lit,
     async until(wanted) {
       while ((await frame()) < wanted) await sleep(50)
     },
@@ -660,6 +701,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       fast: { type: 'boolean', default: false },
       card: { type: 'boolean', default: false },
       'idle-card': { type: 'boolean', default: false },
+      drawn: { type: 'boolean', default: false },
       draw: { type: 'string' }, rust: { type: 'string' }, match: { type: 'string' },
       enhance: { type: 'string' },
       pictures: { type: 'string', default: '30' },
@@ -668,14 +710,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       out: { type: 'string', default: '.audit/play' },
     },
   })
-  const [games, ...steps] = positionals
+  const [games, ...steps] = positionals, wants = (...names: string[]): boolean => steps.some(step => names.includes(step.split(' ')[0]!))
   if (!games) throw new Error('usage: node tools/play.ts FOLDER [options] [step ...], see the head of this file')
   const [width, height] = values.size.split('x').map(Number)
   const skirmish: Skirmish | undefined = values.map === undefined ? undefined : { map: values.map, seed: Number(values.seed), slots: values.slots, cash: Number(values.cash), speed: Number(values.speed), rules: values.large ? RULES_LARGE_BATTLES : RULES_ORIGINAL, proRules: values.pro, reach: Number(values.reach) }
   mkdirSync(values.out, { recursive: true })
   const said = new Map<string, number>()
+  const isDrawn = values.drawn || wants('pace', 'times', 'profile', 'there'), isCardIdle = values['idle-card'] || !(isDrawn || values.card || steps.length === 0 || wants('shot', 'both', 'fault'))
+  if (isCardIdle && !values['idle-card']) console.log('draws nothing, for no step asks for a picture (--drawn)')
   const game = await openGame(games, {
-    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle: values['idle-card'], draw: values.draw, rust: values.rust, match: matchOf(values.match), enhance: values.enhance, pictures: Number(values.pictures),
+    browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle, ...(isDrawn && { isDrawn }), draw: values.draw, rust: values.rust, match: matchOf(values.match), enhance: values.enhance, pictures: Number(values.pictures),
     ...(values.maps && { maps: values.maps }), ...(values.models && { models: values.models }), art: values.art, settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1

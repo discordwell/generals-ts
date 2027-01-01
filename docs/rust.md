@@ -172,7 +172,7 @@ each: who has won and when, the worst second, and the memory at the end; `--same
 
 `node tools/buttons.ts FOLDER --armies 2,3` puts one of each thing of an army on a field and presses every button of each with the mouse, in this engine and in the one in TypeScript, and says where something else comes of it: money, upgrades, units, powers, words, and the sounds and shapes that one of the two never has. What is shot or unloaded in the same moment differs by chance, so what stands out in one army only is looked at again with another seed.
 
-What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40 --blind` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --among 64 --seat 40 --side China --rust 1 --blind` plays a whole match there, and
+What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --among 64 --seat 40 --side China --rust 1` plays a whole match there, and
 `node judge/rusttwins.ts <Zero Hour> --many 64 --seat 40 --save 300` saves one and loads it again without a page. `node tools/together.ts <Zero Hour>` is for what people do with each
 other there, in a match that a machine plays for all ([hosted.md](hosted.md)): they talk, stop somebody's words, set beacons, give up.
 
@@ -283,7 +283,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 | `rust/x node CRATE [WORDS...]` | The same program as WebAssembly in Node |
 | `rust/x page CRATE [WORDS...]` | The same in a worker of a page, in Chromium or with `BROWSER=firefox` or `webkit` |
 | `rust/x arm CRATE [WORDS...]` | As the program of an ARM of 64 bits, by qemu-aarch64 (`QEMU` says where it is): slow, and the numbers have to be the same |
-| `rust/x wasm CRATE` | Only builds it, into `build/rust`: once for one thread, once for several |
+| `rust/x wasm CRATE` | Only builds it, into `build/rust`: once for one thread, once for several. `FAST=1` with `web` or `drawpage` takes what is built of main already when nothing that the crate is made of is other here; `EXACT=1` compiles it in any case |
 | `rust/x same CRATE WORDS...` | Whether a program says the same everywhere ("The same bits everywhere") |
 | `rust/x all` | What has to go through before a change lands |
 
@@ -385,7 +385,7 @@ of 300 which nobody has seen for a minute stands still for a tenth of a second.
 
 **From 400 things with an AI on several threads work** (`MANY` in `rust/engine/src/play.rs`). Two armies at each other on busy machines, one thread and four, four games each, milliseconds of the logic that a quarter of the frames stay below: with 150 units 2.9 to 4.0 and 2.9 to 5.3, with 300 4.9 to 5.8 and 4.7 to 5.1, with 600 7.7 to 10.5 and 6.7 to 8.1.
 
-`node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
+`node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, with `--shots` takes a picture of each step, and holds the twins against this engine in every frame.
 
 ### A match of sixty-four
 
@@ -401,7 +401,7 @@ it all but two that the machine has. The menu of a skirmish has it too, under "M
   of the map at that moment.
 - **Nobody tells 64 colours apart,** so each has a number too, at his base, at whatever the mouse points at, in the list and on the radar around the mouse (`signs.ts`).
 - **With its game it ends:** in the next one from the menu nothing is left of list, numbers and camera, and a saved match that is loaded has them again.
-- `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it and says who has what, with `--blind` plays it as fast as it goes, and with `--end 130` until one is left. `--hands` tries with mouse and keys what somebody can do who watches.
+- `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it, without `--at` only says who has what and plays it as fast as it goes, and with `--end 130` until one is left. `--hands` tries with mouse and keys what somebody can do who watches.
 
 `?rust=show` starts this engine alone, and `src/browser/page/which.ts` is the place where the page chooses between the two. It runs in a worker, and has the same letters with the page as the one in TypeScript: `src/rust/page.ts` for this one, `src/browser/page/worker.ts` for the other.
 

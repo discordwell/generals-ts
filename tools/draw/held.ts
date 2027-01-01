@@ -56,7 +56,7 @@ function placeTown(): void {
 }
 
 const open = (draw: string): Promise<Game> => openGame(folder, {
-  width, height, held: true, ...values.lent ? { rust: '1' } : { draw }, skirmish: { map: values.map!, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: values.lent ? RULES_LARGE_BATTLES : 0 },
+  width, height, held: true, isDrawn: true, ...values.lent ? { rust: '1' } : { draw }, skirmish: { map: values.map!, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: values.lent ? RULES_LARGE_BATTLES : 0 },
   onMessage: text => { if (!/15 seconds|404/.test(text)) console.log(`${draw}: ${text.slice(0, 400)}`) },
 })
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))

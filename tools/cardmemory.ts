@@ -39,7 +39,7 @@ const guard = new CardGuard(Number(options.limit) * 1e9, why => {
 })
 const words = { ...(options.armies && { armies: options.armies, seed: options.seed }), ...(options.armies && options.map && { map: options.map }), ...(options.play && { play: options.play }) }
 const game = await openGame(folder, {
-  width, height, rust: options.rust, asked: words, hasCard: options.card, isCardIdle: options.idle, isCardCounted: true, fast: options.fast, isUnlimited: options.fast, enhance: options.original ? '000' : options.enhance, pictures: 60, settings: BEST, words: ['-nologo', '-noshellmap'],
+  width, height, rust: options.rust, asked: words, hasCard: options.card, isCardIdle: options.idle, isDrawn: true, isCardCounted: true, fast: options.fast, isUnlimited: options.fast, enhance: options.original ? '000' : options.enhance, pictures: 60, settings: BEST, words: ['-nologo', '-noshellmap'],
   ...(!options.armies && { skirmish: { map: options.map ?? 'Tournament Desert', seed: Number(options.seed), slots: options.slots, cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES, proRules: '', reach: 100 } }),
   onMessage: text => console.log(`[page] ${text.slice(0, 600)}`),
 })

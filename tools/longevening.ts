@@ -1,7 +1,7 @@
 // An evening in one page that is never loaded anew: matches one after the other, skirmishes and rooms, on small and large maps, recordings between them, and what else happens in an evening. At the beginning and at the end of each
 // match it writes down the memory of every process, the pictures a second and the milliseconds of a frame. Matches of the same kind are then held against each other: what has grown from the first to the last is a fault.
 //
-//   node tools/longevening.ts FOLDER [--evening LIST] [--browser chromium] [--rust 4] [--idle-card] [--name evening]
+//   node tools/longevening.ts FOLDER [--evening LIST] [--browser chromium] [--rust 4] [--drawn] [--name evening]
 //
 // FOLDER as for tools/play.ts.
 //   --evening LIST    what is played, with a comma between. KIND/MAP/COMPUTERS/MINUTES, minutes of the game: skirmish/Tournament Lake/3/10 or room/Tournament Desert/0/5, where the other player is a robot without an engine
@@ -9,7 +9,7 @@
 //                     matches, or behind a + in the middle of one: room/Tournament Desert/0/5+sleep/60+card
 //   --rules original  Optimized without it
 //   --rust 4          the logic is the engine in Rust, on so many threads. 0: the one in TypeScript
-//   --idle-card       draws nothing. Without a graphics card a picture takes so long that nothing else can be measured. What is kept on the card is counted (cardcount.ts)
+//   --drawn           draws with the processor. Without it, and without --card, --shots and --headed, nothing is drawn: a picture would take so long that nothing else can be measured. What is kept on the card is counted (cardcount.ts)
 //   --enhance 324     so much of the better graphics and not what the card bears: src/rust/enhance.ts
 //   --seconds 10      so long it looks at each of the two moments of a match, at the speed of a player. What lies between them goes as fast as the machine, but in a room
 //   --card            Chromium with the graphics card of this machine, as in tools/play.ts.
@@ -48,7 +48,7 @@ const { values, positionals: [given] } = parseArgs({
   allowPositionals: true,
   options: {
     evening: { type: 'string', default: 'skirmish/Tournament Lake/3/10,room/Tournament Desert/0/3,recording/2,skirmish/Whitehorn/7/10,skirmish/Tournament Lake/3/10,room/Whitehorn/5/3,skirmish/Meridian/7/10,recording/2,skirmish/Tournament Lake/3/10' },
-    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false }, card: { type: 'boolean', default: false }, enhance: { type: 'string' }, art: { type: 'string' },
+    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false }, card: { type: 'boolean', default: false }, enhance: { type: 'string' }, art: { type: 'string' },
     size: { type: 'string', default: '1024x768' }, name: { type: 'string', default: 'evening' }, out: { type: 'string', default: 'build/longevening' }, shots: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, settings: { type: 'string', default: '{}' },
   },
 })
@@ -113,7 +113,7 @@ interface Moment {
   /** The same of the crate that draws */
   crate: number
   size: Record<string, number>
-  /** With --idle-card: megabytes that the game keeps on the graphics card, how many things they are, and the most that one picture has sent since the last moment (cardcount.ts). */
+  /** Where nothing is drawn: megabytes that the game keeps on the graphics card, how many things they are, and the most that one picture has sent since the last moment (cardcount.ts). */
   card: { megabytes: number; things: number; most: number; /** What takes the most of it */ by: string[] } | null
 }
 const parts = (list: number[]): number[] => {
@@ -515,8 +515,9 @@ const DEEDS = {
 
 mkdirSync(values.out, { recursive: true })
 const said = new Map<string, number>()
+const isIdle = values['idle-card'] || !(values.drawn || values.card || values.shots || values.headed || values.browser !== 'chromium')
 const game = await openGame(folder, {
-  hasWindow: values.headed, hasCard: values.card, enhance: values.enhance, art: values.art, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: values['idle-card'], isCardCounted: values['idle-card'], words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
+  hasWindow: values.headed, hasCard: values.card, enhance: values.enhance, art: values.art, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: isIdle, isCardCounted: isIdle, isDrawn: true, words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)

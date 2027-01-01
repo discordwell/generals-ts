@@ -1,11 +1,11 @@
 // Plays with ?rust, the logic in Rust under the client of the engine in TypeScript, as far as it has come, with nothing but the mouse: a click for each thing that a player can do by now. Behind every frame each twin has to stand where
-// the thing stands in Rust, and with the same health. Of each step there is a picture.
+// the thing stands in Rust, and with the same health. With --shots there is a picture of each step.
 //
-//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--all] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--shots] [--blind] [--all] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
 //   node tools/thin.ts FOLDER --armies 64 [--play 40] [--army China] [--seed 1] ...      the player is number 40 in a match of 64, all others are computers: src/rust/match
 //
 // --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
-// --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
+// It draws nothing and goes as fast as it can, which takes a quarter of the time: but for `menu`, whose question is the picture, and all of it with --shots. --blind: that one neither.
 // --typescript: the same clicks in the other engine, to see what that one does. --keep: beside each picture NAME.game, all since Rust was handed the game last, for rust/x run line again.
 // --all: nobody sleeps who is out of sight, and the client draws everybody (src/rust/eyes.ts, src/rust/lent.ts): so one sees whether a fault is theirs.
 
@@ -30,12 +30,13 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, shots: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
 const [width, height] = [800, 600]
 let failures = 0
+const isBlind = !options.shots
 
 /**
  * As a player comes to it: main menu with its battle behind it, Solo Play, Skirmish, PLAY GAME, with whatever stands there. So the rules are those of the menu, and nobody has put the game together for the test. With all of the better graphics,
@@ -87,7 +88,7 @@ if (!options.armies && options.only === '' || options.only.split(',').includes('
   await byTheMenu()
 }
 const game = await openGame(folder, {
-  width, height, rust: options.typescript ? '0' : options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind,
+  width, height, rust: options.typescript ? '0' : options.threads, draw: options.draw, isCardIdle: isBlind, fast: isBlind, isUnlimited: isBlind,
   ...options.armies ? { asked: { armies: options.armies, play: options.play, army: options.army, seed: options.seed, map: options.map }, settings: {} } : { skirmish: { map: options.map, seed: 1, slots: options.slots ?? `HPlayer,0,0,TT,-1,${options.only.includes('guerrilla') ? 4 : 2},0,-1,1:CE,-1,3,1,-1`, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES, proRules: options.pro, set: options.set && readFileSync(options.set, 'utf8') } },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
@@ -106,7 +107,7 @@ const check = (is: boolean, what: string): void => {
   if (!is) failures++
 }
 const shot = async (name: string): Promise<void> => {
-  if (!options.blind) await game.shot(join(options.out, `${name}.png`))
+  if (!isBlind) await game.shot(join(options.out, `${name}.png`))
   if (!options.keep) return
   const kept = await game.ask(() => {
     const bytes = rust.history()

@@ -192,7 +192,7 @@ const say = (line: string): void => {
 }
 mkdirSync(values.out, { recursive: true })
 const game = await openGame(folder, {
-  width, height, ratio: Number(values.ratio), draw: 'new', enhance: '320', hasCard: values.card, pictures: 60, art: values.art, settings: { ...BEST, pictures: 60 }, words: ['-quickstart'],
+  width, height, ratio: Number(values.ratio), isDrawn: true, draw: 'new', enhance: '320', hasCard: values.card, pictures: 60, art: values.art, settings: { ...BEST, pictures: 60 }, words: ['-quickstart'],
   skirmish: { map: values.map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 10000, speed: 30, rules: (await import('../../src/engine/large.ts')).RULES_LARGE_BATTLES, proRules: '' },
   onMessage: text => { if (/graphics card|rror/.test(text)) say(text.slice(0, 300)) },
 })
