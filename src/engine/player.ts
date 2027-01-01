@@ -2180,6 +2180,7 @@ export class Player extends Snapshot {
   getCurrentSelection(): Squad | null { return this.m_currentSelection }
 
   getCurrentSelectionAsAIGroup(group: AIGroup | null): void {
+    this.m_currentSelection?.forgetTwice()
     if (this.m_currentSelection !== null) this.m_currentSelection.aiGroupFromSquad(group)
   }
 

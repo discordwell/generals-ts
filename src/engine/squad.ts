@@ -20,6 +20,9 @@
 
 import { AIGroup, G, Object, ObjectID, Snapshot, Team, Xfer, XferMode, ref } from './all.ts'
 
+/** So many may stand in a squad before anybody looks who is there twice. */
+const MANY = 1000
+
 export class Squad extends Snapshot {
   m_objectIDs: ObjectID[] = []
 
@@ -44,6 +47,13 @@ export class Squad extends Snapshot {
   /** Not in the C++: several at once. */
   removeObjectIDs(ids: ReadonlySet<ObjectID>): void {
     this.m_objectIDs = this.m_objectIDs.filter(id => !ids.has(id))
+  }
+
+  /** Not in the C++: each only where it stands last, which is what a group makes of the list anyway. What a player has chosen comes from anybody, and with the same ones in every order it would grow for ever. */
+  forgetTwice(): void {
+    if (this.m_objectIDs.length <= MANY) return
+    const last = new Map(this.m_objectIDs.map((id, i) => [id, i]))
+    if (last.size < this.m_objectIDs.length) this.m_objectIDs = this.m_objectIDs.filter((id, i) => last.get(id) === i)
   }
 
   /** Remove all objects from this squad. */

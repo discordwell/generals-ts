@@ -831,9 +831,14 @@ export class GameLogic_Dispatch {
         if (player === null) break
 
         let firstObject = true
+        // In the C++ an order has 255 arguments at most, here thousands, and each costs something.
+        const named = Large.on ? new Set<ObjectID>() : null
 
         for (let i = 1; i < msg.getArgumentCount(); ++i) {
-          const obj = G.TheGameLogic!.findObjectByID(msg.getArgument(i)!.objectID)
+          const id = msg.getArgument(i)!.objectID
+          if (named?.has(id)) continue
+          named?.add(id)
+          const obj = G.TheGameLogic!.findObjectByID(id)
           if (!obj) continue
 
           G.TheGameLogic!.selectObjectFor(player, obj, createNewGroup && firstObject)

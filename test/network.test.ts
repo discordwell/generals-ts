@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, beforeEach, test } from 'node:test'
-import { CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, type Player, orderFromBytes, orderToBytes, PhysicsBehavior, ScriptEngine, ScriptEngine_TFade } from '../src/engine/all.ts'
+import { type AIGroup, CommandList, Coord3D, G, type GameInfo, GameMessage, GameMessage_Type, MSG_HAND_BACK, Network, Player as PlayerOfGame, type Player, orderFromBytes, orderToBytes, PhysicsBehavior, ScriptEngine, ScriptEngine_TFade, Squad } from '../src/engine/all.ts'
 import type { FrameEntry, Line } from '../src/net/line.ts'
 
 const { TheCommandList, ThePlayerList, TheNameKeyGenerator } = G
@@ -112,4 +112,27 @@ test('a player who has one dollar or a power plant more than the others think is
   assert.equal(sumWith(0, 0), usual)
   assert.notEqual(sumWith(1, 0), usual)
   assert.notEqual(sumWith(0, 1), usual)
+})
+
+test('whoever chooses the same units again and again has them once, and his orders cost no more each time', () => {
+  const { TheGameLogic } = G
+  let asked = 0
+  G.TheGameLogic = { findObjectByID: (id: number) => (++asked, id === 99 ? null : { getID: () => id, isSelectable: () => true }) } as unknown as typeof G.TheGameLogic
+  const player: Player = Object.assign(Object.create(PlayerOfGame.prototype), { m_currentSelection: null, m_squads: [new Squad()] })
+  for (const id of [3, 1, 2, 99]) player.m_squads[0]!.addObjectID(id)
+  const chosen = (): number[] => {
+    const group: number[] = []
+    player.getCurrentSelectionAsAIGroup({ add: (object: { getID(): number }) => void group.push(object.getID()) } as unknown as AIGroup)
+    return group
+  }
+  player.addAIGroupToCurrentSelection({ getAllIDs: () => [5, 1] } as unknown as AIGroup)
+  for (let times = 0; times < 2000; ++times) {
+    player.processAddTeamGameMessage(0, null)
+    chosen()
+  }
+  asked = 0
+  // Where somebody stands twice a group has him where he stands last.
+  assert.deepEqual([...new Set(chosen().reverse())].reverse(), [5, 3, 1, 2])
+  assert.ok(asked <= 1100, `${asked} units were looked up`)
+  G.TheGameLogic = TheGameLogic
 })
