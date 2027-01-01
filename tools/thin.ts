@@ -9,6 +9,7 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { type Eyes, makeEyes, type Role } from './eyes.ts'
+import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { openGame } from './play.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -18,17 +19,52 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, blind: { type: 'boolean', default: false }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CE,-1,3,1,-1' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
 const [width, height] = [800, 600]
+
+/** As a player comes to it: main menu, Solo Play, Skirmish, PLAY GAME, with whatever stands there. So the rules are those of the menu, and nobody has put the game together for the test. */
+async function byTheMenu(): Promise<void> {
+  const game = await openGame(folder!, { width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, words: ['-quickstart'], settings: {}, onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`) })
+  try {
+    for (const name of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish', 'SkirmishGameOptionsMenu.wnd:ButtonStart']) {
+      for (let tries = 0; ; tries++) {
+        const window = (await game.windows()).find(it => it.name === name)
+        if (window) {
+          // It slides in first.
+          await new Promise(done => setTimeout(done, 2000))
+          await game.page.mouse.click(window.x + window.width / 2, window.y + window.height / 2)
+          break
+        }
+        if (tries === 60) throw new Error(`${name} does not come`)
+        // The main menu waits for a move of the mouse.
+        await game.page.mouse.move(300 + (tries % 2) * 100, 300)
+        await new Promise(done => setTimeout(done, 1000))
+      }
+    }
+    const now = () => game.ask(() => ({ isPlaying: Engine.G.TheGameLogic!.isInSkirmishGame() && !Engine.G.TheGameLogic!.isLoadingMap(), frame: Engine.G.TheGameLogic!.getFrame(), rules: Engine.G.TheSkirmishGameInfo!.getRules() }))
+    for (let tries = 0; tries < 120; tries++) {
+      const { isPlaying, frame, rules } = await now()
+      if (isPlaying && frame >= 90) return console.log(`yes a game from the menu goes on to frame ${frame}, by the rules ${rules === RULES_ORIGINAL ? 'Original' : 'Optimized'}`)
+      await new Promise(done => setTimeout(done, 1000))
+    }
+    throw new Error('the game does not begin')
+  } finally {
+    await game.close()
+  }
+}
+if (options.only === '' || options.only.split(',').includes('menu')) {
+  console.log('-- menu')
+  await byTheMenu()
+}
 const game = await openGame(folder, {
-  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30 },
+  width, height, rust: options.threads, draw: options.draw, isCardIdle: options.blind, fast: options.blind, isUnlimited: options.blind, skirmish: { map: options.map, seed: 1, slots: options.slots, cash: 10000, speed: 30, rules: options.original ? RULES_ORIGINAL : RULES_LARGE_BATTLES },
   onMessage: text => console.log(`[page] ${text.slice(0, 1000)}`),
 })
 const { mouse } = game.page
-const only = options.only === '' ? null : new Set(options.only.split(','))
+const only = options.only === '' ? null : new Set(options.only.split(',').filter(name => name !== 'menu'))
 let failures = 0
 
 const click = async (x: number, y: number, button: 'left' | 'right' = 'left'): Promise<void> => {

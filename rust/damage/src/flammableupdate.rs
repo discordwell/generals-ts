@@ -22,17 +22,33 @@ use crate::*;
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersionOf};
 
 fields! {
     #[derive(Clone)]
-    pub struct FlammableUpdate : UpdateModule, version 1 {
-        m_status: FlammabilityStatusType = FlammabilityStatusType::FS_NORMAL, save;
-        m_aflameEndFrame: u32, save;
-        m_burnedEndFrame: u32, save;
-        m_damageEndFrame: u32, save;
-        m_flameDamageLimit: Real, save;
-        m_lastFlameDamageDealt: u32, save;
+    pub struct FlammableUpdate : UpdateModule, state {
+        m_status: FlammabilityStatusType = FlammabilityStatusType::FS_NORMAL, state;
+        m_aflameEndFrame: u32, state;
+        m_burnedEndFrame: u32, state;
+        m_damageEndFrame: u32, state;
+        m_flameDamageLimit: Real, state;
+        m_lastFlameDamageDealt: u32, state;
+        /// Not in the original, a repaired fault: who lit it has the credit for what burns down. Only games by the rules Optimized have it, and save it behind the rest as a second version.
+        m_flameSource: ObjectID, state;
         m_audioHandle: u32, state;
+    }
+}
+impl Snapshot for FlammableUpdate {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersionOf(xfer, if self.m_flameSource == ObjectID::INVALID_ID { 1 } else { 2 }, 2)?;
+        Snapshot::xfer(&mut self.base, xfer)?;
+        self.m_status.xfer(xfer)?;
+        self.m_aflameEndFrame.xfer(xfer)?;
+        self.m_burnedEndFrame.xfer(xfer)?;
+        self.m_damageEndFrame.xfer(xfer)?;
+        self.m_flameDamageLimit.xfer(xfer)?;
+        self.m_lastFlameDamageDealt.xfer(xfer)?;
+        if version < 2 { Ok(()) } else { self.m_flameSource.xfer(xfer) }
     }
 }
 // Shared: a fire beside it asks whether it would burn.
@@ -63,6 +79,9 @@ impl FlammableUpdate {
             w[this].m_flameDamageLimit = d.m_flameDamageLimitData
         }
         w[this].m_lastFlameDamageDealt = now;
+        if w.isOptimized() {
+            w[this].m_flameSource = damageInfo.in_.m_sourceID
+        }
         if !w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_AFLAME) && !w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_BURNED) {
             // If I'm not on fire, and I haven't burned up, see if I should try to catch fire.
             w[this].m_flameDamageLimit -= damageInfo.out.m_actualDamageDealt;
@@ -78,11 +97,11 @@ impl FlammableUpdate {
         if isDue(w[this].m_damageEndFrame) {
             w[this].m_damageEndFrame = now + d.m_aflameDamageDelay;
             // doAflameDamage. The reference takes INVALID_ID for the source until the first flame damage that I take, so also for the first damage after a neighbour has lit me.
-            let obj = me.idx();
+            let (obj, source) = (me.idx(), w[this].m_flameSource);
             let damage = DamageInfoInput {
                 m_damageType: DamageType::DAMAGE_FLAME,
                 m_deathType: DeathType::DEATH_BURNED,
-                m_sourceID: w.getID(obj),
+                m_sourceID: if source == ObjectID::INVALID_ID { w.getID(obj) } else { source },
                 m_amount: d.m_aflameDamageAmount as Real,
                 ..Default::default()
             };

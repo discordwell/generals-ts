@@ -23,14 +23,30 @@ use bitflags::DisabledMaskType;
 use enums::*;
 use fields::fields;
 use object::*;
+use xfer::{Saved, Snapshot, Xfer, xferVersionOf};
 
 fields! {
     #[derive(Clone)]
-    pub struct PoisonedBehavior : UpdateModule, version 2 {
-        m_poisonDamageFrame: u32, save;
-        m_poisonOverallStopFrame: u32, save;
-        m_poisonDamageAmount: Real, save;
-        m_deathType: DeathType = DeathType::DEATH_POISONED, save(since 2);
+    pub struct PoisonedBehavior : UpdateModule, state {
+        m_poisonDamageFrame: u32, state;
+        m_poisonOverallStopFrame: u32, state;
+        m_poisonDamageAmount: Real, state;
+        m_deathType: DeathType = DeathType::DEATH_POISONED, state;
+        /// Not in the original, a repaired fault: whose poison it is. Only games by the rules Optimized have it, and save it behind the rest as a third version.
+        m_poisonSource: ObjectID, state;
+    }
+}
+impl Snapshot for PoisonedBehavior {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let version = xferVersionOf(xfer, if self.m_poisonSource == ObjectID::INVALID_ID { 2 } else { 3 }, 3)?;
+        Snapshot::xfer(&mut self.base, xfer)?;
+        self.m_poisonDamageFrame.xfer(xfer)?;
+        self.m_poisonOverallStopFrame.xfer(xfer)?;
+        self.m_poisonDamageAmount.xfer(xfer)?;
+        if version >= 2 {
+            self.m_deathType.xfer(xfer)?
+        }
+        if version < 3 { Ok(()) } else { self.m_poisonSource.xfer(xfer) }
     }
 }
 class!(PoisonedBehavior = classes::POISONED_BEHAVIOR, private, is UpdateModule BehaviorModule);
@@ -71,6 +87,7 @@ impl PoisonedBehavior {
                 m_damageType: DamageType::DAMAGE_UNRESISTABLE, // Not poison, as that will infect us again
                 m_damageFXOverride: DamageType::DAMAGE_POISON, // but this will ensure that the right effect is played
                 m_deathType: w[this].m_deathType,
+                m_sourceID: w[this].m_poisonSource,
                 ..Default::default()
             };
             hit(w, me, damage);
@@ -98,7 +115,9 @@ impl PoisonedBehavior {
     fn startPoisonedEffects(w: &mut Now, this: Idx<Self>, damageInfo: &DamageInfo) {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         let (d, now) = (data::<PoisonedBehaviorModuleData>(w, this), w.getFrame());
+        let source = if w.isOptimized() { damageInfo.in_.m_sourceID } else { ObjectID::INVALID_ID };
         let it = &mut w[this];
+        it.m_poisonSource = source;
         // We are going to take the damage dealt by the original poisoner every so often for a while.
         it.m_poisonDamageAmount = damageInfo.out.m_actualDamageDealt;
         it.m_poisonOverallStopFrame = now + d.m_poisonDurationData;
@@ -115,6 +134,7 @@ impl PoisonedBehavior {
             seen::tint(w, TintStatus::TINT_STATUS_POISONED, false)
         }
         let it = &mut w[this];
-        (it.m_poisonDamageFrame, it.m_poisonOverallStopFrame, it.m_poisonDamageAmount) = (0, 0, 0.0)
+        (it.m_poisonDamageFrame, it.m_poisonOverallStopFrame, it.m_poisonDamageAmount) = (0, 0, 0.0);
+        it.m_poisonSource = ObjectID::INVALID_ID
     }
 }
