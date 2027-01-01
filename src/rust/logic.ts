@@ -13,7 +13,7 @@ import {
 import { seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
-import { forgetSmokes, readDying, sway } from './dying.ts'
+import { forgetSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
@@ -490,6 +490,7 @@ export class RustLogic {
       case DIED: {
         const who = logic.findObjectByID(words.int)
         who?.getDrawable()?.setTerrainDecalFadeTarget(0, -0.03)
+        if (who) seeWhetherHeSinks(who)
         this.fight(who?.getPosition(), 3)
         break
       }

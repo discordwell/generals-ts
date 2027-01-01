@@ -1,5 +1,5 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, type FloatUpdate, G, type GameLogic, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
+import { type Coord3D, type FloatUpdate, G, type GameLogic, KindOfType, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, SlowDeathBehavior, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
@@ -20,6 +20,12 @@ export function sway(): void {
     if (update.getObject()!.isDestroyed()) swimming.delete(update)
     else update.sway()
   }
+}
+
+/** He has died. A soldier who sinks into the ground then has no shadow any more, or it would float above him. */
+export function seeWhetherHeSinks(who: Thing): void {
+  const sinks = who.isKindOf(KindOfType.KINDOF_INFANTRY) && who.getBehaviorModules().some(module => module instanceof SlowDeathBehavior && module.getSlowDeathBehaviorModuleData().m_sinkRate > 0)
+  if (sinks) who.getDrawable()?.setShadowsEnabled(false)
 }
 
 /** The particle systems of each thing by its number, each by a number of its own */
