@@ -1,9 +1,10 @@
 // The host's side of one player: what he has been told, what he is told next, and in what order when not everything has room. It reads the World and nothing else.
 
 import { freshGuesses, Writer } from './bits.ts'
-import { CHANGED, confirmedBy, GONE, GUESSES, type Heard, type Letter, type Listed, Memory, NEW, sayLetter, WINDOW } from './letter.ts'
-import { ahead, F, FIELDS, PLACE, rowOf, TURN } from './row.ts'
-import { has, isHeard, M, type World } from './world.ts'
+import { CHANGED, confirmedBy, GONE, GUESSES, type Heard, keyOf, type Letter, type Listed, Memory, NEW, sayLetter, type Told, WINDOW } from './letter.ts'
+import { NAMED, NOTE, wordsOf } from './kinds.ts'
+import { ahead, F, FIELDS, PITCH, PLACE, rowOf, TURN } from './row.ts'
+import { type At, type Event, FOR, has, isHeard, M, mayRead, type World } from './world.ts'
 
 /** What his screen shows, as he says it himself. */
 export interface View {
@@ -21,12 +22,13 @@ export interface Settings {
   /** Who of two that look the same, and come into sight at the same moment and place, is named first: a lot that says nothing of their numbers. */
   lot: (id: number) => number
 }
-const KEY = crypto.getRandomValues(new Uint32Array(1))[0]!
-export const lot = (id: number): number => {
-  let h = Math.imul(id ^ KEY, 0x85ebca6b)
+/** `key` is the host's secret. */
+export const lotOf = (key: number) => (id: number): number => {
+  let h = Math.imul(id ^ key, 0x85ebca6b)
   h = Math.imul(h ^ h >>> 13, 0xc2b2ae35)
   return (h ^ h >>> 16) >>> 0
 }
+export const lot = lotOf(crypto.getRandomValues(new Uint32Array(1))[0]!)
 export const SETTINGS: Settings = { most: 1200, steps: [64, 128, 192, 256, 384, 512, 768, 1024, 1200], lot }
 
 /** Units that a place may be wrong before it is said anew, and frames that anything else may wait: in his view, near it, and elsewhere. */
@@ -52,6 +54,21 @@ interface Known {
   isBuilding: boolean
 }
 
+/** An event that must not get lost, until he has it. */
+interface Sure {
+  heard: Heard
+  /** The numbers of its things: until it is told again one of them may have left his sight. */
+  ids: number[]
+  /** The letter that said it, or -1 */
+  letter: number
+}
+/** A note as he was told it last. */
+interface Kept {
+  words: Int32Array | null
+  letter: number
+  round: number
+}
+
 export class Viewer {
   readonly player: number
   private readonly settings: Settings
@@ -71,7 +88,18 @@ export class Viewer {
   private readonly turned = new Map<number, number>()
   /** Bits that a row has taken lately, to know how many have room */
   private rowBits = 40
+  private noteBits = 100
   private waiting: Heard[] = []
+  private sure: Sure[] = []
+  private serial = 0
+  /** By `keyOf`, with the name of the thing */
+  private readonly notes = new Map<number, Kept>()
+  private round = 0
+  /** His number of each name of the World, and of these numbers the texts, and the letter that has said it first and is not lost: -1 when none has, -2 when he has it for sure. */
+  private readonly numbers = new Map<number, number>()
+  private readonly texts: { words: Int32Array; letter: number }[] = []
+  /** Of everybody whom he sees he is told once more what goes on with him. */
+  private isAnew = false
   private readonly row = new Int32Array(FIELDS)
 
   constructor(player: number, settings = SETTINGS) {
@@ -88,6 +116,9 @@ export class Viewer {
       this.base = Math.max(this.base, letter)
     }
     for (const letters of [this.confirmed, this.lost]) for (const letter of letters) if (letter < this.base - 2 * WINDOW) letters.delete(letter)
+    // No letter goes on from an older one any more.
+    for (const letter of this.memory.guesses.keys()) if (letter < this.base) this.memory.guesses.delete(letter)
+    this.sure = this.sure.filter(({ letter }) => letter < 0 || !this.confirmed.has(letter))
   }
   private giveUp(now: number): void {
     for (const [letter, frame] of this.open) if (this.base >= letter + OVERTAKEN || now - frame > LOST) {
@@ -105,6 +136,10 @@ export class Viewer {
     this.lost.clear()
     this.number = 0
     this.ending.clear()
+    this.notes.clear()
+    this.isAnew = true
+    for (const text of this.texts) text.letter = UNSAID
+    for (const sure of this.sure) sure.letter = UNSAID
     for (let cell = 0; cell < this.cells.length; cell++) if (this.cells[cell]) this.turned.set(cell, UNSAID)
     for (const known of this.byId.values()) {
       known.memory = known.sent ?? known.memory
@@ -120,16 +155,54 @@ export class Viewer {
       for (let cell = 0; cell < this.cells.length; cell++) if (stateOf(world, cell, this.player)) this.turned.set(cell, UNSAID)
     }
     for (const cell of world.turned) if (stateOf(world, cell, this.player) !== this.cells[cell]) this.turned.set(cell, UNSAID)
-    for (const event of world.events) if (isHeard(world, event, this.player)) {
-      const isEverywhere = event.for === 4
-      this.waiting.push({ kind: event.kind, number: event.number, thing: isEverywhere ? -1 : event.thing >= 0 ? -2 - event.thing : -1, x: isEverywhere ? 0 : Math.max(0, Math.round(event.x)), y: isEverywhere ? 0 : Math.max(0, Math.round(event.y)) })
+    const strangers = this.meet(world), heard: { heard: Heard; ids: number[]; isSure: boolean }[] = []
+    for (const event of world.events) if (isHeard(world, event, this.player)) heard.push(this.hear(world, event))
+    if (world.lasting.size) for (const known of this.isAnew ? this.byId.values() : strangers) for (const event of world.lasting.get(known.at) ?? []) if (isHeard(world, event, this.player)) heard.push({ ...this.hear(world, event), isSure: true })
+    this.isAnew = false
+    // The order in which the engine has them would tell who else is there.
+    const named = (a: Heard, b: Heard): number => a.kind === b.kind && NAMED.has(a.kind) ? compare(world.names[a.number]!, world.names[b.number]!) : 0
+    heard.sort((a, b) => named(a.heard, b.heard) || order(a.heard, b.heard))
+    for (const { heard: one, ids, isSure } of heard) {
+      if (NAMED.has(one.kind)) one.number = this.numberOf(world, one.number)
+      if (!isSure) this.waiting.push(one)
+      else {
+        one.serial = this.serial++ & 0xffff
+        this.sure.push({ heard: one, ids, letter: UNSAID })
+      }
     }
-    this.meet(world)
-    for (const heard of this.waiting) if (heard.thing < -1) {
-      // Of a building that he only remembers it would say that it still stands.
-      const known = this.byId.get(world.id[-2 - heard.thing]!)
-      heard.thing = known && known.at >= 0 ? known.name : -1
-      if (heard.thing >= 0) heard.x = heard.y = 0
+  }
+  private numberOf(world: World, name: number): number {
+    const number = this.numbers.get(name) ?? this.numbers.size
+    if (number === this.texts.length) {
+      this.numbers.set(name, number)
+      this.texts.push({ words: wordsOf(world.names[name]!), letter: UNSAID })
+    }
+    return number
+  }
+  private hear(world: World, event: Event): { heard: Heard; ids: number[]; isSure: boolean } {
+    const { kind, number, isSure } = event, isForAll = event.for === FOR.ALL, things = isForAll ? [] : event.things, more = [...event.more]
+    const x = isForAll ? 0 : Math.max(0, Math.round(event.x)), y = isForAll ? 0 : Math.max(0, Math.round(event.y)), high = isForAll ? 0 : Math.round(event.high)
+    // His own side knows where its shots go. Of any other he sees them go as far as he sees.
+    const end = isForAll || !event.end ? null : event.for === FOR.ONE || event.for === FOR.SIDE ? event.end : this.cut(world, event, event.end)
+    const names = things.map(thing => thing < 0 ? -1 : this.nameOf(world.id[thing]!))
+    return { heard: { kind, number, things: names, x, y, high, end: end && [Math.max(0, Math.round(end[0])), Math.max(0, Math.round(end[1])), Math.round(end[2])], more, serial: -1 }, ids: things.map(thing => thing < 0 ? 0 : world.id[thing]!), isSure }
+  }
+  /** Of a building that he only remembers a name would say that it still stands. */
+  private nameOf(id: number): number {
+    const known = this.byId.get(id)
+    return known && known.at >= 0 ? known.name : -1
+  }
+  /** As far as he sees it go: to the edge of the last cell in sight. Each cell on the way counts, so that this place does not say how much farther it goes. */
+  private cut(world: World, { x, y, high }: Event, end: At): At {
+    const size = world.cellSize, dx = end[0] - x, dy = end[1] - y
+    let cellX = Math.floor(x / size), cellY = Math.floor(y / size)
+    for (;;) {
+      const acrossX = dx === 0 ? Infinity : ((cellX + (dx > 0 ? 1 : 0)) * size - x) / dx, acrossY = dy === 0 ? Infinity : ((cellY + (dy > 0 ? 1 : 0)) * size - y) / dy, part = acrossX < acrossY ? acrossX : acrossY
+      if (!(part < 1)) return end
+      if (acrossX < acrossY) cellX += dx > 0 ? 1 : -1
+      else cellY += dy > 0 ? 1 : -1
+      const isOnMap = cellX >= 0 && cellY >= 0 && cellX < world.cellsWide && cellY < world.cellsHigh
+      if (!isOnMap || !has(world.clear, cellY * world.cellsWide + cellX, this.player)) return [x + dx * part, y + dy * part, high + (end[2] - high) * part]
     }
   }
 
@@ -140,15 +213,15 @@ export class Viewer {
     this.giveUp(frame)
     const letter: Letter = {
       number: this.number, frame, base: this.base, confirmed: Array.from({ length: WINDOW }, (_, i) => this.confirmed.has(this.base - 1 - i)),
-      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: inPlace(this.waiting),
+      names: this.byName.length, listed: [], cells: this.takeCells(world), facts: world.facts[this.player] ?? new Int32Array(0), events: this.takeEvents(view), notes: [],
     }
-    this.waiting = []
     this.list(world, view, letter)
 
     const writer = new Writer(this.base >= 0 ? this.memory.guesses.get(this.base)!.slice() : freshGuesses(GUESSES))
-    const before = writer.size
     sayLetter(writer, letter, this.memory, this.player, across)
-    if (letter.listed.length > 20) this.rowBits += ((writer.size - before) * 8 / letter.listed.length - this.rowBits) / 8
+    const bits = writer.size * 8
+    if (letter.listed.length > 20) this.rowBits += (Math.max(8, bits - letter.notes.length * this.noteBits) / letter.listed.length - this.rowBits) / 8
+    if (letter.notes.length > 4) this.noteBits += (Math.max(16, bits - letter.listed.length * this.rowBits) / letter.notes.length - this.noteBits) / 8
     this.memory.keep(letter, writer.guesses)
     const body = writer.end(), bytes = new Uint8Array(stepOf(body.length + 3, this.settings.steps))
     bytes[0] = this.number & 0xff
@@ -161,7 +234,7 @@ export class Viewer {
   }
 
   /** Who comes into his sight gets a name, and who has left it loses it. What stands for ever stays until its place is seen without it. */
-  private meet(world: World): void {
+  private meet(world: World): Known[] {
     for (const known of this.byId.values()) known.at = -1
     const strangers: number[] = []
     for (let i = 0; i < world.count; i++) {
@@ -175,33 +248,34 @@ export class Viewer {
       this.byId.delete(known.id)
       this.byName[known.name] = null
       this.ending.set(known.name, UNSAID)
+      for (let kind = 0; kind < 16; kind++) this.notes.delete(keyOf({ kind, about: known.name, isOfThing: true }))
     }
     // In an order that he sees himself: by their numbers they would tell who is older.
     const { lot } = this.settings
     strangers.sort((a, b) => world.y[a]! - world.y[b]! || world.x[a]! - world.x[b]! || world.seemsLook[a]! - world.seemsLook[b]! || world.angle[a]! - world.angle[b]! || lot(world.id[a]!) - lot(world.id[b]!))
     let name = 0
+    const met: Known[] = []
     for (const at of strangers) {
-      while (this.byName[name]) name++
-      this.ending.delete(name)
+      // Nobody gets a name of which he may still think that it is somebody else's.
+      while (this.byName[name] || this.ending.has(name)) name++
       const known: Known = { id: world.id[at]!, name, at, sent: null, sentFrame: -1, sentLetter: -1, since: -1, memory: null, cells: null, isBuilding: (world.marks[at]! & M.BUILDING) !== 0 }
       this.byName[name] = known
       this.byId.set(known.id, known)
+      met.push(known)
     }
     for (const known of this.byId.values()) if (known.isBuilding && known.at >= 0) known.cells = world.cells.slice(world.cellsFrom[known.at]!, world.cellsFrom[known.at + 1]!)
+    return met
   }
 
   private list(world: World, view: View, letter: Letter): void {
     const { frame } = world, isConfirmed = confirmedBy(letter)
     const wanted: { want: number; listed: Listed; known: Known | null }[] = []
     for (const [name, letter] of this.ending) {
-      if (this.confirmed.has(letter)) {
-        this.ending.delete(name)
-        this.memory.versions[name] = undefined
-      } else if (letter < 0 || this.lost.has(letter)) wanted.push({ want: 1e6, listed: { name, kind: GONE, row: null }, known: null })
+      if (this.confirmed.has(letter)) this.ending.delete(name)
+      else if (letter < 0 || this.lost.has(letter)) wanted.push({ want: 1e6, listed: { name, kind: GONE, row: null }, known: null })
     }
     for (const known of this.byId.values()) {
-      const versions = this.memory.versions[known.name], isLost = this.lost.has(known.sentLetter)
-      if (isLost && versions) this.memory.versions[known.name] = versions.filter(({ letter }) => !this.lost.has(letter))
+      const isLost = this.lost.has(known.sentLetter)
       if (known.at < 0 && known.sent && !isLost) continue
       const has = Memory.confirmed(this.memory.versions[known.name], letter.number, isConfirmed)
       const isKnown = has !== null && has.row !== null && has.letter >= known.since && known.since >= 0
@@ -219,7 +293,10 @@ export class Viewer {
     }
     let runs = 0
     for (let i = 0; i < letter.cells.length; i += 2) if (letter.cells[i] !== letter.cells[i - 2]! + 1) runs++
-    const room = Math.max(8, Math.floor((this.settings.most * 8 - runs * 8 - letter.cells.length / 8 - letter.events.length * 30) / this.rowBits))
+    const bits = this.settings.most * 8 - runs * 8 - letter.cells.length / 8 - letter.events.length * EVENT_BITS
+    // Notes have what rows leave them, and always a quarter.
+    letter.notes = this.takeNotes(world, letter.events, Math.max(4, Math.floor(Math.max(bits / 4, bits - wanted.length * this.rowBits) / this.noteBits)))
+    const room = Math.max(8, Math.floor((bits - letter.notes.length * this.noteBits) / this.rowBits))
     const told = wanted.length <= room ? wanted : wanted.sort((a, b) => b.want - a.want || a.listed.name - b.listed.name).slice(0, room)
     for (const { listed, known } of told) {
       if (!known) this.ending.set(listed.name, this.number)
@@ -231,6 +308,57 @@ export class Viewer {
       }
     }
     letter.listed = told.map(({ listed }) => listed).sort((a, b) => a.name - b.name)
+  }
+
+  /** What has changed of the notes that he may read, and what was lost of them: first what this letter names, then his own, then whoever has waited longest. */
+  private takeNotes(world: World, events: readonly Heard[], room: number): Told[] {
+    const due: { key: number; note: Told; letter: number }[] = [], names = new Set<number>()
+    for (const { kind, number } of events) if (NAMED.has(kind)) names.add(number)
+    this.round++
+    // By their keys, since in the order of the engine new names would tell who else is there.
+    const his = world.notes.filter(note => mayRead(world, note, this.player)).map(note => ({ note, about: note.isOfThing ? this.nameOf(world.id[note.about]!) : note.about })).filter(({ about }) => about >= 0)
+      .map(({ note, about }) => ({ note, about, key: keyOf({ kind: note.kind, about, isOfThing: note.isOfThing }) })).sort((a, b) => a.key - b.key)
+    for (const { note, about, key } of his) {
+      const { kind, isOfThing, things, names: named } = note, numbers = named.map(name => this.numberOf(world, name))
+      const words = things.length + named.length === 0 ? note.words : Int32Array.of(...note.words, ...things.map(thing => 1 + (thing < 0 ? -1 : this.nameOf(world.id[thing]!))), ...numbers)
+      let kept = this.notes.get(key)
+      if (!kept) this.notes.set(key, kept = { words: null, letter: UNSAID, round: 0 })
+      kept.round = this.round
+      if (kept.letter >= 0 && !this.lost.has(kept.letter) && kept.words && isSame(kept.words, words)) continue
+      for (const number of numbers) names.add(number)
+      due.push({ key, note: { kind, about, isOfThing, words }, letter: kept.letter })
+    }
+    for (const [key, kept] of this.notes) {
+      if (kept.round === this.round) continue
+      if (kept.words === null && this.confirmed.has(kept.letter)) this.notes.delete(key)
+      else if (kept.words !== null || kept.letter < 0 || this.lost.has(kept.letter)) due.push({ key, note: { kind: Math.floor(key / 0x20000), about: key & 0xffff, isOfThing: (key & 0x10000) !== 0, words: null }, letter: kept.letter })
+    }
+    if (due.length > room) due.sort((a, b) => Number(a.note.isOfThing) - Number(b.note.isOfThing) || a.letter - b.letter || a.key - b.key).length = room
+    for (const { key, note } of due) Object.assign(this.notes.get(key)!, { words: note.words, letter: this.number })
+    // Until he has a name for sure each letter that uses it says it.
+    for (const number of names) {
+      const text = this.texts[number]!
+      if (text.letter >= 0 && this.confirmed.has(text.letter)) text.letter = SETTLED
+      if (text.letter === SETTLED) continue
+      if (text.letter < Math.max(0, this.base - 2 * WINDOW) || this.lost.has(text.letter)) text.letter = this.number
+      const note = { kind: NOTE.NAME, about: number, isOfThing: false, words: text.words }
+      due.push({ key: keyOf(note), note, letter: 0 })
+    }
+    return due.sort((a, b) => a.key - b.key).map(({ note }) => note)
+  }
+
+  /** What must not get lost, and of the rest what is nearest to his view, as far as there is room. */
+  private takeEvents(view: View): Heard[] {
+    const room = Math.max(8, Math.floor(this.settings.most * 8 / 3 / EVENT_BITS)), told = this.sure.filter(({ letter }) => letter < 0 || this.lost.has(letter)).slice(0, room)
+    for (const sure of told) {
+      sure.letter = this.number
+      sure.heard.things = sure.ids.map((id, i) => sure.heard.things[i] === this.nameOf(id) ? sure.heard.things[i]! : -1)
+    }
+    const { waiting } = this, far = ({ x, y }: Heard): number => Math.max(Math.abs(x - view.x) / view.across, Math.abs(y - view.y) / view.up)
+    this.waiting = []
+    waiting.sort(order)
+    const near = waiting.length <= room ? waiting : waiting.map((heard, i) => ({ heard, i, far: far(heard) })).sort((a, b) => a.far - b.far || a.i - b.i).slice(0, room).sort((a, b) => a.i - b.i).map(({ heard }) => heard)
+    return [...told.map(({ heard }) => ({ ...heard, things: [...heard.things] })), ...near]
   }
 
   private takeCells(world: World): Int32Array {
@@ -252,12 +380,23 @@ export class Viewer {
   }
 }
 
-const UNSAID = -1
+const UNSAID = -1, SETTLED = -2
 
 const stateOf = (world: World, cell: number, player: number): number => has(world.clear, cell, player) ? 2 : has(world.explored, cell, player) ? 1 : 0
 
-/** The order in which the engine has them would tell who else is there. */
-const inPlace = (events: Heard[]): Heard[] => events.sort((a, b) => a.kind - b.kind || a.number - b.number || a.thing - b.thing || a.y - b.y || a.x - b.x)
+/** Bits that an event takes, about */
+const EVENT_BITS = 30
+
+const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0
+/** An order of events that says nothing but what is in them. */
+function order(a: Heard, b: Heard): number {
+  return a.kind - b.kind || a.number - b.number || inTurn(a.things, b.things) || a.y - b.y || a.x - b.x || a.high - b.high || inTurn(a.more, b.more) || inTurn(a.end ?? [], b.end ?? [])
+}
+function inTurn(a: readonly number[], b: readonly number[]): number {
+  for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!
+  return a.length - b.length
+}
+const isSame = (a: Int32Array, b: Int32Array): boolean => a === b || (a.length === b.length && a.every((word, i) => word === b[i]))
 
 function stepOf(length: number, steps: readonly number[]): number {
   const last = steps.at(-1)!
@@ -270,7 +409,7 @@ function wantOf(row: Int32Array, sent: Int32Array, frames: number, view: View): 
   const zone = far <= 1.1 ? 0 : far <= 2.5 ? 1 : 2
   // Nobody sees where exactly a shell is.
   const off = Math.max(Math.abs(row[F.X]! - ahead(sent, frames, 0)), Math.abs(row[F.Y]! - ahead(sent, frames, 1)), PLACE * Math.abs(row[F.HIGH]! - ahead(sent, frames, 2))) / PLACE, place = row[F.MARKS]! & M.SHOT ? off / 4 : off
-  const turn = Math.abs(((row[F.ANGLE]! - sent[F.ANGLE]! + 1.5 * TURN) % TURN) - TURN / 2) / (TURN / 180) + Math.abs(((row[F.TURRET]! - sent[F.TURRET]! + 384) % 256) - 128) / (256 / 90)
+  const turn = Math.abs(((row[F.ANGLE]! - sent[F.ANGLE]! + 1.5 * TURN) % TURN) - TURN / 2) / (TURN / 180) + Math.abs(((row[F.TURRET]! - sent[F.TURRET]! + 384) % 256) - 128) / (256 / 90) + Math.abs(((row[F.PITCH]! - sent[F.PITCH]! + 1.5 * PITCH) % PITCH) - PITCH / 2) / (PITCH / 90)
   let want = place / TOLERANCE[zone]! + turn / (zone === 0 && !(row[F.MARKS]! & M.SHOT) ? 3 : 20)
   if (frames >= WAIT[zone]!) {
     for (let field: number = F.HEALTH; field < FIELDS; field++) if (row[field] !== sent[field]) want++

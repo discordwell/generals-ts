@@ -1,7 +1,7 @@
 // The proof that nothing hidden goes out: a second host is given another world, in which everything is the same that this player may know and all the rest is different. If his letters are the same to the last bit, then nothing of
 // the rest is in them: no place, no number, no order, no length.
 
-import { FOR, has, isHeard, M, NOBODY, World } from '../../src/seen/world.ts'
+import { type Event, FOR, has, isHeard, M, MOST_PLAYERS, mayRead, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 export type Random = () => number
 
@@ -39,8 +39,8 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   other.clear = world.clear.slice()
   other.explored = world.explored.slice()
   for (let n = 0; n < 40; n++) {
-    const cell = pick(cellsWide * cellsHigh), someone = pick(64)
-    if (someone !== player) (other.clear[2 * cell + (someone >> 5)]! ^= 1 << (someone & 31))
+    const cell = pick(cellsWide * cellsHigh), someone = pick(MOST_PLAYERS)
+    if (someone !== player) (other.clear[SET * cell + (someone >> 5)]! ^= 1 << (someone & 31))
   }
   for (let n = 0; n < 20; n++) other.turned.push(pick(cellsWide * cellsHigh))
   other.turned = [...new Set(other.turned)].sort(() => random() - 0.5)
@@ -65,7 +65,7 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   let cells = 0
   rows.forEach(({ from, isHidden }, to) => {
     const i = from < 0 ? -1 - from : from
-    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress'] as const) other[name][to] = world[name][i]!
+    for (const name of ['marks', 'owner', 'look', 'seemsLook', 'seemsOwner', 'x', 'y', 'high', 'angle', 'turret', 'pitch', 'speed', 'drift', 'climb', 'health', 'built', 'level', 'task', 'load', 'progress'] as const) other[name][to] = world[name][i]!
     for (let n = 0; n < 4; n++) {
       other.conditions[4 * to + n] = world.conditions[4 * i + n]!
       other.seemsConditions[4 * to + n] = world.seemsConditions[4 * i + n]!
@@ -91,15 +91,26 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
   })
   other.cellsFrom[rows.length] = cells
   other.events = world.events.flatMap(event => {
-    if (isHeard(world, event, player)) return { ...event, thing: event.thing < 0 ? -1 : at.get(event.thing) ?? -1, player: event.for === FOR.ALL ? pick(8) : event.player }
-    return random() < 0.5 ? [] : { ...event, thing: -1, for: FOR.PLACE, number: pick(8000), cell: darkCell(), x: random() * across, y: random() * across }
+    if (isHeard(world, event, player)) return { ...there(event), player: event.for === FOR.ALL ? pick(8) : event.player }
+    return random() < 0.5 ? [] : { ...event, things: [], more: [pick(100)], for: FOR.PLACE, number: pick(Math.max(1, world.names.length)), cell: darkCell(), x: random() * across, y: random() * across }
+  }).sort(() => random() - 0.5)
+  other.names = world.names
+  for (const [i, events] of world.lasting) if (at.has(i)) other.lasting.set(at.get(i)!, events.map(there))
+  other.notes = world.notes.flatMap(note => {
+    const isHis = mayRead(world, note, player), about = note.isOfThing ? at.get(note.about) : note.about
+    return about === undefined ? [] : isHis ? { ...note, about, things: note.things.map(thing => thing < 0 ? -1 : at.get(thing) ?? -1) } : random() < 0.3 ? [] : { ...note, about, words: note.words.map(() => pick(0x40000000)), things: [], names: note.names.map(() => pick(world.names.length)) }
   }).sort(() => random() - 0.5)
   other.see()
   return other
 
+  /** The same for him. A shot that goes out of his sight may go farther. */
+  function there(event: Event): Event {
+    const { x, y, high, end } = event, cell = end ? world.cellOf(end[0], end[1], world.cellSize) : 0, isHis = event.for === FOR.SIDE || event.for === FOR.ONE || (cell >= 0 && has(world.clear, cell, player))
+    return { ...event, end: end && !isHis ? [x + 2 * (end[0] - x), y + 2 * (end[1] - y), high + 2 * (end[2] - high)] : end, things: event.things.map(thing => thing < 0 ? -1 : at.get(thing) ?? -1) }
+  }
   function stranger(owner: number): number {
     for (let n = 0; n < 20; n++) {
-      const someone = pick(64)
+      const someone = pick(MOST_PLAYERS)
       if (!world.isAlly(player, someone)) return someone
     }
     return owner
@@ -131,6 +142,7 @@ export function otherWorld(world: World, player: number, allowed: Allowed, numbe
     to.high[row] = random() * 50
     to.angle[row] = random() * 6
     to.turret[row] = random() * 6
+    to.pitch[row] = random()
     to.speed[row] = random() * 3
     to.drift[row] = random()
     to.health[row] = random()

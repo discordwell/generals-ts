@@ -4,10 +4,8 @@ import {
   Coord3D, type FXList, FXList as FXLists, G, type GameMessage, GameMessage_Type, GameMessageArgumentDataType, KindOfType, MAX_PLAYER_COUNT, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, type Player, ref, Relationship, SoundType, type ThingTemplate, WhichTurretType,
 } from '../../src/engine/all.ts'
 import type { View } from '../../src/seen/host.ts'
-import { add, type Event, FOR, M, NOBODY, World } from '../../src/seen/world.ts'
-
-/** Kinds of events */
-export const KIND = { EFFECT: 0, SOUND: 1 } as const
+import { KIND } from '../../src/seen/kinds.ts'
+import { add, type Event, FOR, M, NOBODY, SET, World } from '../../src/seen/world.ts'
 
 interface Last { x: number; y: number; high: number; dx: number; dy: number; beforeX: number; beforeY: number }
 const middle = (a: number, b: number, c: number): number => Math.max(Math.min(a, b), Math.min(Math.max(a, b), c))
@@ -19,8 +17,8 @@ export class Capture {
   private readonly numberOf: Uint8Array
   private readonly looks = new Map<ThingTemplate, number>()
   private readonly fronts = new Map<ThingTemplate, ThingTemplate>()
-  private readonly effects = new Map<FXList, number>()
-  private readonly sounds = new Map<string, number>()
+  private readonly effects = new Map<FXList, string>()
+  private readonly names = new Map<string, number>()
   private last = new Map<number, Last>()
   private heard: { kind: number; number: number; at: Coord3D | null; thing: Thing | null; for: number; player: number }[] = []
   isFirst = true
@@ -73,7 +71,7 @@ export class Capture {
 
     world.events = this.heard.map(({ kind, number, at, thing, for: who, player }): Event => {
       const place = at ?? thing?.getPosition() ?? null
-      return { kind, number, x: place?.x ?? 0, y: place?.y ?? 0, cell: place ? world.cellOf(place.x, place.y, partition.m_cellSize) : -1, thing: thing ? this.rowOf.get(thing.getID()) ?? -1 : -1, for: who, player }
+      return { kind, number, x: place?.x ?? 0, y: place?.y ?? 0, high: 0, cell: place ? world.cellOf(place.x, place.y, partition.m_cellSize) : -1, things: [thing ? this.rowOf.get(thing.getID()) ?? -1 : -1], end: null, more: [], for: who, player, isSure: false }
     })
     this.heard = []
     world.see()
@@ -108,8 +106,10 @@ export class Capture {
     world.climb[i] = world.high[i] && before ? world.high[i]! - before.high : 0
     last.set(id, { x: place.x, y: place.y, high: world.high[i]!, dx, dy, beforeX: before?.dx ?? dx, beforeY: before?.dy ?? dy })
     const ai = thing.getAI(), turret = ref(0)
-    ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, turret, null)
+    const pitch = ref(0)
+    ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, turret, pitch)
     world.turret[i] = turret.value
+    world.pitch[i] = pitch.value
     const body = thing.getBodyModule(), most = body?.getMaxHealth() ?? 0
     world.health[i] = most > 0 ? Math.max(0, Math.min(1, body!.getHealth() / most)) : 0
     world.level[i] = thing.getVeterancyLevel()
@@ -146,9 +146,9 @@ export class Capture {
 
   private sight(cells: typeof G.ThePartitionManager extends infer P ? P extends { m_cells: infer C } ? C : never : never): void {
     const { world } = this
-    if (world.clear.length !== 2 * cells.length) {
-      world.clear = new Uint32Array(2 * cells.length)
-      world.explored = new Uint32Array(2 * cells.length)
+    if (world.clear.length !== SET * cells.length) {
+      world.clear = new Uint32Array(SET * cells.length)
+      world.explored = new Uint32Array(SET * cells.length)
     }
     world.turned = []
     const at = this.players.map(player => 2 * player.getPlayerIndex())
@@ -162,17 +162,23 @@ export class Capture {
       }
       clear >>>= 0
       explored >>>= 0
-      if (world.clear[2 * cell] === clear && world.explored[2 * cell] === explored) continue
-      world.clear[2 * cell] = clear
-      world.explored[2 * cell] = explored
+      if (world.clear[SET * cell] === clear && world.explored[SET * cell] === explored) continue
+      world.clear[SET * cell] = clear
+      world.explored[SET * cell] = explored
       world.turned.push(cell)
     }
   }
 
+  private nameOf(name: string): number {
+    const number = this.names.get(name) ?? this.world.names.push(name) - 1
+    this.names.set(name, number)
+    return number
+  }
   /** Everything that is to be seen or heard and is no thing, before anybody asks whether the player at this machine sees it. */
   private listen(): void {
     const { heard } = this, capture = this
-    const effect = (list: FXList): number => this.effects.get(list) ?? (this.effects.set(list, this.effects.size), this.effects.size - 1)
+    for (const [key, list] of G.TheFXListStore!.m_fxmap) this.effects.set(list, G.TheNameKeyGenerator!.keyToName(key))
+    const effect = (list: FXList): number => this.nameOf(this.effects.get(list) ?? '')
     const { doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real: atPlace, doFXObj_Object_Object: atThing } = FXLists.prototype
     void heard
     FXLists.prototype.doFXPos_Coord3D_Matrix3D_Real_Coord3D_Real = function (primary, ...rest) {
@@ -188,10 +194,9 @@ export class Capture {
       if (event && event.getEventName() !== '' && event.getEventName() !== 'NoSound') {
         audio.getInfoForAudioEvent(event)
         const type = event.getAudioEventInfo()?.m_type ?? 0, name = event.getEventName(), thing = event.m_objectID ? G.TheGameLogic!.findObjectByID(event.m_objectID) : null
-        if (!this.sounds.has(name)) this.sounds.set(name, this.sounds.size)
         const who = type & SoundType.ST_GLOBAL && type & SoundType.ST_EVERYONE ? FOR.ALL : type & SoundType.ST_PLAYER ? FOR.ONE : type & SoundType.ST_ALLIES ? FOR.SIDE : thing ? FOR.THING : FOR.PLACE
         const at = event.m_positionOfAudio
-        heardSound(this.sounds.get(name)!, at && (at.x || at.y) ? at.clone() : null, thing, who, this.numberOf[event.getPlayerIndex()] ?? NOBODY)
+        heardSound(this.nameOf(name), at && (at.x || at.y) ? at.clone() : null, thing, who, this.numberOf[event.getPlayerIndex()] ?? NOBODY)
       }
       return play(event)
     }

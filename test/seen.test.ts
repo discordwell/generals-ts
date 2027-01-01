@@ -1,119 +1,29 @@
 // The trial of a host that sends each player only what he can see (docs/seen-only.md), on a world that is invented here: what arrives, over a bad line, and that nothing hidden is in it. judge/seen.ts does the same with whole games.
 
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { otherWorld, Numbers } from '../judge/seen/hidden.ts'
+import { dice, Invented, PLAYERS, WIDE } from '../judge/seen/invented.ts'
 import { freshGuesses, NUMBER, oneOf, Reader, signed, whole, Writer } from '../src/seen/bits.ts'
 import { Guest } from '../src/seen/guest.ts'
+import { FACT, KIND, NAMED, NOTE, textOf, wordsOf } from '../src/seen/kinds.ts'
 import { Parted } from '../src/seen/letter.ts'
-import { lot, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
+import { lot, lotOf, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { ahead, F, FIELDS, PLACE, rowOf } from '../src/seen/row.ts'
-import { add, FOR, has, M, NOBODY, World } from '../src/seen/world.ts'
+import { takeWorld } from '../src/seen/words.ts'
+import { add, FOR, has, M, mayRead, World } from '../src/seen/world.ts'
 
-function dice(seed: number): () => number {
-  let state = seed >>> 0
-  return () => {
-    state = Math.imul(state ^ state >>> 15, 0x2c1b3c6d) + 0x9e3779b9 >>> 0
-    return (Math.imul(state ^ state >>> 13, 0x297a2d39) >>> 0) / 0x100000000
+test('The lists of kinds are the same in Rust', () => {
+  const rust = readFileSync(new URL('../rust/seen/src/kinds.rs', import.meta.url), 'utf8')
+  for (const [name, list] of Object.entries({ KIND, NOTE, FACT })) {
+    const body = rust.match(new RegExp(`pub mod ${name} \\{([^}]*)\\}`))![1]!
+    assert.deepEqual(Object.fromEntries([...body.matchAll(/const (\w+): \w+ = (\d+)/g)].map(([, key, value]) => [key, Number(value)])), { ...list })
   }
-}
-
-const CELL = 40, WIDE = 40, PLAYERS = 4
-
-/** Four sides, the first two together, walk about, build, hide, get into each other and die. */
-class Invented {
-  readonly world = new World()
-  private readonly random: () => number
-  private readonly things: { id: number; x: number; y: number; angle: number; speed: number; owner: number; look: number; isBuilding: boolean; isHidden: boolean; isFront: boolean; health: number; holder: number; conditions: number }[] = []
-  private next = 1
-
-  constructor(seed: number, count: number) {
-    this.random = dice(seed)
-    const { world } = this
-    world.cellsWide = world.cellsHigh = WIDE
-    world.across = WIDE * CELL
-    world.clear = new Uint32Array(2 * WIDE * WIDE)
-    world.explored = new Uint32Array(2 * WIDE * WIDE)
-    for (let a = 0; a < PLAYERS; a++) for (let b = 0; b < PLAYERS; b++) if (a >> 1 === b >> 1 && (a < 2 || a === b)) add(world.allies, a, b)
-    for (let i = 0; i < count; i++) this.make()
-  }
-  private make(): void {
-    const { random } = this, isBuilding = random() < 0.2
-    this.things.push({ id: this.next++, x: random() * WIDE * CELL, y: random() * WIDE * CELL, angle: random() * 6.28, speed: isBuilding ? 0 : random() * 2, owner: random() < 0.1 ? NOBODY : Math.floor(random() * PLAYERS), look: Math.floor(random() * 200), isBuilding, isHidden: random() < 0.15, isFront: random() < 0.1, health: 1, holder: 0, conditions: 0 })
-    // Two that nobody can tell apart when they come.
-    if (random() < 0.1) this.things.push({ ...this.things.at(-1)!, id: this.next++ })
-  }
-  frame(): World {
-    const { world, random } = this
-    if (random() < 0.2) this.make()
-    for (const thing of this.things) {
-      if (random() < 0.03 && !thing.isBuilding) thing.angle += random() - 0.5
-      if (random() < 0.02 && !thing.isBuilding) thing.speed = random() < 0.3 ? 0 : random() * 2
-      const way = thing.angle + (thing.id % 7 === 0 ? 0.4 : 0)
-      thing.x += Math.cos(way) * thing.speed
-      thing.y += Math.sin(way) * thing.speed
-      if (thing.x < 0 || thing.y < 0 || thing.x >= WIDE * CELL || thing.y >= WIDE * CELL) thing.angle += 2
-      if (random() < 0.05) thing.conditions ^= 1 << Math.floor(random() * 30)
-      if (random() < 0.05) thing.health -= random() * 0.2
-      if (random() < 0.01) thing.isHidden = !thing.isHidden
-      if (random() < 0.01 && !thing.isBuilding) thing.holder = thing.holder ? 0 : this.things.find(other => other !== thing && other.owner === thing.owner && !other.holder && !this.things.some(third => third.holder === thing.id))?.id ?? 0
-    }
-    for (let i = this.things.length - 1; i >= 0; i--) if (this.things[i]!.health <= 0) this.things.splice(i, 1)
-    const { things } = this
-    for (const thing of things) if (thing.holder && !things.some(({ id }) => id === thing.holder)) thing.holder = 0
-
-    world.frame++
-    world.count = things.length
-    world.room(things.length, 4 * things.length)
-    const clear = world.clear.slice(), explored = world.explored.slice()
-    world.clear.fill(0)
-    let cells = 0
-    things.forEach((thing, i) => {
-      const isInside = thing.holder !== 0 && thing.id % 2 === 0
-      world.id[i] = thing.id
-      world.owner[i] = thing.owner
-      world.look[i] = thing.look
-      world.seemsLook[i] = thing.isFront ? 201 : thing.look
-      world.seemsOwner[i] = thing.isFront ? 3 : thing.owner
-      world.marks[i] = (thing.isBuilding ? M.BUILDING : 0) | (thing.isHidden ? M.HIDDEN : 0) | (thing.holder ? isInside ? M.INSIDE : M.RIDES : 0)
-      // Planes come from outside the map.
-      world.x[i] = thing.x + (thing.id % 11 === 0 ? 0.4 * WIDE * CELL : 0)
-      world.y[i] = thing.y - (thing.id % 13 === 0 ? 0.4 * WIDE * CELL : 0)
-      world.angle[i] = thing.angle
-      world.speed[i] = thing.speed
-      world.health[i] = thing.health
-      world.task[i] = thing.id
-      world.conditions[4 * i] = thing.conditions
-      world.seemsConditions[4 * i] = thing.conditions & 0xfffff
-      world.drift[i] = thing.id % 7 === 0 ? 0.4 : 0
-      world.holder[i] = thing.holder ? things.findIndex(({ id }) => id === thing.holder) : -1
-      world.cellsFrom[i] = cells
-      const cell = world.cellOf(thing.x, thing.y, CELL)
-      if (cell >= 0 && !thing.holder) {
-        world.cells[cells++] = cell
-        if (thing.isBuilding && cell % WIDE < WIDE - 1) world.cells[cells++] = cell + 1
-      }
-      if (cell >= 0 && thing.owner !== NOBODY) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-        const x = cell % WIDE + dx, y = Math.floor(cell / WIDE) + dy
-        if (x < 0 || y < 0 || x >= WIDE || y >= WIDE) continue
-        for (let player = 0; player < PLAYERS; player++) if (world.isAlly(player, thing.owner)) {
-          add(world.clear, y * WIDE + x, player)
-          add(world.explored, y * WIDE + x, player)
-        }
-      }
-    })
-    world.cellsFrom[things.length] = cells
-    world.turned = []
-    for (let cell = 0; cell < WIDE * WIDE; cell++) if ([0, 1].some(n => clear[2 * cell + n] !== world.clear[2 * cell + n] || explored[2 * cell + n] !== world.explored[2 * cell + n])) world.turned.push(cell)
-    world.facts = Array.from({ length: PLAYERS }, (_, player) => Int32Array.of(1000 + world.frame * (player + 1), player, Math.floor(random() * 3)))
-    world.events = Array.from({ length: Math.floor(random() * 4) }, () => {
-      const thing = random() < 0.5 ? Math.floor(random() * things.length) : -1, x = random() * WIDE * CELL, y = random() * WIDE * CELL
-      return { kind: Math.floor(random() * 3), number: Math.floor(random() * 500), x, y, cell: world.cellOf(x, y, CELL), thing, for: [FOR.PLACE, FOR.THING, FOR.SIDE, FOR.ONE, FOR.ALL][Math.floor(random() * 5)]!, player: Math.floor(random() * PLAYERS) }
-    })
-    world.see()
-    return world
-  }
-}
+  const named = [...rust.match(/const NAMED[^=]*= \[([^\]]*)\]/)![1]!.matchAll(/KIND::(\w+)/g)].map(([, key]) => KIND[key as keyof typeof KIND])
+  assert.deepEqual(new Set(named), NAMED)
+  assert.equal(textOf(wordsOf('a name')), 'a name')
+})
 
 const VIEW: View = { x: 800, y: 800, across: 300, up: 200 }
 const guestOf = (world: World, player: number): Guest => new Guest(world.across, WIDE * WIDE, player)
@@ -206,9 +116,41 @@ test('Over a line that loses and overtakes, a player has what he sees and nothin
   assert.deepEqual(guest!.facts, world.facts[0])
 })
 
+test('Over a bad line notes come to be as they are, and what must not get lost comes once', () => {
+  const invented = new Invented(8, 120), random = dice(9), viewer = new Viewer(1), heard: string[] = [], due: string[] = []
+  let letters: { at: number; bytes: Uint8Array }[] = [], guest: Guest | null = null
+  const steady = new Viewer(1), other = guestOf(invented.frame(), 1), sure = (guest: Guest, bytes: Uint8Array, to: string[]): void => {
+    for (const { kind, number, serial, more } of guest.read(bytes)?.events ?? []) if (serial >= 0) to.push(`${serial} ${kind} ${NAMED.has(kind) ? guest.text(number) : number} ${more.join()}`)
+  }
+  for (let n = 0; n < 900; n++) {
+    const isOver = n >= 800, world = isOver ? invented.world : invented.frame()
+    if (isOver) {
+      world.frame++
+      world.turned = []
+      world.events = []
+    }
+    guest ??= guestOf(world, 1)
+    steady.look(world)
+    sure(other, steady.letter(world, VIEW), due)
+    steady.confirm(...other.confirmation())
+    viewer.look(world)
+    const bytes = viewer.letter(world, VIEW)
+    if (isOver || random() > 0.15) letters.push({ at: n + 1 + (isOver ? 0 : Math.floor(random() * 6)), bytes })
+    for (const letter of letters.filter(({ at }) => at === n)) sure(guest, letter.bytes, heard)
+    letters = letters.filter(({ at }) => at > n)
+    if (isOver || random() > 0.2) viewer.confirm(...guest.confirmation())
+  }
+  assert.ok(due.length > 100)
+  assert.deepEqual(heard.sort(), due.sort())
+  const { world } = invented, his = world.notes.filter(note => mayRead(world, note, 1)), key = (kind: number, words: ArrayLike<number>, count: number): string => `${kind}: ${Array.from(words).slice(0, count).join()}`
+  const has = [...guest!.notes].flatMap(([at, { words }]) => words && at >> 17 !== NOTE.NAME ? [key(at >> 17, words, at >> 17 === 0 ? 4 : 99)] : []).sort()
+  assert.deepEqual(has.filter(text => !text.startsWith('1:')), his.filter(({ kind }) => kind !== 1).map(({ kind, words }) => key(kind, words, 99)).sort())
+  assert.equal(has.length, his.length)
+})
+
 test('What stood in a lost letter never counts as known, however much later', () => {
   const world = new World(), viewer = new Viewer(0), guest = new Guest(400, 100, 0)
-  Object.assign(world, { count: 1, across: 400, cellsWide: 10, cellsHigh: 10, clear: new Uint32Array(200).fill(1), explored: new Uint32Array(200).fill(1), facts: [Int32Array.of(7)] })
+  Object.assign(world, { count: 1, across: 400, cellsWide: 10, cellsHigh: 10, clear: new Uint32Array(400).fill(1), explored: new Uint32Array(400).fill(1), facts: [Int32Array.of(7)] })
   add(world.allies, 0, 0)
   world.room(1, 0)
   for (let n = 0; n < 150; n++) {
@@ -234,6 +176,25 @@ test('Spoilt letters end in an error and keep nobody busy', () => {
     if (Buffer.compare(spoilt, bytes)) try { guestOf(world, 0).read(spoilt) } catch (error) { assert.ok(error instanceof Parted || error instanceof RangeError, String(error)) }
   }
   assert.ok(performance.now() - from < 20000)
+})
+
+test('The letters in rust/seen/tests/letters.bin, which the host in Rust writes too, are those of this host', () => {
+  const bytes = readFileSync(new URL('../rust/seen/tests/letters.bin', import.meta.url)), long = bytes.readUInt32LE(0), words = new Int32Array(bytes.buffer.slice(bytes.byteOffset + 4, bytes.byteOffset + 4 + long))
+  const world = new World(), viewers = [0, 2].map(player => new Viewer(player, { ...SETTINGS, lot: lotOf(12345) }))
+  let at = 0, next = 4 + long
+  while (at < words.length) {
+    at = takeWorld(world, words, at)
+    for (const viewer of viewers) {
+      const newest = words[at]!, before = Array.from({ length: 64 }, (_, i) => (words[at + 1 + (i >> 5)]! >>> (i & 31) & 1) !== 0)
+      at += 3
+      viewer.confirm(newest, before)
+      viewer.look(world)
+      const length = bytes.readUInt32LE(next)
+      assert.ok(Buffer.compare(viewer.letter(world, VIEW), bytes.subarray(next + 4, next + 4 + length)) === 0, `frame ${world.frame}: another letter. If it is meant so: node judge/seenrust.ts --things 12 --frames 40 --keep rust/seen/tests/letters.bin`)
+      next += 4 + length
+    }
+  }
+  assert.equal(next, bytes.length)
 })
 
 /** Two hosts, two worlds, the same for this player: when do their letters part? */
@@ -273,6 +234,9 @@ test('Each way to let something out is found', () => {
     'what is heard in the dark': tamper(world => { for (const event of world.events) event.for = FOR.ALL }),
     'the exact health of an enemy': tamper((world, player) => { for (let i = 0; i < world.count; i++) if (!world.isAlly(player, world.owner[i]!)) world.built[i] = world.health[i]! * 255 }),
     'what an ally is doing': tamper((world, player) => { for (let i = 0; i < world.count; i++) if (world.isAlly(player, world.owner[i]!)) world.built[i] = world.task[i]! & 0xff }),
+    'the notes of others': tamper(world => { for (const note of world.notes) if (note.for === FOR.ONE) note.for = FOR.THING }),
+    'notes about what he does not see': tamper((world, player) => { for (const note of world.notes) if (note.for === FOR.THING && !has(world.seenBy, note.about, player)) Object.assign(note, { isOfThing: false, kind: 15 }) }),
+    'where a shot ends in the dark': tamper(world => { for (const event of world.events) if (event.end) event.more = event.end.map(Math.round) }),
     'the length of a letter': class extends Viewer {
       override letter(world: World, view: View): Uint8Array {
         const bytes = super.letter(world, view)

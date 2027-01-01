@@ -8,6 +8,8 @@ export const PLACE = 2
 export const TURN = 256
 /** From the way it looks to the way it goes */
 export const DRIFT = 64
+/** How far up its guns look */
+export const PITCH = 64
 const SPEED = 32
 const CLIMB = 8
 /** The bar over a thing has no more steps than this for those who are not on its side. */
@@ -16,11 +18,11 @@ const BAR = 32
 export const F = {
   X: 0, Y: 1, HIGH: 2, ANGLE: 3, SPEED: 4,
   /** From the way it looks to the way it goes. In a crowd they are not the same. */
-  DRIFT: 5, CLIMB: 6, TURRET: 7, HEALTH: 8, C0: 9, C1: 10, C2: 11, C3: 12, MARKS: 13, LEVEL: 14, BUILT: 15, LOOK: 16, OWNER: 17,
+  DRIFT: 5, CLIMB: 6, TURRET: 7, PITCH: 8, HEALTH: 9, C0: 10, C1: 11, C2: 12, C3: 13, MARKS: 14, LEVEL: 15, BUILT: 16, LOOK: 17, OWNER: 18,
   /** From here on for its owner alone. */
-  TASK: 18, LOAD: 19, PROGRESS: 20, HOLDER: 21,
+  TASK: 19, LOAD: 20, PROGRESS: 21, HOLDER: 22,
 } as const
-export const FIELDS = 22
+export const FIELDS = 23
 /** Those that change seldom. They are asked for with one question together. */
 const SELDOM = [F.MARKS, F.LEVEL, F.BUILT, F.LOOK, F.OWNER], OWN = [F.TASK, F.LOAD, F.PROGRESS, F.HOLDER]
 /** Marks that somebody may know who is not on its side. */
@@ -39,6 +41,7 @@ export function rowOf(world: World, i: number, player: number, holder: number, t
   to[F.DRIFT] = to[F.SPEED] === 0 ? 0 : turnOf(world.drift[i]!, DRIFT)
   to[F.CLIMB] = Math.round(world.climb[i]! * CLIMB)
   to[F.TURRET] = turnOf(world.turret[i]!, 256)
+  to[F.PITCH] = turnOf(world.pitch[i]!, PITCH)
   to[F.HEALTH] = Math.ceil(world.health[i]! * (isOwn ? 255 : BAR))
   for (let n = 0; n < 4; n++) to[F.C0 + n] = (isOwn ? world.conditions : world.seemsConditions)[4 * i + n]! | 0
   to[F.MARKS] = isOwn ? world.marks[i]! : world.marks[i]! & OPEN
@@ -52,19 +55,31 @@ export function rowOf(world: World, i: number, player: number, holder: number, t
   to[F.HOLDER] = isMine ? holder : 0
 }
 
+/** The cosines of a quarter turn in 64 steps, of 16384. Whole numbers, since both ends have to come to the same place, and no two browsers have to agree on a cosine. */
+const COSINES = [
+  16384, 16379, 16364, 16340, 16305, 16261, 16207, 16143, 16069, 15986, 15893, 15791, 15679, 15557, 15426, 15286, 15137, 14978, 14811, 14635, 14449, 14256,
+  14053, 13842, 13623, 13395, 13160, 12916, 12665, 12406, 12140, 11866, 11585, 11297, 11003, 10702, 10394, 10080, 9760, 9434, 9102, 8765, 8423, 8076,
+  7723, 7366, 7005, 6639, 6270, 5897, 5520, 5139, 4756, 4370, 3981, 3590, 3196, 2801, 2404, 2006, 1606, 1205, 804, 402, 0,
+]
+const WHOLE = 16384
+function cosine(turn: number): number {
+  const at = turn & 255, half = at > 128 ? 256 - at : at
+  return half > 64 ? -COSINES[128 - half]! : COSINES[half]!
+}
+
 /** Where it will be `frames` later if it goes on as it goes. */
 export function ahead(row: Int32Array, frames: number, axis: 0 | 1 | 2): number {
   if (axis === 2) return row[F.HIGH]! + row[F.CLIMB]! * frames / CLIMB
   const speed = row[F.SPEED]!
   if (speed === 0) return row[axis]!
-  const turn = row[F.ANGLE]! * (2 * Math.PI / TURN) + row[F.DRIFT]! * (2 * Math.PI / DRIFT)
-  return row[axis]! + (axis === 0 ? Math.cos(turn) : Math.sin(turn)) * speed * frames * (PLACE / SPEED)
+  const turn = row[F.ANGLE]! + row[F.DRIFT]! * (TURN / DRIFT)
+  return row[axis]! + cosine(axis === 0 ? turn : turn - 64) * speed * frames * PLACE / (SPEED * WHOLE)
 }
 
 /** The places of the guesses. Whoever moves changes otherwise than whoever stands. */
 const G = {
   LISTED: 0, KIND: 4, PLACE: 12, X: 16, Y: X(1), HIGH: X(2), HAS_HIGH: X(3), HAS_ANGLE: X(3) + 2, ANGLE: X(3) + 4, HAS_SPEED: X(4) + 4, SPEED: X(4) + 6, HAS_TURRET: X(5) + 6, TURRET: X(5) + 8, HAS_HEALTH: X(6) + 8, HEALTH: X(6) + 10,
-  HAS_CONDITIONS: X(7) + 10, CONDITION: X(7) + 12, HAS_SELDOM: X(7) + 140, HAS_ONE: X(7) + 142, SELDOM: X(7) + 152, HAS_OWN: X(12) + 152, HAS_OWN_ONE: X(12) + 154, OWN: X(12) + 160, HAS_DRIFT: X(16) + 160, DRIFT: X(16) + 162, HAS_CLIMB: X(17) + 162, CLIMB: X(17) + 164, REST: X(18) + 164,
+  HAS_CONDITIONS: X(7) + 10, CONDITION: X(7) + 12, HAS_SELDOM: X(7) + 140, HAS_ONE: X(7) + 142, SELDOM: X(7) + 152, HAS_OWN: X(12) + 152, HAS_OWN_ONE: X(12) + 154, OWN: X(12) + 160, HAS_DRIFT: X(16) + 160, DRIFT: X(16) + 162, HAS_CLIMB: X(17) + 162, CLIMB: X(17) + 164, HAS_PITCH: X(18) + 164, PITCH: X(18) + 166, REST: X(19) + 166,
 }
 function X(n: number): number { return 16 + n * NUMBER }
 /** Whoever says more than rows has the places from REST on. */
@@ -92,6 +107,7 @@ export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames
   row[F.SPEED] = before[F.SPEED]! + (c.bit(G.HAS_SPEED + moves, row[F.SPEED] !== before[F.SPEED] ? 1 : 0) && signed(c, G.SPEED, row[F.SPEED]! - before[F.SPEED]!))
   row[F.DRIFT] = row[F.SPEED] === 0 ? 0 : around(c, G.HAS_DRIFT + (before[F.DRIFT] ? 1 : 0), G.DRIFT, row[F.DRIFT]!, before[F.DRIFT]!, DRIFT)
   row[F.TURRET] = around(c, G.HAS_TURRET + moves, G.TURRET, row[F.TURRET]!, before[F.TURRET]!, 256)
+  row[F.PITCH] = around(c, G.HAS_PITCH + moves, G.PITCH, row[F.PITCH]!, before[F.PITCH]!, PITCH)
   row[F.HEALTH] = before[F.HEALTH]! + (c.bit(G.HAS_HEALTH + moves, row[F.HEALTH] !== before[F.HEALTH] ? 1 : 0) && signed(c, G.HEALTH, row[F.HEALTH]! - before[F.HEALTH]!))
   sayConditions(c, row, before, moves)
   const few = (has: number, one: number, at: number, fields: readonly number[]): void => {

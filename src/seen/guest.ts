@@ -1,7 +1,8 @@
 // The other end: what a player's machine makes of the letters. It has nothing else of the game.
 
 import { freshGuesses, Reader } from './bits.ts'
-import { GONE, GUESSES, LATEST_BY, type Letter, Memory, Parted, sayLetter, WINDOW } from './letter.ts'
+import { GONE, GUESSES, type Heard, keyOf, LATEST_BY, type Letter, Memory, Parted, sayLetter, WINDOW } from './letter.ts'
+import { NOTE, textOf } from './kinds.ts'
 import { PLACE } from './row.ts'
 
 export interface Shown {
@@ -18,6 +19,9 @@ export class Guest {
   facts: Int32Array = new Int32Array(0)
   frame = 0
   newest = -1
+  /** The notes as they are now, by `keyOf`. */
+  readonly notes = new Map<number, { words: Int32Array | null; letter: number }>()
+  private readonly serials = new Set<number>()
   private readonly memory = new Memory()
   private readonly player: number
   private readonly bits: number
@@ -42,10 +46,11 @@ export class Guest {
     const base = back === 0 ? -1 : number - back
     const guesses = base < 0 ? freshGuesses(GUESSES) : this.memory.guesses.get(base)?.slice()
     if (!guesses) throw new Parted(`letter ${number} goes on from ${base}, which is not here`)
-    const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [] }
+    const letter: Letter = { number, frame: 0, base, confirmed: new Array<boolean>(WINDOW).fill(false), names: 0, listed: [], cells: new Int32Array(0), facts: new Int32Array(0), events: [], notes: [] }
     const reader = new Reader(guesses, bytes.subarray(3))
     sayLetter(reader, letter, this.memory, this.player, this.bits)
     this.memory.keep(letter, reader.guesses)
+    this.memory.guesses.delete(base - WINDOW)
     this.got.add(number)
     this.got.delete(number - 2 * WINDOW)
 
@@ -54,6 +59,7 @@ export class Guest {
       if (kind === GONE) {
         this.shown.delete(name)
         this.ends.set(name, number)
+        for (let kind = 0; kind < 16; kind++) this.notes.delete(keyOf({ kind, about: name, isOfThing: true }))
       } else this.shown.set(name, { name, row: row!, frame: letter.frame, letter: number })
     }
     for (let i = 0; i < letter.cells.length; i += 2) {
@@ -62,12 +68,32 @@ export class Guest {
       this.cellLetters[cell] = number
       this.cells[cell] = letter.cells[i + 1]!
     }
+    for (const note of letter.notes) {
+      const key = keyOf(note)
+      if ((this.notes.get(key)?.letter ?? -1) <= number && !(note.isOfThing && (this.ends.get(note.about) ?? -1) > number)) this.notes.set(key, { words: note.words, letter: number })
+    }
+    letter.events = letter.events.filter(({ serial }) => this.isNew(serial))
     if (number > this.newest) {
       this.newest = number
       this.frame = letter.frame
       this.facts = letter.facts
     }
     return letter
+  }
+
+  /** The text of a number in an event or a note */
+  text(number: number): string {
+    const words = this.notes.get(keyOf({ kind: NOTE.NAME, about: number, isOfThing: false }))?.words
+    return words ? textOf(words) : ''
+  }
+
+  /** What must not get lost may come twice. */
+  private isNew(serial: Heard['serial']): boolean {
+    if (serial < 0) return true
+    if (this.serials.has(serial)) return false
+    this.serials.add(serial)
+    this.serials.delete(serial + 0x8000 & 0xffff)
+    return true
   }
 
   /** What he tells the host he has. */

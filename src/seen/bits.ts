@@ -27,6 +27,12 @@ export function signed(c: Coder, at: number, value: number): number {
   const size = whole(c, at, Math.abs(value))
   return size && c.bit(at + 31, value < 0 ? 1 : 0) ? -size : size
 }
+/** Any whole number of 32 bits, of which most are small. It takes WIDE places. */
+export const WIDE = NUMBER + 1
+export function wide(c: Coder, at: number, value: number): number {
+  const isBig = c.bit(at + NUMBER, Math.abs(value) > 0xfffff ? 1 : 0)
+  return isBig ? c.plain(32, value) | 0 : signed(c, at, value)
+}
 /** One of 2^bits things of which some come often. It takes 2^bits places. */
 export function oneOf(c: Coder, at: number, bits: number, value: number): number {
   let node = 1
@@ -35,11 +41,12 @@ export function oneOf(c: Coder, at: number, bits: number, value: number): number
 }
 
 const EVEN = 1024
-export const freshGuesses = (count: number): Uint16Array => new Uint16Array(count).fill(EVEN)
+/** Behind the guesses whoever says a letter keeps what has come last, so they have room for whole numbers. */
+export const freshGuesses = (count: number): Uint32Array => new Uint32Array(count).fill(EVEN)
 
 export class Writer implements Coder {
   readonly isReader = false
-  readonly guesses: Uint16Array
+  readonly guesses: Uint32Array
   private bytes = new Uint8Array(2048)
   private length = 0
   private low = 0
@@ -47,7 +54,7 @@ export class Writer implements Coder {
   private held = 0
   private waiting = 1
 
-  constructor(guesses: Uint16Array) { this.guesses = guesses }
+  constructor(guesses: Uint32Array) { this.guesses = guesses }
 
   bit(at: number, value: number): number {
     const guess = this.guesses[at]!, bound = (this.range >>> 11) * guess
@@ -106,13 +113,13 @@ export class Writer implements Coder {
 
 export class Reader implements Coder {
   readonly isReader = true
-  readonly guesses: Uint16Array
+  readonly guesses: Uint32Array
   private readonly bytes: Uint8Array
   private at = 0
   private range = 0xffffffff
   private code = 0
 
-  constructor(guesses: Uint16Array, bytes: Uint8Array) {
+  constructor(guesses: Uint32Array, bytes: Uint8Array) {
     this.guesses = guesses
     this.bytes = bytes
     for (let i = 0; i < 4; i++) this.code = (this.code << 8 | this.next()) >>> 0
