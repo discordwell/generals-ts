@@ -192,8 +192,8 @@ function newerMain(repository: string, here: string): { at: number; of: Map<stri
 /** That a build was not made here but taken, and from where: such a one is not handed out as this commit's own. */
 const takenOf = (crate: Crate): string => join(root, 'build/rust', `${crate}.taken`)
 
-/** For rust/x wasm: the build on the branch that is as good as one's own. Says what it does. */
-function take(crate: Crate): boolean {
+/** For rust/x wasm: the build on the branch that is as good as one's own. Says what it does. `patience`: milliseconds for which it waits for one that is being made at this moment, about as long as it takes to compile it. */
+function take(crate: Crate, patience = 240_000): boolean {
   const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }, { branch, files } = CRATES[crate]
   rmSync(takenOf(crate), { force: true })
   fetchBranch(repository, branch)
@@ -202,8 +202,14 @@ function take(crate: Crate): boolean {
   const its = past.findIndex(({ rust }) => rust === build?.rust), isWhole = CRATES[crate].source === null && build // Then the number says all.
   const clock = (at: number): string => `${new Date(at * 1000).toISOString().slice(11, 16)}Z`, compiled = `${crate} is compiled. Nobody needs that who changes nothing in rust/: git rebase origin/built, and the page takes the build by itself`
   let about = ''
+  const newer = past.length > 0 && !isWhole && (mine < 0 || !build) ? newerMain(repository, here) : null
+  if (newer && !build && patience > 0 && Date.now() / 1000 - newer.at < LATEST / 1000) {
+    say(`rust/ here is main's of ${clock(newer.at)}, whose ${crate} is being built for all at this moment: this waits for it`)
+    for (const end = Date.now() + patience; Date.now() < end && !listed(crate).some(each => each.number === number); fetchBranch(repository, branch)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2 * LOOK)
+    return take(crate, 0)
+  }
   if (!isWhole && mine < 0) {
-    const newer = past.length > 0 && build ? newerMain(repository, here) : null, at = newer?.of.get(build!.commit)
+    const at = build && newer?.of.get(build.commit)
     if (!newer || at === undefined || newer.at - at > OLDER) {
       if (past.length > 0) say(newer ? `rust/ here is main's of ${clock(newer.at)}, and no build near it fits: ${compiled}` : `rust/ here is not main's, so ${crate} is compiled`)
       return false

@@ -421,17 +421,19 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   const isLit = isDrawn || hasCard || more.isCardIdle || browser !== 'chromium' || draw === 'old'
   let lights = 0
   if (!isLit) page.on('worker', worker => { if (SCREEN.test(worker.url())) void worker.evaluate(drawNoMore).catch(() => {}) })
+  /** A page or a worker that has stopped answers nothing, and just then somebody wants the picture that there is. */
+  const answered = <T>(answer: Promise<T>, patience: number): Promise<T | undefined> => Promise.race([answer.catch(() => undefined), sleep(patience).then(() => undefined)])
   const lit = async <T>(work: () => Promise<T>): Promise<T> => {
     const painter = isLit ? undefined : page.workers().find(one => SCREEN.test(one.url()))
-    if (!painter || !(await painter.evaluate(() => 'asks' in self))) return work()
+    if (!painter || !(await answered(painter.evaluate(() => 'asks' in self), 10_000))) return work()
     lights++
     try {
-      await painter.evaluate(drawAgain, 5000)
+      await answered(painter.evaluate(drawAgain, 5000), 40_000)
       // The picture goes to the page as a letter.
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await answered(page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))), 5000)
       return await work()
     } finally {
-      if (--lights === 0) await painter.evaluate(drawNoMore).catch(() => {})
+      if (--lights === 0) void painter.evaluate(drawNoMore).catch(() => {})
     }
   }
   const screenshot = page.screenshot.bind(page)
