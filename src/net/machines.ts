@@ -16,7 +16,7 @@ export const setup = record({
   name: text(40),
   /** The matches of a room are counted from 1. */
   number: uint,
-  settings: text(20_000), isOptimized: flag, steps: uint,
+  settings: text(20_000), steps: uint,
   /** Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2 */
   patience: uint, strength: uint,
   /** Seconds that those who only watch are behind the match, and that it waits at its beginning for those who are not there yet */

@@ -1,0 +1,195 @@
+//! The line with real connections on this machine, without a game: who is let in, what a stranger gets, and what counts once.
+
+use crate::form::*;
+use crate::log::Stand;
+use crate::net::{Event, Net, Options};
+use crate::ours::{Heard as Of, Ours, Wish};
+use crate::people::{People, Said};
+use crate::robots::{Single, open};
+use crate::setup::Seat;
+use crate::{GUESTS, SPARE, STEER};
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+const KEY: &str = "0123456789abcdef0123456789abcdef";
+
+struct Table {
+    net: Net,
+    ours: Ours,
+    people: People,
+    said: Vec<String>,
+    wishes: Vec<Wish>,
+}
+fn ticket(slot: u8) -> Ticket {
+    [slot + 1; 16]
+}
+impl Table {
+    fn new() -> Table {
+        let options = Options { proxies: Vec::new(), most: LARGEST_UP, guests: GUESTS, ours: &[SPARE, STEER] };
+        let net = Net::listen("127.0.0.1:0", options).expect("a port is free");
+        net.leads(true);
+        let seats: Vec<Seat> = (0..3).map(|slot| Seat { ticket: ticket(slot), slot, name: String::new() }).collect();
+        Table { net, ours: Ours::new(KEY), people: People::new(&seats, 40_000.0), said: Vec::new(), wishes: Vec::new() }
+    }
+    fn address(&self) -> String {
+        self.net.address.to_string()
+    }
+    /// Plays host for so many milliseconds.
+    fn run(&mut self, milliseconds: u64) {
+        let until = Instant::now() + Duration::from_millis(milliseconds);
+        while Instant::now() < until {
+            while let Ok(event) = self.net.events.recv_timeout(Duration::from_millis(2)) {
+                self.hear(event)
+            }
+            let now = Instant::now();
+            let packets: Vec<_> = self.people.all.iter_mut().filter_map(|it| it.packet(None, now)).collect();
+            self.net.send(packets)
+        }
+    }
+    fn hear(&mut self, event: Event) {
+        let event = match self.ours.hear(&self.net, event) {
+            Of::Other(event) => event,
+            Of::Wish(wish) => return self.wishes.push(wish),
+            _ => return,
+        };
+        for said in self.people.hear(&self.net, event, true) {
+            if let Said::Came { who, isNew: true } = said {
+                self.people.all[who].tell(&News::Pause(false))
+            }
+            self.said.push(match said {
+                Said::Came { who, isNew } => format!("{who} {}", if isNew { "comes" } else { "is back" }),
+                Said::Block { who, block: UpBlock::Chat { text, .. } } => format!("{who}: {text}"),
+                Said::Block { who, .. } => format!("{who} does something"),
+            })
+        }
+    }
+    fn page(&mut self, name: char, slot: u8, life: u32, blocks: (u32, Vec<UpBlock>)) -> Single {
+        let mut line = open(&self.address(), &name.to_string().repeat(32), 0).expect("it listens");
+        line.send(&hello(ticket(slot), life, blocks));
+        self.run(60);
+        line
+    }
+}
+fn hello(ticket: Ticket, life: u32, blocks: (u32, Vec<UpBlock>)) -> Vec<u8> {
+    Up { hello: Some(Hello { ticket, life, series: 0, news: 0 }), blocks: Some(blocks), ..Default::default() }.write()
+}
+fn chat(text: &str) -> UpBlock {
+    UpBlock::Chat { isForAllies: false, text: text.into() }
+}
+/// Why the host has closed it. None: it has not, or without a word.
+fn closed(line: &mut Single) -> Option<u8> {
+    line.take().0.iter().filter_map(|bytes| Down::read(bytes).ok()?.closed).next_back()
+}
+
+#[test]
+fn a_stranger_gets_nothing() {
+    let mut table = Table::new();
+    let ask = |table: &mut Table, text: &str| {
+        let mut socket = TcpStream::connect(table.net.address).expect("it listens");
+        socket.set_read_timeout(Some(Duration::from_secs(1))).expect("a real socket");
+        let _ = socket.write_all(text.as_bytes());
+        table.run(30);
+        let mut answer = Vec::new();
+        let _ = socket.read_to_end(&mut answer);
+        String::from_utf8_lossy(&answer).into_owned()
+    };
+    let paths = [
+        "/",
+        "/index.html",
+        "/../../etc/passwd",
+        "/%2e%2e/etc/passwd",
+        "/play/",
+        "/play/x",
+        "/spare",
+        "/steer",
+        "/Data/INI/Weapon.ini",
+        "/match",
+        "/build/host/match",
+        "//",
+        "*",
+    ];
+    for path in paths {
+        for method in ["GET", "HEAD", "POST", "PUT", "OPTIONS"] {
+            let answer = ask(&mut table, &format!("{method} {path} HTTP/1.1\r\nHost: x\r\n\r\n"));
+            assert!(answer.starts_with("HTTP/1.1 404 Not Found\r\n") && answer.ends_with("\r\n\r\n"), "{method} {path}: {answer}")
+        }
+    }
+    assert!(ask(&mut table, "GET /health HTTP/1.1\r\n\r\n").ends_with("\r\n\r\nleads"));
+    // Too long for a head, and no words at all
+    assert_eq!(ask(&mut table, &"x".repeat(20_000)), "");
+    assert_eq!(ask(&mut table, "\0\0\0\0\r\n\r\n").lines().next(), Some("HTTP/1.1 404 Not Found"));
+
+    // A line, but no ticket
+    let mut line = open(&table.address(), &"a".repeat(32), 0).expect("it listens");
+    line.send(&hello([9; 16], 1, (0, vec![chat("let me in")])));
+    table.run(60);
+    assert_eq!(closed(&mut line), Some(Closed::Ticket as u8));
+    // And nonsense
+    for bytes in [&b"nonsense"[..], &[], &[0xff; 3000]] {
+        let mut line = open(&table.address(), &"b".repeat(32), 0).expect("it listens");
+        line.send(bytes);
+        table.run(60);
+        assert!(line.take().0.iter().all(|it| Down::read(it).is_ok_and(|it| it.closed.is_some())))
+    }
+    // One of ours without the key
+    for path in [SPARE, STEER] {
+        let mut socket = TcpStream::connect(table.net.address).expect("it listens");
+        write!(socket, "GET {path} HTTP/1.1\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n")
+            .expect("it takes it");
+        socket.write_all(&crate::websocket::masked(&[b'0'; 32], [0; 4])).expect("it takes it");
+        table.run(60);
+        let mut answer = Vec::new();
+        socket.set_read_timeout(Some(Duration::from_secs(1))).expect("a real socket");
+        let _ = socket.read_to_end(&mut answer);
+        let end = answer.windows(4).position(|four| four == b"\r\n\r\n").expect("a head") + 4;
+        assert_eq!(answer[end..], crate::websocket::close()[..])
+    }
+    assert!(table.said.is_empty() && table.wishes.is_empty())
+}
+
+#[test]
+fn whoever_has_the_ticket_sits_there_and_only_the_last_page_of_his() {
+    let mut table = Table::new();
+    let mut first = table.page('a', 1, 77, (0, vec![chat("hello")]));
+    assert_eq!(table.said, ["1 comes", "1: hello"]);
+    // The same page over a new line, which has not heard that its words have come
+    let _second = table.page('b', 1, 77, (0, vec![chat("hello"), chat("again")]));
+    assert_eq!(table.said[2..], ["1 is back", "1: again"]);
+    assert_eq!(closed(&mut first), None);
+    let mut other = table.page('c', 1, 78, (0, vec![chat("from another page")]));
+    assert_eq!(table.said[4..], ["1 comes", "1: from another page"]);
+    assert!(table.people.all[1].isHere());
+    drop(other.take());
+    drop(other);
+    table.run(100);
+    assert!(!table.people.all[1].isHere())
+}
+
+#[test]
+fn on_the_second_machine_nothing_counts_twice_and_nothing_is_lost() {
+    let mut first = Table::new();
+    let _page = first.page('a', 2, 5, (0, vec![chat("one"), chat("two")]));
+    let person = &first.people.all[2];
+    let stand = Stand { who: 2, life: person.life.expect("he was here"), heard: person.heard, is: Is::Here };
+    let mut second = Table::new();
+    (second.people.all[2].life, second.people.all[2].heard) = (Some(stand.life), stand.heard);
+    // His page has not heard of the second one either, and has said one more since.
+    let _page = second.page('b', 2, 5, (1, vec![chat("two"), chat("three")]));
+    assert_eq!(second.said, ["2 comes", "2: three"])
+}
+
+#[test]
+fn who_says_too_much_is_heard_slowly_and_nobody_else_waits() {
+    let mut table = Table::new();
+    let mut loud = table.page('a', 0, 1, (0, Vec::new()));
+    for number in 0..1000 {
+        loud.send(&Up { blocks: Some((number, vec![chat("x")])), ..Default::default() }.write())
+    }
+    let began = Instant::now();
+    let _quiet = table.page('b', 1, 1, (0, vec![chat("me too")]));
+    assert!(began.elapsed() < Duration::from_secs(1));
+    let count = |table: &Table| table.said.iter().filter(|it| *it == "0: x").count();
+    assert!(table.said.contains(&"1: me too".into()));
+    assert!((300..=500).contains(&count(&table)), "{}", count(&table))
+}

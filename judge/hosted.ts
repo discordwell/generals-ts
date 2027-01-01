@@ -1,0 +1,112 @@
+/**
+ * A match that a machine plays for all (rust/host, docs/hosted.md), with guests that a program makes: what it costs, and what becomes of them when the machine dies.
+ *
+ *   node judge/hosted.ts <folder of Zero Hour, with Generals in ZH_Generals> [--kills 10] [--people 8] [--computers 4] [--map Meridian] [--level M] [--threads 4] [--orders 300]
+ *   node judge/hosted.ts <folder of Zero Hour> --minutes 10 --people 64 --computers 0       one machine, nobody dies: what a minute costs
+ *
+ * Two programs stand by for each other. So many times the one that leads is killed, at any moment, and started again some seconds later. Everybody has to go on with the other one within ten seconds, no letter may be spoilt, and the two have to
+ * come to the same sums. --orders: milliseconds between two orders of a guest.
+ */
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { loadavg } from 'node:os'
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+import { withOurMaps } from './ourmaps.ts'
+
+const { values, positionals: [game] } = parseArgs({ allowPositionals: true, options: {
+  kills: { type: 'string', default: '10' }, people: { type: 'string', default: '8' }, computers: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, level: { type: 'string', default: 'M' }, threads: { type: 'string', default: '4' },
+  orders: { type: 'string', default: '300' }, minutes: { type: 'string' }, blind: { type: 'boolean', default: false }, port: { type: 'string', default: '8123' },
+} })
+if (!game) throw new Error('usage: node judge/hosted.ts <folder of Zero Hour> [--kills 10 | --minutes 10] [--people 8] [--computers 4]')
+/** From the death of the one that led until the last guest is with the other one, in milliseconds. */
+const LONGEST = 10_000
+
+const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(game), generals = join(folder, 'ZH_Generals'), place = join(root, 'build/hosted')
+const env = { ...process.env, ZEROHOUR: folder, GENERALS: existsSync(generals) ? generals : '', THREADS: values.threads }
+const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...env, FAST: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+if (built.status !== 0) throw new Error('rust/host cannot be built')
+const program = built.stdout.trim(), key = join(place, 'key')
+rmSync(place, { recursive: true, force: true })
+mkdirSync(place, { recursive: true })
+writeFileSync(key, randomBytes(32).toString('hex'))
+
+const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
+const all = new Set<ChildProcess>()
+process.on('exit', () => {
+  all.forEach(child => child.kill('SIGKILL'))
+  rmSync(folder, { recursive: true, force: true })
+})
+
+/** One of the two: each has its own port and its own disk. */
+class Machine {
+  readonly port: number
+  private readonly name: string
+  private child: ChildProcess | null = null
+  constructor(name: string, port: number) {
+    this.name = name
+    this.port = port
+  }
+  private get file(): string { return join(place, `${this.name}.txt`) }
+  get said(): string { return existsSync(this.file) ? readFileSync(this.file, 'utf8') : '' }
+  start(words: readonly string[], other: Machine | null): void {
+    const child = this.child = spawn(program, [...words, `port=${this.port}`, `key=${key}`, `save=${join(place, this.name)}`, ...other ? [`other=127.0.0.1:${other.port}`] : []], { env, stdio: ['ignore', 'pipe', 'pipe'] })
+    all.add(child)
+    const out = createWriteStream(this.file, { flags: 'a' })
+    child.stdout!.pipe(out, { end: false })
+    child.stderr!.pipe(out, { end: false })
+  }
+  async has(text: string, seconds: number): Promise<void> {
+    for (const until = Date.now() + seconds * 1000; !this.said.includes(text);) {
+      if (Date.now() > until || this.child?.exitCode) throw new Error(`${this.name} does not say "${text}":\n${this.said}`)
+      await sleep(100)
+    }
+  }
+  async kill(): Promise<void> {
+    const over = new Promise(done => this.child!.once('exit', done))
+    this.child!.kill('SIGKILL')
+    await over
+  }
+}
+
+const isLong = values.minutes !== undefined, kills = isLong ? 0 : Number(values.kills), port = Number(values.port)
+let [first, second] = [new Machine('a', port), new Machine('b', port + 1)]
+const before = loadavg()[0]!
+first.start(['play', `map=${values.map}`, `people=${values.people}`, `computers=${values.computers}`, `level=${values.level}`], isLong ? null : second)
+await first.has('ticket', 120)
+if (!isLong) second.start(['stand'], first)
+const seconds = isLong ? Number(values.minutes) * 60 + 20 : kills * 25 + 40
+const guests = spawn(program, ['guests', `at=127.0.0.1:${port}${isLong ? '' : `,127.0.0.1:${port + 1}`}`, `tickets=${join(place, 'a.txt')}`, `seconds=${seconds}`, `orders=${values.orders}`, ...values.blind ? ['blind=yes'] : []], { env, stdio: ['ignore', 'pipe', 'inherit'] })
+all.add(guests)
+let told = ''
+guests.stdout.setEncoding('utf8').on('data', (more: string) => { told += more })
+const over = new Promise<void>(done => guests.once('exit', () => done()))
+
+if (!isLong) await sleep(15_000)
+for (let i = 0; i < kills; ++i) {
+  await sleep(Math.random() * 8000)
+  await first.kill()
+  await sleep(5000)
+  first.start(['stand'], second)
+  ;[first, second] = [second, first]
+  await sleep(10_000)
+}
+await over
+
+const faults: string[] = []
+const lines = told.trim().split('\n')
+for (const line of lines) {
+  const back = (/came back \[([^\]]*)\]/.exec(line)?.[1] ?? '').split(', ').filter(Boolean).map(Number)
+  if (back.length !== kills) faults.push(`${line.split(':')[0]} came back ${back.length} times after ${kills} deaths`)
+  if (back.some(took => took > LONGEST)) faults.push(`${line.split(':')[0]} was away for ${Math.max(...back)} ms`)
+  if (!/, 0 spoilt/.test(line)) faults.push(`${line.split(':')[0]} got letters that could not be read`)
+  if (/closed/.test(line)) faults.push(line)
+}
+if (lines.length !== Number(values.people)) faults.push(`${lines.length} guests of ${values.people}`)
+for (const machine of [first, second]) for (const line of machine.said.split('\n')) if (/differ|panicked|is over|no longer/.test(line)) faults.push(line)
+console.log([...first.said.split('\n'), ...isLong ? [] : ['-- the other one', ...second.said.split('\n')]].filter(line => !line.startsWith('ticket')).join('\n').trim())
+console.log(lines.length > 12 ? [...lines.slice(0, 6), `... ${lines.length - 6} more`].join('\n') : lines.join('\n'))
+console.log(`${values.people} guests, ${kills} deaths, load ${before.toFixed(1)} before and ${loadavg()[0]!.toFixed(1)} after: ${faults.length === 0 ? 'all went on' : `${faults.length} FAULTS`}`)
+for (const fault of faults) console.log(fault)
+process.exit(faults.length === 0 ? 0 : 1)

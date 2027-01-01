@@ -70,7 +70,7 @@ export type HostedScore = ValueOf<typeof score>
 /** What the host says, numbered from 0. */
 export const newsBlock = message({
   /**
-   * Comes first, and anew with each match. `me`: his slot, or 255 for somebody who watches. `settings` is the line in the head of a recording, without its seed, which is nobody's business. `across` is the longer side of the map,
+   * Comes first, and anew with each match. `me`: his slot, or 255 for somebody who watches. `settings` is the line in the head of a recording, with a 0 for its seed, which is nobody's business. `across` is the longer side of the map,
    * and `wide` and `high` are its cells of the fog: with them letters can be read before the map is loaded.
    */
   setup: { match: uint, me: upTo(255), steps: upTo(240), letters: upTo(60), settings: text(MOST.settings), players: list(player, MOST.players), across: uint, wide: uint, high: uint },

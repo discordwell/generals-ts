@@ -161,7 +161,6 @@ mod tests {
             name: "abc-2".into(),
             number: 2,
             settings: "US=1;S=HP1:;".into(),
-            isOptimized: true,
             steps: 60,
             patience: 20,
             strength: 1,

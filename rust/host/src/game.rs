@@ -13,6 +13,7 @@ use world::{Order, World};
 
 pub struct Game {
     pub world: World,
+    pub rules: Arc<Rules>,
     /// Of each slot his number in the engine
     pub players: Vec<Option<u8>>,
     /// The line of settings with what chance has decided
@@ -34,26 +35,28 @@ pub fn files(maps: Option<&Path>) -> Arc<FileSystem> {
 impl Game {
     pub fn begin(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
         let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
-        let order = if setup.isOptimized { Order::Fast(1) } else { Order::Exact };
-        if setup.isOptimized {
-            rules.repairFiles()
-        }
         orders::fill();
         let mut info = start::GameInfo::parse(&setup.settings, &rules).ok_or("these settings are not understood")?;
-        let (mut world, _) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
+        let order = if info.m_isLargeBattle { Order::Fast(1) } else { Order::Exact };
+        if info.m_isLargeBattle {
+            rules.repairFiles()
+        }
+        let (mut world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
         world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
-        // No two start at the same place.
-        let numberOf = |slot: &start::GameSlot| {
-            let list = &world.the::<PlayerList>().m_players;
-            list.iter().position(|player| slot.isOccupied() && world[*player].m_mpStartIndex == slot.m_startPos).map(|at| at as u8)
-        };
-        let players = info.m_slot.iter().map(|slot| if slot.isObserver() { None } else { numberOf(slot) }).collect();
-        Ok(Game { world, players, info })
+        // No two start at the same place. The map has players of its own, who start nowhere and take no part.
+        let list = world.the::<PlayerList>().m_players.clone();
+        let takesPart = world.the::<VictoryConditions>().m_players;
+        let numberOf = |slot: &start::GameSlot| takesPart.iter().find(|at| world[list[usize::from(*at)]].m_mpStartIndex == slot.m_startPos);
+        let players = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
+        Ok(Game { world, rules, players, info })
     }
-    /// What is to be seen and heard of this step is in the world until the next one.
+    /// What is to be seen and heard gathers in the world until somebody takes it: the door, or `forgetShown`.
     pub fn step(&mut self, all: &[Message]) {
-        self.world.the_mut::<Shown>().0.clear();
         logic::updateWith(&mut self.world, |w| all.iter().for_each(|one| orders::dispatch(w, one)));
+    }
+    /// For whoever only follows
+    pub fn forgetShown(&mut self) {
+        self.world.the_mut::<Shown>().0.clear()
     }
     pub fn sum(&self) -> u64 {
         self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it)

@@ -681,10 +681,10 @@ export class RelayRoom {
   private haveItPlayed(players: Member[]): void {
     const { slots, values, machines, members } = this
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
-    const wait = this.wait ?? usualWaiting(players.length), isOptimized = values.get('rules') === '1'
+    const wait = this.wait ?? usualWaiting(players.length)
     const seats: Ticketed[] = members.map(({ token, seat }) => ({ ticket: tickets.get(token)!, slot: seat.place < SLOTS ? seat.place : WATCHES_MATCH, name: seat.name }))
     const hasBegun = machines?.begin({
-      name, number: game, settings: settingsOf({ seats: slots, values }, this.seed), isOptimized, steps: isOptimized ? 60 : 30,
+      name, number: game, settings: settingsOf({ seats: slots, values }, this.seed), steps: values.get('rules') === '1' ? 60 : 30,
       // Nobody waits here, so a computer comes sooner than where all of them stand still for him.
       patience: wait.each, strength: 1, watchDelay: this.watch ?? 0, gathering: 120, seats,
     })

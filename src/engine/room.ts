@@ -32,7 +32,7 @@ import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
-import { FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
+import { ANTI_MAPHACK, FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -343,6 +343,10 @@ export class LANRoom {
   RequestListing(isListed: boolean): void { this.tellFact(GAME, LISTED, isListed ? titleOfGame() : '') }
   /** The page asks already when the room has just answered, before the next round has looked at it. */
   isListed(): boolean { return (this.m_room?.values.get(LISTED) ?? '') !== '' }
+
+  /** Whether a machine works the game out for all and tells each what he can see (docs/hosted.md), by the host. */
+  RequestAntiMaphack(is: boolean): void { this.m_lobby.tell({ kind: 'set', place: GAME, name: ANTI_MAPHACK, value: is ? '1' : '' }) }
+  isHosted(): boolean { return this.m_room?.values.get(ANTI_MAPHACK) === '1' }
 
   /** Whether a host has chosen a map here before. */
   hasSettings(): boolean { return this.m_room!.values.has('map') }

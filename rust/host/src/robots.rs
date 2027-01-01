@@ -1,8 +1,11 @@
 //! Guests that a program makes: each has three lines like a page, confirms his letters, looks somewhere and gives orders. They say how long everything takes, and whether anything has stood still.
 
+use crate::bytes::*;
 use crate::form::*;
 use crate::websocket::{self, Came, Incoming};
 use crate::{GUESTS, Words, chance, hex};
+use enums::GameMessage_Type;
+use seen::{F, M};
 use std::io::{ErrorKind, Read, Write};
 use std::net::TcpStream;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
@@ -12,13 +15,14 @@ use std::time::{Duration, Instant};
 /// Without a word for so long another way is tried.
 const SILENT: Duration = Duration::from_millis(2500);
 
-struct Single {
+/// One of the three lines of a guest
+pub struct Single {
     socket: TcpStream,
     incoming: Incoming,
     hasHead: bool,
     out: Vec<u8>,
 }
-fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
+pub fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
     let to = std::net::ToSocketAddrs::to_socket_addrs(address)?.next().ok_or(ErrorKind::NotFound)?;
     let mut socket = TcpStream::connect_timeout(&to, Duration::from_secs(2))?;
     socket.set_nodelay(true)?;
@@ -30,7 +34,7 @@ fn open(address: &str, name: &str, number: usize) -> std::io::Result<Single> {
     Ok(Single { socket, incoming: Incoming::default(), hasHead: false, out: Vec::new() })
 }
 impl Single {
-    fn send(&mut self, bytes: &[u8]) {
+    pub fn send(&mut self, bytes: &[u8]) {
         self.out.extend(websocket::masked(bytes, [7, 1, 9, 4]));
         self.flush()
     }
@@ -41,24 +45,22 @@ impl Single {
             self.out.drain(..count);
         }
     }
-    /// The messages that have come. None: it has ended.
-    fn take(&mut self) -> Option<Vec<Vec<u8>>> {
+    /// The messages that have come, and whether the line is still open
+    pub fn take(&mut self) -> (Vec<Vec<u8>>, bool) {
         self.flush();
         let (mut all, mut piece) = (Vec::new(), [0; 0x4000]);
         loop {
             let count = match self.socket.read(&mut piece) {
-                Ok(0) => return None,
+                Ok(0) => return (all, false),
                 Ok(count) => count,
-                Err(error) if error.kind() == ErrorKind::WouldBlock => return Some(all),
-                Err(_) => return None,
+                Err(error) if error.kind() == ErrorKind::WouldBlock => return (all, true),
+                Err(_) => return (all, false),
             };
             let mut bytes = &piece[..count];
             if !self.hasHead {
                 // The answer comes in one piece, and a message behind it at the most.
-                let end = bytes.windows(4).position(|four| four == b"\r\n\r\n")?;
-                if !bytes.starts_with(b"HTTP/1.1 101") {
-                    return None;
-                }
+                let end = bytes.windows(4).position(|four| four == b"\r\n\r\n").filter(|_| bytes.starts_with(b"HTTP/1.1 101"));
+                let Some(end) = end else { return (all, false) };
                 self.hasHead = true;
                 bytes = &bytes[end + 4..]
             }
@@ -66,7 +68,7 @@ impl Single {
                 match came {
                     Came::Message(bytes) => all.push(bytes),
                     Came::Answer(_) | Came::Life => {}
-                    Came::End => return None,
+                    Came::End => return (all, false),
                 }
             }
         }
@@ -87,6 +89,67 @@ pub struct Told {
     pub back: Vec<f64>,
     pub closed: Option<u8>,
     pub isOver: bool,
+    /// Letters that could not be read, rows and things that he sees at the end, and milliseconds that reading has taken
+    pub spoilt: u32,
+    pub rows: u64,
+    pub things: usize,
+    pub own: usize,
+    pub reading: f64,
+}
+/// What he knows of the match from its setup
+#[derive(Clone, Copy, Default)]
+struct Match {
+    /// His number in the engine
+    player: u8,
+    ground: Ground,
+}
+impl Match {
+    fn read(mut block: &[u8]) -> crate::bytes::Read<Match> {
+        let from = &mut block;
+        byte(from)?;
+        let (_, me, _, _) = (uint(from)?, uint(from)?, uint(from)?, uint(from)?);
+        text(from, 20_000)?;
+        let mut player = 127;
+        for _ in 0..upTo(from, 64)? {
+            let (slot, index) = (uint(from)?, uint(from)?);
+            text(from, 60)?;
+            flag(from)?;
+            for _ in 0..4 {
+                uint(from)?;
+            }
+            if slot == me {
+                player = index as u8
+            }
+        }
+        Ok(Match { player, ground: Ground { across: uint(from)?, wide: uint(from)?, high: uint(from)? } })
+    }
+}
+/// An order in the bytes of src/engine/networkorders.ts
+struct Order(Vec<u8>, i32);
+impl Order {
+    fn new(kind: GameMessage_Type) -> Order {
+        let mut order = Order(Vec::new(), 0);
+        order.int(kind.0);
+        order
+    }
+    fn int(&mut self, value: i32) {
+        let mut n = (value << 1 ^ value >> 31) as u32;
+        while n > 127 {
+            self.0.push(n as u8 | 128);
+            n >>= 7
+        }
+        self.0.push(n as u8)
+    }
+    fn arguments(&mut self, letter: u8, count: usize) -> &mut Order {
+        self.0.push(letter);
+        self.int(count as i32);
+        self
+    }
+    fn thing(&mut self, name: u16) {
+        let number = i32::from(name) + 1;
+        self.int(number - self.1);
+        self.1 = number
+    }
 }
 struct Guest {
     addresses: Vec<String>,
@@ -104,8 +167,14 @@ struct Guest {
     newsHere: u32,
     blocks: Vec<(UpBlock, Instant, Option<Instant>)>,
     first: u32,
+    again: u32,
     letterAt: Option<Instant>,
     gaps: bool,
+    of: Match,
+    /// What he makes of the letters. None: he only counts them.
+    eyes: Option<seen::Guest>,
+    isBlind: bool,
+    dice: u32,
     lostAt: Option<Instant>,
     told: Told,
 }
@@ -137,8 +206,9 @@ impl Guest {
             hello: (!self.isAnswered).then_some(Hello { ticket: self.ticket, life: self.life, series: self.series, news: self.newsHere }),
             letters: self.newest.filter(|_| hasConfirm).map(|newest| Confirmed { series: self.series - 1, newest, before: self.before, held: 0 }),
             news: Some(self.newsHere),
-            view: Some(View { x: 1000, y: 1000, across: 300, up: 200 }),
+            view: Some(self.view()),
             blocks,
+            again: (self.again > 0).then_some(self.again),
             ..Default::default()
         };
         let bytes = up.write();
@@ -148,6 +218,48 @@ impl Guest {
                 return line.send(&bytes);
             }
         }
+    }
+    /// His own things that are no buildings, by their names
+    fn army(&self) -> Vec<(u16, [i32; 2])> {
+        let Some(eyes) = &self.eyes else { return Vec::new() };
+        let isOwn = |row: &seen::Row| row[F::OWNER] == i32::from(self.of.player) && row[F::MARKS] & i32::from(M::BUILDING | M::DEAD | M::SHOT) == 0;
+        eyes.shown.iter().filter(|(_, it)| isOwn(&it.row)).map(|(name, it)| (*name, [it.row[F::X], it.row[F::Y]])).collect()
+    }
+    fn view(&self) -> View {
+        let army = self.army();
+        let [x, y] = army.get(army.len() / 2).map_or([1000; 2], |(_, at)| at.map(|it| (it / seen::PLACE).max(0) as u32));
+        View { x, y, across: 300, up: 200 }
+    }
+    fn chance(&mut self, of: u32) -> u32 {
+        self.dice = self.dice.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.dice >> 8) % of
+    }
+    /// Some of his go somewhere near.
+    fn order(&mut self) {
+        let army = self.army();
+        if army.is_empty() {
+            return self.give(Order::new(GameMessage_Type::MSG_DO_STOP));
+        }
+        let first = self.chance(army.len() as u32) as usize;
+        let chosen = &army[first..army.len().min(first + 12)];
+        let mut choose = Order::new(GameMessage_Type::MSG_CREATE_SELECTED_GROUP);
+        choose.arguments(b'b', 1).int(1);
+        choose.arguments(b'o', chosen.len());
+        chosen.iter().for_each(|(name, _)| choose.thing(*name));
+        let at = chosen[0].1.map(|it| it as f32 / seen::PLACE as f32);
+        let mut go = Order::new(GameMessage_Type::MSG_DO_ATTACKMOVETO);
+        go.arguments(b'l', 1);
+        for middle in at {
+            let to = middle + self.chance(600) as f32 - 300.0;
+            go.0.extend(if to < 20.0 { 20.0f32 } else { to }.to_le_bytes())
+        }
+        go.0.extend(0f32.to_le_bytes());
+        self.give(choose);
+        self.give(go)
+    }
+    fn give(&mut self, order: Order) {
+        let order = UpBlock::Order { series: self.series.saturating_sub(1), letter: self.newest.unwrap_or(0), bytes: order.0 };
+        self.blocks.push((order, Instant::now(), None))
     }
     fn heard(&mut self, bytes: &[u8]) {
         let Ok(heard) = Down::read(bytes) else { return };
@@ -170,13 +282,30 @@ impl Guest {
             for (number, block) in (first..).zip(blocks) {
                 if number == self.newsHere {
                     self.newsHere += 1;
-                    self.told.isOver |= block.first() == Some(&4)
+                    self.told.isOver |= block.first() == Some(&4);
+                    if block.first() == Some(&0) {
+                        self.of = Match::read(block).unwrap_or_default()
+                    }
                 }
             }
         }
         let Some(letter) = heard.letter.filter(|it| it.series + 1 >= self.series) else { return };
         if letter.series + 1 > self.series {
-            (self.series, self.newest, self.before) = (letter.series + 1, None, 0)
+            (self.series, self.newest, self.before) = (letter.series + 1, None, 0);
+            let Ground { across, wide, high } = self.of.ground;
+            self.eyes = (!self.isBlind && wide > 0).then(|| seen::Guest::new(across as f32, (wide * high) as usize, self.of.player))
+        }
+        if let Some(eyes) = &mut self.eyes {
+            match eyes.read(letter.bytes) {
+                Ok(Some(letter)) => self.told.rows += letter.listed.len() as u64,
+                Ok(None) => {}
+                Err(_) => {
+                    self.told.spoilt += 1;
+                    self.again += 1;
+                    self.eyes = None
+                }
+            }
+            self.told.reading += now.elapsed().as_secs_f64() * 1000.0
         }
         let low = u32::from(letter.bytes[0]) | u32::from(letter.bytes[1]) << 8;
         let newest = self.newest.unwrap_or(0);
@@ -223,20 +352,28 @@ impl Guest {
             }
             for number in 0..3 {
                 let Some(line) = self.lines.get_mut(number).and_then(Option::as_mut) else { continue };
-                match line.take() {
-                    Some(all) => all.iter().for_each(|bytes| self.heard(bytes)),
-                    None => self.lines[number] = None,
+                let (all, isOpen) = line.take();
+                if !isOpen {
+                    self.lines[number] = None
                 }
+                all.iter().for_each(|bytes| self.heard(bytes))
             }
             if self.letterAt.is_some() && Instant::now() > next {
                 next += orders;
-                let words: [u32; 5] = [1, 0, 0, 0, 0];
-                let bytes = words.iter().flat_map(|it| it.to_le_bytes()).collect();
-                let order = UpBlock::Order { series: self.series.saturating_sub(1), letter: self.newest.unwrap_or(0), bytes };
-                self.blocks.push((order, Instant::now(), None));
+                self.order();
                 self.send(true)
             }
             std::thread::sleep(Duration::from_millis(2))
+        }
+        self.told.things = self.eyes.as_ref().map_or(0, |eyes| eyes.shown.len());
+        self.told.own = self.army().len();
+        if let Some(eyes) = &self.eyes {
+            let mut owners = std::collections::BTreeMap::<i32, (u32, u32)>::new();
+            for shown in eyes.shown.values() {
+                let one = owners.entry(shown.row[F::OWNER]).or_default();
+                if shown.row[F::MARKS] & i32::from(M::BUILDING) != 0 { one.0 += 1 } else { one.1 += 1 }
+            }
+            eprintln!("player {}: facts {:?}, by owner buildings and others {owners:?}", self.of.player, eyes.facts)
         }
         self.told
     }
@@ -258,6 +395,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     };
     let tickets: Vec<Ticket> = text.lines().filter_map(ticketOf).take(words.number("count", 1000)? as usize).collect();
     let (isOver, all) = (Arc::new(AtomicBool::new(false)), Arc::new(Mutex::new(Vec::new())));
+    let isBlind = words.text("blind").is_some();
     let orders = Duration::from_millis(u64::from(words.number("orders", 300)?));
     let threads: Vec<_> = (tickets.into_iter().enumerate())
         .map(|(i, ticket)| {
@@ -282,6 +420,11 @@ pub fn guests(words: &Words) -> Result<(), String> {
                     first: 0,
                     letterAt: None,
                     gaps: false,
+                    of: Match::default(),
+                    eyes: None,
+                    isBlind,
+                    dice: life,
+                    again: 0,
                     lostAt: None,
                     told: Told::default(),
                 };
@@ -299,9 +442,14 @@ pub fn guests(words: &Words) -> Result<(), String> {
     all.sort_by_key(|(i, _)| *i);
     for (i, told) in &mut all {
         println!(
-            "guest {i}: {} letters, {} bytes each; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}{}{}",
+            "guest {i}: {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}{}{}",
             told.letters,
             told.bytes / u64::from(told.letters.max(1)),
+            told.rows / u64::from(told.letters.max(1)),
+            told.reading / f64::from(told.letters.max(1)),
+            told.spoilt,
+            told.things,
+            told.own,
             middle(&mut told.orders, 0.5),
             middle(&mut told.orders, 0.95),
             told.stood,

@@ -13,15 +13,17 @@ wasm = false
 workspace = true
 
 [dependencies]
+door = { path = "../door" }
 enums = { path = "../enums" }
 files = { path = "../files" }
+formats = { path = "../formats" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }
 orders = { path = "../orders" }
 page = { path = "../page" }
 players = { path = "../players" }
-rules = { path = "../rules" }
+seen = { path = "../seen" }
 start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }

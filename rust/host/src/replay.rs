@@ -5,6 +5,7 @@ use crate::log::{Entry, Stand};
 use crate::play::Before;
 use crate::setup::Setup;
 use files::FileSystem;
+use orders::Message;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use threads::Threads;
@@ -26,10 +27,14 @@ impl Follower {
         game.step(&[]);
         Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false })
     }
+    fn advance(&mut self, orders: &[Message]) {
+        self.game.step(orders);
+        self.game.forgetShown();
+        self.step += 1
+    }
     fn runTo(&mut self, step: u32) {
         while self.step < step {
-            self.game.step(&[]);
-            self.step += 1
+            self.advance(&[])
         }
     }
     /// Those of steps that have run already count no more.
@@ -47,8 +52,7 @@ impl Follower {
                 }
                 self.runTo(step);
                 self.stand(stands);
-                self.game.step(&orders);
-                self.step += 1
+                self.advance(&orders)
             }
             Entry::Ran(step) => self.runTo(step),
             Entry::Sum { step, sum } => {

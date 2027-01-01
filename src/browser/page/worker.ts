@@ -345,6 +345,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads } = rooms
+  hasMachines = rooms.hasMachines
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -373,6 +374,7 @@ function openLines(rooms: Rooms): void {
   }
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
+let hasMachines = false
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
 let isBehind = false
@@ -387,7 +389,7 @@ function tellRoom(): void {
   const now: InRoom = {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
-    isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null,
+    isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
@@ -406,6 +408,7 @@ link.on<number>('without', slot => G.TheLAN?.RequestGoOnWithout(slot))
 link.on<number | null>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
 link.on<Waiting | null>('wait', wait => G.TheLAN?.RequestWaiting(wait))
 link.on<boolean>('online', isListed => G.TheLAN?.RequestListing(isListed))
+link.on<boolean>('anti-maphack', is => G.TheLAN?.RequestAntiMaphack(is))
 
 /** What the player has chosen beside the game's options. It can change while the game runs. */
 let settings = ORIGINAL

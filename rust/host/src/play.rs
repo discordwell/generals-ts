@@ -1,6 +1,5 @@
 //! The match: its clock, the orders of all, and a letter for each. Nobody waits for anybody here: who is slow gets less, who is gone is played by a computer, and the clock goes on.
 
-use crate::door::{Door, Viewer};
 use crate::form::*;
 use crate::game::Game;
 use crate::log::{Entry, Log, Stand};
@@ -9,6 +8,7 @@ use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
 use crate::setup::{self, MOST_SEATS, Setup};
 use crate::watch::Watch;
+use door::{Door, Limit, Viewer, Who};
 use enums::GameMessage_Type;
 use orders::{Argument, Message};
 use std::sync::mpsc::RecvTimeoutError;
@@ -34,6 +34,10 @@ const LINE: f64 = 2.0;
 const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
 
+/// Nobody looks at less than some of the map.
+fn viewOf(View { x, y, across, up }: View) -> seen::View {
+    seen::View { x: f64::from(x), y: f64::from(y), across: f64::from(across.max(50)), up: f64::from(up.max(50)) }
+}
 /// Letters a second and the bytes of each, by how many they are for: the heads of more than thirty a second cost more than they bring.
 fn pace(people: usize) -> (u32, usize) {
     if people <= 16 { (30, 1200) } else { (15, 2400) }
@@ -63,8 +67,17 @@ struct Seat {
     linesAt: Instant,
 }
 impl Seat {
-    fn new(player: Option<u8>) -> Seat {
-        Seat { player, is: Is::Gone, viewer: Viewer::new(player), series: 0, asksPause: false, lines: LINES, linesAt: Instant::now() }
+    /// `secret`: a number that no guest hears of (`seen::Settings`)
+    fn new(player: Option<u8>, secret: u32) -> Seat {
+        Seat {
+            player,
+            is: Is::Gone,
+            viewer: Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default()),
+            series: 0,
+            asksPause: false,
+            lines: LINES,
+            linesAt: Instant::now(),
+        }
     }
 }
 pub struct Play {
@@ -76,6 +89,7 @@ pub struct Play {
     people: People,
     seats: Vec<Seat>,
     log: Option<Log>,
+    secret: u32,
     /// So many steps have run.
     step: u32,
     /// What of everybody stands in the log
@@ -113,7 +127,8 @@ impl Play {
         let (letters, most) = pace(setup.seats.len());
         let bears = f64::from(letters) * (most + crate::flow::HEADS) as f64;
         let mut people = People::new(&setup.seats, bears);
-        let seat = |person: &Person| Seat::new(game.players.get(usize::from(person.slot)).copied().flatten());
+        let secret = u32::from_le_bytes(crate::chance());
+        let seat = |person: &Person| Seat::new(game.players.get(usize::from(person.slot)).copied().flatten(), secret);
         let mut seats: Vec<Seat> = people.all.iter().map(seat).collect();
         let mut told = vec![None; seats.len()];
         let isNew = before.is_none();
@@ -127,7 +142,8 @@ impl Play {
         if isNew {
             game.step(&[])
         }
-        let door = Door::new(&game.world);
+        let mut door = Door::new(&mut game.world);
+        door.look(&mut game.world);
         net.leads(true);
         let phase = if isNew { Phase::Gathering { since: now } } else { Phase::Playing };
         Play {
@@ -141,6 +157,7 @@ impl Play {
             people,
             seats,
             log,
+            secret,
             step,
             told,
             orders: Vec::new(),
@@ -248,7 +265,7 @@ impl Play {
             return;
         }
         self.people.sit(&seat);
-        self.seats.push(Seat::new(None));
+        self.seats.push(Seat::new(None, self.secret));
         self.told.push(None);
         self.setup.seats.push(seat)
     }
@@ -279,7 +296,7 @@ impl Play {
             letters,
             settings: &settings,
             players: &players,
-            ground: self.door.ground(),
+            ground: self.ground(),
         };
         let person = &mut self.people.all[who];
         person.tell(&setup);
@@ -294,6 +311,10 @@ impl Play {
         if let Phase::Over { .. } = self.phase {
             person.tell(&News::Over { seconds: self.step / self.setup.steps, scores: &self.game.scores(&self.outAt) })
         }
+    }
+    fn ground(&self) -> Ground {
+        let world = &self.door.world;
+        Ground { across: world.across as u32, wide: world.cellsWide, high: world.cellsHigh }
     }
     fn nameOf(&self, slot: usize) -> Option<String> {
         self.setup.seats.iter().find(|it| usize::from(it.slot) == slot).map(|it| it.name.clone())
@@ -314,10 +335,11 @@ impl Play {
     fn block(&mut self, who: usize, block: UpBlock) {
         match block {
             UpBlock::Order { series, letter, bytes } => {
-                let seat = &self.seats[who];
-                let Some(player) = seat.player.filter(|_| seat.is == Is::Here && series == seat.series) else { return };
-                let isOurs = |it: &Message| it.player == player && it.kind.0 < FIRST_OF_OURS;
-                self.orders.extend(seat.viewer.orders(&self.door, player, letter, &bytes).into_iter().filter(isOurs))
+                // Of letters that are over the names mean nobody any more.
+                let seat = &mut self.seats[who];
+                if seat.is == Is::Here && series == seat.series {
+                    seat.viewer.order(&self.door, &self.game.rules, letter as i32, &bytes)
+                }
             }
             UpBlock::Chat { isForAllies, text } => self.chat(who, isForAllies, &text),
             UpBlock::Pause(is) => self.seats[who].asksPause = is && self.seats[who].player.is_some(),
@@ -447,7 +469,10 @@ impl Play {
         if step.is_multiple_of(SAVES * self.setup.steps) && step > 0 && !hasFriends && self.log.is_some() {
             self.save()
         }
-        let orders = std::mem::take(&mut self.orders);
+        let mut orders = std::mem::take(&mut self.orders);
+        for seat in &mut self.seats {
+            orders.extend(seat.viewer.due(&self.door).into_iter().filter(|it| Some(it.player) == seat.player && it.kind.0 < FIRST_OF_OURS))
+        }
         let stands = self.changed();
         if !orders.is_empty() || !stands.is_empty() {
             self.write(&Entry::Step { step, stands, orders: orders.clone() })
@@ -520,11 +545,11 @@ impl Play {
             threads.each(&mut turns[..], 1, |_, turns| {
                 for Turn { viewer, person, room, letter } in turns {
                     for (newest, before) in person.confirmed.drain(..) {
-                        viewer.confirm(newest, before)
+                        viewer.confirm(newest as i32, before)
                     }
                     viewer.look(door);
                     if let Some(room) = room {
-                        *letter = viewer.letter(door, &person.view, *room)
+                        *letter = viewer.letter(door, &viewOf(person.view), *room)
                     }
                 }
             })

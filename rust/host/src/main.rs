@@ -3,7 +3,10 @@
 //!     host play port=8100 map=Meridian people=2 computers=6 level=M    a match of its own: it says the ticket of each place. cash=10000 seed=1 steps=60 minutes=90
 //!     host stand port=8100 other=ADDRESS:PORT key=FILE                 the second machine: it works the match of the first one out beside it, and goes on with it when that one is gone. Started again in the middle of a match it goes on with what
 //!                                                                      lies in save=FOLDER. Both get `other`, and a file with the same key.
+//!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
+//!
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
+//!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!
 //! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
 
@@ -11,19 +14,21 @@
 #![allow(clippy::disallowed_methods, clippy::disallowed_types)]
 
 mod bytes;
-mod door;
 mod flow;
 mod form;
 mod game;
 mod log;
 mod net;
 mod ours;
+mod pack;
 mod people;
 mod play;
 mod replay;
 mod robots;
 mod setup;
 mod stand;
+#[cfg(test)]
+mod tests;
 mod watch;
 mod websocket;
 
@@ -31,6 +36,7 @@ use form::{LARGEST_UP, Ticket, WATCHER};
 use setup::{Seat, Setup};
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use threads::Threads;
 
 /// Where the second machine comes, and the relay. How the lines of guests begin.
@@ -55,8 +61,11 @@ fn main() {
     let done = match command.as_str() {
         "play" => stand(&words, true),
         "stand" => stand(&words, false),
+        "keep" => keep(words.0),
+        "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
         "guests" => robots::guests(&words),
-        _ => Err("host play|stand|guests [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        "files" => pack(&words),
+        _ => Err("host play|stand|keep|guests|files [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
@@ -79,6 +88,7 @@ pub fn hex(bytes: &[u8]) -> String {
 fn made(words: &Words) -> Result<Setup, String> {
     let (people, computers) = (words.number("people", 2)?, words.number("computers", 0)?);
     let (watchers, teams, side) = (words.number("watchers", 0)?, words.number("teams", 0)?, words.text("side").unwrap_or("-1"));
+    let isOriginal = words.text("rules") == Some("original");
     let levels = words.text("level").unwrap_or("M").as_bytes();
     let count = people + computers;
     if !(2..=64).contains(&count) {
@@ -86,7 +96,7 @@ fn made(words: &Words) -> Result<Setup, String> {
     }
     let team = |slot: u32| if teams == 0 { -1 } else { (slot % teams) as i32 };
     let slot = |slot: u32| match slot {
-        _ if slot < people => format!("HP{slot},0,0,TT,-1,{side},-1,{}:", team(slot)),
+        _ if slot < people => format!("HP{slot},0,0,TT,-1,{side},-1,{},1:", team(slot)),
         _ if slot < count => format!("C{},-1,{side},-1,{}:", levels[(slot - people) as usize % levels.len()] as char, team(slot)),
         _ => "X:".into(),
     };
@@ -100,9 +110,8 @@ fn made(words: &Words) -> Result<Setup, String> {
     Ok(Setup {
         name: format!("own-{}", hex(&chance::<4>())),
         number: 1,
-        settings: format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};"),
-        isOptimized: words.text("rules") != Some("original"),
-        steps: words.number("steps", if words.text("rules") == Some("original") { 30 } else { 60 })?,
+        settings: format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots}{};", if isOriginal { "" } else { "R1:" }),
+        steps: words.number("steps", if isOriginal { 30 } else { 60 })?,
         patience: words.number("patience", if count >= 32 { 20 } else { 30 })?,
         strength: 1,
         watchDelay: 0,
@@ -125,13 +134,16 @@ fn key(words: &Words) -> Result<String, String> {
 
 /// `host play` begins with a match that it makes up itself, `host stand` with what the other machine or its own disk has.
 fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
-    let first = if isFirst { Some(made(words)?) } else { None };
+    // Started again after a fault it goes on with the match that lies there.
+    let tries = words.number("tries", 0)? as usize;
+    let first = if isFirst && tries == 0 { Some(made(words)?) } else { None };
     let stand = stand::Stand {
         files: game::files(words.text("maps").map(Path::new)),
         threads: Arc::new(Threads::from_environment()),
         other: words.text("other").map(Into::into),
         key: key(words)?,
         save: words.text("save").unwrap_or("build/host").into(),
+        tries,
     };
     let net = listen(words)?;
     println!("port {}", net.address.port());
@@ -139,4 +151,33 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         println!("ticket {slot} {}", hex(ticket as &Ticket))
     }
     stand.run(net, first, isFirst)
+}
+
+fn pack(words: &Words) -> Result<(), String> {
+    let to = Path::new(words.text("to").ok_or("to=FOLDER")?);
+    if to.read_dir().is_ok_and(|mut all| all.next().is_some()) {
+        return Err(format!("{}: something is there already", to.display()));
+    }
+    for (kind, (count, size)) in pack::pack(&game::files(words.text("maps").map(Path::new)), to)? {
+        println!("{count} files .{kind}, {:.1} MB", size as f64 / 1e6)
+    }
+    Ok(())
+}
+
+/// Who has run for so long without a fault begins to count anew.
+const STEADY: Duration = Duration::from_secs(90);
+/// Runs this program with these words and starts it again when it breaks off, by a fault of its own or because somebody has ended it. It is over when the program says so itself.
+fn keep(words: Vec<String>) -> Result<(), String> {
+    let program = std::env::current_exe().map_err(|error| error.to_string())?;
+    let mut tries = 0;
+    loop {
+        let began = Instant::now();
+        let status = std::process::Command::new(&program).args(&words).arg(format!("tries={tries}")).status().map_err(|error| error.to_string())?;
+        if status.success() {
+            return Ok(());
+        }
+        tries = if began.elapsed() > STEADY { 0 } else { tries + 1 };
+        println!("it has broken off ({status}), and starts again");
+        std::thread::sleep(Duration::from_millis(300))
+    }
 }

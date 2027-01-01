@@ -137,6 +137,11 @@ impl World {
         assert!(steps == 30 || steps == 60, "a game has 30 or 60 frames a second");
         self.steps = steps
     }
+    /// From now on chance decides otherwise. For a match that has ended in a fault and goes on from before it: with the same numbers it would come to the same fault.
+    pub fn stir(&mut self, by: u32) {
+        self.seed ^= by;
+        self.random.words[0] ^= by
+    }
     /// What the files say.
     pub fn rules<R: 'static>(&self) -> &R {
         self.rules.downcast_ref().expect("the world was made with other rules")

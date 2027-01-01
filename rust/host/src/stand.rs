@@ -38,6 +38,9 @@ pub struct Stand {
     pub other: Option<String>,
     pub key: String,
     pub save: PathBuf,
+    /// So often this program has ended in the same match, one time shortly after the other: what made it end once does it again when everything is the same. So from the second time on a match goes on from its last state with other chance,
+    /// from the third on without the orders behind that state, and then from an earlier one each time.
+    pub tries: usize,
 }
 
 /// What comes from the first machine, read on a thread of its own
@@ -168,7 +171,8 @@ impl Stand {
             net.leads(false);
             ours.sendAway(&net);
             let line = self.connect();
-            let found = if line.is_none() && first.is_none() { Log::again(&self.save, 0).map_err(|error| error.to_string())? } else { None };
+            let found =
+                if line.is_none() && first.is_none() { Log::again(&self.save, self.tries.saturating_sub(2)).map_err(|error| error.to_string())? } else { None };
             let leads = match (line, found, first.take()) {
                 (None, None, None) => {
                     first = self.wait(&net, &mut ours);
@@ -223,11 +227,16 @@ impl Stand {
         if let Some((log, entries, state)) = found {
             let Some(Entry::Begin(setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
             let mut own = Beside::begin(self, &setup, log)?;
-            for entry in state.into_iter().chain(entries) {
+            let isOther = self.tries > 0 && state.is_some();
+            for entry in state.into_iter().chain(if isOther && self.tries > 1 { Vec::new() } else { entries }) {
                 if let Entry::Seat(seat) = &entry {
                     own.people.sit(seat)
                 }
-                own.follower.take(entry)?
+                let isState = matches!(entry, Entry::State { .. });
+                own.follower.take(entry)?;
+                if isState && isOther {
+                    own.follower.game.world.stir(u32::from_le_bytes(crate::chance()))
+                }
             }
             println!("a match lies here as far as step {}", own.follower.step);
             own.savedAt = own.follower.step;

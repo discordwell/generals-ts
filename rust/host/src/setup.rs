@@ -22,7 +22,6 @@ pub struct Setup {
     /// The matches of a room are counted from 1.
     pub number: u32,
     pub settings: String,
-    pub isOptimized: bool,
     pub steps: u32,
     /// Seconds that somebody may be gone until a computer plays for him, and its strength, 0 to 2
     pub patience: u32,
@@ -46,26 +45,25 @@ impl Seat {
 }
 impl Setup {
     pub fn write(&self, to: &mut Writer) {
-        let Setup { name, number, settings, isOptimized, steps, patience, strength, watchDelay, gathering, seats } = self;
+        let Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats } = self;
         to.text(name);
         to.uint(*number);
         to.text(settings);
-        to.flag(*isOptimized);
         [steps, patience, strength, watchDelay, gathering].into_iter().for_each(|it| to.uint(*it));
         to.uint(seats.len() as u32);
         seats.iter().for_each(|seat| seat.write(to))
     }
     pub fn read(from: &mut &[u8]) -> Read<Setup> {
-        let (name, number, settings, isOptimized) = (text(from, 40)?, uint(from)?, text(from, MOST_TEXT)?, flag(from)?);
+        let (name, number, settings) = (text(from, 40)?, uint(from)?, text(from, MOST_TEXT)?);
         let steps = uint(from).and_then(|steps| if steps == 30 || steps == 60 { Ok(steps) } else { Err(Malformed) })?;
         let (patience, strength, watchDelay, gathering) = (upTo(from, 86400)?, upTo(from, 2)?, upTo(from, 3600)?, upTo(from, 86400)?);
         let count = upTo(from, MOST_SEATS)?;
         let seats = (0..count).map(|_| Seat::read(from)).collect::<Read<_>>()?;
-        Ok(Setup { name, number, settings, isOptimized, steps, patience, strength, watchDelay, gathering, seats })
+        Ok(Setup { name, number, settings, steps, patience, strength, watchDelay, gathering, seats })
     }
     /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out.
     pub fn openSettings(&self) -> String {
-        self.settings.split_inclusive(';').filter(|pair| !pair.starts_with("SD=")).collect()
+        self.settings.split_inclusive(';').map(|pair| if pair.starts_with("SD=") { "SD=0;" } else { pair }).collect()
     }
 }
 
@@ -79,7 +77,6 @@ mod tests {
         let setup = Setup {
             number: 3,
             settings: "US=1;M=07maps/x;SD=12345;S=H:C:;".into(),
-            isOptimized: true,
             steps: 60,
             patience: 20,
             seats: vec![seat(0), seat(WATCHER)],
@@ -90,6 +87,6 @@ mod tests {
         let mut from = &to.0[..];
         assert_eq!(Setup::read(&mut from), Ok(setup.clone()));
         assert!(from.is_empty());
-        assert_eq!(setup.openSettings(), "US=1;M=07maps/x;S=H:C:;")
+        assert_eq!(setup.openSettings(), "US=1;M=07maps/x;SD=0;S=H:C:;")
     }
 }

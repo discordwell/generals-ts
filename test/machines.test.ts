@@ -14,7 +14,7 @@ const ticket = (first: number): Uint8Array => Uint8Array.from({ length: 16 }, (_
 /** The Rust side reads the same lines: rust/host/src/ours.rs. */
 test('the relay and a machine that plays mean the same', () => {
   const setup = {
-    name: 'abc-2', number: 2, settings: 'US=1;S=HP1:;', isOptimized: true, steps: 60, patience: 20, strength: 1, watchDelay: 180, gathering: 120,
+    name: 'abc-2', number: 2, settings: 'US=1;S=HP1:;', steps: 60, patience: 20, strength: 1, watchDelay: 180, gathering: 120,
     seats: [{ ticket: ticket(0), slot: 0, name: 'Änne' }, { ticket: ticket(255), slot: 255, name: 'W' }],
   }
   const lines = [

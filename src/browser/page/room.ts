@@ -22,6 +22,8 @@ export interface Rooms {
   keepsRecordings: boolean
   /** Whether there is a list of the rooms that want to be found (tools/relay/rooms.ts). */
   hasList: boolean
+  /** Whether the relay has machines that play matches with Anti-maphack (tools/relay/machines.ts). */
+  hasMachines: boolean
   /** Kilobits a second in which the page came. */
   loads: number
 }
@@ -73,7 +75,7 @@ export async function openRooms(): Promise<Rooms | null> {
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   ofTab.set('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, loads: speedOfPage() }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage() }
 }
 
 /** What the worker says of the room. The code is '' outside. */
@@ -92,6 +94,8 @@ export interface InRoom {
   isHost: boolean
   /** Whether everybody finds the room by ONLINE. Null: there is no list. */
   isListed: boolean | null
+  /** Whether a machine works the game out and tells each what he can see. Null: it does not, and there is none that could. */
+  isHosted: boolean | null
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
   slow: { slot: number; name: string; time: string; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
@@ -99,6 +103,8 @@ export interface InRoom {
 }
 
 const OFF = 'off'
+/** The name and its line are the owner's, word for word (2026-12-31). The other line, for a player who hosts himself, has its place when that can be. */
+const ANTI_MAPHACK_WORDS = ['Anti-maphack', 'The host runs the game and sends you only what you can see.'] as const
 /** Seconds by which those who watch a tournament see it later, so that nobody can tell a player anything of use. */
 const LATE = 180
 /** The ready set that fits most games. Whoever has chosen another one keeps it. */
@@ -192,6 +198,19 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('online', box.checked)
     canvas.focus()
   })
+  const shield = document.createElement('input')
+  shield.type = 'checkbox'
+  const hosted = document.createElement('div')
+  hosted.className = 'shield'
+  const name = document.createElement('label')
+  name.append(shield, ANTI_MAPHACK_WORDS[0])
+  const line = document.createElement('small')
+  line.textContent = ANTI_MAPHACK_WORDS[1]
+  hosted.append(name, line)
+  shield.addEventListener('change', () => {
+    link.send('anti-maphack', shield.checked)
+    canvas.focus()
+  })
   const distance = document.createElement('span')
   const bar = document.createElement('progress')
   const slow = document.createElement('span')
@@ -211,13 +230,13 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('watch', cup.checked ? LATE : 0)
     canvas.focus()
   })
-  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = true
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = true
   plate.prepend(tournament)
   plate.append(wait.element, watching)
-  corner.lastElementChild!.before(online, distance, copy, slow, without)
+  corner.lastElementChild!.before(hosted, online, distance, copy, slow, without)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, slow: [], without: '' }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, slow: [], without: '' }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -244,6 +263,10 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     now = said
     copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = now.code === '' || now.isPlaying
     online.hidden = copy.hidden || now.isListed === null
+    hosted.hidden = copy.hidden || now.isHosted === null
+    line.hidden = !now.isHosted
+    shield.checked = now.isHosted === true
+    shield.disabled = !now.isHost
     box.checked = now.isListed === true
     box.disabled = !now.isHost
     if (now.wait) wait.show(now.wait, now.players, now.isHost)
