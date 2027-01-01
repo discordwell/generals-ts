@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
+import { AICommandType, AIPathfind, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -9,10 +9,10 @@ let seed = 5
 const random = (below: number): number => (seed = seed * 48271 % 2147483647) % below
 
 /** A flat map with walls of any length, and a unit that is three cells wide */
-function walled(order: LargeOrder | null = null): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
-  const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = SIZE * 10 } }
+function walled(order: LargeOrder | null = null, size = SIZE): { pathfinder: Pathfinder; unit: Object; locomotors: LocomotorSet; wall: () => void } {
+  const flat = { getLayerHeight: () => 0, getLayerForDestination: () => PathfindLayerEnum.LAYER_GROUND, getMaximumPathfindExtent: (extent: { hi: Coord3D }) => { extent.hi.x = extent.hi.y = size * 10 } }
   G.TheTerrainLogic = { ...flat, isCliffCell: () => false, areCornersUnderwater: (_x: number, _y: number, width: number, height: number) => new Uint8Array(width * height) } as unknown as typeof G.TheTerrainLogic
-  G.TheGameLogic = { getFirstObject: () => null, getFrame: () => 1 } as unknown as typeof G.TheGameLogic
+  G.TheGameLogic = { getFirstObject: () => null, findObjectByID: () => null, getFrame: () => 1 } as unknown as typeof G.TheGameLogic
   G.TheAI = { getAiData: () => ({ m_wallHeight: 0 }) } as unknown as typeof G.TheAI
   const pathfinder = new Pathfinder()
   G.TheAI!.pathfinder = () => pathfinder
@@ -222,6 +222,28 @@ test('a player who clicks twice in a row does not make his units wait', () => {
     assert.equal(queued.at(-1), 7)
     assert.equal(ai.m_queueForPathFrame, 0)
   } finally { Large.on = false }
+})
+
+test('a soldier goes up to a building far behind a wall, where the search into it gives up', () => {
+  const { pathfinder, unit, locomotors } = walled(null, 900), map = pathfinder.m_blockOfMapCells!, from = new Coord3D(225, 1800, 0)
+  for (let x = 0; x < 890; x++) for (const y of [200, 201]) map.at(x, y).setType(PathfindCell_CellType.CELL_IMPASSABLE)
+  for (let x = 20; x < 24; x++) for (let y = 220; y < 224; y++) {
+    map.at(x, y).setType(PathfindCell_CellType.CELL_OBSTACLE)
+    map.m_obstacleID[map.at(x, y).m_index] = 5
+  }
+  pathfinder.m_zoneManager.calculateZones(map, pathfinder.m_layers, pathfinder.m_extent)
+  const was = AIPathfind.s_useFixedPathfinding
+  Large.on = AIPathfind.s_useFixedPathfinding = true
+  try {
+    pathfinder.setIgnoreObstacleID(5)
+    const ai = { getIgnoredObstacleID: () => 5, isAircraftThatAdjustsDestination: () => false, canPathThroughUnits: () => false, isBlockedAndStuck: () => false, m_largeOrder: null }
+    const soldier = { ...unit, getPosition: () => from, getAI: () => ai, getAIUpdateInterface: () => ai, isKindOf: () => false, getCrusherLevel: () => 0 } as unknown as Object
+    const end = pathfinder.findPath(soldier, { ...locomotors, isDownhillOnly: () => false } as unknown as LocomotorSet, from, new Coord3D(225, 2225, 0))?.getLastNode()!.getPosition()
+    assert.ok(end && Math.hypot(end.x - 225, end.y - 2225) < 60, `he ends at ${end?.x}, ${end?.y}`)
+  } finally {
+    Large.on = false
+    AIPathfind.s_useFixedPathfinding = was
+  }
 })
 
 test('every bridge of a map can be driven over in a large battle, not only the first thirteen', () => {

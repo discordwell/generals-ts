@@ -195,6 +195,8 @@ the whole map is wide. In a large battle it is the area's own.
 
 And one number that is no limit for thousands but for large maps: the path finder has layers for 13 bridges (`Pathfinder.addBridge`). All others are drawn, and nobody finds a way over them. In a large battle each bridge has one.
 
+A way into a building, to capture it or to get in, is still looked for as in the original, in all directions and over 30,000 cells at most. Where that ends without one, such as for a derrick behind a river, the unit goes up to the building by a way of its own first (`Pathfinder.findPath`).
+
 These are far enough away, or change only what is seen, and stay in a large battle too:
 
 - What a click, a box, a double click or a key may choose: as many as there are, unless the game's files set a limit (`MaxSelectionSize`). A squad holds any number.

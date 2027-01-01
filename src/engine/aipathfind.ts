@@ -3383,7 +3383,9 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_zoneManager.setAllPassable()
     }
 
-    return this.internalFindPath(obj, locomotorSet, from, rawTo)
+    const path = this.internalFindPath(obj, locomotorSet, from, rawTo)
+    // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
+    return path === null && Large.on ? largeFindPath(this, obj!, locomotorSet, from!, rawTo!) : path
   }
   override findClosestPath(obj: Object | null, locomotorSet: LocomotorSet, from: Coord3D | null, rawTo: Coord3D | null, blocked: boolean, pathCostMultiplier: number, _moveAllies: boolean): Path | null {
     if (Large.on && isLargeWay(this, obj!, rawTo!)) {
