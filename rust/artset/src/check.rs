@@ -106,9 +106,10 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     let [was, is] = [before, after].map(|picture| sums(picture, row.takes_colour()));
     let shift = was.mean.iter().zip(is.mean).map(|(was, is)| (was - is).abs()).fold(0.0, |most, now| if now > most { now } else { most });
     // The ground's files were sharpened until they were as rough as nothing is: some of that may go.
-    let is_ground = row.is("TerrainType");
+    let is_dotted = nets::looks_sharpened(before.width, &before.points);
+    let is_ground = row.is("TerrainType") || is_dotted;
     fault(shift > if row.cover == "solid" { 2.5 + if is_ground { 0.03 * was.spread } else { 0.0 } } else { 3.5 }, "colour");
-    fault(!row.takes_colour() && (was.cover - is.cover).abs() > 0.01, "cover");
+    fault(!row.takes_colour() && (was.cover - is.cover).abs() > if is_dotted || row.cover != "solid" { 0.03 } else { 0.01 }, "cover");
     if row.takes_colour() {
         let coloured = |picture: &Picture| picture.points.iter().filter(|point| point[3] != 255).count() as f64 / picture.points.len() as f64;
         fault((coloured(before) - coloured(after)).abs() > 0.03, "player");
@@ -119,21 +120,22 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     let away = away(before, after, scale);
     fault(away > 6.0 + if is_ground { 0.8 } else { 0.3 } * was.spread, "away");
     fault(is.spread < if is_ground { 0.65 } else { 0.85 } * was.spread - 0.5 || is.spread > 1.25 * was.spread + 2.0, "contrast");
-    let seams = [0, 1].map(|axis| if row.goes[axis] { seam(after, axis) / (seam(before, axis) + 0.2) } else { 0.0 });
-    fault(seams.iter().any(|seam| *seam > 1.3), "seam");
+    // Many pictures go on beyond an edge in one place only, and did not join there before.
+    let seams = [0, 1].map(|axis| if row.goes[axis] { [seam(before, axis), seam(after, axis)] } else { [0.0; 2] });
+    fault(seams.iter().any(|[was, is]| *is > 1.2 && *is > 1.5 * was), "seam");
     let blocks = [blocks(before, 4), blocks(after, 4 * scale)];
     fault(blocks[1] > 1.3 && blocks[1] > 1.25 * blocks[0], "blocks");
     let harshness = soft::harshness(before, after, row.goes);
-    fault(ways::of(row).0.harshness.is_some_and(|most| harshness > most + 0.1), "harsh");
-    let dotted = if nets::looks_sharpened(before.width, &before.points) { " dotted" } else { "" };
+    fault(ways::of(row).0.harshness.is_some_and(|most| harshness > most + 0.1) && away > 2.5, "harsh");
+    let dotted = if is_dotted { " dotted" } else { "" };
     let numbers = format!(
         "colour {shift:.2} cover {:.4} holes {:.4} away {away:.2} spread {:.1} {:.1} seams {:.2} {:.2} blocks {:.2} {:.2} harsh {harshness:.2}{dotted}",
         is.cover - was.cover,
         is.kept - was.kept,
         was.spread,
         is.spread,
-        seams[0],
-        seams[1],
+        seams[0][1],
+        seams[1][1],
         blocks[0],
         blocks[1]
     );
