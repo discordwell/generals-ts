@@ -88,6 +88,28 @@ pub fn rulesOf(folders: &[Arc<dyn Disk>; 2]) -> Result<Rules, String> {
 }
 
 impl Start {
+    /// A game of settings in its frame 0, with these files: whoever plays many of them has them open already. All who begin one do it here, so that it can be played again out of its recording.
+    pub fn settled(&self, files: &Arc<FileSystem>, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
+        let Start::Settings { text, units, steps, isOptimized, isAmongOthers } = self else { return Err("no game of settings".into()) };
+        orders::fill();
+        let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
+        let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
+        if *isOptimized {
+            rules.repairFiles(game.repairs())
+        }
+        let order = if *isOptimized { Order::Fast(1) } else { Order::Exact };
+        let (mut world, rules) = startNewGame(rules, files, &mut game, order, *steps, threads)?;
+        if !isAmongOthers {
+            // Whoever plays a recording watches.
+            let list = world.the::<PlayerList>();
+            let watcher = list.m_players.iter().position(|player| world[*player].m_playerName == "ReplayObserver").map(|at| at as u8);
+            world.the_mut::<ScriptEngine>().m_localPlayer = watcher
+        }
+        // As where a page begins it: among others nobody sits here, and the scripts that follow him have no turn.
+        world.the_mut::<ScriptEngine>().leaveToPages();
+        crowd(&mut world, *units);
+        Ok((world, rules))
+    }
     /// The world, its rules, and how many frames of a game that begins here the page has had already
     pub(crate) fn world(&self, folders: &[Arc<dyn Disk>; 2], threads: Arc<Threads>) -> Result<(World, Arc<Rules>, u32), String> {
         orders::fill();
@@ -106,24 +128,8 @@ impl Start {
                 let (world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) }?;
                 Ok((world, rules, first))
             }
-            Start::Settings { text, units, steps, isOptimized, isAmongOthers } => {
-                let files = filesOf(folders, None);
-                let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
-                let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
-                if *isOptimized {
-                    rules.repairFiles(game.repairs())
-                }
-                let order = if *isOptimized { Order::Fast(1) } else { Order::Exact };
-                let (mut world, rules) = startNewGame(rules, &files, &mut game, order, *steps, threads)?;
-                if !isAmongOthers {
-                    // Whoever plays a recording watches.
-                    let list = world.the::<PlayerList>();
-                    let watcher = list.m_players.iter().position(|player| world[*player].m_playerName == "ReplayObserver").map(|at| at as u8);
-                    world.the_mut::<ScriptEngine>().m_localPlayer = watcher
-                }
-                // As where a page begins it: among others nobody sits here, and the scripts that follow him have no turn.
-                world.the_mut::<ScriptEngine>().leaveToPages();
-                crowd(&mut world, *units);
+            Start::Settings { .. } => {
+                let (world, rules) = self.settled(&filesOf(folders, None), threads)?;
                 Ok((world, rules, 0))
             }
             Start::Room(text) => {

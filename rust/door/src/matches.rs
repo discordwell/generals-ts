@@ -10,7 +10,7 @@ use player::{Begin, Glance, Orders, Player as Plays};
 use players::VictoryConditions;
 use std::sync::Arc;
 use threads::Threads;
-use world::{Order, World};
+use world::World;
 
 /// What is played. The line of settings is that of a recording; whoever plays behind the door has a slot of a person there.
 #[derive(Clone)]
@@ -22,6 +22,9 @@ pub struct Rule {
     pub steps: u32,
     pub limit: Limit,
 }
+
+/// Two that look the same are told apart by a lot, and the same match has the same lots. Whoever plays over a line has a host with a secret of its own.
+const SECRET: u32 = 0x5bd1_e995;
 
 /// How it has ended
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +57,6 @@ pub struct Match {
     illegal: u32,
     /// What is given before the players' orders of the next step: `again`
     first: Vec<Message>,
-    secret: u32,
 }
 /// A match as it stands at some moment, with all that its players know: others can go on from there, as often as somebody likes.
 #[derive(Clone)]
@@ -74,31 +76,20 @@ pub fn bytesOf(message: &Message) -> Vec<u8> {
 impl Match {
     /// Everybody who has a person's slot sits behind the door, in the order of the slots.
     pub fn begin(files: &Arc<FileSystem>, rule: &Rule) -> std::result::Result<Match, String> {
-        orders::fill();
-        let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
-        let mut game = start::GameInfo::parse(&rule.settings, &rules).ok_or("these settings are not understood")?;
-        if rule.isOptimized {
-            rules.repairFiles(game.repairs())
-        }
-        let order = if rule.isOptimized { Order::Fast(1) } else { Order::Exact };
-        let (mut world, rules) = start::startNewGame(rules, files, &mut game, order, rule.steps, Arc::new(Threads::new(1)))?;
+        let began = Start::Settings { text: rule.settings.clone(), units: 0, steps: rule.steps, isOptimized: rule.isOptimized, isAmongOthers: true };
+        let (mut world, rules) = began.settled(files, Arc::new(Threads::new(1)))?;
         let mut door = Door::new(&mut world);
         door.needsNotes = false;
         let mut matchOfIt = Match {
             door,
             isSeen: false,
             seats: Vec::new(),
-            history: History {
-                began: Start::Settings { text: rule.settings.clone(), units: 0, steps: rule.steps, isOptimized: rule.isOptimized, isAmongOthers: true },
-                ..Default::default()
-            },
+            history: History { began, ..Default::default() },
             world,
             rules,
             given: 0,
             illegal: 0,
             first: Vec::new(),
-            // Two that look the same are told apart by a lot, and the same match has the same lots.
-            secret: game.m_seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
         };
         let w = &matchOfIt.world;
         let people = w
@@ -106,9 +97,8 @@ impl Match {
             .m_players
             .iter()
             .filter(|player| w[w.the::<PlayerList>().getNthPlayer(*player)].m_playerType == enums::PlayerType::PLAYER_HUMAN);
-        let secret = matchOfIt.secret;
         matchOfIt.seats = people
-            .map(|player| Seat { player, viewer: Viewer::new(Who::Player(player), secret, rule.limit), glance: Glance::default(), orders: Orders::default() })
+            .map(|player| Seat { player, viewer: Viewer::new(Who::Player(player), SECRET, rule.limit), glance: Glance::default(), orders: Orders::default() })
             .collect();
         matchOfIt.see();
         Ok(matchOfIt)
@@ -259,7 +249,6 @@ impl Match {
     }
     /// The whole state in one number
     pub fn sum(&self) -> u32 {
-        let all = self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-        (all ^ all >> 32) as u32
+        line::sumOf(&self.world)
     }
 }

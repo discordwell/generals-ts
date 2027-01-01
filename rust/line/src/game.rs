@@ -150,6 +150,11 @@ pub struct Game {
     pub differences: Vec<Difference>,
 }
 
+/// Of a whole world
+pub fn sumOf(w: &World) -> u32 {
+    xfer::shorter(w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it))
+}
+
 impl Game {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
         let mut game = Game::beforeItsFirstFrame(folders, began, threads)?;
@@ -281,8 +286,7 @@ impl Game {
     }
     /// The whole state in one number: what whoever gives a state and whoever takes it compare.
     pub fn sum(&self) -> u32 {
-        let all = self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-        xfer::shorter(all)
+        sumOf(&self.world)
     }
 
     /// All that is needed to play it again up to here.
