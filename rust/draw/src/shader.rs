@@ -143,7 +143,7 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
   vec4 turn = between(a.turn, b.turn, part);
   spot = rotate(turn, spot) + mix(a.place.xyz, b.place.xyz, part);
   normal = rotate(turn, normal);
-  return (part < 1. ? a.place.w : b.place.w) != 0.;
+  return (part < .5 ? a.place.w : b.place.w) != 0.; // The original shows the nearest frame.
 }
 
 #ifdef SOFT

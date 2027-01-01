@@ -76,6 +76,9 @@ With `--kinds buildings` or `air`, `--hour night`, `--lights 8` and `--shroud` i
 
 `node tools/draw/run.ts effects FOLDER` does the same with each particle system of the game alone: 1.5 of 255 in the middle of 1,700 pictures, 10 for 95 of 100. What turns does so in steps of 1.4 degrees in the original, and smoothly here.
 
+`judge/objects.ts` places every object of the game in each of its states, and `judge/pictures.ts` takes the pictures, once with the usual drawing and once with `--draw new`; the heads of both say how. Of 7,892 things by day 98 of 100 differ by less
+than 4 of 255 in the points that they cover, and 95 by less than 0.5. Without trees and bushes it is 99 and 97. What is left moves by chance, or is a few points large.
+
 ## What it costs
 
 `node tools/draw/run.ts field FOLDER` measures, and with `--serve` it shows the field: units of ten kinds that march round, with turrets that turn. 1440 by 900, all of them in the picture. What our own code costs, on a rented machine and with
