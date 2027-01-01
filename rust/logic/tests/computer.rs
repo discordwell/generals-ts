@@ -37,6 +37,19 @@ Locomotor Legs
   Appearance = TWO_LEGS
   StickToGround = Yes
 End
+Object Parcel
+  KindOf = CRATE
+  Behavior = MoneyCrateCollide Tag_1
+    MoneyProvided = 250
+  End
+End
+ObjectCreationList Parcels
+  DeliverPayload
+    Transport = Parcel
+    FormationSize = 1
+    Payload = Parcel 6
+  End
+End
 Object Warehouse
   KindOf = STRUCTURE IMMOBILE SUPPLY_SOURCE
   Body = ActiveBody Tag_1
@@ -66,6 +79,7 @@ fn unit(name: &str, kinds: &str, needs: &str, cost: i32, ai: &str) -> String {
         "Object {name}\n  Side = Blue\n  CommandSet = {name}Set\n  KindOf = {kinds}\n  BuildCost = {cost}\n  BuildTime = 3\n  Prerequisites\n    Object = {needs}\n  End\n  Body = ActiveBody Tag_1\n    MaxHealth = 100\n    InitialHealth = 100\n  End\n  Behavior = PhysicsBehavior Tag_2\n    Mass = 5\n  End\n{ai}  Locomotor = SET_NORMAL Legs\n  Geometry = CYLINDER\n  GeometryIsSmall = Yes\n  GeometryMajorRadius = 5\n  GeometryHeight = 5\nEnd\n"
     )
 }
+const CLICKS: &str = "  Behavior = HackInternetAIUpdate Tag_3\n    UnpackTime = 1000\n    PackTime = 1000\n    CashUpdateDelay = 2000\n    CashUpdateDelayFast = 1000\n    RegularCashAmount = 5\n    XpPerCashUpdate = 1\n  End\n";
 const MAKES: &str = "  Behavior = ProductionUpdate Tag_2\n  End\n  Behavior = QueueProductionExitUpdate Tag_3\n    NaturalRallyPoint = X:40 Y:0 Z:0\n    ExitDelay = 300\n  End\n";
 fn game() -> String {
     let dock = "  Behavior = SupplyCenterDockUpdate Tag_4\n    NumberApproachPositions = 3\n  End\n  Behavior = SupplyCenterCreate Tag_5\n  End\n  Behavior = SpawnBehavior Tag_6\n    SpawnNumber = 1\n    OneShot = Yes\n    SpawnTemplateName = Truck\n  End\n";
@@ -89,11 +103,15 @@ fn game() -> String {
         building("Hole", "REBUILD_HOLE", "", 0, 0, "  Behavior = RebuildHoleBehavior Tag_2\n    WorkerObjectName = Dozer\n    WorkerRespawnDelay = 3000\n    HoleHealthRegen%PerSecond = 10%\n  End\n"),
         building("Barracks", "FS_BARRACKS", "Plant", 500, -4, MAKES),
         building("Depot", "CASH_GENERATOR FS_SUPPLY_CENTER", "Plant", 1500, -1, &format!("{MAKES}{dock}")),
+        building("Market", "FS_BLACK_MARKET", "Barracks", 2500, 0, "  Behavior = AutoDepositUpdate Tag_2\n    DepositTiming = 2000\n    DepositAmount = 20\n  End\n"),
+        building("Zone", "FS_SUPPLY_DROPZONE", "Barracks", 2500, -4, "  Behavior = OCLUpdate Tag_2\n    OCL = Parcels\n    MinDelay = 120000\n    MaxDelay = 120000\n  End\n"),
+        building("House", "FS_INTERNET_CENTER", "Barracks", 2500, 0, "  Behavior = InternetHackContain Tag_2\n    Slots = 2\n    AllowInsideKindOf = MONEY_HACKER\n  End\n"),
         building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
         unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
         unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
         unit("Worker", "INFANTRY DOZER HARVESTER SELECTABLE", "Depot", 200, &truck.replace("SupplyTruck", "Worker")),
         unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
+        unit("Clicker", "INFANTRY SELECTABLE MONEY_HACKER", "Barracks", 600, CLICKS),
         buttons("Dozer", &["Plant", "Barracks", "Depot", "Tower", "Shack"]),
         buttons("Center", &["Dozer"]),
         buttons("Barracks", &["Soldier"]),
@@ -732,5 +750,22 @@ fn among_many_help_goes_where_an_army_is_too_weak() {
         let ai = s.w.down::<AIPlayer, AISkirmishPlayer>(s.w[s.me].m_ai.unwrap()).unwrap();
         let whom: Vec<u8> = s.w[ai].m_war.m_armies.iter().map(|army| army.m_whom).collect();
         assert_eq!(whom, if guards > 0 { vec![2, 2] } else { vec![2] }, "{guards} guards")
+    }
+}
+
+/// What pays is known by its modules, in dollars a minute, and not by its name: a market by what it puts down, a zone by what lies in the crates that are brought, a house by who sits in it.
+#[test]
+fn what_pays_is_known_by_its_modules() {
+    for order in GAMES {
+        let mut s = among(order, 2);
+        let worth = |s: &mut Skirmish, it: Obj| s.w.ask(|w| worthOf(w, it));
+        for (name, dollars) in [("Market", 600.0), ("Zone", 750.0), ("Clicker", 150.0), ("House", 0.0), ("Barracks", 0.0), ("Warehouse", 0.0), ("Soldier", 0.0)]
+        {
+            let it = s.put(name, 1, 1000.0, -300.0);
+            assert_eq!(worth(&mut s, it), dollars, "{order:?}: {name}")
+        }
+        let (house, clicker) = (s.put("House", 1, 1000.0, -600.0), s.put("Clicker", 1, 1000.0, -560.0));
+        s.w.now(clicker, |w| ContainModuleInterface::addToContain(w, w[house].m_contain.unwrap(), clicker));
+        assert_eq!(worth(&mut s, house), 150.0, "{order:?}: he sits in it")
     }
 }
