@@ -8,6 +8,7 @@ use paint::ground::{KINDS, Kind};
 
 use crate::enhance::Enhance;
 use crate::enhance_grass;
+use crate::enhance_shore;
 use crate::enhance_snow;
 use crate::enhance_tiles;
 use crate::enhance_tracks::{Pressed, READ};
@@ -395,7 +396,7 @@ flat VARYING vec4 secondClass[4];
 const VERTEX_HEAD: &str = "
 #ifdef OWN
 uniform sampler2D classes;
-#endif
+SHORE#endif
 /// How much of its second kind a cell has at a corner
 float shareAt(uvec4 look, int corner) {
 #if defined(OWN) && !defined(THIRDS)
@@ -406,7 +407,7 @@ float shareAt(uvec4 look, int corner) {
 }
 ";
 pub fn vertex_head() -> String {
-    VERTEX_HEAD.replace("QUARTERS", &QUARTERS.map(|bit| format!("{bit}u")).join(", "))
+    VERTEX_HEAD.replace("SHORE", enhance_shore::VERTEX_HEAD).replace("QUARTERS", &QUARTERS.map(|bit| format!("{bit}u")).join(", "))
 }
 /// `look` is the cell's row.
 pub const VERTEX: &str = "
@@ -416,6 +417,12 @@ pub const VERTEX: &str = "
     firstClass[k] = one < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, one), 0);
     secondClass[k] = two < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, two), 0);
   }
+#ifdef SMOOTH
+  worldAndWet.w = 0.;
+  for (int k = 0; k < 4; k++) worldAndWet.w += even[k] * wetAt(cell + ivec2(k == 1 || k == 2, k >= 2));
+#else
+  worldAndWet.w = wetAt(at);
+#endif
 #endif
 ";
 
@@ -513,6 +520,7 @@ float edge(float share, float below, float above, float way) {
   return smoothstep(.2, .8, share + between * (.45 * (above - below) + .5 * way * ragged));
 }
 
+SHORE
 float relief(vec3 lean) {
   float flatly = max(dot(up, sun.xyz), 0.), leaning = max(dot(normalize(up + lean), sun.xyz), 0.);
   return mix(1., clamp((leaning + .1) / (flatly + .1), .3, 1.8), sun.w);
@@ -535,6 +543,7 @@ pub fn pixel() -> String {
     format!("#ifdef OWN\n{READ}#endif\n{PIXEL}")
         .replace("GRASS", &enhance_grass::pixel())
         .replace("TILES", &enhance_tiles::pixel())
+        .replace("SHORE", enhance_shore::PIXEL)
         .replace("MOODS", &MOODS.to_string())
 }
 
@@ -542,12 +551,15 @@ pub fn pixel() -> String {
 pub const PIXEL_COLOUR: &str = "
   lookAround();
   Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
+  float wet = worldAndWet.w;
+  if (wet > 0.) soak(soil, firstClass[0].z, wet);
   vec4 track = pressedAt(world.xy);
   if (track.a > 0.) press(soil, track, firstClass[0].z);
   float share = 1.;
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
+    if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));

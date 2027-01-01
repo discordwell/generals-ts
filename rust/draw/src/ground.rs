@@ -30,6 +30,7 @@ use crate::enhance::{Enhance, Without};
 use crate::enhance_ground::{self, Dust, Own};
 use crate::enhance_holes::{self, Hole, Holes};
 use crate::enhance_light::{self, FINE};
+use crate::enhance_shore;
 use crate::enhance_snow::{self, Winter};
 use crate::enhance_tracks::Pressed;
 use crate::format::{Light, Plain, words};
@@ -65,7 +66,7 @@ const STRETCHED: u32 = 3; // the first one, how many; four places in the texture
 const THIRDS: u32 = 4; // how many; a Third for each, by rows. The old ones are gone.
 const BURNT: u32 = 7; // how many, and whether they have just happened; a Hole of enhance_holes.rs for each
 const OWN: u32 = 5; // how many tiles the map has; a Class of enhance_ground.rs for each. Before the cells
-const WET: u32 = 6; // for each corner a byte, filled up to whole words: whether it lies below water
+const WET: u32 = 6; // for each corner a byte, filled up to whole words: how high the water above it stands, in steps, or 0
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -204,8 +205,10 @@ fn add(all: &mut Vec<Rect>, new: Rect) {
 pub struct Ground {
     pub head: Head,
     heights: Vec<u8>,
-    /// Empty: nobody has asked yet.
+    /// How high water stands above each corner, in steps, 0 if there is none. Empty: nobody has said it yet.
     wet: Vec<u8>,
+    /// What enhance_shore.rs has made of it, or 0
+    shore: u32,
     sun: Sun,
     lamps: Vec<Light>,
     /// Corners whose light the card has to get anew
@@ -285,7 +288,11 @@ impl Ground {
                         }
                     }
                 }
-                WET => ground.wet = from.words(ground.heights.len().div_ceil(4))?.iter().flat_map(|word| word.to_le_bytes()).collect(),
+                WET => {
+                    ground.wet = from.words(ground.heights.len().div_ceil(4))?.iter().flat_map(|word| word.to_le_bytes()).collect();
+                    gl::delete_texture(ground.shore);
+                    ground.shore = enhance_shore::on_card(&ground.wet[..ground.heights.len()], &ground.heights, [ground.head.columns, ground.head.rows]);
+                }
                 _ => return None,
             }
         }
@@ -315,7 +322,7 @@ impl Ground {
         let (arrays, [list_buffer, thirds_buffer], programs, own, winter, holes) = match old {
             Some(mut old) => {
                 old.holes.clear();
-                for texture in [old.corners, old.cells, old.stretched.texture] {
+                for texture in [old.corners, old.cells, old.stretched.texture, old.shore] {
                     gl::delete_texture(texture);
                 }
                 (old.arrays, [old.list_buffer, old.thirds_buffer], old.programs, old.own.next(), old.winter, old.holes)
@@ -330,6 +337,7 @@ impl Ground {
             head,
             heights: vec![0; (columns * rows) as usize],
             wet: Vec::new(),
+            shore: 0,
             sun: Sun::default(),
             lamps: Vec::new(),
             changed: Vec::new(),
@@ -824,6 +832,8 @@ impl Ground {
             self.own.bind();
             gl::active_texture(gl::TEXTURE0 + enhance_holes::UNIT);
             gl::bind_texture(gl::TEXTURE_2D, self.hollow.texture);
+            gl::active_texture(gl::TEXTURE0 + enhance_shore::UNIT);
+            gl::bind_texture(gl::TEXTURE_2D, self.shore);
         }
         let lights = &lights[..lights.len().min(LIGHTS)];
         let Head { border, cell, step, texel, .. } = self.head;
@@ -986,8 +996,14 @@ pub(crate) const CORNERS: u32 = 4;
 pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 /// Where the pictures of the ground's program lie that are not the tape's, which has 0 to 3. More stand in `Own::UNITS`.
-const OURS: [(&str, u32); 5] =
-    [("corners", CORNERS), ("cells", CELLS_UNIT), ("stretched", STRETCHED_UNIT), ("lies", enhance_snow::LIES), ("holes", enhance_holes::UNIT)];
+const OURS: [(&str, u32); 6] = [
+    ("corners", CORNERS),
+    ("cells", CELLS_UNIT),
+    ("stretched", STRETCHED_UNIT),
+    ("lies", enhance_snow::LIES),
+    ("holes", enhance_holes::UNIT),
+    ("shore", enhance_shore::UNIT),
+];
 
 /// `cuts`: into so many each cell is cut each way
 fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Program {
@@ -1038,7 +1054,8 @@ VARYING vec4 pictures;
 VARYING vec4 colour;
 VARYING vec4 thrown;
 #ifdef LEANS
-VARYING vec3 world;
+VARYING vec4 worldAndWet; // No card has to bring more than fifteen of these.
+#define world worldAndWet.xyz
 VARYING vec3 upward;
 #endif
 #ifdef FINE

@@ -19,6 +19,7 @@ pub mod enhance_own;
 pub mod enhance_powder;
 pub mod enhance_relief;
 pub mod enhance_shapes;
+pub mod enhance_shore;
 pub mod enhance_snow;
 pub mod enhance_tiles;
 pub mod enhance_tracks;

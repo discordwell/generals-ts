@@ -1,7 +1,7 @@
 // The ground of the map as the engine has it, in the words that rust/draw/src/ground.rs takes: heights, the pictures of each cell and the light of the sun. Told once whole, and then what has changed.
 
 import {
-  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref,
+  type BaseHeightMapRenderObjClass, DX8Wrapper, G, GroundPart, type GroundRows, type LightClass, LightClass_LightType, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, type RTS3DScene, ShaderClass, TEXTURE_WIDTH, Vector3, W3DDisplay, type WorldHeightMap, ref, waterAtCorners,
 } from '../engine/all.ts'
 import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
@@ -75,7 +75,7 @@ function light(to: Words, from: LightClass): boolean {
   return true
 }
 
-/** Which corners of the map lie below water, in the words that the crate takes: `bytes` has one for each of them. */
+/** Which corners of the map lie below water, in the words that the crate takes: `bytes` has for each of them how high the water stands, in steps of the map's heights, and 0 where there is none. */
 export class WetGround {
   readonly words: Uint32Array
   private readonly bytes: Uint8Array
@@ -89,8 +89,10 @@ export class WetGround {
     this.words[0] = WET
     this.bytes = new Uint8Array(this.words.buffer, 4)
     this.bytes.set(G.TheTerrainLogic!.areCornersUnderwater(-this.border, -this.border, this.columns, rows))
+    const { heights, corners } = waterAtCorners(-this.border, -this.border, this.columns, rows, MAP_XY_FACTOR), steps = heights.map(height => Math.min(255, Math.max(1, Math.round(height / MAP_HEIGHT_SCALE))))
+    for (let at = 0; at < corners.length; at++) if (this.bytes[at]) this.bytes[at] = steps[corners[at]!]!
   }
-  at(x: number, y: number): boolean { return this.bytes[(Math.round(y / MAP_XY_FACTOR) + this.border) * this.columns + Math.round(x / MAP_XY_FACTOR) + this.border] === 1 }
+  at(x: number, y: number): boolean { return this.bytes[(Math.round(y / MAP_XY_FACTOR) + this.border) * this.columns + Math.round(x / MAP_XY_FACTOR) + this.border] !== 0 }
 }
 
 const dynamic = new Words()
@@ -124,6 +126,9 @@ export class GroundTeller {
   /** Some of it is snow. */
   hasSnow = false
 
+  /** So many pictures until the water is told: when the first one of a map is drawn not all of it has been read yet. */
+  private untilWater = 0
+
   /** The crate begins anew. */
   forget(): void { this.map = null }
 
@@ -134,7 +139,9 @@ export class GroundTeller {
     if (this.map !== map || this.height !== map.m_terrainTexHeight || this.heights.length !== map.getXExtent() * map.getYExtent()) {
       this.tellAll(map)
       this.burn(terrain.m_scorches, false)
+      this.untilWater = 3
     } else this.tellHeights(map)
+    if (this.untilWater > 0 && --this.untilWater === 0) this.send(new WetGround(map).words)
     this.tellSun(terrain)
   }
 

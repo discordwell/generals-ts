@@ -98,7 +98,6 @@ export class CrateTracks implements TrackRows {
       if (!this.lies) {
         const ground = G.TheTerrainRenderObject!
         this.lies = { roads: new Roads(ground.m_roadBuffer!), water: new WetGround(ground.getMap()!) }
-        this.tape.tellCrate(TELL.GROUND, 0, this.lies.water.words) // What flies up there is spray and no dust.
       }
       const isOnBridge = (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) !== PathfindLayerEnum.LAYER_GROUND
       if (!isOnBridge && this.lies.water.at(x, y)) return this.lift(whose)
