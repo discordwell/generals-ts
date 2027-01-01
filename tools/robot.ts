@@ -1822,7 +1822,9 @@ export class Robot {
     if (said) this.fault('the start page says something after the end of a game', said)
     await page.locator('#play').click()
     const worker = await begun
-    const menu = async (): Promise<boolean> => (await worker.evaluate('typeof Engine !== "undefined" && Engine.G.TheShell?.top() != null')) as boolean
+    const IS_THERE = 'typeof Engine !== "undefined" && Engine.G.TheShell?.top() != null'
+    // Firefox crashes when its debugger asks a worker that reads a file: there the page asks, as in tools/play.ts.
+    const menu = async (): Promise<boolean> => (options.browser ? await page.evaluate(code => (window as unknown as { ask(code: string): Promise<boolean> }).ask(code), IS_THERE) : await worker.evaluate(IS_THERE)) as boolean
     for (let tries = 0; !(await menu()); tries++) {
       if (tries > 60) return this.fault('a second start from the start page does not reach the menu')
       await new Promise(resolve => setTimeout(resolve, 1000))
