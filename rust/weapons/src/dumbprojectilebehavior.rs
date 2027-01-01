@@ -59,6 +59,7 @@ impl DumbProjectileBehavior {
         loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileIsArmed: |_, _| true,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
@@ -68,7 +69,7 @@ impl DumbProjectileBehavior {
         ..ModuleClass::of::<Self>()
     };
 
-    /// projectileLaunchAtObjectOrPosition: Prepares the missile for launch via proper weapon-system channels. Then the actual firing, by a Bezier curve with points parameterized in ini
+    /// projectileLaunchAtObjectOrPosition: Prepares the missile for launch via proper weapon-system channels
     fn launch(w: &mut Now, this: Idx<Self>, launch: &ProjectileLaunch) {
         let (d, now) = (data::<DumbProjectileBehaviorModuleData>(w, this), w.getFrame());
         let Some(projectile) = w.owner::<_, Object>(this) else { return };
@@ -79,12 +80,18 @@ impl DumbProjectileBehavior {
         it.m_detonationWeaponTmpl = launch.detWeap;
         it.m_lifespanFrame = now.wrapping_add(d.m_maxLifespan);
         Weapon::positionProjectileForLaunch(w, projectile, Some(launch.launcher), launch.slot, launch.barrel);
+        Self::fire(w, this, launch.victim, launch.victimPos, launch.detWeap)
+    }
+    /// projectileFireAtObjectOrPosition: the actual firing, by a Bezier curve with points parameterized in ini
+    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D, detWeap: WeaponTemplateRef) {
+        let d = data::<DumbProjectileBehaviorModuleData>(w, this);
+        let Some(projectile) = w.owner::<_, Object>(this) else { return };
 
         // if an object, aim at the center, not the ground part
-        let to = launch.victim.map_or(launch.victimPos, |victim| w[victim].m_geometryInfo.getCenterPosition(w[victim].getPosition()));
+        let to = victim.map_or(victimPos, |victim| w[victim].m_geometryInfo.getCenterPosition(w[victim].getPosition()));
         let mut speed = 0.0;
-        if launch.detWeap.is_some() {
-            let t = &rules(w).TheWeaponStore[launch.detWeap];
+        if detWeap.is_some() {
+            let t = &rules(w).TheWeaponStore[detWeap];
             speed = t.m_weaponSpeed;
             if t.m_isScaleWeaponSpeed {
                 // Some weapons want to scale their start speed to the range

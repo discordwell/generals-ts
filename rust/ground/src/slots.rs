@@ -44,6 +44,7 @@ pub fn fill() {
     slots::TerrainLogic_objectInteractsWithBridgeLayer
         .fill(|w, obj, layer, considerBridgeHealth| ground(w).objectInteractsWithBridgeLayer(w, obj, layer, considerBridgeHealth));
     slots::TerrainLogic_getExtent.fill(|w| ground(w).getExtent());
+    slots::TerrainLogic_getExtentIncludingBorder.fill(|w| ground(w).getExtentIncludingBorder());
     slots::TerrainLogic_getMaximumPathfindExtent.fill(|w| ground(w).getMaximumPathfindExtent());
     slots::TerrainLogic_alignOnTerrain.fill(|w, angle, pos| Some(ground(w).alignOnTerrain(w, angle, pos, true).0));
     slots::TerrainLogic_isClearLineOfSight.fill(|w, pos, posOther| ground(w).m_map.isClearLineOfSight(pos, posOther));

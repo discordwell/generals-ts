@@ -405,6 +405,9 @@ impl PhysicsBehavior {
         // it's not good enough to check for airborne being different between the start and end of this func... we have to compare since last frame,
         // since (if we're held by a parachute, for instance) we might have been moved by other bits of code!
         if w[this].getFlag(Flag::WAS_AIRBORNE_LAST_FRAME) && !airborneAtEnd && !w[this].getFlag(Flag::IMMUNE_TO_FALLING_DAMAGE) {
+            // the normal always points straight down, though we could get the alignWithTerrain() normal if it proves interesting
+            let pos = *w[me].getPosition();
+            crate::contacts::meetsGround(w, &pos, &Coord3D { x: 0.0, y: 0.0, z: -1.0 });
             // don't bother trying to remember how far we've fallen; instead, we back-calc it from our speed & gravity... v = sqrt(2*g*h).
             // (note that m_minFallSpeedForDamage is always POSITIVE.)
             // also note: since projectiles are immune to falling damage, don't even bother doing this check here.

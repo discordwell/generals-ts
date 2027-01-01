@@ -99,10 +99,7 @@ fn create(w: &mut Now, ocl: ObjectCreationListRef, at: &At, to: Option<Coord3D>)
                 }
                 None
             }
-            (ObjectCreationNugget::DeliverPayload(_), _) => {
-                notYet("DeliverPayloadNugget.create");
-                None
-            }
+            (ObjectCreationNugget::DeliverPayload(d), Some(source)) => to.and_then(|to| DeliverPayloadNugget_create(w, d, source, &at.pos, &to, true)),
             _ => None,
         };
         first = first.or(made)

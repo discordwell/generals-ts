@@ -63,6 +63,11 @@ calls! {
     fn Object_removeUpgrade(w: &mut Now, this: Obj, upgrade: UpgradeTemplateRef);
     /// findSpecialAbilityUpdate( type ) and isActive: it is at work with this ability just now
     fn Object_isUsingAbility(w: &W, this: Obj, ability: SpecialPowerType) -> bool = false;
+    // air
+    /// DeliverPayloadNugget::create: planes that fly from the first place to the second with all that the nugget says. Without `createOwner` the object itself does.
+    fn DeliverPayloadNugget_create(w: &mut Now, nugget: &::rules::DeliverPayloadNugget, primaryObj: Obj, primary: &Coord3D, secondary: &Coord3D, createOwner: bool) -> Option<Obj> = None;
+    /// If it is a plane that delivers: there, as its own module says. False if it is none.
+    fn DeliverPayloadAIUpdate_deliverPayloadViaModuleData(w: &mut W, pos: &Coord3D) -> bool = false;
     // scripts
     // logic
     /// ThingFactory::newObject

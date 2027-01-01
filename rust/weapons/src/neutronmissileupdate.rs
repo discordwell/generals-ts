@@ -59,6 +59,9 @@ const STRAIGHT_DOWN_SLOW_FACTOR: Real = 0.5;
 
 class!(NeutronMissileUpdate = classes::NEUTRON_MISSILE_UPDATE, private, is UpdateModule BehaviorModule);
 
+/// The number of its circle on the ground
+const DECAL: u8 = 0;
+
 impl NeutronMissileUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
@@ -70,6 +73,7 @@ impl NeutronMissileUpdate {
         onDie: Some(|w, this, _| Self::clearDecal(w, own(this))),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launchAt(w, own(this), launch),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, _| Self::fire(w, own(this), victim, *pos),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
@@ -79,25 +83,36 @@ impl NeutronMissileUpdate {
         ..ModuleClass::of::<Self>()
     };
 
-    /// Prepares the missile for launch via proper weapon-system channels, and fires it.
+    /// Prepares the missile for launch via proper weapon-system channels
     fn launchAt(w: &mut Now, this: Idx<Self>, launch: &ProjectileLaunch) {
-        let (d, now, launcherID) = (data::<NeutronMissileUpdateModuleData>(w, this), w.getFrame(), w.getID(launch.launcher));
+        let launcherID = w.getID(launch.launcher);
         let itsVelocity = w[launch.launcher].m_physics.map_or(Coord3D::default(), |physics| w[physics].m_vel);
-        // in this case, we are aiming at the ground and need to stay aiming at the ground.
-        let target = launch.victim.map_or(launch.victimPos, |victim| *w[victim].getPosition());
         let exhaust = match launch.detWeap.is_some() {
             true => rules(w).TheWeaponStore[launch.detWeap].m_projectileExhausts[w[launch.launcher].m_experienceTracker.m_currentLevel.0 as usize],
             false => ParticleSystemTemplateRef::NONE,
         };
         let it = &mut w[this];
         (it.m_launcherID, it.m_attach_wslot, it.m_attach_specificBarrelToUse, it.m_vel) = (launcherID, launch.slot, launch.barrel, itsVelocity);
-        (it.m_state, it.m_stateTimestamp, it.m_exhaustSysTmpl) = (State::LAUNCH, now, exhaust);
+        it.m_exhaustSysTmpl = exhaust;
+        Self::fire(w, this, launch.victim, launch.victimPos)
+    }
+    /// The actual firing of the missile once setup.
+    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D) {
+        let (d, now, me) = (data::<NeutronMissileUpdateModuleData>(w, this), w.getFrame(), w.owner::<_, Object>(this));
+        // in this case, we are aiming at the ground and need to stay aiming at the ground.
+        let target = victim.map_or(victimPos, |victim| *w[victim].getPosition());
+        let it = &mut w[this];
+        (it.m_state, it.m_stateTimestamp) = (State::LAUNCH, now);
         (it.m_targetPos, it.m_intermedPos) = (target, Coord3D { z: target.z + d.m_targetFromDirectlyAbove, ..target });
-        w[this].m_deliveryDecal.m_empty = false;
-        notYet("the circle on the ground where a nuclear missile comes down")
+        let Some(me) = me else { return };
+        let (player, mut decal) = (Object::getPlayerIndex(w, me), std::mem::take(&mut w[this].m_deliveryDecal));
+        decal.createRadiusDecal(&mut w.be(me), DECAL, &d.m_deliveryDecalTemplate, &target, d.m_deliveryDecalRadius, player);
+        w[this].m_deliveryDecal = decal
     }
     fn clearDecal(w: &mut Now, this: Idx<Self>) {
-        w[this].m_deliveryDecal.m_empty = true
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let mut decal = std::mem::take(&mut w[this].m_deliveryDecal);
+        decal.clear(&mut w.be(me), DECAL)
     }
 
     /// Implement LAUNCH state

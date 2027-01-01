@@ -23,7 +23,7 @@ use xfer::{Saved, Xfer, xferVersion};
 
 fields! {
     in Rules;
-    #[derive(Clone)]
+    #[derive(Clone, PartialEq)]
     pub struct RadiusDecalTemplate, state {
         m_name: AsciiString, state, "Texture": INI::parseAsciiString;
         m_shadowType: u32 = ShadowType::SHADOW_ALPHA_DECAL.0 as u32, state, "Style": INI::parseBitString32(TheShadowNames);

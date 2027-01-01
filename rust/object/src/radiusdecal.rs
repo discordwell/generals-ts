@@ -18,7 +18,9 @@
 
 //! Translated to Rust and changed: RadiusDecal.h: a circle on the ground that shows how far something reaches. The logic keeps which one there is, and the picture draws it.
 
+use crate::*;
 use fields::fields;
+use math::basetype::Coord3D;
 use xfer::{Snapshot, Xfer, XferMode};
 
 fields! {
@@ -34,5 +36,35 @@ impl Snapshot for RadiusDecal {
             *self = Self::default()
         }
         Ok(())
+    }
+}
+
+/// What a player sees of one: the number `place` tells the circles of a thing from each other, and `player` is whose it is.
+#[derive(Clone, PartialEq, Debug)]
+pub struct DecalSeen {
+    pub who: ObjectID,
+    pub place: u8,
+    pub player: u8,
+    pub template: RadiusDecalTemplate,
+    pub pos: Coord3D,
+    pub radius: Real,
+}
+
+impl RadiusDecal {
+    /// RadiusDecalTemplate::createRadiusDecal. `place` tells the circles of one thing from each other: each has its own number there.
+    pub fn createRadiusDecal(&mut self, w: &mut W, place: u8, template: &RadiusDecalTemplate, pos: &Coord3D, radius: Real, owningPlayer: Option<u8>) {
+        self.clear(w, place);
+        let Some(player) = owningPlayer.filter(|_| !template.m_name.is_empty() && radius > 0.0) else { return };
+        // it is now considered nonEmpty, regardless of who sees it
+        self.m_empty = false;
+        let who = w.getID(w.me().idx());
+        let decal = Box::new(DecalSeen { who, place, player, template: template.clone(), pos: *pos, radius });
+        show(w, Audience::Place, Seen::Decal { decal })
+    }
+    pub fn clear(&mut self, w: &mut W, place: u8) {
+        if !std::mem::replace(&mut self.m_empty, true) {
+            let who = w.getID(w.me().idx());
+            show(w, Audience::Place, Seen::DecalEnds { who, place })
+        }
     }
 }

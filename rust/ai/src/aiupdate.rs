@@ -28,7 +28,7 @@ use object::{INVALID_STATE_ID, *};
 use weapons::{ObjectWeapons, WeaponMembers};
 use world::notYet;
 
-fn damageState(w: &W, obj: Obj) -> BodyDamageType {
+pub fn damageState(w: &W, obj: Obj) -> BodyDamageType {
     Object::getActiveBody(w, obj).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState)
 }
 
@@ -1232,7 +1232,7 @@ impl AIUpdateInterface {
             C::AICMD_MOVE_TO_OBJECT => Self::privateMoveToObject(w, this, obj, source),
             C::AICMD_TIGHTEN_TO_POSITION => Self::privateToPosition(w, this, pos, source, AIStateType::AI_MOVE_AND_TIGHTEN),
             C::AICMD_MOVE_TO_POSITION_AND_EVACUATE => Self::privateToPosition(w, this, pos, source, AIStateType::AI_MOVE_AND_EVACUATE),
-            C::AICMD_MOVE_TO_POSITION_AND_EVACUATE_AND_EXIT => Self::privateToPosition(w, this, pos, source, AIStateType::AI_MOVE_AND_EVACUATE_AND_EXIT),
+            C::AICMD_MOVE_TO_POSITION_AND_EVACUATE_AND_EXIT => Self::privateMoveToAndEvacuateAndExit(w, this, pos, source),
             C::AICMD_IDLE => Self::privateIdle(w, this, source),
             C::AICMD_FOLLOW_PATH => Self::privateFollowPath(w, this, &parms.m_coords, obj, source, false),
             C::AICMD_FOLLOW_PATH_APPEND => Self::privateFollowPathAppend(w, this, pos, source),
@@ -1461,6 +1461,15 @@ impl AIUpdateInterface {
         Self::setNotBlocked(w, this);
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, state);
+    }
+    fn privateMoveToAndEvacuateAndExit(w: &mut W, this: Ai, pos: &Coord3D, cmdSource: CommandSourceType) {
+        if !Object::isMobile(w, w.me().idx()) {
+            return;
+        }
+        Self::setGoalAnew(w, this, None, pos, cmdSource);
+        if !DeliverPayloadAIUpdate_deliverPayloadViaModuleData(w, pos) {
+            AIStateMachine::setState(w, this, AIStateType::AI_MOVE_AND_EVACUATE_AND_EXIT);
+        }
     }
     fn privateToObject(w: &mut W, this: Ai, obj: Option<Obj>, cmdSource: CommandSourceType, state: AIStateType) {
         if !Object::isMobile(w, w.me().idx()) {

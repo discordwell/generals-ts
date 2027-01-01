@@ -3,7 +3,6 @@
 use enums::*;
 use math::basetype::{Coord3D, Region3D};
 use object::*;
-use partition::PartitionManager;
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
@@ -19,12 +18,12 @@ pub struct Field {
 }
 pub fn field((order, steps, threads): (Order, u32, usize), things: &str) -> Field {
     let mut rules = Rules::default();
-    (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox) = (-0.07, 100);
+    (rules.TheGlobalData.m_gravity, rules.TheGlobalData.m_baseValuePerSupplyBox, rules.TheGlobalData.m_partitionCellSize) = (-0.07, 100, 40.0);
     INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
     let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(threads)));
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
-    w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(2000.0, 1.0) }, 40.0, order == Order::Exact));
+    logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: corner(0.0, 0.0), hi: corner(2000.0, 1.0) }));
     let list = w.the_mut::<PlayerList>();
     list.setPlayerRelationship(1, 1, Relationship::ALLIES);
     list.setPlayerRelationship(0, 1, Relationship::NEUTRAL);

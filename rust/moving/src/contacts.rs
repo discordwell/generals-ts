@@ -90,7 +90,7 @@ impl PhysicsBehavior {
             if let Some(container) = container {
                 // if we are in a container, tell the container we collided with the ground. (handy for parachutes.)
                 let (loc, normal) = (*loc, *normal);
-                w.then(rank::CONTAIN, container, move |w| landed(w, container, &loc, &normal))
+                w.then(rank::CONTAIN, container, move |w| meetsGround(&mut w.be(container), &loc, &normal))
             }
             return;
         };
@@ -325,17 +325,17 @@ impl PhysicsBehavior {
     }
 }
 
-/// Object::onCollide with the ground, for whom somebody hangs on: each of its modules hears it.
-fn landed(w: &mut Now, container: Obj, loc: &Coord3D, normal: &Coord3D) {
-    for &module in w[container].m_behaviors.clone().iter() {
+/// Object::onCollide with the ground, for whose turn it is: each of its modules hears it.
+pub(crate) fn meetsGround(w: &mut W, loc: &Coord3D, normal: &Coord3D) {
+    let modules = w[w.me()].m_behaviors.clone();
+    for &module in modules.iter() {
         // One of them may have been its end.
-        if w[container].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS) {
+        if w[w.me()].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS) {
             return;
         }
         if let Some(onCollide) = moduleClass(w, module).onCollide {
-            let mut w = w.be(container);
             let module = w.mine(module);
-            onCollide(&mut w, module, None, loc, normal)
+            onCollide(w, module, None, loc, normal)
         }
     }
 }

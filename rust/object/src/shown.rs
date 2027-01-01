@@ -57,6 +57,10 @@ pub enum Seen {
     Smoke { system: NameKeyType, who: ObjectID, pos: Coord3D, slot: u32 },
     /// Those of them with these numbers bring forth nothing more.
     SmokeEnds { who: ObjectID, slots: Range<u32> },
+    /// A circle on the ground. One with the same number of the same thing goes.
+    Decal { decal: Box<DecalSeen> },
+    /// It goes, and nothing comes for it.
+    DecalEnds { who: ObjectID, place: u8 },
     /// The ground is burnt there.
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like

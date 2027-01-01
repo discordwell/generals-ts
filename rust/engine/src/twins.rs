@@ -368,6 +368,9 @@ mod kind {
     pub const DESELECTED: u32 = 35;
     /// Done of object/src/shown.rs
     pub const DONE: u32 = 40;
+    // src/rust/air.ts
+    pub const DECAL: u32 = 60;
+    pub const DECAL_ENDS: u32 = 61;
     // What src/rust/small.ts shows
     pub const MISC_SOUND: u32 = 23;
     pub const HEALED: u32 = 24;
@@ -540,6 +543,19 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend(coord(pos));
             to.extend([seconds.to_bits(), risePerSecond.to_bits()]);
             text(to, name)
+        }
+        Seen::Decal { decal } => {
+            let (who, t) = (decal.who.0 as u32, &decal.template);
+            begin(to, kind::DECAL);
+            to.extend([who, decal.place as u32, decal.player as u32]);
+            to.extend(coord(&decal.pos));
+            to.extend([decal.radius, t.m_minOpacity, t.m_maxOpacity].map(Real::to_bits));
+            to.extend([t.m_shadowType, t.m_opacityThrobTime, t.m_color as u32, t.m_onlyVisibleToOwningPlayer as u32]);
+            text(to, &t.m_name)
+        }
+        Seen::DecalEnds { who, place } => {
+            begin(to, kind::DECAL_ENDS);
+            to.extend([who.0 as u32, *place as u32])
         }
         Seen::SubObjects { who, show, hide } => {
             begin(to, kind::SUB_OBJECTS);

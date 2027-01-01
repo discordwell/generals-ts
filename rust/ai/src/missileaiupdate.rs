@@ -88,6 +88,7 @@ impl MissileAIUpdate {
         update: Some(|w, this| Self::update(w, this.cast())),
         projectile: Some(&ProjectileUpdateInterface {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
+            projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
@@ -107,27 +108,32 @@ impl MissileAIUpdate {
         AIUpdateInterface::withCurLocomotor(w, this.up(), |loco, _| (loco.m_maxAccel, loco.m_maxTurnRate) = (maxAcceleration, maxTurnRate));
     }
 
-    /// projectileLaunchAtObjectOrPosition: Prepares the missile for launch via proper weapon-system channels, and then the actual firing.
+    /// projectileLaunchAtObjectOrPosition: Prepares the missile for launch via proper weapon-system channels
     fn launch(w: &mut Now, this: Idx<Self>, launch: &ProjectileLaunch) {
-        let d = data::<MissileAIUpdateModuleData>(w, this);
         let Some(obj) = w.owner::<_, Object>(this) else { return };
         let (launcherID, bonus) = (w.getID(launch.launcher), w[launch.launcher].m_weaponBonusCondition);
         let it = &mut w[this];
-        (it.m_launcherID, it.m_detonationWeaponTmpl, it.m_extraBonusFlags) = (launcherID, launch.detWeap, bonus);
+        (it.m_launcherID, it.m_extraBonusFlags) = (launcherID, bonus);
         Weapon::positionProjectileForLaunch(w, obj, Some(launch.launcher), launch.slot, launch.barrel);
-
+        Self::fire(w, this, launch.victim, launch.victimPos, launch.detWeap)
+    }
+    /// projectileFireAtObjectOrPosition: Actually fire this missile.
+    fn fire(w: &mut Now, this: Idx<Self>, victim: Option<Obj>, victimPos: Coord3D, detWeap: WeaponTemplateRef) {
+        let d = data::<MissileAIUpdateModuleData>(w, this);
+        let Some(obj) = w.owner::<_, Object>(this) else { return };
+        w[this].m_detonationWeaponTmpl = detWeap;
         let mut w = w.be(obj);
         let this = w.mine(this);
         let mut initialVelToUse = d.m_initialVel;
-        if d.m_useWeaponSpeed && launch.detWeap.is_some() {
-            let weaponSpeed = rules(&w).TheWeaponStore[launch.detWeap].m_weaponSpeed;
+        if d.m_useWeaponSpeed && detWeap.is_some() {
+            let weaponSpeed = rules(&w).TheWeaponStore[detWeap].m_weaponSpeed;
             initialVelToUse = weaponSpeed;
             let hasLoco = AIUpdateInterface::withCurLocomotor(&mut w, this.up(), |loco, _| (loco.m_maxSpeed, loco.m_maxAccel) = (weaponSpeed, weaponSpeed));
             if hasLoco.is_some() {
                 w[this].m_maxAccel = weaponSpeed
             }
         }
-        let (pos, victimPos) = (*w[obj].getPosition(), launch.victimPos);
+        let pos = *w[obj].getPosition();
         let xyDist = (sqr(victimPos.x - pos.x) + sqr(victimPos.y - pos.y)).sqrt();
         let xyDist = if xyDist < 1.0 { 1.0 } else { xyDist };
         let deltaZ = victimPos.z - pos.z;
@@ -150,7 +156,7 @@ impl MissileAIUpdate {
         Self::switchToState(&mut w, this, State::LAUNCH);
         w[this].m_isTrackingTarget = false;
         // Missiles do their thing by colliding with something and exploding. So they Move to the target instead of Attacking the target.
-        match launch.victim.filter(|_| d.m_tryToFollowTarget) {
+        match victim.filter(|_| d.m_tryToFollowTarget) {
             Some(victim) => Self::follow(&mut w, this, victim),
             None => {
                 // Otherwise, we are just a Coord shot.
@@ -164,7 +170,7 @@ impl MissileAIUpdate {
             }
         }
         if !RTS::GENERALS() {
-            AIUpdateInterface::setCurrentVictim(&mut w, this.up(), launch.victim) // extending access to the victim via the parent class
+            AIUpdateInterface::setCurrentVictim(&mut w, this.up(), victim) // extending access to the victim via the parent class
         }
         w[this].m_prevPos = *w[obj].getPosition()
     }

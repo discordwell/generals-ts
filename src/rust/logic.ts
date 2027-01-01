@@ -9,6 +9,7 @@ import {
   type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferMode,
 } from '../engine/all.ts'
+import { forgetDecals, seeAir, throb } from './air.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
@@ -153,6 +154,7 @@ export class RustLogic {
 
   private begin(logic: GameLogic): void {
     if (!this.hasHooks) this.hook()
+    forgetDecals()
     this.put(handedOver(logic))
     const names = this.call(() => this.exports.play_begin(this.threads))
     this.templates = Array.from({ length: names.int }, () => {
@@ -201,6 +203,7 @@ export class RustLogic {
       }
 
       shimmer(logic.getFrame())
+      throb()
       this.lookAround()
       // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
@@ -305,7 +308,7 @@ export class RustLogic {
         break
       }
       default: {
-        const isKnown = readMore(kind, audience, player, words, logic) || readDying(kind, words, logic) || seeSmall(kind, isMine, words, logic)
+        const isKnown = readMore(kind, audience, player, words, logic) || readDying(kind, words, logic) || seeSmall(kind, isMine, words, logic) || seeAir(kind, words, logic)
         if (!isKnown) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
       }
     }
