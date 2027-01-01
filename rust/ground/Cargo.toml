@@ -19,3 +19,6 @@ rules = { path = "../rules" }
 text = { path = "../text" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
+
+[dev-dependencies]
+threads = { path = "../threads" }

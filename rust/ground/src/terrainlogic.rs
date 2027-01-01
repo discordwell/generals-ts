@@ -300,24 +300,26 @@ impl TerrainLogic {
     }
     /// Returns the layer id for the bridge, if any, at this destination.  Otherwise return LAYER_GROUND.
     pub fn getLayerForDestination(&self, w: &W, pos: &Coord3D) -> PathfindLayerEnum {
-        self.layerFor(w, pos, false, |best, delta| delta.abs() < best.abs())
+        self.layerFor(w, pos, false, Real::abs, |best, delta| delta < best)
     }
     /// this is just like getLayerForDestination, but always return the highest layer that will be <= z at that point (unlike getLayerForDestination, which will return the closest layer)
     pub fn getHighestLayerForDestination(&self, w: &W, pos: &Coord3D, onlyHealthyBridges: bool) -> PathfindLayerEnum {
         // must be ABOVE (or on) the bridge for this call. (srj)
-        self.layerFor(w, pos, onlyHealthyBridges, |best, delta| delta >= 0.0 && delta.abs() < best.abs())
+        self.layerFor(w, pos, onlyHealthyBridges, |above| above, |best, delta| delta >= 0.0 && delta.abs() < best.abs())
     }
-    fn layerFor(&self, w: &W, pos: &Coord3D, onlyHealthyBridges: bool, isBetter: fn(Real, Real) -> bool) -> PathfindLayerEnum {
+    /// `distance`: of how far it is above something, or with less than 0 below it
+    fn layerFor(&self, w: &W, pos: &Coord3D, onlyHealthyBridges: bool, distance: fn(Real) -> Real, isBetter: fn(Real, Real) -> bool) -> PathfindLayerEnum {
         let wallHeight = Pathfinder_getWallHeight(w);
-        let mut best = (pos.z - self.getGroundHeight(pos.x, pos.y), PathfindLayerEnum::LAYER_GROUND);
-        if best.0 > wallHeight / 2.0 && Pathfinder_isPointOnWall(w, pos) && isBetter(best.0, pos.z - wallHeight) {
-            best = (pos.z - wallHeight, PathfindLayerEnum::LAYER_WALL)
+        let mut best = (distance(pos.z - self.getGroundHeight(pos.x, pos.y)), PathfindLayerEnum::LAYER_GROUND);
+        let toWall = distance(pos.z - wallHeight);
+        if best.0 > wallHeight / 2.0 && Pathfinder_isPointOnWall(w, pos) && isBetter(best.0, toWall) {
+            best = (toWall, PathfindLayerEnum::LAYER_WALL)
         }
         for bridge in &self.m_bridges {
             if onlyHealthyBridges && bridge.isBroken() || !bridge.isPointOnBridge(pos) {
                 continue;
             }
-            let delta = pos.z - bridge.getBridgeHeight(pos);
+            let delta = distance(pos.z - bridge.getBridgeHeight(pos));
             if isBetter(best.0, delta) {
                 best = (delta, bridge.m_layer)
             }

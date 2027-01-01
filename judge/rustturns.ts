@@ -105,10 +105,10 @@ function leaveOut(): void {
   // The numbers of its beams and flares are the picture's.
   const cannon = ParticleUplinkCannonUpdate.prototype, xferCannon = cannon.xfer, none = new Int32Array(16)
   cannon.xfer = function (xfer) {
-    const { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID } = this
-    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs: none, m_laserBeamIDs: none, m_groundToOrbitBeamID: 0, m_orbitToTargetBeamID: 0, m_connectorSystemID: 0, m_laserBaseSystemID: 0 })
+    const { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID, m_connectorNodePosition, m_laserOriginPosition } = this
+    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs: none, m_laserBeamIDs: none, m_groundToOrbitBeamID: 0, m_orbitToTargetBeamID: 0, m_connectorSystemID: 0, m_laserBaseSystemID: 0, m_connectorNodePosition: nowhere, m_laserOriginPosition: nowhere })
     xferCannon.call(this, xfer)
-    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID })
+    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID, m_connectorNodePosition, m_laserOriginPosition })
   }
   const garrison = GarrisonContain.prototype, xferGarrison = garrison.xfer
   garrison.xfer = function (xfer) {
