@@ -3,7 +3,7 @@
 
 import { USUAL_SLOTS } from '../../net/protocol.ts'
 import type { Entry } from '../../net/room.ts'
-import { codeOfLink, DIRECT, forgetLastRoom, hasSeat, knownWord, lastRoom } from './room.ts'
+import { codeOfLink, forgetLastRoom, hasSeat, knownWord, lastRoom } from './room.ts'
 
 /** Milliseconds from one question to the next, as long as the start page is there. Somebody may have gone, or the match is over. */
 const AGAIN = 20_000
@@ -47,7 +47,7 @@ export class Door {
     const [last = ''] = this.isWanted() && codeOfLink() === '' ? (await lastRoom()).split('#') : []
     const code = codeOfLink() || last, { isStrange } = this, seat = knownWord(code)
     if (code === '' || !this.isWanted()) return this.hear('open')
-    const [answer = '', slots, missing] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, DIRECT || document.baseURI), { ...(seat && { headers: { seat } }), cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
+    const [answer = '', slots, missing] = (await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, document.baseURI), { ...(seat && { headers: { seat } }), cache: 'no-store', signal: AbortSignal.timeout(PATIENCE) }).then(answer => (answer.ok ? answer.text() : ''), () => '')).split(' ')
     this.isAsking = false
     if (!this.isWanted()) return
     this.isMissing = missing === 'missing' && last === ''
