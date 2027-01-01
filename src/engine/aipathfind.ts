@@ -5272,6 +5272,10 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   letUnitsGo(): void {
     this.m_hasNoUnits = true
     this.m_large = null
+    // Who has asked for a way in the first frame gets it there. A search for him here would go by cells that nobody keeps, and might have no end.
+    this.m_queuedPathfindRequests.fill(ObjectID.INVALID_ID)
+    this.m_queuePRHead = this.m_queuePRTail = 0
+    this.m_largeQueue = new LargeQueue()
     for (const cells of this.allCells()) cells.letUnitsGo()
   }
   setIgnoreObstacleID(objID: ObjectID): void { this.m_ignoreObstacleID = objID }
