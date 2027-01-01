@@ -260,6 +260,10 @@ impl<'a> W<'a> {
     pub fn awaken<T: Class + Is<UpdateModule>>(&mut self, module: Mine<T>, when: u32) {
         crate::updates::awaken(self, module.up(), when)
     }
+    /// What has just happened matters to a module of mine only if it dozes. Who sleeps as in the original sleeps on, so nothing comes of it in the exact order.
+    pub fn rouse<T: Class + Is<UpdateModule>>(&mut self, module: Mine<T>) {
+        crate::updates::rouse(self, module.up())
+    }
     /// I am gone when the frame is over. The crate that has the class knows what else belongs to it, and that nobody goes twice.
     pub fn go(&mut self) {
         let me = self.me;

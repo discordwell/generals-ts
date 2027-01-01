@@ -464,7 +464,7 @@ impl PhysicsBehavior {
             && w[ai].m_isAiDead
             && w[this].m_vel != Coord3D::default()
         {
-            w.awaken(ai, w.getFrame() + UPDATE_SLEEP_NONE)
+            w.rouse(ai)
         }
         Self::calcSleepTime(w, this)
     }

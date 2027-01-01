@@ -378,6 +378,11 @@ pub(crate) fn awaken(w: &mut W, module: Mine<UpdateModule>, when: u32) {
     }
     set_next_call(w, module, when)
 }
+pub(crate) fn rouse(w: &mut W, module: Mine<UpdateModule>) {
+    if w[module].m_nextCallFrameAndPhase.1.load(Relaxed) {
+        awaken(w, module, w.getFrame() + UPDATE_SLEEP_NONE)
+    }
+}
 fn set_next_call(w: &mut W, module: Mine<UpdateModule>, when: u32) {
     let priority = w[module].friend_setNextCallFrame(when, false);
     let number = w[module].m_indexInLogic;

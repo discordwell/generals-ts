@@ -4,11 +4,13 @@
 
 mod field;
 
+use ai::AssaultTransportAIUpdate;
 use enums::*;
 use field::{FAST, Field, field};
 use math::basetype::Coord3D;
+use moving::PhysicsBehaviorMembers;
 use object::*;
-use world::Order;
+use world::{Class, Done, Order};
 
 const GAME: &str = "
 Locomotor Legs
@@ -101,6 +103,31 @@ Object Crusher
   End
   Behavior = PhysicsBehavior Tag_3
     Mass = 50
+  End
+  Locomotor = SET_NORMAL Treads
+End
+Object Carrier
+  KindOf = VEHICLE
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 12
+  GeometryHeight = 10
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AssaultTransportAIUpdate Tag_2
+    MembersGetHealedAtLifeRatio = 0.5
+  End
+  Behavior = TransportContain Tag_3
+    Slots = 2
+    AllowInsideKindOf = INFANTRY
+  End
+  Behavior = PhysicsBehavior Tag_4
+    Mass = 50
+  End
+  Behavior = SlowDeathBehavior Tag_5
+    DestructionDelay = 3000
   End
   Locomotor = SET_NORMAL Treads
 End
@@ -241,4 +268,37 @@ fn the_dead_lie_still_and_nobody_can_tell() {
         assert!(left < 50, "{left} are left");
         assert!(fewer * 5 < turns * 4, "{fewer} turns in place of {turns}")
     }
+}
+
+thread_local!(static TURNS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+/// Who carries an assault sleeps for good in the original once he is dead, also while his wreck still slides along: a push gives him no turn. One more would change the order of all turns behind it, and with it the whole battle.
+#[test]
+fn by_original_a_wreck_that_slides_sleeps_on() {
+    let turns = |isPushed: bool| {
+        let mut f = field((Order::Exact, 30, 1), GAME);
+        f.w.done = Some(|_, done| {
+            if let Done::Turn(module, _) = done
+                && module.class() == AssaultTransportAIUpdate::NUMBER
+            {
+                TURNS.set(TURNS.get() + 1)
+            }
+        });
+        let it = f.put(b"Carrier", 1, 500.0, 500.0);
+        (0..30).for_each(|_| logic::update(&mut f.w));
+        f.w.now(it, |w| Object_kill(w, it));
+        (0..10).for_each(|_| logic::update(&mut f.w));
+        TURNS.set(0);
+        if isPushed {
+            f.w.now(it, |w| {
+                let mut w = w.be(it);
+                let physics = w[it].m_physics.map(|it| w.mine(it)).unwrap();
+                PhysicsBehavior::applyForce(&mut w, physics, &Coord3D { x: 400.0, y: 0.0, z: 0.0 })
+            })
+        }
+        (0..20).for_each(|_| logic::update(&mut f.w));
+        (TURNS.get(), f.w[it].getPosition().x)
+    };
+    let ((lies, here), (pushed, there)) = (turns(false), turns(true));
+    assert!(there > here, "the push has moved it: {here} {there}");
+    assert_eq!((lies, pushed), (0, 0), "turns of the AI behind its death")
 }
