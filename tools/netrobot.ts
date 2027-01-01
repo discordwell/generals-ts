@@ -659,6 +659,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     if (values.referee && readdirSync(work).some(file => /-\d+\.json$/.test(file))) different.push('the referee has come to something else than all the players')
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
+    for (const who of values.recording ? lines.keys() : []) if (existsSync(join(work, `${who}.rep`))) copyFileSync(join(work, `${who}.rep`), join(kept, `${who}.rep`))
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
     if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
     return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, load: sum(loads) / loads.length, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }

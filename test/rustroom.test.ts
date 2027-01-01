@@ -118,3 +118,33 @@ test('a recording that is played is compared with the sum of the same frame, and
   plays(200, 7)
   assert.deepEqual([differs, Watched.sums], [true, 2])
 })
+
+test('whoever was healed writes no sum of his whole state into the recording in the place of the usual one', () => {
+  const written: number[] = []
+  let line = 0
+  G.TheNetwork = { m_line: { asks: (frame: number) => (frame === 2186 ? 'sum' : null), again() {} }, getLastFrame: () => line, frameDone() {}, keepSum() {} } as unknown as typeof G.TheNetwork
+  G.TheRecorder = { getMode: () => RecorderModeType.RECORDERMODETYPE_RECORD, UPDATE: () => {
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) written.push(msg.getArgument(0)!.integer)
+  } } as unknown as typeof G.TheRecorder
+  G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }) } as unknown as typeof G.ThePlayerList
+  const room = new Together({ sum: () => 99, asks() {}, says() {}, parted: () => '' } as unknown as Healer, 1)
+  const says = (healing: number, ...sums: [frame: number, sum: number][]): void => room.hear({ healing, healedFrom: 2180, sums: sums.map(([frame, sum]) => ({ frame, sum })) } as unknown as Parameters<Together['hear']>[0])
+  const runs = (frame: number): void => {
+    line = frame
+    G.TheCommandList = new CommandList()
+    room.record({ m_frame: frame, getFrame: () => frame } as unknown as Parameters<Together['record']>[0])
+  }
+  // While he plays the last seconds again the relay asks for a state, and then he says his words again: the last is of that frame.
+  line = 2186
+  room.isHealing = true
+  room.behind()
+  room.isHealing = false
+  const { warn } = console
+  console.warn = () => {}
+  says(1, [2180, 5], [2186, 99])
+  console.warn = warn
+  runs(2200)
+  says(0, [2280, 6])
+  runs(2300)
+  assert.deepEqual(written, [6])
+})

@@ -522,5 +522,5 @@ export function playRecording(recording: Uint8Array): string {
     if (logic.isInGame()) frame = logic.getFrame()
     if (parts === 0 && info.sawCRCMismatch()) parts = frame
   }
-  return `${frame} of ${frames} frames, ${Watched.sums} sums ${parts ? `DIFFER from frame ${parts} on` : 'are the same'}`
+  return `${frame} of ${frames} frames, ${Watched.sums} sums ${parts ? `and ${Watched.others} of them DIFFER, the first before frame ${parts}` : 'are the same'}`
 }

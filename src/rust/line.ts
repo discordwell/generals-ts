@@ -66,14 +66,16 @@ export const Partings = {
   onParting: null as ((parting: { frame: number; how: string; differences: string }) => void) | null,
 }
 
-/** For tests: so many sums of the recording that is played were compared. */
-export const Watched = { sums: 0 }
+/** For tests: so many sums of the recording that is played were compared, and so many were other ones. */
+export const Watched = { sums: 0, others: 0 }
 
 /** One game: what Rust says of its state to the others and to the recording, and what comes back. */
 export class Together {
   private readonly rust: Healer
-  /** The last one that there was. Null: Rust has said none yet, of this game or of the state of another machine. */
+  /** The last one of the usual ones. Null: Rust has said none yet, of this game or of the state of another machine, or the last one was of a whole state. */
   private sum: number | null = null
+  /** Behind these frames the line has asked for the sum of the whole state. Rust says it again when it was healed, and nobody else would have it in his recording. */
+  private readonly whole = new Set<number>()
   /** The last seconds are played again, and the state is none of this frame. */
   isHealing = false
   private differsAt = 0
@@ -84,7 +86,7 @@ export class Together {
   constructor(rust: Healer, beganAt: number) {
     this.rust = rust
     this.beganAt = beganAt
-    Watched.sums = 0
+    Watched.sums = Watched.others = 0
     const network = G.TheNetwork
     if (!network) return
     network.onDiffers = event => this.differs(event)
@@ -119,7 +121,9 @@ export class Together {
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       if (msg.getType() !== GameMessage_Type.MSG_LOGIC_CRC) continue
       Watched.sums++
-      if (msg.getArgument(0)!.integer !== (this.sum | 0)) G.TheRecorder!.m_crcInfo!.setSawCRCMismatch()
+      if (msg.getArgument(0)!.integer === (this.sum | 0)) continue
+      Watched.others++
+      G.TheRecorder!.m_crcInfo!.setSawCRCMismatch()
     }
   }
 
@@ -134,7 +138,7 @@ export class Together {
   /** What stands in front of the rows behind a frame. */
   hear({ healing: how, healedFrom: step, sums }: Head): void {
     const last = sums.at(-1)
-    if (last) this.sum = last.sum
+    if (last) this.sum = this.whole.has(last.frame) ? null : last.sum
     for (const { frame, sum } of sums) this.rust.says(frame, sum)
     const network = G.TheNetwork
     if (how !== 0) this.healed(how, step)
@@ -151,7 +155,10 @@ export class Together {
     const network = G.TheNetwork
     if (!network) return
     const line = network.m_line as Partial<States>, frame = network.getLastFrame(), isAsked = line.asks?.(frame) ?? null, asks = this.isHealing ? null : isAsked
-    if (isAsked) this.rust.asks(frame)
+    if (isAsked) {
+      this.whole.add(frame)
+      this.rust.asks(frame)
+    }
     if (asks) network.keepSum(this.rust.sum())
     network.frameDone()
     if (asks === 'state') {
