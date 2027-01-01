@@ -341,8 +341,12 @@ pub fn newMap(w: &mut World) {
     if w.now_nobody(|w| TerrainLogic_getMaximumPathfindExtent(w).hi.x) > NO_GROUND {
         return;
     }
-    let mut all: Vec<Obj> = w.all::<Object>().collect();
-    all.sort_unstable_by_key(|it| w.number(*it));
+    // Walls stand there already when a game begins, and where two of them overlap the first one has the cells: who sees past them hangs on that. The original goes through its list.
+    let isExact = w.isExact();
+    let mut all: Vec<Obj> = if isExact { w.now_nobody(|w| allObjects(w).collect()) } else { w.all::<Object>().collect() };
+    if !isExact {
+        all.sort_unstable_by_key(|it| w.number(*it))
+    }
     w.now_nobody(|w| {
         w.with(|pf: &mut Pathfinder, w| {
             pf.newMap(w);

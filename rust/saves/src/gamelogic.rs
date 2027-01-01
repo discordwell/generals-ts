@@ -158,6 +158,10 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
 /// GameState::gameStatePostProcessLoad: what the modules make of what they have read, in the order of the original's list. Behind it comes what each player sees, and then `logic::settle`.
 pub(crate) fn loadPostProcess(w: &mut World) {
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
+    // The original has put each before the one that it has read before him, so its list goes the other way from now on.
+    if w.isExact() {
+        w.the_mut::<GameLogic>().objects.reverse()
+    }
     layOutMap(w, &list);
     w.now(Obj::default(), |w| {
         for object in &list {
@@ -173,9 +177,8 @@ pub(crate) fn loadPostProcess(w: &mut World) {
                 PartitionManager_registerObject(w, *object)
             }
         }
-        // The original has put each before the one that it has read before him, so its list goes the other way from now on, and the heap is made by it.
+        // The heap is made by the list as it lies now.
         if w.isExact() {
-            w.the_mut::<GameLogic>().objects.reverse();
             let turns: Vec<_> = list.iter().rev().flat_map(|object| logic::updateModules(w, *object)).collect();
             w.restoreTurns(&turns)
         }

@@ -413,3 +413,25 @@ fn who_is_shut_in_can_build_outside() {
         assert_eq!((goes, sees), (false, true), "{order:?}")
     }
 }
+
+/// Walls of a map stand there before the ways are laid out. Where two of them overlap the cells belong to the one that the original's list has first, and that is the newest: a soldier inside the other one sees nobody past it.
+#[test]
+fn of_two_walls_that_overlap_the_newer_one_has_the_cells_as_in_the_original() {
+    let mut f = field(Order::Exact, 1);
+    let put = |f: &mut Field, x: Real| {
+        let (house, team) = (f.house, f.teams[0]);
+        f.w.now(Obj::default(), |w| {
+            let it = TheThingFactory_newObject(w, house, Some(team));
+            setPosition(&mut w.be(it), &at(x, 500.0));
+            it
+        })
+    };
+    let (older, newer) = (put(&mut f, 400.0), put(&mut f, 600.0));
+    paths::newMap(&mut f.w);
+    let owner = |f: &Field, x: Real| {
+        let pf = f.w.the::<paths::Pathfinder>();
+        pf.m_cells.getObstacleID(pf.getCellAt(PathfindLayerEnum::LAYER_GROUND, &at(x, 500.0)).unwrap())
+    };
+    let [old, new] = [older, newer].map(|it| f.w.now_nobody(|w| w.getID(it)));
+    assert_eq!([300.0, 500.0, 700.0].map(|x| owner(&f, x)), [old, new, new])
+}
