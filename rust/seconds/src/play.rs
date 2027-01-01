@@ -72,6 +72,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let (width, seed) = (number(head[1]), head.last().unwrap().parse().expect("the seed is a number"));
     let order = if how.isOptimized { Order::Fast(1) } else { Order::Exact };
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
+    // The other engine begins the scene in its tenth frame. Whoever is there in the first is put into the middle of his cell.
+    w.frame = 10;
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     w.put(Ground(Box::new(|_, _| LEVEL)));
     w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(width, 1.0) }, CELL, !how.isOptimized));

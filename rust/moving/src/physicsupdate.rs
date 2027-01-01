@@ -38,8 +38,9 @@ const MAX_FRICTION: Real = 0.99;
 const STUN_RELIEF_EPSILON: Real = 0.5;
 const MOTIVE_FRAMES: i32 = LOGICFRAMES_PER_SECOND / 3;
 
-pub(crate) fn isVerySmall3D(v: &Coord3D) -> bool {
-    const THRESH: Real = 0.01;
+/// A speed that is none
+pub(crate) fn isVerySmall3D(w: &W, v: &Coord3D) -> bool {
+    let THRESH = perStep(w, 0.01);
     v.x.abs() < THRESH && v.y.abs() < THRESH && v.z.abs() < THRESH
 }
 fn isZero3D(v: &Coord3D) -> bool {
@@ -119,6 +120,7 @@ impl PhysicsBehavior {
                 resistance
             },
         );
+        resistedForce.scale(perStep(w, 1.0));
         Self::applyForce(w, this, &resistedForce)
     }
     /// Apply a random rotation at the object's CG
@@ -132,11 +134,11 @@ impl PhysicsBehavior {
         // A fault of the C++: it hands -1.0f and 1.0f to the function for whole numbers, so each of the three is -1, 0 or 1.
         let d = data::<PhysicsBehaviorModuleData>(w, this.idx());
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_yawRate += d.m_shockMaxYaw * randomModifier;
+        w[this].m_yawRate += perStep(w, d.m_shockMaxYaw) * randomModifier;
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_pitchRate += d.m_shockMaxPitch * randomModifier;
+        w[this].m_pitchRate += perStep(w, d.m_shockMaxPitch) * randomModifier;
         let randomModifier = w.int(-1, 1) as Real;
-        w[this].m_rollRate += d.m_shockMaxRoll * randomModifier;
+        w[this].m_rollRate += perStep(w, d.m_shockMaxRoll) * randomModifier;
         if !w[this].getFlag(Flag::IS_IN_UPDATE) {
             w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
         }
@@ -146,21 +148,26 @@ impl PhysicsBehavior {
         let me = w.me().idx();
         let (d, extra) = (data::<PhysicsBehaviorModuleData>(w, this.idx()), w[this].m_extraFriction);
         let vel = w[this].m_vel;
-        if w[this].getFlag(Flag::APPLY_FRICTION2D_WHEN_AIRBORNE) || !Object::isSignificantlyAboveTerrain(w, me) {
-            w[this].applyYPRDamping(1.0 - DEFAULT_LATERAL_FRICTION);
+        // Are we a plane that is taxiing on a deck with a height offset?
+        let isTaxiing = w[me].m_ai.is_some_and(|ai| w[w.mine(ai)].m_curLocomotorSet == LocomotorSetType::LOCOMOTORSET_TAXIING);
+        let deckTaxiing = isTaxiing && w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_DECK_HEIGHT_OFFSET);
+        let leastFriction = perStep(w, MIN_NON_AERO_FRICTION);
+        if w[this].getFlag(Flag::APPLY_FRICTION2D_WHEN_AIRBORNE) || !Object::isSignificantlyAboveTerrain(w, me) || deckTaxiing {
+            let damping = eachStep(w, 1.0 - DEFAULT_LATERAL_FRICTION);
+            w[this].applyYPRDamping(damping);
             if vel.x != 0.0 || vel.y != 0.0 {
                 let dir = w[me].getUnitDirectionVector2D();
                 let mass = Self::getMass(w, this);
 
                 let lateralDot = vel.x * -dir.y + vel.y * dir.x;
                 let (lateralVel_x, lateralVel_y) = (lateralDot * -dir.y, lateralDot * dir.x);
-                let lf = mass * friction(d.m_lateralFriction, extra, MIN_NON_AERO_FRICTION);
+                let lf = mass * friction(d.m_lateralFriction, extra, leastFriction);
                 let mut accel = Coord3D { x: -(lf * lateralVel_x), y: -(lf * lateralVel_y), z: 0.0 };
 
                 if !w[this].isMotive(w.getFrame()) {
                     let forwardDot = vel.x * dir.x + vel.y * dir.y;
                     let (forwardVel_x, forwardVel_y) = (forwardDot * dir.x, forwardDot * dir.y);
-                    let ff = mass * friction(d.m_forwardFriction, extra, MIN_NON_AERO_FRICTION);
+                    let ff = mass * friction(d.m_forwardFriction, extra, leastFriction);
                     accel.x += -(ff * forwardVel_x);
                     accel.y += -(ff * forwardVel_y)
                 }
@@ -287,7 +294,8 @@ impl PhysicsBehavior {
             }
 
             // Check when to clear the stunned status
-            let isSlow = vel.x.abs() < STUN_RELIEF_EPSILON && vel.y.abs() < STUN_RELIEF_EPSILON && vel.z.abs() < STUN_RELIEF_EPSILON;
+            let slow = perStep(w, STUN_RELIEF_EPSILON);
+            let isSlow = vel.x.abs() < slow && vel.y.abs() < slow && vel.z.abs() < slow;
             if w[this].getFlag(Flag::IS_STUNNED) && (isSlow || !Object::isSignificantlyAboveTerrain(w, me.idx())) {
                 w[this].setStunned(false);
                 w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_STUNNED, false)
@@ -316,7 +324,10 @@ impl PhysicsBehavior {
             }
 
             // do not allow object to pass through the ground
-            let groundZ = TerrainLogic_getLayerHeight(w, mtx.Get_X_Translation(), mtx.Get_Y_Translation(), w[me].m_layer);
+            let mut groundZ = TerrainLogic_getLayerHeight(w, mtx.Get_X_Translation(), mtx.Get_Y_Translation(), w[me].m_layer);
+            if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_DECK_HEIGHT_OFFSET) {
+                groundZ += w[this].m_deckHeight
+            }
             gotBounceForce = Self::handleBounce(w, this, oldPosZ, mtx.Get_Z_Translation(), groundZ, &mut bounceForce);
 
             // remember our z-vel prior to doing ground-slam adjustment
@@ -393,7 +404,7 @@ impl PhysicsBehavior {
                 if (vel.x.abs() <= TINY_DELTA || (activeVelZ / vel.x).abs() >= MIN_ANGLE_TAN)
                     && (vel.y.abs() <= TINY_DELTA || (activeVelZ / vel.y).abs() >= MIN_ANGLE_TAN)
                 {
-                    let damageAmt = netSpeed * Self::getMass(w, this) * d.m_fallHeightDamageFactor;
+                    let damageAmt = netSpeed * stepsPerFrame(w) * Self::getMass(w, this) * d.m_fallHeightDamageFactor;
                     Self::fall(w, damageAmt)
                 }
             }
@@ -406,7 +417,7 @@ impl PhysicsBehavior {
             w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_FREEFALL, false)
         }
 
-        if d.m_killWhenRestingOnGround && !airborneAtEnd && isVerySmall3D(&w[this].m_vel) {
+        if d.m_killWhenRestingOnGround && !airborneAtEnd && isVerySmall3D(w, &w[this].m_vel) {
             // Must be one of the following cases in order to splat: not a drone, a dead drone, an unmanned drone
             if !Object::isKindOf(w, me.idx(), KindOfType::KINDOF_DRONE) || w[me].isEffectivelyDead() || w[me].isDisabledByType(DisabledType::DISABLED_UNMANNED)
             {

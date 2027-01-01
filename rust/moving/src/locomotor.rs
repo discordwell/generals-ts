@@ -279,14 +279,21 @@ impl Locomotor {
         self.rotateObjAroundLocoPivot(w, goalPos, turnRate, relAngle)
     }
 
+    /// In each of the original's frames it goes this part of the way to the height that it wants to have.
+    fn heightDamping(&self, w: &W) -> Real {
+        if stepsPerFrame(w) == 1.0 { self.m_preferredHeightDamping } else { 1.0 - eachStep(w, 1.0 - self.m_preferredHeightDamping) }
+    }
     pub fn setPhysicsOptions(&self, w: &mut W) {
         let Some(physics) = myPhysics(w) else { return };
         // crank up the friction in ultra-accurate mode to increase movement precision.
         const EXTRA_FRIC: Real = 0.5;
-        let extraExtraFriction = if self.getFlag(LocoFlag::ULTRA_ACCURATE) { EXTRA_FRIC } else { 0.0 };
-        let template = self.template(w);
+        let extraExtraFriction = if self.getFlag(LocoFlag::ULTRA_ACCURATE) { perStep(w, EXTRA_FRIC) } else { 0.0 };
+        let (template, me) = (self.template(w), w.me());
+        let isOnDeck = w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_DECK_HEIGHT_OFFSET);
+        let deckHeight = if isOnDeck { Object_getCarrierDeckHeight(w, me.idx()) } else { 0.0 };
         let physics = &mut w[physics];
         physics.m_extraFriction = template.m_extra2DFriction + extraExtraFriction;
+        physics.m_deckHeight = deckHeight;
         // this is important if you want an airborne "thing" to stop
         physics.setFlag(Flag::APPLY_FRICTION2D_WHEN_AIRBORNE, template.m_apply2DFrictionWhenAirborne);
         // you'd think we wouldn't stick to ground if we were flying... but maybe we need to hover close?
@@ -339,7 +346,7 @@ impl Locomotor {
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_DECK_HEIGHT_OFFSET) {
             heightAboveSurface -= Object_getCarrierDeckHeight(w, me.idx());
         }
-        if heightAboveSurface > -(3.0 * 3.0) * rules(w).TheGlobalData.m_gravity {
+        if heightAboveSurface > -(3.0 * 3.0) * gravityPerFrame(w) {
             // If we get high enough to stay up for 3 frames, then we left the ground.
             treatAsAirborne = true;
         }
@@ -572,8 +579,8 @@ impl Locomotor {
         if moveBackwards {
             actualSpeed = -actualSpeed;
         }
-        let slowDownTime = (actualSpeed / self.getBraking(w)) + 1.0;
-        let slowDownDist = ((actualSpeed / 1.5) * slowDownTime) + actualSpeed;
+        let slowDownTime = (actualSpeed / self.getBraking(w)) + stepsPerFrame(w);
+        let slowDownDist = ((actualSpeed / 1.5) * slowDownTime) + actualSpeed * stepsPerFrame(w);
         let mut effectiveSlowDownDist = slowDownDist;
         if effectiveSlowDownDist < PATHFIND_CELL_SIZE_F {
             effectiveSlowDownDist = PATHFIND_CELL_SIZE_F;
@@ -694,13 +701,14 @@ impl Locomotor {
             return false;
         }
         let mass = PhysicsBehavior::getMass(w, physics);
-        let correction = Coord3D { x: dx * mass / 5.0, y: dy * mass / 5.0, z: 0.0 };
+        let push = perStep(w, mass);
+        let correction = Coord3D { x: dx * push / 5.0, y: dy * push / 5.0, z: 0.0 };
         let mut correctionNormalized = correction;
         correctionNormalized.normalize();
         // Kill current velocity in the direction of the correction.
         let velocity = w[physics].m_vel;
         let mut dot = velocity.x * correctionNormalized.x + velocity.y * correctionNormalized.y;
-        if dot > 0.25 {
+        if dot > perStep(w, 0.25) {
             // It was already leaving.
             return false;
         }
@@ -914,7 +922,7 @@ impl Locomotor {
             let surfaceHt = Self::getSurfaceHtAtPt(w, pos.x, pos.y);
             localGoalPos.z = self.m_preferredHeight + surfaceHt;
             let mut delta = localGoalPos.z - pos.z;
-            delta *= self.m_preferredHeightDamping;
+            delta *= self.heightDamping(w);
             localGoalPos.z = pos.z + delta;
         }
         let forwardDir = w[me].getTransformMatrix().Get_X_Vector();
@@ -1145,7 +1153,7 @@ impl Locomotor {
                         preferredHeight = goalPos.z;
                     }
                     let mut delta = preferredHeight - pos.z;
-                    delta *= self.m_preferredHeightDamping;
+                    delta *= self.heightDamping(w);
                     preferredHeight = pos.z + delta;
                     let liftToUse = self.calcLiftToUseAtPt(w, physics, pos.z, preferredHeight);
                     if liftToUse != 0.0 {
@@ -1165,7 +1173,7 @@ impl Locomotor {
                         preferredHeight = goalPos.z;
                     }
                     let mut delta = preferredHeight - pos.z;
-                    delta *= self.m_preferredHeightDamping;
+                    delta *= self.heightDamping(w);
                     preferredHeight = pos.z + delta;
                     let liftToUse = self.calcLiftToUseAtPt(w, physics, pos.z, preferredHeight);
                     if liftToUse != 0.0 {

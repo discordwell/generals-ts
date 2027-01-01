@@ -343,6 +343,6 @@ impl Object {
     }
     /// If it's high enough that it will take more than 3 frames to return to the ground, then it's significantly airborne.  jba
     pub fn isSignificantlyAboveTerrain(w: &W, this: Obj) -> bool {
-        Self::getHeightAboveTerrain(w, this) > -(3.0 * 3.0) * rules(w).TheGlobalData.m_gravity
+        Self::getHeightAboveTerrain(w, this) > -(3.0 * 3.0) * gravityPerFrame(w)
     }
 }

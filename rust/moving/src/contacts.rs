@@ -226,7 +226,8 @@ impl PhysicsBehavior {
             if overlap > 5.0 {
                 overlap = 5.0
             }
-            factor = -overlap
+            // So much faster in each frame, as long as they overlap
+            factor = -overlap * perStep(w, 1.0) * perStep(w, 1.0)
         }
         Self::applyForce(w, this, &Coord3D { x: factor * delta.x / dist, y: factor * delta.y / dist, z: factor * delta.z / dist })
     }
@@ -234,7 +235,7 @@ impl PhysicsBehavior {
     /// Whether it goes over the other one, or the other one over it: then nobody bounces.
     fn checkForOverlapCollision(w: &mut W, this: Mine<PhysicsBehavior>, other: Obj) -> bool {
         // This is the most Supreme Truth... that unless I am moving right now, I may not crush anyhing!
-        if isVerySmall3D(&w[this].m_vel) {
+        if isVerySmall3D(w, &w[this].m_vel) {
             return false;
         }
         let me = w.me().idx();

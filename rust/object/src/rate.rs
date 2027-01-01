@@ -19,7 +19,7 @@
 //! How long something takes and how fast it fades, in a game of 30 or of 60 steps a second. What the original counts in frames is counted here in frames of its 30 a second and turned into steps in this one place, so everything
 //! stays the same in seconds. At 30 each of these gives back what it gets.
 
-use crate::Real;
+use crate::{Real, rules};
 use math::wwmath::WWMath;
 use world::W;
 
@@ -37,4 +37,17 @@ pub fn frames(w: &W, frames: i32) -> u32 {
 pub fn eachStep(w: &W, factor: Real) -> Real {
     let steps = stepsPerSecond(w);
     if steps == ORIGINAL { factor } else { WWMath::Powf(factor, ORIGINAL as Real / steps as Real) }
+}
+/// What stands as a speed in the original, so much in a frame: so much in a step here. Of an impulse too, since that is a speed that comes at once.
+pub fn perStep(w: &W, speed: Real) -> Real {
+    let steps = stepsPerSecond(w);
+    if steps == ORIGINAL { speed } else { speed * ORIGINAL as Real / steps as Real }
+}
+/// How many steps one of the original's frames has: 1 or 2.
+pub fn stepsPerFrame(w: &W) -> Real {
+    stepsPerSecond(w) as Real / ORIGINAL as Real
+}
+/// Gravity as the original has it, in a frame and a frame: for rules that make a height of it.
+pub fn gravityPerFrame(w: &W) -> Real {
+    rules(w).TheGlobalData.m_gravity * stepsPerFrame(w) * stepsPerFrame(w)
 }

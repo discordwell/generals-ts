@@ -66,6 +66,8 @@ fields! {
         m_isProjectile: bool, state;
         /// original state of allow bounce. A fault of the C++: nobody ever sets it.
         m_originalAllowBounce: bool, state;
+        /// How far the deck of a carrier lies above the ground, for who stands on one: its locomotor says so, since the physics look at nobody else.
+        m_deckHeight: Real, state;
     }
 }
 
