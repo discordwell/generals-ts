@@ -124,6 +124,9 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
 /** The worker that draws, by its address */
 const SCREEN = /\/picture\b/
 
+/** What Playwright tells Chromium so that a page behind others goes on as if it were in front. */
+const NEVER_BEHIND = ['--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-background-timer-throttling']
+
 /** By which way Chromium comes to the card, by the name of the system. */
 const CARD_WAYS: { [platform: string]: string[] } = { darwin: ['--use-angle=metal'], win32: ['--use-angle=d3d11'], linux: ['--use-angle=vulkan', '--disable-vulkan-surface', '--ignore-gpu-blocklist'] }
 
@@ -356,7 +359,7 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
   const launched = await { chromium, firefox, webkit }[browser].launch({ headless: !hasWindow, ...{
     // Without `channel` it is a smaller Chromium, which never asks for a card.
-    chromium: { ...(hasCard && { channel: 'chromium' }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
+    chromium: { ...(hasCard && { channel: 'chromium' }), ...(hasWindow && { ignoreDefaultArgs: NEVER_BEHIND }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},

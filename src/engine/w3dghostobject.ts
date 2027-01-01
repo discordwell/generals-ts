@@ -345,6 +345,8 @@ export class W3DGhostObjectManager extends GhostObjectManager {
     }
     // Delete any remaining modules (should be none)
     while (this.m_usedModules) this.removeGhostObject(this.m_usedModules)
+    // The original keeps them for the next game. Those of a large map are 50 MB and more, and here a new one costs no more than a used one.
+    this.m_freeModules = null
   }
 
   override removeGhostObject(object: GhostObject | null): void {

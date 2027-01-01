@@ -10,18 +10,22 @@
 //   --rules original  Optimized without it
 //   --rust 4          the logic is the engine in Rust, on so many threads. 0: the one in TypeScript
 //   --idle-card       draws nothing. Without a graphics card a picture takes so long that nothing else can be measured. What is kept on the card is counted (cardcount.ts)
-//   --enhance 324     what of the better graphics is on: src/rust/enhance.ts
+//   --enhance 324     so much of the better graphics and not what the card bears: src/rust/enhance.ts
 //   --seconds 10      so long it looks at each of the two moments of a match, at the speed of a player. What lies between them goes as fast as the machine, but in a room
+//   --card            Chromium with the graphics card of this machine, as in tools/play.ts.
+//   --art ADDRESS     with the set of enlarged pictures that package.json names, as a player has it. Without it the page makes them
 //   --headed          a browser with a window, which xvfb-run gives it: only there a tab is hidden
+//   --weigh           between two matches also who holds the largest buffers in the engine's worker
 //   --out FOLDER      a line of JSON for each moment in NAME.jsonl, and the pictures of --shots. build/longevening if it is not said
 
-import { spawn, type ChildProcess } from 'node:child_process'
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { appendFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import type { Page } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
@@ -44,8 +48,8 @@ const { values, positionals: [given] } = parseArgs({
   allowPositionals: true,
   options: {
     evening: { type: 'string', default: 'skirmish/Tournament Lake/3/10,room/Tournament Desert/0/3,recording/2,skirmish/Whitehorn/7/10,skirmish/Tournament Lake/3/10,room/Whitehorn/5/3,skirmish/Meridian/7/10,recording/2,skirmish/Tournament Lake/3/10' },
-    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, enhance: { type: 'string' }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false },
-    size: { type: 'string', default: '1024x768' }, name: { type: 'string', default: 'evening' }, out: { type: 'string', default: 'build/longevening' }, shots: { type: 'boolean', default: false }, settings: { type: 'string', default: '{}' },
+    browser: { type: 'string', default: 'chromium' }, rust: { type: 'string', default: '4' }, rules: { type: 'string', default: 'optimized' }, 'idle-card': { type: 'boolean', default: false }, seconds: { type: 'string', default: '10' }, headed: { type: 'boolean', default: false }, card: { type: 'boolean', default: false }, enhance: { type: 'string' }, art: { type: 'string' },
+    size: { type: 'string', default: '1024x768' }, name: { type: 'string', default: 'evening' }, out: { type: 'string', default: 'build/longevening' }, shots: { type: 'boolean', default: false }, weigh: { type: 'boolean', default: false }, settings: { type: 'string', default: '{}' },
   },
 })
 if (!given) throw new Error('usage: node tools/longevening.ts FOLDER [--evening LIST], see the head of this file')
@@ -56,34 +60,35 @@ const clock = (): string => new Date().toISOString().slice(11, 19)
 
 // Memory
 
+interface Process { pid: number; what: string; megabytes: number }
 /** All processes below this one that belong to the browser, by what they are. */
-function processes(): { pid: number; what: string }[] {
-  const all = readdirSync('/proc').filter(name => /^\d+$/.test(name)).flatMap(name => {
-    try {
-      const status = readFileSync(`/proc/${name}/stat`, 'utf8')
-      return [{ pid: Number(name), parent: Number(status.slice(status.lastIndexOf(')') + 2).split(' ')[1]), words: readFileSync(`/proc/${name}/cmdline`, 'utf8').split(/[\0 ]/) }]
-    } catch {
-      return [] // It has ended meanwhile.
-    }
+function processes(): Process[] {
+  const all = execFileSync('ps', ['-axo', 'pid=,ppid=,rss=,args='], { encoding: 'utf8', maxBuffer: 1 << 26 }).split('\n').flatMap(line => {
+    const [, pid, parent, kilobytes, words] = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.*)$/.exec(line) ?? []
+    return words === undefined ? [] : [{ pid: Number(pid), parent: Number(parent), megabytes: Number(kilobytes) / 1000, words }]
   })
   const below = new Set([process.pid])
   for (let size = 0; size < below.size;) {
     size = below.size
     for (const { pid, parent } of all) if (below.has(parent)) below.add(pid)
   }
-  return all.filter(({ pid, words }) => below.has(pid) && pid !== process.pid && /chrom|firefox|webkit|minibrowser|wpe/i.test(words[0]!)).map(({ pid, words }) => {
-    const type = words.find(word => word.startsWith('--type='))?.slice(7) ?? (words.includes('-contentproc') ? words.filter(Boolean).at(-1)! : /(\w*Process)$/.exec(words[0]!)?.[1] ?? 'browser')
-    return { pid, what: type === 'gpu-process' ? 'gpu' : type }
+  return all.filter(({ pid, words }) => below.has(pid) && pid !== process.pid && /^\S*(chrom|firefox|webkit|minibrowser|wpe|playwright)/i.test(words)).map(({ pid, words, megabytes }) => {
+    const type = /--type=([\w-]+)/.exec(words)?.[1] ?? (words.includes('-contentproc') ? words.trim().split(' ').at(-1)! : /^\S*?(\w*Process)\b/.exec(words)?.[1] ?? 'browser')
+    return { pid, what: type === 'gpu-process' ? 'gpu' : type, megabytes: shareOf(pid) ?? megabytes }
   })
 }
-/** Megabytes of each kind of process, what several share divided among them. */
+/** Of the memory that several share its part, with what a full machine has put onto its disk. Only Linux says it. */
+function shareOf(pid: number): number | null {
+  try {
+    const text = readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8')
+    return ['Pss', 'SwapPss'].reduce((sum, name) => sum + Number(new RegExp(`^${name}:\\s+(\\d+)`, 'm').exec(text)![1]) / 1000, 0)
+  } catch {
+    return null
+  }
+}
 function megabytesOfProcesses(): Record<string, number> {
   const sums: Record<string, number> = {}
-  for (const { pid, what } of processes()) {
-    try {
-      sums[what] = (sums[what] ?? 0) + Number(/^Pss:\s+(\d+)/m.exec(readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'))?.[1] ?? 0) / 1000
-    } catch { /* It has ended meanwhile. */ }
-  }
+  for (const { what, megabytes } of processes()) sums[what] = (sums[what] ?? 0) + megabytes
   return Object.fromEntries(Object.entries(sums).map(([what, megabytes]) => [what, Math.round(megabytes)]))
 }
 
@@ -105,6 +110,8 @@ interface Moment {
   drawing: { objects: number; buffers: number } | null
   /** Megabytes of the engine in Rust, which can only grow. */
   rust: number
+  /** The same of the crate that draws */
+  crate: number
   size: Record<string, number>
   /** With --idle-card: megabytes that the game keeps on the graphics card, how many things they are, and the most that one picture has sent since the last moment (cardcount.ts). */
   card: { megabytes: number; things: number; most: number } | null
@@ -115,11 +122,11 @@ const parts = (list: number[]): number[] => {
 }
 
 /** In the worker of the engine. */
-async function watchFrames(seconds: number): Promise<{ frame: number; speed: number; logic: number[] }> {
+async function watchFrames(seconds: number): Promise<{ frame: number; speed: number; shown: number; logic: number[] }> {
   const logic = Engine.G.TheGameLogic!, from = logic.getFrame(), begun = performance.now()
   times.logic.length = 0
   await new Promise(done => setTimeout(done, seconds * 1000))
-  return { frame: logic.getFrame(), speed: Math.round((logic.getFrame() - from) / (performance.now() - begun) * 1000 / 0.3), logic: [...times.logic] }
+  return { frame: logic.getFrame(), speed: Math.round((logic.getFrame() - from) / (performance.now() - begun) * 1000 / 0.3), shown: Engine.G.TheFramePacer!.m_shownFPS, logic: [...times.logic] }
 }
 /** In the one that draws. */
 async function watchPictures(seconds: number): Promise<{ count: number; picture: number[] }> {
@@ -178,13 +185,18 @@ class Evening {
   private hurry(is: boolean): Promise<void> { return this.ask(is => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = !is), is) }
 
   async look(plan: string, when: Moment['when']): Promise<void> {
-    const screen = this.game.screen(), isPlaying = when !== 'menu'
+    // Firefox may crash when its debugger asks a worker. There the engine says how many pictures are shown.
+    const screen = values.browser === 'chromium' ? this.game.screen() : null, isPlaying = when !== 'menu'
     if (isPlaying) await this.game.evaluate(`void (${lookAtFight})(Engine)`)
-    const [frames, pictures] = isPlaying ? await Promise.all([this.ask(watchFrames, seconds), screen?.evaluate(watchPictures, seconds)]) : [{ frame: 0, speed: 0, logic: [] }, undefined]
+    const [frames, pictures] = isPlaying ? await Promise.all([this.ask(watchFrames, seconds), screen?.evaluate(watchPictures, seconds)]) : [{ frame: 0, speed: 0, shown: 0, logic: [] }, undefined]
     const engine = await this.game.memory(), drawing = screen && await this.game.memory(true)
     const moment: Moment = {
-      match: this.match, plan, when, frame: frames.frame, speed: frames.speed, pictures: Math.round(pictures?.count ?? 0), logic: parts(frames.logic), picture: parts(pictures?.picture ?? []), processes: megabytesOfProcesses(), engine, drawing: drawing && { objects: drawing.objects, buffers: drawing.buffers },
-      rust: Math.round(await this.ask(() => (typeof rust === 'undefined' ? 0 : rust.program.memory.buffer.byteLength / 1e6), null)), size: await this.ask(() => eyes.size(), null),
+      match: this.match, plan, when, frame: frames.frame, speed: frames.speed, pictures: Math.round(pictures?.count ?? frames.shown), logic: parts(frames.logic), picture: parts(pictures?.picture ?? []), processes: megabytesOfProcesses(), engine, drawing: drawing && { objects: drawing.objects, buffers: drawing.buffers },
+      rust: Math.round(await this.ask(() => (typeof rust === 'undefined' ? 0 : rust.program.memory.buffer.byteLength / 1e6), null)), crate: Math.round(await screen?.evaluate(() => {
+        const { player } = self as unknown as { player: { crate: { drawing: { crate: { memory: WebAssembly.Memory } } | null } | null } }
+        return (player.crate?.drawing?.crate.memory.buffer.byteLength ?? 0) / 1e6
+      }) ?? 0),
+      size: await this.ask(() => eyes.size(), null),
       card: await screen?.evaluate(() => {
         const look = typeof count === 'undefined' || !count ? null : count.look()
         return look && { megabytes: Math.round(look.bytes / 1e6), things: Object.values(look.kinds).reduce((sum, { alive }) => sum + alive, 0), most: Math.round((look.most.copied + look.most.staged) / 1e6) }
@@ -193,7 +205,19 @@ class Evening {
     this.moments.push(moment)
     appendFileSync(this.file, `${JSON.stringify(moment)}\n`)
     this.say(textOf(moment))
+    if (values.weigh && !isPlaying) console.log(await this.ask(weigh, null))
     if (values.shots && isPlaying) await this.game.shot(join(values.out, `${values.name}-${this.match}-${when}.png`))
+  }
+
+  /** From wherever a match has left him: out of the room, the list of recordings or the skirmish, and back to the first buttons of the main menu. */
+  private async toMainMenu(): Promise<void> {
+    const backs = ['LanGameOptionsMenu.wnd:ButtonBack', 'ReplayMenu.wnd:ButtonBack', 'SkirmishGameOptionsMenu.wnd:ButtonBack', 'MainMenu.wnd:ButtonMultiBack', 'MainMenu.wnd:ButtonLoadReplayBack', 'MainMenu.wnd:ButtonSingleBack']
+    for (let tries = 0; !(await this.shows('MainMenu.wnd:ButtonMultiplayer')); tries++) {
+      if (tries === 40) throw new Error(`no way to the main menu: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+      await this.game.page.mouse.move(width / 2 + (tries % 2) * 40, height / 2) // It shows its buttons when the mouse moves.
+      for (const back of backs) if (await this.shows(back)) await this.press(back)
+      await sleep(1000)
+    }
   }
 
   /** The menu lets nobody begin with more players than the map has places. */
@@ -213,7 +237,6 @@ class Evening {
 
   async room(plan: string, map: string, computers: number, minutes: number): Promise<void> {
     await this.checkMap(map, computers + 2)
-    if (!(await this.shows('MainMenu.wnd:ButtonMultiplayer'))) await this.game.page.mouse.move(width / 2 + 40, height / 2)
     await this.press('MainMenu.wnd:ButtonMultiplayer', 'MainMenu.wnd:ButtonNetwork')
     await this.press('MainMenu.wnd:ButtonNetwork', 'LanGameOptionsMenu.wnd:ButtonStart')
     await this.until('room', () => this.ask(() => Engine.G.TheLAN?.m_lobby.room?.code !== undefined, null))
@@ -232,21 +255,22 @@ class Evening {
     }, { map, computers, rules })
     const address = new URL(this.game.page.url())
     this.invite(`ws://${address.host}/line`, code, map)
-    // Whoever changes something in a room takes the yes of the others back.
-    const seats = (): Promise<string> => this.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats.filter(({ kind }) => kind === 'player').map(({ name, isReady }) => `${name}${isReady ? ' is ready' : ''}`).join(', '), null)
-    const hasBegun = (): Promise<boolean> => this.ask(() => Engine.G.TheLAN!.m_lobby.room!.phase !== 'room', null)
-    for (let tries = 0; !(await hasBegun()); tries++) {
-      if (tries === 10) throw new Error(`the game in the room does not begin: ${await seats()}`)
-      await this.until('other player who is ready', async () => (await seats()).endsWith('is ready'))
-      await this.press('LanGameOptionsMenu.wnd:ButtonStart')
-      await this.until('end of the countdown', hasBegun, 12).catch(() => {}) // A second click would take the first one back.
-    }
+    // Whoever changes something in a room takes the yes of the others back. The button of the menu would ask the other one for his map and his program, and he has none.
+    const isReady = (): Promise<boolean> => this.ask(() => {
+      const players = Engine.G.TheLAN!.m_lobby.room!.seats.filter(({ kind }) => kind === 'player')
+      return players.length === 2 && players[1]!.isReady
+    }, null)
+    await this.until('other player who is ready', isReady)
+    await sleep(2000)
+    await this.until('game in the room', () => this.ask(() => {
+      const { G } = Engine, { room } = G.TheLAN!.m_lobby
+      if (room!.phase !== 'room') return true
+      G.TheLAN!.RequestGameStart()
+      return false
+    }, null))
     await this.play(plan, minutes, true)
     this.other?.kill()
     this.other = null
-    // Behind the score lies the room, and he goes out of it.
-    await this.press('LanGameOptionsMenu.wnd:ButtonBack', 'MainMenu.wnd:ButtonNetwork')
-    await this.press('MainMenu.wnd:ButtonMultiBack')
   }
 
   /** The other player, a program without an engine. */
@@ -258,7 +282,6 @@ class Evening {
   }
 
   async recording(plan: string, minutes: number): Promise<void> {
-    await this.game.page.mouse.move(width / 2 + 40, height / 2)
     await this.press('MainMenu.wnd:ButtonLoadReplay', 'MainMenu.wnd:ButtonReplay')
     await this.press('MainMenu.wnd:ButtonReplay', 'ReplayMenu.wnd:ButtonLoadReplay')
     await sleep(1000)
@@ -268,16 +291,20 @@ class Evening {
     await sleep(500)
     await this.press('ReplayMenu.wnd:ButtonLoadReplay')
     await this.play(plan, minutes)
-    await this.press('ReplayMenu.wnd:ButtonBack', 'MainMenu.wnd:ButtonReplay')
-    await this.press('MainMenu.wnd:ButtonLoadReplayBack')
+  }
+
+  private async memory(): Promise<string> {
+    const engine = await this.game.memory(), drawing = await this.game.memory(true)
+    return `MB ${Object.entries(megabytesOfProcesses()).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}`
   }
 
   private async do(deed: string): Promise<void> {
     const [name = '', seconds = '0'] = deed.split('/')
     if (!(name in DEEDS)) throw new Error(`there is no ${name}: ${Object.keys(DEEDS).join(', ')}`)
     const before = await this.game.frame()
-    await DEEDS[name as keyof typeof DEEDS](this.game, Number(seconds))
-    this.say(`${deed}: from frame ${before} to ${await this.game.frame()}`)
+    const look = async (): Promise<void> => this.say(`${deed}, ${await this.memory()}`)
+    await DEEDS[name as keyof typeof DEEDS](this.game, Number(seconds), look)
+    this.say(`${deed}: from frame ${before} to ${await this.game.frame()}, ${await this.memory()}`)
   }
 
   /** From the first frame of a match to the menu behind the score. */
@@ -332,6 +359,7 @@ class Evening {
         continue
       }
       this.deeds = deeds
+      await this.toMainMenu()
       this.match++
       if (kind === 'skirmish') await this.skirmish(plan, words[0]!, Number(words[1]), Number(words[2]))
       else if (kind === 'room') await this.room(plan, words[0]!, Number(words[1]), Number(words[2]))
@@ -346,18 +374,75 @@ class Evening {
   }
 }
 
-const textOf = ({ match, plan, when, frame, speed, pictures, logic, picture, processes, engine, drawing, rust, size, card }: Moment): string =>
-  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}${card ? `; card ${card.megabytes} MB in ${card.things} things, the most of a picture ${card.most}` : ''}`
+/** In the worker of the engine: who holds its large buffers, by the shortest way from a global of the engine, in megabytes. What only a function knows is not found. */
+function weigh(): string {
+  const seen = new Set<object>(), buffers = new Map<object, { way: string; size: number }>()
+  let now: [object, string][] = [[Engine.G, 'G'], [Engine, 'Engine'], ...Object.entries(globalThis).filter(([name, it]) => it !== null && typeof it === 'object' && !['Engine', 'self', 'globalThis', 'eyes'].includes(name)).map(([name, it]): [object, string] => [it as object, name])]
+  while (now.length > 0) {
+    const next: [object, string][] = []
+    for (const [it, way] of now) {
+      if (seen.has(it)) continue
+      seen.add(it)
+      if (ArrayBuffer.isView(it) || it instanceof ArrayBuffer) {
+        const buffer = ArrayBuffer.isView(it) ? it.buffer : it
+        if (!buffers.has(buffer)) buffers.set(buffer, { way: way.replace(/\[\d+\]|\{[^}]*\}/g, '[]'), size: buffer.byteLength })
+        continue
+      }
+      const add = (value: unknown, name: string): void => { if (value !== null && (typeof value === 'object' || typeof value === 'function')) next.push([value as object, way + name]) }
+      if (it instanceof Map) for (const [key, value] of it) { add(key, '{key}'); add(value, '{value}') }
+      else if (it instanceof Set) for (const value of it) add(value, '{}')
+      else for (const name of Object.getOwnPropertyNames(it)) {
+        const { value } = Object.getOwnPropertyDescriptor(it, name)!
+        add(value, Array.isArray(it) ? '[0]' : `.${name}`)
+      }
+    }
+    now = next
+  }
+  const sums = new Map<string, { size: number; count: number }>()
+  for (const { way, size } of buffers.values()) {
+    const sum = sums.get(way) ?? { size: 0, count: 0 }
+    sums.set(way, { size: sum.size + size, count: sum.count + 1 })
+  }
+  return [...sums].sort(([, a], [, b]) => b.size - a.size).slice(0, 16).map(([way, { size, count }]) => `  ${(size / 1e6).toFixed(1)} in ${count}: ${way}`).join('\n')
+}
 
-/** What happens in an evening beside the matches. Windows are opened only in a match. */
+const textOf = ({ match, plan, when, frame, speed, pictures, logic, picture, processes, engine, drawing, rust, crate, size, card }: Moment): string =>
+  `${match} ${plan} ${when}: ${when === 'menu' ? '' : `frame ${frame}, speed ${speed} %, ${pictures} pictures, logic ${logic.join(' ')} ms, picture ${picture.join(' ')} ms; `}MB ${Object.entries(processes).map(([name, size]) => `${name} ${size}`).join(' ')}; engine ${engine?.objects}+${engine?.buffers}, drawing ${drawing?.objects}+${drawing?.buffers}, page ${engine?.page}, rust ${rust}, crate ${crate}; ${Object.entries(size).map(([name, count]) => `${name} ${count}`).join(' ')}${card ? `; card ${card.megabytes} MB in ${card.things} things, the most of a picture ${card.most}` : ''}`
+
+/** Playwright lets every page believe that it is in front, and no other session can take that back but its own. */
+async function believeTheTruth(page: Page): Promise<void> {
+  const own = (page as unknown as { _connection: { toImpl(page: Page): { delegate: { _mainFrameSession?: { _client: { send(method: string, words: object): Promise<void> } } } } } })._connection.toImpl(page)
+  await own.delegate._mainFrameSession?._client.send('Emulation.setFocusEmulationEnabled', { enabled: false })
+}
+
+/** What happens in an evening beside the matches. Windows are opened only in a match. `look` says how much memory there is in the midst of it. */
 const DEEDS = {
   async pause(_game: Game, seconds: number): Promise<void> { await sleep(1000 * seconds) },
   /** Another tab is in front. Only a browser with a window hides the one behind it. */
-  async hidden({ page }: Game, seconds: number): Promise<void> {
+  async hidden({ page }: Game, seconds: number, look: () => Promise<void>): Promise<void> {
+    await believeTheTruth(page)
     const other = await page.context().newPage()
     await other.bringToFront()
+    for (let part = 0; part < 4; part++) {
+      await sleep(250 * seconds)
+      await look()
+    }
+    const wasHidden = await page.evaluate(() => document.hidden)
+    await page.bringToFront()
+    await other.close()
+    if (!wasHidden) throw new Error('the page was not hidden: --headed, with xvfb-run')
+  },
+  /** A browser that saves power or memory puts a tab to sleep that nobody has looked at for a while: nothing of the page runs, and the browser does. */
+  async frozen({ page }: Game, seconds: number): Promise<void> {
+    const session = await page.context().newCDPSession(page)
+    await session.send('Page.setWebLifecycleState', { state: 'frozen' })
     await sleep(1000 * seconds)
-    if (await page.evaluate(() => !document.hidden)) throw new Error('the page was not hidden: --headed, with xvfb-run')
+    await session.send('Page.setWebLifecycleState', { state: 'active' })
+    await session.detach()
+    // That has hidden it too, and only another tab in between shows it again.
+    await believeTheTruth(page)
+    const other = await page.context().newPage()
+    await other.bringToFront()
     await page.bringToFront()
     await other.close()
   },
@@ -400,6 +485,20 @@ const DEEDS = {
     await sleep(2000)
     await session.detach()
   },
+  /** The loudspeakers are pulled out and others are there, by PulseAudio, which has to run: two that nobody hears, one after the other. */
+  async speakers({ page }: Game): Promise<void> {
+    const pactl = (...words: string[]): string => execFileSync('pactl', words, { encoding: 'utf8' }).trim()
+    const old = pactl('list', 'short', 'modules').split('\n').filter(line => line.includes('sink_name=evening')).map(line => line.split('\t')[0]!)
+    const name = `evening${Date.now()}`
+    pactl('load-module', 'module-null-sink', `sink_name=${name}`)
+    pactl('set-default-sink', name)
+    for (const module of old) pactl('unload-module', module)
+    await sleep(6000)
+    const time = (): Promise<number> => page.evaluate(() => (window as unknown as { miles: { context: AudioContext } }).miles.context.currentTime), before = await time()
+    await sleep(2000)
+    const passed = await time() - before
+    if (passed < 1.5) throw new Error(`the sound stands: ${passed.toFixed(2)} s in 2`)
+  },
   /** The menu of the game, its options, the reports of the players: open and shut. Escape closes what is in front. */
   async windows(game: Game, times: number): Promise<void> {
     for (let n = 0; n < Math.max(1, times); n++) {
@@ -417,7 +516,7 @@ const DEEDS = {
 mkdirSync(values.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
-  hasWindow: values.headed, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: values['idle-card'], isCardCounted: values['idle-card'], enhance: values.enhance, words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
+  hasWindow: values.headed, hasCard: values.card, enhance: values.enhance, art: values.art, browser: values.browser as NonNullable<GameOptions['browser']>, width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: values['idle-card'], isCardCounted: values['idle-card'], words: ['-noshellmap', '-quickstart'], pictures: 60, settings: { ...BEST, ...JSON.parse(values.settings) as object },
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
