@@ -9,6 +9,8 @@ const SIZE = 3
 const BUSY = 0
 const WAITS = 1
 const CALLED = 2
+/** Milliseconds. Safari before 27.3 ends no worker that waits for ever (WebKit 147482360, NAP of rust/threads). */
+const NAP = 1000
 
 export function waitingRoom(helpers: number): Int32Array {
   const size = (FIRST + helpers * SIZE + LETTERS) * 4
@@ -36,7 +38,7 @@ export function waitFor(room: Int32Array, place: number, isReady: () => void): {
   const at = FIRST + place * SIZE
   Atomics.store(room, at, WAITS)
   isReady()
-  while (Atomics.load(room, at) !== CALLED) Atomics.wait(room, at, Atomics.load(room, at) === BUSY ? BUSY : WAITS)
+  while (Atomics.load(room, at) !== CALLED) Atomics.wait(room, at, Atomics.load(room, at) === BUSY ? BUSY : WAITS, NAP)
   const [thread, start] = [room[at + 1]!, room[at + 2]!]
   Atomics.store(room, at, BUSY)
   return { thread, start }
