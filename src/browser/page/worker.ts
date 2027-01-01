@@ -918,9 +918,8 @@ function ownRound(): void {
     const now = performance.now()
     const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
     const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
-    if (isStill) pacer.forgive() // Alone the game stands still meanwhile.
-    if (isStill) { // Alone the game stands still meanwhile.
-      rules?.rest()
+    if (isStill) { // Alone the game stands still meanwhile. In a room it goes on: `updateUnseen` below.
+      if (!G.TheNetwork?.isInGame()) rules?.rest()
       pacer.forgive()
     }
     if (!isStill && !frame(now, STEP)) {

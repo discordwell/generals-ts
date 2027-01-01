@@ -9,7 +9,7 @@
 //   late      64 armies most of an hour later: --from FILE, a state that `rust/x run line again "$(node tools/nightspeed.ts FOLDER --settings-of late)" steps=90000 state=FILE` has written
 //
 // --profile 10: what the page's worker does for so many seconds before that. --called: the page calls for each frame, as where there is one thread.
-// --note FILE: a line for each, TIME COMMIT SCENE THREADS WORST MEAN PICTURES TAPES ..., with tabs between them. Below 100 % in the worst ten seconds it ends with 1.
+// --note FILE: a line for each, TIME COMMIT SCENE THREADS WORST MEAN PICTURES TAPES ..., with tabs between them. Below full speed in the worst ten seconds it ends with 1.
 
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -138,6 +138,8 @@ const SCENES: Record<string, Scene> = {
 }
 
 const SPAN = 10_000
+/** What counts as full speed. The page hears of a frame some time after it has run, and not always equally late: two rounds of 100 ms at the ends of ten seconds are one percent. */
+const FULL = 98.5
 /** Of each window of ten seconds the part of full speed, and the worst */
 function worst(looks: readonly Look[]): { speed: number; from: number } {
   let least = { speed: Infinity, from: 0 }
@@ -203,7 +205,7 @@ for (const name of values.only.split(',')) {
   ${given}`)
     const stood = looks.flatMap((look, i) => { const before = looks[i - 1]; return before && look.frame - before.frame < (look.at - before.at) * 0.015 ? [`${a((look.at - first.at) / 1000)}: ${look.frame - before.frame} frames in ${a(look.at - before.at)} ms ${look.why}`] : [] })
     if (stood.length > 0) console.log(`  it stood or went at less than half its speed ${stood.length} times: ${stood.slice(0, 12).join('; ')}`)
-    isRed ||= least.speed < 99
+    isRed ||= least.speed < FULL
     if (values.note) {
       const head = 'time\tcommit\tscene\tthreads\tworst ten seconds, %\tmean, %\tin the worst ones\tin the mean\tgiven way\tload\n'
       if (!statSync(values.note, { throwIfNoEntry: false })?.size) appendFileSync(values.note, head)
