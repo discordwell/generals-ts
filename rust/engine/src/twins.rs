@@ -149,10 +149,48 @@ struct Twin {
     sleepsSince: u32,
 }
 
+/// Whoever stands still is looked at all the same once in so many frames of the page.
+const AGAIN: u32 = 128;
+/// What is left of a thing while nobody touches it: then the page knows all of it, and nobody looks at its rows. Side by side, since there are thousands of these in every frame.
+#[derive(Clone, Copy, Default)]
+struct Still {
+    /// 0 for whoever has to be looked at
+    number: u32,
+    /// In which frame of this game he was looked at last
+    since: u32,
+    at: [f32; 2],
+    how: How,
+}
+#[derive(Clone, Copy, PartialEq, Default)]
+enum How {
+    /// The page is told of it wherever it is.
+    #[default]
+    Always,
+    /// It is told of as long as its camera, or whoever sits there, looks at it. Whether it belongs to a crowd
+    Seen(bool),
+    Asleep(bool),
+    /// The page has no twin of it, and counts it as one of this player's.
+    Unknown(Option<u8>),
+}
+impl Still {
+    /// Whether the page would hear nothing of him either if somebody looked
+    fn holds(&self, w: &World, place: usize, eyes: Option<&Eyes>) -> bool {
+        let sees = |isSmall| eyes.is_none_or(|eyes| eyes.hasPlace(self.at[0], self.at[1], isSmall) || eyes.isChosen(self.number));
+        !w.touchedSince(place, self.since)
+            && match self.how {
+                How::Always => true,
+                How::Seen(isOfCrowd) => sees(isOfCrowd),
+                How::Asleep(isOfCrowd) => !sees(isOfCrowd),
+                How::Unknown(_) => eyes.is_some_and(|eyes| eyes.leavesOut) && !sees(true),
+            }
+    }
+}
+
 #[derive(Default)]
 pub struct Twins {
     /// By the place of the thing's row
     twins: Vec<Twin>,
+    still: Vec<Still>,
     missing: usize,
     /// By number, what the page knows of each player behind his first words
     players: Vec<Vec<u32>>,
@@ -248,6 +286,8 @@ struct Kind {
     isOfCrowd: bool,
     isLitter: bool,
     isBeam: bool,
+    /// All that the page hears of it stands in rows of its own, and none of it is another one only because time goes by.
+    isItsOwn: bool,
 }
 type IsExecuted = fn(&World, Idx<BehaviorModule>) -> bool;
 fn kindOf(w: &World, object: Obj) -> Kind {
@@ -261,8 +301,12 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         button.is_some()
             && matches!(rules.commandButton(*button).m_command, GUICommandType::GUI_COMMAND_FIRE_WEAPON | GUICommandType::GUI_COMMAND_SWITCH_WEAPON)
     };
+    let sharesPower = |module: &Idx<BehaviorModule>| {
+        let data = w.down::<BehaviorModule, SpecialPowerModule>(*module).map(|it| rules.moduleDatas.get::<SpecialPowerModuleData>(w[it].m_moduleData));
+        data.is_some_and(|data| data.m_specialPowerTemplate.is_some() && rules.specialPower(data.m_specialPowerTemplate).m_sharedNSync)
+    };
     let hasMarks = |weapon: &WeaponTemplateRef| weapon.is_some() && rules.TheWeaponStore[*weapon].m_isShowsAmmoPips;
-    Kind {
+    let kind = Kind {
         production: module(it),
         isDozer: template.m_kindof.test(KindOfType::KINDOF_DOZER),
         hacker: it.m_ai.and_then(|ai| ai.down()),
@@ -288,7 +332,22 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         isLitter: isLitter(template),
         isBeam: isBeam(template),
         isUnasked: isUnasked(template),
-    }
+        isItsOwn: false,
+    };
+    let goesByOthers = kind.production.is_some()
+        || kind.isDozer
+        || kind.plans.is_some()
+        || kind.dock.is_some()
+        || kind.hole.is_some()
+        || kind.hasPlaces
+        || kind.jet.is_some()
+        || kind.chinook.is_some()
+        || kind.warehouse.is_some()
+        || kind.truck.is_some()
+        || kind.worker.is_some()
+        || kind.spawner.is_some()
+        || it.m_behaviors.iter().any(sharesPower);
+    Kind { isItsOwn: !goesByOthers, ..kind }
 }
 /// Whether it has treads, wheels or wings, or hovers
 fn leans(w: &World, ai: Idx<AIUpdateInterface>) -> bool {
@@ -508,13 +567,17 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
 impl Twins {
     /// From now on this player sits at the page. True: another one than before, so all cells have to be looked at once more.
     pub fn sit(&mut self, player: u8) -> bool {
+        self.still.fill(Still::default());
         self.fog.sit(player)
     }
+    /// To look at him, or to change what is known of him: so nobody takes for granted any more that it holds.
     fn of(&mut self, object: Obj) -> &mut Twin {
         let place = object.place();
         if self.twins.len() <= place {
-            self.twins.resize(place + 1, Twin::default())
+            self.twins.resize(place + 1, Twin::default());
+            self.still.resize(place + 1, Still::default())
         }
+        self.still[place] = Still::default();
         &mut self.twins[place]
     }
 
@@ -714,7 +777,14 @@ impl Twins {
         to.push(0);
         // Or it is another one now, or has another row: a state of another machine has come.
         let isAnother = |place: usize, twin: &Twin| w.find::<Object>(twin.told.id).is_none_or(|it| it.place() != place || w[it].m_template != twin.template);
-        for (_, twin) in self.twins.iter_mut().enumerate().filter(|(place, it)| it.told.id != 0 && isAnother(*place, it)) {
+        let stands = |place: usize, still: &Still| still.number != 0 && !w.touchedSince(place, still.since);
+        let moved = (0..self.twins.len()).filter(|place| !stands(*place, &self.still[*place])).collect::<Vec<_>>();
+        for place in moved {
+            let twin = &mut self.twins[place];
+            if twin.told.id == 0 || !isAnother(place, twin) {
+                continue;
+            }
+            self.still[place] = Still::default();
             if !twin.isUnknown && spoken.binary_search(&twin.told.id).is_ok() && w.find::<Object>(twin.told.id).is_none() {
                 behind.push(twin.told.id)
             } else if !twin.isUnknown {
@@ -808,7 +878,16 @@ impl Twins {
         let (eyes, turn, frames, seat) = (self.eyes.take(), self.turn, self.frames, self.fog.seat);
         let mut unseen = Vec::new();
         for object in all.iter().copied() {
-            let number = w.number(object);
+            let (number, row) = (w.number(object), object.place());
+            if let Some(still) = self.still.get(row).filter(|still| still.number == number)
+                && (isBetween || number.wrapping_add(turn) % AGAIN >= frames)
+                && still.holds(w, row, eyes.as_ref())
+            {
+                if let How::Unknown(Some(player)) = still.how {
+                    count_of(&mut unseen, player)
+                }
+                continue;
+            }
             let twin = self.of(object);
             let isOther = twin.told.id != number;
             if isBetween && (isOther || twin.told.isAwake && !twin.isUnknown) {
@@ -840,11 +919,12 @@ impl Twins {
                 && (!kind.sleeps.0 && !isBeam
                     || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.isOfCrowd, kind.sleeps.1.then_some(seat))));
             *isUnknown = isFar || isNew && (!isAwake && (kind.isUnasked || isBeam) || eyes.as_ref().is_some_and(|eyes| isLeftOut(w, object, seat, eyes)));
+            let isInside = w[object].m_containedBy.is_some();
             if *isUnknown {
-                if let Some(team) = w[object].m_team.filter(|_| kind.isOfCrowd && !w[object].isEffectivelyDead()) {
-                    let at = w[team].m_player as usize;
-                    unseen.resize(unseen.len().max(at + 1), 0);
-                    unseen[at] += 1
+                let player = w[object].m_team.filter(|_| kind.isOfCrowd && !w[object].isEffectivelyDead()).map(|team| w[team].m_player);
+                player.into_iter().for_each(|player| count_of(&mut unseen, player));
+                if kind.isOfCrowd && !isInside {
+                    self.still[row] = Still { number, since: w.frame, at: [at.x, at.y], how: How::Unknown(player) }
                 }
                 continue;
             }
@@ -935,14 +1015,27 @@ impl Twins {
                 to.push(now.isAwake as u32)
             }
             if mask == 0 {
-                to.truncate(at);
-                continue;
+                to.truncate(at)
+            } else {
+                to[at + 1] = mask;
+                to[count] += 1;
+                #[cfg(test)]
+                last.push(number);
+                *told = now
             }
-            to[at + 1] = mask;
-            to[count] += 1;
-            #[cfg(test)]
-            last.push(number);
-            *told = now
+            // While the page draws a tank itself it hears of its speed only in each fourth frame, and whether its motor pulls is over after a while.
+            let goesOn = kind.leans && (*isLent || told.drives[0] & 4 != 0);
+            let stands = w[object].getPosition();
+            let isWhereItWas = [3, 7].map(|at| f32::from_bits(told.transform[at])) == [stands.x, stands.y];
+            if kind.isItsOwn && !isInside && !goesOn && isWhereItWas {
+                let isOwn = kind.sleeps.1 && w[object].m_team.is_some_and(|team| w[team].m_player == seat);
+                let how = match isAwake {
+                    true if !kind.sleeps.0 || isOwn => How::Always,
+                    true => How::Seen(kind.isOfCrowd),
+                    false => How::Asleep(kind.isOfCrowd),
+                };
+                self.still[row] = Still { number, since: w.frame, at: [stands.x, stands.y], how }
+            }
         }
         w.the_mut::<GameLogic>().objects = all;
         #[cfg(test)]
@@ -954,6 +1047,12 @@ impl Twins {
         }
         self.eyes = eyes
     }
+}
+
+fn count_of(all: &mut Vec<u32>, player: u8) {
+    let at = player as usize;
+    all.resize(all.len().max(at + 1), 0);
+    all[at] += 1
 }
 
 /// What tests ask

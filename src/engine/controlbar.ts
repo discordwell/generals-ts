@@ -838,9 +838,9 @@ export class ControlBar extends SubsystemInterface {
       this.repopulateBuildTooltipLayout()
     }
 
-    // enable/disable the beacon button depending on if the max has been reached
+    // enable/disable the beacon button depending on if the max has been reached. Somebody can have thousands of things, and they are counted for it: four times a second is enough.
     const player = G.ThePlayerList && G.ThePlayerList.getLocalPlayer()
-    if (player && player.getPlayerTemplate()) {
+    if (player && player.getPlayerTemplate() && G.TheGameLogic!.getFrame() % 8 === 0) {
       beaconTemplate[0] = G.TheThingFactory!.findTemplate(player.getPlayerTemplate()!.getBeaconTemplate())
       player.countObjectsByThingTemplate(1, beaconTemplate, false, beaconCount)
       const win = G.TheWindowManager!.winGetWindowFromId(null, buttonPlaceBeaconID.key())

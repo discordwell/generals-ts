@@ -22,7 +22,7 @@ import {
   D3D8, Matrix3D, RenderObjClass,
   AbleToAttackType, AIGuardMachine, Anim2D, Anim2DStatus, type Anim2DTemplate, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanAttackResult, CanEnterType,
   CanSelectDrawable, CellShroudStatus, COMMAND_OPTION_NEED_OBJECT_TARGET, COMMAND_OPTION_NEED_TARGET, Comfort, type CommandButton, CommandOption, CommandSourceType, ControlBar,
-  Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, format, G, GadgetButtonSetText,
+  Coord2D, Coord3D, DEFAULT_FLOATING_TEXT_TIMEOUT, type DisplayString, type Drawable, DrawableID, DrawableStatus, EvaMessage, type FieldParse, FloatingTexts, format, G, GadgetButtonSetText,
   GadgetGameMessage, GadgetStaticTextSetText, type GameFont, GameGetColorComponents, GameMakeColor, type GameMessage, GameMessage_Type, type GameWindow, GameWindowMessage,
   GUICommandType, HideControlBar, ICoord2D, InGameUI_ActionType, InGameUI_HintType, InGameUI_MAX_MOVE_HINTS, InGameUI_MAX_UI_MESSAGES, InGameUI_MouseMode, InGameUI_SelectionRules,
   INI, INILoadType, INT_TO_REAL, IRegion2D, type KindOfMaskType, KindOfType, LeftHUDInput, LegalBuildCode, LOGICFRAMES_PER_SECOND, MAX_PLAYER_COUNT, MAX_SLOTS, MAX_SUBTITLE_LINES,
@@ -69,7 +69,6 @@ const width = ref(0)
 const height = ref(0)
 const cellX = ref(0)
 const cellY = ref(0)
-const screenPos = new ICoord2D()
 
 const getFont = (name: string, pointSize: number, bold: boolean): GameFont | null =>
   G.TheFontLibrary!.getFont(name, G.TheGlobalLanguageData!.adjustFontSize(pointSize), bold)
@@ -292,23 +291,6 @@ function tellPlace(what: { m_number: number }, { x, y, z }: Coord3D): void {
   D3D8.Moves!((what.m_number ||= ++RenderObjClass.Last_Number), standing.Row, -1)
 }
 
-export class FloatingTextData {
-  /** For D3D8.Moves */
-  m_number = 0
-  m_color: number = 0
-  m_dString: DisplayString | null = null
-  m_pos3D: Coord3D = new Coord3D()
-  m_frameTimeOut: number = 0
-  m_frameCount: number = 0
-
-  constructor() { this.m_dString = G.TheDisplayStringManager!.newDisplayString() }
-
-  destroy(): void {
-    if (this.m_dString) G.TheDisplayStringManager!.freeDisplayString(this.m_dString)
-    this.m_dString = null
-  }
-}
-
 export class WorldAnimationData {
   /** For D3D8.Moves */
   m_number = 0
@@ -414,7 +396,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   m_radiusCursors: RadiusDecalTemplate[] = Array.from({ length: RadiusCursorType.RADIUSCURSOR_COUNT }, () => new RadiusDecalTemplate())
   m_curRadiusCursor: RadiusDecal = new RadiusDecal()
   m_curRcType: RadiusCursorType = RadiusCursorType.RADIUSCURSOR_NONE
-  m_floatingTextList: FloatingTextData[] = []
+  readonly m_floatingTexts = new FloatingTexts()
   m_floatingTextTimeOut: number = DEFAULT_FLOATING_TEXT_TIMEOUT
   m_floatingTextMoveUpSpeed: number = 1
   m_floatingTextMoveVanishRate: number = fround(0.1)
@@ -2762,16 +2744,8 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
   /** Add a new floating text to our list */
   addFloatingText(text: string, pos: Coord3D | null, color: number): void {
     if (G.TheGameLogic!.getDrawIconUI()) {
-      const newFTD = new FloatingTextData()
-      newFTD.m_frameCount = 0
-      newFTD.m_color = color
-      newFTD.m_pos3D.set(pos!)
-      newFTD.m_dString!.setText(text)
-
-      if (this.m_floatingTextTimeOut <= 0) newFTD.m_frameTimeOut = (G.TheGameLogic!.getFrame() + DEFAULT_FLOATING_TEXT_TIMEOUT) | 0
-      else newFTD.m_frameTimeOut = (G.TheGameLogic!.getFrame() + this.m_floatingTextTimeOut) | 0
-
-      this.m_floatingTextList.unshift(newFTD) // add to the list
+      const timeOut = this.m_floatingTextTimeOut <= 0 ? DEFAULT_FLOATING_TEXT_TIMEOUT : this.m_floatingTextTimeOut
+      this.m_floatingTexts.add(text, pos!, color, (G.TheGameLogic!.getFrame() + timeOut) | 0)
     }
   }
 
@@ -3444,76 +3418,9 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
     message.timestamp = 0
   }
 
-  /** modify the position of our floating text */
-  updateFloatingText(): void {
-    const currLogicFrame = G.TheGameLogic!.getFrame() // the current logic frame
-    InGameUIFile.lastLogicFrameUpdate ??= currLogicFrame // We need to make sure our current frame is different then our last frame we updated.
-
-    // only update the position if we're incrementing frames
-    if (InGameUIFile.lastLogicFrameUpdate === currLogicFrame) return
-
-    InGameUIFile.lastLogicFrameUpdate = currLogicFrame
-
-    // Loop through our floating text list
-    for (let it = 0; it < this.m_floatingTextList.length; ) {
-      const ftd = this.m_floatingTextList[it]!
-
-      // move it up
-      ++ftd.m_frameCount
-
-      // fade the text
-      if (currLogicFrame > ftd.m_frameTimeOut >>> 0) {
-        // modify the color
-        GameGetColorComponents(ftd.m_color, r, g, b, a)
-        const amount = REAL_TO_INT(fround(fround((currLogicFrame - ftd.m_frameTimeOut) >>> 0) * this.m_floatingTextMoveVanishRate))
-        if (a.value - amount < 0) a.value = 0
-        else a.value = (a.value - amount) & 0xff
-        ftd.m_color = GameMakeColor(r.value, g.value, b.value, a.value)
-        // if we have 0 alpha delete it
-        if (a.value <= 0) {
-          this.m_floatingTextList.splice(it, 1)
-          ftd.destroy()
-          continue // don't do the ++it below
-        }
-      }
-      // increase our itterator
-      ++it
-    }
-  }
-
-  /** Itterates through and draws each floating text */
-  drawFloatingText(): void {
-    for (const ftd of this.m_floatingTextList) {
-      // get the local player's index
-      const playerNdx = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
-
-      // which PartitionManager cells are we looking at?
-      G.ThePartitionManager!.worldToCell(ftd.m_pos3D.x, ftd.m_pos3D.y, cellX, cellY)
-
-      // translate it's 3d pos into a 2d screen pos
-      if (
-        G.TheTacticalView!.worldToScreen(ftd.m_pos3D, screenPos) && ftd.m_dString &&
-        G.ThePartitionManager!.getShroudStatusForPlayer(playerNdx, cellX.value, cellY.value) === CellShroudStatus.CELLSHROUD_CLEAR
-      ) {
-        const y = REAL_TO_INT(fround(screenPos.y - fround(ftd.m_frameCount * this.m_floatingTextMoveUpSpeed)))
-
-        // make drop color black, but use the alpha setting of the fill color specified (for fading)
-        GameGetColorComponents(ftd.m_color, r, g, b, a)
-        const dropColor = GameMakeColor(0, 0, 0, a.value)
-        ftd.m_dString.getSize(width, null)
-        // draw it!
-        if (D3D8.Moves) tellPlace(ftd, ftd.m_pos3D)
-        ftd.m_dString.draw(screenPos.x - Math.trunc(width.value / 2), y, ftd.m_color, dropColor)
-      }
-    }
-    D3D8.Moves?.(0, null)
-  }
-
-  /** ittereate through and clear out the list of floating text */
-  clearFloatingText(): void {
-    for (const ftd of this.m_floatingTextList) ftd.destroy()
-    this.m_floatingTextList.length = 0
-  }
+  updateFloatingText(): void { this.m_floatingTexts.update(this.m_floatingTextMoveVanishRate) }
+  drawFloatingText(): void { this.m_floatingTexts.draw(this.m_floatingTextMoveUpSpeed) }
+  clearFloatingText(): void { this.m_floatingTexts.clear() }
 
   /** Delete all world animations */
   clearWorldAnimations(): void {

@@ -1,11 +1,13 @@
 // What a frame of a game with ?rust costs in the page, part by part: the rules, what Rust says of them, the twins, the client, the tape, and the worker that draws. For docs/rust.md, "What a frame costs in the page".
 //
-//   node tools/parts.ts FOLDER [--map Meridian] [--units 500,1000,2000,4000] [--threads 1,4] [--seconds 6] [--players 2] [--armies 64] [--size 1440x900] [--draw new] [--profile] [--garbage] [--memory] [--awake] [--out FILE]
+//   node tools/parts.ts FOLDER [--map Meridian] [--units 500,1000,2000,4000] [--threads 1,4] [--seconds 6] [--players 2] [--hackers 10000] [--armies 64] [--size 1440x900] [--draw new] [--profile [--names]] [--garbage] [--memory] [--awake] [--out FILE]
 //
 // Each number of units is a game of its own: half of them for each of two players, who attack each other in the middle of the map. It is looked at from a corner, where none of them is in sight, and then from the middle of the fight.
 // The card is idle, so it says what our own code costs. `taskset -c 0,1` before it: a machine with two processors.
+// --hackers 10000: so many sit and earn in the middle of the map meanwhile (tools/armies.ts). With --units 0 it is they who are in sight.
 // --armies 64: a match of so many computers (src/rust/match). Each has his part of the units at his base, and they go for the nearest other one.
 // --awake: everybody is told of in each frame and drawn by the client, also who is out of sight or only walks (src/rust/eyes.ts, src/rust/lent.ts).
+// --profile --names: the functions of Rust each by itself.
 // --garbage: which functions make new objects, that the garbage collector has to clear away.
 // --memory: what the objects and buffers of the worker in which the game runs are, by class and by the way to them.
 // Milliseconds of one frame of the page, 30 a second, in the middle and for 95 of 100. Each part is without what it calls of the others.
@@ -13,7 +15,7 @@
 import { appendFileSync } from 'node:fs'
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
-import { lookAtFight, middleOfMap, placeArmies, unitsInSight } from './armies.ts'
+import { lookAtFight, middleOfMap, placeArmies, placeHackers, unitsInSight } from './armies.ts'
 import { below, threadsOf } from './laptop/processes.ts'
 import { type Game, openGame } from './play.ts'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
@@ -22,8 +24,8 @@ type EngineType = typeof import('../src/engine/all.ts')
 declare const Engine: EngineType
 
 const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, options: {
-  map: { type: 'string', default: 'Meridian' }, units: { type: 'string', default: '500,1000,2000,4000' }, threads: { type: 'string', default: '1' }, seconds: { type: 'string', default: '6' }, players: { type: 'string', default: '2' }, armies: { type: 'string' },
-  size: { type: 'string', default: '1440x900' }, draw: { type: 'string', default: 'new' }, enhance: { type: 'string', default: '000' }, profile: { type: 'boolean', default: false }, garbage: { type: 'boolean', default: false }, memory: { type: 'boolean', default: false }, awake: { type: 'boolean', default: false }, out: { type: 'string' },
+  map: { type: 'string', default: 'Meridian' }, units: { type: 'string', default: '500,1000,2000,4000' }, threads: { type: 'string', default: '1' }, seconds: { type: 'string', default: '6' }, players: { type: 'string', default: '2' }, hackers: { type: 'string', default: '0' }, armies: { type: 'string' },
+  size: { type: 'string', default: '1440x900' }, draw: { type: 'string', default: 'new' }, enhance: { type: 'string', default: '000' }, profile: { type: 'boolean', default: false }, names: { type: 'boolean', default: false }, garbage: { type: 'boolean', default: false }, memory: { type: 'boolean', default: false }, awake: { type: 'boolean', default: false }, out: { type: 'string' },
 } })
 if (!folder) throw new Error('usage: node tools/parts.ts FOLDER [options], see the head of this file')
 
@@ -155,7 +157,7 @@ function whyClient({ G }: typeof Engine, lent: { why(draw: unknown): string }): 
 
 /** Milliseconds of each function that is not Rust's, without and with what it calls. */
 function sumsOf({ nodes, samples, timeDeltas }: NonNullable<Awaited<ReturnType<Game['profile']>>>): { own: Map<string, number>; whole: Map<string, number> } {
-  const names = new Map(nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, functionName.startsWith('_R') ? 'Rust' : `${functionName || '(anonymous)'} ${lineNumber + 1}`]))
+  const names = new Map(nodes.map(({ id, callFrame: { functionName, lineNumber } }) => [id, functionName.startsWith('_R') && !values.names ? 'Rust' : `${functionName || '(anonymous)'} ${lineNumber + 1}`]))
   const parents = new Map(nodes.flatMap(({ id, children }) => (children ?? []).map(child => [child, id] as const)))
   const own = new Map<string, number>(), whole = new Map<string, number>()
   samples.forEach((id, at) => {
@@ -191,6 +193,7 @@ for (const threads of values.threads.split(',')) for (const units of values.unit
   try {
     await game.until(5)
     if (threads !== '0' && !(await game.evaluate<boolean>('globalThis.rust !== undefined'))) throw new Error('The page has no engine in Rust: build it first (FAST=1 rust/x wasm web).')
+    if (Number(values.hackers) > 0) say(await game.evaluate<string>(`(said => (globalThis.rust?.again(), said))((${placeHackers})(Engine, ${values.hackers}, (${middleOfMap})(Engine)))`))
     if (values.armies && units > 0) await game.evaluate(`(${placeAtHome})(Engine, ${Math.round(units / Number(values.armies))})`)
     else if (units > 0) await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${Math.round(units / Number(values.players))}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine))`)
     await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
@@ -201,7 +204,7 @@ for (const threads of values.threads.split(',')) for (const units of values.unit
     await game.evaluate(`(${watch})()`)
     for (const view of ['out of sight', 'in sight']) {
       if (view === 'out of sight') await game.evaluate('void Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(300, 300, 0))')
-      else await game.evaluate(`(${lookAtFight})(Engine)`)
+      else await game.evaluate(units > 0 ? `(${lookAtFight})(Engine)` : `void Engine.G.TheTacticalView.lookAt((${middleOfMap})(Engine))`)
       await new Promise(done => setTimeout(done, 1500))
       await game.evaluate('void (parts.frames.length = parts.rowsTaken.length = 0, Object.keys(parts.made).forEach(kind => parts.made[kind] = 0))')
       await game.screen()?.evaluate('void (times.pictures.length = times.takes.length = 0)')
@@ -224,7 +227,7 @@ for (const threads of values.threads.split(',')) for (const units of values.unit
       const wall = frames.reduce((sum, took) => sum + sumOf(took), 0), mean = (of: (took: Took) => number): number => frames.reduce((sum, took) => sum + of(took), 0) / frames.length * spent / wall
       const line = (part: number): string => PARTS.map(name => `${name} ${at(frames.map(took => took[name]), part).toFixed(2)}`).join(', ')
       const beside = (part: number): number => at(frames.map(took => sumOf(took) - took.logic - took.files), part)
-      say(`${values.map}, ${units} units, ${threads} thread(s), ${view}: ${all} things, ${seen.reduce((a, b) => a + b, 0)} units in sight, ${at(rowsTaken, 0.5)} rows, ${await game.evaluate<number>('globalThis.rust?.lent.count ?? 0')} lent; speed ${speed.toFixed(0)} %, load ${loadavg()[0]!.toFixed(1)}
+      say(`${values.map}, ${values.hackers !== '0' ? `${values.hackers} who sit and earn, ` : ''}${units} units, ${threads} thread(s), ${view}: ${all} things, ${seen.reduce((a, b) => a + b, 0)} units in sight, ${at(rowsTaken, 0.5)} rows, ${await game.evaluate<number>('globalThis.rust?.lent.count ?? 0')} lent; speed ${speed.toFixed(0)} %, load ${loadavg()[0]!.toFixed(1)}
 ${spent > 0 ? `  of the processor, in the mean: ${PARTS.map(name => `${name} ${mean(took => took[name]).toFixed(2)}`).join(', ')}; BESIDE THE LOGIC AND THE FILES ${mean(took => sumOf(took) - took.logic - took.files).toFixed(2)}\n` : ''}\
   a quarter below: ${line(0.25)}; beside the logic and the files ${beside(0.25).toFixed(2)}, all ${at(frames.map(sumOf), 0.25).toFixed(2)}
   middle: ${line(0.5)}; beside the logic and the files ${beside(0.5).toFixed(2)}, all ${at(frames.map(sumOf), 0.5).toFixed(2)}

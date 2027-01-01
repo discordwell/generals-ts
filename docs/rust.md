@@ -362,7 +362,7 @@ for and nobody has written yet stands in the upper right corner of the page.
 
 ### What a frame costs in the page
 
-`node tools/parts.ts FOLDER` says it part by part: a fight of two in the middle of Meridian with as many units as one wants, or `--armies 64`, first looked at from a corner of the map and then from the middle of the fight. The card is idle. `--awake` is the page before: everybody has a twin that is told of in
+`--hackers 10000` has so many who sit and earn in the middle of the map meanwhile, and `--profile --names` names the functions of Rust too. `node tools/parts.ts FOLDER` says it part by part: a fight of two in the middle of Meridian with as many units as one wants, or `--armies 64`, first looked at from a corner of the map and then from the middle of the fight. The card is idle. `--awake` is the page before: everybody has a twin that is told of in
 each frame, and the client draws them all. `--profile` and `--garbage` name the functions, `--memory` says what the page holds. Milliseconds of the processor for a thirtieth of a second in the thread of the game, in the mean of eight seconds, one game each on a rented machine with nothing else to do, without the files that are read for
 the first time. In the last column stands the page before, and in brackets its logic, which is the same work: where that is another number the machine was faster or slower.
 
@@ -380,6 +380,10 @@ the first time. In the last column stands the page before, and in brackets its l
 | 4,000, in sight | 58.6 | 4.5 | 9.7 | 14.6 | 20.1 | 8.2 | 57.1 | 73.1 (48.3) |
 | 64 armies with 5,000, four threads, out of sight | 58.7 | 3.0 | 7.4 | 5.2 | 1.5 | 4.9 | 22.1 | 77.1 (35.4) |
 | the same, in sight | 49.6 | 3.3 | 5.4 | 6.1 | 3.4 | 5.7 | 23.9 | 85.4 (36.9) |
+
+**Whoever is not touched is not looked at** (`Still` in `rust/engine/src/twins.rs`): of whom nothing was written since the page was told last, and nothing that it hears of him hangs on others or on the time, there is nothing to tell, and a few numbers beside each other say whether the camera sees him still. So is a
+model that Rust draws and that stands (`rust/engine/src/lent.rs`). 10,000 who sit and earn, a thousand of them in the picture, four threads, the same busy kind of worker: 174 ms beside the logic before, 24 now. Two thirds of it were numbers that rise, one drawing and one list for each: `src/engine/floatingtexts.ts` has those that
+say the same and stand near each other in one.
 
 "Client" is what stands behind the twins in the frame, the loop over all drawables, the windows and the sound. With two players one's own 2,000 soldiers have a twin wherever they are, and in the middle of the fight a thousand of them stand near the picture. A new twin takes a third of a millisecond there, so a camera that jumps to an army
 of 300 which nobody has seen for a minute stands still for a tenth of a second.

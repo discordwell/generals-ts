@@ -52,6 +52,10 @@ export abstract class DisplayString {
   abstract setWordWrapCentered(isCentered: boolean): void
   abstract draw(x: number, y: number, color: number, dropColor: number): void
   abstract draw_Int_Int_Color_Color_Int_Int(x: number, y: number, color: number, dropColor: number, xDrop: number, yDrop: number): void
+  /** At several places at once: of each x, y, its colour and that of its shadow */
+  drawAll(places: readonly number[]): void {
+    for (let i = 0; i < places.length; i += 4) this.draw(places[i]!, places[i + 1]!, places[i + 2]!, places[i + 3]!)
+  }
   abstract getSize(width: Ref<number> | null, height: Ref<number> | null): void
   abstract getWidth(charPos?: number): number
   abstract setUseHotkey(useHotkey: boolean, hotKeyColor: number): void

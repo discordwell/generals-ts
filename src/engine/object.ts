@@ -1677,6 +1677,9 @@ export class Object extends Thing implements Snapshot {
     }
     return null
   }
+  /** Whether one of its powers is a shortcut, allowed or not: its modules stay as they are. */
+  hasShortcutPower(): boolean { return (this.m_hasShortcutPower ??= this.m_interfaces.m_specialPower.some(power => power.getSpecialPowerTemplate()?.isShortcutPower())) }
+  private m_hasShortcutPower: boolean | undefined = undefined
   findAnyShortcutSpecialPowerModuleInterface(): SpecialPowerModuleInterface | null {
     for (const sp of this.m_interfaces.m_specialPower) {
       const spTemplate = sp.getSpecialPowerTemplate()

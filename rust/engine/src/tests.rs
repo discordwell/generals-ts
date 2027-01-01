@@ -499,3 +499,56 @@ fn while_the_last_seconds_are_played_again_nobody_is_drawn_elsewhere() {
     f.w.take_state(&mut &before[..]).unwrap();
     assert_eq!(drawn(&mut lent, 200, true), seen)
 }
+
+/// Whoever is not touched is not looked at, and the page hears the same words as when all are looked at in each frame: with a camera that goes about, some who walk, get into something, are hurt, sold to another player or gone.
+#[test]
+fn nobody_hears_that_those_who_stand_still_are_passed_over() {
+    for (steps, leavesOut) in [(30, 0), (60, 2)] {
+        let begin = |isThorough: bool| {
+            let mut f = field((FAST, steps, 1), THINGS);
+            f.w.isThorough = isThorough;
+            let men: Vec<Obj> = (0..60).map(|i| f.put(b"Soldier", 1 + i % 2, 100.0 + 30.0 * i as f32, 100.0 + 400.0 * (i % 5) as f32)).collect();
+            let others = [(b"House", 1), (b"House", 2), (b"Truck", 1), (b"Truck", 2)].map(|(name, player)| f.put(name, player, 400.0 * player as f32, 700.0));
+            let mut twins = Twins::default();
+            twins.sit(1);
+            (f, twins, men, others)
+        };
+        let (mut one, mut other) = (begin(false), begin(true));
+        for step in 0..900 {
+            let words = [&mut one, &mut other].map(|(f, twins, men, others)| {
+                let (who, truck) = (men[step * 7 % 60], others[2 + step / 90 % 2]);
+                let isThere = f.w.isThere(who);
+                let isOutside = isThere && f.w[who].m_containedBy.is_none();
+                let at = Coord3D { x: 50.0 + (step * 37 % 1800) as f32, y: 50.0 + (step * 91 % 1800) as f32, z: 0.0 };
+                match step % 60 {
+                    _ if step < 2 => {}
+                    5 | 25 if isOutside => walk(f, who, at.x, at.y),
+                    10 if isOutside => f.w.now(truck, |w| ContainModuleInterface::addToContain(w, w[truck].m_contain.unwrap(), who)),
+                    15 if isThere => f.w.now(who, |w| {
+                        let body = Object::getActiveBody(w, who).unwrap();
+                        w[body].m_currentHealth -= 1.0
+                    }),
+                    20 if isOutside => f.w.now(who, |w| {
+                        let team = w[w.the::<PlayerList>().getNthPlayer(1 + (step / 60 % 2) as u8)].m_defaultTeam;
+                        Object_setTeam(w, who, team)
+                    }),
+                    40 if isThere && step > 300 => f.w.now(who, |w| TheGameLogic_destroyObject(w, who)),
+                    30 | 45 => {
+                        let (lo, hi) = ([at.x, at.y].map(f32::to_bits), [at.x + 700.0, at.y + 700.0].map(f32::to_bits));
+                        twins.look_at(Eyes::read(&[lo[0], lo[1], hi[0], hi[1], leavesOut, f.w.number(men[59])]));
+                        let mut to = Vec::new();
+                        twins.near(&mut f.w, &mut to);
+                        return to;
+                    }
+                    50 => _ = twins.sit(1 + (step / 60 % 2) as u8),
+                    _ => {}
+                }
+                (0..steps / 30).for_each(|_| logic::update(&mut f.w));
+                let mut to = Vec::new();
+                twins.write(&mut f.w, &mut to, 1);
+                to
+            });
+            assert!(words[0] == words[1], "{steps} steps a second, step {step}: {} words and {}", words[0].len(), words[1].len())
+        }
+    }
+}

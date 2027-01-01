@@ -26,6 +26,9 @@ const hkY = ref(0)
 
 const NEWLINE = 10
 
+/** So many places of a text make one drawing at most: an index has 16 bits. */
+const MOST_AT_ONCE = 1000
+
 export class W3DDisplayString extends DisplayString {
   /** for drawing text */
   readonly m_textRenderer = new Render2DSentenceClass()
@@ -151,6 +154,26 @@ export class W3DDisplayString extends DisplayString {
     m_textRenderer.Render()
 
     // we are for sure using display resources now
+    if (G.TheGameClient) this.m_lastResourceFrame = G.TheGameClient.getFrame()
+  }
+
+  /** One drawing for all of them: the letters are the same, and each has its own two quads. */
+  override drawAll(places: readonly number[]): void {
+    const { m_textRenderer } = this, text = this.getText()
+    if (text === '') return
+    if (this.m_fontChanged || this.m_textChanged) m_textRenderer.Build_Sentence(text, null, null)
+    this.m_fontChanged = this.m_textChanged = false
+    for (let from = 0; from < places.length; from += 4 * MOST_AT_ONCE) {
+      m_textRenderer.Reset_Polys()
+      for (let i = from; i < Math.min(places.length, from + 4 * MOST_AT_ONCE); i += 4) {
+        m_textRenderer.Set_Location(places[i]! + 1, places[i + 1]! + 1)
+        m_textRenderer.Draw_Sentence(places[i + 3])
+        m_textRenderer.Set_Location(places[i]!, places[i + 1]!)
+        m_textRenderer.Draw_Sentence(places[i + 2])
+      }
+      m_textRenderer.Render()
+    }
+    this.m_textPosX = NaN // What `draw` finds the next time is none of its own.
     if (G.TheGameClient) this.m_lastResourceFrame = G.TheGameClient.getFrame()
   }
 

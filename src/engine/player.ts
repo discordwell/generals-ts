@@ -182,6 +182,8 @@ const mayUse = (player: Player, power: SpecialPowerModuleInterface): boolean => 
 function doFindSpecialPowerSourceObject(obj: Object, info: PlayerObjectFindInfo): void {
   // We already found the best case scenario, so no need to iterate any more.
   if (info.lowestReadyFrame === 0 || !obj.hasAnySpecialPower()) return
+  // Thousands of hackers have a power, and none that the shortcuts would show. The control bar asks in every frame.
+  if (info.spType === SpecialPowerType.SPECIAL_INVALID && !obj.hasShortcutPower()) return
 
   if (isUsable(obj)) {
     if (info.spType === SpecialPowerType.SPECIAL_INVALID && obj.hasAnySpecialPower()) {
