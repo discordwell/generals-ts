@@ -1,6 +1,9 @@
 //! One who means ill, with a ticket and without: the match of all others goes on, and he takes no more than his part of the machine.
 
+use crate::bytes::Writer;
 use crate::form::*;
+use crate::ill::{Dice, spoil};
+use crate::log::Entry;
 use crate::net::{Event, Net, Options};
 use crate::robots::{Single, open};
 use crate::tests::{Table, hello, ticket};
@@ -9,6 +12,71 @@ use std::io::Write;
 use std::net::TcpStream;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
+
+/// Everything that this program reads from a line gets what nobody means: `SECONDS=60 SEED=7` for longer. It ends, takes no more than it was sent, and what it takes for good is written just as it came.
+#[test]
+fn whatever_comes_is_read_or_refused() {
+    let number = |name: &str, other: u64| std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(other);
+    let (seconds, dice) = (number("SECONDS", 10), &mut Dice(number("SEED", 1)));
+    let hex = |line: &str| (0..line.len() / 2).filter_map(|i| u8::from_str_radix(line.get(2 * i..2 * i + 2)?, 16).ok()).collect::<Vec<u8>>();
+    let lines = |text: &str| text.lines().filter_map(|line| line.split(' ').next_back()).map(hex).collect::<Vec<_>>();
+    let (packets, wishes) = (lines(include_str!("forms.txt")), lines(include_str!("wishes.txt")));
+    let mut rules = object::Rules::default();
+    let key = rules.TheNameKeyGenerator.nameToKey(b"Hut");
+    rules.TheThingFactory.put(key, object::ThingTemplate { m_templateID: 9, m_nameString: "Hut".into(), ..Default::default() }, false);
+    let mut build = player::Orders::default();
+    build.choose(&[4, 7, 300]);
+    build.build("Hut", 5.0, 6.0, 0.5);
+    build.gather(8, 1.0, 2.0);
+    build.attack(6);
+    let orders: Vec<Vec<u8>> = build.iter().map(Into::into).collect();
+    let step = Entry::Step { step: 7, stands: Vec::new(), orders: orders.iter().filter_map(|it| orders::fromBytes(&rules, 2, it)).collect() }.write();
+    // The letters of two players by turns, each behind its length: rust/seen/tests/letters.rs
+    let all = include_bytes!("../../seen/tests/letters.bin");
+    let long = |at: usize| u32::from_le_bytes(std::array::from_fn(|i| all[at + i])) as usize;
+    let (mut letters, mut at) = (Vec::new(), 4 + long(0));
+    while at < all.len() {
+        letters.push(&all[at + 4..at + 4 + long(at)]);
+        at += 4 + long(at)
+    }
+
+    let began = Instant::now();
+    let (mut guest, mut next, mut read, mut longest) = (seen::Guest::new(1600.0, 1600, 0), 0, [0; 5], Duration::ZERO);
+    while began.elapsed() < Duration::from_secs(seconds) {
+        let from = Instant::now();
+        let packet = spoil(packets[dice.next(packets.len())].clone(), dice);
+        if let Ok(up) = Up::read(&packet) {
+            assert_eq!(up.write(), packet);
+            read[0] += 1
+        }
+        read[1] += Down::read(&packet).is_ok() as u32;
+        let order = spoil(orders[dice.next(orders.len())].clone(), dice);
+        if let Some(message) = orders::fromNames(&rules, 2, &order, |name| name) {
+            assert!(message.arguments.len() < order.len());
+            read[2] += 1
+        }
+        let entry = spoil(step.clone(), dice);
+        if let Ok(it) = Entry::read(&entry) {
+            assert_eq!(it.write(), entry);
+            read[3] += 1
+        }
+        let wish = spoil(wishes[dice.next(wishes.len())].clone(), dice);
+        let _ = crate::setup::Setup::read(&mut &wish[1.min(wish.len())..]).map(|it| it.write(&mut Writer::default()));
+        let mut incoming = crate::websocket::Incoming::default();
+        let frames = spoil([crate::websocket::masked(&packet, [1, 2, 3, 4]), crate::websocket::ping()].concat(), dice);
+        frames.chunks(1 + dice.next(40)).for_each(|piece| drop(incoming.take(piece, 1000, false)));
+        // One of twenty is spoilt, and the others come behind it as if nothing had been. Whoever cannot read one begins anew with the first.
+        let letter = if dice.next(20) == 0 { spoil(letters[next].into(), dice) } else { letters[next].into() };
+        next = (next + 2) % letters.len();
+        match guest.read(&letter) {
+            Ok(_) if next != 0 => read[4] += 1,
+            _ => (guest, next) = (seen::Guest::new(1600.0, 1600, 0), 0),
+        }
+        longest = longest.max(from.elapsed())
+    }
+    assert!(read.iter().all(|count| *count > 20), "nearly all was refused: {read:?}");
+    assert!(longest < Duration::from_secs(1), "{longest:?}")
+}
 
 fn comes(table: &Table) -> usize {
     table.said.iter().filter(|it| it.ends_with("comes")).count()

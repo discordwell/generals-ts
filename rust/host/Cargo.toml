@@ -31,3 +31,6 @@ text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
+
+[dev-dependencies]
+player = { path = "../player" }

@@ -24,16 +24,16 @@ use world::{Idx, World};
 
 type Type = GameMessage_Type;
 
-struct Dice(u64);
+pub struct Dice(pub u64);
 impl Dice {
-    fn next(&mut self, most: usize) -> usize {
+    pub fn next(&mut self, most: usize) -> usize {
         self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         ((self.0 >> 33) % most.max(1) as u64) as usize
     }
     fn chance(&mut self, of100: usize) -> bool {
         self.next(100) < of100
     }
-    fn one<T: Copy>(&mut self, all: &[T]) -> Option<T> {
+    pub fn one<T: Copy>(&mut self, all: &[T]) -> Option<T> {
         if all.is_empty() { None } else { Some(all[self.next(all.len())]) }
     }
     fn between(&mut self, lo: f32, hi: f32) -> f32 {
@@ -144,6 +144,23 @@ impl Order {
     }
 }
 
+/// The same bytes with bits turned, a piece missing or twice, or others in their place
+pub fn spoil(mut bytes: Vec<u8>, dice: &mut Dice) -> Vec<u8> {
+    match dice.next(4) {
+        0 => bytes.truncate(dice.next(bytes.len())),
+        1 => bytes = (0..dice.next(60)).map(|_| dice.next(256) as u8).collect(),
+        2 => bytes.extend_from_within(dice.next(bytes.len())..),
+        _ => {}
+    }
+    for _ in 0..1 + dice.next(3) {
+        let at = dice.next(bytes.len());
+        if let Some(byte) = bytes.get_mut(at) {
+            *byte ^= 1 << dice.next(8)
+        }
+    }
+    bytes
+}
+
 struct Guest {
     player: u8,
     viewer: Viewer,
@@ -246,20 +263,7 @@ impl Guest {
         order.0
     }
     fn spoilt(&self, dice: &mut Dice) -> Vec<u8> {
-        let mut bytes = self.last.clone();
-        match dice.next(4) {
-            0 => bytes.truncate(dice.next(bytes.len())),
-            1 => bytes = (0..dice.next(60)).map(|_| dice.next(256) as u8).collect(),
-            2 => bytes.extend_from_within(dice.next(bytes.len())..),
-            _ => {}
-        }
-        for _ in 0..1 + dice.next(3) {
-            let at = dice.next(bytes.len());
-            if let Some(byte) = bytes.get_mut(at) {
-                *byte ^= 1 << dice.next(8)
-            }
-        }
-        bytes
+        spoil(self.last.clone(), dice)
     }
     fn gives(&mut self, dice: &mut Dice, names: &Names, door: &Door, rules: &Rules) {
         let Some(page) = &self.page else { return };
