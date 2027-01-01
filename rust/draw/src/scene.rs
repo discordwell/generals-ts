@@ -8,6 +8,7 @@ use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
 use crate::enhance_holes::Hole;
+use crate::enhance_lain;
 use crate::enhance_light::{self, Light};
 use crate::enhance_matter;
 use crate::enhance_men::{LEFT_SLOT, Men, Plays};
@@ -25,8 +26,8 @@ use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage,
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
-    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program,
-    SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
+    self, ALPHA_TEST, BARE, BRIGHT, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture,
+    Program, SAMPLED, SETS, SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead};
@@ -580,8 +581,9 @@ impl Scene {
                 {
                     continue;
                 }
-                let Some([left, low, right, top, _]) = ground.winter.foot(unit.look, model, &self.geometry) else { continue };
-                movers.push(Mover { name: self.frames.name(at), place, step, long: 0.5 * (right - left) * unit.scale, wide: 0.5 * (top - low) * unit.scale });
+                let Some([left, low, right, top, high, _]) = ground.winter.foot(unit.look, model, &self.geometry) else { continue };
+                let [long, wide, high] = [0.5 * (right - left), 0.5 * (top - low), high].map(|k| k * unit.scale);
+                movers.push(Mover { name: self.frames.name(at), place, step, long, wide, high, snow: enhance_lain::much(unit.controls) });
             }
         }
         let mut shots = Vec::new();
@@ -593,13 +595,14 @@ impl Scene {
             if !ground.winter.fires((unit.slot, unit.id), back) || !ground.has_snow([unit.place[0], unit.place[1]]) {
                 continue;
             }
-            let Some([left, _, right, ..]) = self.models.get(unit.look as usize).and_then(|model| ground.winter.foot(unit.look, model, &self.geometry)) else {
+            let Some([left, _, right, .., tube]) = self.models.get(unit.look as usize).and_then(|model| ground.winter.foot(unit.look, model, &self.geometry))
+            else {
                 continue;
             };
             let size = 0.5 * (right - left) * unit.scale;
             let turned: f32 = controls.iter().filter(|control| control.kind == TURN + 2).map(|control| control.amount).sum();
             let way = rotate(unit.turn.map(|k| k as f32 / 32767.0), [turned.cos(), turned.sin(), 0.0]);
-            let [x, y] = [0, 1].map(|k| unit.place[k] + way[k] * size * 1.35);
+            let [x, y] = [0, 1].map(|k| unit.place[k] + way[k] * (tube * unit.scale).max(size * 1.35));
             shots.push(Shot { place: [x, y, ground.height_at(x, y)], way: [way[0], way[1]], size });
         }
         for Hole { place, size } in std::mem::take(&mut ground.blasts) {
@@ -622,7 +625,7 @@ impl Scene {
         for group in self.frames.groups.iter().filter(|group| group.marks & STANDS != 0) {
             for at in group.all() {
                 let unit = self.frames.unit(at);
-                let Some([left, low, right, top, high]) = winter.foot(unit.look, &self.models[group.model], &self.geometry) else { continue };
+                let Some([left, low, right, top, high, _]) = winter.foot(unit.look, &self.models[group.model], &self.geometry) else { continue };
                 let turn = unit.turn.map(|k| k as f32 / 32767.0);
                 let middle = add(unit.place, rotate(turn, [0.5 * (left + right) * unit.scale, 0.5 * (low + top) * unit.scale, 0.0]));
                 let along = rotate(turn, [1.0, 0.0, 0.0]);

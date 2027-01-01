@@ -56,7 +56,9 @@ fn bright([r, g, b]: Vector) -> f32 {
 /// A light, as bright as it was, in clear air
 pub fn clear(light: Vector) -> Vector {
     let [r, g, b] = light;
-    let clear = [r, g + CLEAR * (0.5 * (r + b) - g).max(0.0), b];
+    // The light of a low sun is warm, and that is as it should be: there green only has to be above blue.
+    let least = if b < r { b } else { 0.5 * (r + b) };
+    let clear = [r, g + CLEAR * (least - g).max(0.0), b];
     let k = bright(light) / bright(clear).max(1e-4);
     if k > 0.0 { clear.map(|colour| colour * k) } else { light }
 }
@@ -71,8 +73,8 @@ pub struct Foot {
     pub high: f32,
 }
 
-/// The rectangle below a model, in its own steps: least and most of what lies near the ground, and how high it is
-pub fn foot_of(model: &Model, geometry: &Geometry) -> Option<[f32; 5]> {
+/// The rectangle below a model, in its own steps: least and most of what lies near the ground, how high it is, and how far anything of it reaches forward, such as a tube
+pub fn foot_of(model: &Model, geometry: &Geometry) -> Option<[f32; 6]> {
     let rest = &model.poses;
     let places = model.batches.iter().filter(|batch| batch.look.writes_depth).flat_map(|batch| {
         geometry.indices[batch.first as usize..][..batch.count as usize].iter().filter_map(|&index| {
@@ -81,11 +83,12 @@ pub fn foot_of(model: &Model, geometry: &Geometry) -> Option<[f32; 5]> {
             Some(add(bone.place, rotate(bone.turn, vertex.place)))
         })
     });
-    let mut foot = [f32::MAX, f32::MAX, f32::MIN, f32::MIN, 0.0];
+    let mut foot = [f32::MAX, f32::MAX, f32::MIN, f32::MIN, 0.0, 0.0];
     for [x, y, z] in places {
         foot[4] = f32::max(foot[4], z);
+        foot[5] = f32::max(foot[5], x);
         if z < 5.0 {
-            foot = [foot[0].min(x), foot[1].min(y), foot[2].max(x), foot[3].max(y), foot[4]];
+            foot = [foot[0].min(x), foot[1].min(y), foot[2].max(x), foot[3].max(y), foot[4], foot[5]];
         }
     }
     (foot[2] - foot[0] > 1.0 && foot[3] - foot[1] > 1.0).then_some(foot)
@@ -112,7 +115,7 @@ pub struct Winter {
     pub is_night: bool,
     lies: Option<Lies>,
     feet: BTreeMap<(u32, u32), Foot>,
-    rectangles: BTreeMap<u16, Option<[f32; 5]>>,
+    rectangles: BTreeMap<u16, Option<[f32; 6]>>,
     /// How far each barrel has gone back
     recoils: BTreeMap<(u32, u32), f32>,
     /// Milliseconds
@@ -205,7 +208,7 @@ impl Winter {
     }
 
     /// The rectangle below a model: `foot_of`, asked once
-    pub fn foot(&mut self, look: u16, model: &Model, geometry: &Geometry) -> Option<[f32; 5]> {
+    pub fn foot(&mut self, look: u16, model: &Model, geometry: &Geometry) -> Option<[f32; 6]> {
         *self.rectangles.entry(look).or_insert_with(|| foot_of(model, geometry))
     }
 
@@ -460,8 +463,19 @@ vec3 clearSnow() {
   return .93 * min(light, 1.);
 }
 #endif
+#ifdef FINE
+/// On a slope towards the sun all of the light is more than white. It was cut off colour by colour, and orange light of a morning became green there: this brings its colour back.
+vec3 lightOf(vec3 n) {
+  vec3 light = suns[0].rgb;
+  for (int i = 0; i < 3; i++) light += suns[2 * i + 2].rgb * clamp(dot(suns[2 * i + 1].xyz, n), 0., 1.);
+  return light / max(max(light.r, max(light.g, light.b)), 1.) / max(min(light, 1.), .01);
+}
+#endif
 /// The shadow of a cloud on it is blue too.
-vec3 cloudOn(vec3 cloud, float snow) { return mix(cloud, pow(mix(vec3(1.), cloud, .85), vec3(1.15, 1., .72)), snow); }
+vec3 cloudOn(vec3 cloud, float snow) {
+  float dark = max(dot(cloud, vec3(.3, .59, .11)), .01), soft = mix(1., dark, .85);
+  return cloud * mix(vec3(1.), soft / dark * pow(vec3(soft), vec3(.15, 0., -.28)), snow);
+}
 vec3 snowLit(vec3 c, vec3 lean) {
   vec3 n = normalize(up + lean);
   float turned = max(dot(n, sun.xyz), 0.) / max(dot(up, sun.xyz), .2) - 1.;
@@ -469,6 +483,7 @@ vec3 snowLit(vec3 c, vec3 lean) {
 #ifndef FINE
   c *= winter[2].rgb;
 #else
+  c *= lightOf(up);
   vec3 sight = normalize(winter[1].xyz - world), hue = suns[2].rgb;
   c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
   // Powder that the wind carries low over the ground, in long thin veils that come and go
@@ -547,11 +562,13 @@ mod tests {
     }
 
     #[test]
-    fn a_violet_night_stays_violet() {
+    fn a_night_stays_violet_and_a_morning_orange() {
         let violet = [0.4, 0.4, 0.9];
         let night = Winter { much: 1.0, is_night: true, ..Winter::default() };
         assert_eq!((night.clear(violet), night.air(violet), night.shade([0.66, 0.63, 0.75])), (violet, [1.0; 3], [0.66, 0.63, 0.75]));
         let [r, g, _] = Winter { is_night: false, ..night }.clear(violet);
         assert!(g > 1.2 * r);
+        // And so does an orange morning.
+        assert_eq!(clear([0.9, 0.71, 0.6]), [0.9, 0.71, 0.6]);
     }
 }

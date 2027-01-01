@@ -46,6 +46,9 @@ pub struct Mover {
     /// Half its length
     pub long: f32,
     pub wide: f32,
+    pub high: f32,
+    /// How much of the snow that lay on him still does, from 0 to 1
+    pub snow: f32,
 }
 
 /// A gun has fired: where its mouth is, which way it points, how long its tube is.
@@ -100,6 +103,28 @@ impl Powder {
         [self.dice.between(-size, size), self.dice.between(-size, size), self.dice.between(-size, size)]
     }
 
+    /// Snow slides off somebody who starts, over his sides and behind him.
+    fn shed(&mut self, mover: &Mover) {
+        if self.dice.part() > 0.9 * mover.snow.sqrt() {
+            return;
+        }
+        let speed = dot(mover.step, mover.step).sqrt().max(1e-3);
+        let way = mover.step.map(|k| k / speed);
+        let (along, side) = (mover.long * self.dice.between(-0.8, 0.6), self.dice.between(-1.0, 1.0));
+        let (aside, big, life) = (0.9 * mover.wide * side, self.dice.between(0.7, 1.3), self.dice.between(14.0, 24.0));
+        self.throw(Grain {
+            place: [mover.place[0] + way[0] * along - way[1] * aside, mover.place[1] + way[1] * along + way[0] * aside, mover.place[2] + 0.75 * mover.high],
+            velocity: [0.55 * mover.step[0] - 0.14 * way[1] * side, 0.55 * mover.step[1] + 0.14 * way[0] * side, 0.02],
+            size: 1.5 * big,
+            growth: 0.13,
+            alpha: 0.6,
+            life,
+            drag: 0.96,
+            weight: 0.022,
+            ..Grain::default()
+        });
+    }
+
     /// Powder behind somebody who drives, as much as he is large and fast
     fn drive(&mut self, mover: &Mover, crowd: f32) {
         let speed = dot(mover.step, mover.step).sqrt();
@@ -145,7 +170,7 @@ impl Powder {
                 velocity: [way[0] * 0.05, way[1] * 0.05, 0.012],
                 size: 1.5 + 0.5 * number as f32,
                 growth: 0.07,
-                alpha: 1.0 - 0.15 * number as f32,
+                alpha: 0.8 - 0.12 * number as f32,
                 life,
                 drag: 0.95,
                 ..Grain::default()
@@ -160,14 +185,14 @@ impl Powder {
             let aside = (number as f32 / (8.0 * large) - 0.5) * 2.6;
             let (sine, cosine) = aside.sin_cos();
             let way = [shot.way[0] * cosine - shot.way[1] * sine, shot.way[1] * cosine + shot.way[0] * sine];
-            let (fast, far, big) = (self.dice.between(0.35, 0.95) * large, self.dice.between(0.0, 3.0), self.dice.between(0.7, 1.3));
+            let (fast, far, big) = (self.dice.between(0.35, 0.95) * large, self.dice.between(1.0, 8.0) * large, self.dice.between(0.7, 1.3));
             let (up, life) = (self.dice.between(0.05, 0.2), self.dice.between(18.0, 34.0));
             self.throw(Grain {
                 place: [shot.place[0] + way[0] * far, shot.place[1] + way[1] * far, shot.place[2] + 0.7],
                 velocity: [way[0] * fast, way[1] * fast, up],
                 size: 2.8 * big,
                 growth: 0.34,
-                alpha: 0.55,
+                alpha: 0.42,
                 life,
                 drag: 0.90,
                 weight: 0.004,
@@ -277,6 +302,7 @@ impl Powder {
         }
         self.grains.retain(|grain| grain.age < grain.life);
         let crowd = (2.0 - 2.0 * self.grains.len() as f32 / MOST as f32).clamp(0.0, 1.0) * (60.0 / movers.len().max(1) as f32).clamp(0.15, 1.0);
+        movers.iter().filter(|mover| mover.snow > 0.0).for_each(|mover| self.shed(mover));
         movers.iter().for_each(|mover| self.drive(mover, crowd));
         shots.iter().for_each(|shot| self.blow(shot));
         self.steam();
@@ -319,7 +345,7 @@ mod tests {
     #[test]
     fn who_stands_throws_nothing_up_and_a_crowd_has_an_end() {
         let mut powder = Powder::default();
-        let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0 };
+        let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0, high: 9.0, snow: 0.0 };
         let mut go_on = |logic: u32, movers: Vec<Mover>| {
             powder.go_on(logic, movers, &[], &[], [1.0; 3]);
             powder.puffs.len()

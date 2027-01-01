@@ -444,6 +444,7 @@ flat VARYING vec4 tinted; // and how bright its size makes it
 VARYING vec3 paint;
 #endif
 flat VARYING float lain;
+VARYING vec2 lainAt;
 #endif
 ";
 
@@ -485,9 +486,8 @@ void main() {
 #elif defined(FINE)
   vec3 mirrored, even = normalize(turned), light = min(colour.rgb + paint * lampsAt(even, mirrored), 1.);
   float cover = coverAt(even, HIS);
-  c.rgb = mix(c.rgb, snow, cover);
   mirrored *= glossOf(c.rgb) * (1. - cover);
-  c *= vec4(light, colour.a);
+  c = vec4(mix(c.rgb * light, snowIn(light), cover), c.a * colour.a);
 #else
   c *= colour;
 #endif

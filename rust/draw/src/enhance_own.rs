@@ -521,7 +521,6 @@ vec4 madeOf(out vec3 mirrored) {
   float shade = mix(1., facts.r, matter[1].z), rough = clamp(facts.g * matter[1].y, .12, 1.), metal = facts.b * matter[1].x;
   vec3 uneven = turnedBy(n, at);
   float cover = coverAt(n, layer > 0. ? matter[0].a * own.a : 0.) * (matter[2].y > 0. ? facts.r : 1.); // enhance_lain.rs
-  base = mix(base, snow, cover);
   metal *= 1. - cover;
   rough = mix(rough, 1., cover);
   facing = 1.;
@@ -536,7 +535,7 @@ vec4 madeOf(out vec3 mirrored) {
   // In the original nothing is brighter than its paint. Here it ends softly a little above it, or what faces the sky gets pale.
   float most = max(light.r, max(light.g, light.b));
   if (most > .8) light *= (.8 + .28 * (1. - exp((.8 - most) / .28))) / most;
-  vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade;
+  vec3 c = mix(base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade, snowIn(light), cover);
   mirrored *= shade * min(back * (sharp + 8.) / 8., 1.5);
   // Windows and lamps, when it is night on the map
   if (suns[int(lamps.x & 65535u) + 6].w > 0. && matter[3].rgb != vec3(0.)) c += texture(ownGlow, at).rgb * matter[3].rgb * (1. - cover);

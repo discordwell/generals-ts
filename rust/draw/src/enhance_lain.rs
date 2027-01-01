@@ -12,7 +12,7 @@ const GROWS: f32 = 80.0;
 const FALLS: f32 = 1.3;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
 const MOST: [f32; 2] = [0.8, 0.76];
-/// So much is the shader told.
+/// So much is the shader told, and in the 16 bits above it a number that is its own, so that no two beside each other have the same patches.
 const WHOLE: f32 = 65535.0;
 /// So many it remembers while nobody sees them.
 const ABSENT: usize = 20_000;
@@ -37,6 +37,11 @@ pub struct Lain {
     clock: u32,
     begun: u32,
     absent: BTreeMap<(u32, u32), Absent>,
+}
+
+/// How much snow lies on him whose row says this
+pub fn much(controls: u32) -> f32 {
+    (controls & 0xffff) as f32 / WHOLE
 }
 
 type Names<'a> = &'a [(u32, u32)];
@@ -84,7 +89,7 @@ impl Lain {
             let stood = stood.max(0.0);
             self.now.push(Stood(stood, self.old.get(row as usize).is_none()));
             let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * if unit.house == 0 { 1.0 } else { MOST[(unit.marks & STANDS != 0) as usize] };
-            unit.controls = (much * WHOLE) as u32;
+            unit.controls = (much * WHOLE) as u32 | name.1.wrapping_mul(40503) << 16;
         }
         // Both lists stand in the same order.
         let mut row = 0;
@@ -106,8 +111,13 @@ impl Lain {
 pub const VERTEX: &str = "
 #ifdef BARE
   lain = 0.;
+  lainAt = vec2(0.);
 #else
-  lain = isVeiled || max(emissive.r, max(emissive.g, emissive.b)) > .5 ? 0. : float(row(unit.x, 3u).z) / 65535. * (isHouse ? -1. : 1.);
+  uint lies = row(unit.x, 3u).z;
+  lain = isVeiled || max(emissive.r, max(emissive.g, emissive.b)) > .5 ? 0. : float(lies & 65535u) / 65535. * (isHouse ? -1. : 1.);
+  // Its patches go with the part on which they lie, when that turns or drives off.
+  vec3 there = (marks & 128u) != 0u ? spot - uintBitsToFloat(row(unit.x, 0u).xyz) : place * size;
+  lainAt = there.xy + .5 * there.z + vec2(lies >> 24, lies >> 16 & 255u);
 #endif
 ";
 
@@ -119,17 +129,20 @@ float wildAt(vec2 p) {
   part *= part * (3. - 2. * part);
   return mix(mix(chanceAt(whole), chanceAt(whole + vec2(1., 0.)), part.x), mix(chanceAt(whole + vec2(0., 1.)), chanceAt(whole + 1.), part.x), part.y);
 }
-/// As bright as on the ground: enhance_snow.rs
-vec3 snow = vec3(1.13, 1.16, 1.2);
+vec3 snow = vec3(.99, 1.02, 1.06);
+/// In this light it is as bright as on the ground (enhance_snow.rs), and where it is brightest it keeps its form.
+vec3 snowIn(vec3 light) {
+  vec3 c = snow * light;
+  return mix(c, .8 + .12 * (1. - exp((.8 - c) / .12)), step(.8, c));
+}
 float coverAt(vec3 n, float his) {
   if (lain == 0. || n.z < .25) return 0.;
-  vec2 at = world.xy + .37 * world.z;
-  float wide = wildAt(at * .13), wild = .45 * wide + .35 * wildAt(at * .5) + .2 * wildAt(at * 2.1);
+  float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   // It lies thick where it lies, and its edge is soft.
   // From what is flat the wind takes some of it again.
   float cover = smoothstep(.0, .2, 1.15 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .3 * abs(lain) * smoothstep(.93, .99, n.z) - .95 * wild - .06);
   snow *= .9 + .2 * wide + .08 * wild;
-  return cover * (.8 + .2 * wildAt(at * 5.3)) * mix(1., .3, lain < 0. ? 1. : his);
+  return cover * (.8 + .2 * wildAt(lainAt * 5.3)) * mix(1., .3, lain < 0. ? 1. : his);
 }
 ";
 
@@ -146,7 +159,7 @@ mod tests {
             let mut units = [Unit { place, ..tank }];
             lain.go_on(clock, (&mut units, &[(1, 1)]), (&[before], &[(1, 1)]), &[if is_new { u32::MAX } else { 0 }]);
             before = units[0];
-            units[0].controls as f32 / WHOLE
+            super::much(units[0].controls)
         };
         assert_eq!(much(10_000, tank.place, true), 0.0);
         (1..100).for_each(|second| _ = much(10_000 + 1000 * second, tank.place, false));
