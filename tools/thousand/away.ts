@@ -2,8 +2,9 @@
 //
 //   AWAY_KEY=... node tools/thousand/away.ts serve PORT FOLDER     on the one: whoever has the key may have players here. It listens to its own machine alone, and a tunnel brings the other one there (ssh -L, ssh -R)
 //   AWAY_KEY=... node tools/netrobot.ts FOLDER --away 1:PORT       on the other one, whose end of the tunnel is PORT
-//   node tools/thousand/away.ts sit NAME FOLDER [--there PLACE] [--game ITS-FOLDER] [--matches 1-8]
-//       both at once, for a computer at home with another processor, also a Mac: in each match somebody sits here. NAME is the worker for ssh, PLACE the copy of this repository there, at the same commit, and ITS-FOLDER the game there. At the end it says the line of thousand.ts
+//   node tools/thousand/away.ts sit NAME FOLDER [--there PLACE] [--game ITS-FOLDER] [--matches 1-9]
+//       both at once, for a computer at home with another processor, also a Mac: in each match somebody sits here. NAME is the worker for ssh, PLACE the copy of this repository there, at the same commit, and ITS-FOLDER the game there.
+//       Nine matches, three at a time, take some twelve minutes. At the end it says the line of thousand.ts
 //
 // The first line of each connection says what it is for. Over the one goes what the player says, and for each line that he opens to the relay there comes one more, which the first machine leads on through that player's own network.
 
@@ -161,15 +162,15 @@ function sit(name: string, folder: string, { there, game, matches }: { there: st
   for (const file of ['web.wasm', 'web-threads.wasm', 'web.number', 'web-threads.number']) writeFileSync(join(root, 'build/rust', file), execFileSync('ssh', [name, `cat ${there}/build/rust/${file}`], { maxBuffer: 1 << 28 }))
   haveEngine()
   serve(0, folder, key, port => {
-    const play = `cd ${there} && read -r AWAY_KEY && export AWAY_KEY && node tools/thousand.ts ${game} --night at-home-${new Date().toISOString().slice(0, 10)} --matches ${matches} --peer ${END} --all-away --out build/thousand/home`
-    const ssh = spawn('ssh', ['-o', 'ExitOnForwardFailure=yes', '-R', `${END}:127.0.0.1:${port}`, name, `bash -lc '${play}'`], { stdio: ['pipe', 'inherit', 'inherit'] })
+    const play = `cd ${there} && read -r AWAY_KEY && export AWAY_KEY && node tools/thousand.ts ${game} --night at-home-${new Date().toISOString().slice(0, 10)} --matches ${matches} --peer ${END} --all-away --side 3 --out build/thousand/home`
+    const ssh = spawn('ssh', ['-o', 'ExitOnForwardFailure=yes', '-o', 'ControlPath=none', '-R', `${END}:127.0.0.1:${port}`, name, `bash -lc '${play}'`], { stdio: ['pipe', 'inherit', 'inherit'] })
     ssh.stdin.write(`${key}\n`)
     ssh.on('exit', code => process.exit(code ?? 1))
   })
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const { values, positionals: [what, ...words] } = parseArgs({ allowPositionals: true, options: { there: { type: 'string', default: '~/thousand-home' }, game: { type: 'string', default: '~/zerohour' }, matches: { type: 'string', default: '1-8' } } })
+  const { values, positionals: [what, ...words] } = parseArgs({ allowPositionals: true, options: { there: { type: 'string', default: '~/thousand-home' }, game: { type: 'string', default: '~/zerohour' }, matches: { type: 'string', default: '1-9' } } })
   if (what === 'serve') serve(Number(words[0]), resolve(words[1]!), keyHere())
   else if (what === 'sit') sit(words[0]!, resolve(words[1]!), values)
   else if (what === 'lead') {
