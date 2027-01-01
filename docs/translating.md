@@ -43,6 +43,12 @@ Everything else is as in the original, its faults too: a comment says where one 
   a click shorter than a frame that takes back a chosen command left the view running after the mouse. And nobody is followed any more when a game ends or another one is loaded (`View.reset`).
 - A key for a saved view does nothing while a script leads the camera (`LookAtTranslator`). In the original that film's camera stands still from then on, and one that looks over the horizon has no place any more, not even after the film.
 - The arrow keys choose no row in an empty list (`GadgetListBoxInput`). In the original the next button that reads the row ends the game: a new player's lists of recordings, saved games and missions are empty.
+- A river has soft banks under the shroud (`RIVER_WATER_PIXEL_SHADER`). The original darkens the ground below its banks twice, and they get a sharp edge.
+- On a screen wider than 2:1 the view runs up and down as fast as sideways (`W3DView.scrollBy`), and on a small map a high camera stays in the middle (`calcCameraConstraints`). The original multiplies the one by width / height
+  without its fraction, and pulls the other into a corner.
+- The beam of the particle cannon begins higher where the camera may stand higher (`beamHeight`). Every tree moves in the wind from the beginning (`W3DTreeBuffer.addTree`). Films have 32 bits for a pixel and not 16 (`createVideoBuffer`).
+- The control bar and the menus slide in by the frames of the logic that have passed (`AnimateWindowManager.update`), and not by the pictures drawn, of which a slow graphics card has fewer. With a picture for each frame both are the same.
+- A map that cannot be read is left out of the list (`MapCache.addMap`). In the original one of them ends the game at its start.
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.
 - What the control bar asks leaves the logic as it is. In the original it starts the timer of a special power that all buildings share (`Player.getOrStartSpecialPowerReadyFrame`), puts down that a weapon is ready again (`Weapon.getStatus`) and

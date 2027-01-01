@@ -84,6 +84,7 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 | Y and Z are exchanged on a German keyboard | Repaired, for each keyboard with Latin letters |
 | The clock of the computer is changed in the middle of a game | The game does not notice: a day back, two days and 400 days ahead were tried |
 | One bad map in the player's folder keeps the game from starting | It is left out of the list |
+| A map with thousands of objects | Armies of thousands have rules of their own: [large-battles.md](large-battles.md) |
 | The screen goes dark in a long recording or while one waits | It stays on while a game runs, where the browser allows it |
 | Many cores, much memory | The engine does not count either: it runs in a thread of its own, and a browser tells no page how much memory there really is |
 
