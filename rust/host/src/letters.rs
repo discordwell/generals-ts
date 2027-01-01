@@ -37,10 +37,19 @@ pub struct Turn {
     pub viewer: Shared,
     /// His letters begin anew with another one.
     pub series: u32,
+    /// What has become of his line: that takes some milliseconds for somebody who knows much of a large map, and when a relay ends it is so for all at once.
+    pub becomes: Option<Becomes>,
     pub confirmed: Vec<(u32, u64)>,
     pub view: View,
     /// How many bytes his letter may have. None: he gets none, and only sees what there is.
     pub room: Option<usize>,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Becomes {
+    /// He is told all anew.
+    Anew,
+    /// Nothing comes from him, and nothing is made for him until he is told all anew.
+    Asleep,
 }
 pub struct Made {
     pub who: usize,
@@ -110,9 +119,14 @@ impl Letters {
 }
 /// A fault in the letters of one ends neither those of the others nor the match.
 fn write(door: &Door, turn: &mut Turn) -> Made {
-    let Turn { who, viewer, series, confirmed, view, room } = turn;
+    let Turn { who, viewer, series, becomes, confirmed, view, room } = turn;
     let letter = catch_unwind(AssertUnwindSafe(|| {
         let mut viewer = viewer.lock();
+        match becomes {
+            Some(Becomes::Anew) => viewer.again(),
+            Some(Becomes::Asleep) => viewer.sleep(),
+            None => {}
+        }
         confirmed.drain(..).for_each(|(newest, before)| viewer.confirm(newest as i32, before));
         viewer.look(door);
         room.map_or(Vec::new(), |room| viewer.letter(door, &viewOf(*view), room))

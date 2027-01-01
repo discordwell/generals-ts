@@ -4,7 +4,7 @@ use crate::form::*;
 use crate::game::Game;
 use crate::hand::Hand;
 use crate::late::{Late, Turn as LateTurn};
-use crate::letters::{Done, Letters, Made, Moment, Shared, Turn};
+use crate::letters::{Becomes, Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, How, Next, Ours, Record, Stands, Wish};
@@ -99,6 +99,8 @@ struct Seat {
     isNotHeard: bool,
     /// The series of letters that the viewer is in
     series: u32,
+    /// He gets none: `Becomes::Asleep`
+    isAsleep: bool,
     asksPause: bool,
     lines: f64,
     linesAt: Instant,
@@ -115,6 +117,7 @@ impl Seat {
             hand: Hand::new(Instant::now()),
             isNotHeard: false,
             series: 0,
+            isAsleep: false,
             asksPause: false,
             lines: LINES,
             linesAt: Instant::now(),
@@ -1143,18 +1146,15 @@ impl Play {
             let mut turns = Vec::with_capacity(self.seats.len());
             for (who, (seat, person)) in self.seats.iter_mut().zip(&mut self.people.all).enumerate().filter(|(_, (seat, _))| !seat.isLate) {
                 let listens = person.listens(now);
-                let mut viewer = seat.viewer.lock();
-                if seat.series != person.series || listens && viewer.isAsleep() {
-                    seat.series = person.series;
-                    viewer.again()
-                }
-                if !listens && !viewer.isAsleep() {
-                    viewer.sleep()
-                }
-                drop(viewer);
+                let becomes = match listens {
+                    false if !seat.isAsleep || seat.series != person.series => Some(Becomes::Asleep),
+                    true if seat.isAsleep || seat.series != person.series => Some(Becomes::Anew),
+                    _ => None,
+                };
+                (seat.series, seat.isAsleep) = (person.series, !listens);
                 let room = if listens { person.room(now, f64::from(rate)).map(|room| if room < most { room } else { most }) } else { None };
                 let (series, confirmed, view) = (seat.series, std::mem::take(&mut person.confirmed), person.view);
-                turns.push(Turn { who, viewer: seat.viewer.clone(), series, confirmed, view, room })
+                turns.push(Turn { who, viewer: seat.viewer.clone(), series, becomes, confirmed, view, room })
             }
             let at = (f64::from(self.step) * 1000.0 / f64::from(self.setup.steps)) as u32;
             self.letters.begin(Moment { at, speed: if goes { self.watch.speed() } else { 0 } }, turns)

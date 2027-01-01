@@ -178,3 +178,34 @@ fn whoever_has_seen_the_whole_map_at_once_is_told_as_much_as_before() {
         "{ending} wait for their end, he has {shown} on his screen of {seen} whom he sees, and a letter had {longest} bytes"
     )
 }
+/// What he was told of the map, what is on its way and what nobody has told him yet: all of it comes when he begins anew, and each cell once.
+#[test]
+fn whoever_begins_anew_is_told_the_whole_map_again() {
+    let mut world = World { across: 1600.0, cellsWide: 40, cellsHigh: 40, clear: vec![0; 1600], explored: vec![0; 1600], ..World::default() };
+    world.allies = vec![1, 2];
+    world.explored[..500].fill(1);
+    let mut viewer = Viewer::new(0, Settings::new(1));
+    let mut guest = Guest::new(world.across, 1600, 0);
+    for step in 0..9 {
+        world.frame = step;
+        world.turned = (500 + step as u32 * 100..600 + step as u32 * 100).collect();
+        world.turned.iter().for_each(|cell| world.clear[*cell as usize] = 1);
+        world.see();
+        viewer.look(&world);
+        match step {
+            // Nobody hears the last ones, and then he is there again.
+            0..5 => {
+                guest.read(&viewer.letter(&world, &VIEW)).unwrap();
+                let (newest, before) = guest.confirmation();
+                viewer.confirm(newest, before)
+            }
+            5..7 => drop(viewer.letter(&world, &VIEW)),
+            7 => viewer.sleep(),
+            _ => viewer.again(),
+        }
+    }
+    let mut guest = Guest::new(world.across, 1600, 0);
+    let letter = guest.read(&viewer.letter(&world, &VIEW)).unwrap().unwrap();
+    assert_eq!(letter.cells.len(), 1400);
+    assert!((0..1600).all(|cell| guest.cells[cell] == if cell < 500 { 1 } else { 2 * (cell < 1400) as u8 }))
+}

@@ -16,6 +16,8 @@ use threads::Threads;
 const BEAT: u32 = 4;
 /// So large a letter may be.
 const ROOM: usize = 2400;
+/// Behind a state much has to be worked out once that is no part of it, so these steps do not count.
+const WARM: u32 = 20;
 /// So many parts of the state are named in each line.
 const NAMED: usize = 14;
 
@@ -109,6 +111,9 @@ pub fn hours(words: &Words) -> Result<(), String> {
                 format!("{name} {} ({} at most)", all.clone().sum::<usize>() / counts.len(), all.max().unwrap_or(0))
             });
             println!("    a viewer has {}", told.collect::<Vec<_>>().join(", "));
+            let mut all: Vec<Viewer> = viewers.iter().map(|(viewer, ..)| viewer.clone()).collect();
+            let (_, anew) = milliseconds(|| all.iter_mut().for_each(Viewer::again));
+            println!("    for all of them to begin anew, one after the other: {anew:.0} ms");
             let (kinds, whole) = (viewers.iter().map(|(viewer, ..)| viewer.sureOf()), viewers.len());
             let mut most = kinds.max_by_key(|it| it.values().sum::<usize>()).unwrap_or_default().into_iter().collect::<Vec<_>>();
             most.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
@@ -174,19 +179,29 @@ fn said(game: &mut Game, step: u32, began: Instant, took: &Took, folder: &Path, 
     Ok(())
 }
 
-/// `save=FOLDER`: each state that `host hours` has left there, with the words of its match: how long it takes to read it and to go on with it, and what a step costs then
+/// `save=FOLDER`: each state that `host hours` has left there, with the words of its match, or `log=FOLDER`: those of a match that a machine plays or has played. How long it takes to read it and to go on with it, and what a step costs then, on `on=4,8` threads: how large a machine has to be
+/// for that hour of a match.
 pub fn opens(words: &Words) -> Result<(), String> {
-    let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
-    let folder = Path::new(words.text("save").unwrap_or("build/host-hours"));
+    let files = files(words.text("maps").map(Path::new));
+    let folder = Path::new(words.text("log").or(words.text("save")).unwrap_or("build/host-hours"));
+    let setup = match words.text("log").map(|_| Log::read(folder, 0)).transpose().map_err(|error| error.to_string())? {
+        Some((entries, _)) => match entries.into_iter().next() {
+            Some(Entry::Begin(setup)) => setup,
+            _ => return Err("a match without a beginning".into()),
+        },
+        None => made(words)?,
+    };
     let names = std::fs::read_dir(folder)
         .map_err(|error| error.to_string())?
         .flatten()
         .filter_map(|it| it.file_name().to_str()?.strip_prefix("state-")?.parse::<u32>().ok());
     let mut all: Vec<u32> = names.collect();
     all.sort();
-    let threads = Arc::new(Threads::from_environment());
-    for step in all {
-        let (game, begins) = milliseconds(|| Game::begin(&files, &setup, threads.clone()));
+    let counts = words
+        .text("on")
+        .map_or(Ok(vec![Threads::from_environment().count()]), |text| text.split(',').map(|it| it.parse().map_err(|_| "on=4,8")).collect::<Result<_, _>>())?;
+    for (step, count) in all.iter().flat_map(|step| counts.iter().map(move |count| (*step, *count))) {
+        let (game, begins) = milliseconds(|| Game::begin(&files, &setup, Arc::new(Threads::new(count))));
         let mut game = game?;
         game.step(&[]);
         let (entry, reads) = milliseconds(|| Log::state(folder, step));
@@ -194,19 +209,32 @@ pub fn opens(words: &Words) -> Result<(), String> {
         let (taken, takes) = milliseconds(|| game.take(&bytes, rate));
         taken?;
         let (_, first) = milliseconds(|| game.step(&[]));
-        let (_, more) = milliseconds(|| {
-            (0..setup.steps * 10).for_each(|_| {
-                game.step(&[]);
-                game.forgetShown()
-            })
-        });
         println!(
-            "minute {}: {:.1} MB; {begins:.0} ms to begin a game, {reads:.0} to read the state, {takes:.0} to take it, {first:.0} for the first step, {:.1} for each of the next ten seconds; {} MB",
-            step / 60 / setup.steps,
+            "second {}: {:.1} MB; {begins:.0} ms to begin a game, {reads:.0} to read the state, {takes:.0} to take it, {first:.0} for the first step; {} MB",
+            step / setup.steps,
             bytes.len() as f64 / 1e6,
-            more / f64::from(setup.steps * 10),
             memory()[0]
-        )
+        );
+        for rate in [60, 30] {
+            game.goOnWith(rate);
+            let (mut door, many) = (Door::new(&mut game.world), 20 * rate);
+            door.look(&mut game.world);
+            (0..WARM).for_each(|_| game.step(&[]));
+            let (mut rules, mut looks) = (Vec::new(), 0.0);
+            for i in 1..=many {
+                rules.push(milliseconds(|| game.step(&[])).1);
+                if i.is_multiple_of(rate / 15) {
+                    looks += milliseconds(|| door.read(&mut game.world)).1;
+                    door.see()
+                }
+            }
+            let (all, worst) = (rules.iter().sum::<f64>() / 20.0, rules.chunks(rate as usize).map(|it| it.iter().sum::<f64>()).fold(0.0, f64::max));
+            println!(
+                "    {count} threads, {rate} steps a second: the clock needs {:.0} ms of each second, {all:.0} for the rules ({worst:.0} in the worst second) and {:.0} to read the engine",
+                all + looks / 20.0,
+                looks / 20.0
+            )
+        }
     }
     Ok(())
 }

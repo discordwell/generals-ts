@@ -306,11 +306,11 @@ impl Viewer {
         self.isAsleep = false;
         self.texts.iter_mut().for_each(|it| it.1 = UNSAID);
         self.sure.iter_mut().for_each(|it| it.letter = UNSAID);
-        for (cell, state) in self.cells.iter().enumerate() {
-            if *state != 0 {
-                self.turned.insert(cell as u32, UNSAID);
-            }
-        }
+        // He may know a hundred thousand of them: made anew out of a list in their order it takes a tenth of what one after the other does.
+        let cells = &self.cells;
+        let others = std::mem::take(&mut self.turned).into_iter().filter(|(cell, _)| cells[*cell as usize] == 0);
+        let told = cells.iter().enumerate().filter(|(_, state)| **state != 0).map(|(cell, _)| (cell as u32, UNSAID));
+        self.turned = others.chain(told).collect();
         for known in self.known.iter_mut().flatten() {
             known.memory = known.sent.take().or(known.memory.take());
             known.since = -1
