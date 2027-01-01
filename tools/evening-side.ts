@@ -250,16 +250,22 @@ const isPacked = (commit: string): boolean => {
 }
 /** By what a relay or a machine says at /health: somebody is in a room there, or it leads a match. */
 export const isInUse = (health: string): boolean => health === 'leads' || Number(/"players":(\d+)/.exec(health)?.[1] ?? 0) > 0
+/** Of which of the four somebody would be thrown out by this: they play there, and what runs is of another commit or was started with other words. `before`: the ports of what stands. */
+async function inUse(evening: Evening, before: Evening): Promise<string[]> {
+  const { relays, machines, commit } = evening, packed = machine.packedCommit()
+  const all = [...relays.map(one => [one, relay.PLACE, commit, before.port] as const), ...machines.map(one => [one, machine.PLACE, packed, before.machinePort] as const)]
+  const found = await Promise.all(all.map(async ([one, place, of, port]) => {
+    if (!one) return []
+    // One that cannot be reached is a sentence later on.
+    const [stamp, health = ''] = (await on(one.name, `[ -e ${place}/stamp ] || exit 0; cat ${place}/stamp; curl -s -m 5 http://127.0.0.1:${port}/health; true`).catch(() => '')).split('\n')
+    return stamp !== stampOf(evening, of) && isInUse(health) ? [one.name] : []
+  }))
+  return found.flat()
+}
 /** What runs there already is left alone, when it is this commit. Gives what did not work. */
 async function bring(evening: Evening, isAnew: boolean): Promise<string[]> {
   const { relays, machines, commit, environment } = evening
-  const runs = async (name: string, place: string, of: string): Promise<boolean> => {
-    if (isAnew) return false
-    const [stamp, health = ''] = (await on(name, `[ -e ${place}/stamp ] || exit 0; cat ${place}/stamp; curl -s -m 5 http://127.0.0.1:${place === relay.PLACE ? evening.port : evening.machinePort}/health; true`)).split('\n')
-    if (stamp === stampOf(evening, of)) return true
-    if (isInUse(health)) throw new Error(`${name}: somebody plays there, by another commit or other words than these. Wait until nobody does, or say --anew, which throws them out.`)
-    return false
-  }
+  const runs = async (name: string, place: string, of: string): Promise<boolean> => !isAnew && (await on(name, `cat ${place}/stamp 2> /dev/null; true`)) === stampOf(evening, of)
   const packed = machine.packedCommit(), isReady = isPacked(commit)
   if (!isReady) console.log(`build/machine is ${packed === '' ? 'not there' : 'of other rules than the page'}. node tools/machine.ts pack FOLDER makes it.`)
   return relay.withRepository(async repository => {
@@ -372,8 +378,10 @@ export async function play({ relays, machines, pages, browser, commit, pass }: E
 }
 
 async function up(words: readonly string[], values: ReturnType<typeof options>['values']): Promise<void> {
-  const evening = read(words, values, existsSync(FILE) ? load() : null)
+  const before = existsSync(FILE) ? load() : null, evening = read(words, values, before)
   if (evening.ssh) process.env.EVENING_SSH = evening.ssh
+  const busy = before && !values.anew ? await inUse(evening, before) : []
+  if (busy.length > 0) throw new Error(`Somebody plays at ${busy.join(' and ')}, and what runs there is of another commit or was started with other words than these. Nothing was touched. Wait until nobody plays, or say --anew, which throws them out.`)
   endKeeper()
   mkdirSync(own, { recursive: true, mode: 0o700 })
   writeFileSync(FILE, JSON.stringify(evening, null, 1), { mode: 0o600 })

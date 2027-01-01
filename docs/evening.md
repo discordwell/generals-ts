@@ -28,7 +28,7 @@ With `--lead COMMAND` it can lead the name of the evening to the second relay by
 
 On a relay nothing private lies but what was made for this evening: the repository, the page that was made of it, the host's word, and when there are two relays a key with which they know each other. A relay that runs there all year [as a service](relay.md) stops for the evening, unless somebody plays there, and starts again with `wipe`. Where there is no second relay or machine a `-` stands in its place, and it says that it is not ready for that.
 
-The same command once more leaves alone what runs already. What is of another commit by now, or was started with other words, is put there anew, but not while somebody plays there: then it says so. With `--anew` it does not ask, and throws out whoever plays.
+The same command once more leaves alone what runs already. What is of another commit by now, or was started with other words, is put there anew, but not while somebody plays there: then it says so and touches nothing. With `--anew` it does not ask, and throws out whoever plays.
 
 ## The page beside the host
 
