@@ -367,19 +367,22 @@ How long the others wait depends on how many there are. `node judge/net.ts --cro
 | Players | Each time, in all, s | The game stands still in an hour, s | A computer takes over from a player in an hour, times |
 |---|---|---|---|
 | 2 | 30, 180 | 49 | 0.5 |
-| 5 | 2, 30 | 19 | 2.2 |
+| 5 | 2, 30 | 16 | 2.2 |
 | 8 | 30, 180 | 364 | 1.4 |
-| 8 | 2, 30 | 41 | 2.6 |
+| 8 | 2, 30 | 35 | 2.6 |
 | 16 | 30, 180 | 685 | 1.1 |
 | 16 | 10, 60 | 327 | 1.7 |
 | 16 | 5, 30 | 188 | 2.3 |
-| 16 | 2, 30 | 79 | 2.4 |
+| 16 | 2, 30 | 67 | 2.4 |
 | 32 | 30, 180 | 1156 | 0.8 |
 | 32 | 10, 60 | 567 | 1.6 |
 | 32 | 5, 30 | 321 | 1.9 |
 | 64 | 30, 180 | 1864 | 0.7 |
 | 64 | 10, 60 | 959 | 1.4 |
 | 64 | 5, 30 | 558 | 1.6 |
+
+The rows with 2 seconds are measured with the computer that comes when somebody has been gone for 2.7 seconds. On worse lines, which break off 12 times an hour for 1 to 20 seconds (`--crowd 8/2/30/12/20`), eight players stand still for a minute and a half in an hour, and
+a computer has the army of each 5.4 times, 2.0 times of them for less than five seconds. One that comes only after 5 or 8 seconds makes the short ones fewer, 1.2 and 1.3, and not rare.
 
 ## A whole evening
 
@@ -458,11 +461,11 @@ random numbers are compared, every 100 frames the relay compares the checksums, 
 |---|---|---|---|---|---|---|---|---|---|---|
 | 7 of Zero Hour | 4.7 | 26, 5, 2, 3; 4 | 23, 9, 5 | 8, 94; 59 s | 21, 2.4 | 183, 169 | 1095, 1191 | 2.2, 174 | 0 | 0 |
 | 3 by the rules for large battles | 1.9 | 9, 0, 3, 3; 4 | 17, 2, 1 | 13, 122; 60 s | 27, 2.1 | 145, 124 | 1057, 1290 | 2.9, 180 | 0 | 0 |
-| 2 of the first game | 1.2 | 7, 0, 2, 1; 2 | 7, 3, 2 | 10, 115; 40 s | 0 | 78, 77 | 835, 937 | 2.8, 168 | 0 | 0 |
+| 3 of the first game | 1.8 | 11, 0, 2, 2; 4 | 8, 5, 3 | 8, 82; 40 s | 4, 3.6 | 79, 78 | 835, 937 | 2.3, 168 | 0 | 0 |
 
 <!-- the nights to here -->
 
-These games were played while everybody still waited 30 seconds for somebody, also among eight, or as the night said. The column of waiting counts what somebody saw who was there all the time. What says nothing for a second and more is mostly Firefox, which was twice as slow here as the others, and single frames that took a second on a full machine.
+Nearly all of these games were played while everybody still waited 30 seconds for somebody, also among eight, or as the night said. The column of waiting counts what somebody saw who was there all the time. What says nothing for a second and more is mostly Firefox, which was twice as slow here as the others, and single frames that took a second on a full machine.
 
 Whoever loads his page again plays the whole game from its first frame, as fast as his machine can: after 15 minutes of a game for seven that took about five minutes here. Meanwhile a computer plays for him.
 
