@@ -63,7 +63,7 @@ for (let waited = 0; tickets.length < people + idle; waited++) {
   await sleep(100)
 }
 if (idle > 0) {
-  writeFileSync(join(out, 'tickets'), tickets.slice(people).join('\n'))
+  writeFileSync(join(out, 'tickets'), tickets.slice(people).map(ticket => `ticket 0 ${ticket}`).join('\n'))
   run(['guests', `at=127.0.0.1:${port}`, `tickets=${join(out, 'tickets')}`, `seconds=${Math.ceil(minutes * 60 + 120)}`], line => console.log(`[the others] ${line}`))
 }
 
@@ -150,7 +150,7 @@ async function loadAgain({ game, number }: Person): Promise<void> {
     await game.page.reload()
     const worker = await next
     await until(code => worker.evaluate(code), isThere)
-    console.log(`${number}: loaded the page again, and is back in the match after ${((performance.now() - from) / 1000).toFixed(1)} s with ${String(await worker.evaluate('guest.twins.count'))} things, ${String(await worker.evaluate('(times.ready / 1000).toFixed(1)'))} s of them until the engine was ready`)
+    console.log(`${number}: loaded the page again, and is back in the match after ${((performance.now() - from) / 1000).toFixed(1)} s with ${String(await worker.evaluate('guest.twins.count'))} things, seconds: ${String(await worker.evaluate('`the engine is there ${(times.ready / 1000).toFixed(1)}, the host has said what is played ${(guest.times.told / 1000).toFixed(1)}, the map stands ${(guest.times.loaded / 1000).toFixed(1)}, the first frame ${(guest.times.shown / 1000).toFixed(1)}`'))}`)
     await sleep(5000)
   }
 }

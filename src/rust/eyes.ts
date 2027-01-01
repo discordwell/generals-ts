@@ -30,6 +30,11 @@ export class Eyes {
     return box.every(Number.isFinite) ? box : null
   }
 
+  /** Whether somebody at a place has to be told of in each frame. For who tells of them himself (src/guest/twins.ts). */
+  near(): (x: number, y: number) => boolean {
+    const box = this.look()
+    return box ? (x, y) => x > box[0]! - MARGIN && y > box[1]! - MARGIN && x < box[2]! + MARGIN && y < box[3]! + MARGIN : () => true
+  }
   /** What goes into the room before a frame. `hearsAll`: of each shot, wherever it falls */
   tell(hearsAll: boolean): Uint8Array {
     const bytes = this.bytes.empty(), box = this.look()

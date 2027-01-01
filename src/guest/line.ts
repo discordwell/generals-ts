@@ -11,6 +11,11 @@ const AT_ONCE: ReadonlySet<GameMessage_Type> = new Set([T.MSG_CREATE_SELECTED_GR
 /** The host says himself how his units shall answer, and hears each second of it otherwise. */
 const isAtOnce = (type: GameMessage_Type): boolean => AT_ONCE.has(type) || (type >= T.MSG_CREATE_TEAM0 && type <= T.MSG_ADD_TEAM9)
 
+/** The number of whoever only looks on: he is on every side, and nobody's owner (rust/door/src/capture.rs). */
+const WATCHER = 127
+/** Whose letters come: the player's in the engine */
+export const readerOf = ({ me, players }: Pick<Extract<News, { kind: 'setup' }>, 'me' | 'players'>): number => players.find(({ slot }) => slot === me)?.index ?? WATCHER
+
 interface Given { bytes: Uint8Array; block: number }
 
 export class GuestLine implements Line {
@@ -38,8 +43,9 @@ export class GuestLine implements Line {
   /** In each round: hears and answers. */
   step(now: number): void {
     this.hosted.step(now)
-    for (const letter of this.hosted.letters()) this.letters.read(letter, now)
+    // For whom the letters are comes first: whoever has lost gets those of somebody who watches.
     for (const news of this.hosted.takeNews()) this.hear(news)
+    for (const letter of this.hosted.letters()) this.letters.read(letter, now)
   }
   private hear(news: News): void {
     switch (news.kind) {
@@ -56,7 +62,7 @@ export class GuestLine implements Line {
         this.over = news
         this.letters.isOver = true
         break
-      case 'setup': break
+      case 'setup': this.letters.player = readerOf(news); break
     }
   }
 

@@ -184,6 +184,24 @@ fn isHidden(w: &W, victim: Obj) -> bool {
         && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
         && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
 }
+/// Where such a one is his attacker's side does not see, and his unit must not show it: it goes on to where he was seen last, and gives up there.
+fn isOutOfSight(w: &W, victim: Obj) -> bool {
+    let me = w.me().idx();
+    rules(w).known
+        && !Object::isKindOf(w, victim, KindOfType::KINDOF_IMMOBILE)
+        && !Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE)
+        && Object::getControllingPlayer(w, me).is_some_and(|player| {
+            let him = &w[player];
+            him.m_playerType == PlayerType::PLAYER_HUMAN
+                && Object_getShroudedStatus(w, victim, him.m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
+        })
+}
+/// The way to where he was seen last. False: it has ended.
+fn goOnUnseen(w: &mut W, this: Attack) -> bool {
+    let ai = myAI(w);
+    aimTurret(w, this, None);
+    own(w, this).m_waitingForPath || w[ai].m_hasPath || w[ai].m_waitingForPath
+}
 /// Does this weapon clear such a one away, a mine or a trap?
 fn isClearing(w: &W, weapon: Idx<Weapon>, victim: Obj) -> bool {
     use KindOfType as K;
@@ -350,6 +368,9 @@ mod approach {
         // See if we're close enough.
         let victim = getGoalObject(w, this);
         if let Some(victim) = victim {
+            if isOutOfSight(w, victim) {
+                return Failure;
+            }
             let Some(weapon) = w[me].getCurrentWeapon() else { return Failure };
             if Weapon::isWithinAttackRange(w, weapon, me, victim)
                 && !(AIUpdateInterface::isDoingGroundMovement(w, ai) && isViewBlocked(w, Target::Object(victim)))
@@ -469,6 +490,9 @@ mod approach {
             }
             return true; // fixed positions don't move.
         };
+        if isOutOfSight(w, victim) {
+            return goOnUnseen(w, this);
+        }
         // if our victim's position hasn't changed, don't re-path
         let victimPos = *w[victim].getPosition();
         if !forceRepath && isSamePosition(w[me].getPosition(), &own(w, this).m_prevVictimPos, &victimPos) {
@@ -509,7 +533,8 @@ mod approach {
         }
         own_mut(w, this).m_stopIfInRange = !w[ai].m_isAttackPath;
         let (weapon, target) = (w[me].getCurrentWeapon(), target(w, this));
-        let isInRange = weapon.is_some_and(|weapon| Weapon::isTargetWithinAttackRange(w, weapon, me, target));
+        let isSeen = target.object().is_none_or(|victim| !isOutOfSight(w, victim));
+        let isInRange = isSeen && weapon.is_some_and(|weapon| Weapon::isTargetWithinAttackRange(w, weapon, me, target));
         if let Some(victim) = target.object() {
             if !RTS::GENERALS() && isPlayerType(w, PlayerType::PLAYER_COMPUTER) && isAircraftNotToChase(w, ai, victim) {
                 return Failure;
@@ -522,6 +547,9 @@ mod approach {
             if isInRange && weapon.is_some_and(|weapon| Weapon::isContactWeapon(w, weapon)) {
                 return Success;
             }
+        }
+        if !isSeen && !goOnUnseen(w, this) {
+            return Failure;
         }
         if isInRange && shootsFromWhereItIs(w, target) {
             return Success;
@@ -566,6 +594,9 @@ mod pursue {
         w[this].m_pursue.m_approachTimestamp = frames(w, AIAttackPursueTargetState_MIN_RECOMPUTE_TIME).wrapping_neg();
 
         let Some(victim) = getGoalObject(w, this) else { return Success }; // gotta have a victim.
+        if isOutOfSight(w, victim) {
+            return Success;
+        }
         let Some(weapon) = w[me].getCurrentWeapon() else { return Failure };
         // we only pursue with turrets, as non-turreted weapons can't fire on the run.
         if !canPursue(w, weapon, victim) || AIUpdateInterface::getWhichTurretForCurWeapon(w, ai.idx()).is_none() {
@@ -609,6 +640,9 @@ mod pursue {
         w[this].m_pursue.m_approachTimestamp = now;
         // if we have a goal object, move to it, otherwise fail & continue to AIAttackApproachTargetState
         let Some(victim) = getGoalObject(w, this) else { return false };
+        if isOutOfSight(w, victim) {
+            return goOnUnseen(w, this);
+        }
         // if our victim's position hasn't changed, don't re-path
         let victimPos = *w[victim].getPosition();
         if !forceRepath && isSamePosition(w[me].getPosition(), &w[this].m_pursue.m_prevVictimPos, &victimPos) {
@@ -647,6 +681,10 @@ mod pursue {
         }
         if internalMoveTo::update(w, ai, &CLASS) != Continue {
             return Success; // Always return state success, as state failure exits the attack. we may need to aim & do another approach if the target moved.  jba.
+        }
+        if isOutOfSight(w, victim) {
+            w[ai].m_desiredSpeed = FAST_AS_POSSIBLE;
+            return if goOnUnseen(w, this) { Continue } else { Failure };
         }
         let Some(weapon) = w[me].getCurrentWeapon() else { return Failure };
         // We currently only pursue with a turret weapon.
@@ -742,6 +780,9 @@ mod aim {
         let isAttackingObject = w[this].m_isAttackingObject;
         if isAttackingObject && victim.is_none_or(|victim| w[victim].isEffectivelyDead()) {
             return Failure; // can't aim at dead things
+        }
+        if isAttackingObject && victim.is_some_and(|victim| isOutOfSight(w, victim)) {
+            return Failure;
         }
         let to = match victim {
             Some(victim) if isAttackingObject => Target::Object(victim),

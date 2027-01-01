@@ -144,7 +144,6 @@ export class HostedLine {
   private triesAt = 0
   private retry = RETRY
   private now = 0
-  private heardAt = 0
   /** Milliseconds without a word from the host. The time in which this page was busy itself does not count. */
   private lostFor = 0
   private sentAt = -Infinity
@@ -217,11 +216,10 @@ export class HostedLine {
   }
 
   step(now: number): void {
-    if (this.now === 0) this.heardAt = now
-    else this.lostFor += Math.min(now - this.now, ROUND)
+    if (this.now > 0) this.lostFor += Math.min(now - this.now, ROUND)
     this.now = now
     if (this.closed) return
-    if (this.line && now - this.heardAt > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop('nothing has come for too long')
+    if (this.line && this.lostFor > SILENT && now - this.triesAt > (this.connects.length > 1 ? KNOCKS : SILENT)) this.drop('nothing has come for too long')
     if (!this.line && now >= this.triesAt) this.open()
     if (!this.isOpen) return
     const isDue = this.blocks.some(({ at }) => now - at > this.roundTrip + AGAIN)
@@ -301,7 +299,6 @@ export class HostedLine {
       return this.drop(`a packet cannot be read: ${error.message}`)
     }
     const { closed, letter, heard, news, pong } = packet
-    this.heardAt = this.now
     this.lostFor = 0
     this.retry = RETRY
     if (closed === 'later') return this.drop('the host is not ready')

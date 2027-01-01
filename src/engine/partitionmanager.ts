@@ -931,7 +931,7 @@ export class PartitionCell extends Snapshot {
   }
 
   getThreatValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]!
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex] ?? 0
     return 0
   }
 
@@ -944,7 +944,7 @@ export class PartitionCell extends Snapshot {
   }
 
   getCashValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]!
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex] ?? 0
     return 0
   }
 
@@ -2893,8 +2893,10 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * MAX_PLAYER_COUNT).fill(CellShroudStatus.CELLSHROUD_SHROUDED)
       this.m_shroudLevels = new Int16Array(2 * this.m_cellShrouds.length)
       for (let i = 0; i < this.m_shroudLevels.length; i += 2) this.m_shroudLevels[i] = 1 // Default is "passive shroud".  1,0.
-      this.m_threatValues = new Uint32Array(this.m_cellShrouds.length)
-      this.m_cashValues = new Uint32Array(this.m_cellShrouds.length)
+      // For computer players, and there are none where another machine plays: 130 MB on a map for sixty-four.
+      const ofPlayers = G.TheGameLogic?.m_onlyShows ? 0 : this.m_cellShrouds.length
+      this.m_threatValues = new Uint32Array(ofPlayers)
+      this.m_cashValues = new Uint32Array(ofPlayers)
       this.m_cells = []
       for (let i = 0; i < this.m_totalCellCount; i++) this.m_cells.push(new PartitionCell(i, this))
       this.initCells()

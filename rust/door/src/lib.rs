@@ -17,6 +17,7 @@ mod viewer;
 pub use book::{bookOf, groundOf};
 pub use capture::{Door, WATCHER};
 pub use deeds::*;
+pub use legal::isLegal;
 pub use matches::*;
 pub use orders::{Limit, Refused};
 pub use viewer::{Viewer, Who};

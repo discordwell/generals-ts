@@ -751,7 +751,7 @@ export class Player extends Snapshot {
   }
 
   newMap(): void {
-    if (this.m_ai) this.m_ai.newMap()
+    if (this.m_ai && !G.TheGameLogic!.m_onlyShows) this.m_ai.newMap()
   }
 
   setPlayerType(t: PlayerType, skirmish: boolean): void {
@@ -843,7 +843,8 @@ export class Player extends Snapshot {
       this.setPlayerType(PlayerType.PLAYER_COMPUTER, skirmish)
     }
     this.m_mpStartIndex = d.getInt(TheKey_multiplayerStartIndex.key(), exists)
-    if (skirmish) {
+    // Where another machine plays, a computer player has nothing to go by here.
+    if (skirmish && !G.TheGameLogic!.m_onlyShows) {
       // Copy and qualify scripts, and teams.
 
       const mySide = this.getSide()

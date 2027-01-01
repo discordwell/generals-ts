@@ -46,3 +46,9 @@ test('more clocks than places: a line for each player and kind, whoever is ready
   // Each line is two texts at one height.
   assert.deepEqual(drawn, [['GUI:Kind8 x5: ', 0], ['0:00', 0], ['GUI:Kind0 x5: ', 10], ['0:40', 10], ['GUI:Kind1 x5: ', 20], ['0:45', 20], ['... ', 30], ['+185', 30]])
 })
+
+test('who shows a match of another machine sees no clock either of a power that its owner may not use yet', () => {
+  const all = [new Map([['Kind', [1, 2, 3].map(id => Object.assign(info(id), { m_hiddenByScience: id > 1 }))]])], timers = new ManyTimers()
+  timers.look(all, 0, () => ({ isReady: () => false, getReadyFrame: () => 500 }) as never)
+  assert.equal((timers as unknown as { timers: number }).timers, 1)
+})

@@ -378,12 +378,14 @@ export class RustLogic {
     this.tellMissing([])
   }
 
+  /** What the program needs of a map that this engine has started. */
+  protected handed(logic: GameLogic, mission: ((to: Bytes) => void) | null): Uint8Array { return handedOver(logic, this.steps, this.loaded, mission) }
   /** The line over which a game comes that Rust has begun already. */
   private preparedFor: Network | null = null
   /** What takes long: rules, map and all that stands there. In a room it is done while the picture of the map still stands, and whoever says that he has loaded it has done this too. */
   private prepare(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     this.end()
-    const handed = handedOver(logic, this.steps, this.loaded, mission)
+    const handed = this.handed(logic, mission)
     this.kept.begins(handed)
     this.put(handed)
     this.loaded = null

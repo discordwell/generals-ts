@@ -4,10 +4,11 @@
 import {
   ActiveBodyModuleData, CONSTRUCTION_COMPLETE, Coord3D, DisabledType, G, KindOfType, Locomotor_LocoFlag, Matrix3D, ModelConditionFlagType, type Object as Thing, ObjectStatusTypes, PhysicsTurningType, type Player, ProductionType, Relationship, type ThingTemplate,
 } from '../engine/all.ts'
+import { Eyes } from '../rust/eyes.ts'
 import { fogWord } from '../rust/fog.ts'
 import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
-import { levelGround, wordsOfTeam } from '../rust/twins.ts'
+import { AWAKE, levelGround, wordsOfTeam } from '../rust/twins.ts'
 import { wordsOfHead } from '../rust/words.ts'
 import { FACT, NOTE } from '../seen/kinds.ts'
 import { type Heard, keyOf } from '../seen/letter.ts'
@@ -43,6 +44,8 @@ const LEAVES = 60
 const MADE = 60
 /** So near to its old place somebody is the same one when all names are new. */
 const BESIDE = 30
+/** Whoever is far from all that the camera sees is brought to where he is in each sixteenth frame only. */
+const SLEEPS = 16
 /** As much of a turn as is made in a frame of what is still missing. */
 const TURNED = 0.55
 
@@ -65,6 +68,10 @@ export interface Puppet {
   /** It had the same place in the map's own file, and stands there already. */
   isSet: boolean
   isMoving: boolean
+  /** Near what the camera sees, or chosen. Who is not sleeps, and the client leaves him out. */
+  isAwake: boolean
+  /** Something was told of it while it slept. */
+  isStale: boolean
   /** Of each kind the list that it was told, or null. */
   notes: (Int32Array | null)[]
   /** The name of whom it sits in, and 1 more. 0: nobody */
@@ -131,6 +138,7 @@ export class LetterTwins {
   /** The same: what wheels, treads and springs make of the way they go, and where their guns look. */
   parts(): void {
     for (const puppet of this.turning) {
+      if (!puppet.isAwake) continue
       if (puppet.goes) this.drive(puppet)
       if (!this.aim(puppet) && !puppet.goes) this.turning.delete(puppet)
     }
@@ -167,7 +175,7 @@ export class LetterTwins {
 
   /** `Twins::names`. This engine has started the map, and what stands on it goes when the first letter does not know it. */
   private begin(): void {
-    const { out } = this, lists = this.lists ??= new Lists(), logic = G.TheGameLogic!
+    const { out } = this, lists = this.lists ??= new Lists()
     out.clear()
     out.int(lists.things.size)
     let place = 0
@@ -195,6 +203,11 @@ export class LetterTwins {
     this.late = []
     this.leaving.length = this.orphans.length = 0
     this.early = []
+    this.series = -1
+  }
+  /** Before the first frame: what this engine has put onto the map. */
+  private start(): void {
+    const logic = G.TheGameLogic!
     this.beganAt = logic.getFrame()
     this.series = this.letters.series
     this.nextId = logic.m_objVector.length
@@ -208,6 +221,7 @@ export class LetterTwins {
 
   private frame(): void {
     const { out, letters } = this, logic = G.TheGameLogic!, guest = letters.guest!, now = letters.next(), lists = this.lists!
+    if (this.series < 0) this.start()
     out.clear()
     // It goes on, and stands so many frames behind the one in which it began here: the clocks of weapons and powers are those of the host.
     out.all(wordsOfHead({ how: 0, frame: now - this.beganAt, steps: 60, healing: 0, healedFrom: 0, sums: [] }))
@@ -245,8 +259,16 @@ export class LetterTwins {
     const things = out.later(), local = G.ThePlayerList!.getLocalPlayer()!
     count = 0
     // Only of whom something was told, and who is on his way: whoever has lost has five thousand here, and most of them stand.
-    const names = new Set([...this.late.splice(0), ...told])
-    for (const { name } of this.moving) names.add(name)
+    const names = new Set([...this.late.splice(0), ...told]), isNear = this.eyes.near(), turned: Puppet[] = [], chosen = new Set(G.TheInGameUI!.getAllSelectedDrawables().map(draw => draw.getObject()?.getID()))
+    const isItsTurn = (puppet: Puppet): boolean => puppet.isAwake || (now + puppet.id) % SLEEPS === 0
+    for (const puppet of this.byId.values()) {
+      const isAwake = isNear(puppet.x, puppet.y) || chosen.has(puppet.id)
+      if (isAwake === puppet.isAwake) continue
+      puppet.isAwake = isAwake
+      turned.push(puppet)
+      if (isAwake && puppet.isStale) names.add(puppet.name)
+    }
+    for (const puppet of this.moving) if (isItsTurn(puppet)) names.add(puppet.name)
     let made = 0
     for (const name of names) {
       const shown = guest.shown.get(name)
@@ -256,11 +278,21 @@ export class LetterTwins {
         this.late.push(name)
         continue
       }
-      const puppet = before ?? this.meet(shown)
-      if (this.tell(puppet, shown, now, !before, local, !before || told.has(name))) count++
+      const puppet = before ?? this.meet(shown), isNews = !before || puppet.isStale || told.has(name)
+      if (before && !isItsTurn(puppet)) {
+        puppet.isStale = isNews
+        this.moving.add(puppet)
+        continue
+      }
+      puppet.isStale = false
+      if (this.tell(puppet, shown, now, !before, local, isNews)) count++
       if (puppet.isMoving) this.moving.add(puppet)
       else this.moving.delete(puppet)
       if (shown.row[F.HOLDER]! !== puppet.inside) this.riders.add(puppet)
+    }
+    for (const { id, isAwake } of turned) {
+      out.all([id, AWAKE, isAwake ? 1 : 0])
+      count++
     }
     for (const { puppet } of this.leaving) if (puppet.isMoving) {
       const at = out.length
@@ -307,6 +339,10 @@ export class LetterTwins {
     this.fog()
   }
 
+  private readonly eyes = new Eyes()
+  /** For a tool that looks at all of them: nobody sleeps. */
+  set allAwake(is: boolean) { this.eyes.isOff = is }
+
   /** Who is not in his place yet, and who sits elsewhere than his twin does. */
   private readonly moving = new Set<Puppet>()
   private readonly riders = new Set<Puppet>()
@@ -342,7 +378,7 @@ export class LetterTwins {
     const at = known?.getPosition(), old = this.orphans.length > 0 ? this.adopt(look, row[F.OWNER]!, x, y) : null
     const puppet: Puppet = {
       id: old?.id ?? known?.getID() ?? this.nextId++, name, look, owner: -1, shown: null, x: at?.x ?? x, y: at?.y ?? y, z: at?.z ?? 0, offX: old ? old.x - x : 0, offY: old ? old.y - y : 0, offZ: 0, angle: row[F.ANGLE]! * TURNS / TURN, went: [0, 0, row[F.ANGLE]! * TURNS / TURN],
-      goes: false, guns: old?.guns ?? [0, 0, 0, 0], isSet: old?.isSet ?? (at !== undefined && at !== null && (row[F.MARKS]! & M.BUILDING) !== 0), isMoving: false, notes: [], inside: old ? -1 : 0,
+      goes: false, guns: old?.guns ?? [0, 0, 0, 0], isSet: old?.isSet ?? (at !== undefined && at !== null && (row[F.MARKS]! & M.BUILDING) !== 0), isMoving: false, isAwake: true, isStale: false, notes: [], inside: old ? -1 : 0,
     }
     this.byName.set(name, puppet)
     this.byId.set(puppet.id, puppet)

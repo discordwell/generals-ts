@@ -4,6 +4,7 @@ use crate::form::{Player, Score};
 use crate::ownmap::OwnMap;
 use crate::setup::Setup;
 use door::Door;
+use enums::GameMessage_Type;
 use files::{Disk, FileSystem, Folder};
 use object::{PlayerList, Rules, Shown};
 use orders::Message;
@@ -38,6 +39,10 @@ pub fn filesIn(folders: [Arc<dyn Disk>; 2], maps: Option<&Path>) -> Arc<FileSyst
     files.init(first);
     Arc::new(files)
 }
+/// Who shall build where something stands that his player has never seen goes there, and then both see why not. A page does not ask for what it knows to be barred, so whoever does has changed his own.
+fn goThere(build: &Message) -> Message {
+    Message { kind: GameMessage_Type::MSG_DO_MOVETO, player: build.player, arguments: build.arguments.get(1).copied().into_iter().collect() }
+}
 impl Game {
     /// A map may come from anybody, and when the rules stop at it that is an answer like any other.
     pub fn begin(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
@@ -57,6 +62,7 @@ impl Game {
         if info.m_isLargeBattle {
             rules.repairFiles(info.repairs())
         }
+        rules.known = true;
         let (mut world, rules) = start::startNewGame(rules, files, &mut info, order, setup.steps, threads)?;
         // Who begins in the middle, with the second machine or behind a fault, has to know what he has seen.
         Door::keepMemories(&mut world);
@@ -69,7 +75,11 @@ impl Game {
     }
     /// What is to be seen and heard gathers in the world until somebody takes it: the door, or `forgetShown`.
     pub fn step(&mut self, all: &[Message]) {
-        logic::updateWith(&mut self.world, |w| all.iter().for_each(|one| orders::dispatch(w, one)));
+        logic::updateWith(&mut self.world, |w| {
+            for one in all {
+                if door::isLegal(w, one) { orders::dispatch(w, one) } else { orders::dispatch(w, &goThere(one)) }
+            }
+        });
     }
     /// For whoever only follows
     pub fn forgetShown(&mut self) {

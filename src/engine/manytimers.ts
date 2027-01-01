@@ -47,7 +47,8 @@ export class ManyTimers {
       for (const [name, list] of kinds) {
         let group: Group | null = null
         for (const info of list) {
-          const power = info.getSpecialPowerTemplate(), thing = info.m_hiddenByScript || info.m_hiddenByScience || clockOf ? null : G.TheGameLogic!.findObjectByID(info.m_id)
+          if (info.m_hiddenByScript || info.m_hiddenByScience) continue
+          const power = info.getSpecialPowerTemplate(), thing = clockOf ? null : G.TheGameLogic!.findObjectByID(info.m_id)
           if (!clockOf && (!thing || thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) || isPowerForbidden(thing, power))) continue
           const module = clockOf ? clockOf(info) : thing!.getSpecialPowerModule(power)
           if (!module) continue

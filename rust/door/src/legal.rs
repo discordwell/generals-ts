@@ -7,7 +7,7 @@ use orders::Message;
 use world::World;
 
 /// May one build there? As the building's picture at the pointer is red or green (PlaceEventTranslator). All other orders the logic checks by itself (rust/orders/src/harmless.rs).
-pub(crate) fn isLegal(w: &mut World, message: &Message) -> bool {
+pub fn isLegal(w: &mut World, message: &Message) -> bool {
     if !matches!(message.kind, GameMessage_Type::MSG_DOZER_CONSTRUCT | GameMessage_Type::MSG_DOZER_CONSTRUCT_LINE) {
         return true;
     }

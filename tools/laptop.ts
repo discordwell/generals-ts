@@ -5,6 +5,7 @@
 // FOLDER as for tools/play.ts.
 //   --map NAME,NAME     a game on each of them, one after the other on the same page
 //   --slots LIST        as for tools/play.ts
+//   --match ADDRESS,TICKET    no game on a map, but a match that another machine plays and this page only shows (docs/hosted.md). It is measured after each of --seconds 60,300. --many: it has more than eight players
 //   --seconds 60        so long each game goes before it is measured, and --over 15: for so long
 //   --settings original for the graphics of 2003, --size 1366x768, --rust 1, --enhance 213    as for tools/play.ts
 //   --card NAME         the name of the card that the page shall take it for: an Intel UHD Graphics 620 if nothing is said
@@ -12,7 +13,7 @@
 //   --heap NAME         at the end of each game also what the memory of this worker is taken by: worker or picture
 //   --slow 0.3          two slow processors: each thread gets so much of one of this machine's, and all together twice that (laptop/slowcores.ts; Linux, with sudo). Without it one sees only what each thread needs
 //   --takes 10          so many milliseconds the card takes for a picture: with 10 the better light neither goes nor comes, and the page keeps what it guesses for such a card
-//   --makers            also who has made what the card holds, and what the crate that draws keeps
+//   --makers            also who has made what the card holds, and what the crate that draws keeps, and with --match which functions take the time, until it stands and then
 //   --out FILE          all numbers, for a program
 //
 // Such a laptop has two processors that count as four, and the page goes by that: taskset -c 0-3 in front of it gives the browser as many.
@@ -31,20 +32,21 @@ import type { IdleCard, PictureCounts } from './idlecard.ts'
 import { Snapshot } from './laptop/heap.ts'
 import { below, megabytesOf, threadsOf } from './laptop/processes.ts'
 import { SlowCores } from './laptop/slowcores.ts'
-import { openGame } from './play.ts'
+import { describeProfile, matchOf, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const startSkirmish: typeof StartSkirmish
 declare const card: IdleCard
 declare const count: CardCount
 declare const rust: object | undefined
+declare const guest: import('../src/guest/match.ts').GuestMatch | undefined
 
 const UHD = 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)'
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
-    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, slow: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
+    settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, slow: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
   },
 })
 if (!folder) throw new Error('usage: node tools/laptop.ts FOLDER [options], see the head of this file')
@@ -55,7 +57,7 @@ const CORES = 2
 // An object, since a variable that only the function below fills is null for ever by the compiler's reckoning.
 const machine: { slow: SlowCores | null } = { slow: null }
 const game = await openGame(folder, {
-  width, height, rust: values.rust === '0' ? undefined : values.rust, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance,
+  width, height, rust: values.match || values.rust === '0' ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance,
   onBrowser: async () => void (machine.slow = values.slow ? new SlowCores(CORES, Number(values.slow), () => below(process.pid).map(({ id }) => id)) : null),
   onMessage: text => console.log(`[page] ${text.slice(0, 300)}`),
 })
@@ -190,7 +192,32 @@ async function measure(stage: string): Promise<void> {
   console.log(`milliseconds of the processor a second:\n${Object.entries(result.times).map(([name, ms]) => `  ${ms.toFixed(1).padStart(7)} ${name}`).join('\n')}`)
 }
 
-try {
+/** From the link to the first picture, and then so many seconds into the match. */
+async function measureMatch(): Promise<void> {
+  const begun = performance.now(), isThere = async (): Promise<void> => {
+    while (!(await game.evaluate<boolean>('typeof guest !== "undefined" && guest.times.shown > 0').catch(() => false))) await sleep(200)
+  }
+  const profile = values.makers ? await game.profile(isThere) : await isThere()
+  if (profile) {
+    console.log(describeProfile(profile, (performance.now() - begun) / 1000, 60))
+    if (values.out) writeFileSync(`${values.out}.cpuprofile`, JSON.stringify(profile))
+  }
+  console.log(`seconds of the page: ${await game.evaluate<string>('`the engine is there ${(times.ready / 1000).toFixed(1)}, the host has said what is played ${(guest.times.told / 1000).toFixed(1)}, the map stands ${(guest.times.loaded / 1000).toFixed(1)}, the first frame ${(guest.times.shown / 1000).toFixed(1)}`')}`)
+  console.log(`the match stands ${((performance.now() - begun) / 1000).toFixed(1)} s after the engine was asked for, on ${loadavg()[0]!.toFixed(1)} of load${values.slow ? `, each thread with ${values.slow} of a processor` : ''}`)
+  const from = performance.now()
+  for (const second of values.seconds.split(',').map(Number)) {
+    await sleep(Math.max(0, from + second * 1000 - performance.now()))
+    await measure(`second ${second} of the match`)
+    console.log(`there and back ${await game.ask(() => guest!.line!.delay.toFixed(0))} ms, ${await game.ask(() => guest!.twins.count)} things of the letters`)
+    if (values.makers) {
+      const profile = await game.profile(Number(values.over))
+      if (profile) console.log(describeProfile(profile, Number(values.over), 60))
+    }
+    if (values.heap) await showHeap(values.heap)
+  }
+}
+
+async function measureGames(): Promise<void> {
   while (!(await game.ask(() => !!Engine.G.TheShell?.top() && Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 60))) await sleep(300)
   // A page for which no build of it is there plays with the other engine, and only says so.
   const plays = await game.evaluate<boolean>(`typeof rust !== 'undefined'`) ? 'Rust' : 'TypeScript', wanted = values.rust === '0' ? 'TypeScript' : 'Rust'
@@ -230,6 +257,10 @@ try {
   await game.ask(() => void Engine.G.TheGameLogic!.clearGameData(false))
   await sleep(5000)
   await measure('back in the menu')
+}
+
+try {
+  await (values.match ? measureMatch() : measureGames())
 } finally {
   if (values.out) writeFileSync(values.out, JSON.stringify(all, null, 1))
   machine.slow?.end()

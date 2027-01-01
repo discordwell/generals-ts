@@ -8,8 +8,8 @@ import { GONE, type Heard, NEW, Parted } from '../seen/letter.ts'
 const PERIOD = 1000 / 30
 /** So many frames go on without a letter: what moves goes on as it went. Then all stands still. */
 const ALONE = 6
-/** Before the first picture: so many things may be new in a letter when all that he knows is here, and so many milliseconds it may take. */
-const FEW = 12, LONGEST = 4000
+/** Before the first picture: all that he knows is here when a letter has no more new things than FEW, or than a fourth of what the fullest had, since in a battle some are new in each. And so many milliseconds it may take: what is near his view comes first. */
+const FEW = 12, LONGEST = 3000
 
 /** What the host is told of what is here. */
 export interface Answers {
@@ -41,6 +41,7 @@ export class Letters {
   private since = 0
   private newestAt = 0
   private isSettled = false
+  private fullest = 0
   /** For whom they are. It counts from the next ones that begin anew. */
   player: number
   private readonly size: MapSize
@@ -76,7 +77,9 @@ export class Letters {
     if (this.since === 0) this.since = now
     // He stays at his own place in time when only the letters have begun anew.
     if (this.ran === 0) this.before = guest.frame - 1
-    this.isSettled ||= letter.listed.filter(({ kind }) => kind === NEW).length <= FEW || now - this.since > LONGEST
+    const fresh = letter.listed.filter(({ kind }) => kind === NEW).length
+    this.fullest = Math.max(this.fullest, fresh)
+    this.isSettled ||= fresh <= Math.max(FEW, this.fullest / 4) || now - this.since > LONGEST
     const frame = letter.frame - this.before
     if (frame > 0) this.pace.heard(now, cameAt, frame, at, 0, Math.max(1, speed), frame)
   }

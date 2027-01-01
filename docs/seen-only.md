@@ -112,6 +112,10 @@ Two answers, and never a third:
 
 So a unit may walk up to a wall that its player did not know of. With the original's rules too: it is the one thing in which such a game differs from 2003, and it is agreed, like the [repairs](repairs.md). It is a rule of the room, `known`, with a number of its own, and part of what an engine has to do to be the host. In rooms of the usual kind the truth answers as always.
 
+What stands of it, in the engine in Rust (`Rules.known`, which only `rust/host` sets): whoever goes after somebody who moves off into the dark goes on to where he was seen last and gives up there, and neither his turret nor his shots follow the other one; `node judge/known.ts FOLDER` has everybody who
+can attack try it, each after one who turns as soon as nobody sees him. Who shall build where something unseen stands goes there, and stands before it. Still by the truth: the way around a building that the player has never seen, units who go to somebody for anything else than to shoot, and a house that a
+unit shoots at after it has fallen in the fog.
+
 For large battles the ground is searched once for all units ([large-battles.md](large-battles.md)). There a tile keeps one form for everybody, and a second one for a side only where that side knows it otherwise. Such tiles are few.
 
 ## The letter
@@ -290,13 +294,17 @@ outside. So there is no second client, and no rule of the game runs on that mach
 - **Who has gone into the dark** goes on as he went for two seconds, which is when the picture lets him go in the original too. Nothing more has come about him. Whoever ends where somebody looks is gone at once.
 - **A letter that is late or lost** is not seen: frames go on for up to six thirtieths of a second by what was known, and where that was wrong the thing glides to its place within a tenth of a second. Then all stands still until something comes.
 - **The houses of the map** stand there from the map's own file. The first letter names them, and what it does not name goes before the first picture.
-- **The first picture** waits until all has come that this player knows, four seconds at most. So loading the page again in the middle of a match is the same as coming for the first time.
+- **The first picture** waits until all has come that this player knows, three seconds at most, and what is near his view comes first. So loading the page again in the middle of a match is the same as coming for the first time.
+- **Whoever has lost** watches from then on, with the whole map open. His letters begin anew, and every twin that he had is found again by what it is and where it stands. Of what is new to him sixty a frame get a twin, so the picture goes on.
+- **Only what was told or moves** costs anything in a frame, however much stands on the map.
+- **The line has a thread of its own** (`src/browser/page/lineaside.ts`): a letter that waited in front of a busy engine would look to the host like a full line, and he would send less.
 - **May I build here** and which pointer there is his own page answers by what it has, which is what he knows.
 
-`node tools/play.ts FOLDER --match ws://HOST:PORT/play,TICKET` opens such a page, and `tools/robot.ts --match` plays in it. Three that find out whether it is right:
+`node tools/play.ts FOLDER --match ws://HOST:PORT/play,TICKET` opens such a page, and `tools/robot.ts --match` plays in it. These find out whether it is right:
 
 - `node judge/guest.ts FOLDER --line 150/2` has the page's part in Node, over `rust/host` and a bad line, and somebody beside it who watches the same match: where each thing stands, how well it is, and whether anything of the player's own is missing. Two minutes, no browser.
 - `node tools/hosted.ts FOLDER --people 2 --lines 40/0,150/2` has pages with a robot at each mouse, every one over a line of its own that the kernel makes bad; `--still 1 --again 60` loads one of them again in the middle. It says kilobits, milliseconds, megabytes, and how evenly units move.
+- `node tools/hostedroom.ts FOLDER` has two robots in a room with Anti-maphack: armies, a match, one gives up, the score, and the next match in the same room.
 - `judge/guesthost.ts` is a small host with the engine in TypeScript, for a day on which the other one does not stand.
 
 Measured on a busy worker (2027-01-01), a robot against a robot: 30 letters a second with 15 kbit/s, 45 with all heads. The letters take the page 0.3 ms a frame. With 150 ms there and back and 2 of 100 packets lost a unit's step is off its speed by 0.08 units of the map, 95 of 100 by 0.5: two points of the screen are one unit. A page that is

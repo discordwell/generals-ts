@@ -133,8 +133,15 @@ export class TeamsInfoRec {
   m_numTeams = 0
   m_numTeamsAllocated = 0
   m_teams: TeamsInfo[] | null = null
+  /** Not in the C++: the first team of each name. Each computer brings its own teams, and looks for every one of them among those of all. */
+  private places = new Map<string, number>()
+  private note(i: number): void {
+    const name = this.m_teams![i]!.getDict().getAsciiString(TheKey_teamName.key())
+    if (!this.places.has(name)) this.places.set(name, i)
+  }
 
   clear(): void {
+    this.places.clear()
     for (let i = 0; i < this.m_numTeamsAllocated; i++) this.m_teams![i]!.clear()
 
     this.m_numTeams = 0
@@ -143,30 +150,23 @@ export class TeamsInfoRec {
   }
 
   findTeamInfo(name: string, index: Ref<number> | null): TeamsInfo | null {
-    for (let i = 0; i < this.m_numTeams; i++) {
-      if (this.m_teams![i]!.getDict().getAsciiString(TheKey_teamName.key()) === name) {
-        if (index) index.value = i
-        return this.m_teams![i]!
-      }
-    }
-    return null
+    const i = this.places.get(name)
+    if (i === undefined) return null
+    if (index) index.value = i
+    return this.m_teams![i]!
   }
 
   addTeam(d: Dict | null): void {
     const TEAM_ALLOC_CHUNK = 8 // how many teams to alloc at a time
 
     if (this.m_numTeams >= this.m_numTeamsAllocated) {
-      const nti = Array.from({ length: this.m_numTeamsAllocated + TEAM_ALLOC_CHUNK }, () => new TeamsInfo())
-
-      for (let i = 0; i < this.m_numTeams; i++) nti[i]!.set(this.m_teams![i]!)
-
-      this.m_teams?.forEach(team => team.destroy())
-
-      this.m_teams = nti
+      // The C++ copies all that there are into a larger array.
+      ;(this.m_teams ??= []).push(...Array.from({ length: TEAM_ALLOC_CHUNK }, () => new TeamsInfo()))
       this.m_numTeamsAllocated += TEAM_ALLOC_CHUNK
     }
 
     this.m_teams![this.m_numTeams++]!.init(d)
+    if (d) this.note(this.m_numTeams - 1)
   }
 
   removeTeam(i: number): void {
@@ -177,6 +177,8 @@ export class TeamsInfoRec {
     for (; i < this.m_numTeamsAllocated; i++) this.m_teams![i]!.clear()
 
     --this.m_numTeams
+    this.places.clear()
+    for (let at = 0; at < this.m_numTeams; at++) this.note(at)
   }
 
   getNumTeams(): number { return this.m_numTeams }

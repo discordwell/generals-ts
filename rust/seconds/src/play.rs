@@ -32,8 +32,8 @@ pub struct How {
     pub files: Arc<files::FileSystem>,
 }
 
-/// `balance`: a file with the list of a balance set
-pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>) -> How {
+/// `balance`: a file with the list of a balance set. `known`: as in a match that a machine plays for all
+pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>, known: bool) -> How {
     RTS::setGenerals(isGenerals);
     let mut files = files::FileSystem::default();
     // The first game stands alone.
@@ -49,6 +49,7 @@ pub fn theRules(rate: u32, repairs: i32, isGenerals: bool, balance: Option<&str>
         let list = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
         Changes::read(&list).and_then(|changes| rules.change(&changes.all)).unwrap_or_else(|error| panic!("{error}"))
     }
+    rules.known = known;
     let rules = rules.finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
     How { rules: Arc::new(rules), templates, rate, repairs, files }

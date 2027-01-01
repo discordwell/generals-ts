@@ -1677,6 +1677,8 @@ export class TeamPrototype_DLINKHEAD_TeamInstanceList {
 export class TeamFactory extends SubsystemInterface implements Snapshot {
   /** Always in the order of its keys: that is how the C++ walks its std::map. */
   m_prototypes: Map<NameKeyType, TeamPrototype> = new Map()
+  /** Not in the C++: none of its keys is larger. */
+  private m_largest: number = 0
   m_uniqueTeamPrototypeID = TEAM_PROTOTYPE_ID_INVALID
   m_uniqueTeamID = TEAM_ID_INVALID
 
@@ -1735,6 +1737,12 @@ export class TeamFactory extends SubsystemInterface implements Snapshot {
       return // already present
     }
 
+    // Mostly it is a new name, and its key the largest. With sixty-four computers there are thousands of them.
+    if (nk > this.m_largest || this.m_prototypes.size === 0) {
+      this.m_largest = nk
+      this.m_prototypes.set(nk, team)
+      return
+    }
     const larger = [...this.m_prototypes].filter(([key]) => key > nk)
     for (const [key] of larger) this.m_prototypes.delete(key)
     this.m_prototypes.set(nk, team)

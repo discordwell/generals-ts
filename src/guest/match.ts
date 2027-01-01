@@ -14,7 +14,7 @@ import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
 import { Clocks } from './clocks.ts'
 import { Letters } from './letters.ts'
-import { GuestLine } from './line.ts'
+import { GuestLine, readerOf } from './line.ts'
 import { Lists } from './lists.ts'
 import { Own } from './own.ts'
 import { LetterTwins } from './twins.ts'
@@ -40,7 +40,7 @@ export class GuestMatch {
   readonly logic: GuestLogic
   line: GuestLine | null = null
   letters: Letters | null = null
-  private readonly hosted: HostedLine
+  readonly hosted: HostedLine
   /** By this name its logic knows a game as its own (src/rust/line.ts). */
   private readonly engine: string
   /** The room in which it was agreed on, or null: then all stands in what the host says. */
@@ -56,6 +56,8 @@ export class GuestMatch {
   /** Of a room: this page is out of the match. */
   onEnd: () => void = () => {}
   private players: readonly HostedPlayer[] = []
+  /** When the host had said what is played, when its map stood here, and when its first frame ran, in milliseconds since the page was asked for. Tools say it. */
+  readonly times = { told: 0, loaded: 0, shown: 0 }
 
   constructor(hosted: HostedLine, room: RoomOfMatch | null = null) {
     this.hosted = hosted
@@ -84,21 +86,23 @@ export class GuestMatch {
     else this.hosted.step(now)
     this.look(now)
     const isIn = G.TheGameLogic?.isInGame() ?? false
+    if (this.times.loaded === 0 && isIn && !G.TheGameLogic!.isLoadingMap()) this.times.loaded = now
+    if (this.times.shown === 0 && this.letters && this.letters.ran > 0) this.times.shown = now
+    if (this.isIn && !isIn) G.TheGameLogic!.m_onlyShows = false
     if (this.room && this.isIn && !isIn) return this.end()
     this.isIn = isIn
     this.room?.lost(isIn && this.hosted.isLost)
     if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     const { setup } = this.hosted
-    // Whoever has lost looks on from then on. It is the same match, and his letters begin anew.
-    if (setup && setup.match === this.begun && this.letters) this.letters.player = setup.players.find(({ slot }) => slot === setup.me)?.index ?? WATCHER
     if (!setup || setup.match === this.begun || !G.TheShell || G.TheWritableGlobalData!.m_playIntro) return
     this.begun = setup.match
+    Object.assign(this.times, { told: now, loaded: 0, shown: 0 })
     this.hasCompared = false
     this.hasScore = false
     this.players = setup.players
     const me = setup.players.find(({ slot }) => slot === setup.me), names = new Map(setup.players.map(({ slot, name }) => [slot, name]))
-    this.twins.letters = this.letters = new Letters(me?.index ?? WATCHER, { across: setup.across, cells: setup.wide * setup.high }, this.hosted)
+    this.twins.letters = this.letters = new Letters(readerOf(setup), { across: setup.across, cells: setup.wide * setup.high }, this.hosted)
     this.line = new GuestLine(me?.slot ?? -1, this.hosted, this.letters, id => this.twins.nameOf(id), names)
     this.line.step(now)
 
@@ -121,6 +125,7 @@ export class GuestMatch {
     }
     game.setEngine(this.engine)
     this.line.onLeave = () => this.room?.leave()
+    G.TheGameLogic!.m_onlyShows = true
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
     this.onBegin(Math.max(...setup.players.map(({ slot }) => slot)) + 1, new Map(setup.players.filter(({ isComputer }) => !isComputer).map(({ slot, name }) => [slot, name])))
@@ -214,9 +219,6 @@ export class GuestMatch {
     G.TheAudio!.addAudioEvent(new AudioEventRTS('GUICommunicatorIncoming'))
   }
 }
-/** The number of whoever only looks on: he is on every side, and nobody's owner (rust/door/src/capture.rs). */
-const WATCHER = 127
-
 /** The frames of RustLogic, with the letters in the place of the program. */
 class GuestLogic extends RustLogic {
   private readonly twins: LetterTwins
@@ -224,6 +226,8 @@ class GuestLogic extends RustLogic {
     super(twins.program, 'GUEST', 1, [], () => {})
     this.twins = twins
   }
+  /** Who makes words out of letters needs nothing of it, and with sixty-four it takes half a second. */
+  protected override handed(): Uint8Array { return new Uint8Array() }
   private readonly clocks = new Clocks()
   private own = new Own()
   /** The game for which the clocks have begun. */

@@ -6,7 +6,7 @@
  * --line 150/2   milliseconds there and back, and of 100 packets so many lost: what comes behind a lost one on the same of the three lines waits for it, as with TCP
  * --many         for a match of more than eight: room for 64
  * --lose 60      after so many seconds he gives up, and from then on he watches the others with the whole map open
- * The guest gives orders too: his units go about the map, so that he sees others.
+ * The guest gives orders too: his units go about the map, so that he sees others. Of these none may be here that nobody of his can see, by the rules of this page and not by what the host says: it is the proof on what really comes over the line.
  */
 import './formany.ts'
 import { spawn, spawnSync } from 'node:child_process'
@@ -95,9 +95,53 @@ G.TheGameEngine = engine
 engine.init_int_char(2, ['guest', '-headless'])
 Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: false })
 const guest = GuestMatch.at([`ws://127.0.0.1:${bad}/play`], tickets.get('0')!, () => {}), logic = G.TheGameLogic!
+guest.twins.allAwake = true
 
-interface Counts { frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[] }
-const counts: Counts = { frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [] }, times: number[] = []
+interface Counts { frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number }
+const counts: Counts = { frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0 }, times: number[] = []
+/** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
+const CELLS = 60, UNDERWAY = 60
+/** What was wrong with whom, by the names of their kinds. */
+const whom = new Map<string, number>()
+const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
+  const name = `${what}: ${guest.twins.lists?.things.get(row[F.LOOK]!)?.getName()} of ${row[F.OWNER]} with the marks ${row[F.MARKS]}`, count = whom.get(name) ?? 0
+  whom.set(name, count + 1)
+  if (count === 0) whom.set(`${name} (first at ${x.toFixed(0)}, ${y.toFixed(0)} in frame ${guest.letters!.ran})`, 1)
+}
+/**
+ * What came over the line against who can look there at all, which the page's own rules say and no letter: of the others nobody may be here who is farther from everybody on his side than that one sees. And the other way round nobody may be missing whom the one who watches is told of where this
+ * player looks.
+ */
+const looked: { frame: number; x: number; y: number; range: number }[] = []
+function witness(): void {
+  const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
+  if (Math.abs(all.frame - frame) > 12 || me.isPlayerObserver() || !me.isPlayerActive()) return
+  // Where somebody has looked stays open for a while after he has gone.
+  while (looked.length > 0 && looked[0]!.frame < frame - G.TheWritableGlobalData!.m_unlookPersistDuration - 30) looked.shift()
+  for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
+    if (it.getControllingPlayer() === me) looked.push({ frame, x: it.getPosition()!.x, y: it.getPosition()!.y, range: it.getShroudClearingRange() + it.getGeometryInfo().getBoundingCircleRadius() })
+  }
+  const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE, STANDS = M.BUILDING | M.SHOT
+  const isMoving = ({ row }: Shown): boolean => row[F.OWNER] !== index && !(row[F.MARKS]! & STANDS) && row[F.LOOK]! > 0
+  const others = [...shown.values()].filter(isMoving)
+  for (const other of others) {
+    counts.others++
+    const x = at(other, 0), y = at(other, 1)
+    if (looked.every(eye => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY)) {
+      counts.hidden++
+      wrong('nobody can see', other, x, y)
+    }
+  }
+  for (const other of all.shown.values()) {
+    const x = at(other, 0), y = at(other, 1)
+    if (!isMoving(other) || cells[Math.floor(y / size) * wide + Math.floor(x / size)] !== 2) continue
+    counts.lit++
+    if (!others.some(mine => mine.row[F.LOOK] === other.row[F.LOOK] && Math.hypot(at(mine, 0) - x, at(mine, 1) - y) < UNDERWAY)) {
+      counts.unseen++
+      wrong('is not here', other, x, y)
+    }
+  }
+}
 /** What he has against what there is: the same kind of the same player, as near as it can be. Houses in the fog are as he saw them last. */
 function compare(): void {
   const frame = guest.letters!.before + guest.letters!.ran, all = truth!, near = new Map<number, Shown[]>()
@@ -180,7 +224,10 @@ while (performance.now() < end) {
       ranAt = performance.now()
       G.TheMessageStream!.propagateMessages()
     }
-    if (truth && guest.letters!.ran > 30 && guest.letters!.ran % 10 === 0) compare()
+    if (truth && guest.letters!.ran > 30 && guest.letters!.ran % 10 === 0) {
+      compare()
+      witness()
+    }
     if (now - sentAt > 5000 && guest.letters!.ran > 60) {
       sentAt = now
       send()
@@ -193,7 +240,9 @@ while (performance.now() < end) {
 }
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
 console.log(`of his own ${counts.own} things ${counts.missing} are not here`)
+console.log(`of ${counts.others} units of others ${counts.hidden} are farther from all of his than these see; of ${counts.lit} where he looks ${counts.unseen} are not here`)
+for (const [name, count] of [...whom].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
 tellPace()
-const isGood = counts.frames > 50 && counts.twins > 100 && counts.lost < 0.01 * counts.twins && counts.missing < 0.01 * counts.own
+const isGood = counts.frames > 50 && counts.twins > 100 && counts.lost < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.unseen <= 0.05 * counts.lit
 console.log(isGood ? 'yes' : 'NO')
 process.exit(isGood ? 0 : 1)

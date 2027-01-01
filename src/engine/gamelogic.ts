@@ -448,6 +448,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
   m_startNewGame: boolean = false
   /** The map of a game over a network is loaded, and the game begins when the others have it, too. */
   m_isWaitingForOthers: boolean = false
+  /** Another machine plays this game, and tells this one what its player sees (src/guest): what the players begin with, and what they know of the map, comes from there. */
+  m_onlyShows: boolean = false
   /** What else takes time at the start of a game over a network: the picture of the map still stands, and nobody waits for the first frame yet. */
   onMapLoaded: (() => void) | null = null
   m_background: WindowLayout | null = null
@@ -1080,7 +1082,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
         } else {
           // remove shroud for the player in MP games
-          if (!G.TheMultiplayerSettings!.isShroudInMultiplayer()) G.ThePartitionManager!.revealMapForPlayer(player.getPlayerIndex())
+          if (!G.TheMultiplayerSettings!.isShroudInMultiplayer() && !this.m_onlyShows) G.ThePartitionManager!.revealMapForPlayer(player.getPlayerIndex())
         }
       }
     }
@@ -1242,13 +1244,13 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
             if (game.oldFactionsOnly() && !pt.isOldFaction()) continue
           }
 
-          placeNetworkBuildingsForPlayer(slot, player, pt)
+          if (!this.m_onlyShows) placeNetworkBuildingsForPlayer(slot, player, pt)
         }
 
         this.updateLoadProgress(progressCount++)
       }
     }
-    if (Large.on && game && !loadingSaveGame) this.prepareGrounds()
+    if (Large.on && game && !loadingSaveGame && !this.m_onlyShows) this.prepareGrounds()
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS)
