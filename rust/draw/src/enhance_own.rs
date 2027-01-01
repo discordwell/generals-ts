@@ -10,6 +10,7 @@ use crate::enhance_drive::{LEFT, Sides, sides};
 use crate::enhance_fewer::{Fewer, Surface, fewer};
 use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
+use crate::enhance_windows::{Face, Wall, walls};
 use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
@@ -120,6 +121,24 @@ impl Words<'_> {
         let seen: u32 = self.materials.iter().filter(|material| material.marks & SHADOW == 0).map(|material| material.count).sum();
         self.corners.split_at(3 * seen as usize)
     }
+    /// The faces whose picture says what shines on them by night
+    fn shining(&self) -> Vec<Face> {
+        let mut triangles = self.corners.as_chunks::<3>().0.iter();
+        let mut faces = Vec::new();
+        for material in self.materials {
+            let own = triangles.by_ref().take(material.count as usize);
+            if material.pictures[3] == 0 || material.glow == [0.0; 3] || material.marks & SHADOW != 0 {
+                own.for_each(drop);
+                continue;
+            }
+            faces.extend(own.map(|corners| {
+                let corners = corners.map(|corner| corner as usize);
+                let normal = corners.map(|k| self.normals[k]).into_iter().fold([0.0; 3], add);
+                Face { places: corners.map(|k| self.places[k]), normal, coordinates: corners.map(|k| self.coordinates[k]), skin: material.pictures[3] }
+            }));
+        }
+        faces
+    }
     /// Fewer and fewer faces, without the first level, which has all
     fn fewer(&self) -> Vec<Fewer> {
         let (seen, _) = self.split();
@@ -206,6 +225,8 @@ struct Own {
     is_moving: bool,
     /// It has tracks or tyres whose picture goes on with the ground.
     sides: Option<Sides>,
+    /// Its walls with windows that are lit by night
+    lit: Vec<Wall>,
     /// Out of a pack (docs/pack-brand.md): its author wants it seen with the original's graphics too.
     is_always: bool,
 }
@@ -343,6 +364,7 @@ impl Ours {
             hung: Vec::new(),
             is_moving: false,
             sides,
+            lit: walls(&own.shining()),
             is_always,
         };
         let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
@@ -413,6 +435,13 @@ impl Ours {
         Some(())
     }
 
+    /// Ours stands there, and not the game's.
+    pub fn is_shown(&self, model: usize, step: u32) -> bool {
+        self.level(model, 1.0, step).is_some()
+    }
+    pub fn lit(&self, model: usize) -> &[Wall] {
+        self.known.get(&model).map_or(&[], |own| &own.lit)
+    }
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
         let own = self.known.get(&model).filter(|own| (own.is_always || step > 0 && !self.is_away) && (own.man.is_none() || own.is_moving))?;

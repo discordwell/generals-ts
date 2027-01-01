@@ -27,6 +27,7 @@ pub mod enhance_snow;
 pub mod enhance_tiles;
 pub mod enhance_tracks;
 pub mod enhance_wind;
+pub mod enhance_windows;
 pub mod format;
 pub mod frame;
 pub mod gl;

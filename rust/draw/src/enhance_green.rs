@@ -9,11 +9,10 @@ use paint::ground::Kind;
 
 use crate::enhance_ground::Own;
 use crate::enhance_light::Sheet;
-use crate::enhance_snow::Foot;
 use crate::enhance_tracks::Tracks;
+use crate::enhance_windows::{Beam, Windows};
 use crate::gl;
 use crate::ground::{Ground, Turn};
-use crate::model::{Blend, Model};
 use crate::scene::View;
 use crate::trees::{Seen, Trees};
 
@@ -99,30 +98,12 @@ impl Land {
     }
 }
 
-/// A house with lit windows, by night: its middle and the way along it; half its length and width, and a number of its own
-#[repr(C)]
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Home {
-    place: [f32; 4],
-    size: [f32; 4],
-}
-impl Home {
-    pub fn of(Foot { middle, along, half, .. }: Foot) -> Home {
-        Home { place: [middle[0], middle[1], along[0], along[1]], size: [half[0], half[1], (middle[0] * 0.37 + middle[1] * 0.71).fract(), 0.0] }
-    }
-    /// Whether the windows of a model are lit: something lies on its walls that only adds light.
-    pub fn is_lit(model: &Model) -> bool {
-        model.batches.iter().any(|batch| !batch.look.is_solid() && (batch.look.adds || matches!(batch.look.blend, Blend::Add | Blend::Screen)))
-    }
-}
-
 #[derive(Default)]
 pub struct Green {
-    /// Houses in sight
-    pub lit: Vec<Home>,
-    lamps: [u32; 2],
-    /// Those with which it was drawn
-    was_lit: Vec<Home>,
+    pub windows: Windows,
+    /// What the windows in sight throw, and with which of them it was drawn
+    pub lit: Vec<Beam>,
+    was_lit: Vec<Beam>,
     sheet: Option<Sheet>,
     /// The camera, the light, and which trees and tracks there were when it was drawn
     drawn: Option<([[f32; 4]; 4], [f32; 2], [u32; 2])>,
@@ -142,7 +123,6 @@ pub struct Green {
 struct Programs {
     shade: Program,
     litter: Program,
-    windows: Program,
     lay: Program,
 }
 struct Program {
@@ -207,26 +187,7 @@ impl Green {
                 trees.draw_feet(&self.seen, kind, 6);
             }
         }
-        if !self.lit.is_empty() {
-            if self.lamps[0] == 0 {
-                self.lamps = [gl::create_vertex_array(), gl::create_buffer()];
-                gl::bind_vertex_array(self.lamps[0]);
-                gl::bind_buffer(gl::ARRAY_BUFFER, self.lamps[1]);
-                for index in 0..2 {
-                    gl::enable_vertex_attrib_array(index);
-                    gl::vertex_attrib_pointer(index, 4, gl::FLOAT, 0, size_of::<Home>() as u32, 16 * index);
-                    gl::vertex_attrib_divisor(index, 1);
-                }
-            }
-            gl::use_program(programs.windows.number);
-            gl::uniform4fv(programs.windows.said, &[way[0], way[1], way[2], [0.0; 4]]);
-            gl::bind_vertex_array(self.lamps[0]);
-            gl::bind_buffer(gl::ARRAY_BUFFER, self.lamps[1]);
-            gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.lit[..]) as u32, gl::STREAM_DRAW);
-            gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.lit);
-            gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, self.lit.len() as u32);
-            gl::bind_vertex_array(0);
-        }
+        self.windows.throw(&self.lit, way);
         tracks.count_over(way);
         gl::color_mask(gl::COLOUR);
         gl::disable(gl::BLEND);
@@ -312,12 +273,7 @@ fn build() -> Programs {
         }
         Program { number, said: gl::uniform(number, "said") }
     };
-    Programs {
-        shade: program(SHADE, SHADE_PIXEL),
-        litter: program(LITTER, LITTER_PIXEL),
-        windows: program(WINDOWS, WINDOWS_PIXEL),
-        lay: program(&format!("invariant gl_Position;\n{LAY}"), LAY_PIXEL),
-    }
+    Programs { shade: program(SHADE, SHADE_PIXEL), litter: program(LITTER, LITTER_PIXEL), lay: program(&format!("invariant gl_Position;\n{LAY}"), LAY_PIXEL) }
 }
 
 /// A corner of a tree, as in trees.rs, thrown onto the plain on which it stands
@@ -357,43 +313,6 @@ void main() {
 }
 ";
 const LITTER_PIXEL: &str = "in vec2 at; out vec4 pixel; void main() { pixel = vec4(0., .66 * smoothstep(1., .15, length(at)), 0., 0.); }";
-
-/// Around a house, as far as the light of its windows reaches
-const WINDOWS: &str = "
-layout(location=0) in vec4 house; // Home
-layout(location=1) in vec4 size;
-uniform vec4 said[4]; // the way into the sheet
-out vec2 at;
-flat out vec3 half2;
-void main() {
-  int corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID];
-  at = (vec2(corner & 1, corner >> 1) * 2. - 1.) * (size.xy + 26.);
-  half2 = size.xyz;
-  vec3 P = vec3(house.xy + house.zw * at.x + vec2(-house.w, house.z) * at.y, 1.);
-  gl_Position = vec4(dot(P, said[0].xyz), dot(P, said[1].xyz), 0., dot(P, said[2].xyz));
-}
-";
-/// Each window throws a patch that gets wider and weaker away from the wall. Behind some of them it is dark.
-const WINDOWS_PIXEL: &str = "
-in vec2 at;
-flat in vec3 half2;
-out vec4 pixel;
-float patchAt(float along, float away, float wall) {
-  float k = along / 8.5 + half2.z * 9., whole = floor(k);
-  float light = 0.;
-  for (int i = -1; i < 2; i++) {
-    float window = whole + float(i) + .5, isLit = step(.38, fract(sin(window * 12.9898 + wall * 47.3 + half2.z * 311.) * 43758.5453));
-    light += isLit * smoothstep(.42 + .05 * away, .1, abs(k - window));
-  }
-  return min(light, 1.2) * exp(-.115 * away) * smoothstep(26., 14., away);
-}
-void main() {
-  vec2 out2 = abs(at) - half2.xy;
-  float light = patchAt(at.y, max(out2.x, 0.), at.x < 0. ? 1. : 2.) * step(0., out2.x) * smoothstep(8., 0., out2.y)
-    + patchAt(at.x, max(out2.y, 0.), at.y < 0. ? 3. : 4.) * step(0., out2.y) * smoothstep(8., 0., out2.x);
-  pixel = vec4(0., 0., .8 * light, 0.);
-}
-";
 
 /// A cell of the ground, as `SPOT` in trees.rs has it
 const LAY: &str = "

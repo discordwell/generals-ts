@@ -8,7 +8,7 @@ use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
 use crate::enhance_desert;
-use crate::enhance_green::{Green, Home, Hour};
+use crate::enhance_green::{Green, Hour};
 use crate::enhance_holes::Hole;
 use crate::enhance_lain::{self, Lying};
 use crate::enhance_light::{self, Light};
@@ -20,6 +20,7 @@ use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
 use crate::enhance_snow::{self, Foot, Winter};
 use crate::enhance_tracks::{Pressed, Tracks, flattened};
+use crate::enhance_windows;
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
@@ -895,10 +896,11 @@ impl Scene {
         let hour = self.weather.hour();
         self.green.lit.clear();
         for group in self.frames.groups.iter().filter(|group| hour == Hour::Night && group.marks & STANDS != 0) {
-            let model = &self.models[group.model];
-            if Home::is_lit(model) {
-                self.green.lit.extend(group.all().filter_map(|at| Self::foot(&mut ground.winter, self.frames.unit(at), model, &self.geometry)).map(Home::of));
-            }
+            let (model, geometry, ours) = (&self.models[group.model], &self.geometry, &self.ours);
+            let is_ours = ours.is_shown(group.model, self.enhance.shapes);
+            let walls = || if is_ours { ours.lit(group.model).to_vec() } else { enhance_windows::walls(&enhance_windows::lit(model, geometry)) };
+            let Green { windows, lit, .. } = &mut self.green;
+            windows.of((group.model, is_ours), group.all().map(|at| self.frames.unit(at)), walls, &self.skins, lit);
         }
         ground.grown = Pressed { texture: self.green.draw(self.trees.as_ref(), &mut self.tracks, ground, view, way, sun), way };
     }
