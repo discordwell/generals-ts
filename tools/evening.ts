@@ -8,7 +8,7 @@
 //   --size N          so many players, with the host
 //   --minutes LIST    of each match. Then one after the other gives up, and the host is left
 //   --arrive SECONDS  until all have opened the link, but for who comes late
-//   --draw N          so many guests draw, with the processor, and the host: two pages where it is not said, for drawing takes most of a machine. The others count only what they would draw.
+//   --draw N          so many guests draw, with the processor, and the host: two pages where it is not said, for drawing takes most of a machine. The others count only what they would draw. --draw none: the host neither, for whoever asks who is late and who falls out.
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
 //   --browsers LIST   the guests have these, one after the other: chromium, firefox, webkit. The host has Chromium
 //   --uneven 20       each packet of a guest comes up to so many milliseconds sooner or later
@@ -100,8 +100,8 @@ const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'ta
 }), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
 const [movesWith = '', movesAt = '90'] = values.moves.split('@')
 if (movesWith !== '' && movesWith !== 'name' && movesWith !== 'own link') throw new Error("--moves 'name@90' or --moves 'own link@90'")
-const HOST: Guest = { name: 'Host', about: isServer || isRelay ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer || isRelay ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: true, deeds: HOSTS_DEEDS }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest).map((guest, i): Guest => i === 0 && (movesWith === 'name' || movesWith === 'own link') ? { ...guest, about: `comes from another computer with his ${movesWith}`, deeds: [{ kind: 'moves', at: Number(movesAt), seconds: 10, with: movesWith }] } : guest)]
+const HOST: Guest = { name: 'Host', about: isServer || isRelay ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer || isRelay ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, browser: 'chromium', draws: values.draw !== 'none', deeds: HOSTS_DEEDS }
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw) || 0, first: Number(values.trouble), browsers: values.browsers.split(',') as Guest['browser'][] }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map(guest => Number(values.uneven) > 0 ? { ...guest, line: { ...guest.line, uneven: Number(values.uneven) } } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest).map((guest, i): Guest => i === 0 && (movesWith === 'name' || movesWith === 'own link') ? { ...guest, about: `comes from another computer with his ${movesWith}`, deeds: [{ kind: 'moves', at: Number(movesAt), seconds: 10, with: movesWith }] } : guest)]
 
 // What came of it
 
