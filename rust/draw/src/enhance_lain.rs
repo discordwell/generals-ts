@@ -1,5 +1,5 @@
 //! "Upscaled", light from step 1 on: the snow that lies on whoever has stood for long, and in the desert a thin film of sand. It grows on what faces the sky, falls off when he starts or is hit or shoots, and is worked out here from
-//! what the rows say of him from one frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood there for ever. On soldiers, mines and crates with money nothing stays lying: one has to find them.
+//! what the rows say of him from one frame to the next: the logic knows nothing of it. Houses and wrecks of the map have stood there for ever. On soldiers, mines and crates with money nothing stays lying, for one has to find them, nor on what flies.
 
 use std::collections::BTreeMap;
 
@@ -22,7 +22,7 @@ const SLOWER: f32 = 2.0;
 /// Seconds in which it falls off
 const FALLS: f32 = 1.3;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
-const MOST: [f32; 2] = [0.8, 0.76];
+const MOST: [f32; 2] = [0.5, 0.76];
 /// So much is the shader told, and in the 16 bits above it a number that is its own, so that no two beside each other have the same patches.
 const WHOLE: f32 = 65535.0;
 /// So many it remembers while nobody sees them.
