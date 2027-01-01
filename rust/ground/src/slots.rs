@@ -22,7 +22,7 @@ use crate::{Bridge, TerrainLogic, update};
 
 use math::basetype::Coord3D;
 use object::*;
-use world::W;
+use world::{Now, W};
 
 pub fn fill() {
     fn ground<'a>(w: &'a W) -> &'a TerrainLogic {
@@ -69,12 +69,21 @@ pub fn fill() {
     });
     slots::TerrainLogic_flattenTerrain.fill(|w, building| {
         let (pos, angle, geom) = shapeOf(w, building);
+        keepAltitudes(w);
         w.the_mut::<TerrainLogic>().flattenTerrain(&pos, angle, &geom)
     });
     slots::TerrainLogic_createCraterInTerrain.fill(|w, obj| {
         let (pos, _, geom) = shapeOf(w, obj);
+        keepAltitudes(w);
         w.the_mut::<TerrainLogic>().createCraterInTerrain(&pos, &geom)
     })
+}
+/// A fault of the original: when the ground sinks, whoever stands on it and does not move counts as high above it as before. Else a hole on which its building rises again would be in the air, and no poison
+/// would reach it.
+fn keepAltitudes(w: &mut Now) {
+    for it in w.the::<GameLogic>().objects.clone() {
+        Object::keepAltitude(&mut w.be(it))
+    }
 }
 fn shapeOf(w: &W, it: Obj) -> (math::basetype::Coord3D, Real, GeometryInfo) {
     (*w[it].getPosition(), w[it].getOrientation(), w[it].m_geometryInfo.clone())

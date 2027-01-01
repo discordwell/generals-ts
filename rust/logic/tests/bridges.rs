@@ -260,3 +260,29 @@ fn the_height_above_a_bridge_is_kept_for_a_step() {
         assert_eq!(heights[1] == heights[0], isKept, "{order:?}: {heights:?}")
     }
 }
+
+/// By the original's rules, when the ground is made flat for a building, whatever stands there and does not move is still on the ground.
+#[test]
+fn who_stands_where_the_ground_sinks_is_not_in_the_air() {
+    for (order, isKept) in [(Order::Exact, true), (FAST, false)] {
+        let mut f = field(order, 1);
+        for (x, y) in (34..38).flat_map(|x| (20..25).map(move |y| (x, y))) {
+            f.w.the_mut::<TerrainLogic>().m_map.setRawHeight(x, y, 40)
+        }
+        let house = f.house;
+        let [first, next] = [300.0, 325.0].map(|x| {
+            f.w.now_nobody(|w| {
+                let it = TheThingFactory_newObject(w, house, None);
+                setPosition(&mut w.be(it), &Coord3D { z: LEVEL, ..at(x, 200.0) });
+                it
+            })
+        });
+        let (before, after) = f.w.now_nobody(|w| {
+            let before = w.the::<TerrainLogic>().getGroundHeight(300.0, 200.0);
+            TerrainLogic_flattenTerrain(w, next);
+            (before, w.the::<TerrainLogic>().getGroundHeight(300.0, 200.0))
+        });
+        assert!(before == LEVEL && after < LEVEL - 5.0, "{order:?}: {before} {after}");
+        assert_eq!(f.w.ask(|w| !Object::isSignificantlyAboveTerrain(w, first)), isKept, "{order:?}")
+    }
+}
