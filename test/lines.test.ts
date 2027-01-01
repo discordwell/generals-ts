@@ -65,6 +65,9 @@ test('whoever sits at the machine gets in when all lines are taken, and nobody e
   for (let i = 1; i <= 3; ++i) assert.equal((await say(lineWith('host: play.example.org', `x-forwarded-for: ${example(i)}`))).status, '101')
   assert.equal((await say(lineWith('host: play.example.org', `x-forwarded-for: ${example(4)}`))).status, '429')
   assert.equal((await say(lineWith('host: localhost:8080'))).status, '101')
+  // Who has opened a link and does not get in reads why, and his browser comes again.
+  const { status, said } = await say(['GET /goabcdef HTTP/1.1', 'host: play.example.org', `x-forwarded-for: ${example(4)}`, '', ''].join('\r\n'))
+  assert.ok(status === '429' && /^refresh: 30\r$/im.test(said) && said.includes('Too many visitors at once.'), said)
 })
 
 test('behind a proxy that carries few lines no address has all of them', async context => {

@@ -512,6 +512,8 @@ export class LANRoom {
   /** What this player's army does without him, or for how long he may still come back, or ''. */
   getWithout(): string {
     const { me } = this.m_room!
+    // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
+    if (this.m_isLost) return 'Reconnecting'
     if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
     return this.m_without ? `${this.GetMyName()}: ${THEN_WORDS[this.m_without]}` : ''
   }

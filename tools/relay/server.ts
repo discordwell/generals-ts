@@ -145,8 +145,11 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   }
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 5000, maxHeaderSize: 16_384 }, (request, response) => {
     request.socket.setTimeout(30_000, () => request.socket.destroy())
-    if (!comes(request)) response.writeHead(429, { 'retry-after': '60', connection: 'close' }).end()
-    else if (ENTRY.test(request.url!)) {
+    if (!comes(request)) {
+      // Somebody reads it who has opened a link, and his browser asks again by itself.
+      const isLink = isOfRoom(request.url!.replace(/\?.*/, ''))
+      response.writeHead(429, { 'retry-after': '60', connection: 'close', ...(isLink && { refresh: '30', 'content-type': 'text/plain' }) }).end(isLink ? 'Too many visitors at once. This page tries again in half a minute.' : '')
+    } else if (ENTRY.test(request.url!)) {
       const entry = rooms.relay.entryOf(request.url!.split('/')[3]!)
       response.shouldKeepAlive = false
       // Whoever sits at this machine hosts, and comes into his own rooms always.

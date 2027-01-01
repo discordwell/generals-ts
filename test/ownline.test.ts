@@ -36,7 +36,7 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   // Now this player's own line goes too.
   lobby.isLost = true
   pass(1)
-  assert.deepEqual([shown(), words, room.getSlow()], [[], ['Reconnecting'], []])
+  assert.deepEqual([shown(), words, room.getSlow(), room.getWithout()], [[], ['Reconnecting'], [], 'Reconnecting'])
   room.RequestGoOnWithout(1)
   assert.deepEqual(told, [])
   pass(20)
@@ -45,7 +45,7 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   lobby.isLost = false
   lobby.room = roomWith({ reason: 'gone', slots: [0, 1] })
   pass(10)
-  assert.deepEqual([shown(), words], [[], ['Reconnecting', 'Connected']])
+  assert.deepEqual([shown(), words, room.getWithout()], [[], ['Reconnecting', 'Connected'], ''])
   lobby.room = roomWith({ reason: 'gone', slots: [1] })
   pass(5)
   assert.deepEqual(shown(), [])
