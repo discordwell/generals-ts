@@ -139,7 +139,6 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
         let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
         w.restoreTurns(&turns)
     });
-    logic::settle(w);
     let mut areas = Vec::new();
     xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;
     if xfer.position() == bytes.len() { Ok(areas) } else { Err(Error("a block of GameLogic of which not all was read")) }

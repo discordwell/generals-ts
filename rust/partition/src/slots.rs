@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: of PartitionManager.cpp what others call.
 
 use crate::areas::reactToTransformChange;
-use crate::{PartitionManager, Shape, geomCollidesWithGeom, registerObject, unRegisterObject, update, updatePlayer};
+use crate::{PartitionManager, Shape, geomCollidesWithGeom, handlePartitionCellMaintenance, registerObject, unRegisterObject, update, updatePlayer};
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -39,7 +39,32 @@ pub fn fill() {
     slots::PartitionManager_iteratePotentialCollisions.fill(iteratePotentialCollisions);
     slots::PartitionManager_geomCollidesWithGeom
         .fill(|_, pos1, geom1, angle1, pos2, geom2, angle2| geomCollidesWithGeom(&Shape::new(pos1, geom1, angle1), &Shape::new(pos2, geom2, angle2)));
-    slots::PartitionManager_getGroundOrStructureHeight.fill(getGroundOrStructureHeight)
+    slots::PartitionManager_getGroundOrStructureHeight.fill(getGroundOrStructureHeight);
+
+    fn manager<'a>(w: &'a mut Now) -> &'a mut PartitionManager {
+        w.the_mut()
+    }
+    slots::Object_handlePartitionCellMaintenance.fill(handlePartitionCellMaintenance);
+    slots::Object_onPartitionCellChange.fill(handlePartitionCellMaintenance);
+    slots::Object_getShroudedStatus.fill(|w, it, player| w.the::<PartitionManager>().getShroudedStatus(w, it, player));
+    slots::PartitionManager_doShroudReveal.fill(|w, pos, radius, players| manager(w).doShroudReveal(pos, radius, Players(players)));
+    slots::PartitionManager_undoShroudReveal.fill(|w, pos, radius, players| manager(w).undoShroudReveal(pos, radius, Players(players)));
+    slots::PartitionManager_doShroudCover.fill(|w, pos, radius, players| manager(w).doShroudCover(pos, radius, Players(players)));
+    slots::PartitionManager_undoShroudCover.fill(|w, pos, radius, players| manager(w).undoShroudCover(pos, radius, Players(players)));
+    slots::PartitionManager_revealMapForPlayer.fill(|w, player| manager(w).revealMapForPlayer(player));
+    slots::PartitionManager_revealMapForPlayerPermanently.fill(|w, player| manager(w).revealMapForPlayerPermanently(player));
+    slots::PartitionManager_undoRevealMapForPlayerPermanently.fill(|w, player| manager(w).undoRevealMapForPlayerPermanently(player));
+    slots::PartitionManager_shroudMapForPlayer.fill(|w, player| manager(w).shroudMapForPlayer(player));
+    slots::PartitionManager_getShroudStatusForPlayer.fill(|w, player, loc| {
+        let (clear, explored) = w.the::<PartitionManager>().whoSees(loc);
+        if clear.has(player) {
+            CellShroudStatus::CELLSHROUD_CLEAR
+        } else if explored.has(player) {
+            CellShroudStatus::CELLSHROUD_FOGGED
+        } else {
+            CellShroudStatus::CELLSHROUD_SHROUDED
+        }
+    })
 }
 
 /// just a little slop

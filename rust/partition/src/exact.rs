@@ -72,6 +72,10 @@ impl Lists {
         self.of.resize_with(count, PartitionData::default);
         self.doneFlag.resize_with(count, AtomicU32::default)
     }
+    /// The cells that it touches
+    pub fn cellsOf(&self, it: Obj) -> &[u32] {
+        &self.of[it.place()].m_coiArray
+    }
     fn removeAllTouchedCells(&mut self, it: Obj) {
         let cells = std::mem::take(&mut self.of[it.place()].m_coiArray);
         self.touching -= !cells.is_empty() as u32;
@@ -145,15 +149,7 @@ impl PartitionManager {
             }
         };
         if isSmall {
-            // doSmallFill
-            let half = self.cells.m_cellSize * 0.5;
-            let radius = if at.major > half { half } else { at.major };
-            let ((x1, y1), (x2, y2)) = (self.cells.worldToCell(x - radius, y - radius), self.cells.worldToCell(x + radius, y + radius));
-            for x in x1..=x2 {
-                for y in y1..=y2 {
-                    enter((x, y))
-                }
-            }
+            cellsOfSmall(&self.cells, &at.position, at.major, enter)
         } else if at.kind == GeometryType::GEOMETRY_BOX {
             self.doRectFill(at, enter)
         } else {
@@ -193,6 +189,18 @@ impl PartitionManager {
                 (x, y) = (x + xdx, y + xdy)
             }
             (tl_x, tl_y) = (tl_x + ydx, tl_y + ydy)
+        }
+    }
+}
+
+/// doSmallFill
+pub fn cellsOfSmall(cells: &Cells, pos: &Coord3D, radius: Real, mut enter: impl FnMut((i32, i32))) {
+    let half = cells.m_cellSize * 0.5;
+    let radius = if radius > half { half } else { radius };
+    let ((x1, y1), (x2, y2)) = (cells.worldToCell(pos.x - radius, pos.y - radius), cells.worldToCell(pos.x + radius, pos.y + radius));
+    for x in x1..=x2 {
+        for y in y1..=y2 {
+            enter((x, y))
         }
     }
 }
@@ -256,6 +264,7 @@ fn updateCellsTouched(w: &mut World, it: Obj) {
     let cells = p.cellsOf(&shape, isSmall, p.lists.of[it.place()].m_coiArrayCount);
     cells.iter().for_each(|cell| p.lists.inCell[*cell as usize].push(it));
     p.lists.touching += !cells.is_empty() as u32;
+    p.sight.touch(it, &cells);
     p.lists.of[it.place()].m_coiArray = cells;
 
     let currentCell = p.cells.at(p.cells.worldToCell(shape.position.x, shape.position.y)).unwrap_or(NONE);

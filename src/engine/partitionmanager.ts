@@ -848,7 +848,7 @@ export class PartitionCell extends Snapshot {
     this.noteShrouds()
   }
   /** Where the ShroudLevel of a player lies in m_shroudLevels */
-  private levelOf(playerIndex: number): number { return 2 * (this.m_index * MAX_PLAYER_COUNT + playerIndex) }
+  levelOf(playerIndex: number): number { return 2 * (this.m_index * MAX_PLAYER_COUNT + playerIndex) }
   private noteShrouds(): void { for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + i] = this.getShroudStatusForPlayer(i) }
 
   override loadPostProcess(): void {}

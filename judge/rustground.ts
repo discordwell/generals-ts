@@ -39,6 +39,9 @@ const step = (): void => {
 /** Lets only odd ones through: some rule that both engines know */
 class Odd extends PartitionFilter { override allow(it: Thing): boolean { return it.getID() % 3 === 1 } }
 
+/** So many are asked what they see. */
+const PLAYERS = 6
+
 class Words {
   private data = new Int32Array(1 << 20)
   private readonly real = new Float32Array(1)
@@ -134,6 +137,16 @@ function ask(): Uint8Array {
     partition.update()
     to.int(heard.length)
     for (const [me, other, loc, normal] of heard) { to.int(me, other); to.reals(loc.x, loc.y, loc.z, normal.x, normal.y, normal.z) }
+    // And who sees what. Behind the second round what was seen before has gone.
+    if (round === 1) {
+      G.TheGameLogic!.m_frame += 40
+      partition.update()
+    }
+    to.int(round, partition.m_totalCellCount, PLAYERS)
+    for (let cell = 0; cell < partition.m_totalCellCount; cell++) to.int(...partition.m_shroudLevels.subarray(partition.m_cells[cell]!.levelOf(0), partition.m_cells[cell]!.levelOf(PLAYERS)))
+    const there = things.filter(it => !it.isDestroyed())
+    to.int(there.length)
+    for (const it of there) to.int(it.getID(), ...Array.from({ length: PLAYERS }, (_, player) => it.getShroudedStatus(player)))
   }
   Thing.prototype.onCollide = onCollide
   return to.bytes

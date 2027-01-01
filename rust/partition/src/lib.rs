@@ -32,9 +32,11 @@ mod contacts;
 mod exact;
 mod few;
 mod search;
+mod sight;
 mod slots;
 pub use cells::Cells;
 pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
+pub use sight::{Sight, handlePartitionCellMaintenance, xferPartition};
 pub use slots::fill;
 
 use cells::NONE;
@@ -75,6 +77,9 @@ pub struct PartitionManager {
 
     lists: Lists,
     contacts: contacts::Contacts,
+    pub sight: Sight,
+    /// In which cell it was when it looked around last, in the fast order
+    looksFrom: Vec<u32>,
 }
 impl One for PartitionManager {
     const NUMBER: usize = ones::PARTITION_MANAGER;
@@ -88,6 +93,7 @@ impl PartitionManager {
             exact,
             sets: if exact { Default::default() } else { std::array::from_fn(|_| Columns::new(&cells)) },
             lists: if exact { Lists::new(&cells) } else { Lists::default() },
+            sight: Sight::new(&cells),
             cells,
             ..Default::default()
         }
@@ -100,6 +106,8 @@ impl PartitionManager {
             self.home.resize(count, NONE);
             self.entries.resize_with(count, || AtomicU32::new(NONE));
             self.strays.resize_with(count, AtomicU32::default);
+            self.looksFrom.resize(count, NONE);
+            self.sight.room(count);
             if self.exact {
                 self.lists.room(count)
             }
@@ -123,6 +131,25 @@ impl PartitionManager {
     }
     pub fn isRegistered(&self, it: Obj) -> bool {
         self.home.get(it.place()).is_some_and(|home| *home != NONE)
+    }
+
+    fn isFixed(&self, it: Obj) -> bool {
+        self.isRegistered(it) && self.home[it.place()] as usize >= SETS / 2
+    }
+    /// Those who have come into another cell since they looked around last, by their numbers
+    fn inAnotherCell(&mut self) -> Vec<Obj> {
+        let mut all = Vec::new();
+        for columns in &self.sets {
+            for (number, it) in &columns.members {
+                let entry = self.entries[it.place()].load(Relaxed);
+                let cell = if entry == NONE { NONE } else { columns.cell.get(placeOf(entry)) };
+                if std::mem::replace(&mut self.looksFrom[it.place()], cell) != cell {
+                    all.push((*number, *it))
+                }
+            }
+        }
+        all.sort_unstable_by_key(|it| it.0);
+        all.into_iter().map(|(_, it)| it).collect()
     }
 
     /// He stands elsewhere now, or looks elsewhere. Only called when nobody else searches.
@@ -154,7 +181,7 @@ impl PartitionManager {
 
     /// All into the columns, by all threads. What is fixed only when some of it has come, gone or moved.
     fn sort(&mut self, w: &World) {
-        let threads = &w.threads;
+        let (threads, mut fixed) = (&w.threads, Vec::new());
         for (set, columns) in self.sets.iter_mut().enumerate() {
             let isFixed = set >= SETS / 2;
             if isFixed && !*columns.hasChanged.get_mut() {
@@ -163,7 +190,16 @@ impl PartitionManager {
             columns.sort(set as u32, &self.cells, threads, &self.standing, &self.entries, |it| {
                 let pos = w[it].getPosition();
                 (pos.x, pos.y, MOVED)
-            })
+            });
+            if isFixed {
+                // What is fixed looks at nobody, so this only says that it has moved.
+                let moved = columns.all().filter(|at| std::mem::take(&mut *columns.since.get_mut(*at)) != 0);
+                let moved: Vec<Obj> = moved.map(|at| w.at_place(columns.place.get(at) as usize)).collect();
+                fixed.extend(moved)
+            }
+        }
+        for it in fixed {
+            self.touchAnew(w, it)
         }
         *self.strayCount.get_mut() = 0;
         #[cfg(debug_assertions)]
@@ -228,6 +264,8 @@ pub fn unRegisterObject(w: &mut Now, it: Obj) {
         return;
     }
     let set = std::mem::replace(&mut p.home[it.place()], NONE);
+    p.looksFrom[it.place()] = NONE;
+    p.leaveSight(it);
     if p.exact {
         return exact::detach(w, it);
     }
@@ -276,10 +314,29 @@ pub fn moved(w: &mut W) {
 /// PartitionManager::update, at the end of a frame: everybody into his cells, and those who touch each other learn of it.
 pub fn update(w: &mut World) {
     if w.isExact() {
-        return exact::update(w, |w, other, contact| contacts::onCollide(w, other, contact));
+        exact::update(w, |w, other, contact| contacts::onCollide(w, other, contact));
+        return endLooks(w);
     }
     w.with(|p: &mut PartitionManager, w| p.sort(w));
-    contacts::update(w)
+    lookAround(w);
+    contacts::update(w);
+    endLooks(w)
+}
+/// Object::onPartitionCellChange for all who have come into another cell
+fn lookAround(w: &mut World) {
+    let all = w.the_mut::<PartitionManager>().inAnotherCell();
+    if !all.is_empty() {
+        w.now_nobody(|w| all.into_iter().for_each(|it| handlePartitionCellMaintenance(w, it)))
+    }
+}
+/// What was seen a moment ago is not seen any more, and whoever has seen what is fixed is noted.
+fn endLooks(w: &mut World) {
+    let now = w.frame;
+    let p = w.the_mut::<PartitionManager>();
+    p.endLooks(now);
+    let fixed: Vec<Obj> =
+        if p.exact { p.lists.all.clone() } else { p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect() };
+    p.noteSeen(fixed)
 }
 /// For a test of the exact order: who touches whom, and nobody hears of it.
 pub fn touched(w: &mut World) -> Vec<(Obj, Obj, Contact)> {
@@ -289,7 +346,13 @@ pub fn touched(w: &mut World) -> Vec<(Obj, Obj, Contact)> {
 }
 /// Everybody can be found, before the first frame of a game that did not begin here.
 pub fn settle(w: &mut World) {
-    if w.isExact() { exact::settle(w) } else { w.with(|p: &mut PartitionManager, w| p.sort(w)) }
+    if w.isExact() {
+        exact::settle(w)
+    } else {
+        w.with(|p: &mut PartitionManager, w| p.sort(w));
+        lookAround(w)
+    }
+    endLooks(w)
 }
 
 fields! {
@@ -306,10 +369,14 @@ fields! {
 /// Who is here, and what is noted of him. All else is worked out again.
 impl State for PartitionManager {
     fn put(&self, to: &mut Vec<u8>) {
+        self.sight.put(to);
+        self.looksFrom.put(to);
         if self.exact {
+            self.home.put(to);
+            self.standing.put(to);
             return self.lists.put(to);
         }
-        for columns in &self.sets {
+        for (set, columns) in self.sets.iter().enumerate() {
             let member = |(number, it): &(u32, Obj)| {
                 let entry = self.entries[it.place()].load(Relaxed);
                 let (columns, at) = if entry == NONE { (columns, None) } else { (&self.sets[setOf(entry)], Some(placeOf(entry))) };
@@ -317,7 +384,8 @@ impl State for PartitionManager {
                     number: *number,
                     it: *it,
                     at: at.map(|at| (columns.x.real(at), columns.y.real(at))),
-                    since: at.map_or(MOVED, |at| columns.since.get(at) & (MOVED | TOUCHED)),
+                    // Of what is fixed the cells are worked out anew on the other side.
+                    since: at.filter(|_| set < SETS / 2).map_or(MOVED, |at| columns.since.get(at) & (MOVED | TOUCHED)),
                     standing: self.standing[it.place()],
                 }
             };
@@ -325,10 +393,19 @@ impl State for PartitionManager {
         }
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
-        if self.exact {
-            return self.lists.take(from);
-        }
+        self.sight.take(from)?;
+        self.looksFrom.take(from)?;
+        self.room(self.looksFrom.len().max(1) - 1);
         self.home.fill(NONE);
+        if self.exact {
+            self.home.take(from)?;
+            self.standing.take(from)?;
+            self.lists.take(from)?;
+            for it in &self.lists.all {
+                self.sight.touch(*it, self.lists.cellsOf(*it))
+            }
+            return Ok(());
+        }
         self.entries.iter_mut().for_each(|entry| *entry.get_mut() = NONE);
         *self.strayCount.get_mut() = 0;
         for set in 0..SETS {
@@ -345,7 +422,8 @@ impl State for PartitionManager {
             self.sets[set].sort(set as u32, &self.cells, &Threads::new(1), &self.standing, &self.entries, |it| {
                 let (x, y) = known[&it.place()].at.unwrap_or((Real::INFINITY, Real::INFINITY));
                 (x, y, known[&it.place()].since)
-            })
+            });
+            *self.sets[set].hasChanged.get_mut() = set >= SETS / 2
         }
         Ok(())
     }

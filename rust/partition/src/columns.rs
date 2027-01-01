@@ -24,6 +24,9 @@ impl Column {
     pub fn get(&self, at: usize) -> u32 {
         self.0[at].load(Relaxed)
     }
+    pub fn get_mut(&mut self, at: usize) -> &mut u32 {
+        self.0[at].get_mut()
+    }
     #[inline(always)]
     pub fn set(&self, at: usize, x: u32) {
         self.0[at].store(x, Relaxed)

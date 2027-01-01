@@ -57,6 +57,7 @@ impl Object {
             joinBattlePlans(w, this, old, false, restoring)
         }
         w[this].m_team = team;
+        PartitionManager_updatePlayer(w, this);
         if let Some(new) = team {
             w[new].m_members.push(this);
             Self::becomingTeamMember(w, this, new, true);

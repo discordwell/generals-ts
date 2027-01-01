@@ -45,7 +45,6 @@ impl Play {
         victory.m_victoryConditions = handed.victoryConditions;
         victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
         let mut twins = Twins::default();
-        logic::settle(&mut w);
         twins.begin(&w);
         let mut play = Play { world: w, twins, rows: Vec::new() };
         play.rows = play.twins.names(&play.world);

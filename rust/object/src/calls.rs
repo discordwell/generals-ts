@@ -473,6 +473,11 @@ calls! {
     fn ScriptEngine_notifyOfCompletedSpecialPower(w: &mut Now, player: u8, power: &AsciiString, sourceObj: ObjectID);
     fn PartitionManager_doShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
     fn PartitionManager_undoShroudReveal(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
+    fn PartitionManager_doShroudCover(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
+    fn PartitionManager_undoShroudCover(w: &mut Now, pos: &Coord3D, radius: Real, players: u128);
+    fn PartitionManager_revealMapForPlayerPermanently(w: &mut Now, player: u8);
+    fn PartitionManager_undoRevealMapForPlayerPermanently(w: &mut Now, player: u8);
+    fn PartitionManager_shroudMapForPlayer(w: &mut Now, player: u8);
     /// The bombs that stick to this one stick to that one.
     fn StickyBombUpdate_transferBombs(w: &mut Now, from: ObjectID, to: Obj);
     /// Object::defect: he belongs to somebody else from now on, and his old comrades do not see it for so many frames.

@@ -4,6 +4,7 @@ use files::FileSystem;
 use ground::TerrainLogic;
 use math::basetype::{Coord3D, REAL_TO_INT};
 use object::*;
+use partition::PartitionManager;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use threads::Threads;
@@ -146,6 +147,23 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
             let (me, other, loc, normal) = (from.int(), from.int(), from.pos(), from.pos());
             let ours = heard.get(i).map(|(me, other, contact)| (w.number(*me) as i32, w.number(*other) as i32, contact.loc, contact.normal));
             tally.same("who touches whom, where", Some((me, other, loc, normal)), ours, || format!("the {i}th"))
+        }
+        let (round, cells, players) = (from.int(), from.int(), from.int() as u8);
+        if round == 1 {
+            w.frame += 40;
+            partition::touched(w);
+        }
+        let p = w.the::<PartitionManager>();
+        for cell in 0..cells as usize {
+            let theirs: Vec<[i32; 2]> = (0..players).map(|_| [from.int(), from.int()]).collect();
+            let ours = (0..players).map(|player| p.sight.levels(player, cell).map(i32::from)).collect();
+            tally.same("who looks at a cell", theirs, ours, || format!("{:?} in round {round}", p.cells.xy(cell as u32)))
+        }
+        for _ in 0..from.int() {
+            let (it, theirs) = (from.int(), (0..players).map(|_| from.int()).collect::<Vec<_>>());
+            let Some(object) = w.find::<Object>(it as u32) else { continue };
+            let ours = w.ask(|w| (0..players).map(|player| Object_getShroudedStatus(w, object, player).0).collect());
+            tally.same("who sees a thing", theirs, ours, || format!("{it} in round {round}"))
         }
     }
 }

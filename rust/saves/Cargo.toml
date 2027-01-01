@@ -19,6 +19,7 @@ math = { path = "../math" }
 object = { path = "../object" }
 players = { path = "../players" }
 teams = { path = "../teams" }
+partition = { path = "../partition" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 thing = { path = "../thing" }

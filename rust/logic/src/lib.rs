@@ -124,7 +124,14 @@ pub fn newMap(w: &mut World, ground: TerrainLogic) {
     w.put(PartitionManager::new(ground.getExtent(), cellSize, isExact));
     w.put(ground);
     for object in here {
-        w.now(object, |w| PartitionManager_registerObject(w, object))
+        w.now(object, |w| {
+            // What it has seen on the other map is forgotten with it.
+            if let Some(more) = w[object].m_more {
+                let more = &mut w[more];
+                (more.m_partitionLastLook, more.m_partitionRevealAllLastLook, more.m_partitionLastShroud) = Default::default()
+            }
+            PartitionManager_registerObject(w, object)
+        })
     }
 }
 /// Everybody can be found: before the first frame of a game that did not begin here, when all are there.
@@ -134,7 +141,9 @@ fn destroyObject(w: &mut Now, object: Obj) {
     deed!(w, GameLogic.destroyObject, "-", object);
     if !w[object].isDestroyed() {
         w[object].setStatus(ObjectStatusTypes::OBJECT_STATUS_DESTROYED, true);
-        w.be(object).go()
+        w.be(object).go();
+        // Have to remove ourself from looking as well.  RebuildHoleWorkers definately hit here.
+        Object_handlePartitionCellMaintenance(w, object)
     }
 }
 

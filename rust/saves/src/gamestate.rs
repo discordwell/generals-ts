@@ -116,6 +116,8 @@ pub struct Kept {
     /// Of the block of GameLogic the areas of the map, until the ground has them
     pub areas: Vec<u8>,
     pub unknown: Unknown,
+    /// The frame in which the game was loaded: as long as it is that one, what it sees stands in the file as it was.
+    pub frame: u32,
 }
 impl One for Kept {
     const NUMBER: usize = ones::KEPT;
@@ -124,16 +126,19 @@ impl State for Kept {
     fn put(&self, to: &mut Vec<u8>) {
         self.game.blocks.put(to);
         self.areas.put(to);
-        self.unknown.put(to)
+        self.unknown.put(to);
+        self.frame.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> Result<()> {
         self.game.blocks.take(from)?;
         self.areas.take(from)?;
-        self.unknown.take(from)
+        self.unknown.take(from)?;
+        self.frame.take(from)
     }
 }
 
 const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
+const PARTITION: &[u8] = b"CHUNK_Partition";
 
 /// GameState::loadGame: a world that goes on where the file ends. `seed` is that of the random numbers: no file of the original has them.
 pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>) -> Result<World> {
@@ -156,9 +161,14 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     if let Some(client) = game.block(b"CHUNK_GameClient") {
         gameclient::loadConditions(&mut w, client)?
     }
+    if let Some(block) = game.block(PARTITION) {
+        partition::xferPartition(&mut w, &mut XferLoad::new(block))?
+    }
+    logic::settle(&mut w);
     // It is written anew each time.
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| data.clear());
-    w.put(Kept { game, areas, unknown: names.unknown });
+    let frame = w.frame;
+    w.put(Kept { game, areas, unknown: names.unknown, frame });
     Ok(w)
 }
 /// GameState::saveGame. So far of a game that was loaded, since the other blocks come from there.
@@ -175,6 +185,11 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
     if game.block(b"CHUNK_Teams").is_some() {
         let teams = saveTeams(w, &mut names)?;
         game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, TEAM_FACTORY)).for_each(|(_, data)| *data = teams.clone())
+    }
+    if w.frame != kept.frame && game.block(PARTITION).is_some() {
+        let mut sight = XferSave::default();
+        partition::xferPartition(w, &mut sight)?;
+        game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, PARTITION)).for_each(|(_, data)| *data = sight.data.clone())
     }
     game.write()
 }
