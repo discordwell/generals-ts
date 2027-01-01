@@ -355,8 +355,9 @@ class Visitor {
     }
     const wanted = people[next === 1 ? 0 : 1], waited = Date.now() - this.enteredAt > patience * 1000
     if (news.ready < news.there || (news.there < wanted && !(waited && news.there > 1))) return
-    // The match begins five seconds after the button. Whoever sees nothing come of it presses once more.
+    // The match begins five seconds after the button, or when the map has come to everybody: that he has read. When nothing comes of it then he presses once more.
     const isAgain = this.startedFor === next
+    if (isAgain && news.withMap < news.there) this.pressedAt = Date.now()
     if (isAgain && Date.now() - this.pressedAt < 12_000) return
     this.startedFor = next
     await this.hands(robot => robot.press('LanGameOptionsMenu.wnd:ButtonStart'))

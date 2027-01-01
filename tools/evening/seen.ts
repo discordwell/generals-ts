@@ -29,6 +29,8 @@ export interface News {
   there: number
   ready: number
   hasMap: boolean
+  /** Of the players with a place: how many have the host's map, as they say themselves. */
+  withMap: number
   end: '' | 'won' | 'lost'
   pictures: number
   stands: Stand[]
@@ -188,6 +190,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
         at: time(), place: /Box$|Disconnect/.test(inFront) ? inFront : logic.isLoadingMap() ? 'loading' : isPlaying && logic.isInGame() ? 'match' : { ScoreScreen: 'score', LanGameOptionsMenu: 'room', MainMenu: 'menu' }[inFront] ?? inFront,
         code: now?.code ?? '', game: matchNow(), frame: G.TheNetwork?.getLastFrame() ?? 0, closed: (isServed() ? G.TheNetwork?.getLastFrame() : G.TheLAN?.m_lobby.progress.closed) ?? 0, isHost: now !== null && now.me === now.host, engine: isServed() ? 'server' : elsewhere && G.TheLAN?.GetMyGame().getEngine() ? 'rust' : 'ts', me: now?.me ?? -1,
         isReady: mine?.isReady ?? false, there: players.length, ready: players.filter(({ isReady, place }) => isReady || place === now!.host).length, hasMap: now !== null && G.TheLAN!.hasSettings(),
+        withMap: players.filter(({ place }) => G.TheLAN!.GetMyGame().getSlot(place)?.hasMap() ?? false).length,
         end: !isPlaying || !logic.isInGame() ? '' : G.TheVictoryConditions?.isLocalAlliedVictory() ? 'won' : G.TheVictoryConditions?.isLocalDefeat() ? 'lost' : '',
         pictures, stands: stands.splice(0), sums, changes: changes.splice(0), texts: texts.splice(0),
       }
