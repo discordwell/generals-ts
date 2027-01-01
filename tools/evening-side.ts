@@ -11,6 +11,8 @@
 //
 //   --pages NAME:FOLDER   a fifth machine, which has the game in FOLDER, with Chromium: the two pages of the short match are there. Without NAME: on this one. Without --pages nobody has tried the evening
 //   --until TIME          until when the machines are rented
+//   --lead COMMAND        leads the name of the evening to the machine whose name stands behind it, as you would do it by hand. It is run when nobody has got to the first relay for a minute and the second one is well. Without it the page
+//                         beside the host has a new link for whoever comes then
 //   --anew                also what runs already is put there anew. Whoever plays is thrown out
 //   --port 8080, --machine-port 8100, --side-port 8090    of the relays, of the machines, and of the page beside the host on the relays
 //   --environment NAME=VALUE, --browser=WORDS    for the relays and for the browser of the short match, where the certificates are your own
@@ -28,7 +30,7 @@ import type { Beat, EyeOptions } from './side/eye.ts'
 import { answer } from './side/page.ts'
 import * as relay from './side/relays.ts'
 import { Eye, on, send } from './side/there.ts'
-import { type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who } from './side/watch.ts'
+import { CANNOT, type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who } from './side/watch.ts'
 
 interface Evening {
   /** Each by its name for ssh, and where others find it. */
@@ -41,6 +43,7 @@ interface Evening {
   sidePort: number
   environment: string[]
   browser: string
+  lead: string
   commit: string
   /** Of the relays and the machines among themselves, and of the page beside the host. */
   key: string
@@ -79,6 +82,8 @@ class Side {
   readonly watch: Watch
   readonly beats = new Map<Who, Beat>()
   readonly isOpen = new Map<Who, boolean>()
+  /** Why a machine has not begun a match. */
+  cannot = ''
   saying: Saying = { colour: 'wait', text: 'We have only just begun to look.' }
   private readonly eyes: Eye[]
   private readonly timers: NodeJS.Timeout[]
@@ -88,12 +93,13 @@ class Side {
   constructor(evening: Evening, tell: (line: string) => void = log) {
     const { relays, machines, port, machinePort, sidePort, until, secret } = evening, [one, two] = machines
     this.evening = evening
-    this.watch = new Watch({ urls: { relay1: relays[0].url, relay2: relays[1].url }, until, log: tell }, Date.now())
+    this.watch = new Watch({ urls: { relay1: relays[0].url, relay2: relays[1].url }, until, canLead: evening.lead !== '', log: tell }, Date.now())
     const options = (who: Who): EyeOptions => isRelay(who) ? { is: 'relay', place: relay.PLACE, port, side: sidePort }
       : { is: 'machine', place: machine.PLACE, port: machinePort, other: who === 'machine1' ? machine.otherOf(one, two, machinePort) : machine.otherOf(two, one, machinePort) }
     const page = { secret, urls: relays.map(({ url }) => url), say: () => this.saying, press: (what: string) => void (this.isAgain ||= what === 'again') }
     this.eyes = FOUR.map(who => new Eye(at(evening, who).name, options(who), beat => {
       this.beats.set(who, beat)
+      for (const line of beat.log) this.cannot ||= CANNOT.exec(line)?.[1] ?? ''
       this.watch.hear(who, beat, Date.now())
     }, async asked => answer(asked, at(evening, who).url ?? '', page)))
     this.timers = [setInterval(() => void (this.saying = this.watch.look(Date.now())), SECOND), ...FOUR.map(who => setInterval(() => void this.knock(who), DOOR_EACH))]
@@ -123,7 +129,12 @@ class Side {
   private async carryOut({ kind, who }: Deed): Promise<void> {
     const { name } = at(this.evening, who), of = isRelay(who) ? relay : machine
     if (kind === 'clean') return log(`The disk of ${NAMES[who].toLowerCase()} was almost full. Without our old logs ${await relay.clean(name)} MB are free.`)
-    log(kind === 'start' ? `${NAMES[who]}: nothing runs there any more. It is started.` : `${NAMES[who]} runs and does not answer. It is ended, and starts again.`)
+    if (kind === 'lead') {
+      log(`Nobody has got to the first relay for a minute. The address of the evening is led to the second one.`)
+      const { status, stderr } = spawnSync('bash', ['-c', `${this.evening.lead} "$1"`, 'lead', name], { encoding: 'utf8', timeout: 60_000 })
+      if (status !== 0) throw new Error(stderr.trim().slice(-300) || `ended with ${status}`)
+      return
+    }
     await of[kind](name)
   }
   close(): void {
@@ -147,7 +158,7 @@ function read(words: readonly string[], values: ReturnType<typeof options>['valu
   const before = existsSync(FILE) ? load() : null
   return {
     relays: [r1, r2] as Evening['relays'], machines: [m1!, m2!], pages: folder ? { name, folder } : null, until, port: Number(values.port), machinePort: Number(values['machine-port']), sidePort: Number(values['side-port']),
-    environment: values.environment, browser: values.browser, commit: relay.commitHere(), key: before?.key ?? randomBytes(32).toString('hex'), secret: before?.secret ?? randomBytes(16).toString('hex'),
+    environment: values.environment, browser: values.browser, lead: values.lead, commit: relay.commitHere(), key: before?.key ?? randomBytes(32).toString('hex'), secret: before?.secret ?? randomBytes(16).toString('hex'),
   }
 }
 
@@ -222,12 +233,18 @@ async function play({ relays, pages, browser, commit }: Evening, side: Side): Pr
     if (!line.trimStart().startsWith('[')) console.log(`  ${line}`)
     seen.push(line)
   }
+  const given = new AbortController()
   let isFollowed = false
-  const timer = setInterval(() => void (isFollowed ||= (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10 && side.beats.get('machine1')?.machine?.leads === true), SECOND)
+  const timer = setInterval(() => {
+    isFollowed ||= (side.beats.get('machine2')?.machine?.wrote ?? Infinity) < 10 && side.beats.get('machine1')?.machine?.leads === true
+    // The two would try it again and again.
+    if (side.cannot !== '') given.abort()
+  }, SECOND)
   const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`
   try {
     if (pages.name === null) {
-      const child = spawn(process.execPath, words, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
+      const child = spawn(process.execPath, words, { cwd: root, stdio: ['ignore', 'pipe', 'inherit'], signal: given.signal })
+      child.on('error', () => {})
       const { createInterface } = await import('node:readline')
       createInterface(child.stdout).on('line', hear)
       await new Promise(done => child.once('close', done))
@@ -239,11 +256,13 @@ async function play({ relays, pages, browser, commit }: Evening, side: Side): Pr
         await relay.withRepository(repository => send(repository, name, PAGES))
         await on(name, `cd ${PAGES} && git reset -q --hard && { pnpm install --frozen-lockfile || npx --yes pnpm@10.34.5 install --frozen-lockfile; } >&2 && echo ${commit} > commit`, { seconds: 600 })
       }
-      await on(name, `cd ${PAGES} && timeout 900 node ${words.map(quote).join(' ')} >&2`, { seconds: 930, hear }).catch(() => {}) // What it has said tells more.
+      await on(name, `cd ${PAGES} && timeout 900 node ${words.map(quote).join(' ')} >&2`, { seconds: 930, hear, signal: given.signal }).catch(() => {}) // What it has said tells more.
+      if (given.signal.aborted) await on(name, 'pkill -f tools/hostedroom.ts; true')
     }
   } finally {
     clearInterval(timer)
   }
+  if (side.cannot !== '') return [`A machine could not begin the short match: ${side.cannot}`]
   const isPlayed = seen.some(line => line.startsWith('yes: ')), byMachine = seen.filter(line => line.includes('a machine plays it')).length === 2
   return [
     ...(isPlayed ? [] : [`The short match did not come to its score: ${seen.findLast(line => line.startsWith('NO')) ?? seen.at(-1) ?? 'nothing was said'}`]),
@@ -331,7 +350,7 @@ const options = () => parseArgs({
   allowPositionals: true,
   options: {
     pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '8090' },
-    environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
+    lead: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
   },
 })
 if (process.argv[1] === import.meta.filename) {

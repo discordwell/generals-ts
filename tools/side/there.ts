@@ -25,8 +25,8 @@ function ended(child: ReturnType<typeof spawn>, what: string, seconds: number): 
 }
 
 /** Runs a script of bash there, and gives what it prints. What it says of faults goes to `hear`, or into the error. */
-export async function on(name: string, script: string, { seconds = 60, hear }: { seconds?: number; hear?: (line: string) => void } = {}): Promise<string> {
-  const child = spawn('ssh', [...QUICK, name, 'bash -s'], { stdio: ['pipe', 'pipe', 'pipe'] })
+export async function on(name: string, script: string, { seconds = 60, hear, signal }: { seconds?: number; hear?: (line: string) => void; signal?: AbortSignal } = {}): Promise<string> {
+  const child = spawn('ssh', [...QUICK, name, 'bash -s'], { stdio: ['pipe', 'pipe', 'pipe'], ...(signal && { signal }) })
   let said = '', faults = ''
   child.stdout.on('data', piece => (said += String(piece)))
   if (hear) createInterface(child.stderr).on('line', hear)

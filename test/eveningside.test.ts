@@ -15,7 +15,7 @@ class Trial {
   now = 1_000_000_000
   readonly log: string[] = []
   readonly deeds: Deed[] = []
-  readonly watch = new Watch({ urls: { relay1: 'https://a', relay2: 'https://b' }, until: null, log: line => void this.log.push(line) }, this.now)
+  readonly watch: Watch
   /** What is the matter with each. `dead`: no program, `loop`: what starts it again lives, `hung`: runs and says nothing, `cut`: no line. */
   readonly is: { [who in Who]: 'well' | 'dead' | 'loop' | 'hung' | 'cut' } = { relay1: 'well', relay2: 'well', machine1: 'well', machine2: 'well' }
   free = 50_000
@@ -28,7 +28,12 @@ class Trial {
   clock = 100
   speed = 1
   isOver = false
+  /** The name of the evening leads to the second relay. */
+  isLed = false
 
+  constructor(canLead = false) {
+    this.watch = new Watch({ urls: { relay1: 'https://a', relay2: 'https://b' }, until: null, canLead, log: line => void this.log.push(line) }, this.now)
+  }
   private beat(who: Who): Beat {
     const is = this.is[who], isWell = is === 'well', isRelay = who.startsWith('relay'), isWatched = (which: Who): boolean => this.is[which] === 'well'
     const states = (['machine1', 'machine2'] as const).map(which => isWatched(which) ? { match: this.leads === which && this.phase === 'playing' ? 'x-1' : '', seconds: Math.floor(this.clock), here: this.people - this.gone.size, isOver: this.isOver } : null)
@@ -52,7 +57,7 @@ class Trial {
       if (this.leads) this.clock += this.speed
       for (const who of FOUR) {
         if (this.is[who] !== 'cut') this.watch.hear(who, this.beat(who), this.now)
-        this.watch.door(who, this.is[who] === 'well', this.now)
+        this.watch.door(who, this.is[who] === 'well' || (who === 'relay1' && this.isLed), this.now)
       }
       said = this.watch.look(this.now)
       const deed = this.watch.next(this.now)
@@ -68,6 +73,15 @@ test('when all is well one sentence says so, with how many are here', () => {
   trial.gone = new Set([3, 9])
   assert.deepEqual(trial.run(30), { colour: 'well', text: 'All is well. 62 of 64 are here.' })
   assert.deepEqual(trial.deeds, [])
+})
+
+test('before a match the page says how long people have waited', () => {
+  const trial = new Trial()
+  Object.assign(trial, { phase: 'room', people: 12, leads: null })
+  assert.equal(trial.run(60).text, 'All is well. 12 of 64 are here.')
+  assert.equal(trial.run(900).text, 'All is well. 12 of 64 are here. The first one has waited for 16 minutes.')
+  Object.assign(trial, { phase: 'playing', leads: 'machine1' })
+  assert.equal(trial.run(30).text, 'All is well. 12 of 12 are here.')
 })
 
 test('a relay that is back after some seconds: the page says it once, the log has one line, and nothing was done', () => {
@@ -106,6 +120,20 @@ test('the first relay is gone for good: the page has the new link as a button', 
   assert.deepEqual(trial.deeds, [], 'what cannot be reached cannot be mended')
 })
 
+test('when somebody has said how, the address of the evening is led to the second relay, once', () => {
+  const trial = new Trial(true)
+  trial.run(10)
+  trial.is.relay1 = 'cut'
+  trial.roomAt = 'relay2'
+  trial.run(50)
+  assert.deepEqual(trial.deeds, [])
+  trial.run(60)
+  assert.deepEqual(trial.deeds, [{ kind: 'lead', who: 'relay2' }])
+  // Now it answers there, and the old links are good again.
+  trial.isLed = true
+  assert.deepEqual(trial.run(90), { colour: 'well', text: 'All is well. 64 of 64 are here.' })
+})
+
 test('the machine that leads dies: the other one takes over, and the log says it', () => {
   const trial = new Trial()
   trial.run(10)
@@ -113,7 +141,22 @@ test('the machine that leads dies: the other one takes over, and the log says it
   trial.leads = 'machine2'
   const { colour, text } = trial.run(5)
   assert.deepEqual([colour, text], ['wait', 'The first machine is gone. The match goes on with the other one. We are starting it again.'])
+  trial.is.machine1 = 'well'
+  trial.run(3)
+  assert.equal(trial.log.at(-1), 'The first machine was gone for 6 seconds and is back. Nothing ran there any more, and it was started from here.')
   assert.ok(trial.log.includes('The second machine has taken over the match.'))
+})
+
+test('a machine whose trouble changes is one thing for the log, as the worst that it was', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.relay2 = 'cut'
+  trial.run(20)
+  trial.is.relay2 = 'loop'
+  trial.run(10)
+  trial.is.relay2 = 'well'
+  trial.run(5)
+  assert.deepEqual(trial.log.slice(1), ['The second relay was gone for 30 seconds and is back.'])
 })
 
 test('a program that hangs is ended only when nobody can lose anything by it', () => {

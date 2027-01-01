@@ -19,6 +19,8 @@ node tools/evening-side.ts up R1=https://A R2=https://B M1=https://C M2=https://
 
 It says two addresses more: **the page for whoever sits beside the host**, by each of the two relays. They have a secret in them.
 
+With `--lead COMMAND` it can lead the name of the evening to the second relay by itself, when nobody has got to the first one for a minute: the command gets the name of that machine as its last word, and does what you would do by hand. Without it nobody touches the name, and the page beside the host has a new link for whoever comes then.
+
 The same command once more leaves alone what runs already. With `--anew` it does not, and throws out whoever plays.
 
 ## The page beside the host
@@ -46,6 +48,7 @@ It looks at each machine from within, each second, and from outside, every three
 | A program runs and does not answer, for 20 seconds | It is ended, and starts again: but only when nobody hears anything of it any more, so nobody is thrown out |
 | A disk is almost full | Our own old logs and older matches there are deleted |
 | A machine or its line is gone | Nothing. The second one has taken over by itself, and when the line is there again so is the first one |
+| The address of the evening leads nowhere, for a minute | With `--lead` it is led to the second relay |
 
 It never does what throws somebody out of a match. That is left to the red page and its button. It makes no machine, pays for none, and writes to nobody.
 
@@ -57,7 +60,14 @@ node tools/evening-side.ts wipe
 
 fetches the orders of the last ten matches into `build/evening-side/past`, without names, for whoever wants to [see them again](hosted.md#the-last-ten-matches), ends everything, deletes it, and looks whether something is left. Then the machines can go.
 
+## What does not stand twice
+
+- After the second relay has taken over nothing stands by for it, also when the first one is there again. When its program ends the room is back after some seconds, and when its machine ends the room is gone.
+- This program itself. When its computer ends nobody mends anything until somebody starts it again.
+
 ## Try it, and break it
+
+[tools/evening.ts](../tools/evening.ts) rehearses a whole evening, with guests over bad lines who leave and come again, and judges it. It goes to the one that stands with `--rooms https://A,https://B`, the addresses of the two relays.
 
 [tools/side/lab.ts](../tools/side/lab.ts) makes six small machines out of one that has Docker, and [tools/side/breaks.ts](../tools/side/breaks.ts) breaks one thing after the other there, while two pages play:
 

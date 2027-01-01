@@ -9,6 +9,7 @@
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
  * --browser WORDS  more words for Chromium
+ * --crowd N        so many more come who have no page (tools/crowd.ts), up to eight in all, on the first map with starts for eight. What they have met with is told at the end
  * --pulse FILE     five times a second a line with how far each page is, its newest letter and what stands at its upper edge, for tools/side/breaks.ts
  * --program FILE   the host, built before. Without it this builds it
  * --pictures       draws, and keeps a picture of each place in --out .audit/hostedroom. Without it nothing is drawn
@@ -30,7 +31,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, out: { type: 'string', default: '.audit/hostedroom' },
+  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -75,7 +76,7 @@ class Player {
   /** From the room to the end of a match. `givesUp`: he does, after the minutes. */
   async play(match: number, army: number, givesUp: boolean, runs = (): void => {}): Promise<void> {
     const { game, robot } = this
-    await robot.sit(army, 2)
+    await robot.sit(army, 2 + Number(values.crowd))
     const isShown = await game.evaluate('guest !== null && guest.twins.count > 0')
     this.say(`match ${match} runs, ${isShown ? 'and a machine plays it' : 'AND NO MACHINE PLAYS IT'}`)
     if (!isShown) process.exitCode = 1
@@ -153,6 +154,12 @@ try {
         appendFileSync(values.pulse, `${JSON.stringify({ at: Date.now(), name, ran, heard, edge })}\n`)
       }
     })()
+  }
+  if (Number(values.crowd) > 0) {
+    await players[0]!.game.ask(() => Engine.G.TheLAN!.RequestMap([...Engine.G.TheMapCache!].find(([, { m_numPlayers, m_isMultiplayer }]) => m_isMultiplayer && m_numPlayers === 8)![0]))
+    const crowd = spawn(process.execPath, [join(root, 'tools/crowd.ts'), `${address}${await players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}`, '--people', values.crowd, '--within', '10', '--minutes', '0', '--matches', values.matches], { stdio: ['ignore', 'pipe', 'inherit'] })
+    createInterface(crowd.stdout!).on('line', line => console.log(`[the others] ${line}`))
+    process.on('exit', () => crowd.kill())
   }
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
   await box.check({ timeout: 20_000 })

@@ -36,9 +36,13 @@ export async function tryPage(address: string, dist: string): Promise<void> {
       if (now() > end) throw new Error(`no ${what}`)
     }
   }
-  const host = enter('')
+  let host = enter(''), cameAt = now()
   const players = [host]
-  await until('room', () => host.room !== null)
+  await until('room', () => {
+    // A relay that has just begun on a busy machine makes no rooms for a moment.
+    if (host.closed && now() - cameAt > 1000) [players[0], cameAt] = [host = enter(''), now()]
+    return host.room !== null
+  })
   const guest = enter(host.room!.code)
   players.push(guest)
   await until('second player', () => guest.room !== null)

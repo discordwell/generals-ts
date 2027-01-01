@@ -1,36 +1,33 @@
-// Breaks one thing after the other in an evening that stands in the lab (lab.ts), while two pages play a match, and says of each: after how long it was noticed, after how long all was well again, and what the two players saw of it.
+// Breaks one thing after the other in an evening that stands in the lab (lab.ts), while two pages play a match, and more people without a page with --people, and says of each: after how long it was noticed, after how long all was well again, and what the two players saw of it.
 //
-//   node tools/side/breaks.ts [--only WORDS] [--out FILE]      those whose name has these words in it. First: lab.ts up FOLDER, lab.ts side up
+//   node tools/side/breaks.ts [--only WORDS] [--people 8] [--out FILE]      those whose name has these words in it. First: lab.ts up FOLDER, lab.ts side up
 
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { cut, docker, FOUR, inside, join_, LAB, type Name, openDoor, pageAt, powerOff, powerOn, run, shutDoor } from './lab.ts'
+import { browserWords, commandAt, cut, type FOUR, hasPage, inside, join_, type Name, openDoor, powerOff, powerOn, shutDoor, tryInside, written } from './lab.ts'
 import type { Saying, Who } from './watch.ts'
 
-const { values } = parseArgs({ options: { only: { type: 'string', default: '' }, out: { type: 'string', default: '' } } })
-const root = resolve(import.meta.dirname, '../..'), own = join(root, 'build/evening-side'), pulse = join(LAB, 'disks/pages/pulse')
+const { values } = parseArgs({ options: { only: { type: 'string', default: '' }, people: { type: 'string', default: '2' }, out: { type: 'string', default: '' } } })
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 type Four = (typeof FOUR)[number]
 interface Now extends Saying { at: number; troubles: string[]; roomAt: Who | null; leader: Who | null }
 const now = (): Now | null => {
   try {
-    return JSON.parse(readFileSync(join(own, 'now.json'), 'utf8')) as Now
+    return JSON.parse(written('now.json')) as Now
   } catch {
-    return null // It is just being written.
+    return null // It is just being written, or our own machine does not answer.
   }
 }
-const log = (): string[] => existsSync(join(own, 'log')) ? readFileSync(join(own, 'log'), 'utf8').trim().split('\n') : []
+const log = (): string[] => written('log').trim().split('\n')
 interface Beat { at: number; name: string; ran: number; heard: number; edge: string }
-const beats = (): Beat[] => existsSync(pulse) ? readFileSync(pulse, 'utf8').split('\n').filter(line => line.endsWith('}')).map(line => JSON.parse(line) as Beat) : []
+const beats = (): Beat[] => tryInside('pages', 'bash', '-c', 'tail -5000 ~/pulse 2> /dev/null').split('\n').filter(line => line.endsWith('}')).map(line => JSON.parse(line) as Beat)
 
 /** Ends programs of ours there by the words of their command. */
-const kill = (name: Name, words: string, signal = 'KILL'): void => void spawnSync('docker', ['exec', `evening-lab-${name}`, 'pkill', `-${signal}`, '-f', words])
+const kill = (name: Name, words: string, signal = 'KILL'): void => void tryInside(name, 'pkill', `-${signal}`, '-f', words)
 const RELAY = 'tools/relay[.]ts [0-9]', MACHINE = 'host stand '
 const all = (name: Four): void => kill(name, name.startsWith('r') ? 'run.sh|tools/relay' : 'host (keep|stand) |tunnel')
-const fill = (name: Four): void => void docker('exec', `evening-lab-${name}`, 'bash', '-c', `cd ~ && mkdir -p evening-relay match-machine && yes 'an old line of a log' | head -c 400M >> ${name.startsWith('r') ? 'evening-relay' : 'match-machine'}/log; fallocate -l $(($(df -P --output=avail -B1 . | tail -1) - 200000000)) filler`)
+const fill = (name: Four): void => void inside(name, 'bash', '-c', `cd ~ && mkdir -p evening-relay match-machine && yes 'an old line of a log' | head -c 400M >> ${name.startsWith('r') ? 'evening-relay' : 'match-machine'}/log; fallocate -l $(($(df --output=avail -B1 . | tail -1) - 200000000)) filler`)
 
 const leads = (): Four => now()?.leader === 'machine2' ? 'm2' : 'm1', follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
 interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1' }
@@ -76,13 +73,23 @@ let pages: ChildProcess | null = null
 /** Two people begin a match, at the first relay. */
 async function play(): Promise<void> {
   if (pages) {
-    kill('pages', 'hostedroom|chrom')
-    await sleep(3000)
+    kill('pages', 'hostedroom|chrom|crowd')
+    // The match before would be kept for those who were in it, and no machine would be free.
+    for (const name of ['m1', 'm2'] as const) {
+      all(name)
+      tryInside(name, 'bash', '-c', 'rm -rf ~/match-machine/save')
+    }
+    await sleep(10_000)
+    await calm(120)
   }
-  docker('exec', 'evening-lab-pages', 'bash', '-c', 'rm -f ~/pulse')
-  const hash = run('bash', '-c', `openssl x509 -in ${join(LAB, 'lab/cert.pem')} -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | openssl base64`)
-  const child = pages = spawn('docker', ['exec', '-w', join(homedir(), 'evening-pages'), '-e', 'PLAYWRIGHT_BROWSERS_PATH=/browsers', 'evening-lab-pages', 'node', 'tools/hostedroom.ts', '/game', '--at', 'https://r1.evening.test', '--matches', '1', '--minutes', '300',
-    '--pulse', join(homedir(), 'pulse'), `--browser=--ignore-certificate-errors-spki-list=${hash}`], { stdio: ['ignore', 'pipe', 'pipe'] })
+  tryInside('pages', 'bash', '-c', 'rm -f ~/pulse')
+  // The robots and the crowd are those of the commit that stands there.
+  const begin = (command: string): ChildProcess => {
+    const [program, rest] = commandAt('pages', 'docker', 'exec', '-e', 'PLAYWRIGHT_BROWSERS_PATH=/browsers', '-e', 'NODE_EXTRA_CA_CERTS=/lab/cert.pem', 'evening-lab-pages', 'bash', '-c', `cd ~/evening-pages && ${command}`)
+    return spawn(program, rest, { stdio: ['ignore', 'pipe', 'pipe'] })
+  }
+  const crowd = Number(values.people) - 2
+  const child = pages = begin(`exec node tools/hostedroom.ts /game --at https://r1.evening.test --matches 1 --minutes 300 --pulse ~/pulse --crowd ${crowd} '${browserWords()}'`)
   let said = ''
   for (const stream of [child.stdout!, child.stderr!]) stream.on('data', piece => (said = (said + String(piece)).slice(-3000)))
   const isOn = (): boolean => beats().slice(-10).filter(({ ran }) => ran > 300).length > 5
@@ -101,9 +108,15 @@ async function calm(seconds: number): Promise<boolean> {
   return false
 }
 
+if (written('evening.json') === '') throw new Error('No evening stands in the lab: node tools/side/lab.ts side up')
 const rows: string[][] = []
 async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
-  if (!pages || pages.exitCode !== null || (needs && now()?.roomAt !== needs)) await play()
+  if (!pages || pages.exitCode !== null || (needs && now()?.roomAt !== needs)) {
+    await play().catch(error => {
+      pages = null
+      throw error
+    })
+  }
   const wasCalm = await calm(120), logged = log().length, began = Date.now()
   hurt()
   let noticed: number | null = null, sentence = '', isHealed = false, page = ''
@@ -115,20 +128,22 @@ async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
     }
     if (is && is.at > began && is.troubles.length > 0) noticed ??= time
     if (is && is.at > began && is.colour !== 'well') sentence = is.text
-    if (page === '' && time > 8) page = pageAt('r1') ? 'r1' : pageAt('r2') ? 'r2' : 'NOWHERE'
+    if (page === '' && time > 8) page = hasPage('r1') ? 'r1' : hasPage('r2') ? 'r2' : 'NOWHERE'
     if ((!heal || isHealed) && time > (heal ? heal[0] : 0) + 15 && (isCalm() || time > 180)) break
   }
   const lines = log().slice(logged), over = lines.findLast(line => /is back|well again|for \d/.test(line)), mended = over ? (Date.parse(over.slice(0, 20).replace(' ', 'T')) - began) / 1000 : null
-  const seen = beats().filter(({ at }) => at > began - 2000), players = [...new Set(seen.map(({ name }) => name))].map(name => {
+  const endedAt = Date.now(), seen = beats().filter(({ at }) => at > began - 2000), players = [...new Set(seen.map(({ name }) => name))].map(name => {
     const own = seen.filter(beat => beat.name === name)
     /** The longest time in which this stayed the same. */
     const longest = (what: 'ran' | 'heard'): string => {
       let gap = 0, last = own[0]
       for (const beat of own) {
-        if (beat[what] !== last![what]) last = beat
+        if (beat[what] === last![what]) continue
         gap = Math.max(gap, beat.at - last!.at)
+        last = beat
       }
-      return (gap / 1000).toFixed(1)
+      // Also when it stands still to the end, or when the page does not even answer.
+      return (Math.max(gap, endedAt - (last?.at ?? began)) / 1000).toFixed(1)
     }
     const edges = [...new Set(own.map(({ edge }) => edge.replace(/\d+:\d\d/g, 'M:SS')).filter(Boolean))]
     return `${name}: stood ${longest('ran')} s, heard nothing for ${longest('heard')} s${edges.length > 0 ? `, ${edges.join(' / ')}` : ''}`
@@ -145,5 +160,5 @@ for (const make of breaks) {
   if (values.only && !values.only.split(',').some(words => one.what.includes(words))) continue
   await trial(one).catch(error => console.log(`${one.what}: ${String(error)}`))
 }
-kill('pages', 'hostedroom|chrom')
+kill('pages', 'hostedroom|chrom|crowd')
 process.exit()
