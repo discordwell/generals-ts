@@ -11,12 +11,12 @@ import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
 import { askClock, relayNow } from './relayclock.ts'
 
 const STYLE = `
-  .many { position: absolute; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; gap: .5em; padding: .5em .6em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(.68rem, 1.5vh, 1rem); line-height: 1.25; user-select: none }
+  .many { position: absolute; box-sizing: border-box; display: grid; grid-template: auto 1fr / minmax(0, 1fr); gap: .5em; padding: .5em .6em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(min(.68rem, 1.06vw), 1.5vh, 1rem); line-height: 1.25; user-select: none }
   .many header { display: flex; flex-wrap: wrap; align-items: center; gap: .35em 1.2em; margin: 0 }
   .many header > div { display: flex; align-items: center; gap: .5em }
   .many header .state { margin-left: auto }
   .many .until { color: var(--mark); font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums }
-  .many .host { flex-basis: 100% }
+  .many .host { flex: 1 0 100%; flex-wrap: wrap }
   .many .host > span:not(:first-child) { margin-left: 1em }
   .many label { display: flex; align-items: center; gap: .4em }
   .many input[type=checkbox] { width: 1.1em; height: 1.1em; padding: 0 }
