@@ -162,7 +162,7 @@ fn strengthOf(w: &W, player: Idx<Player>, from: &Coord3D) -> Strength {
 /// Whoever still plays and is an enemy of this one
 fn enemies(w: &W, me: Idx<Player>) -> Vec<Idx<Player>> {
     let isEnemy = |player: &Idx<Player>| {
-        w[*player].m_isPlayableSide && w[*player].m_defaultTeam.is_some_and(|team| getRelationshipToTeam(w, me, team) == Relationship::ENEMIES)
+        w[*player].m_isPlayableSide && w[*player].m_defaultTeam.is_some_and(|team| Player::getRelationship(w, me, Some(team)) == Relationship::ENEMIES)
     };
     let all = w.the::<PlayerList>().m_players.iter().copied();
     all.filter(isEnemy).filter(|player| Player::hasAnyObjects(w, *player)).collect()

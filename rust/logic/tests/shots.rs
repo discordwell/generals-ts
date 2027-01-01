@@ -10,6 +10,7 @@ use field::{Field, GAMES, field};
 use ground::{TerrainLogic, Waypoint};
 use math::basetype::Coord3D;
 use object::*;
+use teams::PlayerTeams;
 use weapons::{CountermeasuresBehavior, ObjectWeapons, ProjectileStreamUpdate, WeaponMembers};
 use world::Order;
 
@@ -650,6 +651,27 @@ fn a_laser_of_a_point_defense_shoots_as_often_with_60_steps() {
         run(&mut game, 30.0);
         let shots = 1000.0 - health(&mut game, balloon);
         assert!((99.0..=101.0).contains(&shots), "{way:?}: {shots} shots in 30 s")
+    }
+}
+
+/// Whoever is hit by an enemy is helped by those around him: his own, his player's allies, and a team that a script has made one of them.
+#[test]
+fn a_team_that_a_script_calls_an_ally_helps() {
+    for (way, isSaid) in GAMES.into_iter().flat_map(|way| [(way, false), (way, true)]) {
+        let mut game = field(way, GAME);
+        let [hit_, helper, enemy] = [(1, 300.0), (0, 320.0), (2, 400.0)].map(|(player, x)| game.put(b"Recruit", player, x, 300.0));
+        let (me, team) = (game.w.the::<PlayerList>().getNthPlayer(1), game.w[helper].m_team.unwrap());
+        (game.w[me].m_logicalRetaliationModeEnabled, game.w[me].m_playerType) = (true, PlayerType::PLAYER_HUMAN);
+        for (i, j) in [(0, 2), (1, 2), (2, 1)] {
+            game.w.the_mut::<PlayerList>().setPlayerRelationship(i, j, Relationship::ENEMIES)
+        }
+        if isSaid {
+            game.w.now_nobody(|w| Player::setTeamRelationship(w, me, team, Relationship::ALLIES))
+        }
+        run(&mut game, 0.1);
+        hit(&mut game, hit_, DamageType::DAMAGE_EXPLOSION, DeathType::DEATH_NORMAL, 1.0, Some(enemy));
+        let ai = game.w[helper].m_ai.unwrap();
+        assert_eq!(game.w[ai].getCurrentStateID() == AIStateType::AI_GUARD_RETALIATE.0 as u32, isSaid, "{way:?}")
     }
 }
 

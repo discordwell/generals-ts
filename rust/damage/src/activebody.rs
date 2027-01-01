@@ -451,15 +451,21 @@ impl ActiveBody {
         }
         let distance = aiData.m_retaliateFriendsRadius + w[obj].m_geometryInfo.getBoundingCircleRadius();
         let around = Around::Pos(*w[obj].getPosition());
-        // His own, and his allies'
-        let index = w[player].m_playerIndex;
-        let ours = w.the::<PlayerList>().m_allies[index as usize].0 | 1 << index;
+        // His own, and his allies'. Scripts may have said of a single team that it is one.
+        let (list, index) = (w.the::<PlayerList>(), w[player].m_playerIndex);
+        let ours = if list.m_hasTeamRelations { ANYBODY } else { list.alliesOf(index).0 | 1 << index };
+        let isOurs = |it: Obj| {
+            !w.the::<PlayerList>().m_hasTeamRelations
+                || Player::getRelationship(w, player, w[it].m_team) == Relationship::ALLIES
+                || Object::getPlayerIndex(w, it) == Some(index)
+        };
         let isOnMap = |it: Obj| w[it].m_privateStatus & OFF_MAP == 0;
         let friends = iterateObjectsInRangeOf(w, ours, around, distance, DistanceCalculationType::FROM_CENTER_2D, |them| {
             // If we have AI and we're mobile, then assist! But only if we can attack it!
             let result =
                 |w: &W| Object_getAbleToAttackSpecificObject(w, them, AbleToAttackType::ATTACK_NEW_TARGET, Some(damager), CommandSourceType::CMD_FROM_AI);
             isOnMap(them)
+                && isOurs(them)
                 && Self::shouldRetaliate(w, them)
                 && matches!(result(w), CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING | CanAttackResult::ATTACKRESULT_POSSIBLE)
         });

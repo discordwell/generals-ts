@@ -107,13 +107,7 @@ fn distSqr(a: &Coord3D, b: &Coord3D) -> Real {
 
 /// What a player thinks of the team of this thing
 fn getRelationship(w: &W, player: Idx<Player>, that: Obj) -> Relationship {
-    w[that].m_team.map_or(Relationship::NEUTRAL, |team| getRelationshipToTeam(w, player, team))
-}
-/// Player::getRelationship: what a script has said of the team, or else of its player
-fn getRelationshipToTeam(w: &W, player: Idx<Player>, team: Idx<Team>) -> Relationship {
-    let (list, me) = (w.the::<PlayerList>(), w[player].m_playerIndex);
-    let said = list.m_teamRelations[me as usize].get(&w[team].m_id);
-    said.copied().unwrap_or_else(|| list.getRelationship(me, w[team].m_player))
+    Player::getRelationship(w, player, w[that].m_team)
 }
 fn isOffMap(w: &W, obj: Obj) -> bool {
     w[obj].m_privateStatus as i32 & Object_ObjectPrivateStatusBits::OFF_MAP.0 != 0

@@ -175,7 +175,7 @@ impl AISkirmishPlayer {
         // look for the closest enemy.
         let mut best = None::<(Idx<Player>, Real)>;
         for &curPlayer in &all {
-            let isEnemy = w[curPlayer].m_defaultTeam.is_some_and(|team| getRelationshipToTeam(w, me, team) == Relationship::ENEMIES);
+            let isEnemy = w[curPlayer].m_defaultTeam.is_some_and(|team| Player::getRelationship(w, me, Some(team)) == Relationship::ENEMIES);
             if !isEnemy || !Player::hasAnyObjects(w, curPlayer) {
                 continue; // not much of an enemy.
             }

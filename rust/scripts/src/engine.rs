@@ -843,10 +843,7 @@ fn isGroupAiDead(w: &W, team: Idx<Team>) -> bool {
 }
 /// What a player thinks of somebody: what a script has said of his team, or else of his player
 pub fn relationTo(w: &W, player: Idx<Player>, that: Obj) -> Relationship {
-    let Some(team) = w[that].m_team else { return Relationship::NEUTRAL };
-    let (list, me) = (w.the::<PlayerList>(), w[player].m_playerIndex);
-    let said = list.m_teamRelations[me as usize].get(&w[team].m_id);
-    said.copied().unwrap_or_else(|| list.getRelationship(me, w[team].m_player))
+    Player::getRelationship(w, player, w[that].m_team)
 }
 /// PartitionFilterPlayerAffiliation: does he see it as one of these? What is his own always counts: a computer looks for the nearest enemy or nobody's tank of a kind, and means its own, which its Frenzy is for.
 pub fn isOfThese(w: &W, player: Idx<Player>, that: Obj, these: &[Relationship]) -> bool {

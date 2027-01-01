@@ -89,11 +89,10 @@ impl JetSlowDeathBehavior {
             let pos = *w[us].getPosition();
             let layer = TerrainLogic_getLayerForDestination(w, &pos);
             Object_setLayer(w, layer);
-            let mut height = pos.z - TerrainLogic_getLayerHeight(w, pos.x, pos.y, layer);
+            let isOverGround = layer == PathfindLayerEnum::LAYER_GROUND;
+            let height = if isOverGround { Object::getHeightAboveTerrain(w, us.idx()) } else { pos.z - TerrainLogic_getLayerHeight(w, pos.x, pos.y, layer) };
             // slop a little bit for bridges, since we tend to end up fractionally above 'em, and it's easier to just slop it here
-            if layer != PathfindLayerEnum::LAYER_GROUND && (0.0..=1.0).contains(&height) {
-                height = 0.0
-            }
+            let height = if !isOverGround && (0.0..=1.0).contains(&height) { 0.0 } else { height };
             // when we've hit the ground, or a tree on the way down, we're totally done
             if height <= 0.0 || hitATree(w) {
                 soundLoop(w, &d.m_deathLoopSound, false);

@@ -426,6 +426,13 @@ impl Player {
         // Nope, no matter how many you have, if I say no, you don't have it
         !(self.m_radarDisabled && self.m_disableProofRadarCount == 0) && self.m_radarCount > 0
     }
+    /// What he thinks of a team: what a script has said of it, or else of its player
+    pub fn getRelationship(w: &W, this: Idx<Player>, that: Option<Idx<Team>>) -> Relationship {
+        let Some(team) = that else { return Relationship::NEUTRAL };
+        let (list, me) = (w.the::<PlayerList>(), w[this].m_playerIndex);
+        let said = list.m_teamRelations[me as usize].get(&w[team].m_id);
+        said.copied().unwrap_or_else(|| list.getRelationship(me, w[team].m_player))
+    }
     /// All teams that he has: one kind after the other, and of each kind the newest first.
     pub fn teams<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Idx<Team>> + 'w {
         let factory = w.the::<TeamFactory>();
