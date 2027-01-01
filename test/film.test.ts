@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Order } from '../src/browser/miles-orders.ts'
+import * as Engine from '../src/engine/all.ts'
+import { beginFilm } from '../tools/film/inside.ts'
 import { mix, RATE } from '../tools/film/sound.ts'
 import { type Point, viewAt } from '../tools/film/way.ts'
 
@@ -25,4 +27,18 @@ test('a sound of a film begins, comes from its side and ends when the engine say
   assert.equal(at(0.2, 1), 0)
   assert.ok(at(0.5, 1) > 0.2 && at(0.5, 0) < 0.01)
   assert.ok(Math.abs(at(0.95, 1)) < 1e-3)
+})
+
+// Its steps run one behind the other, and no word of the card comes in between two: whoever waits for one waits for ever.
+test('a match begins in a film also when the card never says that it is ready for the first picture', () => {
+  const { D3D8, G, W3DDisplay } = Engine, nothing = (): void => {}, ends = { lo: {}, hi: {} }
+  D3D8.Rehearse = () => () => 0
+  Object.assign(G, {
+    TheFramePacer: {}, TheWritableGlobalData: { m_maxCameraHeight: 300, m_cameraPitch: 37 }, TheInGameUI: {}, TheMouse: {}, TheWindowManager: {}, TheAudio: { setOn: nothing }, ThePlayerList: { newGame: nothing },
+    TheTacticalView: { m_cameraConstraint: ends }, TheDisplay: Object.create(W3DDisplay.prototype),
+  })
+  Object.assign(globalThis, { Engine, self: globalThis, postMessage: nothing })
+  assert.equal(G.TheDisplay!.rehearse(nothing)?.(), 0)
+  assert.equal(beginFilm({ seed: 1, colours: [] }), 37)
+  assert.equal(G.TheDisplay!.rehearse(nothing), null)
 })

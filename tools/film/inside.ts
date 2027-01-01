@@ -27,7 +27,7 @@ export function stepFilm({ view, blind }: { view: View; blind: number }): void {
  * `seed`: the same smoke and the same sparks each time. `colours`: of each place, or null for its own.
  */
 export function beginFilm({ seed, colours }: { seed: number; colours: (number | null)[] }): number {
-  const { Clock, Comfort, Coord3D, Drawable, FramePacer, G, RandomValue, Vector3 } = Engine
+  const { Clock, Comfort, Coord3D, D3D8, Drawable, FramePacer, G, RandomValue, Vector3 } = Engine
   let time = Math.ceil(performance.now())
   const begun = time
   Object.defineProperty(performance, 'now', { value: () => time })
@@ -38,6 +38,8 @@ export function beginFilm({ seed, colours }: { seed: number; colours: (number | 
   Object.assign(G.TheFramePacer!, { m_isElsewhere: false, m_between: false })
   Object.assign(G.TheWritableGlobalData!, { m_enableDynamicLOD: false, m_maxParticleCount: 20000, m_useFpsLimit: false })
   Comfort.m_edgeScroll = false
+  // A game begins when the card says that it is ready, and no word comes in while one step follows the other. Each picture of a film waits for the card itself.
+  D3D8.Rehearse = null
 
   // Nothing flat in front of the world
   const nothing = (): void => {}
