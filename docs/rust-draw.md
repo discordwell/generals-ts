@@ -28,7 +28,7 @@ come in the shader; the shroud is drawn over it afterwards, since it darkens wha
 or makes room for a building is told again. The dark spots below them are laid on the ground cell by cell without vertices.
 
 **Shadows** (`shadow.rs`) are cut out in the stencil buffer, as in the original: each mesh throws a volume, and what lies inside of one gets darker. In the original the processor makes the walls of the volumes anew whenever a unit turns, which no
-processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. How far a volume
+processor does for thousands. Here each edge of a mesh has a wall that lies folded, and the vertex shader pulls it out where light meets dark. Which triangles meet at an edge is settled as there, with the holes that this leaves in some meshes. How far a volume
 reaches down and how high the sun stands for it at least comes with the row of the unit: the engine finds out once for each building what is right on its slope. A soldier has a dark spot on the ground in its place.
 
 A shadow map was tried beside it, one more picture of all units from the place of the sun. It took as long on the card that we measured, and it looked worse: thin parts were lost, and since each kind of unit has its own least height of the sun

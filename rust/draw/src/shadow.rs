@@ -69,40 +69,96 @@ pub fn same_places(places: &[Vector]) -> Vec<u32> {
     numbers
 }
 
-/// The same for whoever has these numbers already
-pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
-    let mut sides: Vec<(Vector, [u32; 3])> = Vec::with_capacity(corners.len() / 3);
-    for triangle in corners.chunks_exact(3) {
-        let points = [0, 1, 2].map(|k| places[triangle[k] as usize]);
-        let normal = cross(minus(points[1], points[0]), minus(points[2], points[0]));
-        if dot(normal, normal) > 0.0 {
-            sides.push((unit(normal), [triangle[0], triangle[1], triangle[2]]));
-        }
-    }
-    let key = |a: u32, b: u32| (same[a as usize] as u64) << 32 | same[b as usize] as u64;
-    let mut open = std::collections::BTreeMap::new();
-    let mut edges: Vec<(Vector, Vector, Vector, Vector)> = Vec::new();
-    for &(normal, points) in &sides {
-        for k in 0..3 {
-            let (a, b) = (points[k], points[(k + 1) % 3]);
-            // The neighbour goes along the edge the other way round.
-            match open.remove(&key(b, a)) {
-                Some(edge) => {
-                    let edge: &mut (Vector, Vector, Vector, Vector) = &mut edges[edge];
-                    edge.3 = normal;
+/// `MAX_POLYGON_NEIGHBORS`
+const SIDES: usize = 3;
+
+/// A triangle of a mesh. Its corners are numbers of places.
+struct Side {
+    corners: [u32; 3],
+    places: [Vector; 3],
+    /// None if it has no size
+    normal: Vector,
+    /// The number of each neighbour, and along which edge it lies: the one that begins at this corner
+    neighbours: [Option<(usize, usize)>; SIDES],
+}
+
+/// Along which edge of the one the other lies, if they are neighbours: two that share two corners, go along their edge in opposite ways and do not lie back to back. (`W3DShadowGeometryMesh::buildPolygonNeighbors`)
+fn shared_edge(one: &Side, other: &Side) -> Option<usize> {
+    // Whether it goes on from one corner to the other, or back
+    let goes_back = |from: usize, to: usize| (to < from) != (to.abs_diff(from) == 2);
+    let (mut first, mut second): (Option<[usize; 2]>, Option<usize>) = (None, None);
+    for a in 0..3 {
+        for b in (0..3).filter(|&b| one.corners[a] == other.corners[b]) {
+            match (first, second) {
+                (None, _) => first = Some([a, b]),
+                (Some([from, there]), None) => {
+                    if goes_back(from, a) != goes_back(there, b) && (dot(one.normal, other.normal) + 1.0).abs() > 0.01 {
+                        second = Some(a);
+                    }
                 }
-                None => {
-                    open.insert(key(a, b), edges.len());
-                    edges.push((places[a as usize], places[b as usize], normal, [0.0; 3]));
-                }
+                _ => (first, second) = (None, None), // the same triangle from behind
             }
         }
     }
+    let ([from, _], to) = (first?, second?);
+    Some(if to == from + 1 { from } else { to })
+}
+
+/// The same for whoever has these numbers already. Which triangle is whose neighbour is settled as in the original, also where more than two meet at an edge: each has three at most, the first ones of the mesh, and only who has
+/// fewer looks for edges at which nobody is. So such a mesh throws the same shadow, with the same holes in it.
+pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top: f32, to: &mut (Vec<Rim>, Vec<u32>)) {
+    let mut sides: Vec<Side> = corners
+        .chunks_exact(3)
+        .map(|triangle| {
+            let points = [0, 1, 2].map(|k| places[triangle[k] as usize]);
+            let normal = cross(minus(points[1], points[0]), minus(points[2], points[0]));
+            Side {
+                corners: [0, 1, 2].map(|k| same[triangle[k] as usize]),
+                places: points,
+                normal: if dot(normal, normal) > 0.0 { unit(normal) } else { [0.0; 3] },
+                neighbours: [None; SIDES],
+            }
+        })
+        .collect();
+    // The triangles at each place, in their order
+    let mut meeting: Vec<(u32, usize)> = sides.iter().enumerate().flat_map(|(number, side)| side.corners.map(|corner| (corner, number))).collect();
+    meeting.sort_unstable();
+    meeting.dedup();
+    let mut others: Vec<usize> = Vec::new();
+    for number in 0..sides.len() {
+        others.clear();
+        for corner in sides[number].corners {
+            let first = meeting.partition_point(|&(at, _)| at < corner);
+            others.extend(meeting[first..].iter().take_while(|&&(at, _)| at == corner).map(|&(_, other)| other).filter(|&other| other != number));
+        }
+        others.sort_unstable();
+        others.dedup();
+        let mut neighbours = [None; SIDES];
+        let found = others.iter().filter_map(|&other| Some((other, shared_edge(&sides[number], &sides[other])?)));
+        neighbours.iter_mut().zip(found).for_each(|(place, one)| *place = Some(one));
+        sides[number].neighbours = neighbours;
+    }
+
     let is_flat = |one: Vector, other: Vector| dot(one, other) > 0.99999;
-    for (a, b, one, other) in edges.into_iter().filter(|&(_, _, one, other)| !is_flat(one, other)) {
+    let mut wall = |side: &Side, edge: usize, other: Vector| {
+        let (a, b, one) = (side.places[edge], side.places[(edge + 1) % 3], side.normal);
+        if is_flat(one, other) {
+            return;
+        }
         let first = to.0.len() as u32;
         to.0.extend([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim { place, normal, bone, top }));
         to.1.extend([0, 3, 2, 0, 2, 1].map(|k| first + k));
+    };
+    for (number, side) in sides.iter().enumerate() {
+        // `buildSilhouette`: the one that comes first looks at both.
+        for &(other, edge) in side.neighbours.iter().flatten().filter(|&&(other, _)| other > number) {
+            wall(side, edge, sides[other].normal);
+        }
+        if side.neighbours.contains(&None) {
+            for edge in (0..3).filter(|edge| !side.neighbours.iter().flatten().any(|(_, at)| at == edge)) {
+                wall(side, edge, [0.0; 3]);
+            }
+        }
     }
 }
 
@@ -191,6 +247,21 @@ mod tests {
         // A single triangle has nothing on the other side of its edges.
         rims(&places, &corners[..3], 0, 1.0, &mut to);
         assert_eq!(to.0[12 * 4..].iter().filter(|rim| rim.normal == [0.0; 3]).count(), 6);
+    }
+
+    #[test]
+    fn who_has_three_neighbours_has_no_open_edge() {
+        // Four triangles stand on one edge, and the first one goes along it the other way than the others: it has all of them for neighbours, and nobody asks any more who is at its two other edges.
+        let places: Vec<Vector> = vec![[0.0; 3], [1.0, 0.0, 0.0], [0.5, 1.0, 0.0], [0.5, 0.0, 1.0], [0.5, -1.0, 0.5], [0.5, -1.0, -1.0]];
+        let mut to = (Vec::new(), Vec::new());
+        rims(&places, &[0, 1, 2, 1, 0, 3, 1, 0, 4, 1, 0, 5], 0, 1.0, &mut to);
+        let open = to.0.iter().filter(|rim| rim.normal == [0.0; 3]).count() / 2;
+        // Three walls between it and the others, and two open edges of each of these
+        assert_eq!((to.0.len() / 4, open), (3 + 6, 6));
+        // Two that lie back to back are none, so each has its own three edges.
+        to = (Vec::new(), Vec::new());
+        rims(&places, &[0, 1, 2, 0, 2, 1], 0, 1.0, &mut to);
+        assert_eq!(to.0.len() / 4, 6);
     }
 
     #[test]
