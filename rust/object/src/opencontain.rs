@@ -30,7 +30,7 @@ pub const MAX_FIRE_POINTS: usize = OpenContain_MAX_FIRE_POINTS as usize;
 fields! {
     /// An open container can actually contain other objects
     #[derive(Clone)]
-    pub struct OpenContain : UpdateModule, version 2 {
+    pub struct OpenContain : UpdateModule, version 2 (generals 1) {
         /// the list of contained objects. Its length is the C++'s m_containListSize.
         m_containList: Vec<Obj>, save(with xfer::counted::<u32, _>);
         /// Mask of player that entered last, if any.

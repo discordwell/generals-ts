@@ -20,6 +20,7 @@
 
 use bitflags::{DisabledMaskType, WeaponSetFlags};
 use enums::*;
+use math::basetype::RTS;
 use members::members;
 use object::*;
 
@@ -47,7 +48,7 @@ impl Object {
             if let Some(rider) = Self::friend_getRider(w, this) {
                 Self::setDisabledUntil(w, rider, kind, frame)
             }
-            if Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+            if !RTS::GENERALS() && Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
                 SpawnBehavior_orderSlavesDisabledUntil(w, this, kind, frame)
             }
         }
@@ -93,7 +94,7 @@ impl Object {
         {
             Self::clearDisabled(w, rider, kind);
         }
-        if Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+        if !RTS::GENERALS() && Self::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
             SpawnBehavior_orderSlavesToClearDisabled(w, this, kind)
         }
         w[this].m_disabledTillFrame[kind.0 as usize] = NEVER;

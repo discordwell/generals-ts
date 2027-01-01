@@ -36,6 +36,7 @@
 //! - `version 2` writes `impl Snapshot`: the version, the base, and then all that is marked `save`, in this order, which is the order of the original's file and has nothing to do with the memory. The type says which
 //!   bytes. `since 2`: only files of that version and later have it. `until 2`: only those before it, and nobody asks for it any more. `snapshot`: by its own `xfer`, or `crc` for the light checksum. `with f`: by
 //!   `fn(&mut T, &mut dyn Xfer) -> xfer::Result<()>`.
+//! - `version 6 (generals 4)`: the first game writes an older one. `save(zero hour)`: it does not have this field, without a word of it in the version.
 //! - It also writes `impl State`, the whole state for whoever has parted or comes late, and for the sums: all that is marked `save` or `state`. `state` is what changes in a game and stands in no saved game of
 //!   the original. What can be worked out again is `derived`, and its comment says from what. One of the three words stands at each field, or it does not compile.
 //! - `state` in the place of `version 2` is for a class that the original does not save at all.
@@ -64,7 +65,7 @@ macro_rules! declaration {
     (
         [$cx:ty] [$($generic:tt)*]
         $(#[$meta:meta])*
-        $vis:vis struct $class:ident $(: $base:ident)? $(, version $version:literal)? $(, state $($isState:ident)?)? {
+        $vis:vis struct $class:ident $(: $base:ident)? $(, version $version:literal $((generals $generals:literal))?)? $(, state $($isState:ident)?)? {
             $(
                 $(#[$fieldmeta:meta])*
                 $field:ident : $type:ty $(= $value:expr)?
@@ -140,7 +141,7 @@ macro_rules! declaration {
             }
         }
         $crate::rated! { [$($generic)*] $class [$($base)?] $( [$(, fields $($as)?)?] $field [$($(stringify!($parse), " ",)+)?]; )* }
-        $crate::snapshot! { [$($version)?] $class [$($base)?] $( [$(, save $(($($how)*))?)?] $field; )* }
+        $crate::snapshot! { [$($version $($generals)?)?] $class [$($base)?] $( [$(, save $(($($how)*))?)?] $field; )* }
         $crate::state! {
             [$(version $version)? $(state $($isState)?)?] $class [$($base)?] $( [$(save $(($($how)*))?)? $(state $($state)?)? $(derived $($derived)?)?] $field; )*
         }
@@ -155,6 +156,9 @@ macro_rules! value {
     };
     ($value:expr) => {
         $value
+    };
+    ($version:literal $generals:literal) => {
+        $generals
     };
 }
 
@@ -190,11 +194,11 @@ macro_rules! rated {
 #[macro_export]
 macro_rules! snapshot {
     ([] $($rest:tt)*) => {};
-    ([$version:literal] $class:ident [$($base:ident)?] $( [$($save:tt)*] $field:ident; )*) => {
+    ([$version:literal $($generals:literal)?] $class:ident [$($base:ident)?] $( [$($save:tt)*] $field:ident; )*) => {
         impl $crate::xfer::Snapshot for $class {
             fn xfer(&mut self, xfer: &mut dyn $crate::xfer::Xfer) -> $crate::xfer::Result<()> {
                 #[allow(unused_variables)]
-                let version = $crate::xfer::xferVersion(xfer, $version)?;
+                let version = $crate::xfer::xferVersion(xfer, $crate::xfer::ofGame($version, $crate::value!($version $($generals)?)))?;
                 $( <$base as $crate::xfer::Snapshot>::xfer(&mut self.base, xfer)?; )?
                 $( $crate::save!([$($save)*] $class self.$field, $field, version, xfer); )*
                 Ok(())
@@ -218,6 +222,11 @@ macro_rules! save {
     };
     ([, save(until $until:literal)] $class:ident $value:expr, $field:ident, $version:ident, $xfer:ident) => {
         if $version < $until {
+            $crate::save!([, save] $class $value, $field, $version, $xfer);
+        }
+    };
+    ([, save(zero hour)] $class:ident $value:expr, $field:ident, $version:ident, $xfer:ident) => {
+        if $crate::xfer::ofGame(1, 0) == 1 {
             $crate::save!([, save] $class $value, $field, $version, $xfer);
         }
     };

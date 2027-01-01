@@ -22,6 +22,7 @@ use crate::*;
 use ai::*;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use math::wwmath::WWMath;
 use object::*;
 use text::AsciiString;
@@ -104,6 +105,9 @@ impl CommandButtonHuntUpdate {
                     w.then(rank::ORDER, me, move |w| Object::usePower(w, me, power, Use::At(victim), options, false))
                 }
             }
+            C::GUICOMMANDMODE_HIJACK_VEHICLE | C::GUICOMMANDMODE_CONVERT_TO_CARBOMB | C::GUICOMMANDMODE_SABOTAGE_BUILDING if RTS::GENERALS() => {
+                return UPDATE_SLEEP_FOREVER;
+            }
             C::GUICOMMANDMODE_HIJACK_VEHICLE | C::GUICOMMANDMODE_CONVERT_TO_CARBOMB | C::GUICOMMANDMODE_SABOTAGE_BUILDING if isIdle => {
                 let whom = if button.m_command == C::GUICOMMANDMODE_CONVERT_TO_CARBOMB { Relationship::NEUTRAL } else { Relationship::ENEMIES };
                 let me = me.idx();
@@ -147,7 +151,7 @@ impl CommandButtonHuntUpdate {
             let isDone = kind == SpecialPowerType::SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK && w[it].isDisabled();
             isWanted
                 && !isDone
-                && isInSight(w, it)
+                && (RTS::GENERALS() || isInSight(w, it))
                 && ActionManager::canDoSpecialPowerAtObject(w, me, it, CommandSourceType::CMD_FROM_AI, button.m_specialPower, 0, true)
         };
         let info = w[me].m_ai.map(|ai| w[ai].m_attackInfo).filter(|info| info.is_some());

@@ -20,6 +20,7 @@
 
 use bitflags::UpgradeMaskType;
 use enums::{ObjectStatusTypes, TheVeterancyNames, UpgradeStatusType, VeterancyLevel};
+use math::basetype::RTS;
 use object::*;
 use world::{Idx, Now, W};
 
@@ -89,7 +90,8 @@ impl Object {
     }
     pub fn updateUpgradeModules(w: &mut Now, this: Obj) {
         // No upgrade can run if we are under construction.  The three places that clear UnderConstruction will re-update us.
-        if w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || w[this].isDestroyed() || w[this].m_team.is_none() {
+        let isNoBuildingYet = w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || w[this].isDestroyed();
+        if isNoBuildingYet && !RTS::GENERALS() || w[this].m_team.is_none() {
             return;
         }
         let mask = Self::upgradesThatCount(w, this);

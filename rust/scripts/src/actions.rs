@@ -32,7 +32,7 @@ use damage::ActiveBodyMembers;
 use economy::{BuildAssistant, SupplyWarehouseDockUpdate};
 use enums::*;
 use ground::TerrainLogic;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, REAL_TO_INT_CEIL, RTS};
 use math::real::toInt;
 use math::vector3::Vector3;
 use object::*;
@@ -1298,6 +1298,16 @@ pub(crate) fn doSkirmishFireSpecialPowerAtMostCost(w: &mut Now, p: &[Parameter])
     let (Some(power), Some(player)) = (findSpecialPowerTemplate(w, p[1].getString()), playerOf(w, &p[0])) else { return };
     let radius = rules(w).specialPower(power).m_radiusCursorRadius;
     let radius = if radius > 50.0 { radius } else { 50.0 };
+    if RTS::GENERALS() {
+        let pos = Player::computeSuperweaponTarget(w, player, power, enemy, radius).unwrap_or_default();
+        for team in Player::teams(w, player).collect::<Vec<_>>() {
+            let source = Team::members(w, team).find(|obj| getSpecialPowerModule(w, *obj, power).is_some());
+            if let Some(obj) = source {
+                SpecialPowerModule_doSpecialPowerAtLocation(w, obj, power, &pos, INVALID_ANGLE, CommandOption::COMMAND_FIRED_BY_SCRIPT.0 as u32)
+            }
+        }
+        return;
+    }
     for team in Player::teams(w, player).collect::<Vec<_>>() {
         // One of each team
         let Some(obj) = Team::members(w, team).find(|obj| getSpecialPowerModule(w, *obj, power).is_some_and(|module| SpecialPowerModule::isReady(w, module)))
@@ -1339,7 +1349,7 @@ pub(crate) fn doPlayerSellEverything(w: &mut Now, p: &[Parameter]) {
     let Some(player) = playerOf(w, &p[0]) else { return };
     let counts = KindOfMaskType::of([KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_FS_POWER, KindOfType::KINDOF_MP_COUNT_FOR_VICTORY]);
     for obj in Player::objects(w, player).collect::<Vec<_>>() {
-        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) && Object::isAnyKindOf(w, obj, counts) {
+        if Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) && (RTS::GENERALS() || Object::isAnyKindOf(w, obj, counts)) {
             BuildAssistant::sellObject(w, obj)
         }
     }
@@ -1807,7 +1817,8 @@ pub(crate) fn doSkirmishCommandButtonOnMostValuable(w: &mut Now, p: &[Parameter]
 pub(crate) fn doTeamPartialUseCommandButton(w: &mut Now, p: &[Parameter]) {
     let (Some(team), Some(button)) = (teamOf(w, &p[1]), findCommandButton(w, p[2].getString())) else { return };
     let can: Vec<Obj> = all(w, team).into_iter().filter(|obj| isValidToUseOn(w, button, *obj, None)).collect();
-    let count = toInt(p[0].getReal() / 100.0 * can.len() as Real);
+    let wanted = p[0].getReal() / 100.0 * can.len() as Real;
+    let count = if RTS::GENERALS() { REAL_TO_INT_CEIL(wanted) } else { toInt(wanted) };
     can.into_iter().take(count.max(0) as usize).for_each(|obj| doCommandButton(w, obj, button))
 }
 

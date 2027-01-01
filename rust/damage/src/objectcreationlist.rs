@@ -27,9 +27,6 @@ use math::wwmath::WWMath;
 use moving::PhysicsBehaviorMembers;
 use object::*;
 
-/// Who makes something at a place and not where he stands himself says nothing of how it is turned.
-pub const INVALID_ANGLE: Real = -100.0;
-
 /// Where and as what something is made
 #[derive(Clone, Copy)]
 struct At {

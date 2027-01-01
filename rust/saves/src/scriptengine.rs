@@ -26,7 +26,7 @@ use scripts::*;
 use std::collections::BTreeMap;
 use text::AsciiString;
 use world::{Now, World};
-use xfer::{Error, Saved, State, Xfer, XferLoad, XferMode, XferSave, xferVersion};
+use xfer::{Error, Saved, State, Xfer, XferLoad, XferMode, XferSave, ofGame, xferVersion};
 
 type Done = xfer::Result<()>;
 pub(crate) const SCRIPT_ENGINE: &[u8] = b"CHUNK_ScriptEngine";
@@ -113,8 +113,9 @@ fn xferSidesList(w: &mut Now, xfer: &mut Linked, _: &mut Vec<ObjectID>) -> Done 
         count.xfer(xfer)?;
         known(count as usize, list.groups.len())?;
         for group in list.groups.clone() {
-            xferVersion(xfer, 2)?;
-            it.m_isGroupActive[group as usize].xfer(xfer)?;
+            if xferVersion(xfer, ofGame(2, 1))? >= 2 {
+                it.m_isGroupActive[group as usize].xfer(xfer)?
+            }
             scripts(&mut it.m_isActive, all.groups[group as usize].scripts.clone(), xfer)?
         }
     }

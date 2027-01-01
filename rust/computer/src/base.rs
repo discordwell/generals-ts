@@ -22,7 +22,7 @@ use crate::*;
 use damage::*;
 use economy::{BuildAssistant, RebuildHoleBehavior, workOf};
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
-use math::basetype::REAL_TO_INT;
+use math::basetype::{REAL_TO_INT, RTS};
 use math::trig::Sqrt;
 use members::members;
 use rules::PATHFIND_CELL_SIZE_F;
@@ -228,7 +228,9 @@ impl AIPlayer {
         // clear the under construction status
         Object::endConstruction(w, bldg);
         // UnderConstruction just cleared, so update our upgrades
-        Object_updateUpgradeModules(w, bldg);
+        if !RTS::GENERALS() {
+            Object_updateUpgradeModules(w, bldg)
+        }
         ScriptEngine_addObjectToCache(w, bldg);
         ScriptEngine_runObjectScript(w, &info.m_script, Some(bldg));
         Self::checkForSupplyCenter(w, this, i, bldg)

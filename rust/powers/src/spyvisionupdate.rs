@@ -20,14 +20,16 @@
 
 use crate::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 use world::BehaviorModule;
 
 fields! {
     #[derive(Clone)]
-    pub struct SpyVisionUpdate : UpdateModule, version 2 {
+    pub struct SpyVisionUpdate : UpdateModule, version 2 (generals 1) {
         m_deactivateFrame: u32, save;
-        m_currentlyActive: bool, save;
+        /// The first game goes by the frame above when it is loaded.
+        m_currentlyActive: bool, save(zero hour);
         m_resetTimersNextUpdate: bool, save(since 2);
         /// sabotaged, emp'd, etc.
         m_disabledUntilFrame: u32, save(since 2);
@@ -56,6 +58,12 @@ impl SpyVisionUpdate {
             }
         }),
         onDisabledEdge: Some(|w, this, nowDisabled| Self::setDisabledUntilFrame(w, own(this), if nowDisabled { u32::MAX } else { 0 })),
+        loadPostProcess: Some(|w, this| {
+            if RTS::GENERALS() {
+                let this = own::<Self>(this);
+                w[this].m_currentlyActive = w[this].m_deactivateFrame != 0
+            }
+        }),
         // If I was left on at the time of death, then turn me off.
         onDelete: Some(|w, this| Self::turn(w, own(this), false)),
         ..ModuleClass::of::<Self>()
@@ -131,6 +139,13 @@ impl SpyVisionUpdate {
         let enemies = w.the::<PlayerList>().m_enemies[playerToSetFor as usize];
         for enemy in enemies.iter() {
             let enemy = w.the::<PlayerList>().getNthPlayer(enemy);
+            if RTS::GENERALS() {
+                let it = &mut w[enemy];
+                if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, playerToSetFor) {
+                    Player::objects(w, enemy).collect::<Vec<_>>().into_iter().for_each(|it| Object_handlePartitionCellMaintenance(w, it))
+                }
+                continue;
+            }
             let spied: Vec<Obj> = Player::objects(w, enemy).filter(|it| Object::isAnyKindOf(w, *it, whichUnits)).collect();
             spied.into_iter().for_each(|it| setVisionSpied(w, it, setting, playerToSetFor))
         }
@@ -141,13 +156,22 @@ impl SpyVisionUpdate {
 /// Object::setVisionSpied: what it sees that player sees too, as long as anybody does this for him.
 pub fn setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8) {
     let Some(more) = w[this].m_more else { return };
-    let Some(count) = w[more].m_visionSpiedBy.get_mut(byWhom as usize) else { return notYet("spies among more than 16 players") };
-    *count += if setting { 1 } else { -1 };
-    // If this setting is an edge trigger on the reference count, I need to refresh
-    if *count == setting as i32 {
-        let bit = 1 << byWhom;
-        let mask = &mut w[more].m_visionSpiedMask;
-        *mask = if setting { *mask | bit } else { *mask & !bit };
+    let it = &mut w[more];
+    if spies(&mut it.m_visionSpiedBy, &mut it.m_visionSpiedMask, setting, byWhom) {
         Object_handlePartitionCellMaintenance(w, this)
     }
+}
+/// Whether this is the first one or the last
+fn spies(counts: &mut [i32], mask: &mut u16, setting: bool, byWhom: u8) -> bool {
+    let Some(count) = counts.get_mut(byWhom as usize) else {
+        notYet("spies among more than 16 players");
+        return false;
+    };
+    *count += if setting { 1 } else { -1 };
+    let isEdge = *count == setting as i32;
+    if isEdge {
+        let bit = 1 << byWhom;
+        *mask = if setting { *mask | bit } else { *mask & !bit }
+    }
+    isEdge
 }

@@ -20,10 +20,11 @@
 
 use bitflags::*;
 use enums::*;
+use math::basetype::RTS;
 use members::members;
 use object::*;
 use text::AsciiString;
-use xfer::{Error, Saved, Snapshot, Xfer, XferMode, each, xferVersion};
+use xfer::{Error, Saved, Snapshot, Xfer, XferMode, each, ofGame, xferVersion};
 
 type Done = xfer::Result<()>;
 
@@ -38,8 +39,8 @@ impl Object {
     /// Object::xfer. When it is loaded its row is there already, with this ID and all its modules, and so are all others: a pointer finds who it means.
     pub fn xfer(w: &mut Now, this: Obj, xfer: &mut dyn Xfer) -> Done {
         let isLoading = xfer.getXferMode() == XferMode::XFER_LOAD;
-        let version = xferVersion(xfer, 9)?;
-        if version < 8 {
+        let version = xferVersion(xfer, ofGame(9, 7))?;
+        if version < ofGame(8, 7) {
             return Err(Error("a saved game of an old version of the original"));
         }
         let Some(more) = w[this].m_more else { return Err(Error("an object that nobody has made")) };
@@ -59,7 +60,17 @@ impl Object {
         w[this].m_builderID.xfer(xfer)?;
         w[more].m_drawableID.xfer(xfer)?;
         w[more].m_name.xfer(xfer)?;
-        w[this].m_status.xfer(xfer)?;
+        if version >= 8 {
+            w[this].m_status.xfer(xfer)?
+        } else {
+            // A bit for each, beginning with the second one of ours
+            let mut oldStatus = (0..28).filter(|i| w[this].m_status.test(i + 1)).fold(0u32, |all, i| all | 1 << i);
+            oldStatus.xfer(xfer)?;
+            if isLoading {
+                w[this].m_status = Default::default();
+                (0..32).filter(|i| oldStatus & 1 << i != 0).for_each(|i| w[this].m_status.set(i + 1, true))
+            }
+        }
         w[this].m_scriptStatus.xfer(xfer)?;
         w[this].m_privateStatus.xfer(xfer)?;
         w[this].m_geometryInfo.xfer(xfer)?;
@@ -69,14 +80,22 @@ impl Object {
             w[more].m_partitionRevealAllLastLook.xfer(xfer)?
         }
         w[more].m_partitionLastShroud.xfer(xfer)?;
-        each(&mut w[more].m_visionSpiedBy, xfer)?;
-        w[more].m_visionSpiedMask.xfer(xfer)?;
+        // In the first game this belongs to the player.
+        if !RTS::GENERALS() {
+            each(&mut w[more].m_visionSpiedBy, xfer)?;
+            w[more].m_visionSpiedMask.xfer(xfer)?
+        }
         w[this].m_visionRange.xfer(xfer)?;
         w[this].m_shroudClearingRange.xfer(xfer)?;
         w[this].m_shroudRange.xfer(xfer)?;
         w[this].m_disabledMask.xfer(xfer)?;
         w[this].m_singleUseCommandUsed.xfer(xfer)?;
-        each(&mut w[this].m_disabledTillFrame, xfer)?;
+        // The first game knows nobody who is awestruck, brainwashed or subdued.
+        for (kind, frame) in w[this].m_disabledTillFrame.iter_mut().enumerate() {
+            if !RTS::GENERALS() || !(DisabledType::DISABLED_AWESTRUCK.0..DisabledType::DISABLED_SCRIPT_DISABLED.0).contains(&(kind as i32)) {
+                frame.xfer(xfer)?
+            }
+        }
         // OK, now that we have xferred our status bits and disabled data, it's safe to set the team...
         if isLoading {
             Object_restoreTeam(w, this, team)
@@ -199,9 +218,15 @@ impl Object {
         set.m_curWeaponLockedStatus.xfer(xfer)?;
         set.m_filledWeaponSlotMask.xfer(xfer)?;
         set.m_totalAntiMask.xfer(xfer)?;
+        if RTS::GENERALS() {
+            let mut mask = (0..32).filter(|i| set.m_totalDamageTypeMask.test(*i)).fold(0u32, |all, i| all | 1 << i);
+            mask.xfer(xfer)?;
+            set.m_totalDamageTypeMask = Default::default();
+            (0..32).filter(|i| mask & 1 << i != 0).for_each(|i| set.m_totalDamageTypeMask.set(i, true))
+        }
         // Twice in the C++ too, so m_hasPitchLimit is not saved.
         set.m_hasDamageWeapon.xfer(xfer)?;
         set.m_hasDamageWeapon.xfer(xfer)?;
-        set.m_totalDamageTypeMask.xfer(xfer)
+        if RTS::GENERALS() { Ok(()) } else { set.m_totalDamageTypeMask.xfer(xfer) }
     }
 }

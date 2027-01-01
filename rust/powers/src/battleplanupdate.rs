@@ -23,6 +23,7 @@ use ai::*;
 use damage::*;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 
 fields! {
@@ -217,6 +218,19 @@ impl BattlePlanUpdate {
         }
     }
 
+    /// Only in the first game: what shows this building to all. Later ShroudRevealToAllRange of the template does it.
+    fn createVisionObject(w: &mut Now, this: Idx<Self>) {
+        let name = &data::<BattlePlanUpdateModuleData>(w, this).m_visionObjectName;
+        let found = rules(w).TheNameKeyGenerator.findKey(name).map(|key| rules(w).TheThingFactory.find(key)).filter(|it| it.is_some());
+        let (Some(me), Some(template), ObjectID::INVALID_ID) = (w.owner::<_, Object>(this), found, w[this].m_visionObjectID) else { return };
+        let team = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+        let vision = TheThingFactory_newObject(w, template, team);
+        let (pos, range) = (*w[me].getPosition(), w[me].m_geometryInfo.m_boundingSphereRadius);
+        w[this].m_visionObjectID = w.getID(vision);
+        setPosition(&mut w.be(vision), &pos);
+        w[vision].m_shroudClearingRange = range;
+        Object_handlePartitionCellMaintenance(w, vision)
+    }
     fn setStatus(w: &mut W, this: This, newStatus: TransitionStatus) {
         let data = data::<BattlePlanUpdateModuleData>(w, this.idx());
         let (oldStatus, now) = (w[this].m_status, w.getFrame());
@@ -245,6 +259,10 @@ impl BattlePlanUpdate {
                 // play a radar blip showing the battle plan change
                 let who = w.getID(me);
                 show(w, Audience::All, Seen::Radar { event: RadarEventType::RADAR_EVENT_BATTLE_PLAN.0, who, pos });
+                if RTS::GENERALS() {
+                    let this = this.idx();
+                    w.then(rank::MAKE, me, move |w| Self::createVisionObject(w, this))
+                }
                 Self::hang(w, this, looks, 0, looks.unpack);
                 // display a message to *all* users
                 show(w, Audience::All, Seen::Message { label: looks.message.clone() });

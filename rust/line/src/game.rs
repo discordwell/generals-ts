@@ -4,6 +4,7 @@ use enums::GameMessage_Type;
 use fields::fields;
 use files::{Disk, FileSystem};
 use ground::TerrainLogic;
+use math::basetype::RTS;
 use object::*;
 use orders::{Argument, Message, Selections};
 use players::VictoryConditions;
@@ -116,6 +117,8 @@ impl Game {
     }
     /// A game that begins here as its map has it, in frame 0. Any other stands in the frame in which the page has handed it over.
     pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: &[u8], threads: usize) -> Game {
+        // The first game has no other one beside it.
+        RTS::setGenerals(folders[1].list("").is_empty());
         let mut handed = Handed::read(began);
         let mut files = FileSystem::default();
         files.mount(b"", folders[0].clone());

@@ -25,7 +25,7 @@ use ai::AIUpdateInterfaceMembers;
 use bitflags::{KindOfMaskType, ObjectStatusMaskType};
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
 use enums::*;
-use math::basetype::{Coord2D, Coord3D, PI, REAL_TO_INT, REAL_TO_UNSIGNEDINT};
+use math::basetype::{Coord2D, Coord3D, PI, REAL_TO_INT, REAL_TO_UNSIGNEDINT, RTS};
 use math::matrix3d::Matrix3D;
 use math::vector3::Vector3;
 use math::wwmath::WWMath;
@@ -304,7 +304,8 @@ impl BuildAssistant {
             return CanMakeType::CANMAKE_FACTORY_IS_DISABLED;
         }
         // make sure we're not maxed out for this type of unit. isPossibleToMakeUnit() implicitly asks the same, so do this check first
-        if !Player::canBuildMoreOfType(w, player, whatToBuild) {
+        let isMaxedOut = !Player::canBuildMoreOfType(w, player, whatToBuild);
+        if isMaxedOut && !RTS::GENERALS() {
             return CanMakeType::CANMAKE_MAXED_OUT_FOR_PLAYER;
         }
         if !Self::isPossibleToMakeUnit(w, builder, whatToBuild) {
@@ -316,7 +317,11 @@ impl BuildAssistant {
                 return can;
             }
         }
-        if Player::canAffordBuild(w, player, whatToBuild) { CanMakeType::CANMAKE_OK } else { CanMakeType::CANMAKE_NO_MONEY }
+        match (Player::canAffordBuild(w, player, whatToBuild), isMaxedOut) {
+            (false, _) => CanMakeType::CANMAKE_NO_MONEY,
+            (_, true) => CanMakeType::CANMAKE_MAXED_OUT_FOR_PLAYER,
+            _ => CanMakeType::CANMAKE_OK,
+        }
     }
 
     /// Query if we can build at this location.  'builderObject' is used for queries that require a pathfind check and should be null if not required
@@ -345,6 +350,12 @@ impl BuildAssistant {
         }
         // Friendly objects should politely "move out of the way" when you build something where they're standing
         if has(Options::NO_OBJECT_OVERLAP) || has(Options::NO_ENEMY_OBJECT_OVERLAP) {
+            // The first game asks for one thing after the other, and never for who is hidden.
+            let options = match (RTS::GENERALS(), has(Options::NO_OBJECT_OVERLAP)) {
+                (false, _) => options,
+                (_, true) => Options::NO_OBJECT_OVERLAP.0,
+                _ => Options::NO_ENEMY_OBJECT_OVERLAP.0,
+            };
             let code = Self::isLocationClearOfObjects(w, worldPos, template, angle, builderObject, options, player);
             if code != LegalBuildCode::LBC_OK {
                 return code;
@@ -376,7 +387,7 @@ impl BuildAssistant {
         }
         // if clear path is requested check to see if the builder object can get there (unless it's a structure)
         if has(Options::CLEAR_PATH)
-            && let Some(builder) = builderObject.filter(|builder| !Object::isKindOf(w, *builder, KindOfType::KINDOF_IMMOBILE))
+            && let Some(builder) = builderObject.filter(|builder| RTS::GENERALS() || !Object::isKindOf(w, *builder, KindOfType::KINDOF_IMMOBILE))
         {
             // if there is no AI interface for this object, it cannot possible pass a clear path check since it will never be able to move there
             if w[builder].m_ai.is_none() || !Pathfinder_canReach(w, builder, w[builder].getPosition(), worldPos) {
@@ -492,7 +503,7 @@ impl BuildAssistant {
             }
             // Prevent busy units (black lotus hacking from being moved by trying to place a building -- exploit).
             let isBusy = || w[them].m_ai.is_some_and(|ai| w[ai].isInState(AIStateType::AI_BUSY));
-            if rel == Relationship::ALLIES && (w[them].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) || isBusy()) {
+            if !RTS::GENERALS() && rel == Relationship::ALLIES && (w[them].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) || isBusy()) {
                 return IN_THE_WAY;
             }
             // ignore any kind of class of objects that we will "remove" for building, mines, since you can build on them, and inert things: ie, radiation fields, pings, and projectile streams (!)...
@@ -512,7 +523,7 @@ impl BuildAssistant {
                 return failure;
             }
             // Kris: If object is disabled, it can't move out of the way, thus you can't build there. And we can't build on an enemy of the builder object
-            if w[them].isDisabled() || rel == Relationship::ENEMIES {
+            if !RTS::GENERALS() && w[them].isDisabled() || rel == Relationship::ENEMIES {
                 return failure;
             }
         }

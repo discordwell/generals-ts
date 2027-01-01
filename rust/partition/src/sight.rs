@@ -601,7 +601,9 @@ fn look(w: &mut Now, this: Obj, more: Idx<ObjectMore>, player: u8, m_where: Coor
             Players((1 << count) - 1)
         } else {
             // All allies who can see me, and other players who look through our eyes
-            playersWith(w, player, |r| r == Relationship::ALLIES) | Players(w[more].m_visionSpiedMask as u128)
+            let spied =
+                if math::basetype::RTS::GENERALS() { w[w.the::<PlayerList>().getNthPlayer(player)].m_visionSpiedMask } else { w[more].m_visionSpiedMask };
+            playersWith(w, player, |r| r == Relationship::ALLIES) | Players(spied as u128)
         };
         w[more].m_partitionLastLook = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudReveal(&m_where, m_howFar, m_forWhom)

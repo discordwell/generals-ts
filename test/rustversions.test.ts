@@ -10,13 +10,15 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const filesIn = (folder: string, ending: string): string[] =>
   readdirSync(root + folder, { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith(ending) && !file.includes('target/')).map(file => readFileSync(`${root}${folder}/${file}`, 'utf8'))
 
-/** The highest version that each class of src/engine writes: of `RTS.GENERALS ? 2 : 3` and `Pro.repairs ? 2 : 1` the larger one. */
-function written(): Map<string, number> {
+/** The highest version that each class of src/engine writes in this game: of `Pro.repairs ? 2 : 1` the larger one. */
+function written(isGenerals: boolean): Map<string, number> {
   const versions = new Map<string, number>()
   for (const text of filesIn('src/engine', '.ts')) {
     if (!text.includes('xferVersion(')) continue
+    const source = ts.createSourceFile('', text, ts.ScriptTarget.Latest)
     const highest = (node: ts.Node, method: ts.Node): number => {
       if (ts.isNumericLiteral(node)) return Number(node.text)
+      if (ts.isConditionalExpression(node) && node.condition.getText(source) === 'RTS.GENERALS') return highest(isGenerals ? node.whenTrue : node.whenFalse, method)
       if (ts.isConditionalExpression(node)) return Math.max(highest(node.whenTrue, method), highest(node.whenFalse, method))
       if (!ts.isIdentifier(node)) return NaN
       let value = NaN
@@ -36,28 +38,29 @@ function written(): Map<string, number> {
       }
       ts.forEachChild(node, it => visit(it, name, method))
     }
-    const source = ts.createSourceFile('', text, ts.ScriptTarget.Latest)
     visit(source, '', source)
   }
   return versions
 }
 
-/** The newest version that each class of rust/ reads: `struct Name : Base, version 2 {`, or what its own `impl Snapshot` asks for. */
-function read(): Map<string, number> {
+/** The newest version that each class of rust/ reads in this game: `struct Name : Base, version 2 (generals 1) {`, or what its own `impl Snapshot` asks for. */
+function read(isGenerals: boolean): Map<string, number> {
   const versions = new Map<string, number>()
   for (const text of filesIn('rust', '.rs')) {
-    for (const [, name, version] of text.matchAll(/\bstruct (\w+)[^{;]*?,\s*version (\d+)\s*\{/g)) versions.set(name!, Number(version))
+    for (const [, name, version, generals] of text.matchAll(/\bstruct (\w+)[^{;]*?,\s*version (\d+)(?: \(generals (\d+)\))?\s*\{/g)) versions.set(name!, Number((isGenerals && generals) || version))
     for (const [, name, body] of text.matchAll(/^impl (?:xfer::)?Snapshot for (\w+) \{\n(.*?)^\}/gms)) {
-      const version = /\bxferVersion\(xfer, (\d+)\)|\bxferVersionOf\(xfer, .*, (\d+)\)\?/.exec(body!)
-      if (version) versions.set(name!, Number(version[1] ?? version[2]))
+      const version = /\bxferVersion\(xfer, (?:ofGame\()?(\d+)(?:, (\d+)\))?\)|\bxferVersionOf\(xfer, .*, (\d+)\)\?/.exec(body!)
+      if (version) versions.set(name!, Number((isGenerals && version[2]) || (version[1] ?? version[3])))
     }
   }
   return versions
 }
 
-test('Rust reads every version of a class that TypeScript writes', () => {
-  const ours = written(), theirs = read()
+for (const isGenerals of [false, true]) test(`Rust reads every version of a class that TypeScript writes${isGenerals ? ' in the first game' : ''}`, () => {
+  const ours = written(isGenerals), theirs = read(isGenerals)
   const both = [...ours].filter(([name]) => theirs.has(name))
   assert.ok(both.length > 150, `only ${both.length} classes were found in both`)
   assert.deepEqual(both.filter(([name, version]) => version > theirs.get(name)!).map(([name, version]) => `${name}: TypeScript writes ${version}, Rust reads up to ${theirs.get(name)}`), [])
+  // The first game's files go back to TypeScript, which refuses a newer version than its own.
+  if (isGenerals) assert.deepEqual([...written(false)].filter(([name, version]) => theirs.has(name) && version !== ours.get(name) && ours.get(name) !== theirs.get(name)).map(([name]) => name), [])
 })

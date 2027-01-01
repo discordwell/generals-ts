@@ -22,7 +22,7 @@
 use crate::actions::{command, order};
 use economy::*;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 use players::*;
 use world::{Idx, Now, W};
@@ -30,8 +30,6 @@ use world::{Idx, Now, W};
 /// COMMAND_OPTION_NEED_OBJECT_TARGET
 pub(crate) const NEED_OBJECT_TARGET: u32 =
     (CommandOption::NEED_TARGET_ENEMY_OBJECT.0 | CommandOption::NEED_TARGET_NEUTRAL_OBJECT.0 | CommandOption::NEED_TARGET_ALLY_OBJECT.0) as u32;
-/// Nobody has said how it is to lie.
-pub(crate) const INVALID_ANGLE: Real = -100.0;
 const NEED_TARGET_POS: u32 = CommandOption::NEED_TARGET_POS.0 as u32;
 const FIRED_BY_SCRIPT: u32 = CommandOption::COMMAND_FIRED_BY_SCRIPT.0 as u32;
 
@@ -136,6 +134,12 @@ pub(crate) fn doCommandButton(w: &mut Now, obj: Obj, button: &CommandButton) {
         T::GUI_COMMAND_STOP => order(w, obj, command(AICommandType::AICMD_IDLE)),
         // GUI_COMMAND_SWITCH_WEAPON switches until un-switched, or switched to something else.
         T::GUI_COMMAND_SWITCH_WEAPON => lockWeapon(w, obj, button, WeaponLockType::LOCKED_PERMANENTLY),
+        // The first game only makes this weapon ready.
+        T::GUI_COMMAND_FIRE_WEAPON if RTS::GENERALS() => {
+            if w[obj].m_ai.is_some() {
+                lockWeapon(w, obj, button, WeaponLockType::LOCKED_TEMPORARILY)
+            }
+        }
         T::GUI_COMMAND_FIRE_WEAPON if w[obj].m_ai.is_some() && button.m_options & (NEED_OBJECT_TARGET | NEED_TARGET_POS) == 0 => {
             let pos = *w[obj].getPosition();
             attackPosition(w, obj, button, &pos)
@@ -157,7 +161,7 @@ pub(crate) fn doCommandButton(w: &mut Now, obj: Obj, button: &CommandButton) {
             }
         }
         T::GUI_COMMAND_HACK_INTERNET => order(w, obj, command(AICommandType::AICMD_HACK_INTERNET)),
-        T::GUI_COMMAND_SELL => BuildAssistant::sellObject(w, obj),
+        T::GUI_COMMAND_SELL if !RTS::GENERALS() => BuildAssistant::sellObject(w, obj),
         _ => {}
     }
 }
@@ -176,6 +180,7 @@ pub(crate) fn doCommandButtonAtObject(w: &mut Now, obj: Obj, button: &CommandBut
             Object_doSpecialPowerAtObject(w, obj, button.m_specialPower, target, button.m_options | FIRED_BY_SCRIPT, true)
         }
         T::GUI_COMMAND_STOP => order(w, obj, command(AICommandType::AICMD_IDLE)),
+        T::GUI_COMMAND_FIRE_WEAPON | T::GUICOMMANDMODE_CONVERT_TO_CARBOMB if RTS::GENERALS() => {}
         T::GUI_COMMAND_FIRE_WEAPON if w[obj].m_ai.is_some() && button.m_options & NEED_OBJECT_TARGET != 0 && isValidObjectTarget(w, button, obj, target) => {
             if button.m_options & CommandOption::ATTACK_OBJECTS_POSITION.0 as u32 != 0 {
                 //Actually, you know what.... we want to attack the object's location instead.
@@ -206,7 +211,9 @@ pub(crate) fn doCommandButtonAtPosition(w: &mut Now, obj: Obj, button: &CommandB
         }
         T::GUI_COMMAND_STOP => order(w, obj, command(AICommandType::AICMD_IDLE)),
         T::GUI_COMMAND_DOZER_CONSTRUCT => BuildAssistant_buildObjectNow(w, obj, button.m_thingTemplate, pos, 0.0),
-        T::GUI_COMMAND_FIRE_WEAPON if w[obj].m_ai.is_some() && button.m_options & NEED_TARGET_POS != 0 => attackPosition(w, obj, button, pos),
+        T::GUI_COMMAND_FIRE_WEAPON if !RTS::GENERALS() && w[obj].m_ai.is_some() && button.m_options & NEED_TARGET_POS != 0 => {
+            attackPosition(w, obj, button, pos)
+        }
         _ => {}
     }
 }

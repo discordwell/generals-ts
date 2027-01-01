@@ -25,7 +25,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use math::wwmath::WWMath;
 use object::*;
-use powers::{INVALID_ANGLE, ObjectObjectPowers, SpecialPowerModuleSpecialPowerRules, findClosestEdgePoint, findFarthestEdgePoint};
+use powers::{ObjectObjectPowers, SpecialPowerModuleSpecialPowerRules, findClosestEdgePoint, findFarthestEdgePoint};
 
 fields! {
     #[derive(Clone)]

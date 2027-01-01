@@ -299,6 +299,9 @@ fields! {
         m_logicalRetaliationModeEnabled: bool, state;
         m_cashBountyPercent: Real, state;
         m_attackedBy: Players, state;
+        /// Only in the first game, where all that a player has is spied upon, and not some kinds of his units: by whom how often
+        m_visionSpiedBy: [i32; MAX_PLAYER_COUNT as usize], state;
+        m_visionSpiedMask: u16, state;
         m_attackedFrame: u32, state;
         /// ResourceGatheringManager's: all that there are, whosever they are, in the order in which they have come
         m_supplyWarehouses: Vec<ObjectID>, state;

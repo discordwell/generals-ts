@@ -20,7 +20,7 @@
 
 use bitflags::ObjectStatusMaskType;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 use world::{One, World};
 use xfer::State;
@@ -253,7 +253,7 @@ pub fn dispatch(w: &mut World, msg: &Message) {
             AIGroup_setWeaponLockForGroup(w, group, WeaponSlotType(msg.getArgument(0).integer()), WeaponLockType::LOCKED_PERMANENTLY);
         }),
         Type::MSG_SET_MINE_CLEARING_DETAIL => toGroup(w, &|w| AIGroup_setMineClearingDetail(w, group, true)),
-        Type::MSG_ENABLE_RETALIATION_MODE => {
+        Type::MSG_ENABLE_RETALIATION_MODE if !RTS::GENERALS() => {
             let set = msg.getArgument(1).boolean();
             w.now_nobody(|w| Player_setLogicalRetaliationModeEnabled(w, msg.getArgument(0).integer() as u8, set))
         }
@@ -365,9 +365,11 @@ fn findByTemplateID(w: &World, id: i32) -> ThingTemplateRef {
 fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
     let word = |i: usize| msg.getArgument(i).0[0];
     let find = |i: usize| w.find::<Object>(word(i));
+    // The first game sends no angle behind the place.
+    let next = if RTS::GENERALS() { 2 } else { 3 };
     let sourceAt = match msg.kind {
         Type::MSG_DO_SPECIAL_POWER | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => 2,
-        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => 5,
+        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => next + 2,
         _ => 3,
     };
     let source = find(sourceAt);
@@ -375,10 +377,11 @@ fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
     let group = if source.is_empty() { group } else { source };
     let Some(&first) = group.first() else { return };
     let (id, loc) = (word(0), |i: usize| msg.getArgument(i).location());
-    let (inWay, target) = (find(3), find(1));
+    let (inWay, target) = (find(next), find(1));
+    let angle = if RTS::GENERALS() { INVALID_ANGLE } else { msg.getArgument(2).real() };
     w.now(first, |w| match msg.kind {
         Type::MSG_DO_SPECIAL_POWER => AIGroup_groupDoSpecialPower(w, group, id, word(1)),
-        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => AIGroup_groupDoSpecialPowerAtLocation(w, group, id, &loc(1), msg.getArgument(2).real(), inWay, word(4)),
+        Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => AIGroup_groupDoSpecialPowerAtLocation(w, group, id, &loc(1), angle, inWay, word(next + 1)),
         Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => {
             AIGroup_groupOverrideSpecialPowerDestination(w, group, SpecialPowerType(word(1) as i32), &loc(0), CMD_FROM_PLAYER)
         }

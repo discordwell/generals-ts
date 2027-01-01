@@ -23,15 +23,15 @@ use bitflags::DisabledMaskType;
 use damage::*;
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
 use math::basetype::PI;
+use math::basetype::{Coord3D, RTS};
 use math::matrix3d::Matrix3D;
 use math::trig::ACos;
 use math::vector2::Vector2;
 use math::vector3::Vector3;
 use math::wwmath::WWMath;
 use object::*;
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, ofGame, xferVersion};
 
 pub const MAX_OUTER_NODES: usize = 16;
 
@@ -91,7 +91,7 @@ fields! {
 }
 impl Snapshot for ParticleUplinkCannonUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let version = xferVersion(xfer, 3)?;
+        let version = xferVersion(xfer, ofGame(3, 2))?;
         self.base.xfer(xfer)?;
         self.m_status.xfer(xfer)?;
         self.m_laserStatus.xfer(xfer)?;
@@ -324,7 +324,7 @@ impl ParticleUplinkCannonUpdate {
             Self::setLogicalStatus(w, this, S::STATUS_PREPARING)
         } else if beginChargeFrame <= now {
             Self::setLogicalStatus(w, this, S::STATUS_CHARGING)
-        } else if w[this].m_status == S::STATUS_READY_TO_FIRE {
+        } else if w[this].m_status == S::STATUS_READY_TO_FIRE && !RTS::GENERALS() {
             // The particle cannon timer has been reset (sabotaged?) If so, when ready, pack it up again.
             Self::setLogicalStatus(w, this, S::STATUS_PACKING)
         }

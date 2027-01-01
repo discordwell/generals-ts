@@ -30,6 +30,7 @@ pub use pointer::*;
 pub use saved::*;
 pub use state::*;
 
+use math::basetype::RTS;
 use math::matrix3d::Matrix3D;
 use text::{AsciiString, UnicodeString};
 
@@ -105,6 +106,10 @@ impl<T: Snapshot> Snapshot for Box<T> {
 /// The version that the file has. A higher one than the class knows is an error.
 pub fn xferVersion(xfer: &mut dyn Xfer, currentVersion: u8) -> Result<u8> {
     xferVersionOf(xfer, currentVersion, currentVersion)
+}
+/// The version of a class in the game that runs: the first game has lower ones than Zero Hour.
+pub fn ofGame(zeroHour: u8, generals: u8) -> u8 {
+    if RTS::GENERALS() { generals } else { zeroHour }
 }
 /// Where what is written needs an older version than the newest one that can be read.
 pub fn xferVersionOf(xfer: &mut dyn Xfer, written: u8, newest: u8) -> Result<u8> {

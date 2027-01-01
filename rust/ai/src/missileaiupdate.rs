@@ -32,7 +32,7 @@ use weapons::{
 
 fields! {
     #[derive(Clone)]
-    pub struct MissileAIUpdate : AIUpdateInterface, version 6 {
+    pub struct MissileAIUpdate : AIUpdateInterface, version 6 (generals 4) {
         /// When firing uphill, we aim high to clear the brow of the hill.
         m_originalTargetPos: Coord3D, save(since 2);
         /// the behavior state of the missile

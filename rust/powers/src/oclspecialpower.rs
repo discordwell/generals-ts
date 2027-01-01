@@ -35,7 +35,6 @@ class!(OCLSpecialPower = classes::OCL_SPECIAL_POWER, shared, is SpecialPowerModu
 
 const CREATE_ABOVE_LOCATION_HEIGHT: Real = 300.0;
 /// Nobody has said which way it looks.
-pub const INVALID_ANGLE: Real = -100.0;
 const MAX_ADJUST_RADIUS: Real = 500.0;
 
 impl OCLSpecialPower {

@@ -3,12 +3,14 @@
 //!     line again FILE                plays it, and says whether all sums are those that stand in it
 //!     line turns FILE log=OUT [from=100] [last=130] [want=FILE] [like=LOG]    what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line differ FILE A B           two states of this game, of two machines behind the same frame: what differs
+//!     line look FILE OBJECT [FROM]   where this thing stands and what its AI does, in each of 30 steps from FROM on, and in between whenever its state changes
 //!     line hand FILE [EVERY]         every so many frames a second world takes the state of the first as bytes, and both go on side by side until the next time
 //!
 //! THREADS=4 on so many threads. BACKWARDS=1: every batch from its end.
 
 use line::{Game, History};
 use std::io::Write;
+use object::Object;
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
@@ -91,6 +93,41 @@ fn turns(path: &str, words: &[&str]) -> std::io::Result<()> {
     Ok(())
 }
 
+fn look(path: &str, object: u32, from: u32) -> bool {
+    let history = history(path);
+    let mut game = begin(&history);
+    let mut last = None;
+    for (step, orders) in orders(&history) {
+        game.frame(orders);
+        let w = &game.world;
+        let Some(it) = w.find::<Object>(object).filter(|_| step >= from) else { continue };
+        let at = w[it].getPosition();
+        let mut line = format!("frame {}: {:.1}, {:.1}, {:.1}", w.frame, at.x, at.y, at.z);
+        let ai = w[it].m_ai.map(|ai| &w[ai]);
+        let state = ai.map(|ai| (ai.m_stateMachine.m_currentState, ai.m_hasPath, ai.m_waitingForPath, ai.m_isBlocked, ai.m_isBlockedAndStuck));
+        if let Some(ai) = ai {
+            let goal = ai.m_stateMachine.m_goalPosition;
+            line += &format!(
+                ", state {}, goal {:.0}, {:.0}{}{}{}{}, source {:?}, victim {:?}",
+                ai.m_stateMachine.m_currentState,
+                goal.x,
+                goal.y,
+                if ai.m_hasPath { ", has a way" } else { "" },
+                if ai.m_waitingForPath { ", waits for one" } else { "" },
+                if ai.m_isBlocked { ", blocked" } else { "" },
+                if ai.m_isBlockedAndStuck { ", stuck" } else { "" },
+                ai.m_lastCommandSource,
+                ai.m_currentVictimID
+            )
+        }
+        if step % 30 == 0 || state != last {
+            println!("{line}")
+        }
+        last = state
+    }
+    true
+}
+
 fn hand(path: &str, every: u32) -> bool {
     let history = history(path);
     let (mut first, mut second) = (begin(&history), begin(&history));
@@ -129,6 +166,9 @@ fn main() {
             true
         }
         ["turns", file, words @ ..] => turns(file, words).inspect_err(|error| eprintln!("{error}")).is_ok(),
+        ["look", file, object, from @ ..] => {
+            look(file, object.parse().expect("the number of an object"), from.first().map_or(0, |from| from.parse().expect("a frame")))
+        }
         ["hand", file] => hand(file, 30),
         ["hand", file, every] => hand(file, every.parse().expect("a number of frames")),
         ["differ", file, a, b] => {
@@ -142,7 +182,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again FILE | line hand FILE [EVERY] | line differ FILE A B");
+            println!("line again FILE | line look FILE OBJECT [FROM] | line hand FILE [EVERY] | line differ FILE A B");
             false
         }
     };

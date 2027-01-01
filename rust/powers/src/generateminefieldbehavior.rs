@@ -21,6 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use math::basetype::{Coord3D, PI, REAL_TO_INT_CEIL};
 use math::trig::{Cos, Sin};
 use math::wwmath::WWMath;
@@ -46,8 +47,13 @@ impl Snapshot for GenerateMinefieldBehavior {
         self.m_upgradeMux.xfer(xfer)?;
         self.m_generated.xfer(xfer)?;
         self.m_hasTarget.xfer(xfer)?;
-        self.m_upgraded.xfer(xfer)?;
+        if !RTS::GENERALS() {
+            self.m_upgraded.xfer(xfer)?
+        }
         self.m_target.xfer(xfer)?;
+        if RTS::GENERALS() {
+            return Ok(());
+        }
         xfer::counted::<u8, _>(&mut self.m_mineList, xfer)
     }
 }

@@ -29,20 +29,20 @@ pub const HUGE_DAMAGE_AMOUNT: Real = 999999.0;
 fields! {
     /// The input data
     #[derive(Clone, Copy)]
-    pub struct DamageInfoInput, version 3 {
+    pub struct DamageInfoInput, version 3 (generals 1) {
         m_sourceID: ObjectID, save;
         m_sourcePlayerMask: u16, save;
         m_damageType: DamageType = DamageType::DAMAGE_EXPLOSION, save;
         m_damageFXOverride: DamageType = DamageType::DAMAGE_UNRESISTABLE, save(since 2);
         m_deathType: DeathType = DeathType::DEATH_NORMAL, save;
         m_amount: Real, save;
-        m_kill: bool, save;
-        m_damageStatusType: ObjectStatusTypes, save;
+        m_kill: bool, save(zero hour);
+        m_damageStatusType: ObjectStatusTypes, save(zero hour);
         /// This represents the incoming damage vector
-        m_shockWaveVector: Coord3D, save;
-        m_shockWaveAmount: Real, save;
-        m_shockWaveRadius: Real, save;
-        m_shockWaveTaperOff: Real, save;
+        m_shockWaveVector: Coord3D, save(zero hour);
+        m_shockWaveAmount: Real, save(zero hour);
+        m_shockWaveRadius: Real, save(zero hour);
+        m_shockWaveTaperOff: Real, save(zero hour);
         m_sourceTemplate: ThingTemplateRef, save(since 3);
     }
 }

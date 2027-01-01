@@ -20,7 +20,7 @@
 
 use crate::*;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 
 /// What MissileLauncherBuildingUpdate writes as the frame in which the power is ready when it refuses a launch.
@@ -110,7 +110,15 @@ impl SpecialPowerModule {
         let Some(me) = w.owner::<_, Object>(this) else { return false };
         let power = data::<SpecialPowerModuleData>(w, this).m_specialPowerTemplate;
         // tell our update modules that we intend to do this special power. Once it is executed, don't try to execute any more. Else multi-level spectres launch 2 or 3 at once.
-        for module in specialPowerUpdates(w, me) {
+        let modules = specialPowerUpdates(w, me);
+        // The first game tells all of them, and asks nobody.
+        if RTS::GENERALS() {
+            for module in &modules {
+                SpecialPowerUpdateInterface::initiateIntentToDoSpecialPower(w, *module, power, target, commandOptions);
+            }
+            return !modules.is_empty();
+        }
+        for module in modules {
             if SpecialPowerUpdateModule::doesSpecialPowerUpdatePassScienceTest(w, module)
                 && SpecialPowerUpdateInterface::initiateIntentToDoSpecialPower(w, module, power, target, commandOptions)
             {

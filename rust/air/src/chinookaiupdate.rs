@@ -28,7 +28,7 @@ use fields::fields;
 use math::basetype::{Coord3D, RTS, sqr};
 use math::matrix3d::Matrix3D;
 use object::{ParkingPlaceBehaviorInterface as Parking, *};
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, ofGame, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -43,7 +43,7 @@ fields! {
 }
 impl Snapshot for ChinookAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let version = xferVersion(xfer, 2)?;
+        let version = xferVersion(xfer, ofGame(2, 1))?;
         self.base.xfer(xfer)?;
         self.m_hasPendingCommand.xfer(xfer)?;
         if self.m_hasPendingCommand {

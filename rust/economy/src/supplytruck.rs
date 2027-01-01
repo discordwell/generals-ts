@@ -24,7 +24,7 @@ use crate::*;
 use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 use players::*;
 use world::{Is, Mine, W};
@@ -80,6 +80,16 @@ fn ownerNotDockingOrIdle<T: Truck>(w: &W, this: Mine<T>) -> bool {
 fn ownerPlayerCommanded<T: Truck>(w: &W, this: Mine<T>) -> bool {
     w[this.up::<AIUpdateInterface>()].m_lastCommandSource == CommandSourceType::CMD_FROM_PLAYER
 }
+/// The first game goes by who is idle or docks, and a player's order is none of it.
+fn ownerBusyAgain<T: Truck>(w: &W, this: Mine<T>) -> bool {
+    !RTS::GENERALS() && ownerPlayerCommanded(w, this)
+}
+fn ownerIdleOfOld<T: Truck>(w: &W, this: Mine<T>) -> bool {
+    RTS::GENERALS() && ownerIdle(w, this)
+}
+fn ownerDockingOfOld<T: Truck>(w: &W, this: Mine<T>) -> bool {
+    RTS::GENERALS() && ownerDocking(w, this)
+}
 fn ownerAvailableForSupplying<T: Truck>(w: &W, this: Mine<T>) -> bool {
     SupplyTruckInterface::isAvailableForSupplying(w, this.idx().up()) && ownerIdle(w, this)
 }
@@ -98,7 +108,7 @@ pub const fn truckStates<T: Truck>() -> [State<T>; 5] {
         const IDLE: &'static [Condition<T>] =
             &[(isForcedIntoBusyState, BUSY), (isForcedIntoWantingState, WANTING), (ownerDocking, DOCKING), (ownerNotDockingOrIdle, BUSY)];
         const WANTING: &'static [Condition<T>] = &[(ownerDocking, DOCKING), (ownerNotDockingOrIdle, BUSY)];
-        const REGROUPING: &'static [Condition<T>] = &[(ownerPlayerCommanded, BUSY)];
+        const REGROUPING: &'static [Condition<T>] = &[(ownerBusyAgain, BUSY), (ownerIdleOfOld, IDLE), (ownerDockingOfOld, DOCKING)];
         const DOCKING: &'static [Condition<T>] = &[(isForcedIntoBusyState, BUSY), (ownerAvailableForSupplying, WANTING), (ownerNotDockingOrIdle, BUSY)];
     }
     [
@@ -119,11 +129,16 @@ pub const fn truckStates<T: Truck>() -> [State<T>; 5] {
             conditions: Of::<T>::IDLE,
             ..State::waits(IDLE, BUSY, BUSY)
         },
-        State { onEnter: forcedOnce, update: wantDock, conditions: Of::<T>::WANTING, ..State::waits(WANTING, BUSY, REGROUPING) },
+        State {
+            onEnter: |w, this| if RTS::GENERALS() { Continue } else { forcedOnce(w, this) },
+            update: wantDock,
+            conditions: Of::<T>::WANTING,
+            ..State::waits(WANTING, BUSY, REGROUPING)
+        },
         State {
             onEnter: goHome,
             // Once we have regrouped, chill with the regrouping.  We will succeed to Wanting, which can handle Busy.
-            update: |w, this| if ownerIdle(w, this) { Success } else { Continue },
+            update: |w, this| if !RTS::GENERALS() && ownerIdle(w, this) { Success } else { Continue },
             conditions: Of::<T>::REGROUPING,
             ..State::waits(REGROUPING, WANTING, BUSY)
         },
@@ -156,9 +171,14 @@ fn goHome<T: Truck>(w: &mut W, this: Mine<T>) -> StateReturn {
     let (me, ai) = (w.me().idx(), this.up::<AIUpdateInterface>());
     let Some(player) = Object::getControllingPlayer(w, me) else { return Failure };
     w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID;
+    // If we are forced to regroup, and we have boxes, we want to wait for the player to rebuild a supply center & go to it.
+    if RTS::GENERALS() {
+        let isLoaded = SupplyTruckInterface::getNumberBoxes(w, ai.idx()) > 0;
+        *w[this].load().wants = isLoaded
+    }
     let homes = [KindOfType::KINDOF_CASH_GENERATOR, KindOfType::KINDOF_COMMANDCENTER, KindOfType::KINDOF_STRUCTURE];
     let Some(home) = homes.into_iter().find_map(|kind| Player::findClosestByKindOf(w, player, me, KindOfMaskType::of([kind]))) else { return Failure };
-    if getDistanceSquared(w, me, home, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D) < REGROUP_SUCCESS_DISTANCE_SQUARED {
+    if !RTS::GENERALS() && getDistanceSquared(w, me, home, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D) < REGROUP_SUCCESS_DISTANCE_SQUARED {
         return Continue; // Don't say Success so we don't spin the machine.  After one update we'll go back.
     }
     let options = FindPositionOptions { maxRadius: 100.0, ..Default::default() };

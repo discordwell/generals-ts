@@ -30,6 +30,8 @@ use world::{Order, World};
 fn theRules(game: Option<&str>, isOptimized: bool) -> Rules {
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
+    // The first game has no other one beside it.
+    math::basetype::RTS::setGenerals(page::folders()[1].list("").is_empty());
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }

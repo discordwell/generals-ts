@@ -407,6 +407,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `engine`, `web`, `page` | The whole for a page or a program; what the page calls; what it calls of the page |
 | `limit` | What many computer players cost, minute by minute: how long a step takes in the middle, for 95 and 99 of 100 and at worst, and for what. `node judge/limit.ts <Zero Hour> --threads 1,8 --ways native,node,page -- computers=64 minutes=5,10` plays them everywhere and says whether all came to the same |
 | `saves` | Saved games of the original: read (things, teams, players, water, what the scripts have said of the rules), and written again byte for byte. A block that no crate knows yet goes on as it was |
+| `travel` | Units sent over every map: who does not arrive |
 | `fight` | The small fight in both orders, for tests and measuring; `judge/fight.ts` has the same rules |
 | `rules` | What the INI files say: things with the data of all their modules, weapons, armor, locomotors, sciences, upgrades, special powers, object creation lists, sides, ranks, crates, command buttons and sets, what is said to computer players, global data. `Rules::load` reads a player's folder as the game does, in some 10 ms. In Optimized `repairFiles` mends the faults in the files themselves, before the map's rules. `Overridables` has what a map changes until its game ends |
 | `assets` | Models, animations and the pictures on them by their names, from the player's files, as `draw` takes them |
@@ -446,6 +447,8 @@ a place to shoot from 295. With `--many gap,500 --last 60` and then `march=6000 
 through a gap 426 are there after 6,000 frames and half of them after 1,840; in TypeScript 429 and 2,157.
 
 `node judge/rustmaps.ts <Zero Hour>` plays all 64 maps of the game natively and in the fast order, each with as many computer players as it has places, for three minutes: which one stops, how long a frame takes, and what is asked for that nobody has written yet, the most wanted first.
+
+`rust/x run travel` sends a tank, a light vehicle and a soldier over every map to each start, each supply and each tech building, natively and in some seconds a map: who does not arrive, where he stands and what his AI does. `ours=maps` takes the maps of this repository. `node judge/travel.ts <Zero Hour>` asks both engines the same.
 
 `node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 

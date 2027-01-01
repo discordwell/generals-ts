@@ -22,7 +22,10 @@
 use crate::*;
 use enums::{ObjectStatusTypes, WaypointID};
 use fields::fields;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
+
+/// Of a power that nobody has turned
+pub const INVALID_ANGLE: Real = -100.0;
 
 fields! {
     #[derive(Clone)]
@@ -96,7 +99,7 @@ impl SpecialPowerModule {
         if Self::isForbidden(w, this) {
             return 0.0;
         }
-        if it.m_pausedCount > 0 && it.m_pausedPercent == 1.0 {
+        if it.m_pausedCount > 0 && it.m_pausedPercent == 1.0 && !RTS::GENERALS() {
             return PERCENT_WHILE_PAUSED; // Don't consider it ready if paused.
         }
         if Self::isReady(w, this) {
@@ -121,7 +124,9 @@ impl SpecialPowerModule {
         let now = w.getFrame();
         w[this].m_availableOnFrame = frame;
         // If a script should change the ready frame, we need to update the paused frame. This value isn't used directly to determine if paused or not... it uses m_pausedCount.
-        w[this].m_pausedOnFrame = now
+        if !RTS::GENERALS() {
+            w[this].m_pausedOnFrame = now
+        }
     }
     /// Nobody may use it: its object is disabled, or not finished yet.
     pub fn isLocked(w: &W, this: Idx<SpecialPowerModule>) -> bool {

@@ -872,6 +872,14 @@ class Robot {
     this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}. Copies: ${await this.ask(() => eyes.copies(), null)}`)
   }
 
+  /** Presses a button of the main menu until `window` is there: while the menu slides in, the original does not take a click. */
+  private async enter(button: string, window: string): Promise<void> {
+    for (let tries = 0; tries < 5 && !(await this.shows(window)); tries++) {
+      if (await this.shows(button)) await this.press(button, 20)
+      await this.wait(10, 1500)
+    }
+  }
+
   private shows(name: string): Promise<boolean> {
     return this.ask(name => eyes.window(name) !== null, name)
   }
@@ -1332,8 +1340,8 @@ class Robot {
       this.say(`chose ${size}, the picture has ${width}x${height}`)
       if (!size.includes(String(width))) this.fault('the resolution that was chosen does not come')
       await this.wait(10, 2000)
-      await this.press('MainMenu.wnd:ButtonLoadReplay', 20)
-      await this.press('MainMenu.wnd:ButtonLoadGame', 20)
+      await this.enter('MainMenu.wnd:ButtonLoadReplay', 'MainMenu.wnd:ButtonLoadGame')
+      await this.enter('MainMenu.wnd:ButtonLoadGame', 'SaveLoad.wnd:ListboxGames')
       await this.checkTexts()
       await this.choose('SaveLoad.wnd:ListboxGames', 0, false)
       await this.shot('load')
@@ -1352,8 +1360,8 @@ class Robot {
 
       if (await this.shows('SaveLoad.wnd:ButtonBack')) await this.press('SaveLoad.wnd:ButtonBack', 20)
       if (await this.shows('SkirmishGameOptionsMenu.wnd:ButtonBack')) await this.press('SkirmishGameOptionsMenu.wnd:ButtonBack', 20)
-      if (!(await this.shows('MainMenu.wnd:ButtonReplay'))) await this.press('MainMenu.wnd:ButtonLoadReplay', 20)
-      await this.press('MainMenu.wnd:ButtonReplay', 20)
+      await this.enter('MainMenu.wnd:ButtonLoadReplay', 'MainMenu.wnd:ButtonReplay')
+      await this.enter('MainMenu.wnd:ButtonReplay', 'ReplayMenu.wnd:ListboxReplayFiles')
       await this.checkTexts()
       this.say(`recordings: ${(await this.ask(name => eyes.rows(name), 'ReplayMenu.wnd:ListboxReplayFiles')).length}`)
       await this.choose('ReplayMenu.wnd:ListboxReplayFiles', 0, false)

@@ -20,6 +20,7 @@
 
 use crate::*;
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 use text::{AsciiString, UnicodeString};
 use world::{Idx, Now, World};
@@ -62,7 +63,7 @@ pub fn newGame(w: &mut World, sides: &[Side]) {
             m_playerDisplayName: side.displayName.clone(),
             m_playerTemplate: side.template,
             m_side: template.m_side.clone(),
-            m_baseSide: template.m_baseSide.clone(),
+            m_baseSide: if RTS::GENERALS() { template.m_side.clone() } else { template.m_baseSide.clone() },
             m_playerType: side.playerType,
             m_isSkirmishAI: side.isSkirmishAI,
             // Without any template it is a test, or nobody.

@@ -23,7 +23,7 @@ use fields::fields;
 
 fields! {
     #[derive(Clone)]
-    pub struct StealthUpdate : UpdateModule, version 2 {
+    pub struct StealthUpdate : UpdateModule, version 2 (generals 1) {
         m_stealthAllowedFrame: u32, save;
         m_detectionExpiresFrame: u32, save;
         m_enabled: bool, save;

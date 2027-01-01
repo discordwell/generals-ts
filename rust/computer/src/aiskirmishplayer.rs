@@ -21,7 +21,7 @@
 use crate::*;
 use economy::BuildAssistant;
 use enums::BuildAssistant_LocalLegalToBuildOptions as Options;
-use math::basetype::{PI, sqr};
+use math::basetype::{PI, RTS, sqr};
 use math::wwmath::WWMath;
 use members::members;
 use text::AsciiString;
@@ -109,7 +109,7 @@ impl AISkirmishPlayer {
     fn keepBuilding(w: &mut Now, ai: Idx<AIPlayer>, bldg: Obj) -> bool {
         let player = w[ai].m_player;
         let mut builder = w.findObjectByID(w[bldg].m_builderID);
-        if let Some(dozer) = builder
+        if let Some(dozer) = builder.filter(|_| !RTS::GENERALS())
             && (Object::getControllingPlayer(w, dozer) != Some(player) || w[dozer].isDisabledByType(DisabledType::DISABLED_UNMANNED))
         {
             // I don't expect this dozer to work well with me.

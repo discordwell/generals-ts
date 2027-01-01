@@ -32,7 +32,7 @@ use math::wwmath::WWMath;
 use object::*;
 use rules::RailroadBehaviorModuleData;
 use std::sync::Arc;
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, ofGame, xferVersion};
 
 use RailroadBehavior_ConductorState as Conductor;
 
@@ -96,7 +96,7 @@ fields! {
 }
 impl Snapshot for RailroadBehavior {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let version = xferVersion(xfer, 3)?;
+        let version = xferVersion(xfer, ofGame(3, 2))?;
         if version >= 2 {
             self.base.xfer(xfer)?;
             self.m_nextStationTask.xfer(xfer)?;

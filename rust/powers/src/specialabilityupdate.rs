@@ -26,7 +26,7 @@ use contain::OpenContainMembers;
 use damage::*;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord3D, PI};
+use math::basetype::{Coord3D, PI, RTS};
 use moving::PhysicsBehaviorMembers;
 use object::*;
 use players::PlayerMembers;
@@ -140,6 +140,7 @@ impl SpecialAbilityUpdate {
             && AIUpdateInterface::isMoving(w, ai.idx())
             && Self::isPowerCurrentlyInUse(w, this.idx(), None)
             && !w[this].m_facingInitiated
+            && !RTS::GENERALS()
         {
             return Self::onExit(w, this, false);
         }
@@ -223,10 +224,18 @@ impl SpecialAbilityUpdate {
         }
         let isHidden = w[target].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !w[target].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
         let isPreparing = w[this].m_prepFrames != 0;
+        let isOurs = w[target].m_team == w[w.me()].m_team;
+        if RTS::GENERALS() {
+            return match kind {
+                T::SPECIAL_INFANTRY_CAPTURE_BUILDING | T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING | T::SPECIAL_HACKER_DISABLE_BUILDING => isOurs,
+                T::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES | T::SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK => isHidden,
+                _ => false,
+            };
+        }
         match kind {
             // it's been captured by a colleague! we should stop.
             T::SPECIAL_INFANTRY_CAPTURE_BUILDING | T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING | T::SPECIAL_HACKER_DISABLE_BUILDING => {
-                w[target].m_team == w[w.me()].m_team || isHidden && isPreparing
+                isOurs || isHidden && isPreparing
             }
             T::SPECIAL_BLACKLOTUS_STEAL_CASH_HACK | T::SPECIAL_BOOBY_TRAP => isHidden && isPreparing,
             T::SPECIAL_REMOTE_CHARGES | T::SPECIAL_TIMED_CHARGES => isHidden && isPreparing && !Self::needToUnpack(w, this),
@@ -299,7 +308,7 @@ impl SpecialAbilityUpdate {
             T::SPECIAL_INFANTRY_CAPTURE_BUILDING,
             T::SPECIAL_BOOBY_TRAP,
         ];
-        for kind in exclusive {
+        for kind in exclusive.into_iter().filter(|kind| !RTS::GENERALS() || *kind != T::SPECIAL_INFANTRY_CAPTURE_BUILDING) {
             if let Some(other) = Object::findSpecialAbilityUpdate(w, me.idx(), kind).filter(|other| *other != this.idx()) {
                 let other = w.mine(other);
                 Self::onExit(w, other, false)
@@ -742,10 +751,12 @@ impl SpecialAbilityUpdate {
         w[this].m_specialObjectIDList.push(id);
         w[this].m_specialObjectEntries += 1;
         setPosition(&mut w.be(specialObject), &pos);
-        setOrientation(&mut w.be(specialObject), angle);
+        if !RTS::GENERALS() {
+            setOrientation(&mut w.be(specialObject), angle)
+        }
         // So we can get experience from it when it blows up (if applicable). Making us its producer would cause it to be an enemy.
         w[specialObject].m_experienceTracker.m_experienceSink = mine;
-        if let Some(physics) = w[specialObject].m_physics {
+        if let Some(physics) = w[specialObject].m_physics.filter(|_| !RTS::GENERALS()) {
             let pitchRate = ::object::data::<PhysicsBehaviorModuleData>(w, physics).m_centerOfMassOffset;
             w[physics].setPitchRate(pitchRate);
             w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::APPLY_FRICTION2D_WHEN_AIRBORNE, false)

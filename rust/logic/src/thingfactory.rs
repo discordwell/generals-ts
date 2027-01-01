@@ -140,7 +140,7 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
     // the helpers are done first -- even before Behaviors! -- in case a module needs to call something that uses them.
     w[more].m_smcHelper = Some(addHelper(w, me, classes::OBJECT_SMC_HELPER));
     // Inactive bodies can't take special damage since they can't take damage
-    if template.m_behaviorModuleInfo.iter().all(|info| info.class != classes::INACTIVE_BODY) {
+    if !RTS::GENERALS() && template.m_behaviorModuleInfo.iter().all(|info| info.class != classes::INACTIVE_BODY) {
         w[more].m_statusDamageHelper = Some(addHelper(w, me, classes::STATUS_DAMAGE_HELPER));
         w[more].m_subdualDamageHelper = Some(addHelper(w, me, classes::SUBDUAL_DAMAGE_HELPER))
     }
@@ -156,7 +156,9 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
         // we only need a firingtracker and wshelper if we can possibly have a weapon.
         w[more].m_wsHelper = Some(addHelper(w, me, classes::OBJECT_WEAPON_STATUS_HELPER));
         w[more].m_firingTracker = Some(addHelper(w, me, classes::FIRING_TRACKER));
-        w[more].m_tempWeaponBonusHelper = Some(addHelper(w, me, classes::TEMP_WEAPON_BONUS_HELPER))
+        if !RTS::GENERALS() {
+            w[more].m_tempWeaponBonusHelper = Some(addHelper(w, me, classes::TEMP_WEAPON_BONUS_HELPER))
+        }
     }
     for info in &template.m_behaviorModuleInfo {
         addBehavior(w, me, info.class, info.data);

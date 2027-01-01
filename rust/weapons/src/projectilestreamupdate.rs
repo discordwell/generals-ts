@@ -25,7 +25,7 @@ use object::*;
 
 fields! {
     #[derive(Clone)]
-    pub struct ProjectileStreamUpdate : UpdateModule, version 2 {
+    pub struct ProjectileStreamUpdate : UpdateModule, version 2 (generals 1) {
         /// The C++'s constructor sets a local array of this name instead, but new memory is 0 there, which is INVALID_ID.
         m_projectileIDs: [ObjectID; MAX_PROJECTILE_STREAM as usize], save;
         m_nextFreeIndex: i32, save;

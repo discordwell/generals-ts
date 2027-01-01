@@ -22,7 +22,7 @@ use bitflags::ModelConditionFlags;
 use object::*;
 use text::AsciiString;
 use world::World;
-use xfer::{Result, Saved, Xfer, XferLoad, xferVersion};
+use xfer::{Result, Saved, Xfer, XferLoad, ofGame, xferVersion};
 
 /// The conditions of all things that are there
 pub(crate) fn loadConditions(w: &mut World, bytes: &[u8]) -> Result<()> {
@@ -47,7 +47,7 @@ pub(crate) fn loadConditions(w: &mut World, bytes: &[u8]) -> Result<()> {
         let (mut objectID, mut drawableID) = (0u32, 0u32);
         objectID.xfer(&mut xfer)?;
         // The first two of Drawable::xfer
-        let version = xferVersion(&mut xfer, 7)?;
+        let version = xferVersion(&mut xfer, ofGame(7, 5))?;
         drawableID.xfer(&mut xfer)?;
         if version >= 2 {
             let mut condition = ModelConditionFlags::default();

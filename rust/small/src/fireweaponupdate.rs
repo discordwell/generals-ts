@@ -23,7 +23,7 @@ use fields::fields;
 use math::basetype::RTS;
 use object::*;
 use weapons::{ObjectWeapons, WeaponMembers};
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, ofGame, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -36,7 +36,7 @@ fields! {
 }
 impl Snapshot for FireWeaponUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let version = xferVersion(xfer, 2)?;
+        let version = xferVersion(xfer, ofGame(2, 1))?;
         self.base.xfer(xfer)?;
         self.m_rows.iter_mut().try_for_each(|weapon| weapon.get_or_insert_default().xfer(xfer))?;
         if version >= 2 { self.m_initialDelayFrame.xfer(xfer) } else { Ok(()) }

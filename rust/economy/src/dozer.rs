@@ -24,7 +24,7 @@ use bitflags::{KindOfMaskType, ModelConditionFlags, ObjectStatusMaskType};
 use damage::ActiveBodyMembers;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord2D, Coord3D};
+use math::basetype::{Coord2D, Coord3D, RTS};
 use math::vector3::Vector3;
 use object::*;
 use object::{CONSTRUCTION_COMPLETE, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_SUCCESS, INVALID_STATE_ID};
@@ -561,7 +561,9 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     // Creation is another valid and essential time to call this.  This building now Looks.
     Object_handlePartitionCellMaintenance(w, goalObject);
     // UnderConstruction just cleared, so update our upgrades
-    Object::updateUpgradeModules(w, goalObject);
+    if !RTS::GENERALS() {
+        Object::updateUpgradeModules(w, goalObject)
+    }
     showDone(w, Done::WorkEnds, goalObject, Some(dozer), 0);
     showDone(w, Done::Built, goalObject, Some(dozer), 0)
 }
@@ -754,7 +756,12 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
         AICommandType::AICMD_MOVE_AWAY_FROM_UNIT if T::STANDS_FAST => {
             // We only want to do this if we aren't busy doing dozer things. jba. Or if the other guy is a dozer too.
             let otherIsDozer = parms.m_obj.is_some_and(|other| Object::isKindOf(w, other, KindOfType::KINDOF_DOZER));
-            if otherIsDozer || isFree {
+            if RTS::GENERALS() && isFree {
+                // Without a break in the C++: it goes on as if it had to repair the other.
+                AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI);
+                return dozerDoCommand(w, this, &AICommandParms { m_cmd: AICommandType::AICMD_REPAIR, ..parms.clone() });
+            }
+            if !RTS::GENERALS() && (otherIsDozer || isFree) {
                 AIUpdateInterface::aiDoCommand(w, ai, parms)
             }
         }

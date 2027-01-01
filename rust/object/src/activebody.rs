@@ -28,7 +28,7 @@ fields! {
     pub struct ActiveBody : BodyModule, version 1 {
         m_currentHealth: Real, save;
         /// Starts at zero and goes up. Inherited modules will do something when "subdued".
-        m_currentSubdualDamage: Real, save;
+        m_currentSubdualDamage: Real, save(zero hour);
         /// previous health value before current health change op
         m_prevHealth: Real, save;
         m_maxHealth: Real, save;

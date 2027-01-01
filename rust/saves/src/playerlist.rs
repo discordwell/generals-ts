@@ -22,13 +22,14 @@
 
 use crate::*;
 use enums::*;
+use math::basetype::RTS;
 use object::*;
 use players::Side;
 use std::collections::BTreeMap;
 use teams::TeamFactoryMembers;
 use text::AsciiString;
 use world::{Idx, Now, World};
-use xfer::{Error, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, countedMap, xferVersion};
+use xfer::{Error, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, countedMap, each, ofGame, xferVersion};
 
 type Done = xfer::Result<()>;
 pub(crate) const PLAYERS: &[u8] = b"CHUNK_Players";
@@ -129,10 +130,12 @@ fn xferPlayer(w: &mut Now, this: Idx<Player>, xfer: &mut Linked) -> Done {
     xfer.xferUpgradeMask(&mut player.m_upgradesCompleted.0)?;
 
     // Energy: the buildings give theirs anew when they are loaded.
-    xferVersion(xfer, 3)?;
+    xferVersion(xfer, ofGame(3, 2))?;
     let mut owningPlayerIndex = player.m_playerIndex as i32;
     owningPlayerIndex.xfer(xfer)?;
-    player.m_energy.m_powerSabotagedTillFrame.xfer(xfer)?;
+    if !RTS::GENERALS() {
+        player.m_energy.m_powerSabotagedTillFrame.xfer(xfer)?
+    }
 
     // team prototypes: this is only the fact that they are on this player, not the data itself
     let mut prototypes: Vec<u32> = player.m_playerTeamPrototypes.clone().into_iter().map(|it| w[it].m_id).collect();
@@ -179,6 +182,10 @@ fn xferPlayer(w: &mut Now, this: Idx<Player>, xfer: &mut Linked) -> Done {
         let mut attacked = player.m_attackedBy.has(i);
         attacked.xfer(xfer)?;
         player.m_attackedBy.set(i, attacked)
+    }
+    if RTS::GENERALS() {
+        each(&mut player.m_visionSpiedBy, xfer)?;
+        player.m_visionSpiedMask.xfer(xfer)?
     }
     player.m_cashBountyPercent.xfer(xfer)?;
     score(&mut player.m_scoreKeeper, player.m_playerIndex, xfer)?;

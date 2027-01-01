@@ -34,7 +34,7 @@ use powers::GenerateMinefieldBehavior;
 use rules::DeliverPayloadNugget;
 use text::AsciiString;
 use weapons::{ObjectWeapons, SmartBombTargetHomingUpdate};
-use xfer::{Saved, Snapshot, Xfer, xferVersion};
+use xfer::{Saved, Snapshot, Xfer, ofGame, xferVersion};
 
 fields! {
     #[derive(Clone)]
@@ -123,7 +123,7 @@ fields! {
 }
 impl Snapshot for DeliverPayloadAIUpdate {
     fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
-        let version = xferVersion(xfer, 5)?;
+        let version = xferVersion(xfer, ofGame(5, 3))?;
         self.base.xfer(xfer)?;
         self.m_targetPos.xfer(xfer)?;
         self.m_moveToPos.xfer(xfer)?;

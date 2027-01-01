@@ -26,6 +26,7 @@ use economy::BuildAssistant;
 use enums::{KindOfType, ObjectID, ObjectStatusTypes};
 use ground::TerrainLogic;
 use math::basetype::ICoord2D;
+use math::basetype::RTS;
 use object::*;
 use rules::Rules;
 use std::collections::BTreeMap;
@@ -33,7 +34,7 @@ use std::sync::Arc;
 use text::{AsciiString, shown};
 use thing::ObjectMembers;
 use world::World;
-use xfer::{Error, Result, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, xferVersion};
+use xfer::{Error, Result, Saved, Snapshot, Xfer, XferLoad, XferMode, XferSave, counted, ofGame, xferVersion};
 
 /// Where an object's block lies, and what has to be known of it before it can be made
 struct Head<'a> {
@@ -66,7 +67,7 @@ fn heads<'a>(bytes: &'a [u8], xfer: &mut XferLoad<'a>) -> Result<Vec<Head<'a>>> 
         // The first four of Object::xfer
         let mut head = XferLoad::new(block);
         let (mut id, mut mtx, mut team) = (0u32, math::matrix3d::Matrix3D::default(), 0u32);
-        xferVersion(&mut head, 9)?;
+        xferVersion(&mut head, ofGame(9, 7))?;
         id.xfer(&mut head)?;
         mtx.xfer(&mut head)?;
         team.xfer(&mut head)?;
@@ -78,7 +79,7 @@ fn heads<'a>(bytes: &'a [u8], xfer: &mut XferLoad<'a>) -> Result<Vec<Head<'a>>> 
 /// The block of GameLogic. The areas of the map come back as they are.
 pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, bytes: &[u8]) -> Result<Vec<u8>> {
     let mut xfer = XferLoad::new(bytes);
-    xferVersion(&mut xfer, 10)?;
+    xferVersion(&mut xfer, ofGame(10, 9))?;
     let mut frame = 0u32;
     frame.xfer(&mut xfer)?;
     let heads = heads(bytes, &mut xfer)?;
@@ -229,7 +230,7 @@ fn xferBehindObjects(w: &mut World, campaign: &[u8], areas: &mut Vec<u8>, xfer: 
     logic.m_scriptHulkMaxLifetimeOverride.xfer(xfer)?;
     endedByNoName(&mut logic.m_controlBarOverrides, xfer)?;
     logic.m_rankPointsToAddAtGameStart.xfer(xfer)?;
-    logic.m_superweaponRestriction.xfer(xfer)
+    if RTS::GENERALS() { Ok(()) } else { logic.m_superweaponRestriction.xfer(xfer) }
 }
 /// The points of each area out of these bytes onto the map, or back
 fn moveWater(w: &mut World, areas: &mut [u8], isLoading: bool) {
@@ -329,7 +330,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
 pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, mut areas: Vec<u8>) -> Result<Vec<u8>> {
     let list: Vec<Obj> = w.the::<GameLogic>().objects.iter().rev().copied().collect();
     let mut xfer = XferSave::default();
-    xferVersion(&mut xfer, 10)?;
+    xferVersion(&mut xfer, ofGame(10, 9))?;
     w.frame.xfer(&mut xfer)?;
 
     let mut toc: Vec<AsciiString> = Vec::new();

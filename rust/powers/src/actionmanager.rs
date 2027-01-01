@@ -20,7 +20,7 @@
 
 use crate::*;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use object::*;
 
 /// One object that answers what somebody may do: `ActionManager::canCaptureBuilding(w, soldier, building, source)`.
@@ -131,7 +131,7 @@ impl ActionManager {
             && !isObjectShroudedForAction(w, obj, target, source)
             && Object::getRelationship(w, obj, target) == Relationship::ENEMIES
             && Object::isKindOf(w, target, K::KINDOF_VEHICLE)
-            && !Object::isKindOf(w, target, K::KINDOF_DRONE)
+            && (RTS::GENERALS() || !Object::isKindOf(w, target, K::KINDOF_DRONE))
             && !w[target].testStatus(S::OBJECT_STATUS_AIRBORNE_TARGET)
             && !w[target].isDisabledByType(DisabledType::DISABLED_UNMANNED)
     }
@@ -146,7 +146,7 @@ impl ActionManager {
         Object::getRelationship(w, obj, target) == Relationship::ENEMIES
             && Object::isKindOf(w, target, K::KINDOF_VEHICLE)
             && !Object::isKindOf(w, target, K::KINDOF_AIRCRAFT)
-            && !Object::isKindOf(w, target, K::KINDOF_DRONE)
+            && (RTS::GENERALS() || !Object::isKindOf(w, target, K::KINDOF_DRONE))
             && Self::wouldEnter(w, obj, target, source, CrateKind::HIJACK)
     }
     pub fn canSabotageBuilding(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
@@ -180,7 +180,7 @@ impl ActionManager {
             | T::EARLY_SPECIAL_REPAIR_VEHICLES | T::SPECIAL_GPS_SCRAMBLER | T::SLTH_SPECIAL_GPS_SCRAMBLER | T::SPECIAL_ARTILLERY_BARRAGE | T::SPECIAL_FRENZY | T::EARLY_SPECIAL_FRENZY
             | T::SPECIAL_PARTICLE_UPLINK_CANNON | T::SUPW_SPECIAL_PARTICLE_UPLINK_CANNON | T::LAZR_SPECIAL_PARTICLE_UPLINK_CANNON | T::SPECIAL_CLEANUP_AREA | T::SPECIAL_SNEAK_ATTACK
             | T::SPECIAL_BATTLESHIP_BOMBARDMENT => !isShrouded(w, obj, loc),
-            T::SPECIAL_SPY_SATELLITE | T::SPECIAL_RADAR_VAN_SCAN | T::SPECIAL_SPY_DRONE | T::SPECIAL_HELIX_NAPALM_BOMB => TerrainLogic_getExtent(w).isInRegionNoZ(loc),
+            T::SPECIAL_SPY_SATELLITE | T::SPECIAL_RADAR_VAN_SCAN | T::SPECIAL_SPY_DRONE | T::SPECIAL_HELIX_NAPALM_BOMB => RTS::GENERALS() || TerrainLogic_getExtent(w).isInRegionNoZ(loc),
             T::SPECIAL_LAUNCH_BAIKONUR_ROCKET => true,
             _ => false,
         }
