@@ -57,7 +57,12 @@ impl SpyVisionUpdate {
                 Self::doActivationWork(w, own(this), new, true)
             }
         }),
-        onDisabledEdge: Some(|w, this, nowDisabled| Self::setDisabledUntilFrame(w, own(this), if nowDisabled { u32::MAX } else { 0 })),
+        // In the first game nobody hears of it.
+        onDisabledEdge: Some(|w, this, nowDisabled| {
+            if !RTS::GENERALS() {
+                Self::setDisabledUntilFrame(w, own(this), if nowDisabled { u32::MAX } else { 0 })
+            }
+        }),
         loadPostProcess: Some(|w, this| {
             let this = own::<Self>(this);
             if RTS::GENERALS() {
