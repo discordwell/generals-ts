@@ -11,7 +11,7 @@ import {
 import type { Ref } from '../engine/ref.ts'
 import { mp3Milliseconds, mp3Reckoned } from '../formats/mp3.ts'
 import { soundSeconds } from '../formats/soundlength.ts'
-import { type Wav, decodeWav, encodeWav, parseWav } from '../formats/wav.ts'
+import { type Wav, decodeWav, encodeWav, isOurs, parseWav } from '../formats/wav.ts'
 import type { FilesFolder } from './disk.ts'
 import type { Link } from './link.ts'
 import type { Order, Orders } from './miles-orders.ts'
@@ -253,7 +253,7 @@ export class Miles implements MilesSoundSystem {
     let sound = this.sounds.get(image)
     if (!sound) {
       const wav = parseWav((offset, count) => image.subarray(offset, offset + count), image.length)
-      if (!wav) return null
+      if (!wav || !isOurs(wav)) return null
       sound = { number: ++this.lastSound, wav, told: false }
       this.sounds.set(image, sound)
     }

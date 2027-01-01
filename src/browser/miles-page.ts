@@ -1,6 +1,6 @@
 // The page's half of the Miles Sound System: plays what the worker orders (miles.ts) with Web Audio.
 
-import { decodeWav, parseWav } from '../formats/wav.ts'
+import { decodeWav, isOurs, parseWav } from '../formats/wav.ts'
 import type { Link } from './link.ts'
 import { CHANGE_SIZE, type Order, type Orders } from './miles-orders.ts'
 import { CHANNELS, type Layout, type Place, type Speakers, layoutOf, shares } from './speakers.ts'
@@ -574,7 +574,7 @@ export class MilesPage implements Desk {
     void file.arrayBuffer().then(content => {
       const bytes = new Uint8Array(content)
       const wav = parseWav((offset, count) => bytes.subarray(offset, offset + count), bytes.length)
-      if (wav && wav.samples > 0) clip.setBuffer(bufferOf(decodeWav(wav, bytes.subarray(wav.offset, wav.offset + wav.length)), wav.channels, wav.rate))
+      if (wav && isOurs(wav) && wav.samples > 0) clip.setBuffer(bufferOf(decodeWav(wav, bytes.subarray(wav.offset, wav.offset + wav.length)), wav.channels, wav.rate))
     })
     return clip
   }

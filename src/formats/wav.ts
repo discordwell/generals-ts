@@ -73,8 +73,12 @@ const STEP = [
   18500, 20350, 22385, 24623, 27086, 29794, 32767,
 ]
 
-/** The samples with 16 bits, those of the channels in turn. */
+/** Whether decodeWav can read it. A file of a mod or a pack may be anything else, as µ-law, floating point, or an MP3 in the head of a WAV. */
+export const isOurs = ({ format, bits, blockAlign, channels }: Wav): boolean => (format === WAVE_FORMAT_PCM && (bits === 8 || bits === 16)) || (format === WAVE_FORMAT_IMA_ADPCM && samplesOf(blockAlign, channels) > 0)
+
+/** The samples with 16 bits, those of the channels in turn. None of one that is not `isOurs`. */
 export function decodeWav(wav: Wav, data: Uint8Array): Int16Array<ArrayBuffer> {
+  if (!isOurs(wav)) return new Int16Array(0)
   const { channels, samples, blockAlign } = wav
   const out = new Int16Array(samples * channels)
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength)

@@ -160,3 +160,26 @@ test('with Original our own models have no picture on the card, and they come ag
     Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
   }
 })
+
+test('a file that names its parts over and over is refused before anything is worked out, and so are corners outside of the world', () => {
+  const changed = (change: (json: Gltf) => void): Uint8Array => {
+    const good = file(), view = new DataView(good.buffer), size = view.getUint32(12, true), json = JSON.parse(new TextDecoder().decode(good.subarray(20, 20 + size))) as Gltf
+    change(json)
+    const text = new TextEncoder().encode(JSON.stringify(json)), wide = (text.length + 3) & ~3, all = new Uint8Array(good.length - size + wide).fill(32, 0, 20 + wide), out = new DataView(all.buffer)
+    all.set(good.subarray(0, 20))
+    all.set(text, 20)
+    all.set(good.subarray(20 + size), 20 + wide)
+    out.setUint32(8, all.length, true)
+    out.setUint32(12, wide, true)
+    return all
+  }
+  assert.equal(readOwnModel(changed(() => {})).meshes.length, 2)
+  const began = performance.now()
+  // 100,000 nodes with a skin of 100,000 joints are some megabytes, and were ten thousand million matrices.
+  assert.throws(() => readOwnModel(changed(json => void (json.nodes!.push(...Array.from({ length: 100_000 }, () => ({ mesh: 0, skin: 0 }))), json.skins![0]!.joints.push(...new Array<number>(100_000).fill(0))))), /nodes/)
+  assert.throws(() => readOwnModel(changed(json => void json.skins![0]!.joints.push(...new Array<number>(100_000).fill(0)))), /bones/)
+  assert.throws(() => readOwnModel(changed(json => void json.meshes![0]!.primitives.push(...Array.from({ length: 5000 }, () => json.meshes![0]!.primitives[0]!)))), /pieces/)
+  assert.throws(() => readOwnModel(changed(json => void json.nodes!.forEach((node, i) => void (node.children = [(i + 1) % json.nodes!.length])))), /ring/)
+  for (const translation of [[1e30, 0, 0], [0, 'x', 0]]) assert.throws(() => readOwnModel(changed(json => void (json.nodes![0]!.translation = translation as number[]))), /outside of the world/, String(translation))
+  assert.ok(performance.now() - began < 2000)
+})

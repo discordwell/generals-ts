@@ -64,6 +64,17 @@ export function mp3Milliseconds(read: (offset: number, count: number) => Uint8Ar
   return 0
 }
 
+/** So many samples its frames have, in two channels each, whatever a table at its head says */
+export function mp3Samples(bytes: Uint8Array): number {
+  let all = 0
+  for (let at = mp3Start(bytes); at + 4 <= bytes.length;) {
+    const frame = mp3Frame(bytes, at)
+    all += frame ? 2 * frame.samples : 0
+    at += frame ? frame.length : 1
+  }
+  return all
+}
+
 /** What Miles says of a file: its whole size by the rate of its first frame, tags and all. */
 export function mp3Reckoned(read: (offset: number, count: number) => Uint8Array, size: number): number {
   const bytes = read(mp3Start(read(0, 10)), 8192)

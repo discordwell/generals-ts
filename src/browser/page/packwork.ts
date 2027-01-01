@@ -4,8 +4,8 @@
 import { type Changes, MapUtilFile, mountFolder, type PackMark, readChanges } from '../../engine/all.ts'
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
-import { soundSeconds } from '../../formats/soundlength.ts'
-import { encodeWav, parseWav } from '../../formats/wav.ts'
+import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
+import { encodeWav, isOurs, parseWav } from '../../formats/wav.ts'
 import type { OwnAddress } from '../cratemodels.ts'
 import { movements } from './pagemodels.ts'
 import { LOOKS, type Look, PICTURE, SECONDS } from '../../packs/assets.ts'
@@ -61,9 +61,12 @@ function sizeOf(bytes: Uint8Array): PictureSize {
   if (width === 0 || height === 0 || width > PICTURE.side || height > PICTURE.side || width * height > PICTURE.points) throw new Error(`it has ${width} by ${height} points, and ${PICTURE.side} are the most on a side, ${PICTURE.points >> 20} million in all`)
   return size
 }
-/** `shade`: how much of it goes, where words stand before it */
-async function textureOf(bytes: Bytes, widest: number, highest: number, shade: number): Promise<{ width: number; height: number; tga: Bytes }> {
-  const { width, height, type } = sizeOf(bytes), picture = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none' }).catch(() => { throw new Error('it is broken') })
+/** `shade`: how much of it goes, where words stand before it. `room`: so many bytes are free for it */
+async function textureOf(bytes: Bytes, widest: number, highest: number, shade: number, room: number): Promise<{ width: number; height: number; tga: Bytes }> {
+  const { width, height, type } = sizeOf(bytes)
+  // Before it is unpacked: five hundred of them would take a minute, and then be thrown away.
+  if (4 * sizeFor(width, widest) * sizeFor(height, highest) > room) throw new Error('all pictures together are too large')
+  const picture = await createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none' }).catch(() => { throw new Error('it is broken') })
   const canvas = new OffscreenCanvas(sizeFor(width, widest), sizeFor(height, highest)), pen = canvas.getContext('2d', { willReadFrequently: true })!
   pen.imageSmoothingQuality = 'high'
   pen.drawImage(picture, 0, 0, canvas.width, canvas.height)
@@ -85,24 +88,32 @@ export function tgaOf(width: number, height: number, points: Uint8ClampedArray |
   }
   return tga
 }
-async function waveOf(bytes: Bytes, hear: Hear): Promise<Bytes> {
+const tooLong = (seconds: number, most: number): Error => new Error(`it lasts ${Math.round(seconds)} seconds, and ${most} are the most`)
+/** Throws for a sound that lasts longer, or that could although it says another time. A sound of short blocks cannot be counted more closely than eight times what it has. */
+function isNoLonger(bytes: Bytes, most: number): void {
   const seconds = soundSeconds(bytes)
   if (!(seconds > 0)) throw new Error('it is no OGG, MP3 or WAV')
-  if (seconds > SECONDS.sound) throw new Error(`it lasts ${Math.round(seconds)} seconds, and ${SECONDS.sound} are the most`)
+  if (seconds > most) throw tooLong(seconds, most)
+  if (mostSamples(bytes) > 8 * 2 * 48000 * most) throw new Error('it is longer than it says, or has several streams')
+}
+async function waveOf(bytes: Bytes, hear: Hear): Promise<Bytes> {
+  isNoLonger(bytes, SECONDS.sound)
   const wav = parseWav((at, count) => bytes.subarray(at, at + count), bytes.length)
-  if (wav && wav.channels <= 2 && wav.bits <= 16) return bytes
+  if (wav && isOurs(wav) && wav.channels <= 2 && wav.rate >= 8000 && wav.rate <= 96000) return bytes
   const heard = await hear(bytes)
   if (!heard) throw new Error('this browser cannot play it') // Safari from before 2025 knows no OGG.
+  const seconds = heard.samples.length / heard.channels / heard.rate
+  if (seconds > SECONDS.sound + 1) throw tooLong(seconds, SECONDS.sound)
   return encodeWav(heard.channels, heard.rate, heard.samples)
 }
 
-/** So much room may all pictures take that lie ready in memory. */
-const ROOM = 64 << 20
+/** So much room may all pictures take that lie ready in memory, and all sounds, and on the card the points of all pictures of models: 48 million are 250 MB, and a file of some kilobytes has four. */
+const ROOM = { pictures: 64 << 20, sounds: 128 << 20, points: 48 << 20 }
 
 /** Makes ready what the things of this list have of the pack. */
 export async function makeReady({ mark, pack, brand, said }: PackHere, list: string, hear: Hear): Promise<AtHand> {
   const pictures = new Map<string, { width: number; height: number; tga: Bytes }>(), sounds = new Map<string, Bytes>(), changes = readChanges(list)!
-  let room = ROOM
+  const room = { ...ROOM }
   const attempt = async (file: string, act: (bytes: Bytes) => Promise<void>): Promise<void> => {
     try {
       const bytes = pack.assets.get(file)
@@ -113,25 +124,30 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
     }
   }
   const picture = (file: string, widest: number, highest: number, shade = 0): Promise<void> => attempt(file, async bytes => {
-    const made = await textureOf(bytes, widest, highest, shade)
-    if ((room -= made.tga.length) < 0) throw new Error('all pictures together are too large')
+    const made = await textureOf(bytes, widest, highest, shade, room.pictures)
+    room.pictures -= made.tga.length
     pictures.set(file, made)
   })
   for (const file of named(changes, 'picture')) await picture(file, 512, 512)
   if (brand.title !== '') await picture(brand.title, 2048, 1024, 0.5)
-  for (const file of named(changes, 'sound')) await attempt(file, async bytes => void sounds.set(file, await waveOf(bytes, hear)))
+  for (const file of named(changes, 'sound')) await attempt(file, async bytes => {
+    if (room.sounds <= 0) throw new Error('all sounds together are too long')
+    const wave = await waveOf(bytes, hear)
+    room.sounds -= wave.length
+    sounds.set(file, wave)
+  })
   const models = new Map<string, OwnAddress>()
   for (const file of named(changes, 'model')) await attempt(file, async bytes => {
     const { carries, treads, pictures: skins } = readOwnModel(bytes, file)
-    for (const { bytes } of skins) sizeOf(bytes)
+    const points = skins.map(({ bytes }) => sizeOf(bytes)).reduce((sum, { width, height }) => sum + width * height, 0)
+    if (points > room.points) throw new Error('the pictures of all models together are too large')
+    room.points -= points
     if (carries !== '' && movements === null) throw new Error('this page has no movements for him')
     models.set(file, { address: URL.createObjectURL(new Blob([bytes])), men: carries === '' ? null : new URL(movements!.split(' ')[0]!, import.meta.url).href, treads, isAlways: true })
   })
   let theme: Bytes | null = null
   const music: Bytes[] = [], tune = (file: string, act: (bytes: Bytes) => void): Promise<void> => attempt(file, async bytes => {
-    const seconds = soundSeconds(bytes)
-    if (!(seconds > 0)) throw new Error('it is no OGG, MP3 or WAV')
-    if (seconds > SECONDS.music) throw new Error(`it lasts ${Math.round(seconds)} seconds, and ${SECONDS.music} are the most`)
+    isNoLonger(bytes, SECONDS.music)
     act(bytes)
   })
   if (brand.theme !== '') await tune(brand.theme, bytes => void (theme = bytes))

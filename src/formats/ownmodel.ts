@@ -1,7 +1,7 @@
 // A model of our own that stands in the place of one of the game's (docs/own-models.md): a .glb file with the names of the game's bones. Here it is read, and laid on the model that the player's files have. Whatever is wrong
 // with a file is an error in words, and then the game's own model stays.
 
-import { Glb, type GltfTexture } from './glb.ts'
+import { Glb, type Gltf, type GltfTexture } from './glb.ts'
 import type { Men } from './movements.ts'
 
 /** What has to be known of the game's model. */
@@ -70,7 +70,13 @@ export interface OwnModel {
 }
 
 /** What the drawing bears of one model. A good one is far below it. */
-export const MOST = { bytes: 16 << 20, triangles: 30_000, corners: 60_000, materials: 8, bones: 255, picture: 4096 }
+export const MOST = { bytes: 16 << 20, triangles: 30_000, corners: 60_000, materials: 8, bones: 255, picture: 4096, nodes: 4000, pieces: 1000, size: 10_000 }
+/** Each part of a file can name all others once more, so a file within its size could keep the reader busy for days. Throws before anything is worked out. */
+function countAll({ nodes = [], skins = [], meshes = [], accessors = [] }: Gltf): void {
+  const pieces = nodes.reduce((sum, { mesh }) => sum + (mesh === undefined ? 0 : meshes[mesh]?.primitives.length ?? 0), 0)
+  const links = skins.reduce((most, { joints, inverseBindMatrices: back }) => Math.max(most, joints.length, back === undefined ? 0 : accessors[back]?.count ?? 0), skins.length)
+  for (const [count, most, what] of [[nodes.length, MOST.nodes, 'nodes'], [pieces, MOST.pieces, 'pieces of meshes'], [links, MOST.bones, 'bones']] as const) if (count > most) throw new Error(`It has ${count} ${what}. ${most} are the most.`)
+}
 /** So far may a bone of the file lie beside that of the game, in steps of the world: then it is another skeleton. */
 const BESIDE = 0.5
 /** Bits of `Unit::hidden` */
@@ -114,6 +120,7 @@ const inGame = (name: string): string => name.trim().toLowerCase()
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
+  countAll(json)
   const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
   const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
@@ -221,6 +228,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
         made.places.set(turn(x, y, z, 1), 3 * v)
         made.normals.set(normal.map(part => part / long), 3 * v)
       }
+      if (!made.places.every(place => Math.abs(place) <= MOST.size) || !made.normals.every(Number.isFinite)) throw new Error(`The corners of '${name}' lie outside of the world.`)
       if (turnsOver(held ? ways![0]! : own)) for (let t = 0; t < made.corners.length; t += 3) [made.corners[t + 1], made.corners[t + 2]] = [made.corners[t + 2]!, made.corners[t + 1]!]
       model.meshes.push(made)
     }
