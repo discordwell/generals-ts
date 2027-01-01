@@ -53,9 +53,10 @@ test('a window that slides in is there after the same time on a slow graphics ca
   Object.assign(G.TheDisplay!, { getWidth: () => 1600, getHeight: () => 900 })
   Clock.timeGetTime = () => 1000
   /** Seconds until a window stands still that begins as the control bar does at the start of a game. */
-  const slide = (rounds: number): number => {
+  const slide = (rounds: number, isElsewhere = false): number => {
     const pacer = (G.TheFramePacer = new FramePacer()), manager = new AnimateWindowManager()
     pacer.m_between = true
+    pacer.m_isElsewhere = isElsewhere
     let y = 624
     const window = {
       winGetPosition: (toX: { value: number }, toY: { value: number }) => { [toX.value, toY.value] = [0, y] },
@@ -75,5 +76,7 @@ test('a window that slides in is there after the same time on a slow graphics ca
     return last
   }
   const usual = slide(60)
-  for (const rounds of [10, 15, 30]) assert.ok(Math.abs(slide(rounds) - usual) < 0.35, `${slide(rounds)} s with ${rounds} pictures a second, ${usual} s with 60`)
+  for (const isElsewhere of [false, true]) {
+    for (const rounds of [10, 15, 30]) assert.ok(Math.abs(slide(rounds, isElsewhere) - usual) < 0.35, `${slide(rounds, isElsewhere)} s with ${rounds} pictures a second, ${usual} s with 60`)
+  }
 })

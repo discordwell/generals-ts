@@ -715,8 +715,7 @@ export class SelectionTranslator extends GameMessageTranslator {
       case GameMessage_Type.MSG_META_VIEW_TEAM8:
       case GameMessage_Type.MSG_META_VIEW_TEAM9: {
         const group = t - GameMessage_Type.MSG_META_VIEW_TEAM0
-        // The C++ counts from 1 here, so team 0 cannot be viewed.
-        if (group >= 1 && group <= 10) lookAtHotkeySquad(group)
+        lookAtHotkeySquad(group) // The C++ counts from 1 here, and team 0 cannot be viewed: repaired.
         disp = GameMessageDisposition.DESTROY_MESSAGE
         break
       }

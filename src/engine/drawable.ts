@@ -311,11 +311,15 @@ export class TintEnvelope extends Snapshot {
         break
       }
       case ENVELOPE_STATE_DECAY: { // much more likely than attack
-        if (this.m_decayRate.Length() > this.m_currentColor.Length() || this.m_currentColor.Length() <= FADE_RATE_EPSILON) { // we are at rest
+        const now = this.m_currentColor.Length(), less = this.m_decayRate.Length()
+        if (less > now || now <= FADE_RATE_EPSILON) { // we are at rest
           this.m_envState = ENVELOPE_STATE_REST
           this.m_affect = false
         } else {
-          Vector3.Add(this.m_decayRate, this.m_currentColor, this.m_currentColor) // Add the decayRate to the current color
+          // The C++ adds the decayRate. That of another colour than the current one takes too much of red, green or blue, and the rest shines in a colour that nobody has chosen.
+          const left = (now - less) / now
+          scale3.Set(left, left, left)
+          this.m_currentColor.Scale(scale3)
           this.m_affect = true
         }
         break
@@ -1213,31 +1217,35 @@ export class Drawable extends Thing implements Snapshot {
       return
     }
 
-    if (this.m_flashCount > 0 && G.TheGameClient!.getFrame() % DRAWABLE_FRAMES_PER_FLASH === 0) {
-      const tmp = tintColor
-      tmp.setFromInt(this.m_flashColor)
-      this.colorFlash(tmp)
-      this.m_flashCount--
-    }
-
-    // Lets figure out whether we should be changing colors right about now
-    // we'll use an ifelseif ladder since we are scanning bits
-    if (this.m_prevTintStatus !== this.m_tintStatus) { // edge test
-      if (this.m_colorTintEnvelope === null) this.m_colorTintEnvelope = new TintEnvelope()
-
-      if (this.testTintStatus(TINT_STATUS_DISABLED)) { // Disabled has precendence, so it goes first
-        this.m_colorTintEnvelope.play(DARK_GRAY_DISABLED_COLOR, 30, 30, SUSTAIN_INDEFINITELY)
-      } else if (this.testTintStatus(TINT_STATUS_GAINING_SUBDUAL_DAMAGE)) {
-        this.m_colorTintEnvelope.play(SUBDUAL_DAMAGE_COLOR, 150, 150, SUSTAIN_INDEFINITELY)
-      } else if (this.testTintStatus(TINT_STATUS_FRENZY)) {
-        this.m_colorTintEnvelope.play(this.isKindOf(KindOfType.KINDOF_INFANTRY) ? FRENZY_COLOR_INFANTRY : FRENZY_COLOR, 30, 30, SUSTAIN_INDEFINITELY)
-      } else {
-        // NO TINTING SHOULD BE PRESENT
-        this.m_colorTintEnvelope.release() // head on back to normal, now
+    if (this.m_flashCount > 0) {
+      if (G.TheGameClient!.getFrame() % DRAWABLE_FRAMES_PER_FLASH === 0) {
+        const tmp = tintColor
+        tmp.setFromInt(this.m_flashColor)
+        this.colorFlash(tmp)
+        this.m_flashCount--
       }
-    }
+      // Not in the C++, where whoever was dark without power, or tinted otherwise, has no tint any more behind the flashing.
+      this.m_prevTintStatus = 0
+    } else {
+      // Lets figure out whether we should be changing colors right about now
+      // we'll use an ifelseif ladder since we are scanning bits
+      if (this.m_prevTintStatus !== this.m_tintStatus) { // edge test
+        if (this.m_colorTintEnvelope === null) this.m_colorTintEnvelope = new TintEnvelope()
 
-    this.m_prevTintStatus = this.m_tintStatus // for next frame
+        if (this.testTintStatus(TINT_STATUS_DISABLED)) { // Disabled has precendence, so it goes first
+          this.m_colorTintEnvelope.play(DARK_GRAY_DISABLED_COLOR, 30, 30, SUSTAIN_INDEFINITELY)
+        } else if (this.testTintStatus(TINT_STATUS_GAINING_SUBDUAL_DAMAGE)) {
+          this.m_colorTintEnvelope.play(SUBDUAL_DAMAGE_COLOR, 150, 150, SUSTAIN_INDEFINITELY)
+        } else if (this.testTintStatus(TINT_STATUS_FRENZY)) {
+          this.m_colorTintEnvelope.play(this.isKindOf(KindOfType.KINDOF_INFANTRY) ? FRENZY_COLOR_INFANTRY : FRENZY_COLOR, 30, 30, SUSTAIN_INDEFINITELY)
+        } else {
+          // NO TINTING SHOULD BE PRESENT
+          this.m_colorTintEnvelope.release() // head on back to normal, now
+        }
+      }
+
+      this.m_prevTintStatus = this.m_tintStatus // for next frame
+    }
 
     if (obj) {
       if (!obj.isEffectivelyDead()) this.clearTintStatus(TINT_STATUS_IRRADIATED) // so the res glow stops when not exposed

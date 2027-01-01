@@ -165,6 +165,7 @@ export class FramePacer {
       this.m_pendingFrames -= due
       this.m_ranAt = this.m_now - this.m_pendingFrames * this.m_frameLasts
       this.m_phase = 1
+      this.m_ranFrames = due
       return due
     }
     this.m_phase = Math.max(0, Math.min((this.m_ranFrames - 1 + this.m_pendingFrames) / this.m_ranFrames, 1))

@@ -378,7 +378,7 @@ function tellPage(): void {
   tellAwake()
 }
 
-/** While a game or a film runs the screen does not go dark, also when nobody touches the mouse. */
+/** While a game runs the screen does not go dark, also when nobody touches the mouse. */
 let isAwake = false
 function tellAwake(): void {
   const now = G.TheGameLogic!.isInGame() && !G.TheGameLogic!.isInShellGame() && !G.TheGameLogic!.isGamePaused()

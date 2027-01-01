@@ -46,9 +46,13 @@ Everything else is as in the original, its faults too: a comment says where one 
 - A river has soft banks under the shroud (`RIVER_WATER_PIXEL_SHADER`). The original darkens the ground below its banks twice, and they get a sharp edge.
 - On a screen wider than 2:1 the view runs up and down as fast as sideways (`W3DView.scrollBy`), and on a small map a high camera stays in the middle (`calcCameraConstraints`). The original multiplies the one by width / height
   without its fraction, and pulls the other into a corner.
-- The beam of the particle cannon begins higher where the camera may stand higher (`beamHeight`). Every tree moves in the wind from the beginning (`W3DTreeBuffer.addTree`). Films have 32 bits for a pixel and not 16 (`createVideoBuffer`).
-- The control bar and the menus slide in by the frames of the logic that have passed (`AnimateWindowManager.update`), and not by the pictures drawn, of which a slow graphics card has fewer. With a picture for each frame both are the same.
+- The beam of the particle cannon begins higher where the camera may stand higher (`beamHeight`), and is heard from as low as before. Every tree moves in the wind from the beginning (`W3DTreeBuffer.addTree`). Films have 32 bits for a pixel and not 16 (`createVideoBuffer`).
+- The control bar and the menus slide in by the frames of the logic that have passed (`AnimateWindowManager.update`), and not by the pictures drawn, of which a slow graphics card has fewer. So do the credits (`CreditsMenuUpdate`). With a picture for each frame both are the same.
 - Where the text grows with the picture, the credits run as much faster (`CreditsManager.update`). In the original they move by the same pixels on every screen, and creep on a large one.
+- Who flashes by a script's order has his tint again afterwards, such as the dark one of a building without power (`Drawable.updateDrawable`), and a tint that fades keeps its colour until it is gone (`TintEnvelope.update`). In the
+  original the one is lost, and the other takes too much of one colour and leaves another.
+- All kinds of roads of a mod are drawn, however many it has (`W3DRoadBuffer.allocateRoadBuffers`). Group 0 can be looked at with its key like the others (`SelectionTranslator`).
+- Who begins as a veteran has no star for it (`ExperienceTracker.setMinVeterancyLevel`): he has no place yet, and in the original it rises in the corner of the map.
 - A map that cannot be read is left out of the list (`MapCache.addMap`). In the original one of them ends the game at its start.
 - The first game can play a recording fast with F, for which it has neither a key nor texts (`MetaMap.generateMetaMap`).
 - In the first game the buttons of the control bar act when the mouse goes down, as Zero Hour's do (`ControlBar.init`). A click was lost when the bar was laid out anew before the mouse went up.

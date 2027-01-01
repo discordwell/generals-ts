@@ -84,7 +84,7 @@ export function CreditsMenuUpdate(layout: WindowLayout, userData: unknown): void
   if (G.TheCredits) {
     G.TheWindowManager!.winSetFocus(file.parentMainMenu)
     askForMusic()
-    G.TheCredits.update()
+    for (let i = G.TheFramePacer?.getRanFrames() ?? 1; i > 0; i--) G.TheCredits.update()
     if (G.TheCredits.isFinished()) G.TheShell!.pop()
   } else {
     G.TheShell!.pop()

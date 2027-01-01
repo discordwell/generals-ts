@@ -79,7 +79,7 @@ export class ExperienceTracker extends Snapshot {
       const oldLevel = this.m_currentLevel
       this.m_currentLevel = newLevel
       this.m_currentExperience = this.m_parent!.getTemplate()!.getExperienceRequired(this.m_currentLevel) //Minimum for this level
-      if (this.m_parent) this.m_parent.onVeterancyLevelChanged(oldLevel, newLevel)
+      if (this.m_parent) this.m_parent.onVeterancyLevelChanged(oldLevel, newLevel, false) // Nobody is in his place yet: in the C++ the star rises in the corner of the map.
     }
   }
 

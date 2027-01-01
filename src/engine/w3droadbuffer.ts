@@ -1853,9 +1853,9 @@ export class W3DRoadBuffer {
     this.m_maxRoadSegments = TheGlobalData.m_maxRoadSegments
     this.m_maxRoadVertex = TheGlobalData.m_maxRoadVertex
     this.m_maxRoadIndex = TheGlobalData.m_maxRoadIndex
-    this.m_maxRoadTypes = TheGlobalData.m_maxRoadTypes
-
-    this.m_maxRoadTypes += 4
+    let roads = 0
+    for (let road = G.TheTerrainRoads!.firstRoad(); road; road = G.TheTerrainRoads!.nextRoad(road)) roads++
+    this.m_maxRoadTypes = Math.max(TheGlobalData.m_maxRoadTypes, roads) + 4 // A mod can have more kinds than the C++ has room for, and some were not drawn.
 
     this.m_curNumRoadVertices = 0
     this.m_curNumRoadIndices = 0

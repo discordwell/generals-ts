@@ -77,9 +77,9 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 | Films are stretched | They keep their shape on each screen |
 | Heat haze is black or missing | It is there. The cause was smoothing of edges that the driver forced upon the game |
 | The banks of rivers are dark and have a sharp edge in the fog of war | Repaired. The shroud is drawn together with the water |
-| Many textures of Zero Hour have half the size of the same ones in the first game | The larger one is taken where both show the same |
+| Many textures of Zero Hour have half the size of the same ones in the first game | The larger one is taken where both show the same. What a mod has put before them stays |
 | The picture is lost after switching windows | A lost context comes back with everything in it, rivers, trees and shadows too |
-| The control bar and the menus creep in on a slow graphics card | They take as long as on a fast one |
+| The control bar and the menus creep in on a slow graphics card | They take as long as on a fast one, and the credits too |
 | Letters outside Latin are lost in names | Chinese, Korean, Russian, Arabic, umlauts and emoji stay whole in the menu, in the game, in recordings and rooms, and in the names of saved games |
 | Y and Z are exchanged on a German keyboard | Repaired, for each keyboard with Latin letters |
 | The clock of the computer is changed in the middle of a game | The game does not notice: a day back, two days and 400 days ahead were tried |
@@ -87,6 +87,8 @@ Each was tried in the page by machine, in Chromium on Linux with a graphics card
 | Two hours of play | 21 battles one after the other in the same page, 122 minutes of play, as fast as it went and without drawing: no error, and the memory stays between 210 and 225 MB from the 13th on. Until then it grows by the models of units that come for the first time |
 | A river is black when its corners lie beyond the edge of the map | Does not happen. The shroud is looked up for each pixel, not for each corner |
 | The credits creep on a large screen | A screen of them takes 10 seconds on each size |
+| Who flashes by a script's order loses his tint, and a tint turns to another colour while it fades | Repaired |
+| Some kinds of roads of a mod are not drawn | Repaired |
 | A double click opens a menu twice, and the shell breaks | Tried on five buttons of the main menu with three speeds: it opens once |
 | Buttons do nothing while the view runs | They work |
 | Control, Alt or Shift stay down when they are let go inside a menu | They do not |
