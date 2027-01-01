@@ -17,6 +17,8 @@ export const plan: MapPlan = {
     map.way(ROAD, { width: 9, heights: [34, 34] })
     map.paint('worn', ROAD, 7)
     map.apart.push(ROAD[0]!)
+    // No tree grows on it.
+    map.land.nearLine(ROAD, 6, k => { map.taken[k]! |= 1 })
     // Between the legs, on the same height as all that can be built on
     map.starts.push({ number: 1, at: [0, 19], front: [0, 38] }, { number: 2, at: [0, -19], front: [0, -38] })
     for (const at of [[0, 19], [0, -19]] as const) map.paint('yard', [at], 9)

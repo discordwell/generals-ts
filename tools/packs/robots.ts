@@ -56,6 +56,8 @@ export function robotFor(Engine: EngineType, pack: string, send: Send, skill = 1
     return false
   }
   const isIdle = (it: Thing): boolean => it.getAIUpdateInterface()?.isIdle() ?? false
+  /** Of a dozer at work the line above says yes too. So whoever has begun something waits until it stands, or nothing is ever finished. */
+  const isBuilding = (mine: readonly Thing[]): boolean => mine.some(it => it.isKindOf(KindOfType.KINDOF_STRUCTURE) && !isReady(it))
   const train = (player: Player, factory: Thing, thing: Template): void => {
     const line = factory.getProductionUpdateInterface()
     if (!line || line.firstProduction()) return
@@ -74,13 +76,15 @@ export function robotFor(Engine: EngineType, pack: string, send: Send, skill = 1
   let turn = 0
   const towers = (player: Player): void => {
     const mine = things().filter(it => it.getControllingPlayer() === player)
+    if (isBuilding(mine)) return
     for (const dozer of mine.filter(it => it.isKindOf(KindOfType.KINDOF_DOZER) && isIdle(it))) {
       const all = makes(dozer), wanted = all.find(({ title }) => title === PLAN[turn % PLAN.length]) ?? all[turn % Math.max(1, all.length)]
-      if (!wanted || !canMake(dozer, wanted.thing)) continue
+      if (!wanted || !canMake(dozer, wanted.thing)) continue // most of all: no money for it yet
       const isWell = wanted.title === 'Well', here = dozer.getPosition()!
       const seen = (p: { x: number; y: number }): number => steps.filter(step => far(step, p) < 200).length * (isWell ? -1 : 1) - far(p, here) / 90
       const places = Array.from({ length: Math.round(60 + 240 * skill) }, () => ({ x: 120 + chance() * 960, y: 120 + chance() * 960 })).filter(p => steps.every(step => far(step, p) > 92)).sort((p, q) => seen(q) - seen(p))
       if (build(player, dozer, wanted.thing, places)) turn++
+      else done(`no place for ${wanted.title}`)
     }
   }
 
@@ -104,7 +108,7 @@ export function robotFor(Engine: EngineType, pack: string, send: Send, skill = 1
     if (!home) return
     const has = (kind: Parameters<Thing['isKindOf']>[0]): Thing | undefined => mine.find(it => it.isKindOf(kind)), dozers = mine.filter(it => it.isKindOf(KindOfType.KINDOF_DOZER)), count = (title: string): number => mine.filter(it => it.getTemplate()!.getDisplayName() === title).length
     const isDark = !player.getEnergy()!.hasSufficientPower()
-    for (const dozer of dozers.filter(isIdle)) {
+    for (const dozer of isBuilding(mine) ? [] : dozers.filter(isIdle)) {
       const kinds = [...(isDark || !has(KindOfType.KINDOF_FS_POWER) ? [KindOfType.KINDOF_FS_POWER] : []), ...(mine.filter(it => it.isKindOf(KindOfType.KINDOF_FS_BARRACKS)).length < (count('Gold Wizard') < 4 ? 1 : 3) ? [KindOfType.KINDOF_FS_BARRACKS] : [])]
       const wanted = kinds.flatMap(kind => makes(dozer).filter(({ thing }) => thing.isKindOf(kind))).find(({ thing }) => canMake(dozer, thing))
       if (wanted && build(player, dozer, wanted.thing, around(home.getPosition()!, 110, 420))) break

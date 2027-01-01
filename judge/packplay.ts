@@ -9,7 +9,7 @@
  */
 import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { Coord3D, G, GameMessageArgumentDataType as A, GlobalDataFile, HeadlessGameEngine, MapUtilFile, mountFolder, NAMEKEY, type Player, REPAIRS, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { Coord3D, G, GameMessageArgumentDataType as A, GlobalDataFile, HeadlessGameEngine, MapUtilFile, mountFolder, NAMEKEY, ObjectStatusTypes, type Player, REPAIRS, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { compile } from '../src/packs/compile.ts'
 import { openPack, sumOf, whereIs } from '../src/packs/pack.ts'
 import { filesOf } from '../tools/pack.ts'
@@ -65,7 +65,8 @@ const nameOf = (player: Player): string => player.getPlayerDisplayName() || play
 function stands(player: Player): string {
   const kinds = new Map<string, number>()
   player.iterateObjects(it => {
-    const title = it.getTemplate()!.getDisplayName() || it.getTemplate()!.getName()
+    // What is not finished yet does nothing, and is no tower.
+    const title = `${it.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) ? 'unfinished ' : ''}${it.getTemplate()!.getDisplayName() || it.getTemplate()!.getName()}`
     if (!it.isEffectivelyDead()) kinds.set(title, (kinds.get(title) ?? 0) + 1)
   }, null)
   return `$${player.getMoney()!.countMoney()} ${[...kinds].sort().map(([title, count]) => (count > 1 ? `${count} ${title}` : title)).join(', ') || 'nothing'}`

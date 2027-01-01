@@ -70,27 +70,42 @@ const listen = (game: Game): Promise<void> => game.ask(() => {
   }
 })
 const heardBy = (game: Game): Promise<string> => game.ask(() => JSON.stringify((self as unknown as { heard: object }).heard))
-interface Stand { frame: number; isOver: boolean; hasWon: boolean; text: string }
+/** What the scripts say at the end, each player of his own page: won or lost */
+const hearEnd = (game: Game): Promise<void> => game.ask(() => {
+  const kept = Object.assign(self, { said: '' }), actions = Engine.G.TheScriptActions as unknown as Record<string, () => void>
+  for (const [name, word] of [['doVictory', 'won'], ['doQuickVictory', 'won'], ['doDefeat', 'lost'], ['doLocalDefeat', 'lost']] as const) {
+    const act = actions[name]!
+    actions[name] = function (this: unknown) {
+      kept.said ||= word
+      act.call(this)
+    }
+  }
+})
+interface Stand { frame: number; said: string; text: string }
 const look = (game: Game): Promise<Stand> => game.ask(() => {
   const { G } = Engine, logic = G.TheGameLogic!, me = G.ThePlayerList!.getLocalPlayer()!
-  if (!logic.isInGame() || logic.isInShellGame()) return { frame: 0, isOver: true, hasWon: false, text: 'the game is over' }
+  if (!logic.isInGame() || logic.isInShellGame()) return { frame: 0, said: (self as unknown as { said: string }).said || 'left', text: 'the game is over' }
   robot.look(me)
   const kinds = new Map<string, number>()
   for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me) {
-    const title = it.getTemplate()!.getDisplayName()
+    const title = `${it.testStatus(Engine.ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) ? 'unfinished ' : ''}${it.getTemplate()!.getDisplayName()}`
     kinds.set(title, (kinds.get(title) ?? 0) + 1)
   }
+  const shown = [...G.TheInGameUI!.m_namedTimers].map(([name, { timerText }]) => `${timerText} ${G.TheScriptEngine!.getCounter(name)?.value ?? '?'}`).join(', ')
   return {
-    frame: logic.getFrame(), isOver: G.TheScriptEngine!.m_endGameTimer >= 0 || G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat(), hasWon: G.TheVictoryConditions!.isLocalAlliedVictory(),
-    text: `$${me.getMoney()!.countMoney()} ${[...kinds].sort().map(([title, count]) => `${count} ${title}`).join(', ')}; ${JSON.stringify(robot.did)}`,
+    frame: logic.getFrame(), said: (self as unknown as { said: string }).said,
+    text: `$${me.getMoney()!.countMoney()} ${[...kinds].sort().map(([title, count]) => `${count} ${title}`).join(', ')}; ${shown}; ${JSON.stringify(robot.did)}`,
   }
 })
 const time = (frame: number): string => `${Math.floor(frame / 1800)}:${String(Math.floor(frame / 30) % 60).padStart(2, '0')}`
 
 /** Everybody plays until somebody has won, or the minutes are over. */
 async function play(name: string, games: readonly Game[]): Promise<void> {
-  for (const [i, game] of games.entries()) await begin(game, i + 1)
-  for (const game of games) await listen(game)
+  for (const [i, game] of games.entries()) {
+    await listen(game)
+    await hearEnd(game)
+    await begin(game, i + 1)
+  }
   const last = Number(values.minutes) * 1800, every = Number(values.every) * 30
   let next = 150, stands: Stand[] = []
   for (;;) {
@@ -101,10 +116,10 @@ async function play(name: string, games: readonly Game[]): Promise<void> {
       for (const [i, { text }] of stands.entries()) console.log(`${time(frame)} ${i + 1}: ${text.slice(0, 260)}`)
       if (!values['idle-card']) for (const [i, game] of games.entries()) await game.page.screenshot({ path: join(values.out, `${name}-${i + 1}-${time(frame).replace(':', 'm')}.png`) })
     }
-    if (stands.some(({ isOver }) => isOver) || frame > last) break
+    if (stands.every(({ said }) => said !== '') || frame > last) break
     await sleep(400 / Math.max(0.2, Number(values.skill)))
   }
-  check(stands.some(({ isOver }) => isOver), `${name}: it ends by itself at ${time(stands[0]!.frame)}: ${stands.map(({ hasWon }, i) => `${i + 1} has ${hasWon ? 'won' : 'not won'}`).join(', ')}`)
+  check(stands.every(({ said }) => said !== ''), `${name}: it ends by itself at ${time(Math.max(...stands.map(({ frame }) => frame)))}: ${stands.map(({ said }, i) => `${i + 1} has ${said || 'heard nothing'}`).join(', ')}`)
   for (const [i, game] of games.entries()) console.log(`${i + 1} has heard of the pack: ${await heardBy(game).catch(String)}`)
   await sleep(4000)
   if (!values['idle-card']) for (const [i, game] of games.entries()) await game.page.screenshot({ path: join(values.out, `${name}-${i + 1}-end.png`) })
