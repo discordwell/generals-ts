@@ -71,7 +71,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 - **`tools/models/men/rig.py`** is a man who can be posed. Hips, back, head and feet are channels over time; a hand or a weapon is told what it holds on to, and where (`Hold`), and elbows, shoulders, knees, the twist of the lower arm and the fingers
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
-  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle`, `long`, `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `commando`, `thrower`, `bomber`, `worker`, `stinger`, `burning` and `gas`.
+  once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle` (shoots in bursts), `bayonet` (the same rifle with one heavy shot a second, out of a lunge), `long` (a hunter's rifle, low over bent knees, with a bolt), `commando` (a heavy rifle fired from below the arm), `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `thrower`, `bomber`, `worker`, `stinger`, `burning` and `gas`.
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 
@@ -81,18 +81,32 @@ Both need Python with numpy, which Blender brings along: `blender -b --factory-s
 man's own file. `load` and `other` also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
+### How large
+
+One looks at them from far above, where a man is 70 points high. So they act large: **one must see from there what he has just done.** That is what each movement is judged by, and not whether a man would do it so.
+
+- **A shot is there at once.** Its largest step lies in the first picture, with no easing into it (`snap`). Then it goes through him: shoulder, chest, head, hips, the knee behind. What is thrown goes straight back along the barrel, and his head goes down onto the stock (`level`, `shot`).
+  If chest and barrel twist to the side, or the head tips back, it looks as if he had been hit. In a burst each shot begins `fire` anew, and the body stays back between them.
+- **Each has his own kick:** a jerk for a rifle, the trunk thrown back for a heavy one, a shaking gun at the hip, and a launcher that throws its man a step back.
+- **Who dies is thrown, and his weapon with him:** he loses his feet, strikes the ground, bounces, and his limbs come to rest after him, far from each other. So one knows from above that he is dead and not lying down to shoot.
+- **Who runs leans into it,** his shoulders turn against his hips and his heels fly up.
+
+To see whether that is so, make eight pictures of a movement from the usual camera and ask somebody who does not know it what the man does.
+
 | | |
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
 | `walk`, `run` | rounds of two steps |
 | `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot |
+| `brace`, `fire_on`, `fire_on_2`, `fire_on_3`, `recover` | only for those whose shot throws them off their feet (`rpg`). There `fire` ends a step back, braced; `brace` is the round in which he aims on from there; `fire_on` is each further shot, from braced to braced, in three kinds that take turns; `recover` is the step ahead again, a breath, and `aim` |
+| `raise`, `lower`, `take_aim` | from `stand` to `aim` and back, one foot set after the other; and out of the run into `aim`. No shot waits for them |
 | `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
-| `reload` | in the fight, for those whose weapon has a pause in which there is time for it: `stinger`, `pistol`. From `aim` to `aim` |
+| `reload` | in the fight, for those whose weapon has a pause in which there is time for it: `stinger`, `pistol`. From `aim` to `aim`. That of the `stinger` begins with the blow of the shot, since his pause begins in the same picture |
 | `hurt`, `wounded`, `limp` | a blow that does not fell him; waiting and going with a bad wound |
-| `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot, the last of them by gas; `burning` is a round of a mad run |
-| `blown_up`, `flail`, `crash` | thrown into the air, a round up there, and down again |
+| `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot from ahead, from behind, in the shoulder; by gas; `burning` is a round of a mad run |
+| `blown_up`, `flail`, `crash` | thrown into the air, a round up there, head over heels, and down again: he strikes the ground, is thrown up once more and lies on his back |
 | `free_fall`, `chute_opens`, `hang`, `touch_down` | with the parachute, one after the other |
-| `cheer`, `give_up` | |
+| `cheer`, `give_up` | a leap with fist and weapon in the air and two thrusts more; on both knees |
 | `unpack`, `pack`, `raise_flag` | what the game calls so, whatever it is: the flag of a rifleman (`rifle`), the charge of a `commando`, the case that a hacker opens (`case`) |
 | `ready`, `strike`; `ready_b`, `strike_b` | a weapon that is no gun: the arm goes back, and it strikes in the first pictures. `b` for a second weapon. A `thrower` throws, a `bomber` lifts the trigger, a `commando` stabs |
 | `busy` | he fires, in the game's words, and it is no shot: at the keys of the `case` |
