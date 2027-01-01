@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles,
+  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, chooseMap, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles, LocomotorSurfaceType, largeGroundOf,
 } from './all.ts'
 
 const fround = Math.fround
@@ -1237,6 +1237,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         this.updateLoadProgress(progressCount++)
       }
     }
+    if (Large.on && game && !loadingSaveGame) this.prepareGrounds()
+
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_INITIAL_NETWORK_BUILDINGS)
 
@@ -1353,6 +1355,14 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
       G.TheNetwork.loadProgressComplete()
       this.m_isWaitingForOthers = true
     } else this.finishNewGame(loadingSaveGame)
+  }
+
+  /** Not in the C++: the ground of large battles for those with whom the players begin. Their first orders come in the first frames. */
+  private prepareGrounds(): void {
+    for (let obj = this.getFirstObject(); obj; obj = obj.getNextObject()) {
+      const ai = obj.getControllingPlayer()?.isPlayableSide() && !obj.isKindOf(KindOfType.KINDOF_IMMOBILE) ? obj.getAIUpdateInterface() : null
+      if (ai && !(ai.getLocomotorSet().getValidSurfaces() & LocomotorSurfaceType.LOCOMOTORSURFACE_AIR)) largeGroundOf(G.TheAI!.pathfinder()!, obj, ai.getLocomotorSet())
+    }
   }
 
   /** The end of startNewGame. In a game over a network the C++ waits for the others before it, in a loop. */

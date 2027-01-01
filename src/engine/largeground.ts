@@ -82,6 +82,7 @@ export class LargeMap {
   /** Are all cells of a tile clear, as most are? CLEAR, NOT_CLEAR or 0 as long as nobody has looked. */
   private readonly clear: Uint8Array
   private grounds: LargeGround[] = []
+  readonly known = new KnownTiles()
   /** Those that are made in spare time, before anybody has asked for them */
   private early: LargeGround[] = []
   private readonly inside = new IRegion2D()
@@ -220,23 +221,17 @@ class TileFields {
     this.part = partsOf(gate)
   }
   /** Before somebody asks. Returns false if it was done. */
-  workOut(): boolean { return !this.m_between && this.between.length > 0 }
+  workOut(): boolean {
+    if (this.m_between || this.gate.length === 0) return false
+    if (this.ground?.keepsFields()) this.fill()
+    return this.between.length > 0
+  }
   /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
   get between(): Uint16Array {
     if (this.m_between) return this.m_between
-    const { gate } = this
-    const between = new Uint16Array(gate.length * gate.length)
-    if (this.ground?.keepsFields() ?? true) this.fill()
-    else if (!this.m_cost) {
-      if (passingCost.length < gate.length * TILE_CELLS) {
-        passingStep = new Uint8Array(gate.length * TILE_CELLS)
-        passingCost = new Uint16Array(gate.length * TILE_CELLS)
-      }
-      this.flowInto(passingStep, passingCost)
-    }
-    const cost = this.m_cost ?? passingCost
-    for (let slot = 0; slot < gate.length; slot++) for (let from = 0; from < gate.length; from++) between[slot * gate.length + from] = cost[slot << 8 | gate[from]!]!
-    return this.m_between = between
+    this.pad()
+    // To most kinds of movers a tile looks as it does to some other kind.
+    return this.m_between = this.ground ? this.ground.map.known.between(this.gate) : distances(this.gate)
   }
   /** The step that leads from a cell to the gate, HERE or NO_WAY */
   get step(): Uint8Array {
@@ -259,9 +254,12 @@ class TileFields {
     const { gate } = this
     step.fill(NO_WAY)
     cost.fill(FAR)
+    this.pad()
+    for (let slot = 0; slot < gate.length; slot++) flow(gate[slot]!, step, cost, slot << 8)
+  }
+  private pad(): void {
     if (this.ground) this.ground.pad(this.tile)
     else padded.set(openPadded)
-    for (let slot = 0; slot < gate.length; slot++) flow(gate[slot]!, step, cost, slot << 8)
   }
 }
 /** Which gates of the tile in `padded` hang together. A step across needs both cells beside it open, so the straight steps alone say it. */
@@ -296,11 +294,37 @@ function partsOf(gate: Uint8Array): Uint8Array {
 /** One bit for each cell, one number for each x */
 const openRows = new Int32Array(TILE)
 const reached = new Int32Array(TILE)
-/** The fields of a tile that does not keep them */
-let passingStep = new Uint8Array(0)
-let passingCost = new Uint16Array(0)
 /** On a map with more tiles than this only those keep their steps through which somebody has gone, and not all that a search has met: 6,000 bytes for each tile and each kind of mover are a gigabyte on 1,800 by 1,800 cells. */
 const KEPT_TILES = 2500
+
+/** TileFields.between of each tile that looks different, in all grounds of a map: by the cells of the tile in `padded`, and its gates */
+class KnownTiles {
+  private readonly tiles = new Map<number, { cells: Int32Array; gate: Uint8Array; between: Uint16Array }[]>()
+  private count = 0
+  between(gate: Uint8Array): Uint16Array {
+    let hash = gate.length
+    for (let i = 0; i < paddedWords.length; i++) hash = Math.imul(hash ^ paddedWords[i]!, 0x9e3779b1) ^ hash >>> 15
+    for (let i = 0; i < gate.length; i++) hash = Math.imul(hash ^ gate[i]!, 0x9e3779b1) ^ hash >>> 15
+    const alike = this.tiles.get(hash)
+    for (const known of alike ?? []) if (isSame(known.cells, paddedWords) && isSame(known.gate, gate)) return known.between
+    if (++this.count > MOST_TILES) {
+      // Each house makes new ones of those around it.
+      this.tiles.clear()
+      this.count = 1
+    }
+    const known = { cells: paddedWords.slice(), gate, between: distances(gate) }
+    if (alike && this.count > 1) alike.push(known)
+    else this.tiles.set(hash, [known])
+    return known.between
+  }
+}
+function isSame(a: Int32Array | Uint8Array, b: Int32Array | Uint8Array): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+/** Twice as many as the largest map has at its beginning */
+const MOST_TILES = 80000
 
 interface Link {
   tile: number
@@ -822,6 +846,7 @@ const OPEN_GATES = [3, 11, 15 << 4 | 3, 15 << 4 | 11, 3 << 4, 11 << 4, 3 << 4 | 
 const PADDED = TILE + 2
 const openPadded = Uint8Array.from({ length: PADDED * PADDED }, (_, at) => (at >= PADDED && at < PADDED * (PADDED - 1) && at % PADDED > 0 && at % PADDED < PADDED - 1 ? 1 : 0))
 const padded = openPadded.slice()
+const paddedWords = new Int32Array(padded.buffer)
 const paddedCost = new Uint16Array(PADDED * PADDED)
 const paddedStep = STEP_X.map((x, i) => x * PADDED + STEP_Y[i]!)
 // A queue with a list for each cost. It holds a cell again each time that a cheaper way to it is found.
@@ -833,6 +858,43 @@ const entryCell = new Int32Array(TILE_CELLS * 8)
 const NO_FIELDS = new TileFields(null, 0, new Uint8Array(0))
 const CLOSED_FIELDS = new TileFields(null, 0, new Uint8Array(0))
 const OPEN_FIELDS = new TileFields(null, 0, Uint8Array.from(OPEN_GATES))
+
+/** What the way costs to each of these gates of the tile in `padded` from each other one: what flow finds there. */
+function distances(gates: Uint8Array): Uint16Array {
+  const count = gates.length, between = new Uint16Array(count * count)
+  const places = Int32Array.from(gates, gate => ((gate >> 4) + 1) * PADDED + (gate & 15) + 1)
+  for (let slot = 0; slot < count; slot++) {
+    paddedCost.fill(FAR)
+    paddedCost[places[slot]!] = 0
+    entryCell[0] = places[slot]!
+    entryNext[0] = -1
+    ringFirst[0] = 0
+    let entries = 1, waiting = 1
+    for (let now = 0; waiting > 0; now++) {
+      for (let entry = ringFirst[now & RING - 1]!; entry >= 0; entry = ringFirst[now & RING - 1]!) {
+        ringFirst[now & RING - 1] = entryNext[entry]!
+        --waiting
+        const cell = entryCell[entry]!
+        if (paddedCost[cell] !== now) continue
+        const straight = now + padded[cell]! - 1 + STEP_STRAIGHT, diagonal = straight + STEP_DIAGONAL - STEP_STRAIGHT
+        const isRight = padded[cell + PADDED]!, isLeft = padded[cell - PADDED]!, isUp = padded[cell + 1]!, isDown = padded[cell - 1]!
+        for (let i = 0; i < 8; i++) {
+          const from = cell + paddedStep[i]!, all = i < 4 ? straight : diagonal
+          if (!padded[from] || all >= paddedCost[from]!) continue
+          // Not between two closed corners, and not around one
+          if (i >= 4 && !((i & 1 ? i === 5 ? isRight && isDown : isLeft && isDown : i === 4 ? isRight && isUp : isLeft && isUp))) continue
+          paddedCost[from] = all
+          entryCell[entries] = from
+          entryNext[entries] = ringFirst[all & RING - 1]!
+          ringFirst[all & RING - 1] = entries++
+          ++waiting
+        }
+      }
+    }
+    for (let from = 0; from < count; from++) between[slot * count + from] = paddedCost[places[from]!]!
+  }
+  return between
+}
 
 /** The ways from all cells of the tile to one of them */
 function flow(gate: number, step: Uint8Array, cost: Uint16Array, first: number): void {
