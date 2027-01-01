@@ -34,7 +34,7 @@ interface Choice {
 const choiceOf = (chosen: FileSystemDirectoryHandle): Choice => ({ home: { chosen, way: [] } })
 const PLACE = placeLine(navigator.platform)
 const NOTHING = `No game in that folder. ${PLACE}`
-const DISC = 'That is a disc, and the game is packed in it. Install it first, then choose its folder.'
+const DISC = `That is a disc, and the game is packed in it. ${/^Mac/.test(navigator.platform) ? 'Install it on a Windows PC, then copy both folders from there.' : 'Install it first, then choose its folder.'}`
 /** Is there when the games lie in a folder that the browser refuses: then the next visit takes the older way at once. */
 const REFUSED = 'generals-ts refused'
 const keepRefusal = (is: boolean): void => ofBrowser.set(REFUSED, is ? 'true' : null)

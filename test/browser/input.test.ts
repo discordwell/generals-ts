@@ -91,6 +91,17 @@ test('mouse and keyboard of the page', async context => {
       deepEqual(await wheel(), 1)
     })
 
+    await context.test('two fingers that part on a Mac zoom in Safari as in other browsers, and the page stays as it is', async () => {
+      const pinch = (...scales: number[]): Promise<boolean[]> => page.evaluate(scales => scales.map((scale, i) => !dispatchEvent(Object.assign(new Event(i === 0 ? 'gesturestart' : 'gesturechange', { cancelable: true }), { scale }))), scales)
+      await page.evaluate('wheel()')
+      deepEqual(await pinch(1, 1.1, 1.3), [true, true, true])
+      deepEqual(await wheel(), 1)
+      await pinch(1, 0.7)
+      deepEqual(await wheel(), -1)
+      await pinch(1, 1.1, 0.95)
+      deepEqual(await wheel(), 0)
+    })
+
     await context.test('what goes down in the game goes up over a dialog of the page too', async () => {
       await page.mouse.move(100, 100)
       await page.mouse.down({ button: 'middle' })

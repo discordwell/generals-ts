@@ -30,6 +30,7 @@ import { takePass } from './pass.ts'
 import { watchPutAway } from './putaway.ts'
 import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
+import { keepFull } from './full.ts'
 import { foldAway } from './more.ts'
 import { NAME, OURS } from '../../name.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -138,7 +139,8 @@ let hosted: Games | null = null
 let canDraw = true
 /** Why not */
 const UNABLE = {
-  pictures: 'This browser cannot draw the game here. Take Chrome or Edge, and the newest driver of your graphics card.',
+  // A Mac gets its drivers with the system.
+  pictures: `This browser cannot draw the game here. Take Chrome${/^Mac/.test(navigator.platform) ? ', or macOS 14 or later' : ' or Edge, and the newest driver of your graphics card'}.`,
   texts: 'This browser hides from a page what it has drawn, and all texts of the game would be noise. Turn off privacy.resistFingerprinting in about:config, or take another browser.',
 }
 let unable: keyof typeof UNABLE = 'pictures'
@@ -402,11 +404,12 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
   let isMenuOpen = false
-  const ended = new AbortController()
+  const ended = new AbortController(), screenful = keepFull(fillScreen, canvas, ended.signal)
   watchMatch(link, element('stage'), ended.signal)
   const full = button('', () => {
     canvas.focus()
-    void (document.fullscreenElement ? document.exitFullscreen() : fillScreen().catch(console.warn))
+    screenful.turn()
+    applySettings()
   })
   full.hidden = !document.fullscreenEnabled
   const links = document.createElement('span')
@@ -414,6 +417,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   links.append(full, button('Settings', openSettings))
   const faults = watchFaults(link, worker, canvas, start, links, isOpen => {
     isMenuOpen = isOpen
+    screenful.menu(isOpen)
     applySettings()
   })
   // Beside the windows of the game, whose own have no place for it.
@@ -673,7 +677,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   canvas.height = start.height
   input = attachInput(link, canvas, pointerScale(element('stage').clientHeight) * devicePixelRatio > 1 && picturesOf(graphicsOf(settings).most) > 1 ? largerPointers(ended.signal) : null)
   applySettings = () => {
-    full.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'
+    full.textContent = screenful.isFull ? 'Exit full screen' : 'Full screen'
     link.send('settings', { settings, isFull: document.fullscreenElement !== null })
     brush?.send('pictures', settings.pictures)
     brush?.send('graphics', graphicsOf(settings))

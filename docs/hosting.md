@@ -133,7 +133,7 @@ You do not have to change anything in your copy. When something is not as it sho
 | A file that the disk does not give, as in OneDrive when it is only in the cloud | no | Cannot read NAME. If the folder is in OneDrive or iCloud, set it to stay on this computer. | |
 | An archive that is not there | no, but Generals when only one of Zero Hour's is gone | Missing: NAME. Install the game again, or let Steam check its files. | |
 | Another folder | | No game in that folder. And where Steam keeps it on this system. | |
-| A disc, or a folder with its archives for the installer | no | That is a disc, and the game is packed in it. Install it first, then choose its folder. | |
+| A disc, or a folder with its archives for the installer | no | That is a disc, and the game is packed in it. Install it first, then choose its folder. On a Mac: Install it on a Windows PC, then copy both folders from there. | |
 
 What an archive is its contents say and not its name, and so does the language (`src/browser/page/mods.ts`, `whole.ts`). A room compares the rules, the scripts of computer players, the buttons, and the models that are not the game's own (`src/engine/roomfiles.ts`). It says whose differ from the host's before the game, and the host cannot start until that is put right. Whoever plays with a mod and meets somebody without it starts again without it by himself, and comes back to his place within some seconds.
 

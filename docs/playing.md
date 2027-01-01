@@ -48,13 +48,13 @@ There are two engines, and a browser that cannot take the newer one plays with t
 |---|---|---|
 | Select, and give an order | left button | one finger |
 | Let go of what is selected, or of a building that you were about to place | right button | press with two fingers, or tap with them; on a Mac also Control and a click |
-| Nearer and farther | wheel | two fingers up or down |
+| Nearer and farther | wheel | two fingers up or down, or apart and together |
 | Look elsewhere | push the mouse against the edge of the picture, or hold the right button and pull | the edge, or the arrow keys |
 
 - When two fingers do nothing your system has that switched off. On Windows: Settings, Bluetooth & devices, Touchpad, Taps. On a Mac: System Settings, Trackpad, Secondary click.
 - Some browsers, such as Vivaldi and Opera, can have mouse gestures, which take the right button for themselves. Switch them off if the browser goes back a page while you scroll.
 - Ctrl with + and − changes the speed of the game, and no longer the size of the page. F10 and F12 may need the fn key on a laptop.
-- In a window some keys stay the browser's: Ctrl W closes the tab, though it asks first. In full screen Chrome, Edge and Opera leave these to the game too.
+- In a window some keys stay the browser's: Ctrl W closes the tab, though it asks first. In full screen Chrome, Edge and Opera leave these to the game too. Safari and Firefox end full screen at Escape, and the click that shuts the game's menu brings it back.
 
 **No sound?** Browsers keep a page silent until the first click or key. Whoever loads the page in the middle of a game hears it again when he clicks. Else right-click the tab: it may be muted there.
 

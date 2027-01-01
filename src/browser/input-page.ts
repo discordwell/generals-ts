@@ -74,6 +74,9 @@ const LIFTED = 250
 /** On a Mac a slow click of a wheel tells no more pixels than this, and a trackpad begins with less. */
 const CLICK = 4
 
+/** Two fingers that are so much farther apart have turned it by one notch: so the ground grows about as fast as they part. */
+const FIFTH = 1.2
+
 /** Makes notches of what a wheel or two fingers on a trackpad tell: with 40 pixels the fingers have gone one notch. */
 class Wheel {
   private last = -Infinity
@@ -420,6 +423,16 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
     if (notches !== 0) send({ kind: 'wheel', notches, x, y, time: timeOf(event) })
   }
 
+  /** Of a pinch: so many notches the engine has heard. */
+  let pinched = 0
+  /** Two fingers that go apart or together are a wheel in other browsers. Safari says it in words of its own, and would enlarge the page. */
+  const pinch = (event: Event): void => {
+    event.preventDefault()
+    const notches = Math.trunc(Math.log((event as Event & { scale: number }).scale) / Math.log(FIFTH)) // It begins with 1.
+    if (event.type === 'gesturechange' && notches !== pinched) send({ kind: 'wheel', notches: notches - pinched, x, y, time: timeOf(event) })
+    pinched = notches
+  }
+
   /** Who leaves the window lets go of everything, or it would stay down. WndProc forgets the keys that the engine knows of, with WM_KILLFOCUS, and the worker those that it has not fetched yet. */
   const leave = (event: Event): void => {
     down.clear()
@@ -526,7 +539,7 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
   addEventListener('contextmenu', prevent, { signal })
   addEventListener('auxclick', prevent, { signal })
   addEventListener('wheel', turn, { signal, passive: false })
-  addEventListener('gesturestart', prevent, { signal, passive: false }) // In Safari two fingers zoom with this.
+  for (const kind of ['gesturestart', 'gesturechange'] as const) addEventListener(kind, pinch, { signal, passive: false })
   document.addEventListener('fullscreenchange', full, { signal })
   document.addEventListener('pointerlockchange', holdChanged, { signal })
 
