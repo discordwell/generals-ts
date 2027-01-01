@@ -10,8 +10,10 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Editor } from '../src/browser/page/edit/edit.ts'
 import { openGame } from './play.ts'
+import type * as EngineModule from '../src/engine/all.ts'
 
 declare const editor: Editor
+declare const Engine: typeof EngineModule
 
 const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/edit' }, map: { type: 'string', default: '' }, rust: { type: 'string' }, enhance: { type: 'string' }, size: { type: 'string', default: '1280x800' } } })
 mkdirSync(values.out, { recursive: true })
@@ -198,11 +200,25 @@ try {
   await hold('0', -160, 190, 0.3, -60, 200)
   await page.waitForTimeout(1500)
   await isSame()
+  // Each bridge of the map is one for the engine, and seen at once.
+  const bridges = async (): Promise<void> => {
+    const inMap = await page.evaluate(() => [...editor.doc.map.things.values()].filter(({ flags }) => flags & 0x10).length)
+    const inGame = await game.ask(() => {
+      const { G } = Engine, all = G.TheTerrainRenderObject!.m_bridgeBuffer!
+      let known = 0
+      for (let one = G.TheTerrainLogic!.getFirstBridge(); one; one = one.getNext()) known++
+      return { known, seen: all.m_bridges.slice(0, all.m_numBridges).filter(one => one!.m_enabled).length }
+    })
+    console.log(`${since()}: ${inMap} bridges on the map, ${JSON.stringify(inGame)} in the engine`)
+    assert.deepEqual(inGame, { known: inMap, seen: inMap })
+  }
+  await bridges()
   await shot('23-strokes')
   const drawn = await said()
   for (let n = 0; n < 4; n++) await page.keyboard.press('Control+z')
   await page.waitForTimeout(1500)
   await isSame()
+  await bridges()
   assert.equal((await said()).at, drawn.at - 4)
   await page.keyboard.press('F5')
   const before2 = performance.now()

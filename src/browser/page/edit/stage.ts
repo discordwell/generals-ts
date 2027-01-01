@@ -2,8 +2,8 @@
 // that it is known which is which. The tools work here too, where the picture is. What they do is shown at once, and when the button is let go the page hears of it as one deed (words.ts). Nothing of this runs while the mission is played.
 
 import {
-  Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
-  type Object as GameObject, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
+  Bridge, BridgeBehavior, BridgeTowerType, Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
+  type Object as GameObject, type ObjectID, PathfindLayerEnum, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DTerrainLogic, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
   type TileData, terrainTypeNames,
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
@@ -441,7 +441,7 @@ export class Stage {
         else MapObject.TheMapObjectListPtr = end
         last = end
       }
-      ground.loadRoadsAndBridges(null, false)
+      this.layBridges()
       ground.staticLightingChanged()
     }
     if (areas) {
@@ -458,6 +458,26 @@ export class Stage {
       }
       if (!G.TheWritableGlobalData!.m_headless) ground.setShoreLineDetail()
     }
+  }
+
+  /** The engine shows a bridge only when its logic has one there, and it takes those of the map only as it loads it. Bridges that are things of the map stay. */
+  private layBridges(): void {
+    const logic = G.TheTerrainLogic!, objectOf = (id: ObjectID): GameObject | null => G.TheGameLogic!.findObjectByID(id)
+    for (let bridge = logic.getFirstBridge(), next = bridge; bridge; bridge = next) {
+      next = bridge.getNext()
+      const object = objectOf(bridge.peekBridgeInfo().bridgeObjectID)
+      if (!object || object.getTemplate() !== Bridge.genericBridgeTemplate) continue
+      const ends = BridgeBehavior.getBridgeBehaviorInterfaceFromObject(object)
+      for (let n = 0; n < BridgeTowerType.BRIDGE_MAX_TOWERS; n++) {
+        const tower = ends && objectOf(ends.getTowerID(n as BridgeTowerType))
+        if (tower) G.TheGameLogic!.destroyObject(tower)
+      }
+      const layer = bridge.getLayer()
+      logic.deleteBridge(bridge)
+      if (layer !== PathfindLayerEnum.LAYER_GROUND) G.TheAI!.pathfinder()!.m_layers[layer]!.reset()
+    }
+    G.TheGameLogic!.processDestroyList()
+    G.TheTerrainRenderObject!.loadRoadsAndBridges(logic as W3DTerrainLogic, false)
   }
 
   // ---- Where the mouse is
