@@ -3,16 +3,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Change, inOrder, MapDoc } from '../src/editor/doc.ts'
-import type { MapData, Thing } from '../src/editor/map.ts'
+import { copy, paste, remove } from '../src/editor/deeds.ts'
+import { isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
 
 const level = (): MapData => {
-  const [width, height] = [8, 6], size = width * height, none = { tile: 0, horiz: 0, vert: 0, right: 0, left: 0, inverted: 0, long: 0, edge: -1 }
+  const [width, height] = [8, 6], size = width * height
   return {
     ground: {
-      width, height, border: 1, edges: [[6, 4]], heights: new Uint8Array(size).fill(20), tiles: new Int16Array(size), blends: new Int16Array(size), thirds: new Int16Array(size), cliffs: new Uint16Array(size), closed: new Uint8Array(height),
-      textures: [], edgeTextures: [], blendKinds: [none], cliffKinds: [{ tile: 0, corners: [0, 0, 0, 0, 0, 0, 0, 0], flip: 0, bent: 0 }],
+      width, height, border: 1, sizes: [{ x: 6, y: 4 }], heights: new Uint8Array(size).fill(20), tiles: new Int16Array(size), blends: new Int16Array(size), thirds: new Int16Array(size), cliffs: new Uint16Array(size), closed: new Uint8Array(height),
+      textures: [], edgeTextures: [], blendKinds: [], cliffKinds: [],
     },
-    world: {}, lights: { time: 2, all: [], shadow: null }, rest: null,
+    world: {}, lights: { hour: 2, lights: [], shadow: null }, rest: null,
     things: new Map(), areas: new Map(), links: new Map(), sides: new Map(), teams: new Map(), folders: new Map(), scripts: new Map(),
   }
 }
@@ -67,4 +68,35 @@ test('what was undone is gone when something else is done, and a second map hear
   stop()
   doc.undo()
   assert.deepEqual(other.map.world, { mapName: { text: 'Ürün' } })
+})
+
+// ---- What one does to a map (src/editor/deeds.ts)
+
+const point = (id: number, number: number, name: string, x: number): Thing => ({ ...thing(id, x), name: '*Waypoints/Waypoint', props: { waypointID: number, waypointName: name } })
+const withWay = (): MapDoc => {
+  const map = level()
+  for (const one of [{ ...thing(1, 10), flags: 2, name: 'Road' }, { ...thing(2, 50), flags: 4, name: 'Road' }, point(3, 1, 'Point 1', 20), point(4, 2, 'Point 2', 40), { ...thing(5, 30), props: { objectName: 'Truck' } }]) map.things.set(one.id, one)
+  map.links.set(6, { id: 6, from: 1, to: 2 })
+  map.areas.set(7, { id: 7, name: 'Hill', layer: '', number: 1, isWater: false, isRiver: false, riverStart: 0, points: [{ x: 0, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 0, y: 10, z: 0 }] })
+  return new MapDoc(map)
+}
+
+test('a road goes with both its ends, and a way point with its ways', () => {
+  const doc = withWay(), before = said(doc.map)
+  doc.do('Delete', remove(doc.map, { things: [2, 3], areas: [] }))
+  assert.deepEqual(inOrder(doc.map.things).map(({ id }) => id), [4, 5])
+  assert.equal(doc.map.links.size, 0)
+  doc.undo()
+  assert.deepEqual(said(doc.map), before)
+})
+
+test('what is pasted has names and numbers of its own, and its ways lead to its own points', () => {
+  const doc = withWay(), clip = copy(doc.map, { things: [3, 4, 5], areas: [7] })!
+  for (const at of [[120, 105], [220, 205]] as const) doc.do('Paste', paste(doc.map, () => doc.newId(), clip, at).changes)
+  const points = inOrder(doc.map.things).filter(isWayPoint)
+  assert.deepEqual(points.map(({ props }) => [props.waypointID, props.waypointName]), [[1, 'Point 1'], [2, 'Point 2'], [3, 'Point 3'], [4, 'Point 4'], [5, 'Point 5'], [6, 'Point 6']])
+  assert.deepEqual(inOrder(doc.map.links).map(({ from, to }) => [from, to]), [[1, 2], [3, 4], [5, 6]])
+  assert.deepEqual(inOrder(doc.map.areas).map(({ name, number, points }) => [name, number, points[0]!.x]), [['Hill', 1, 0], ['Hill 2', 2, 100], ['Hill 3', 3, 200]])
+  assert.deepEqual(inOrder(doc.map.things).flatMap(({ props }) => props.objectName ?? []), ['Truck', 'Truck 2', 'Truck 3'])
+  assert.equal(points[2]!.x, 120, 'its middle is where the mouse was')
 })

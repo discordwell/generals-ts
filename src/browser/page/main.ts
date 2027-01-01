@@ -43,6 +43,7 @@ import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
 import { offerMatch } from '../../rust/match/offer.ts'
 import { dropped, OwnPack } from './ownpack.ts'
+import { Editor } from './edit/edit.ts'
 import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
 import { keepPack } from './packs.ts'
 import { showSaid } from './sets.ts'
@@ -163,6 +164,8 @@ const copyLink = button('Copy link', () => void copyText(location.href).then(() 
 
 /** Who opens the link of a room, or of the check before it. */
 const isGuest = (): boolean => codeOfLink() !== '' || isCheck
+/** `?edit`: the editor of maps and missions */
+const isEditor = new URLSearchParams(location.search).has('edit')
 
 function show(): void {
   // Also when the player's own folder is gone, or the browser no longer gives it.
@@ -173,8 +176,8 @@ function show(): void {
   const offers = (isInvited ? all.filter(game => (game === 'generals') === isLinkToGenerals()) : all).filter(game => pack?.isFor(game) ?? true)
   element('play').hidden = !offers.includes('zeroHour')
   element('first').hidden = !offers.includes('generals')
-  element('play').textContent = isCheck ? 'Check my computer' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
-  element('first').textContent = isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
+  element('play').textContent = isCheck ? 'Check my computer' : isEditor ? 'Open the editor' : isInvited ? 'Join' : pack?.shelf ? 'Play' : 'Play Zero Hour'
+  element('first').textContent = isEditor ? 'Editor for Generals' : isInvited ? 'Join' : pack?.shelf && pack.shelf.for !== 'both' ? 'Play' : 'Play Generals'
   const isReady = offers.length > 0
   const hadFocus = element('none').contains(document.activeElement)
   element('games').hidden = element('row').hidden = !isReady
@@ -308,7 +311,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
     toStage(false)
     return say(pack!.why || `${pack!.shelf?.name ?? pack!.address} did not come. Press the button once more.`)
   }
-  play({ isGenerals, rooms: await openRooms(fell), ...(isBlind && { isCardIdle: true }) })
+  play({ isGenerals, ...(isEditor ? { edit: true } : { rooms: await openRooms(fell) }), ...(isBlind && { isCardIdle: true }) })
 }
 
 /** The pack of this page, once it is here */
@@ -405,6 +408,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
+  let editor: Editor | null = null
   let hasBegun = false
   let hasEnded = false
   /** `isAgain`: another game begins at once in its place. */
@@ -413,6 +417,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     applySettings = () => {}
     ended.abort()
     input?.end()
+    editor?.end()
     clock.end()
     corner.remove()
     worker.terminate()
@@ -495,6 +500,8 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     hasBegun = true
     rememberRead(read, start.isGenerals)
     input?.refit()
+    if (start.edit) editor = new Editor(link, canvas)
+    if (DEVELOPMENT) Object.assign(window, { editor })
   })
   // What this game has asked the engine in Rust for and nobody has written yet. It stands in the corner for whoever works on it, and for a player in the file of a fault alone.
   const missing = document.createElement('p')

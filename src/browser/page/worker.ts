@@ -69,6 +69,8 @@ import { lackingForRust } from './which.ts'
 import { changeSize } from './size.ts'
 import { chooseSkirmish, startSkirmish, type Skirmish } from './skirmish.ts'
 import { type Trial, trialSkirmish, watchTrial } from './trial.ts'
+import { Stage } from './edit/stage.ts'
+import type { ToStage } from './edit/words.ts'
 
 export interface Start {
   /** The first game and not Zero Hour. */
@@ -87,6 +89,8 @@ export interface Start {
   skirmish?: Skirmish
   /** A battle that shows what this computer bears, in place of the menu. */
   trial?: Trial
+  /** The editor of maps in place of the menu: edit/stage.ts */
+  edit?: boolean
   /** A match of many armies, as the address says: src/rust/match. */
   armies?: Asked | null
   /** As fast as it goes, and not with the clock. */
@@ -233,7 +237,7 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isRehearsal, isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, armies = null, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
+async function start({ isGenerals = false, withMods = false, isPlainRoom = false, width, height, words, skirmish, trial, edit = false, armies = null, fast, held, isCardIdle, painter, unkept = [], rooms = null, match, before = [], mapsRead = {}, ...given }: Start): Promise<void> {
   const began = performance.now()
   const [{ files: zeroHour, language, mods }, { files: generals, language: ofGenerals, mods: ofFirst }] = await Promise.all([opened(given.zeroHour, withMods), opened(given.generals, withMods)])
   await kept.open()
@@ -422,7 +426,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     }
   }
   hosts.share = isGenerals ? [generals, []] : [zeroHour, generals]
-  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
+  const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies || edit ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
   if (given.pack) await packs.open(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address, given.pack.before)
@@ -438,6 +442,14 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     else throw new Error('Only the engine in Rust has room for so many, and it is not here.')
   }
   if (rooms?.code) enterRoom(rooms.code)
+  if (edit) {
+    const played = starting.m_logicElsewhere
+    G.TheWritableGlobalData!.m_playIntro = false
+    G.TheWritableGlobalData!.m_afterIntro = true
+    starting.update() // The menu comes first. The page lies over it until a map is open.
+    stage = new Stage(link, kept, { use: isPlayed => void (starting.m_logicElsewhere = isPlayed ? played : null) })
+    link.on<ToStage>('edit', words => run(() => stage!.hear(words)))
+  }
   WinMainFile.IsIconic = held ?? false
   if ((DEVELOPMENT || trial) && !starting.m_logicElsewhere) measure(G.TheGameLogic!, 'UPDATE', times.logic)
   if (DEVELOPMENT) measure(G.TheDisplay!, 'DRAW', times.pictures)
@@ -513,6 +525,8 @@ function openLines(rooms: Rooms): void {
   LANRoomFile.endMatch = () => guest?.end()
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
+/** Of the editor of maps */
+let stage: Stage | null = null
 const manySeats = new ManySeats(link)
 const packs = new PackSeat(link)
 const hosts = new HostSeat()
@@ -750,7 +764,7 @@ link.on<string>('save now', name => void G.TheGameState!.saveGame('', name, Save
 /** Always the same file. In a room the others play on, and the page comes back to them by itself. */
 link.on<string>('put away', name => run(() => {
   const logic = G.TheGameLogic!
-  if (!logic.isInGame() || logic.isInShellGame() || logic.isLoadingMap() || logic.isInReplayGame() || logic.isInMultiplayerGame() || G.TheScriptEngine!.isGameEnding()) return
+  if (stage || !logic.isInGame() || logic.isInShellGame() || logic.isLoadingMap() || logic.isInReplayGame() || logic.isInMultiplayerGame() || G.TheScriptEngine!.isGameEnding()) return
   G.TheGameState!.saveGame('hidden.sav', name, SaveFileType.SAVE_FILE_TYPE_NORMAL)
 }))
 
@@ -809,6 +823,7 @@ function frame(now: number, screenStep: number): boolean {
   many?.step()
   running.serviceWindowsOS() // Else what the player has done waits for the round behind this one.
   running.update()
+  stage?.passed()
   keep(times.frames, performance.now() - begun)
   faults.round()
   tellPage()

@@ -1,0 +1,59 @@
+// What the page of the editor and the worker that shows its map say to each other, all of it under the one word 'edit'.
+
+import type { Deed } from '../../../editor/doc.ts'
+import type { MapData, Props } from '../../../editor/map.ts'
+
+export interface Camera { x: number; y: number; angle: number; zoom: number }
+/** A file in the folder of a map beside it, as its own rules and texts */
+export interface Beside { name: string; bytes: Uint8Array }
+export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number }
+/** A thing of the game, for the list from which one takes them. `sort` is one of the original's (EditorSortingNames). */
+export interface Kind { name: string; title: string; side: string; sort: string }
+export interface Chosen { things: number[]; areas: number[] }
+
+/** What a click on the map does */
+export type Tool =
+  | { is: 'choose' }
+  /** Puts a thing of this kind there. Pulling turns it. */
+  | { is: 'put'; name: string; props: Props }
+  /** Way points, each with a way from the one before */
+  | { is: 'way' }
+  /** An area or water by its corners */
+  | { is: 'area'; isWater: boolean; level: number }
+  /** What he clicks on is the answer to a question of a panel, and nothing is done to it. */
+  | { is: 'ask'; for: 'thing' | 'area' | 'way point' | 'place' }
+export interface Shows { names: boolean; ways: boolean; areas: boolean }
+
+export type ToStage =
+  | { do: 'lists' }
+  | { do: 'read'; path: string }
+  | { do: 'open'; map: MapData; beside: Beside[]; camera: Camera | null }
+  | { do: 'deed'; deed: Deed }
+  | { do: 'tool'; tool: Tool }
+  | { do: 'chosen'; chosen: Chosen }
+  | { do: 'shows'; shows: Shows }
+  | { do: 'look at'; x: number; y: number }
+  /** `x` and `y` are parts of the picture, from 0 to 1. */
+  | { do: 'pointer'; what: 'down' | 'move' | 'up' | 'double'; button: number; x: number; y: number; shift: boolean; ctrl: boolean; alt: boolean }
+  | { do: 'wheel'; notches: number; x: number; y: number }
+  /** Goes on until it is said anew: to the right, up, and against the clock */
+  | { do: 'scroll'; x: number; y: number; turn: number }
+  /** Leaves what is half done: the way goes on no more, the corners are gone. */
+  | { do: 'escape' }
+  | { do: 'finish' }
+  | { do: 'play'; map: MapData; isFromHere: boolean }
+  | { do: 'back' }
+
+export type FromStage =
+  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[] }
+  | { is: 'map'; path: string; bytes: Uint8Array; beside: Beside[] }
+  | { is: 'open' }
+  /** A tool has done it, and the stage shows it already. */
+  | { is: 'deed'; deed: Deed }
+  | { is: 'chosen'; chosen: Chosen }
+  | { is: 'at'; x: number; y: number; height: number }
+  | { is: 'answer'; thing: number | null; area: number | null; x: number; y: number }
+  | { is: 'playing' }
+  /** The game is over, or he has left it. */
+  | { is: 'over' }
+  | { is: 'failed'; why: string }

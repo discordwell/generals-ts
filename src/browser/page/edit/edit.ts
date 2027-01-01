@@ -1,0 +1,500 @@
+// The editor of maps and missions, on the page: what lies around the map. The document is here, with its undo (src/editor/doc.ts), and every deed goes from here to the worker that shows the map (stage.ts), or comes from there when a tool has done it.
+
+import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
+import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
+import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
+import { readMap, writeMap } from '../../../editor/mapfile.ts'
+import { saveFile } from '../../desktop-page.ts'
+import type { Link } from '../../link.ts'
+import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
+import { check, choice, dress, field, make, press, text } from './look.ts'
+import { type OnShelf, Shelf } from './shelf.ts'
+import type { Chosen, FromStage, Kind, MapEntry, Shows, Tool, ToStage } from './words.ts'
+
+const NOBODY: Chosen = { things: [], areas: [] }
+const TITLES: Record<string, string> = { STRUCTURE: 'Buildings', INFANTRY: 'Soldiers', VEHICLE: 'Vehicles', SHRUBBERY: 'Trees and bushes', MISC_MAN_MADE: 'Made by people', MISC_NATURAL: 'Rocks and the like', DEBRIS: 'Wrecks', AUDIO: 'Sounds', TEST: 'Others', FOR_REVIEW: 'Others' }
+const isMac = /^Mac/.test(navigator.platform)
+
+/** Beside 'Map': whoever adds one writes it in here. */
+const PANELS: readonly PanelKind[] = []
+
+export class Editor implements Desk {
+  private declare readonly link: Link
+  private declare readonly canvas: HTMLCanvasElement
+  private readonly root = make('div', { className: 'edit' })
+  private readonly top = make('div', { className: 'top' })
+  private readonly left = make('div', { className: 'left' })
+  private readonly right = make('div', { className: 'right' })
+  private readonly map = make('div', { className: 'map', tabIndex: 0 })
+  private readonly below = make('div', { className: 'below' })
+  private readonly place = make('span')
+  private readonly note = make('span')
+  private readonly kindList = make('div', { className: 'kinds' })
+  private readonly ended = new AbortController()
+  private shelf: Shelf | null = null
+  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [] }
+  private kindOf = new Map<string, Kind>()
+  private open: MapDoc | null = null
+  /** Only while a map is open */
+  get doc(): MapDoc { return this.open! }
+  private panel: { kind: PanelKind; now: Panel } | null = null
+  private kept: OnShelf | null = null
+  private stop = (): void => {}
+  chosen: Chosen = NOBODY
+  private tool: Tool = { is: 'choose' }
+  private shows: Shows = { names: true, ways: true, areas: true }
+  private clip: Clip | null = null
+  private owner = ''
+  private isPlaying = false
+  private wanted = ''
+  private asks: ((answer: Answer | null) => void) | null = null
+
+  constructor(link: Link, canvas: HTMLCanvasElement) {
+    this.link = link
+    this.canvas = canvas
+    dress()
+    this.root.append(make('div', { className: 'return' }, press('Back to the editor (F5)', () => this.playOrBack())))
+    canvas.after(this.root)
+    link.on<FromStage>('edit', words => this.hear(words))
+    this.bindKeys()
+    this.bindMap()
+    this.below.append(this.place, this.note)
+    this.say('Looking at your maps')
+    this.tell({ do: 'lists' })
+  }
+  end(): void {
+    this.ended.abort()
+    this.stop()
+    this.root.remove()
+  }
+  private tell(words: ToStage): void { this.link.send('edit', words) }
+  get kinds(): readonly Kind[] { return this.lists.kinds }
+  get sides(): readonly string[] { return this.lists.sides }
+  lookAt(x: number, y: number): void { this.tell({ do: 'look at', x, y }) }
+  choose(chosen: Chosen): void {
+    this.chosen = chosen
+    this.tell({ do: 'chosen', chosen })
+    const thing = this.doc.map.things.get(chosen.things[0] ?? 0), corner = this.doc.map.areas.get(chosen.areas[0] ?? 0)?.points[0], at = thing ?? corner
+    if (at) this.lookAt(at.x, at.y)
+    this.drawRight()
+  }
+  say(words: string, isWrong = false): void {
+    this.note.textContent = words
+    this.note.className = isWrong ? 'wrong' : ''
+  }
+
+  private hear(words: FromStage): void {
+    switch (words.is) {
+      case 'lists':
+        this.lists = words
+        this.kindOf = new Map(words.kinds.map(kind => [kind.name, kind]))
+        this.say('')
+        return void this.offer()
+      case 'map': {
+        const entry = this.lists.maps.find(({ path }) => path === words.path)
+        return void this.begin({ id: crypto.randomUUID(), title: entry?.title ?? words.path, path: words.path, isOfGame: entry?.isOfGame ?? false, bytes: words.bytes, beside: words.beside, at: 0, changed: Date.now() }, true)
+      }
+      case 'open':
+        this.say('')
+        this.root.dataset.state = 'open'
+        return this.map.focus()
+      case 'deed':
+        this.open?.do(words.deed.name, words.deed.changes, 'stage')
+        return
+      case 'chosen':
+        this.chosen = words.chosen
+        return this.drawRight()
+      case 'at':
+        if (words.height !== 0) this.place.textContent = `${Math.round(words.x)}, ${Math.round(words.y)}   height ${words.height.toFixed(1)}`
+        return
+      case 'answer': {
+        const asks = this.asks, { map } = this.doc
+        this.asks = null
+        this.take({ is: 'choose' })
+        return asks?.({ thing: words.thing === null ? null : map.things.get(words.thing) ?? null, area: words.area === null ? null : map.areas.get(words.area) ?? null, x: words.x, y: words.y })
+      }
+      case 'playing': return
+      case 'over':
+        this.isPlaying = false
+        this.root.classList.remove('playing')
+        this.tell({ do: 'chosen', chosen: this.chosen })
+        this.tell({ do: 'shows', shows: this.shows })
+        this.take({ is: 'choose' })
+        return this.map.focus()
+      case 'failed': return this.say(words.why, true)
+    }
+  }
+
+  // ---- Which map
+
+  private async offer(): Promise<void> {
+    this.shelf ??= await Shelf.open().catch(error => {
+      console.warn('The editor keeps nothing in this browser.', error)
+      return null
+    })
+    const mine = await this.shelf?.all() ?? []
+    const list = (title: string, all: readonly { title: string; more: string; open(): void; remove?: () => void }[], empty: string): HTMLElement => {
+      const lines = make('ul'), draw = (wish: string): void => lines.replaceChildren(...all.filter(({ title }) => title.toLowerCase().includes(wish.toLowerCase())).map(({ title, more, open, remove }) => make('li', {}, make('button', { type: 'button', onclick: open }, title, make('small', { textContent: more })), remove ? press('Delete', remove) : null)))
+      draw('')
+      return make('section', {}, make('h2', { textContent: title }), all.length > 12 ? text('', () => {}, { placeholder: 'Search', oninput: event => draw((event.target as HTMLInputElement).value) }) : null, all.length > 0 ? lines : make('p', { textContent: empty }))
+    }
+    const file = make('input', { type: 'file', accept: '.map', hidden: true })
+    file.onchange = () => {
+      const [one] = file.files ?? []
+      if (one) void one.arrayBuffer().then(bytes => this.begin({ id: crypto.randomUUID(), title: one.name.replace(/\.map$/i, ''), path: '', isOfGame: false, bytes: new Uint8Array(bytes), beside: [], at: 0, changed: Date.now() }, true))
+    }
+    const open = make('div', { className: 'open' },
+      make('div', { className: 'row' }, press('Open a .map file', () => file.click()), file),
+      list('Yours', mine.map(map => ({
+        title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
+        remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
+      })), 'Nothing yet. Open a map, and what you do to it is kept here.'),
+      list('Maps of your game', this.lists.maps.toSorted((a, b) => Number(a.players > 1) - Number(b.players > 1) || a.title.localeCompare(b.title)).map((map: MapEntry) => ({ title: map.title, more: map.players > 1 ? `${map.players} players` : 'Mission', open: () => {
+        this.say(`Opening ${map.title}`)
+        this.tell({ do: 'read', path: map.path })
+      } })), 'No map was found.'))
+    this.root.dataset.state = 'offer'
+    this.root.replaceChildren(this.root.firstElementChild!, make('div', { className: 'top' }, make('b', { textContent: 'Maps' }), make('small'), this.open ? press('Back', () => this.arrange()) : null, this.note), open)
+  }
+
+  private async begin(map: OnShelf, isNew: boolean): Promise<void> {
+    this.say(`Opening ${map.title}`)
+    let data: MapData
+    try {
+      data = readMap(map.bytes)
+    } catch (error) {
+      return this.say(`${map.title} cannot be read: ${error instanceof Error ? error.message : error}`, true)
+    }
+    const deeds = isNew ? [] : await this.shelf?.deeds(map.id).catch(() => []) ?? []
+    this.stop()
+    this.open = new MapDoc(data, deeds, Math.min(map.at, deeds.length))
+    this.kept = map
+    this.chosen = NOBODY
+    const stops = [this.doc.hear((deed, by) => {
+      if (by !== 'stage') this.tell({ do: 'deed', deed })
+      this.drawTop()
+      this.drawRight()
+    })]
+    if (this.shelf) {
+      if (isNew) void this.shelf.put(map)
+      stops.push(this.shelf.keep(map, this.doc, error => this.say(error ? 'This browser cannot keep it. Save it to your disk.' : '', error !== null)))
+    }
+    this.stop = () => stops.forEach(stop => stop())
+    this.owner = this.owners()[0]?.[0] ?? ''
+    this.panel?.now.end?.()
+    this.panel = null
+    this.arrange()
+    this.root.dataset.state = 'opening'
+    this.tell({ do: 'open', map: data, beside: map.beside, camera: null })
+  }
+
+  // ---- The parts around the map
+
+  private arrange(): void {
+    this.drawTop()
+    if (!this.panel) this.drawLeft()
+    this.drawRight()
+    this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right] : [this.left, this.map, this.right]), this.below)
+  }
+  /** Null is the map itself. */
+  private turnTo(kind: PanelKind | null): void {
+    this.panel?.now.end?.()
+    this.panel = kind && { kind, now: kind.open(this) }
+    if (this.panel) {
+      this.panel.now.left.classList.add('left')
+      this.panel.now.right.classList.add('right')
+      this.take({ is: 'choose' })
+    }
+    this.arrange()
+  }
+  private drawTop(): void {
+    const doc = this.doc, undo = press('Undo', () => this.undo(), 'Ctrl+Z'), redo = press('Redo', () => this.redo(), 'Ctrl+Y')
+    undo.disabled = doc.at === 0
+    redo.disabled = doc.at === doc.deeds.length
+    if (doc.at > 0) undo.title = `${doc.deeds[doc.at - 1]!.name} (Ctrl+Z)`
+    const play = press('Play', () => this.playOrBack(), 'F5')
+    play.className = 'main'
+    const tab = (name: string, kind: PanelKind | null): HTMLButtonElement => Object.assign(press(name, () => this.turnTo(kind)), { ariaPressed: String((this.panel?.kind ?? null) === kind) })
+    this.top.replaceChildren(press('Maps', () => void this.offer()), make('b', { textContent: this.kept?.title ?? '' }), make('small', { textContent: doc.at > 0 ? `${doc.at} ${doc.at === 1 ? 'change' : 'changes'}` : '' }),
+      ...(PANELS.length > 0 ? [tab('Map', null), ...PANELS.map(kind => tab(kind.name, kind))] : []), undo, redo, press('Save to disk', () => this.save()), press('Play from here', () => this.playOrBack(true)), play)
+  }
+  private save(): void {
+    const name = (this.kept?.title ?? 'map').replace(/[^\w .-]+/g, ' ').trim() || 'map'
+    saveFile(`${name}.map`, new Blob([writeMap(this.doc.map) as Uint8Array<ArrayBuffer>]))
+  }
+
+  private take(tool: Tool): void {
+    this.tool = tool
+    this.map.dataset.tool = tool.is
+    this.tell({ do: 'tool', tool })
+    for (const button of this.left.querySelectorAll<HTMLElement>('[data-is]')) button.ariaPressed = String(button.dataset.is === (tool.is === 'area' && tool.isWater ? 'water' : tool.is === 'put' ? `put ${tool.name}` : tool.is))
+  }
+  private propsOfNew(): Props { return { originalOwner: this.owner, objectInitialHealth: 100, objectEnabled: true, objectIndestructible: false, objectUnsellable: false, objectPowered: true, objectRecruitableAI: true, objectTargetable: false } }
+  private drawLeft(): void {
+    const tool = (name: string, tool: Tool, title: string): HTMLButtonElement => {
+      const button = press(name, () => this.take(tool), title)
+      button.dataset.is = tool.is === 'area' && tool.isWater ? 'water' : tool.is
+      return button
+    }
+    const show = (name: string, key: keyof Shows): HTMLElement => check(name, this.shows[key], is => {
+      this.shows = { ...this.shows, [key]: is }
+      this.tell({ do: 'shows', shows: this.shows })
+    })
+    const search = text(this.wanted, () => {}, { placeholder: 'Find a thing', type: 'search', oninput: event => {
+      this.wanted = (event.target as HTMLInputElement).value
+      this.drawKinds()
+    } })
+    this.left.replaceChildren(
+      make('div', { className: 'tools' }, tool('Choose', { is: 'choose' }, 'Click or pull a box. 1'), tool('Way', { is: 'way' }, 'Each click is the next point. Esc ends the way. 2'), tool('Area', { is: 'area', isWater: false, level: 0 }, 'Each click is a corner. Enter closes it. 3'),
+        tool('Water', { is: 'area', isWater: true, level: 7 }, 'Each click is a corner. Enter closes it. 4')),
+      make('div', {}, show('Names', 'names'), show('Way points', 'ways'), show('Areas', 'areas')),
+      field('Whose', choice(this.owners(), this.owner, owner => {
+        this.owner = owner
+        if (this.tool.is === 'put') this.take({ ...this.tool, props: this.propsOfNew() })
+      })),
+      search, this.kindList)
+    this.drawKinds()
+    this.take({ is: 'choose' })
+  }
+  private drawKinds(): void {
+    const wish = this.wanted.toLowerCase().split(/\s+/).filter(word => word !== ''), side = this.sideOfOwner()
+    const all = this.lists.kinds.filter(({ name, title, side: own }) => wish.every(word => `${title} ${name}`.toLowerCase().includes(word)) && (wish.length > 0 || own === side || own === '' || own === 'Civilian'))
+    const parts: Node[] = []
+    for (const [sort, title] of Object.entries(TITLES)) {
+      const some = all.filter(kind => kind.sort === sort).sort((a, b) => Number(b.side === side) - Number(a.side === side) || (a.title || a.name).localeCompare(b.title || b.name)).slice(0, wish.length > 0 ? 120 : 60)
+      if (some.length === 0) continue
+      parts.push(make('h3', { textContent: title }), ...some.map(({ name, title }) => {
+        const button = make('button', { type: 'button', title: name, ariaPressed: String(this.tool.is === 'put' && this.tool.name === name), data: { is: `put ${name}` }, onclick: () => this.take({ is: 'put', name, props: this.propsOfNew() }) }, title || name, title ? make('small', { textContent: name }) : null)
+        return button
+      }))
+    }
+    this.kindList.replaceChildren(...(parts.length > 0 ? parts : [make('h3', { textContent: 'Nothing is called so.' })]))
+  }
+  /** Whose something can be: the team of each side, and its groups */
+  private owners(): [value: string, text: string][] {
+    const { map } = this.doc, words = (value: Value | undefined): string => (typeof value === 'string' ? value : typeof value === 'object' && 'text' in value ? value.text : '')
+    const sides = new Map(inOrder(map.sides).map(({ props }) => [words(props.playerName), words(props.playerDisplayName) || words(props.playerName) || 'Nobody']))
+    return inOrder(map.teams).map(({ props }): [string, string] => {
+      const name = words(props.teamName), owner = words(props.teamOwner)
+      return [name, name === `team${owner}` ? sides.get(owner) ?? owner : `${sides.get(owner) ?? owner}: ${name}`]
+    }).sort((a, b) => Number(a[1].includes(': ')) - Number(b[1].includes(': ')) || a[1].localeCompare(b[1]))
+  }
+  private sideOfOwner(): string {
+    const { map } = this.doc, team = [...map.teams.values()].find(({ props }) => props.teamName === this.owner), side = [...map.sides.values()].find(({ props }) => props.playerName === team?.props.teamOwner)
+    return String(side?.props.playerFaction ?? '').replace(/^Faction/, '')
+  }
+
+  // ---- What is chosen
+
+  private setAll(name: string, things: readonly Thing[], change: (thing: Thing) => Thing): void {
+    this.doc.do(name, things.map((was): Change => ({ in: 'things', was, is: change(was) })))
+  }
+  private setProp(things: readonly Thing[], key: string, value: Value | null): void {
+    this.setAll('Change', things, thing => {
+      const { [key]: _, ...rest } = thing.props
+      return { ...thing, props: value === null ? rest : { ...rest, [key]: value } }
+    })
+  }
+  private drawRight(): void {
+    if (this.panel) return this.panel.now.redraw()
+    const { map } = this.doc, things = this.chosen.things.flatMap(id => map.things.get(id) ?? []), areas = this.chosen.areas.flatMap(id => map.areas.get(id) ?? [])
+    if (this.right.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    const act = make('div', { className: 'row' }, press('Copy', () => this.copy(), 'Ctrl+C'), press('Delete', () => this.remove(), 'Del'))
+    const [one] = things
+    if (things.length === 0 && areas.length === 0) return this.right.replaceChildren(...this.ofMap())
+    if (things.length + areas.length > 1 || !one) {
+      const [area] = areas
+      if (things.length === 0 && areas.length === 1) return this.right.replaceChildren(...this.ofArea(area!), act)
+      const placed = things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing))
+      return this.right.replaceChildren(make('h2', { textContent: `${things.length + areas.length} chosen` }), make('small'), ...(placed.length > 0 ? this.ofThings(placed) : []), act)
+    }
+    if (isWayPoint(one)) return this.right.replaceChildren(...this.ofPoint(one), act)
+    if (isRoadEnd(one)) return this.right.replaceChildren(make('h2', { textContent: one.flags & 48 ? 'Bridge' : 'Road' }), make('small', { textContent: one.name }), act)
+    const kind = this.kindOf.get(one.name)
+    this.right.replaceChildren(make('h2', { textContent: kind?.title || one.name }), make('small', { textContent: kind?.title ? one.name : '' }),
+      field('Name', text(String(one.props.objectName ?? ''), name => this.setProp([one], 'objectName', name.trim() === '' ? null : freeName(thingNames(map), name.trim())))),
+      field('Turned to', text(String(Math.round(one.angle * 180 / Math.PI)), degrees => this.setAll('Turn', [one], thing => ({ ...thing, angle: Number(degrees) * Math.PI / 180 || 0 })), { type: 'number' })),
+      field('Above ground', text(String(one.z), z => this.setAll('Raise', [one], thing => ({ ...thing, z: Number(z) || 0 })), { type: 'number' })),
+      ...this.ofThings([one]), act)
+  }
+  private ofMap(): Node[] {
+    const { map } = this.doc, things = [...map.things.values()], { ground } = map, count = (all: number, one: string, more: string): string => `${all} ${all === 1 ? one : more}`
+    return [make('h2', { textContent: this.kept?.title ?? '' }), make('small', { textContent: this.kept?.isOfGame ? 'A map of the game. Yours is a copy.' : '' }),
+      ...[`${ground.width - 2 * ground.border - 1} by ${ground.height - 2 * ground.border - 1} cells`, count(things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing)).length, 'thing', 'things'), count(things.filter(isWayPoint).length, 'way point', 'way points'),
+        count(map.areas.size, 'area', 'areas'), count(map.teams.size, 'group', 'groups'), count(map.scripts.size, 'script', 'scripts')].map(line => make('div', { textContent: line }))]
+  }
+  private ofThings(things: readonly Thing[]): Node[] {
+    /** What all of them say, or null where they differ */
+    const all = <T extends Value>(key: string, usual: T): T | null => { const first = (things[0]!.props[key] ?? usual) as T; return things.every(({ props }) => (props[key] ?? usual) === first) ? first : null }
+    const pick = (name: string, key: string, usual: number, options: readonly (readonly [number, string])[]): HTMLElement => {
+      const value = all(key, usual), list = options.map(([value, text]) => [String(value), text] as const)
+      return field(name, choice(value === null || !options.some(([one]) => one === value) ? [[String(value ?? ''), value === null ? 'different' : String(value)], ...list] : list, String(value ?? ''), to => to !== '' && this.setProp(things, key, Number(to))))
+    }
+    const is = (name: string, key: string, usual: boolean): HTMLElement => {
+      const value = all(key, usual), line = check(name, value ?? false, to => this.setProp(things, key, to))
+      line.querySelector('input')!.indeterminate = value === null
+      return line
+    }
+    const owner = all('originalOwner', ''), owners = this.owners()
+    return [
+      field('Whose', choice(owner !== null && owners.some(([value]) => value === owner) ? owners : [[owner ?? '', owner === null ? 'different' : owner || 'nobody'], ...owners], owner ?? '', to => this.setProp(things, 'originalOwner', to))),
+      field('Health %', text(String(all('objectInitialHealth', 100) ?? ''), to => to !== '' && this.setProp(things, 'objectInitialHealth', Math.max(0, Math.round(Number(to)) || 0)), { type: 'number', min: '0' })),
+      pick('Rank', 'objectVeterancy', 0, [[0, 'None'], [1, 'Veteran'], [2, 'Elite'], [3, 'Heroic']]),
+      pick('Until something happens', 'objectAggressiveness', 0, [[-2, 'Sleeps'], [-1, 'Only hits back'], [0, 'As usual'], [1, 'Looks out'], [2, 'Attacks who comes near']]),
+      is('Can be destroyed', 'notIndestructible', true), is('Has power', 'objectPowered', true), is('Works', 'objectEnabled', true), is('Can be sold', 'notUnsellable', true),
+    ].map(line => this.turnedRound(line, things))
+  }
+  /** Two of the original's words say what is not. Here stands what is. */
+  private turnedRound(line: HTMLElement, things: readonly Thing[]): HTMLElement {
+    for (const [name, key] of [['Can be destroyed', 'objectIndestructible'], ['Can be sold', 'objectUnsellable']] as const) {
+      if (line.textContent !== name) continue
+      const box = line.querySelector('input')!, not = things.filter(({ props }) => props[key] === true).length
+      box.checked = not === 0
+      box.indeterminate = not > 0 && not < things.length
+      box.onchange = () => this.setProp(things, key, !box.checked)
+    }
+    return line
+  }
+  private ofPoint(point: Thing): Node[] {
+    const { map } = this.doc, label = (key: string): string => String(point.props[key] ?? '')
+    return [make('h2', { textContent: 'Way point' }), make('small'),
+      field('Name', text(label('waypointName'), name => name.trim() !== '' && this.setProp([point], 'waypointName', freeName(placeNames(map), name.trim())))),
+      ...[1, 2, 3].map(n => field(n === 1 ? 'Name of its way' : '', text(label(`waypointPathLabel${n}`), name => this.setWay(point, `waypointPathLabel${n}`, name.trim()))))]
+  }
+  /** A way has its name on each of its points. */
+  private setWay(point: Thing, key: string, name: string): void {
+    const { map } = this.doc, points = new Map([...map.things.values()].filter(isWayPoint).map(thing => [Number(thing.props.waypointID), thing])), seen = new Set([Number(point.props.waypointID)])
+    for (const at of seen) for (const { from, to } of map.links.values()) if (from === at || to === at) [from, to].forEach(one => seen.add(one))
+    this.setProp([...seen].flatMap(at => points.get(at) ?? []), key, name === '' ? null : name)
+  }
+  private ofArea(area: Area): Node[] {
+    const { map } = this.doc, set = (name: string, is: Area): void => this.doc.do(name, [{ in: 'areas', was: area, is }])
+    return [make('h2', { textContent: area.isWater ? 'Water' : 'Area' }), make('small', { textContent: `${area.points.length} corners` }),
+      field('Name', text(area.name, name => name.trim() !== '' && set('Name', { ...area, name: freeName(placeNames(map), name.trim()) }))),
+      ...(area.isWater ? [field('Height', text(String(area.points[0]?.z ?? 0), to => set('Height of the water', { ...area, points: area.points.map(({ x, y }) => ({ x, y, z: Math.round(Number(to)) || 0 })) }), { type: 'number' }))] : [])]
+  }
+
+  /** One thing after the other: what is half done, the tool, and at last what is chosen */
+  private escape(): void {
+    const isIdle = this.tool.is === 'choose'
+    this.asks?.(null)
+    this.asks = null
+    this.take({ is: 'choose' })
+    if (!isIdle) return
+    this.chosen = NOBODY
+    this.tell({ do: 'chosen', chosen: NOBODY })
+    this.drawRight()
+  }
+
+  // ---- Deeds
+
+  undo(): void { const name = this.open?.undo(); if (name) this.say(`Undone: ${name}`) }
+  redo(): void { const name = this.open?.redo(); if (name) this.say(`Done again: ${name}`) }
+  private remove(): void {
+    const { things, areas } = this.chosen
+    this.doc.do(things.length + areas.length === 1 ? 'Delete' : `Delete ${things.length + areas.length}`, remove(this.doc.map, this.chosen))
+  }
+  private copy(): void {
+    this.clip = copy(this.doc.map, this.chosen) ?? this.clip
+    if (this.clip) this.say(`${isMac ? '⌘' : 'Ctrl+'}V puts it where the mouse is.`)
+  }
+  private paste(): void {
+    if (!this.clip) return
+    const { changes, picked } = paste(this.doc.map, () => this.doc.newId(), this.clip, this.mouse)
+    this.doc.do('Paste', changes)
+    this.chosen = picked
+    this.tell({ do: 'chosen', chosen: picked })
+    this.drawRight()
+  }
+  private mouse: [number, number] = [0, 0]
+
+  /** For a panel: what does he click on next? Null when he does something else. */
+  ask(what: Extract<Tool, { is: 'ask' }>['for']): Promise<Answer | null> {
+    this.asks?.(null)
+    return new Promise(answer => {
+      this.take({ is: 'ask', for: what })
+      this.asks = answer
+      this.say(`Click on ${what === 'area' ? 'an area' : what === 'place' ? 'a place' : `a ${what}`}.`)
+    })
+  }
+
+  playOrBack(isFromHere = false): void {
+    if (this.isPlaying) return this.tell({ do: 'back' })
+    if (!this.open || this.root.dataset.state !== 'open') return
+    this.isPlaying = true
+    this.root.classList.add('playing')
+    this.canvas.focus()
+    this.tell({ do: 'play', map: this.doc.map, isFromHere })
+  }
+
+  // ---- Mouse and keys
+
+  private bindMap(): void {
+    const { map } = this, { signal } = this.ended
+    const where = (event: MouseEvent): { x: number; y: number } => {
+      const { left, top, width, height } = this.canvas.getBoundingClientRect(), scale = Math.min(width / this.canvas.width, height / this.canvas.height)
+      return { x: (event.clientX - left - (width - this.canvas.width * scale) / 2) / (this.canvas.width * scale), y: (event.clientY - top - (height - this.canvas.height * scale) / 2) / (this.canvas.height * scale) }
+    }
+    const point = (what: 'down' | 'move' | 'up' | 'double', event: MouseEvent): void => this.tell({ do: 'pointer', what, button: event.button, ...where(event), shift: event.shiftKey, ctrl: event.ctrlKey || event.metaKey, alt: event.altKey })
+    map.addEventListener('pointerdown', event => {
+      map.focus()
+      map.setPointerCapture(event.pointerId)
+      point('down', event)
+    }, { signal })
+    map.addEventListener('pointermove', event => point('move', event), { signal })
+    map.addEventListener('pointerup', event => point('up', event), { signal })
+    map.addEventListener('dblclick', event => point('double', event), { signal })
+    map.addEventListener('wheel', event => {
+      event.preventDefault()
+      this.tell({ do: 'wheel', notches: -Math.sign(event.deltaY) * Math.min(1, Math.abs(event.deltaY) / 60), ...where(event) })
+    }, { signal, passive: false })
+    // The game hears nothing of what is done in the editor.
+    for (const kind of ['mousedown', 'mousemove', 'wheel', 'contextmenu', 'auxclick'] as const) this.root.addEventListener(kind, event => {
+      event.stopPropagation()
+      if (kind === 'contextmenu') event.preventDefault()
+    }, { signal })
+  }
+  private readonly held = new Set<string>()
+  private scroll(): void {
+    const is = (...codes: string[]): number => Number(codes.some(code => this.held.has(code)))
+    this.tell({ do: 'scroll', x: is('ArrowRight', 'KeyD') - is('ArrowLeft', 'KeyA'), y: is('ArrowUp', 'KeyW') - is('ArrowDown', 'KeyS'), turn: is('KeyE') - is('KeyQ') })
+  }
+  private bindKeys(): void {
+    const { signal } = this.ended
+    addEventListener('keydown', event => {
+      if (event.code === 'F5' && !event.shiftKey && !event.ctrlKey && !event.metaKey && (this.isPlaying || this.root.dataset.state === 'open')) {
+        event.preventDefault()
+        event.stopImmediatePropagation()
+        if (!event.repeat) this.playOrBack()
+        return
+      }
+      if (this.isPlaying) return
+      event.stopPropagation()
+      if (this.root.dataset.state !== 'open' || (event.target as HTMLElement).matches?.('input, select, textarea')) return
+      const hasCtrl = event.ctrlKey || event.metaKey, acts: Record<string, () => void> = hasCtrl
+        ? { KeyZ: () => (event.shiftKey ? this.redo() : this.undo()), KeyY: () => this.redo(), KeyC: () => this.copy(), KeyV: () => this.paste(), KeyS: () => this.save(), KeyX: () => { this.copy(); this.remove() }, KeyD: () => { this.copy(); this.paste() } }
+        : {
+            Delete: () => this.remove(), Backspace: () => this.remove(), Enter: () => this.tell({ do: 'finish' }),
+            Escape: () => this.escape(),
+            Digit1: () => this.take({ is: 'choose' }), Digit2: () => this.take({ is: 'way' }), Digit3: () => this.take({ is: 'area', isWater: false, level: 0 }), Digit4: () => this.take({ is: 'area', isWater: true, level: 7 }),
+          }
+      const act = acts[event.code]
+      if (act) {
+        event.preventDefault()
+        return act()
+      }
+      if (hasCtrl || !/^(Arrow|Key[WASDQE]$)/.test(event.code)) return
+      event.preventDefault()
+      this.held.add(event.code)
+      this.scroll()
+    }, { capture: true, signal })
+    addEventListener('keyup', event => {
+      if (!this.held.delete(event.code)) return
+      this.scroll()
+    }, { capture: true, signal })
+    addEventListener('blur', () => {
+      this.held.clear()
+      this.scroll()
+    }, { signal })
+  }
+}
