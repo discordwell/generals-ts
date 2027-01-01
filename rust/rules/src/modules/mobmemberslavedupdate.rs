@@ -32,8 +32,8 @@ fields! {
         /// Allowable wander distance from master while guarding master.
         m_noNeedToCatchUpRadius: i32 = DEFAULT_NO_NEED_TO_CATCH_UP_RADIUS, "NoNeedToCatchUpRadius": INI::parseInt;
         m_squirrellinessRatio: Real, "Squirrelliness": INI::parseReal;
-        /// after this many times outside the catchup radius, I die
-        m_catchUpCrisisBailTime: u32 = 999999, "CatchUpCrisisBailTime": inFrames(INI::parseUnsignedInt);
+        /// after this many times outside the catchup radius, I die. Not frames: he looks after himself so often, whatever a game has for steps.
+        m_catchUpCrisisBailTime: u32 = 999999, "CatchUpCrisisBailTime": INI::parseUnsignedInt;
     }
 }
 module_data!(MobMemberSlavedUpdateModuleData: UpdateModuleData);
