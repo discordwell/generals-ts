@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, fallOf, faultsOf, partings, PLANTS, speedOf, takeOvers, takenFrom, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, fallOf, faultsOf, partings, PLANTS, speedOf, takeOvers, takenFrom, textsOf, uncheckedOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -141,6 +141,7 @@ test('when all has gone down everybody has to play again within a minute, also w
       const played = saying.at / 1000 < from ? saying.at / 1000 : Math.max(from, saying.at / 1000 - until + from)
       Object.assign(saying, { frame: played * 30, closed: played * 30 })
     }
+    some.sayings.push({ at: 250_000, kind: 'sums', sums: Array.from({ length: 90 }, (_, i) => [1, 300 + 100 * i, 7, 'engine']) })
     if (number === 0) some.sayings.push({ at: from * 1000, kind: 'away', why: 'close', seconds: 8 })
     return some
   }
@@ -215,6 +216,20 @@ test('how much of its time was taken from a machine counts only while matches we
   const machine: Evening['machines'][number] = { name: '', guests: [0], waits: [], taken: [[-10_000, 0, 0], [0, 500, 1000], [100_000, 510, 2000], [295_000, 530, 3000], [400_000, 3000, 6000]] }
   assert.equal(takenFrom(evening(came(0)), machine), 1.5)
   assert.equal(takenFrom(evening(came(0)), { ...machine, taken: [] }), null)
+})
+test('who plays on without a sum of his game is found, and a sum of zero is none', () => {
+  const playing = (sums: number[]): Came => {
+    const one = came(1)
+    one.sayings = Array.from({ length: 20 }, (_, i): Saying => ({ at: i * 5000, kind: 'now', place: 'match', room: [3, 3, 3], frame: i * 150, closed: i * 150 + 2, game: 1, pictures: 0, drawn: 0, memory: 500, processor: 0 }))
+    one.sayings.push({ at: 0, kind: 'sums', sums: sums.map(frame => [1, frame, frame === 1800 ? 0 : 7, 'engine']) })
+    return one
+  }
+  const every = (step: number, last: number): number[] => Array.from({ length: last / step + 1 }, (_, i) => i * step)
+  assert.deepEqual(uncheckedOf(playing(every(20, 2900))), [])
+  assert.deepEqual(uncheckedOf(playing(every(100, 2900))), [])
+  const [found] = uncheckedOf(playing([...every(20, 900), 1800]))
+  assert.equal(found?.frame, 900)
+  assert.ok(found.seconds > 50)
 })
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]

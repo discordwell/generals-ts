@@ -26,7 +26,7 @@ export interface Evening {
   machines: { name: string; guests: number[]; waits: [at: number, percent: number][]; taken?: [at: number, taken: number, all: number][] }[]
 }
 export interface Fault {
-  kind: 'thrown out' | 'not back' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine'
+  kind: 'thrown out' | 'not back' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine' | 'unchecked'
   who: string
   what: string
 }
@@ -41,6 +41,10 @@ const AT_ONCE = 1000
 /** Frames. */
 const SAME = 60
 const EARLY = 300
+/** From one sum to the next: of the engine in TypeScript, and the one in Rust has more. */
+const LONGEST_STEP = 100
+/** Seconds. */
+const SILENT = 15
 const HEALED = 300
 /** A computer takes nobody's army in his first ten seconds, and for less than five seconds once in ten minutes at most: the lead's word of 1 January 2027. */
 const FIRST = 300
@@ -59,6 +63,28 @@ type Of<K extends Saying['kind']> = Extract<Saying, { kind: K }>
 const of = <K extends Saying['kind']>({ sayings }: Came, kind: K): Of<K>[] => sayings.filter((saying): saying is Of<K> => saying.kind === kind)
 const seconds = (ms: number): string => (ms / 1000).toFixed(1)
 
+/** From which frame on he has played without a sum of his game for SILENT seconds or more, though he kept up with the others: nobody knows then whether he was in step. Where a machine plays for all there are none. */
+export function uncheckedOf(came: Came): { game: number; frame: number; seconds: number }[] {
+  const found: { game: number; frame: number; seconds: number }[] = [], served = new Set(of(came, 'match').filter(({ engine }) => engine === 'server').map(({ game }) => game))
+  for (const game of new Set(of(came, 'now').map(({ game }) => game))) {
+    const frames = of(came, 'sums').flatMap(({ sums }) => sums).filter(([match, , sum, by]) => match === game && by === 'engine' && sum !== 0).map(([, frame]) => frame)
+    if (served.has(game) || frames.length === 0) continue
+    let since: { at: number; frame: number; seen: number } | null = null, until = 0
+    const close = (): void => {
+      if (since && until - since.at >= SILENT * 1000) found.push({ game, frame: since.frame, seconds: (until - since.at) / 1000 })
+      since = null
+    }
+    for (const { at, place, frame, closed } of of(came, 'now').filter(now => now.game === game)) {
+      if (place !== 'match' || closed - frame > SAME || frames.some(one => one <= frame && one > frame - 2 * LONGEST_STEP)) close()
+      else {
+        since ??= { at, seen: frame, frame: Math.max(0, ...frames.filter(one => one <= frame)) }
+        if (frame > since.seen) until = at // Else the game stands.
+      }
+    }
+    close()
+  }
+  return found
+}
 /** When he was away by the plan, or on his way back. Whoever comes late into a running match is on his way too: he takes the state of another machine and runs after the others, who play on. */
 function absences(came: Came): [from: number, until: number][] {
   const [first] = of(came, 'match'), late: [number, number][] = came.guest.comes === null && first ? [[first.at - 5000, first.at + RETURNS * 1000]] : []
@@ -180,6 +206,7 @@ export function faultsOf(evening: Evening): Fault[] {
     // He does not come back, or stands before something that goes no further.
     const last = [...of(came, 'now'), ...of(came, 'did')].map(({ at }) => at).reduce((a, b) => Math.max(a, b), 0), left = of(came, 'left')[0]
     if (!isGone && (last < end - 60_000 || (left && left.at < end - 10_000))) fault('thrown out', `is gone and does not come back, ${seconds(end - last)} s before the end`)
+    for (const { game, frame, seconds } of uncheckedOf(came)) fault('unchecked', `plays without a sum from frame ${frame} of match ${game} on, for ${seconds.toFixed(0)} s: nobody knows whether he was in step`)
     for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
     // Whoever has lost looks on until the end, so all leave a match at the same frame. Where a machine plays for all each page counts frames of its own, and none while it was away: there the clock says it.
