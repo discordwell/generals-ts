@@ -273,6 +273,12 @@ export class Player {
     this.give({ words: reel.tape.words, pieces: reel.tape.pieces })
   }
 
+  /** The loading screen stands until the next picture comes, and is drawn again until then: what this one has freed may be in it. */
+  private leaveUnseen(reel: Reel): void {
+    this.owed.push(...reel.freed.splice(0))
+    this.leave(reel)
+  }
+
   private look(reel: Reel): void {
     const { w, pieces, tape: { count } } = reel
     let view = 0, seen = 0, most = 0, projection = 0, itsProjection = 0
@@ -551,7 +557,7 @@ export class Player {
     const reel = new Reel(tape)
     this.look(reel)
     reel.freed.push(...this.owed.splice(0))
-    if (this.isHeld || !isDrawn) return this.leave(reel)
+    if (this.isHeld || !isDrawn) return this.leaveUnseen(reel)
     this.rehearsed = { reel, from: 0 }
     this.larger?.setStep(picturesOf(this.enhance))
     const device = this.device as Device, had = programsSoFar()
@@ -567,7 +573,7 @@ export class Player {
   private endRehearsal(): void {
     const { rehearsed } = this
     this.rehearsed = null
-    if (rehearsed) this.leave(rehearsed.reel)
+    if (rehearsed) this.leaveUnseen(rehearsed.reel)
   }
   get isRehearsing(): boolean { return this.rehearsed !== null }
   /** How many programs of it are still being built */

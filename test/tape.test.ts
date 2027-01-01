@@ -5,7 +5,7 @@ import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { hearOfProgram } from '../src/browser/newprograms.ts'
 import { Stage } from '../src/engine/crate.ts'
-import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
+import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DCOLORWRITEENABLE_ALPHA, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DRS_COLORWRITEENABLE, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_DYNAMIC, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -122,6 +122,29 @@ test('what the crate copies out of a picture, for hot air, comes from the one in
   player.take(recorder.take({ frame: 1, at: 0, step: 33, beyond: 0, heard: 0, isAtOnce: false, isCameraTold: false }))
   player.draw(1)
   assert.equal(drawn, 2)
+})
+
+// On a slow computer it was drawn again behind the end of the rehearsal, without what that had freed, and the page ended with the match just begun.
+test('the loading screen can still be drawn when a rehearsal has ended that began by freeing what it is made of', () => {
+  const canvas = { width: 100, height: 100, getContext: () => new IdleCard().gl, addEventListener() {}, removeEventListener() {} } as unknown as OffscreenCanvas
+  const player = new Player({ canvas, present() {}, lost() {}, desktop: { Width: 100, Height: 100 } }, () => {}), recorder = new Recorder()
+  const tell = (code: number, ...numbers: number[]): void => recorder.w.set(numbers, recorder.op(code, 1 + numbers.length))
+  const words = { frame: 1, at: 1, step: 33, beyond: 0, heard: 0, isAtOnce: true, isCameraTold: false }, buffer = 1
+  tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
+  tell(OP.VERTEXBUFFER, buffer, 64, D3DUSAGE_DYNAMIC, 0, D3DPOOL_DEFAULT)
+  recorder.space(64)
+  tell(OP.WRITEDYNAMIC, buffer, 0, 64, recorder.piece, recorder.at, 0, 0, 0)
+  player.take(recorder.take({ ...words, isRehearsal: false }))
+  player.draw(1)
+  tell(OP.FREE, buffer)
+  player.rehearse(recorder.take({ ...words, isRehearsal: true }))
+  while (player.isRehearsing) player.rehearseOn()
+  player.draw(1)
+  player.take(recorder.take({ ...words, isRehearsal: false }))
+  player.draw(1)
+  player.take(recorder.take({ ...words, isRehearsal: false }))
+  player.take(recorder.take({ ...words, isRehearsal: false }))
+  assert.equal((player as unknown as { buffers: object[] }).buffers[buffer], undefined, 'and then it goes')
 })
 
 test('a picture that nobody shall see is drawn bit by bit, each thing in it once, the loading screen stands between two bits, and what it needs is not freed before its end', () => {
