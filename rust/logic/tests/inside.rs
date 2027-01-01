@@ -555,7 +555,15 @@ End
         logic::update(&mut f.w);
         let does = ScriptAction_ScriptActionType::TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_OBJECTTYPE;
         letTeam(&mut f, does, &[(P::COMMANDBUTTON_ALL_ABILITIES, "LetStrike"), (P::OBJECT_TYPE, "Man")]);
-        let pings = |(_, it): &(Audience, Seen)| if let Seen::Sound { name, pos, .. } = it && name[..] == *b"Ping" { Some(pos.x) } else { None };
+        let pings = |(_, it): &(Audience, Seen)| {
+            if let Seen::Sound { name, pos, .. } = it
+                && name[..] == *b"Ping"
+            {
+                Some(pos.x)
+            } else {
+                None
+            }
+        };
         let at: Vec<Real> = f.w.the::<Shown>().0.iter().filter_map(pings).collect();
         assert_eq!(at, [if matches!(game.0, world::Order::Exact) { 284.0 } else { 404.0 }], "{game:?}")
     }

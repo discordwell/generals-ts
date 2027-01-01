@@ -26,7 +26,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, ParticleUplinkCannonUpdate, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus, playGenerals } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, ParticleUplinkCannonUpdate, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StateMachine, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus, playGenerals } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -80,6 +80,13 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge && this.getContainCount() === 0) this.m_originalTeam = null
     xferHouse.call(this, xfer)
     this.m_originalTeam = xfer instanceof XferJudge ? m_originalTeam : this.m_originalTeam
+  }
+  // Who is in no state is in the first one when he is written. The judge only looks.
+  const machine = StateMachine.prototype, xferMachine = machine.xfer
+  machine.xfer = function (xfer) {
+    const { m_currentState } = this
+    xferMachine.call(this, xfer)
+    if (xfer instanceof XferJudge) this.m_currentState = m_currentState
   }
   const moving = AIInternalMoveToState.prototype, hiding = StealthUpdate.prototype, xferMoving = moving.xfer, xferHiding = hiding.xfer, nowhere = new Coord3D()
   moving.xfer = function (xfer) {

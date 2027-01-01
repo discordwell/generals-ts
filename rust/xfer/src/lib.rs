@@ -96,6 +96,10 @@ pub trait Xfer {
     fn mendsTheGame(&self) -> bool {
         false
     }
+    /// A judge: whoever only looks mends nothing, or the game that he looks at is another one.
+    fn onlyLooks(&self) -> bool {
+        false
+    }
 
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}

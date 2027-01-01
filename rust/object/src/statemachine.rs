@@ -52,7 +52,7 @@ impl StateMachine {
         let mut currentState = if xfer.mendsTheGame() { self.m_currentState } else { orDefault(self.m_currentState) };
         currentState.xfer(xfer)?;
         currentState = orDefault(currentState);
-        if xfer.getXferMode() == XferMode::XFER_LOAD || xfer.mendsTheGame() {
+        if xfer.getXferMode() == XferMode::XFER_LOAD || xfer.mendsTheGame() && !xfer.onlyLooks() {
             self.m_currentState = currentState
         }
         let mut snapshotAllStates = false;

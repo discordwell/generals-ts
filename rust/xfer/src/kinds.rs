@@ -322,6 +322,9 @@ impl Xfer for XferJudge {
     fn getXferMode(&self) -> XferMode {
         XferMode::XFER_SAVE
     }
+    fn onlyLooks(&self) -> bool {
+        true
+    }
     fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
         let nothing = vec![0; data.len()];
         let data: &[u8] = if self.leavesOut && self.pieces == 0 && self.asksNobody(data) { &nothing } else { data };

@@ -213,6 +213,9 @@ impl Xfer for Linked<'_> {
     fn mendsTheGame(&self) -> bool {
         self.names.isExact
     }
+    fn onlyLooks(&self) -> bool {
+        self.xfer.onlyLooks()
+    }
     fn bytesLeft(&self) -> usize {
         self.xfer.bytesLeft()
     }
