@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: ExperienceTracker.cpp and ExperienceTracker.h.
 
-import { G, type Object, ObjectID, Relationship, Snapshot, VeterancyLevel, type Xfer, XferType, ref, refTo } from './all.ts'
+import { G, type Object, ObjectID, Relationship, Snapshot, VeterancyLevel, type Xfer, XferType, ref, refTo, Pro } from './all.ts'
 
 const fround = Math.fround
 
@@ -53,7 +53,11 @@ export class ExperienceTracker extends Snapshot {
   }
 
   isTrainable(): boolean {
-    return this.m_parent!.getTemplate()!.isTrainable()
+    const parent = this.m_parent!
+    // A closed fault: a worker on a motorcycle gets a rank. It is the rider's, so he has to be able to have one.
+    const contain = Pro.repairs ? parent.getContain() : null
+    const rider = contain?.isRiderChangeContain() ? contain.getContainedItemsList()?.[0] : null
+    return (rider ?? parent).getTemplate()!.isTrainable()
   }
 
   /** Either I am trainable, or I have a Sink set up */

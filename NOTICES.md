@@ -5,7 +5,7 @@ Some of it stems from others. Here is what, from whom, and under which terms. `p
 
 | Whose | What | Where |
 |---|---|---|
-| [GeneralsX](https://github.com/fbraz3/GeneralsX) and [TheSuperHackers](https://github.com/TheSuperHackers/GeneralsGameCode) | Repairs of crashes, and some of what a player of today expects | `framepacer.ts`, `comfort.ts`, `headlessgameengine.ts` and `nullaudiomanager.ts` in `src/engine`, the places there whose comment speaks of the reference or of GeneralsX, the patches in `tools/original`, and the repairs that [docs/repairs.md](docs/repairs.md) names as theirs |
+| [GeneralsX](https://github.com/fbraz3/GeneralsX) and [TheSuperHackers](https://github.com/TheSuperHackers/GeneralsGameCode) | Repairs of crashes, and some of what a player of today expects | `framepacer.ts`, `comfort.ts`, `headlessgameengine.ts` and `nullaudiomanager.ts` in `src/engine`, the places there whose comment speaks of the reference or of GeneralsX, the patches in `tools/original`, and the repairs that [docs/repairs.md](docs/repairs.md) names as theirs, some of them after their [patch of the files](https://github.com/TheSuperHackers/GeneralsGamePatch2), of which nothing is here |
 | [FFmpeg](https://ffmpeg.org) | The decoder of the films | `src/formats/bink.ts`, `src/formats/binkdata.ts` |
 | [GameMath](https://github.com/TheSuperHackers/GameMath), after FreeBSD's msun and Sun's FDLIBM | Sines, powers, logarithms | `src/engine/gamemath.ts`, `gamemath.rs` and `four/functions.rs` in `rust/math/src` |
 | Mark Jarzynski and Marc Olano, [Hash Functions for GPU Rendering](https://jcgt.org/published/0009/03/02/) | How four numbers are mixed into a random one | `rust/math/src/unitrandom.rs`, `src/engine/unitrandom.ts` |

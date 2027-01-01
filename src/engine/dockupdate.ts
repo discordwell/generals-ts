@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DEFAULT_APPROACH_VECTOR_SIZE, DYNAMIC_APPROACH_VECTOR_FLAG, type DockUpdateInterface, type FieldParse, FindPositionOptions, G, INI, KindOfType, MAKE_MODELCONDITION_MASK, ModelConditionFlagType,
-  type ModuleData, type MultiIniFieldParse, type Object, ObjectID, type Ref, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, type Xfer, ref, refTo,
+  type ModuleData, type MultiIniFieldParse, type Object, ObjectID, type Ref, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -377,6 +377,7 @@ export abstract class DockUpdate extends UpdateModule implements DockUpdateInter
     const workingPosition = new Coord3D() // But if findPositionAround fails, we need to say something.
 
     const fpOptions = new FindPositionOptions()
+    fpOptions.ignoreMines = Pro.repairs !== 0 // A closed fault: the mines around a supply centre send its own trucks far around it.
     // Start with the pristine bone, then convert it to the world, then find a clean spot around it.
 
     const us = this.getObject()!

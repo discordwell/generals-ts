@@ -20,7 +20,7 @@
 
 import {
   type BodyDamageType, DISABLEDMASK_ALL, DamageInfo, type DamageModuleInterface, DamageType, DeathType, type DisabledMaskType, type FieldParse, G, INI, type Module, type ModuleData, ModuleInterfaceType,
-  type MultiIniFieldParse, type NameKeyType, ObjectID, type Real, StaticNameKey, type Thing, TintStatus, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo,
+  type MultiIniFieldParse, type NameKeyType, ObjectID, type Real, StaticNameKey, type Thing, TintStatus, type UnsignedInt, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo, Pro,
 } from './all.ts'
 
 const { UPDATE_SLEEP_FOREVER } = UpdateSleepTime
@@ -51,6 +51,8 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
   m_poisonOverallStopFrame: UnsignedInt = 0
   m_poisonDamageAmount: Real = 0
   m_deathType: DeathType = DeathType.DEATH_POISONED
+  /** Not in the original: a closed fault. Who dies of the poison later gives his killer nothing for it. */
+  m_poisonSource: ObjectID = ObjectID.INVALID_ID
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
@@ -98,7 +100,7 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
       // If it is time to do damage, then do it and reset the damage timer
       const damage = new DamageInfo()
       damage.in.m_amount = this.m_poisonDamageAmount
-      damage.in.m_sourceID = ObjectID.INVALID_ID
+      damage.in.m_sourceID = this.m_poisonSource
       damage.in.m_damageType = DamageType.DAMAGE_UNRESISTABLE // Not poison, as that will infect us again
       damage.in.m_damageFXOverride = DamageType.DAMAGE_POISON // but this will ensure that the right effect is played
       damage.in.m_deathType = this.m_deathType
@@ -135,6 +137,7 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
     else this.m_poisonDamageFrame = (now + d.m_poisonDamageIntervalData) >>> 0
 
     this.m_deathType = damageInfo!.in.m_deathType
+    if (Pro.repairs) this.m_poisonSource = damageInfo!.in.m_sourceID
 
     const myDrawable = this.getObject()!.getDrawable()
     if (myDrawable) myDrawable.setTintStatus(TintStatus.TINT_STATUS_POISONED)
@@ -146,6 +149,7 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
     this.m_poisonDamageFrame = 0
     this.m_poisonOverallStopFrame = 0
     this.m_poisonDamageAmount = 0
+    this.m_poisonSource = ObjectID.INVALID_ID
 
     const myDrawable = this.getObject()!.getDrawable()
     if (myDrawable) myDrawable.clearTintStatus(TintStatus.TINT_STATUS_POISONED)
@@ -163,7 +167,7 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
    */
   override xfer(xfer: Xfer | null): void {
     // version
-    const currentVersion = 2
+    const currentVersion = Pro.repairs ? 3 : 2
     const version = ref<number>(currentVersion)
     xfer!.xferVersion(version, currentVersion)
 
@@ -180,6 +184,7 @@ export class PoisonedBehavior extends UpdateModule implements DamageModuleInterf
     xfer!.xferReal(refTo(this, 'm_poisonDamageAmount'))
 
     if (version.value >= 2) xfer!.xferUser_Ref(refTo(this, 'm_deathType'), XferType.Enum)
+    if (version.value >= 3) xfer!.xferObjectID(refTo(this, 'm_poisonSource'))
   }
 
   /** Load post process */

@@ -406,6 +406,8 @@ export class ThingTemplate extends Overridable {
   m_commandSetString = ''
   m_selectedPortraitImageName = ''
   m_buttonImageName = ''
+  /** Not in the C++: the same when the picture is there. The versions of one unit that the generals of a side have show the same. */
+  m_pictureName = ''
   m_upgradeCameoUpgradeNames: string[] = Array.from({ length: MAX_UPGRADE_CAMEO_UPGRADES }, () => '')
   m_shadowTextureName = ''
   /** used only during map.ini loading... name (not tag) of Module being replaced, or empty if not inside ReplaceModule block */
@@ -545,6 +547,7 @@ export class ThingTemplate extends Overridable {
       this.m_isBuildFacility = true
     }
 
+    this.m_pictureName ||= this.m_buttonImageName
     // keep a pointer to portrait and button image if present for speed later
     if (G.TheMappedImageCollection) {
       if (this.m_selectedPortraitImageName !== '') {

@@ -22,7 +22,7 @@ import {
   DISABLEDMASK_ALL, type DamageInfo, type DieModuleInterface, type DisabledMaskType, DisabledType, DistanceCalculationType, FXList, type FieldParse, G, INI, KINDOFMASK_NONE, KindOfType,
   LOGICFRAMES_PER_SECOND, MAKE_DISABLED_MASK, MAKE_KINDOF_MASK, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes,
   PartitionFilterAcceptByKindOf, PartitionFilterAlive, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type Player, StaticNameKey,
-  type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, UpgradeType, WeaponBonusConditionType, type Xfer, XferMode, ref, refTo,
+  type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, UpgradeType, WeaponBonusConditionType, type Xfer, XferMode, ref, refTo, Pro, isShutUp,
 } from './all.ts'
 
 const fround = Math.fround
@@ -142,7 +142,7 @@ export class PropagandaTowerBehavior extends UpdateModule implements DieModuleIn
       }
     }
 
-    if (self.getContainedBy() && self.getContainedBy()!.getContainedBy()) {
+    if (Pro.repairs ? isShutUp(self) : self.getContainedBy() && self.getContainedBy()!.getContainedBy()) {
       // If our container is contained, we turn off, as isPassengersAllowedToFire does for attacking.
       this.removeAllInfluence()
       return UpdateSleepTime.UPDATE_SLEEP_NONE

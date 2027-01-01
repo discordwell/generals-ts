@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType, KindOfType, type Module, ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID,
-  ObjectStatusTypes, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WeaponAntiMaskType, WeaponBonus, WeaponSlotType, type WeaponTemplate, type Xfer, ref, refTo, RTS,
+  ObjectStatusTypes, Relationship, StaticNameKey, type Thing, UpdateModule, UpdateSleepTime, WeaponAntiMaskType, WeaponBonus, WeaponSlotType, type WeaponTemplate, type Xfer, ref, refTo, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -198,6 +198,8 @@ export class PointDefenseLaserUpdate extends UpdateModule {
         // Not a valid target.
         continue
       }
+
+      if (Pro.repairs && other.isEffectivelyDead()) continue // A closed fault: it aims at what falls down already.
 
       // Since we don't have an actual weapon or a weapon set, we lose all of the automatic checks.
       // "Borrow" the check for being an AA only laser to stop from shooting planes on airports.

@@ -148,7 +148,7 @@ export class AttackNugget extends ObjectCreationNugget {
   }
 }
 
-class DeliverPayloadNugget extends ObjectCreationNugget {
+export class DeliverPayloadNugget extends ObjectCreationNugget {
   // Specific data needed to create the transport(s), internal payload, and initial physics.
   m_transportName = ''
   m_putInContainerName = ''

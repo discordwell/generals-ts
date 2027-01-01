@@ -20,7 +20,7 @@
 
 import {
   type DamageInfo, DieModule, DieModuleData, FXList, type FieldParse, G, GameLogicRandomValue, type INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectCreationList,
-  StaticNameKey, type Thing, type WeaponTemplate, type Xfer, ref,
+  StaticNameKey, type Thing, type WeaponTemplate, type Xfer, ref, Pro, ObjectStatusTypes,
 } from './all.ts'
 
 const nk = new StaticNameKey('InstantDeathBehavior')
@@ -104,7 +104,8 @@ export class InstantDeathBehavior extends DieModule {
     if (listSize > 0) {
       const idx = GameLogicRandomValue(0, listSize - 1)
       const wt = d.m_weapons[idx]
-      if (wt) G.TheWeaponStore!.createAndFireTempWeapon(wt, this.getObject(), this.getObject()!.getPosition())
+      const isSite = Pro.repairs !== 0 && this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) // A closed fault: a building that is only begun goes off as a finished one.
+      if (wt && !isSite) G.TheWeaponStore!.createAndFireTempWeapon(wt, this.getObject(), this.getObject()!.getPosition())
     }
 
     G.TheGameLogic!.destroyObject(this.getObject())

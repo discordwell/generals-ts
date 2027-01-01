@@ -22,7 +22,7 @@ import {
   AbleToAttackType, CanAttackResult, CanEnterType, CellShroudStatus, CommandSourceType, Coord3D, DamageType, DisabledType, DockUpdateInterface, DozerTask, G,
   KindOfType, Object, ObjectShroudStatus, ObjectStatusTypes, Player, PlayerType, RailedTransportDockUpdate, RailroadBehavior, Region3D, Relationship,
   SpecialPowerTemplate, SpecialPowerType, StaticNameKey, SubsystemInterface, SupplyCenterDockUpdate, SupplyWarehouseDockUpdate, WeaponSlotType, RTS,
-  isTruce,
+  isTruce, Pro,
 } from './all.ts'
 
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
@@ -161,7 +161,7 @@ export class ActionManager extends SubsystemInterface {
     if (!objectBeingConstructed.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) return false
     if (obj.isEffectivelyDead()) return false
     const builder = G.TheGameLogic!.findObjectByID(objectBeingConstructed.getBuilderID())
-    if (builder) {
+    if (builder && !(Pro.repairs && builder.isEffectivelyDead())) { // A closed fault: nobody can go on with it until the dead builder has sunk into the ground.
       const ai = builder.getAI()
       if (ai) {
         const dozerAI = ai.getDozerAIInterface()

@@ -156,6 +156,8 @@ const nk = new StaticNameKey('WorkerAIUpdate')
 export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterface, SupplyTruckAIInterface, WorkerAIInterface {
   /** tasks we want to do indexed by DozerTask */
   m_task: WorkerAIUpdate_DozerTaskInfo[] = Array.from({ length: DozerTask.DOZER_NUM_TASKS }, () => new WorkerAIUpdate_DozerTaskInfo())
+  /** Not in the C++: what he was at when he was disabled */
+  m_brokenOff: { task: DozerTask; target: ObjectID } = { task: DozerTask.DOZER_TASK_INVALID, target: ObjectID.INVALID_ID }
   /** current task the dozer is attending to (if any) */
   declare m_currentTask: DozerTask
   /**
@@ -239,6 +241,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
   getBuildSubTask(): DozerBuildSubTask { return this.m_buildSubTask }
 
   getNumberBoxes(): number { return this.m_numberBoxes }
+  getMaxBoxes(): number { return this.getWorkerAIUpdateModuleData().m_maxBoxesData }
 
   setForceBusyState(v: boolean): void { this.m_forcedBusyPending = v }
   isForcedIntoBusyState(): boolean { return this.m_forcedBusyPending }
@@ -344,6 +347,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
         if (currentTask === DozerTask.DOZER_TASK_REPAIR && !G.TheActionManager!.canRepairObject(this.getObject(), targetObject, this.getLastCommandSource())) {
           invalidTask = true
         }
+        if (Pro.repairs && currentTask === DozerTask.DOZER_TASK_BUILD && !targetObject) invalidTask = true // A closed fault: he walks on to a building that is gone.
 
         if (invalidTask) this.cancelTask(currentTask)
       }
@@ -521,6 +525,8 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
   newTask(task: DozerTask, target: Object | null): void {
     if (target === null) return
 
+    this.m_brokenOff.task = DozerTask.DOZER_TASK_INVALID
+
     this.m_preferredDock = ObjectID.INVALID_ID // If we are dozing, we don't want any supply truck stuff going on. jba.
 
     // special check for the build task, we should never be given more than one of them ...
@@ -570,6 +576,23 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
    * re-evaluate what it wants to do if it was working on the task being
    * cancelled
    */
+  /** Not in the C++: a closed fault. Whoever is disabled forgets what he was at, and stands there when he is well again. */
+  override onDisabledEdge(becomingDisabled: boolean): void {
+    if (!Pro.repairs) return
+    if (becomingDisabled) {
+      const task = this.getCurrentTask()
+      if (task === DozerTask.DOZER_TASK_INVALID) return
+      const target = this.getTaskTarget(task)
+      this.cancelTask(task)
+      this.m_brokenOff = { task, target }
+    } else {
+      const { task, target } = this.m_brokenOff
+      this.m_brokenOff.task = DozerTask.DOZER_TASK_INVALID
+      const building = G.TheGameLogic!.findObjectByID(target)
+      if (task === DozerTask.DOZER_TASK_BUILD) this.privateResumeConstruction(building, CommandSourceType.CMD_FROM_AI)
+      else if (task === DozerTask.DOZER_TASK_REPAIR && building && G.TheActionManager!.canRepairObject(this.getObject(), building, CommandSourceType.CMD_FROM_AI)) this.privateRepair(building, CommandSourceType.CMD_FROM_AI)
+    }
+  }
   cancelTask(task: DozerTask): void {
     this.internalCancelTask(task)
 
@@ -702,6 +725,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
     if (!this.isAllowedToRespondToAiCommands(parms)) return
 
     this.createMachines()
+    if (parms.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER) this.m_brokenOff.task = DozerTask.DOZER_TASK_INVALID
 
     switch (parms.m_cmd) {
       case AICommandType.AICMD_REPAIR:
@@ -802,7 +826,7 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
   }
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 1
+    const currentVersion = Pro.repairs ? 2 : 1
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
@@ -839,6 +863,10 @@ export class WorkerAIUpdate extends AIUpdateInterface implements DozerAIInterfac
 
     // xfer Worker info
     xfer.xferSnapshot(this.m_workerMachine)
+    if (version.value >= 2) {
+      xfer.xferUser_Ref(refTo(this.m_brokenOff, 'task'), XferType.Enum)
+      xfer.xferObjectID(refTo(this.m_brokenOff, 'target'))
+    }
   }
 }
 

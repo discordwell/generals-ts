@@ -27,9 +27,9 @@ import {
   GameDifficulty, GameLogicRandomValue, GameLogicRandomValueReal, GeometryType, GuardTargetType, HUGE_DIST, INVALID_STATE_ID, IS_CONDITION_WORSE, KindOfType,
   LOGICFRAMES_PER_SECOND, Large, LocomotorSetType, MAKE_MODELCONDITION_MASK, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, ModelConditionFlags, MoodActionAdjustment, MoodMatrixAction,
   MoodMatrixParameters, NO_MAX_SHOTS_LIMIT, Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE, PATHFIND_CELL_SIZE_F, PI, PartitionFilterAcceptOnSquad,
-  PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType,
+  PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterSameMapStatus, PartitionFilterSamePlayer, PathfindCell_CellType, PathfindLayerEnum, PlayerType, type AIUpdateInterface,
   REAL_TO_INT, REAL_TO_INT_FLOOR, RTS, Region3D, Relationship, STATE_SLEEP, IS_STATE_SLEEP, Sin, Squad, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Team, Waypoint,
-  WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr, Pro, leaveWalls,
+  WaypointID, Weapon, WeaponChoiceCriteria, WeaponLockType, WeaponSlotType, WeaponStatus, WhichTurretType, Xfer, XferMode, XferType, ref, refTo, sqr, Pro, leaveWalls, isClearing, getVictimAntiMask,
 } from './all.ts'
 
 const fround = Math.fround
@@ -99,6 +99,11 @@ export class AIStateMachine extends StateMachine {
 
   override clear(): void {
     super.clear()
+    if (Pro.repairs) {
+      // A closed fault: whoever has to get out of a burning car while he attacks runs to his victim first.
+      this.m_temporaryState?.onExit(StateExitType.EXIT_RESET)
+      this.m_temporaryState = null
+    }
     this.m_goalPath.length = 0
     this.m_goalWaypoint = null
     this.m_goalSquad = null
@@ -414,7 +419,11 @@ export class AIIdleState extends State {
         }
       }
 
-      ai.checkForCrateToPickup()
+      const crate = ai.checkForCrateToPickup()
+      if (crate) {
+        ai.aiMoveToObject(crate, CommandSourceType.CMD_FROM_AI)
+        return StateReturnType.STATE_CONTINUE
+      }
 
       if (
         !obj.isDisabledByType(DisabledType.DISABLED_PARALYZED) &&
@@ -985,6 +994,42 @@ export class AIBusyState extends State {
   override loadPostProcess(): void {}
 }
 
+/** With a crate that it has made by killing somebody a unit goes there first. Not in the original: it never finds the crate (AIUpdateInterface.checkForCrateToPickup). */
+export class AIPickUpCrateState extends AIInternalMoveToState {
+  m_delayCounter: number = 0
+
+  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
+
+  override onEnter(): StateReturnType {
+    const crate = this.getMachineGoalObject()
+    if (!crate) return StateReturnType.STATE_FAILURE
+    this.setAdjustsDestination(true)
+    this.m_goalPosition.set(crate.getPosition()!)
+    this.m_delayCounter = 3
+    return StateReturnType.STATE_CONTINUE
+  }
+  override update(): StateReturnType {
+    if (this.m_delayCounter === 0) return super.update()
+    return --this.m_delayCounter === 0 ? super.onEnter() : StateReturnType.STATE_CONTINUE
+  }
+
+  override xfer(xfer: Xfer): void {
+    xfer.xferVersion(ref<number>(1), 1)
+
+    super.xfer(xfer)
+
+    xfer.xferInt(refTo(this, 'm_delayCounter'))
+    xfer.xferCoord3D(this.m_goalPosition)
+  }
+}
+function fetchCrate(ai: AIUpdateInterface, machine: StateMachine): boolean {
+  const crate = ai.checkForCrateToPickup()
+  if (!crate) return false
+  machine.setGoalObject(crate)
+  machine.setState(AIStateType.AI_PICK_UP_CRATE)
+  return true
+}
+
 export class AIAttackMoveStateMachine extends StateMachine {
   constructor(owner: Object | null, name: string) {
     super(owner, name)
@@ -992,6 +1037,7 @@ export class AIAttackMoveStateMachine extends StateMachine {
     // order matters: first state is the default state.
     this.defineState(S.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), S.AI_IDLE, S.AI_IDLE)
     this.defineState(S.AI_ATTACK_OBJECT, new AIAttackState(this, false, true, false, null), S.AI_IDLE, S.AI_IDLE)
+    this.defineState(S.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), S.AI_IDLE, S.AI_IDLE)
   }
 
   override xfer(xfer: Xfer): void {
@@ -1566,7 +1612,8 @@ export class AIAttackApproachTargetState extends AIInternalMoveToState {
       if (
         victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) &&
         !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) &&
-        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+        !victim.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED) &&
+        !(Pro.repairs && isClearing(this.getMachineOwner()!, victim)) // A closed fault: nobody goes near a mine that he cannot see, although he is told to clear it.
       ) {
         return StateReturnType.STATE_FAILURE // If obj is stealthed, can no longer approach.
       }
@@ -1927,7 +1974,7 @@ export class AIAttackMoveToState extends AIMoveToState {
     }
 
     if (attackMoveMachine.isInIdleState()) {
-      ai.checkForCrateToPickup()
+      if (fetchCrate(ai, attackMoveMachine)) return StateReturnType.STATE_CONTINUE
 
       const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
       if (nextObjectToAttack !== null) {
@@ -2451,7 +2498,7 @@ export class AIAttackFollowWaypointPathState extends AIFollowWaypointPathState {
     }
 
     if (attackFollowMachine.isInIdleState()) {
-      ai.checkForCrateToPickup()
+      if (fetchCrate(ai, attackFollowMachine)) return StateReturnType.STATE_CONTINUE
 
       const nextObjectToAttack = ai.getNextMoodTarget(!forceRetargetThisFrame, false)
       if (nextObjectToAttack !== null) {
@@ -3259,6 +3306,9 @@ export class AIAttackFireWeaponState extends State {
     // rather than addressing the situation, we just punt and wait for it to clear up on its own.
     if (this.m_att && !this.m_att.isWeaponSlotOkToFire(firedSlot.value)) return StateReturnType.STATE_FAILURE
 
+    // A closed fault: see TurretAIAimTurretState. Another weapon may have been taken since the turret has aimed at somebody of its own choice.
+    if (Pro.repairs && victim && this.m_att!.isAttackingObject() && victim !== obj.getAI()?.getGoalObject() && !(weapon.getAntiMask() & getVictimAntiMask(victim))) return StateReturnType.STATE_FAILURE
+
     // must adjust the state BEFORE calling fireWeapon, for FX to work correctly...
     obj.setFiringConditionForCurrentWeapon()
 
@@ -3586,6 +3636,7 @@ class AIAttackThenIdleStateMachine extends StateMachine {
     // order matters: first state is the default state.
     this.defineState(AIStateType.AI_ATTACK_OBJECT, new AIAttackState(this, false, true, false, null), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
     this.defineState(AIStateType.AI_IDLE, new AIIdleState(this, AIIdleState_AIIdleTargetingType.DO_NOT_LOOK_FOR_TARGETS), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
+    this.defineState(AIStateType.AI_PICK_UP_CRATE, new AIPickUpCrateState(this), AIStateType.AI_IDLE, AIStateType.AI_IDLE)
   }
   override crc(xfer: Xfer | null): void { super.crc(xfer!) }
   override xfer(xfer: Xfer | null): void {
@@ -3635,8 +3686,7 @@ export class AIAttackSquadState extends State {
     // if we're in attack state,
     if (this.m_attackSquadMachine.getCurrentStateID() !== AIStateType.AI_IDLE) return attackStatus
 
-    const ai = this.getMachineOwner()!.getAI()!
-    ai.checkForCrateToPickup()
+    if (fetchCrate(this.getMachineOwner()!.getAI()!, this.m_attackSquadMachine)) return StateReturnType.STATE_CONTINUE
 
     // choose a new target and start over.
     const victim = this.chooseVictim()
@@ -4026,7 +4076,7 @@ export class AIExitState extends State {
   override update(): StateReturnType {
     const obj = this.getMachineOwner()!
     const goal = this.getMachineGoalObject()
-    if (goal) {
+    if (goal && !(Pro.repairs && goal.isEffectivelyDead())) { // A closed fault: who is thrown out of what dies goes on leaving it.
       const goalAI = goal.getAI()
       if (goalAI && goalAI.getAiFreeToExit(obj) === AIFreeToExitType.WAIT_TO_EXIT) return StateReturnType.STATE_CONTINUE
 
@@ -4355,7 +4405,7 @@ export class AIHuntState extends State {
       if (owner.isOutOfAmmo() && !owner.isKindOf(KindOfType.KINDOF_PROJECTILE)) return StateReturnType.STATE_FAILURE
 
       const ai = owner.getAI()!
-      ai.checkForCrateToPickup()
+      if (fetchCrate(ai, this.m_huntMachine!)) return StateReturnType.STATE_CONTINUE
 
       this.m_nextEnemyScanTime = (now + AIHuntState_ENEMY_SCAN_RATE) >>> 0
 

@@ -1,7 +1,7 @@
 // How an order of a player travels, and which orders are let into the game. The original sends any GameMessage and believes what comes (NetGameCommandMsg in NetCommandMsg.cpp, NetPacket.cpp).
 
 import {
-  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS,
+  Coord3D, G, GUICommandType, GameMessage, GameMessageArgumentDataType, GameMessage_Type, GuardMode, KindOfType, MAX_COMMANDS_PER_SET, type Object, ObjectScriptStatusBit, type Player, RTS, Pro, CommandOption, UpgradeType,
 } from './all.ts'
 
 const T = GameMessage_Type
@@ -250,6 +250,11 @@ export function isOrderHarmless(msg: GameMessage): boolean {
     // What has no button for it, such as a building of nobody's that was captured, would be sold for money too.
     case T.MSG_SELL:
       return chosenBy(player).every(isForSale)
+    // A weapon that an upgrade brings is there from the start, and only its button is not.
+    case T.MSG_DO_WEAPON:
+    case T.MSG_DO_WEAPON_AT_OBJECT:
+    case T.MSG_DO_WEAPON_AT_LOCATION:
+      return !Pro.repairs || chosenBy(player).every(object => hasWeapon(object, msg.getArgument(0).integer))
     // Whatever else is chosen would have it at once and for nothing.
     case T.MSG_DOZER_CONSTRUCT:
     case T.MSG_DOZER_CONSTRUCT_LINE: {
@@ -272,4 +277,13 @@ function isForSale(object: Object): boolean {
   const buttons = G.TheControlBar!.findCommandSet(object.getCommandSetString())
   for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) if (buttons?.getCommandButton(i)?.getCommandType() === GUICommandType.GUI_COMMAND_SELL) return !object.testScriptStatusBit(ObjectScriptStatusBit.OBJECT_STATUS_SCRIPT_UNSELLABLE)
   return false
+}
+function hasWeapon(object: Object, slot: number): boolean {
+  const buttons = G.TheControlBar!.findCommandSet(object.getCommandSetString())
+  for (let i = 0; i < MAX_COMMANDS_PER_SET; i++) {
+    const button = buttons?.getCommandButton(i), upgrade = button?.getUpgradeTemplate()
+    if (!upgrade || button!.getCommandType() !== GUICommandType.GUI_COMMAND_FIRE_WEAPON || button!.getWeaponSlot() !== slot || !(button!.getOptions() & CommandOption.NEED_UPGRADE)) continue
+    return upgrade.getUpgradeType() === UpgradeType.UPGRADE_TYPE_PLAYER ? object.getControllingPlayer()!.hasUpgradeComplete(upgrade) : object.hasUpgrade(upgrade)
+  }
+  return true
 }

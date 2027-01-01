@@ -135,7 +135,7 @@ const modelConditionForWeaponSlot = Lookup.map((conditions, a) => conditions.map
   return flags
 }))
 
-function getVictimAntiMask(victim: Object): number {
+export function getVictimAntiMask(victim: Object): number {
   if (victim.isKindOf(KindOfType.KINDOF_SMALL_MISSILE)) {
     // All missiles are also projectiles!
     return WeaponAntiMaskType.WEAPON_ANTI_SMALL_MISSILE
@@ -663,6 +663,14 @@ export class WeaponSet extends Snapshot {
         else weapon.reloadAmmo(obj)
       }
     }
+  }
+
+  /** Not in the C++: a weapon whose files say so has all of them reloaded when it has rested, as in the original, and any other one only itself. */
+  reloadRestedAmmo(obj: Object): void {
+    const now = G.TheGameLogic!.getFrame()
+    const hasRested = (weapon: Weapon, frames: number): boolean => frames > 0 && now >= weapon.getLastShotFrame() + frames
+    if (this.m_weapons.some(weapon => weapon && hasRested(weapon, weapon.getAutoReloadWhenIdleFrames()))) this.reloadAllAmmo(obj, true)
+    else for (const weapon of this.m_weapons) if (weapon && hasRested(weapon, weapon.getRestFrames(obj))) weapon.loadAmmoNow(obj)
   }
 
   isOutOfAmmo(): boolean {

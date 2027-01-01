@@ -23,7 +23,7 @@ import {
   DisabledType, type Drawable, DrawableID, ExitDoorType, type FieldParse, FindPositionOptions, G, GameClientRandomValueReal, GameLogicRandomValue, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type ParkingPlaceBehaviorInterface,
   PathfindLayerEnum, RGBColor, Region3D, State, type StateExitType, type StateMachine, StateReturnType, StaticNameKey, SupplyTruckAIUpdate, SupplyTruckAIUpdateModuleData, type Thing, type UpdateSleepTime,
-  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Sqrt,
+  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Sqrt, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -309,7 +309,7 @@ class ChinookCombatDropState extends State {
     for (const { rappellerIDs } of this.m_ropes) {
       for (let oit = 0; oit < rappellerIDs.length; ) {
         const rappeller = G.TheGameLogic!.findObjectByID(rappellerIDs[oit]!)
-        if (rappeller === null || rappeller.isEffectivelyDead() || !rappeller.isAboveTerrain()) rappellerIDs.splice(oit, 1)
+        if (rappeller === null || rappeller.isEffectivelyDead() || !rappeller.isAboveTerrain() || (Pro.repairs && rappeller.getContainedBy())) rappellerIDs.splice(oit, 1)
         else ++oit
       }
     }
@@ -472,7 +472,7 @@ class ChinookCombatDropState extends State {
         const rappeller = getPotentialRappeller(obj)
         if (rappeller !== null) {
           const exitInterface = obj.getObjectExitInterface()
-          const exitDoor = exitInterface ? exitInterface.reserveDoorForExit(rappeller.getTemplate(), rappeller) : ExitDoorType.DOOR_NONE_AVAILABLE
+          const exitDoor = !exitInterface ? ExitDoorType.DOOR_NONE_AVAILABLE : Pro.repairs ? ExitDoorType.DOOR_1 : exitInterface.reserveDoorForExit(rappeller.getTemplate(), rappeller)
           if (exitDoor !== ExitDoorType.DOOR_NONE_AVAILABLE) exitInterface!.exitObjectViaDoor(rappeller, exitDoor)
 
           rappeller.setTransformMatrix(it.dropStartMtx)
@@ -794,7 +794,8 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   }
 
   override getAiFreeToExit(exiter: Object | null): AIFreeToExitType {
-    if (this.m_flightStatus === CHINOOK_LANDED || (this.m_flightStatus === CHINOOK_DOING_COMBAT_DROP && exiter!.isKindOf(KindOfType.KINDOF_CAN_RAPPEL))) {
+    // A closed fault: whoever is told to get out while others go down the ropes jumps, and lives.
+    if (this.m_flightStatus === CHINOOK_LANDED || (!Pro.repairs && this.m_flightStatus === CHINOOK_DOING_COMBAT_DROP && exiter!.isKindOf(KindOfType.KINDOF_CAN_RAPPEL))) {
       return AIFreeToExitType.FREE_TO_EXIT
     }
 
@@ -812,7 +813,9 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
       if (
         this.m_flightStatus === CHINOOK_LANDED &&
         !this.m_hasPendingCommand &&
-        this.getObject()!.getBodyModule()!.getHealth() === this.getObject()!.getBodyModule()!.getMaxHealth()
+        this.getObject()!.getBodyModule()!.getHealth() === this.getObject()!.getBodyModule()!.getMaxHealth() &&
+        // A closed fault: it takes off in front of those who are about to get in.
+        !(Pro.repairs && this.getObject()!.getContain()?.hasObjectsWantingToEnterOrExit())
       ) {
         // we're completely healed, so take off again
         pp.setHealee(this.getObject(), false)
@@ -927,8 +930,10 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
   }
 
   override aiDoCommand(parms: AICommandParms): void {
-    // this gets reset every time a command is issued.
-    this.setAirfieldForHealing(ObjectID.INVALID_ID)
+    // A closed fault: it flies off when it, or whoever is chosen with it, is told to get into something that it cannot get into.
+    if (Pro.repairs && parms.m_cmd === AICommandType.AICMD_ENTER && !G.TheActionManager!.canEnterObject(this.getObject(), parms.m_obj, parms.m_cmdSource, CanEnterType.DONT_CHECK_CAPACITY)) return
+    // this gets reset every time a command is issued. A closed fault: also by letting somebody out, and then nobody repairs it.
+    if (!Pro.repairs || (parms.m_cmd !== AICommandType.AICMD_EVACUATE && parms.m_cmd !== AICommandType.AICMD_EXIT)) this.setAirfieldForHealing(ObjectID.INVALID_ID)
 
     if (!this.isAllowedToRespondToAiCommands(parms)) return
 

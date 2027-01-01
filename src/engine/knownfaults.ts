@@ -1,8 +1,8 @@
 // Ours and not translated: what the repairs of the original's known faults (Pro.repairs, prorules.ts) ask at more than one of the places where a fault begins. docs/repairs.md says what each fault is.
 
 import {
-  AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, FindPositionOptions, G, type GeometryInfo, GeometryType, ICoord2D, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path, type PathfindCell, PathfindCell_CellType, PathfindZoneManager_UNINITIALIZED_ZONE,
-  PathfindLayerEnum, REAL_TO_INT_FLOOR, Sin,
+  AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, type DamageInfoInput, DamageType, FindPositionOptions, G, type GeometryInfo, GeometryType, ICoord2D, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path, type PathfindCell, PathfindCell_CellType, PathfindZoneManager_UNINITIALIZED_ZONE,
+  PathfindLayerEnum, Pro, REAL_TO_INT_FLOOR, type ScienceType, Sin, type ThingTemplate,
 } from './all.ts'
 
 const fround = Math.fround
@@ -13,6 +13,30 @@ export const isUnfinished = (object: Object | null): boolean => object !== null 
 
 /** A crate that gives something to anybody. What the vehicles of one side leave for another is scrap, and to clear that away is fair. */
 export const isPrize = (object: Object): boolean => object.isKindOf(KindOfType.KINDOF_CRATE) && !object.getBehaviorModules().some(module => module.getCollide()?.isSalvageCrateCollide())
+
+/** The heat of a microwave tank cooks soldiers. Of a building with men it hurt the walls a little, and all the men through them. */
+export const isHeatOnWalls = (object: Object, damage: DamageInfoInput): boolean => Pro.repairs !== 0 && damage.m_damageType === DamageType.DAMAGE_MICROWAVE && object.isKindOf(KindOfType.KINDOF_STRUCTURE)
+
+/**
+ * A general whose own version of a unit needs no promotion cannot build the version of a sister general in her captured factory, since that one needs it, and he cannot choose it.
+ * He has it from the start. The versions of a unit have the same picture on their buttons.
+ */
+export function sciencesOfOwnUnits(side: string): ScienceType[] {
+  const sciences = (thing: ThingTemplate): ScienceType[] => thing.m_prereqInfo.flatMap(({ m_prereqSciences }) => m_prereqSciences)
+  const buildable: ThingTemplate[] = []
+  for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend_getNextTemplate()) if (thing.m_pictureName !== '' && !thing.isKindOf(KindOfType.KINDOF_STRUCTURE) && thing.isBuildableItem()) buildable.push(thing)
+  const own = new Set(buildable.filter(thing => thing.getDefaultOwningSide() === side && sciences(thing).length === 0).map(({ m_pictureName }) => m_pictureName))
+  return [...new Set(buildable.filter(({ m_pictureName }) => own.has(m_pictureName)).flatMap(sciences))].sort((a, b) => a - b)
+}
+
+/** Does he clear a mine or a trap away? */
+export const isClearing = (object: Object, victim: Object): boolean => object.getCurrentWeapon()?.getDamageType() === DamageType.DAMAGE_DISARM && (victim.isKindOf(KindOfType.KINDOF_MINE) || victim.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || victim.isKindOf(KindOfType.KINDOF_DEMOTRAP))
+
+/** Is it inside of something, itself or what carries it? */
+export function isShutUp(object: Object): boolean {
+  for (let inside = object, outside = inside.getContainedBy(); outside; inside = outside, outside = inside.getContainedBy()) if (outside.getContain()?.isEnclosingContainerFor(inside)) return true
+  return false
+}
 
 /** Does its weapon belong to a special power, which fires it when its time has come? */
 export function isArmedByPower(object: Object): boolean {

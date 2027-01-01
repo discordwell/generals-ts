@@ -22,7 +22,7 @@ import {
   AIUpdateInterface, AIUpdateModuleData, BodyDamageType, CommandSourceType, Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, MissileAIUpdate_MissileStateType, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes,
   PATHFIND_CELL_SIZE_F, ParticleSystemID, type ParticleSystemTemplate, PathfindLayerEnum, type ProjectileUpdateInterface, StaticNameKey, type Thing, UpdateSleepTime, Vector3, Weapon,
-  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS, isTruce,
+  type WeaponSlotType, type WeaponTemplate, type Xfer, XferType, ref, refTo, sqr, toInt, RTS, isTruce, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -454,7 +454,11 @@ export class MissileAIUpdate extends AIUpdateInterface implements ProjectileUpda
 
     if (curLoco && curLoco.getPreferredHeight() > 0) {
       // Am I close enough to the target to ignore my preferred height setting?
-      const distanceToTargetSquared = G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(this.getObject(), this.getGoalPosition(), FROM_CENTER_2D)
+      // A closed fault: it dives where its target was when it was fired, and misses whoever drives on.
+      const target = Pro.repairs && this.m_isTrackingTarget ? this.getGoalObject() : null
+      const distanceToTargetSquared = target
+        ? G.ThePartitionManager!.getDistanceSquared(this.getObject(), target, FROM_CENTER_2D)
+        : G.ThePartitionManager!.getDistanceSquared_Object_Coord3D_DistanceCalculationType_Coord3D(this.getObject(), this.getGoalPosition(), FROM_CENTER_2D)
       let diveDistanceSquared = d.m_diveDistance
       if (curLoco && curLoco.getPreferredHeight()) {
         diveDistanceSquared = fround(diveDistanceSquared * diveDistanceSquared)

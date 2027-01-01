@@ -23,7 +23,7 @@ import {
   type DieModuleInterface, DieMuxData, DistanceCalculationType, type EvacDisposition, ExitDoorType, ExitInterface, type FieldParse, G, GameLogicRandomValueReal, INI, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND,
   Matrix3D, ModelConditionFlagType, ModelConditionFlags, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ObjectEnterExitType, ObjectID, ObjectStatusTypes,
   OpenContain_MAX_FIRE_POINTS, PI, type Player, type Ref, Relationship, Sin, StaticNameKey, type Thing, type ThingTemplate, UpdateModule, UpdateModuleData, UpdateSleepTime, type Weapon, WhichTurretType, type Xfer,
-  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS, isTruce,
+  XferMode, XferType, isNetworkGame, mixin, ref, refTo, RTS, isTruce, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -507,6 +507,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
       // set position of the object at center of building and move them toward pos
       rider!.setPosition(theContainer.getPosition())
       ai.ignoreObstacle(theContainer)
+      if (Pro.repairs) ai.friend_setGoalObject(null)
       ai.aiMoveToPosition(pos, CMD_FROM_AI)
     } else {
       // no ai, just set position at the target pos
@@ -595,13 +596,16 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
   onDie(damageInfo: DamageInfo | null): void {
     if (!this.getOpenContainModuleData().m_dieMuxData.isDieApplicable(this.getObject(), damageInfo)) return
 
+    // A closed fault: whoever sits in a car that burns with the helicopter around it is let out by the first damage, before anybody asks whether he can get out.
+    if (Pro.repairs) this.killRidersWhoAreNotFreeToExit()
+
     //Check to see if we are going to inflict damage on contained units.
     if (this.getDamagePercentageToUnits() > 0) {
       //Cycle through the units and apply damage to them!
       this.processDamageToContained(this.getDamagePercentageToUnits())
     }
 
-    this.killRidersWhoAreNotFreeToExit()
+    if (!Pro.repairs) this.killRidersWhoAreNotFreeToExit()
 
     // Leaving this commented out to show it can't work.  We are about to die, so they will have zero
     // chance to hit an exitState::Update.  At least we would clean them up in onDelete.

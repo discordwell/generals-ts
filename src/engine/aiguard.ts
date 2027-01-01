@@ -24,7 +24,7 @@ import {
   Coord3D, DistanceCalculationType, ExitConditions_ExitConditionsEnum, G, GameLogicRandomValue, GuardMode, type Object, ObjectID, PATHFIND_CELL_SIZE_F, type PartitionFilter,
   PartitionFilterIsFlying, PartitionFilterPolygonTrigger, PartitionFilterPossibleToAttack, PartitionFilterPossibleToEnter, PartitionFilterPossibleToHijack,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, type PolygonTrigger, Relationship, STATE_SLEEP, State,
-  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, ref, refTo, sqr, RTS, Pro, PartitionFilterRejectByObjectStatus, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes, OBJECT_STATUS_MASK_NONE, KindOfType,
+  StateConditionInfo, type StateExitType, StateMachine, StateReturnType, type Xfer, XferMode, ref, refTo, sqr, RTS, Pro, PartitionFilterRejectByObjectStatus, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes, OBJECT_STATUS_MASK_NONE, KindOfType, AIPickUpCrateState,
 } from './all.ts'
 
 const fround = Math.fround
@@ -546,17 +546,17 @@ export class AIGuardReturnState extends AIInternalMoveToState {
   }
 }
 
-/** Would pick up a crate from an enemy we killed: AIUpdateInterface.checkForCrateToPickup. */
-export class AIGuardPickUpCrateState extends State {
-  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
+/** Picks up a crate from an enemy we killed. Without the repairs there never is one: AIUpdateInterface.checkForCrateToPickup. */
+export class AIGuardPickUpCrateState extends AIPickUpCrateState {
   override onEnter(): StateReturnType {
-    this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
-    return STATE_SUCCESS
+    const crate = this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
+    if (!crate) return STATE_SUCCESS
+    this.getMachine()!.setGoalObject(crate)
+    return super.onEnter()
   }
-  override update(): StateReturnType { return STATE_SUCCESS }
-  override crc(_xfer: Xfer): void {}
-  override xfer(_xfer: Xfer): void {}
-  override loadPostProcess(): void {}
+  override onExit(_status: StateExitType): void {}
+  /** Without the repairs it is never in this state while a game is saved. */
+  override xfer(xfer: Xfer): void { if (Pro.repairs) super.xfer(xfer) }
 }
 
 /** Attack something that attacked me (that I can attack). */

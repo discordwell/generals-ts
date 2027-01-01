@@ -21,7 +21,7 @@
 import {
   BodyDamageType, ContainModuleInterface, Coord3D, type DamageInfo, DisabledType, type FieldParse, G, INI, KindOfType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object,
   ObjectID, ObjectStatusTypes, type OpenContain, type Player, type Ref, StaticNameKey, type Thing, TransportContain, TransportContainModuleData, type UpdateSleepTime, WeaponBonusConditionType, type Xfer,
-  ref, refTo,
+  ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -180,6 +180,7 @@ export class HelixContain extends TransportContain {
     if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && this.m_portableStructureID === INVALID_ID) {
       this.m_portableStructureID = obj!.getID()
       obj!.friend_setContainedBy(this.getObject()) //fool portable into thinking my object is his container
+      if (Pro.repairs) obj!.getExperienceTracker()?.setExperienceSink(this.getObject()!.getID()) // A closed fault: the helicopter learns nothing from what its gun kills, and a tank does.
     } else super.addToContain(obj)
   }
 
@@ -188,6 +189,7 @@ export class HelixContain extends TransportContain {
     if (obj!.isKindOf(KINDOF_PORTABLE_STRUCTURE) && obj!.getID() === this.m_portableStructureID) {
       const portable = this.getPortableStructure()
       if (portable) this.m_portableStructureID = INVALID_ID
+      if (Pro.repairs) portable?.getExperienceTracker()?.setExperienceSink(INVALID_ID)
     } else {
       super.removeFromContain(obj, exposeStealthUnits)
     }

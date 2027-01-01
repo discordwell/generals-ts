@@ -20,7 +20,7 @@
 
 import {
   AudioEventRTS, CollideModule, CollideModuleData, type Coord3D, CrateCollide_SabotageVictimType, FXList, type FieldParse, G, INI, KindOfMaskType, KindOfType, ModuleData,
-  type MultiIniFieldParse, type Object, PlayerType, ScienceType, WorldAnimationOptions, type Xfer, ref, RTS, Pro,
+  type MultiIniFieldParse, type Object, PlayerType, ScienceType, WorldAnimationOptions, type Xfer, ref, RTS, Pro, isUnfinished, ObjectStatusTypes,
 } from './all.ts'
 
 const dataFieldParse: readonly FieldParse<CrateCollideModuleData>[] = [
@@ -123,6 +123,8 @@ export abstract class CrateCollide extends CollideModule {
 
     // A closed fault: whoever touches it in the same frame gets it too.
     if (Pro.repairs && this.getObject()!.isDestroyed()) return false
+    // A closed fault: a saboteur gets into what is being built or sold.
+    if (Pro.repairs && this.isSabotageBuildingCrateCollide() && (isUnfinished(other) || other.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD))) return false
 
     // Nothing Neutral can pick up any type of crate
     if (other.isNeutralControlled()) return false

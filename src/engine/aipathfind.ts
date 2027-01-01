@@ -5313,6 +5313,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       // Don't take terrain blockage into account, since we can't move around it. jba.
       w = null
     }
+    if (Pro.repairs && w?.isContactWeapon()) return false // as in AIUpdateInterface.privateAttackPosition
     if (w) {
       let viewBlocked: boolean
       if (victim) viewBlocked = !w.isClearGoalFiringLineOfSightTerrain(attacker, attackerPos, victim)

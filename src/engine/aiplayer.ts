@@ -389,7 +389,7 @@ export class AIPlayer extends Snapshot {
       const d = new Dict()
       d.setAsciiString(TheKey_objectName.key(), info.getBuildingName())
       d.setAsciiString(TheKey_objectScriptAttachment.key(), info.getScript())
-      d.setInt(TheKey_objectInitialHealth.key(), info.getHealth())
+      if (!Pro.repairs) d.setInt(TheKey_objectInitialHealth.key(), info.getHealth()) // A closed fault: a building of the computer that is shot at while it is built is whole when it is finished.
       d.setBool(TheKey_objectUnsellable.key(), info.getUnsellable())
 
       info.setUnderConstruction(false)
@@ -653,7 +653,7 @@ export class AIPlayer extends Snapshot {
       const d = new Dict()
       d.setAsciiString(TheKey_objectName.key(), info.getBuildingName())
       d.setAsciiString(TheKey_objectScriptAttachment.key(), info.getScript())
-      d.setInt(TheKey_objectInitialHealth.key(), info.getHealth())
+      if (!Pro.repairs) d.setInt(TheKey_objectInitialHealth.key(), info.getHealth()) // A closed fault: a building of the computer that is shot at while it is built is whole when it is finished.
       d.setBool(TheKey_objectUnsellable.key(), info.getUnsellable())
 
       bldg.updateObjValuesFromMapProperties(d)
@@ -923,7 +923,7 @@ export class AIPlayer extends Snapshot {
 
   /** Is a supply source attacked? */
   isSupplySourceAttacked(): boolean {
-    const SCAN_RATE = 10 // don't scan more often than every 10 seconds.
+    const SCAN_RATE = Pro.repairs ? 10 * LOGICFRAMES_PER_SECOND : 10 // don't scan more often than every 10 seconds. A closed fault: it takes frames for seconds.
     const curFrame = G.TheGameLogic!.getFrame()
     if (curFrame === 0) {
       this.m_supplySourceAttackCheckFrame = curFrame + SCAN_RATE

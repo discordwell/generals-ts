@@ -21,7 +21,7 @@
 import {
   DistanceCalculationType, type FieldParse, G, GameLogicRandomValue, HordeActionType, INI, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, Large, type Module,
   ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, PartitionFilter, Relationship, StaticNameKey, TerrainDecalType, TheHordeActionTypeNames, type Thing,
-  UPDATE_SLEEP, UpdateModule, UpdateSleepTime, WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS,
+  UPDATE_SLEEP, UpdateModule, UpdateSleepTime, WeaponBonusConditionType, type Xfer, ref, refTo, sqr, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -44,6 +44,8 @@ class PartitionFilterHordeMember extends PartitionFilter {
   }
 
   override allow(objOther: Object): boolean {
+    if (Pro.repairs && objOther.isEffectivelyDead()) return false // A closed fault: the dead count until they have sunk into the ground.
+
     // must be exact same type as us (well, maybe)
     if (this.m_data.m_exactMatch && this.m_obj.getTemplate() !== objOther.getTemplate()) return false
 

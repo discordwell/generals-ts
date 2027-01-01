@@ -43,6 +43,8 @@ export class FindPositionOptions {
   sourceToPathToDest: Object | null = null
   /** object to use for relationship tests */
   relationshipObject: Object | null = null
+  /** Not in the C++: mines are no obstacle */
+  ignoreMines = false
 }
 
 export class CollideLocAndNormal {
@@ -2557,6 +2559,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       for (let them = iter.first(); them; them = iter.next()) {
         // if this is the ignore object, ignore it
         if (them === options.ignoreObject) continue // continue in the object iterator for loop
+        if (options.ignoreMines && them.isKindOf(KindOfType.KINDOF_MINE)) continue
 
         // relationship checks
         if (options.relationshipObject) {

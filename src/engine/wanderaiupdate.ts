@@ -20,7 +20,7 @@
 // Will give self random move commands
 
 import {
-  AIStateMachine, AIUpdateInterface, CommandSourceType, Coord3D, GameLogicRandomValue, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref,
+  AIStateMachine, AIUpdateInterface, CommandSourceType, Coord3D, GameLogicRandomValue, type Module, type ModuleData, type NameKeyType, StaticNameKey, type Thing, UpdateSleepTime, type Xfer, ref, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -43,8 +43,9 @@ export class WanderAIUpdate extends AIUpdateInterface {
     // If I'm standing still, move somewhere
     if (this.isIdle()) {
       dest.set(this.getObject()!.getPosition()!)
-      dest.x = fround(dest.x + GameLogicRandomValue(5, 50))
-      dest.y = fround(dest.y + GameLogicRandomValue(5, 50))
+      const nearest = Pro.repairs ? -50 : 5 // A closed fault: all of them wander off to the north-east.
+      dest.x = fround(dest.x + GameLogicRandomValue(nearest, 50))
+      dest.y = fround(dest.y + GameLogicRandomValue(nearest, 50))
       this.aiMoveToPosition(dest, CommandSourceType.CMD_FROM_AI)
     }
 

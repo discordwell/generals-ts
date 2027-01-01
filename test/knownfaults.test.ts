@@ -425,23 +425,6 @@ test('nobody builds a crate away that gives something to anybody, and scrap is c
   assert.deepEqual(both(() => [answers(false), answers(true)]), [[[true, true], [true, true]], [[false, false], [true, true]]])
 })
 
-test('a building that is begun beside a demo trap does not set it off, and a soldier does', () => {
-  let near: GameObject[] = []
-  G.ThePartitionManager = quiet({ iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType: () => { let i = 0; return { first: () => near[0] ?? null, next: () => near[++i] ?? null, destroy() {} } }, getDistanceSquared: () => 1 })
-  const goesOff = (...who: GameObject[]): boolean => {
-    near = who
-    let isOff = false
-    const trap: DemoTrapUpdate = Object.create(DemoTrapUpdate.prototype)
-    Object.assign(trap, {
-      m_detonated: false, m_nextScanFrames: 0, detonate: () => void (isOff = true), getDemoTrapUpdateModuleData: () => ({ m_detonationWeaponSlot: 1, m_manualModeWeaponSlot: 2, m_scanFrames: 0, m_triggerDetonationRange: 40, m_friendlyDetonation: false }),
-      getObject: () => quiet({ getRelationship: () => Relationship.ENEMIES, getCurrentWeapon: () => ({ getWeaponSlot: () => 0 }) }),
-    })
-    trap.update()
-    return isOff
-  }
-  assert.deepEqual(both(() => [goesOff(site(true)), goesOff(site(false)), goesOff(site(true), quiet())]), [[true, true, true], [false, true, true]])
-})
-
 test('guards shoot at a building that is begun last of all, and aircraft not at all', () => {
   const begun = site(true, { getID: () => 1 }), soldier = quiet<GameObject>({ getID: () => 2 })
   const aimsAt = (isPlane: boolean, ...near: GameObject[]): number => {

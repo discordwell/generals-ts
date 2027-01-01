@@ -23,7 +23,7 @@ import {
   CanAttackResult, CommandSourceType, ConvertDurationFromMsecsToFrames, Coord3D, type DamageFX, DamageInfo, type DamageInfoInput, DamageType, DisabledType, DistanceCalculationType, type FieldParse, G, GameClientRandomValue,
   GameLogicRandomValue, INI, IsSubdualDamage, IterOrderType, KindOfType, MAKE_OBJECT_STATUS_MASK, MaxHealthChangeType, type Module, ModuleData, type MultiIniFieldParse, NO_MAX_SHOTS_LIMIT, type NameKeyType, type Object, ObjectID,
   ObjectStatusTypes, PLAYERMASK_ALL, ParticleSystemID, type ParticleSystemTemplate, PartitionFilterOnMap, PartitionFilterPlayerAffiliation, PlayerType, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, type Thing,
-  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS,
+  VeterancyLevel, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Pro, isHeatOnWalls,
 } from './all.ts'
 
 const fround = Math.fround
@@ -257,6 +257,7 @@ export class ActiveBody extends BodyModule {
     // we cannot damage again objects that are already dead
     const obj = this.getObject()!
     if (obj.isEffectivelyDead()) return
+    if (isHeatOnWalls(obj, damageInfo.in)) return
 
     const damager = G.TheGameLogic!.findObjectByID(damageInfo.in.m_sourceID)
     if (damager) {
@@ -367,7 +368,8 @@ export class ActiveBody extends BodyModule {
     if (IsSubdualDamage(damageInfo.in.m_damageType)) {
       if (!this.canBeSubdued()) return
 
-      const wasSubdued = this.isSubdued()
+      // A closed fault: whose health changes while he is disabled, as by a second life, stays disabled for ever. The original compares numbers that belong to different healths. A projectile has no such state.
+      const wasSubdued = Pro.repairs && !obj.isKindOf(KindOfType.KINDOF_PROJECTILE) ? obj.isDisabledByType(DisabledType.DISABLED_SUBDUED) : this.isSubdued()
       this.internalAddSubdualDamage(amount)
       const nowSubdued = this.isSubdued()
       alreadyHandled = true
@@ -602,7 +604,7 @@ export class ActiveBody extends BodyModule {
       // (object pointer loses scope as soon as atteptdamage's caller ends)
       this.m_lastDamageInfo.set(damageInfo)
       this.m_lastDamageCleared = false
-      this.m_lastDamageTimestamp = G.TheGameLogic!.getFrame()
+      if (!Pro.repairs) this.m_lastDamageTimestamp = G.TheGameLogic!.getFrame() // A closed fault: who is healed while he is shot at stays hidden.
       this.m_lastHealingTimestamp = G.TheGameLogic!.getFrame()
 
       // if our health has gone UP then do run the damage module callback
@@ -900,9 +902,14 @@ export class ActiveBody extends BodyModule {
 
   internalAddSubdualDamage(delta: number): void {
     const data = this.getActiveBodyModuleData()
+    let cap = data.m_subdualDamageCap
+    // A closed fault: who has more health by his rank than the cap is never disabled. The cap grows with the health then.
+    if (Pro.repairs && cap > data.m_maxHealth && cap <= this.m_maxHealth) cap = fround(fround(cap * this.m_maxHealth) / data.m_maxHealth)
 
     this.m_currentSubdualDamage = fround(this.m_currentSubdualDamage + delta)
-    this.m_currentSubdualDamage = this.m_currentSubdualDamage < data.m_subdualDamageCap ? this.m_currentSubdualDamage : data.m_subdualDamageCap
+    this.m_currentSubdualDamage = this.m_currentSubdualDamage < cap ? this.m_currentSubdualDamage : cap
+    // A closed fault: what heals faster than it is disabled goes below 0, and is safe for as long as it takes to come up again.
+    if (Pro.repairs && this.m_currentSubdualDamage < 0) this.m_currentSubdualDamage = 0
   }
 
   /** Any body with subdue listings can be subdued. */

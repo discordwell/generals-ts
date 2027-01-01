@@ -21,7 +21,7 @@
 import {
   type AICommandParms, AICommandParmsStorage, AIStateType, AIUpdateInterface, AIUpdateModuleData, Coord3D, DeployStateTypes, type FieldParse, G, INI, MAKE_MODELCONDITION_MASK,
   MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ObjectID, ObjectStatusTypes, StaticNameKey, type Thing, UpdateSleepTime,
-  WhichTurretType, type Xfer, XferMode, XferType, ref, refTo,
+  WhichTurretType, type Xfer, XferMode, XferType, ref, refTo, Pro,
 } from './all.ts'
 
 const { READY_TO_MOVE, DEPLOY, READY_TO_ATTACK, UNDEPLOY, ALIGNING_TURRETS } = DeployStateTypes
@@ -124,7 +124,8 @@ export class DeployStyleAIUpdate extends AIUpdateInterface {
       }
     }
 
-    if (isInRange || isInGuardIdleState) {
+    // A closed fault: they stop where their goal comes into reach, and deploy there, whatever they have been told.
+    if ((isInRange || isInGuardIdleState) && !(Pro.repairs && isTryingToMove)) {
       switch (this.m_state) {
         case READY_TO_MOVE:
           // We're need to deploy before we can attack.

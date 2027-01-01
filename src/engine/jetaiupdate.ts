@@ -26,13 +26,18 @@ import {
   ObjectStatusTypes, PI, ParkingPlaceBehaviorInterface, ParkingPlaceBehaviorInterface_PPInfo, PartitionFilter, PartitionFilterAcceptByKindOf, PartitionFilterAlive,
   PartitionFilterRejectByObjectStatus, PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, Path, PathfindLayerEnum,
   type Real, type Ref, RunwayReservationType, SECONDS_PER_LOGICFRAME_REAL, Sin, State, StateExitType, StateMachine, StateReturnType, StaticNameKey, SuccessState,
-  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, ref, refTo, sqr, stdAngleDiff, toInt, RTS,
+  TheLocomotorSetNames, Thing, type UnsignedInt, UpdateSleepTime, WWMath, WeaponReloadType, WeaponSlotType, WeaponStatus, Xfer, ref, refTo, sqr, stdAngleDiff, toInt, RTS, Pro,
 } from './all.ts'
 
 const fround = Math.fround
 
 const { STATE_CONTINUE, STATE_SUCCESS, STATE_FAILURE } = StateReturnType
 const { AI_IDLE } = AIStateType
+/** What nobody can do without ammunition */
+const ATTACKS: ReadonlySet<AICommandType> = new Set([
+  AICommandType.AICMD_ATTACKMOVE_TO_POSITION, AICommandType.AICMD_ATTACK_AREA, AICommandType.AICMD_ATTACK_OBJECT, AICommandType.AICMD_ATTACK_POSITION, AICommandType.AICMD_ATTACK_TEAM, AICommandType.AICMD_FORCE_ATTACK_OBJECT,
+  AICommandType.AICMD_GUARD_AREA, AICommandType.AICMD_GUARD_OBJECT, AICommandType.AICMD_GUARD_POSITION, AICommandType.AICMD_GUARD_RETALIATE, AICommandType.AICMD_HUNT,
+])
 const { KINDOF_FS_AIRFIELD, KINDOF_PRODUCED_AT_HELIPAD } = KindOfType
 const { OBJECT_STATUS_DECK_HEIGHT_OFFSET, OBJECT_STATUS_IS_ATTACKING, OBJECT_STATUS_REASSIGN_PARKING, OBJECT_STATUS_SOLD, OBJECT_STATUS_UNDER_CONSTRUCTION } = ObjectStatusTypes
 const { LOCOMOTORSET_NORMAL, LOCOMOTORSET_TAXIING } = LocomotorSetType
@@ -160,8 +165,8 @@ class JetAwaitingRunwayState extends State {
 
     const pp = getPP(jet.getProducerID())
     if (pp === null) {
-      // no producer? just skip this step.
-      return STATE_SUCCESS
+      // no producer? just skip this step. A closed fault: whose airfield goes while he comes home lands where it was, and falls to his death.
+      return Pro.repairs ? STATE_FAILURE : STATE_SUCCESS
     }
 
     // gotta reserve a space in order to reserve a runway
@@ -359,7 +364,7 @@ class JetOrHeliTaxiState extends AIMoveOutOfTheWayState {
     jetAI.chooseLocomotorSet(LOCOMOTORSET_TAXIING)
 
     const pp = getPP(jet.getProducerID())
-    if (pp === null) return STATE_SUCCESS // no airfield? just skip this step.
+    if (pp === null) return Pro.repairs ? STATE_FAILURE : STATE_SUCCESS // no airfield? just skip this step.
 
     const ppinfo = new ParkingPlaceBehaviorInterface_PPInfo()
     if (!pp.reserveSpace(jet.getID(), jetAI.friend_getParkingOffset(), ppinfo)) return STATE_FAILURE // full?
@@ -533,7 +538,7 @@ class JetTakeoffOrLandingState extends AIFollowPathState {
     jetAI.ignoreObstacleID(jet.getProducerID())
 
     const pp = getPP(jet.getProducerID())
-    if (pp === null) return STATE_SUCCESS // no airfield? just skip this step
+    if (pp === null) return Pro.repairs ? STATE_FAILURE : STATE_SUCCESS // no airfield? just skip this step
 
     const ppinfo = new ParkingPlaceBehaviorInterface_PPInfo()
     if (!pp.reserveSpace(jet.getID(), jetAI.friend_getParkingOffset(), ppinfo)) {
@@ -715,7 +720,7 @@ class HeliTakeoffOrLandingState extends State {
     jetAI.ignoreObstacleID(jet.getProducerID())
 
     const pp = getPP(jet.getProducerID())
-    if (pp === null) return STATE_SUCCESS // no airfield? just skip this step
+    if (pp === null) return Pro.repairs ? STATE_FAILURE : STATE_SUCCESS // no airfield? just skip this step
 
     const landingApproach = new Coord3D()
     if (jet.isKindOf(KINDOF_PRODUCED_AT_HELIPAD)) {
@@ -1038,6 +1043,7 @@ class JetOrHeliReloadAmmoState extends State {
 
   override update(): StateReturnType {
     const jet = this.getMachineOwner()!
+    if (Pro.repairs && getPP(jet.getProducerID()) === null) return STATE_FAILURE // see HeliAIStateMachine
     const now = G.TheGameLogic!.getFrame()
     let allDone = true
     for (let i = 0; i < WEAPONSLOT_COUNT; ++i) {
@@ -1129,8 +1135,10 @@ class HeliAIStateMachine extends AIStateMachine {
     this.defineState(TAKING_OFF, new HeliTakeoffOrLandingState(this, false), AI_IDLE, AI_IDLE)
     this.defineState(LANDING_AWAIT_CLEARANCE, new SuccessState(this), ORIENT_FOR_PARKING_PLACE, AI_IDLE)
     this.defineState(ORIENT_FOR_PARKING_PLACE, new JetOrHeliParkOrientState(this), LANDING, AI_IDLE)
-    this.defineState(LANDING, new HeliTakeoffOrLandingState(this, true), RELOAD_AMMO, AI_IDLE)
-    this.defineState(RELOAD_AMMO, new JetOrHeliReloadAmmoState(this), AI_IDLE, AI_IDLE)
+    // A closed fault: a helicopter whose airfield goes while it is there never takes off again by itself.
+    const without = Pro.repairs ? TAKING_OFF : AI_IDLE
+    this.defineState(LANDING, new HeliTakeoffOrLandingState(this, true), RELOAD_AMMO, without)
+    this.defineState(RELOAD_AMMO, new JetOrHeliReloadAmmoState(this), AI_IDLE, without)
     this.defineState(RETURN_TO_DEAD_AIRFIELD, new JetOrHeliReturningToDeadAirfieldState(this), CIRCLING_DEAD_AIRFIELD, RETURN_TO_DEAD_AIRFIELD)
     this.defineState(CIRCLING_DEAD_AIRFIELD, new JetOrHeliCirclingDeadAirfieldState(this), AI_IDLE, AI_IDLE)
     this.defineState(TAXI_FROM_HANGAR, new JetOrHeliTaxiState(this, FROM_HANGAR), AI_IDLE, AI_IDLE)
@@ -1477,7 +1485,10 @@ export class JetAIUpdate extends AIUpdateInterface {
       this.m_attackLocoExpireFrame = (now + d.m_attackLocoPersistTime) >>> 0
       this.m_attackersMissExpireFrame = (now + d.m_attackersMissPersistTime) >>> 0
     } else {
-      if (this.m_attackLocoExpireFrame !== 0 && now >= this.m_attackLocoExpireFrame) this.m_attackLocoExpireFrame = 0
+      if (this.m_attackLocoExpireFrame !== 0 && now >= this.m_attackLocoExpireFrame) {
+        this.m_attackLocoExpireFrame = 0
+        if (Pro.repairs) this.chooseLocomotorSet(LOCOMOTORSET_NORMAL) // A closed fault: whose attack is called off flies on as fast as in an attack.
+      }
       if (this.m_attackersMissExpireFrame !== 0 && now >= this.m_attackersMissExpireFrame) this.m_attackersMissExpireFrame = 0
     }
 
@@ -1802,6 +1813,12 @@ export class JetAIUpdate extends AIUpdateInterface {
           // else fall thru to the default case!
 
         default: {
+          // A closed fault: who has no ammunition takes off for an attack all the same, and comes back. Now he goes when he has it.
+          if (Pro.repairs && this.isOutOfSpecialReloadAmmo() && ATTACKS.has(parms!.m_cmd)) {
+            this.setFlag(HAS_PENDING_COMMAND, true)
+            return
+          }
+
           // nuke any existing pending cmd
           this.m_mostRecentCommand.store(parms!)
           this.setFlag(HAS_PENDING_COMMAND, true)

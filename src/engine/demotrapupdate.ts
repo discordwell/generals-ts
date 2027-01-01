@@ -21,7 +21,7 @@
 import {
   DamageType, DistanceCalculationType, G, INI, KindOfMaskType, KindOfType, ModuleData, ObjectStatusTypes, Relationship, StaticNameKey, TheWeaponSlotTypeNamesLookupList, UpdateModule,
   UpdateSleepTime, WeaponLockType, WeaponSetType, WeaponSlotType, ref, refTo,
-  type FieldParse, type Module, type MultiIniFieldParse, type NameKeyType, type Thing, type WeaponTemplate, type Xfer, RTS, Pro, isUnfinished,
+  type FieldParse, type Module, type MultiIniFieldParse, type NameKeyType, type Thing, type WeaponTemplate, type Xfer, RTS,
 } from './all.ts'
 
 const fround = Math.fround
@@ -139,7 +139,6 @@ export class DemoTrapUpdate extends UpdateModule {
       if (other.isEffectivelyDead()) continue
 
       // Repaired: a building that is begun beside the trap sets it off for nothing.
-      if (Pro.repairs && isUnfinished(other)) continue
 
       if (!RTS.GENERALS && other.isKindOf(KindOfType.KINDOF_DOZER)) {
         // If we're dealing with a dozer... check if it's trying to disarm me. If so, don't blow up!

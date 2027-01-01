@@ -6,11 +6,11 @@ A game says the number of its repairs at its head: `F2` behind the slots in the 
 and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, once this list
 is in use makes it one higher and asks for `Pro.repairs >= 3` there, so that recordings go on as they were. 1 was the number of the evening on which the list grew. No rules of its own are kept for it: such a recording plays by those of 2 and can come to another end.
 
-TheSuperHackers have repaired some of these in the C++, under the same licence. After theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that
+TheSuperHackers have repaired some of these in the C++, under the same licence. Of the first list after theirs are: supplies before their time, powers of unfinished buildings, leaving what one is not in, power that is lost for ever, one crate for several, into a helicopter in the air, and a plan that
 stays. The others are ours, or differ from theirs, as with half a pair and with the bonus that comes and goes.
 
 Each repair asks `Pro.repairs` in the logic, at the place where the fault begins, and never on the screen. So an order that somebody has made himself does nothing either, and all machines come to the same state.
-`src/engine/knownfaults.ts` has what several places need, and `test/knownfaults.test.ts` a test for each. `node judge/faults.ts <folder of Zero Hour>` plays each fault in a small game, with the repairs and without, and beside it what has to go on working. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
+`src/engine/knownfaults.ts` has what several places need, and `test/knownfaults.test.ts` and `test/complainedfaults.test.ts` have tests. `node judge/faults.ts <folder of Zero Hour>` plays each fault in a small game, with the repairs and without, and beside it what has to go on working. *Unfinished* means `OBJECT_STATUS_UNDER_CONSTRUCTION`.
 
 ## Superweapons before their time
 
@@ -151,7 +151,7 @@ To begin a building costs nothing, since whoever cancels it has all of the money
 - **A shield against shots.** Projectiles burst at it, and whoever looks for a place to shoot from goes around it. **The repair:** `WeaponTemplate::shouldProjectileCollideWith` is false for an unfinished building that is not the victim itself, and `attackBlockedByObstacleCallback`
   goes on at a cell whose obstacle is unfinished.
 - **Crates taken away.** Whatever lies where a building is begun is gone. **The repair:** a crate (`KINDOF_CRATE`) without a `SalvageCrateCollide` is not removable, and `isLocationClearOfObjects` says `LBC_OBJECTS_IN_THE_WAY` when the building would stand on it. Scrap is cleared away as before.
-- **Demo traps set off.** **The repair:** `DemoTrapUpdate::update` passes over unfinished objects, those of enemies and of friends.
+- **Demo traps set off.** **The repair:** see "A demo trap" below.
 - **The fire of guards.** Whoever guards a place shoots at the nearest enemy, also at a building of which nothing stands, and an aircraft has nothing left then. **The repair:** `AIGuardMachine::lookForInnerTarget` looks first among everything that is not unfinished. Only when there is nothing it looks as before,
   and an aircraft does not even then.
 
@@ -162,3 +162,81 @@ What is fair stays: a building may be begun to clear away scrap and ruins, to le
 `placeBeside` tries circles around the middle of the building, from its smaller radius and the unit's radius on, each 10 wider, up to the radius of the bounding circle and 100. On each it tries `ceil(6 * distance / 10)` places: the first in the direction of the unit, then by turns to
 the right and to the left of that, `2 * PI / count` farther each time. The first one that `PartitionManager::tryPosition` accepts, with the unit as `ignoreObject` and `maxZDelta` 10, to which `clientSafeQuickDoesPathExist` leads from the known ground of the unit, and that is not nearer to the shape than the unit's radius, is
 taken.
+
+# What people complain about
+
+From here on stands what people who play against each other complain about to this day, after the lists of TheSuperHackers (the program and their patch of the files) and of Generals Online. Only what is plainly not meant is repaired. Prices, damage, ranges, speeds and times stay the game's own. A repair that is not marked as ours follows theirs.
+
+What lies in the files of the game is repaired by rules that ask what a thing is and not its name (`src/engine/filerepairs.ts`). They go over everything that is loaded when a game starts, before its map is read, so that the numbers of a map hold as ever, and are taken back at the end of the game.
+
+## Shots
+
+- **Far shots: the range fault of the tournaments.** Who attacks an aircraft out of his reach shoots at everybody on the ground meanwhile, as far as the weapon against aircraft reaches: a turret takes whoever it finds and fires what the unit has in its hand. **The repair** (ours; theirs is in the files): in `TurretAIAimTurretState` and `AIAttackFireWeaponState` a target that the turret has chosen itself (`m_targetWasSetByIdleMood`, or not the goal of the unit)
+  counts as out of reach when the anti mask of the current weapon does not have it.
+- **Two shots for one reload.** Some have one weapon twice, against the ground and against the air, and shoot with the second one as soon as they have shot with the first. **The repair** (ours): two weapons of a unit are one arm when their anti masks have nothing in common and clip size, clip reload and least delay between shots are equal. After each shot and reload status, start and end of the reload go over to the other.
+- **Half a clip.** Whoever has fired a part of his clip keeps the rest for ever. **The repair:** a weapon with a clip of 2 or more that reloads by itself (`AUTO_RELOAD`) and is not full is loaded when the unit has not fired it for its clip reload (with bonuses) and 3 frames. Where the files have `AutoReloadWhenIdle` it is as before.
+- **Turning for a shot that others fire.** Whoever carries soldiers or a gun that shoot at aircraft has a weapon himself that hits nothing, and stops and turns for it. **The repair:** a weapon that cannot hit the ground, has no projectile and does less than 0.01 damage needs no aim (`AcceptableAimDelta` 180 degrees).
+- **Missiles that dive** do so near the place where the target was when they were fired. **The repair:** in `MissileAIUpdate::doIgnitionState` and after it the distance to dive is measured to the target itself while it is followed.
+- **Shells of a barrage shoot each other down.** **The repair:** the weapon of what a transport delivers (`VisiblePayloadWeaponTemplate`) has `NOT_SIMILAR`.
+- **A bomb against bunkers that is shot down** clears the bunker all the same. **The repair:** `bustTheBunker` only with `OBJECT_STATUS_MISSILE_KILLING_SELF`.
+- **Suicide at a wall.** Who stands where he is to blow up looks for a better place first. **The repair:** `privateAttackPosition` looks for one only out of the weapon's range, and the view of a contact weapon is never blocked.
+- **Fire storms that do not come.** One storm takes away all hits that were on their way to become another one somewhere else. **The repair:** only the first `HistoricBonusCount - 1` hits that made it are used up.
+- **A nuclear missile beside a large building** does little to it, since only its middle counts. **The repair:** the blast takes everybody whose bounding sphere it reaches, and measures to the point half way between that sphere and the middle.
+- **Point defence** aims at what falls down already. **The repair:** it passes over who is effectively dead.
+- **Weapons before their upgrade.** The weapon that an upgrade brings is there from the start, only its button is not. **The repair** (ours): an order to use a weapon is left out when one of the chosen has a button for its slot that needs an upgrade (`NEED_UPGRADE`) which he lacks.
+
+## Who can be seen, and who is a target
+
+- **A palace that shoots unseen.** **The repair:** `StealthForbiddenConditions` with `ATTACKING` also mean `RIDERS_ATTACKING`.
+- **Hidden by a power of the player** soldiers stay so while they capture or hack. **The repair:** a `StealthUpdate` with `GrantedBySpecialPower` also has `USING_ABILITY`.
+- **Healed and hidden.** Who is healed while he is shot at hides again. **The repair:** healing does not set `m_lastDamageTimestamp`, and any damage of the last two frames forbids hiding.
+- **Shots at the dead.** What burns to death and what flies off a wreck draws fire. **The repair:** whatever has a `LifetimeUpdate`, cannot be selected and is infantry or of no kind at all is `UNATTACKABLE`.
+- **Snipers at an empty nest.** **The repair:** `estimateWeaponTemplateDamage` of `DAMAGE_SNIPER` is 0 for a building with a `SpawnBehavior` and nobody left.
+- **Soldiers of a defence** shoot at every building by themselves, as no other defence does. **The repair:** infantry with `SPAWNS_ARE_THE_WEAPONS` loses `ATTACK_BUILDINGS`.
+- **A building without weapons** draws fire as one that has some. **The repair:** a building without any weapon is not `CAN_ATTACK`.
+- **A demo trap** goes off beside any building and beside a pool of poison. **The repair:** `IgnoreTargetTypes` also has `STRUCTURE` and `CLEANUP_HAZARD`.
+
+## Disabled
+
+- **Never disabled.** Who has more health by his rank than `SubdualDamageCap` is never disabled. **The repair** (ours): when the cap is above the health in the files and not above his present one, it grows in the same measure.
+- **Never free again.** When his health changes while he is disabled, as by the second life of a bus, he stays so. **The repair:** whether he was disabled before is asked from his status. And what is healed never goes below 0.
+- **A builder who was disabled** stands there afterwards. **The repair:** he keeps the task that he broke off and its building, and takes it up again when he can, unless he got an order of his player or another task meanwhile. Both are saved with him.
+- **The next builder** cannot go on until the dead one has sunk into the ground. **The repair:** `canResumeConstructionOf` passes over a builder who is effectively dead.
+- **Heat through walls.** A microwave tank hurts a building with men a little, and the men through its walls. **The repair:** `DAMAGE_MICROWAVE` does nothing to a building and is not handed on to its men.
+
+## Aircraft
+
+- **Lost airfields.** Who comes home and finds no airfield lands where it was, and falls to his death. **The repair:** without an airfield the states that wait for the runway, taxi, take off, land and reload fail. A helicopter takes off after that.
+- **Attack without ammunition.** **The repair:** who is parked and out of ammunition keeps an order to attack, to guard or to hunt until he is loaded.
+- **Fast for ever.** An attack that is called off leaves the speed of the attack. **The repair:** when `m_attackLocoExpireFrame` is over the usual locomotor is taken.
+- **Transport helicopters** fly off when they, or others chosen with them, are told to get into what they cannot get into; they take off in front of those who are about to get in; they are no longer repaired when they let somebody out; who is told to get out while others go down the ropes jumps and lives; who is let down into a high building is waited for for ever. **The repair:** five lines in `ChinookAIUpdate`.
+- **A car in a helicopter.** Whoever sits in it gets out in the air, and lives on when both fall. **The repair:** nobody is free to leave what is inside of something, and who cannot leave is killed before the damage of the fall is dealt.
+
+## Soldiers and vehicles
+
+- **Deploying on the way.** **The repair:** `DeployStyleAIUpdate` deploys only when it has no way and waits for none.
+- **A bus on its second life:** its men do not hear an order to attack. **The repair:** `groupAttackObjectPrivate` does not leave out who is held. **Too early on it:** damage is compared before armor. **The repair:** after it.
+- **Thrown out of a burning car** while they attack, soldiers run to their victim first. **The repair:** whoever is scattered has no goal and no temporary state.
+- **Ranks.** Poison and fire give nothing to who began them, a helicopter learns nothing from the gun on it, a worker gets ranks on a motorcycle, a saboteur by scrap, a heroic pilot is slower than before. **The repair:** the source of the damage is kept and saved; the gun has the helicopter as its `ExperienceSink`; on a motorcycle the rider has to be trainable; who has a module `Sabotage...` is not; an upgraded locomotor that is slower is the usual one.
+- **Pilots** get out of a crushed tank. **The repair:** `EjectPilotDie` without `CRUSHED` and `SPLATTED`.
+- **Driven over in the middle only.** **The repair:** infantry with `CrushableLevel` 0 and no `SquishCollide` has one.
+- **Booby traps** are thrown off by an explosion, and where one was cleared nobody can put another one. **The repair:** what has a `StickyBombUpdate` has no `PhysicsBehavior`; a trap that goes takes `BOOBY_TRAPPED` with it.
+- **Mines that nobody sees** are not cleared, also by order. **The repair:** `AIAttackApproachTargetState` goes on towards a hidden mine or trap with a weapon that disarms.
+- **Hordes** count the dead. **The repair:** `PartitionFilterHordeMember` passes over them.
+- **Speaker towers** work out of a tunnel or a helicopter. **The repair:** not when the tower, or what carries it, is enclosed.
+- **Emergency repair** does nothing beside an ambulance or a speaker tower. **The repair:** an `AutoHealBehavior` with `SingleBurst` heals without asking for a sole benefactor.
+- **Who wanders** wanders to the north-east. **The repair:** both steps are from -50 to 50.
+- **Hackers** in an Internet center stop for ever at the button of the center, and those who are at it pack up first when they are told to do it. **The repair:** `HackInternetAIUpdate::aiDoCommand` leaves both out.
+
+## Money and generals
+
+- **Sister generals.** Who captures the factory of a sister general cannot build there what he builds at home without a promotion. **The repair** (ours): he has each science that a unit with the same `ButtonImage` as one of his own asks for, when his own asks for none.
+- **Bounties** are a dollar too high for many prices. **The repair:** 0.0001 is taken off before they are rounded up.
+- **Supplies.** One box brings the bonus of a full load. **The repair:** `floor(bonus * boxes / MaxBoxes)`.
+- **Mines around a supply centre** send its own trucks around it. **The repair:** the place to wait at a dock is looked for as if there were no mines.
+- **Two battle plans.** The second one takes the bonus of the first away. **The repair:** all plans in force are applied, and the two scalars of the new one.
+- **The cannon of a plan** finds no enemy by itself after an order. **The repair:** a weapon set of who has a `BattlePlanUpdate` chooses by itself (`AutoChooseSources`).
+- **Given by an ally** who gives up, hackers stop and cars are empty. **The repair:** neither when the old owner is an ally of the new one.
+- **Saboteurs** get into what is being built or sold. **The repair:** they do not.
+- **A building that is only begun** goes off when it is taken back. **The repair:** `InstantDeathBehavior` fires no weapon then.
+- **The computer player** leaves the crates that its units have made, forgets after ten frames that its supplies are attacked, and has each building whole again when it is finished. **The repair:** it fetches them (`AIPickUpCrateState`), remembers ten seconds, and keeps the damage.

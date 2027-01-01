@@ -20,10 +20,12 @@
 
 import {
   Coord3D, DamageInfo, DamageType, DeathType, DistanceCalculationType, FXList, type FieldParse, G, INI, KindOfType, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse,
-  type NameKeyType, NeutronBlast, Scorches, SlowDeathBehavior, SlowDeathBehaviorModuleData, StaticNameKey, TOPPLE_OPTIONS_NO_BOUNCE, TOPPLE_OPTIONS_NO_FX, type Thing, UpdateSleepTime, type Xfer, ref, refTo,
+  type NameKeyType, NeutronBlast, Scorches, SlowDeathBehavior, SlowDeathBehaviorModuleData, StaticNameKey, TOPPLE_OPTIONS_NO_BOUNCE, TOPPLE_OPTIONS_NO_FX, type Thing, UpdateSleepTime, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
+
+const toMissile = new Coord3D()
 const { MAX_NEUTRON_BLASTS } = NeutronBlast
 
 const nk = new StaticNameKey('NeutronMissileSlowDeathBehavior')
@@ -232,7 +234,7 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
 
     // scan objects around us and do damage to objects we have "passed over" and are behind us
     if (blastInfo.outerRadius !== 0) {
-      const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(missilePos, blastInfo.outerRadius, DistanceCalculationType.FROM_CENTER_2D, null)!
+      const iter = G.ThePartitionManager!.iterateObjectsInRange_Coord3D_Real_DistanceCalculationType_PartitionFilter_IterOrderType(missilePos, blastInfo.outerRadius, Pro.repairs ? DistanceCalculationType.FROM_BOUNDINGSPHERE_3D : DistanceCalculationType.FROM_CENTER_2D, null)!
       const forceVector = new Coord3D()
       for (let other = iter.first(); other; other = iter.next()) {
         const otherPos = other.getPosition()!
@@ -241,6 +243,13 @@ export class NeutronMissileSlowDeathBehavior extends SlowDeathBehavior {
         forceVector.x = fround(otherPos.x - missilePos.x)
         forceVector.y = fround(otherPos.y - missilePos.y)
         forceVector.z = fround(otherPos.z - missilePos.z)
+        if (Pro.repairs) {
+          // A closed fault: a large building into which the blast reaches takes nothing, or little, since only its middle counts. Now it is the point half way from there to its edge.
+          G.ThePartitionManager!.getVectorTo_Object_Coord3D_DistanceCalculationType_Coord3D(other, missilePos, DistanceCalculationType.FROM_BOUNDINGSPHERE_3D, toMissile)
+          forceVector.x = fround(fround(forceVector.x - toMissile.x) * 0.5)
+          forceVector.y = fround(fround(forceVector.y - toMissile.y) * 0.5)
+          forceVector.z = fround(fround(forceVector.z - toMissile.z) * 0.5)
+        }
 
         // try to topple other object
         other.topple(forceVector, blastInfo.toppleSpeed, TOPPLE_OPTIONS_NO_BOUNCE | TOPPLE_OPTIONS_NO_FX)

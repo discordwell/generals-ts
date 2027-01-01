@@ -279,7 +279,7 @@ export class StealthUpdate extends UpdateModule {
 
     // Can't stealth if we just took damage in the last frame or two. In frame 0 only 0xffffffff is that late, which stands for no damage yet.
     if (flags & STEALTH_NOT_WHILE_TAKING_DAMAGE && self.getBodyModule()!.getLastDamageTimestamp() >= (now - 1) >>> 0) {
-      if (self.getBodyModule()!.getLastDamageInfo()!.in.m_damageType !== DamageType.DAMAGE_HEALING) {
+      if (Pro.repairs || self.getBodyModule()!.getLastDamageInfo()!.in.m_damageType !== DamageType.DAMAGE_HEALING) {
         if (self.getBodyModule()!.getLastDamageTimestamp() !== 0xffffffff) return false
       }
     }

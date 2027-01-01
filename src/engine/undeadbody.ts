@@ -20,7 +20,7 @@
 
 import {
   ActiveBody, ActiveBodyModuleData, ArmorSetType, type DamageInfo, DamageType, type FieldParse, GameLogicRandomValue, INI, IsHealthDamagingDamage, MaxHealthChangeType, type Module, type ModuleData, type MultiIniFieldParse,
-  type NameKeyType, StaticNameKey, type Thing, type Xfer, ref, refTo,
+  type NameKeyType, StaticNameKey, type Thing, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -61,10 +61,9 @@ export class UndeadBody extends ActiveBody {
     // remaining, then go ahead and take it.
     let shouldStartSecondLife = false
 
-    // The amount is compared before armor, so damage that would not have killed starts the second life too.
     if (damageInfo.in.m_damageType !== DamageType.DAMAGE_UNRESISTABLE
       && !this.m_isSecondLife
-      && damageInfo.in.m_amount >= this.getHealth()
+      && (Pro.repairs ? this.estimateDamage(damageInfo.in) : damageInfo.in.m_amount) >= this.getHealth() // A closed fault: the amount is compared before armor, so damage that would not have killed starts the second life too.
       && IsHealthDamagingDamage(damageInfo.in.m_damageType)
     ) {
       const most = fround(this.getHealth() - 1)

@@ -23,7 +23,7 @@ import {
   G, GUICommandType, GameLogicRandomValue, GuardMode, IS_CONDITION_BETTER, type Int, IterOrderType, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorPriority,
   MAX_COMMANDS_PER_SET, ModelConditionFlagType, Object, ObjectID, ObjectStatusTypes, PATHFIND_CELL_SIZE_F, PI, Path, PathNode, PathfindLayerEnum, Player, PlayerType,
   PolygonTrigger, REAL_TO_INT, RTS, type Real, Region3D, ScaleRect2D, ScienceType, SimpleObjectIterator, Snapshot, SpecialPowerType, Team, UpgradeTemplate, UpgradeType, WWMath,
-  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces, placeAttackers } from './all.ts'
+  Waypoint, WeaponLockType, WeaponSetType, WeaponSlotType, Xfer, XferType, ref, refTo, sqr, MAKE_KINDOF_MASK, Large, largeGroupPlaces, placeAttackers, Pro } from './all.ts'
 
 const fround = Math.fround
 
@@ -1714,7 +1714,7 @@ export class AIGroup extends Snapshot {
 
     for (let i = this.m_memberList.first; i; i = i.next) {
       const unitPos = i.obj.getPosition()!
-      if (i.obj.isDisabledByType(DisabledType.DISABLED_HELD)) {
+      if (i.obj.isDisabledByType(DisabledType.DISABLED_HELD) && !Pro.repairs) { // A closed fault: whoever sits in a bus on its second life does not hear of it.
         continue // don't bother telling the occupants to move.
       }
       const dx = fround(unitPos.x - victimPos.x)

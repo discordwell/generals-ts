@@ -21,7 +21,7 @@
 import {
   Coord3D, DamageInfo, DistanceCalculationType, FXList, type FieldParse, G, INI, KindOfType, LOGICFRAMES_PER_SECOND, type LifetimeUpdate, MAKE_OBJECT_STATUS_MASK, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectStatusTypes, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, WeaponBonus, type WeaponTemplate, type Xfer,
-  ref, refTo, sqr,
+  ref, refTo, sqr, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -127,6 +127,11 @@ export class StickyBombUpdate extends UpdateModule {
       soundCreateBomb.setPosition(this.getObject()!.getPosition())
       G.TheAudio!.addAudioEvent(soundCreateBomb)
     }
+  }
+
+  /** A closed fault: on something whose trap was cleared away nobody can put another one. */
+  override onDelete(): void {
+    if (Pro.repairs && this.getObject()!.isKindOf(KindOfType.KINDOF_BOOBY_TRAP)) this.getTargetObject()?.clearStatus(BOOBY_TRAPPED)
   }
 
   override update(): UpdateSleepTime {

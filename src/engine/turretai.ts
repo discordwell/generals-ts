@@ -25,7 +25,7 @@ import {
   DistanceCalculationType, FOREVER, type FieldParse, G, GET_STATE_SLEEP_FRAMES, GameLogicRandomValue, GameLogicRandomValueReal, INI, IS_STATE_SLEEP, KindOfType, LOGICFRAMES_PER_SECOND,
   ModelConditionFlagType, MoodActionAdjustment, MoodMatrixAction, type MultiIniFieldParse, type NotifyWeaponFiredInterface, type Object, ObjectStatusTypes, type Ref, STATE_SLEEP, Snapshot,
   State, StateConditionInfo, type StateExitType, StateMachine, StateReturnType, TBridgeAttackInfo, type Team, TheWeaponSlotTypeNames, TurretStateType, TurretTargetType, UPDATE_SLEEP,
-  UpdateSleepTime, WeaponChoiceCriteria, WeaponSlotType, WhichTurretType, type Xfer, XferType, normalizeAngle, outOfWeaponRangeObject, ref, refTo, RTS,
+  UpdateSleepTime, WeaponChoiceCriteria, WeaponSlotType, WhichTurretType, type Xfer, XferType, normalizeAngle, outOfWeaponRangeObject, ref, refTo, RTS, Pro, getVictimAntiMask,
 } from './all.ts'
 
 const fround = Math.fround
@@ -242,6 +242,8 @@ export class TurretAIAimTurretState extends TurretState {
         }
 
         nothingInRange = !turret.friend_isAnyWeaponInRangeOf(enemy)
+        // A closed fault: who attacks an aircraft out of his reach shoots at everybody on the ground meanwhile, with the weapon against aircraft and as far as that one reaches.
+        if (Pro.repairs && enemy !== null && !isPrimaryEnemy && turret.friend_getTargetWasSetByIdleMood() && !((obj.getCurrentWeapon()?.getAntiMask() ?? 0) & getVictimAntiMask(enemy))) ableToAttackTarget = false
         if (enemy === null || !ableToAttackTarget || (!isPrimaryEnemy && nothingInRange) || (enemy.getTeam()?.m_address ?? null) !== turret.friend_getVictimInitialTeam()) {
           if (turret.friend_getTargetWasSetByIdleMood()) turret.setTurretTargetObject(null, false)
           return STATE_FAILURE

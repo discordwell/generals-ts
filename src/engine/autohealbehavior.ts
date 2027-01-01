@@ -22,7 +22,7 @@ import {
   type BodyDamageType, Coord3D, type DamageInfo, type DamageModuleInterface, DisabledType, type DisabledMaskType, DistanceCalculationType, FOREVER, type FieldParse, G, GameLogicRandomValue, INI, KindOfMaskType,
   MAKE_DISABLED_MASK, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object, ParticleSystemID, type ParticleSystemTemplate, PartitionFilterAlive,
   PartitionFilterRelationship, PartitionFilterRelationship_RelationshipAllowTypes, PartitionFilterSameMapStatus, SET_ALL_KINDOFMASK_BITS, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule, UpdateModuleData,
-  UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, WorldAnimationOptions, type Xfer, XferType, mixin, ref, refTo,
+  UpdateSleepTime, type UpgradeMaskType, type UpgradeModuleInterface, UpgradeMux, UpgradeMuxData, WorldAnimationOptions, type Xfer, XferType, mixin, ref, refTo, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -296,7 +296,8 @@ export class AutoHealBehavior extends UpdateModule implements UpgradeMux, Damage
 
     const data = this.getAutoHealBehaviorModuleData()
 
-    if (data.m_radius === 0) obj.attemptHealing(fround(data.m_healingAmount), this.getObject())
+    // A closed fault: who stands in the healing of an ambulance or a tower gets nothing of a single burst for many, as an emergency repair is.
+    if (data.m_radius === 0 || (Pro.repairs && data.m_singleBurst)) obj.attemptHealing(fround(data.m_healingAmount), this.getObject())
     else obj.attemptHealingFromSoleBenefactor(fround(data.m_healingAmount), this.getObject(), data.m_healingDelay)
 
     if (data.m_unitHealPulseParticleSystemTmpl) {

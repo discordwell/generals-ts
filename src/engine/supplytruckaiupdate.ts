@@ -406,6 +406,7 @@ export class SupplyTruckAIUpdateModuleData extends AIUpdateModuleData {
  */
 export abstract class SupplyTruckAIInterface {
   abstract getNumberBoxes(): number
+  abstract getMaxBoxes(): number
   abstract loseOneBox(): boolean
   abstract gainOneBox(remainingStock: number): boolean
 
@@ -464,6 +465,7 @@ export class SupplyTruckAIUpdate extends AIUpdateInterface implements SupplyTruc
   override getSupplyTruckAIInterface(): SupplyTruckAIInterface | null { return this }
 
   getNumberBoxes(): number { return this.m_numberBoxes }
+  getMaxBoxes(): number { return this.getSupplyTruckAIUpdateModuleData().m_maxBoxesData }
 
   /** When a Supply Center creates us (or maybe other sources later), we need to hop into autopilot mode. */
   setForceWantingState(v: boolean): void { this.m_forcePending = v }

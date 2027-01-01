@@ -21,7 +21,7 @@
 import {
   AIFreeToExitType, AttitudeType, CommandSourceType, Coord3D, DisabledType, ExitDoorType, type FieldParse, G, INI, KindOfType, MAKE_KINDOF_MASK, ModelConditionFlagType, type Module, type ModuleData,
   type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, OpenContain, OpenContainModuleData, type Player, SECONDS_PER_LOGICFRAME_REAL, StaticNameKey, type Thing, type ThingTemplate,
-  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS,
+  type UpdateSleepTime, WeaponSetType, WeaponSlotType, type Xfer, ref, refTo, RTS, Pro, Relationship,
 } from './all.ts'
 
 const fround = Math.fround
@@ -377,6 +377,9 @@ export class TransportContain extends OpenContain {
     // okaying the call to exitObjectViaDoor.
     const me = this.getObject()!
 
+    // A closed fault: whoever sits in a car in a helicopter gets out of both at once, in the air, and lives on when both fall.
+    if (Pro.repairs && me.getContainedBy()) return false
+
     // this is present solely for some transports to override, so that they can land before
     // allowing people to exit...
     const ai = me.getAIUpdateInterface()
@@ -436,8 +439,8 @@ export class TransportContain extends OpenContain {
     if (oldOwner !== newOwner) {
       //If this vehicle was sniped, then instantly eject everyone (otherwise, the next guy to eject will recapture it).
       if (this.getObject()!.isDisabledByType(DisabledType.DISABLED_UNMANNED)) this.removeAllContained()
-      //Use standard
-      else this.orderAllPassengersToExit(CommandSourceType.CMD_FROM_AI, false)
+      //Use standard. A closed fault: whoever is given a full car by an ally gets it empty, and the men beside it.
+      else if (!Pro.repairs || oldOwner!.getRelationship(newOwner!.getDefaultTeam()) !== Relationship.ALLIES) this.orderAllPassengersToExit(CommandSourceType.CMD_FROM_AI, false)
     }
   }
 

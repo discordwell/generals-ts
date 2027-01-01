@@ -677,7 +677,8 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
     }
 
     // if it's a contact weapon, we must be able to path to the target pos. if not, find a spot close by.
-    if (weapon && weapon.isContactWeapon() && !this.isPathAvailable(localPos)) {
+    // A closed fault: who is told to blow himself up at a wall looks for a better place first, although he stands there.
+    if (weapon && weapon.isContactWeapon() && !(Pro.repairs && weapon.isWithinAttackRange_Object_Coord3D(this.getObject(), localPos)) && !this.isPathAvailable(localPos)) {
       const fpOptions = new FindPositionOptions()
       fpOptions.minRadius = 0
       fpOptions.maxRadius = 100
@@ -2740,8 +2741,12 @@ export class AIUpdateInterface extends UpdateModule implements AICommandInterfac
   }
   notifyCrate(id: ObjectID): void { this.m_crateCreated = id }
   getCrateID(): ObjectID { return this.m_crateCreated }
-  /** A fault of the original: it clears the number before it looks for the crate, and so never finds one. AIPickUpCrateState, which would fetch it, is left out. */
-  checkForCrateToPickup(): void { this.m_crateCreated = ObjectID.INVALID_ID }
+  /** The crate that this unit of the computer has made by killing somebody, if it wants it. A closed fault: the original clears the number before it looks for the crate, and so never finds one. */
+  checkForCrateToPickup(): Object | null {
+    const crate = Pro.repairs ? G.TheGameLogic!.findObjectByID(this.m_crateCreated) : null
+    this.m_crateCreated = ObjectID.INVALID_ID
+    return crate?.getBehaviorModules().some(module => module.getCollide()?.wouldLikeToCollideWith(this.getObject())) ? crate : null
+  }
   setIgnoreCollisionTime(frames: number): void { this.m_ignoreCollisionsUntil = (G.TheGameLogic!.getFrame() + frames) >>> 0 }
   setQueueForPathTime(frames: number): void {
     if (frames >= UpdateSleepTime.UPDATE_SLEEP_NONE && this.getWakeFrame() > UPDATE_SLEEP(frames)) {

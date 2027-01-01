@@ -20,7 +20,7 @@
 
 import {
   BehaviorModuleData, DamageInfo, type DieModuleInterface, FXList, type FieldParse, G, INI, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, ObjectID, ObjectStatusTypes,
-  StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, type WeaponTemplate, type Xfer, ref,
+  StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type UpgradeTemplate, type WeaponTemplate, type Xfer, ref, Pro,
 } from './all.ts'
 
 const nk = new StaticNameKey('BunkerBusterBehavior')
@@ -118,6 +118,8 @@ export class BunkerBusterBehavior extends UpdateModule implements DieModuleInter
 
   bustTheBunker(): void {
     const modData = this.getBunkerBusterBehaviorModuleData()
+    // A closed fault: a bomb that is shot down on its way clears the bunker all the same.
+    if (Pro.repairs && !this.getObject()!.testStatus(ObjectStatusTypes.OBJECT_STATUS_MISSILE_KILLING_SELF)) return
 
     if (this.m_upgradeRequired !== null) {
       const weaponUpgraded = this.getObject()!.getControllingPlayer()!.hasUpgradeComplete(this.m_upgradeRequired)

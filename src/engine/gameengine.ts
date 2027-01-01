@@ -28,7 +28,8 @@ import {
   ObjectCreationListStore, type ParticleSystemManager, PlayerList, PlayerTemplateStore, RTS, type Radar, RankInfoStore, ScienceStore, SidesList, SpecialPowerStore,
   SubsystemInterface, SubsystemInterfaceList, TeamFactory, TerrainRoadCollection, TerrainTypeCollection, type ThingFactory, UpgradeCenter, WIN_STATUS_IMAGE, WeaponStore,
   WeatherSetting, type Xfer, XferCRC, asciiBytes, compareNoCase, createRecorder, createVictoryConditions, endsWithNoCase, initDamageTypeFlags, initDisabledMasks, initKindOfMasks,
-  parseCommandLine, toLower, Large, enforceProRules } from './all.ts'
+  parseCommandLine, toLower, Large, enforceProRules, repairFiles,
+} from './all.ts'
 
 /** Milliseconds, for the logic of somebody who has to get back to the others. He sees now and then how far he is. */
 const LONGEST_ROUND = 100
@@ -267,6 +268,7 @@ export abstract class GameEngine extends SubsystemInterface {
     resetSubsystems()
     Large.on = false
     enforceProRules('', 0)
+    repairFiles(false)
 
     if (deleteNetwork) {
       G.TheNetwork?.destroy()

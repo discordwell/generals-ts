@@ -22,7 +22,7 @@
 import {
   AICommandParms, AICommandParmsStorage, AICommandType, AIStateMachine, AIStateType, AIUpdateInterface, AIUpdateModuleData, CommandSourceType, Coord3D, DisabledType, type FieldParse, G, GameClientRandomValue,
   GameLogicRandomValueReal, GameMakeColor, HACK_INTERNET, INI, MAKE_MODELCONDITION_MASK, ModelConditionFlagType, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes,
-  PACKING, State, type StateExitType, type StateMachine, StateReturnType, StaticNameKey, type Thing, UNPACKING, UpdateSleepTime, VeterancyLevel, type Xfer, format, ref, refTo, toInt,
+  PACKING, State, type StateExitType, type StateMachine, StateReturnType, StaticNameKey, type Thing, UNPACKING, UpdateSleepTime, VeterancyLevel, type Xfer, format, ref, refTo, toInt, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -383,6 +383,11 @@ export class HackInternetAIUpdate extends AIUpdateInterface implements HackInter
     // If our hacker is currently packing up his gear, we need to prevent him
     // from moving until completed.
     const state = this.getStateMachine()!.getCurrentStateID()
+    if (Pro.repairs && (state === HACK_INTERNET || state === UNPACKING)) {
+      // A closed fault: whoever is at it and is told to do it packs up first, and one in an Internet center stops for ever at the button of the center.
+      if (parms!.m_cmd === AICommandType.AICMD_HACK_INTERNET) return
+      if (parms!.m_cmd === AICommandType.AICMD_IDLE && parms!.m_cmdSource === CommandSourceType.CMD_FROM_PLAYER && this.getObject()!.getContainedBy()) return
+    }
     if (state === HACK_INTERNET || state === PACKING) {
       // nuke any existing pending cmd
       this.m_pendingCommand.store(parms!)

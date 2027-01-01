@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DockUpdate, type DockUpdateInterface, DockUpdateModuleData, type FieldParse, G, GameMakeColor, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectStatusTypes,
-  StaticNameKey, type Thing, type UpdateSleepTime, type Xfer, format, ref,
+  StaticNameKey, type Thing, type UpdateSleepTime, type Xfer, format, ref, Pro,
 } from './all.ts'
 
 const { OBJECT_STATUS_CAN_STEALTH, OBJECT_STATUS_DETECTED, OBJECT_STATUS_STEALTHED } = ObjectStatusTypes
@@ -69,12 +69,17 @@ export class SupplyCenterDockUpdate extends DockUpdate {
     const supplyTruckAI = docker!.getAIUpdateInterface()!.getSupplyTruckAIInterface()
     if (supplyTruckAI === null) return false
 
-    let value = 0
+    let value = 0, boxes = 0
     const ownerPlayer = this.getObject()!.getControllingPlayer()!
-    while (supplyTruckAI.loseOneBox()) value = (value + ownerPlayer.getSupplyBoxValue()) >>> 0
+    while (supplyTruckAI.loseOneBox()) {
+      value = (value + ownerPlayer.getSupplyBoxValue()) >>> 0
+      boxes++
+    }
 
     // Add money boost from upgrades that give extra money
-    value = (value + supplyTruckAI.getUpgradedSupplyBoost()) >>> 0
+    const boost = supplyTruckAI.getUpgradedSupplyBoost()
+    // A closed fault: who brings a single box, or none, gets the bonus of a full load.
+    value = (value + (Pro.repairs ? Math.floor(boost * boxes / Math.max(supplyTruckAI.getMaxBoxes(), 1)) : boost)) >>> 0
 
     if (value > 0) {
       const ownerPlayerMoney = ownerPlayer.getMoney()!

@@ -21,7 +21,7 @@
 import {
   AIAttackState, AIEnterState, AI_TN_GUARD_ATTACK_AGGRESSOR, AI_TN_GUARD_GET_CRATE, AI_TN_GUARD_IDLE, AI_TN_GUARD_INNER, AI_TN_GUARD_OUTER, AI_TN_GUARD_RETURN, AbleToAttackType,
   AttackExitConditionsInterface, AttackStateMachine_StateType, CanAttackResult, CommandSourceType, Coord3D, G, GameLogicRandomValue, GuardMode, Object, ObjectID, Player,
-  Relationship, STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo, RTS,
+  Relationship, STATE_SLEEP, State, StateConditionInfo, StateExitType, StateMachine, StateReturnType, Xfer, ref, refTo, RTS, AIPickUpCrateState, Pro,
 } from './all.ts'
 
 const fround = Math.fround
@@ -506,17 +506,17 @@ export class AITNGuardReturnState extends AIEnterState {
   }
 }
 
-/** Would pick up a crate from an enemy we killed: AIUpdateInterface.checkForCrateToPickup. */
-export class AITNGuardPickUpCrateState extends State {
-  constructor(machine: StateMachine | null) { super(machine, 'AIAttackPickUpCrateState') }
+/** Picks up a crate from an enemy we killed. Without the repairs there never is one: AIUpdateInterface.checkForCrateToPickup. */
+export class AITNGuardPickUpCrateState extends AIPickUpCrateState {
   override onEnter(): StateReturnType {
-    this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
-    return STATE_SUCCESS
+    const crate = this.getMachineOwner()!.getAIUpdateInterface()!.checkForCrateToPickup()
+    if (!crate) return STATE_SUCCESS
+    this.getMachine()!.setGoalObject(crate)
+    return super.onEnter()
   }
-  override update(): StateReturnType { return STATE_SUCCESS }
-  override crc(_xfer: Xfer): void {}
-  override xfer(_xfer: Xfer): void {}
-  override loadPostProcess(): void {}
+  override onExit(_status: StateExitType): void {}
+  /** Without the repairs it is never in this state while a game is saved. */
+  override xfer(xfer: Xfer): void { if (Pro.repairs) super.xfer(xfer) }
 }
 
 export class AITNGuardAttackAggressorState extends State {

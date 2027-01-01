@@ -1150,7 +1150,9 @@ export class Object extends Thing implements Snapshot {
   }
   onCapture(oldOwner: Player | null, newOwner: Player | null): void {
     // Everybody dhills when they captured so they don't keep doing something the new player might not want him to be doing
-    if (this.getAIUpdateInterface() && oldOwner !== newOwner) this.getAIUpdateInterface()!.aiIdle(CommandSourceType.CMD_FROM_AI)
+    // A closed fault: whoever gets the units of an ally who gives up gets them all idle, hackers too.
+    const isGiven = Pro.repairs !== 0 && oldOwner!.getRelationship(newOwner!.getDefaultTeam()) === Relationship.ALLIES
+    if (this.getAIUpdateInterface() && oldOwner !== newOwner && !isGiven) this.getAIUpdateInterface()!.aiIdle(CommandSourceType.CMD_FROM_AI)
 
     // this gets the new owner some points
     newOwner!.getScoreKeeper()!.addObjectCaptured(this)
@@ -2428,6 +2430,7 @@ export class Object extends Thing implements Snapshot {
     return false // Cheatin' punk.
   }
   reloadAllAmmo(now: boolean): void { this.m_weaponSet.reloadAllAmmo(this, now) }
+  reloadRestedAmmo(): void { this.m_weaponSet.reloadRestedAmmo(this) }
   isOutOfAmmo(): boolean { return this.m_weaponSet.isOutOfAmmo() }
   hasAnyWeapon(): boolean { return this.m_weaponSet.hasAnyWeapon() }
   hasAnyDamageWeapon(): boolean {
@@ -3127,9 +3130,9 @@ export class Object extends Thing implements Snapshot {
     // rip through the behavior modules and call the onDisabledEdge for any modules that care
     if (!RTS.GENERALS) for (const module of this.m_behaviors) module.onDisabledEdge(becomingDisabled)
 
-    // The reference has this in DozerAIUpdate::onDisabledEdge and WorkerAIUpdate::onDisabledEdge.
+    // The reference has this in DozerAIUpdate::onDisabledEdge and WorkerAIUpdate::onDisabledEdge, and so have we with the repairs.
     const dozerAI = this.getAI() ? this.getAI()!.getDozerAIInterface() : null
-    if (!RTS.GENERALS && becomingDisabled && dozerAI) {
+    if (!Pro.repairs && !RTS.GENERALS && becomingDisabled && dozerAI) {
       // Have to say goodbye to the thing we might be building or repairing so someone else can do it.
       if (dozerAI.getCurrentTask() !== DozerTask.DOZER_TASK_INVALID) dozerAI.cancelTask(dozerAI.getCurrentTask())
     }

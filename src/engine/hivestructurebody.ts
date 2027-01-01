@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: HiveStructureBody.cpp and HiveStructureBody.h.
 
 import {
-  type DamageInfo, DamageTypeFlags, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, StructureBody, StructureBodyModuleData, type Thing, type Xfer, ref,
+  type DamageInfo, DamageTypeFlags, type FieldParse, G, INI, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, StaticNameKey, StructureBody, StructureBodyModuleData, type Thing, type Xfer, ref, isHeatOnWalls,
 } from './all.ts'
 
 const nk = new StaticNameKey('HiveStructureBody')
@@ -57,7 +57,7 @@ export class HiveStructureBody extends StructureBody {
     const data = this.getHiveStructureBodyModuleData()
     const hive = this.getObject()!
 
-    if (data.m_damageTypesToPropagateToSlaves.test(damageInfo.in.m_damageType)) {
+    if (data.m_damageTypesToPropagateToSlaves.test(damageInfo.in.m_damageType) && !isHeatOnWalls(hive, damageInfo.in)) {
       // We have the right type of damage types incoming to propagate to slaves. Do we have slaves?
       const spawnInterface = hive.getSpawnBehaviorInterface()
       if (spawnInterface) {

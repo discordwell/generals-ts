@@ -21,7 +21,7 @@
 import {
   AudioEventRTS, type BodyDamageType, DamageInfo, type DamageModuleInterface, DamageType, DeathType, type FieldParse, type FireSpreadUpdate, FlammabilityStatusType, G, INI, LOGICFRAMES_PER_SECOND,
   MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, ObjectStatusTypes, StaticNameKey, type Thing, UPDATE_SLEEP,
-  UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo,
+  UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, XferType, ref, refTo, Pro, ObjectID,
 } from './all.ts'
 
 const fround = Math.fround
@@ -70,6 +70,8 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
   m_audioHandle = 0
   declare m_flameDamageLimit: number
   m_lastFlameDamageDealt = 0
+  /** Not in the original: a closed fault. Who burns to death gives nothing to whoever has set him on fire. */
+  m_flameSource: ObjectID = ObjectID.INVALID_ID
 
   constructor(thing: Thing | null, moduleData: ModuleData | null) {
     super(thing, moduleData)
@@ -104,6 +106,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
         this.m_flameDamageLimit = this.getFlammableUpdateModuleData().m_flameDamageLimitData
       }
       this.m_lastFlameDamageDealt = now
+      if (Pro.repairs) this.m_flameSource = damageInfo.in.m_sourceID
 
       const me = this.getObject()!
       if (!me.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_AFLAME) && !me.getStatusBits().test(ObjectStatusTypes.OBJECT_STATUS_BURNED)) {
@@ -188,7 +191,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     const info = new DamageInfo()
     info.in.m_amount = fround(data.m_aflameDamageAmount)
     // The reference takes INVALID_ID until the first flame damage that I take, so also for the first damage after a neighbour has lit me.
-    info.in.m_sourceID = this.getObject()!.getID()
+    info.in.m_sourceID = this.m_flameSource || this.getObject()!.getID()
     info.in.m_damageType = DamageType.DAMAGE_FLAME
     info.in.m_deathType = DeathType.DEATH_BURNED
 
@@ -217,7 +220,7 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
   }
 
   override xfer(xfer: Xfer): void {
-    const currentVersion = 1
+    const currentVersion = Pro.repairs ? 2 : 1
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
@@ -229,5 +232,6 @@ export class FlammableUpdate extends UpdateModule implements DamageModuleInterfa
     xfer.xferUnsignedInt(refTo(this, 'm_damageEndFrame'))
     xfer.xferReal(refTo(this, 'm_flameDamageLimit'))
     xfer.xferUnsignedInt(refTo(this, 'm_lastFlameDamageDealt'))
+    if (version.value >= 2) xfer.xferObjectID(refTo(this, 'm_flameSource'))
   }
 }

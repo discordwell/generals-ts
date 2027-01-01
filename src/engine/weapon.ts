@@ -29,7 +29,7 @@ import {
   Region3D, Relationship, SimpleObjectIterator, Sin, Snapshot, sqr, Sqrt, StaticNameKey, stricmp, SubsystemInterface, sum3, TBridgeAttackInfo, TheDeathNames, TheVeterancyNames,
   TheWeaponAffectsMaskNames, TheWeaponBonusFieldNames, TheWeaponBonusNames, TheWeaponCollideMaskNames, TheWeaponPrefireNames, TheWeaponReloadNames, ThingTemplate, toInt, Vector3,
   VeterancyLevel, WeaponAffectsMaskType, WeaponAntiMaskType, WeaponBonus_Field, WeaponBonusConditionType, WeaponCollideMaskType, WeaponPrefireType, WeaponReloadType,
-  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS, Pro, isUnfinished,
+  WeaponSlotType, WeaponStatus, WhichTurretType, WWMath, WWMATH_EPSILON, Xfer, XferMode, XferType, RTS, Pro, isUnfinished, LOGICFRAMES_PER_SECOND,
 } from './all.ts'
 
 const fround = Math.fround
@@ -259,6 +259,11 @@ export class WeaponTemplate {
   friend_setNextTemplate(nextTemplate: WeaponTemplate | null): void { this.m_nextTemplate = nextTemplate }
   friend_clearNextTemplate(): WeaponTemplate | null { const ret = this.m_nextTemplate; this.m_nextTemplate = null; return ret }
   isOverride(): boolean { return this.m_nextTemplate !== null }
+
+  /** Not in the C++: is this the same weapon as the other, only for other targets? */
+  isSameArm({ m_antiMask, m_clipSize, m_clipReloadTime, m_minDelayBetweenShots }: WeaponTemplate): boolean {
+    return (this.m_antiMask & m_antiMask) === 0 && this.m_clipSize === m_clipSize && this.m_clipReloadTime === m_clipReloadTime && this.m_minDelayBetweenShots === m_minDelayBetweenShots
+  }
 
   getFieldParse(): readonly FieldParse<WeaponTemplate>[] { return WeaponTemplate.TheWeaponTemplateFieldParseTable }
 
@@ -555,6 +560,7 @@ export class WeaponTemplate {
       if (victimObj.getContain()) {
         if (victimObj.getContain()!.getContainCount() === 0) return 0
       }
+      if (Pro.repairs && victimObj.getSpawnBehaviorInterface()?.getClosestSlave(victimObj.getPosition()) === null) return 0 // A closed fault: snipers shoot at the empty nest of a defence for ever.
     }
 
     if (damageType === DamageType.DAMAGE_SURRENDER || this.m_allowAttackGarrisonedBldgs) {
@@ -794,7 +800,9 @@ export class WeaponTemplate {
         /** @todo E3 hack! Clear the list for now to make sure we don't have multiple firestorms
          * remove this when the branches merge back into one.  What is causing the
          * multiple firestorms, who is to say ... this is a plug, not a fix! */
-        this.m_historicDamage.length = 0
+        // A closed fault: one storm takes away what was on its way to become another one somewhere else. Only the hits that made this one are used up.
+        let used = Pro.repairs ? this.m_historicBonusCount - 1 : Infinity
+        this.m_historicDamage = this.m_historicDamage.filter(it => used === Infinity ? false : !(it.frame >= oldestThatWillCount && is2DDistSquaredLessThan(pos!, it.location, radSqr) && used-- > 0))
       } else {
         // add AFTER checking for historic stuff
         this.m_historicDamage.push(new HistoricWeaponDamageInfo(frameNow, pos!))
@@ -2116,7 +2124,30 @@ export class Weapon extends Snapshot {
       }
     }
 
+    if (Pro.repairs && sourceObj!.getWeaponInWeaponSlot(this.m_wslot) === this) this.passReload(sourceObj!)
     return reloaded
+  }
+
+  /**
+   * Not in the C++: a closed fault. Some have one weapon twice, against the ground and against aircraft, and each time that they turn from the one to the other they shoot without a reload.
+   * What the arm needs until its next shot holds for both.
+   */
+  passReload(source: Object): void {
+    for (let slot = 0; slot < WeaponSlotType.WEAPONSLOT_COUNT; slot++) {
+      const other = source.getWeaponInWeaponSlot(slot as WeaponSlotType)
+      if (other && other !== this && this.m_template.isSameArm(other.m_template)) {
+        other.m_status = this.m_status
+        other.m_whenLastReloadStarted = this.m_whenLastReloadStarted
+        other.m_whenWeCanFireAgain = this.m_whenWeCanFireAgain
+      }
+    }
+  }
+
+  /** How long somebody has to rest until a clip from which he has fired is full again, 0 when it does not fill by itself or is full. The original does it for a few weapons only, whose files say so. */
+  getRestFrames(source: Object): number {
+    const size = this.m_template.getClipSize()
+    if (size < 2 || this.m_ammoInClip === size || this.m_template.getReloadType() !== WeaponReloadType.AUTO_RELOAD) return 0
+    return this.getClipReloadTime(source) + LOGICFRAMES_PER_SECOND / 10
   }
 
   estimateWeaponDamage_Object_Object_Coord3D(sourceObj: Object | null, victimObj: Object | null, victimPos: Coord3D | null): number {

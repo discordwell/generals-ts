@@ -20,7 +20,7 @@
 
 import {
   AudioHandleSpecialValues, DISABLEDMASK_ALL, type DisabledMaskType, G, type INI, LOGICFRAMES_PER_SECOND, ModelConditionFlagType, ModelConditionFlags, type Module, ModuleData, type NameKeyType,
-  type Object, ObjectID, ObjectStatusTypes, SleepyUpdatePhase, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime, type Weapon, WeaponBonusConditionType, type Xfer, ref, refTo,
+  type Object, ObjectID, ObjectStatusTypes, SleepyUpdatePhase, StaticNameKey, type Thing, UPDATE_SLEEP, UpdateModule, UpdateSleepTime, type Weapon, WeaponBonusConditionType, type Xfer, ref, refTo, Pro,
 } from './all.ts'
 
 const nk = new StaticNameKey('FiringTracker')
@@ -111,7 +111,7 @@ export class FiringTracker extends UpdateModule {
     }
 
     // Push back the time that we should force a reload with each shot
-    const autoReloadDelay = weaponFired!.getAutoReloadWhenIdleFrames()
+    const autoReloadDelay = weaponFired!.getAutoReloadWhenIdleFrames() || (Pro.repairs ? weaponFired!.getRestFrames(me) : 0)
     if (autoReloadDelay > 0) this.m_frameToForceReload = (now + autoReloadDelay) >>> 0
 
     const coast = weaponFired!.getContinuousFireCoastFrames()
@@ -160,7 +160,8 @@ export class FiringTracker extends UpdateModule {
 
     // I have been idle long enough that I should reload, so I do not hang around with a near empty clip forever.
     if (this.m_frameToForceReload !== 0 && now >= this.m_frameToForceReload) {
-      this.getObject()!.reloadAllAmmo(true)
+      if (Pro.repairs) this.getObject()!.reloadRestedAmmo()
+      else this.getObject()!.reloadAllAmmo(true)
       this.m_frameToForceReload = 0
     }
 
