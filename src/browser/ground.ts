@@ -150,8 +150,8 @@ export class GroundTeller {
     const { map } = this
     if (!map || this.untilMade === 0 || --this.untilMade > 0) return
     this.send(new WetGround(map).words)
-    const roads = m_roadBuffer ? new Roads(m_roadBuffer).cells() : []
-    if (roads.length > 0) this.send(Uint32Array.of(ROADS, roads.length / 2, ...roads))
+    const roads = m_roadBuffer && new Roads(m_roadBuffer).words(ROADS)
+    if (roads?.[1]) this.send(roads)
   }
 
   /** `isNew`: it happens now, and has not been there when the crate heard of this map. */
