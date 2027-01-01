@@ -1,9 +1,10 @@
 // The two relays of an evening, on machines that are given to it: what tools/relay.ts needs is put there, and is gone afterwards. docs/evening.md
 
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { on, send } from './there.ts'
 
 const root = resolve(import.meta.dirname, '../..')
@@ -17,6 +18,8 @@ const git = (folder: string, ...words: string[]): string => {
   if (status !== 0) throw new Error(`git ${words[0]}: ${stderr.trim()}`)
   return stdout.trim()
 }
+/** The same for what takes a while: whoever watches meanwhile has to hear the four. */
+const fetched = async (folder: string, from: string, ref: string): Promise<void> => void await promisify(execFile)('git', ['-C', folder, 'fetch', '-q', '--depth', '1', from, ref])
 const has = (ref: string): boolean => spawnSync('git', ['-C', root, 'rev-parse', '--verify', '--quiet', ref]).status === 0
 
 export const commitHere = (): string => git(root, 'rev-parse', 'HEAD')
@@ -26,9 +29,9 @@ export async function withRepository<T>(work: (folder: string) => Promise<T>): P
   const folder = mkdtempSync(join(tmpdir(), 'evening-')), from = `file://${root}`
   try {
     git(folder, 'init', '-q')
-    git(folder, 'fetch', '-q', '--depth', '1', from, 'HEAD')
+    await fetched(folder, from, 'HEAD')
     git(folder, 'update-ref', '--no-deref', 'HEAD', 'FETCH_HEAD')
-    for (const branch of ['engine-built', 'drawpage-built'].map(name => `refs/remotes/origin/${name}`)) if (has(branch)) git(folder, 'fetch', '-q', '--depth', '1', from, `${branch}:${branch}`)
+    for (const branch of ['engine-built', 'drawpage-built'].map(name => `refs/remotes/origin/${name}`)) if (has(branch)) await fetched(folder, from, `${branch}:${branch}`)
     // So the page knows that everybody can read its source there.
     if (git(root, 'branch', '--remotes', '--contains', 'HEAD') !== '') git(folder, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     git(folder, 'remote', 'add', 'origin', (JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }).repository)

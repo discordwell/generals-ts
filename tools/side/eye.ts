@@ -169,6 +169,7 @@ function listen(port: number): void {
     })
   })
   server.maxConnections = 100
+  server.maxRequestsPerSocket = 1
   // The one before this may need a moment to let go.
   server.on('error', () => setTimeout(() => server.listen(port, '127.0.0.1'), 1000))
   server.listen(port, '127.0.0.1')

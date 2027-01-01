@@ -80,6 +80,22 @@ test('at the door of the machine the relay says what each of its processes has',
   for (const { seen } of processes) assert.deepEqual(seen, { rooms: [], machines: [null], hasSecond: true })
 })
 
+test('a proxy that asks over the same connection again does not ask the program beside the relay for what is not its own', async () => {
+  const asked: string[] = [], heard = (request: { url?: string }): void => void asked.push(request.url!)
+  side.on('request', heard)
+  const socket = line(), said = new Promise<string>(resolve => {
+    let said = ''
+    socket.on('data', piece => {
+      said += piece
+      if (said.endsWith('GET /side/abc/now')) socket.write('GET /health HTTP/1.1\r\nhost: a\r\n\r\n')
+    }).on('close', () => resolve(said))
+  })
+  socket.write('GET /side/abc/now HTTP/1.1\r\nhost: a\r\nconnection: keep-alive\r\n\r\n')
+  assert.match(await said, /^HTTP\/1.1 200 [^]*connection: close/i)
+  assert.deepEqual(asked, ['/side/abc/now'])
+  side.off('request', heard)
+})
+
 test('what begins with /side/ goes to the program beside the relay, as it came, and nobody reads a page of the game where that one is gone', async () => {
   const say = (head: string, body = ''): Promise<string> => new Promise(resolve => {
     let said = ''

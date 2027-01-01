@@ -11,7 +11,7 @@
 //
 // --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, of which the second one goes on with the rooms when the first one dies (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
-// --side=8090: what begins with /side/ is led to that port of this machine, for the page of whoever sits beside the host (tools/evening-side.ts).
+// --side=47090: what begins with /side/ is led to that port of this machine, for the page of whoever sits beside the host (tools/evening-side.ts).
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
 // rooms of a process and the addresses of its files begin with its sign. This process holds the port, reads the first line of each request, and hands the connection itself to the process that it is for, so no
@@ -435,10 +435,11 @@ export class Front {
     })
     socket.on('data', read)
   }
+  /** One question for each connection: a proxy before this would ask the next one over the same, whoever's it is, and that one is for the page. */
   private leadAside(socket: Socket, head: string): void {
     socket.pause()
     const line = connect(this.side, '127.0.0.1', () => {
-      line.write(head, 'latin1')
+      line.write(head.replace('\n', '\nconnection: close\r\n'), 'latin1')
       socket.pipe(line).pipe(socket)
     }).once('error', () => answer(socket, '503 Service Unavailable', 'text/plain', 'Nobody watches here now.'))
     for (const side of [socket, line]) side.setTimeout(30 * SECOND, () => side.destroy())

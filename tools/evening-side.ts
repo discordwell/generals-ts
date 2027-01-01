@@ -15,7 +15,7 @@
 //   --lead COMMAND        leads the name of the evening to the machine whose name stands behind it, as you would do it by hand. It is run when nobody has got to the first relay for a minute and the second one is well. Without it the page
 //                         beside the host has a new link for whoever comes then
 //   --anew                also what runs already is put there anew. Whoever plays is thrown out
-//   --port 8080, --machine-port 8100, --side-port 8090    of the relays, of the machines, and of the page beside the host on the relays
+//   --port 8080, --machine-port 8100, --side-port 47090    of the relays, of the machines, and of the page beside the host on the relays
 //   --ssh FILE            a file for ssh -F with the names of these machines
 //   --environment NAME=VALUE, --browser=WORDS    for the relays and for the browser of the short match, where the certificates are your own
 //
@@ -328,6 +328,10 @@ async function up(words: readonly string[], values: ReturnType<typeof options>['
   const wrong = await play(evening, side)
   // By then the relays have seen people come, and know whether the proxy says who they are.
   await look(15)
+  for (const url of urlsOf(evening)) {
+    const isThere = await fetch(`${url}/side/${evening.secret}/now`, { signal: AbortSignal.timeout(DOOR_WAITS) }).then(answer => answer.ok, () => false)
+    if (!isThere) wrong.push(`The page beside the host is not there by ${url}. Does another program have the port ${evening.sidePort} there? --side-port takes another one.`)
+  }
   side.close()
   keep()
   const all = [...lacks, ...wrong], [address, other] = urlsOf(evening).map(url => `${url}/side/${evening.secret}`)
@@ -387,7 +391,7 @@ async function wipe(): Promise<void> {
 const options = () => parseArgs({
   allowPositionals: true,
   options: {
-    pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '8090' },
+    pages: { type: 'string', default: '' }, until: { type: 'string', default: '' }, anew: { type: 'boolean', default: false }, port: { type: 'string', default: '8080' }, 'machine-port': { type: 'string', default: '8100' }, 'side-port': { type: 'string', default: '47090' },
     lead: { type: 'string', default: '' }, ssh: { type: 'string', default: '' }, environment: { type: 'string', multiple: true, default: [] }, browser: { type: 'string', default: '' },
   },
 })
