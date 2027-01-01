@@ -34,6 +34,10 @@ impl ObjectWeaponStatusHelper {
         // unlike other helpers, this one needs to start active.
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_NONE)),
         update: Some(|w, _| {
+            // It is only seen, and in macro mode nobody sees it.
+            if w.isMacro() {
+                return UPDATE_SLEEP_FOREVER;
+            }
             Object_adjustModelConditionForWeaponStatus(w);
             // unlike other helpers, this one must run every frame.
             // In a large battle whoever attacks looks after it himself in each frame (AIAttackState::chooseWeapon), and the rest can wait.

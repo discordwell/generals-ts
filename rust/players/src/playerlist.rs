@@ -145,10 +145,15 @@ fn updateAcademy(w: &mut Now, player: Idx<Player>) {
 
 /// PlayerList::update: PLAYERS, behind the turns of all things
 pub fn updatePlayers(w: &mut World) {
-    if !w.ask(|w| w.getFrame().is_multiple_of(stepsOfATurn(w))) {
-        return;
-    }
+    let isTurn = w.ask(|w| w.getFrame().is_multiple_of(stepsOfATurn(w)));
     for player in w.the::<PlayerList>().m_players.clone() {
+        if !isTurn {
+            // A building that has trained somebody does not stand idle until its player thinks again.
+            if w[player].m_ai.is_some_and(|ai| w[ai].m_teamDelay == 0) {
+                w.now(player, |w| AIPlayer_trainOn(w, player))
+            }
+            continue;
+        }
         w.now(player, |w| {
             updateAcademy(w, player);
             Player_update(w, player)

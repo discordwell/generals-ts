@@ -29,6 +29,19 @@ use object::{INVALID_STATE_ID, *};
 use weapons::{ObjectWeapons, WeaponMembers};
 use world::notYet;
 
+/// Macro mode: so many steps long steps cost whoever docks, each time that he asks for a way
+const WAITED: u32 = 4;
+
+/// How high somebody is who glides along his way in macro mode
+#[derive(Clone, Copy, PartialEq)]
+pub enum Height {
+    Ground,
+    /// As high as the points of his way: a plane that takes off or lands
+    OfTheWay,
+    /// So far above the ground
+    Above(Real),
+}
+
 pub fn damageState(w: &W, obj: Obj) -> BodyDamageType {
     Object::getActiveBody(w, obj).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState)
 }
@@ -412,9 +425,10 @@ impl AIUpdateInterface {
     pub fn setIgnoreCollisionTime(w: &mut W, this: Ai, frames: u32) {
         w[this].m_ignoreCollisionsUntil = w.getFrame() + frames
     }
-    /// Requesting path very quickly.  Can cause a spin.
+    /// Requesting path very quickly.  Can cause a spin. In macro mode: in the step after that in which it got its last way, and it has not gone anywhere on it. A worker who stands at pile and depot at once waits so in each round.
     fn isTooSoon(w: &W, this: Ai) -> bool {
-        w[this].m_pathTimestamp > w.getFrame().wrapping_sub(frames(w, 3))
+        let ai = &w[this];
+        ai.m_pathTimestamp > w.getFrame().wrapping_sub(frames(w, 3).max(2)) && !(w.isMacro() && ai.m_glidedIn > ai.m_pathTimestamp)
     }
 
     /// Requests a path to be found. Note that if it is possible to do it without having to use the
@@ -433,7 +447,9 @@ impl AIUpdateInterface {
         w[this].m_waitingForPath = true;
         if Self::isTooSoon(w, this) {
             let second = frames(w, LOGICFRAMES_PER_SECOND);
-            Self::setQueueForPathTime(w, this, second);
+            // In macro mode it has been waiting for some steps already: from the end of one way to the next there are as many states, a step each.
+            let wait = if w.isMacro() { second.saturating_sub(WAITED).max(1) } else { second };
+            Self::setQueueForPathTime(w, this, wait);
             // See if it has been too soon.
             if w[this].m_hasPath && w[this].m_isBlockedAndStuck {
                 Self::setIgnoreCollisionTime(w, this, 2 * second);
@@ -970,10 +986,17 @@ impl AIUpdateInterface {
                 let Some(path) = Self::getPath(w, this) else { return true };
                 let pos = *w[me].getPosition();
                 let isOnGround = Self::isDoingGroundMovement(w, this);
-                // Helicopters too, and only planes need their runway.
-                if w.isMacro() && (isOnGround || loco.template(w).m_appearance == LocomotorAppearance::LOCO_HOVER) {
+                let glides = isOnGround || matches!(loco.template(w).m_appearance, LocomotorAppearance::LOCO_HOVER | LocomotorAppearance::LOCO_WINGS);
+                if w.isMacro() && glides {
                     let (speed, turnRate) = (mySpeed(w, loco), loco.getMaxTurnRate(w, damageState(w, me.idx())));
-                    Self::glide(w, this, path, speed, turnRate, (!isOnGround).then_some(loco.m_preferredHeight));
+                    let height = if isOnGround {
+                        Height::Ground
+                    } else if loco.getFlag(Locomotor_LocoFlag::PRECISE_Z_POS) {
+                        Height::OfTheWay
+                    } else {
+                        Height::Above(loco.m_preferredHeight)
+                    };
+                    Self::glide(w, this, path, speed, turnRate, height);
                     return true;
                 }
                 let (onPathDistToGoal, mut goalPos) = if !isOnGround {
@@ -1045,17 +1068,17 @@ impl AIUpdateInterface {
         }
     }
 
-    /// Macro mode, in the place of locomotor, crowd and physics: it is put as far along its way as it has come since the last time. It turns on the spot, is as fast as it can be from the first step on, and nobody is in its way. `high`: it flies, and wants to be so high above the ground.
-    fn glide(w: &mut W, this: Ai, path: Mine<Path>, speed: Real, turnRate: Real, high: Option<Real>) {
+    /// Macro mode, in the place of locomotor, crowd and physics: it is put as far along its way as it has come since the last time. It turns on the spot, is as fast as it can be from the first step on, and nobody is in its way.
+    fn glide(w: &mut W, this: Ai, path: Mine<Path>, speed: Real, turnRate: Real, height: Height) {
         let (me, now) = (w.me(), w.getFrame());
         let passed = now.wrapping_sub(w[this].m_glidedIn).clamp(1, stepsOfAMove(w));
-        w[this].m_glidedIn = now;
+        let from = *w[me].getPosition();
         let surfaces = w[Self::getLocomotorSet(w, this)].m_validLocomotorSurfaces as u32;
         let mut left = speed * passed as Real;
         // From corner to corner
         for _ in 0..4 {
             let pos = *w[me].getPosition();
-            let to = if high.is_some() {
+            let to = if height != Height::Ground {
                 w[path].computeFlightDistToGoal(&pos).1
             } else {
                 let point = Path::computePointOnPath(w, path, surfaces, &pos);
@@ -1078,13 +1101,22 @@ impl AIUpdateInterface {
             left -= turn.abs() / rate * speed;
             let part = if left < far { left / far } else { 1.0 };
             let (x, y, layer) = (pos.x + dx * part, pos.y + dy * part, w[me].m_layer);
-            let z = TerrainLogic_getLayerHeight(w, x, y, layer);
-            // Up or down by half of what is left
-            setPosition(w, &Coord3D { x, y, z: high.map_or(z, |high| (pos.z + z + high) / 2.0) });
+            let ground = TerrainLogic_getLayerHeight(w, x, y, layer);
+            let z = match height {
+                Height::Ground => ground,
+                Height::OfTheWay => pos.z + (to.z - pos.z) * part,
+                // Up or down by half of what is left
+                Height::Above(height) => (pos.z + ground + height) / 2.0,
+            };
+            setPosition(w, &Coord3D { x, y, z });
             left -= far * part;
             if left <= 0.0 {
                 break;
             }
+        }
+        // Whoever was there already has not moved.
+        if (*w[me].getPosition() - from).length() > 1.0 {
+            w[this].m_glidedIn = now
         }
         // Nobody moves by it, but others ask whether and where he drives: who hides, and who is run over.
         if let Some(physics) = w[me].m_physics {

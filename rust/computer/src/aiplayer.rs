@@ -382,7 +382,7 @@ impl AIPlayer {
     }
     /// Dozers and trucks go the way of the other levels.
     fn queueUnitsOfBrutal(w: &mut Now, this: Idx<AIPlayer>) {
-        w[this].m_teamDelay -= 1;
+        w[this].m_teamDelay -= stepsOfATurn(w) as i32;
         if w[this].m_teamDelay < 1 {
             Self::queueUnits(w, this);
             w[this].m_teamDelay = seconds(w, 1)

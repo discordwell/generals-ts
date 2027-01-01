@@ -43,7 +43,7 @@ Power, and what something else needs, comes by itself.
 
 Everything lasts as long and is as fast in seconds, rounded to whole steps, one at least. Beside that, where a rule asks `w.isMacro()`:
 
-- **Who drives or walks** is put along his way twice a second. He turns first, and nobody is in his way. Aircraft fly as always. Who can run over somebody runs over whom he meets.
+- **Who drives or walks** is put along his way twice a second. He turns first, and nobody is in his way. Aircraft do so too, and planes take off and land on their runway. Who can run over somebody runs over whom he meets.
 - **A shot** is counted from when it was due: several are fired in one step where a gun is that quick. What flies stays at the muzzle for as long as its way takes, and is then with its victim, or where he stood if it does not follow him. Nothing shoots it down or leads it away.
 - **Computers and scripts** have their turn once a second, and nobody looks around for an enemy more often than that.
 - The ground for ways is made anew once a second, nobody takes a place away from another one, and debris and other things that are only seen are not there.
@@ -51,18 +51,24 @@ Everything lasts as long and is as fast in seconds, rounded to whole steps, one 
 
 ## How good it is
 
-**Plans.** Fourteen plans, from a rush to side income alone, played 2,688 matches in each mode: eight of each plan in each of 24 cases, which are pairings of the three armies on three maps, half of them against Medium and half against one of the plans. Of 492 pairs of plans that the full matches tell apart (by more than twice what chance makes) macro mode has 444 in the same order: **90 of 100**, where chance alone would give 50. Of all 1,314 pairs, also those that full matches can hardly tell apart, 80 of 100.
+Measured on 1 January 2027, with five steps against the sixty of a full match.
 
-**Fights and money.** Of 324 fights by chance that one side clearly leads, twenty a side, macro mode names the same side in 296; at 30 steps a second it is 316 (`door try steps=60 against=5`, and `kinds=yes` says of which units it thinks too well or too little). What ten units of all kinds do to others in ten seconds is the same within 4 of 100. What an army earns in 3, 6 and 9 minutes is the same within 3 of 100.
+**Plans.** Fourteen plans, from a rush to side income alone, played 2,688 matches in each mode: eight of each plan in each of 24 cases, which are pairings of the three armies on three maps, half of them against Medium and half against one of the plans. Of 492 pairs of plans that the full matches tell apart (by more than twice what chance makes) macro mode has 445 in the same order: **90 of 100**, where chance alone would give 50. Full matches with other seeds have 91 of 100 in the order of the first ones, in the six cases in which they were played twice; macro mode has 87 there. Of all 1,314 pairs, also those that full matches can hardly tell apart, it is 75 of 100.
 
-**Speed**, by the time of one processor on the same machine, which had other work too: two Hard computers played 74 seconds of the game in a second with 60 steps and 512 in macro mode, a plan against Medium 128 and 673. So it is five to eight times as fast, and not yet twenty: what costs by the second and not by the step (decisions, ways, who is near, what is built) is two thirds of what is left.
+**Armies.** 234 battles of two Hard computers, half an hour long at most, each of the twelve armies against each other one three times and against itself (`judge/seconds/battles.ts`): of the 32 pairings that one army wins each time in full matches, the same one is ahead in 29 in macro mode, and how often an army wins goes together in both (correlation 0.82; each army has 33 battles, so 12 points of 100 are chance). Of the battles one by one 156 have the same winner.
+
+**Fights.** Of 325 fights by chance that one side clearly leads, twenty a side, macro mode names the same side in 295; at 30 steps a second it was 316 of 324 (`door try steps=60 against=5`, and `kinds=yes` says of which units it thinks too well or too little).
+
+**Two Hard computers,** 72 matches minute by minute: what they earn is 4 to 6 of 100 less than in full matches, what they train 1 to 3 of 100 less, and what they lose in the first thirteen minutes 8 to 15 of 100 less. Over half an hour it is the same.
+
+**Speed,** seconds of the game in a second of one processor, on one machine on which nothing else ran, each twice: two Hard computers 77 to 92 in full and 520 to 624 in macro mode, a plan against Medium 103 to 129 and 861 to 945, two plans 185 to 250 and 1,112 to 1,404. So it is five to nine times as fast, seven in the middle. **Twenty times, which was the aim, it is not.** No single thing is left that costs much: a third goes to what units decide, an eighth to who is where and touches whom, a tenth to ways, and the rest is spread over everything else. Most of that comes by the second and not by the step, so longer steps hardly help: three a second are a fifth quicker than five, and have only 60 to 65 of 100 pairs in the right order.
 
 ### What it gets right, and what not
 
-- Money, building, training, ways, what is seen, who beats whom in a fight without hands, when an attack comes: as in full matches, but for chance. Each match by itself goes another way; only many say something.
-- **Too good in it:** whatever has to hit somebody who drives away, and slow missiles that are shot down in full matches (Tomahawks, Scud launchers). **Not good enough:** quick guns in the first half second (Humvees, Quad cannons by some 15 of 100), and nuclear cannons.
+- **In the right order:** plans that differ much in what they build, how much they earn and when they attack. Each match by itself goes another way; only many say something.
+- **Not as large as it is:** a plan that attacks a computer wins less often than in full matches (against Medium the plans made 6 points of 100 in macro mode and 12 in full). Read who is in front, and not by how much.
+- **Too good in it:** whatever has to hit somebody who drives away, and slow missiles that are shot down in full matches. **Not good enough:** quick guns in their first half second, and the heaviest cannons.
 - **Hands are not in it:** to dodge, to crush with care, to pull back who is hurt. A plan that lives by them looks worse than it is, or better.
 - Ask for differences that are large. With 8 matches a plan 15 points of 100 are chance; with 100 it is 5.
-- Three steps a second are a little quicker than five, and worse.
 
-`tools/watch/states.sh macro` plays all twelve armies on eight maps with 10 and with 5 steps, for whoever changes a rule: a number of steps a second below 30 is easily forgotten (`steps / 30` is 0). `rust/logic/tests/macromode.rs` holds guns, clips, shells, missiles and driving against 60 steps without the game's files.
+`tools/watch/states.sh macro` plays all twelve armies on eight maps with 10 and with 5 steps, for whoever changes a rule: a number of steps a second below 30 is easily forgotten (`steps / 30` is 0). `rust/logic/tests/macromode.rs` holds guns, clips, shells, missiles and driving against 60 steps without the game's files, `air.rs` beside it a sortie, and `computer.rs` what workers bring.

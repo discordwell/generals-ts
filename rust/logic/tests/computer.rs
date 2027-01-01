@@ -444,10 +444,10 @@ fn a_worker_gathers_when_he_has_come_out() {
     }
 }
 
-/// Who comes out of a dock and asks for his next way at once waits a second for it, as in the original, whenever the dock answers him: workers bring the same in both orders.
+/// Who comes out of a dock and asks for his next way at once waits a second for it, as in the original, whenever the dock answers him: workers bring the same in both orders, and in macro mode, however long its steps are.
 #[test]
 fn workers_bring_as_much_in_both_orders() {
-    let brought = GAMES.map(|order| {
+    let bring = |order| {
         let mut s = skirmish(order);
         let warehouse = s.put("Warehouse", 0, 0.0, -900.0);
         let depot = s.put("Depot", 2, 0.0, -740.0);
@@ -465,9 +465,12 @@ fn workers_bring_as_much_in_both_orders() {
         });
         (0..240 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
         s.w[him].m_money.countMoney() - money
-    });
-    let isLike = |it: u32| it > 0 && it.abs_diff(brought[0]) * 25 <= brought[0];
-    assert!(brought.iter().all(|it| isLike(*it)), "by the original's order, by the fast one, and with 60 steps: {brought:?}")
+    };
+    let brought = GAMES.map(bring);
+    let isLike = |it: u32, parts: u32| it > 0 && it.abs_diff(brought[0]) * parts <= brought[0];
+    assert!(brought.iter().all(|it| isLike(*it, 25)), "by the original's order, by the fast one, and with 60 steps: {brought:?}");
+    let few = [15, 10, 6, 5].map(|steps| bring((FAST, steps)));
+    assert!(few.iter().all(|it| isLike(*it, 8)), "{} with 30 steps, and with 15, 10, 6 and 5 {few:?}", brought[0])
 }
 
 /// Who gathers and is sent to build has no supply centre any more, and nobody counts him as one of its workers: else he was called back from the middle of a building.

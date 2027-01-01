@@ -50,7 +50,7 @@ const ATTACK_PRIORITY_DEFAULT: i32 = 1;
 /// How often a second the engine has its turn. In macro mode once, and its clocks go on by as many turns as would have been.
 const TURNS: u32 = 30;
 fn passed(w: &W) -> i32 {
-    if w.isMacro() { TURNS as i32 } else { 1 }
+    if w.isMacro() { (TURNS * stepsOfATurn(w) / stepsPerSecond(w)) as i32 } else { 1 }
 }
 
 const INNER_PERIMETER: &str = "InnerPerimeter";

@@ -87,7 +87,7 @@ pub fn plans(words: &Words) -> std::result::Result<(), String> {
                             let line = lineOf(case, plan, &took);
                             if let Some(to) = to {
                                 let file = std::fs::OpenOptions::new().append(true).create(true).open(to);
-                                let _ = file.and_then(|mut file| writeln!(file, "{}", line.write()));
+                                let _ = file.and_then(|mut file| file.write_all(format!("{}\n", line.write()).as_bytes()));
                             }
                             done.lock().expect("nobody has panicked").push(line)
                         }

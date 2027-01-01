@@ -318,6 +318,20 @@ fn as_long_in_seconds() {
     assert!((times[0][2] - 2.0).abs() < 0.1 && (times[0][3] + times[0][2] - 3.0).abs() < 0.5, "{times:?}")
 }
 
+/// In macro mode, where a step is a fifth of a second, it goes up, comes home, lands and is loaded too, and takes about as long.
+#[test]
+fn a_sortie_with_few_steps() {
+    let [full, few] = [60, 5].map(|steps| {
+        let mut b = base((FAST, steps, 1));
+        let jet = b.make(1)[0];
+        b.send(jet, 900.0, 0.0);
+        let up = b.until(30, |b| b.isOnItsWay(jet));
+        b.empty(jet);
+        up + b.until(60, |b| b.isHome(jet, at(0.0, -30.0)) && b.ammo(jet) == 4)
+    });
+    assert!((few - full).abs() < 0.25 * full, "{full} and {few} seconds")
+}
+
 /// Who stands on an airfield falls with it. Who flies loses his home: he finds another airfield if there is one, and without one he circles where his was, and lasts only so long.
 #[test]
 fn an_airfield_falls() {

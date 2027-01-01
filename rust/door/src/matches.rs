@@ -248,7 +248,9 @@ impl Match {
         let all: Vec<String> =
             all.into_iter().map(|((name, isBuilt), count)| format!("{count} {name}{}", if isBuilt { "" } else { " (not finished)" })).collect();
         let him = &w[w.the::<PlayerList>().getNthPlayer(player)];
-        format!("{} dollars, {} earned, {}", him.m_money.countMoney(), him.m_scoreKeeper.m_totalMoneyEarned, all.join(", "))
+        let score = &him.m_scoreKeeper;
+        let (earned, made, lost) = (score.m_totalMoneyEarned, score.m_totalUnitsBuilt, score.m_totalUnitsLost);
+        format!("{} dollars, {earned} earned, {made} units made, {lost} lost, {}", him.m_money.countMoney(), all.join(", "))
     }
     pub fn players(&self) -> Vec<u8> {
         self.world.the::<VictoryConditions>().m_players.iter().collect()

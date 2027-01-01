@@ -77,6 +77,14 @@ pub fn fill() {
         }
         w.timed("updateGenericScripts", |w| Player::updateGenericScripts(w, player))
     });
+    slots::AIPlayer_trainOn.fill(|w, player| {
+        if StandInPlayer::of(w, player).is_none() {
+            with(w, player, |w, this| {
+                AIPlayer::queueUnits(w, this);
+                w[this].m_teamDelay = 1
+            })
+        }
+    });
     slots::Player_getPlayerDifficulty.fill(Player::getPlayerDifficulty);
     slots::Player_getAiBaseCenter.fill(|w, whose| Player::getAiBaseCenter(w, Object::getControllingPlayer(w, whose)?));
     slots::AIPlayer_onUnitProduced.fill(|w, player, factory, unit| with(w, player, |w, this| AIPlayer::onUnitProduced(w, this, factory, unit)));

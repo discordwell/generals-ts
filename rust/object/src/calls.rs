@@ -493,6 +493,8 @@ calls! {
     fn AIUpdateInterface_transferAttacks(w: &mut Now, from: ObjectID, to: Obj);
     /// Of Player::update: whoever plays for him has his turn, and then the scripts that his teams have for themselves.
     fn Player_update(w: &mut Now, player: Idx<Player>);
+    /// Macro mode: somebody has come between two turns of this computer.
+    fn AIPlayer_trainOn(w: &mut Now, player: Idx<Player>);
     /// A unit has come out of a building of his. Without one it was there at the start of the game.
     fn AIPlayer_onUnitProduced(w: &mut Now, player: Idx<Player>, factory: Option<Obj>, unit: Obj);
     /// Of the pro rules: how many things of this kind he has, also under construction, ordered in a factory, or about to rise from a hole
