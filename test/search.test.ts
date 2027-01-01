@@ -93,3 +93,14 @@ test('a list of a million files, as a browser hands over that reads the folder b
   assert.deepEqual(playable(findGames(found)), ['zeroHour', 'generals'])
   assert.equal(found.length, game.length)
 })
+
+test('the folder in the documents with a pack of maps: thousands of files, and all of them are handed over', async () => {
+  const maps = Object.fromEntries(Array.from({ length: 700 }, (_, i) => [`Map ${i}`, files([`Map ${i}.map`, `Map ${i}.tga`, 'map.ini'])]))
+  const data: Tree = { Maps: maps, Save: files(['00000001.sav']), Replays: files(['00000000.rep']), 'Options.ini': null }
+  const { entry, read } = disk({ 'Command and Conquer Generals Zero Hour Data': data, Letters: files(Array.from({ length: 2000 }, (_, i) => `${i}.txt`)) })
+  const rest = await search([entry], () => assert.fail('there is no game'), new AbortController().signal)
+  assert.equal(rest.length, 3 * 700 + 2)
+  assert.equal(read.length, rest.length, 'no letter is opened')
+  const list = rest.map(({ path }) => ({ name: path.slice(path.lastIndexOf('/') + 1), webkitRelativePath: path, size: 1, lastModified: 0 }) as File)
+  assert.equal((await searchList(list as unknown as FileList, () => assert.fail('there is no game'), new AbortController().signal)).length, rest.length)
+})

@@ -19,6 +19,9 @@ const AT_ONCE = 16
 const DEEPEST = 24
 /** Of a choice as small as this all files are handed over: it may be a folder with saved games. */
 const FEW = 1000
+/** What the game keeps in the player's documents is handed over from a larger one too: packs of maps have thousands of files. */
+const KEPT = /(^|\/)(maps\/[^/]+\/[^/]+\.(map|tga|ini|str|txt|wak)|save\/[^/]+\.sav|replays\/[^/]+\.rep)$/i
+const MANY = 50_000
 
 /** Names of folders on the way to a game: of the shops, the publisher, the games and what runs programs of Windows elsewhere. */
 const LIKELY = new RegExp(`^(${[
@@ -77,7 +80,7 @@ function takingTurns(): () => Promise<void> {
 
 /**
  * Tells `found` all files of each folder in which a game may be, as soon as they are read, and ends when everything is looked through or `signal` is aborted. A folder that cannot be read is passed over.
- * Returns the files of a small choice in which there was none.
+ * Returns the files of a small choice in which there was none, and of a larger one those that the game keeps in the player's documents.
  */
 export async function search(chosen: readonly Entry[], found: Found, signal: AbortSignal): Promise<GameFile[]> {
   const turn = takingTurns()
@@ -105,14 +108,16 @@ export async function search(chosen: readonly Entry[], found: Found, signal: Abo
     return (await Promise.all((await inside(entry)).map(entry => read(entry).catch(() => [])))).flat()
   }
 
-  let few: { entry: Entry; path: string }[] | null = []
+  /** Null once a game was found. */
+  let kept: { entry: Entry; path: string }[] | null = []
+  const few: { entry: Entry; path: string }[] = []
   const isRead = new Set<Place>()
   const look = async (place: Place): Promise<void> => {
     if (place.within && isRead.has(place.within)) return
     const entries = await inside(place.entry)
     const names = new Set(entries.map(({ name }) => name.toLowerCase()))
     if ([...MARKS].some(mark => names.has(mark))) {
-      few = null
+      kept = null
       const whole = /^depot_\d+$/i.test(place.entry.name) && place.within ? place.within : place
       if (isRead.has(whole)) return
       isRead.add(whole)
@@ -120,9 +125,9 @@ export async function search(chosen: readonly Entry[], found: Found, signal: Abo
       if (!signal.aborted) found(files, whole.chosen, whole.path.split('/').slice(1, -1))
       return
     }
-    if (few) {
-      for (const entry of entries) if (entry.read) few.push({ entry, path: place.path + entry.name })
-      if (few.length > FEW) few = null
+    for (const entry of kept ? entries : []) {
+      const path = place.path + entry.name, list = KEPT.test(path) ? kept! : few
+      if (entry.read && list.length <= (list === kept ? MANY : FEW)) list.push({ entry, path })
     }
     if (names.has('system32') || place.depth === DEEPEST) return // Windows itself.
     for (const entry of entries) {
@@ -150,8 +155,9 @@ export async function search(chosen: readonly Entry[], found: Found, signal: Abo
     signal.addEventListener('abort', () => resolve()) // A disk of the network may never answer.
     goOn()
   })
-  if (signal.aborted || few === null) return []
-  return (await Promise.all(few.map(({ entry, path }) => entry.read!().then(file => [{ path, ...file }], () => [])))).flat()
+  if (signal.aborted || kept === null) return []
+  const rest = [...kept, ...(few.length > FEW ? [] : few)]
+  return (await Promise.all(rest.map(({ entry, path }) => entry.read!().then(file => [{ path, ...file }], () => [])))).flat()
 }
 
 const contentOf = (file: File): Omit<GameFile, 'path'> => ({ size: file.size, time: file.lastModified, source: file })
@@ -213,7 +219,10 @@ export async function searchList(list: FileList, found: Found, signal: AbortSign
   await each(file => {
     if (MARKS.has(file.name.toLowerCase())) folders.add(pathOf(file).slice(0, -file.name.length).replace(/(^|\/)depot_\d+\/$/i, '$1'))
   })
-  if (folders.size === 0) return list.length > FEW || signal.aborted ? [] : filesOfInput(list)
+  if (folders.size === 0) {
+    const kept = [...list].map(file => fileOf(pathOf(file), file)).filter(({ path }) => list.length <= FEW || KEPT.test(path))
+    return signal.aborted ? [] : kept.slice(0, MANY)
+  }
   const files: GameFile[] = []
   await each(file => {
     const path = pathOf(file)
