@@ -336,6 +336,7 @@ export class Robot {
       await this.press('SkirmishGameOptionsMenu.wnd:ButtonSelectMap', 30)
       const plain = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]/g, '')
       if (Number.isNaN(map)) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => plain(text).startsWith(plain(wanted)))
+      if (map < 0 && wanted !== '') throw new Error(`The menu has no map ${wanted}.`)
       if (map < 0) map = (await this.ask(name => eyes.rows(name), 'SkirmishMapSelectMenu.wnd:ListboxMap')).findIndex(({ text }) => text.includes(`(${foes + 1})`))
       const name = await this.choose('SkirmishMapSelectMenu.wnd:ListboxMap', map, false)
       chosen.push(name)
