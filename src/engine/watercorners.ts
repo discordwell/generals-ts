@@ -13,6 +13,7 @@ export function waterAtCorners(x: number, y: number, width: number, height: numb
   const crossings: number[] = []
   for (const area of PolygonTrigger.getWaterAreas()) {
     if (area.m_boundsNeedsUpdate) area.updateBounds()
+    if (area.m_numPoints === 0) continue // There are such in maps of the game.
     const { m_bounds: { lo, hi }, m_points: points, m_numPoints: count } = area
     const z = fround(area.getPoint(0)!.z)
     if (z < 0) continue
