@@ -235,13 +235,13 @@ impl Plays {
     /// Goes on with a man and says it to the card, in the row that his unit has in the table of the units. `way`: how far he has gone since the frame before. True if he makes a movement that nobody has made before him, and that is now
     /// behind the others in `baked`.
     pub fn go_on(&mut self, men: &Men, man: &mut Man, unit: &Unit, row: usize, way: f32, baked: &mut Vec<Pose>) -> bool {
-        let Did { states, shots, lasts, number } = unit.did();
+        let Did { states, shots, hit, lasts, number } = unit.did();
         let all = Own { men, carries: &man.carries };
         let before =
             self.playing.remove(&number).map(|(playing, seen)| (playing, self.clock.wrapping_sub(seen) as f32 / 1000.0)).filter(|&(_, step)| step <= GONE);
         let step = before.as_ref().map_or(0.0, |&(_, step)| step);
         let speed = way / if step > 0.0 { step } else { STEP as f32 / 1000.0 } / man.size;
-        let doing = Doing { states, shots, speed, lasts, number };
+        let doing = Doing { states, shots, hit, speed, lasts, number };
         let playing = match before {
             Some((mut playing, _)) => {
                 if step > 0.0 {

@@ -200,10 +200,11 @@ export function seeBridge(bridge: Thing): void {
   }
 }
 
-/** Of Object::attemptDamage: the player who sits here hears that somebody else harms what is his. */
+/** Of Object::attemptDamage: what it does for the eye, and the player who sits here hears that somebody else harms what is his. */
 export function seeHit(victim: Thing | null, source: Thing | null, damageType: DamageType, amount: number): void {
   const player = victim?.getControllingPlayer()
   if (!victim || !player || amount <= 0 || damageType === DamageType.DAMAGE_PENALTY || damageType === DamageType.DAMAGE_HEALING) return
+  victim.getDrawable()?.noteHit(damageType, amount)
   noteAttack(player, source?.getControllingPlayer())
   if (player === G.ThePlayerList!.getLocalPlayer() && source?.getControllingPlayer() !== player && victim.friend_getRadarData() !== null) G.TheRadar!.tryUnderAttackEvent(victim)
 }

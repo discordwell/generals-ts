@@ -183,7 +183,7 @@ export class RowWriter {
   private did(at: number, robj: RenderObjClass, draw: Drawable, motion: HAnimClass | null): void {
     const { u32, i16 } = this.units, pace = (robj as unknown as { ModeAnim?: { frameRateMultiplier: number } }).ModeAnim?.frameRateMultiplier ?? 1
     const model = draw.getDrawModules().find(module => (module as W3DModelDraw).getRenderObject?.() === robj) as W3DModelDraw | undefined
-    i16[2 * at + 20] = (model?.m_shots ?? 0) & 255
+    i16[2 * at + 20] = ((model?.m_shots ?? 0) & 255) | ((draw.m_hits & 255) << 8)
     // How long the logic wants it to last, where it does not leave that to the movement
     i16[2 * at + 21] = motion && pace !== 1 ? Math.min(65535, Math.round((100 * motion.Get_Num_Frames()) / (motion.Get_Frame_Rate() * pace))) : 0
     u32[at + 16] = statesOf(draw)

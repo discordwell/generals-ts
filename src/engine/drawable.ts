@@ -28,7 +28,7 @@ import {
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
   XferType, compareNoCase, format, ref, refTo, sqr, stricmp, toInt, RTS, partScale, sizeOfPart,
-  isNetworkGame,
+  isNetworkGame, type DamageType, isBlow,
 } from './all.ts'
 
 const fround = Math.fround
@@ -484,6 +484,8 @@ export class Drawable extends Thing implements Snapshot {
   m_iconInfo: DrawableIconInfo | null = null
   /** drawable gets rendered again in hardware with an extra material layer */
   m_secondMaterialPassOpacity: number = 0
+  /** Our own, for the picture alone: goes up with each blow. */
+  m_hits: number = 0
   m_selected: number = 0
   /** drawable is "hidden" or not (overrides stealth effects) */
   m_hidden: boolean = false
@@ -786,6 +788,11 @@ export class Drawable extends Thing implements Snapshot {
   setDrawableOpacity(value: number): void { this.m_explicitOpacity = value }
   /** Not the 'get' inverse of setDrawableOpacity, since stealthing can also affect the effective opacity! */
   getEffectiveOpacity(): number { return fround(this.m_explicitOpacity * this.m_effectiveStealthOpacity) }
+
+  /** Our own: his thing has lost so much health by this. */
+  noteHit(type: DamageType, amount: number): void {
+    if (amount > 0 && isBlow(type)) this.m_hits++
+  }
 
   // this is for the add'l pass fx which operates completely independently of the stealth opacity effects. Draw() does the fading every frame.
   getSecondMaterialPassOpacity(): number { return this.m_secondMaterialPassOpacity }

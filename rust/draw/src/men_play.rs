@@ -47,6 +47,8 @@ pub struct Doing {
     pub states: u32,
     /// Goes up with each shot, and begins anew behind 255.
     pub shots: u8,
+    /// The same for blows that take of his health: a bullet, a knife, a blast, and not poison, fire or radiation.
+    pub hit: u8,
     /// Steps of the world a second
     pub speed: f32,
     /// How long the logic wants this to last (setAnimationCompletionTime, setAnimationLoopDuration), in seconds. 0: it does not say.
@@ -220,6 +222,9 @@ impl Playing {
             return match self.goal {
                 _ if is(EXPLODED_BOUNCING) => "crash",
                 _ if is(EXPLODED_FLAILING) => "flail",
+                // He comes down first.
+                _ if is(PARACHUTING) => "hang",
+                _ if is(FREEFALL) => "free_fall",
                 "die_back" | "die_front" | "die_spin" | "crash" => self.goal,
                 _ if is(SPLATTED) => "die_front",
                 _ => ["die_back", "die_front", "die_spin"][(doing.number.wrapping_mul(0x9e37_79b9) >> 16) as usize % 3],
@@ -596,6 +601,15 @@ mod tests {
         play(&mut playing, doing, 1.0);
         assert_eq!(play(&mut playing, Doing { states: PARACHUTING, ..doing }, 4.0), ["free_fall", "chute_opens", "hang"]);
         assert_eq!(play(&mut playing, Doing { states: 0, ..doing }, 2.5), ["hang", "touch_down", "stand"]);
+    }
+
+    #[test]
+    fn who_is_shot_below_his_parachute_falls_down_on_the_ground_and_not_in_the_air() {
+        let doing = Doing { states: PARACHUTING, number: 5, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SOLDIER);
+        assert_eq!(play(&mut playing, Doing { states: PARACHUTING | DYING, ..doing }, 2.0), ["hang"]);
+        let names = play(&mut playing, Doing { states: DYING, ..doing }, 9.0);
+        assert!(names.len() == 2 && names[1].starts_with("die_"), "{names:?}");
     }
 
     #[test]

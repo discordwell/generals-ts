@@ -68,6 +68,13 @@ export function IsHealthDamagingDamage(type: DamageType): boolean {
   return true
 }
 
+/** Our own: what goes on and harms tick by tick, and what is no harm. Poison comes as UNRESISTABLE (PoisonedBehavior). */
+const NO_BLOWS: readonly DamageType[] = [
+  DamageType.DAMAGE_RADIATION, DamageType.DAMAGE_FLAME, DamageType.DAMAGE_MICROWAVE, DamageType.DAMAGE_POISON, DamageType.DAMAGE_UNRESISTABLE, DamageType.DAMAGE_WATER, DamageType.DAMAGE_HEALING, DamageType.DAMAGE_PENALTY,
+]
+/** Whether he feels it at once: our own men start at a blow (docs/own-models.md). */
+export const isBlow = (type: DamageType): boolean => IsHealthDamagingDamage(type) && !NO_BLOWS.includes(type)
+
 /** Damage info inputs */
 export class DamageInfoInput extends Snapshot {
   /** source of the damage */

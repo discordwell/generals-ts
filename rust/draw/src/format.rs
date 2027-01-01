@@ -75,8 +75,9 @@ impl Unit {
     }
     /// For one of our own men, who throws no volume of a shadow, other numbers stand in the places of `treads`, `reach` and `sun`: enhance_men.rs.
     pub fn did(&self) -> Did {
-        let [shots, lasts] = self.treads.map(|k| k as u16);
-        Did { shots: shots as u8, lasts: lasts as f32 / 100.0, states: self.reach.to_bits(), number: self.sun.to_bits() }
+        let [counts, lasts] = self.treads.map(|k| k as u16);
+        let [shots, hit] = counts.to_le_bytes();
+        Did { shots, hit, lasts: lasts as f32 / 100.0, states: self.reach.to_bits(), number: self.sun.to_bits() }
     }
     pub fn all_hidden(&self) -> Hidden {
         [self.hidden, self.id, self.slot]
@@ -87,6 +88,8 @@ pub struct Did {
     pub states: u32,
     /// Goes up with each shot
     pub shots: u8,
+    /// Goes up with each blow that he gets
+    pub hit: u8,
     /// How many seconds the logic wants it to last, or 0
     pub lasts: f32,
     /// Of the thing

@@ -1302,6 +1302,8 @@ export class Object extends Thing implements Snapshot {
       }
     }
 
+    this.getDrawable()?.noteHit(in_.m_damageType, out.m_actualDamageDealt)
+
     //
     // if actual damage occurred, and this is an object owned by the local player we
     // might do a radar event for under attack. Note that we do not even try
