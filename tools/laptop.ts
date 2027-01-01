@@ -362,7 +362,7 @@ try {
 } finally {
   peak.end()
   if (values.out) writeFileSync(values.out, JSON.stringify(all, null, 1))
-  machine.slow?.end()
   await game.close()
+  await machine.slow?.end()
 }
 if (failures > 0) process.exitCode = 1
