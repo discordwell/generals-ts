@@ -22,6 +22,10 @@ pub fn defaultTeamOf(w: &W, it: Obj) -> Option<Idx<Team>> {
 pub fn isAlly(w: &W, player: u8, other: u8) -> bool {
     w.the::<PlayerList>().getRelationship(player, other) == Relationship::ALLIES
 }
+/// It is dead, or goes with this step without dying, as who sits in the last tunnel when that falls.
+pub fn isGoing(w: &W, it: Obj) -> bool {
+    w[it].isEffectivelyDead() || w[it].isDestroyed()
+}
 /// ThingFactory::findTemplate
 pub fn findTemplate(w: &W, name: &[u8]) -> Option<ThingTemplateRef> {
     let key = rules(w).TheNameKeyGenerator.findKey(name)?;

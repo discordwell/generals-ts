@@ -21,6 +21,7 @@
 //!
 //! What is called with `ContainModuleInterface::` asks the class that it really is, what is called with the name of a class is the function of that one.
 
+use crate::isGoing;
 use crate::others::*;
 use ai::*;
 use damage::isDieApplicable;
@@ -329,8 +330,8 @@ impl OpenContain {
         if Object_checkAndDetonateBoobyTrap(w, me, Some(rider)) && (w[me].isEffectivelyDead() || w[rider].isEffectivelyDead()) {
             return;
         }
-        // In the fast order whoever asked at his door saw it standing, and it may have fallen since in the same batch: it has let all others out already.
-        if w.isOptimized() && w[me].isEffectivelyDead() {
+        // In the fast order whoever asked at his door saw it standing, and it may have fallen since in the same batch, or be taken away without dying: it has let all others out already.
+        if w.isOptimized() && isGoing(w, me) {
             return;
         }
         // A crash in the original, repaired in the reference: a rider who was destroyed in this frame would stay in the list.

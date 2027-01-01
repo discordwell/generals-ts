@@ -9,6 +9,7 @@ use field::*;
 use math::basetype::Coord3D;
 use object::*;
 use scripts::{Begin, Parameter, Script, ScriptAction, ScriptEngine, ScriptList, THIS_TEAM};
+use world::{Now, Order};
 
 const THINGS: &str = "
 GameData
@@ -292,22 +293,71 @@ fn tunnels_of_a_player_are_one() {
     }
 }
 
-/// He stands at the door when it falls: he stays outside, and nobody believes that he sits in what is gone.
+const BUS: &str = "
+Object Bus
+  KindOf = VEHICLE TRANSPORT
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = TransportContain ModuleTag_02
+    Slots = 2
+    AllowInsideKindOf = INFANTRY
+  End
+  Behavior = DestroyDie ModuleTag_03
+  End
+End
+";
+/// He stands at the door of a bus when it is shot, or when it is taken away without dying: he stays outside, and nobody believes that he sits in what is gone.
 #[test]
-fn nobody_gets_into_a_tunnel_that_has_just_fallen() {
-    let things = THINGS.replace("TimeForFullHeal = 2000\n  End", "TimeForFullHeal = 2000\n  End\n  Behavior = DestroyDie ModuleTag_03\n  End");
-    for game in &GAMES[1..] {
-        let mut f = field(*game, &things);
-        let (here, there) = (f.put(b"Tunnel", 1, 300.0, 300.0), f.put(b"Tunnel", 1, 900.0, 300.0));
-        let man = f.put(b"Man", 1, 340.0, 300.0);
+fn nobody_gets_into_what_goes_in_the_same_step() {
+    type Falls = fn(&mut Now, Obj);
+    for (game, falls) in
+        GAMES[1..].iter().flat_map(|game| [None, Some(Object_kill as Falls), Some(TheGameLogic_destroyObject as Falls)].map(|falls| (game, falls)))
+    {
+        let mut f = field(*game, &format!("{THINGS}{BUS}"));
+        let (bus, man) = (f.put(b"Bus", 1, 300.0, 300.0), f.put(b"Man", 1, 340.0, 300.0));
         logic::update(&mut f.w);
-        f.w.now(here, |w| {
-            Object_kill(w, here);
-            Object_addToContain(w, here, man)
+        let isIn = f.w.now(bus, |w| {
+            if let Some(falls) = falls {
+                falls(w, bus)
+            }
+            Object_addToContain(w, bus, man);
+            w[man].m_containedBy == Some(bus)
         });
+        assert_eq!(isIn, falls.is_none(), "{game:?}");
         (0..10).for_each(|_| logic::update(&mut f.w));
-        assert_eq!((f.w.isThere(here), f.w[man].m_containedBy, f.inside(there)), (false, None, 0), "{game:?}");
-        assert!(!world::missing().contains(&"somebody is left inside of what is gone"))
+        assert_eq!((f.w.isThere(bus), f.w[man].m_containedBy.is_some()), (falls.is_none(), falls.is_none()), "{game:?}")
+    }
+}
+
+/// A bus that comes with a crew and goes in the very step in which it would get it: nobody stands there without it.
+#[test]
+fn what_goes_gets_no_crew() {
+    let things = format!("{THINGS}{BUS}").replace("Slots = 2", "Slots = 2\n    InitialPayload = Man 2");
+    for game in GAMES {
+        // In the original's order nothing comes between the two.
+        for isTaken in [false, true].into_iter().filter(|isTaken| !isTaken || game.0 != Order::Exact) {
+            let mut f = field(game, &things);
+            let it = f.put(b"Bus", 1, 300.0, 300.0);
+            if isTaken {
+                // It is taken away, as who sits in the last tunnel when that falls, and has its turn in the same batch.
+                f.w.now(it, |w| {
+                    TheGameLogic_destroyObject(w, it);
+                    let bus = w[it].m_behaviors.iter().copied().find(|module| module.class() == classes::TRANSPORT_CONTAIN).unwrap();
+                    let (update, mut w) = (moduleClass(w, bus).update.unwrap(), w.be(it));
+                    let bus = w.down::<_, UpdateModule>(bus).map(|bus| w.mine(bus)).unwrap();
+                    update(&mut w, bus);
+                })
+            }
+            (0..10).for_each(|_| logic::update(&mut f.w));
+            let people = f.w.all::<Object>().filter(|who| *who != it).count();
+            let hoped = if isTaken { (false, 0) } else { (true, 2) };
+            assert_eq!((f.w.isThere(it), people), hoped, "{game:?}")
+        }
     }
 }
 

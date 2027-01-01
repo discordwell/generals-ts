@@ -140,7 +140,8 @@ impl TransportContain {
     }
     /// We are creating a transport that comes with a initial payload, so add it now!
     pub(crate) fn createPayload(w: &mut Now, this: Idx<TransportContain>) {
-        if w[this].m_payloadCreated {
+        // What goes in the same step gets nobody any more: he would stand there without it.
+        if w[this].m_payloadCreated || w.isOptimized() && isGoing(w, owner(w, this.up())) {
             return;
         }
         let payload = &data::<TransportContainModuleData>(w, this).m_initialPayload;
