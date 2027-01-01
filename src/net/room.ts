@@ -707,12 +707,12 @@ export class RelayRoom {
   }
   /** Beside another room a match begins by itself, as long as there is one there to wait for. */
   private gather(now: number): void {
-    const { main, countdown } = this, before = countdown.at
-    if (this.slots.length > USUAL_SLOTS && this.members.filter(({ seat }) => seat.place < SLOTS).length + this.onTheirWay(main) <= USUAL_SLOTS) this.resizeBeside(USUAL_SLOTS)
+    const { main, countdown } = this, before = countdown.at, coming = this.onTheirWay(main)
+    if (this.slots.length > USUAL_SLOTS && this.members.filter(({ seat }) => seat.place < SLOTS).length + coming <= USUAL_SLOTS) this.resizeBeside(USUAL_SLOTS)
     const sitting = this.members.filter(({ seat, connection }) => seat.place < SLOTS && connection)
     // The page of the host takes a larger map as soon as it has seen that they are more.
     const isRoom = this.slots.filter(({ kind }) => kind === 'player' || kind === 'computer').length <= Number(this.values.get(ROOM_ON_MAP) ?? 0)
-    const begins = countdown.look(now, sitting.map(member => ({ isReady: member.seat.isReady, hasMap: isRoom && this.canBegin(member) })), main === null || (main.wantsBesides && main.phase !== 'room'))
+    const begins = countdown.look(now, sitting.map(member => ({ isReady: member.seat.isReady, hasMap: isRoom && this.canBegin(member) })), coming, main === null || (main.wantsBesides && main.phase !== 'room'))
     if (countdown.at !== before) {
       this.values.set(STARTS, countdown.at === null ? '' : String(Math.round(this.neighbours!.date(now) + countdown.at - now)))
       this.isChanged = true
@@ -1250,6 +1250,8 @@ export class RelayRoom {
       played.host = this.hostsToken
       this.machines!.host(played.name, ticket)
     }
+    // All who were in it are out and play beside it: nobody is left to see how the computers go on.
+    if (state && !state.isOver && this.members.length > 0 && this.members.every(({ beside }) => beside !== '')) this.machines!.over(played.name)
     if (state ? !state.isOver : now - played.heardAt < UNHEARD) return
     if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
     this.played = null

@@ -41,18 +41,19 @@ export class Countdown {
   at: number | null = null
   private count = 0
 
-  /** In each round in which nobody plays there. True: now. */
-  look(now: number, sitting: readonly Sitter[], isOn: boolean): boolean {
+  /** In each round in which nobody plays there. `coming`: so many have pressed the button and are not there yet. True: now. */
+  look(now: number, sitting: readonly Sitter[], coming: number, isOn: boolean): boolean {
     const { count } = this
-    this.count = sitting.length
-    if (!isOn || sitting.length < 2) {
+    // Who has come needs the map, so he counts once more than on his way.
+    this.count = 2 * sitting.length + coming
+    if (!isOn || sitting.length + coming < 2) {
       this.at = null
       return false
     }
     this.at ??= now + GATHERS
-    if (sitting.length > count) this.at = Math.max(this.at, now + SETTLES)
+    if (this.count > count) this.at = Math.max(this.at, now + SETTLES)
     const canBegin = sitting.filter(({ hasMap }) => hasMap).length >= 2
-    const isNow = canBegin && (now >= this.at || sitting.every(({ isReady, hasMap }) => isReady && hasMap))
+    const isNow = canBegin && (now >= this.at || coming === 0 && sitting.every(({ isReady, hasMap }) => isReady && hasMap))
     // Behind that match the time runs anew.
     if (isNow) Object.assign(this, { at: null, count: 0 })
     else if (now >= this.at) this.at = now + SETTLES

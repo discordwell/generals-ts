@@ -23,7 +23,8 @@ const STYLE = `
   .armies li span:first-of-type { text-align: left; color: #bbb; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .armies li.seen span:first-of-type { color: #fff; font-weight: 600 }
   .armies li.attacks { background: #c01020a0 }
-  .armies .fights { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .5rem; padding: 0 .7rem .4rem; color: #aaa }
+  .armies .fights { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .3rem; padding: 0 .7rem .4rem; color: #aaa }
+  .armies .fights > span { flex-basis: 100% }
   .armies .fights button { display: flex; align-items: center; gap: .3rem; padding: .1rem .35rem; color: #fff }
   .armies .fights b { min-width: 1.3rem; border-radius: .15rem; text-align: center; font-weight: 700; line-height: 1rem }
   .armies.away .fights, .armies.small .head, .armies.small .rest, .armies.away .head, .armies.away .rows { display: none }
@@ -92,7 +93,7 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     it.addEventListener('click', () => look(meant[at] ?? null))
     return it
   })
-  fights.append('Largest fights', ...spots)
+  fights.append(make('span', 'Largest fights'), ...spots)
   follow.addEventListener('click', () => look(null))
   addEventListener('keydown', event => {
     if (event.ctrlKey || event.metaKey || event.altKey || all.hidden || isTypingNow) return

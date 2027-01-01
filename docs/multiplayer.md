@@ -141,7 +141,7 @@ In a match of sixty-four most are out long before its end. Whoever has lost, or 
   Whoever is out of such a match finds the next one in the same way.
 - **It begins by itself** a minute after two are there, or as soon as all are ready. The page of the one who hosts there chooses the map by how many they are (`fitMap` in `src/engine/room.ts`), and another one when more come.
 - **In the first room** he has his place as long as he is there (`isBeside`), and nobody waits for him: a match that begins meanwhile begins without him, and behind it he has his place again. When he comes back in the middle of one he watches it.
-- **When the large match is over** all who play beside it are told, and when the next one starts (`starts`, two minutes later if the host says nothing else). Nobody is taken out of a match that runs, but none begins any more.
+- **When the large match is over** all who play beside it are told, and when the next one starts (`starts`, two minutes later if the host says nothing else). Nobody is taken out of a match that runs, but none begins any more. It is over too when all who were in it play beside it: nobody is left to see how the computers go on.
 - **When the host goes back** to a moment at which somebody was not out yet he is told that he has his army again (`needs`). Until he comes a computer leads it.
 - **The host** sees how many play beside (`beside`) and can have none (`besides`). Whom he sends away is out there too.
 

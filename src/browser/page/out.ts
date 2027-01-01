@@ -34,6 +34,7 @@ const STYLE = `
   .aside select { padding: .1rem .3rem; border: 1px solid var(--edge); border-radius: .2rem; background: #000; color: inherit; font: inherit }
   .aside button { padding: .15rem .8rem }
   .first { position: absolute; inset: 0 0 auto; width: fit-content; max-width: 92%; margin: 0 auto; padding: .5rem 1rem; border-radius: 0 0 .5rem .5rem; background: #131310e0; font-variant-numeric: tabular-nums }
+  #stage:has(.slow:not([hidden]), .own:not([hidden])) .first { top: 5rem; border-radius: .5rem }
   .first button { margin-left: .8rem; padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
 `
 /** So many seconds somebody who only waits reads that the large match is over, before his page goes back by itself. */
