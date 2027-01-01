@@ -36,7 +36,7 @@
 //   --ends 1:150      player 1 gives up after 150 seconds. Where one side alone is left all see the score
 //   --team 0,0,1,1    the team of each slot, from 0 on. --teams: those with even numbers against the others
 //   --chips ,sse      what the processor of each can do, in Node: sse is one from before 2011, baseline: with the compiler of WebAssembly that is quick and not good
-//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. Nobody is in a browser without a page. --flip spoils letters on their way then
+//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. Nobody is in a browser without a page. In place of the program `pages`: the computer of a player plays it (rust/hostpage, after rust/x wasm hostpage), on whole pages in their own worker, and beside up to three of those in Node in a program of its own, which ends when he does, and then another one has to go on. --flip spoils letters on their way then
 //   --away 1:9401     player 1 sits at another machine, to which a tunnel leads from this port (tools/thousand/away.ts). His line is the same as if he were here
 //   --miss 1:60       a planted fault, as the two that follow, for tools/thousand.ts: from second 60 on the engine of player 1 lacks an order of somebody else
 //   --secret 1        player 1 says nothing of it when he has parted from the others and is healed
@@ -73,6 +73,7 @@ import { createServer } from 'node:http'
 import { availableParallelism, loadavg, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
+import { setFlagsFromString } from 'node:v8'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { differences, differenceText, frameTexts, parseFrame } from '../judge/compare.ts'
@@ -113,7 +114,7 @@ const OPTIONS = {
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, recording: { type: 'boolean', default: false }, flip: { type: 'string' }, referee: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
-  away: { type: 'string' }, hosted: { type: 'string' }, machines: { type: 'string' }, set: { type: 'string' }, ends: { type: 'string' }, team: { type: 'string' }, chips: { type: 'string', default: '' }, miss: { type: 'string' }, secret: { type: 'string' }, old: { type: 'string' },
+  away: { type: 'string' }, hosted: { type: 'string' }, machines: { type: 'string' }, plays: { type: 'string' }, set: { type: 'string' }, ends: { type: 'string' }, team: { type: 'string' }, chips: { type: 'string', default: '' }, miss: { type: 'string' }, secret: { type: 'string' }, old: { type: 'string' },
   war: { type: 'boolean', default: false }, laptop: { type: 'string', default: `${LAPTOP}x2` }, profile: { type: 'string' }, 'relay-on': { type: 'string' },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -295,8 +296,18 @@ if (values.player) {
   await (place === 'node' || place === 'light' ? playHere(options, say, seat) : isPage(place) ? playOnPage(tell ? 'chromium' : (place.split('-')[1] ?? 'chromium') as BrowserName, options, say, tell) : playInBrowser(place as BrowserName, options, say))
 }
 
+/** With --hosted pages, in the network of a player: his computer plays the match for all, if the relay asks it. */
+if (values.plays) {
+  const { address, code, token, threads } = JSON.parse(values.plays) as { address: string; code: string; token: number[]; threads: number }, [{ HostMachine }, { aroundInNode }] = await Promise.all([import('../src/host/machine.ts'), import('./rust/node-host.ts')])
+  setFlagsFromString('--no-wasm-loop-unrolling')
+  console.log(JSON.stringify({ pid: process.pid }))
+  new HostMachine(aroundInNode(address, new WebAssembly.Module(readFileSync(join(root, 'build/rust/hostpage-threads.wasm'))), { folders: [folder, join(folder, 'ZH_Generals')].filter(existsSync), maps: join(root, 'maps') }, threads), { code, token: Uint8Array.from(token), threads, loads: 0 })
+}
+
 /** Where the machines of --hosted listen, beside the relay */
 const MACHINES = [8100, 8101]
+/** The word for --hosted when no machine is there but those of the players, and beside how many of them a program goes */
+const PAGES = 'pages', PLAYING = 3
 /** The relay as it is */
 if (values.relay) {
   if (values.war) tellClock(beat => console.log(JSON.stringify(beat)), true)
@@ -310,7 +321,10 @@ if (values.relay) {
     process.on('exit', () => referee.kill())
     rooms.letJudge(new NativeReferees(port, values.shelf ? join(values.shelf, '..') : null, console.error))
   }
-  if (values.machines) rooms.letPlay(new PlayingMachines(MACHINES.map(port => `ws://127.0.0.1:${port}`).join('+'), readFileSync(values.machines, 'utf8')))
+  if (values.machines === PAGES) {
+    rooms.relay.oneRuns = true
+    rooms.letPagesPlay()
+  } else if (values.machines) rooms.letPlay(new PlayingMachines(MACHINES.map(port => `ws://127.0.0.1:${port}`).join('+'), readFileSync(values.machines, 'utf8')))
   rooms.take(server)
   server.listen(Number(values.relay), '0.0.0.0', () => console.log(process.pid))
 }
@@ -569,22 +583,28 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
   mkdirSync(work, { recursive: true })
   const pids = new Map<number, number>(), laptop = places.indexOf(LAPTOP_PLACE), beats: Beat[] = [], looks: Look[] = [], weights: Weight[] = []
   let slow: SlowCores | null = null
+  /** With --hosted pages the programs beside the players that can play the match for all, by who sits there */
+  const beside = new Map<number, number>()
   /** The programs of the players. One that ends by itself has failed. */
   const programs = new Map<number, ChildProcess>()
   try {
     const startRelay = (): Promise<number> => {
-      const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT), '--shelf', join(work, 'shelf'), ...(values.referee ? ['--referee', values.referee] : []), ...(values.war ? ['--war'] : []), ...(values.hosted ? ['--machines', join(work, 'key')] : [])]), lines = createInterface(relay.stdout!)
+      const relay = enter('relay', [process.execPath, fileURLToPath(import.meta.url), folder, '--relay', String(PORT), '--shelf', join(work, 'shelf'), ...(values.referee ? ['--referee', values.referee] : []), ...(values.war ? ['--war'] : []), ...(values.hosted ? ['--machines', values.hosted === PAGES ? PAGES : join(work, 'key')] : [])]), lines = createInterface(relay.stdout!)
       return new Promise(done => lines.on('line', line => (line.startsWith('{') ? void beats.push(JSON.parse(line) as Beat) : done(Number(line)))))
     }
-    if (values.hosted) {
+    const hearMachine = (who: string, machine: ChildProcess, hears?: (line: string) => boolean): void => {
+      const write = textFile(join(work, `machine-${who}.log`))
+      for (const stream of [machine.stdout!, machine.stderr!]) createInterface(stream).on('line', line => {
+        if (hears?.(line)) return
+        write(`${line}\n`)
+        if (/differ|panicked|broken off|cannot|break off|begin anew|goes on with the match|no longer/.test(line)) machineSaid.push(`machine ${who}: ${line}`)
+      })
+    }
+    if (values.hosted && values.hosted !== PAGES) {
       writeFileSync(join(work, 'key'), randomBytes(32).toString('hex'))
       for (const [i, port] of MACHINES.entries()) {
         const machine = enter('relay', ['env', `ZEROHOUR=${games}`, `GENERALS=${join(folder, 'ZH_Generals')}`, 'THREADS=2', values.hosted, 'keep', 'stand', `port=${port}`, `key=${join(work, 'key')}`, `save=${join(work, `machine-${i}`)}`, `other=127.0.0.1:${MACHINES[1 - i]}`, `maps=${join(root, 'maps')}`])
-        const write = textFile(join(work, `machine-${i}.log`))
-        for (const stream of [machine.stdout!, machine.stderr!]) createInterface(stream).on('line', line => {
-          write(`${line}\n`)
-          if (/differ|panicked|broken off|cannot|break off|begin anew|goes on with the match|no longer/.test(line)) machineSaid.push(`machine ${i}: ${line}`)
-        })
+        hearMachine(String(i), machine)
       }
     }
     let relayPid = await startRelay(), spent = 0
@@ -612,7 +632,16 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     /** How far each one is, and when he said it. */
     const told = lines.map(() => ({ frame: 0, at: performance.now() }))
     const stream = { settings: '', frames: [] as object[][] }
+    const playBeside = (who: number): void => {
+      if (values.hosted !== PAGES || who >= Math.min(people, PLAYING) || places[who] !== 'node') return
+      hearMachine(String(who), enter(who, [process.execPath, fileURLToPath(import.meta.url), games, '--plays', JSON.stringify({ address: `ws://${network.address(who)}:${PORT}`, code, token: tokens[who]!, threads: 2 })]), line => {
+        const [, pid] = /^\{"pid":(\d+)\}$/.exec(line) ?? []
+        if (pid) beside.set(who, Number(pid))
+        return pid !== undefined
+      })
+    }
     const start = (who: number): void => {
+      if (code !== '') playBeside(who)
       const { patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave), gives = of(scene.ends), misses = of(values.miss)
       const options: PlayerOptions = {
@@ -653,7 +682,10 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'parted') partings.push({ who, ...saying.parting }), console.log(`${name}: ${who} had parted from frame ${saying.parting.frame} on, and is back ${saying.parting.how}, now in frame ${told[who]!.frame} or later. What differed:\n${saying.parting.differences}`)
         else if (saying.kind === 'file') writeFileSync(join(work, `${who}.${saying.name}`), Buffer.from(saying.data, 'base64'))
         else if (saying.kind === 'draws') writeFileSync(join(work, `${who}-draws.txt`), saying.text)
-        else if (saying.kind === 'code') code = saying.code
+        else if (saying.kind === 'code') {
+          code = saying.code
+          playBeside(who)
+        }
         else if (saying.kind === 'in the room') there.add(who)
         else if (saying.kind === 'playing') playsAt ||= performance.now()
         else if (saying.kind === 'frame') told[who] = { frame: saying.frame, at: performance.now() }
@@ -692,6 +724,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       programs.delete(who)
       process.kill(pids.get(who)!, places[who] === 'node' ? 'SIGKILL' : 'SIGTERM')
       pids.delete(who)
+      if (beside.has(who)) process.kill(beside.get(who)!, 'SIGKILL')
+      beside.delete(who)
     }
     for (const [i, second] of watchers.entries()) plan(second, () => start(people + i))
     for (const { player, at: every } of eventsOf(scene.snip)) for (let second = every; second < seconds; second += every) plan(second, () => network.snip(player, PORT))
@@ -818,7 +852,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       apart, otherOrders: scene.back ? [] : whoHasOthers(orders), tookStates: statesTaken, heardDiffers, closedLines, happened, engines: [...engines], ...(values.hosted && { machineSaid, anew, sent, scores: [...scores] }) }
   } finally {
     programs.clear()
-    for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
+    for (const pid of [...pids.values(), ...beside.values()]) try { process.kill(pid, 'SIGTERM') } catch {}
     for (const child of children) child.kill()
     await sleep(500)
     await slow?.end()
@@ -1046,7 +1080,7 @@ function nightTable(all: Result[]): string {
   return [...NIGHT_HEAD, ...kinds.flatMap(([name, is]) => { const some = nights.filter(({ scene }) => is(scene)); return some.length ? [nightRow(name, some)] : [] })].join('\n')
 }
 
-if (!values.player && !values.relay) {
+if (!values.player && !values.relay && !values.plays) {
   mkdirSync(out, { recursive: true })
   const { lines, in: place, computers, watch, cut, reload, sides, sleep, cheat, snip, slower, least, tired, wait, teams: isTeams, team, ends, patience, map, cash, level, leave, close, pause, crash, behind, large: isLarge, generals: isGenerals } = values
   const known = { ...SCENES, ...WAITS }

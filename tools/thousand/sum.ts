@@ -1,6 +1,6 @@
 // What many matches come to, in one line and in a table.
 
-import type { Way } from './mixture.ts'
+import { type Way, WAYS } from './mixture.ts'
 import { CAUSES, type Fault } from './verdict.ts'
 
 /** One match, as it stands in lines.jsonl */
@@ -26,9 +26,9 @@ const SAID: Record<Fault['cause'], string> = { 'out of step': 'somebody out of s
 
 export function oneLine(all: readonly Line[]): string {
   const counts = all.filter(({ spoilt }) => spoilt === null), bad = counts.filter(({ faults }) => faults.length > 0), nights = [...new Set(all.map(({ night }) => night))]
-  const of = (way: Way): string => {
+  const of = (way: Way): string[] => {
     const its = counts.filter(line => line.way === way)
-    return `${its.length - its.filter(({ faults }) => faults.length > 0).length} of ${its.length} good where ${way === 'each' ? 'each works it out' : 'one machine plays'}`
+    return its.length === 0 ? [] : [`${its.length - its.filter(({ faults }) => faults.length > 0).length} of ${its.length} good where ${WAYS[way]}`]
   }
   const causes = CAUSES.flatMap(cause => {
     const its = bad.filter(line => causeOf(line) === cause)
@@ -37,7 +37,7 @@ export function oneLine(all: readonly Line[]): string {
     return [`${its.length} ${SAID[cause]}${cause === 'out of step' ? ` (${parted.length} healed, ${unseen.length} of them seen by nobody)` : ''}`]
   })
   const spoilt = all.length - counts.length, across = counts.filter(({ processors = [] }) => processors.length > 1).length
-  return `${nights.join(', ')}: ${counts.length} matches, ${counts.length - bad.length} without anything${causes.length > 0 ? `; ${causes.join(', ')}` : ''}. ${of('each')}, ${of('machine')}.${across > 0 ? ` In ${across} somebody sat at another worker.` : ''}${spoilt > 0 ? ` ${spoilt} more do not count, since the worker had no time or no memory.` : ''}`
+  return `${nights.join(', ')}: ${counts.length} matches, ${counts.length - bad.length} without anything${causes.length > 0 ? `; ${causes.join(', ')}` : ''}. ${(Object.keys(WAYS) as Way[]).flatMap(of).join(', ')}.${across > 0 ? ` In ${across} somebody sat at another worker.` : ''}${spoilt > 0 ? ` ${spoilt} more do not count, since the worker had no time or no memory.` : ''}`
 }
 
 const HEAD = ['night', 'number', 'when', 'seconds', 'verdict', 'cause', 'healed', 'seen', 'name', 'what it was', 'more']

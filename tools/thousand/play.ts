@@ -39,7 +39,8 @@ export interface Played {
 
 /** `log`: a file for all that is said. */
 export async function playMatch(folder: string, match: Match, log: string, planted: readonly string[] = []): Promise<Played> {
-  const words = [...wordsFor(match, planted), ...(match.way === 'machine' ? ['--hosted', await hostProgram(folder)] : [])]
+  const words = [...wordsFor(match, planted), ...(match.way === 'machine' ? ['--hosted', await (program ??= build(folder, 'run', 'host', 'where'))] : match.way === 'page' ? ['--hosted', 'pages'] : [])]
+  if (match.way === 'page' && !existsSync(join(root, 'build/rust/hostpage-threads.wasm'))) await (hostPage ??= build(folder, 'wasm', 'hostpage'))
   const out = openSync(log, 'w'), began = performance.now(), kept = join(root, 'build/netrobot', nameOf(match)), file = `${kept}.json`
   const child = spawn(process.execPath, [join(root, 'tools/netrobot.ts'), folder, ...words], { cwd: root, stdio: ['ignore', out, out] })
   const loads: number[] = [], look = setInterval(() => loads.push(loadavg()[0]! / availableParallelism()), 5000), limit = setTimeout(() => child.kill('SIGTERM'), 1000 * (match.endsAt + LONGEST))
@@ -50,9 +51,12 @@ export async function playMatch(folder: string, match: Match, log: string, plant
   return { facts: result ? factsOf(result, match) : neverJudged(match, code, readFileSync(log, 'utf8'), loads.reduce((sum, load) => sum + load, 0) / loads.length || 0), kept, seconds, memory: result ? result.players.map((_, i) => Math.max(0, ...(result.minutes ?? []).map(({ memory }) => memory[i] ?? 0))) : [] }
 }
 
-let program: Promise<string> | null = null
-/** The one that plays for all, built once. While it is built players of others go on here (away.ts), so nobody waits for it in this program. */
-const hostProgram = (folder: string): Promise<string> => program ??= promisify(execFile)(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') } }).then(({ stdout }) => stdout.trim().split('\n').at(-1)!)
+let program: Promise<string> | null = null, hostPage: Promise<string> | null = null
+/** rust/host, built before, which plays for all. */
+export const useProgram = (file: string): void => void (program = Promise.resolve(resolve(file)))
+/** What is built once, and the last line of it. Meanwhile players of others go on here (away.ts), so nobody waits for it in this program. */
+const build = async (folder: string, ...words: string[]): Promise<string> =>
+  (await promisify(execFile)(join(root, 'rust/x'), words, { env: { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') } })).stdout.trim().split('\n').at(-1)!
 
 const nothing: Omit<Facts, 'players' | 'ends'> = { apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], engines: [], closedLines: [], changes: [], others: [], hosted: null, happened: [], stalls: [], load: 0 }
 /** The robots themselves have given up, or the match was not over after all that time. */

@@ -9,6 +9,7 @@
  *
  * FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo (tools/netns.ts). Everything about a match follows from its night and its number: tools/thousand/mixture.ts.
  * --serve 9400 lets others have players on this machine, and --peer 9401 is the end of a tunnel to one that does (tools/thousand/away.ts, AWAY_KEY): then in some of the matches somebody sits there, at another processor.
+ * --program FILE is rust/host, built before. Without it this builds it when the first match comes that one machine plays.
  * --games 5 keeps the game of the first player of each fifth good match, for judge/rustways.ts: other processors have to come to the same sums, one of an ARM too.
  * What somebody has met with in it, and why, says tools/thousand/verdict.ts. In --out, build/thousand, lies a line for each match, and for each bad one what it takes to play it again: all its orders, and the game of
  * each player for `rust/x run line again FILE`.
@@ -19,7 +20,7 @@ import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { askPeer, keyHere, processorHere, serve } from './thousand/away.ts'
 import { haveEngine } from './thousand/engine.ts'
-import { type Played, playMatch } from './thousand/play.ts'
+import { type Played, playMatch, useProgram } from './thousand/play.ts'
 import { awayMatchOf, describe, type Match, matchOf, megabytesFor } from './thousand/mixture.ts'
 import { type Line, oneLine, table } from './thousand/sum.ts'
 import { trimOthers } from './thousand/trim.ts'
@@ -27,7 +28,7 @@ import { judge } from './thousand/verdict.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   night: { type: 'string', default: new Date().toISOString().slice(0, 10) }, matches: { type: 'string', default: '1-10' }, until: { type: 'string' }, side: { type: 'string', default: '0' }, again: { type: 'string' }, plant: { type: 'boolean', default: false }, sum: { type: 'boolean', default: false }, table: { type: 'string' },
-  list: { type: 'string' }, serve: { type: 'string' }, peer: { type: 'string' }, 'all-away': { type: 'boolean', default: false }, games: { type: 'string', default: '0' }, memory: { type: 'string', default: '12.5' }, out: { type: 'string', default: 'build/thousand' }, only: { type: 'string' },
+  list: { type: 'string' }, serve: { type: 'string' }, peer: { type: 'string' }, 'all-away': { type: 'boolean', default: false }, games: { type: 'string', default: '0' }, program: { type: 'string' }, memory: { type: 'string', default: '12.5' }, out: { type: 'string', default: 'build/thousand' }, only: { type: 'string' },
 } })
 const numbersIn = (text: string): number[] => text.split(',').flatMap(part => {
   const [from, to = from] = part.split('-').map(Number) as [number, number?]
@@ -98,7 +99,9 @@ async function playAll(numbers: readonly number[]): Promise<Line[]> {
     if (waiting.length === 0 && running.size === 0) return lines
     const growing = [...running].reduce((sum, [match, since]) => sum + megabytesFor(match) * Math.max(0, 1 - (now - since) / GROWS), 0), own = [...running.keys()].reduce((sum, match) => sum + megabytesFor(match), 0)
     const fits = (match: Match): boolean => megabytesFor(match) < freeMemory() - growing - SPARE && (running.size === 0 || own + megabytesFor(match) < limit)
-    const isCalm = running.size === 0 || (running.size < most && loadavg()[0]! < availableParallelism() * 1.25), next = isCalm ? (now - firstSince > PATIENCE ? waiting.slice(0, 1) : waiting).findIndex(fits) : -1
+    // Only when it would have room as soon as ours are over: what others need on this machine nobody can wait for.
+    const isHeld = now - firstSince > PATIENCE && waiting[0] !== undefined && megabytesFor(waiting[0]) < freeMemory() + own - SPARE
+    const isCalm = running.size === 0 || (running.size < most && loadavg()[0]! < availableParallelism() * 1.25), next = isCalm ? (isHeld ? waiting.slice(0, 1) : waiting).findIndex(fits) : -1
     if (next >= 0) {
       const [match] = waiting.splice(next, 1) as [Match]
       if (next === 0) firstSince = now
@@ -115,6 +118,7 @@ function endsAt(time: string): number {
   return at.getTime() + (at.getTime() < Date.now() ? 86_400_000 : 0)
 }
 
+if (values.program) useProgram(values.program)
 const others = values.serve ? serve(Number(values.serve), folder, keyHere()) : null
 if (values.again) {
   const [night, number] = values.again.split('/') as [string, string], match = existsSync(values.again) ? (JSON.parse(readFileSync(values.again, 'utf8')) as { match: Match }).match : matchOf(night, Number(number))

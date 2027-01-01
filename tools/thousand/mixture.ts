@@ -4,8 +4,9 @@
 import { Dice } from '../../judge/dice.ts'
 import { PRO_RULES, type ProRule, writeProRules } from '../../src/engine/prorules.ts'
 
-/** Each machine works the game out for itself, or one plays it and the pages show what it says. */
-export type Way = 'each' | 'machine'
+/** Each machine works the game out for itself, or one plays it and the pages show what it says: one of ours, or the computer of a player. */
+export const WAYS = { each: 'each works it out', machine: 'one machine plays', page: 'the computer of a player plays' } as const
+export type Way = keyof typeof WAYS
 export const PLACES = ['node', 'chromium', 'firefox', 'webkit', 'page', 'page-firefox', 'page-webkit'] as const
 export type Place = (typeof PLACES)[number]
 /** What the compiler of WebAssembly may use in Node: all that this processor has, what one from before 2011 had, or the quick compiler alone. */
@@ -60,17 +61,17 @@ const seedOf = (text: string): number => [...text].reduce((sum, letter) => Math.
 
 /** What one does in the last seconds says nothing any more, and who was away has to have been back for a while. */
 const RESTS = 45
-/** One match in so many is played by a machine for all. */
+/** One match in so many is played by one machine for all, and every second of these by the computer of a player. */
 const MACHINE = 10
 
 export function matchOf(night: string, number: number): Match {
-  const dice = new Dice(seedOf(`${night}/${number}`)), way: Way = number % MACHINE === 0 ? 'machine' : 'each'
+  const dice = new Dice(seedOf(`${night}/${number}`)), way: Way = number % MACHINE > 0 ? 'each' : number % (2 * MACHINE) === 0 ? 'page' : 'machine'
   const people = weighted(dice, [[2, 50], [4, 34], [8, 16]] as const), room = 8 - people
   const computers = room > 0 && dice.chance(0.3) ? dice.one([1, 2, 4].filter(count => count <= room)) : 0
   const isTypeScript = way === 'each' && dice.chance(0.05), isOptimized = dice.chance(0.7), total = people + computers
   const all = Array.from({ length: people }, (_, i) => i), endsAt = dice.one([120, 150, 180, 240])
   // The first one makes the room, and a whole page does that here for nobody.
-  const placeOf = (i: number): Place => (way === 'machine' ? weighted<Place>(dice, [['node', 70], ['page', i === 0 ? 0 : 14], ['page-firefox', i === 0 ? 0 : 8], ['page-webkit', i === 0 ? 0 : 8]]) : weighted<Place>(dice, [['node', 62], ['chromium', i === 0 ? 0 : 8], ['firefox', i === 0 ? 0 : 9], ['webkit', i === 0 ? 0 : 9], ['page', i === 0 ? 0 : 7], ['page-firefox', i === 0 ? 0 : 2], ['page-webkit', i === 0 ? 0 : 3]]))
+  const placeOf = (i: number): Place => (way !== 'each' ? weighted<Place>(dice, [['node', 70], ['page', i === 0 ? 0 : 14], ['page-firefox', i === 0 ? 0 : 8], ['page-webkit', i === 0 ? 0 : 8]]) : weighted<Place>(dice, [['node', 62], ['chromium', i === 0 ? 0 : 8], ['firefox', i === 0 ? 0 : 9], ['webkit', i === 0 ? 0 : 9], ['page', i === 0 ? 0 : 7], ['page-firefox', i === 0 ? 0 : 2], ['page-webkit', i === 0 ? 0 : 3]]))
   const players = all.map((i): Player => {
     const place = placeOf(i)
     return {
@@ -124,6 +125,6 @@ export function describe({ way, players, computers, isOptimized, isTypeScript, i
     const name = `${place}${threads > 1 ? `x${threads}` : ''}${chips && ` ${chips}`}`
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
-  return [`${players.length}${computers ? `+${computers}` : ''}${teams && ' in teams'}`, way === 'machine' ? 'one machine plays' : 'each works it out', `${isOptimized ? 'Optimized' : 'Original'}${isTypeScript ? ' in TypeScript' : ''}${isFree ? ', rules on a thread of their own' : ''}`, [...counts].map(([name, count]) => (count > 1 ? `${count} ${name}` : name)).join(', '), `lines ${players.map(({ line }) => line).join(' ')}`,
+  return [`${players.length}${computers ? `+${computers}` : ''}${teams && ' in teams'}`, WAYS[way], `${isOptimized ? 'Optimized' : 'Original'}${isTypeScript ? ' in TypeScript' : ''}${isFree ? ', rules on a thread of their own' : ''}`, [...counts].map(([name, count]) => (count > 1 ? `${count} ${name}` : name)).join(', '), `lines ${players.map(({ line }) => line).join(' ')}`,
     ...(pro ? [`pro rules ${pro}`] : []), ...(set ? [`set ${set}`] : []), `${endsAt} s`, Object.entries(troubles).map(([name, text]) => `${name} ${text}`).join(', ')].join('; ')
 }

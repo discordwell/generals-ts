@@ -113,7 +113,7 @@ export function judge(match: Match, facts: Facts): Verdict {
   if (new Set(engines.values()).size > 1 && !faults.some(({ name }) => name.startsWith('another version'))) faults.push({ cause: 'out of step', name: 'another version of the engine, and nothing came of it', isHealed: true, isSeen: false, text: [...engines].map(([who, engine]) => `${who}: ${engine}`).join(', ') })
   for (const text of facts.others) faults.push({ cause: 'out of step', name: 'not the same for all', isHealed: false, isSeen: false, text: short(text, 900) })
 
-  if (facts.hosted) faults.push(...ofMachines(facts.hosted))
+  if (facts.hosted) faults.push(...ofMachines(facts.hosted, match.way === 'page' && facts.happened.some(({ what, who }) => ['reload', 'cut', 'sleep', 'tired', 'crash'].includes(what) && who < PLAYING)))
 
   // Programs that ended
   const killed = facts.ends.filter(text => OF_THE_WORKER.test(text))
@@ -139,8 +139,10 @@ export function judge(match: Match, facts: Facts): Verdict {
   return { faults, spoilt }
 }
 
-/** Where one machine plays nobody can fall out of step. What can be is that the second machine comes to something else than the first, that what somebody is told does not fit, and that an order does not arrive. */
-function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>): Fault[] {
+/** The first three players have a program beside them that can play for all (tools/netrobot.ts). */
+const PLAYING = 3
+/** `mayChange`: the computer of a player plays, and he was gone for a while, so another one has to go on. Where one machine plays nobody can fall out of step. What can be is that the second machine comes to something else than the first, that what somebody is told does not fit, and that an order does not arrive. */
+function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>, mayChange: boolean): Fault[] {
   const faults: Fault[] = [], unseen = { cause: 'out of step', isHealed: true, isSeen: false } as const, line = (is: RegExp): string | undefined => said.find(text => is.test(text))
   const differs = line(/differ|sees another match/), fell = line(/panicked|broken off/), took = line(/goes on with the match/), letters = line(/break off|begin anew/), cannot = line(/cannot|no longer/)
   if (differs) faults.push({ ...unseen, name: 'the second machine has come to something else than the first', text: short(differs) })
@@ -148,7 +150,7 @@ function ofMachines({ said, anew, sent, scores }: NonNullable<Facts['hosted']>):
   for (const { who, given, counted } of sent) if (counted < given) faults.push({ ...unseen, isHealed: false, name: 'an order has not arrived at the machine', text: `player ${who} gave ${given}, and ${counted} counted` })
   if (new Set(scores.map(([, score]) => score)).size > 1) faults.push({ ...unseen, isHealed: false, name: 'not the same score for all', text: short(scores.map(([who, score]) => `${who}: ${score}`).join(' | '), 900) })
   if (fell) faults.push({ cause: 'ended', name: `the machine ended: ${nameOf(fell)}`, text: short(said.join(' | '), 900) })
-  else if (took) faults.push({ cause: 'ended', name: 'the second machine took over though nobody had ended the first', text: short(took) })
+  else if (took && !mayChange) faults.push({ cause: 'ended', name: 'the second machine took over though nobody had ended the first', text: short(took) })
   if (letters) faults.push({ cause: 'ended', name: 'the letters of somebody broke off', text: short(letters) })
   if (cannot && !fell) faults.push({ cause: 'ended', name: `the machine says that it cannot: ${nameOf(cannot)}`, text: short(cannot) })
   return faults
