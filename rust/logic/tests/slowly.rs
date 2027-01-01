@@ -40,7 +40,7 @@ Object Crane
 End
 ";
 
-/// A damaged dozer gains 8 a second in each second. It goes the way that it looks, however near to north that is: with 60 steps it gained so little eastward in each of them that it counted as nothing, and it slid straight north.
+/// A damaged dozer gains 8 a second in each second, and goes the way that it looks from its first step on. With 60 steps what it gained eastward in each of them counted as nothing at first, and it slid straight north until it was faster.
 #[test]
 fn who_speeds_up_slowly_goes_where_he_looks() {
     for game in GAMES {
@@ -53,7 +53,7 @@ fn who_speeds_up_slowly_goes_where_he_looks() {
             setOrientation(w, angle);
             AIGroup_groupMoveToPosition(w, &[crane], &to, false, CommandSourceType::CMD_FROM_PLAYER)
         });
-        f.until(8, "on its way", |w| w[crane].getPosition().y > 530.0);
+        f.until(2, "on its way", |w| w[crane].getPosition().y > 500.4);
         let way = *f.w[crane].getPosition() - Coord3D { x: 500.0, y: 500.0, z: 0.0 };
         let share = way.x / way.y;
         assert!((0.2..0.35).contains(&share), "{game:?}: {way:?}")
