@@ -1,17 +1,21 @@
 //! What everybody thinks: orders to one and to many, the machine of states, those that wait and move, those that attack.
 
+mod aienter;
 mod aigroup;
 mod aistatemachine;
 mod aistates;
 mod aiupdate;
+mod aiwander;
 mod assaulttransportaiupdate;
 mod deploystyleaiupdate;
 mod hordeupdate;
 mod mobmemberslavedupdate;
 mod slavedupdate;
+pub use aienter::*;
 pub use aistatemachine::*;
 pub use aistates::*;
 pub use aiupdate::*;
+pub use aiwander::*;
 pub use assaulttransportaiupdate::*;
 pub use deploystyleaiupdate::*;
 pub use hordeupdate::*;

@@ -448,8 +448,8 @@ impl AIUpdateInterface {
             let place = |id| w.findObjectByID(id).map(|it| *w[it].getPosition());
             let pos1 = place(w[this].m_repulsor1).unwrap_or(Coord3D { x: -1000.0, y: -1000.0, z: 0.0 });
             let pos2 = place(w[this].m_repulsor2).unwrap_or(pos1);
-            notYet("how far a repulsor is seen");
-            let path = Pathfinder_findSafePath(w, set, &from, &pos1, &pos2, 100.0);
+            let radius = w[me].m_visionRange + rules(w).TheAIData.m_repulsedDistance;
+            let path = Pathfinder_findSafePath(w, set, &from, &pos1, &pos2, radius);
             return Self::friend_setPath(w, this, path);
         }
         if w[this].m_isApproachPath && !Self::isDoingGroundMovement(w, this) {
@@ -589,8 +589,7 @@ impl AIUpdateInterface {
         }
     }
     pub fn resetNextMoodCheckTime(w: &mut W, this: Ai) {
-        // AIData's ForceIdleMSEC comes with the rules of the computer players
-        w[this].m_nextMoodCheckTime = w.getFrame() + frames(w, 2 * LOGICFRAMES_PER_SECOND);
+        w[this].m_nextMoodCheckTime = w.getFrame() + rules(w).TheAIData.m_forceIdleFramesCount;
         w[this].m_randomlyOffsetMoodCheck = true
     }
     pub fn setCurrentVictim(w: &mut W, this: Ai, nemesis: Option<Obj>) {
@@ -1053,7 +1052,11 @@ impl AIUpdateInterface {
             C::AICMD_ATTACKMOVE_TO_POSITION => Self::privateAttackMoveToPosition(w, this, pos, parms.m_intValue, source),
             C::AICMD_FACE_OBJECT => Self::privateToObject(w, this, obj, source, AIStateType::AI_FACE_OBJECT),
             C::AICMD_FACE_POSITION => Self::privateToPosition(w, this, pos, source, AIStateType::AI_FACE_POSITION),
-            C::AICMD_ENTER => Self::privateToObject(w, this, obj, source, AIStateType::AI_ENTER),
+            C::AICMD_ENTER => Self::privateEnter(w, this, obj, source),
+            C::AICMD_EXIT => Self::privateExit(w, this, obj, source, AIStateType::AI_EXIT),
+            C::AICMD_EXIT_INSTANTLY => Self::privateExit(w, this, obj, source, AIStateType::AI_EXIT_INSTANTLY),
+            C::AICMD_EVACUATE => Self::privateEvacuate(w, parms.m_intValue != 0, source, false),
+            C::AICMD_EVACUATE_INSTANTLY => Self::privateEvacuate(w, parms.m_intValue != 0, source, true),
             C::AICMD_DOCK => Self::privateToObject(w, this, obj, source, AIStateType::AI_DOCK),
             C::AICMD_HUNT => Self::privateState(w, this, source, AIStateType::AI_HUNT),
             C::AICMD_WANDER_IN_PLACE => Self::privateState(w, this, source, AIStateType::AI_WANDER_IN_PLACE),
@@ -1109,6 +1112,25 @@ impl AIUpdateInterface {
     pub fn aiAttackMoveToPosition(w: &mut W, this: Ai, pos: &Coord3D, maxShotsToFire: i32, source: CommandSourceType) {
         let order = AICommandParms::new(AICommandType::AICMD_ATTACKMOVE_TO_POSITION, source);
         AIInterface::aiDoCommand(w, this, &AICommandParms { m_pos: *pos, m_intValue: maxShotsToFire, ..order })
+    }
+    pub fn aiEnter(w: &mut W, this: Ai, obj: Obj, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: Some(obj), ..AICommandParms::new(AICommandType::AICMD_ENTER, source) })
+    }
+    /// Out of what he is in, or out of this one
+    pub fn aiExit(w: &mut W, this: Ai, objectToExit: Option<Obj>, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: objectToExit, ..AICommandParms::new(AICommandType::AICMD_EXIT, source) })
+    }
+    pub fn aiExitInstantly(w: &mut W, this: Ai, objectToExit: Option<Obj>, source: CommandSourceType) {
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_obj: objectToExit, ..AICommandParms::new(AICommandType::AICMD_EXIT_INSTANTLY, source) })
+    }
+    /// All who are in it get out.
+    pub fn aiEvacuate(w: &mut W, this: Ai, exposeStealthUnits: bool, source: CommandSourceType) {
+        let order = AICommandParms::new(AICommandType::AICMD_EVACUATE, source);
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_intValue: exposeStealthUnits as i32, ..order })
+    }
+    pub fn aiEvacuateInstantly(w: &mut W, this: Ai, exposeStealthUnits: bool, source: CommandSourceType) {
+        let order = AICommandParms::new(AICommandType::AICMD_EVACUATE_INSTANTLY, source);
+        AIInterface::aiDoCommand(w, this, &AICommandParms { m_intValue: exposeStealthUnits as i32, ..order })
     }
     /// `unit` wants to pass.
     pub fn aiMoveAwayFromUnit(w: &mut W, this: Ai, unit: Obj, source: CommandSourceType) {
@@ -1186,6 +1208,36 @@ impl AIUpdateInterface {
         AIStateMachine::clear(w, this);
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, state);
+    }
+    fn privateEnter(w: &mut W, this: Ai, obj: Option<Obj>, cmdSource: CommandSourceType) {
+        let me = w.me().idx();
+        if obj.is_some_and(|obj| ActionManager_canEnterObject(w, me, obj, cmdSource, CanEnterType::DONT_CHECK_CAPACITY)) {
+            Self::privateToObject(w, this, obj, cmdSource, AIStateType::AI_ENTER)
+        }
+    }
+    fn privateExit(w: &mut W, this: Ai, objectToExit: Option<Obj>, cmdSource: CommandSourceType, state: AIStateType) {
+        let Some(objectToExit) = objectToExit.or(w[w.me()].m_containedBy) else { return };
+        if w[objectToExit].isDisabledByType(DisabledType::DISABLED_SUBDUED) {
+            return;
+        }
+        // we must go thru this state (rather than calling exitObjectViaDoor directly!), because a few containers might need to delay to allow
+        // us to exit (eg, Chinooks must land), meaning we might have to wait a bit.
+        AIStateMachine::clear(w, this);
+        AIStateMachine::setGoalObject(w, this, Some(objectToExit));
+        w[this].m_lastCommandSource = cmdSource;
+        AIStateMachine::setState(w, this, state);
+    }
+    fn privateEvacuate(w: &mut W, exposeStealthUnits: bool, cmdSource: CommandSourceType, isInstant: bool) {
+        let me = w.me().idx();
+        if w[me].isDisabledByType(DisabledType::DISABLED_SUBDUED) || w[me].m_contain.is_none() {
+            return;
+        }
+        w.then(rank::CONTAIN, me, move |w| {
+            if exposeStealthUnits {
+                Object_markAllPassengersDetected(w, me)
+            }
+            Object_orderAllPassengersToExit(w, me, cmdSource, isInstant)
+        })
     }
     fn privateMoveToObject(w: &mut W, this: Ai, obj: Option<Obj>, cmdSource: CommandSourceType) {
         if !w[this].m_isAiDead {

@@ -51,6 +51,11 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
     const fn missing(id: AIStateType, onEnter: fn(&mut W, Ai) -> StateReturn) -> State<AIUpdateInterface> {
         state(id, onEnter, |_, _| Failure, |_, _, _| {})
     }
+    /// With the states that follow it, when it has succeeded and when not
+    const fn leadsTo(mut it: State<AIUpdateInterface>, success: AIStateType, failure: AIStateType) -> State<AIUpdateInterface> {
+        (it.success, it.failure) = (success.0 as u32, failure.0 as u32);
+        it
+    }
     macro_rules! later {
         ($id:ident) => {
             missing(S::$id, |_, _| {
@@ -76,7 +81,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         later!(AI_ATTACK_AND_FOLLOW_OBJECT),
         state(S::AI_DEAD, dead::onEnter, dead::update, dead::onExit),
         later!(AI_DOCK),
-        later!(AI_ENTER),
+        state(S::AI_ENTER, enter::onEnter, enter::update, enter::onExit),
         later!(AI_GUARD),
         later!(AI_HUNT),
         later!(AI_WANDER),
@@ -88,9 +93,13 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         state(S::AI_MOVE_AND_TIGHTEN, moveAndTighten::onEnter, moveAndTighten::update, |w, ai, status| {
             internalMoveTo::onExit(w, ai, status, &moveAndTighten::CLASS)
         }),
-        later!(AI_MOVE_AND_EVACUATE),
-        later!(AI_MOVE_AND_EVACUATE_AND_EXIT),
-        later!(AI_MOVE_AND_DELETE),
+        state(S::AI_MOVE_AND_EVACUATE, moveAndEvacuate::onEnter, moveAndEvacuate::update, moveAndEvacuate::onExit),
+        leadsTo(
+            state(S::AI_MOVE_AND_EVACUATE_AND_EXIT, moveAndEvacuate::onEnter, moveAndEvacuate::update, moveAndEvacuate::onExit),
+            S::AI_MOVE_AND_DELETE,
+            S::AI_MOVE_AND_DELETE,
+        ),
+        state(S::AI_MOVE_AND_DELETE, moveAndDelete::onEnter, moveAndDelete::update, moveAndDelete::onExit),
         later!(AI_ATTACK_AREA),
         later!(AI_HACK_INTERNET),
         later!(AI_ATTACK_MOVE_TO),
@@ -100,12 +109,20 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         state(S::AI_FACE_POSITION, |w, ai| face::onEnter(w, ai, false), |w, ai| face::update(w, ai, false), |_, _, _| {}),
         later!(AI_RAPPEL_INTO),
         later!(AI_COMBATDROP),
-        later!(AI_EXIT),
+        state(S::AI_EXIT, |w, ai| exit::onEnter(w, ai, false), exit::update, exit::onExit),
         later!(AI_PICK_UP_CRATE),
-        later!(AI_MOVE_AWAY_FROM_REPULSORS),
-        later!(AI_WANDER_IN_PLACE),
+        leadsTo(
+            state(S::AI_MOVE_AWAY_FROM_REPULSORS, moveAwayFromRepulsors::onEnter, moveAwayFromRepulsors::update, moveAwayFromRepulsors::onExit),
+            S::AI_WANDER_IN_PLACE,
+            S::AI_WANDER_IN_PLACE,
+        ),
+        leadsTo(
+            state(S::AI_WANDER_IN_PLACE, wanderInPlace::onEnter, wanderInPlace::update, wanderInPlace::onExit),
+            S::AI_MOVE_AWAY_FROM_REPULSORS,
+            S::AI_MOVE_AWAY_FROM_REPULSORS,
+        ),
         State::waits(S::AI_BUSY.0 as u32, AI_IDLE, AI_IDLE),
-        later!(AI_EXIT_INSTANTLY),
+        state(S::AI_EXIT_INSTANTLY, |w, ai| exit::onEnter(w, ai, true), exit::updateInstantly, exit::onExit),
         later!(AI_GUARD_RETALIATE),
     ];
     let mut i = 0;
@@ -147,6 +164,11 @@ impl AIStateMachine {
             AIUpdateInterface::wakeUpNow(w, ai)
         }
         result
+    }
+    /// The state is over, and somebody who was told so by a deed says it from outside: the same as if `update` had.
+    pub fn leaveState(w: &mut W, ai: Ai, newState: AIStateType) {
+        Self::machine(w, ai).internalSetState(w, ai, newState.0 as u32, 0);
+        AIUpdateInterface::wakeUpNow(w, ai)
     }
     pub fn setGoalObject(w: &mut W, ai: Ai, obj: Option<Obj>) {
         Self::machine(w, ai).setGoalObject(w, ai, obj)
@@ -276,7 +298,7 @@ mod idle {
             // if we are here, it's time to check again
             let me = w.me();
             // do repulsor logic
-            if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_CAN_BE_REPULSED) && AIInterface::isIdle(w, ai.idx()) && AI_findClosestRepulsor(w).is_some() {
+            if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_CAN_BE_REPULSED) && AIInterface::isIdle(w, ai.idx()) && findClosestRepulsor(w).is_some() {
                 AIStateMachine::setState(w, ai, AIStateType::AI_MOVE_AWAY_FROM_REPULSORS);
                 // since we just changed the state, it doesn't really matter what we return here.
                 return Continue;

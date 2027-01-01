@@ -24,6 +24,15 @@ use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
 use world::{Idx, Mine, Now, W, World, calls};
 
+/// What becomes of somebody who wants out of something
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum ExitResult {
+    /// He is outside, and on his way.
+    Out,
+    /// Somebody else is in the door.
+    Waits,
+    NoDoor,
+}
 const EVERYWHERE: Region3D = Region3D { lo: Coord3D { x: -1e6, y: -1e6, z: 0.0 }, hi: Coord3D { x: 1e6, y: 1e6, z: 0.0 } };
 
 calls! {
@@ -246,8 +255,18 @@ calls! {
     fn AIUpdateInterface_getMoodMatrixActionAdjustment(w: &W, this: Idx<AIUpdateInterface>, action: MoodMatrixAction) -> u32 = 0;
     /// MoodMatrixParameters
     fn AIUpdateInterface_getMoodMatrixValue(w: &W, this: Idx<AIUpdateInterface>) -> u32 = 0;
-    /// Somebody he can see who frightens him
-    fn AI_findClosestRepulsor(w: &W) -> Option<Obj> = None;
+    // inside: ActionManager and the containers, with the object that has the module
+    /// ActionManager::canEnterObject
+    fn ActionManager_canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: CommandSourceType, mode: CanEnterType) -> bool = true;
+    /// ActionManager::getCanAttackObject: possible at once or after moving
+    fn ActionManager_canAttackObject(w: &W, obj: Obj, objectToAttack: Obj, commandSource: CommandSourceType, attackType: AbleToAttackType) -> bool = true;
+    fn Object_onObjectWantsToEnterOrExit(w: &mut Now, container: Obj, who: Obj, wants: ObjectEnterExitType);
+    fn Object_addToContain(w: &mut Now, container: Obj, rider: Obj);
+    /// Of its ExitInterface isExitBusy, reserveDoorForExit and exitObjectViaDoor. `isInstant`: by the first door, without asking.
+    fn Object_exitViaDoor(w: &mut Now, container: Obj, who: Obj, isInstant: bool) -> ExitResult = ExitResult::NoDoor;
+    fn Object_orderAllPassengersToExit(w: &mut Now, container: Obj, commandSource: CommandSourceType, instantly: bool);
+    fn Object_markAllPassengersDetected(w: &mut Now, container: Obj);
+    fn Team_setActive(w: &mut Now, team: Idx<Team>);
     /// Its object is dead: it lies down and does nothing more.
     fn AIUpdateInterface_markAsDead(w: &mut W, this: Mine<AIUpdateInterface>);
     /// Somebody is in the way: whether the physics shall push him away from him. Mostly not.
