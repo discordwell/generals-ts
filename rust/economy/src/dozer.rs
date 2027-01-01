@@ -253,13 +253,23 @@ pub const fn actionStates<T: Dozer>() -> [State<T>; 3] {
         State { onEnter: beginAction, update: doAction, ..State::waits(DO_ACTION, EXIT_MACHINE_WITH_SUCCESS, EXIT_MACHINE_WITH_FAILURE) },
     ]
 }
+/// In the original each task has a machine of its own. Here it is one for all: when its turn has ended one task and begun another, the end belongs to the old one, and the new one stands at its beginning.
+fn act<T: Dozer>(w: &mut W, this: Mine<T>) -> StateReturn {
+    let task = w[this].work().m_currentTask;
+    let result = T::ACTION.updateStateMachine(w, this);
+    let now = w[this].work().m_currentTask;
+    if now != task && now != DozerTask::DOZER_TASK_INVALID {
+        T::ACTION.resetToDefaultState(w, this);
+    }
+    result
+}
 /// DozerPrimaryStateMachine: idle until somebody wants something of him.
 pub const fn primaryStates<T: Dozer>() -> [State<T>; 4] {
     const fn work<T: Dozer>(id: u32, onEnter: fn(&mut W, Mine<T>) -> StateReturn) -> State<T> {
         State {
             onEnter,
             // Note that we DON'T use CONVERT_SLEEP_TO_CONTINUE; since we're not doing anything else interesting in update, we can sleep when this machine sleeps
-            update: |w, this| if isShutIn(w) { Failure } else { T::ACTION.updateStateMachine(w, this) },
+            update: |w, this| if isShutIn(w) { Failure } else { act(w, this) },
             onExit: |w, this, _| w[this].work_mut().m_currentTask = DozerTask::DOZER_TASK_INVALID,
             ..State::waits(id, dozerPrimary::IDLE, dozerPrimary::IDLE)
         }

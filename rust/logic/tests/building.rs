@@ -502,6 +502,28 @@ fn a_dozer_repairs() {
     }
 }
 
+/// His site is shot while he builds there, and something waits for his repair: in the original he sees it in one turn, drops the work in the next and sets out in the third. He lost one more, since the end of the old work was
+/// taken for the end of the new one.
+#[test]
+fn a_dozer_whose_site_is_gone_goes_on_at_once() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let plant = b.have(b.plant, 200.0, 0.0);
+        let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+        let body = b.w.down::<_, ActiveBody>(b.w[plant].m_body.unwrap()).unwrap();
+        b.w[body].m_currentHealth = 400.0;
+        b.w.now(dozer, |w| AIGroup_groupRepair(w, &[dozer], plant, CommandSourceType::CMD_FROM_PLAYER));
+        b.steps(1);
+        let site = b.build(dozer, b.barracks, -100.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[site].m_constructionPercent > 5.0);
+        b.w.now(site, |w| TheGameLogic_destroyObject(w, site));
+        b.until(3, |b| !b.w.isThere(site));
+        let ai = b.w[dozer].m_ai.unwrap();
+        let time = b.until(SECOND, |b| b.w[ai].m_ignoreObstacleID.0 as u32 == b.w.number(plant));
+        assert!(time <= 3, "{order:?}: after {time} turns");
+    }
+}
+
 /// Optimized repairs what goes wrong around a building site: whoever stands on it builds from outside, whoever was disabled goes on, and two cannot begin in one place.
 #[test]
 fn a_site_is_repaired() {
