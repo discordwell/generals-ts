@@ -1,7 +1,7 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
-use crate::eyes::{Eyes, FORGOTTEN, isDue, isLeftOut, isOfCrowd, isUnasked, sleeps};
+use crate::eyes::{Eyes, FORGOTTEN, isBeam, isDue, isLeftOut, isLitter, isOfCrowd, isUnasked, sleeps};
 use crate::fog::Fog;
 use crate::lent::{Lent, STANDS};
 use ai::AIUpdateInterfaceMembers;
@@ -244,6 +244,8 @@ struct Kind {
     isUnasked: bool,
     /// See there.
     isOfCrowd: bool,
+    isLitter: bool,
+    isBeam: bool,
 }
 type IsExecuted = fn(&World, Idx<BehaviorModule>) -> bool;
 fn kindOf(w: &World, object: Obj) -> Kind {
@@ -281,6 +283,8 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         upgrades: it.m_behaviors.iter().filter_map(|module| Some((w.the::<ModuleClasses>().get(module.class()).upgradeMux?.isExecuted, *module))).collect(),
         sleeps: sleeps(template),
         isOfCrowd: isOfCrowd(w, object),
+        isLitter: isLitter(template),
+        isBeam: isBeam(template),
         isUnasked: isUnasked(template),
     }
 }
@@ -786,7 +790,12 @@ impl Twins {
             let twin = self.of(object);
             let isOther = twin.told.id != number;
             if isBetween && (isOther || twin.told.isAwake && !twin.isUnknown) {
-                continue;
+                // Who was beside the picture stands where he was some frames ago, and may be in it now.
+                let at = w[object].getPosition();
+                let isLate = !isOther && twin.kind.isOfCrowd && !twin.isLent && eyes.as_ref().is_some_and(|eyes| eyes.isInPicture(at.x, at.y));
+                if !isLate || w[object].getTransformMatrix().Row.as_flattened().iter().map(|it| it.to_bits()).eq(twin.told.transform) {
+                    continue;
+                }
             }
             if isOther {
                 *twin = Twin { template: w[object].m_template, kind: kindOf(w, object), told: Told::nothing(number), ..Default::default() };
@@ -800,11 +809,15 @@ impl Twins {
             // Of thousands whom nobody sees hardly one comes into sight in a frame, and whoever becomes his who sits there waits half a second.
             let isFar = *isUnknown
                 && !isOther
-                && kind.isOfCrowd
+                && (kind.isOfCrowd || kind.isLitter)
                 && !isDue(number, turn)
-                && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y));
-            let isAwake = !isFar && (!kind.sleeps.0 || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.sleeps.1.then_some(seat))));
-            *isUnknown = isFar || isNew && (!isAwake && kind.isUnasked || eyes.as_ref().is_some_and(|eyes| isLeftOut(w, object, seat, eyes)));
+                && eyes.as_ref().is_some_and(|eyes| eyes.leavesOut && !eyes.hasPlace(at.x, at.y, kind.isOfCrowd));
+            // A shot of light that begins so far away does not reach into the picture, and nobody waits for the end of a longer one: once it is here it never sleeps.
+            let isBeam = kind.isBeam && isNew && (at.x, at.y) != (0.0, 0.0);
+            let isAwake = !isFar
+                && (!kind.sleeps.0 && !isBeam
+                    || eyes.as_ref().is_none_or(|eyes| eyes.sees(w, object, number, place, kind.isOfCrowd, kind.sleeps.1.then_some(seat))));
+            *isUnknown = isFar || isNew && (!isAwake && (kind.isUnasked || isBeam) || eyes.as_ref().is_some_and(|eyes| isLeftOut(w, object, seat, eyes)));
             if *isUnknown {
                 if let Some(team) = w[object].m_team.filter(|_| kind.isOfCrowd && !w[object].isEffectivelyDead()) {
                     let at = w[team].m_player as usize;
@@ -820,6 +833,10 @@ impl Twins {
             if !isAwake && !isNew && !told.isAwake && (isBetween || !isDue(number, turn)) {
                 continue;
             }
+            let isBeside = kind.isOfCrowd && isAwake && !isNew && told.isAwake && !number.wrapping_add(turn).is_multiple_of(4);
+            if isBeside && eyes.as_ref().is_some_and(|eyes| !eyes.isInPicture(at.x, at.y) && !eyes.isChosen(number)) {
+                continue;
+            }
             let (deeds, powers, mut more) = w.ask(|w| (deeds(w, object, kind), powers(w, object), more(w, object, kind)));
             if !kind.upgrades.is_empty() && w[object].m_team.is_some_and(|team| w[team].m_player == seat) {
                 let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
@@ -833,7 +850,9 @@ impl Twins {
             let mut now = Told { deeds, powers, more, isAwake, ..look(w, object, kind) };
             if *isLent {
                 now.transform = told.transform;
-                if !kind.leans {
+                // It leans here. The page asks how fast it is for its dust alone.
+                now.accel = told.accel;
+                if !kind.leans || !number.wrapping_add(turn).is_multiple_of(4) {
                     now.speed = told.speed
                 }
             }

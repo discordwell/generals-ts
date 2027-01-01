@@ -10,6 +10,11 @@ const BEAT: u32 = 16;
 /// So many frames of the page somebody of the others has slept when it forgets him: a minute.
 pub const FORGOTTEN: u32 = 1800;
 
+/// So much nearer to what is seen than the edge of the box a soldier or a vehicle has to be: the edge is for houses and their shadows. The camera may go 40 until it says so (src/rust/eyes.ts), and then 80 are left.
+const SMALL: f32 = 180.0;
+/// And so much nearer to be in the picture: until then it is told of him in each fourth frame.
+const SEEN: f32 = 220.0;
+
 #[derive(Default)]
 pub struct Eyes {
     /// What is seen of the map, with the edge that src/rust/eyes.ts puts around it
@@ -36,15 +41,23 @@ impl Eyes {
             leavesOut: bits & 2 != 0,
         })
     }
-    pub fn hasPlace(&self, x: f32, y: f32) -> bool {
-        x >= self.lo[0] && x <= self.hi[0] && y >= self.lo[1] && y <= self.hi[1]
+    pub fn hasPlace(&self, x: f32, y: f32, isSmall: bool) -> bool {
+        let less = if isSmall { SMALL } else { 0.0 };
+        x >= self.lo[0] + less && x <= self.hi[0] - less && y >= self.lo[1] + less && y <= self.hi[1] - less
+    }
+    pub fn isChosen(&self, number: u32) -> bool {
+        self.chosen.binary_search(&number).is_ok()
+    }
+    /// Of a soldier or a vehicle: whether some of him may be in the picture
+    pub fn isInPicture(&self, x: f32, y: f32) -> bool {
+        x >= self.lo[0] + SEEN && x <= self.hi[0] - SEEN && y >= self.lo[1] + SEEN && y <= self.hi[1] - SEEN
     }
     /// `told`: where the page has it. Who has gone out of sight since has to go there too. `seat`: of this player it is always seen.
-    pub fn sees(&self, w: &World, object: Obj, number: u32, told: [f32; 2], seat: Option<u8>) -> bool {
+    pub fn sees(&self, w: &World, object: Obj, number: u32, told: [f32; 2], isSmall: bool, seat: Option<u8>) -> bool {
         let at = w[object].getPosition();
-        self.hasPlace(at.x, at.y)
-            || self.hasPlace(told[0], told[1])
-            || self.chosen.binary_search(&number).is_ok()
+        self.hasPlace(at.x, at.y, isSmall)
+            || self.hasPlace(told[0], told[1], isSmall)
+            || self.isChosen(number)
             || seat.is_some() && w[object].m_team.map(|team| w[team].m_player) == seat
     }
 }
@@ -59,7 +72,10 @@ pub fn sleeps(template: &ThingTemplate) -> (bool, bool) {
     use KindOfType as K;
     let has = |kind| template.m_kindof.test(kind);
     let isUnit = has(K::KINDOF_INFANTRY) || has(K::KINDOF_VEHICLE) || has(K::KINDOF_PROJECTILE);
-    (isUnit || isUnasked(template) || has(K::KINDOF_STRUCTURE) || has(K::KINDOF_IMMOBILE), has(K::KINDOF_STRUCTURE) || has(K::KINDOF_DOZER))
+    (
+        isUnit || isUnasked(template) || isLitter(template) || has(K::KINDOF_STRUCTURE) || has(K::KINDOF_IMMOBILE),
+        has(K::KINDOF_STRUCTURE) || has(K::KINDOF_DOZER),
+    )
 }
 
 /// Of whom there are thousands, and nothing in the page asks for one of them whom nobody sees. But not whoever looks like somebody else on the radar.
@@ -68,19 +84,26 @@ pub fn isOfCrowd(w: &World, object: Obj) -> bool {
     let has = |kind| w.rules::<Rules>().TheThingFactory[w[object].m_template].m_kindof.test(kind);
     (has(K::KINDOF_INFANTRY) || has(K::KINDOF_VEHICLE)) && !has(K::KINDOF_PROJECTILE) && !has(K::KINDOF_DISGUISER)
 }
+/// A wreck, or a field of fire, poison or rays: it is there to be seen, and whose it is counts for nobody.
+pub fn isLitter(template: &ThingTemplate) -> bool {
+    template.m_kindof.test(KindOfType::KINDOF_HULK) || template.m_kindof.test(KindOfType::KINDOF_CLEANUP_HAZARD)
+}
 /// Whether the page has no twin of him now. Whoever is in something is there when that is: it is one of the others as he is, out of sight, and nobody of whoever sits there (`seat`) is in it.
 pub fn isLeftOut(w: &World, object: Obj, seat: u8, eyes: &Eyes) -> bool {
     let isOfOthers = |it: Obj| w[it].m_team.is_some_and(|team| w[team].m_player != seat);
     let top = std::iter::successors(Some(object), |it| w[*it].m_containedBy).last().unwrap_or(object);
     let at = w[top].getPosition();
+    let isUnit =
+        || isOfOthers(object) && isOfCrowd(w, top) && isOfOthers(top) && w[top].m_contain.is_none_or(|it| w[it].m_containList.iter().all(|it| isOfOthers(*it)));
     eyes.leavesOut
-        && isOfOthers(object)
-        && isOfCrowd(w, top)
-        && isOfOthers(top)
-        && w[top].m_contain.is_none_or(|it| w[it].m_containList.iter().all(|it| isOfOthers(*it)))
-        && !eyes.sees(w, top, w.number(top), [at.x, at.y], None)
+        && (isLitter(&w.rules::<Rules>().TheThingFactory[w[object].m_template]) || isUnit())
+        && !eyes.sees(w, top, w.number(top), [at.x, at.y], isOfCrowd(w, top), None)
 }
 
+/// A laser. It is over in a moment, and where it begins is its place, as far as the rules give it one.
+pub fn isBeam(template: &ThingTemplate) -> bool {
+    template.m_drawModuleInfo.iter().any(|it| it.first == "W3DLaserDraw")
+}
 /// A shell, a missile or a piece of debris
 pub fn isUnasked(template: &ThingTemplate) -> bool {
     template.m_kindof.test(KindOfType::KINDOF_PROJECTILE) || template.m_drawModuleInfo.iter().any(|it| it.first == "W3DDebrisDraw")

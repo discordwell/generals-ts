@@ -86,6 +86,7 @@ export class Words {
     read()
     this.at = end
   }
+  skip(count: number): void { this.at += count }
   get isAtEnd(): boolean { return this.at >= this.end }
   get text(): string {
     const length = this.int, bytes = new Uint8Array(this.ints.buffer, this.at * 4, length)

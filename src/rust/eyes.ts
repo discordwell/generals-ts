@@ -7,7 +7,7 @@ import { Bytes } from './words.ts'
  * So far beyond what the camera sees somebody stands who is told of in each frame: as far as the largest thing reaches, or its shadow, and then as far as the camera and he go until the next frame.
  * Between two frames it is enough when EDGE of it are left.
  */
-const MARGIN = 300, EDGE = 180
+const MARGIN = 300, EDGE = 260
 
 const corners = Array.from({ length: 4 }, () => new Coord3D())
 

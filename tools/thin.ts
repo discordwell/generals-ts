@@ -348,11 +348,16 @@ const steps: Record<string, () => Promise<void>> = {
     const into = async (holder: number, what: string): Promise<void> => {
       await lookAt(at.x - 60, at.y - 160)
       await wait(5)
-      for (const [index, id] of put.soldiers.entries()) {
+      // Two of them may stand before each other: a click takes the front one, or with Shift lets him go again. Then once more, and more to one side of him.
+      const chosen = (): Promise<number[]> => game.ask(() => Engine.G.TheInGameUI!.getAllSelectedDrawables()!.map(it => it!.getObject()!.getID()))
+      let isFirst = true
+      for (const aside of [0, -6, 6, -3, 3]) for (const id of put.soldiers) {
+        if (!isFirst && (await chosen()).includes(id)) continue
         const { screenX, screenY } = (await look(id))!
-        if (index > 0) await game.page.keyboard.down('Shift')
-        await click(screenX, screenY)
+        if (!isFirst) await game.page.keyboard.down('Shift')
+        await click(screenX + aside, screenY)
         await game.page.keyboard.up('Shift')
+        isFirst = false
       }
       const { screenX, screenY } = (await look(holder))!
       await click(screenX, screenY)

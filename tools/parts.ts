@@ -28,7 +28,7 @@ const { values, positionals: [folder] } = parseArgs({ allowPositionals: true, op
 if (!folder) throw new Error('usage: node tools/parts.ts FOLDER [options], see the head of this file')
 
 /** The parts, in the order of a frame. */
-export const PARTS = ['logic', 'words', 'twins', 'behind', 'drawables', 'scene', 'rows', 'tape', 'windows', 'files', 'rest'] as const
+export const PARTS = ['logic', 'words', 'twins', 'new', 'gone', 'behind', 'drawables', 'scene', 'rows', 'tape', 'windows', 'files', 'rest'] as const
 type Part = (typeof PARTS)[number]
 type Took = Record<Part, number>
 
@@ -36,7 +36,7 @@ type Took = Record<Part, number>
 function watch(): void {
   const { G, Crate } = Engine, now = (): number => performance.now()
   const frames: Took[] = [], rowsTaken: number[] = []
-  const none = (): Took => ({ logic: 0, words: 0, twins: 0, behind: 0, drawables: 0, scene: 0, rows: 0, tape: 0, windows: 0, files: 0, rest: 0 })
+  const none = (): Took => ({ logic: 0, words: 0, twins: 0, new: 0, gone: 0, behind: 0, drawables: 0, scene: 0, rows: 0, tape: 0, windows: 0, files: 0, rest: 0 })
   let took = none(), part: Part = 'rest', since = now()
   const change = (to: Part): Part => {
     const at = now(), before = part
@@ -70,6 +70,15 @@ function watch(): void {
     wrap(rust, 'tellEyes', 'twins')
     wrap(rust, 'UPDATE', 'behind')
   } else wrap(G.TheGameLogic!, 'UPDATE', 'logic')
+  // Twins that are made and that go, and of which kinds they are
+  const made: Record<string, number> = { shells: 0, soldiers: 0, vehicles: 0, buildings: 0, others: 0 }, { KindOfType: K } = Engine
+  const { newObject } = G.TheThingFactory!
+  G.TheThingFactory!.newObject = function (template, ...words) {
+    made[template!.isKindOf(K.KINDOF_PROJECTILE) ? 'shells' : template!.isKindOf(K.KINDOF_INFANTRY) ? 'soldiers' : template!.isKindOf(K.KINDOF_VEHICLE) ? 'vehicles' : template!.isKindOf(K.KINDOF_STRUCTURE) ? 'buildings' : 'others']!++
+    return newObject.call(this, template, ...words)
+  }
+  wrap(G.TheThingFactory!, 'newObject', 'new')
+  wrap(G.TheGameLogic!, 'processDestroyList', 'gone')
   const client = G.TheGameClient!, display = G.TheDisplay! as unknown as Record<string, object>
   wrap(client, 'UPDATE', 'windows')
   wrap(G.TheFileSystem!, 'openFile', 'files') // Here they come over HTTP, one piece after the other.
@@ -104,7 +113,7 @@ function watch(): void {
     change('rest')
     if (logic.getFrame() !== frame) frames.push(took)
   }
-  ;(globalThis as unknown as { parts: object }).parts = { frames, rowsTaken }
+  ;(globalThis as unknown as { parts: object }).parts = { frames, rowsTaken, made }
 }
 
 /** So many units of each player beside his base, who set out for the nearest base of another one. */
@@ -157,7 +166,7 @@ function sumsOf({ nodes, samples, timeDeltas }: NonNullable<Awaited<ReturnType<G
   return { own, whole }
 }
 
-interface Parts { frames: Took[]; rowsTaken: number[] }
+interface Parts { frames: Took[]; rowsTaken: number[]; made: Record<string, number> }
 const at = (list: readonly number[], part: number): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))] ?? NaN
 const sumOf = (took: Took): number => PARTS.reduce((sum, part) => sum + took[part], 0)
 const say = (line: string): void => {
@@ -186,14 +195,14 @@ for (const threads of values.threads.split(',')) for (const units of values.unit
     await game.evaluate('Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())')
     await game.evaluate(`void (globalThis.rust && (rust.eyes.isOff = rust.lent.isOff = ${values.awake}, rust.again()))`)
     // What the page reads in time that is left over belongs to the first minute of a game.
-    await game.evaluate('void (() => { for (const until = performance.now() + 12000; Engine.readAhead() && performance.now() < until;); })()')
+    await game.evaluate('void (() => { for (const until = performance.now() + 90000; Engine.readAhead() && performance.now() < until;); })()')
     await game.until((await game.frame()) + 150) // The first shots of each kind load their sounds and models.
     await game.evaluate(`(${watch})()`)
     for (const view of ['out of sight', 'in sight']) {
       if (view === 'out of sight') await game.evaluate('void Engine.G.TheTacticalView.lookAt(new Engine.Coord3D(300, 300, 0))')
       else await game.evaluate(`(${lookAtFight})(Engine)`)
       await new Promise(done => setTimeout(done, 1500))
-      await game.evaluate('void (parts.frames.length = parts.rowsTaken.length = 0)')
+      await game.evaluate('void (parts.frames.length = parts.rowsTaken.length = 0, Object.keys(parts.made).forEach(kind => parts.made[kind] = 0))')
       await game.screen()?.evaluate('void (times.pictures.length = times.takes.length = 0)')
       const begun = Date.now(), from = await game.frame(), before = threadsNow()
       if (values.profile) {
@@ -207,7 +216,7 @@ for (const threads of values.threads.split(',')) for (const units of values.unit
         say([`kilobytes of new objects a frame: ${(all / drawn / 1000).toFixed(0)}, by function:`, ...[...made].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([name, bytes]) => `  ${(bytes / drawn / 1000).toFixed(1)} ${name}`)].join('\n'))
       } else await new Promise(done => setTimeout(done, Number(values.seconds) * 1000))
       const spent = busiest(before)
-      const { frames, rowsTaken } = JSON.parse(await game.evaluate<string>('JSON.stringify(parts)')) as Parts
+      const { frames, rowsTaken, made } = JSON.parse(await game.evaluate<string>('JSON.stringify(parts)')) as Parts
       const speed = ((await game.frame()) - from) / (Date.now() - begun) / 0.0003
       const screen = await game.screen()?.evaluate('({ pictures: times.pictures, takes: times.takes })') as { pictures: number[]; takes: number[] } | undefined
       const [all, seen] = await game.evaluate<[number, number[]]>(`[[...(function* () { for (let it = Engine.G.TheGameLogic.getFirstObject(); it; it = it.getNextObject()) yield it })()].length, (${unitsInSight})(Engine)]`)
@@ -219,6 +228,7 @@ ${spent > 0 ? `  of the processor, in the mean: ${PARTS.map(name => `${name} ${m
   a quarter below: ${line(0.25)}; beside the logic and the files ${beside(0.25).toFixed(2)}, all ${at(frames.map(sumOf), 0.25).toFixed(2)}
   middle: ${line(0.5)}; beside the logic and the files ${beside(0.5).toFixed(2)}, all ${at(frames.map(sumOf), 0.5).toFixed(2)}
   95 of 100: ${line(0.95)}; beside the logic and the files ${beside(0.95).toFixed(2)}, all ${at(frames.map(sumOf), 0.95).toFixed(2)}
+  new in a frame: ${Object.entries(made).map(([kind, count]) => `${kind} ${(count / frames.length).toFixed(2)}`).join(', ')}
   the worker that draws: a tape ${at(screen?.takes ?? [], 0.5).toFixed(2)} (${at(screen?.takes ?? [], 0.95).toFixed(2)}), a picture ${at(screen?.pictures ?? [], 0.5).toFixed(2)} (${at(screen?.pictures ?? [], 0.95).toFixed(2)})`)
     }
     if (values.memory) {

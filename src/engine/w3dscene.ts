@@ -20,7 +20,7 @@
 // and Granny's models.
 
 import {
-  LENT, type AABoxClass, type Shadow, BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
+  IN_SIGHT, LENT, type AABoxClass, type Shadow, BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
   D3DCMP_NEVER, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DFVF_DIFFUSE,
   D3DFVF_XYZRHW, D3DPOINTER, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_AMBIENT, D3DRS_COLORWRITEENABLE, D3DRS_DESTBLEND, D3DRS_FILLMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE,
   D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC,
@@ -342,7 +342,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       const isInSight = reach[row] === Infinity ? null : !outside.hasPoint(x, y, z, reach[row]!)
       if (asleep[row]! >= LENT) {
         if (!isOutside && isInSight !== null) {
-          const now = isInSight ? 2 : 1
+          const now = isInSight ? IN_SIGHT : 1
           if (shown[row] === now) continue
           shown[row] = now
           for (const dm of draw.getDrawModulesNonDirty()) {

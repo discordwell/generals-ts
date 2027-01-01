@@ -9,6 +9,9 @@ export const LENT = 3
 /** LENT, and it stands still for good: if nobody has touched it it is asked in each fourth frame only what has become of it. */
 export const STANDS = 4
 
+/** In `shown` of whoever is lent: some of him may be in the picture. */
+export const IN_SIGHT = 2
+
 export class DrawableTable {
   /** In the order in which they were made. The list of the client begins with the last one. */
   readonly drawables: (Drawable | null)[] = []
@@ -24,7 +27,7 @@ export class DrawableTable {
   /** No point of its models is ever farther from its place than this, and no shadow of a volume begins farther. NaN: Drawable.workOutReach has to say it. */
   reach = new Float32Array(1024)
   shadowReach = new Float32Array(1024)
-  /** Whether one of its models can be marked as in sight, or as drawn by the crate */
+  /** Whether one of its models can be marked as in sight, or as drawn by the crate. Of whom is lent: IN_SIGHT, or not. */
   shown = new Uint8Array(1024)
   /** Drawable.m_isAsleep. It is out of sight, and `places` has it where it was last said to be. */
   asleep = new Uint8Array(1024)

@@ -142,7 +142,8 @@ impl Seen {
             | Seen::Tint { who, .. }
             | Seen::Offset { who, .. }
             | Seen::Hidden { who, .. }
-            | Seen::SubObjects { who, .. } => Some((who, true)),
+            | Seen::SubObjects { who, .. }
+            | Seen::Laser { laser: who, .. } => Some((who, true)),
             _ => None,
         }
     }

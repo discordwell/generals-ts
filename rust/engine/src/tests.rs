@@ -72,6 +72,19 @@ Object Truck
   GeometryMajorRadius = 5
   GeometryHeight = 10
 End
+Object Beam
+  KindOf = NO_COLLIDE
+  Draw = W3DLaserDraw Tag_1
+    NumBeams = 1
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 1
+End
+Object Wreck
+  KindOf = IMMOBILE HULK
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+End
 Object Shell
   KindOf = PROJECTILE
   Body = ActiveBody Tag_1
@@ -111,6 +124,8 @@ fn walk(f: &mut Field, who: Obj, x: f32, y: f32) {
     })
 }
 fn look(twins: &mut Twins, lo: [f32; 2], hi: [f32; 2], chosen: &[u32]) {
+    // What is in the picture lies so far within the box.
+    let (lo, hi) = (lo.map(|it| it - 220.0), hi.map(|it| it + 220.0));
     let box_: Vec<u32> = [lo, hi].concat().into_iter().map(f32::to_bits).chain([0]).chain(chosen.iter().copied()).collect();
     twins.look_at(Eyes::read(&box_))
 }
@@ -170,6 +185,29 @@ fn a_colour_of_his_own_is_told_once_and_its_end_too() {
 }
 
 #[test]
+fn who_is_beside_the_picture_is_told_of_in_each_fourth_frame() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let man = f.put(b"Soldier", 1, 402.0, 200.0);
+    let mut twins = Twins::default();
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    frame(&mut f, &mut twins);
+    walk(&mut f, man, 1500.0, 200.0);
+    let told: usize = (0..20).map(|_| frame(&mut f, &mut twins).len()).sum();
+    assert!(twins.is_awake(&f.w, man) && (4..=6).contains(&told), "told {told} times of 20");
+    // The camera goes there between two frames.
+    while is_known(&f.w, &twins, man) {
+        frame(&mut f, &mut twins);
+    }
+    look(&mut twins, [400.0, 0.0], [1400.0, 400.0], &[]);
+    twins.near(&mut f.w, &mut Vec::new());
+    assert!(is_known(&f.w, &twins, man));
+    (0..4).for_each(|_| {
+        frame(&mut f, &mut twins);
+        assert!(is_known(&f.w, &twins, man))
+    })
+}
+
+#[test]
 fn who_is_chosen_never_sleeps_and_neither_do_the_buildings_of_who_sits_there() {
     let mut f = field((FAST, 30, 1), THINGS);
     let (chosen, own, theirs) = (f.put(b"Soldier", 1, 1500.0, 1500.0), f.put(b"House", 1, 1600.0, 1700.0), f.put(b"House", 2, 1400.0, 1700.0));
@@ -188,7 +226,8 @@ fn who_is_chosen_never_sleeps_and_neither_do_the_buildings_of_who_sits_there() {
 
 /// From `at` on to both sides, as a page that leaves others out
 fn see(twins: &mut Twins, at: f32) {
-    twins.look_at(Eyes::read(&[at.to_bits(), at.to_bits(), (at + 400.0).to_bits(), (at + 400.0).to_bits(), 2]))
+    let (lo, hi) = ((at - 220.0).to_bits(), (at + 620.0).to_bits());
+    twins.look_at(Eyes::read(&[lo, lo, hi, hi, 2]))
 }
 fn far(f: &Field, twins: &Twins) -> Vec<u32> {
     let mut to = Vec::new();
@@ -245,6 +284,30 @@ fn a_unit_of_the_others_has_no_twin_until_it_is_seen_and_a_minute_later_none_aga
     assert_eq!(far(&f, &twins)[0], 1);
     see(&mut twins, 1400.0);
     assert!(frame(&mut f, &mut twins).contains(&theirs))
+}
+
+#[test]
+fn a_laser_and_a_wreck_far_away_are_not_told_of_but_a_laser_that_stands_nowhere_is() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let (beam, wreck, lost) = (f.put(b"Beam", 2, 1500.0, 1500.0), f.put(b"Wreck", 1, 1500.0, 1500.0), f.put(b"Beam", 2, 0.0, 0.0));
+    let [beam, wreck, lost] = [beam, wreck, lost].map(|it| f.w.number(it));
+    let mut twins = Twins::default();
+    twins.sit(1);
+    see(&mut twins, 400.0);
+    f.w.now_nobody(|w| {
+        let (laser, place) = (ObjectID(beam as i32), Coord3D::default());
+        show(w, Audience::Thing, Seen::Laser { laser, from: laser, to: laser, start: place, end: place, bone: Default::default() })
+    });
+    assert_eq!(frame(&mut f, &mut twins), [lost]);
+    assert_eq!(twins.held(), 1);
+    see(&mut twins, 1400.0);
+    let told = frame(&mut f, &mut twins);
+    assert!(told.contains(&beam) && told.contains(&wreck), "{told:?}");
+    assert_eq!(twins.held(), 0);
+    // Once the page has it it is told of wherever one looks, and a wreck sleeps.
+    see(&mut twins, 400.0);
+    frame(&mut f, &mut twins);
+    assert!(twins.is_awake(&f.w, f.w.find(beam).unwrap()) && !twins.is_awake(&f.w, f.w.find(wreck).unwrap()))
 }
 
 #[test]

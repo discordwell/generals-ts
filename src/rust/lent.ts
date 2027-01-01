@@ -5,7 +5,7 @@
 // A twin that is lent goes on being asked: it stands where its thing stands, and its model is as far in its movement.
 
 import {
-  Animatable3DObjClass_SINGLE_ANIM, Build_Matrix3D, Crate, type Drawable, G, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
+  Animatable3DObjClass_SINGLE_ANIM, Build_Matrix3D, Crate, type Drawable, G, IN_SIGHT, type HAnimClass, type HLodClass, KindOfType, Large, type Lender, type Locomotor, Matrix3D, type ModelConditionFlags, type ModelConditionInfo, type Object as Thing, ObjectShroudStatus, Quaternion, RenderObjClass_AnimMode,
   type RenderObjClass, shroudStatusOf, W3DModelDraw, W3DProjectedShadow, W3DScienceModelDraw, W3DTankDraw, W3DTankTruckDraw, W3DTruckDraw,
 } from '../engine/all.ts'
 import { BARREL, DRIVE_WORDS, type DriveLooks, driveOf, isDriven, type Joint, jointsOf, leans, looksOfDrive, takeBack } from './drive.ts'
@@ -68,6 +68,10 @@ interface Lease {
   loco: Locomotor | null
   /** What of it cannot be made of its place alone, and is the client's all the same */
   raisesDust: boolean
+  /** For tests: in so many pictures, one after the other, he has been seen. */
+  seen: number
+  /** His twin stands where he was some frames ago. */
+  isBehind: boolean
   parts: Part[]
   /** What is added to the light on it, how far one sees through it, and its heat */
   tint: [number, number, number]
@@ -105,10 +109,17 @@ export class Lent implements Lender {
 
   /** Behind the words of all things: where those stand now who go. */
   read(words: Words, frame: number): void {
-    const count = words.int
+    const count = words.int, { shown } = G.TheGameClient!.m_table
     let known = 0
     for (let left = count; left > 0; left--) {
-      const id = words.int, lease = this.of.get(id)
+      const id = words.int, lease = this.of.get(id), turn = (id + frame) % LOOKS
+      // So near that he may come into the picture, and not yet in it: a step of some frames at once is seen by nobody.
+      if (lease && turn % 4 !== 0 && shown[lease.draw.m_row] !== IN_SIGHT) {
+        known++
+        lease.isBehind = true
+        words.skip(MATRIX + 1)
+        continue
+      }
       for (let at = 0; at < MATRIX; at++) matrix.Row[at] = words.real
       const framesAirborne = words.int
       if (!lease) {
@@ -117,9 +128,10 @@ export class Lent implements Lender {
         continue
       }
       known++
+      lease.isBehind = false
       findLayer(lease.thing, matrix)
       // Cells, riders and whoever else goes by his place may be some frames behind.
-      if ((id + frame) % LOOKS === 0) lease.thing.setTransformMatrix(matrix)
+      if (turn === 0) lease.thing.setTransformMatrix(matrix)
       else lease.thing.standAt(matrix)
       lease.draw.lag()
       if (lease.raisesDust) raiseDust(lease, framesAirborne)
@@ -265,7 +277,7 @@ export class Lent implements Lender {
     const loco = thing.getAIUpdateInterface()?.getCurLocomotor() ?? null, raisesDust = !stands && modules.some(module => module instanceof W3DTankDraw || module instanceof W3DTruckDraw || module instanceof W3DTankTruckDraw)
     const color = draw.getTintColor(), chosen = draw.getSelectionColor()
     const lease: Lease = {
-      id: thing.getID(), draw, thing, stands, loco, raisesDust, parts: [], opacity: draw.getEffectiveOpacity(), glow: draw.m_secondMaterialPassOpacity, tint: [(color?.X ?? 0) + (chosen?.X ?? 0), (color?.Y ?? 0) + (chosen?.Y ?? 0), (color?.Z ?? 0) + (chosen?.Z ?? 0)],
+      id: thing.getID(), draw, thing, stands, loco, raisesDust, seen: 0, isBehind: false, parts: [], opacity: draw.getEffectiveOpacity(), glow: draw.m_secondMaterialPassOpacity, tint: [(color?.X ?? 0) + (chosen?.X ?? 0), (color?.Y ?? 0) + (chosen?.Y ?? 0), (color?.Z ?? 0) + (chosen?.Z ?? 0)],
       conditions: isMan ? draw.getModelConditionFlags().clone() : null, isShrouded,
     }
     for (const { robj, isMan } of offers) {
@@ -383,9 +395,14 @@ export class Lent implements Lender {
     this.isWatched = true
     return this.found.splice(0)
   }
+  /** For tests: whoever is not in the picture, or has just come into it, is asked now and then only. */
+  isBehind(draw: Drawable): boolean { return draw.isLent() && ((draw.m_lease as Lease).seen < 2 || (draw.m_lease as Lease).isBehind) }
   private compare(words: Uint32Array): void {
     const halves = new Int16Array(words.buffer, words.byteOffset), reals = new Float32Array(words.buffer, words.byteOffset)
-    for (const [at, { module, robj, drive, isMan, lease: { id, thing, draw, isShrouded, stands } }] of this.order.entries()) {
+    const { shown } = G.TheGameClient!.m_table
+    for (const lease of this.of.values()) lease.seen = shown[lease.draw.m_row] === IN_SIGHT ? lease.seen + 1 : 0
+    for (const [at, { module, robj, drive, isMan, lease: { id, thing, draw, isShrouded, stands, seen, isBehind } }] of this.order.entries()) {
+      if (seen < 2 || isBehind) continue
       const first = HEAD + UNIT_WORDS * at, own = Crate.rows!.rowOf(robj, draw, isShrouded), ownHalves = new Int16Array(own.buffer, own.byteOffset, 2 * UNIT_WORDS), ownReals = new Float32Array(own.buffer, own.byteOffset, UNIT_WORDS)
       const others: string[] = []
       for (let word = 0; word < UNIT_WORDS; word++) {

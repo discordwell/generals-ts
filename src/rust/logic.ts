@@ -291,7 +291,9 @@ export class RustLogic {
       else if (isAwake !== 1 || !twin) {
         if (this.eyes.sees(place[3]!, place[7]!) || (twin && this.eyes.sees(twin.getPosition()!.x, twin.getPosition()!.y))) found.push(`${id}, ${template.getName()}, sleeps and is in sight`)
       }
-      else if (place.some((it, at) => it !== twin.getTransformMatrix().Row[at])) found.push(`${id} stands elsewhere: ${place[3]},${place[7]},${place[11]} and here ${twin.getPosition()!.x},${twin.getPosition()!.y},${twin.getPosition()!.z}`)
+      // Beside the picture he is told of in each fourth frame.
+      else if (!this.eyes.sees(place[3]!, place[7]!)) continue
+      else if (place.some((it, at) => it !== twin.getTransformMatrix().Row[at]) && !(twin.getDrawable() && this.lent.isBehind(twin.getDrawable()!))) found.push(`${id} stands elsewhere: ${place[3]},${place[7]},${place[11]} and here ${twin.getPosition()!.x},${twin.getPosition()!.y},${twin.getPosition()!.z}`)
       else if (most !== 0 && twin.getBodyModule()!.getHealth() !== health) found.push(`${id} has the health ${health} and here ${twin.getBodyModule()!.getHealth()}`)
       else if (twin.getAI()?.m_turretAI.some((it, at) => it && (it.m_angle !== turrets[at * 2] || it.m_pitch !== turrets[at * 2 + 1]))) found.push(`${id}, ${template.getName()}, has turrets that look elsewhere: ${turrets}`)
     }
