@@ -110,7 +110,8 @@ export class Income {
   }
 
   private allied(a: Player, b: Player): boolean { return a === b || a.getRelationship(b.getDefaultTeam()) === Relationship.ALLIES }
-  private priceOf(thing: Thing): number { return thing.getTemplate()!.calcCostToBuild(thing.getControllingPlayer()) }
+  /** A hole out of which a building grows again has a price that nobody is meant to pay. */
+  private priceOf(thing: Thing): number { return thing.isKindOf(K.KINDOF_REBUILD_HOLE) ? 0 : thing.getTemplate()!.calcCostToBuild(thing.getControllingPlayer()) }
 
   private order(order: GameMessage): void {
     const type = order.getType(), by = this.armyOf(G.ThePlayerList!.getNthPlayer(order.getPlayerIndex()))
