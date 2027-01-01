@@ -5,6 +5,9 @@
 //!
 //! Who carries his weapon low while he goes (the missile defender) has movements between that and his shoulder: `set_off` into walking, `dash_off` into running, `halt` out of both, and `take_aim`. Who dies while he has it low dies so that it falls from there.
 //!
+//! Not everybody falls in the same way: a death may have endings that take turns (`die_back_2`, `crash_3`). And whose launcher is empty when he is hit falls with it empty (`die_back_empty`, `crash_3_empty`). Both are kinds of one movement,
+//! found when it begins (`kind_of`); its name is that of the first one.
+//!
 //! Whose shot throws him a step back has `brace` beside `fire`: he stands braced (`brace`) until the next shot hits him there (`fire_on`), and steps forward again (`recover`) when none has come for a while.
 
 /// Bits of `Doing::states`: the words of the engine's ModelConditionFlags
@@ -103,6 +106,8 @@ pub struct Playing {
     loads_after: f32,
     /// His shots throw him a step back: he has `brace`.
     braces: bool,
+    /// When he began what he does now his last rocket was away, and the next one not yet in the mouth.
+    is_empty: bool,
     chance: u32,
 }
 
@@ -118,6 +123,10 @@ const STILL_BACK: f32 = 0.24;
 const FURTHER: [&str; 3] = ["fire_on", "fire_on_2", "fire_on_3"];
 /// How he dies when he is shot, and the same for who carries his weapon low just then
 const DEATHS: [[&str; 2]; 3] = [["die_back", "die_back_low"], ["die_front", "die_front_low"], ["die_spin", "die_spin_low"]];
+/// The endings that one way to fall may have beside its first
+const ENDINGS: [&str; 3] = ["", "_2", "_3"];
+/// At this part of `recover` and `reload` the next rocket is in the mouth of his launcher.
+const LOADED: f32 = 0.78;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -143,6 +152,7 @@ impl Playing {
             since_shot: f32::INFINITY,
             loads_after: f32::INFINITY,
             braces: all.find("brace").is_some(),
+            is_empty: false,
             chance: doing.number.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995,
         };
         playing.goal = playing.wanted(doing, all);
@@ -361,8 +371,29 @@ impl Playing {
         self.start(if all.find(first).is_some() { first } else { self.goal }, all);
     }
 
+    /// Whether the mouth of a launcher is empty now. Who flies through the air does not load.
+    fn has_empty_launcher(&self, all: &impl Repertoire) -> bool {
+        match self.name {
+            "fire" | "brace" => true,
+            "recover" | "reload" => self.now.second < LOADED * all.of(self.now.movement).seconds,
+            "blown_up" | "flail" => self.is_empty,
+            name => FURTHER.contains(&name),
+        }
+    }
+
+    /// The movement of this name. Who falls has one of its endings by chance, so that three who fall side by side do not lie there as one man three times, and no rocket if he has just fired it.
+    fn kind_of(&mut self, name: &str, all: &impl Repertoire) -> Option<usize> {
+        if !name.starts_with("die_") && !matches!(name, "blown_up" | "flail" | "crash") {
+            return all.find(name);
+        }
+        let endings: Vec<String> = ENDINGS.iter().map(|ending| format!("{name}{ending}")).filter(|name| all.find(name).is_some()).collect();
+        let chosen = endings.get((self.random() * endings.len() as f32) as usize)?;
+        all.find(&format!("{chosen}_empty")).filter(|_| self.is_empty).or_else(|| all.find(chosen))
+    }
+
     fn start(&mut self, name: &'static str, all: &impl Repertoire) {
-        let Some(movement) = all.find(name).or_else(|| all.find("stand")) else { return };
+        self.is_empty = self.has_empty_launcher(all);
+        let Some(movement) = self.kind_of(name, all).or_else(|| all.find("stand")) else { return };
         let was = self.now;
         // Two can be mixed and not three: of a passing that has hardly begun the older one goes on.
         if self.over >= 0.5 {
@@ -774,6 +805,75 @@ mod tests {
         assert_eq!(play(&mut playing, Doing { states: PARACHUTING | DYING, ..doing }, 2.0), ["hang"]);
         let names = play(&mut playing, Doing { states: DYING, ..doing }, 9.0);
         assert!(names.len() == 2 && names[1].starts_with("die_"), "{names:?}");
+    }
+
+    /// Who fires a launcher, with more than one way to fall
+    const LAUNCHER: Man = Man(&[
+        ("stand", 5.0, true, 0.0),
+        ("aim", 4.0, true, 0.0),
+        ("fire", 1.0, false, 0.0),
+        ("brace", 4.0, true, 0.0),
+        ("fire_on", 1.0, false, 0.0),
+        ("recover", 2.4, false, 0.0),
+        ("flail", 0.9333, true, 0.0),
+        ("flail_empty", 0.9333, true, 0.0),
+        ("die_back", 2.2, false, 0.0),
+        ("die_back_2", 2.2, false, 0.0),
+        ("die_back_3", 2.2, false, 0.0),
+        ("die_front", 2.3, false, 0.0),
+        ("die_spin", 2.2, false, 0.0),
+        ("crash", 1.4, false, 0.0),
+        ("crash_2", 1.4, false, 0.0),
+        ("die_back_empty", 2.2, false, 0.0),
+        ("die_back_2_empty", 2.2, false, 0.0),
+        ("die_back_3_empty", 2.2, false, 0.0),
+        ("die_front_empty", 2.3, false, 0.0),
+        ("die_spin_empty", 2.2, false, 0.0),
+        ("crash_empty", 1.4, false, 0.0),
+        ("crash_2_empty", 1.4, false, 0.0),
+    ]);
+    fn frames(playing: &mut Playing, doing: &Doing, count: u32) -> Vec<&'static str> {
+        (0..count)
+            .map(|_| {
+                playing.go_on(doing, &LAUNCHER, STEP);
+                LAUNCHER.0[playing.now.movement].0
+            })
+            .collect()
+    }
+
+    #[test]
+    fn who_falls_on_his_back_does_not_always_lie_in_the_same_way_and_stays_as_he_lies() {
+        let mut seen = std::collections::BTreeMap::new();
+        for number in 0..90 {
+            let doing = Doing { number, ..Doing::default() };
+            let mut playing = Playing::begin(&doing, &LAUNCHER);
+            let falls = frames(&mut playing, &Doing { states: DYING, ..doing }, 200);
+            assert!(falls.iter().all(|name| name == &falls[0]), "one death, to its end: {falls:?}");
+            *seen.entry(falls[0]).or_insert(0) += 1;
+        }
+        assert!(["die_back", "die_back_2", "die_back_3"].iter().all(|name| seen.get(name).is_some_and(|&times| times >= 4)), "{seen:?}");
+        assert!(seen.keys().all(|name| !name.ends_with("_empty")), "he has not fired: {seen:?}");
+    }
+
+    #[test]
+    fn who_is_hit_while_his_launcher_is_empty_falls_without_a_rocket_in_it() {
+        for number in 0..40 {
+            let aims = Doing { states: ATTACKING, number, ..Doing::default() };
+            let fired = Doing { shots: 1, ..aims };
+            // Behind the shot he stands braced for 1.3 s, and in `recover` the next rocket is in after 1.9 s.
+            for (after, is_empty) in [(2, true), (36, true), (60, true), (90, true), (104, false), (130, false)] {
+                let mut playing = Playing::begin(&aims, &LAUNCHER);
+                frames(&mut playing, &aims, 30);
+                frames(&mut playing, &fired, after);
+                let mut blown = playing.clone();
+                let falls = frames(&mut playing, &Doing { states: DYING, ..fired }, 90);
+                assert!(falls.iter().all(|name| name.ends_with("_empty") == is_empty), "{after} pictures behind the shot: {falls:?}");
+                let flies = frames(&mut blown, &Doing { states: DYING | EXPLODED_FLAILING, ..fired }, 40);
+                let lies = frames(&mut blown, &Doing { states: DYING | EXPLODED_BOUNCING, ..fired }, 60);
+                assert!(flies.iter().chain(&lies).all(|name| name.ends_with("_empty") == is_empty), "{after} pictures behind the shot: {flies:?} {lies:?}");
+                assert!(lies[0].starts_with("crash"), "{lies:?}");
+            }
+        }
     }
 
     #[test]
