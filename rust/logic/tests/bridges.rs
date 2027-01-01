@@ -1,0 +1,189 @@
+//! A bridge over a gorge, with things that are made up here, in both orders: whoever wants to the other side goes over it, whatever harms it harms its towers, and when it breaks whoever stands on it falls, and nobody comes over any more.
+
+#![allow(clippy::unwrap_used)]
+
+use ai::AIUpdateInterfaceMembers;
+use bitflags::KindOfMaskType;
+use damage::ObjectDamage;
+use enums::*;
+use ground::{TerrainLogic, WorldHeightMap};
+use math::basetype::{Coord3D, ICoord2D};
+use object::*;
+use small::{BridgeBehavior, BridgeTowerBehavior};
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, World};
+
+const FAST: Order = Order::Fast(1);
+/// The height of the ground beside the gorge, and where it begins and ends
+const LEVEL: Real = 50.0;
+const GORGE: (i32, i32) = (45, 55);
+
+struct Field {
+    w: World,
+    tank: ThingTemplateRef,
+    bridge: Obj,
+}
+fn at(x: Real, y: Real) -> Coord3D {
+    Coord3D { x, y, z: 0.0 }
+}
+fn field(order: Order, threads: usize) -> Field {
+    let mut rules = Rules { TheGlobalData: GlobalData { m_gravity: -1.0, m_groundStiffness: 0.5, ..Default::default() }, ..Default::default() };
+    let loco = LocomotorTemplate {
+        m_surfaces: LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32,
+        m_appearance: LocomotorAppearance::LOCO_TREADS,
+        m_maxSpeed: 2.0,
+        m_maxSpeedDamaged: 2.0,
+        m_acceleration: 0.5,
+        m_accelerationDamaged: 0.5,
+        m_braking: 0.5,
+        m_maxTurnRate: 0.2,
+        m_maxTurnRateDamaged: 0.2,
+        m_closeEnoughDist: 1.0,
+        ..Default::default()
+    };
+    let loco = rules.TheLocomotorStore.put(rules.TheNameKeyGenerator.nameToKey(b"treads"), loco, false);
+    let datas = &mut rules.moduleDatas;
+    let mut body = |health: Real| {
+        let data = datas.add(ActiveBodyModuleData { m_maxHealth: health, m_initialHealth: health, ..Default::default() });
+        ModuleInfo { class: ActiveBody::NUMBER, data, ..Default::default() }
+    };
+    let (ofTank, ofBridge, ofTower) = (body(100.0), body(2000.0), body(500.0));
+    let info = |class, data| ModuleInfo { class, data, ..Default::default() };
+    let goes = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![loco])], ..Default::default() };
+    let tank = vec![
+        ofTank,
+        info(PhysicsBehavior::NUMBER, datas.add(PhysicsBehaviorModuleData { m_mass: 5.0, ..Default::default() })),
+        info(AIUpdateInterface::NUMBER, datas.add(goes)),
+    ];
+    let keeps = || DieModuleData::default();
+    let bridge =
+        vec![ofBridge, info(BridgeBehavior::NUMBER, datas.add(BridgeBehaviorModuleData::default())), info(damage::KeepObjectDie::NUMBER, datas.add(keeps()))];
+    let tower =
+        vec![ofTower, info(BridgeTowerBehavior::NUMBER, datas.add(BehaviorModuleData::default())), info(damage::KeepObjectDie::NUMBER, datas.add(keeps()))];
+    let mut thing = |name: &str, kinds: &[KindOfType], m_geometryInfo: GeometryInfo, m_behaviorModuleInfo, m_isBridge| {
+        let m_nameString = name.as_bytes().into();
+        let template = ThingTemplate {
+            m_nameString,
+            m_kindof: KindOfMaskType::of(kinds.iter().copied()),
+            m_behaviorModuleInfo,
+            m_geometryInfo,
+            m_isBridge,
+            ..Default::default()
+        };
+        rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+    };
+    let shape = |major, minor| GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, major, minor);
+    let tank = thing("tank", &[KindOfType::KINDOF_VEHICLE], shape(8.0, 6.0), tank, false);
+    let bridge = thing("bridge", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE], shape(100.0, 30.0), bridge, true);
+    thing("tower", &[KindOfType::KINDOF_STRUCTURE, KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_BRIDGE_TOWER], shape(5.0, 5.0), tower, false);
+    let road = TerrainRoadType { m_name: "bridge".into(), m_towerObjectName: std::array::from_fn(|_| "tower".into()), ..Default::default() };
+    rules.TheTerrainRoads.put(rules.TheNameKeyGenerator.nameToKey(b"bridge"), road, false);
+
+    let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(threads)));
+    let mut map = WorldHeightMap::flat(103, 103, 80);
+    for x in GORGE.0..=GORGE.1 {
+        (0..103).for_each(|y| map.setRawHeight(x, y, 0))
+    }
+    map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }];
+    map.initCliffFlagsFromHeights();
+    logic::newMap(&mut w, TerrainLogic::new(map));
+    let bridge = w.now_nobody(|w| {
+        let it = TheThingFactory_newObject(w, bridge, None);
+        setPosition(&mut w.be(it), &Coord3D { z: LEVEL + 0.5, ..at(500.0, 500.0) });
+        it
+    });
+    small::addLandmarkBridgeToLogic(&mut w, bridge);
+    Pathfinder_newMap(&mut w);
+    logic::settle(&mut w);
+    Field { w, tank, bridge }
+}
+impl Field {
+    fn put(&mut self, x: Real, y: Real) -> Obj {
+        let tank = self.tank;
+        self.w.now_nobody(|w| {
+            let team = w.the::<PlayerList>().getNthPlayer(1);
+            let team = w[team].m_defaultTeam;
+            let it = TheThingFactory_newObject(w, tank, team);
+            setPosition(&mut w.be(it), &Coord3D { z: LEVEL, ..at(x, y) });
+            Pathfinder_addObjectToPathfindMap(w, it);
+            it
+        })
+    }
+    fn send(&mut self, it: Obj, x: Real, y: Real) {
+        self.w.now(it, |w| {
+            let ai = w.mine(w[it].m_ai.unwrap());
+            AIUpdateInterface::aiMoveToPosition(w, ai, &Coord3D { z: LEVEL, ..at(x, y) }, CommandSourceType::CMD_FROM_PLAYER)
+        })
+    }
+    fn health(&self, it: Obj) -> Real {
+        self.w[self.w[it].m_body.unwrap().cast::<ActiveBody>()].m_currentHealth
+    }
+    fn towers(&self) -> Vec<Obj> {
+        self.w.the::<TerrainLogic>().m_bridges[0].towerObjectID.iter().map(|id| self.w.find::<Object>(id.0 as u32).unwrap()).collect()
+    }
+    fn harm(&mut self, it: Obj, amount: Real) {
+        let mut info = DamageInfo::default();
+        (info.in_.m_amount, info.in_.m_damageType) = (amount, DamageType::DAMAGE_UNRESISTABLE);
+        self.w.now_nobody(|w| Object::attemptDamage(w, it, &mut info))
+    }
+}
+
+/// The gorge has walls that nobody climbs: the only way leads over the bridge. And it stays above it.
+#[test]
+fn it_goes_over_the_bridge() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let it = f.put(200.0, 300.0);
+        f.send(it, 800.0, 300.0);
+        let mut steps = 0;
+        for _ in 0..1200 {
+            logic::update(&mut f.w);
+            let pos = *f.w[it].getPosition();
+            if pos.x > 440.0 && pos.x < 560.0 {
+                steps += 1;
+                assert!((pos.y - 500.0).abs() < 30.0 && pos.z > LEVEL - 1.0, "{order:?}: beside the bridge at {pos:?}")
+            }
+        }
+        let pos = f.w[it].getPosition();
+        assert!(pos.x > 780.0 && steps > 50, "{order:?}: stands at {pos:?}, {steps} steps over the gorge")
+    }
+}
+
+/// A tenth of what the bridge can take is a tenth for each tower, and the other way round.
+#[test]
+fn bridge_and_towers_share_what_harms_them() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let towers = f.towers();
+        assert_eq!(towers.len(), 4);
+        f.harm(f.bridge, 200.0);
+        assert_eq!((f.health(f.bridge), f.health(towers[0]), f.health(towers[3])), (1800.0, 450.0, 450.0));
+        f.harm(towers[1], 50.0);
+        assert_eq!((f.health(f.bridge), f.health(towers[0]), f.health(towers[1])), (1600.0, 400.0, 400.0));
+        let bridge = f.bridge;
+        f.w.now_nobody(|w| Object::attemptHealing(w, bridge, 400.0, None));
+        assert_eq!((f.health(f.bridge), f.health(towers[2])), (2000.0, 500.0))
+    }
+}
+
+/// Who stands on it when its last tower is shot down falls and is dead. Who comes later stays on his side.
+#[test]
+fn it_breaks() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let (stands, comes) = (f.put(350.0, 500.0), f.put(200.0, 300.0));
+        f.send(stands, 500.0, 500.0);
+        (0..200).for_each(|_| logic::update(&mut f.w));
+        assert!((f.w[stands].getPosition().x - 500.0).abs() < 15.0, "{order:?}: {:?}", f.w[stands].getPosition());
+        let tower = f.towers()[2];
+        f.harm(tower, 1000.0);
+        assert!(f.w.the::<TerrainLogic>().m_bridges[0].isBroken());
+        assert!(f.w[f.bridge].isEffectivelyDead() && f.towers().iter().all(|it| f.w[*it].isEffectivelyDead()));
+        logic::update(&mut f.w);
+        f.send(comes, 800.0, 300.0);
+        (0..1200).for_each(|_| logic::update(&mut f.w));
+        assert!(f.w.find::<Object>(f.w.number(stands)).is_none_or(|it| f.w[it].isEffectivelyDead()), "{order:?}: whoever stood there lives");
+        assert!(f.w[comes].getPosition().x < 460.0, "{order:?}: over a broken bridge to {:?}", f.w[comes].getPosition())
+    }
+}

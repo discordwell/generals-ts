@@ -1,7 +1,7 @@
 // What Rust gets of a map that this engine has started: rust/engine/src/handed.rs reads it in the same order.
 
 import {
-  type Bridge, type Coord3D, G, type GameLogic, type VictoryConditions,
+  G, type GameLogic, type VictoryConditions,
 } from '../engine/all.ts'
 import { savedGame } from './saved.ts'
 import { Bytes } from './words.ts'
@@ -29,24 +29,9 @@ export function handedOver(logic: GameLogic): Uint8Array {
   return to.done()
 }
 
-/** What the game has made of its map: how high each point is, and the bridges */
+/** What the game has made of its map: how high each point is */
 function handGround(to: Bytes): void {
   const map = G.TheTerrainVisual!.getLogicHeightMap()!, size = map.getXExtent() * map.getYExtent()
   to.int(size)
   to.bytes(map.getDataPtr()!.subarray(0, size))
-  const bridges: Bridge[] = []
-  for (let it = G.TheTerrainLogic!.getFirstBridge(); it; it = it.getNext()) bridges.push(it)
-  to.list(bridges, it => {
-    const info = it.peekBridgeInfo(), corner = ({ x, y, z }: Coord3D): void => to.real(x, y, z)
-    to.ascii(it.getBridgeTemplateName())
-    corner(info.from)
-    corner(info.to)
-    to.real(info.bridgeWidth)
-    for (const at of [info.fromLeft, info.fromRight, info.toLeft, info.toRight]) corner(at)
-    to.int(info.bridgeIndex, info.curDamageState, info.bridgeObjectID, ...info.towerObjectID)
-    to.boolean(info.damageStateChanged)
-    const { lo, hi } = it.getBounds()
-    to.real(lo.x, lo.y, hi.x, hi.y)
-    to.int(it.getLayer())
-  })
 }

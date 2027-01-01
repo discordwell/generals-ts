@@ -624,6 +624,10 @@ impl Rules {
     pub fn thing(&self, at: ThingTemplateRef) -> &ThingTemplate {
         &self.TheThingFactory[self.TheThingFactory.getFinalOverride(at)]
     }
+    /// The thing of this name, as the files have it, for a name that stands in something else: it knows no new name.
+    pub fn thingNamed(&self, name: &[u8]) -> ThingTemplateRef {
+        self.TheNameKeyGenerator.findKey(name).map_or(Ref::NONE, |key| self.TheThingFactory.find(key))
+    }
     /// ThingFactory::findTemplate. It is not the final override.
     pub fn findTemplate(&mut self, name: &[u8]) -> ThingTemplateRef {
         self.TheThingFactory.find(self.TheNameKeyGenerator.nameToKey(name))

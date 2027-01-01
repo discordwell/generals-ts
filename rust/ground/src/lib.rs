@@ -23,15 +23,19 @@
 
 mod bridge;
 mod heightmap;
+mod loadbridges;
 mod mapfile;
 mod polygontrigger;
 mod slots;
 mod terrainlogic;
+mod traintrack;
 mod waypoint;
 pub use bridge::{Bridge, LineInRegion};
 pub use heightmap::{MAP_HEIGHT_SCALE, MAP_XY_FACTOR, WorldHeightMap};
+pub use loadbridges::{loadBridges, settleBridges};
 pub use mapfile::{BuildListInfo, MapFile, MapObject, SidesInfo, word};
 pub use polygontrigger::{Areas, PolygonTrigger};
 pub use slots::fill;
 pub use terrainlogic::*;
+pub use traintrack::{TrackPoint, TrainTrack};
 pub use waypoint::{Waypoint, Waypoints};

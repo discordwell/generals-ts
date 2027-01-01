@@ -30,7 +30,7 @@ pub fn rules(files: &Arc<FileSystem>) {
     }
     show(&rules, "after all maps ");
 
-    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData PlayerTemplate CrateTemplate RankInfo CommandButton CommandSet };
+    let tables: &[(&str, &[fields::Token])] = tables! { ScienceInfo WeaponTemplate LocomotorTemplate ArmorTemplate PhysicsBehaviorModuleData UpgradeTemplate SpecialPowerTemplate ThingTemplate GlobalData TAiData PlayerTemplate CrateTemplate RankInfo CommandButton CommandSet TerrainRoadType };
     for (class, tokens) in tables {
         tokens.iter().for_each(|(token, field, parse)| println!("table\t{class}\t{token} {field} {}", parse.split_whitespace().collect::<String>()));
     }
@@ -115,6 +115,7 @@ fn show(rules: &Rules, before: &str) {
     all(rules, "CrateTemplate", before, &rules.TheCrateSystem);
     all(rules, "CommandButton", before, &rules.TheControlBar.m_commandButtons);
     all(rules, "DamageFX", before, &rules.TheDamageFXStore);
+    all(rules, "TerrainRoadType", before, &rules.TheTerrainRoads);
     all(rules, "CommandSet", before, &rules.TheControlBar.m_commandSets);
     let names = &rules.TheNameKeyGenerator;
     let keys = (1..).map(NameKeyType).take_while(|&key| !names.keyToName(key).is_empty());

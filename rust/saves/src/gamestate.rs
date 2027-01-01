@@ -153,7 +153,7 @@ fn proRulesOf(block: &[u8], rules: &Rules) -> Result<ProRules> {
 pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>) -> Result<World> {
     loadOn(bytes, rules, order, seed, threads, |_| {})
 }
-/// The same for whoever knows more of the ground than the file says: what has been dug, and the bridges. `prepare` has the world with the map, before anything stands on it.
+/// The same for whoever knows more of the ground than the file says: what has been dug. `prepare` has the world with the map, before anything stands on it.
 pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>, prepare: impl FnOnce(&mut World)) -> Result<World> {
     let mut w = read(bytes, rules, order, seed, threads, prepare)?;
     loadPostProcess(&mut w);
@@ -162,6 +162,7 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
         partition::xferPartition(&mut w, &mut XferLoad::new(&block))?
     }
     logic::settle(&mut w);
+    ground::settleBridges(&mut w);
     Ok(w)
 }
 /// Everything as it stands in the file. Only good to be written again: units have to find their cells, and who is near.
@@ -169,7 +170,8 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     let mut game = SavedGame::read(bytes)?;
     let mut w = logic::begin(order, seed, rules.clone(), enums::MAX_PLAYER_COUNT as usize, threads);
     if let Some(ground) = game.ground(&rules, order == Order::Exact)? {
-        logic::newMap(&mut w, ground)
+        logic::newMap(&mut w, ground);
+        ground::loadBridges(&mut w)
     }
     prepare(&mut w);
     let mut names = Names::new(rules);

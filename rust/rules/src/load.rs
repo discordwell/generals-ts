@@ -36,6 +36,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
     Some(match token {
         b"AIData" => unless!(TAiData::parseAiDataDefinition),
         b"Armor" => unless!(ArmorStore::parseArmorDefinition),
+        b"Bridge" => unless!(Rules::parseTerrainBridgeDefinition),
         b"CommandButton" => unless!(Rules::parseCommandButtonDefinition),
         b"CommandSet" => unless!(Rules::parseCommandSetDefinition),
         b"CrateData" => unless!(Rules::parseCrateTemplateDefinition),
@@ -79,6 +80,8 @@ impl Rules {
             "Science.ini",
             "Default\\Multiplayer.ini",
             "Multiplayer.ini",
+            "Default\\Roads.ini",
+            "Roads.ini",
             "Rank.ini",
             "Default\\PlayerTemplate.ini",
             "PlayerTemplate.ini",

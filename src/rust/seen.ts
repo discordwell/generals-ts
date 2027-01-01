@@ -1,12 +1,12 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
+  AudioEventRTS, BodyDamageType, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
 } from '../engine/all.ts'
 
 /** What logic.ts reads the words with */
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18, STREAM = 19
+const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, RADAR = 18, STREAM = 19, HIDDEN = 50, ONCE = 51
 const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate'), key_ProjectileStreamUpdate = new StaticNameKey('ProjectileStreamUpdate')
 const NOT_SHARED = 0xffffffff
 
@@ -106,6 +106,16 @@ export function readMore(kind: number, audience: number, player: number, words: 
       if (cannon) seeUplink(cannon, status, laser, scorch, at)
       return true
     }
+    case HIDDEN: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable(), isHidden = words.int !== 0
+      draw?.setDrawableHidden(isHidden)
+      return true
+    }
+    case ONCE: {
+      const who = words.int, name = words.text, key = `${who} ${name}`
+      if (!G.TheAudio!.isCurrentlyPlaying(loops.get(key) ?? 0)) loops.set(key, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      return true
+    }
     case RADAR: {
       const event = words.int as RadarEventType, thing = logic.findObjectByID(words.int), pos = words.coord()
       if (!isHeard(audience, player)) return true
@@ -145,5 +155,18 @@ function seeUplink(cannon: ParticleUplinkCannonUpdate, status: PUCStatus, laser:
   if (scorch) {
     const radius = beamUpdate.getTemplateLaserRadius() * beamUpdate.getLaserRadiusUpdate().getWidthScale() * data.m_scorchMarkScalar
     G.TheGameClient!.addScorch(at, radius, GameClientRandomValue(Scorches.SCORCH_1, Scorches.SCORCH_4) as Scorches)
+  }
+}
+
+/** A bridge that breaks, or is whole again, is drawn so here and on the radar, and here too no way leads over it. What becomes of those who stand on it Rust says. */
+export function seeBridge(bridge: Thing): void {
+  const state = bridge.getBodyModule()!.getDamageState()
+  for (let it = G.TheTerrainLogic!.getFirstBridge(); it; it = it.getNext()) {
+    const info = it.peekBridgeInfo(), before = info.curDamageState
+    if (info.bridgeObjectID !== bridge.getID() || before === state) continue
+    info.curDamageState = state
+    if (before !== BodyDamageType.BODY_RUBBLE && state !== BodyDamageType.BODY_RUBBLE) continue
+    G.TheAI!.pathfinder()!.changeBridgeState(it.getLayer(), before === BodyDamageType.BODY_RUBBLE)
+    G.TheRadar!.queueTerrainRefresh()
   }
 }

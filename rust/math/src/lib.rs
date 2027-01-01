@@ -15,6 +15,7 @@ pub mod frustum;
 #[rustfmt::skip]
 #[allow(clippy::all)]
 pub mod gamemath;
+pub mod line2d;
 pub mod lineseg;
 pub mod matrix3;
 pub mod matrix3d;

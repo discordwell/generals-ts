@@ -2,7 +2,6 @@
 //! goes as the crates learn to read it, and all of it when this engine starts a map by itself.
 
 use fields::fields;
-use ground::Bridge;
 use xfer::State;
 
 fields! {
@@ -12,9 +11,8 @@ fields! {
         game: Vec<u8>, state;
         /// The map's own rules, map.ini and solo.ini, as far as it has them
         rulesOfMap: Vec<Vec<u8>>, state;
-        /// What the game has made of the map: the height of each point, and the bridges
+        /// What the game has made of the map: the height of each point
         heights: Vec<u8>, state;
-        bridges: Vec<Bridge>, state;
         /// Of each player whether he can win and lose
         takesPart: Vec<bool>, state;
         /// What one has to have lost: bits of VictoryType

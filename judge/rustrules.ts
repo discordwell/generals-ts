@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
+  type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, TerrainRoadType, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
@@ -71,6 +71,7 @@ function putAll(before: string): void {
   G.TheRankInfoStore!.m_rankInfos.forEach((it, i) => put('RankInfo', `${before}${i + 1}`, copy(last(it!))))
   for (let it = G.TheControlBar!.m_commandButtons; it; it = it.m_next) put('CommandButton', before + it.m_name, copy(last(it)))
   for (let it = G.TheControlBar!.m_commandSets; it; it = it.m_next) put('CommandSet', before + it.m_name, copy(last(it)))
+  for (let it = G.TheTerrainRoads!.m_bridgeList; it; it = it.m_next) put('TerrainRoadType', before + it.m_name, { ...copy(it), m_next: null })
   put('MultiplayerSettings', `${before}all`, copy(G.TheMultiplayerSettings!))
   put('TAiData', `${before}all`, { ...copy(G.TheAI!.getAiData()!), m_sideInfo: listed(G.TheAI!.getAiData()!.m_sideInfo).sort(bySide).map(skills), m_sideBuildLists: listed(G.TheAI!.getAiData()!.m_sideBuildLists).sort(bySide).map(it => ({ ...it, m_buildList: listed(it.m_buildList) })) })
   put('GlobalData', `${before}all`, { ...copy(G.TheWritableGlobalData!), m_defaultStartingCash: G.TheWritableGlobalData!.m_defaultStartingCash.countMoney() })
@@ -238,7 +239,7 @@ tables.PhysicsBehaviorModuleData = p.getNthFieldParse(p.getCount() - 1)!
 /** The name of a field says little where a function reads into the whole. */
 const byToken: Record<string, readonly FieldParse[]> = {
   ThingTemplate: ThingTemplate.s_objectFieldParseTable as readonly FieldParse[], UpgradeTemplate: UpgradeTemplate.m_upgradeFieldParseTable as readonly FieldParse[], SpecialPowerTemplate: SpecialPowerTemplate.getFieldParse() as readonly FieldParse[],
-  PlayerTemplate: PlayerTemplate.getFieldParse() as readonly FieldParse[], CrateTemplate: CrateTemplate.TheCrateTemplateFieldParseTable as readonly FieldParse[],
+  PlayerTemplate: PlayerTemplate.getFieldParse() as readonly FieldParse[], CrateTemplate: CrateTemplate.TheCrateTemplateFieldParseTable as readonly FieldParse[], TerrainRoadType: TerrainRoadType.m_terrainBridgeFieldParseTable as readonly FieldParse[],
   CommandButton: G.TheControlBar!.m_commandButtons!.getFieldParse() as readonly FieldParse[], CommandSet: G.TheControlBar!.m_commandSets!.friend_getFieldParse() as readonly FieldParse[],
 }
 for (const [name, table] of Object.entries(byToken)) {

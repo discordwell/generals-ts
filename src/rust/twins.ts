@@ -4,7 +4,7 @@ import {
   ActiveBody, type ExitDoorType, G, type GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, type ScienceType, type Team, type ThingTemplate, type VeterancyLevel,
 } from '../engine/all.ts'
-import { readPowers } from './seen.ts'
+import { readPowers, seeBridge } from './seen.ts'
 import { seeBonus, seeDisguise, seeStatus } from './small.ts'
 import type { Words } from './words.ts'
 
@@ -91,6 +91,7 @@ export function readThing(words: Words, logic: GameLogic, templates: readonly Th
     body.m_maxHealth = most
     body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
     body.m_currentHealth = health
+    if (thing.isKindOf(KindOfType.KINDOF_BRIDGE)) seeBridge(thing)
   }
   if (mask & NEW && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
     // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.

@@ -2,7 +2,7 @@
 
 use files::FileSystem;
 use ground::TerrainLogic;
-use math::basetype::{Coord3D, REAL_TO_INT};
+use math::basetype::{Coord2D, Coord3D, REAL_TO_INT, Region2D};
 use object::*;
 use partition::PartitionManager;
 use std::collections::BTreeMap;
@@ -56,16 +56,20 @@ fn load(file: &str, beside: &str, rules: &Arc<Rules>) -> (World, std::result::Re
     let mut empty = logic::begin(Order::Exact, 0, rules.clone(), 16, threads.clone());
     let ground = saves::SavedGame::read(&bytes).and_then(|game| game.ground(rules, true)).unwrap_or_else(|error| panic!("{file}: {}", error.0));
     logic::newMap(&mut empty, ground.expect("a map"));
+    ground::loadBridges(&mut empty);
     (empty, saves::load(&bytes, rules.clone(), Order::Exact, 0, threads).map_err(|error| error.0))
 }
-fn rules() -> Arc<Rules> {
+fn files() -> Arc<FileSystem> {
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }
     files.init(first);
-    Arc::new(Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")).finish(30))
+    Arc::new(files)
+}
+fn rules() -> Arc<Rules> {
+    Arc::new(Rules::load(&files()).unwrap_or_else(|error| panic!("{error}")).finish(30))
 }
 
 fn places(w: &W, from: &mut Words, tally: &mut Tally) {
@@ -95,7 +99,32 @@ fn places(w: &W, from: &mut Words, tally: &mut Tally) {
     let ways = &ground.m_waypoints.0;
     let ours =
         ways.iter().flat_map(|way| [way.m_id, way.m_links.len() as i32].into_iter().chain(way.m_links.iter().map(|link| ways[*link as usize].m_id))).collect();
-    tally.same("waypoints", from.list(), ours, || "all".into())
+    tally.same("waypoints", from.list(), ours, || "all".into());
+    bridges(ground, from, tally)
+}
+
+fn bridges(ground: &TerrainLogic, from: &mut Words, tally: &mut Tally) {
+    let count = from.int() as usize;
+    tally.same("bridges", count, ground.m_bridges.len(), || "all".into());
+    let none = ground::Bridge::default();
+    for i in 0..count {
+        let bridge = ground.m_bridges.get(i).unwrap_or(&none);
+        let ends = [bridge.from, bridge.to, bridge.fromLeft, bridge.fromRight, bridge.toLeft, bridge.toRight];
+        let of = || format!("the {i}th, {}", bridge.m_templateName);
+        tally.same("layer of a bridge", from.int(), bridge.m_layer.0, of);
+        tally.same("where a bridge lies", [(); 6].map(|()| from.pos()), ends, of);
+        tally.same("how wide it is", from.real(), bridge.bridgeWidth, of);
+        for _ in 0..from.int() {
+            let (x, y) = (from.real(), from.real());
+            let (pos, corner) = (Coord3D { x, y, z: 0.0 }, |at: Real| (at / 10.0).floor() * 10.0);
+            let lo = Coord2D { x: corner(x), y: corner(y) };
+            let cell = Region2D { lo, hi: Coord2D { x: lo.x + 10.0, y: lo.y + 10.0 } };
+            tally.same("height of a bridge", from.real(), bridge.getBridgeHeight(&pos), of);
+            let is = [bridge.isPointOnBridge(&pos), bridge.isCellOnEnd(&cell), bridge.isCellOnSide(&cell), bridge.isCellEntryPoint(&cell)];
+            let bits = is.iter().enumerate().map(|(bit, it)| i32::from(*it) << bit).sum();
+            tally.same("who is on a bridge", from.int(), bits, || format!("{x} {y} of the {i}th"))
+        }
+    }
 }
 
 fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
@@ -177,8 +206,39 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
     }
 }
 
+/// Of each map in the archives: its bridges, those with a thing of their own by its name, and everything else on it that has one of these modules
+fn listOfMaps(rules: &Rules, modules: &[String]) {
+    let files = files();
+    for path in files.getFileListInDirectory(b"Maps\\", b"*.map", true) {
+        let Some(bytes) = files.readFile(&path).and_then(files::decompressData) else { continue };
+        let ground = match TerrainLogic::loadMap(&bytes, rules.TheNameKeyGenerator.clone(), (0.0, 0.0), true) {
+            Ok(ground) => ground,
+            Err(_) => continue,
+        };
+        let drawn = ground.bridgesBetweenPoints(rules).len();
+        let mut found: BTreeMap<String, usize> = BTreeMap::new();
+        for object in &ground.objects {
+            let at = rules.thingNamed(&object.m_objectName);
+            if at.is_none() {
+                continue;
+            }
+            let thing = rules.thing(at);
+            let has = |module: &String| thing.m_behaviorModuleInfo.iter().any(|info| info.first.as_bytes() == module.as_bytes());
+            if thing.m_isBridge || modules.iter().any(has) {
+                *found.entry(object.m_objectName.to_string()).or_default() += 1
+            }
+        }
+        println!("{path}: {drawn} bridges between two points, {found:?}")
+    }
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
+    if let [word, modules @ ..] = &words[..]
+        && word == "maps"
+    {
+        return listOfMaps(&rules(), modules);
+    }
     let rules = rules();
     for [file, beside, answers] in words.as_chunks::<3>().0 {
         let data = std::fs::read(answers).unwrap_or_else(|error| panic!("{answers}: {error}"));

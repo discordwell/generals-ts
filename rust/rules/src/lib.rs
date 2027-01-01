@@ -24,6 +24,7 @@ mod aidata;
 mod armor;
 mod armorset;
 mod bones;
+mod bridgemodel;
 pub mod classes;
 mod controlbar;
 mod cratesystem;
@@ -44,6 +45,7 @@ mod rankinfo;
 mod science;
 mod specialpower;
 mod store;
+mod terrainroads;
 mod thingtemplate;
 mod upgrade;
 mod weapon;
@@ -71,6 +73,7 @@ pub use rankinfo::*;
 pub use science::*;
 pub use specialpower::*;
 pub use store::*;
+pub use terrainroads::*;
 pub use thingtemplate::*;
 pub use upgrade::*;
 pub use weapon::*;
@@ -118,6 +121,8 @@ pub struct Rules {
     pub m_nextTemplateID: u16,
     pub moduleDatas: ModuleDatas,
     pub theBones: Bones,
+    /// Of the files of roads only the bridges
+    pub TheTerrainRoads: Overridables<TerrainRoadType>,
     // These have only their names yet.
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,

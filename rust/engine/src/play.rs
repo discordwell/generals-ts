@@ -35,11 +35,7 @@ impl Play {
         }
         let rules = rules.finish(30);
         let threads = Arc::new(Threads::new(threads));
-        let prepare = |w: &mut World| {
-            w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
-            // The newest stands first in the list.
-            handed.bridges.into_iter().rev().for_each(|bridge| ground::addBridge(w, bridge))
-        };
+        let prepare = |w: &mut World| w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
         let rules = Arc::new(rules);
         let mut w = saves::loadOn(&handed.game, rules.clone(), Order::Fast(1), handed.seed, threads, prepare)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));

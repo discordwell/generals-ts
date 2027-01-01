@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of BridgeScaffoldBehavior.cpp and BridgeScaffoldBehavior.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: of BridgeScaffoldBehavior.cpp what the original saves of it. It stands still: only the repair of a bridge sets it in motion, and nobody can order that.
 
 use enums::*;
 use fields::fields;
@@ -45,5 +45,5 @@ fields! {
 class!(BridgeScaffoldBehavior = classes::BRIDGE_SCAFFOLD_BEHAVIOR, private, is UpdateModule BehaviorModule);
 
 impl BridgeScaffoldBehavior {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("BridgeScaffoldBehavior.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| UPDATE_SLEEP_FOREVER), ..ModuleClass::of::<Self>() };
 }

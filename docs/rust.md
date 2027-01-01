@@ -193,6 +193,8 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **What is small:** the static variable by which the original lets the first `UpgradedBoost` that is ever looked at decide for all others is left out, in Original too. What an academy advises after a game is not counted. The bones of a detector, the shimmer of who hides and the mark below a horde are the page's (`src/rust/small.ts`); a bomb truck does not show a new disguise by the crate that draws.
 - **Saved games:** the blocks of the scripts and of what each player has seen go on as they were read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
   before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
+- **Bridges** break as in the original. Nobody can order one to be repaired there either (`ActionManager::canRepairObject` refuses every bridge, in both games), so the scaffolds for it are left out. Different: a loaded game knows at once which bridges are broken, in the original it learns that when the next one breaks, and until then units drive over them.
+- **Trains** have their turn as a whole, in one deed, since each car moves the next one. Left out: how loud a joint of the track and an impact are, which goes by speed and mass.
 - **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
 
 ## Building
@@ -376,7 +378,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `economy` | What one may build and where, selling, dozers and workers, production and its doors, docks, trucks and supplies, what a building spawns, and the holes out of which the GLA builds again |
 | `air` | What flies: airfields with their hangars and runways, and who takes off and lands there; the helicopter that carries people and supplies |
 | `thing` | What every object does, so far little more than being disabled |
-| `small` | What many have and is small: who hides and who finds him, healing, buildings that repair themselves, oil, speaker towers, upgrades and what each changes, crates of all kinds with saboteurs, hijackers and pilots, what happens when something is made. Rails and bridges have only their fields |
+| `small` | What many have and is small: who hides and who finds him, healing, buildings that repair themselves, oil, speaker towers, upgrades and what each changes, crates of all kinds with saboteurs, hijackers and pilots, what happens when something is made, bridges and trains |
 | `teams` | Teams of scripts and computer players: the kinds that a map has, how one is made, filled, sent off and ended, and the scripts that hang on it |
 | `computer` | Computer players: where the base lies, what comes next, which dozer builds it, teams and whom they recruit, supplies and trucks, sciences and upgrades, whom they hate, what defends the base, where a superweapon goes |
 | `logic` | The list of module classes, who comes and goes, the frame |

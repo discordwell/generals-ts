@@ -65,6 +65,10 @@ pub enum Seen {
     Deselected { who: ObjectID },
     /// So far from where it stands it is seen from now on, turned with it: one that collapses, a missile that shakes while its engine starts
     Offset { who: ObjectID, offset: Coord3D },
+    /// Drawable::setDrawableHidden: nobody sees it, or everybody again.
+    Hidden { who: ObjectID, isHidden: bool },
+    /// A sound by its name from a thing, if it does not still hear itself saying the same
+    Once { name: AsciiString, who: ObjectID },
     /// Something at a place that a player should look at: RadarEventType
     Radar { event: i32, who: ObjectID, pos: Coord3D },
     /// In the base of a player something is done: words, voices, floating numbers and marks on the radar are the page's (src/rust/base.ts). What `who`, `by` and `number` are says each kind.

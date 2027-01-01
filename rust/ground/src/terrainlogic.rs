@@ -18,7 +18,9 @@
 
 //! Translated to Rust and changed: TerrainLogic.cpp and W3DTerrainLogic.cpp.
 
-use crate::{Areas, Bridge, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MapFile, MapObject, PolygonTrigger, SidesInfo, Waypoint, Waypoints, WorldHeightMap, word};
+use crate::{
+    Areas, Bridge, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MapFile, MapObject, PolygonTrigger, SidesInfo, TrainTrack, Waypoint, Waypoints, WorldHeightMap, word,
+};
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, ICoord3D, REAL_TO_INT, REAL_TO_INT_FLOOR, Region2D, Region3D, sqr};
@@ -28,6 +30,7 @@ use math::tri::Point_In_Triangle_2D;
 use math::trig::{Cos, Sin, Sqrt};
 use math::vector3::Vector3;
 use object::*;
+use std::sync::{Arc, Mutex};
 use text::NameKeyGenerator;
 use world::{One, World};
 use xfer::State;
@@ -77,6 +80,8 @@ pub struct TerrainLogic {
     pub sides: Vec<SidesInfo>,
     pub teams: Vec<formats::datachunk::Dict>,
     names: NameKeyGenerator,
+    /// Those on which a train has run so far, each with the number of its first waypoint
+    pub(crate) tracks: Mutex<Vec<(i32, Arc<TrainTrack>)>>,
     /// For a test: a level field, with its middle at 0, 0, which no map has
     field: Option<Region3D>,
 }
@@ -237,6 +242,9 @@ impl TerrainLogic {
     /// Find the bridge at a location.
     pub fn findBridgeAt(&self, pos: &Coord3D) -> Option<&Bridge> {
         self.m_bridges.iter().find(|bridge| bridge.isPointOnBridge(pos))
+    }
+    pub fn findBridgeAt_mut(&mut self, pos: &Coord3D) -> Option<&mut Bridge> {
+        self.m_bridges.iter_mut().find(|bridge| bridge.isPointOnBridge(pos))
     }
     /// Note that the layer value will be used to resolve crossing bridges.
     pub fn findBridgeLayerAt(&self, pos: &Coord3D, layer: PathfindLayerEnum) -> Option<&Bridge> {

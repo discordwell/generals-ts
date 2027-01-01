@@ -18,6 +18,7 @@ object = { path = "../object" }
 contain = { path = "../contain" }
 damage = { path = "../damage" }
 economy = { path = "../economy" }
+ground = { path = "../ground" }
 players = { path = "../players" }
 powers = { path = "../powers" }
 weapons = { path = "../weapons" }

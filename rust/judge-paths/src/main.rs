@@ -262,10 +262,8 @@ fn compareCells(file: &str, game: &str, rules: Arc<Rules>, show: u32) {
     }
     let begin = Instant::now();
     let prepare = |w: &mut World| {
-        // The bridges are made by the map, which nobody reads for that yet, and no file without a picture says what has been dug.
-        let ground = there.the::<TerrainLogic>();
-        w.the_mut::<TerrainLogic>().m_map.m_data = ground.m_map.m_data.clone();
-        ground.m_bridges.iter().rev().for_each(|bridge| ground::addBridge(w, bridge.clone()))
+        // No file without a picture says what has been dug.
+        w.the_mut::<TerrainLogic>().m_map.m_data = there.the::<TerrainLogic>().m_map.m_data.clone()
     };
     let here = saves::loadOn(&read(game), rules, Order::Exact, 1, threads(), prepare).unwrap_or_else(|error| panic!("{game}: {}", error.0));
     println!("loaded in {:.0} ms", begin.elapsed().as_secs_f64() * 1e3);

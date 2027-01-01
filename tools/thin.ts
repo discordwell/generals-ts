@@ -349,6 +349,86 @@ const steps: Record<string, () => Promise<void>> = {
     check((await game.windows()).some(window => /ScoreScreen/.test(window.name)), 'the score is there')
   },
 }
+/** Only when asked for by name, on a map that has such a thing */
+const extra: typeof steps = {
+  /** Over a bridge, and then, if it has towers, it is shot down under one who stands on it: --map "Killing Fields" --only bridge */
+  async bridge() {
+    const bridge = await game.ask(() => {
+      const { G, Coord3D } = Engine, all: { tower: number; id: number; name: string; from: { x: number; y: number }; to: { x: number; y: number }; z: number }[] = []
+      for (let it = G.TheTerrainLogic!.getFirstBridge(); it; it = it.getNext()) {
+        const { from, to, bridgeObjectID } = it.peekBridgeInfo(), z = it.getBridgeHeight(new Coord3D((from.x + to.x) / 2, (from.y + to.y) / 2, 0), null)
+        all.push({ tower: it.peekBridgeInfo().towerObjectID[0]!, id: bridgeObjectID, name: it.getBridgeTemplateName(), from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y }, z })
+      }
+      return all.find(it => it.tower !== 0) ?? all[0]
+    })
+    if (!bridge) return check(false, 'the map has a bridge')
+    const { from, to, id } = bridge, length = Math.hypot(to.x - from.x, to.y - from.y), along = { x: (to.x - from.x) / length, y: (to.y - from.y) / length }
+    /** So far from its beginning, along it */
+    const on = (far: number): { x: number; y: number } => ({ x: from.x + along.x * far, y: from.y + along.y * far })
+    const farAlong = async (thing: number): Promise<number> => {
+      const at = (await look(thing))!
+      return (at.x - from.x) * along.x + (at.y - from.y) * along.y
+    }
+    const known = new Set(await things('KINDOF_CAN_ATTACK', true)), begin = on(-120)
+    await game.ask(putTanks, { count: 3, theirs: 0, x: begin.x, y: begin.y })
+    await wait(4)
+    const [first, ...others] = (await things('KINDOF_CAN_ATTACK', true)).filter(id => !known.has(id))
+    await selectIt(first!)
+    const beyond = on(length + 60)
+    await lookAt(beyond.x, beyond.y)
+    await wait(4)
+    let at = await onScreen(beyond.x, beyond.y)
+    await click(at.x, at.y)
+    let least = Infinity
+    for (let round = 0; round < 80 && (await farAlong(first!)) < length + 30; round++) {
+      await wait(10)
+      const where = await farAlong(first!)
+      if (where > 30 && where < length - 30) least = Math.min(least, (await look(first!))!.z - bridge.z)
+      if (round === 15) await lookAt(on(length / 2).x, on(length / 2).y)
+      if (where > length / 2 - 30 && where < length / 2 + 30) await shot('bridge-over')
+    }
+    check((await farAlong(first!)) >= length + 30, `over the bridge ${bridge.name} to the other side: ${(await farAlong(first!)).toFixed()} along its ${length.toFixed()}`)
+    check(Math.abs(least) < 8, `and on top of it: ${least.toFixed(1)} beside its height`)
+    if (bridge.tower === 0) return console.log('    Nobody can shoot at a bridge that is drawn between two points.')
+    // Back again, and stop in the middle
+    const middle = on(length / 2), home = on(-60)
+    await selectIt(first!)
+    await lookAt(home.x, home.y)
+    await wait(4)
+    at = await onScreen(home.x, home.y)
+    await click(at.x, at.y)
+    for (let round = 0; round < 200 && (await farAlong(first!)) > length / 2 + 15; round++) await wait(2)
+    await game.page.keyboard.press('s')
+    await wait(20)
+    check(Math.abs((await farAlong(first!)) - length / 2) < 60, `it stops on the bridge: ${(await farAlong(first!)).toFixed()} along its ${length.toFixed()}`)
+    await selectIt(others[0]!)
+    await game.ask(id => {
+      const { G, GameMessage_Type } = Engine, msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_FORCE_ATTACK_OBJECT)
+      msg.appendObjectIDArgument(id)
+    }, bridge.tower)
+    const isBroken = (): Promise<boolean> => game.ask(id => Engine.G.TheGameLogic!.findObjectByID(id)?.isEffectivelyDead() ?? true, id)
+    await lookAt(middle.x, middle.y)
+    const before = (await look(id))!.health
+    for (let round = 0; round < 150 && !(await isBroken()); round++) {
+      await wait(20)
+      if (round === 5) await shot('bridge-shot-at')
+    }
+    check(await isBroken(), `the bridge is shot down: health ${before}, then ${(await look(id))?.health ?? 'gone'}`)
+    await wait(10)
+    await shot('bridge-breaks')
+    await wait(100)
+    check((await look(first!)) === null || (await look(first!))!.health <= 0, `who stood on it is dead: ${(await look(first!))?.health ?? 'gone'}`)
+    await shot('bridge-broken')
+    await selectIt(others[1]!)
+    await lookAt(beyond.x, beyond.y)
+    await wait(4)
+    at = await onScreen(beyond.x, beyond.y)
+    await click(at.x, at.y)
+    await wait(400)
+    const where = await farAlong(others[1]!)
+    check(where < 30 || where > length + 30, `nobody drives over a broken bridge: ${where.toFixed()} along its ${length.toFixed()}`)
+  },
+}
 const lookAround = () => game.ask(() => eyes.look())
 /** What the game tells the player at this moment, what waits for a place, and the last orders. */
 const said = (): Promise<string> => game.ask(() => {
@@ -460,8 +540,8 @@ function putTanks({ count, theirs = count, x, y }: { count: number; theirs?: num
 }
 
 try {
-  for (const [name, step] of Object.entries(steps)) {
-    if (only && !only.has(name)) continue
+  for (const [name, step] of [...Object.entries(steps), ...Object.entries(extra)]) {
+    if (only ? !only.has(name) : name in extra) continue
     console.log(`-- ${name}`)
     await step()
   }

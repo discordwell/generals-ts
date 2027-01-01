@@ -372,6 +372,8 @@ mod kind {
     pub const PING: u32 = 26;
     pub const ICON: u32 = 27;
     pub const SUB_OBJECTS: u32 = 28;
+    pub const HIDDEN: u32 = 50;
+    pub const ONCE: u32 = 51;
 }
 /// Its kind, for whom it is (two words), and what it says.
 fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
@@ -493,6 +495,15 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, kind::UPLINK);
             to.extend([who.0 as u32, status.0 as u32, laser.0 as u32, *scorch as u32]);
             to.extend(coord(at))
+        }
+        Seen::Hidden { who, isHidden } => {
+            begin(to, kind::HIDDEN);
+            to.extend([who.0 as u32, *isHidden as u32])
+        }
+        Seen::Once { name, who } => {
+            begin(to, kind::ONCE);
+            to.push(who.0 as u32);
+            text(to, name)
         }
         Seen::Radar { event, who, pos } => {
             begin(to, kind::RADAR);

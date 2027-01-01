@@ -1,6 +1,6 @@
 //! Calls to a crate that lies above.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicPtr, Ordering::Relaxed};
@@ -84,13 +84,17 @@ impl<F: Copy + 'static> Slot<F> {
     }
 }
 
-static MISSING: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
+static MISSING: Mutex<BTreeMap<&str, u64>> = Mutex::new(BTreeMap::new());
 
 /// Stands where something of the original has not been written yet. The game goes on, and the page says what it is.
 pub fn notYet(what: &'static str) {
-    MISSING.lock().unwrap().insert(what);
+    *MISSING.lock().unwrap().entry(what).or_default() += 1
 }
 /// What was asked for so far and is not there yet.
 pub fn missing() -> Vec<&'static str> {
-    MISSING.lock().unwrap().iter().copied().collect()
+    MISSING.lock().unwrap().keys().copied().collect()
+}
+/// The same with how often, and from here on it counts anew.
+pub fn missingTimes() -> BTreeMap<&'static str, u64> {
+    std::mem::take(&mut MISSING.lock().unwrap())
 }

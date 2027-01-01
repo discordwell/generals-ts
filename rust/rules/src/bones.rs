@@ -199,6 +199,14 @@ impl Bones {
     pub(crate) fn of(files: &Arc<FileSystem>) -> Self {
         Bones { files: Some(files.clone()), ..Default::default() }
     }
+    /// The parts of a model, each with its place in it, and the file with all of it
+    pub(crate) fn partsOf(&self, model: &[u8]) -> Option<(Vec<(AsciiString, Matrix3D)>, Vec<u8>)> {
+        let files = self.files.as_ref()?;
+        let mut models = self.models.lock().unwrap();
+        let it = models.pose(files, model, b"", false, 1.0)?;
+        let parts = it.parts.iter().map(|(name, bone)| ((*name).clone(), it.bones[*bone])).collect();
+        Some((parts, readModel(files, &[&model.to_ascii_lowercase()[..], b".w3d"].concat())?))
+    }
     fn validateStuff(&self, draw: &W3DModelDrawModuleData, info: &ModelConditionInfo, scale: Real, standardPublicBones: &[AsciiString]) -> StateBones {
         let mut bones = StateBones::default();
         let Some(files) = &self.files else { return bones };
@@ -279,6 +287,10 @@ impl Model<'_> {
     }
 }
 
+fn readModel(files: &FileSystem, file: &[u8]) -> Option<Vec<u8>> {
+    [&b"Data/English/Art/W3D/"[..], b"Art/W3D/"].iter().find_map(|folder| files.readFile(&[folder, file].concat()))
+}
+
 /// What the files of models have for it: all that was read stays.
 #[derive(Default)]
 struct Models {
@@ -295,7 +307,7 @@ impl Models {
         if !self.tried.insert(file.clone()) {
             return;
         }
-        let Some(bytes) = [&b"Data/English/Art/W3D/"[..], b"Art/W3D/"].iter().find_map(|folder| files.readFile(&[folder, &file[..]].concat())) else { return };
+        let Some(bytes) = readModel(files, &file) else { return };
         let key = |name: &AsciiString| name.to_ascii_lowercase();
         for chunk in Chunks(&bytes) {
             match chunk.id {

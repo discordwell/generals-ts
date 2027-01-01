@@ -9,6 +9,7 @@
 //!         beside=FILE      what the saved game does not say of the map: judge/port.ts --beside writes it
 //!         save=OUT         the game as it stands then
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
+//!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
 use files::FileSystem;
@@ -136,6 +137,45 @@ fn turns(file: &str, words: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Each file as people play it: in the fast order, `steps` a second, for so many seconds. A line for what has become of it, and one for each thing that it has asked for and nobody has written, with how often.
+fn play(files: &[String], words: &[String]) {
+    let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('=')?.parse::<u32>().ok());
+    let (steps, seconds, threads) = (word("steps").unwrap_or(30), word("seconds").unwrap_or(180), word("threads").unwrap_or(1));
+    std::panic::set_hook(Box::new(|info| eprintln!("  {info}\n{}", whereOf(&std::backtrace::Backtrace::force_capture().to_string()))));
+    for file in files {
+        let rules = Arc::new(Arc::into_inner(theRules()).expect("nobody else has them yet").finish(steps));
+        let beside = file.replace(".sav", ".beside");
+        let beside = std::path::Path::new(&beside).exists().then_some(&beside[..]);
+        let (mut frame, mut slowest, begin) = (0, std::time::Duration::ZERO, std::time::Instant::now());
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<String, String> {
+            let mut w = load(file, beside, &rules, Order::Fast(1), threads as usize).map_err(|error| error.0.to_string())?;
+            let (from, began) = (w.frame, w.all::<object::Object>().count());
+            while w.frame < from + seconds * steps {
+                let begin = std::time::Instant::now();
+                logic::update(&mut w);
+                slowest = slowest.max(begin.elapsed());
+                frame = w.frame
+            }
+            Ok(format!("{began} things, then {}", w.all::<object::Object>().count()))
+        }));
+        let end = match result {
+            Ok(Ok(end)) => end,
+            Ok(Err(error)) => format!("NOT LOADED: {error}"),
+            Err(_) => "STOPPED".into(),
+        };
+        println!("{file}: to frame {frame}, {:.2} ms a frame, the slowest {slowest:.1?}: {end}", begin.elapsed().as_secs_f64() * 1e3 / f64::from(frame.max(1)));
+        for (what, times) in world::missingTimes() {
+            println!("  missing\t{times}\t{what}")
+        }
+    }
+}
+/// Of a trace of calls those that are ours
+fn whereOf(trace: &str) -> String {
+    let lines: Vec<&str> = trace.lines().collect();
+    let ours = |two: &&[&str]| two[1].trim_start().starts_with("at ") && !two[1].contains("rustc") && !two[1].contains("library/");
+    lines.windows(2).filter(ours).take(14).map(|two| format!("    {} {}\n", two[0].trim(), two[1].trim())).collect()
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     match (words.first().map(String::as_str), &words.get(1..)) {
@@ -146,6 +186,10 @@ fn main() {
                 eprintln!("{error}");
                 std::process::exit(1)
             }
+        }
+        (Some("play"), Some(words)) => {
+            let (options, files): (Vec<String>, Vec<String>) = words.iter().cloned().partition(|word| word.contains('='));
+            play(&files, &options)
         }
         (Some("where"), _) => println!("{}", std::env::current_exe().map(|path| path.display().to_string()).unwrap_or_default()),
         (Some("turns"), Some([file, words @ ..])) => {

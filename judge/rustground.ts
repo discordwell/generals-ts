@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region3D, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk, ref,
+  type Bridge, Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder } from './disk.ts'
@@ -91,6 +91,23 @@ function ask(): Uint8Array {
   const ways: number[] = []
   for (let way = ground.getFirstWaypoint(); way; way = way.getNext()) ways.push(way.getID(), way.getNumLinks(), ...Array.from({ length: way.getNumLinks() }, (_, n) => way.getLink(n)!.getID()))
   to.int(ways.length, ...ways)
+  const bridges: Bridge[] = []
+  for (let it = ground.getFirstBridge(); it; it = it.getNext()) bridges.push(it)
+  to.int(bridges.length)
+  for (const bridge of bridges) {
+    const { from, to: end, fromLeft, fromRight, toLeft, toRight, bridgeWidth } = bridge.peekBridgeInfo(), { lo, hi } = bridge.getBounds()
+    to.int(bridge.getLayer())
+    for (const { x, y, z } of [from, end, fromLeft, fromRight, toLeft, toRight]) to.reals(x, y, z)
+    to.reals(bridgeWidth)
+    to.int(200)
+    for (let i = 0; i < 200; i++) {
+      const pos = new Coord3D(real(lo.x - 15, hi.x + 15), real(lo.y - 15, hi.y + 15), 0), cell = new Region2D()
+      cell.lo.set_Real_Real(Math.floor(pos.x / 10) * 10, Math.floor(pos.y / 10) * 10)
+      cell.hi.set_Real_Real(cell.lo.x + 10, cell.lo.y + 10)
+      to.reals(pos.x, pos.y, bridge.getBridgeHeight(pos, null))
+      to.int([bridge.isPointOnBridge(pos), bridge.isCellOnEnd(cell), bridge.isCellOnSide(cell), bridge.isCellEntryPoint(cell)].reduce((all, it, bit) => all | (it ? 1 << bit : 0), 0))
+    }
+  }
 
   // Who is near
   const things: Thing[] = []
