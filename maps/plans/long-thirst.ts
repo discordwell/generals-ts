@@ -80,15 +80,17 @@ function make(): Scene {
     make.dock(make.place(at(x - inner * 330, 830)), make.place(at(x, 700)))
     make.dock(make.place(at(x - inner * 390, FRONT + 120)), make.place(front))
     make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
-    if (inner > 0) make.tech('TechRepairbay', make.place(at(canyon, 4930)), 0, 40, 40)
+    if (inner > 0) make.derrick(make.place(at(canyon, 4930)))
     make.derrick(make.place(at(x + inner * 330, 560)))
-    make.derrick(make.place(at(canyon, inner > 0 ? 3880 : 3400)))
+    // One in the mouth of each front base, and one in the canyon that two share.
+    make.derrick(make.place(at(x + inner * 560, FRONT + 250)))
+    if (inner > 0) make.derrick(make.place(at(canyon, 3880)))
   }
-  // On each rock oil at the side of the base below it, and a gun that looks over the river bed. Computers take what lies nearest first, and oil is worth more to them.
+  // On each rock oil and a gun, where it looks over the river bed. Computers send their first soldiers to what lies nearest as the crow flies, and the way up is four times as long: so the oil at the mouth of the base is clearly nearer.
   highs.forEach(({ place: [x, y] }) => {
     const out = Math.sign(y)
-    make.derrick(make.place([x, y + out * 110]))
-    make.tech('TechArtilleryPlatform', make.place([x, y - out * 100]), -out * 1.57, 40, 40)
+    make.derrick(make.place([x - 100, y - out * 110]))
+    make.tech('TechArtilleryPlatform', make.place([x + 90, y - out * 100]), -out * 1.57, 40, 40)
   })
   for (const side of [-1, 1]) {
     for (let k = 0; k < 4; k++) make.derrick(make.place([side * (900 + k * 1500), side * (120 + 60 * (k % 2))]))
