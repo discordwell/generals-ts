@@ -88,10 +88,8 @@ export const LANGameOptionsMenuFile = {
   localSlot: -1,
   hostSlot: -1,
   myName: '',
-  /** The rows of this menu are hidden, since the page has a longer list. */
-  isForMany: false,
-  /** So many points lower than usual the chat begins. */
-  lowered: 0,
+  /** Of a room for more than eight (roomForMany): what lies between the rows and the chat, whether the page has the list, and whether the chat has given it a part of its height. */
+  forMany: null as { between: GameWindow[]; isOn: boolean; isTall: boolean } | null,
   /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
   isAI: new Array<boolean>(ROWS).fill(false),
 }
@@ -330,54 +328,52 @@ export function lanUpdateSlotList(): void {
 
 /** What lies where the page has its list in a room for more than eight (src/browser/page/manyroom.ts). */
 const ROWS_OF_EIGHT = ['StaticTextTitle', 'StaticTextPlayers', 'StaticTextColor', 'StaticTextFaction', 'StaticTextTeam', 'StaticTextMapPreview', 'MapWindow', 'TextEntryMapDisplay', 'ButtonSelectMap']
-/** With more rows than this the list needs height more than the chat does. */
-const TALL = 40
-/** Shows or hides them, and says where they are: from the upper left corner to the lower right one, in points of the picture. `rows`: so many has the page's list, or none. Null: the menu is not there, or something lies over it. */
-export function roomForMany(rows: number): { left: number; top: number; right: number; bottom: number } | null {
-  const isMany = rows > 0
-  const parent = file.parentLanGameOptions
-  if (!parent || file.mapSelectLayout) return null
+/** With more rows than this the list needs height more than the chat does, which gives it a part of its own. */
+const TALL = 40, GIVEN = 0.25
+interface Corners { left: number; top: number; right: number; bottom: number }
+/** In points of the picture */
+function cornersOf(window: GameWindow): Corners {
+  const corner = new ICoord2D(), size = new ICoord2D()
+  window.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
+  window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
+  return { left: corner.x, top: corner.y, right: corner.x + size.x, bottom: corner.y + size.y }
+}
+/** The money and the limit of superweapons, with their words, which have no names: they hang somewhere below the menu. */
+function windowsBetween(window: GameWindow, top: number, bottom: number): GameWindow[] {
+  const all: GameWindow[] = []
+  for (let child = window.winGetChild(); child; child = child.winGetNext()) {
+    const at = cornersOf(child)
+    if (at.top >= top && at.top < bottom) all.push(child)
+    else if (at.top < top) all.push(...windowsBetween(child, top, bottom))
+  }
+  return all
+}
+/** Shows or hides what the page has in its list, and says where the list may be. `rows`: so many has it, or none. Null: the menu is not there, or something lies over it. */
+export function roomForMany(rows: number): Corners | null {
+  const isMany = rows > 0, parent = file.parentLanGameOptions, chat = file.listboxChatWindowLanGame
+  if (!parent || !chat || file.mapSelectLayout) return null
   const ofEach = [file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept].flat()
-  const all = [...ROWS_OF_EIGHT.map(name => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(`LanGameOptionsMenu.wnd:${name}`))), ...ofEach].filter(window => window !== null)
+  const eight = [...ROWS_OF_EIGHT.map(name => G.TheWindowManager!.winGetWindowFromId(parent, NAMEKEY(`LanGameOptionsMenu.wnd:${name}`))), ...ofEach].filter(window => window !== null), all = eight.map(cornersOf)
+  const box = { left: Math.min(...all.map(({ left }) => left)), top: Math.min(...all.map(({ top }) => top)), right: Math.max(...all.map(({ right }) => right)), bottom: Math.max(...all.map(({ bottom }) => bottom)) }
+  // The window of the browser may have another size at any time, and everything here with it. So what the chat had at first follows from what it has now.
+  const place = new ICoord2D(), now = cornersOf(chat), part = now.bottom - now.top
+  chat.winGetPosition(refTo(place, 'x'), refTo(place, 'y'))
+  const forMany = file.forMany ??= { between: windowsBetween(parent, box.bottom, now.top), isOn: false, isTall: false }, above = forMany.isTall ? Math.round(part * GIVEN / (1 - GIVEN)) : 0, height = part + above
+  const hidden = [...eight, ...forMany.between], isTall = rows > TALL, lowered = isTall ? Math.round(height * GIVEN) : 0
   // Whoever comes back from the choice of a map shows them again, and so does a menu that fades in.
-  if (isMany) for (const window of all) if (!window.winIsHidden()) window.winHide(true)
-  if (!isMany && file.isForMany) {
-    for (const window of all) window.winHide(false)
+  if (isMany) for (const window of hidden) if (!window.winIsHidden()) window.winHide(true)
+  if (!isMany && forMany.isOn) {
+    for (const window of hidden) window.winHide(false)
     lanUpdateSlotList() // Which of the marks of who is ready are seen it knows.
   }
-  file.isForMany = isMany
-  const corner = new ICoord2D(), size = new ICoord2D(), box = { left: Infinity, top: Infinity, right: 0, bottom: 0 }
-  for (const window of all) {
-    window.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
-    window.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
-    Object.assign(box, { left: Math.min(box.left, corner.x), top: Math.min(box.top, corner.y), right: Math.max(box.right, corner.x + size.x), bottom: Math.max(box.bottom, corner.y + size.y) })
+  forMany.isOn = isMany
+  if (isTall !== forMany.isTall) {
+    chat.winSetPosition(place.x, place.y - above + lowered)
+    chat.winSetSize(now.right - now.left, height - lowered)
+    forMany.isTall = isTall
   }
-  if (isMany && rows > TALL !== file.lowered > 0) lowerChat(parent, box.bottom, rows > TALL)
-  box.bottom += file.lowered
+  box.bottom = now.top - above + lowered - Math.ceil(height / 16)
   return G.TheShell!.top()?.m_update === LanGameOptionsMenuUpdate && !file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished() ? box : null
-}
-/** The chat gives half of its height to the list, and what lies between them goes down with it. Or it takes it back. */
-function lowerChat(parent: GameWindow, below: number, isLower: boolean): void {
-  const chat = file.listboxChatWindowLanGame!, corner = new ICoord2D(), size = new ICoord2D(), place = new ICoord2D()
-  chat.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
-  chat.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
-  const by = isLower ? Math.floor(size.y / 2) : -file.lowered, end = corner.y
-  const lower = (window: GameWindow): void => {
-    window.winGetPosition(refTo(place, 'x'), refTo(place, 'y'))
-    window.winSetPosition(place.x, place.y + by)
-  }
-  const lowerIn = (window: GameWindow): void => {
-    for (let child = window.winGetChild(); child; child = child.winGetNext()) {
-      child.winGetScreenPosition(refTo(corner, 'x'), refTo(corner, 'y'))
-      if (child === chat) continue
-      if (corner.y >= below && corner.y < end) lower(child)
-      else if (corner.y < below) lowerIn(child)
-    }
-  }
-  lowerIn(parent)
-  lower(chat)
-  chat.winSetSize(size.x, size.y - by)
-  file.lowered += by
 }
 /** As if the button for it had been pressed. */
 export function chooseMapForMany(): void {
@@ -541,8 +537,7 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
 
   file.s_isIniting = true
   file.s_startsWithMap = ''
-  file.isForMany = false
-  file.lowered = 0
+  file.forMany = null
   file.LANbuttonPushed = false
   file.LANisShuttingDown = false
 

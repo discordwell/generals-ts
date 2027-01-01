@@ -360,6 +360,7 @@ export class RelayRoom {
       if (this.running && member.game !== this.running) member.watch(this.running)
       this.members.push(member)
       this.sit(member, place)
+      member.waitsForSeat = this.phase === 'room' && place >= SLOTS
       if (this.members.length === 1) this.host = place
       else if (isOwner && !this.members.some(({ isOwner }) => isOwner)) {
         this.host = place
@@ -936,6 +937,7 @@ export class RelayRoom {
     this.sit(member, to)
     member.seat.isReady = false
     member.sitsOut = null
+    member.waitsForSeat = false
     // While he only watched another one may have chosen the same.
     for (const name of SOLE) if (to < SLOTS && this.hasAnother(member.seat, name, member.seat.values.get(name) || '-')) member.seat.values.delete(name)
     if (isHost) this.host = to
@@ -947,7 +949,13 @@ export class RelayRoom {
       if (to) this.reseat(member, to.place)
     }
     const end = Math.max(count, this.slots.findLastIndex(({ kind }) => kind === 'player') + 1)
+    const isLarger = end > Math.max(USUAL_SLOTS, this.slots.length)
     this.slots = Array.from({ length: end }, (_, place) => this.slots[place] ?? emptySeat(place))
+    // Whoever had the link before the host has made room for him did not come to watch.
+    for (const member of isLarger ? this.members.filter(({ waitsForSeat }) => waitsForSeat) : []) {
+      const to = this.slots.find(({ kind }) => kind === 'open')
+      if (to) this.reseat(member, to.place)
+    }
   }
   /** Whoever was left out is there, but where nobody may watch he does not either. */
   private sees({ sitsOut }: Member): boolean { return sitsOut === null || this.watch !== null }

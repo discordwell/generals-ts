@@ -14,6 +14,7 @@
 //   --map NAME        the host's map, one of ours or of the game. He gives it a name of his own, so it goes from him to all others. Else one for eight, as a larger one makes the room larger, and Meridian for more
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
+//   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
@@ -43,14 +44,14 @@ import type { GuestOptions, Saying } from './evening/guest.ts'
 import { type Came, enginesOf, type Evening, fallOf, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Deed, type Guest, guestsOf } from './evening/plan.ts'
-import { Network } from './netns.ts'
+import { type Line, Network } from './netns.ts'
 import { withOurMaps } from '../judge/ourmaps.ts'
 
 const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -72,8 +73,10 @@ const MAP = 'Rehearsal'
 const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
-const isServer = values.rooms === 'server'
-const map = values.map || (Number(values.size) > 8 ? 'Meridian' : 'Twilight Flame')
+const isServer = values.rooms === 'server', crowd = Number(values.crowd)
+/** The line of all who have no page, one for each of their connections as good as this. */
+const OF_THE_OTHERS: Line = { delay: 60, loss: 1 }
+const map = values.map || (Number(values.size) + crowd > 8 ? 'Meridian' : 'Twilight Flame')
 /** When all goes down: the host's page and every other guest's. */
 const falls: Deed[] = values.fall === undefined ? [] : [{ kind: 'close', at: Number(values.fall), seconds: 8 }]
 const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
@@ -135,7 +138,7 @@ async function run(): Promise<void> {
   const mine = guests.map((_, number) => number).filter(number => (number > 0 || isServer) && number % parts === part)
   if (isHost) rmSync(out, { recursive: true, force: true })
   mkdirSync(join(out, 'pictures'), { recursive: true })
-  const network = ours = new Network(`ev${process.pid % 10000}`, mine.map(number => guests[number]!.line))
+  const network = ours = new Network(`ev${process.pid % 10000}`, [...mine.map(number => guests[number]!.line), ...(isHost && crowd > 0 ? [OF_THE_OTHERS] : [])])
   const enter = (who: number | 'relay', words: string[], env: NodeJS.ProcessEnv = {}): ChildProcess => {
     const [command, ...rest] = [...network.words(who), ...Object.entries(env).map(([name, value]) => `${name}=${value}`), ...words]
     const child = spawn(command!, rest, { cwd: root, stdio: ['pipe', 'pipe', 'pipe'] })
@@ -192,13 +195,18 @@ async function run(): Promise<void> {
     const maps = isServer ? null : await mapsFor(work, folder)
     /** Who comes by the router has another address here for each line, so ROUTER stands in the link. */
     const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
+    /** As soon as the host has chosen the map: whoever comes into an empty room would be its host. */
+    const comeAll = (link: string): void => {
+      const code = new URL(ownLink(0, link)).pathname, many = enter(mine.length, [process.execPath, join(root, 'tools/crowd.ts'), `${key ? 'https' : 'http'}://${network.address(mine.length)}:${GUESTS_PORT}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12))], { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
+      createInterface(many.stdout!).on('line', line => say(`[the others] ${line}`))
+    }
     const isThere = new Set<number>()
     let overAt = Infinity
     const come = (number: number, address: string): void => {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
-        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
+        ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
         door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
@@ -212,6 +220,7 @@ async function run(): Promise<void> {
         else if (saying.kind === 'over') say(`${guest.name}: match ${saying.game} is over at frame ${saying.frame}, ${saying.how}`)
         else if (saying.kind === 'line' && line >= 0) network.set(line, saying.is === 'cut' ? { delay: 0, loss: 100 } : guest.line)
         if (number > 0) return
+        if (crowd > 0 && saying.kind === 'did' && saying.what.startsWith('chooses the map')) comeAll(link)
         if (saying.kind === 'match') {
           tell({ link, match: saying.game })
           if (plant === 'stop' && saying.game === 1) setTimeout(() => stop(program!), 50_000)

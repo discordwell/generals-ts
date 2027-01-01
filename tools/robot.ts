@@ -388,6 +388,13 @@ export class Robot {
   }
 
   /** In a room, before each of its games. The host waits until all are ready. */
+  /** In a room for more than eight the page has the list, and not the game (src/browser/page/manyroom.ts). */
+  async chooseArmy(place: number, army: number): Promise<string> {
+    const list = this.game.page.locator('.many select[aria-label=Army]')
+    if (!(await list.isVisible())) return this.choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${place}`, army)
+    await list.selectOption({ index: army })
+    return list.evaluate(select => (select as HTMLSelectElement).selectedOptions[0]!.text)
+  }
   async sit(army: number, people: number): Promise<void> {
     this.name = `army ${army}`
     await this.forget()
@@ -404,7 +411,7 @@ export class Robot {
       return { mine, people: slots.length, others: slots.filter(slot => slot !== game.getSlot(mine) && slot.isAccepted()).length, isReady: game.getSlot(mine)!.isAccepted(), isHost: game.amIHost() }
     }, null)
     const { mine, isHost } = await seats()
-    const chosen = await this.choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${mine}`, army)
+    const chosen = await this.chooseArmy(mine, army)
     this.say(`in the room at place ${mine}${isHost ? ', as the host' : ''}: ${chosen}`)
     if (isHost) {
       if (options.hosted) await this.game.page.getByLabel('Anti-maphack').check()

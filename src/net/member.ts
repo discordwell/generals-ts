@@ -134,6 +134,8 @@ export class Member {
   beside = ''
   /** When he was last seen there. */
   besideAt = -Infinity
+  /** He came to play, and there was no free slot for him. */
+  waitsForSeat = false
   /** A game has begun without him, since he was not ready. He sat at this place, and has it again behind that game. */
   sitsOut: number | null = null
   /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */

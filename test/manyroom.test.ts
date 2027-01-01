@@ -84,6 +84,17 @@ test('a room becomes larger and smaller: whoever sits behind its end moves to a 
   assert.equal(kinds(company), 'PP.P') // Where no place is free there are more of them.
 })
 
+test('whoever had the link before the host made room for more than eight has a place as soon as there is one, but for who wants to watch', () => {
+  const company = new Company(8), come = [0, 1, 2].map(() => company.come())
+  assert.deepEqual(come.map(({ client }) => client.room!.me), [SLOTS, SLOTS + 1, SLOTS + 2])
+  company.robots[3]!.client.tell({ kind: 'move', from: 3, to: SLOTS + 3 })
+  company.wait(1)
+  company.tell({ kind: 'slots', count: 12 })
+  company.wait(1)
+  assert.deepEqual(come.map(({ client }) => client.room!.me), [3, 8, 9])
+  assert.equal(company.robots[3]!.client.room!.me, SLOTS + 3)
+})
+
 test('free places are filled with computers and emptied again in one go, and whoever is ready stays so', () => {
   const company = new Company(3)
   company.tell({ kind: 'slots', count: 12 })

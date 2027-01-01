@@ -36,6 +36,10 @@ export interface Seats {
   starts: number
   /** How many, or 0 */
   teams: number
+  /** Of each at the beginning, what else there is to choose, and whether superweapons are limited */
+  cash: number
+  cashes: number[]
+  isLimited: boolean
   /** When the host means to start, by the clock of the relay's machine */
   startsAt: number | null
   /** Whoever has never chosen a name is asked for it. */
@@ -54,7 +58,7 @@ export type Wish =
   /** To an open slot, or null: to those who watch */
   | { kind: 'sit'; place: number | null }
   | { kind: 'count'; count: number } | { kind: 'map' } | { kind: 'fill'; level: Level | null } | { kind: 'slot'; place: number; becomes: 'open' | 'closed' | Level }
-  | { kind: 'teams'; teams: number } | { kind: 'starts'; at: number | null } | { kind: 'start without' }
+  | { kind: 'teams'; teams: number } | { kind: 'cash'; cash: number } | { kind: 'limit'; is: boolean } | { kind: 'starts'; at: number | null } | { kind: 'start without' }
 
 /** As the game's own list of them has them, one of each side. */
 function armies(): Armies {
@@ -127,7 +131,8 @@ export class ManySeats {
     const asksName = !this.hasAsked && new LANPreferences().get('UserName') === undefined
     this.hasAsked = true
     return {
-      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
+      me, isHost: me === host, isOpen: phase === 'room', map: map?.m_displayName ?? '', starts: map?.m_numStarts ?? 0, teams: G.TheLAN!.teams(), startsAt: G.TheLAN!.startTime(), asksName,
+      cash: G.TheLAN!.GetMyGame().getStartingCash().countMoney(), cashes: settings.getStartingMoneyList().map(money => money.countMoney()), isLimited: G.TheLAN!.GetMyGame().getSuperweaponRestriction() > 0, watching: seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name),
       rows: seats.filter(({ place }) => place < SLOTS).map(({ place, kind, name, isReady, isHere, values }) => {
         const { color, team } = deal!(place)
         return {
@@ -149,6 +154,8 @@ export class ManySeats {
       case 'fill': return wish.level ? lan.RequestFill('computer', wish.level) : lan.RequestFill('open')
       case 'slot': return this.change(room, wish.place, wish.becomes)
       case 'teams': return lan.RequestTeams(wish.teams)
+      case 'cash': return lan.RequestGameSetting('cash', wish.cash)
+      case 'limit': return lan.RequestGameSetting('limit', wish.is ? 1 : 0)
       case 'starts': return lan.RequestStartTime(wish.at)
       case 'start without': return StartPressed(true)
     }

@@ -1,5 +1,5 @@
 // The list of a room for more than eight. The game's window has eight rows, so from nine on this lies over them: everybody with his number, color, name and army and whether he is ready, in as many columns as make it easiest to read, as on a
-// stream. Each has the place of his number, so nothing moves when somebody comes or goes. Money, chat and the two buttons below it are the game's own. Names are written by strangers: they are only ever text here.
+// stream. Each has the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons below it are the game's own. Names are written by strangers: they are only ever text here.
 
 import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
 import { textOn } from '../../rust/match/list.ts'
@@ -16,8 +16,11 @@ const STYLE = `
   .many .until { color: var(--mark); font-size: 1.25em; font-weight: 700; font-variant-numeric: tabular-nums }
   .many .host { flex-basis: 100% }
   .many .host > span:not(:first-child) { margin-left: 1em }
+  .many label { display: flex; align-items: center; gap: .4em }
+  .many input[type=checkbox] { width: 1.1em; height: 1.1em; padding: 0 }
+  .many :disabled { opacity: .8 }
   .many input, .many select { box-sizing: border-box; padding: .15em .4em; border: 1px solid var(--edge); border-radius: .2em; background: #000; color: inherit; font: inherit }
-  .many input { width: 11em; font-weight: 600 }
+  .many input:not([type=checkbox]) { width: 11em; font-weight: 600 }
   .many button { padding: .15em .7em; border-radius: .2em; font-weight: 400 }
   .many ol { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 1em; min-height: 0; margin: 0; padding: 0; list-style: none; line-height: 1 }
   .many li { display: grid; grid-template-columns: 2.1em minmax(0, 1.1fr) minmax(0, 1fr) 1.3em; align-items: center; gap: .5em; min-height: 0; padding: 0 .3em 0 0; border: 0; border-bottom: 1px solid #fff1; overflow: hidden }
@@ -143,7 +146,14 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   count.addEventListener('change', () => send({ kind: 'count', count: Number(count.value) }))
   teams.addEventListener('change', () => send({ kind: 'teams', teams: Number(teams.value) }))
   host.append(make('span', '', 'Players'), count, make('span', '', 'Map'), map, make('span', '', 'Teams'), teams, make('span', '', 'Starts in'), startsIn, make('span', '', 'Fill with computers'), ...LEVELS.slice(1).map(([level, text]) => button(text, () => send({ kind: 'fill', level }))), button('None', () => send({ kind: 'fill', level: null })))
-  header.append(mine, state, host)
+  // What the game's window has between its rows and the chat. All see it, and the host changes it.
+  const goods = make('div'), cash = choice('Starting cash', []), limits = make('label'), limit = make('input')
+  limit.type = 'checkbox'
+  limits.append(limit, 'Limit superweapons')
+  cash.addEventListener('change', () => send({ kind: 'cash', cash: Number(cash.value) }))
+  limit.addEventListener('change', () => send({ kind: 'limit', is: limit.checked }))
+  goods.append(make('span', '', 'Cash'), cash, limits)
+  header.append(mine, goods, state, host)
   all.append(header, list)
   all.hidden = true
   canvas.after(style, all)
@@ -203,6 +213,11 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
     for (const [i, row] of rows.entries()) lines[i]!.element.classList.toggle('called', isCalling && waits.includes(row))
     without.hidden = !isHost || !isOpen || waits.length === 0
     host.hidden = !isHost || !isOpen
+    const cashes = [...new Set([...seats.cashes, seats.cash])].sort((a, b) => a - b)
+    if (cashes.join() !== [...cash.options].map(({ value }) => value).join()) cash.replaceChildren(...cashes.map(it => new Option(`$${it.toLocaleString('en-US')}`, String(it))))
+    cash.value = String(seats.cash)
+    limit.checked = seats.isLimited
+    cash.disabled = limit.disabled = !isHost || !isOpen
     if (![...count.options].some(({ value }) => value === String(rows.length))) count.add(new Option(String(rows.length), String(rows.length)))
     count.value = String(rows.length)
     teams.value = String(seats.teams)

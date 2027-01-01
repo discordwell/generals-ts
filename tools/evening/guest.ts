@@ -346,7 +346,7 @@ class Visitor {
     if (this.options.number === 0 && this.startedFor < 0) await this.settle()
     if (this.armyFor !== next) {
       this.armyFor = next
-      const army = await new Robot(this.seat()).choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${news.me}`, 1 + ((number + next) % 12))
+      const army = await new Robot(this.seat()).chooseArmy(news.me, 1 + ((number + next) % 12))
       return say({ kind: 'did', what: `chooses ${army === '' ? 'an army' : 'his army'}` })
     }
     if (!this.isHost) {

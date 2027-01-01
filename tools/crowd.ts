@@ -7,7 +7,7 @@
 //   --late N          so many are never ready: the host starts without them, or waits
 //   --gone N          so many lose their lines in the middle of the match, for 5 to 40 seconds
 //   --lead N          so many go for good after half a minute of the match, so that computers have armies and there is a war. They stay in the room
-//   --minutes N       of each match, until all of them go out of it, and the host is left. 0: they stay until it is over
+//   --minutes LIST    of each match, until all of them give up, and the host is left, but for those whose armies computers lead. 0: they stay until it is over
 //   --seed N          who does what
 // It ends when so many matches are over, or the room is.
 
@@ -24,12 +24,12 @@ const { values, positionals: [link] } = parseArgs({ allowPositionals: true, opti
   people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 if (!link) throw new Error('usage: node tools/crowd.ts LINK [--people 56] [--within 120], see the head of this file')
-const people = Number(values.people), within = Number(values.within) * 1000, minutes = Number(values.minutes), matches = Number(values.matches), dice = new Dice(Number(values.seed))
+const people = Number(values.people), within = Number(values.within) * 1000, lengths = values.minutes.split(',').map(Number), matches = Number(values.matches), dice = new Dice(Number(values.seed))
 const address = new URL(link), code = codeIn(address.pathname)
 const isThere = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address)).then(answer => answer.ok ? answer.text() : '', () => '')
-/** Beside the page's program, as the page finds it. */
-const program = /<script type="module" src="([^"]+)"/.exec(await fetch(address).then(answer => answer.text()))?.[1] ?? '/'
-const lineAddress = new URL('line', new URL(program, address)).href.replace(/^http/, 'ws')
+/** Beside the page's own programs, which a relay has in the folder of its sign. */
+const base = /<base href="([^"]+)"/.exec(await fetch(address).then(answer => answer.text()))?.[1] ?? '/'
+const lineAddress = new URL('line', new URL(base, address)).href.replace(/^http/, 'ws')
 
 const NAMES = ['Ada', 'Bruno', 'Cleo', 'Dario', 'Edda', 'Finn', 'Gustav', 'Hanna', 'Ivo', 'Jana', 'Karim', 'Lotte', 'Milan', 'Nora', 'Otto', 'Pia', 'Quirin', 'Rosa', 'Sami', 'Tilda', 'Uwe', 'Vera', 'Wanja', 'Xenia', 'Yusuf', 'Zora']
 const began = performance.now()
@@ -42,6 +42,8 @@ const spread = (list: readonly number[], digits = 1): string => {
   return sorted.length === 0 ? 'none' : `${at(0.5)}, ${at(0.95)}, ${at(1)}`
 }
 
+/** MSG_SELF_DESTRUCT, and nobody gets what he has: as orderToBytes of src/engine/networkorders.ts writes it */
+const GIVES_UP = Uint8Array.of(138, 17, 98, 2, 0)
 /** Where a second without a letter is a standstill: the host sends fifteen a second. */
 const SILENCE = 1000
 
@@ -60,6 +62,8 @@ class Visitor {
   private guest: Guest | null = null
   private player = 0
   private match = ''
+  /** Of this match */
+  private get minutes(): number { return lengths[Math.min(this.over, lengths.length - 1)]! }
   private frame = 0
   private seat = ''
   private hasLeft = false
@@ -135,6 +139,7 @@ class Visitor {
     } else if (mine.isReady) this.ready ??= (since - this.opensAt) / 1000
   }
   private askedAt = -Infinity
+  private gaveUpIn = ''
 
   // A match that a machine plays
 
@@ -192,11 +197,14 @@ class Visitor {
         break
       }
     }
-    if (!this.hasLeft && ((this.leads && inMatch > 30_000 + 200 * this.number) || (minutes > 0 && inMatch > minutes * 60_000))) {
+    if (!this.hasLeft && this.leads && inMatch > 30_000 + 200 * this.number) {
       this.hasLeft = true
       line.say({ kind: 'leave' })
+    } else if (!this.hasLeft && this.minutes > 0 && inMatch > this.minutes * 60_000) {
+      this.hasLeft = true
+      line.order(this.guest?.newest ?? 0, GIVES_UP)
     }
-    if (minutes > 0 && inMatch > minutes * 60_000 + 2000) this.end(client, now)
+    if (this.minutes > 0 && inMatch > this.minutes * 60_000 + 5000) this.end(client, now)
   }
   private end(client: Client, now: number): void {
     this.line?.close()
@@ -227,7 +235,11 @@ class Visitor {
       this.heardAt = now
       this.letters += ran
     }
-    if ((this.leads && this.frame > 900 + 6 * this.number) || (minutes > 0 && this.frame > minutes * 1800) || client.room?.phase === 'room') {
+    if (this.minutes > 0 && this.frame > this.minutes * 1800 - 90 && !this.hasLeft && this.match !== this.gaveUpIn) {
+      this.gaveUpIn = this.match
+      client.send(GIVES_UP)
+    }
+    if ((this.leads && this.frame > 900 + 6 * this.number) || (this.minutes > 0 && this.frame > this.minutes * 1800) || client.room?.phase === 'room') {
       this.hasLeft = true
       ++this.over
       client.leave()

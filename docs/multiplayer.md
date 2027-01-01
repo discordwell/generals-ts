@@ -182,8 +182,8 @@ another than before.
   for whether somebody gets in how many can play there. When a room grows while people are in it each page begins its engine anew by itself, in some five seconds, and comes back to its seat by its token (`onOtherSize` in `src/engine/room.ts`).
 - **Who can play:** the engine in Rust alone has room for so many, and only the rules Optimized. Somebody whose browser cannot run it is named to the host and cannot be ready. Where a machine plays for all ([hosted.md](hosted.md)) his page
   only shows the match, and he can.
-- **The list** is the page's own (`src/browser/page/manyroom.ts`) and lies over the eight rows of the game's window. Everybody stays at the place of his number, so nothing moves when somebody comes or goes. Money, chat and the two buttons are
-  the game's.
+- **The list** is the page's own (`src/browser/page/manyroom.ts`) and lies over the eight rows of the game's window. Everybody stays at the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons are the
+  game's.
 - **Nobody chooses a color or a place** among 64. Slot 12 has the twelfth start of the map, and the host's page says which color belongs to each start, neighbours as unlike as can be (`colourEach` in `src/engine/manycolours.ts`): the value
   `colors`, a number for each start. Every page and the machine that plays for all read it in the same way (`src/net/dealt.ts`).
 - **Teams** there are only when the host wants them, 2, 4, 8 or 16. Nobody chooses one: it goes by the start, as the map says who belongs together when so many play ([maps.md](maps.md)), so whoever wants to play with somebody takes a free
@@ -192,6 +192,7 @@ another than before.
 - **Free slots** are filled with computers by one letter, `fill`, and emptied again.
 - **Start without them:** the letter `start` can say that it begins without those who are not ready. They watch this game and have their slots back behind it, so they play the next one. Where the host lets nobody watch they do not see it. Who
   comes in the five seconds before a start watches too, or so many would never begin.
+- **When the host makes it larger** whoever had come to play and found no free slot has one of the new ones, in the order in which they came.
 - **When the host makes it smaller** whoever sits behind its new end moves to a free slot, or takes that of a computer. Nobody is sent away: where no slot is free the room stays so much larger.
 
 ## What it costs
