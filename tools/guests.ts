@@ -86,6 +86,7 @@ await part('the first start, without Node.js and without a game', async say => {
   const address = await opener.next(0, 100)
   say(address !== null, `the page is opened${address ? ` ${((Date.now() - began) / 1000).toFixed(0)} s after the start, with no game on this machine` : ' NOT'}`)
   say(foundIn() === '', `it finds no game${foundIn() && `, but it says ${foundIn()}`}`)
+  say(address?.endsWith('~none') === true, 'the page hears that there is none, and says it')
   desktop(join(out, 'screen-first.png'))
   say(await host.end(), 'Q ends it')
 })

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -23,4 +23,13 @@ test('where no browser opens by itself the window hears of it, and can show the 
   context.after(() => void (process.env.PATH = PATH))
   process.env.PATH = ''
   assert.equal(await openPage('http://localhost:1/'), false)
+})
+
+test('each key of the window stands in docs/hosting.md, and the way in that asks nothing of anybody comes first in both', () => {
+  const text = (path: string): string => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const window = text('../tools/host/window.ts'), lines = window.slice(window.indexOf('function lines()'), window.indexOf('function show()'))
+  const keys = [...new Set([...lines.matchAll(/\[([A-Z])\]/g)].map(([, key]) => key))], rows = [...text('../docs/hosting.md').matchAll(/^\| ([A-Z]) \|/gm)].map(([, key]) => key)
+  assert.ok(keys.length > 5)
+  assert.deepEqual(rows.toSorted(), keys.toSorted())
+  assert.deepEqual(rows.slice(0, 2), keys.filter(key => key === 'T' || key === 'R'))
 })

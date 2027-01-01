@@ -43,8 +43,8 @@ Two of the maps for 64. Each red square is a place to start.
 ## What is new
 
 - **Two ways to play.** Optimized: [thousands of units](docs/large-battles.md), and the [known faults](docs/repairs.md) of the game repaired. Original: the game as it was in 2003, limits and faults included.
-- **[Large maps](docs/maps.md):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
-- **[Pro rules](docs/pro-rules.md):** no superweapons, no aircraft, a truce at the start. You agree before the game, and the game sees to it.
+- **[Large maps](docs/playing.md#rules-and-maps):** seven of our own, with room for 16, 32 and 64. Eight can play on them today.
+- **[Pro rules](docs/playing.md#rules-and-maps):** no superweapons, no aircraft, a truce at the start. You agree before the game, and the game sees to it.
 - **[Recordings](docs/playing.md#recordings):** every game against others is kept. Watch it again whenever you like.
 - **[Mods](docs/playing.md#mods):** put their `.big` files into your folder of Zero Hour.
 

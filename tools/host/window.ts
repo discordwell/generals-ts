@@ -116,7 +116,7 @@ export async function showWindow(program: URL): Promise<void> {
       ...(looked === null ? [] : [`Looking for the game  [${'#'.repeat(looked * WIDTH).padEnd(WIDTH, '.')}]  any key ends it`, '']),
       ...(anywhere ? ['Link for everybody:', '', shown(anywhere, code), ''] : []),
       'Link in this house:', '', shown(first!, code), '',
-      ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', shown(address, code), '']),
+      ...others.flatMap((address, i) => [`Link for those in the network ${house[i + 1]!.name}, as with a VPN:`, '', shown(address, code), '']),
       // The question of Windows comes once, and whoever says no is not asked again.
       ...(process.platform === 'win32' && !isVisited ? ['When Windows asks about Node.js: allow.', ''] : []),
       ...all.flatMap(({ code, now }, i) => [
@@ -125,9 +125,9 @@ export async function showWindow(program: URL): Promise<void> {
       ]), '',
       ...(thin ? [thin.enough > 1 ? `Your line is too thin for ${thin.people} players: ${thin.enough} at most.` : 'Your line is too thin for so many rooms.', ''] : []),
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
-      `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
-      ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
-      '[Y] are you ready? Checks this computer, and gives a link with which your guests check theirs',
+      ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody, through Cloudflare${size > 0 ? `: fetches ${size} MB first` : ''} (terms: cloudflare.com/website-terms)`}`]),
+      `[R] ${door ? 'close the port again' : 'link for everybody, through your router: opens a port in it'}`,
+      '[Y] check this computer, and get a link with which your guests check theirs',
       `[C] copy link   [H] ${isHidden ? 'show' : 'hide'} the links   [P] play alone   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
       ...(word === '' ? [] : ['', word]),
     ]
