@@ -116,7 +116,7 @@ test('a line that answers and takes nothing is given up, and until then little w
     }
     slow.socket.writableLength -= 1000
   }
-  assert.ok(ends.length > 0 && ends.every(name => name === 'takes nothing'), ends.join())
+  assert.deepEqual([...new Set(ends)], ['takes nothing'])
   ends.length = 0
   for (let i = 0; i < 20; ++i) large.line.send(new Uint8Array(1 << 16))
   assert.ok(ends.includes('gets too much'))
