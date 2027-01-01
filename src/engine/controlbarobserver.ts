@@ -20,8 +20,9 @@
 
 import {
   ControlBar, format, G, GadgetButtonGetData, GadgetButtonSetData, GadgetButtonSetEnabledImage, GadgetGameMessage, GadgetStaticTextSetText, GameMakeColor, type GameWindow, GameWindowMessage,
-  KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, mixin, NAMEKEY, NameKeyType, type Player, PlayerType, WIN_STATUS_USE_OVERLAY_STATES, WindowMsgHandledType,
+  KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, ROWS, mixin, NAMEKEY, NameKeyType, type Player, PlayerType, WIN_STATUS_USE_OVERLAY_STATES, WindowMsgHandledType,
 } from './all.ts'
+import { readable } from './manycolours.ts'
 
 const MAX_BUTTONS = 8
 
@@ -188,7 +189,8 @@ export class ControlBar_Observer {
     GadgetStaticTextSetText(file.staticTextNumberOfUnitsKilled, format('%d', player.getScoreKeeper().getTotalUnitsDestroyed()))
     GadgetStaticTextSetText(file.staticTextNumberOfUnitsLost, format('%d', player.getScoreKeeper().getTotalUnitsLost()))
     GadgetStaticTextSetText(file.staticTextPlayerName, player.getPlayerDisplayName())
-    file.staticTextPlayerName!.winSetEnabledTextColors(player.getPlayerColor(), GameMakeColor(0, 0, 0, 255))
+    // Not in the C++: of the colors for many some are too dark for this bar.
+    file.staticTextPlayerName!.winSetEnabledTextColors(MAX_SLOTS > ROWS ? readable(player.getPlayerColor()) : player.getPlayerColor(), GameMakeColor(0, 0, 0, 255))
     file.winFlag!.winSetEnabledImage(0, player.getPlayerTemplate()!.getFlagWaterMarkImage())
     file.winGeneralPortrait!.winHide(false)
   }

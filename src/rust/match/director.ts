@@ -30,8 +30,8 @@ export interface Stand extends Place {
 /** Somebody who stands there, and whose he is. A building counts less than a unit. */
 export interface Stands extends Place { owner: number; counts: number }
 interface Flight { from: Place; to: Place; begun: number; takes: number; rise: number }
-/** How high it stands: over a great fight, usually, and in the middle of a long flight */
-export interface Heights { low: number; usual: number; high: number }
+/** How high it stands: over a base where nobody fights, over a great fight, over a small one, and in the middle of a long flight */
+export interface Heights { near: number; low: number; usual: number; high: number }
 
 export class Director {
   private readonly across: number
@@ -58,7 +58,7 @@ export class Director {
     this.down = Math.ceil(height / SQUARE)
     this.lively = new Float32Array(this.across * this.down)
     this.heights = heights
-    this.height = heights.usual
+    this.height = heights.near
     this.visit = visit
     this.at = { ...at }
     this.arrived = this.looked = this.stepped = now
@@ -108,7 +108,7 @@ export class Director {
   /** A superweapon comes down there soon: it goes there now, unless it has just been at one. */
   launch(to: Place, now: number): void {
     if (now < this.struck + NEXT_STRIKE) return
-    this.struck = now
+    this.struck = this.foughtHere = now
     this.go(to, now, 1500)
   }
   private go(to: Place, now: number, speed = 1000): void {
@@ -116,7 +116,7 @@ export class Director {
     this.comeFrom(to)
     this.places++
     this.arrived = this.looked = now
-    this.height = this.heights.usual
+    this.height = this.around(to) < QUIET && now !== this.struck ? this.heights.near : this.heights.usual
   }
 
   fly(to: Place, now: number, speed = 1000): void {
@@ -136,8 +136,8 @@ export class Director {
     }
     const here = this.around(this.at)
     if (here >= QUIET) this.foughtHere = now
-    const { low, usual } = this.heights
-    this.height += (usual + (low - usual) * Math.min(1, here / DENSE) - this.height) * (1 - Math.exp(-passed / 3))
+    const { near, low, usual } = this.heights, wanted = now - this.foughtHere > RESTS && now > this.struck + STRIKES ? near : usual + (low - usual) * Math.min(1, here / DENSE)
+    this.height += (wanted - this.height) * (1 - Math.exp(-passed / 3))
     if (this.flight) {
       const { from, to, begun, takes, rise } = this.flight, part = Math.min(1, (now - begun) / takes), way = ease(part)
       this.at = { x: from.x + (to.x - from.x) * way, y: from.y + (to.y - from.y) * way }

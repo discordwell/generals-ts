@@ -25,7 +25,7 @@ const SIGHT = 420, REACH = 220
 const isNear = (a: Place, b: Place, far: number): boolean => Math.abs(a.x - b.x) < far && Math.abs(a.y - b.y) < far
 
 let base = 0
-const director = new Director(track.width, track.height, { low: 300, usual: 390, high: 450 }, () => players[base++ % players.length]!, players[0]!, 0)
+const director = new Director(track.width, track.height, { near: 260, low: 300, usual: 390, high: 450 }, () => players[base++ % players.length]!, players[0]!, 0)
 let before: Place = players[0]!
 let wasFlying = false, flights = 0, flying = 0, stood = 0, seen = 0, empty = 0, fights = 0, most = 0, ours = 0, strikes = 0, came = 0, since = 0
 const stays: number[] = [], due: { at: Place; when: number }[] = []

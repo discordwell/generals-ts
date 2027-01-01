@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Director, type Place } from '../src/rust/match/director.ts'
 
-const HEIGHTS = { low: 300, usual: 390, high: 450 }
+const HEIGHTS = { near: 260, low: 300, usual: 390, high: 450 }
 const bases: Place[] = [{ x: 2000, y: 2000 }, { x: 4000, y: 2000 }, { x: 16000, y: 16000 }]
 function watching(): { director: Director; visited: Place[] } {
   const visited: Place[] = [], director = new Director(18000, 18000, HEIGHTS, () => (visited.push(bases[visited.length % 3]!), visited.at(-1)!), bases[0]!, 0)
@@ -59,6 +59,17 @@ test('two armies that meet are more to see than one that shoots at a wall, howev
     director.crowd([...Array.from({ length: 40 }, () => ({ ...wall, owner: 1, counts: 1 })), ...Array.from({ length: 20 }, (_, i) => ({ ...meeting, owner: i % 2, counts: 1 }))])
   })
   assert.ok(far(director.step(25), meeting) < 300)
+})
+
+test('it stands low over a base, higher over a fight, and lower again over a great one', () => {
+  const { director } = watching(), here = bases[0]!
+  run(director, 0, 8)
+  assert.ok(Math.abs(director.step(8).height - 260) < 5)
+  run(director, 8, 25, () => fight(director, here, 4))
+  const over = director.step(25).height
+  assert.ok(over > 360, `${over}`)
+  run(director, 25, 45, () => fight(director, here, 90))
+  assert.ok(Math.abs(director.step(45).height - 300) < 15)
 })
 
 test('it is there before a superweapon strikes, and stays until it is over', () => {

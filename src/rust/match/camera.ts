@@ -32,7 +32,7 @@ export class Camera {
     Comfort.m_cameraHeight = 1.5
     view.limitHeight()
     const high = view.m_maxHeightAboveGround
-    this.director = new Director(all.hi.x, all.hi.y, { low: usual, usual: Math.min(1.3 * usual, high), high }, visit, visit() ?? view.getPosition_void(), seconds())
+    this.director = new Director(all.hi.x, all.hi.y, { near: 0.87 * usual, low: usual, usual: Math.min(1.3 * usual, high), high }, visit, visit() ?? view.getPosition_void(), seconds())
     const taken = <K extends 'scrollBy' | 'lookAt' | 'zoomBy' | 'setAngle' | 'setPitch' | 'setLocation'>(name: K, counts = (..._: unknown[]): boolean => true): void => {
       const own = (view[name] as (...words: unknown[]) => void).bind(view)
       steered.push(name)

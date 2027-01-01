@@ -50,6 +50,14 @@ export const allColours = (own: readonly number[]): number[] => [...own.map(colo
  */
 export const brightnessOf = (colour: number): number => (ours.has(colour & 0xffffff) ? Math.max(...partsOf(colour)) / 255 : 1)
 
+/** So light has a text to be on a dark ground, from 0 to 255 */
+const READABLE = 130
+/** The same color with so much white in it that one can read it on a dark ground. */
+export function readable(color: number): number {
+  const parts = partsOf(color), light = 0.299 * parts[0] + 0.587 * parts[1] + 0.114 * parts[2], white = Math.max(0, (READABLE - light) / (255 - light))
+  return color & 0xff000000 | parts.reduce((sum, it) => sum << 8 | Math.round(it + (255 - it) * white), 0)
+}
+
 interface Point { x: number; y: number }
 
 /**

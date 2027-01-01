@@ -1,6 +1,7 @@
 // The number of each in a match of many armies: at his base, at the one whom the mouse points at, and on the radar around the mouse.
 
 import { Coord3D, type DisplayString, Drawable, G, GameMakeColor, ICoord2D, type Object as Thing, ref, shownColor, W3DRadar } from '../../engine/all.ts'
+import { readable } from '../../engine/manycolours.ts'
 import type { Member, Tally } from './tally.ts'
 
 const DARK = GameMakeColor(0, 0, 0, 255), PLATE = GameMakeColor(0, 0, 0, 170)
@@ -64,7 +65,7 @@ export class Signs {
     const left = Math.round(x - width.value / 2), top = Math.round(y - height.value - 3 * unit), rim = Math.round(4 * unit), colour = shownColor(member.player.getPlayerColor()) & 0xffffff
     G.TheDisplay!.drawFillRect(left - rim, top - 1, width.value + 2 * rim, height.value + 2, PLATE)
     G.TheDisplay!.drawFillRect(left - rim, top + height.value + 1, width.value + 2 * rim, Math.max(2, Math.round(2 * unit)), paint(colour))
-    text.draw(left, top, paint(brighter(colour)), DARK)
+    text.draw(left, top, readable(paint(colour)), DARK)
   }
 
   private onRadar(radar: W3DRadar, x: number, y: number, across: number, down: number): void {
@@ -92,8 +93,3 @@ export class Signs {
 }
 
 const paint = (colour: number): number => GameMakeColor(colour >> 16, colour >> 8 & 255, colour & 255, 255)
-/** A dark colour cannot be read on the plate. */
-function brighter(colour: number): number {
-  const parts = [colour >> 16, colour >> 8 & 255, colour & 255], light = 0.299 * parts[0]! + 0.587 * parts[1]! + 0.114 * parts[2]!, part = Math.max(0, (130 - light) / 255)
-  return parts.reduce((sum, it) => sum << 8 | Math.round(it + (255 - it) * part), 0)
-}

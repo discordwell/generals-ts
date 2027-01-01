@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { withColour } from '../src/browser/artpoints.ts'
-import { allColours, apart, brightnessOf, colourEach, inEye, MORE_COLOURS, partsOf } from '../src/engine/manycolours.ts'
+import { allColours, apart, brightnessOf, colourEach, inEye, MORE_COLOURS, partsOf, readable } from '../src/engine/manycolours.ts'
 import { MultiplayerSettings, RGBColor } from '../src/engine/all.ts'
 import { COLOUR_LEAST, COLOUR_MOST } from '../src/engine/w3dassetmanager.ts'
 
@@ -69,4 +69,14 @@ test('neighbours get colours that are far apart, whoever has chosen one keeps it
   // More than there are colours: nobody beside one with his own.
   const many = Array.from({ length: 100 }, (_, i) => ({ x: i % 10, y: Math.floor(i / 10) })), twice = colourEach(many, ALL)
   assert.ok(many.every((one, a) => many.every((other, b) => a === b || twice[a] !== twice[b] || Math.hypot(one.x - other.x, one.y - other.y) > 3)))
+})
+
+test('a name in a dark color can be read on a dark bar, and a light one stays as it is', () => {
+  const light = (color: number): number => 0.299 * (color >> 16 & 255) + 0.587 * (color >> 8 & 255) + 0.114 * (color & 255)
+  for (const color of MORE_COLOURS) {
+    const read = readable(color | 0xff000000)
+    assert.equal(read >>> 24, 255)
+    if (light(color) >= 130) assert.equal(read & 0xffffff, color)
+    else assert.ok(Math.abs(light(read) - 130) < 2, color.toString(16))
+  }
 })

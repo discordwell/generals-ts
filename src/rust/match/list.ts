@@ -26,7 +26,7 @@ const STYLE = `
   .armies.away { width: auto }
   .armies.away header span { display: none }
   .armies li.out { opacity: .35; filter: grayscale(1) }
-  .won { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #131310e0; font-size: 1.8rem; font-weight: 600; border-radius: .4rem }
+  .won { pointer-events: none; position: absolute; top: 18%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #131310e0; font-size: 1.8rem; font-weight: 600; border-radius: .4rem }
   .won b { padding: 0 .8rem; border-radius: .3rem }
 `
 
@@ -64,7 +64,9 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
   all.append(head, names, rows)
   all.hidden = true
   stage.append(style, all)
+  // The game goes on to its own numbers some seconds later, so it stays there until somebody clicks.
   const won = make('div', '', 'won')
+  stage.addEventListener('mousedown', () => won.remove(), { capture: true, signal })
   signal.addEventListener('abort', () => [style, all, won].forEach(it => it.remove()))
   // What is done here is not for the game.
   for (const kind of ['mousedown', 'mouseup', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
@@ -85,15 +87,13 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     if (event.code === 'KeyL' && isWatchingNow && !event.repeat) nextSize()
   }, { capture: true, signal })
 
-  let isWatchingNow = false, isTypingNow = false
+  let isWatchingNow = false, isTypingNow = false, isDecided = false
   const entries = new Map<number, { row: HTMLElement; cells: HTMLElement[] }>(), gone: number[] = []
   link.on<ToList>('match', ({ standings, isWatching, isFollowing, isCovered, isTyping, frame }) => {
     isTypingNow = isTyping
     if (standings.length === 0) {
       // It is over, and the next one has others.
       all.hidden = true
-      won.replaceChildren()
-      won.remove()
       list.replaceChildren()
       entries.clear()
       gone.length = 0
@@ -104,6 +104,11 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
     all.hidden = false
     all.style.visibility = isCovered ? 'hidden' : ''
     isWatchingNow = isWatching
+    if (gone.length === 0) {
+      // Another match
+      won.remove()
+      isDecided = false
+    }
     follow.hidden = isFollowing || !isWatching
     const alive = standings.filter(it => it.isAlive)
     title.textContent = `${alive.length} of ${standings.length} left`
@@ -139,8 +144,10 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
       list.style.height = `${(size === '' ? standings.length : few.length) * ROW}rem`
     }
     show()
-    if (alive.length === 1 && !won.isConnected) {
-      won.append(badge(alive[0]!), `${alive[0]!.army} has won`)
+    // To whoever has won himself the game says it.
+    if (alive.length === 1 && isWatching && !isDecided) {
+      isDecided = true
+      won.replaceChildren(badge(alive[0]!), `${alive[0]!.army} has won`)
       stage.append(won)
     }
   })
