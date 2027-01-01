@@ -62,7 +62,7 @@ function make(): Scene {
     }
   }
   // Rocks that the river has left standing.
-  const goods = bases.flatMap(({ x, inner, side }): Place[] => [[side * (x - inner * 330), side * 830], [side * (x + inner * 330), side * 560], [side * (x + inner * 330), side * 900]])
+  const goods = bases.flatMap(({ x, inner, side }): Place[] => [[side * (x - inner * 330), side * 830], [side * (x + inner * 330), side * 250], [side * (x + inner * 330), side * 900]])
   for (let k = 0, tries = 0; k < 9 && tries < 200; tries++) {
     const x = 500 + k * 700 + dice.from(-260, 260), y = dice.from(240, 700) * (dice.isTrue(0.5) ? 1 : -1), long = dice.from(50, 210), up = dice.from(-110, 110)
     if ([1, -1].some(side => goods.some(place => between(place, [side * x, side * y]) < long + 190))) continue
@@ -83,11 +83,11 @@ function make(): Scene {
     make.dock(make.place(at(x - inner * 390, FRONT + 120)), make.place(front))
     make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
     if (inner > 0) make.tech('TechRepairbay', make.place(at(canyon, 4930)), 0, 40, 40)
-    make.derrick(make.place(at(x + inner * 330, 560)))
+    make.derrick(make.place(at(x + inner * 330, 250)))
     // One straight in front of each front base, and behind each of the others, so that it is the nearest wherever the barracks stands. All others are far behind it: of two that are about as near computers take both at once, and that start earns a quarter more.
     make.derrick(make.place(at(x + inner * 30, FRONT - 580)))
     make.derrick(make.place(at(x - inner * 60, BACK + 540)))
-    if (inner > 0) make.derrick(make.place(at(canyon, 4000)))
+    if (inner > 0) make.derrick(make.place(at(canyon, 3700)))
   }
   // On each rock heaps of supplies, and nothing that one can capture: computers send their first soldiers to what lies nearest as the crow flies, and the way up is four times as long.
   for (const { place } of highs) make.piles(make.place(place))
