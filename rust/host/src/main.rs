@@ -27,6 +27,7 @@ mod form;
 mod game;
 mod ill;
 mod late;
+mod letters;
 mod log;
 mod net;
 mod ours;

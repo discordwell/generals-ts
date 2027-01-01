@@ -69,8 +69,16 @@ const OF_FEW = 3700
 const OF_MANY = 1850
 const EACH = 14
 const SPARE = 1.5
-/** Bits a second for rooms with so many people. One of each sits where the relay is. */
-const needOf = (rooms: readonly number[]): number => rooms.reduce((sum, people) => sum + Math.max(0, people - 1) * (people > USUAL_SLOTS ? OF_MANY + EACH * people : OF_FEW) * 8 * SPARE, 0)
+/** The same where a machine plays and each gets letters with what he sees (rust/host): 30 a second with up to sixteen people, and else 15 larger ones. As in the worst minutes of matches of eight and of sixty-four. */
+const OF_LETTERS = 6500
+const OF_LARGE_LETTERS = 20_000
+type Need = Pick<RoomNow, 'people' | 'isPlayed'>
+const ofEach = ({ people, isPlayed }: Need): number => {
+  if (isPlayed) return people > 16 ? OF_LARGE_LETTERS : OF_LETTERS
+  return people > USUAL_SLOTS ? OF_MANY + EACH * people : OF_FEW
+}
+/** Bits a second for these rooms. One of each sits where the relay is. */
+const needOf = (rooms: readonly Need[]): number => rooms.reduce((sum, room) => sum + Math.max(0, room.people - 1) * ofEach(room) * 8 * SPARE, 0)
 
 /** No letters that look alike. 32 of them, so that each stands for five random bits. */
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz023456789'
@@ -194,10 +202,11 @@ export class Relay {
   }
   /** People in the largest room, those included for whom a place is open, and for how many the line is enough beside the other rooms: null when it is, or when nobody has shown yet what it carries. */
   get thin(): { people: number; enough: number } | null {
-    const [people = 0, ...others] = this.list.map(({ people }) => people).sort((a, b) => b - a)
-    if (this.carries === 0 || needOf([people, ...others]) <= this.carries) return null
+    const [largest, ...others] = this.list.sort((a, b) => b.people - a.people)
+    if (!largest || this.carries === 0 || needOf([largest, ...others]) <= this.carries) return null
+    const { people, isPlayed } = largest
     let enough = 1
-    while (needOf([enough + 1, ...others]) <= this.carries) ++enough
+    while (needOf([{ people: enough + 1, isPlayed }, ...others]) <= this.carries) ++enough
     return { people, enough }
   }
   private get bytes(): number {

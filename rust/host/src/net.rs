@@ -52,9 +52,20 @@ impl Link {
     }
 }
 pub enum Event {
-    Opened { link: Link, path: String },
-    Message { link: Number, bytes: Vec<u8>, at: Instant },
-    Closed { link: Number },
+    Opened {
+        link: Link,
+        path: String,
+    },
+    Message {
+        link: Number,
+        bytes: Vec<u8>,
+        at: Instant,
+    },
+    Closed {
+        link: Number,
+    },
+    /// Nothing has come: somebody in this program has something ready, and says so here.
+    Woken,
 }
 enum Job {
     Send(Number, Vec<u8>),
@@ -77,6 +88,7 @@ pub struct Options {
 
 pub struct Net {
     pub events: Receiver<Event>,
+    sender: Sender<Event>,
     pub address: SocketAddr,
     /// Bytes that have come and gone since the beginning
     pub up: Arc<AtomicUsize>,
@@ -99,7 +111,7 @@ impl Net {
         let mut all = All {
             listener,
             woken,
-            sender,
+            sender: sender.clone(),
             options,
             jobs: Arc::clone(&jobs),
             up: Arc::clone(&up),
@@ -111,7 +123,12 @@ impl Net {
         // Without the lines the rest is of no use: then the program ends as a whole, and begins again.
         let run = move || catch_unwind(AssertUnwindSafe(|| all.run())).unwrap_or_else(|_| std::process::abort());
         let thread = std::thread::Builder::new().name("lines".into()).spawn(run)?;
-        Ok(Net { events, address, up, down, jobs, wake, isOpen, thread: Some(thread) })
+        Ok(Net { events, sender, address, up, down, jobs, wake, isOpen, thread: Some(thread) })
+    }
+    /// Whoever waits for what comes wakes when this is called.
+    pub fn waker(&self) -> impl Fn() + Send + 'static {
+        let sender = self.sender.clone();
+        move || drop(sender.send(Event::Woken))
     }
     /// While it is closed `/health` says so, and whoever comes as a guest hears that he shall come later: see `Event::Opened`.
     pub fn leads(&self, is: bool) {

@@ -45,6 +45,7 @@ The room of such a relay has the choice **Anti-maphack**, and a line under it: "
 - **What must not get lost** is numbered, goes again until it is confirmed, and counts once: orders and chat on the way up, who is who, who is gone, pause, the end and the score on the way down.
 - **A line gets no more than it bears** (`flow.rs`). The page says of each letter when it came. When they take longer than over the empty line something waits in front of it, and the next letters are smaller: what is near the middle of his screen goes first. Nothing ever piles up, so an order does not wait behind old news.
   A line that stands still gets a try now and then and nothing else.
+- **Letters are written beside the match** (`letters.rs`), on threads of their own, out of what was read of the engine at one moment. The clock waits only while that is read. When they take longer than until the next ones are due, those go later.
 - **Each letter has the time of the match** at which it was due, so the page can show an even time however uneven the line is.
 
 ## Nobody waits for anybody

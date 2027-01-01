@@ -337,6 +337,7 @@ impl People {
                 self.closed(link);
                 Vec::new()
             }
+            Event::Woken => Vec::new(),
             Event::Message { link, bytes, at } => self.message(net, link, &bytes, at, leads),
         }
     }

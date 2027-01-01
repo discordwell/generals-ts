@@ -99,6 +99,8 @@ export interface RoomNow {
   watchers: string[]
   /** All of them, and those who can still come to play. */
   people: number
+  /** With Anti-maphack: a machine plays, and everybody gets more than in any other room. */
+  isPlayed: boolean
 }
 
 /** What awaits somebody new with the link of a room: a place to play, or only to watch before or during a match, or none. */
@@ -254,7 +256,8 @@ export class RelayRoom {
   get now(): RoomNow {
     const { code, phase, game } = this
     const names = (isPlayer: boolean): string[] => this.members.map(({ seat }) => seat).filter(({ place }) => place < SLOTS === isPlayer).toSorted((a, b) => a.place - b.place).map(({ name }) => name)
-    return { code, phase, game: game?.number ?? 0, seconds: phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0, players: names(true), watchers: names(false), people: this.members.length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
+    const seconds = this.played ? this.machines?.stateOf(this.played.name)?.seconds ?? 0 : phase === 'playing' ? Math.floor(game!.closed / FRAMES_PER_SECOND) : 0
+    return { code, phase, isPlayed: this.values.get(ANTI_MAPHACK) === '1', game: this.played ? this.games : game?.number ?? 0, seconds, players: names(true), watchers: names(false), people: this.members.length + (phase === 'room' ? this.slots.filter(({ kind }) => kind === 'open').length : 0) }
   }
 
   /** What everybody may see of it, when the host wants that and somebody is here. The same object as long as nobody in the room has been told of a change. */

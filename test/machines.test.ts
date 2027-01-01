@@ -107,6 +107,9 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
     assert.deepEqual([client.played!.game, client.played!.match, hex(client.played!.ticket)], [1, `${code}-1`, hex(match!.seats[i]!.ticket)])
   }
   assert.notEqual(hex(match!.seats[0]!.ticket), hex(match!.seats[1]!.ticket))
+  // What the window of whoever hosts says of it
+  assert.deepEqual(relay.list.map(({ phase, game, seconds, isPlayed }) => [phase, game, seconds, isPlayed]), [['playing', 1, 1, true]])
+  assert.equal(relay.thin, null)
   const watcher = join()
   assert.ok(watcher.client.room!.me >= SLOTS)
   assert.deepEqual(machines.seats, [`${code}-1 P2`])

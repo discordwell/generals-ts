@@ -3,6 +3,7 @@
 use crate::form::*;
 use crate::game::Game;
 use crate::late::{Late, Turn as LateTurn};
+use crate::letters::{Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, Ours, Stands, Wish};
@@ -14,10 +15,9 @@ use files::FileSystem;
 use orders::{Argument, Message};
 use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
 use std::collections::VecDeque;
-use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::mpsc::RecvTimeoutError;
+use std::sync::{Arc, RwLock};
 use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 use world::World;
@@ -75,9 +75,9 @@ struct Seat {
     /// He watches, later than the match.
     isLate: bool,
     is: Is,
-    viewer: Viewer,
-    /// Since the last time that somebody has looked
-    hasBroken: bool,
+    viewer: Shared,
+    /// His orders, each with the letter that he had: they count as soon as nobody writes a letter for him.
+    given: Vec<(u32, Vec<u8>)>,
     /// The series of letters that the viewer is in
     series: u32,
     asksPause: bool,
@@ -91,8 +91,8 @@ impl Seat {
             player,
             isLate: false,
             is: Is::Here,
-            viewer: Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default()),
-            hasBroken: false,
+            viewer: Shared::new(Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default())),
+            given: Vec::new(),
             series: 0,
             asksPause: false,
             lines: LINES,
@@ -124,7 +124,9 @@ pub struct Play {
     ours: Ours,
     setup: Setup,
     game: Game,
-    door: Door,
+    /// What was read of the engine last, for the letters that are being written and for the orders
+    door: Arc<RwLock<Door>>,
+    letters: Letters,
     people: People,
     seats: Vec<Seat>,
     log: Option<Log>,
@@ -150,6 +152,8 @@ pub struct Play {
     pausedSince: Option<Instant>,
     /// So many pauses the host of a large match still has.
     pauses: u32,
+    /// The letters of this beat could not begin yet.
+    isDue: bool,
     /// For whom the clock waits, as all have been told it, and since when more than half are gone
     waits: Waits,
     waitsAt: Instant,
@@ -219,8 +223,10 @@ impl Play {
         let mut door = Door::new(&mut game.world);
         door.look(&mut game.world);
         if !isNew {
-            seats.iter_mut().for_each(|it| it.viewer = newViewer(it.player, secret, &door, &game.world))
+            seats.iter_mut().for_each(|it| it.viewer = Shared::new(newViewer(it.player, secret, &door, &game.world)))
         }
+        let door = Arc::new(RwLock::new(door));
+        let letters = Letters::new(door.clone(), game.world.threads.count().div_ceil(2), net.waker()).expect("a thread for the letters");
         net.leads(true);
         let delay = setup.watchDelay * setup.steps;
         let later = (delay > 0).then(|| {
@@ -241,6 +247,7 @@ impl Play {
             ours,
             setup,
             game,
+            letters,
             door,
             people,
             seats,
@@ -259,6 +266,7 @@ impl Play {
             saving: None,
             pausedSince: None,
             pauses: PAUSES,
+            isDue: false,
             waits: Waits::default(),
             waitsAt: now,
             mostSince: None,
@@ -359,6 +367,7 @@ impl Play {
             Heard::Friend(link) => return self.friend(link),
             Heard::OfFriend(bytes) => return self.ofFriend(&bytes),
             Heard::Wish(wish) => return self.wish(wish),
+            Heard::Other(Event::Woken) => return self.sendLetters(),
             Heard::Other(event) => event,
         };
         for said in self.people.hear(&self.net, event, true) {
@@ -506,7 +515,8 @@ impl Play {
         }
     }
     fn ground(&self) -> Ground {
-        let world = &self.door.world;
+        let door = self.door.read().expect("nobody breaks off while he changes it");
+        let world = &door.world;
         Ground { across: world.across as u32, wide: world.cellsWide, high: world.cellsHigh }
     }
     fn nameOf(&self, slot: usize) -> Option<String> {
@@ -548,7 +558,7 @@ impl Play {
                 // Of letters that are over the names mean nobody any more.
                 let seat = &mut self.seats[who];
                 if seat.is == Is::Here && series == seat.series {
-                    seat.viewer.order(&self.door, &self.game.rules, letter as i32, &bytes)
+                    seat.given.push((letter, bytes))
                 }
             }
             UpBlock::Chat { isForAllies, text } => self.chat(who, isForAllies, &text),
@@ -768,8 +778,13 @@ impl Play {
                 self.ends()
             }
         }
-        for seat in &mut self.seats {
-            orders.extend(seat.viewer.due(&self.door).into_iter().filter(|it| Some(it.player) == seat.player && it.kind.0 < FIRST_OF_OURS))
+        if let Ok(door) = self.door.read() {
+            for seat in &mut self.seats {
+                // Else in the next step
+                let Some(mut viewer) = seat.viewer.ifFree() else { continue };
+                seat.given.drain(..).for_each(|(letter, bytes)| viewer.order(&door, &self.game.rules, letter as i32, &bytes));
+                orders.extend(viewer.due(&door).into_iter().filter(|it| Some(it.player) == seat.player && it.kind.0 < FIRST_OF_OURS))
+            }
         }
         let stands = self.changed();
         if !orders.is_empty() || !stands.is_empty() {
@@ -840,72 +855,64 @@ impl Play {
         }
     }
 
-    /// A letter for each whose turn it is and whose line takes one, all of them side by side.
+    /// At each beat the door reads the engine, and a letter is written for each whose line takes one, beside the next steps of the match. What else there is to say goes at once.
     fn letters(&mut self, goes: bool, now: Instant) {
         let (rate, most) = pace(self.seats.len());
-        let beat = self.setup.steps / rate;
         // Who stands still has a beat of his own.
         let count = if goes { self.step } else { self.watch.beats };
+        self.isDue |= count.is_multiple_of(self.setup.steps / rate);
         // To read the engine costs more than the letters themselves, so all of them are of the same moment.
-        let isLook = count.is_multiple_of(beat);
-        if isLook {
-            self.door.look(&mut self.game.world);
-            self.watch.looked(now)
-        }
-        let (at, speed) = ((f64::from(self.step) * 1000.0 / f64::from(self.setup.steps)) as u32, if goes { self.watch.speed() } else { 0 });
-        struct Turn<'a> {
-            viewer: &'a mut Viewer,
-            person: &'a mut Person,
-            room: Option<usize>,
-            letter: Vec<u8>,
-            player: Option<u8>,
-            hasBroken: &'a mut bool,
-        }
-        let mut turns = Vec::with_capacity(self.seats.len());
-        for (seat, person) in self.seats.iter_mut().zip(&mut self.people.all).filter(|(seat, _)| !seat.isLate) {
-            let listens = person.listens(now);
-            if seat.series != person.series || listens && seat.viewer.isAsleep() {
-                seat.series = person.series;
-                seat.viewer.again()
+        if self.isDue && self.letters.isFree() {
+            self.isDue = false;
+            if let Ok(mut door) = self.door.write() {
+                door.look(&mut self.game.world)
             }
-            if !listens && !seat.viewer.isAsleep() {
-                seat.viewer.sleep()
-            }
-            let isTurn = isLook && listens;
-            let room = if isTurn { person.room(now, f64::from(rate)).map(|room| if room < most { room } else { most }) } else { None };
-            turns.push(Turn { viewer: &mut seat.viewer, person, room, letter: Vec::new(), player: seat.player, hasBroken: &mut seat.hasBroken })
-        }
-        let threads = self.game.world.threads.clone();
-        let (door, world, secret) = (&self.door, &self.game.world, self.secret);
-        if isLook {
-            threads.each(&mut turns[..], 1, |_, turns| {
-                for Turn { viewer, person, room, letter, player, hasBroken } in turns {
-                    let confirmed = std::mem::take(&mut person.confirmed);
-                    // A fault in the letters of one ends neither those of the others nor the match. He begins anew with what the engine knows that he has seen.
-                    let made = catch_unwind(AssertUnwindSafe(|| {
-                        confirmed.into_iter().for_each(|(newest, before)| viewer.confirm(newest as i32, before));
-                        viewer.look(door);
-                        room.map_or(Vec::new(), |room| viewer.letter(door, &viewOf(person.view), room))
-                    }));
-                    *letter = made.unwrap_or_else(|_| {
-                        **viewer = newViewer(*player, secret, door, world);
-                        person.restart();
-                        (*room, **hasBroken) = (None, true);
-                        Vec::new()
-                    })
+            self.watch.looked(now);
+            let mut turns = Vec::with_capacity(self.seats.len());
+            for (who, (seat, person)) in self.seats.iter_mut().zip(&mut self.people.all).enumerate().filter(|(_, (seat, _))| !seat.isLate) {
+                let listens = person.listens(now);
+                let mut viewer = seat.viewer.lock();
+                if seat.series != person.series || listens && viewer.isAsleep() {
+                    seat.series = person.series;
+                    viewer.again()
                 }
-            })
-        }
-        let made = Instant::now();
-        let packets = turns.into_iter().filter_map(|Turn { person, room, letter, .. }| {
-            if room.is_some() {
-                self.watch.letter(letter.len())
+                if !listens && !viewer.isAsleep() {
+                    viewer.sleep()
+                }
+                drop(viewer);
+                let room = if listens { person.room(now, f64::from(rate)).map(|room| if room < most { room } else { most }) } else { None };
+                let (series, confirmed, view) = (seat.series, std::mem::take(&mut person.confirmed), person.view);
+                turns.push(Turn { who, viewer: seat.viewer.clone(), series, confirmed, view, room })
             }
-            person.packet(room.map(|room| Due { at, speed, bytes: &letter, room }), made)
-        });
-        self.net.send(packets.collect::<Vec<_>>());
-        self.watch.letters(now, made);
-        let broken = self.seats.iter_mut().filter_map(|it| std::mem::take(&mut it.hasBroken).then_some(())).count();
+            let at = (f64::from(self.step) * 1000.0 / f64::from(self.setup.steps)) as u32;
+            self.letters.begin(Moment { at, speed: if goes { self.watch.speed() } else { 0 } }, turns)
+        }
+        let packets: Vec<_> =
+            self.people.all.iter_mut().zip(&self.seats).filter_map(|(person, seat)| if seat.isLate { None } else { person.packet(None, now) }).collect();
+        self.net.send(packets)
+    }
+    /// The letters that are ready
+    fn sendLetters(&mut self) {
+        let Some(Done { moment: Moment { at, speed }, made, took }) = self.letters.take() else { return };
+        self.watch.letters(took);
+        let (now, mut packets, mut broken) = (Instant::now(), Vec::new(), 0);
+        for Made { who, series, room, letter, isBroken } in made {
+            let (person, seat) = (&mut self.people.all[who], &mut self.seats[who]);
+            if isBroken {
+                // He begins anew with what the engine knows that he has seen.
+                if let Ok(door) = self.door.read() {
+                    seat.viewer = Shared::new(newViewer(seat.player, self.secret, &door, &self.game.world))
+                }
+                person.restart();
+                broken += 1;
+                continue;
+            }
+            // Meanwhile he may have come anew, or somebody else has got his place.
+            let Some(room) = room.filter(|_| series == person.series && person.isHere()) else { continue };
+            self.watch.letter(letter.len());
+            packets.extend(person.packet(Some(Due { at, speed, bytes: &letter, room }), now))
+        }
+        self.net.send(packets);
         if broken > 0 {
             self.watch.say(&format!("the letters of {broken} have broken off and begin anew"))
         }

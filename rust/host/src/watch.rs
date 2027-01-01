@@ -2,7 +2,7 @@
 
 use crate::net::Net;
 use std::sync::atomic::Ordering::Relaxed;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// What one second has cost
 #[derive(Clone, Copy, Default, Debug)]
@@ -73,8 +73,9 @@ impl Watch {
     pub fn looked(&mut self, from: Instant) {
         self.now.reads += from.elapsed().as_secs_f64() * 1000.0
     }
-    pub fn letters(&mut self, from: Instant, to: Instant) {
-        self.now.letters += to.duration_since(from).as_secs_f64() * 1000.0
+    /// They are written beside the match, which does not wait for them.
+    pub fn letters(&mut self, took: Duration) {
+        self.now.letters += took.as_secs_f64() * 1000.0
     }
     /// How fast the clock of the match goes, in percent
     pub fn speed(&self) -> u32 {
@@ -115,14 +116,14 @@ impl Watch {
         let most = |of: fn(&Second) -> f64| last.iter().map(of).fold(0.0, |most, it| if it > most { it } else { most });
         let mean = |of: fn(&Second) -> f64| last.iter().map(of).sum::<f64>() / count;
         format!(
-            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} for letters ({:.0}), {:.0} of them to read the engine; the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
+            "{:.0} steps a second, the fewest {}; of a second {:.0} ms for the rules ({:.0} at most) and {:.0} to read the engine; beside it {:.0} ms for letters ({:.0}); the longest step {:.1} ms; {:.2} processors ({:.2} at most), {} MB; {:.0} letters of {:.0} bytes; {:.2} Mbit/s out ({:.2} at most), {:.2} in; the state {:.1} MB, in {:.0} ms",
             mean(|it| f64::from(it.steps)),
             last.iter().map(|it| it.steps).min().unwrap_or(0),
             mean(|it| it.rules),
             most(|it| it.rules),
+            mean(|it| it.reads),
             mean(|it| it.letters),
             most(|it| it.letters),
-            mean(|it| it.reads),
             most(|it| it.longest),
             mean(|it| it.processor as f64) / 1000.0,
             most(|it| it.processor as f64) / 1000.0,

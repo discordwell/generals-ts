@@ -121,7 +121,7 @@ pub const GUESSES: usize = G::ALL;
 #[derive(Clone, Default)]
 pub struct Memory {
     /// Of each name
-    pub(crate) versions: Vec<Vec<Version<Row>>>,
+    pub(crate) versions: Vec<Vec<Version<Box<Row>>>>,
     /// Of each name 1 + what `stateOf` says, when that stays so until another row is sent: the only one that he has is older than the window. Or 0
     quiet: Vec<u8>,
     facts: Vec<Version<Vec<i32>>>,
@@ -141,15 +141,11 @@ struct Written {
 /// The newest that both sides have when this letter is made. What lies before it is forgotten when no letter can come any more that goes on from there.
 pub(crate) fn confirmed<'a, T>(versions: &'a mut Vec<Version<T>>, letter: &Head) -> Option<&'a Version<T>> {
     let found = versions.iter().rposition(|it| letter.isConfirmed(it.letter))?;
-    let mut left = found;
-    for n in (0..found).rev() {
-        let until = *versions[n].until.get_or_insert(letter.number);
-        if letter.number > until + LATEST_BY {
-            versions.remove(n);
-            left -= 1
-        }
-    }
-    versions.get(left)
+    // What is older than one that has been replaced was replaced before it. Of somebody who moves there are forty, and every letter asks.
+    versions[..found].iter_mut().rev().take_while(|it| it.until.is_none()).for_each(|it| it.until = Some(letter.number));
+    let over = versions[..found].iter().take_while(|it| it.until.is_some_and(|until| letter.number > until + LATEST_BY)).count();
+    versions.drain(..over);
+    versions.get(found - over)
 }
 impl<T> Version<T> {
     /// Its row and its letter, when it is there
@@ -201,7 +197,7 @@ impl Memory {
             if let Some(quiet) = self.quiet.get_mut(name) {
                 *quiet = 0
             }
-            put(&mut self.versions[name], version(listed.row().copied()))
+            put(&mut self.versions[name], version(listed.row().map(|row| Box::new(*row))))
         }
         put(&mut self.facts, Version { letter: number, frame, row: Some(letter.facts.clone()), until: None });
         for (key, words) in &letter.notes {
@@ -219,7 +215,8 @@ impl Memory {
 /// By their letters: one may have overtaken another.
 fn put<T>(versions: &mut Vec<Version<T>>, version: Version<T>) {
     let at = versions.iter().rposition(|it| it.letter <= version.letter).map_or(0, |at| at + 1);
-    versions.insert(at, version)
+    let until = versions.get(at).and_then(|newer| newer.until);
+    versions.insert(at, Version { until, ..version })
 }
 
 /// Which letters count as confirmed when this one is made. What is still kept of older ones than the window was confirmed: `Memory::settle`.
@@ -288,7 +285,7 @@ pub(crate) fn sayLetter<C: Coder>(c: &mut C, letter: &mut Letter, memory: &mut M
         let mut row = *listed.row().ok_or(Spoilt)?;
         match was.filter(|_| !isNew) {
             None => sayRow(c, &mut row, None, 0, player, across)?,
-            Some((was, frame)) => sayRow(c, &mut row, Some(was), letter.frame.wrapping_sub(frame), player, across)?,
+            Some((was, frame)) => sayRow(c, &mut row, Some(&**was), letter.frame.wrapping_sub(frame), player, across)?,
         }
         *listed = if isNew { Listed::New(row) } else { Listed::Changed(row) }
     }
