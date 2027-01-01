@@ -121,6 +121,11 @@ impl SpawnBehavior {
     pub fn slaves(w: &W, spawner: Obj) -> Vec<Obj> {
         Self::of(w, spawner).map_or(Vec::new(), |this| Self::spawned(w, this))
     }
+    pub fn giveSlavesStealthUpgrade(w: &mut Now, spawner: Obj, grantStealth: bool) {
+        for slave in Self::slaves(w, spawner) {
+            w[slave].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH, grantStealth)
+        }
+    }
     pub fn orderSlavesDisabledUntil(w: &mut Now, parent: Obj, kind: DisabledType, frame: u32) {
         for slave in Self::slaves(w, parent) {
             AIUpdateInterface_aiIdle(w, slave, CommandSourceType::CMD_FROM_AI);

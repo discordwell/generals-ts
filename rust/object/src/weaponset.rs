@@ -49,6 +49,12 @@ impl Object {
     pub fn isReloadTimeShared(w: &W, this: Obj) -> bool {
         Self::getWeaponTemplateSet(w, this).is_some_and(|set| set.m_isReloadTimeShared)
     }
+    /// AIUpdateInterface::isClearingMines: if we are attacking with an anti-mine weapon, we are clearing mines, regardless of our target.
+    pub fn isClearingMines(w: &W, this: Obj) -> bool {
+        let weapon = w[this].getCurrentWeapon().map(|weapon| &rules(w).TheWeaponStore[w[weapon].m_template]);
+        w[this].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING)
+            && weapon.is_some_and(|weapon| weapon.m_antiMask & WeaponAntiMaskType::WEAPON_ANTI_MINE.0 as u32 != 0)
+    }
     /// WeaponTemplate::getProjectileExhaust by his rank
     pub fn getProjectileExhaust(w: &W, this: Obj, weapon: WeaponTemplateRef) -> ParticleSystemTemplateRef {
         rules(w).TheWeaponStore[weapon].m_projectileExhausts[w[this].m_experienceTracker.m_currentLevel.0 as usize]

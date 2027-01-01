@@ -342,12 +342,7 @@ impl MinefieldBehavior {
         wake(w, me, this, UPDATE_SLEEP_NONE)
     }
 }
-/// AIUpdateInterface::isClearingMines, and it has one
+/// Somebody clears mines, and has one before him.
 fn isClearingAMine(w: &W, who: Obj) -> bool {
-    let Some(ai) = w[who].m_ai else { return false };
-    // if we are attacking with an anti-mine weapon, we are clearing mines, regardless of our target.
-    let weapon = w[who].getCurrentWeapon().map(|weapon| &rules(w).TheWeaponStore[w[weapon].m_template]);
-    w[who].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING)
-        && weapon.is_some_and(|weapon| weapon.m_antiMask & WeaponAntiMaskType::WEAPON_ANTI_MINE.0 as u32 != 0)
-        && w.findObjectByID(w[ai].m_stateMachine.m_goalObjectID).is_some()
+    Object::isClearingMines(w, who) && w[who].m_ai.is_some_and(|ai| w.findObjectByID(w[ai].m_stateMachine.m_goalObjectID).is_some())
 }

@@ -209,6 +209,16 @@ pub trait Dozer: world::Shared + Is<AIUpdateInterface> + Is<UpdateModule> + Is<B
     fn numbers(data: &Self::Numbers) -> DozerNumbers;
     /// He goes back to being a dozer, if he is something else too.
     fn exitingSupplyTruckState(_: &mut W, _: Mine<Self>) {}
+    /// He has work now, and nowhere to bring supplies.
+    fn forgetDock(&mut self) {}
+    /// Nobody pushes him aside while he works, but another dozer.
+    const STANDS_FAST: bool = true;
+    /// When a building is finished he goes some steps away from it.
+    const STEPS_AWAY: bool = true;
+    /// What he was at is broken off: he stands still.
+    fn stopMoving(w: &mut W, this: Mine<Self>) {
+        AIUpdateInterface::aiIdle(w, this.up(), CommandSourceType::CMD_FROM_AI)
+    }
 }
 /// getDozerAIInterface, for who only looks
 pub fn workOf<'a>(w: &'a W, object: Obj) -> Option<&'a DozerWork> {
@@ -742,7 +752,7 @@ pub fn dozerDoCommand<T: Dozer>(w: &mut W, this: Mine<T>, parms: &AICommandParms
     let task = w[this].work().m_currentTask;
     let isFree = task == DozerTask::DOZER_TASK_INVALID;
     match parms.m_cmd {
-        AICommandType::AICMD_MOVE_AWAY_FROM_UNIT => {
+        AICommandType::AICMD_MOVE_AWAY_FROM_UNIT if T::STANDS_FAST => {
             // We only want to do this if we aren't busy doing dozer things. jba. Or if the other guy is a dozer too.
             let otherIsDozer = parms.m_obj.is_some_and(|other| Object::isKindOf(w, other, KindOfType::KINDOF_DOZER));
             if otherIsDozer || isFree {
@@ -819,6 +829,7 @@ pub fn findGoodBuildOrRepairPosition(w: &mut Now, me: Obj, target: Obj) -> Coord
 
 pub fn newTask<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, task: DozerTask, target: Obj) {
     let id = w.getID(dozer);
+    w[this].forgetDock();
     // special check for the build task, we should never be given more than one of them ... for the other tasks we just forget what we were doing and the new target takes precedence for the task
     if task == DozerTask::DOZER_TASK_BUILD || task == DozerTask::DOZER_TASK_REPAIR {
         if w[this].work().isTaskPending(task) {
@@ -837,7 +848,7 @@ pub fn newTask<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, task: DozerTask,
         let mut away = Coord3D { x: start.x - at.x, y: start.y - at.y, z: 0.0 };
         away.normalize();
         away.scale(5.0 * PATHFIND_CELL_SIZE_F);
-        let end = start + away;
+        let end = if T::STEPS_AWAY { start + away } else { start };
         for (point, location) in w[this].work_mut().m_dockPoint[task.0 as usize].iter_mut().zip([start, start, end]) {
             (point.valid, point.location) = (true, location)
         }
@@ -847,6 +858,7 @@ pub fn newTask<T: Dozer>(w: &mut Now, this: Idx<T>, dozer: Obj, task: DozerTask,
     let mut w = w.be(dozer);
     let mine = w.mine(this);
     T::PRIMARY.resetToDefaultState(&mut w, mine);
+    T::exitingSupplyTruckState(&mut w, mine)
 }
 
 /// Cancel a task and reset the dozer behavior state machine so that it can re-evaluate what it wants to do if it was working on the task being cancelled
@@ -854,7 +866,7 @@ pub fn cancelTask<T: Dozer>(w: &mut W, this: Mine<T>, task: DozerTask) {
     if task != DozerTask::DOZER_TASK_INVALID {
         internalTaskComplete(w, this, task);
         // stop the dozer from moving
-        AIUpdateInterface::aiIdle(w, this.up(), CommandSourceType::CMD_FROM_AI)
+        T::stopMoving(w, this)
     }
     T::PRIMARY.resetToDefaultState(w, this);
 }

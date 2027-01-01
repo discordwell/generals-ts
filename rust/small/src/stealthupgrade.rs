@@ -18,8 +18,10 @@
 
 //! Translated to Rust and changed: of StealthUpgrade.cpp and StealthUpgrade.h what a module has and what the original saves of it.
 
+use economy::SpawnBehavior;
 use enums::{KindOfType, ObjectStatusTypes};
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 
 fields! {
@@ -36,8 +38,8 @@ impl StealthUpgrade {
             // The logic that does the stealthupdate will notice this and start stealthing
             let me = w.me().idx();
             w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH, true);
-            if Object::isKindOf(w, me, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
-                notYet("SpawnBehavior.giveSlavesStealthUpgrade")
+            if !RTS::GENERALS() && Object::isKindOf(w, me, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
+                SpawnBehavior::giveSlavesStealthUpgrade(w, me, true)
             }
         }),
         ..ModuleClass::of::<Self>()

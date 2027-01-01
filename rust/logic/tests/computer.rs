@@ -368,6 +368,30 @@ fn a_worker_gathers_when_he_has_come_out() {
     }
 }
 
+/// Who gathers and is sent to build has no supply centre any more, and nobody counts him as one of its workers: else he was called back from the middle of a building.
+#[test]
+fn a_worker_who_builds_gathers_no_more() {
+    for order in GAMES {
+        let mut s = skirmish(order);
+        let (depot, worker) = (s.put("Depot", 1, 1000.0, -200.0), s.put("Worker", 1, 1100.0, -100.0));
+        let truck = s.w.now_nobody(|w| Object::getSupplyTruckAI(w, worker).unwrap());
+        let dock = AICommandParms { m_obj: Some(depot), ..AICommandParms::new(AICommandType::AICMD_DOCK, CommandSourceType::CMD_FROM_PLAYER) };
+        s.w.now(worker, |w| {
+            let mut w = w.be(worker);
+            let ai = w.mine(truck);
+            AIInterface::aiDoCommand(&mut w, ai, &dock)
+        });
+        (0..3).for_each(|_| logic::update(&mut s.w));
+        let hasDock = |s: &mut Skirmish| s.w.now_nobody(|w| SupplyTruckInterface::getPreferredDockID(w, truck) == w.getID(depot));
+        assert!(hasDock(&mut s), "{order:?}");
+        let (me, shack) = (s.me, s.template("Shack"));
+        let site = s.w.now(me, |w| economy::construct(w, worker, shack, &at(1200.0, -100.0), 0.0, me, false)).unwrap();
+        (0..3).for_each(|_| logic::update(&mut s.w));
+        assert!(!hasDock(&mut s), "{order:?}");
+        s.until(40 * SECOND, |s| !s.w[site].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION));
+    }
+}
+
 /// It hates the nearest enemy who can still do something, and two computers do not go for the same one if there is another.
 #[test]
 fn it_chooses_an_enemy() {

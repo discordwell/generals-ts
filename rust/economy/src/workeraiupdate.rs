@@ -118,6 +118,16 @@ impl Dozer for WorkerAIUpdate {
             WORKER.setState(w, this, AS_DOZER);
         }
     }
+    /// If we are dozing, we don't want any supply truck stuff going on. jba.
+    fn forgetDock(&mut self) {
+        self.m_preferredDock = ObjectID::INVALID_ID
+    }
+    const STANDS_FAST: bool = false;
+    const STEPS_AWAY: bool = false;
+    fn stopMoving(w: &mut W, this: Mine<Self>) {
+        let here = *w[w.me()].getPosition();
+        AIUpdateInterface::aiMoveToPosition(w, this.up(), &here, CommandSourceType::CMD_FROM_AI)
+    }
 }
 impl Truck for WorkerAIUpdate {
     const MACHINE: Machine<Self> = Machine {
@@ -196,7 +206,11 @@ impl WorkerAIUpdate {
         let this = w.mine(this.idx().cast::<Self>());
         // For what a truck remembers of an order, and then as a dozer
         remember(w, this, parms);
-        dozerDoCommand(w, this, parms)
+        dozerDoCommand(w, this, parms);
+        // if clearing mines, we drop any boxes we were carrying
+        if w[this].m_numberBoxes > 0 && Object::isClearingMines(w, w.me().idx()) {
+            w[this].m_numberBoxes = 0
+        }
     }
     /// The original finds the upgrade by its name, the shoes of a worker.
     fn getUpgradedSupplyBoost(w: &W, this: Idx<AIUpdateInterface>) -> i32 {
