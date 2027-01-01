@@ -130,8 +130,8 @@ class Canvas(tank.Canvas):
 
 class Building(tank.Vehicle):
     """coat: the paint of all that has none of its own. state: 'whole', 'damaged' or 'ruin'. All that is solid in the game's model is no longer seen; hidden: what else goes, such as the wire of a fence, which is no solid part; keep: what of the game's stays. pages: how many pictures of 1,024 points it has, 2 for a large one.
-    b.soot, before all else: (x, y, z, radius) where it has burnt. b.wiring: another wire for its fences, `mesh`, `thick`, `colour` of `wire`."""
-    def __init__(b, coat, state='whole', hidden=(), pages=1, keep=()): super().__init__(coat); b.state, b.hurt, b.look, b.without, b.wires, b.cast, b.cloths, b.wiring = state, state != 'whole', dict(LOOK), ['solid', *hidden], [], [], [], {}; b.pages, b.keep = pages, list(keep); b.on('body')
+    b.soot, before all else: (x, y, z, radius) where it has burnt. b.wiring: another wire for its fences, `mesh`, `thick`, `colour` of `wire`. b.quality: how finely its pictures are written, colour and the rest, of 100: soot and rubble weigh a lot and show little of it."""
+    def __init__(b, coat, state='whole', hidden=(), pages=1, keep=()): super().__init__(coat); b.state, b.hurt, b.look, b.without, b.wires, b.cast, b.cloths, b.wiring = state, state != 'whole', dict(LOOK), ['solid', *hidden], [], [], [], {}; b.pages, b.keep, b.quality = pages, list(keep), (88, 80); b.on('body')
     def share(b, sheets, paint, places, **k):
         """The same piece at several places, with one picture for all that no fire has reached. So say where it has burnt (soot) before you build."""
         at = sheets[0].at.mean(0); burnt = [any(np.linalg.norm((b.lean @ M @ (*at, 1))[:3] - V(*q[:3])) < 1.3 * q[3] + 1 for q in b.soot) for M in places]; new = lambda: [Sheet(sh.at, sh.normal, sh.flat, sh.tri, sh.edge) for sh in sheets]
@@ -147,9 +147,11 @@ class Building(tank.Vehicle):
         M = (np.eye(4) if at is None else at) @ along(a, e); long = np.linalg.norm(V(*e) - V(*a)); o = flatly(outline); b.add(solid([np.c_[np.full(len(o), x), o] for x in (0, long)], w), paint, M, **k)
 
     # ---- ground and walls
-    def slab(b, plan, high=.4, foot=3., paint=None, **k):
-        """The ground plate: it goes `foot` into the earth, since ground is never quite even."""
-        b.stack(plan, [(-foot, 0), (high, 0)], paint, **k)
+    def slab(b, plan, high=.4, foot=3., paint=None, bank=0., earth=None, **k):
+        """The ground plate: it goes `foot` into the earth, since ground is never quite even. bank: it has no upright edge that shows where the ground falls away, but earth lies against it, a slope so wide within the plan: snow and sand stay on it as on the ground. earth: its paint."""
+        if not bank: b.stack(plan, [(-foot, 0), (high, 0)], paint, **k); return
+        q = flatly(plan); top = inset(np.c_[q, 0 * q[:, :1]], V(0, 0, 1), bank, False)[:, :2]; b.floor(top, high, paint, **k)
+        for i, j in zip(range(len(q)), np.roll(np.arange(len(q)), -1)): out = unit(V(q[j, 1] - q[i, 1], q[i, 0] - q[j, 0], 0)); b.add([grid(np.array([[(*top[i], high), (*top[j], high)], [(*(q[i] * .6 + top[i] * .4), high * .2 - .1), (*(q[j] * .6 + top[j] * .4), high * .2 - .1)], [(*q[i], -foot), (*q[j], -foot)]]), np.broadcast_to(unit(out * .62 + (0, 0, 1)), (3, 2, 3)))], earth if earth is not None else paint, fine=.6)
     def floor(b, plan, z, paint=None, holes=(), **k):
         """A level field with no edge: a roof inside its rim, sand in a yard, the dark floor that one sees through a hole."""
         b.add([panel(put((0, 0, z)), plan, holes)], paint if paint is not None else men.plain(rgb(66, 58, 48)), **k)
@@ -356,6 +358,55 @@ class Building(tank.Vehicle):
                 end = np.abs(c.LN[:, 0]) > .8; top = (c.LN[:, 2] > .72) & (c.c > high * .8); r = np.where(top, rows - 1, np.clip(np.floor(c.c / high), 0, rows - 1)); q = np.where(end, c.b / L + .5 * r + .5, c.a / L + r / 2); who = np.floor(q); u = (q - who - .5) * 2; v = np.where(top, c.b / (thick / 2 - lean * rows), np.clip((c.c / high - r - .5) * 2, -1, 1)); tone = men.noise(np.c_[who * 1., r, np.full(len(r), i)], 1.37, seed)
                 far = (np.abs(u) ** 2.5 + np.abs(np.where(top, v * .9, v + .26 * u * u - .08)) ** 2.5) ** (1 / 2.5); joint = step(.74, 1.08, far); c.lay(c.all, base, .95); c.col = c.col * ((.80 + .34 * tone) * (1 + .20 * top + .10 * np.where(top, 0, v)) * (1 - .78 * joint))[:, None]; c.bare = c.all * .7; c.lies += .4 * top; c.edge = c.edge * 0 + 9
             sheet = soft(net)[0]; caps = [face(q if area(q) @ w > 0 else q[::-1], w) for q, w in ((net[:, 0], V(-1., 0, 0)), (net[:, -1], V(1., 0, 0)))]; b.add([sheet, *caps], skin, M, **{'fine': 1.1, **k}); b.casts([A + (-d[1] * s * (thick / 2 - .3) + d[0] * t, d[0] * s * (thick / 2 - .3) + d[1] * t) for s, t in ((-1, 0), (-1, whole), (1, whole), (1, 0))], (z - .5, z + rows * high - .2))
+    def trampled(b, path, high, stands, paint=None, seed=1, gap=3.2, low=(.06, .3), r=.26, gone=(), posts=11., most=2.2):
+        """A fence that a blast has laid low: the wire hangs in a tangle between leaning posts, falls over and rolls up at its own foot. stands: (way along the path, half so wide, share of its height) where a piece of it still stands; low: as high it is elsewhere, least and most. gone: (from, to) along the path, where nothing is left. most: so far it leans out at most."""
+        g = np.random.default_rng(seed); P = flatly(path); long = np.linalg.norm(np.diff(P, axis=0), axis=1); s = np.r_[0, np.cumsum(long)]; d = unit(np.diff(P, axis=0)); t = np.unique(np.concatenate([np.linspace(a, e, max(1, round((e - a) / gap)) + 1) for a, e in zip(s, s[1:])])); n = len(t)
+        def spot(x): k = min(np.searchsorted(s, x, 'right') - 1, len(d) - 1); return P[k] + d[k] * (x - s[k]), V(-d[k][1], d[k][0])
+        soft_ = lambda: np.convolve(np.pad(g.uniform(-1, 1, n), 1, 'edge'), (.25, .5, .25), 'valid') * 1.5; up = low[0] + (low[1] - low[0]) * g.uniform(0, 1, n)
+        for x, w, much in stands: up = np.maximum(up, much * step(1.5, .7, np.abs(t - x) / w) * g.uniform(.86, 1., n))
+        lean, side = np.clip(soft_() * most, -most, most), np.where(np.cumsum(g.uniform(-1, 1, n)) > 0, 1., -1.); rows = []
+        for i in range(n): p, o = spot(t[i]); h = up[i] * high; rest = (1 - up[i]) * high; f = lambda y, z: np.r_[p + o * y, z]; a, m = lean[i] * (.4 + .6 * up[i]), side[i]; rows.append([f(0, .1), f(a, h), f(a + m * min(.24 * rest, 2.3) * g.uniform(.6, 1.2), h * g.uniform(.45, .8) + .2), f(a * .5 - m * min(.16 * rest, 1.6) * g.uniform(.4, 1.2), .25 + .5 * g.uniform(0, 1) * min(h, 2.))])
+        rows = np.array(rows); nets = []
+        for i in range(n - 1):
+            mid = (t[i] + t[i + 1]) / 2
+            if any(a < mid < e for a, e in gone): continue
+            for k in range(3 if min(up[i], up[i + 1]) < .8 else 1): q = np.array([[rows[i, k], rows[i + 1, k]], [rows[i, k + 1], rows[i + 1, k + 1]]]); v = V(0, .5, .78, 1.)[[k, k + 1]] * high * 1.1; no = unit(np.cross(q[0, 1] - q[0, 0], q[1].mean(0) - q[0].mean(0)) + 1e-9); nets.append((v_lean(b.lean, q), np.broadcast_to(no, q.shape), np.array([[(t[i], v[0]), (t[i + 1], v[0])], [(t[i], v[1]), (t[i + 1], v[1])]]) / WIRE))
+        b.wires.append((b.part, *(np.stack(q) for q in zip(*nets)))); ends = []
+        for x in np.linspace(0, s[-1], max(2, round(s[-1] / posts)) + 1):
+            if any(a < x < e for a, e in gone): continue
+            i = np.abs(t - x).argmin(); p, o = spot(x); h = np.clip(up[i] * 1.5 + g.uniform(.1, .45), .2, 1.); k = spot(min(x + 1, s[-1]))[0] - spot(max(x - 1, 0))[0]; far = .95 * high * math.sqrt(1 - h * h); out = min(most, .7 * far); ends.append(((*p, -.3), (*(p + o * out * np.sign(lean[i] + 1e-6) + unit(k) * g.choice((-1, 1)) * math.sqrt(far * far - out * out)), .35 + high * h)))
+        b.rods(ends, r, paint, 5)
+    def bagwall(b, path, rows=3, z=0., high=1.2, thick=3.5, lean=.3, long=(1.7, 3.3), paint=None, seed=3, sag=(), loose=0, **k):
+        """Sandbags that have lain for long: each sags and is pressed into its neighbours, no two are as wide, and the joints of a course go up and down; a few lie across on top (loose: how many). path: the middle of its foot, its outer side to the right. sag: (x, y, radius, how far down) where it has been blown apart. Its body is in `shadow`."""
+        P = flatly(path); base = SAND_BAG if paint is None else paint; half = thick / 2; tops = []
+        for i, (A, E) in enumerate(zip(P, P[1:])):
+            d = unit(E - A); A, E = A - d * half * (i > 0), E + d * half * (i < len(P) - 2); whole = np.linalg.norm(E - A); g = np.random.default_rng(seed + 7 * i); cuts = []
+            for r in range(rows + 1): c_ = np.cumsum(g.uniform(*long, int(whole / long[0]) + 3)) - g.uniform(0, long[1]); cuts.append(np.r_[-1., c_[(c_ > .9) & (c_ < whole - .9)], whole + 1.])
+            tone, out, sink = g.uniform(0, 1, (rows + 1, 99)), g.uniform(-.16, .14, (rows + 1, 99)), g.uniform(0, .2, (rows + 1, 99)); phase = g.uniform(0, 6.3, rows + 2)
+            def bag(r, h, cuts=cuts, whole=whole): q = cuts[r]; n = np.clip(np.searchsorted(q, h, 'right') - 1, 0, len(q) - 2); a, e = np.maximum(q[n], 0), np.minimum(q[n + 1], whole); return n, np.minimum(h - a, e - h), (h - a) / (e - a) * 2 - 1
+            def joint(r, h, bag=bag, sink=sink, phase=phase):
+                """The height at which the course r begins: its bags hang down in their middle, the ends of the topmost ones hang too"""
+                if not r: return 0 * h - 1
+                n, _, u = bag(min(r, rows - 1), h); return r * high - sink[r, n] * (u * u if r == rows else 1 - u * u) + (0 if r == rows else .12 * np.sin(h * 1.1 + phase[r]))
+            def swell(r, h): n, near, u = bag(r, h); return .3 * np.clip(near / .55, 0, 1) ** .6 + out[r, n]
+            h = np.unique(np.clip(np.concatenate([np.linspace(0, whole, max(2, int(whole / 1.4)))] + [c_ for c_ in cuts[:rows]]), 0, whole)); h = h[np.r_[True, np.diff(h) > .36]]; h[-1] = whole; ends = lambda q: np.clip(h, lean * q, whole - lean * q); up = joint(rows, h)
+            def side(m):
+                w = []
+                for r in range(rows): a, e = joint(r, h), joint(r + 1, h); w += [(r, a, half - lean * r - .16), (r, a * .5 + e * .5, half - lean * r + swell(r, h))]
+                return [np.c_[ends(r), m * y * np.ones(len(h)), q] for r, q, y in w + [(rows, up - .1, half - lean * (rows - 1) - .1 + .5 * swell(rows - 1, h))]]
+            net = np.array(side(-1) + [np.c_[ends(rows), 0 * h, up + .06 + .2 * swell(rows - 1, h)]] + side(1)[::-1]); M = put((*A, z), np.stack([V(*d, 0), V(-d[1], d[0], 0), V(0, 0, 1)], 1))
+            for x, y, rad, down in sag: W = v_lean(M, net); k_ = step(rad, rad * .35, np.hypot(W[..., 0] - x, W[..., 1] - y) + .8 * np.sin(net[..., 0] * 2.1)); net[..., 2] = np.minimum(net[..., 2], net[..., 2] * (1 - k_) + np.minimum(net[..., 2], rows * high - down) * k_)
+            def skin(c, bag=bag, joint=joint, whole=whole, tone=tone, i=i):
+                end = np.abs(c.LN[:, 0]) > .8; x = np.clip(np.where(end, c.b + half + 1, c.a), 0, whole); J = [joint(r, x) for r in range(rows + 1)]; r = np.clip(sum((c.c > J[q]) * 1 for q in range(1, rows)), 0, rows - 1); lo, hi = np.choose(r, J[:-1]), np.choose(r, J[1:]); top = (c.LN[:, 2] > .55) & (c.c > hi - .45)
+                who, near, u = (np.choose(r, q) for q in zip(*(bag(q, x) for q in range(rows)))); level = np.where(top, 9., np.minimum(c.c - np.maximum(lo, 0), hi - c.c)); v = np.clip((c.c - lo) / np.maximum(hi - lo, .3), 0, 1); far = -.28 * np.log(np.exp(-near / .28) + np.exp(-level / .28)); wrinkle = cloud(np.c_[x * 1.5 + who * 7, c.c * .8 + c.b * .8, r * 5. + i], 1., seed, 2) - .5
+                c.lay(c.all, base, .95); t_ = tone[r, who]; c.col = c.col * (V(1, 1, 1) + (t_ - .5)[:, None] * V(.20, .16, .05)) * ((.84 + .22 * ((t_ * 7) % 1)) * (1 + .16 * top + .18 * np.where(top, 0, v - .5) + .22 * wrinkle) * (1 - np.where(top, .42, .52) * step(np.where(top, .26, .34), -.02, far)) * (1 - .05 * np.minimum(u * u, 1)))[:, None]; c.bare = c.all * .7; c.lies += .4 * top; c.edge = c.edge * 0 + 9
+            caps = [face(q if area(q) @ w > 0 else q[::-1], w) for q, w in ((net[:, 0], V(-1., 0, 0)), (net[:, -1], V(1., 0, 0)))]; b.add([soft(net)[0], *caps], skin, M, **{'fine': 1.2, **k}); b.casts([A + (-d[1] * s * (half - .3) + d[0] * t, d[0] * s * (half - .3) + d[1] * t) for s, t in ((-1, 0), (-1, whole), (1, whole), (1, 0))], (z - .5, z + rows * high - .25))
+            tops += [(A + d * x + V(-d[1], d[0]) * g.uniform(-.35, .35), math.degrees(math.atan2(d[1], d[0])) + g.uniform(-16, 16)) for x in (np.arange(int(round(loose * whole / 60))) + g.uniform(.2, .8)) * 60 / max(loose, 1) if 1.5 < x < whole - 1.5]
+        spots = [put((*p, z + rows * high + .3 - next((.9 * q[3] for q in sag if np.hypot(*(p - q[:2])) < q[2]), 0)), turned(('x', 3), ('z', a))) for p, a in tops]; b.sandbag(spots, base)
+    def sandbag(b, places, paint=None, size=(3., 2.1, .8), **k):
+        """One bag that lies by itself, at each of `places` (matrices, its middle): flat below, hanging at its ends."""
+        l, w, h = size; ring = lambda x, m, e, sag: [(x * l, w / 2 * m * math.cos(a), h / 2 * e * math.copysign(abs(math.sin(a)) ** .7, math.sin(a)) - sag) for a in np.radians((15, 60, 120, 165, 200, 270, 340))]; net = np.array([ring(x, m, e, q) for x, m, e, q in ((-.5, .6, .35, .12), (-.4, .96, .85, .03), (-.1, 1, 1, .02), (.2, .97, .9, .05), (.42, .92, .8, .05), (.5, .55, .3, .14))]); base = SAND_BAG if paint is None else paint
+        if places: b.add(soft(net, True) + [face(net[0][::-1], V(-1., 0, 0)), face(net[-1], V(1., 0, 0))], lambda c: (c.lay(c.all, base, .95), np.multiply(c.col, ((.94 + .3 * (cloud(c.L * V(.5, 2, 1), 1.1, 5, 2) - .5)) * (1 - .3 * step(.41, .5, np.abs(c.a) / l)))[:, None], out=c.col), setattr(c, 'bare', c.all * .7)), places, **{'fine': 1.1, **k})
     def litter(b, at, r, n, size=(1.1, 2.8), tones=(CONCRETE * .8, IRON, SOOT), seed=2, flat=35., thick=.4, free=None, **k):
         """Small broken pieces strewn on the ground, 10 triangles each, where `chunks` are 20. r: one number, or (along x, along y). tones: their colours by turns. flat: how steeply they lie. free: f(x, y), true where none may lie."""
         g = np.random.default_rng(seed); rx, ry = np.broadcast_to(r, 2); places = [[] for _ in tones]
@@ -422,6 +473,12 @@ def bricks(base=rgb(158, 104, 78), size=(3., 1.3), seed=3):
     return paint
 def planks(base=WOOD, wide=1.1, seed=3, level=True):
     def paint(c): q = c.s if level else c.t; c.lay(c.all, base, .9); c.col = c.col * (.9 + .2 * men.noise(np.c_[np.floor(q / wide), q * 0, q * 0] * 1., 1.7, seed))[:, None]; joints(c, (wide, q, 0), dark=.3)
+    return paint
+def boarding(base=WOOD, wide=2., seed=3, seam=.5, grain=.1):
+    """Upright planks, no two as wide, with thin dark seams, a light edge beside each, and grain that runs up them."""
+    def paint(c):
+        at = lambda n: (n + .8 * (chance(n, seed=seed) - .5)) * wide; n = np.floor(c.t / wide); q = np.stack([at(n + k) for k in (-1, 0, 1, 2)]); who = n - 1 + (c.t >= q).sum(0) - 1; off = c.t - at(who); next_ = at(who + 1) - c.t; near = np.minimum(off, next_); own, deep = chance(who, seed=seed + 1), chance(np.where(off < next_, who, who + 1), seed=seed + 2)
+        c.lay(c.all, base, .9); c.col = c.col * ((.93 + .14 * own) * (1 + grain * 2 * (cloud(np.c_[c.t * 1.6, c.z * .14 + who * 3.7, who * 1.9], 1., seed, 3) - .5)) * (1 - seam * (.45 + .75 * deep) * np.exp(-(near / .14) ** 2)) * (1 + .07 * np.exp(-((off - .42) / .17) ** 2)))[:, None]
     return paint
 def fabric(base=CANVAS, stripe=None, wide=3.):
     """Cloth; stripe: a second colour, in stripes across."""
@@ -529,9 +586,9 @@ def write(path, b, made, name, extras):
     for part, at, no, uv in b.wires: mesh('wire' if not game(part) else part, at, np.broadcast_to(no, at.shape), uv.reshape(-1, 2), (np.array([(0, 1, 3), (0, 3, 2), (0, 3, 1), (0, 2, 3)]) + np.arange(0, at.size // 3, 4)[:, None, None]).reshape(-1, 3), len(made), *((np.broadcast_to(V(254, 1) / 255, (at.size // 3, 2)), 0) if not game(part) else ()));          # what hangs on two bones throws no shadow: a wall's would fall from wire (None if game(part) else nodes[0]['children'].append(len(nodes) - 1))
     if b.cast: q = [s for body in b.cast for s in body]; i = np.cumsum([0] + [len(s.at) for s in q]); at = np.concatenate([s.at for s in q]); mesh('shadow', at, np.concatenate([s.normal for s in q]), at[:, :2] * 0, np.concatenate([s.tri + k for s, k in zip(q, i)]), 0); nodes[0]['children'].append(len(nodes) - 1)
     def picture(a, quality, **k): kind, q = men.webp(a, quality); images.append(dict(mimeType=kind, bufferView=store(q), **k)); return dict(index=len(images) - 1)
-    colour_ = lambda a: picture(a, QUALITY, extras=dict(quality=QUALITY))
+    colour_ = lambda a: picture(a, min(QUALITY, b.quality[0]), extras=dict(quality=QUALITY))
     for number, (_, (colour, facts, glow)) in enumerate(made):
-        materials.append(dict(name=f'{name}{number or ""}_army', pbrMetallicRoughness=dict(baseColorTexture=colour_(colour), metallicRoughnessTexture=picture(facts, 80), metallicFactor=0, roughnessFactor=1)))
+        materials.append(dict(name=f'{name}{number or ""}_army', pbrMetallicRoughness=dict(baseColorTexture=colour_(colour), metallicRoughnessTexture=picture(facts, b.quality[1]), metallicFactor=0, roughnessFactor=1)))
         if glow.max() > 0: materials[-1] |= dict(emissiveTexture=picture(np.dstack([glow, np.ones(glow.shape[:2])]), 85), emissiveFactor=[1, 1, 1])
     if b.wires: materials.append(dict(name='wire', alphaMode='MASK', alphaCutoff=.35, pbrMetallicRoughness=dict(baseColorTexture=colour_(wire(**b.wiring)), metallicFactor=0, roughnessFactor=.7)))
     used = [i for n in nodes for i in n.get('children', ())]; text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/buildings'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in used], extras=extras)], nodes=nodes, meshes=meshes_, skins=skins, materials=materials, textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) for i in range(len(images))],

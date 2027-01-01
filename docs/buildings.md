@@ -14,20 +14,22 @@ All that follows `b.on('NAME')` belongs to that part of the game's model, with i
 
 | Call | What for |
 |---|---|
-| `slab`, `floor`, `steps` | the plate it stands on, which goes into the earth; a field with no edge; steps |
+| `slab`, `floor`, `steps` | the plate it stands on, which goes into the earth; a field with no edge; steps. `slab(bank=1.5, earth=..)`: where the ground falls away one sees earth heaped against it, on which snow and sand stay, and no upright edge |
 | `walls(path, (from, to), thick, openings, bites)` | a house, a yard wall, a ruin. `window`, `door`, `opening` are real holes, `arch` makes them round above, and what is alike shares its picture. `lean`: walls that come nearer to each other above. `bites`: where they are broken down, and to what height |
 | `roof(plan, z)` | flat, with a rim. `holes=[ragged(x, y, r)]` shows what lies below, `bites` takes corners off |
 | `sweep`, `vault`, `dome`, `bar` | a curved roof as China's, half a tube, a dome or an onion, any outline swept straight |
 | `chimney`, `tank`, `pipe`, `truss`, `mast`, `dish`, `ladder`, `railing`, `rods` | what is round or made of bars |
 | `vent`, `fan`, `crate`, `sandbags`, `canopy`, `fence`, `flag` | what stands on and beside it. `fan(part=..)` turns with the game's blades, `flag` waves with the game's bones |
 | `breastwork` | sandbags that stand free: full courses, offset joints, a flat top, with its shadow (`sandbags` is a loose row) |
+| `bagwall`, `sandbag` | the same wall after it has lain for long: each bag sags, none is as wide as the next; one bag by itself |
 | `heap`, `chunks`, `litter`, `bent` | a mound, broken pieces on it, small flat ones strewn about, steel that sticks out |
 | `since = b.now()` .. `b.sink(since, folded(..), low, high)` | what was built between them gives way: roof, strip of colour and wall top bend along the lines of `folded`, and what stands on the roof leans as it does |
 | `crumpled` | a fence that a blast has gone over, one mesh; `b.wiring` is the look of all wire of a building |
+| `trampled` | a fence that lies: a tangle of wire between leaning posts, rolled up at its foot; `stands` names the few places where it still stands |
 | `hull`, `stack`, `box`, `round`, `tube`, `tarp`, `add`, `share` | those of the vehicles, with wider edges; `share` puts one piece at many places |
 | `casts(plan, (from, to))` | the simple body that throws the shadow, a little inside the walls: one for each large block |
 
-Paint is a colour or one of `concrete`, `plaster`, `clay`, `bricks`, `metal`, `corrugated`, `tiles`, `planks`, `fabric`, `army`, or one's own function of the points, with `joints`, `streaks` (rain below a height), `blotch`, `warning`, `splinters` and, where it has burnt, `scorch` (soot in tongues up a wall, from the ground and out of windows) and `ash` (black cinders on the ground) in it: c.x, c.y, c.z are the place, c.t and c.s lie along the surface. `glass` is dark by day. **What is laid on `c.glow` shines at night**
+Paint is a colour or one of `concrete`, `plaster`, `clay`, `bricks`, `metal`, `corrugated`, `tiles`, `planks`, `boarding` (upright boards, no two as wide, thin dark seams), `fabric`, `army`, or one's own function of the points, with `joints`, `streaks` (rain below a height), `blotch`, `warning`, `splinters` and, where it has burnt, `scorch` (soot in tongues up a wall, from the ground and out of windows) and `ash` (black cinders on the ground) in it: c.x, c.y, c.z are the place, c.t and c.s lie along the surface. `glass` is dark by day. **What is laid on `c.glow` shines at night**
 (`window(lit=True)` and `door(kind='open')` do it), as a small picture of its own. A lit window is at most .2 `deep`, or from where one plays one sees only its thickness; `shining` lets its frame take some of the light. Shade where things touch, light on edges, dust below and where snow lies come by themselves; `b.look` has the numbers.
 
 ## What a building must have
@@ -36,7 +38,7 @@ Paint is a colour or one of `concrete`, `plaster`, `clay`, `bricks`, `metal`, `c
 - **Roofs first.** From above one sees them and little of walls: large calm fields with a light edge, few things on them that throw a shade. The army's colour where the game has it, 1.2 to 1.5 times as much.
 - **Nothing thinner than .3 units** where it is to be seen, nor a pattern narrower than one unit: it flickers.
 - **The damaged one has another outline from above,** since a dark hole in a dark roof is not seen: a roof that sags, a fence that is bent. Beside that it is hit in two or three places, each with a source: a corner broken off, a hole with what lies below, black beside it and clean paint elsewhere. The ruin is this building's own: what it was known by still stands or lies there.
-- **8,000 to 14,000 triangles, 20,000 at most;** 700 KB at most.
+- **8,000 to 14,000 triangles, 20,000 at most;** 700 KB at most. `b.quality = (78, 70)` writes the pictures of a burnt one a third smaller, and nobody sees it.
 - **Where units roll on it** (an airfield), the plate lies as high as the game's, holes of blasts are painted and not dug, and rubble lies beside the way. How much snow and sand lie on it says `strewn` (`airfield_usa_plate.py`): a thin frost between the traces of the wheels, more along its walls; `foot` lays a bank against its side, or that is a black wedge where the ground falls away. While it is built the plate is a part of the scaffold's model in the game: `airfield_usa_site.py` puts ours there.
 
 ## America's buildings
