@@ -87,6 +87,23 @@ test('in a match that a machine plays for all nobody is heard whom this player h
   assert.deepEqual(said, ['Reconnecting', 'Connected'])
 })
 
+test('a word of the game\'s list stands nowhere: not in a name, not in what somebody says in the room or in the game', t => {
+  const { room, told } = roomOf(0, player(0, 'A'), player(1, 'B'))
+  const usual = G.TheLanguageFilter
+  t.after(() => void Object.assign(G, { TheLanguageFilter: usual, TheNetwork: null }))
+  G.TheLanguageFilter = { filterLine: (line: { value: string }) => void (line.value = line.value.replace(/fie/gi, '***')) } as never
+  Object.assign(G.TheWritableGlobalData!, { getPath_UserData: () => '' })
+  Object.assign(G.TheMultiplayerSettings!, { getColor: () => null })
+  room.RequestNameChange('Fie on you')
+  assert.deepEqual(told.at(-1), { kind: 'rename', name: '*** on you' })
+  Object.assign(room, { add: (line: string) => void seen.push(line), OnChatInGame: (_: number, line: string) => void seen.push(line) })
+  Object.assign(G, { TheNetwork: null })
+  room.OnChat(1, 'Fie', 'fie, he says')
+  Object.assign(G, { TheNetwork: { isInGame: () => true }, TheShell: { isShellActive: () => false } })
+  room.OnChat(1, 'Fie', 'fie, he says')
+  assert.deepEqual(seen, ['[***] ***, he says', '[***] ***, he says'])
+})
+
 test('a program that does not know a rule of the room says that it is another one', () => {
   const { room, told } = roomOf(1, player(0, 'A'), player(1, 'B'))
   const { seats, values } = (room as unknown as { m_room: Room }).m_room

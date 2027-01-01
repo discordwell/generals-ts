@@ -143,7 +143,14 @@ export function enterRoom(code: string, isMadeOnline = false): void {
   if (!LANRoomFile.enter) return
   endIntro()
   G.TheLAN?.destroy()
-  G.TheLAN = new LANRoom(LANRoomFile.enter(code, new LANPreferences().getUserName()), isMadeOnline)
+  G.TheLAN = new LANRoom(LANRoomFile.enter(code, withoutBadWords(new LANPreferences().getUserName())), isMadeOnline)
+}
+
+/** As the game shows what somebody says: with stars for the words of its list. A name belongs to the game's state, which has to be the same everywhere, so it gets them where it is chosen and not where it is read. */
+function withoutBadWords(text: string): string {
+  const line = ref(text)
+  G.TheLanguageFilter?.filterLine(line)
+  return line.value
 }
 
 /** Somebody for whom all others wait, for how long yet and what happens then, and how many of them want to go on without him. */
@@ -462,7 +469,7 @@ export class LANRoom {
   }
 
   RequestNameChange(name: string): void {
-    this.m_lobby.tell({ kind: 'rename', name })
+    this.m_lobby.tell({ kind: 'rename', name: withoutBadWords(name) })
     const pref = new LANPreferences()
     pref.set('UserName', UnicodeStringToQuotedPrintable(name))
     pref.write()
@@ -873,13 +880,12 @@ export class LANRoom {
 
   OnChat(place: number, name: string, text: string): void {
     const slot = this.m_currentGame.getSlot(place)
-    if (G.TheNetwork?.isInGame() && !G.TheShell!.isShellActive()) return this.OnChatInGame(place, `[${name}] ${text}`)
+    // Do the language filtering. In a game the original leaves that to whoever sends it.
+    const line = `[${withoutBadWords(name)}] ${withoutBadWords(text)}`
+    if (G.TheNetwork?.isInGame() && !G.TheShell!.isShellActive()) return this.OnChatInGame(place, line)
     if (slot?.isMuted()) return
-    // Do the language filtering.
-    const line = ref(text)
-    G.TheLanguageFilter!.filterLine(line)
     const color = slot ? G.TheMultiplayerSettings!.getColor(slot.getColor())?.getColor() : undefined
-    this.add(`[${name}] ${line.value}`, color ?? GameMakeColor(255, 255, 255, 255))
+    this.add(line, color ?? GameMakeColor(255, 255, 255, 255))
   }
 
   /** ConnectionManager::processChat. What somebody says who only looks on, or has lost and sees everything, is not for those who still play. */
