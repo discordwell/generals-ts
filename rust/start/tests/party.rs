@@ -214,6 +214,31 @@ fn what_a_script_gives_and_asks_goes_for_the_two() {
     }
 }
 
+/// Small things that came before, and were counted as gifts, had sent a whole base to the one who had an army already.
+#[test]
+fn what_neither_has_goes_to_the_one_who_has_less() {
+    for (order, people) in ORDERS.into_iter().flat_map(|order| [(order, 0), (order, 3)]) {
+        let scouts: Vec<_> = (0..people).map(|at| ("Scout", "teamHero", (400.0 + 100.0 * at as f32, 400.0))).collect();
+        let mut w = beginWith(vec![Partner { m_x: SPOT.0, m_y: SPOT.1, ..Default::default() }], &scouts, order);
+        let two = ["Hero", "player1"].map(|name| player(&w, name));
+        if people == 0 {
+            // Two that come go one to each.
+            comes(&mut w, "Scout");
+            comes(&mut w, "Scout");
+            assert_eq!(counts(&mut w, &two), [1, 1], "{order:?}");
+            comes(&mut w, "Scout");
+            assert_eq!(counts(&mut w, &two), [1, 2], "{order:?}")
+        }
+        let before = counts(&mut w, &two);
+        does(&mut w, A::CREATE_REINFORCEMENT_TEAM, vec![of(P::TEAM, "Captives"), of(P::WAYPOINT, "Gate")]);
+        comes(&mut w, "Chief");
+        let poorer = if people == 0 { 0 } else { 1 };
+        let mut after = before.clone();
+        after[poorer] += 1;
+        assert_eq!(counts(&mut w, &two), after, "{order:?}")
+    }
+}
+
 #[test]
 fn a_team_that_comes_goes_whole_to_one_and_the_next_to_the_other() {
     for order in ORDERS {

@@ -248,7 +248,7 @@ const ASKS = new Map<C, Asks>([
 ])
 export const asks = (condition: C): Asks => ASKS.get(condition) ?? 'one'
 
-/** To whom an action goes that names the player: to the first; to each of them, as much as the one would get; or by turns: a team, a building, a unit goes to whoever has fewer of what comes, and where they have as many this time to one and next time to the other. */
+/** To whom an action goes that names the player: to the first; to each of them, as much as the one would get; or by turns: a team, a building, a unit goes to whoever has fewer of what comes, where they have as many to whoever has less in all, and then this time to one and next time to the other. */
 type Goes = 'first' | 'each' | 'turns'
 const TURNS = new Set<A>([
   A.TEAM_TRANSFER_TO_PLAYER, A.NAMED_TRANSFER_OWNERSHIP_PLAYER, A.CREATE_REINFORCEMENT_TEAM, A.CREATE_OBJECT, A.CREATE_NAMED_ON_TEAM_AT_WAYPOINT, A.CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT, A.UNIT_SPAWN_NAMED_LOCATION_ORIENTATION,
@@ -343,8 +343,9 @@ export class ScriptedParty {
         member.countObjectsByThingTemplate(kinds.length, kinds, true, counts, false)
         return kinds.reduce((sum, _, i) => sum + counts[i]!, 0)
       }), least = Math.min(...has)
-      // The first has begun with more: so the second is the first who gets something.
-      const turn = ++this.gifts, member = this.members.map((_, at) => (turn + at) % this.members.length).find(member => has[member] === least) ?? 0
+      // Where they have as many of it, whoever has less in all. After that by turns, and the second is the first who gets something.
+      const inAll = this.members.map((member, at) => (has[at] === least ? peopleOf(member).filter(obj => !obj.isEffectivelyDead()).length : Infinity)), fewest = Math.min(...inAll)
+      const turn = ++this.gifts, member = this.members.map((_, at) => (turn + at) % this.members.length).find(member => inAll[member] === fewest) ?? 0
       team?.setControllingPlayer(this.members[member]!)
       of(member)
     }

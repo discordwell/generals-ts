@@ -441,7 +441,8 @@ export class TransportContain extends OpenContain {
       //If this vehicle was sniped, then instantly eject everyone (otherwise, the next guy to eject will recapture it).
       if (this.getObject()!.isDisabledByType(DisabledType.DISABLED_UNMANNED)) this.removeAllContained()
       //Use standard. A closed fault: whoever is given a full car by an ally gets it empty, and the men beside it.
-      else if (!Pro.repairs || oldOwner!.getRelationship(newOwner!.getDefaultTeam()) !== Relationship.ALLIES) this.orderAllPassengersToExit(CommandSourceType.CMD_FROM_AI, false)
+      // Of those who play a mission together one gives it to the other with whoever is in it.
+      else if (!areTogether(oldOwner, newOwner) && (!Pro.repairs || oldOwner!.getRelationship(newOwner!.getDefaultTeam()) !== Relationship.ALLIES)) this.orderAllPassengersToExit(CommandSourceType.CMD_FROM_AI, false)
     }
   }
 

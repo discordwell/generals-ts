@@ -157,7 +157,12 @@ fn one_rides_in_the_truck_of_the_other_beside_his_people_and_stays_his_own() {
         gives(&mut f, 0, &[truck], GameMessage_Type::MSG_EVACUATE, &[]);
         runs(&mut f, 2);
         assert_eq!(f.w.ask(|w| inside(w, truck)), 2, "{game:?}");
-        gives(&mut f, 1, &[truck], GameMessage_Type::MSG_EVACUATE, &[]);
+        // Given to the other it goes with both who are in it. By the original's rules they would all get out.
+        let team = f.w[f.w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+        f.w.now(truck, |w| Object_setTeam(w, truck, team));
+        runs(&mut f, 2);
+        assert_eq!(f.w.ask(|w| inside(w, truck)), 2, "{game:?}");
+        gives(&mut f, 0, &[truck], GameMessage_Type::MSG_EVACUATE, &[]);
         f.until(10, "both are out", |w| inside(w, truck) == 0)
     }
 }

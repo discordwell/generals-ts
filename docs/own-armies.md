@@ -14,7 +14,7 @@ team. So each sentence of a script that means him is read for the party, by one 
 | he has built, owns, has entered, has seen, has attacked, was attacked, has used a power, has researched | **one of them** has |
 | he is outside of an area with everybody | **both** are |
 | money, rank, points, sciences, what he may build, how he stands to others, what of the map he sees | **each** gets it, as much as the one would get |
-| units that come for him, and what changes hands to him: reinforcements, freed prisoners, a captured base | whole teams, to **whoever has fewer** of what comes, so somebody who has lost his last one who builds gets the new one. Where they have as many they go **by turns,** the second first, since the first has begun with more |
+| units that come for him, and what changes hands to him: reinforcements, freed prisoners, a captured base | whole teams, to **whoever has fewer** of what comes, so somebody who has lost his last one who builds gets the new one. Where they have as many of it, to whoever has less in all: a whole base to the one who has none, and somebody who builds too. Only then **by turns,** the second first |
 | orders to a team by its name | that team, whoever has it |
 | a question of a hero, a truck, a building by its name | as it stands: it does not ask whose it is. When a hero who must not die is dead, both have lost |
 | the camera flies, the clock stands, a film, a text, a voice | for both, in the same step (docs of the crew) |

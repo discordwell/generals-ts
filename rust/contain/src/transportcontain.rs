@@ -255,8 +255,8 @@ impl TransportContain {
         if w[owner(w, this.up())].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
             Contain::removeAllContained(w, this.up(), false)
         } else {
-            // Use standard. A closed fault: whoever gets it from an ally keeps the ally's people in it.
-            if w.isOptimized() && isAlly(w, oldOwner, newOwner) {
+            // Use standard. A closed fault: whoever gets it from an ally keeps the ally's people in it. So do those who play a mission together, by all rules.
+            if w.isOptimized() && isAlly(w, oldOwner, newOwner) || areTogether(w, Some(oldOwner), Some(newOwner)) {
                 return;
             }
             Contain::orderAllPassengersToExit(w, this.up(), CommandSourceType::CMD_FROM_AI, false)

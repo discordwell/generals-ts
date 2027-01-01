@@ -61,7 +61,7 @@ pub enum Goes {
     First,
     /// Each of them gets it, as much as the one would get.
     ToEach,
-    /// A team, a building, a unit: to whoever has fewer of what comes, and where they have as many this time to one and next time to the other
+    /// A team, a building, a unit: to whoever has fewer of what comes, where they have as many to whoever has less in all, and then this time to one and next time to the other
     ByTurns,
 }
 /// `isOfHim`: it is he whom its first parameter names, or his team: he does something, or it is done with what is his.
@@ -163,11 +163,18 @@ pub(crate) fn act(w: &mut Now, action: &ScriptAction, does: impl Fn(&mut Now)) {
                 })
                 .collect();
             let least = has.iter().min().copied().unwrap_or(0);
+            // Where they have as many of it, whoever has less in all. After that by turns, and the second is the first who gets something.
+            let inAll: Vec<usize> = (0..members as usize)
+                .map(|member| {
+                    let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member]);
+                    if has[member] == least { peopleOf(w, player).into_iter().filter(|it| !w[*it].isEffectivelyDead()).count() } else { usize::MAX }
+                })
+                .collect();
+            let fewest = inAll.iter().min().copied().unwrap_or(0);
             let it = w.the_mut::<ScriptEngine>();
-            // The first has begun with more: so the second is the first who gets something.
             it.m_gifts = it.m_gifts.wrapping_add(1);
             let gifts = it.m_gifts;
-            let member = (0..members).map(|at| ((gifts + at as u32) % members as u32) as u8).find(|member| has[*member as usize] == least).unwrap_or(0);
+            let member = (0..members).map(|at| ((gifts + at as u32) % members as u32) as u8).find(|member| inAll[*member as usize] == fewest).unwrap_or(0);
             if let Some(team) = team {
                 let player = w.the::<PlayerList>().getNthPlayer(engine(w).m_party[member as usize]);
                 TeamPrototype::setControllingPlayer(w, team, player)

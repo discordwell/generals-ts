@@ -55,11 +55,12 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a42b4596': { places: [{ at: [600, 850], begins: Begins.WITH_BUILDER }] },
   '8ae5655e': { places: [{ at: [1900, 1100], begins: Begins.WITH_BUILDER }], isPlayed: true },
   '270dd516': { places: [{ at: [2200, 600], begins: Begins.WITH_BUILDER }] },
-  // Zero Hour's USA 1, which is full of players, and where nobody has a base at the beginning: USA 2, 4, GLA 1, 4, 5. In GLA 3 the only way to the next island are two tunnels, and they let in the people of one player alone
+  // Zero Hour's USA 1, which is full of players, and where nobody has a base at the beginning: USA 2, 4, GLA 1, 3, 4, 5
   '4a99b62b': { places: [{ at: [2600, 400] }], instead: [13], isPlayed: true },
   '2c69bf12': { places: [{ at: [600, 1300], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }], instead: [14], isPlayed: true },
   'be67990c': { places: [{ at: [3100, 1100], begins: Begins.WITH_NOTHING }], isPlayed: true },
   'b1992e4e': { places: [{ at: [400, 1100], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
+  '05051514': { places: [{ at: [300, 650], begins: Begins.WITH_NOTHING, shares: EACH_SECOND }] },
   'a0f546cd': { places: [{ at: [1200, 350], begins: Begins.WITH_NOTHING, shares: 300 }] },
   '11749f7a': { places: [{ at: [200, 3950], begins: Begins.WITH_NOTHING }] },
   // Generals: USA 4, 5, GLA 1, 2, China 4, 6, 7
