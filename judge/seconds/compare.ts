@@ -29,9 +29,11 @@ function doubt(a: readonly number[], b: readonly number[], isPaired: boolean): n
   const both = sure(freedom) * Math.sqrt(all / freedom * (1 / a.length + 1 / b.length)), last = a.length - 1
   return isPaired && last > 0 ? Math.min(both, sure(last) * Math.sqrt(squares(a.map((n, i) => n - b[i]!)) / last / a.length)) : both
 }
-const allowedFor = (unit: Unit, value: number): number => (unit === 's' ? STEP : unit === 'x' ? Math.max(SHARE * Math.abs(value), 0.005) : 0.001)
+/** Ways are in units of the map, of which a tank is some twenty long: nobody sees one of them. */
+const WAYS = /(way in all|ends beside its start|rolls on|so far|so high)$/
+const allowedFor = (what: string, unit: Unit, value: number): number => (unit === 's' ? STEP : unit === 'x' ? Math.max(SHARE * Math.abs(value), WAYS.test(what) ? 1 : 0.005) : 0.001)
 /** A tenth of what may differ: of two small games that are alike one is kept. */
-export const isAsGood = ([a, unit]: Values[string], [b]: Values[string]): boolean => Math.abs(a - b) <= allowedFor(unit, a) / 10
+export const isAsGood = (what: string, [a, unit]: Values[string], [b]: Values[string]): boolean => Math.abs(a - b) <= allowedFor(what, unit, a) / 10
 
 /** What lasts, or lies between two things, and is not counted from an order on. */
 const LASTS = /(between shots|loading|gets going in|one after the other|first harm after the shot|wears off each|lasts|stays|for|again after)$/
@@ -49,7 +51,7 @@ export function compare(here: readonly Measured[], there: readonly Measured[], i
     }
     for (const what of new Set([...cell.values, ...match.values].flatMap(Object.keys))) {
       const [a, b] = [cell, match].map(({ values }) => values.flatMap(one => (one[what] ? [one[what][0]] : []))) as [number[], number[]], unit = [...cell.values, ...match.values].find(one => one[what])![what]![1]
-      const base = allowedFor(unit, a.length ? mean(a) : 0), isChance = [a, b].some(list => Math.max(...list) - Math.min(...list) > base) || (a.length > 0 && a.length < cell.values.length) || (b.length > 0 && b.length < match.values.length)
+      const base = allowedFor(what, unit, a.length ? mean(a) : 0), isChance = [a, b].some(list => Math.max(...list) - Math.min(...list) > base) || (a.length > 0 && a.length < cell.values.length) || (b.length > 0 && b.length < match.values.length)
       const allowed = base + doubt(a, b, a.length === b.length && a.length === cell.values.length && b.length === match.values.length), worth = a.length && b.length ? Math.abs(mean(a) - mean(b)) / allowed : a.length + b.length > 0 && !isChance ? Infinity : 0
       const isSooner = isFiner && worth > 1 && Number.isFinite(worth) && unit === 's' && !LASTS.test(what) && mean(a) > mean(b) && mean(a) - mean(b) <= SOONER
       count.all++

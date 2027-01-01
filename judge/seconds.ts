@@ -95,7 +95,7 @@ if (values.to) writeFileSync(values.to, '')
 /** Numbers as short as they can be, and once when all seeds have given the same. */
 function alike(all: Values[]): Values[] {
   const short = all.map(one => Object.fromEntries(Object.entries(one).map(([name, [value, unit]]) => [name, [Number(value.toPrecision(7)), unit] as const]))), first = short[0]!
-  return short.every(one => Object.keys({ ...first, ...one }).every(name => first[name] && one[name] && isAsGood(first[name], one[name]))) ? [first] : short
+  return short.every(one => Object.keys({ ...first, ...one }).every(name => first[name] && one[name] && isAsGood(name, first[name], one[name]))) ? [first] : short
 }
 // By the rules Optimized others get other random numbers than in the original, so what goes by chance has to be seen as such.
 const seeds = (values.seeds ?? (values.rules === 'optimized' ? '3,4,5,6' : '3')).split(',').map(Number)
