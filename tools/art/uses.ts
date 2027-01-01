@@ -7,6 +7,7 @@
 // The engine starts as for a game, with a card that draws nothing, and has read all definitions then. Every text in them that is the name of a picture is a use. Lines, with tabs between:
 //   model NAME SIDE KIND      a kind of object of this side has this model
 //   picture NAME CLASS.FIELD  a definition of this class names it, or CODE.FILE for a name that stands in the code itself
+//   cut NAME X Y WIDTH HEIGHT a picture of its own in it, such as that of a button, in parts of the whole
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -93,6 +94,11 @@ for (let thing = G.TheThingFactory!.firstTemplate(); thing; thing = thing.friend
     const models = data instanceof W3DModelDrawModuleData ? data.m_conditionStates.map(state => state.m_modelName) : []
     for (const model of models) if (model) lines.add(`model\t${model.toLowerCase()}\t${side}\t${kindOf(thing)}`)
   }
+}
+
+for (const image of G.TheMappedImageCollection!.m_imageMap.values()) {
+  const picture = pictureOf(image.getFilename(), true), { lo, hi } = image.getUV()
+  if (picture) lines.add(`cut\t${picture}\t${lo.x}\t${lo.y}\t${hi.x - lo.x}\t${hi.y - lo.y}`)
 }
 
 const code = new URL('../../src/engine/', import.meta.url)

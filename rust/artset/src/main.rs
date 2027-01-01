@@ -6,6 +6,7 @@
 #![allow(clippy::disallowed_methods)] // A picture may have other last bits on another machine.
 
 mod check;
+mod cuts;
 mod game;
 mod list;
 mod make;

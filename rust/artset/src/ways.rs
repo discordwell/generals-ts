@@ -1,5 +1,6 @@
 //! Which way enlarges which kind of picture.
 
+use crate::cuts::Cut;
 use crate::list::Row;
 
 pub struct Way {
@@ -25,7 +26,10 @@ const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.
 /// Water, sky, windows with their small pictures, puffs
 const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, depth: 0.0 };
 
-pub const ALL: [&Way; 4] = [&THINGS, &TOWNS, &GROUND, &REST];
+/// The pictures of buttons and of what is selected, small and drawn out most of all
+const BUTTONS: Way = Way { name: "buttons-1", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.25, depth: 0.0 };
+
+pub const ALL: [&Way; 5] = [&THINGS, &TOWNS, &GROUND, &REST, &BUTTONS];
 /// The net that makes the outlines of holes larger
 pub const FOR_COVER: &str = "general";
 
@@ -55,8 +59,14 @@ pub fn of(row: &Row) -> (&'static Way, usize) {
     (way, if row.width.max(row.height) * scale > 4096 { 2 } else { scale })
 }
 
+/// For one of several pictures in a file
+pub fn of_cut([.., width, height]: Cut) -> &'static Way {
+    if width * height <= 128 * 128 { &BUTTONS } else { &REST }
+}
+
 /// By which way a picture was made.
 pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
-    format!("{} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
+    let cuts = if row.cuts.is_empty() { String::new() } else { format!(" {}", BUTTONS.name) };
+    format!("{}{cuts} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
 }

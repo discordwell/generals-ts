@@ -480,8 +480,11 @@ export const D3D8 = {
   Moves: null as ((who: number, place: ArrayLike<number> | null, stride?: number) => void) | null,
   /** For the same: where the camera looks from now, at this time of Clock.QueryPerformanceCounter, also when nothing is drawn (the rows of the Matrix3D that is D3DTS_VIEW). */
   Looks: null as ((view: Float32Array, at: number) => void) | null,
-  /** From which file of the game the picture in this texture is, or from which other texture with the colour of a player in it. For whoever has a better one. */
-  Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number) => void) | null,
+  /**
+   * From which file of the game the picture in this texture is, or from which other texture with the colour of a player in it. For whoever has a better one.
+   * `places` are those of pictures that are drawn each by itself: left, top, right and bottom in parts of the whole.
+   */
+  Shows: null as ((texture: IDirect3DBaseTexture8, from: Uint8Array | IDirect3DBaseTexture8, colour?: number, places?: readonly (readonly number[])[]) => void) | null,
   /** The picture on the screen, for whoever has no card to read it from: it comes later. As a locked surface of D3DFMT_A8R8G8B8. */
   ReadScreen: null as ((hear: (picture: D3DLOCKED_RECT, width: number, height: number) => void) => void) | null,
   /** The same for a texture that is put together of files. Each has a square in it, from `x` and `y` on, and around that four points of its other side. A file is null where its square is not all of its picture. */

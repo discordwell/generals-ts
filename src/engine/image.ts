@@ -142,6 +142,8 @@ export class Image {
 /** A collection of images, by the numbers of their names in lower case. */
 export class ImageCollection extends SubsystemInterface {
   m_imageMap: Map<number, Image> = new Map()
+  private readonly m_places = new Map<string, number[][]>()
+  private m_placesSize = 0
 
   override init(): void {}
   override reset(): void {}
@@ -155,6 +157,20 @@ export class ImageCollection extends SubsystemInterface {
   /** Find an image given the image name */
   findImageByName(name: string): Image | null {
     return this.m_imageMap.get(G.TheNameKeyGenerator!.nameToLowercaseKey(name)) ?? null
+  }
+
+  /** All that lie in this file, as left, top, right and bottom in parts of it: for whoever makes them larger. */
+  placesIn(filename: string): readonly (readonly number[])[] {
+    if (this.m_placesSize !== this.m_imageMap.size) {
+      this.m_placesSize = this.m_imageMap.size
+      this.m_places.clear()
+      for (const image of this.m_imageMap.values()) {
+        const name = image.getFilename().toLowerCase(), { lo, hi } = image.getUV(), places = this.m_places.get(name)
+        if (places) places.push([lo.x, lo.y, hi.x, hi.y])
+        else this.m_places.set(name, [[lo.x, lo.y, hi.x, hi.y]])
+      }
+    }
+    return this.m_places.get(filename.toLowerCase()) ?? []
   }
 
   /** Load this image collection with all the images specified in the INI files for the proper texture size directory */

@@ -44,7 +44,7 @@ export const OP = {
    */
   SKIN: 62,
 
-  /** A texture and the file that its picture is from: number, the lower and the higher half of its checksum (FNV-1a of 64 bits), the colour of a player that was put into it or 0. */
+  /** A texture and the file that its picture is from: number, the lower and the higher half of its checksum (FNV-1a of 64 bits), the colour of a player that was put into it or 0; then how many pictures in it are drawn each by itself, and for each left, top, right and bottom. */
   SHOWS: 80,
 
   /** A texture that is put together of files, and how many: then for each the checksum of the file or 0, 0, and the left and the upper edge and the side of its square. */

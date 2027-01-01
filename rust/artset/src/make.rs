@@ -1,6 +1,7 @@
 //! Makes the masters: each picture of the list 2 or 4 times as large, by the way that suits its kind, and looks at each whether it came out well.
 
 use crate::check::{self, Verdict};
+use crate::cuts;
 use crate::game::{Game, Source};
 use crate::list::{self, Row};
 use crate::strip;
@@ -48,13 +49,35 @@ fn read_nets(folder: &str) -> Nets {
 }
 
 fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Picture {
+    let cuts = cuts::of(source, row);
+    // Of a file with pictures of windows nothing is drawn but these.
+    let has_only_cuts = !cuts.is_empty() && row.uses.iter().all(|place| place.starts_with("Image."));
+    let mut large = if has_only_cuts { cuts::plainly(source, 4) } else { four_times(source, row.goes, row, way, nets) };
+    for cut in cuts {
+        // Beyond its own edge a picture that lies beside others sees itself, and not its neighbour.
+        cuts::lay(&mut large, &four_times(&cuts::out_of(source, cut), [false; 2], row, ways::of_cut(cut), nets), cut);
+    }
+    if row.is("TerrainType") {
+        grain_of_itself(source, &mut large.points, row.goes);
+    }
+    if row.takes_colour() {
+        // The player's colour comes or does not: there is nothing between.
+        large.points.iter_mut().for_each(|point| point[3] = if point[3] < 128 { 0 } else { 255 });
+    }
+    if row.cover != "solid" && (row.is("model.cut") || row.is("W3DTree")) {
+        keep_share(source, &mut large.points);
+    }
+    if scale == 4 { large } else { large.levels().swap_remove(1) }
+}
+
+fn four_times(source: &Picture, goes: [bool; 2], row: &Row, way: &Way, nets: &Nets) -> Picture {
     // Where the last part hides nothing the colours are seen everywhere, so none may grow into others.
     let hides_nothing = row.takes_colour() || row.is_always_whole();
     let small = Small {
         width: source.width,
         height: source.height,
         points: &source.points,
-        goes: row.goes,
+        goes,
         is_packed: row.format.starts_with("dxt"),
         is_mask: hides_nothing,
         is_sharpened: row.is("TerrainType") && looks_sharpened(source.width, &source.points),
@@ -62,7 +85,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
     let shares: Vec<(&Net, f32)> = way.nets.iter().map(|(name, share)| (&nets.large[name], *share)).collect();
     let mut points = larger(&small, &shares, &nets.large[ways::FOR_COVER]);
     if way.grain > 0.0 {
-        let grain = source.enlarge(&nets.grain, 4, row.goes, 1);
+        let grain = source.enlarge(&nets.grain, 4, goes, 1);
         for (to, from) in points.iter_mut().zip(&grain.points) {
             to[..3].iter_mut().zip(from).for_each(|(to, from)| *to = (*to as f32 + way.grain * (*from as f32 - *to as f32) + 0.5) as u8);
         }
@@ -70,7 +93,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
     if way.crisp > 0.0 {
         let whole = Picture { width: 4 * source.width, height: 4 * source.height, points };
         let sheet = colours_of(&whole);
-        let [fine, wide] = [plain::blur(&sheet, row.goes), plain::bicubic(&plain::blur(&plain::smaller(&sheet, 4), row.goes), 4, row.goes)];
+        let [fine, wide] = [plain::blur(&sheet, goes), plain::bicubic(&plain::blur(&plain::smaller(&sheet, 4), goes), 4, goes)];
         points = whole.points;
         for (at, point) in points.iter_mut().enumerate() {
             let (x, y) = (at % (4 * source.width), at / (4 * source.width));
@@ -80,18 +103,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
             }
         }
     }
-    if row.is("TerrainType") {
-        grain_of_itself(source, &mut points, row.goes);
-    }
-    if row.takes_colour() {
-        // The player's colour comes or does not: there is nothing between.
-        points.iter_mut().for_each(|point| point[3] = if point[3] < 128 { 0 } else { 255 });
-    }
-    if row.cover != "solid" && (row.is("model.cut") || row.is("W3DTree")) {
-        keep_share(source, &mut points);
-    }
-    let large = Picture { width: 4 * source.width, height: 4 * source.height, points };
-    if scale == 4 { large } else { large.levels().swap_remove(1) }
+    Picture { width: 4 * source.width, height: 4 * source.height, points }
 }
 
 fn colours_of(picture: &Picture) -> Sheet {
@@ -229,8 +241,9 @@ pub fn make(job: &Job) {
                         continue;
                     };
                     let (way, scale) = ways::of(row);
-                    let large = room.with(row.width * row.height, || one(&source.picture, row, way, scale, &nets));
+                    let mut large = room.with(row.width * row.height, || one(&source.picture, row, way, scale, &nets));
                     let Verdict { numbers, faults } = check::look(&source.picture, &large, row, scale);
+                    cuts::fill_between(&mut large, &cuts::of(&source.picture, row), scale);
                     write(&format!("PNG32:{}/{:016x}.png", job.out, row.sum), &large);
                     write(&format!("{}/look/{:016x}.jpg", job.out, row.sum), &strip::strip(&source.picture, &large, scale));
                     let faults = if faults.is_empty() { "well".into() } else { faults.join(",") };

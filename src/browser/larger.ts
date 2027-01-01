@@ -2,6 +2,7 @@
 // workers beside this one (page/larger.ts), and comes by and by. Until then, and when the better graphics are off, the game's own is bound: it stays on the card as it is.
 
 import { Large } from './artform.ts'
+import type { Cut } from './cuts.ts'
 import type { Card, Texture } from './d3d8resources.ts'
 
 /** Of the pictures on: src/rust/enhance.ts. */
@@ -21,8 +22,9 @@ export interface ToLarger {
   /**
    * The checksum of the file (FNV-1a of 64 bits, the lower half first, or 0 and 0 if there is none), the colour of a player that was put in or 0, how large it shall be when it is in the set (artform.ts), and how many times as
    * large when it is made here. Once as large it is only packed. `grain` in hundredths: `finish_with` of rust/enlarge/src/make.rs.
+   * `cuts` are pictures in it that are drawn each by itself; then nothing else of it is.
    */
-  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number }
+  ask: { id: number; sum: [number, number]; colour: number; large: Large; scale: number; format: number; grain: number; cuts?: Cut[] }
   /** The game's own picture, four bytes for each point, because nobody has a larger one yet. */
   make: { order: ToLarger['ask']; width: number; height: number; points: ArrayBuffer }
 }
@@ -44,6 +46,8 @@ export interface LargerWorkers {
 export interface Source {
   sum: [number, number]
   colour: number
+  /** Pictures in it that are drawn each by itself */
+  cuts?: Cut[]
   /** The squares of a texture that is put together of several files. */
   pieces?: { sum: [number, number]; x: number; y: number; size: number }[]
   /** Null until it was seen. */
@@ -259,10 +263,10 @@ export class Larger {
     if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
     else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
-  private ask({ sum, colour }: Pick<Source, 'sum' | 'colour'>, what: Omit<Wanted, 'order'>, wish: number): Wanted | null {
+  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
     if (scale < wish && scale < 2 || this.bytes > ROOM) return null
-    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0 }, wanted: Wanted = { ...what, order }
+    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, grain: what.square ? GRAIN : 0, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
     this.wanted.set(id, wanted)
     this.workers.send('ask', order)
     return wanted

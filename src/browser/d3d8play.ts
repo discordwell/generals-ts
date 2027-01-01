@@ -9,6 +9,7 @@ import { formatInfo } from '../engine/d3dformat.ts'
 import { ref } from '../engine/ref.ts'
 import { type Device, Direct3D8, type Screen } from './d3d8.ts'
 import { makeLayers, type Texture } from './d3d8resources.ts'
+import type { Cut } from './cuts.ts'
 import { Larger, type LargerWorkers, picturesOf } from './larger.ts'
 import { OP, type Tape, TELL, type ToEngine } from './d3d8tape.ts'
 import { Places } from './places.ts'
@@ -265,7 +266,8 @@ export class Player {
         case OP.PIXELS: this.pixels(w, at, pieces); break
         case OP.SHOWS: {
           const texture = this.pictures[w[at]!]!.texture as unknown as Texture, sum: [number, number] = [w[at + 1]! >>> 0, w[at + 2]! >>> 0]
-          texture.source = { sum, colour: w[at + 3]!, wanted: null, larger: null }
+          const cuts = Array.from({ length: w[at + 4]! }, (_, i) => w.subarray(at + 5 + 4 * i, at + 9 + 4 * i)).map(([left, top, right, bottom]): Cut => [left!, top!, right! - left!, bottom! - top!])
+          texture.source = { sum, colour: w[at + 3]!, cuts, wanted: null, larger: null }
           this.larger?.expect(texture.source, texture)
           break
         }

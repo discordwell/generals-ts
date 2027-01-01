@@ -3,6 +3,7 @@
 
 import type { ArtPicture } from '../artform.ts'
 import { pointsOf, withColour } from '../artpoints.ts'
+import { apart, cutsOf, type Sheet, together } from '../cuts.ts'
 import type { FromLarger, Packed, ToLarger } from '../larger.ts'
 import { linkTo } from '../link.ts'
 import { checksum } from '../checksum.ts'
@@ -25,10 +26,11 @@ interface Exports {
 }
 
 /** Another number for another way to make them: what was made before then goes. */
-const WAY = 3
+const WAY = 4
 const ASTC = 0x93b0, RGBA8 = 0x8058
-/** `form` of rust/drawpage/src/larger.rs */
-const formOf = (format: number): number => (format === RGBA8 ? 2 : format === ASTC ? 1 : 0)
+/** `form` of rust/drawpage/src/larger.rs: four bytes for each point and no smaller ones */
+const RGBA = 2
+const formOf = (format: number): number => (format === RGBA8 ? RGBA : format === ASTC ? 1 : 0)
 const FOLDER = `larger ${WAY}`
 /** Bytes that all of them may have together. */
 const ROOM = 1e9
@@ -97,21 +99,35 @@ async function make({ order, width, height, points }: ToLarger['make']): Promise
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null
   if (kept) return hand(order.id, kept)
-  put(crate, new Uint8Array(points))
+  const cuts = order.scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
   let words = 0
-  if (order.scale === 1) words = crate.pack_picture(width, height, form)
-  else if (card && !card.isLost) {
-    const size = width * height, all: Uint8Array[] = [new Uint8Array(points)]
-    const count = crate.net_sees(width, height), at = crate.room(count * size)
-    const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
-    for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
-    put(crate, ...all)
-    words = crate.finish_larger(width, height, order.scale, card.scale, form, order.grain)
-  } else words = crate.make_larger(width, height, order.scale, form, order.grain)
+  if (order.scale === 1) {
+    put(crate, new Uint8Array(points))
+    words = crate.pack_picture(width, height, form)
+  } else if (cuts.length > 0) {
+    const { sheet, places } = apart({ width, height, points: new Uint8Array(points) }, cuts), { scale } = order, [wide, high] = [scale * sheet.width, scale * sheet.height]
+    const large = taken(crate, await enlarge(crate, card, sheet, scale, RGBA, 0)), whole = together({ width: wide, height: high, points: large }, places, cuts, scale, width, height)
+    put(crate, whole.points)
+    words = crate.pack_picture(whole.width, whole.height, form)
+  } else words = await enlarge(crate, card, { width, height, points: new Uint8Array(points) }, order.scale, form, order.grain)
   if (words === 0) throw new Error(`${width} by ${height}`)
   const picture = { width: order.scale * width, height: order.scale * height, format: order.format, bytes: taken(crate, words) }
   if (order.scale > 1) await write(order, picture)
   hand(order.id, picture)
+}
+
+/** Leaves the larger one in the crate's block: how many words, or 0. */
+async function enlarge(crate: Exports, card: GpuNet | null, { width, height, points }: Sheet, scale: number, form: number, grain: number): Promise<number> {
+  put(crate, points)
+  if (card && !card.isLost) {
+    const size = width * height, all: Uint8Array[] = [points]
+    const count = crate.net_sees(width, height), at = crate.room(count * size)
+    const pictures = Array.from({ length: count }, (_, i) => new Uint8Array(crate.memory.buffer, at + 4 * size * i, 4 * size).slice())
+    for (const picture of pictures) all.push(await card.run(picture, width, height, 3))
+    put(crate, ...all)
+    return crate.finish_larger(width, height, scale, card.scale, form, grain)
+  }
+  return crate.make_larger(width, height, scale, form, grain)
 }
 
 /** All levels behind each other */

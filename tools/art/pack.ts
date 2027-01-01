@@ -4,8 +4,7 @@
 //                                              with --pressed only what is pressed already
 //   node tools/art/pack.ts MASTERS LIST [...]   without OUT: only what takes long, so that several machines can share it, with --part 2/5 each a fifth
 //
-// MASTERS has a picture without loss for each file of the game, SUM.png by its checksum. LIST has a line for each: SUM, width and height of the player's own, then whatever says what it belongs to, with tabs between. Pictures with
-// the same words at the end of their lines go into the same packs. OUT becomes the folder that is handed out: index and packs. What was packed there before and has not changed stays as it is, and nothing is packed twice:
+// MASTERS has a picture without loss for each file of the game, SUM.png by its checksum. LIST is that of `artset list`, with a line for each. Pictures of the same sides go into the same packs. OUT becomes the folder that is handed out: index and packs. What was packed there before and has not changed stays as it is, and nothing is packed twice:
 // build/art/pieces keeps each picture in the form of the line, by what was in the master. Pictures are packed by ImageMagick (`convert`, with AVIF).
 //
 // Neither the pictures nor the list belong into this repository. docs/better-graphics.md
@@ -131,7 +130,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const masters = readFileSync(list, 'utf8').split('\n').filter(line => /^[0-9a-f]{16}\t/.test(line)).flatMap((line): Master[] => {
     const [sum, width, height, ...words] = line.split('\t') as [string, string, string, ...string[]], file = join(folder, `${sum}.png`)
     // Whose it is, then by name: a building and its ruins are beside each other.
-    return existsSync(file) ? [{ sum, file, width: Number(width), height: Number(height), belongs: words.slice(-2).join('\t') }] : []
+    return existsSync(file) ? [{ sum, file, width: Number(width), height: Number(height), belongs: words.slice(5, 7).join('\t') }] : []
   }).filter((_, i) => i % parts === part - 1)
   const pieces = values.pieces ?? join(dirname(fileURLToPath(import.meta.url)), '../../build/art/pieces'), quality = { full: Number(values.quality), half: Number(values['half-quality']), speed: values.pressed ? null : Number(values.speed) }
   if (!out) {

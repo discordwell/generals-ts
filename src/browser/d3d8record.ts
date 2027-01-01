@@ -472,15 +472,18 @@ export class RecordingDevice implements IDirect3DDevice8 {
     this.time = time
     this.hand = hand
     this.setUp(parameters)
-    D3D8.Shows = (texture, from, colour = 0) => {
+    D3D8.Shows = (texture, from, colour = 0, places = []) => {
       const own = texture as unknown as Texture
       own.sum = from instanceof Uint8Array ? checksum(from) : (from as unknown as Texture).sum
       if (!own.sum) return
-      const at = this.tape.op(OP.SHOWS, 5), { w } = this.tape
+      const { width, height } = own.surfaces[0]!, size = [width, height, width, height]
+      const at = this.tape.op(OP.SHOWS, 6 + 4 * places.length), { w } = this.tape
       w[at] = own.number
       w[at + 1] = own.sum[0]
       w[at + 2] = own.sum[1]
       w[at + 3] = colour
+      w[at + 4] = places.length
+      places.forEach((place, i) => w.set(place.map((part, side) => Math.round(part * size[side]!)), at + 5 + 4 * i))
     }
     D3D8.ShowsPieces = (texture, pieces) => {
       const own = texture as unknown as Texture

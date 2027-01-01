@@ -23,7 +23,7 @@
 
 import { D3D8, D3DLOCKED_RECT, D3DPOOL_MANAGED, type IDirect3DTexture8 } from './d3d8.ts'
 import {
-  BitmapHandlerClass, DX8Wrapper, DX8_ErrorCode, FileFactoryFile, Get_Bytes_Per_Pixel, Get_Valid_Texture_Format, Get_WW3D_Format, MissingTexture, WW3D, type TextureClass,
+  BitmapHandlerClass, DX8Wrapper, DX8_ErrorCode, FileFactoryFile, G, Get_Bytes_Per_Pixel, Get_Valid_Texture_Format, Get_WW3D_Format, MissingTexture, WW3D, type TextureClass,
 } from './all.ts'
 import { type Ref, ref } from './ref.ts'
 import { MIP_LEVELS_1, MIP_LEVELS_ALL } from './texturefilter.ts'
@@ -160,7 +160,7 @@ class TextureLoadTaskClass {
   }
   private End_Load(): void {
     this.Unlock_Surfaces()
-    D3D8.Shows?.(this.D3DTexture!, this.File!)
+    D3D8.Shows?.(this.D3DTexture!, this.File!, 0, G.TheMappedImageCollection?.placesIn(this.Texture.Get_Texture_Name()))
     TextureLoader.loaded += this.File!.length
     // The pixels are let go. Textures that take the colour of a player are read once more.
     if (this.Texture.Is_Reducible()) this.D3DTexture!.PreLoad()

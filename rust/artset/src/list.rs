@@ -22,16 +22,19 @@ pub struct Row {
     pub uses: BTreeSet<String>,
     pub sides: BTreeSet<String>,
     pub names: BTreeSet<String>,
+    /// Pictures that lie in it side by side, each drawn by itself: left, top, width, height
+    pub cuts: BTreeSet<[usize; 4]>,
 }
 
-const HEAD: &str = "#sum\twidth\theight\tformat\tcover\tgoes\tdensity\tuses\tsides\tnames";
+const HEAD: &str = "#sum\twidth\theight\tformat\tcover\tgoes\tdensity\tuses\tsides\tnames\tcuts";
 
 impl Row {
     fn write(&self) -> String {
         let words = |set: &BTreeSet<String>| if set.is_empty() { "-".into() } else { set.iter().cloned().collect::<Vec<_>>().join(",") };
         let goes = ["", "u"][self.goes[0] as usize].to_owned() + ["", "v"][self.goes[1] as usize];
+        let cuts: BTreeSet<String> = self.cuts.iter().map(|cut| cut.map(|number| number.to_string()).join(" ")).collect();
         format!(
-            "{:016x}\t{}\t{}\t{}\t{}\t{}\t{:.2}\t{}\t{}\t{}",
+            "{:016x}\t{}\t{}\t{}\t{}\t{}\t{:.2}\t{}\t{}\t{}\t{}",
             self.sum,
             self.width,
             self.height,
@@ -41,7 +44,8 @@ impl Row {
             self.density,
             words(&self.uses),
             words(&self.sides),
-            words(&self.names)
+            words(&self.names),
+            words(&cuts)
         )
     }
     fn read(line: &str) -> Option<Row> {
@@ -59,6 +63,11 @@ impl Row {
             uses: words(next()?),
             sides: words(next()?),
             names: words(next()?),
+            cuts: next()
+                .unwrap_or("")
+                .split(',')
+                .filter_map(|cut| cut.split(' ').filter_map(|number| number.parse().ok()).collect::<Vec<_>>().try_into().ok())
+                .collect(),
         })
     }
     /// Whether a use, a side, a kind or a name begins so
@@ -97,6 +106,7 @@ struct Found {
     uses: BTreeSet<String>,
     sides: BTreeSet<String>,
     goes: [bool; 2],
+    cuts: Vec<[f32; 4]>,
     /// Surface and points for a unit of the map, for each triangle
     laid: Vec<(f32, f32)>,
 }
@@ -203,6 +213,9 @@ pub fn list(out: &str, games: &[String]) {
                     let goes = goes_by_use(place);
                     found.goes = [found.goes[0] | goes[0], found.goes[1] | goes[1]];
                 }
+                ["cut", name, ref cut @ ..] => {
+                    found.entry(name.into()).or_default().cuts.push(std::array::from_fn(|i| cut[i].parse().unwrap()));
+                }
                 ["model", name, side, kind] => {
                     let sides = sides.entry(name.into()).or_default();
                     sides.insert(side.into());
@@ -227,6 +240,9 @@ pub fn list(out: &str, games: &[String]) {
             row.uses.extend(found.uses);
             row.sides.extend(found.sides);
             row.names.insert(name);
+            let size = [row.width, row.height];
+            let cuts = found.cuts.iter().map(|cut| std::array::from_fn(|i| (cut[i] * size[i % 2] as f32).round() as usize));
+            row.cuts.extend(cuts.filter(|[x, y, width, height]| width * height > 0 && x + width <= size[0] && y + height <= size[1]));
         }
         println!("{folder}: {} pictures so far, {missing} are named and not there", rows.len());
     }
