@@ -21,4 +21,5 @@ players = { path = "../players" }
 start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }
+warmap = { path = "../warmap" }
 world = { path = "../world" }

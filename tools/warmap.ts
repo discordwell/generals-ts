@@ -10,9 +10,11 @@ import { once } from 'node:events'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { build } from 'esbuild'
 import { chromium } from 'playwright'
+import { Wars } from '../src/warmap/picture.ts'
+import { readTrack, type Second, wordsOf } from '../src/warmap/track.ts'
 import { fallsOf } from './warmap/falls.ts'
-import { readTrack, type Second } from './warmap/track.ts'
 
 const { values, positionals: [path] } = parseArgs({ allowPositionals: true, options: {
   to: { type: 'string', default: 'war.mp4' }, seconds: { type: 'string', default: '90' }, rate: { type: 'string', default: '30' }, at: { type: 'string' }, title: { type: 'string' }, line: { type: 'string', default: 'Every army for itself. One is left.' },
@@ -44,22 +46,16 @@ function cut(pictures: number): Second[][] {
 }
 const join6 = (all: Uint8Array[]): Uint8Array => Buffer.concat(all)
 
-/** The army's name as the rules have it, in words: "TankGeneral" is "Tank General" */
-const winnerOf = (player: number): string => players.find(it => it.player === player)!.side.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')
+const winnerOf = (player: number): string => wordsOf(players.find(it => it.player === player)!.side)
 /** Who has hit whom lately: it shines up with a blow and fades within a quarter of a minute of the picture's time. */
-const wars = new Map<string, number>(), past: number[] = [], said: string[] = []
+const wars = new Wars(), past: number[] = [], said: string[] = []
 /** Of the seconds so many have been drawn. */
 let seen = 0
 function momentOf(part: Second[]): object {
   const last = part.at(-1)!, now = Math.max(seen, seconds.indexOf(last) + 1), alive = new Map(livingIn(now - 1).map(player => [player, 0]))
   for (let i = 0; i < last.things.length; i += 6) if (alive.has(last.things[i]!)) alive.set(last.things[i]!, alive.get(last.things[i]!)! + 1)
-  for (const [war, strength] of wars) if (strength < 0.06) wars.delete(war); else wars.set(war, strength * 0.9)
-  for (const { hits } of part) {
-    for (let i = 0; i < hits.length; i += 2) {
-      const war = `${hits[i]} ${hits[i + 1]}`
-      wars.set(war, Math.min(1, (wars.get(war) ?? 0) + 0.12))
-    }
-  }
+  wars.fade(1)
+  for (const { hits } of part) wars.hear(hits)
   for (const { at, player, by, isLate } of falls) if (at >= seen && at < now) {
     const [name, other] = [numberOf.get(player), by === null ? null : numberOf.get(by)]
     said.push(other === null ? `${name} is gone` : isLate ? `${name} falls to a last shot of ${other}` : `${name} falls to ${other}`)
@@ -68,17 +64,18 @@ function momentOf(part: Second[]): object {
   past.push(alive.size)
   const at = Math.floor(last.frame / steps), players = [...alive.keys()]
   return {
-    clock: `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`, wars: [...wars].map(([war, strength]) => [...war.split(' ').map(Number), strength]), alive: players, sizes: players.map(player => alive.get(player)!), said, past,
+    clock: `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`, wars: wars.now, alive: players, sizes: players.map(player => alive.get(player)!), said, past,
     share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(players[0]!) : null,
     bytes: [last.things, join6(part.map(it => it.gone)), join6(part.map(it => it.strikes))].map(part => Buffer.from(part).toString('base64')),
   }
 }
 
+const script = await build({ entryPoints: [join(import.meta.dirname, 'warmap/draw.ts')], bundle: true, format: 'esm', target: 'esnext', write: false })
 const browser = await chromium.launch()
 try {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } })
   await page.route('http://war/**', route => route.request().url().endsWith('draw.js')
-    ? route.fulfill({ contentType: 'text/javascript', body: readFileSync(join(import.meta.dirname, 'warmap/draw.js'), 'utf8') })
+    ? route.fulfill({ contentType: 'text/javascript', body: script.outputFiles[0]!.text })
     : route.fulfill({ contentType: 'text/html', body: '<!doctype html><body style="margin:0"><canvas width="1920" height="1080"></canvas>' }))
   await page.goto('http://war/')
   const war = { width: track.width, height: track.height, ground: track.ground, armies: players.map(({ player, number, x, y }) => ({ player, number, x, y, colour: colourOf(number) })), title: values.title ?? `${players.length} armies, one map`, line: values.line }

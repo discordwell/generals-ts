@@ -53,6 +53,8 @@ export const keptRoom = record({
   came: list(record({ token: text(TOKEN), frame: uint }), SLOTS),
   /** From where it can go on (saves.ts). It has gone on itself behind the frame `from`, and games before it have come to `reached`. */
   marks: list(mark, 0xFF), states: list(savedState, 0xFF), from: uint, reached: uint,
+  /** The word that opens the window of its stream, and how late that is, when its host has asked for one */
+  stream: list(record({ key: exactly(16), late: uint }), 1),
   /** The match that a machine plays for this room, if one does, and who has which ticket. */
   played: list(record({ name: text(40), tickets: list(record({ token: text(TOKEN), ticket: exactly(16) }), 0xFFFF) }), 1),
 })

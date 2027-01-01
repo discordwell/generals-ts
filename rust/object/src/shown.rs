@@ -84,7 +84,7 @@ pub enum Seen {
     /// It lets go of all of them, and they are gone after so many frames.
     RopesFall { who: ObjectID, frames: u32 },
     /// A superweapon is being launched at a place. Only for the camera of whoever watches and sees all: it tells where it will strike, so nobody who plays hears of it.
-    Launch { pos: Coord3D },
+    Launch { player: u8, pos: Coord3D },
     /// The ground is burnt there.
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like

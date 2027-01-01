@@ -351,6 +351,48 @@ function goneLines(vote: (slot: number) => void, answer: (id: number, is: boolea
   }
 }
 
+/** For whoever streams the match: an address for his streaming program, which shows who leads and where the armies are, without the game (docs/streaming.md), and how late. */
+function streamChoice(link: Link, canvas: HTMLElement): { element: HTMLElement; show(is: boolean, code: string, watch: number | null): void } {
+  const element = document.createElement('div'), late = document.createElement('select')
+  late.title = late.ariaLabel = 'Stream window'
+  late.append(...[0, 60, LATE, 300, 600].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))))
+  late.value = String(LATE)
+  let code = '', answer: ((address: string) => void) | null = null
+  late.addEventListener('change', () => {
+    if (isThere) link.send('stream', Number(late.value))
+    canvas.focus()
+  })
+  /** There is an address already. */
+  let isThere = false
+  link.on<{ key: string; late: number }>('stream', stream => {
+    isThere = true
+    late.value = String(stream.late)
+    answer?.(`${isAtSecond ? SECOND : location.origin}/${code.slice(0, 2)}/stream#${code}.${stream.key}`)
+    answer = null
+  })
+  const copy = button('Copy link', async () => {
+    const address = new Promise<string>(resolve => (answer = resolve))
+    link.send('stream', Number(late.value))
+    await copyText(address)
+    copy.textContent = 'Copied'
+    setTimeout(() => (copy.textContent = 'Copy link'), 2000)
+    canvas.focus()
+  })
+  copy.title = 'For your streaming program. It shows the whole map. Give it to nobody.'
+  element.append('Stream window', late, copy)
+  return {
+    element,
+    show(is, now, watch) {
+      if (now !== code) isThere = false
+      code = now
+      element.hidden = !is
+      // It is never earlier than for those who watch.
+      for (const option of late.options) option.disabled = Number(option.value) < (watch ?? LATE)
+      if (late.selectedOptions[0]?.disabled) late.value = String(watch ?? LATE)
+    },
+  }
+}
+
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
 export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean): Room {
   const copy = button('Copy link', async () => {
@@ -457,6 +499,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   /** In the game they stand where the Escape menu brings them up. */
   const menu = document.createElement('span')
   menu.className = 'links'
+  const streaming = streamChoice(link, canvas)
   const over = sureButton(() => {
     link.send('end')
     canvas.focus()
@@ -519,7 +562,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = notReady.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = open.hidden = ofBattle.hidden = true
   plate.prepend(tournament)
   menu.append(save)
-  plate.append(counts, wait.element, watching, hide, own, open)
+  plate.append(counts, wait.element, watching, hide, own, open, streaming.element)
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, ofBattle, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
@@ -557,6 +600,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
     if (now.isPlaying && now.isDown) without.before(back.element)
     else (now.isPlaying ? menu : plate).append(back.element)
+    // Only where a machine plays there is somebody who knows all of it and can tell it.
+    streaming.show(now.isHost && !now.isBeside && now.isHosted === true, now.code, now.watch)
+    if (streaming.element.parentElement !== (now.isPlaying ? menu : plate)) (now.isPlaying ? menu : plate).append(streaming.element)
     lookingOn.hidden = !now.canLookOn
     late.value = String(now.isLate)
     online.hidden = copy.hidden || now.isListed === null

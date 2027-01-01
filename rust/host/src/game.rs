@@ -17,8 +17,12 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 use threads::Threads;
+use warmap::{Warmap, Who};
 use weapons::DumbProjectileBehavior;
 use world::{Order, W, World};
+
+/// The ground for the window of a stream has so many points on a side: a map is not much larger than a thousand there.
+const GROUND: usize = 640;
 
 pub struct Game {
     pub world: World,
@@ -29,6 +33,12 @@ pub struct Game {
     pub players: Vec<Option<u8>>,
     /// The line of settings with what chance has decided
     info: start::GameInfo,
+    /// What is counted once a second for those who watch and for the window of a stream
+    pub war: Warmap,
+    /// The ground and who takes part, for that window. It is worked out before the match, since it takes some hundredths of a second.
+    pub ground: Vec<u8>,
+    /// The last of these seconds, until somebody takes it
+    pub second: Option<Vec<u8>>,
     /// The order that is being carried out, by its place among those of this step, or none of them: faults.rs asks for it when a step breaks off.
     pub at: Cell<usize>,
 }
@@ -90,8 +100,21 @@ impl Game {
         let list = world.the::<PlayerList>().m_players.clone();
         let takesPart = world.the::<VictoryConditions>().m_players;
         let numberOf = |slot: &start::GameSlot| takesPart.iter().find(|at| world[list[usize::from(*at)]].m_mpStartIndex == slot.m_startPos);
-        let players = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
-        Ok(Game { world, byRate: slower.into_iter().chain([rules.clone()]).collect(), rules, players, info, at: Cell::new(usize::MAX) })
+        let players: Vec<Option<u8>> = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
+        let who = |(slot, index): (usize, &Option<u8>)| Some(Who { player: list[usize::from((*index)?)], number: slot as u8 + 1, name: String::new() });
+        let war = Warmap::new(&world, players.iter().enumerate().filter_map(who).collect());
+        let ground = war.head(&mut world, GROUND);
+        Ok(Game {
+            war,
+            ground,
+            second: None,
+            world,
+            byRate: slower.into_iter().chain([rules.clone()]).collect(),
+            rules,
+            players,
+            info,
+            at: Cell::new(usize::MAX),
+        })
     }
     /// How many steps make a second now
     pub fn rate(&self) -> u32 {
@@ -115,7 +138,7 @@ impl Game {
     }
     /// What is to be seen and heard gathers in the world until somebody takes it: the door, or `forgetShown`.
     pub fn step(&mut self, all: &[Message]) {
-        let at = &self.at;
+        let (at, before) = (&self.at, self.world.the::<Shown>().0.len());
         logic::updateWith(&mut self.world, |w| {
             for (i, one) in all.iter().enumerate() {
                 at.set(i);
@@ -128,6 +151,14 @@ impl Game {
             }
             at.set(usize::MAX)
         });
+        self.war.heard(self.world.the::<Shown>().0.iter().skip(before));
+        if self.world.frame.is_multiple_of(self.world.steps()) {
+            self.second = Some(self.war.second(&mut self.world))
+        }
+    }
+    /// What those who watch are told of each player, for the door
+    pub fn stands(&self) -> Vec<(u8, Vec<i32>)> {
+        self.war.rows.iter().map(|row| (row.player, row.words().map(|word| word as i32).to_vec())).collect()
     }
     /// For whoever only follows
     pub fn forgetShown(&mut self) {
@@ -148,6 +179,7 @@ impl Game {
             self.world.readFor(rate, self.rules.clone())
         }
         self.world.take_state(&mut state).map_err(|error| error.0)?;
+        self.war.goesOn(&self.world);
         if state.is_empty() { Ok(()) } else { Err("there is more than a state") }
     }
     /// Who has lost, by his number in the engine

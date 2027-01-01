@@ -274,7 +274,7 @@ fn listen(w: &mut World, second: &mut Second) {
             }
         }
     });
-    for pos in shown.iter().filter_map(|(_, seen)| if let Seen::Launch { pos } = seen { Some(pos) } else { None }) {
+    for pos in shown.iter().filter_map(|(_, seen)| if let Seen::Launch { pos, .. } = seen { Some(pos) } else { None }) {
         second.entry(squareOf(pos.x, pos.y)).or_default().launches += 1
     }
 }

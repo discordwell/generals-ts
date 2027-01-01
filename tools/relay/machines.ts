@@ -8,6 +8,7 @@ import { gunzip, gzip } from 'node:zlib'
 import { fromBytes, toBytes } from '../../src/net/bytes.ts'
 import type { Army } from '../../src/net/protocol.ts'
 import { type FromMachine, fromMachine, type Machines, type Match, PIECE, type ToMachine, toMachine } from '../../src/net/machines.ts'
+import type { Names, Streams } from '../../src/net/streaming.ts'
 import { Called, type Hears, type Way } from './called.ts'
 import type { WebSocketLine } from './websocket.ts'
 
@@ -24,6 +25,7 @@ const MOST_SAVED = 1 << 28
 const PLAY = /^(?:\/[a-z0-9]+)?\/play\/([a-z0-9-]{1,40})\/([0-9a-f]{33})$/
 
 type State = Extract<FromMachine, { kind: 'state' }>
+type Streamed = Extract<FromMachine, { kind: 'ground' | 'second' }>
 /** A machine at ws://ADDRESS or wss://ADDRESS, which this relay calls. */
 class Addressed implements Way {
   private readonly url: URL
@@ -98,7 +100,11 @@ class Machine {
   private coming: { match: string; have: number; pieces: Uint8Array[] } | null = null
   saved: { match: string; seconds: number; bytes: Uint8Array } | null = null
 
-  constructor(address: string, key: string) {
+  /** Of a stream */
+  private readonly streamed: (said: Streamed) => void
+
+  constructor(address: string, key: string, streamed: (said: Streamed) => void) {
+    this.streamed = streamed
     const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null } }
     this.way = address.startsWith('call:') ? new Called(address.slice(5), hears) : new Addressed(address, key, hears)
   }
@@ -106,6 +112,7 @@ class Machine {
     const said = fromBytes(fromMachine, bytes)
     if (said.kind === 'armies') return void (this.armies = said)
     if (said.kind === 'saved') return this.take(said)
+    if (said.kind === 'ground' || said.kind === 'second') return this.streamed(said)
     if (said.kind === 'cannot') this.refuses = said.match
     this.last = said.kind === 'state' ? { said, at: performance.now() } : null
     if (said.kind === 'state' && said.match !== '') [this.led, this.ledAt] = [said.match, performance.now()]
@@ -153,9 +160,9 @@ class Pair {
   /** For matches beside a large one alone: it has what another machine, which plays or stands by, has left over. */
   readonly isBeside: boolean
 
-  constructor(addresses: readonly string[], key: string, isBeside: boolean) {
+  constructor(addresses: readonly string[], key: string, isBeside: boolean, streamed: (said: Streamed) => void) {
     this.isBeside = isBeside
-    this.machines = addresses.map(address => new Machine(address, key))
+    this.machines = addresses.map(address => new Machine(address, key, streamed))
   }
   get isFree(): boolean {
     const states = this.machines.map(({ state }) => state)
@@ -177,13 +184,15 @@ class Pair {
   }
 }
 
-export class PlayingMachines implements Machines {
+export class PlayingMachines implements Machines, Streams {
   private readonly pairs: readonly Pair[]
 
   /** `addresses` as ws://A+ws://B,ws://C: with a plus between those that stand by for each other. `beside=ws://B:8102`: see Pair.isBeside. */
   constructor(addresses: string, key: string) {
-    this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE)))
+    this.pairs = addresses.split(',').map(pair => new Pair(pair.replace(BESIDE, '').split('+'), key, pair.startsWith(BESIDE), said => this.onStreamed?.(said.match, said.kind === 'ground' ? { ground: said.bytes } : { names: said.names, second: said.bytes })))
   }
+  /** What a machine says of a match for the window of a stream */
+  onStreamed: ((match: string, what: { ground: Uint8Array } | { names: Names; second: Uint8Array }) => void) | null = null
   /** One of them is this computer. */
   get isHere(): boolean { return this.pairs.some(({ machines }) => machines.some(({ way }) => way.isHere)) }
   close(): void { for (const { machines } of this.pairs) for (const { way } of machines) way.close() }
@@ -226,6 +235,7 @@ export class PlayingMachines implements Machines {
     if (machine) machine.saved = null
     return saved
   }
+  stream(match: string, wantsGround: boolean): void { this.tell(match, { kind: 'stream', match, wantsGround }) }
   end(match: string): void {
     const pair = this.pairOf(match)
     for (const machine of pair?.machines ?? []) machine.tell({ kind: 'end', match })

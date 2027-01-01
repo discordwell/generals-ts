@@ -29,6 +29,7 @@ seen = { path = "../seen" }
 start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }
+warmap = { path = "../warmap" }
 weapons = { path = "../weapons" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }

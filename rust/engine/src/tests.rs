@@ -421,7 +421,7 @@ fn a_shot_whose_effect_is_held_back_is_no_line_for_the_page() {
         victim: ObjectID::INVALID_ID,
         pos: Coord3D::default(),
     };
-    let heard = || Seen::Launch { pos: Coord3D::default() };
+    let heard = || Seen::Launch { player: 0, pos: Coord3D::default() };
     let (nothing, one) = (told(&mut f, vec![]), told(&mut f, vec![heard()]));
     assert!(one.len() > nothing.len());
     assert_eq!(told(&mut f, vec![silent()]), nothing);

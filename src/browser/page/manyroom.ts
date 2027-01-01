@@ -2,7 +2,7 @@
 // stream. Each has the place of his number, so nothing moves when somebody comes or goes. The chat and the two buttons below it are the game's own. Names are written by strangers: they are only ever text here.
 
 import { SLOTS, USUAL_SLOTS } from '../../net/protocol.ts'
-import { textOn } from '../../rust/match/list.ts'
+import { textOn } from '../../warmap/lineview.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'

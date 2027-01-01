@@ -2,8 +2,10 @@
 
 import type { Link } from '../../browser/link.ts'
 import { startSkirmish } from '../../browser/page/skirmish.ts'
-import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, GWS_ENTRY_FIELD, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
+import { canStartWith, ControlBarObserverFile, Coord3D, DiplomacyFile, G, GWS_ENTRY_FIELD, KindOfType, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
 import { colourEach } from '../../engine/manycolours.ts'
+import type { Row } from '../../warmap/person.ts'
+import { type Line, type Spot, Story } from '../../warmap/story.ts'
 import type { RustLogic } from '../logic.ts'
 import type { Asked } from './asked.ts'
 import { Camera } from './camera.ts'
@@ -12,13 +14,15 @@ import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
 /** To the page, every second */
-export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[] }
+export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; /** The game's own window of the players lies there. */ isCovered: boolean; /** What he presses are letters now, in the chat or for the name of a saved game. */ isTyping: boolean; frame: number; /** For whoever watches: where most fight */ fights: readonly Fight[]; /** And what goes on */ line: Line | null }
 /** From there: the camera goes back to where most fight, to the base of this number, or to this place. */
 export interface FromList { look: number | Place | null }
 
 const CASH = 10000
 /** A part of the picture's width, behind which the list does not reach */
 const BESIDE_LIST = 0.23
+/** And so for whoever watches, whose list is wider, and who has the line that says what goes on at the upper edge: a part of the height */
+const BESIDE_WIDE = 0.3, BELOW_LINE = 0.085
 
 /** Of a seed always the same numbers, from 0 to 1. */
 class Chance {
@@ -47,6 +51,20 @@ export function dealOut(armies: readonly number[], places: readonly Place[], cha
   return has as number[]
 }
 
+/** What people fight for and have a word for: bridges, and buildings of the map that help whoever has them. */
+function placesOfMap(): Spot[] {
+  const places: Spot[] = []
+  for (let bridge = G.TheTerrainLogic!.getFirstBridge(); bridge; bridge = bridge.getNext()) {
+    const { from, to } = bridge.peekBridgeInfo()
+    places.push({ what: 'bridge', x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 })
+  }
+  for (let thing = G.TheGameLogic!.getFirstObject(); thing; thing = thing.getNextObject()) {
+    const { x, y } = thing.getPosition()!
+    if (thing.isKindOf(KindOfType.KINDOF_TECH_BUILDING)) places.push({ what: 'tech', x, y })
+  }
+  return places
+}
+
 export class Match {
   private readonly link: Link
   private readonly logic: RustLogic
@@ -72,9 +90,9 @@ export class Match {
     return new Match(places.length, link, logic)
   }
 
-  /** Beside a match that another machine plays, and that this page only shows (src/guest). `names`: of the people in it, by their slots. */
-  static beside(count: number, names: ReadonlyMap<number, string>, link: Link, logic: RustLogic): Match {
-    return new Match(count, link, logic, names)
+  /** Beside a match that another machine plays, and that this page only shows (src/guest). `names`: of the people in it, by their slots. `rowOf`: what that machine says of a player to whoever watches. */
+  static beside(count: number, names: ReadonlyMap<number, string>, link: Link, logic: RustLogic, rowOf?: (player: number) => Row | null): Match {
+    return new Match(count, link, logic, names, rowOf)
   }
   /** It is over, and so are its list and its numbers. */
   end(): void {
@@ -89,10 +107,10 @@ export class Match {
     this.giveBack()
     Reflect.deleteProperty(G.TheControlBar!, 'populateObserverList')
     this.logic.onFight = this.logic.onLaunch = this.logic.onHit = null
-    this.tally = this.camera = this.signs = null
+    this.tally = this.camera = this.signs = this.story = null
     this.attacks.clear()
     this.known.clear()
-    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, isTyping: false, frame: 0, fights: [] } satisfies ToList)
+    this.link.send('match', { standings: [], isWatching: false, isFollowing: false, isCovered: false, isTyping: false, frame: 0, fights: [], line: null } satisfies ToList)
   }
   /** Whether what runs now is a game of so many, and not the next one from the menu */
   private isOurs(): boolean {
@@ -109,11 +127,16 @@ export class Match {
   /** At how many the camera had been when they were counted last: the bar and the list say at once who is in the picture. */
   private places = 0
   private signs: Signs | null = null
+  /** Of whoever watches */
+  private story: Story | null = null
+  private strikes: (Place & { by: number })[] = []
   /** Null: this page has begun it itself. */
   private readonly names: Map<number, string> | null
+  private readonly rowOf: ((player: number) => Row | null) | undefined
 
-  private constructor(count: number, link: Link, logic: RustLogic, names: ReadonlyMap<number, string> | null = null) {
+  private constructor(count: number, link: Link, logic: RustLogic, names: ReadonlyMap<number, string> | null = null, rowOf?: (player: number) => Row | null) {
     this.count = count
+    this.rowOf = rowOf
     this.link = link
     this.logic = logic
     this.names = names && new Map(names)
@@ -163,7 +186,9 @@ export class Match {
     this.look(now)
     this.camera?.crowd(this.tally!.stands)
     this.camera?.lookForFights()
-    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, isTyping, frame: logic.getFrame(), fights: this.camera?.fights ?? [] } satisfies ToList)
+    const standings = this.tally!.standings(), fights = this.camera?.fights ?? []
+    const line = this.story?.hear({ at: logic.getFrame() / 30, persons: standings, fights, stands: this.tally!.stands, strikes: this.strikes.splice(0) }) ?? null
+    this.link.send('match', { standings, isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, isCovered, isTyping, frame: logic.getFrame(), fights, line } satisfies ToList)
   }
 
   /** What the game's own bar has for whoever watches: the numbers of one player. It is the one of whom most is in the picture. */
@@ -198,11 +223,11 @@ export class Match {
   }
 
   private start(): void {
-    const tally = (this.tally = new Tally(this.count, this.names)), signs = (this.signs = new Signs(tally, member => this.placeOf(member)))
+    const tally = (this.tally = new Tally(this.count, this.names, this.rowOf)), signs = (this.signs = new Signs(tally, member => this.placeOf(member)))
     // The game says in the upper left corner who has been defeated, and there the list lies.
-    const { m_messagePosition } = G.TheInGameUI!, { x } = m_messagePosition
+    const { m_messagePosition } = G.TheInGameUI!, { x, y } = m_messagePosition
     m_messagePosition.x = Math.max(x, Math.round(BESIDE_LIST * G.TheDisplay!.getWidth()))
-    this.giveBack = () => void (m_messagePosition.x = x)
+    this.giveBack = () => void Object.assign(m_messagePosition, { x, y })
     // Some shoot thirty times a second and others once: it is how many fight that counts.
     const shot = new Map<number, number>()
     this.logic.onFight = (at, who) => {
@@ -213,9 +238,14 @@ export class Match {
       shot.set(who, now)
       this.camera?.see(at, 1)
     }
-    this.logic.onLaunch = at => this.camera?.launch(at)
+    this.logic.onLaunch = (at, player) => {
+      this.camera?.launch(at)
+      const by = tally.of(player)
+      if (by) this.strikes.push({ by: by.number, x: at.x, y: at.y })
+    }
     this.logic.onHit = (victim, source, player) => {
-      const me = tally.me, by = tally.of(player)
+      const me = tally.me, by = tally.of(player), whose = by && this.story && tally.of(victim.getControllingPlayer())
+      if (whose && whose !== by) this.story!.hit(by.number, whose.number, G.TheGameLogic!.getFrame() / 30)
       if (!me || !by || by === me || victim.getControllingPlayer() !== me.player) return
       this.attacks.set(by, performance.now())
       signs.attacks(source)
@@ -223,7 +253,10 @@ export class Match {
   }
 
   private watch(): void {
-    const tally = this.tally!
+    const tally = this.tally!, { m_messagePosition } = G.TheInGameUI!
+    Object.assign(m_messagePosition, { x: Math.max(m_messagePosition.x, Math.round(BESIDE_WIDE * G.TheDisplay!.getWidth())), y: Math.max(m_messagePosition.y, Math.round(BELOW_LINE * G.TheDisplay!.getHeight())) })
+    this.story = new Story(placesOfMap())
+    this.strikes = []
     // While nobody fights it goes from base to base: to where most is being built, of those that it has not seen lately to one that is near.
     const visited = new Map<Member, number>()
     let round = 0, last: Member | null = null

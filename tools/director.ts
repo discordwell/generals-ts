@@ -6,20 +6,14 @@
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { Director, type Place } from '../src/rust/match/director.ts'
-import { readTrack } from './warmap/track.ts'
+import { over, readTrack } from '../src/warmap/track.ts'
 
 const { values, positionals: [path] } = parseArgs({ allowPositionals: true, options: { from: { type: 'string', default: '0' }, to: { type: 'string', default: '999' }, long: { type: 'boolean', default: false } } })
 if (!path) throw new Error('usage: node tools/director.ts TRACK')
 const track = readTrack(readFileSync(path)), { players, steps } = track
 const seconds = track.seconds.filter(({ frame }) => frame / steps / 60 >= Number(values.from) && frame / steps / 60 < Number(values.to))
-/** Places in a track have 16 bits for the whole of the map. */
-const X = track.width / 65535, Y = track.height / 65535
 
-interface Dot extends Place { player: number; kind: number }
-function dots(of: Uint8Array): Dot[] {
-  const view = new DataView(of.buffer, of.byteOffset, of.byteLength)
-  return Array.from({ length: of.length / 6 }, (_, at) => ({ player: of[6 * at]!, kind: of[6 * at + 1]!, x: view.getUint16(6 * at + 2, true) * X, y: view.getUint16(6 * at + 4, true) * Y }))
-}
+const dots = (of: Uint8Array): { player: number; kind: number; x: number; y: number }[] => [...over(of)]
 /** What the picture shows around its middle */
 const SIGHT = 420, REACH = 220
 const isNear = (a: Place, b: Place, far: number): boolean => Math.abs(a.x - b.x) < far && Math.abs(a.y - b.y) < far
@@ -31,12 +25,9 @@ let wasFlying = false, flights = 0, flying = 0, stood = 0, seen = 0, empty = 0, 
 const stays: number[] = [], due: { at: Place; when: number }[] = []
 let cuts = 0
 for (const [second, { things, gone, hits, strikes: falling }] of seconds.entries()) {
-  const all = dots(things).filter(({ kind }) => kind !== 0), wars = new Set<number>()
-  for (let at = 0; at < hits.length; at += 2) wars.add(hits[at]! * 256 + hits[at + 1]!)
-  // Nobody has written down who shoots. Two stand near each other whose armies are at war in this second: then both do.
-  const cells = new Map<number, Dot[]>(), cellOf = ({ x, y }: Place): number => Math.floor(y / REACH) * 1000 + Math.floor(x / REACH)
-  for (const it of all) (cells.get(cellOf(it)) ?? cells.set(cellOf(it), []).get(cellOf(it))!).push(it)
-  const shooters: Dot[] = all.filter(it => [-1001, -1000, -999, -1, 0, 1, 999, 1000, 1001].some(by => cells.get(cellOf(it) + by)?.some(other => (wars.has(it.player * 256 + other.player) || wars.has(other.player * 256 + it.player)) && isNear(it, other, REACH))))
+  const all = dots(things).filter(({ kind }) => kind !== 0)
+  // Nobody has written down who shoots, but who was hit.
+  const shooters = dots(hits)
   for (const it of shooters) director.see(it, 1)
   director.crowd(dots(things).map(({ x, y, player, kind }) => ({ x, y, owner: player, counts: kind === 0 ? 0.5 : 1 })))
   const dead = dots(gone)

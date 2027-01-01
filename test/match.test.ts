@@ -2,15 +2,18 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { fewOf, ranks, textOn } from '../src/rust/match/list.ts'
+import { fewOf, ranks } from '../src/rust/match/list.ts'
 import type { Standing } from '../src/rust/match/tally.ts'
+import { textOn } from '../src/warmap/lineview.ts'
+import { UNTOLD } from '../src/warmap/person.ts'
 
-const one = (number: number, more: Partial<Standing> = {}): Standing => ({ number, colour: 0, army: '', units: 10, buildings: 5, beaten: 0, isAlive: true, isSeen: false, isMine: false, isAttacking: false, ...more })
+const one = (number: number, more: Partial<Standing> = {}): Standing => ({ ...UNTOLD, number, colour: 0, army: '', units: 10, buildings: 5, beaten: 0, isAlive: true, isSeen: false, isMine: false, isAttacking: false, ...more })
 const numbers = (standings: Standing[], gone: number[], isWatching: boolean): number[] => ranks(standings, gone, isWatching).map(it => it.number)
 
 test('whoever watches sees the strongest at the top and those who are out below, the last of them first', () => {
   const all = [one(1), one(2, { isAlive: false }), one(3, { units: 90 }), one(4, { isAlive: false, units: 500 }), one(5, { beaten: 1 })]
   assert.deepEqual(numbers(all, [4, 2], true), [3, 5, 1, 2, 4])
+  assert.deepEqual(ranks(all, [4, 2], true, 1).map(it => it.number), [1, 3, 5, 2, 4], 'whoever the line says that he leads')
 })
 
 test('whoever plays sees himself, then who attacks him, and nothing of how strong the others are', () => {

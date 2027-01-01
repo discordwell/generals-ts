@@ -113,6 +113,7 @@ impl Match {
                     if self.viewers.is_empty() && turns.is_empty() {
                         self.follower.game.forgetShown()
                     } else {
+                        self.door.stands = self.follower.game.stands();
                         self.door.look(&mut self.follower.game.world)
                     }
                     let made = self.letters(turns);

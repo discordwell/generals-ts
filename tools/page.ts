@@ -78,6 +78,8 @@ const html = (art: readonly string[], script = 'page.js', { source } = origin())
 }
 
 const ENTRIES = { page: join(page, 'main.ts'), worker: join(page, 'worker.ts'), picture: join(page, 'picture.ts'), larger: join(page, 'larger.ts'), art: join(page, 'art.ts'), search: join(page, 'searchworker.ts'), line: join(page, 'lineworker.ts'), waits: join(page, 'waitsworker.ts') }
+/** The window of a stream (docs/streaming.md): a page of its own, at /SIGN/stream. */
+const STREAM = { script: join(root, 'src/browser/stream/main.ts'), html: join(root, 'src/browser/stream/stream.html') }
 /** What a small net has learned that makes pictures larger: NOTICES.md. */
 const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
@@ -171,6 +173,8 @@ export async function serve(port: number, games: string | null = null, maps?: st
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', machines ? `$&${HAS_MACHINES}` : '$&'))
     }
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
+    if (/^[a-z0-9]+\/stream$/.test(path)) return send('text/html', readFileSync(STREAM.html))
+    if (/^[a-z0-9]+\/stream\.js$/.test(path)) return send('text/javascript', (await build({ ...settings(true, true), entryPoints: { stream: STREAM.script }, write: false, outdir: root })).outputFiles![0]!.contents)
     if (TEXTS.includes(path)) return send('text/plain; charset=utf-8', readFileSync(join(root, path)))
     if (made?.has(path)) return send(TYPES[path.split('.').at(-1)!] ?? 'text/javascript', made.get(path)!)
     if (typeof art === 'string' && /^art\/(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path)) {
@@ -215,6 +219,8 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   }
   names.worker = await write('worker', ENTRIES.worker, names)
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
+  const stream = await write('stream', STREAM.script, {})
+  writeFileSync(join(dist, 'stream.html'), readFileSync(STREAM.html, 'utf8').replace('src="stream.js"', `src="${stream}"`))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
   const elsewhere = published(from)
   for (const [name, content] of [...mapFiles(), ...modelFiles(undefined, elsewhere && `${elsewhere}models/`), ...packFiles()]) writeFileSync(join(dist, name), content)

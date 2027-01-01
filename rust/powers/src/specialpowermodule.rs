@@ -184,7 +184,7 @@ impl SpecialPowerModule {
         sound(&mut w.be(me), &power.m_initiateSound);
         if let Some(location) = location {
             if power.m_publicTimer {
-                show(&mut w.be(me), Audience::All, Seen::Launch { pos: *location })
+                show(&mut w.be(me), Audience::All, Seen::Launch { player, pos: *location })
             }
             soundOfMineAt(&mut w.be(me), &power.m_initiateAtLocationSound, location)
         }

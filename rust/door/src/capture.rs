@@ -65,6 +65,8 @@ pub struct Door {
     pub world: seen::World,
     /// The 30th of a second behind which the game stands. `world` is that of the last look.
     pub now: i32,
+    /// Of each player what those are told of him who watch, and nobody who plays: it stands behind the two words of NOTE::WHO. Whoever has the match sets it now and then.
+    pub stands: Vec<(u8, Vec<i32>)>,
     /// Whether somebody reads notes. Whoever asks for arrays alone does not, and they cost the most.
     pub needsNotes: bool,
     /// By the places of the engine's rows

@@ -1,4 +1,4 @@
-// The rooms of src/net/relay.ts on a web server: their lines are WebSockets at /line, or at /SIGN/line, and whoever looks for a room has one at /rooms.
+// The rooms of src/net/relay.ts on a web server: their lines are WebSockets at /line, or at /SIGN/line, whoever looks for a room has one at /rooms, and the window of a stream at /stream.
 
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, Server } from 'node:http'
@@ -10,6 +10,7 @@ import { closeWith } from '../../src/net/member.ts'
 import type { Referees } from '../../src/net/referee.ts'
 import { Relay } from '../../src/net/relay.ts'
 import type { RoomSeen } from '../../src/net/room.ts'
+import { Streaming } from '../../src/net/streaming.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
 import { awakeClock } from './awake.ts'
@@ -25,6 +26,8 @@ const BUSY = 0.75
 const QUESTION = 100
 /** The longest message of a machine that plays, which hands on what its program has read at once. */
 const OF_MACHINE = 1 << 20
+/** Milliseconds from one look at the windows of streams to the next */
+const STREAMS = 250
 
 export interface RoomsOptions {
   /** All codes begin with it, and all addresses. */
@@ -75,6 +78,8 @@ export class Rooms {
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
   private readonly pages: readonly string[]
+  /** Null as long as no machine plays matches here. */
+  private streaming: Streaming | null = null
   private beside: Twins | null = null
   /** Of the relay. The lines have that of the machine: after a sleep those are dead on which nothing has come. */
   private readonly now = awakeClock()
@@ -135,6 +140,9 @@ export class Rooms {
   /** They play the matches of rooms with Anti-maphack, and the lines of guests are led on to them. */
   letPlay(machines: PlayingMachines): void {
     this.relay.machines = this.machines = machines
+    const { relay, now } = this, streaming = this.streaming = new Streaming(machines, () => relay.streamed, (code, key) => relay.isStreamOf(code, key))
+    machines.onStreamed = (match, what) => streaming.hear(match, what, now())
+    setInterval(() => streaming.step(now()), STREAMS).unref()
   }
   /** They play along where each machine works the game out for itself. */
   letJudge(referees: Referees): void {
@@ -146,13 +154,14 @@ export class Rooms {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || this.pages.includes(origin)
-      const [path, isLook, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
+      const [path, isLook, isStream, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(stream)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
       const number = own ?? undefined
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isStream && !this.streaming) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
       if (status === null && isMachine) return this.letCome(number, request, socket, head)
       if (status === null && isTwin) return this.hear(this.beside!.second, request, socket, head)
+      if (status === null && isStream) return this.show(this.streaming!, request, socket, head)
       if (status === null && !isMatch) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
       socket.end(`HTTP/1.1 ${status ?? '503 Service Unavailable'}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
@@ -167,6 +176,17 @@ export class Rooms {
     }
     line.onMessage = bytes => listing.receive(line, bytes, performance.now())
     listing.open(line, this.addressOf(request))
+  }
+  /** The window of a stream */
+  private show(streaming: Streaming, request: IncomingMessage, socket: Socket, head: Buffer): void {
+    const line = new WebSocketLine(request, socket, head, QUESTION, performance.now())
+    this.lines.add(line)
+    line.onGone = () => {
+      this.lines.delete(line)
+      streaming.closed(line)
+    }
+    line.onMessage = bytes => streaming.receive(line, bytes)
+    streaming.open(line, this.now())
   }
   /** One of the machines that play calls, or opens the line for a guest of whom it was told. */
   private letCome(number: string | undefined, request: IncomingMessage, socket: Socket, head: Buffer): void {

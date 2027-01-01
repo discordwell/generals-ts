@@ -7,16 +7,19 @@
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
 mod look;
-mod track;
 
 use files::FileSystem;
 use look::Look;
-use object::{Player, PlayerList, REPAIRS, Rules};
+use object::{Player, PlayerList, REPAIRS, Rules, Shown};
+use std::io::Write;
 use std::sync::Arc;
 use std::time::Instant;
 use threads::Threads;
-use track::Track;
+use warmap::{Warmap, Who};
 use world::{Idx, Order, World};
+
+/// The picture of the ground has so many points on a side.
+const GROUND: usize = 1080;
 
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
@@ -66,13 +69,25 @@ fn play(words: &[String]) -> Result<(), String> {
     let mut look = Look::new(&mut w, std::io::BufWriter::new(file), word("teams").and_then(|player| player.parse().ok()));
     let failed = |error: std::io::Error| error.to_string();
     let all = computers(&w);
-    let mut track = word("track").map(|path| Track::new(&mut w, path, all)).transpose().map_err(failed)?;
+    let mut track = match word("track") {
+        Some(path) => {
+            let who = |(i, player)| Who { player, number: i as u8 + 1, name: String::new() };
+            let war = Warmap::new(&w, all.into_iter().enumerate().map(who).collect());
+            let mut file = std::io::BufWriter::new(std::fs::File::create(path).map_err(failed)?);
+            file.write_all(&war.head(&mut w, GROUND)).map_err(failed)?;
+            Some((war, file))
+        }
+        None => None,
+    };
     let (last, mut began) = (number("minutes", 60)? * 60 * steps, Instant::now());
     while w.frame < last && !look.isOver {
         logic::update(&mut w);
         look.frame(&mut w);
-        if let Some(track) = track.as_mut().filter(|_| w.frame % steps == 0) {
-            track.second(&mut w, &look.latest.0, &look.latest.1).map_err(failed)?
+        if let Some((war, file)) = &mut track {
+            war.heard(&std::mem::take(&mut w.the_mut::<Shown>().0));
+            if w.frame.is_multiple_of(steps) {
+                file.write_all(&war.second(&mut w)).map_err(failed)?
+            }
         }
         if w.frame % (60 * steps) == 0 || look.isOver {
             let took = std::mem::replace(&mut began, Instant::now()).elapsed().as_secs_f64();
@@ -82,13 +97,13 @@ fn play(words: &[String]) -> Result<(), String> {
             }
         }
     }
-    if let Some(track) = &mut track {
+    if let Some((war, file)) = &mut track {
         // Who has won is seen when the last of the others has fallen.
         for _ in 0..3 {
             (0..steps).for_each(|_| logic::update(&mut w));
-            track.second(&mut w, &[], &[]).map_err(failed)?
+            file.write_all(&war.second(&mut w)).map_err(failed)?
         }
-        track.end().map_err(failed)?
+        file.flush().map_err(failed)?
     }
     println!("{}", look.end(&mut w));
     println!("Not there yet: {}", world::missing().join(", "));

@@ -1,6 +1,6 @@
 // The relay: rooms, and the connections of the players to them. Time, connections and random numbers are given to it.
 
-import { fromBytes, Malformed, toBytes } from './bytes.ts'
+import { fromBytes, Malformed, toBytes, toHex } from './bytes.ts'
 import { MOST_BESIDE, MOST_TOGETHER, type Neighbours } from './beside.ts'
 import type { Listed } from './listing.ts'
 import type { Machines } from './machines.ts'
@@ -10,6 +10,7 @@ import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type 
 import type { Answer } from './claims.ts'
 import { type Entry, type Missing, RelayRoom, type RoomNow, type RoomSeen } from './room.ts'
 import { Memory } from './saves.ts'
+import type { Streamed } from './streaming.ts'
 import { fromEntries, type Shelf } from './shelf.ts'
 
 export const LIMITS = {
@@ -229,6 +230,14 @@ export class Relay {
   slotsOf(code: string): number {
     return this.rooms.get(code)?.room.slotCount ?? USUAL_SLOTS
   }
+  /** The rooms whose hosts have an address for the window of a stream, by the word in it */
+  get streamed(): Map<string, Streamed> {
+    return new Map([...this.rooms.values()].flatMap(({ room: { streamed } }) => (streamed ? [[streamed.key, streamed] as const] : [])))
+  }
+  /** Whether this is the word of the room that has this code, or had it. */
+  isStreamOf(code: string, key: string): boolean {
+    return (this.rooms.get(code)?.room ?? this.before.get(code))?.streamed?.key === key
+  }
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {
     const code = this.newCode()
@@ -291,7 +300,7 @@ export class Relay {
       connection.close()
       return this.closed(connection, now)
     }
-    const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
+    const token = toHex(hello.token)
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
     if (hello.code !== '' && this.beside && !this.rooms.has(hello.code) && !this.standing.has(hello.code) && !this.before.has(hello.code)) {
       const where = this.beside.ask(hello.code, token)

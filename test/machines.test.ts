@@ -28,6 +28,7 @@ test('the relay and a machine that plays mean the same', () => {
     toBytes(fromMachine, { kind: 'armies', match: 'abc-2', armies: [{ slot: 12, side: 4, units: 300, buildings: 9 }] }),
     toBytes(toMachine, { kind: 'again', match: 'abc-2', was: new Uint8Array(16).fill(7), ticket: new Uint8Array(16).fill(8) }),
     toBytes(toMachine, { kind: 'save', match: 'abc-2' }), toBytes(toMachine, { kind: 'saved', match: 'abc-2', at: 300, bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'saved', match: 'abc-2', seconds: 7200, size: 3, at: 0, bytes: Uint8Array.of(1, 2, 3) }),
+    toBytes(toMachine, { kind: 'stream', match: 'abc-2', wantsGround: true }), toBytes(fromMachine, { kind: 'ground', match: 'abc-2', bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'second', match: 'abc-2', names: [{ slot: 7, name: 'Zoë' }], bytes: Uint8Array.of(4, 5) }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -317,4 +318,40 @@ test('whoever comes in the middle of a match of the machine gets the army of a c
   machines.state = { seconds: 300, isOver: true, back: 0 }
   wait(2)
   assert.deepEqual([late.room!.phase, late.room!.me], ['room', 3])
+})
+
+test('the host alone gets an address for the window of a stream, and it is never earlier than for those who watch, also after the relay has started again', () => {
+  const company = new Company(2), machines = new Trial(), { service } = company
+  const meet = (): void => { for (const { room } of service.relay!['rooms'].values()) Object.assign(room, { machines }) }
+  meet()
+  const windows = (): [string, number, string | null][] => [...service.relay!.streamed].map(([key, { late, match }]) => [key, late, match])
+  company.tell({ kind: 'set', place: GAME, name: 'antimaphack', value: '1' })
+  company.tell({ kind: 'set', place: GAME, name: 'map', value: 'maps\\x\\x.map' })
+  company.tell({ kind: 'watch', seconds: 60 })
+  company.tell({ kind: 'stream', late: 0 }, 1)
+  company.wait(1)
+  assert.deepEqual([company.robots[1]!.client.streamWindow, windows()], [null, []])
+  company.tell({ kind: 'stream', late: 0 })
+  company.wait(1)
+  const { key, late } = company.host.streamWindow!
+  assert.match(key, /^[0-9a-f]{32}$/)
+  assert.equal(late, 60)
+  company.tell({ kind: 'stream', late: 300 })
+  company.wait(1)
+  assert.deepEqual(company.host.streamWindow, { key, late: 300 }, 'the address stays the same one')
+  // Where nobody may watch whoever plays could read his own map from the stream.
+  company.tell({ kind: 'stream', late: 0 })
+  company.tell({ kind: 'watch', seconds: null })
+  company.wait(1)
+  assert.deepEqual(windows(), [[key, 180, null]])
+  company.begin()
+  const code = company.room.code
+  assert.deepEqual(windows(), [[key, 180, `${code}-1`]])
+  assert.deepEqual([service.relay!.isStreamOf(code, key), service.relay!.isStreamOf(code, '0'.repeat(32)), service.relay!.isStreamOf('nowhere', key)], [true, false, false])
+  service.end()
+  service.start()
+  meet()
+  company.wait(5)
+  assert.deepEqual(windows(), [[key, 180, `${code}-1`]])
+  assert.equal(company.robots[1]!.client.streamWindow, null)
 })

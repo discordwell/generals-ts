@@ -275,7 +275,7 @@ export class RustLogic {
   /** And who has hit whom. */
   onHit: ((victim: Thing, source: ObjectID, by: Player) => void) | null = null
   /** And where a superweapon will strike. */
-  onLaunch: ((at: Coord3D) => void) | null = null
+  onLaunch: ((at: Coord3D, by: Player | null) => void) | null = null
 
   /** For tests: the kinds of the last orders. */
   readonly sent: GameMessage_Type[] = []
@@ -753,7 +753,8 @@ export class RustLogic {
         break
       }
       case LAUNCH: {
-        this.onLaunch?.(words.coord())
+        const at = words.coord(), by = G.ThePlayerList!.getNthPlayer(words.int)
+        this.onLaunch?.(at, by)
         break
       }
       case EFFECT: {

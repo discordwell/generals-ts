@@ -1254,9 +1254,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, Says::WAVE);
             to.extend([who.0 as u32, *isOver as u32])
         }
-        Seen::Launch { pos } => {
+        Seen::Launch { player, pos } => {
             begin(to, Says::LAUNCH);
-            to.extend(coord(pos))
+            to.extend(coord(pos));
+            to.push(u32::from(*player))
         }
         Seen::ParticlesAt { system, at } => {
             begin(to, Says::PARTICLES_AT);

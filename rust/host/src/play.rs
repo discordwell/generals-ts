@@ -50,6 +50,8 @@ const LINE: f64 = 2.0;
 const ARMIES: Duration = Duration::from_secs(5);
 /// With a second machine beside it this one keeps its own state only so often, in seconds, and lets the other one make it: when both have ended, and only this one comes again, it has so much to play again and not the whole match.
 const FETCHES: u32 = 120;
+/// For so long it says what happens to a stream when the relay has asked for it.
+const STREAMS: Duration = Duration::from_secs(10);
 /// So many steps lie between two sums that the second machine compares, and seconds between two states that are kept.
 const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
@@ -186,6 +188,8 @@ pub struct Play {
     askedAt: Instant,
     /// Of each slot the second in which he was out
     outAt: Vec<Option<u32>>,
+    /// Until then the relay wants to hear each second, for the window of a stream.
+    streamsUntil: Option<Instant>,
     pub watch: Watch,
 }
 /// Why this machine plays no more
@@ -288,6 +292,7 @@ impl Play {
         Play {
             watch: Watch::new(setup.steps, &net),
             outAt: vec![None; game.players.len()],
+            streamsUntil: None,
             net,
             ours,
             setup,
@@ -521,6 +526,12 @@ impl Play {
                 let Some(who) = self.setup.again(&was, ticket) else { return };
                 self.write(&Entry::Again { was, ticket });
                 self.people.again(&self.net, who, ticket)
+            }
+            Wish::Stream { of, wantsGround } if of == self.setup.name => {
+                self.streamsUntil = Some(Instant::now() + STREAMS);
+                if wantsGround {
+                    self.ours.ground(&self.net, &of, &self.game.ground)
+                }
             }
             Wish::Unseat { of, ticket } if of == self.setup.name => {
                 self.write(&Entry::Unseat(ticket));
@@ -915,6 +926,11 @@ impl Play {
         }
         crate::faults::step(&mut self.game, self.log.as_ref().map(Log::folder), step, &orders);
         self.step += self.setup.steps / self.game.rate();
+        let second = self.game.second.take().filter(|_| self.streamsUntil.is_some_and(|until| until > now));
+        if let Some(second) = second {
+            let names: Vec<_> = self.setup.seats.iter().filter(|it| it.slot != WATCHER).map(|it| (it.slot, it.name.clone())).collect();
+            self.ours.second(&self.net, &self.setup.name, &names, &second)
+        }
         if self.game.isOver() && self.phase == Phase::Playing {
             self.ends()
         }
@@ -1002,6 +1018,7 @@ impl Play {
         if self.isDue && self.letters.isFree() {
             self.isDue = false;
             if let Ok(mut door) = self.door.write() {
+                door.stands = self.game.stands();
                 door.read(&mut self.game.world)
             }
             self.watch.looked(now);

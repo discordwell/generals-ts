@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 26
+export const PROTOCOL = 27
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -261,6 +261,8 @@ export const upLetter = message({
   hide: { id: uint },
   /** He is out of this match, or only watches it, and wants to play another one beside it. The answer is 'aside'. */
   aside: {},
+  /** An address for the window of his stream, and so many seconds later than it happens it shows the match, by the host. It is at least as late as for those who watch. The answer is 'stream'. */
+  stream: { late: seconds },
   /** He has come in the middle of the match, and wants to know which armies of computers he could take. The answer is 'armies'. */
   armies: {},
   /** He takes one of them, and plays from then on. The game comes to him anew, also when he does not get it: then 'armies' says what is left. */
@@ -328,6 +330,8 @@ export const downLetter = message({
   over: { game: uint, frames: uint },
   /** He can play in this room beside this one, with the same token. Without a code there is no place now. */
   aside: { code: name },
+  /** The word that opens the window of a stream for this room, and how late it really is. */
+  stream: { key: exactly(16), late: uint },
   /** Those that he can take, the largest first. */
   armies: { armies: list(army, ARMIES) },
   /** Somebody lacks this file: whoever has it sends it. */

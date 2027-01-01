@@ -67,6 +67,7 @@ The rooms that players make by ONLINE in the game's menu are found there by ever
 - **Side matches**, under Players: whoever is out of a match reads how long he has lasted, and can play another one with the others who are out, beside this one. It begins by itself when two are there, and he keeps his place here. When your match is over they all read that the next one starts in two minutes, and nobody is taken out of his. You see how many play so, and can switch it off.
 - **Latecomers take over a computer's army**, under More, ticked by itself with more than eight players: whoever opens the link when the match is on can have one of its three largest armies of computers. It is never that of somebody who may come back.
 - **Watching**, under More: how many minutes later those who watch see the match. Whoever has lost can choose it for himself in the corner, when the engine is the one in Rust.
+- **Stream window**, under More, where a machine plays the match for all: an address for your streaming program that shows who leads, the list and the whole map from above, as late as you choose ([streaming.md](streaming.md)).
 
 **When the computer does other things too,** such as filming, or a battle is too much for it, the host's own pictures give way: they come up to a quarter of a second apart. So it is for everybody who plays with others, and nobody's computer holds up the others: [How old may a computer be](#how-old-may-a-computer-be).
 

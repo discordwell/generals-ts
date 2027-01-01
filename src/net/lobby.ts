@@ -18,6 +18,8 @@ export interface Lobby extends Line {
   readonly aside: { code: string } | null
   /** The armies of computers that he can take, as the answer to the letter 'armies', or to `takeArmy` when he has not got it. Another object each time. */
   readonly armies: readonly Army[] | null
+  /** The word that opens the window of a stream for this room, and how many seconds late it is: the answer to the letter 'stream'. Another object each time. */
+  readonly streamWindow: { key: string; late: number } | null
   /** He takes the army of the computer in this slot, and plays from now on. The game begins anew for him. */
   takeArmy(slot: number): void
   /** Of the game, 1 or less: a machine that is too slow for it makes it slower for all. */

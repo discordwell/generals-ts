@@ -1,6 +1,6 @@
 // A room of the relay: who is in it, what they have chosen, and what goes to each of them. It knows no sockets, no time of its own and nothing of what is played.
 
-import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
+import { fromBytes, joined, Malformed, toBytes, toHex, withLength } from './bytes.ts'
 import { BATTLE, type Battle, fileOfBattle, fromFile, toFile } from './battle.ts'
 import { Claims, type Answer } from './claims.ts'
 import { Countdown, type Neighbours, NEXT, sameIn, startsIn } from './beside.ts'
@@ -16,6 +16,7 @@ import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_
 import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, letsLatecomersPlay, LISTED, type Main, MOST, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
+import type { Streamed } from './streaming.ts'
 import { HEAD } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -45,7 +46,7 @@ const GAME_VALUES = 16000
 /** What somebody who is not the host chooses, and whether he is ready, goes to all: some at once, and then four a second. So does what is written down at once while a match runs. */
 const CHOICE = 12_000
 /** What a letter costs beside its bytes: more, when all others get something for it, or he himself the whole game anew. So nobody can give more than 60 orders a second for long. */
-const COSTS: { readonly [K in UpLetter['kind']]?: number } = { mute: CHOICE, pause: CHOICE, late: 24_000, chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, fill: 16_000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, aside: 48_000, take: 24_000, armies: 2000, counts: 1000, want: 4000, order: 700 }
+const COSTS: { readonly [K in UpLetter['kind']]?: number } = { mute: CHOICE, pause: CHOICE, late: 24_000, chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, fill: 16_000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, aside: 48_000, take: 24_000, stream: 4000, armies: 2000, counts: 1000, want: 4000, order: 700 }
 /** Each byte of an order goes to everybody. Where more than so many are in the room it costs so many times more, so that one who gives as much as he can never takes more than some 3 Mbit a second of a host's line. People give less than a kilobyte. */
 const HEARERS = 8
 const CHEAP = 100
@@ -91,6 +92,8 @@ const numbered = (place: number): string => `Player ${place + 1}`
 
 /** After so many milliseconds a page that was on its way to a room beside this one has not come there. */
 const ON_ITS_WAY = 60_000
+/** Seconds by which the window of a stream is behind at least where nobody may watch the match */
+const UNWATCHED = 180
 
 /** So many files of the host, a map, a balance set and a pack. */
 const FILES = 3
@@ -228,6 +231,8 @@ export class RelayRoom {
   /** Who says at the start page that he was playing in this match */
   private claims = new Claims()
   private readonly machines: Machines | null
+  /** The word that opens the window of a stream, and how late the host wants it. Null: he has asked for none. */
+  private stream: { key: Uint8Array; late: number } | null = null
   /** So many games have begun here. */
   games: number
   private isChanged = false
@@ -267,10 +272,10 @@ export class RelayRoom {
   }
 
   /** What Shelf has kept stands again. All who were there are gone for now. `isWhole`: nothing of it can be missing. */
-  static again({ room, isUsualWait, isStanding, isPaused, isHalved, before, members, sentAway, pending, began, came, marks, states, from, reached, played }: KeptRoom, stream: Uint8Array,
+  static again({ room, isUsualWait, isStanding, isPaused, isHalved, before, members, sentAway, pending, began, came, marks, states, from, reached, played, stream: [streamed] }: KeptRoom, stream: Uint8Array,
     { random, now, shelf, isWhole, renew, machines, referees, neighbours }: { random: (size: number) => Uint8Array; now: number; shelf: Shelf; isWhole: boolean } & Required<Pick<RoomOptions, 'renew' | 'machines' | 'referees' | 'neighbours'>>): RelayRoom {
     const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding, renew, machines, referees, neighbours })
-    Object.assign(own, { before, slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, isLocked: room.isLocked, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed, reached, mainCode: room.main?.code ?? '', wantsBesides: room.main !== null || room.beside !== null })
+    Object.assign(own, { before, slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, isLocked: room.isLocked, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed, reached, mainCode: room.main?.code ?? '', wantsBesides: room.main !== null || room.beside !== null, stream: streamed ?? null })
     for (const [name, value] of room.values) own.values.set(name, value)
     if (own.mainCode !== '') own.values.delete(STARTS) // The time runs anew.
     own.sentAway.push(...sentAway.map(token => ({ token, address: '' })))
@@ -1011,6 +1016,11 @@ export class RelayRoom {
         break
       case 'aside': return this.goBeside(member, now)
       case 'armies': return this.tellArmies(member)
+      case 'stream':
+        if (!this.machines || !this.mayRule(member, now)) return
+        this.stream = { key: this.stream?.key ?? this.random(16), late: letter.late }
+        member.tell({ kind: 'stream', key: this.stream.key, late: this.streamed!.late })
+        break
       case 'take':
         if (phase === 'room' || letter.game !== this.games) return
         this.take(member, letter.slot)
@@ -1436,6 +1446,10 @@ export class RelayRoom {
   }
 
   private get hostsToken(): string { return this.members.find(({ seat }) => seat.place === this.host)?.token ?? '' }
+  /** The word in hexadecimal digits, and what its window shows. Whoever plays must not read his own map from it: where nobody may watch it is late all the same. */
+  get streamed(): (Streamed & { key: string }) | null {
+    return this.stream && { key: toHex(this.stream.key), match: this.played?.name ?? null, late: Math.max(this.stream.late, this.watch ?? UNWATCHED) }
+  }
   private textOfSet(): string { return (this.files.get(this.nameOfSet())?.pieces ?? []).map(piece => new TextDecoder().decode(piece)).join('') }
   /** A machine works the game out, and this relay has nothing to do with it but to lead the lines there. */
   private haveItPlayed(players: Member[], saved?: { bytes: Uint8Array; absent: number[] }): void {
@@ -1637,7 +1651,7 @@ export class RelayRoom {
       }),
       sentAway: this.sentAway.map(({ token }) => token), pending: game?.pending ?? [],
       began: [...this.began].map(([token, place]) => ({ token, place })), came: [...this.came].map(([token, frame]) => ({ token, frame })), marks: game?.saves.marks ?? [], states: game?.saves.states ?? [], from: game?.from ?? 0, reached: this.reached,
-      played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [],
+      played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [], stream: this.stream ? [this.stream] : [],
     }
   }
   /** Another one stands in its place, and has what is on the shelf. */

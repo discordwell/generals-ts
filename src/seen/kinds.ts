@@ -115,7 +115,7 @@ export const NOTE = {
   SCIENCES: 5,
   /** Of a player, for all: of each superweapon that has a clock on the screen the frame in which it is ready and whether it is halted, and then their names */
   CLOCKS: 6,
-  /** Of a player, for all: is he alive, and does he only watch. What he plays chance may have decided, and then it is nobody's business before the end */
+  /** Of a player, for all: is he alive, and does he only watch. What he plays chance may have decided, and then it is nobody's business before the end. Behind that, for whoever watches and for nobody who plays: what he has, what he has lost and who has beaten him (`rowOf` in src/warmap/person.ts) */
   WHO: 7,
   /** Of a player, for all when it is over: what stands in the score (9), and then the name of his side */
   SCORE: 8,

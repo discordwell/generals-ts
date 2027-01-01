@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { fallsOf } from '../tools/warmap/falls.ts'
 
 /** In each second who has something, and who hits whom */
-const war = (...seconds: [has: number[], hits?: [who: number, whom: number][]][]) => seconds.map(([has, hits = []]) => ({ things: Uint8Array.from(has.flatMap(player => [player, 1, 0, 0, 0, 0])), hits: Uint8Array.from(hits.flat()) }))
+const war = (...seconds: [has: number[], hits?: [who: number, whom: number][]][]) => seconds.map(([has, hits = []]) => ({ things: Uint8Array.from(has.flatMap(player => [player, 1, 0, 0, 0, 0])), hits: Uint8Array.from(hits.flatMap(hit => [...hit, 0, 0, 0, 0])) }))
 
 test('an army that has nothing for a moment and builds again falls once, behind its last second', () => {
   const falls = fallsOf([1, 2], war([[1, 2], [[1, 2]]], [[1]], [[1, 2], [[2, 1]]], [[1, 2], [[1, 2]]], [[1]], [[1]]))

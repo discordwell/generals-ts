@@ -85,6 +85,11 @@ pub enum Wish {
         at: usize,
         bytes: Vec<u8>,
     },
+    /// For a while it says each second of the match, for the window of a stream: with the ground first when the relay has none of this match.
+    Stream {
+        of: String,
+        wantsGround: bool,
+    },
 }
 impl Wish {
     fn read(mut bytes: &[u8]) -> Read<Wish> {
@@ -106,6 +111,7 @@ impl Wish {
             9 => Wish::Again { of: text(from, 40)?, was: exactly(from)?, ticket: exactly(from)? },
             10 => Wish::Save { of: text(from, 40)? },
             11 => Wish::Saved { of: text(from, 40)?, at: uint(from)? as usize, bytes: blob(from, PIECE as u32)?.to_vec() },
+            12 => Wish::Stream { of: text(from, 40)?, wantsGround: upTo(from, 1)? == 1 },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(wish) } else { Err(Malformed) }
@@ -152,6 +158,28 @@ fn armies(of: &str, all: &[Army]) -> Vec<u8> {
     for Army { slot, side, units, buildings } in all {
         [u32::from(*slot), *side, *units, *buildings].into_iter().for_each(|it| to.uint(it))
     }
+    std::mem::take(&mut to.0)
+}
+
+/// For the window of a stream: the ground and who takes part, as rust/warmap writes them
+fn ground(of: &str, bytes: &[u8]) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(4);
+    to.text(of);
+    to.blob(bytes);
+    std::mem::take(&mut to.0)
+}
+/// And a second of the match. `names`: of the people who play, by their slots
+fn second(of: &str, names: &[(u8, String)], bytes: &[u8]) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(5);
+    to.text(of);
+    to.uint(names.len() as u32);
+    for (slot, name) in names {
+        to.uint(u32::from(*slot));
+        to.text(name)
+    }
+    to.blob(bytes);
     std::mem::take(&mut to.0)
 }
 
@@ -291,6 +319,12 @@ impl Ours {
     pub fn armies(&self, net: &Net, of: &str, all: &[Army]) {
         net.send(self.known(Kind::Relay).map(|link| (link, armies(of, all))))
     }
+    pub fn ground(&self, net: &Net, of: &str, bytes: &[u8]) {
+        net.send(self.known(Kind::Relay).map(|link| (link, ground(of, bytes))))
+    }
+    pub fn second(&self, net: &Net, of: &str, names: &[(u8, String)], bytes: &[u8]) {
+        net.send(self.known(Kind::Relay).map(|link| (link, second(of, names, bytes))))
+    }
     pub fn cannot(&self, net: &Net, of: &str) {
         net.send(self.known(Kind::Relay).map(|link| (link, cannot(of))))
     }
@@ -358,6 +392,9 @@ mod tests {
         assert_eq!(ours.piece(), Some(line(15)));
         ours.goOnGiving(&net);
         assert_eq!(ours.piece(), None);
+        assert_eq!(Wish::read(&line(16)), Ok(Wish::Stream { of: of(), wantsGround: true }));
+        assert_eq!(ground("abc-2", &[1, 2, 3]), line(17));
+        assert_eq!(second("abc-2", &[(7, "Zoë".into())], &[4, 5]), line(18));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

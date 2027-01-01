@@ -1,6 +1,6 @@
 //! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
 
-use crate::capture::{Door, halves, turretOf};
+use crate::capture::{Door, WATCHER, halves, turretOf};
 use crate::deeds::{boxes, deeds, executed, frames, more, powers, production, weapons};
 use bitflags::ObjectStatusMaskType;
 use enums::*;
@@ -194,14 +194,15 @@ fn ofPlayers(w: &World, door: &mut Door, objects: &[Obj], notes: &mut Vec<Note>)
             continue;
         }
         let isOut = victory.m_isDefeated.has(i as u8) || it.m_isPlayerDead;
-        notes.push(Note {
-            kind: NOTE::WHO,
-            about,
-            to: For::All,
-            // What chance has made of him nobody is told before the end: he sees it when he sees him.
-            words: vec![!isOut as i32, it.isPlayerObserver() as i32],
-            ..Note::default()
-        });
+        // What chance has made of him nobody is told before the end: he sees it when he sees him.
+        let words = vec![!isOut as i32, it.isPlayerObserver() as i32];
+        let stands = door.stands.iter().find(|(whose, _)| usize::from(*whose) == i);
+        if let Some((_, more)) = stands {
+            let words = [&words[..], more].concat();
+            notes.push(Note { kind: NOTE::WHO, about, to: For::One(WATCHER), words, ..Note::default() })
+        }
+        let to = if stands.is_some() { For::Of(!(1 << WATCHER)) } else { For::All };
+        notes.push(Note { kind: NOTE::WHO, about, to, words, ..Note::default() });
         let (words, names) = std::mem::take(&mut clocksOf[i]);
         if !names.is_empty() {
             notes.push(Note { kind: NOTE::CLOCKS, about, to: For::All, words, names, ..Note::default() })

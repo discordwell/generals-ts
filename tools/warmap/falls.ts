@@ -1,4 +1,4 @@
-import type { Second } from './track.ts'
+import { over, type Second } from '../../src/warmap/track.ts'
 
 /** Who was beaten, in which second, and by whom. `isLate`: that one was gone himself by then, and it was done by what he had fired before. */
 export interface Fall { at: number; player: number; by: number | null; isLate: boolean }
@@ -15,8 +15,8 @@ export function fallsOf(players: readonly number[], seconds: readonly Pick<Secon
   const falls: Fall[] = [], blows = new Map<number, Map<number, number>>()
   for (const [at, { hits }] of seconds.entries()) {
     for (const his of blows.values()) for (const [who, many] of his) if (many < 1e-6) his.delete(who); else his.set(who, many * LEFT)
-    for (let i = 0; i < hits.length; i += 2) {
-      const [who, whom] = [hits[i]!, hits[i + 1]!], his = blows.get(whom) ?? new Map<number, number>()
+    for (const { player: who, kind: whom } of over(hits)) {
+      const his = blows.get(whom) ?? new Map<number, number>()
       blows.set(whom, his.set(who, (his.get(who) ?? 0) + 1))
     }
     for (const player of players) {

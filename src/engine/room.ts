@@ -918,6 +918,8 @@ export class LANRoom {
   }
   /** Nobody new comes in any more. */
   RequestLock(isLocked: boolean): void { this.m_lobby.tell({ kind: 'lock', is: isLocked }) }
+  /** The address of the window of a stream, which shows the match so many seconds later. */
+  RequestStream(late: number): void { this.m_lobby.tell({ kind: 'stream', late }) }
   /** Another link, and the old one is dead. */
   RequestRenewal(): void { this.m_lobby.tell({ kind: 'renew' }) }
   /** He has another name for everybody, and cannot take it back. */

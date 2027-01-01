@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Stream window</title>
+<style>
+  /* All sizes are parts of the window's height, so that it looks the same in every size a streaming program gives it. What is not drawn is transparent: whoever puts it over another picture sees that. */
+  :root { background: none; color: #fff; font: 2.6vh/1.3 system-ui, sans-serif; font-variant-numeric: tabular-nums; overflow: hidden }
+  body { margin: 0; height: 100vh; box-sizing: border-box; padding: 1.5vh; display: grid; grid-template: 1fr auto / auto 1fr; gap: .5vh 2.5vh; opacity: 0; transition: opacity 1s }
+  body.shows { opacity: 1 }
+  #map { --side: 85vh; width: var(--side); height: var(--side); mask: linear-gradient(to right, #0000, #000 4%, #000 96%, #0000) intersect, linear-gradient(#0000, #000 4%, #000 96%, #0000) }
+  #list { align-self: start; min-width: 0; margin: 2vh 2vh 0 0; padding: 1vh 1.5vh; background: #0a0d11c8; box-shadow: 0 0 2vh 1.5vh #0a0d11c8 }
+  #list header { display: flex; align-items: baseline; gap: 1.5vh; margin-bottom: .5vh }
+  #list header strong { font-size: 5vh; font-weight: 700; line-height: 1.1 }
+  #list header span { margin-left: auto; color: #b9c3cc }
+  #list header b { font-size: 3.6vh; font-weight: 400 }
+  #list .row { display: grid; grid-template-columns: 3.1em minmax(0, 1fr) 3em 3em 4.2em 3.4em; align-items: center; height: 4vh; text-align: right }
+  #list .head { color: #a9b6c1; font-size: 2.1vh; height: 3.2vh }
+  #list .row b { justify-self: start; min-width: 2.1em; border-radius: .2em; text-align: center; font-weight: 700 }
+  #list .row .who { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+  #list .out { opacity: .4; filter: grayscale(1) }
+  #line { grid-column: 1 / -1; height: 11vh; font-size: 2.7vh }
+  /* The list has it for a title. */
+  body:not(.part) .left { display: none }
+  /* One part of it alone, where its place in the picture is for the streaming program to say: ?show=map, ?show=list, ?show=line */
+  body.part { display: block }
+  body.part > :not(.wanted) { display: none }
+  body.part #map { --side: 97vh }
+  body.part #list { margin: 1.5vh }
+</style>
+<body>
+<canvas id="map"></canvas>
+<section id="list"></section>
+<div id="line"></div>
+<script type="module" src="stream.js"></script>

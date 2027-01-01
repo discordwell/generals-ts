@@ -400,6 +400,7 @@ it all but two that the machine has. The menu of a skirmish has it too, under "M
 - **The director is tried over a whole war in seconds:** `node judge/melee.ts GAME --map Meridian --count 64 --to FOLDER -- track=FOLDER/war.track` plays one without a page, and `node tools/director.ts FOLDER/war.track` says how often it would fly, how long it would stay, and how many fight where it stands, beside the best place
   of the map at that moment.
 - **Nobody tells 64 colours apart,** so each has a number too, at his base, at whatever the mouse points at, in the list and on the radar around the mouse (`signs.ts`).
+- **What goes on** stands in a line over the picture of whoever watches, and in a window for a streaming program ([streaming.md](streaming.md)). `rust/warmap` counts for both, once in a second.
 - **With its game it ends:** in the next one from the menu nothing is left of list, numbers and camera, and a saved match that is loaded has them again.
 - `node tools/match.ts FOLDER --armies 64 --at 60,300` looks at it, without `--at` only says who has what and plays it as fast as it goes, and with `--end 130` until one is left. `--hands` tries with mouse and keys what somebody can do who watches.
 

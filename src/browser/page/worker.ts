@@ -424,7 +424,7 @@ link.on('watch fights', () => void (many ??= G.TheLAN?.looksOn() ? listBeside(G.
 function besideMatch(guest: GuestMatch): void {
   guest.onBegin = (slots, names) => {
     many?.end()
-    many = slots > ROWS ? Match.beside(slots, names, link, guest.logic) : null
+    many = slots > ROWS ? Match.beside(slots, names, link, guest.logic, player => guest.rowOf(player)) : null
   }
   guest.onRename = (slot, name) => many?.rename(slot, name)
 }
@@ -499,6 +499,7 @@ function tellRoom(): void {
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
   tellBeside(isPlaying)
+  tellStream()
   const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())
   if (isDecided && !wasDecided) G.TheRecorder!.recordedSoFar()
   wasDecided = isDecided
@@ -510,6 +511,14 @@ function tellRoom(): void {
   if (text === told) return
   told = text
   link.send('room', now)
+}
+
+let toldStream: unknown = null
+/** The answer to the letter 'stream' */
+function tellStream(): void {
+  const { streamWindow: stream = null } = G.TheLAN?.m_lobby ?? {}
+  if (stream !== toldStream && stream) link.send('stream', stream)
+  toldStream = stream
 }
 
 let toldBeside = 'null'
@@ -545,6 +554,7 @@ link.on<{ id: number; is: boolean }>('mute', ({ id, is }) => G.TheLAN?.RequestMu
 link.on<number>('hide name', id => G.TheLAN?.RequestHideName(id))
 link.on<{ id: number; isForGood: boolean }>('remove', ({ id, isForGood }) => G.TheLAN?.RequestRemoval(id, isForGood))
 link.on<boolean>('lock', isLocked => G.TheLAN?.RequestLock(isLocked))
+link.on<number>('stream', late => G.TheLAN?.RequestStream(late))
 link.on('renew', () => G.TheLAN?.RequestRenewal())
 link.on('back', () => G.TheLAN?.RequestGoBack())
 link.on('end', () => G.TheLAN?.RequestEnd())

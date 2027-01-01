@@ -47,6 +47,9 @@ export class Page {
   /** All that is ever handed out, by its address. */
   private readonly contents = new Map<string, Content>()
   private readonly start: Content
+  /** The window of a stream (docs/streaming.md) */
+  private readonly stream: Content
+  private readonly streamPath: string
   private readonly heads: { [name: string]: string }
   sent: number = 0
   /** Another server that the page of a browser on this very machine may ask. */
@@ -67,7 +70,8 @@ export class Page {
     }
     /** Where the same files lie, and lines may go. */
     const others = [own, second].filter(Boolean)
-    for (const [what, address] of Object.entries({ second, own, name })) if (address) head += `<meta name="${what}" content="${address}">`
+    const metas = Object.entries({ second, own, name }).map(([what, address]) => (address ? `<meta name="${what}" content="${address}">` : '')).join('')
+    head += metas
     if (others.length > 0) {
       const keeper = readFileSync(new URL('keeper.js', import.meta.url), 'utf8').replace('%OTHERS%', others.join(' '))
       this.contents.set(`/${sign}/keeper.js`, { type: TYPES.js!, isForEver: false, plain: held(Buffer.from(keeper)) })
@@ -79,6 +83,9 @@ export class Page {
     this.art = /<meta name="art" content="([^"]+)"/.exec(written)?.[1]!.split(' ') ?? []
     const html = art && this.art.length > 0 ? written.replace('<meta name="art" content="', `$&${art} `) : written
     this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: held(Buffer.from(html)) }
+    const window = join(dist, 'stream.html')
+    this.stream = { type: 'text/html; charset=utf-8', isForEver: false, plain: held(Buffer.from((names.has('stream.html') ? readFileSync(window, 'utf8') : '').replace('<meta charset="utf-8">', `$&${metas}`))) }
+    this.streamPath = `/${sign}/stream`
     void this.pack().catch(console.error)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
@@ -94,7 +101,7 @@ export class Page {
   }
   /** What the builder of the page has not packed: all of it in the small program for an evening at home. Until it is done a file goes out as it is. One after the other, and it stays in memory. */
   private async pack(): Promise<void> {
-    for (const [name, content] of [['/index.html', this.start] as const, ...this.contents]) {
+    for (const [name, content] of [['/index.html', this.start] as const, ['/stream.html', this.stream] as const, ...this.contents]) {
       if (content.br || content.type === TYPES.woff2 || this.isElsewhere(content)) continue
       for (const coding of CODINGS) content[coding] = held(await pack(name, coding, await content.plain.read()))
     }
@@ -107,7 +114,7 @@ export class Page {
     response.shouldKeepAlive = false
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
     const path = url.replace(/\?.*/, '')
-    const content = isOfRoom(path) ? this.start : this.contents.get(path)
+    const content = isOfRoom(path) ? this.start : path === this.streamPath ? this.stream : this.contents.get(path)
     if (!content || this.isElsewhere(content) && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
     const coding = CODINGS.find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain

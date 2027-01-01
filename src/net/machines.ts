@@ -5,6 +5,7 @@
 import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf } from './bytes.ts'
 import { type Deal, dealt, numberIn as number } from './dealt.ts'
 import { type Army, army, MOST, type Room, type Seat, SLOTS } from './protocol.ts'
+import { LARGEST_PIECE, names } from './streaming.ts'
 
 /** The place of somebody who only watches. */
 export const WATCHES = 255
@@ -60,6 +61,8 @@ export const toMachine = message({
   save: { match: text(40) },
   /** Before the match of this name begins: a piece of what a machine has given then, from this place on. */
   saved: { match: text(40), at: uint, bytes: blob(PIECE) },
+  /** For ten seconds from now on it says each second of the match as rust/warmap writes it, for the window of a stream. `wantsGround`: with the ground before it. */
+  stream: { match: text(40), wantsGround: flag },
 })
 /** From a machine to the relay, each second and whenever it changes. */
 export const fromMachine = message({
@@ -71,6 +74,9 @@ export const fromMachine = message({
   armies: { match: text(40), armies: list(army, SLOTS) },
   /** A piece of the match as it was at this second, from this place on. `size` is that of all of it. */
   saved: { match: text(40), seconds: uint, size: uint, at: uint, bytes: blob(PIECE) },
+  /** The ground and who takes part, and then each second. All of it is of this moment, and tells everything: how late somebody may see it the relay knows. */
+  ground: { match: text(40), bytes: blob(LARGEST_PIECE) },
+  second: { match: text(40), names, bytes: blob(LARGEST_PIECE) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>

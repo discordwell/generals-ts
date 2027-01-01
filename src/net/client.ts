@@ -1,6 +1,6 @@
 // A player's end of the line to the relay: the room, the frames of the game, and coming back by itself when the line has broken off. Nothing here waits, and somebody has to call `step` or `due` all the time.
 
-import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
+import { fromBytes, joined, Malformed, toBytes, toHex, withLength } from './bytes.ts'
 import type { Asking } from './claims.ts'
 import { Freight } from './freight.ts'
 import type { FrameEntry, Line, LineEvent, States } from './line.ts'
@@ -104,6 +104,7 @@ export class Client implements Line, States {
   aside: { code: string } | null = null
   /** The armies of computers that he can take, as the answer to the letter 'armies', or to `takeArmy` when he has not got it. Another object each time. */
   armies: readonly Army[] | null = null
+  streamWindow: { key: string; late: number } | null = null
   /** Milliseconds to the relay and back. */
   roundTrip: number = 0
   /** Whom this player does not hear: these (Seat.id), or nobody at all. */
@@ -695,6 +696,9 @@ export class Client implements Line, States {
         return
       case 'armies':
         this.armies = letter.armies
+        return
+      case 'stream':
+        this.streamWindow = { key: toHex(letter.key), late: letter.late }
         return
       case 'over':
         if (letter.game !== this.game) return

@@ -72,7 +72,7 @@ By the engine's own text. "Today" is where it lies ready on every machine.
 | EVA: a superweapon was built, is ready, was launched; its countdown | known to everybody by the rules (`player.ts`, `specialpowermodule.ts`, `ingameui.ts`), but with the number of its building | to all, as whose, which and how long, without number and place. A countdown that stands still says that the power is out, as in the original |
 | "Discovered", "found out" | to the finder and to the one found (`stealthdetectorupdate.ts`) | the same. That a finder is near is what the message says |
 | Money, power, sciences, experience, queues | `Player` of everybody | his own only. Allies see each other's units, not each other's purses |
-| Kills, losses, score | `ScoreKeeper` of everybody | at the end |
+| Kills, losses, score | `ScoreKeeper` of everybody | at the end. To those who watch all the time, as late as all that they see (behind the two words of `NOTE.WHO`, and the window of a stream: [streaming.md](streaming.md)) |
 | Somebody is defeated | by the rules, to all | to all |
 | Small texts over things (money earned or stolen) | drawn when the place is clear | an event for who sees it, or for the owner |
 | The start: whose side, which place, when both are drawn by chance | each machine works it out from the seed and only shows a question mark (`getApparentStartPos`) | the host draws. Each is told his own and his allies' |

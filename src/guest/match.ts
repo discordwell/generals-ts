@@ -13,6 +13,7 @@ import { seeThroughRust } from '../rust/fog.ts'
 import { RustLogic } from '../rust/logic.ts'
 import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
+import { type Row, ROW, rowOf as rowFrom } from '../warmap/person.ts'
 import { Clocks } from './clocks.ts'
 import { Letters, WATCHER } from './letters.ts'
 import { GuestLine, readerOf, type SeatNow } from './line.ts'
@@ -24,8 +25,8 @@ import { LetterTwins } from './twins.ts'
 const LOOKS = 100, ACROSS = 0.95, UP = 0.92
 /** In NOTE.SCORE the number of the name of his side stands behind so many words. */
 const SIDE = 9
-/** Places in NOTE.WHO */
-const ALIVE = 0
+/** Places in NOTE.WHO: behind the second word, for whoever watches, what somebody has */
+const ALIVE = 0, STANDS = 2
 
 /** What a room has to do with a match that it has agreed on: `showMatch` of src/engine/room.ts. */
 export interface RoomOfMatch {
@@ -224,6 +225,12 @@ export class GuestMatch {
       to.m_totalUnitsDestroyed[other] = it.unitsDestroyed
       to.m_totalBuildingsDestroyed[other] = it.buildingsDestroyed
     }
+  }
+
+  /** What the host says of a player to whoever watches, and to nobody who plays */
+  rowOf(player: number): Row | null {
+    const words = this.letters?.guest?.notes.get(keyOf({ kind: NOTE.WHO, about: player, isOfThing: false }))?.words
+    return words && words.length >= STANDS + ROW ? rowFrom(words.subarray(STANDS)) : null
   }
 
   private lookedAt = 0

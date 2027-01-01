@@ -69,8 +69,6 @@ pub struct Look<T: Write> {
     /// Where everybody was a minute ago
     places: BTreeMap<ObjectID, (Real, Real)>,
     changes: BTreeMap<u8, (Option<u8>, u32)>,
-    /// Who has hit whom in the last second, and whose superweapon strikes where
-    pub latest: (Vec<(u8, u8)>, Vec<(u8, Real, Real)>),
     /// Which of his teams has been on which way of the map
     ways: BTreeSet<(u32, String)>,
 }
@@ -91,7 +89,6 @@ impl<T: Write> Look<T> {
             weapons: BTreeMap::new(),
             places: BTreeMap::new(),
             changes: BTreeMap::new(),
-            latest: Default::default(),
             ways: BTreeSet::new(),
         };
         let mut text = format!("{{\"what\":\"game\",\"steps\":{},\"players\":[", w.steps());
@@ -142,7 +139,6 @@ impl<T: Write> Look<T> {
     fn second(&mut self, w: &mut World) {
         let (now, second) = (w.frame, w.steps());
         let mut lines = Vec::new();
-        self.latest = Default::default();
         for player in self.all.clone() {
             let me = w[player].m_playerIndex;
             // Whom he is after
@@ -162,7 +158,6 @@ impl<T: Write> Look<T> {
             }
             for who in hits.into_iter().filter(|who| *who != me) {
                 *self.hits.entry((who, me)).or_default() += 1;
-                self.latest.0.push((who, me))
             }
             for (id, ready, reload, name) in weapons {
                 let Some(before) = self.weapons.insert(id, ready) else {
@@ -173,9 +168,6 @@ impl<T: Write> Look<T> {
                     let waited = (ready - reload).saturating_sub(before) / second;
                     let struck = warOf(w, player).filter(|war| war.m_struckFrame + 2 * second >= now && war.m_struckFrame > 0);
                     let enemy = struck.map(|war| war.m_struckWhom).or(enemy);
-                    let base = enemy.map(|enemy| baseOfNumber(w, enemy)).unwrap_or_default();
-                    let at = struck.map_or(base, |war| war.m_struckAt);
-                    self.latest.1.push((me, at.x, at.y));
                     let on = enemy.map_or("null".into(), |enemy| enemy.to_string());
                     lines.push(format!("{{\"what\":\"strike\",\"frame\":{now},\"player\":{me},\"name\":\"{name}\",\"on\":{on},\"waited\":{waited}}}"))
                 }
@@ -385,9 +377,6 @@ fn armiesOf(w: &W, player: Idx<Player>) -> Vec<String> {
     };
     let ai = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai));
     ai.map(|ai| w[ai].m_war.m_armies.iter().map(army).collect()).unwrap_or_default()
-}
-fn baseOfNumber(w: &World, player: u8) -> Coord3D {
-    w[w.the::<PlayerList>().getNthPlayer(player)].m_ai.map_or(Coord3D::default(), |ai| w[ai].m_baseCenter)
 }
 /// Whose things have hurt one of his since then
 fn hittersOf(w: &W, player: Idx<Player>, since: u32) -> BTreeSet<u8> {

@@ -1,0 +1,23 @@
+[package]
+name = "warmap"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+enums = { path = "../enums" }
+ground = { path = "../ground" }
+math = { path = "../math" }
+object = { path = "../object" }
+players = { path = "../players" }
+small = { path = "../small" }
+text = { path = "../text" }
+world = { path = "../world" }
+
+[dev-dependencies]
+door = { path = "../door" }
+files = { path = "../files" }
+seen = { path = "../seen" }
