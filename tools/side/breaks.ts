@@ -41,7 +41,7 @@ const leads = (): Four => {
   throw new Error('nobody knows which machine plays')
 }
 const follows = (): Four => leads() === 'm1' ? 'm2' : 'm1'
-interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1'; /** So many seconds it may take in all. */ within?: number }
+interface Break { what: string; hurt: () => void; /** What comes back by itself, or what another one mends, after so many seconds. */ heal?: [seconds: number, work: () => void]; needs?: 'relay1'; /** So many seconds it may take in all. */ within?: number; /** What has to be so before it is hurt. */ before?: () => Promise<void> }
 const once = (pick: () => Four): (() => Four) => {
   let name: Four | undefined
   return () => name ??= pick()
@@ -55,6 +55,10 @@ const breaks: (() => Break)[] = [
   () => ({ what: 'first relay: the whole machine is off for 40 s', hurt: () => powerOff('r1'), heal: [40, () => powerOn('r1')], needs: 'relay1' }),
   () => ({ what: 'first relay: its disk is full', hurt: () => fill('r1'), heal: [60, () => void inside('r1', 'bash', '-c', 'rm -f ~/filler')], needs: 'relay1' }),
   () => ({ what: 'second relay: the program, and what starts it again', hurt: () => all('r2'), needs: 'relay1' }),
+  () => ({ what: 'the relay that has taken over: the program, and what starts it again', hurt: () => all('r2'), needs: 'relay1', async before() {
+    all('r1')
+    for (const end = Date.now() + 60_000; now()?.roomAt !== 'relay2'; await sleep(500)) if (Date.now() > end) throw new Error('the second relay does not take over')
+  } }),
   () => ({ what: 'second relay: no line for 40 s', hurt: () => cut('r2'), heal: [40, () => join_('r2')], needs: 'relay1' }),
   () => ({ what: 'the machine that plays: its program is killed', hurt: () => kill(leads(), MACHINE) }),
   () => ({ what: 'the machine that plays: the program, and what starts it again', hurt: () => all(leads()) }),
@@ -94,18 +98,19 @@ function replace(name: Four, by: string, then: () => void): void {
 }
 
 let pages: ChildProcess | null = null
+/** Nobody plays any more. A match would be kept for those who were in it, and no machine would be free for the next one. */
+function clear(): void {
+  kill('pages', 'hostedroom|chrom|crowd')
+  for (const name of ['m1', 'm2'] as const) {
+    all(name)
+    tryInside(name, 'bash', '-c', 'rm -rf ~/match-machine/save')
+  }
+}
 /** Two people begin a match, at the first relay. */
 async function play(): Promise<void> {
-  if (pages) {
-    kill('pages', 'hostedroom|chrom|crowd')
-    // The match before would be kept for those who were in it, and no machine would be free.
-    for (const name of ['m1', 'm2'] as const) {
-      all(name)
-      tryInside(name, 'bash', '-c', 'rm -rf ~/match-machine/save')
-    }
-    await sleep(10_000)
-    await calm(120)
-  }
+  clear()
+  await sleep(10_000)
+  await calm(120)
   tryInside('pages', 'bash', '-c', 'rm -f ~/evening-pages/pulse')
   // The robots and the crowd are those of the commit that stands there.
   const begin = (command: string): ChildProcess => {
@@ -134,12 +139,16 @@ async function calm(seconds: number): Promise<boolean> {
 
 if (written('evening.json') === '') throw new Error('No evening stands in the lab: node tools/side/lab.ts side up')
 const rows: string[][] = []
-async function trial({ what, hurt, heal, needs, within = 180 }: Break): Promise<void> {
+async function trial({ what, hurt, heal, needs, within = 180, before }: Break): Promise<void> {
   if (!pages || pages.exitCode !== null || (needs && now()?.roomAt !== needs)) {
     await play().catch(error => {
       pages = null
       throw error
     })
+  }
+  if (before) {
+    await calm(120)
+    await before()
   }
   const wasCalm = await calm(120), logged = log().length, began = Date.now()
   hurt()
@@ -185,5 +194,5 @@ for (const make of breaks) {
   if (values.only && !values.only.split(',').some(words => one.what.includes(words))) continue
   await trial(one).catch(error => console.log(`${one.what}: ${String(error)}`))
 }
-kill('pages', 'hostedroom|chrom|crowd')
+clear()
 process.exit()

@@ -259,6 +259,7 @@ test('a match whose clock stands, or goes too slowly, is seen', () => {
   trial.speed = 1
   trial.run(40)
   assert.ok(trial.log.some(line => /^The clock of the match stood still for 1\d seconds\.$/.test(line)), trial.log.join('\n'))
+  assert.ok(!trial.log.some(line => /too slow/.test(line)), 'a match that has stood still is not slow')
   trial.speed = 0.5
   assert.match(trial.run(60).text, /at 5\d % of its speed/)
 })
@@ -268,11 +269,15 @@ test('many who are gone at once are no accident of each, and the line at the end
   trial.run(40)
   trial.gone = new Set(Array.from({ length: 30 }, (_, i) => i))
   assert.match(trial.run(4).text, /^30 have lost their connection at the same time/)
+  assert.match(trial.run(40).text, /^30 of 30 who lost their connection at the same time are not back yet/)
+  trial.gone = new Set([1, 2])
+  assert.equal(trial.run(3).colour, 'well')
   trial.gone.clear()
   trial.run(30)
+  assert.deepEqual(trial.log.filter(line => /gone|back/.test(line)).slice(1), ['30 had lost their connection at the same time, and it took 44 seconds until most were back.', '30 people were gone for up to 47 seconds and are back.'])
   trial.isOver = true
   trial.run(3)
-  assert.match(trial.log.at(-1)!, /^Match 1 is over after \d+ seconds\. 64 people were in it, 30 times somebody lost his connection, and the clock never stood still\.$/)
+  assert.match(trial.log.at(-1)!, /^Match 1 is over after \d+ (seconds|minutes)\. 64 people were in it, 30 times somebody lost his connection, and the clock never stood still\.$/)
 })
 
 test('before the evening everything that is missing is a sentence', () => {

@@ -121,6 +121,12 @@ export class Watch {
   /** Since when the name of the evening leads to our relays, or no longer does. Null: it has never done so. */
   private named: { isOurs: boolean; since: number } | null = null
   private readonly gone = new Map<number, number>()
+  /** When we have last seen none of them. */
+  private blindAt = -Infinity
+  /** Who has lost his line at the same moment as many others, until most of them are back. */
+  private together: { at: number; places: ReadonlySet<number> } | null = null
+  /** Who was gone for a while and is back, until nobody more comes back: one line for all of them. */
+  private back: { places: number[]; longest: number; at: number } | null = null
   /** Since when people sit in the room without a match. */
   private waitsSince: number | null = null
   /** For the line at the end of a match. */
@@ -200,7 +206,8 @@ export class Watch {
   /** The machine that leads the match, as the relays hear it. */
   private findMatch(now: number): { seconds: number; isOver: boolean } | null {
     const states = (['relay1', 'relay2'] as const).flatMap(who => this.processes(who, now)).flatMap(({ machines }) => machines.slice(0, 2).map((state, i) => ({ state, who: FOUR[2 + i]! })))
-    const found = states.find(({ state }) => state && state.match !== '')
+    // One whose line is there again still says it for a moment, without anybody.
+    const [found] = states.filter(({ state }) => state && state.match !== '').sort((a, b) => b.state!.here - a.state!.here)
     if (!found) return null
     if (this.leader !== null && this.leader !== found.who && this.match) this.options.log(`${NAMES[found.who]} has taken over the match.`)
     this.leader = found.who
@@ -221,12 +228,14 @@ export class Watch {
     // Four that are gone at the same moment: then it is this computer, and the evening goes on.
     if (this.all.every(who => now - this.four[who].heardAt > QUIET)) {
       const since = Math.max(...this.all.map(who => this.four[who].heardAt))
+      this.blindAt = now
       return now - since > DEAF ? [{ key: 'ours', since, now: 'Our own computer has no line, and sees nothing. The match does not need it.', over: time => `Our own computer had no line for ${time}. What was meanwhile nobody has seen.` }] : []
     }
     const all: Found[] = [], { relay1, relay2 } = this.four, isPlaying = this.room?.phase === 'playing'
     for (const who of this.all) {
       const { beat, heardAt, answeredAt, wellSince, isShut, shutAt } = this.four[who], name = NAMES[who], other = this.four[OTHER[who]], isOtherWell = this.has(OTHER[who]) && now - other.answeredAt < DEAF && !other.isShut
-      const isDeaf = now - heardAt > DEAF, isSilent = !isDeaf && answeredAt < heardAt && (now - answeredAt > QUIET || !beat?.programs.some(({ part }) => part === 'program')), isInUse = isRelay(who) ? this.roomAt === who : this.leader === who
+      // Each of them comes back by itself when our own line does.
+      const isDeaf = now - Math.max(heardAt, this.blindAt) > DEAF, isSilent = !isDeaf && answeredAt < heardAt && (now - answeredAt > QUIET || !beat?.programs.some(({ part }) => part === 'program')), isInUse = isRelay(who) ? this.roomAt === who : this.leader === who
       const helped = !isOtherWell ? '' : isInUse ? ' The other one takes over.' : isRelay(who) ? ' The room is at the other one.' : isPlaying ? ' The match goes on with the other one.' : ' The other one can play.'
       const is = (worst: number, since: number, now: string, over: (time: string) => string, isQuiet = false): void => void all.push({ key: who, worst, since, now, over, isQuiet })
       if (isSilent) is(3, answeredAt, `${name} is gone.${helped} We are starting it again.`, time => `${name} was gone for ${time} and is back.`)
@@ -264,18 +273,31 @@ export class Watch {
       if (isStanding) {
         all.push({ key: 'stands', since: stoodSince, over: last.seconds === 0 ? time => `The match has waited for ${time} until all had loaded it.` : time => `The clock of the match stood still for ${time}.`,
           now: isMost ? 'The match waits, since more than half have lost their connection.' : last.seconds === 0 ? 'The match waits until all have loaded it.' : 'The clock of the match stands still. If the host has made a pause, Shift and P ends it.' })
-      } else if (now - first.at > SLOW * 0.9 && ran < (now - first.at) * FULL_SPEED && !this.troubles.has('stands')) {
+      } else if (now - first.at > SLOW * 0.9 && this.isSlow() && !this.troubles.has('stands')) {
         all.push({ key: 'slow', least: 15 * SECOND, now: `The match runs at ${Math.round(ran / (now - first.at) * 100)} % of its speed: its machine has too much to do.`, over: time => `The match was too slow for ${time}.` })
       }
     }
     this.tally(now, isOn)
-    const lately = [...this.gone.values()].filter(at => now - at < AT_ONCE).length
-    if (room && room.phase !== 'room' && !this.isMoving(now) && lately >= MANY && lately * 4 >= room.people.length) all.push({ key: 'many', now: `${lately} have lost their connection at the same time. They come back by themselves.`, over: () => `${lately} had lost their connection at the same time.` })
+    const lately = [...this.gone].filter(([, at]) => now - at < AT_ONCE).map(([place]) => place), isMany = (count: number, of: number): boolean => count >= MANY && count * 4 >= of
+    if (room && room.phase !== 'room' && isMany(lately.length, room.people.length) && lately.length > (this.together?.places.size ?? 0)) this.together = { at: this.together?.at ?? now, places: new Set(lately) }
+    if (this.together) {
+      const { at, places } = this.together, missing = [...places].filter(place => this.gone.has(place)).length
+      if (!isMany(missing, places.size) || room?.phase === 'room') this.together = null
+      // When a relay has died all lose their line, and have it again within some seconds.
+      else all.push({ key: 'many', since: at, ...(this.isMoving(now) && { least: AT_ONCE }), over: time => `${places.size} had lost their connection at the same time, and it took ${time} until most were back.`,
+        now: now - at < 30 * SECOND ? `${missing} have lost their connection at the same time. They come back by themselves.` : `${missing} of ${places.size} who lost their connection at the same time are not back yet.` })
+    }
     if (isOn && this.leader && this.has(OTHER[this.leader])) {
       const second = OTHER[this.leader], { beat, answeredAt } = this.four[second]
       if (now - answeredAt < DEAF && beat?.machine && (beat.machine.wrote ?? Infinity) > 90) all.push({ key: 'not followed', isQuiet: true, least: 10 * SECOND, now: 'The second machine does not follow the match yet. If the first one dies now the match waits for it.', over: time => `The second machine did not follow the match for ${time}.` })
     }
     return all
+  }
+  /** In each third of that time: one standstill does not make a match slow. */
+  private isSlow(): boolean {
+    const { clock } = this, [first] = clock, last = clock.at(-1)!, third = (last.at - first!.at) / 3
+    const marks = [0, 1, 2, 3].map(i => clock.findLast(({ at }) => at <= first!.at + i * third)!)
+    return marks.slice(1).every(({ seconds, at }, i) => (seconds - marks[i]!.seconds) * SECOND < (at - marks[i]!.at) * FULL_SPEED)
   }
   /** A relay is gone, or has been until now: then all lose their line for a moment, and it is not theirs. */
   private isMoving(now: number): boolean {
@@ -290,11 +312,16 @@ export class Watch {
       if (isHere) {
         const at = this.gone.get(place)
         this.gone.delete(place)
-        if (at !== undefined && now - at > 20 * SECOND && this.match) this.options.log(`Player ${place + 1} was gone for ${span(now - at)} and is back.`)
+        if (at !== undefined && now - at > 20 * SECOND && this.match) this.back = { places: [...this.back?.places ?? [], place], longest: Math.max(this.back?.longest ?? 0, now - at), at: now }
       } else if (!this.gone.has(place) && !isOut && name !== '') {
         this.gone.set(place, now - away)
         if (this.match && !this.isMoving(now)) this.match.fell += 1
       }
+    }
+    if (this.back && now - this.back.at > 5 * SECOND) {
+      const { places, longest } = this.back
+      this.options.log(places.length > 3 ? `${places.length} people were gone for up to ${span(longest)} and are back.` : `Player ${places.map(place => place + 1).join(', ')} was gone for ${span(longest)} and is back.`)
+      this.back = null
     }
     for (const place of this.gone.keys()) if (!room.people.some(person => person.place === place)) this.gone.delete(place)
     if (isOn && !this.match) {
@@ -325,7 +352,7 @@ export class Watch {
     for (const [key, { since, over, isQuiet, least = 0, worst = 0, deed = '' }] of this.troubles) {
       if (found.some(other => other.key === key)) continue
       this.troubles.delete(key)
-      if (now - since < least || (key === 'many' && this.isMoving(now))) continue // Or it was the relay, and is told as that.
+      if (now - since < least) continue
       const text = over(span(now - since))
       log(text + deed)
       if (!isQuiet || worst > 1) this.last = { text, at: now }
