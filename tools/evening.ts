@@ -10,6 +10,7 @@
 //   --arrive SECONDS  until all have opened the link, but for who comes late
 //   --draw N          so many guests draw, with the processor, and the host. The others count only what they would draw
 //   --trouble N       the first guest has the trouble number N of the plan, from 0 on, and the next one the next: for evenings with few
+//   --slower N        the guest with the slow computer is so many times as slow, in place of twice
 //   --map NAME        the host's map. He gives it a name of his own, so it goes from him to all others
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
@@ -33,7 +34,7 @@ import { parseArgs } from 'node:util'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, textsOf } from './evening/judge.ts'
+import { type Came, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
@@ -43,7 +44,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -65,7 +66,7 @@ const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const isServer = values.rooms === 'server'
 const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: [] }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) })]
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest)]
 
 // What came of it
 
@@ -85,6 +86,7 @@ function judge(): boolean {
       const { middle, worst } = loadOf(evening, machine)
       return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
     }), '',
+    ...takeOvers(evening).map(({ who, game, from, until }) => `A computer led the army of ${who} in match ${game} from frame ${from} ${until === null ? 'to the end' : `for ${((until - from) / 30).toFixed(1)} s`}`),
     ...partings(evening).filter(({ isHealed }) => isHealed).map(({ who, game, from, until }) => `${who} was out of step in match ${game} from frame ${from} to ${until}, and was healed`),
     ...(faults.length === 0 ? ['PASSED'] : [`NOT PASSED: ${faults.length} faults`, ...faults.map(({ kind, who, what }) => `- ${kind}: ${who} ${what}`)]),
     ...(plant ? ['', isFound ? `The fault that was planted was found: ${plant}` : `THE FAULT THAT WAS PLANTED WAS NOT FOUND: ${plant}`] : []),

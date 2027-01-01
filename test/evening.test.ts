@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, faultsOf, partings, PLANTS, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, faultsOf, partings, PLANTS, takeOvers, textsOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -117,6 +117,18 @@ test('a start that lets everybody wait is found', () => {
   const host = came(0)
   for (const saying of host.sayings) if (saying.kind === 'did' && saying.what.startsWith('starts match 2')) saying.at += 40_000
   assert.deepEqual(kinds(evening(host, came(1))), ['waited: all'])
+})
+test('a computer that takes an army in the first ten seconds, or again and again for moments, is found', () => {
+  const told = (...changes: [number, number, number, string][]): Evening => {
+    const all = [came(0), came(1), came(2)]
+    // Each tells of the same frames.
+    for (const one of all) one.sayings.push({ at: 50_000, kind: 'changes', changes })
+    return evening(...all)
+  }
+  assert.deepEqual(faultsOf(told([1, 900, 1, 'computer'], [1, 1200, 1, 'back'])), [])
+  assert.deepEqual(takeOvers(told([1, 900, 1, 'computer'], [1, 1200, 1, 'back'])), [{ who: 'Guest 1', game: 1, from: 900, until: 1200 }])
+  assert.deepEqual(kinds(told([1, 200, 1, 'computer'], [1, 900, 1, 'back'])), ['taken over: Guest 1'])
+  assert.deepEqual(kinds(told([1, 900, 2, 'computer'], [1, 960, 2, 'back'], [1, 1500, 2, 'computer'], [1, 1560, 2, 'back'])), ['taken over: Guest 2'])
 })
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]

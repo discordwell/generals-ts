@@ -11,7 +11,7 @@ import { SLOTS } from '../../src/net/protocol.ts'
 import { makeEyes, type Eyes } from '../eyes.ts'
 import { Robot, type Seat } from '../robot.ts'
 import type { Deed, Guest } from './plan.ts'
-import { type News, NOTICED, type Stand, type Text, watchEngine, watchPage } from './seen.ts'
+import { type Change, type News, NOTICED, type Stand, type Text, watchEngine, watchPage } from './seen.ts'
 
 type EngineType = typeof import('../../src/engine/all.ts')
 declare const Engine: EngineType
@@ -54,6 +54,7 @@ export type Saying = { at: number } & (
   | { kind: 'over'; game: number; how: 'won' | 'lost' | 'watched'; frame: number }
   | { kind: 'stand'; stand: Stand }
   | { kind: 'sums'; sums: News['sums'] }
+  | { kind: 'changes'; changes: Change[] }
   | { kind: 'text'; text: Text; picture?: string }
   | { kind: 'now'; place: string; frame: number; closed: number; game: number; pictures: number; drawn: number; memory: number; processor: number }
   /** What he is doing meets with something that nobody has planned. */
@@ -262,6 +263,7 @@ class Visitor {
       this.standing = { from: stand.from, told: stand.ms }
       say({ kind: 'stand', stand })
     }
+    if (news.changes.length > 0) say({ kind: 'changes', changes: news.changes })
     if (news.sums.length > 0) say({ kind: 'sums', sums: news.sums })
     await this.tell(news.texts)
     await this.act(news)

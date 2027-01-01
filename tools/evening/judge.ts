@@ -20,7 +20,7 @@ export interface Evening {
   machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
 }
 export interface Fault {
-  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end'
+  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over'
   who: string
   what: string
 }
@@ -34,6 +34,10 @@ const LONGEST_START = 15
 const SAME = 60
 const EARLY = 300
 const HEALED = 300
+/** A computer takes nobody's army in his first ten seconds, and for less than five seconds once in ten minutes at most: the lead's word of 1 January 2027. */
+const FIRST = 300
+const SHORT = 150
+const TEN_MINUTES = 18_000
 /** So long after somebody is back his own standstills are those of his return. */
 const RETURNS = 20
 /** A machine on which work waits for so much of the time says nothing of standstills. */
@@ -76,6 +80,25 @@ export function partings({ all }: Evening): { who: string; game: number; from: n
   }
   const last = (game: number): number => Math.max(...[...said.keys()].map(at => at.split(' ').map(Number)).filter(([of]) => of === game).map(([, frame]) => frame!))
   return [...wrong.values()].map(one => ({ ...one, isHealed: one.until - one.from <= HEALED && last(one.game) > one.until }))
+}
+
+export interface TakeOver { who: string; game: number; from: number; until: number | null }
+/** When a computer led somebody's army, by the frames. Everybody has the same frames, but for those that he was not there for. */
+export function takeOvers({ all }: Evening): TakeOver[] {
+  const said = new Map(all.flatMap(came => of(came, 'changes')).flatMap(({ changes }) => changes).map(change => [change.join(' '), change]))
+  const open = new Map<string, TakeOver>(), list: TakeOver[] = []
+  for (const [game, frame, place, change] of [...said.values()].sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    const key = `${game} ${place}`, last = open.get(key)
+    if (change === 'computer' && !last) {
+      const one: TakeOver = { who: nameAt(all, place, game), game, from: frame, until: null }
+      open.set(key, one)
+      list.push(one)
+    } else if (change !== 'computer' && last) {
+      last.until = frame
+      open.delete(key)
+    }
+  }
+  return list
 }
 
 /** On the fullest machine, in the middle of this span. */
@@ -134,6 +157,13 @@ export function faultsOf(evening: Evening): Fault[] {
   for (const { game, frame, ms, from, who, reasons } of standing) {
     const waits = waitsAt(evening, from, from + ms)
     faults.push({ kind: 'standstill', who: who.length > 3 ? `${who.length} players` : who.join(', '), what: `${who.length > 1 ? 'stand' : 'stands'} still for ${seconds(ms)} s in match ${game} at frame ${frame}${reasons && `: ${reasons}`}${waits > OVERFULL ? `. WORK WAITED ${waits} % OF THAT TIME ON THE MACHINE: this may be its fault and not the game's` : ''}` })
+  }
+  const taken = takeOvers(evening)
+  for (const { who, game, from } of taken) if (from < FIRST) faults.push({ kind: 'taken over', who, what: `loses his army to a computer at frame ${from} of match ${game}, before he has played for ten seconds` })
+  for (const { guest: { name } } of all) for (let game = 1; game <= matches; game++) {
+    const short = taken.filter(one => one.who === name && one.game === game && one.until !== null && one.until - one.from < SHORT)
+    const length = Math.max(0, ...all.flatMap(came => of(came, 'over')).filter(over => over.game === game).map(({ frame }) => frame))
+    if (short.length > Math.max(1, length / TEN_MINUTES)) faults.push({ kind: 'taken over', who: name, what: `loses his army for less than five seconds ${short.length} times in match ${game}: at frames ${short.map(({ from }) => from).join(', ')}` })
   }
   // From the last one who is ready to the start.
   const ready = all.flatMap(came => of(came, 'did')).filter(({ what }) => what.startsWith('is ready')).map(({ at }) => at)

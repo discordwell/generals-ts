@@ -32,8 +32,11 @@ export interface News {
   stands: Stand[]
   /** Behind a frame the sum of the state: the one that the engine tells the relay, or ours, which also has each player's money. */
   sums: [game: number, frame: number, sum: number, of: 'engine' | 'eyes'][]
+  /** What the frames say of a player: he has left or lost, a computer leads his army, he has it back (CHANGES in src/net/line.ts). */
+  changes: Change[]
   texts: Text[]
 }
+export type Change = [game: number, frame: number, place: number, change: string]
 
 /** Frames that come later than this stand still for the eye. */
 export const NOTICED = 250
@@ -43,6 +46,7 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
   const time = (): number => performance.timeOrigin + performance.now()
   const file = (window: Window): string => window.winGetInstanceData()?.m_decoratedNameString ?? ''
   const stands: Stand[] = [], texts: Text[] = []
+  const changes: Change[] = []
   let sums: News['sums'] = [], pictures = 0, ranAt = 0, game = 0, frame = 0, why = new Set<string>()
   const known = new Set<string>()
   const say = (where: string, text: string): void => {
@@ -54,6 +58,9 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
   }
 
   const room = () => G.TheLAN?.m_lobby.room ?? null
+  /** The number of the match in this room. One that a machine plays for all (docs/hosted.md) has no frames at the relay, and nothing of them stands in the lobby. */
+  const isServed = (): boolean => (G.TheLAN?.m_lobby.played?.game ?? 0) > (G.TheLAN?.m_lobby.setup?.game ?? 0)
+  const matchNow = (): number => Math.max(G.TheLAN?.m_lobby.played?.game ?? 0, G.TheLAN?.m_lobby.setup?.game ?? 0)
   const listen = (): void => {
     const now = room(), lobby = G.TheLAN?.m_lobby
     if (!now || !lobby) return
@@ -92,9 +99,15 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
         if (sum !== null) sums.push([game, frame, sum >>> 0, 'engine'])
         ran(frame, sum)
       }
+      const take = line.take.bind(line)
+      line.take = frame => {
+        const entries = take(frame)
+        for (const entry of entries ?? []) if ('change' in entry) changes.push([matchNow(), frame, entry.slot, entry.change])
+        return entries
+      }
     }
     if (!this.isInGame()) return
-    const now = time(), number = G.TheLAN?.m_lobby.setup?.game ?? 0
+    const now = time(), number = matchNow()
     if (number === game && now - ranAt > noticed) {
       listen()
       stands.push({ game, from: ranAt, ms: Math.round(now - ranAt), frame, why: [...why] })
@@ -169,10 +182,10 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
       const inFront = ['MessageBox', 'QuitMessageBox', 'DisconnectScreen', 'ScoreScreen', 'LanGameOptionsMenu', 'MainMenu'].find(name => shown.includes(name)) ?? shown[0] ?? 'nothing'
       const news: News = {
         at: time(), place: /Box$|Disconnect/.test(inFront) ? inFront : logic.isLoadingMap() ? 'loading' : isPlaying && logic.isInGame() ? 'match' : { ScoreScreen: 'score', LanGameOptionsMenu: 'room', MainMenu: 'menu' }[inFront] ?? inFront,
-        code: now?.code ?? '', game: G.TheLAN?.m_lobby.setup?.game ?? 0, frame: G.TheNetwork?.getLastFrame() ?? 0, closed: G.TheLAN?.m_lobby.progress.closed ?? 0, isHost: now !== null && now.me === now.host, me: now?.me ?? -1,
+        code: now?.code ?? '', game: matchNow(), frame: G.TheNetwork?.getLastFrame() ?? 0, closed: (isServed() ? G.TheNetwork?.getLastFrame() : G.TheLAN?.m_lobby.progress.closed) ?? 0, isHost: now !== null && now.me === now.host, me: now?.me ?? -1,
         isReady: mine?.isReady ?? false, there: players.length, ready: players.filter(({ isReady, place }) => isReady || place === now!.host).length, hasMap: now !== null && G.TheLAN!.hasSettings(),
         end: !isPlaying || !logic.isInGame() ? '' : G.TheVictoryConditions?.isLocalAlliedVictory() ? 'won' : G.TheVictoryConditions?.isLocalDefeat() ? 'lost' : '',
-        pictures, stands: stands.splice(0), sums, texts: texts.splice(0),
+        pictures, stands: stands.splice(0), sums, changes: changes.splice(0), texts: texts.splice(0),
       }
       // One that is not over yet.
       if (isPlaying && ranAt > 0 && news.game === game && news.at - ranAt > noticed) news.stands.push({ game, from: ranAt, ms: Math.round(news.at - ranAt), frame, why: [...why] })
