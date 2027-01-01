@@ -254,7 +254,7 @@ export class PlayingMachines implements Machines, Streams {
   }
   freeFor(room: string, purpose: Purpose): Free | null {
     const pair = this.pairFor(purpose), token = pair ? null : this.pages?.freeFor(room) ?? null
-    return pair ? (pair.isHere ? 'here' : 'server') : token === null ? null : { token }
+    return pair ? (pair.isHere ? 'here' : 'server') : token === null ? null : this.pages!.isOwn(token) ? 'here' : { token }
   }
   begin(match: Match, purpose: Purpose, saved?: { bytes: Uint8Array; absent: number[] }): boolean {
     const pair = this.pairFor(purpose) ?? this.ownFor(match.name)

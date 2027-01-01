@@ -10,10 +10,11 @@ import { OURS } from '../../src/name.ts'
 import type { RoomNow } from '../../src/net/room.ts'
 import { FAULTS, forgetFaults, keepFaults } from './faults.ts'
 import type { FromGames, ToGames } from './games.ts'
-import { addressHere } from './here.ts'
+import { addressHere, SIGN } from './here.ts'
 import { copyText, openPage, ownAddresses } from './machine.ts'
 import type { Work } from './main.ts'
 import { type Door, type NoDoor, openDoor } from './router.ts'
+import { mapsIn, programOf, type ToPlays } from './plays.ts'
 import { type FromServer, type HostOptions, keptAt, type ToServer } from './server.ts'
 import { leaveTunnel, missing, openTunnel, takeTunnel, type Tunnel } from './tunnel.ts'
 
@@ -52,7 +53,9 @@ export async function showWindow(program: URL): Promise<void> {
   /** By it the browser of whoever sits here is known: here.ts. */
   const secret = randomBytes(32).toString('hex')
   const begin = (work: Work): Worker => new Worker(program, { workerData: work })
-  const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted, word: secret })
+  /** By it the relay knows the player of matches of this very program. */
+  const ours = randomBytes(16).toString('hex')
+  const server = begin({ kind: 'rooms', port: Number(wanted), hasList: !isUnlisted, word: secret, own: ours })
   const tell = (message: ToServer): void => server.postMessage(message)
   /** Looks for the game's files, and opens the page with them. */
   let games: Worker | null = null
@@ -63,6 +66,16 @@ export async function showWindow(program: URL): Promise<void> {
   let hasFailed = false
 
   let port = 0
+  /** Plays matches for all on this computer, once the relay wants it and the game's files are known. */
+  let plays: Worker | null = null
+  let mayPlay = false
+  function letPlay(folders: string[]): void {
+    const program = programOf(folder)
+    if (!mayPlay || plays || folders.length === 0 || program === null) return
+    plays = begin({ kind: 'plays', relay: `ws://127.0.0.1:${port}/${SIGN}`, own: ours, share: { folders, maps: mapsIn(folder) }, program })
+    // Then the page of somebody in the room can still do it, or each page works the match out for itself.
+    plays.on('error', console.error).on('exit', () => (plays = null))
+  }
   /** Of the rooms whose links are given away here. The first one is for this evening. */
   const codes: string[] = []
   let rooms: RoomNow[] = []
@@ -266,7 +279,10 @@ export async function showWindow(program: URL): Promise<void> {
     worker.on('message', (message: FromGames) => {
       if (message.kind === 'unopened') return sayUnopened(message.path)
       looked = message.kind === 'looks' ? message.part : null
-      if (message.kind === 'ready') tell({ kind: 'files', address: message.address })
+      if (message.kind === 'ready') {
+        tell({ kind: 'files', address: message.address })
+        letPlay(message.folders)
+      }
       show()
     })
     worker.on('error', error => {
@@ -282,6 +298,7 @@ export async function showWindow(program: URL): Promise<void> {
   server.on('message', (message: FromServer) => {
     if (message.kind === 'open') {
       port = message.port
+      mayPlay = message.mayPlay
       codes.push(...message.codes)
       if (message.isBack) tunnel = takeTunnel(place(), port, tunnelEnded)
       else leaveTunnel(place())
@@ -292,6 +309,7 @@ export async function showWindow(program: URL): Promise<void> {
       // The page of whoever plays here is still open, and comes back by itself.
       if (message.isBack) games = lookForGames()
       else if (!isQuiet) openHere()
+      else if (mayPlay) games = lookForGames()
     } else if (message.kind === 'alone') {
       if (!isQuiet) openHere(allRooms()[0]!.code)
     } else if (message.kind === 'forgotten') hasForgotten()
@@ -301,7 +319,10 @@ export async function showWindow(program: URL): Promise<void> {
     } else if (message.kind === 'renewed') {
       if (codes.includes(message.old)) codes[codes.indexOf(message.old)] = message.code
     } else if (message.kind === 'recordings') recordings = message.count
-    else if (message.kind === 'rooms') ({ rooms, thin } = message)
+    else if (message.kind === 'rooms') {
+      ;({ rooms, thin } = message)
+      plays?.postMessage({ codes: rooms.filter(({ isBeside, people }) => !isBeside && people > 0).map(({ code }) => code) } satisfies ToPlays)
+    }
     else if (message.kind === 'visited') isVisited = true
     else if (message.kind === 'shared') isShared = true
     else {

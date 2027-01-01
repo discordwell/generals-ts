@@ -542,9 +542,13 @@ function openLines(rooms: Rooms): void {
     const own = guest = GuestMatch.at(waysTo(G.TheLAN!.m_lobby.room!.code).map(way => way.replace(/line$/, `play/${match}`)), ticket, runDue, room, aside)
     own.before = usual
     besideMatch(own)
-    const begins = (): void => void (running.m_logicElsewhere = own.logic)
-    if (G.TheNetwork?.isInGame()) own.onStart = begins
-    else begins()
+    own.isUnderWay = room.isUnderWay
+    own.onStart = () => {
+      if (running.m_logicElsewhere === own.logic) return
+      if (usual instanceof RustLogic) usual.letsGo()
+      running.m_logicElsewhere = own.logic
+    }
+    if (!own.isUnderWay) own.onStart()
     own.onEnd = () => {
       if (guest !== own) return
       guest = null

@@ -13,8 +13,8 @@ import { findOnMachine, foldersOf, thisMachine } from './search.ts'
 export type FromGames =
   /** It takes longer, and this part is done, from 0 to 1. */
   | { kind: 'looks'; part: number }
-  /** `address` is where the files are, '' when nothing was found. */
-  | { kind: 'ready'; address: string }
+  /** `address` is where the files are, '' when nothing was found. `folders`: that of Zero Hour and that of Generals, when the first one is whole and each lies in one folder. Else none. */
+  | { kind: 'ready'; address: string; folders: string[] }
   /** No browser has opened by itself. */
   | { kind: 'unopened'; path: string }
 export type ToGames =
@@ -84,6 +84,7 @@ export async function handOutGames(folder: string, { page, word, place }: GamesO
   }
   // A fault with one file must not end the game that is on.
   process.on('uncaughtException', console.error)
-  say({ kind: 'ready', address: share?.address ?? '' })
+  const [zeroHour, generals] = [foldersOf({ ...games, generals: null }), foldersOf({ ...games, zeroHour: null })]
+  say({ kind: 'ready', address: share?.address ?? '', folders: playable(games).includes('zeroHour') && zeroHour.length === 1 && generals.length < 2 ? [...zeroHour, ...generals] : [] })
   waiting.forEach(open)
 }

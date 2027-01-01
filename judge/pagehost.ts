@@ -32,7 +32,7 @@ if (process.argv[2] === 'page') {
   setFlagsFromString('--no-wasm-loop-unrolling')
   const [, , , address, token, folder, threads, number] = process.argv as string[], folders = [folder!, join(folder!, 'ZH_Generals')].filter(existsSync), say = (what: string): void => console.log(`[page ${number}] ${what}`)
   const module = new WebAssembly.Module(readFileSync(join(root, 'build/rust/hostpage-threads.wasm')))
-  const machine = new HostMachine(aroundInNode(address!, module, folders, Number(threads), say), { code: CODE, token: new Uint8Array(Buffer.from(token!, 'hex')), threads: Number(threads), loads: 0 })
+  const machine = new HostMachine(aroundInNode(address!, module, { folders, maps: '' }, Number(threads), say), { code: CODE, token: new Uint8Array(Buffer.from(token!, 'hex')), threads: Number(threads), loads: 0 })
   process.on('message', () => machine.close())
 } else await judge()
 

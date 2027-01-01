@@ -152,10 +152,10 @@ export class Rooms {
     machines.onStreamed = (match, what) => streaming.hear(match, what)
     setInterval(() => streaming.step(now()), STREAMS).unref()
   }
-  /** The page of a player can play the match of his own room: pages.ts. */
-  letPagesPlay(): void {
+  /** The page of a player can play the match of his own room: pages.ts. `own`: and a program beside this relay that of any. */
+  letPagesPlay(own = ''): void {
     const { relay } = this, machines = this.machines ?? new PlayingMachines('', '')
-    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code), wordOf: match => relay.wordOf(match) })
+    this.pagesThatPlay = new Pages({ codeOf: code => relay.codeOf(code), isIn: (code, token) => relay.isIn(code, token), hostOf: code => relay.hostOf(code), wordOf: match => relay.wordOf(match), own })
     machines.letPagesPlay(this.pagesThatPlay)
     if (!this.machines) this.letPlay(machines)
   }

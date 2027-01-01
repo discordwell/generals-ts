@@ -104,7 +104,7 @@ export const LANRoomFile = {
     get(list: string): Promise<boolean>
   },
   /** Shows a match that a machine plays for a room with Anti-maphack (src/guest). It lies at play/MATCH beside the relay. */
-  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void; begins(): void }) => void) | null,
+  showMatch: null as ((played: NonNullable<Lobby['played']>, room: { game: LANGameInfo; hear(event: LineEvent): void; lost(is: boolean): void; late(): number; leave(): void; isUnderWay: boolean; begins(): void }) => void) | null,
   /** Gets a battle that the host has saved, and how many seconds of it have been played. */
   onBattle: null as ((bytes: Uint8Array, seconds: number) => void) | null,
   /** It is not played after all. */
@@ -1349,14 +1349,14 @@ export class LANRoom {
   private worksOut({ game }: Room): boolean { return this.m_setup?.game === game && (G.TheNetwork?.isInGame() ?? false) }
   /** A machine plays the match for all, and this page only shows what its player sees. */
   private OnMatch(room: Room, played: NonNullable<Lobby['played']>): void {
-    const goesOver = this.worksOut(room), detach = (): void => G.TheNetwork?.detach()
-    if (!goesOver) detach() // He may have watched this match so far, and has the army of a computer now.
+    const isUnderWay = this.worksOut(room), detach = (): void => G.TheNetwork?.detach()
+    if (!isUnderWay) detach() // He may have watched this match so far, and has the army of a computer now.
     this.m_setup = null
     this.fillGame(room)
     this.writePreferences()
     this.m_without = null
     LANRoomFile.showMatch?.(played, {
-      game: this.m_currentGame, leave: () => this.m_lobby.leave(), begins: detach, lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
+      game: this.m_currentGame, leave: () => this.m_lobby.leave(), isUnderWay, begins: detach, lost: is => void (this.m_isMatchLost = is), late: () => this.m_room?.watch ?? 0,
       // What is said there does not come over the relay, which leaves out elsewhere whom this player does not hear.
       hear: event => event.kind === 'chat' && !this.hears(event.slot) ? undefined : this.OnEvent(event),
     })

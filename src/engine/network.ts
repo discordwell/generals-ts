@@ -186,6 +186,11 @@ export class Network extends SubsystemInterface {
 
   /** The same game begins again here, so the others hear nothing of it. */
   detach(): void { this.m_localStatus = 'LEFT' }
+  /** It runs here already, and only its line is another one: no map is loaded. */
+  goesOn(): void {
+    this.m_isLoaded = true
+    this.m_localStatus = 'INGAME'
+  }
 
   private leave(): void {
     if (this.m_localStatus === 'LEFT') return
@@ -408,6 +413,15 @@ export function winnersOf(game: GameInfo): string[] {
 /** Is this a game over a network, or the recording of one? Then nothing may count in the logic that differs from one machine to the other. */
 export function isNetworkGame(): boolean {
   return G.TheNetwork !== null || (G.TheRecorder !== null && G.TheRecorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder.getGameMode() === GAME_LAN)
+}
+
+/** The game that runs here goes on over another line, and everything stands where it stood. */
+export function goOnOverLine(game: GameInfo, localSlot: number, line: Line): void {
+  G.TheNetwork?.detach()
+  G.TheNetwork = new Network(line, game, localSlot)
+  G.TheNetwork.goesOn()
+  NetworkFile.difference = null
+  if (G.TheRecorder!.m_file !== null) G.TheRecorder!.stopRecording() // As far as this page has worked it out itself.
 }
 
 /**

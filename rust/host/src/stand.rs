@@ -5,7 +5,7 @@
 //! were there have knocked. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
 
 use crate::SPARE;
-use crate::along::{Along, There};
+use crate::along::{Along, Files, There};
 use crate::faults;
 use crate::form::Is;
 use crate::game::Game;
@@ -288,9 +288,9 @@ impl Stand {
     /// A match from its first frame, or one that was saved from where it was: then the rules, the map and the places are those of then, and only who sits there and who may come is new.
     fn begin(&self, Next { setup, absent, saved, there }: Next) -> Result<(Setup, Game, Option<Before>, Log), String> {
         let begin = |setup: &Setup| Log::begin(&self.save, setup).map_err(|error| error.to_string());
-        if let Some(There { frame, rate, world }) = there.map(|it| *it) {
+        if let Some(There { frame, rate, world, game }) = there.map(|it| *it) {
             let step = frame * (setup.steps / 30);
-            return self.goOnWith(setup, step, rate, world, Vec::new(), true);
+            return self.goOnWith(setup, game, step, rate, world, Vec::new(), true);
         }
         if saved.is_empty() {
             let game = Game::begin(&self.files, &setup, self.threads.clone())?;
@@ -299,19 +299,20 @@ impl Stand {
         }
         let (then, step, rate, bytes) = crate::log::ofAnotherDay(&saved).ok_or("what was saved of it is damaged")?;
         let setup = Setup { settings: then.settings, steps: then.steps, map: then.map, ..setup };
-        self.goOnWith(setup, step, rate, bytes, absent, false)
+        let game = Game::begin(&self.files, &setup, self.threads.clone())?;
+        self.goOnWith(setup, game, step, rate, bytes, absent, false)
     }
     /// From the state before this step
     fn goOnWith(
         &self,
         setup: Setup,
+        mut game: Game,
         step: u32,
         rate: u32,
         bytes: Vec<u8>,
         absent: Vec<u8>,
         isAlong: bool,
     ) -> Result<(Setup, Game, Option<Before>, Log), String> {
-        let mut game = Game::begin(&self.files, &setup, self.threads.clone())?;
         // As in Play::new
         game.step(&[]);
         game.take(&bytes, rate)?;
@@ -360,7 +361,12 @@ impl Stand {
                 Heard::Wish(Wish::Begin(next)) => return Some(next),
                 Heard::Wish(Wish::Along { of, settings, state }) => {
                     println!("plays match {of} along, {} KB of it were there", state.len() >> 10);
-                    *along = Some(Along::begin(of, self.folders.clone(), self.threads.count(), settings, state))
+                    *along = Some(Along::begin(
+                        of,
+                        Files { folders: self.folders.clone(), system: self.files.clone(), threads: self.threads.clone() },
+                        settings,
+                        state,
+                    ))
                 }
                 Heard::Wish(Wish::Frames { of, bytes }) => {
                     if let Some(it) = along.as_ref().filter(|it| it.of == of) {

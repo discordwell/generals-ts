@@ -7,15 +7,18 @@
 
 import { isMainThread, workerData } from 'node:worker_threads'
 import { type GamesOptions, handOutGames } from './games.ts'
+import { playForAll, type PlaysOptions } from './plays.ts'
 import { type HostOptions, serve } from './server.ts'
 import { GUARD, guardTunnel } from './tunnel.ts'
 import { showWindow } from './window.ts'
 
-export type Work = { kind: 'rooms' } & HostOptions | { kind: 'games' } & GamesOptions
+export type Work = { kind: 'rooms' } & HostOptions | { kind: 'games' } & GamesOptions | { kind: 'plays' } & PlaysOptions | { kind: 'helps' }
 
 const work = workerData as Work
 const [word, ...words] = process.argv.slice(2)
 if (isMainThread && word === GUARD) guardTunnel(words[0]!, words[1]!, Number(words[2]))
 else if (isMainThread) await showWindow(new URL(import.meta.url))
 else if (work.kind === 'rooms') serve(import.meta.dirname, work)
+else if (work.kind === 'plays') playForAll(import.meta.dirname, work, new URL(import.meta.url))
+else if (work.kind === 'helps') await import('../rust/node-host-thread.ts')
 else await handOutGames(import.meta.dirname, work)

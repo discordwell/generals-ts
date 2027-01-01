@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, type PlayerTemplate, RGBColor, SlotState, type SpecialPowerType, goOnOverLine, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -39,7 +39,9 @@ export interface RoomOfMatch {
   late(): number
   /** This player has gone out of the match. */
   leave(): void
-  /** What ran here until now ends in this moment, and the match begins. */
+  /** This page has worked the match out itself until now. */
+  isUnderWay: boolean
+  /** It begins here in this moment. */
   begins(): void
 }
 
@@ -98,7 +100,7 @@ export class GuestMatch {
     else this.hosted.step(now)
     this.look(now)
     // Behind the menu runs a battle too, and before the match has begun here a game that this page works out itself.
-    const isIn = this.begun !== -1 && G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
+    const isIn = this.begun !== -1 && !this.starts && G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
     if (letters?.backTo != null) {
       this.say(`Back to ${timeOfFrame(letters.backTo)}`)
       letters.backTo = null
@@ -112,6 +114,11 @@ export class GuestMatch {
     if (isIn && !this.hasCompared && this.letters!.ran > 0) this.compare()
     if (this.line?.over && !this.hasScore) this.score(this.line.over.scores)
     if (this.hasScore && isIn) this.learnAll()
+    if (this.starts && this.letters!.isReady) {
+      const { starts } = this
+      this.starts = null
+      starts()
+    }
     const { setup } = this.hosted
     // Whoever has lost watches from then on. His base stands again there, and he has to know that this is the past.
     if (setup && setup.match === this.begun && this.me !== setup.me && this.isLate) this.say(`You have lost. You see the rest ${this.room!.late() / 60} min late.`)
@@ -158,12 +165,32 @@ export class GuestMatch {
         if (template && isComputer) this.onRename(slot, template.getDisplayName())
       }
     }
-    this.room?.begins()
-    this.onStart()
-    G.TheGameLogic!.m_onlyShows = true
-    startNetworkGame(game, me?.slot ?? -1, this.line)
-    G.TheNetwork!.onEvent = event => this.hear(event, game)
-    this.onBegin(Math.max(...setup.players.map(({ slot }) => slot)) + 1, new Map(setup.players.filter(({ isComputer }) => !isComputer).map(({ slot, name }) => [slot, name])))
+    const line = this.line, begins = (begin: () => void): void => {
+      this.room?.begins()
+      this.onStart()
+      G.TheGameLogic!.m_onlyShows = true
+      begin()
+      G.TheNetwork!.onEvent = event => this.hear(event, game)
+      this.onBegin(Math.max(...setup.players.map(({ slot }) => slot)) + 1, new Map(setup.players.filter(({ isComputer }) => !isComputer).map(({ slot, name }) => [slot, name])))
+    }
+    // What this page has worked out itself until now goes on until the first picture of the match is here, and then everything stays where it stands.
+    if (this.isUnderWay) {
+      this.isUnderWay = false
+      this.starts = () => begins(() => {
+        this.twins.isUnderWay = true
+        goOnOverLine(game, me?.slot ?? -1, line)
+        this.logic.goesOnHere()
+        this.begins()
+      })
+      return
+    }
+    begins(() => startNetworkGame(game, me?.slot ?? -1, line))
+    this.begins()
+  }
+  /** This page has worked the match out itself until now, and another machine leads it from here on (src/net/goesover.ts). Said before the first `update`. */
+  isUnderWay = false
+  private starts: (() => void) | null = null
+  private begins(): void {
     // The orders of one player alone are no recording of a game.
     G.TheRecorder!.startRecording = () => {}
     this.decide()

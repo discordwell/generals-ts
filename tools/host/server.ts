@@ -16,7 +16,8 @@ import { Disk } from '../relay/shelf.ts'
 
 export type FromServer =
   /** `codes`: that of the room for this evening, or those whose links were given away before the program ended in the middle of a game. Then `isBack`: that game goes on. */
-  | { kind: 'open'; port: number; codes: string[]; isBack: boolean }
+  /** `mayPlay`: the program itself can play the matches of its rooms (plays.ts). */
+  | { kind: 'open'; port: number; codes: string[]; isBack: boolean; mayPlay: boolean }
   /** So it is, and nobody on this machine has come back to it. */
   | { kind: 'alone' }
   /** Nothing is left of the games that ran. */
@@ -59,9 +60,11 @@ export interface HostOptions {
   hasList: boolean
   /** That of Here. */
   word: string
+  /** By it the relay knows the program's own player of matches: PlaysOptions.own. */
+  own: string
 }
 
-export function serve(folder: string, { port: wanted, hasList, word }: HostOptions): void {
+export function serve(folder: string, { port: wanted, hasList, word, own }: HostOptions): void {
   keepFaults(folder)
   const say = (message: FromServer): void => parentPort!.postMessage(message)
   let link = ''
@@ -92,7 +95,7 @@ export function serve(folder: string, { port: wanted, hasList, word }: HostOptio
   } })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
-  if (rooms.relay.oneRuns) rooms.letPagesPlay()
+  if (relay.oneRuns) rooms.letPagesPlay(own)
   relay.onRenewed = (old, code) => say({ kind: 'renewed', old, code })
   // A recording may come over a slow line.
   server.requestTimeout = 120_000
@@ -118,7 +121,7 @@ export function serve(folder: string, { port: wanted, hasList, word }: HostOptio
     disk = new Disk(keptAt(folder, port))
     const isBack = rooms.keepIn(disk) > 0
     const { codes } = relay
-    say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack })
+    say({ kind: 'open', port, codes: codes.length > 0 ? codes : [relay.stand()], isBack, mayPlay: relay.oneRuns })
     if (isBack) setTimeout(() => relay.isOwnerHere || say({ kind: 'alone' }), COMES_BACK)
   })
   server.listen(port)

@@ -513,6 +513,9 @@ export class RustLogic {
     draw: time => this.wordsOf(() => this.exports.play_draw!(time)),
   })
 
+  /** What stands here goes on from now on by what somebody else says: the letters of a machine that leads the match (src/guest). He calls `goesOnHere` of his own. */
+  letsGo(): void { if (this.frame !== -1) this.end() }
+  goesOnHere(): void { this.begin(G.TheGameLogic!) }
   private end(): void {
     this.rest()
     this.lent.endAll()

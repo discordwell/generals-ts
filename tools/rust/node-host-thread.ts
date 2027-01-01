@@ -2,11 +2,11 @@
 
 import { writeSync } from 'node:fs'
 import { parentPort } from 'node:worker_threads'
-import { nodeFolder } from '../../judge/disk.ts'
 import { pageFunctions } from '../../src/rust/functions.ts'
 import { serveThreads } from '../../src/rust/thread.ts'
+import { type Shared, sharedFolders } from './node-host.ts'
 
 parentPort?.on('message', serveThreads(message => {
   if (message.kind === 'print') writeSync(message.isError ? 2 : 1, `${message.line}\n`)
   else parentPort!.postMessage(message)
-}, (folders: string[], memory, say) => pageFunctions(folders.map(nodeFolder), memory, say)))
+}, (share: Shared, memory, say) => pageFunctions(sharedFolders(share), memory, say)))

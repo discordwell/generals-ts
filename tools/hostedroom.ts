@@ -122,8 +122,7 @@ async function goesOver(players: readonly Player[]): Promise<void> {
   const [, second] = players as [Player, Player]
   // What each page shows: how far its game is, and by whom, five times as often as a picture stands.
   for (const { game } of players) await game.evaluate(`void (globalThis.seen = [], setInterval(() => {
-    const shown = self.guest?.letters?.ran > 0
-    seen.push([performance.now(), shown ? 1 : 0, shown ? guest.letters.ran : Engine.G.TheGameLogic.getFrame()])
+    seen.push([performance.now(), self.guest?.letters?.ran > 0 ? 1 : 0, Engine.G.TheGameLogic.getFrame()])
   }, 10))`)
   const spoil = (seed: number): Promise<void> => second.game.ask(seed => void (self as unknown as { rust: { spoil(seed: number): string } }).rust.spoil(seed), seed)
   await sleep(Number(values.minutes) * 60_000)

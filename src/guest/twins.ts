@@ -103,6 +103,9 @@ const settled = (off: number): number => (Math.abs(off) < SMALL ? 0 : off * LEFT
 const short = (angle: number): number => angle - TURNS * Math.round(angle / TURNS)
 const isSame = (a: Int32Array | null, b: Int32Array | null): boolean => a === b || (a !== null && b !== null && a.length === b.length && a.every((word, i) => word === b[i]))
 
+/** What nobody has told of a thing that stands here already */
+const NOBODY_YET = { name: -1, shown: null, offX: 0, offY: 0, offZ: 0, goes: false, isMoving: false, isAwake: true, isStale: false, inside: 0 } as const
+
 export class LetterTwins {
   /** Of the match that runs. */
   letters!: Letters
@@ -252,13 +255,24 @@ export class LetterTwins {
     this.early = []
     this.series = -1
   }
+  /** The match runs here already, worked out by this page itself: whoever stands here is the twin of whom the letters name there, and goes when they name nobody. */
+  isUnderWay = false
   /** Before the first frame: what this engine has put onto the map. */
   private start(): void {
-    const logic = G.TheGameLogic!
+    const logic = G.TheGameLogic!, { isUnderWay } = this
     this.beganAt = logic.getFrame()
     this.series = this.letters.series
     this.nextId = logic.m_objVector.length
     this.fromMap.clear()
+    this.isUnderWay = false
+    if (isUnderWay) {
+      const until = this.letters.before + this.letters.ran + LEAVES
+      for (let it = logic.getFirstObject(); it; it = it.getNextObject()) {
+        const at = it.getPosition()!, owner = it.getControllingPlayer()?.getPlayerIndex() ?? 0
+        this.orphans.push({ puppet: { ...NOBODY_YET, guns: [0, 0, 0, 0], went: [0, 0, 0], notes: [], id: it.getID(), look: it.getTemplate()!.getTemplateID(), owner, x: at.x, y: at.y, z: at.z, angle: it.getOrientation(), isSet: it.isKindOf(KindOfType.KINDOF_STRUCTURE) }, until })
+      }
+      return
+    }
     for (let it = logic.getFirstObject(); it; it = it.getNextObject()) {
       const at = it.getPosition()!
       this.fromMap.set(this.keyAt(it.getTemplate()!.getTemplateID(), at.x, at.y), it)
@@ -412,9 +426,10 @@ export class LetterTwins {
   /** Twins whose names are no longer good. */
   private readonly orphans: { puppet: Puppet; until: number }[] = []
   private adopt(look: number, owner: number, x: number, y: number): Puppet | null {
+    const player = this.playerOf(owner)
     let best = -1, far = BESIDE
     for (const [at, { puppet }] of this.orphans.entries()) {
-      const off = puppet.look === look && puppet.owner === owner ? Math.hypot(puppet.x - x, puppet.y - y) : Infinity
+      const off = puppet.look === look && this.playerOf(puppet.owner) === player ? Math.hypot(puppet.x - x, puppet.y - y) : Infinity
       if (off < far) [best, far] = [at, off]
     }
     return best < 0 ? null : this.orphans.splice(best, 1)[0]!.puppet

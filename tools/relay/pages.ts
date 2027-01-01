@@ -156,7 +156,7 @@ export class PageMatch implements Way {
   }
   /** The first one of those who can */
   private best(): Page | undefined {
-    const host = this.pages.hostOf(this.code), order = (page: Page): number => page.worth(host) - 1e8 * (this.against.get(page) ?? 0)
+    const host = this.pages.hostOf(this.code), order = (page: Page): number => this.pages.worthOf(page, host) - 1e8 * (this.against.get(page) ?? 0)
     return this.pages.of(this.code).filter(page => page.isHere && !page.match && !this.out.has(page)).sort((a, b) => order(b) - order(a))[0]
   }
   private begin(page: Page, follows: boolean): void {
@@ -226,7 +226,8 @@ export class PageMatch implements Way {
     if (first) this.loses(first)
     if (!this.page) return this.next()
     // With a state it has not to play everything from the first step on.
-    if (this.second || now - this.beganAt < FOLLOWS || !this.states[0]) return
+    // The program beside the relay ends with it, and then there is nobody who could tell a second one to go on.
+    if (this.second || this.pages.isOwn(this.page.token) || now - this.beganAt < FOLLOWS || !this.states[0]) return
     this.second = this.best() ?? null
     if (!this.second) return
     this.isReady = false
@@ -317,6 +318,8 @@ export interface RoomsOfPages {
   hostOf(code: string): string
   /** What only those know who have played the match of this name for all. Null: no room is in it. */
   wordOf(match: string): Uint8Array | null
+  /** That of the program beside the relay, on the same computer (tools/host/plays.ts), which is there for every room. '': there is none. */
+  readonly own?: string
 }
 
 export class Pages {
@@ -340,7 +343,7 @@ export class Pages {
   /** Who of this room would play its next match: his token. Null: nobody can. */
   freeFor(code: string): string | null {
     const free = this.of(code).filter(page => page.isHere && !page.match), host = this.rooms.hostOf(code)
-    return free.sort((a, b) => b.worth(host) - a.worth(host))[0]?.token ?? null
+    return free.sort((a, b) => this.worthOf(b, host) - this.worthOf(a, host))[0]?.token ?? null
   }
   match(code: string, hears: Hears): PageMatch {
     const match = new PageMatch(code, this, hears)
@@ -348,6 +351,9 @@ export class Pages {
     return match
   }
   hostOf(code: string): string { return this.rooms.hostOf(code) }
+  isOwn(token: string): boolean { return token !== '' && token === this.rooms.own }
+  /** The program beside the relay before any page: nobody closes it by mistake, and it has no line that could be bad. */
+  worthOf(page: Page, host: string): number { return this.isOwn(page.token) ? 5e7 : page.worth(host) }
   forget(match: PageMatch): void { this.matches.delete(match) }
   get size(): number { return [...this.matches].reduce((sum, { size }) => sum + size, 0) }
   close(): void {
@@ -407,7 +413,7 @@ export class Pages {
   private greet(what: FromPage): Page | null {
     if (what.kind !== 'hello' || what.protocol !== PAGE_HOST) return null
     const token = Buffer.from(what.token).toString('hex')
-    if (!this.rooms.isIn(what.code, token)) return null
+    if (!this.isOwn(token) && !this.rooms.isIn(what.code, token)) return null
     const known = [...this.all].find(page => page.code === what.code && page.token === token && page.life === what.life)
     if (known) return known
     const page = new Page(what, token, this.now)

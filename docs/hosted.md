@@ -50,8 +50,8 @@ A small program beside it (`tools/machine/calls.mjs`) keeps a line to each proce
 |---|---|---|
 | At a relay that has machines | each page works it out, unless the host has chosen Anti-maphack | the machine |
 | and all of them play already | with Anti-maphack it does not begin: "No machine is free to play the match." | each page, and the room says so before |
-| At a relay without one, such as a public page | each page | each page, and the room says so |
-| From the download | each page. With `MACHINES` in the environment as at a relay that has them | the same: no program that plays is in the download yet |
+| At a relay without one, such as a public page | each page | the page of a player, the host's first ([below](#the-computer-of-a-player)). Where none has the program each page, and the room says so |
+| From the download | each page. With `MACHINES` in the environment as at a relay that has them | the download itself, in threads of its own ([below](#the-download)) |
 | Beside a large match | the machine after `beside=`, else each page | the same, and the room says it |
 | A battle that was saved | as it was played then | the same. One of a machine waits until one is free, and the room says that |
 | With a list of rules, a pack or a map of the host's own | his page gives the machine what it lacks | the same |
@@ -172,6 +172,12 @@ Where nobody has a machine the page of a player can be it: the same program as W
 - **A tab in the background** is no slower in Chromium: what a browser slows down there are the timers of the page, and the clock of the program waits inside of WebAssembly. `node judge/hiddentab.ts` says what it is like in another browser.
 
 `node judge/pagehost.ts FOLDER --pages 3 --kill 45 --goes 70` plays such a match with guests, kills the one that plays, and has the next one say goodbye. `tools/evening.ts --rooms page` is a whole evening of real pages so, and with `--tab 90` the host closes his tab in the middle.
+
+## The download
+
+Whoever hosts with [the download](hosting.md) has the same program in it, for Windows, macOS and Linux alike, since it is WebAssembly and runs in the Node that the download has anyway. It plays in threads of its own (`tools/host/plays.ts`), from the folder where the download has found the game, with the maps of this repository beside those of the game. To the relay in the same process it is one more page that can play. It belongs to every room there and goes before the page of anybody (`Pages.own`), so a match goes on when the host loads his page again or closes it. It plays one match at a time, on half of the processors and four threads at most. The room says "Runs on Fred's computer" with the name of whoever sits there, and "Runs on the server" when nobody of the room does.
+
+It is not there when the download has not found Zero Hour by itself, so that the host has to choose its folder on the page. Then his page plays the match.
 
 ## The last ten matches
 
