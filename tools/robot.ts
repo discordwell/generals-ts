@@ -606,8 +606,17 @@ export class Robot {
     const dozer = idle[0] ?? (!isBuilding && now.frame - this.lastBuilding > 200 ? dozers[0] : undefined)
     if (!dozer || this.isRefused('build')) return false
     if (now.hasIdleWorker && dozer.isIdle && dice() < 0.4) {
-      await this.press('ControlBar.wnd:ButtonIdleWorker', 6)
-      if (!(await this.look()).mine.some(({ isSelected, role }) => isSelected && role === 'dozer')) this.fault('the button of the idle worker selects nobody', (await this.look()).mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', '))
+      try {
+        await this.press('ControlBar.wnd:ButtonIdleWorker', 6)
+      } catch (error) {
+        if ((await this.look()).hasIdleWorker) throw error
+        return false // He has got something to do meanwhile, or is gone, and the button is grey.
+      }
+      // Whom the button took may have died since, and who was idle may be at work: neither is the button's fault.
+      const { mine } = await this.look(), workers = mine.filter(({ role }) => role === 'dozer')
+      if (!workers.some(({ isSelected }) => isSelected) && workers.some(({ isIdle }) => isIdle) && dozers.every(({ id }) => workers.some(it => it.id === id))) {
+        this.fault('the button of the idle worker selects nobody', mine.filter(({ role, isSelected }) => role === 'dozer' || isSelected).map(who).join(', '))
+      }
     } else if (!(await this.select(dozer))) return false
     const seen = await this.look()
     const builder = seen.mine.find(({ isSelected, role }) => isSelected && role === 'dozer')
