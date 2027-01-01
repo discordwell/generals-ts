@@ -66,7 +66,7 @@ impl AutoDepositUpdate {
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         let (me, modData, now) = (w.me().idx(), data::<AutoDepositUpdateModuleData>(w, this.idx()), w.getFrame());
         if now < w[this].m_depositOnFrame {
-            return UPDATE_SLEEP_NONE;
+            return w.dozes(w[this].m_depositOnFrame - now);
         }
         if !w[this].m_initialized {
             // Note - we have to set these in update, because during load the team is set, and we don't want to award initial bonus on load.

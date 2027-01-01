@@ -104,6 +104,17 @@ Object Crusher
   End
   Locomotor = SET_NORMAL Treads
 End
+Object Market
+  KindOf = STRUCTURE IMMOBILE
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AutoDepositUpdate Tag_2
+    DepositTiming = 900
+    DepositAmount = 7
+  End
+End
 Object Leaflet
   Behavior = LeafletDropBehavior Tag_1
     Delay = 0
@@ -137,6 +148,7 @@ fn aField(game: (Order, u32, usize), isThorough: bool) -> (Vec<Vec<String>>, u64
     }
     let all: Vec<Obj> = (0..40).map(|i| f.put(b"Hacker", 1, 100.0 + 30.0 * i as Real, 500.0)).collect();
     hack(&mut f, &all);
+    let market = f.put(b"Market", 1, 1500.0, 1500.0);
     let (mut frames, mut leaflet) = (Vec::new(), None);
     let steps = f.steps;
     let time = |tenths: i32| tenths * steps / 10;
@@ -154,6 +166,10 @@ fn aField(game: (Order, u32, usize), isThorough: bool) -> (Vec<Vec<String>>, u64
         if step % 61 == 30 {
             let it = [all[step as usize % 40]];
             f.w.now_nobody(|w| AIGroup_groupIdle(w, &it, PLAYER))
+        }
+        if step % 211 == 150 {
+            let until = f.w.frame + 45;
+            f.w.now(market, |w| Object_setDisabledUntil(w, market, DisabledType::DISABLED_EMP, until))
         }
         if step % 113 == 100 {
             hack(&mut f, &all[10..30])

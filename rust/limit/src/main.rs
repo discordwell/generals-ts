@@ -11,6 +11,7 @@
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
 //!         order=exact                               by the rules Original, with no more than eight
 //!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
+//!         guards=5000                               so many more who guard the spot where they stand, and no enemy is near
 //!         seconds=10,40                             in place of minutes
 //!         thorough=1                                nobody dozes (World::isThorough): another sum of the state, and the same one of what can be seen
 //!
@@ -48,8 +49,8 @@ fn play(words: &[String]) -> Result<(), String> {
     let (times, second) = word("seconds").map_or((word("minutes").unwrap_or("5,10,20,30"), 60), |seconds| (seconds, 1));
     let until = times.split(',').map(|text| text.parse::<u32>().map(|time| time * second).map_err(|_| format!("{text} is no time")));
     let until: Vec<u32> = until.collect::<Result<_, _>>()?;
-    let (hackers, armies) = (number("hackers", 0)? as usize, number("armies", 0)? as usize);
-    let isPlaced = hackers + armies > 0;
+    let [hackers, guards, armies] = [number("hackers", 0)?, number("guards", 0)?, number("armies", 0)?].map(|count| count as usize);
+    let isPlaced = hackers + guards + armies > 0;
 
     let mut files = files::FileSystem::default();
     let first = b"C:\\Generals\\";
@@ -101,7 +102,8 @@ fn play(words: &[String]) -> Result<(), String> {
         let middle = start::placed::middle(&w);
         let apart = start::placed::hackers(&mut w, hackers, middle).ok_or("nobody earns by these rules")?;
         start::placed::armies(&mut w, armies, Coord3D { x: middle.x + number("aside", 0)? as f32, ..middle });
-        println!("{hackers} who sit and earn, {apart:.1} apart, and {armies} of each side who fight")
+        start::placed::guards(&mut w, guards, middle);
+        println!("{hackers} who sit and earn, {apart:.1} apart, {guards} who stand on guard, and {armies} of each side who fight")
     }
     for until in until {
         let mut frames = Vec::new();
@@ -300,6 +302,12 @@ fn say(frames: &[Frame], slow: usize, steps: u32) {
     let worst = seconds.max_by(|a, b| a.0.total_cmp(&b.0)).unwrap_or_default();
     println!("  longer than 5 ms: {}, 10: {}, 16: {}, 30: {}, of {}", over(5.0), over(10.0), over(16.0), over(30.0), frames.len());
     println!("  the worst second of the game took {:.0} ms, from frame {} on", worst.0, worst.1);
+    // What a picture shows is not one step, but whether the clock goes on: a game is at full speed as long as ten seconds of it take no more than ten.
+    let ten = 10 * steps as usize;
+    if frames.len() >= ten {
+        let sums = frames.windows(ten).step_by(steps as usize).map(|ten| ten.iter().map(|it| ms(it.time)).sum::<f64>());
+        println!("  the worst ten seconds: {:.3} ms a step", sums.fold(0.0, |most, it| if it > most { it } else { most }) / ten as f64)
+    }
     let mut longest: Vec<&Frame> = frames.iter().collect();
     longest.sort_by_key(|it| std::cmp::Reverse(it.time));
     for it in longest.into_iter().take(slow) {
