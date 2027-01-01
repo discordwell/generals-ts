@@ -1,0 +1,72 @@
+// What tools/thousand.ts says of a match: who was out of step is told by what each machine has written down, and by nobody's own word. Invented matches, without an engine.
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { matchOf } from '../tools/thousand/mixture.ts'
+import { oneLine, type Line } from '../tools/thousand/sum.ts'
+import { type Apart, type Facts, judge } from '../tools/thousand/verdict.ts'
+
+const match = { ...matchOf('a night', 1), players: Array.from({ length: 3 }, () => ({ place: 'node' as const, line: '50/0/0', threads: 1, chips: '' as const })), troubles: { reload: '2:30+2' } }
+const two = { ...match, players: match.players.slice(0, 2) }
+/** All three played to the score, and nobody noticed anything. */
+const fine = (more: Partial<Facts> = {}, players = 3): Facts => ({
+  apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], engines: [[0, 'a'], [1, 'a'], [2, 'a']].slice(0, players) as [number, string][], ends: [], closedLines: [], changes: [], others: [], hosted: null, happened: [{ what: 'reload', who: 2, frame: 1500, seconds: 2 }], stalls: [], load: 0.5,
+  players: Array.from({ length: players }, () => ({ isWatching: false, isGone: false, hasScore: true, stood: [] })), ...more,
+})
+const apart = (who: number, more: Partial<Apart> = {}): Apart => ({ who, from: 1200, to: 1240, isToTheEnd: false, isTwice: false, parts: 'Something', ...more })
+const healed = (who: number): Facts['partings'][number] => ({ who, frame: 1200, how: 'by playing the last seconds again', differences: 'x: 1 here, 0 there' })
+const said = (facts: Facts, of = match): [string, string, boolean | undefined, boolean | undefined][] => judge(of, facts).faults.map(({ cause, name, isHealed, isSeen }) => [cause, name, isHealed, isSeen])
+
+test('nothing is wrong with a good match, and a page that is loaded again is no fault', () => {
+  assert.deepEqual(judge(match, fine({ tookStates: [{ who: 2, frame: 1000, was: 0 }], changes: [{ slot: 2, change: 'computer', at: 60 }, { slot: 2, change: 'back', at: 70 }] })), { faults: [], spoilt: null })
+})
+test('whoever was healed counts, and it is said whether he was told', () => {
+  const bit = 'the same orders, and something else has come out'
+  assert.deepEqual(said(fine({ apart: [apart(1)], partings: [healed(1)] })), [['out of step', bit, true, true]])
+  assert.deepEqual(said(fine({ apart: [apart(1)] })), [['out of step', `${bit}, healed without a word`, true, false]])
+  assert.deepEqual(said(fine({ apart: [apart(1, { isToTheEnd: true })] })), [['out of step', bit, false, true]])
+  assert.deepEqual(said(fine({ partings: [healed(1)] })), [['out of step', bit, true, true]], 'his own word is enough')
+})
+test('of two who differ the one that has healed himself was it, and without a word both are named', () => {
+  assert.equal(said(fine({ apart: [apart(0), apart(1)], partings: [healed(1)] }, 2), two).length, 1)
+  assert.equal(said(fine({ apart: [apart(0), apart(1)] }, 2), two).length, 2)
+})
+test('an order that somebody lacks and another version of the engine have their names', () => {
+  assert.match(said(fine({ apart: [apart(1)], otherOrders: [{ who: 1, frame: 1199 }] }))[0]![1], /^an order was lost/)
+  assert.match(said(fine({ otherOrders: [{ who: 1, frame: 1199 }] }))[0]![1], /^an order was lost.*nothing came of it$/)
+  assert.match(said(fine({ apart: [apart(1)], engines: [[0, 'a'], [1, 'b'], [2, 'a']] }))[0]![1], /^another version of the engine/)
+  assert.match(said(fine({ engines: [[0, 'a'], [1, 'b'], [2, 'a']] }))[0]![1], /^another version of the engine, and nothing came of it$/)
+})
+test('a program that ends, a line that is closed, an army that is taken, and no score', () => {
+  assert.deepEqual(said(fine({ ends: ['1 in frame 400: 1, thread main panicked at object/src/a.rs:62:20:\nsomebody 347 is not here'] })).map(([cause]) => cause), ['ended'])
+  assert.deepEqual(said(fine({ closedLines: [{ who: 1, reason: 'elsewhere', frame: 90 }] })).map(([cause]) => cause), ['thrown out'])
+  assert.deepEqual(said(fine({ changes: [{ slot: 1, change: 'computer', at: 60 }, { slot: 1, change: 'back', at: 70 }] })).map(([cause]) => cause), ['thrown out'], 'nothing was wrong with his line')
+  assert.deepEqual(said(fine({ changes: [{ slot: 2, change: 'computer', at: 60 }] })).map(([cause]) => cause), ['thrown out'], 'he is back and has no army')
+  const players = fine().players.map((player, i) => (i === 1 ? { ...player, hasScore: false } : player))
+  assert.deepEqual(said(fine({ players })), [['no score', 'not for all', undefined, undefined]])
+})
+test('the worker is to blame where it has no memory or no time, but never for a state', () => {
+  const noScore = fine().players.map(player => ({ ...player, hasScore: false }))
+  assert.notEqual(judge(match, fine({ ends: ['1 in frame 400: SIGKILL, '], players: noScore })).spoilt, null)
+  assert.notEqual(judge(match, fine({ load: 4, players: noScore })).spoilt, null)
+  assert.equal(judge(match, fine({ load: 4, apart: [apart(1)], players: noScore })).spoilt, null)
+})
+test('a match follows from its night and its number, and in each somebody loads his page again', () => {
+  for (let number = 1; number <= 200; number++) {
+    const { players, givesUp, teams, troubles, endsAt, computers } = matchOf('a night', number)
+    assert.deepEqual(matchOf('a night', number), matchOf('a night', number))
+    assert.match(troubles.reload!, /^\d:\d+\+\d+$/)
+    assert.equal(players[0]!.place === 'node', true)
+    assert.ok(parseFloat(troubles.reload!.split(':')[1]!) < endsAt - 40)
+    // One side alone is left when they have given up.
+    const sides = teams ? teams.split(',') : players.map((_, i) => String(i))
+    assert.equal(new Set(sides.filter((_, i) => !givesUp.includes(i))).size, 1, `${number}: ${sides} ${givesUp} ${computers}`)
+  }
+  assert.notDeepEqual(matchOf('a night', 1), matchOf('another night', 1))
+})
+test('the line counts each bad match once, and leaves out what does not count', () => {
+  const line = (number: number, more: Partial<Line> = {}): Line => ({ night: 'a', number, way: 'each', what: '', faults: [], spoilt: null, seconds: 1, at: '', ...more })
+  const unseen = { cause: 'out of step', name: 'x', isHealed: true, isSeen: false, text: '' } as const, none = { cause: 'no score', name: 'y', text: '' } as const
+  assert.equal(oneLine([line(1), line(2, { way: 'machine' }), line(3, { faults: [none, unseen] }), line(4, { faults: [none], spoilt: 'no time' })]),
+    'a: 3 matches, 2 without anything; 1 somebody out of step (1 healed, 1 of them seen by nobody). 1 of 2 good where each works it out, 1 of 1 good where one machine plays. 1 more do not count, since the worker had no time or no memory.')
+})

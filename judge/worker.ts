@@ -1,7 +1,7 @@
 // The engine in the worker of a browser as judge/port.ts has it in Node: no page of the game, no drawing, no sound. It plays a recording for tools/same.ts, or a game over a relay for tools/netrobot.ts.
 
 import '../src/browser/page/many.ts' // before the engine
-import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { G, HeadlessGameEngine, mountFolder, PlayedBy, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { filesFolder } from '../src/browser/disk.ts'
 import type { GameFile } from '../src/browser/page/folders.ts'
 import { neverIdle } from '../src/browser/page/neveridle.ts'
@@ -67,6 +67,7 @@ function play({ recording, last, every, detail }: Recording): void {
 self.onmessage = async ({ data }: MessageEvent<Recording | InRoom>) => {
   try {
     await startEngine(data, 'player' in data && (data.player.rust ?? '0') !== '0')
+    if ('player' in data) say({ kind: 'engine', engine: PlayedBy.engine })
     if ('player' in data) {
       neverIdle(() => G.TheGameLogic!.isInGame()) // as in the page
       await playInRoom(data.player, say)

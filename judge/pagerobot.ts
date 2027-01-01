@@ -10,11 +10,11 @@ import { SLOTS } from '../src/net/protocol.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
 import { type Dump, dumpOf } from './netdump.ts'
-import { keepSlow, type PlayerOptions, type Report } from './netplayer.ts'
+import { GIVES_UP, keepSlow, type PlayerOptions, type Report, type Taken, Takings } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
-export interface News { frame: number; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+export interface News { frame: number; orders: Taken[]; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
 
 const PERIOD = 1000 / 30
 
@@ -22,14 +22,14 @@ const PERIOD = 1000 / 30
 const rust = (globalThis as unknown as { rust?: RustLogic }).rust ?? null
 const NOTICED = 100
 
-export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams, isFree = false }: PlayerOptions): () => News {
+export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, givesUp = Infinity, pauses = [], isTeams, isFree = false, teams }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
   const report: Report = { slot: -1, since: 0, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
   const draws = new Draws()
-  const files: News['files'] = []
+  const files: News['files'] = [], takings = new Takings(), orders: Taken[] = []
   let drawn = RandomValue.TheJudgeLogicDraws
   let text = '', drawnBy = '', dump: Dump | null = null, person: Person | null = null, last = wanted
-  let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, isPausing = false, pausesUntil = 0, askedAt = 0
+  let frame = 0, ranAt = 0, began = 0, playsSince = 0, isTold = false, isDone = false, hasGivenUp = false, isPausing = false, pausesUntil = 0, askedAt = 0
   let held: { key: string; since: number } | null = null
   const sent: number[] = [], times: number[] = [], steps: number[] = []
   const send = client.send.bind(client), take = client.take.bind(client)
@@ -40,6 +40,8 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
   }
   client.take = frame => {
     const entries = take(frame)
+    const taken = takings.take(frame, entries)
+    if (taken) orders.push(taken)
     for (const entry of entries ?? []) {
       if ('change' in entry) report.changes.push({ frame, ...entry })
       const at = entry.slot === client.slot && 'bytes' in entry ? sent.shift() : undefined
@@ -107,6 +109,10 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     ranAt = begun
     isTold = false
     if (report.caughtUp && client.slot >= 0 && pace > 0) speak()
+    if (frame >= givesUp && !hasGivenUp) {
+      hasGivenUp = true
+      client.send(GIVES_UP)
+    }
     if (frame >= leaves) {
       report.hasLeft = true
       G.TheLAN!.QuitGame()
@@ -154,12 +160,13 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       report.over = frame
       finish()
     }
-    const news: News = { frame, files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
+    const news: News = { frame, orders: orders.splice(0), files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
     text = drawnBy = ''
     // The lobby hears of the room a round later than the line.
     if (room?.phase === 'room' && room.me < SLOTS && G.TheLAN!.GetMyName() !== '') {
       const { isReady, values } = room.seats[room.me]!
-      if (isTeams && values.get('team') !== String(room.me % 2)) G.TheLAN!.RequestChoice(room.me, 'team', room.me % 2)
+      const team = teams?.split(',')[room.me] ?? (isTeams ? String(room.me % 2) : undefined)
+      if (team !== undefined && values.get('team') !== team) G.TheLAN!.RequestChoice(room.me, 'team', Number(team))
       else if (!isReady) G.TheLAN!.RequestAccept()
     }
     return news
@@ -197,7 +204,7 @@ export function playAgain({ settings, frames }: Stream, slot: number, { last, de
   }
   startNetworkGame(info, slot, line)
   return () => {
-    const news: News = { frame, files: files.splice(0), dump: text, draws: isDone ? String(draws) : '', report: null, isInRoom: false, isPlaying: !isDone }
+    const news: News = { frame, orders: [], files: files.splice(0), dump: text, draws: isDone ? String(draws) : '', report: null, isInRoom: false, isPlaying: !isDone }
     text = ''
     return news
   }

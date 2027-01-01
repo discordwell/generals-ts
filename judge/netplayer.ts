@@ -6,7 +6,7 @@ import { abreast } from '../src/net/abreast.ts'
 import { Client, type Connect } from '../src/net/client.ts'
 import { dealt } from '../src/net/dealt.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
-import { COLORS, GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
+import { ANTI_MAPHACK, COLORS, GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings, Watched } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
@@ -35,6 +35,8 @@ export interface PlayerOptions {
   isGenerals: boolean
   /** By the rules for large battles. */
   isLarge: boolean
+  /** A machine plays the match for all (judge/hostedplayer.ts). */
+  isHosted?: boolean
   /** The logic is the engine in Rust, on so many threads. */
   rust?: string | undefined
   /** As writeProRules of src/engine/prorules.ts. */
@@ -64,8 +66,16 @@ export interface PlayerOptions {
   wait?: Waiting | undefined
   /** Who sits in an even slot plays against the others. */
   isTeams?: boolean
+  /** The team of each slot, from 0 on. Goes before `isTeams`. */
+  teams?: string | undefined
   /** In this frame he leaves the game. */
   leaves?: number
+  /** In this frame he gives up, and sees the score as soon as one side alone is left. */
+  givesUp?: number
+  /** Faults that are put into him, for whoever has to find them (tools/thousand.ts): from this frame on his engine lacks the next order of somebody else, */
+  misses?: number
+  /** and he says nothing of it when he has parted from the others and is healed. */
+  isSecretive?: boolean
   /** From this frame on he asks for a pause, for so many seconds. */
   pauses?: { from: number; seconds: number }[]
   /** He says all orders of the game, so that it can be played again. */
@@ -126,7 +136,7 @@ export interface Report {
 
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** What the recorder has of this game, where its files are in the memory of this program */
 function ownRecording(): Uint8Array | undefined {
@@ -216,6 +226,29 @@ function gameOf(settings: string): SkirmishGameInfo {
   return info
 }
 
+/** MSG_SELF_DESTRUCT, and nobody gets what he has, in the bytes of src/engine/networkorders.ts */
+export const GIVES_UP = Uint8Array.of(138, 17, 98, 2, 0)
+
+/** Something stood in this frame. Two who have got the same of it have the same `sum`. Between it and the frame `before` he has got nothing. 0: he has not had all of them, or there was none. */
+export interface Taken { frame: number; before: number; sum: number }
+/** Says of each frame that an engine takes what stood in it. */
+export class Takings {
+  private last = 0
+  private before = 0
+  take(frame: number, entries: readonly FrameEntry[] | null): Taken | null {
+    if (!entries) return null
+    // Behind the state of another machine, or from the beginning again.
+    if (frame !== this.last + 1) this.before = 0
+    this.last = frame
+    if (entries.length === 0) return null
+    let sum = 0
+    for (const byte of new TextEncoder().encode(JSON.stringify(entries.map(entry => 'bytes' in entry ? [entry.slot, ...entry.bytes] : entry)))) sum = Math.imul(sum ^ byte, 16777619) + 1 | 0
+    const { before } = this
+    this.before = frame
+    return { frame, before, sum }
+  }
+}
+
 /** What somebody sends who wants to have what the game does not give him, or to harm the others. */
 function spoilt(slot: number, dice: Dice): Uint8Array[] {
   const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))!, what = dice.real(), world = worldNow()
@@ -229,15 +262,67 @@ function spoilt(slot: number, dice: Dice): Uint8Array[] {
 }
 
 /** What a host's page says of the game. */
-function gameValues({ map, people, computers, cash, isLarge, proRules }: PlayerOptions): Record<string, string> {
+function gameValues({ map, people, computers, cash, isLarge, proRules, isHosted }: PlayerOptions): Record<string, string> {
   const name = mapFor(map, people + computers).toLowerCase(), path = [...G.TheMapCache!].map(([path]) => path).find(path => path.toLowerCase().split('\\').at(-2) === name)
   if (!path) throw new Error(`there is no map ${map}`)
-  return { mapCRC: sumOfMap(path), mapSize: String(G.TheMapCache!.findMap(path)!.m_filesize), map: G.TheGameState!.realMapPathToPortableMapPath(path), cash: String(cash), rules: String(isLarge ? RULES_LARGE_BATTLES : RULES_ORIGINAL), ...(proRules && { pro: proRules }) }
+  return { mapCRC: sumOfMap(path), mapSize: String(G.TheMapCache!.findMap(path)!.m_filesize), map: G.TheGameState!.realMapPathToPortableMapPath(path), cash: String(cash), rules: String(isLarge ? RULES_LARGE_BATTLES : RULES_ORIGINAL), ...(proRules && { pro: proRules }), ...(isHosted && { [ANTI_MAPHACK]: '1' }) }
+}
+
+/** Whether a machine plays the match that was agreed on last, for all. */
+const isPlayed = ({ played, room }: Client): boolean => played !== null && played.game > 0 && played.game === room?.game
+/** Sits down, chooses, and says that he is ready, and whoever has made the room begins as soon as all are. */
+export async function untilAgreed(line: Client, options: PlayerOptions, say: (saying: Saying) => void, breathe: () => Promise<void>): Promise<void> {
+  const { people, computers } = options
+  const isHost = options.code === ''
+  let isKnown = false, askedAt = -Infinity
+  const armies = options.isLight ? [] : [...Array(G.ThePlayerTemplateStore!.getPlayerTemplateCount()).keys()].filter(at => G.ThePlayerTemplateStore!.getNthPlayerTemplate(at)!.getStartingBuilding() !== '')
+  const teamOf = (slot: number): string | undefined => options.teams?.split(',')[slot] ?? (options.isTeams ? String(slot % 2) : undefined)
+  const chooseArmy = (slot: number): void => {
+    const side = options.sides?.split(',')[slot]
+    if (side !== undefined && armies.length > 0) line.tell({ kind: 'set', place: slot, name: 'side', value: String(armies[Number(side) % armies.length]!) })
+  }
+  while (!line.setup && !isPlayed(line)) {
+    line.step()
+    if (line.closed) say({ kind: 'closed', reason: line.closed })
+    const { room } = line
+    if (room && !isKnown) {
+      isKnown = true
+      if (teamOf(room.me) !== undefined && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: teamOf(room.me)! })
+      if (room.me < SLOTS) chooseArmy(room.me)
+      // Pages play with the engine that all in the room say that they have.
+      // Who has none says what the host has said, or the pages among them would play the engine in TypeScript.
+      line.tell({ kind: 'set', place: room.me, name: 'program', value: options.isLight ? room.seats[room.host]?.values.get('program') ?? '' : ownProgram() })
+      if (isHost) {
+        const count = Math.max(USUAL_SLOTS, people + computers)
+        if (count > USUAL_SLOTS) {
+          line.tell({ kind: 'slots', count })
+          line.tell({ kind: 'set', place: GAME, name: COLORS, value: Array.from({ length: count }, (_, place) => place).join() })
+        }
+        for (let slot = people; slot < count; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
+        for (let slot = people; slot < people + computers; slot++) {
+          line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
+          if (teamOf(slot) !== undefined) line.tell({ kind: 'set', place: slot, name: 'team', value: teamOf(slot)! })
+          chooseArmy(slot)
+        }
+        for (const [name, value] of Object.entries(gameValues(options))) line.tell({ kind: 'set', place: GAME, name, value })
+        line.tell({ kind: 'watch', seconds: options.watch })
+        if (options.wait) line.tell({ kind: 'wait', wait: options.wait })
+        say({ kind: 'code', code: room.code })
+      } else say({ kind: 'in the room' })
+    }
+    if (room?.phase === 'room' && performance.now() - askedAt > 500) {
+      askedAt = performance.now()
+      const there = room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS)
+      if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.ready()
+      else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start', isWithout: false })
+    }
+    await breathe()
+  }
 }
 
 /** The engine has to stand already, but for a light one. */
 export async function playInRoom(options: PlayerOptions, say: (saying: Saying) => void): Promise<never> {
-  const { people, computers, every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity } = options
+  const { every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity, givesUp = Infinity } = options
   let { last } = options
   const flips = [...options.flips ?? []].sort((a, b) => a - b)
   let sent = 0, got = 0
@@ -261,62 +346,30 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   })
 
   const isHost = options.code === ''
-  let isKnown = false, askedAt = -Infinity
-  const armies = options.isLight ? [] : [...Array(G.ThePlayerTemplateStore!.getPlayerTemplateCount()).keys()].filter(at => G.ThePlayerTemplateStore!.getNthPlayerTemplate(at)!.getStartingBuilding() !== '')
-  const chooseArmy = (slot: number): void => {
-    const side = options.sides?.split(',')[slot]
-    if (side !== undefined && armies.length > 0) line.tell({ kind: 'set', place: slot, name: 'side', value: String(armies[Number(side) % armies.length]!) })
-  }
-  while (!line.setup) {
-    line.step()
-    if (line.closed) say({ kind: 'closed', reason: line.closed })
-    const { room } = line
-    if (room && !isKnown) {
-      isKnown = true
-      if (options.isTeams && room.me < SLOTS) line.tell({ kind: 'set', place: room.me, name: 'team', value: String(room.me % 2) })
-      if (room.me < SLOTS) chooseArmy(room.me)
-      // Pages play with the engine that all in the room say that they have.
-      // Who has none says what the host has said, or the pages among them would play the engine in TypeScript.
-      line.tell({ kind: 'set', place: room.me, name: 'program', value: options.isLight ? room.seats[room.host]?.values.get('program') ?? '' : ownProgram() })
-      if (isHost) {
-        const count = Math.max(USUAL_SLOTS, people + computers)
-        if (count > USUAL_SLOTS) {
-          line.tell({ kind: 'slots', count })
-          line.tell({ kind: 'set', place: GAME, name: COLORS, value: Array.from({ length: count }, (_, place) => place).join() })
-        }
-        for (let slot = people; slot < count; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
-        for (let slot = people; slot < people + computers; slot++) {
-          line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
-          if (options.isTeams) line.tell({ kind: 'set', place: slot, name: 'team', value: String(slot % 2) })
-          chooseArmy(slot)
-        }
-        for (const [name, value] of Object.entries(gameValues(options))) line.tell({ kind: 'set', place: GAME, name, value })
-        line.tell({ kind: 'watch', seconds: options.watch })
-        if (options.wait) line.tell({ kind: 'wait', wait: options.wait })
-        say({ kind: 'code', code: room.code })
-      } else say({ kind: 'in the room' })
-    }
-    if (room?.phase === 'room' && performance.now() - askedAt > 500) {
-      askedAt = performance.now()
-      const there = room.seats.filter(({ kind, place }) => kind === 'player' && place < SLOTS)
-      if (!isHost && room.me < SLOTS && !room.seats[room.me]!.isReady) line.ready()
-      else if (isHost && there.length === people && there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start', isWithout: false })
-    }
-    await breathe(5)
-  }
+  let askedAt = -Infinity
+  await untilAgreed(line, options, say, () => breathe(5))
 
   Clock.QueryPerformanceCounter = () => performance.now()
   const { slot } = line
   const began = performance.now()
-  let { setup } = line
+  let setup = line.setup!
   const goesBack = [...options.goesBack ?? []]
   const enter = (): void => (options.isLight ? line.loaded(100) : startNetworkGame(gameOf(settingsOf(line.setup!, options)), slot, line))
   enter()
   const changes: Report['changes'] = []
   if (options.keeps) say({ kind: 'settings', text: settingsOf(setup, options) })
   const take = line.take.bind(line)
+  let { misses = Infinity } = options
+  const takings = new Takings()
   line.take = frame => {
-    const entries = take(frame)
+    let entries = take(frame)
+    const lacks = frame >= misses ? entries?.findIndex(entry => 'bytes' in entry && entry.slot !== slot) ?? -1 : -1
+    if (lacks >= 0) {
+      misses = Infinity
+      entries = entries!.toSpliced(lacks, 1)
+    }
+    const taken = takings.take(frame, entries)
+    if (taken) say({ kind: 'orders', ...taken })
     for (const entry of entries ?? []) if ('change' in entry) changes.push({ frame, ...entry })
     if (options.keeps && entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: [...entry.bytes] }) })
     return entries
@@ -324,7 +377,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   let network = G.TheNetwork
   const draws = network && new Draws()
   let dump = null as Dump | null, person = null as Person | null
-  let hasLeft = false, isOver = false, isPausing = false, isTold = false
+  let hasLeft = false, hasGivenUp = false, isOver = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
   const pausesUntil = new Map<number, number>()
   let heldSince = 0, held = null as { reason: string; slots: readonly number[] } | null
@@ -353,7 +406,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   if (network) network.onEvent = hear
   line.onDiffers = ({ frame: at, sums }) => say({ kind: 'differs', frame: at, now: frame, sums: sums.map(({ slot, sum }) => `${slot} ${sum.toString(16)}`).join(', ') })
   line.onState = from => say({ kind: 'took', frame: from, was: frame })
-  Partings.onParting = parting => say({ kind: 'parted', parting })
+  if (!options.isSecretive) Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []
   const dice = new Dice(seed + slot), cheater = new Dice(seed + 777 * slot)
   let phase = 0
@@ -510,6 +563,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         // Of two frames at once only the last one is seen here, and whoever heals himself runs some of them twice. Two players have different bits.
         if (elsewhere && flips.length > 0 && frame >= flips[0]! && flips.shift()! > frame - 300) say({ kind: 'flipped', frame, what: elsewhere.spoil((seed + 100 * slot) * 100000 + frame) })
         speak()
+        if (frame >= givesUp && !hasGivenUp) {
+          hasGivenUp = true
+          line.send(GIVES_UP)
+        }
         if (frame >= leaves) {
           hasLeft = true
           line.leave()

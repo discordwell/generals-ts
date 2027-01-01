@@ -551,3 +551,20 @@ What such games have found, each repaired where it began: a push by a slow train
 whoever was told first, and watchers read "Out of sync" in its last seconds; a map of the first game did not load; and where a battle was too much for all machines, one player after the other lost his army to a computer, and the clock ran away from all but the
 quickest. When players differ, `build/netrobot` keeps the orders of the game, each player's state and who has drawn which random number, and `--again` plays it once more in a page.
 
+
+### Of a thousand matches, in how many was anybody out of step?
+
+`node tools/thousand.ts <folder of the game> --night 2027-01-02 --matches 1-40` plays matches as people have them, some minutes each and as many side by side as the machine bears, and says one line: how many were without anything, and of the others how many had somebody out of step, ended for a
+cause of ours, threw somebody out, or came to no score. Several machines take other numbers, and `--sum` adds up what they have written.
+
+Everything about a match follows from its night and its number (`tools/thousand/mixture.ts`): two, four or eight people, some with computers, in teams or not, by both sets of rules and some with pro rules, each on a line of his own from 20 to 300 ms with losses and jitter. In one room sit Node, Chromium, Firefox and
+WebKit, whole pages and engines in a worker, on one, four and eight threads; some of those in Node may use only what processors had before 2011, or only the quick compiler for WebAssembly. In every match somebody loads his page again, and in most of them something else happens too: a line that is gone for some
+seconds, a computer that sleeps, a machine that is too slow, a relay that ends. In nine of ten each machine works the game out, in the tenth [one machine plays it for all](hosted.md).
+
+**Nobody is believed who says that all is well** (`tools/thousand/verdict.ts`). Each machine writes down the sums of its whole state every fifth frame and of every frame the orders that it took, and these are held against each other afterwards. So whoever was out of step for a moment and healed himself counts, with a name for the
+cause, and it is said whether his page has told him. (Who came to something else and was right again by himself within less than five frames is not seen, and neither does the relay see him.) Where one machine plays it is the second machine, the letters, the orders and the score that are compared. What the worker is to blame for, since it had no memory or no time, is counted apart, but never when states differ.
+
+`--plant` puts faults into matches: a bit in the state of one, an order that one engine lacks, a page with an older engine that says it has the new one, somebody who is healed and says nothing of it, a spoilt letter. Each has to be found and called by its name, and the same matches without them have to be good.
+`--again 2027-01-02/17` plays a match once more. Of a bad one the folder `build/thousand/bad` keeps all orders, and the game of each player for `rust/x run line again`.
+
+Chance says when a packet is lost and how the system shares out its processors, so the same number is the same match only as far as people and troubles go: what was wrong in a game itself is in what was kept.
