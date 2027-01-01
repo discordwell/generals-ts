@@ -6,7 +6,7 @@ use enums::*;
 use object::*;
 use partition::PartitionManager;
 use seen::{F, FIELDS, Guest, Listed, M, Row, View, has, rowOf};
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::time::Instant;
 use world::{W, World};
 
@@ -20,6 +20,8 @@ struct Seat {
     most: usize,
     /// Of each building the last rows that were true while he saw it. What a lost letter said of it is told again, also when it lies in the fog by then.
     saw: BTreeMap<u32, Vec<Row>>,
+    /// By name: which thing it is that stands on his screen though he does not see it any more, and since which frame
+    gone: BTreeMap<u16, (Option<u32>, i32)>,
     counts: Counts,
     /// The buildings on his screen when the host's machine died
     was: Option<Vec<[i32; 5]>>,
@@ -36,6 +38,12 @@ struct Counts {
     unlike: u32,
     /// Things that the engine would show him, and the letters do not
     unseen: u32,
+    /// Looks, one in each second, at a thing of somebody else's on his screen that is no building
+    others: u32,
+    /// The same of a thing that has been out of his sight for two seconds or more, or is not there any more
+    late: u32,
+    /// For how many frames the longest of them was there
+    longest: i32,
     things: u32,
     hidden: u32,
     events: u32,
@@ -66,6 +74,7 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             bytes: 0,
             most: 0,
             saw: BTreeMap::new(),
+            gone: BTreeMap::new(),
             counts: Counts::default(),
             was: None,
         })
@@ -144,12 +153,20 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
             if chance(100) < lost {
                 continue;
             }
+            let before = (leak == Some("late")).then(|| seat.guest.shown.clone());
             let arrived = seat.guest.read(&letter).map_err(|_| format!("player {}, frame {frame}: a letter that cannot be read", seat.player))?;
             seat.answers.push_back((frame + rtt, seat.guest.confirmation()));
+            // A guest who does not hear of some that they are gone
+            for (name, it) in before.into_iter().flatten().filter(|(name, _)| name % 7 == 0) {
+                seat.guest.shown.entry(name).or_insert(it);
+            }
             if let Some(arrived) = arrived {
                 seat.counts.events += arrived.events.len() as u32;
                 if isProved {
-                    seat.arrived(&w, &door, &shown[i], &arrived.listed, frame)
+                    seat.arrived(&w, &door, &shown[i], &arrived.listed, frame);
+                    if frame % 30 == 0 {
+                        seat.old(&door, &shown[i], frame)
+                    }
                 }
             }
         }
@@ -201,8 +218,8 @@ pub fn watch(words: &Words) -> std::result::Result<(), String> {
         let bytes: Vec<u8> = out.iter().flat_map(|word| word.to_le_bytes()).collect();
         std::fs::write(file, bytes).map_err(|error| format!("{file}: {error}"))?
     }
-    let isBad = seats.iter().any(|seat| seat.counts.forbidden + seat.counts.unseen + seat.counts.unlike > 0);
-    if isBad { Err("something is shown that he may not see, or not shown that he sees".into()) } else { Ok(()) }
+    let isBad = seats.iter().any(|seat| seat.counts.forbidden + seat.counts.unseen + seat.counts.unlike + seat.counts.late > 0);
+    if isBad { Err("something is shown that he may not see, or for too long, or not shown that he sees".into()) } else { Ok(()) }
 }
 
 /// A fault that somebody could make in the door, for whoever wants to know whether the proof would find it.
@@ -265,6 +282,22 @@ impl Seat {
         }
     }
     /// Each row that comes is a thing that the engine shows him now, and says of it what is true.
+    /// What has left his sight has to leave his screen too, or he takes old news for new.
+    fn old(&mut self, door: &Door, shown: &[bool], frame: i32) {
+        let seen: BTreeSet<u32> = door.world.things.iter().zip(shown).filter(|(_, isShown)| **isShown).map(|(it, _)| it.id).collect();
+        let before = std::mem::take(&mut self.gone);
+        for (name, it) in self.guest.shown.iter().filter(|(_, it)| it.row[F::MARKS] & M::BUILDING as i32 == 0) {
+            let thing = self.viewer.meant(*name, self.guest.newest);
+            self.counts.others += (it.row[F::OWNER] != self.player as i32) as u32;
+            if thing.is_some_and(|thing| seen.contains(&thing)) {
+                continue;
+            }
+            let since = before.get(name).filter(|it| it.0 == thing).map_or(frame, |it| it.1);
+            self.gone.insert(*name, (thing, since));
+            self.counts.late += (frame - since >= 60) as u32;
+            self.counts.longest = self.counts.longest.max(frame - since)
+        }
+    }
     fn arrived(&mut self, w: &World, door: &Door, shown: &[bool], listed: &[(u16, Listed)], frame: i32) {
         let mut rows: BTreeMap<[i32; 5], Vec<usize>> = BTreeMap::new();
         for i in (0..shown.len()).filter(|i| shown[*i]) {
@@ -285,9 +318,9 @@ impl Seat {
                 }
                 continue;
             };
-            if let Some(i) = twins.first()
-                && let Some(lie) = lie(w, door, *i, self.player, row)
-            {
+            // Two rockets of a salvo fly in the same place, and only one of them is hit: it has to be untrue of each.
+            let lies: Option<Vec<&str>> = twins.iter().map(|i| lie(w, door, *i, self.player, row)).collect();
+            if let Some(lie) = lies.and_then(|lies| lies.first().copied()) {
                 self.counts.unlike += 1;
                 if self.counts.unlike < 6 {
                     println!("frame {frame}, player {}: {lie}: {row:?}", self.player)

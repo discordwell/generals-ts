@@ -7,6 +7,7 @@ use crate::letter::{GUESSES, Key, LATEST_BY, Letter, Listed, Memory, Spoilt, WIN
 use crate::row::Row;
 use std::collections::{BTreeMap, BTreeSet};
 
+#[derive(Clone)]
 pub struct Shown {
     /// As it was told last, and in which frame of the host.
     pub row: Row,

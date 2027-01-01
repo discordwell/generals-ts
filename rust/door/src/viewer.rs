@@ -73,6 +73,10 @@ impl Viewer {
         let message = orders::fromNames(rules, player, bytes, thing);
         self.desk.take(door.now, message)
     }
+    /// Which thing he means by this name, when that letter is the newest that he has
+    pub fn meant(&self, name: u16, letter: i32) -> Option<u32> {
+        self.seen.meant(name, letter)
+    }
     /// Those of his orders that count in the next step
     pub fn due(&mut self, door: &Door) -> Vec<Message> {
         self.desk.due(door.now)

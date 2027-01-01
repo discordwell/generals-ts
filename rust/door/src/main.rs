@@ -7,7 +7,7 @@
 //!         lost=1           so many of 100 letters are lost; rtt=4: 30ths of a second there and back
 //!         every=1          a letter each so many 30ths
 //!         prove=yes        each row that comes is held against what the engine itself lets this player see, and the other way round
-//!         leak=NAME        plants a fault in the door that prove=yes has to find: hidden, inside, fog, health, front, number
+//!         leak=NAME        plants a fault in the door that prove=yes has to find: hidden, inside, fog, health, front, number, late
 //!         words=FILE       the worlds and the letters, for judge/seenrust.ts, from=0 on; seats=2,3 only of these players
 //!         again=3000       in this 30th of a second the host's machine dies, and another one goes on
 //!         maps=FOLDER      maps of one's own
