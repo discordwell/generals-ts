@@ -2082,6 +2082,18 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     }
   }
 
+  private m_inOwnColor: RenderObjClass | null = null
+  /** Not in the C++: the crate that draws puts the color of a player in. Before the engine draws it for once, as it does with what the camera is tied to, it gets a model that has it. */
+  inOwnColor(): void {
+    const color = this.m_hexColor, manager = W3DDisplay.m_assetManager!
+    if (!Crate.rows || !this.m_renderObject || this.m_inOwnColor === this.m_renderObject || (color & 0xffffff) === 0) return
+    manager.m_isForEngine = true
+    this.replaceIndicatorColor(0)
+    this.replaceIndicatorColor(color)
+    manager.m_isForEngine = false
+    this.m_inOwnColor = this.m_renderObject
+  }
+
   // this method must ONLY be called from the client, NEVER From the logic, not even indirectly.
   clientOnly_getRenderObjInfo(pos: Coord3D | null, boundingSphereRadius: Ref<number> | null, transform: Matrix3D | null): boolean {
     if (!this.m_renderObject) return false

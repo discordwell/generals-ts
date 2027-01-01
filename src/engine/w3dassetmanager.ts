@@ -260,6 +260,9 @@ export class W3DAssetManager extends WW3DAssetManager {
     return newtex
   }
 
+  /** The next model is drawn by the engine and not by the crate, so the color has to be in its pictures. */
+  m_isForEngine = false
+
   /**
    * Generals specific code to generate customized render objects for each team color. Scale==1.0, color==0x00000000, and oldTexure==NULL are defaults that do nothing. From here on
    * models are loaded on demand, whatever was set before.
@@ -273,7 +276,7 @@ export class W3DAssetManager extends WW3DAssetManager {
     if (!reallyscale && !reallycolor && !reallytexture) return super.Create_Render_Obj(name)
 
     // Not in the C++: with the crate that draws only the object knows its color.
-    if (reallycolor && !reallytexture && Crate.rows) {
+    if (reallycolor && !reallytexture && Crate.rows && !this.m_isForEngine) {
       const plain = this.Create_Render_Obj_char_float_int_char_char(name, scale, 0)
       if (!plain) return null
       if (Crate.rows.putsColorIn(plain)) {
