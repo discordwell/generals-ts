@@ -78,12 +78,14 @@ impl<T: Write> Look<T> {
         let all = computers(w);
         let taking = all.iter().fold(Players::NONE, |sum, player| sum | Players::of(w[*player].m_playerIndex));
         w.the_mut::<VictoryConditions>().m_players = taking;
+        // In a war that goes on from a state some are out already.
+        let alive = Players(taking.0 & !w.the::<VictoryConditions>().m_isDefeated.0);
         let mut look = Look {
             out,
             all,
             whoseTeams,
             isOver: false,
-            alive: taking,
+            alive,
             hits: BTreeMap::new(),
             lastHits: BTreeMap::new(),
             weapons: BTreeMap::new(),

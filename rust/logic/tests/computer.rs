@@ -1035,3 +1035,22 @@ fn among_many_an_order_for_who_has_come_is_forgotten() {
         assert_eq!(s.count("Truck") > before + 1, count == 9, "{count} players, {} trucks: {}", s.count("Truck"), s.says())
     }
 }
+
+/// Who has lost the building that makes his dozers puts up another one while he still has a dozer. Two of ten large wars had a computer that had not, and that could build nothing any more for the rest of it, with half a million in hand.
+#[test]
+fn among_many_who_makes_dozers_is_built_again() {
+    for count in [8, 9] {
+        let mut s = amongWith((FAST, 60), count, [&["Center"], &[]]);
+        let (me, ai) = (s.me, s.w[s.me].m_ai.unwrap());
+        s.w[ai].m_difficulty = GameDifficulty::DIFFICULTY_HARD;
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        s.wants("Barracks");
+        s.until(60 * SECOND, |s| s.count("Barracks") == 1);
+        for center in s.all(1, "Center") {
+            s.w.now_nobody(|w| TheGameLogic_destroyObject(w, center))
+        }
+        s.w[me].m_money.m_money = 20000;
+        (0..120 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(s.count("Center") > 0, count == 9, "{count} players: {}", s.says())
+    }
+}

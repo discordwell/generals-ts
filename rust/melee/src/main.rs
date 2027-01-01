@@ -1,9 +1,10 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [deal=yes] [track=FILE] [sweep=FILE] [pro=RULES] [balance=FILE] [keep=FILE] [from=FILE]
 //!
 //! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws, and `sweep=FILE` beside it which squads search the map for somebody who hides. `pro` has the rules of docs/pro-rules.md.
+//! `keep=FILE` writes the whole state every ten minutes, into FILE.10, FILE.20 and so on, and `from=FILE.20` with the same other words goes on from there, in a program with the same rows: so the end of a long war can be tried with other rules without its beginning.
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
 mod look;
@@ -65,6 +66,10 @@ fn play(words: &[String]) -> Result<(), String> {
     let threads = Arc::new(Threads::new(number("threads", 1)? as usize));
     let (mut w, _) = start::startNewGame(rules, &files, &mut game, order, steps, threads)?;
 
+    if let Some(from) = word("from") {
+        let state = std::fs::read(from).map_err(|error| format!("{from}: {error}"))?;
+        w.take_state(&mut &state[..]).map_err(|error| error.0.to_string())?
+    }
     let file = std::fs::File::create(out).map_err(|error| format!("{out}: {error}"))?;
     let mut look = Look::new(&mut w, std::io::BufWriter::new(file), word("teams").and_then(|player| player.parse().ok()));
     let failed = |error: std::io::Error| error.to_string();
@@ -101,6 +106,11 @@ fn play(words: &[String]) -> Result<(), String> {
             look.minute(&mut w, took);
             if word("sums").is_some() {
                 look.sum(&w)
+            }
+            if let Some(keep) = word("keep").filter(|_| w.frame % (600 * steps) == 0) {
+                let (path, mut state) = (format!("{keep}.{}", w.frame / (60 * steps)), Vec::new());
+                w.put_state(&mut state);
+                std::fs::write(&path, state).map_err(|error| format!("{path}: {error}"))?
             }
         }
     }

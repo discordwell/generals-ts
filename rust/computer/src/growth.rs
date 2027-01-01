@@ -67,7 +67,6 @@ const HARD: Growth = Growth {
     superweapons: 4,
     buysUpgrades: true,
 };
-
 /// For so much more money in hand its armies may be as large once more.
 const ANOTHER_ARMY: u32 = 10000;
 /// The same for one more factory of each kind, one more building at the same time, and one more superweapon
@@ -217,6 +216,18 @@ impl AIPlayer {
         let player = w[this].m_player;
         let count = |w: &W, kind: KindOfType| standing.iter().filter(|it| Object::isKindOf(w, **it, kind)).count();
         let home = w[this].m_baseCenter;
+        // Where no building makes dozers any more the last one is the last. Who loses him then never builds again: one computer lived so for an hour, with 600,000 dollars in hand.
+        let makesDozers = |it: &Obj| {
+            economy::buttonsOf(w, *it)
+                .any(|button| button.m_thingTemplate.is_some() && rules(w).thing(button.m_thingTemplate).isKindOf(KindOfType::KINDOF_DOZER))
+        };
+        if !standing.iter().any(makesDozers)
+            && Self::planned(w, this, |w, thing| rules(w).thing(thing).isKindOf(KindOfType::KINDOF_COMMANDCENTER)).is_empty()
+            && let Some(center) = Self::canHave(w, this, KindOfType::KINDOF_COMMANDCENTER)
+            && Self::buildAround(w, this, center, &home)
+        {
+            return true;
+        }
         if !w[player].m_energy.hasSufficientPower(w.getFrame())
             && let Some(plant) = Self::canHave(w, this, KindOfType::KINDOF_FS_POWER)
             && Self::buildAround(w, this, plant, &home)
