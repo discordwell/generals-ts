@@ -255,6 +255,7 @@ class Visitor {
   private askedAt = -Infinity
   private gaveUpIn = ''
   gaveUpAt: number | null = null
+  private givesAt = 0
   /** Of the match that a machine plays: who has an army, and whether he leads it himself. */
   lives = new Map<number, { name: string; is: string }>()
 
@@ -325,10 +326,16 @@ class Visitor {
     if (!this.hasLeft && this.leads && inMatch > 30_000 + 200 * this.number) {
       this.hasLeft = true
       line.say({ kind: 'leave' })
-    } else if (!this.hasLeft && this.minutes > 0 && inMatch > this.minutes * 60_000) {
+    // As a page: an order belongs to the letters behind which it was given, and just after his line was gone they begin anew.
+    } else if (!this.hasLeft && this.minutes > 0 && inMatch > this.minutes * 60_000 && letters.length > 0 && this.guest) {
       this.hasLeft = true
-      line.order(this.guest?.newest ?? 0, GIVES_UP)
+      line.order(this.guest.newest, GIVES_UP)
       this.gaveUpAt = now
+      this.givesAt = now
+    } else if (this.gaveUpAt !== null && setup && letters.length > 0 && this.guest && now - this.givesAt > 5000 && this.lives.get(setup.me) !== undefined && this.lives.get(setup.me)!.is !== 'out') {
+      this.givesAt = now
+      this.trouble.push(`gives up once more in second ${Math.round(inMatch / 1000)}, since his army is still there: ${this.lives.get(setup.me)!.is}, ${line.heard} of his words heard`)
+      line.order(this.guest.newest, GIVES_UP)
     }
     // He watches the rest. Who went out of it now would leave the others an army that a computer leads.
     if (this.gaveUpAt !== null && now - this.gaveUpAt > STAYS) this.end(client, now)
