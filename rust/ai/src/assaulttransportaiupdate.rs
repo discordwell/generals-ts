@@ -147,7 +147,7 @@ impl AssaultTransportAIUpdate {
                     if !Self::isEntering(w, member) {
                         tellAI(w, member, move |w, ai| AIUpdateInterface::aiEnter(w, ai, transport, CMD_FROM_AI))
                     }
-                } else if ai.is_some_and(|ai| !w[ai].m_isMoving && AIStateMachine::getGoalObject(w, ai) != Some(target)) {
+                } else if ai.is_some_and(|ai| !AIUpdateInterface::isMoving(w, ai) && AIStateMachine::getGoalObject(w, ai) != Some(target)) {
                     // Okay, this dude is outside and waiting... order him to attack the designated target
                     tellAI(w, member, move |w, ai| AIUpdateInterface::aiAttackObject(w, ai, target, NO_MAX_SHOTS_LIMIT, CMD_FROM_AI))
                 }
