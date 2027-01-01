@@ -59,6 +59,8 @@ let folder = '', opener!: Opener
 await part('unpacking it', async say => {
   folder = unpack(resolve(zip))
   say(true, `into ${folder}`)
+  say(null, `${process.platform} ${release()} ${arch()}, ${cpus().length} x ${cpus()[0]?.model.trim()}, ${(totalmem() / 2 ** 30).toFixed(0)} GB`)
+  say(null, `built from ${/Built from (\S+?)\.? /.exec(readFileSync(join(folder, 'README.md'), 'utf8'))?.[1] ?? '?'}`)
   opener = new Opener()
 })
 if (!opener) process.exit(1)
@@ -71,11 +73,6 @@ const foundIn = (): string => {
   }
 }
 const isIn = (place: Place): boolean => [place.zeroHour, place.generals].every(path => foundIn().toLowerCase().includes(path.toLowerCase().replaceAll('/', process.platform === 'win32' ? '\\' : '/').replace(/[\\/]depot_\d+$/, '')))
-
-await part('the machine', async say => {
-  say(null, `${process.platform} ${release()} ${arch()}, ${cpus().length} x ${cpus()[0]?.model.trim()}, ${(totalmem() / 2 ** 30).toFixed(0)} GB`)
-  say(null, `built from ${/Built from (\S+?)\.? /.exec(readFileSync(join(folder, 'README.md'), 'utf8'))?.[1] ?? '?'}`)
-})
 
 let code = ''
 await part('the first start, without Node.js and without a game', async say => {
@@ -218,6 +215,7 @@ await part('the usual browser', async say => {
   for (const end = Date.now() + 40_000; Date.now() < end && found.length === 0; await wait(1000)) found = browsersHere()
   desktop(join(out, 'screen-usual.png'))
   say(found.length > 0 ? true : null, `opened the page by itself: ${found.join(', ') || 'nobody was seen'}`)
+  if (found.length === 0) for (const title of windows()) say(null, `on the screen: ${title}`)
   await real.end()
 })
 remove(made[0]!)
