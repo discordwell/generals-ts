@@ -151,8 +151,13 @@ export function faultsOf(evening: Evening): Fault[] {
     if (!isGone && (last < end - 60_000 || (left && left.at < end - 10_000))) fault('thrown out', `is gone and does not come back, ${seconds(end - last)} s before the end`)
     for (const { what } of of(came, 'trouble')) if (/thrown out/.test(what)) fault('thrown out', what)
     for (let game = 1; game <= matches && !isGone; game++) if (!of(came, 'over').some(over => over.game === game)) fault('no end', `has not seen the score of match ${game}`)
-    // Whoever has lost looks on until the end, so all leave a match at the same frame.
-    for (const { game, frame } of of(came, 'over')) {
+    // Whoever has lost looks on until the end, so all leave a match at the same frame. Where a machine plays for all each page counts frames of its own, and none while it was away: there the clock says it.
+    for (const { game, frame, at } of of(came, 'over')) {
+      if (enginesOf(evening).some(({ match, engine }) => match === game && engine === 'server')) {
+        const seen = all.flatMap(other => of(other, 'over')).filter(over => over.game === game).map(over => over.at), early = (middle(seen) - at) / 1000
+        if (early > EARLY / 30) fault('thrown out', `has left match ${game} ${early.toFixed(0)} s before the others`)
+        continue
+      }
       const last = Math.max(...all.flatMap(other => of(other, 'over')).filter(over => over.game === game).map(({ frame }) => frame))
       if (frame < last - EARLY) fault('thrown out', `has left match ${game} at frame ${frame}, and it went on until ${last}`)
     }

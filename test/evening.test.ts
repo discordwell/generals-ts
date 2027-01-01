@@ -42,6 +42,19 @@ test('one who leaves a match before its end is found, though he is there for the
   for (const saying of early.sayings) if (saying.kind === 'over' && saying.game === 1) saying.frame = 1000
   assert.deepEqual(kinds(evening(early, came(1), came(2))), ['thrown out: Host'])
 })
+test('where a machine plays for all the clock says who has left early, and not the frames that each page counts for itself', () => {
+  const served = (): Came[] => [came(0), came(1), came(2)].map((one, i) => {
+    for (const saying of one.sayings) {
+      if (saying.kind === 'match') saying.engine = 'server'
+      if (saying.kind === 'over') saying.frame -= 700 * i
+    }
+    return one
+  })
+  assert.deepEqual(faultsOf(evening(...served())), [])
+  const all = served()
+  for (const saying of all[2]!.sayings) if (saying.kind === 'over' && saying.game === 1) saying.at -= 40_000
+  assert.deepEqual(kinds(evening(...all)), ['thrown out: Guest 2'])
+})
 test('whoever was to close his computer for good is not missed', () => {
   const closed = came(1, [{ kind: 'close', at: 30, seconds: null }])
   closed.sayings = closed.sayings.filter(({ at }) => at < 60_000)
