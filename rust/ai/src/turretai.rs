@@ -272,7 +272,8 @@ fn aim(w: &mut W, this: Turret) -> StateReturn {
         if turnAlignedToNemesis {
             w[this].m_positiveSweep = !w[this].m_positiveSweep
         }
-        turnAlignedToNemesis = normalizeAngle(relAngle - w[this].m_angle).abs() < sweep
+        // By its own frames, as it fires: else it turns round half a frame sooner at each end.
+        turnAlignedToNemesis = beginsFrame(w, w[this].m_aimsSince) && normalizeAngle(relAngle - w[this].m_angle).abs() < sweep
     }
 
     // Now do pitch

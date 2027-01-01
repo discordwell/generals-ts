@@ -32,6 +32,12 @@ Weapon Gun
   ClipReloadTime = 2500
   AutoReloadsClip = Yes
 End
+Weapon Hose
+  PrimaryDamage = 1
+  AttackRange = 300
+  AcceptableAimDelta = 5
+  DelayBetweenShots = 40
+End
 Weapon Mortar
   PrimaryDamage = 1
   PrimaryDamageRadius = 5
@@ -62,6 +68,33 @@ Object Tank
   Behavior = AIUpdateInterface ModuleTag_03
     Turret
       TurretTurnRate = 60
+      ControlledWeaponSlots = PRIMARY
+    End
+  End
+  Locomotor = SET_NORMAL Treads
+End
+Object Sprayer
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  VisionRange = 400
+  Geometry = BOX
+  GeometryMajorRadius = 12
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Hose
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+    Turret
+      TurretTurnRate = 90
+      TurretFireAngleSweep = PRIMARY 8
       ControlledWeaponSlots = PRIMARY
     End
   End
@@ -221,6 +254,27 @@ fn a_gun_with_a_turret_shoots_as_often() {
             1000.0 - health(run.w(), house)
         })
     }
+}
+/// Who sprays turns his gun to and fro meanwhile. With 60 steps it turned around a little sooner at both ends, and missed a shot there.
+#[test]
+fn a_gun_that_sweeps_while_it_fires_does_so_as_quickly() {
+    let [with30, with60] = [30, 60].map(|steps| {
+        let mut run = Run::new((steps, &[]));
+        let (sprayer, house) = (run.f.put(b"Sprayer", 1, 300.0, 300.0), run.f.put(b"House", 2, 300.0, 500.0));
+        run.attack(sprayer, house);
+        let (mut turns, mut was, mut goesUp) = (0i32, 0.0, false);
+        while run.frame < 20 * 30 {
+            run.frame();
+            let angle = run.w()[run.w()[run.w()[sprayer].m_ai.unwrap()].m_turretAI[0].unwrap()].m_angle;
+            if angle != was && (angle > was) != goesUp {
+                (turns, goesUp) = (turns + 1, !goesUp)
+            }
+            was = angle
+        }
+        (turns, 1000.0 - health(run.w(), house))
+    });
+    assert!(with30.0 > 20 && with30.1 > 100.0, "{with30:?}");
+    assert!((with30.0 - with60.0).abs() <= 1 && (with30.1 - with60.1).abs() <= 2.0, "with 30 steps {with30:?}, with 60 {with60:?}")
 }
 #[test]
 fn a_shell_in_the_air_arrives_at_the_same_time() {
