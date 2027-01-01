@@ -325,6 +325,17 @@ impl Door {
                 lasts = Some((who, (KIND::WAVE, 0), isOver));
                 sure(event(KIND::WAVE, 0, &[who], &[isOver as i32]))
             }
+            Seen::Rope { who, number, pos: at, length, most } => {
+                pos = Some(at);
+                lasts = Some((who, (KIND::ROPE, number as u32), false));
+                sure(event(KIND::ROPE, number as i32, &[who], &[fine(length), fine(most)]))
+            }
+            Seen::RopesFall { who, frames: long } => {
+                if let Some(all) = self.heard.lasting.get_mut(&(who.0 as u32)) {
+                    all.retain(|it| it.0.0 != KIND::ROPE)
+                }
+                sure(event(KIND::ROPES_FALL, 0, &[who], &[frames(steps, long) as i32]))
+            }
             // By what name scripts call it nobody has to know.
             Seen::Named { .. } => return,
         };

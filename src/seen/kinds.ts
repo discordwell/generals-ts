@@ -85,6 +85,10 @@ export const KIND = {
   DEBRIS: 42,
   /** [who] (frames, does it come) */
   FADE: 43,
+  /** [who] (length now, and when it is down, in 64ths of a unit): the rope with this number hangs from the place. */
+  ROPE: 44,
+  /** [who] (frames until they are gone): it lets go of all its ropes */
+  ROPES_FALL: 45,
 } as const
 /** Their number is for a text. */
 export const NAMED: ReadonlySet<number> = new Set([

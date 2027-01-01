@@ -382,3 +382,46 @@ fn a_parachute_forgets_who_is_gone() {
         f.until(30, "nothing is left of it", |w| named(w, b"Parachute").is_empty())
     }
 }
+
+/// Bombers, soldiers on parachutes and a gunship at once: after each second everything is at the same place to the last bit and has the same health, on 1, 3 and 8 threads.
+#[test]
+fn the_same_on_any_number_of_threads() {
+    for steps in [30, 60] {
+        let [one, three, eight] = [1, 3, 8].map(|threads| {
+            let mut f = field((FAST, steps, threads), THINGS);
+            let caller = f.put(b"Caller", 1, 300.0, 300.0);
+            for i in 0..12 {
+                f.put(if i % 2 == 0 { b"House" } else { b"Man" }, 2, 900.0 + 30.0 * i as f32, 860.0 + 20.0 * (i % 5) as f32);
+            }
+            let circle = f.w.rules::<Rules>().TheSpecialPowerStore.iter().find(|(_, it)| it.m_name[..] == *b"Circle").unwrap().0;
+            let middle = Coord3D { x: 1000.0, y: 900.0, z: 0.0 };
+            f.w.now(caller, |w| {
+                SpecialPowerModule_setReadyFrame(w, caller, circle, 0);
+                Object_doSpecialPowerAtLocation(w, caller, circle, &middle, 0.0, 0, false)
+            });
+            for list in [&b"Bombs"[..], b"Soldiers", b"Bombs"] {
+                call(&mut f, list, caller, middle)
+            }
+            let mut seen = Vec::new();
+            for step in 0..25 * f.steps {
+                logic::update(&mut f.w);
+                if step % f.steps == 0 {
+                    let all = f.w.ask(|w| {
+                        let state = |it: Obj| {
+                            let (at, health) = (*w[it].getPosition(), Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth));
+                            (w.getID(it).0, [at.x, at.y, at.z, w[it].getOrientation(), health].map(f32::to_bits))
+                        };
+                        allObjects(w).map(state).collect::<Vec<_>>()
+                    });
+                    seen.push(all)
+                }
+            }
+            assert!(seen.iter().any(|all| all.len() > 20), "much is in the air");
+            seen
+        });
+        for (other, threads) in [(three, 3), (eight, 8)] {
+            let first = one.iter().zip(&other).position(|(a, b)| a != b);
+            assert_eq!(first, None, "{steps} steps, {threads} threads: another state after so many seconds")
+        }
+    }
+}

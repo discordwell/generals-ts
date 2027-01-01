@@ -849,7 +849,7 @@ impl SpecialAbilityUpdate {
         AIUpdateInterface::aiIdle(w, ai, CommandSourceType::CMD_FROM_AI);
         if let Some(physics) = w[me].m_physics {
             let physics = w.mine(physics);
-            w[physics].resetDynamicPhysics()
+            PhysicsBehavior::resetDynamicPhysics(w, physics)
         }
         w[this].m_facingInitiated = true;
         let pos = w[this].m_targetPos;

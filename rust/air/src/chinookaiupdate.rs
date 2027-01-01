@@ -229,13 +229,23 @@ mod takeoffOrLanding {
     }
 }
 
-/// ChinookCombatDropState. What is seen of its ropes the picture works out from `m_ropes`.
+/// ChinookCombatDropState
 mod combatDrop {
     use super::*;
     const MAX_BONES: usize = 32;
 
     fn inWorld(w: &W, me: Obj, bone: &Matrix3D) -> Matrix3D {
         Matrix3D::Multiply(w[me].getTransformMatrix(), bone)
+    }
+    /// Where each of them hangs and how far it has come down
+    fn showRopes(w: &mut W, ropes: &[RopeInfo]) {
+        let me = w.me().idx();
+        let (who, starts) = (w.getID(me), Object::getPristineBonePositions(w, me, b"RopeStart", 1, MAX_BONES));
+        for (number, (rope, start)) in ropes.iter().zip(&starts).enumerate().filter(|(_, (rope, _))| rope.ropeLen > 0.0) {
+            let at = inWorld(w, me, start).Get_Translation();
+            let pos = Coord3D { x: at.X, y: at.Y, z: at.Z };
+            show(w, Audience::Thing, Seen::Rope { who, number: number as u8, pos, length: rope.ropeLen, most: rope.ropeLenMax })
+        }
     }
     pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
         let (me, d) = (w.me().idx(), data::<ChinookAIUpdateModuleData>(w, ai.idx()));
@@ -263,6 +273,7 @@ mod combatDrop {
             })
         }
         let isReady = !ropes.is_empty();
+        showRopes(w, &ropes);
         let states = AIStateMachine::states(w, ai);
         w[states].m_ropes = ropes;
         if isReady { Continue } else { Failure }
@@ -281,6 +292,7 @@ mod combatDrop {
         for rope in &mut ropes {
             rope.rappellerIDs.retain(|id| !isDone(w, *id))
         }
+        let isComingDown = ropes.iter().any(|rope| rope.ropeLen < rope.ropeLenMax);
         // ok, now check each rope: if it's empty, or we're at the next drop time, spawn a new rappeller
         for rope in &mut ropes {
             if rope.ropeLen < rope.ropeLenMax {
@@ -304,6 +316,9 @@ mod combatDrop {
                 rope.rappellerIDs.push(w.getID(rappeller));
                 rope.nextDropTime = now + w.int(d.m_perRopeDelayMin as i32, d.m_perRopeDelayMax as i32) as u32
             }
+        }
+        if isComingDown {
+            showRopes(w, &ropes)
         }
         let isInUse = ropes.iter().any(|rope| !rope.rappellerIDs.is_empty());
         w[states].m_ropes = ropes;
@@ -336,6 +351,9 @@ mod combatDrop {
         w[chinookOf(ai)].m_flightStatus = Flight::CHINOOK_FLYING;
         let states = AIStateMachine::states(w, ai);
         let ropes = std::mem::take(&mut w[states].m_ropes);
+        // They fall for so long until they are gone.
+        let (who, time) = (w.getID(me), frames(w, 5 * LOGICFRAMES_PER_SECOND));
+        show(w, Audience::Place, Seen::RopesFall { who, frames: time });
         if w[me].isEffectivelyDead() {
             // oops. drop the rangers.
             for rappeller in ropes.iter().flat_map(|rope| &rope.rappellerIDs).filter_map(|id| w.findObjectByID(*id)).collect::<Vec<_>>() {

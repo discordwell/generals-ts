@@ -395,6 +395,36 @@ const steps: Record<string, () => Promise<void>> = {
 }
 /** Only when asked for by name, on a map that has such a thing */
 const extra: typeof steps = {
+  /** A helicopter lets soldiers down on ropes. */
+  async ropes() {
+    const [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!, to = { x: home.x + 40, y: home.y - 240 }
+    const put = await game.ask(putDroppers, { count: 4, ...to })
+    if (!put) return check(false, 'there is a helicopter with ropes and soldiers for it')
+    await wait(150)
+    await selectIt(put.ship)
+    await lookAt(to.x, to.y)
+    await game.ask(({ x, y }) => {
+      const { Coord3D, G, GameMessage_Type } = Engine
+      G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_COMBATDROP_AT_LOCATION).appendLocationArgument(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    }, to)
+    let ropes = 0, between = 0
+    for (let round = 0; round < 120 && !(ropes > 0 && (await insideOf(put.ship)).length === 0 && round % 10 === 0); round++) {
+      await wait(6)
+      const now = await game.ask(countRopes, put.ship), soldiers = (await Promise.all(put.soldiers.map(look))).filter(it => it !== null), ship = (await look(put.ship))!
+      const hanging = soldiers.filter(it => it.z > home.z + 8 && it.z < ship.z - 8).length
+      if (now > ropes || hanging > between) await shot(`ropes-${now}-${hanging}`)
+      ropes = Math.max(ropes, now)
+      between = Math.max(between, hanging)
+    }
+    check(ropes > 0, `ropes are seen: ${ropes}`)
+    check(between > 0, `soldiers come down on them: ${between} at once`)
+    await wait(300)
+    const down = (await Promise.all(put.soldiers.map(look))).filter(it => it !== null && Math.abs(it.z - home.z) < 30).length
+    check(down === put.soldiers.length && (await insideOf(put.ship)).length === 0, `all are on the ground: ${down} of ${put.soldiers.length}`)
+    await wait(360)
+    check((await game.ask(countRopes, put.ship)) === 0, 'and the ropes are gone')
+    await shot('ropes-after')
+  },
   /** An airfield, a jet out of it that flies somewhere and comes home, and what its command center calls over the edge of the map: soldiers and a gunship. */
   async air() {
     const [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!
@@ -686,6 +716,34 @@ async function produce(role: Role, isWanted: (button: { role: Role; cost: number
   check(unit !== undefined && !unit.isInside, `${maker.name} makes ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, and it comes out to ${unit?.x.toFixed()},${unit?.y.toFixed()}`)
 }
 
+/** A helicopter of the player's side, with soldiers in it who can go down a rope. Runs in the worker. */
+function putDroppers({ count, x, y }: { count: number; x: number; y: number }): { ship: number; soldiers: number[] } | null {
+  const { ChinookAIUpdateModuleData, Coord3D, G, KindOfType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!
+  let soldier = null, ship = null
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    const template = it.getFinalOverride()
+    if (template.getDefaultOwningSide() !== me.getSide() || !template.isBuildableItem()) continue
+    if (!soldier && template.isKindOf(KindOfType.KINDOF_CAN_RAPPEL)) soldier = template
+    if (!ship && template.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof ChinookAIUpdateModuleData)) ship = template
+  }
+  if (!soldier || !ship) return null
+  const put = (template: typeof soldier): ReturnType<NonNullable<typeof G.TheThingFactory>['newObject']> => {
+    const it = G.TheThingFactory!.newObject(template, me.getDefaultTeam())!
+    it.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    return it
+  }
+  const helicopter = put(ship)!, soldiers = Array.from({ length: count }, () => put(soldier)!)
+  for (const it of soldiers) helicopter.getContain()!.addToContain(it)
+  rust.again()
+  return { ship: helicopter.getID(), soldiers: soldiers.map(it => it.getID()) }
+}
+/** Of the kind that this helicopter has. Runs in the worker. */
+function countRopes(ship: number): number {
+  const { ChinookAIUpdate, G } = Engine, ai = G.TheGameLogic!.findObjectByID(ship)?.getAIUpdateInterface()
+  let count = 0
+  if (ai instanceof ChinookAIUpdate) for (let it = G.TheGameClient!.firstDrawable(); it; it = it.getNextDrawable()) if (it.getTemplate()!.getName() === ai.friend_getData().m_ropeName) count++
+  return count
+}
 /** An airfield of the player's side, finished, and the first jet that it can make. Runs in the worker. */
 function putAirfield({ x, y }: { x: number; y: number }): { airfield: number; jet: string } | null {
   const { BuildableStatus, Coord3D, G, KindOfType, ParkingPlaceBehaviorModuleData } = Engine, me = G.ThePlayerList!.getLocalPlayer()!

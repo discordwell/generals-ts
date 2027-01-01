@@ -46,6 +46,8 @@ pub mod KIND {
     pub const ANIMATION_AT: u8 = 41;
     pub const DEBRIS: u8 = 42;
     pub const FADE: u8 = 43;
+    pub const ROPE: u8 = 44;
+    pub const ROPES_FALL: u8 = 45;
 }
 
 #[allow(non_snake_case)]

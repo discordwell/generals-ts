@@ -417,7 +417,7 @@ mod recoverFromOffMap {
     fn stop(w: &mut W) {
         if let Some(physics) = w[w.me()].m_physics {
             let physics = w.mine(physics);
-            w[physics].resetDynamicPhysics()
+            PhysicsBehavior::resetDynamicPhysics(w, physics)
         }
     }
     pub fn onEnter(w: &mut W, this: Plane) -> StateReturn {

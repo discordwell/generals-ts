@@ -298,7 +298,7 @@ class RopeInfo {
   }
 }
 
-class ChinookCombatDropState extends State {
+export class ChinookCombatDropState extends State {
   m_ropes: RopeInfo[] = []
 
   constructor(machine: StateMachine) {

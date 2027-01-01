@@ -43,7 +43,7 @@ pub mod rappel {
         w[me].m_modelCondition.set(RAPPELLING, true);
         // don't hold the object, or we'll be unable to be forced out of this state. instead, just manipulate physics directly.
         if let Some(physics) = w[me].m_physics.map(|it| w.mine(it)) {
-            w[physics].resetDynamicPhysics()
+            PhysicsBehavior::resetDynamicPhysics(w, physics)
         }
         let (building, pos) = (buildingBelow(w, ai), *w[me].getPosition());
         let layer = TerrainLogic_getHighestLayerForDestination(w, &pos);

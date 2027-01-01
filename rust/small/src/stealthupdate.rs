@@ -383,7 +383,7 @@ impl StealthUpdate {
             return;
         }
         if let Some(physics) = w[me].m_physics.map(|physics| w.mine(physics)) {
-            w[physics].resetDynamicPhysics()
+            PhysicsBehavior::resetDynamicPhysics(w, physics)
         }
         if !begins {
             w[this].m_disguiseAsPlayerIndex = -1

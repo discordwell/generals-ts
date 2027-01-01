@@ -76,6 +76,10 @@ pub enum Seen {
     DecalEnds { who: ObjectID, place: u8 },
     /// The great wave is here now: its spray, the water that it pushes and the shore that it meets. `isOver`: the water stays as it is.
     Wave { who: ObjectID, isOver: bool },
+    /// A rope of a helicopter, by its number there: from where it hangs, how long it is now and will be
+    Rope { who: ObjectID, number: u8, pos: Coord3D, length: Real, most: Real },
+    /// It lets go of all of them, and they are gone after so many frames.
+    RopesFall { who: ObjectID, frames: u32 },
     /// The ground is burnt there.
     Scorch { pos: Coord3D, size: Real },
     /// Its colour: green for who is poisoned, and the like

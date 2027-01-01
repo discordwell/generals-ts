@@ -24,7 +24,7 @@ use fields::fields;
 use math::basetype::Coord3D;
 use math::trig::Sqrt;
 use rules::{PhysicsBehaviorModuleData, Real};
-use world::{BehaviorModule, UpdateModule, class};
+use world::{BehaviorModule, Mine, UPDATE_SLEEP_NONE, UpdateModule, W, class};
 
 fields! {
     /// Simple rigid body physics update module. In the order of the saved game.
@@ -130,15 +130,17 @@ impl PhysicsBehavior {
         }
         self.m_velMag = INVALID_VEL_MAG
     }
-    /// It keeps the answer until the velocity changes.
-    /// It stands still.
-    pub fn resetDynamicPhysics(&mut self) {
-        (self.m_accel, self.m_prevAccel, self.m_vel) = (Coord3D::default(), Coord3D::default(), Coord3D::default());
-        self.m_velMag = 0.0;
-        self.m_turning = PhysicsTurningType::TURN_NONE;
-        (self.m_yawRate, self.m_rollRate, self.m_pitchRate) = (0.0, 0.0, 0.0);
-        self.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, false)
+    /// It stands still, and is awake: whoever lay on the ground until now may hang in the air, and has to fall. If he still lies there, his next turn lets him sleep again.
+    pub fn resetDynamicPhysics(w: &mut W, this: Mine<PhysicsBehavior>) {
+        let it = &mut w[this];
+        (it.m_accel, it.m_prevAccel, it.m_vel) = (Coord3D::default(), Coord3D::default(), Coord3D::default());
+        it.m_velMag = 0.0;
+        it.m_turning = PhysicsTurningType::TURN_NONE;
+        (it.m_yawRate, it.m_rollRate, it.m_pitchRate) = (0.0, 0.0, 0.0);
+        it.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, false);
+        w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
     }
+    /// It keeps the answer until the velocity changes.
     pub fn getVelocityMagnitude(&mut self) -> Real {
         if self.m_velMag == INVALID_VEL_MAG {
             self.m_velMag = Sqrt(self.m_vel.lengthSqr())

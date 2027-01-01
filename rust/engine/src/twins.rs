@@ -634,6 +634,8 @@ enum Says {
     STRAFED = 64,
     PARTICLES_AT = 65,
     WAVE = 66,
+    ROPE = 67,
+    ROPES_FALL = 68,
     // What src/rust/small.ts shows
     MISC_SOUND = 23,
     HEALED = 24,
@@ -841,6 +843,16 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, Says::DECAL_MOVES);
             to.extend([who.0 as u32, *place as u32]);
             to.extend(coord(pos))
+        }
+        Seen::Rope { who, number, pos, length, most } => {
+            begin(to, Says::ROPE);
+            to.extend([who.0 as u32, *number as u32]);
+            to.extend(coord(pos));
+            to.extend([length, most].map(|it| it.to_bits()))
+        }
+        Seen::RopesFall { who, frames } => {
+            begin(to, Says::ROPES_FALL);
+            to.extend([who.0 as u32, *frames])
         }
         Seen::Wave { who, isOver } => {
             begin(to, Says::WAVE);

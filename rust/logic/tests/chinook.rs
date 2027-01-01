@@ -4,6 +4,7 @@
 
 mod field;
 
+use ai::AIUpdateInterfaceMembers;
 use economy::SupplyTruckAIUpdate;
 use enums::*;
 use field::*;
@@ -64,7 +65,7 @@ Object Ship
   Locomotor = SET_TAXIING Rotor
 End
 Object Man
-  KindOf = INFANTRY SELECTABLE
+  KindOf = INFANTRY SELECTABLE CAN_RAPPEL
   TransportSlotCount = 1
   Geometry = CYLINDER
   GeometryMajorRadius = 3
@@ -166,5 +167,34 @@ fn it_fetches_supplies_when_it_has_come_out() {
         let once = f.w[player].m_money.m_money;
         f.until(60, "and again", |w| w[player].m_money.m_money > once);
         assert!(once <= 400 && once.is_multiple_of(100), "{game:?}: {once} for four boxes")
+    }
+}
+
+/// Who has lain on the ground long enough that his physics sleep, and then hangs on a rope in the air, comes down on it, and no faster than it lets him.
+#[test]
+fn who_hangs_on_a_rope_comes_down() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let man = f.put(b"Man", 1, 400.0, 300.0);
+        for _ in 0..3 * f.steps {
+            logic::update(&mut f.w)
+        }
+        let speed = 30.0 / f.steps as f32;
+        f.w.now(man, |w| {
+            setPosition(w, &Coord3D { x: 400.0, y: 300.0, z: 90.0 });
+            // As the door of a helicopter does it
+            let physics = w[man].m_physics.unwrap();
+            w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL, true);
+            let ai = w.mine(w[man].m_ai.unwrap());
+            w[ai].m_desiredSpeed = speed;
+            AIUpdateInterface::aiRappelInto(w, ai, None, &Coord3D { x: 400.0, y: 300.0, z: 0.0 }, CommandSourceType::CMD_FROM_AI)
+        });
+        for _ in 0..f.steps {
+            logic::update(&mut f.w)
+        }
+        let z = f.w[man].getPosition().z;
+        // He begins at rest, and then goes 30 in a second: on his way, and not fallen
+        assert!((57.0..70.0).contains(&z), "{game:?}: {z} after a second");
+        f.until(4, "he is down", |w| w[man].getPosition().z == 0.0 && w[w[man].m_ai.unwrap()].isInState(AIStateType::AI_IDLE))
     }
 }
