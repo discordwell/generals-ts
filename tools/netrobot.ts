@@ -93,6 +93,7 @@ const { values, positionals: [given] } = parseArgs({ allowPositionals: true, opt
 if (!given) throw new Error('usage: node tools/netrobot.ts FOLDER [--only NAME] [--lines 50/0,150/1] [--write]')
 const folder = resolve(given)
 values.rust ??= USUAL === 'rust' ? '1' : '0'
+const isRust = values.rust !== '0'
 
 // One player, in a process of its own on his own line
 
@@ -481,7 +482,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
         isLarge, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
@@ -610,7 +611,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await (values.rust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
+    const { compared, different } = await (isRust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     const second = [...lines.keys()].filter(i => existsSync(secondFile(i)) && !hasClosed.has(i) && !died.has(i))
     if (second.length > 1) different.push(...(await compareHealed(second, secondFile)).different.map(text => `in the second game ${text}`))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
@@ -642,7 +643,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
-    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(values.rust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
+    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(isRust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
     return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
