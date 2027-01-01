@@ -41,11 +41,13 @@ function dry(map: MapData, work: GroundWork): (k: number) => boolean {
 export function river({ map, work, newId }: Stroke, line: readonly Spot[], width: number, depth = 12): Change[] {
   const path = curve(line.map(cells), 3).map(units), level = Math.max(2, Math.floor(Math.min(...path.map(at => work.heightAt(at))) - 2)), half = width / 2, warp = new Chance(Math.round(line[0]![0] + line[0]![1]))
   const sway = Array.from({ length: 64 }, () => warp.from(-0.18, 0.18)), wide = (by: number): number => { const at = by / 6, i = Math.floor(at); return half * (1 + sway[i % 64]! + (sway[(i + 1) % 64]! - sway[i % 64]!) * (at - i)) }
-  work.form(path, half * 1.2 + 9, (height, far, by) => {
+  // So far from the bed the water's area ends where the river is narrowest. To there the bank holds.
+  const bank = Math.max(5, half * 0.38 + 3)
+  work.form(path, half * 1.2 + bank + 4, (height, far, by) => {
     const out = far - wide(by)
     if (out <= 0) return Math.min(height, level - depth * smooth(0, Math.min(5, half), -out) - 1)
     // Soft enough to walk down to it, and where the country lies lower than the water a dam holds it.
-    return Math.max(level + 2 - 4 * Math.max(0, out - 5), Math.min(height, level + 1.5 + 5 * Math.min(out, 4) + 25 * Math.max(0, out - 4)))
+    return Math.max(level + 2 - 4 * Math.max(0, out - bank), Math.min(height, level + 1.5 + 5 * Math.min(out, 4) + 25 * Math.max(0, out - 4)))
   })
   const sides = [1, -1].map(side => path.map((at, i) => {
     const before = path[Math.max(0, i - 1)]!, next = path[Math.min(path.length - 1, i + 1)]!

@@ -176,7 +176,7 @@ test('whoever makes the ground steep closes it, and who makes it soft opens it a
 
 // ---- New maps (src/editor/newmap.ts) and strokes (src/editor/strokes.ts)
 
-const fresh = (hills = 0): MapDoc => new MapDoc(newMap({ size: 120, country: 'green', hills, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 5 }))
+const fresh = (hills = 0, seed = 5): MapDoc => new MapDoc(newMap({ size: 120, country: 'green', hills, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed }))
 /** Does a stroke as the editor does: the ground first, and what stands on it */
 function stroke(doc: MapDoc, draw: (stroke: Stroke) => Change[]): void {
   const work = new GroundWork(doc.map.ground), all = draw({ map: doc.map, work, newId: () => doc.newId() })
@@ -250,6 +250,18 @@ test('a river lies below its banks, and a road goes over it on a bridge', () => 
   doc.undo()
   doc.undo()
   assert.deepEqual(writeMap(doc.map), before, 'all of it can be taken back')
+})
+
+test('behind the bank of a wide river no puddles stand', () => {
+  for (const seed of [1, 2, 3]) {
+    const doc = fresh(1, seed)
+    stroke(doc, all => river(all, [[600, -200], [560, 400], [640, 800], [600, 1400]], 26))
+    const work = new GroundWork(doc.map.ground)
+    for (let y = 20; y < 1180; y += 10) {
+      const wet = Array.from({ length: 120 }, (_, n) => waterAt(doc.map, work, [n * 10 + 5, y]) !== null)
+      assert.equal(wet.filter((is, n) => is && !wet[n - 1]).length, 1, `one river at ${y}, and nothing beside it (seed ${seed})`)
+    }
+  }
 })
 
 test('a village beside a river leaves the river where it is', () => {
