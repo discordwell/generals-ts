@@ -1,6 +1,7 @@
 // Whether an evening (tools/evening.ts) was as it should be, out of what all who came have said, and the table. It is as it should be when nobody is thrown out without coming back, no two games part, nobody stands still for more than two seconds,
 // and nobody waits who need not. This believes no machine that says of itself that all is well: it compares what they have said with each other.
 
+import { SLOTS } from '../../src/net/protocol.ts'
 import type { Saying } from './guest.ts'
 import type { Measured } from './measure.ts'
 import type { Guest } from './plan.ts'
@@ -63,6 +64,9 @@ function absences(came: Came): [from: number, until: number][] {
 function nameAt(all: readonly Came[], place: number, game: number): string {
   return all.find(came => of(came, 'match').some(match => match.game === game && match.place === place))?.guest.name ?? `place ${place}`
 }
+
+/** As the room counts them: those who had a place when this match began. Whoever comes later looks on. */
+const playersIn = (all: readonly Came[], game: number): number => all.filter(came => of(came, 'match').some(match => match.game === game && match.place < SLOTS)).length
 
 /** Who has said other sums than most of the others, from which frame to which. Whoever is back within HEALED frames was healed, and nobody has noticed. */
 export function partings({ all }: Evening): { who: string; game: number; from: number; until: number; isHealed: boolean }[] {
@@ -154,7 +158,7 @@ export function faultsOf(evening: Evening): Fault[] {
     for (const { stand } of of(came, 'stand')) if ((stands.get(stand.from)?.ms ?? 0) <= stand.ms) stands.set(stand.from, stand)
     for (const { from, ms, why, game, frame } of stands.values()) {
       if (ms <= LONGEST_STAND * 1000 || away.some(([a, b]) => from + ms > a && from < b)) continue
-      if (all.length < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
+      if (playersIn(all, game) < CROWD && why.some(reason => /^(gone|behind)/.test(reason))) continue
       const reasons = why.map(reason => reason.replace(/#(\d+)/g, (_, place: string) => nameAt(all, Number(place), game))).join('; ')
       // Who stands for the same reason at the same moment is told of in one line.
       const same = standing.find(other => other.game === game && Math.abs(other.frame - frame) < SAME)

@@ -78,6 +78,13 @@ test('few players wait for who is gone as long as their room says, and for nothi
   assert.deepEqual(faultsOf(stopped).map(({ who }) => who), ['Host, Guest 2'])
   assert.ok(PLANTS.stop(stopped))
 })
+test('who only looks on does not make a crowd of four players, as in the room', () => {
+  const waits = [came(0), came(2), came(3)], watcher = came(4)
+  for (const one of waits) one.sayings.push(stand(50, 17, ['gone #1']))
+  for (const saying of watcher.sayings) if (saying.kind === 'match') saying.place = 64
+  assert.deepEqual(faultsOf(evening(waits[0]!, came(1), waits[1]!, waits[2]!, watcher)), [])
+  assert.deepEqual(kinds(evening(waits[0]!, came(1), waits[1]!, waits[2]!, came(4))), ['standstill: Host, Guest 2, Guest 3'])
+})
 test('one that lasts is told again and again, and counts once', () => {
   const waits = came(1)
   waits.sayings.push(stand(50, 2.5), stand(50, 3), stand(50, 3.5))
