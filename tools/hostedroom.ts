@@ -64,12 +64,13 @@ class Player {
     if (values.pictures) await this.game.shot(join(out, `${name}-${this.name}.png`)).catch(() => {})
   }
   /** From the room to the end of a match. `givesUp`: he does, after the minutes. */
-  async play(match: number, army: number, givesUp: boolean): Promise<void> {
+  async play(match: number, army: number, givesUp: boolean, runs = (): void => {}): Promise<void> {
     const { game, robot } = this
     await robot.sit(army, 2)
     const isShown = await game.evaluate('guest !== null && guest.twins.count > 0')
     this.say(`match ${match} runs, ${isShown ? 'and a machine plays it' : 'AND NO MACHINE PLAYS IT'}`)
     if (!isShown) process.exitCode = 1
+    runs()
     await this.shot(`${match}-begins`)
     let isOver = false
     const end = robot.play().then(({ how, frame }) => {
@@ -141,12 +142,11 @@ try {
   await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
   console.log('the box Anti-maphack is ticked, and both see it')
   for (let match = 1; match <= Number(values.matches); match++) {
-    const dies = match === 1 && values.twins ? setTimeout(() => {
+    const runs = (): void => void (match === 1 && values.twins && setTimeout(() => {
       kill()
       console.log('the first relay is dead')
-    }, Number(values.minutes) * 30_000 + 60_000) : undefined
-    await Promise.all([first.play(match, 1 + match, false), second.play(match, 2 + match, true)])
-    clearTimeout(dies)
+    }, Number(values.minutes) * 30_000))
+    await Promise.all([first.play(match, 1 + match, false, runs), second.play(match, 2 + match, true)])
     for (const player of players) for (const [what, { count, first }] of player.robot.faults) player.say(`${count} times: ${what} (first: ${first})`)
   }
   if (values.twins) {
