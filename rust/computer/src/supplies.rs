@@ -280,8 +280,8 @@ impl AIPlayer {
     }
     /// Is a supply source attacked?
     pub fn isSupplySourceAttacked(w: &mut Now, this: Idx<AIPlayer>) -> bool {
-        // don't scan more often than every 10 seconds. It is a fault of the C++ that these are frames.
-        let SCAN_RATE = frames(w, 10);
+        // don't scan more often than every 10 seconds. A closed fault: it takes frames for seconds.
+        let SCAN_RATE = if w.isOptimized() { frames(w, 300) } else { frames(w, 10) };
         let curFrame = w.getFrame();
         if curFrame == 0 {
             w[this].m_supplySourceAttackCheckFrame = SCAN_RATE;

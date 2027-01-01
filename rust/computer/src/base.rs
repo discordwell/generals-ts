@@ -216,7 +216,8 @@ impl AIPlayer {
         if let Some(more) = w[bldg].m_more {
             w[more].m_name = info.m_buildingName.clone()
         }
-        if let Some(body) = Object::getActiveBody(w, bldg) {
+        // A closed fault: a building of the computer that is shot at while it is built is whole when it is finished.
+        if let Some(body) = Object::getActiveBody(w, bldg).filter(|_| !w.isOptimized()) {
             ActiveBody::setInitialHealth(w, bldg, body, info.m_health)
         }
         let unsellable = ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_UNSELLABLE.0 as u8;

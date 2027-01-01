@@ -254,6 +254,25 @@ fn it_builds_its_base() {
     }
 }
 
+/// What is done to a building while it is built is still there when it stands. The original makes it whole.
+#[test]
+fn what_is_shot_at_while_it_is_built_is_not_whole() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        let bodyOf = |s: &Skirmish, it: Obj| s.w.down::<_, ActiveBody>(s.w[it].m_body.unwrap()).unwrap();
+        let begun = |s: &Skirmish| s.w.all::<Object>().find(|it| s.w[*it].m_template == s.template("Plant") && s.w[bodyOf(s, *it)].m_currentHealth > 60.0);
+        s.until(40 * SECOND, |s| begun(s).is_some());
+        let (it, n) = (begun(&s).unwrap(), s.count("Plant"));
+        let body = bodyOf(&s, it);
+        assert_eq!(n, 0);
+        s.w.now(it, |w| w[body].m_currentHealth -= 50.0);
+        s.until(40 * SECOND, |s| s.count("Plant") == 1);
+        let (health, most) = (s.w[body].m_currentHealth, s.w[body].m_maxHealth);
+        let wanted = if order == FAST { most - 50.0 } else { most };
+        assert!((health - wanted).abs() < 2.0, "{order:?}: {health} of {most}")
+    }
+}
+
 /// A building that is gone is built again after some seconds, as often as its list says, and a dozer that is gone is ordered anew.
 #[test]
 fn it_builds_again_what_it_has_lost() {
