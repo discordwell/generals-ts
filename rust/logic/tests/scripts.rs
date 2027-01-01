@@ -361,3 +361,32 @@ fn who_takes_the_state_while_somebody_is_away_goes_on_as_the_others() {
         assert_eq!(differences(&before, &there), "", "{order:?} at {steps}")
     }
 }
+
+/// Whom a script makes others run from frightens them for two seconds, like somebody who was hurt. It was for ever. Who has nothing in him that ends it stays so, as in the original.
+#[test]
+fn others_run_for_two_seconds_from_whom_a_script_names() {
+    use Parameter_ParameterType as P;
+    for (order, steps) in GAMES {
+        let frighten =
+            |name: &str| action(ScriptAction_ScriptActionType::NAMED_SET_REPULSOR, vec![parameter(P::UNIT, 0, 0.0, name), parameter(P::BOOLEAN, 1, 0.0, "")]);
+        let mut rules = Rules::default();
+        rules.TheAIData.m_enableRepulsors = true;
+        let civilian = ThingTemplate { m_kindof: bitflags::KindOfMaskType::of([KindOfType::KINDOF_CAN_BE_REPULSED]), ..Default::default() };
+        let kinds = [(&b"Civilian"[..], civilian), (b"Tank", Default::default())]
+            .map(|(name, it)| rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name), it, false));
+        let mut w = logic::begin(order, 1, Arc::new(rules.finish(steps)), 2, Arc::new(Threads::new(1)));
+        let list = ScriptList { m_firstScript: vec![script("frighten", always(), vec![frighten("civilian"), frighten("tank")])], ..Default::default() };
+        w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+        let [civilian, tank] = [(kinds[0], "civilian"), (kinds[1], "tank")].map(|(kind, name)| {
+            let it = w.now(Obj::default(), |w| TheThingFactory_newObject(w, kind, None));
+            let more = w[it].m_more.unwrap();
+            w[more].m_name = name.into();
+            it
+        });
+        let frightens = |w: &World, it: Obj| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_REPULSOR);
+        (0..steps).for_each(|_| logic::update(&mut w));
+        assert!(frightens(&w, civilian) && frightens(&w, tank), "{order:?} at {steps}: after a second");
+        (0..3 * steps / 2).for_each(|_| logic::update(&mut w));
+        assert!(!frightens(&w, civilian) && frightens(&w, tank), "{order:?} at {steps}: after two and a half")
+    }
+}

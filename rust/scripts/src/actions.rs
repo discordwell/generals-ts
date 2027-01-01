@@ -559,7 +559,7 @@ fn setAttitude(w: &mut Now, obj: Obj, attitude: i32) {
 }
 pub(crate) fn doTeamSetRepulsor(w: &mut Now, p: &[Parameter]) {
     let Some(team) = teamOf(w, &p[0]) else { return };
-    all(w, team).into_iter().for_each(|obj| w[obj].setStatus(ObjectStatusTypes::OBJECT_STATUS_REPULSOR, p[1].getBool()))
+    all(w, team).into_iter().for_each(|obj| Object::setRepulsor(w, obj, p[1].getBool()))
 }
 pub(crate) fn doTeamAvailableForRecruitment(w: &mut Now, p: &[Parameter]) {
     if let Some(team) = teamOf(w, &p[0]) {
@@ -1008,7 +1008,7 @@ pub(crate) fn updateNamedSetAttitude(w: &mut Now, p: &[Parameter]) {
 }
 pub(crate) fn doNamedSetRepulsor(w: &mut Now, p: &[Parameter]) {
     if let Some(unit) = unitOf(w, &p[0]) {
-        w[unit].setStatus(ObjectStatusTypes::OBJECT_STATUS_REPULSOR, p[1].getBool())
+        Object::setRepulsor(w, unit, p[1].getBool())
     }
 }
 pub(crate) fn doNamedSetHeld(w: &mut Now, p: &[Parameter]) {
