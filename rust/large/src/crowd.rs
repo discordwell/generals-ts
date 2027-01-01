@@ -26,7 +26,7 @@ const GOING: i32 = 15;
 const LOCKED: i32 = 90;
 const THROUGH: i32 = 45;
 /// And whoever has not come nearer for so long, although he has looked for another way meanwhile, goes for so long past those who stand there, too, but no enemies: between two parked cars is a way for the path finder, and no room for him.
-const BARRED: i32 = 240;
+const BARRED: i32 = 150;
 const PAST: i32 = 90;
 /// Who is so near to what he attacks waits behind those who shoot already, and has to.
 const SIEGE: Real = 400.0;
