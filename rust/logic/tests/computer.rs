@@ -7,6 +7,7 @@ use enums::*;
 use math::basetype::Coord3D;
 use object::*;
 use std::sync::Arc;
+use teams::PlayerTeams as _;
 use text::AsciiString;
 use threads::Threads;
 use world::{Idx, Order, World};
@@ -549,8 +550,13 @@ fn nine_are_many_players() {
 /// Among many soldiers gather at home until there is an army, and then it sets out as a whole, but for those who stay with the base. Who comes later waits for the next one. Among few nobody goes but by a script.
 #[test]
 fn among_many_an_army_sets_out_together() {
-    for players in [8, 9] {
+    for (players, areSaid) in [(8, false), (9, false), (9, true)] {
         let mut s = among((FAST, 60), players);
+        // Where scripts have said of a team what others think of it a search takes in everybody, his own soldiers too: they are no danger to his base.
+        if areSaid {
+            let (me, team) = (s.me, s.w[s.w.the::<PlayerList>().getNthPlayer(3)].m_defaultTeam.unwrap());
+            s.w.now(me, |w| Player::setTeamRelationship(w, me, team, Relationship::ENEMIES));
+        }
         s.put("Center", 2, -1000.0, 0.0);
         let recruit = |s: &mut Skirmish, many: usize| -> Vec<Obj> {
             (0..many).map(|i| s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real)).collect()
