@@ -615,6 +615,11 @@ export class W3DRadar extends Radar {
 
     // build terrain texture
     this.buildTerrainTexture(terrain)
+    // A script has given the map another border, as behind each film of a mission. The picture is empty, and until the fine one is there a coarse one does.
+    if (this.nextRow !== Infinity) {
+      this.lookAtGround(terrain, 0, this.m_textureHeight * FINE_GROUND, FINE_GROUND)
+      this.paintGround()
+    }
   }
 
   /** create the terrain texture of the radar */
@@ -749,33 +754,45 @@ export class W3DRadar extends Radar {
   private nextRow = Infinity
   /** Not in the C++: by the same colors, but each point of the ground is looked at once and mixed with those beside it alone. */
   private goOnWithFineTerrain(terrain: TerrainLogic, rows: number): void {
-    const { m_mapExtent: { lo, hi } } = this, middle = this.getTerrainAverageZ(), wide = this.m_textureWidth * FINE_GROUND, high = this.m_textureHeight * FINE_GROUND, last = Math.min(high, this.nextRow + rows)
-    const waterColor = RTS.GENERALS ? new RGBColor(fround(0.55), fround(0.55), 1) : G.TheWaterTransparency!.getFinalOverride().m_radarColor, color = new RGBColor(), waterZ = ref(0), groundZ = ref(0), point = new Coord3D()
-    if (this.groundColors.all.length === 0) this.groundColors.all = new Float32Array(3 * wide * high)
-    const { all } = this.groundColors
-    for (let y = this.nextRow, at = 3 * wide * y; y < last; y++) for (let x = 0; x < wide; x++, at += 3) {
-      point.x = fround((x * this.m_xSample) / FINE_GROUND)
-      point.y = fround((y * this.m_ySample) / FINE_GROUND)
-      const bridge = G.TheTerrainLogic!.findBridgeAt(point), info = bridge?.peekBridgeInfo(), object = info && G.TheGameLogic!.findObjectByID(info.bridgeObjectID)
-      if (object && object.getBodyModule()!.getDamageState() !== BodyDamageType.BODY_RUBBLE) {
-        const template = G.TheTerrainRoads!.findBridge(bridge!.getBridgeTemplateName())
-        if (template) color.set(template.getRadarColor())
-        else color.setFromInt(0xffffffff)
-        this.interpolateColorForHeight(color, (info.fromLeft.z + info.fromRight.z + info.toLeft.z + info.toRight.z) / 4, middle, hi.z, lo.z)
-      } else if (terrain.isUnderwater(point.x, point.y, waterZ, groundZ)) {
-        color.set(waterColor)
-        this.interpolateColorForHeight(color, groundZ.value, waterZ.value, waterZ.value, lo.z)
-      } else {
-        G.TheTerrainVisual!.getTerrainColorAt(point.x, point.y, color)
-        this.interpolateColorForHeight(color, groundZ.value, middle, hi.z, lo.z)
-      }
-      all[at] = color.red
-      all[at + 1] = color.green
-      all[at + 2] = color.blue
-    }
+    const high = this.m_textureHeight * FINE_GROUND, last = Math.min(high, this.nextRow + rows)
+    this.lookAtGround(terrain, this.nextRow, last, 1)
     this.nextRow = last < high ? last : Infinity
-    if (last < high) return
-
+    if (last === high) this.paintGround()
+  }
+  /** What the ground is like in these rows, at each `step`th point for all up to the next one. */
+  private lookAtGround(terrain: TerrainLogic, from: number, to: number, step: number): void {
+    const { m_mapExtent: { lo, hi } } = this, middle = this.getTerrainAverageZ(), wide = this.m_textureWidth * FINE_GROUND, row = 3 * wide
+    const waterColor = RTS.GENERALS ? new RGBColor(fround(0.55), fround(0.55), 1) : G.TheWaterTransparency!.getFinalOverride().m_radarColor, color = new RGBColor(), waterZ = ref(0), groundZ = ref(0), point = new Coord3D()
+    if (this.groundColors.all.length === 0) this.groundColors.all = new Float32Array(row * this.m_textureHeight * FINE_GROUND)
+    const { all } = this.groundColors
+    for (let y = from; y < to; y += step) {
+      for (let x = 0, at = row * y; x < wide; x += step) {
+        point.x = fround((x * this.m_xSample) / FINE_GROUND)
+        point.y = fround((y * this.m_ySample) / FINE_GROUND)
+        const bridge = G.TheTerrainLogic!.findBridgeAt(point), info = bridge?.peekBridgeInfo(), object = info && G.TheGameLogic!.findObjectByID(info.bridgeObjectID)
+        if (object && object.getBodyModule()!.getDamageState() !== BodyDamageType.BODY_RUBBLE) {
+          const template = G.TheTerrainRoads!.findBridge(bridge!.getBridgeTemplateName())
+          if (template) color.set(template.getRadarColor())
+          else color.setFromInt(0xffffffff)
+          this.interpolateColorForHeight(color, (info.fromLeft.z + info.fromRight.z + info.toLeft.z + info.toRight.z) / 4, middle, hi.z, lo.z)
+        } else if (terrain.isUnderwater(point.x, point.y, waterZ, groundZ)) {
+          color.set(waterColor)
+          this.interpolateColorForHeight(color, groundZ.value, waterZ.value, waterZ.value, lo.z)
+        } else {
+          G.TheTerrainVisual!.getTerrainColorAt(point.x, point.y, color)
+          this.interpolateColorForHeight(color, groundZ.value, middle, hi.z, lo.z)
+        }
+        for (let more = 0; more < step; more++, at += 3) {
+          all[at] = color.red
+          all[at + 1] = color.green
+          all[at + 2] = color.blue
+        }
+      }
+      for (let more = 1; more < step; more++) all.copyWithin(row * (y + more), row * y, row * (y + 1))
+    }
+  }
+  private paintGround(): void {
+    const { all } = this.groundColors, wide = this.m_textureWidth * FINE_GROUND, high = this.m_textureHeight * FINE_GROUND
     const surface = this.m_terrainTexture!.Get_Surface_Level()!, { u8, offset, Pitch } = surface.Lock(), size = PixelSize(this.m_terrainTextureFormat), one = 3, row = 3 * wide
     // Blue first, as Direct3D has it
     for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
