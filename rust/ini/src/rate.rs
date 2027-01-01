@@ -45,7 +45,8 @@ const AT_ONCE: f32 = 99999.0;
 
 /// So many frames of 30 a second in steps. Twice what is there: a duration that the original has rounded up to a frame stays as long as it was.
 pub fn framesToSteps(frames: u32, steps: u32) -> u32 {
-    if frames >= ENDLESS { frames } else { frames * steps / 30 }
+    // The files of some missions say months.
+    if frames >= ENDLESS { frames } else { (frames as u64 * steps as u64 / 30).min(ENDLESS as u64) as u32 }
 }
 impl Rated for u32 {
     fn rate(&mut self, steps: u32, parse: &str) {
@@ -67,7 +68,7 @@ impl Rated for u16 {
     fn rate(&mut self, steps: u32, parse: &str) {
         let mut frames = *self as u32;
         frames.rate(steps, parse);
-        *self = frames as u16
+        *self = frames.min(u16::MAX as u32) as u16
     }
 }
 impl Rated for f32 {
