@@ -16,6 +16,7 @@ import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { PlayerOptions } from '../../judge/netplayer.ts'
+import { haveEngine } from './engine.ts'
 
 const root = resolve(import.meta.dirname, '../..')
 /** As it stands behind --player in tools/netrobot.ts */
@@ -143,6 +144,7 @@ function sit(name: string, folder: string, { there, game, matches }: { there: st
   // With two engines in a room nobody would begin.
   const its = execFileSync('ssh', [name, `git -C ${there} rev-parse HEAD`], { encoding: 'utf8' }).trim()
   if (its !== commit) throw new Error(`Here is ${commit}, and there is ${its}: both have to have the same`)
+  haveEngine()
   serve(0, folder, key, port => {
     const play = `cd ${there} && read -r AWAY_KEY && export AWAY_KEY && node tools/thousand.ts ${game} --night at-home-${new Date().toISOString().slice(0, 10)} --matches ${matches} --peer ${END} --all-away --out build/thousand/home`
     const ssh = spawn('ssh', ['-o', 'ExitOnForwardFailure=yes', '-R', `${END}:127.0.0.1:${port}`, name, `bash -lc '${play}'`], { stdio: ['pipe', 'inherit', 'inherit'] })

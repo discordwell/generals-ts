@@ -37,6 +37,8 @@ export interface Match {
   sides: string
   cash: number
   pro: string
+  /** The number of a set with other numbers or events, or null */
+  set: number | null
   seed: number
   /** In this second the others give up, whom one side is to win against, and who they are. */
   endsAt: number
@@ -68,7 +70,7 @@ export function matchOf(night: string, number: number): Match {
   const isTypeScript = way === 'each' && dice.chance(0.05), isOptimized = dice.chance(0.7), total = people + computers
   const all = Array.from({ length: people }, (_, i) => i), endsAt = dice.one([120, 150, 180, 240])
   // The first one makes the room, and a whole page does that here for nobody.
-  const placeOf = (i: number): Place => (way === 'machine' ? 'node' : weighted<Place>(dice, [['node', 62], ['chromium', i === 0 ? 0 : 8], ['firefox', i === 0 ? 0 : 9], ['webkit', i === 0 ? 0 : 9], ['page', i === 0 ? 0 : 7], ['page-firefox', i === 0 ? 0 : 2], ['page-webkit', i === 0 ? 0 : 3]]))
+  const placeOf = (i: number): Place => (way === 'machine' ? weighted<Place>(dice, [['node', 70], ['page', i === 0 ? 0 : 14], ['page-firefox', i === 0 ? 0 : 8], ['page-webkit', i === 0 ? 0 : 8]]) : weighted<Place>(dice, [['node', 62], ['chromium', i === 0 ? 0 : 8], ['firefox', i === 0 ? 0 : 9], ['webkit', i === 0 ? 0 : 9], ['page', i === 0 ? 0 : 7], ['page-firefox', i === 0 ? 0 : 2], ['page-webkit', i === 0 ? 0 : 3]]))
   const players = all.map((i): Player => {
     const place = placeOf(i)
     return {
@@ -96,7 +98,7 @@ export function matchOf(night: string, number: number): Match {
     troubles[name] ??= make()
   }
   return {
-    night, number, way, players, computers, isOptimized, isTypeScript, isFree: !isTypeScript && players.some(({ place }) => place.startsWith('page')) && dice.chance(0.3), map: 1 + dice.below(60), teams, sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one([10000, 10000, 50000]), pro: dice.chance(0.12) ? proRules(dice) : '',
+    night, number, way, players, computers, isOptimized, isTypeScript, isFree: !isTypeScript && players.some(({ place }) => place.startsWith('page')) && dice.chance(0.3), map: 1 + dice.below(60), teams, sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one([10000, 10000, 50000]), pro: dice.chance(0.12) ? proRules(dice) : '', set: way === 'each' && isOptimized && players.every(({ place }) => !place.startsWith('page')) && dice.chance(0.12) ? 1 + dice.below(10_000) : null,
     seed: 1 + dice.below(1_000_000), endsAt, givesUp, away: way === 'each' && dice.chance(0.4) ? 1 + dice.below(people - 1) : null, troubles,
   }
 }
@@ -104,7 +106,7 @@ export function matchOf(night: string, number: number): Match {
 export function awayMatchOf(night: string, number: number): Match {
   // No number that one machine plays, and not the engine in TypeScript.
   const match = matchOf(night, number % MACHINE === 0 ? 1000 + number + 1 : number), away = match.away ?? 1, place = (['webkit', 'node', 'page', 'chromium', 'firefox'] as const)[number % 5]!
-  return { ...match, number, away, isTypeScript: false, players: match.players.map((player, i) => (i === away ? { ...player, place, chips: '', threads: place === 'node' || place === 'page' ? 4 : 1 } : player)) }
+  return { ...match, number, away, isTypeScript: false, set: null, players: match.players.map((player, i) => (i === away ? { ...player, place, chips: '', threads: place === 'node' || place === 'page' ? 4 : 1 } : player)) }
 }
 function proRules(dice: Dice): string {
   const names = (Object.keys(PRO_RULES) as ProRule[]).filter(name => name !== 'truce')
@@ -116,12 +118,12 @@ const MEMORY: Record<Place, number> = { node: 8, chromium: 17, firefox: 20, webk
 export const megabytesFor = ({ players, troubles }: Match): number => 100 * (4 + players.reduce((sum, { place }) => sum + MEMORY[place], 0) + (troubles.watch ? MEMORY.node : 0))
 
 /** In a few words, for a table. */
-export function describe({ way, players, computers, isOptimized, isTypeScript, isFree, teams, pro, troubles, endsAt }: Match): string {
+export function describe({ way, players, computers, isOptimized, isTypeScript, isFree, teams, pro, set, troubles, endsAt }: Match): string {
   const counts = new Map<string, number>()
   for (const { place, threads, chips } of players) {
     const name = `${place}${threads > 1 ? `x${threads}` : ''}${chips && ` ${chips}`}`
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   return [`${players.length}${computers ? `+${computers}` : ''}${teams && ' in teams'}`, way === 'machine' ? 'one machine plays' : 'each works it out', `${isOptimized ? 'Optimized' : 'Original'}${isTypeScript ? ' in TypeScript' : ''}${isFree ? ', rules on a thread of their own' : ''}`, [...counts].map(([name, count]) => (count > 1 ? `${count} ${name}` : name)).join(', '), `lines ${players.map(({ line }) => line).join(' ')}`,
-    ...(pro ? [`pro rules ${pro}`] : []), `${endsAt} s`, Object.entries(troubles).map(([name, text]) => `${name} ${text}`).join(', ')].join('; ')
+    ...(pro ? [`pro rules ${pro}`] : []), ...(set ? [`set ${set}`] : []), `${endsAt} s`, Object.entries(troubles).map(([name, text]) => `${name} ${text}`).join(', ')].join('; ')
 }

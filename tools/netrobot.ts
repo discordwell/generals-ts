@@ -14,6 +14,7 @@
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
 //   --pro RULES       with these pro rules (docs/pro-rules.md)
+//   --set 17          with other numbers and events that follow from this number (docs/balance.md). Not on whole pages and not with --hosted
 //   --generals        the first game
 //   --sides 3,0,11    the armies, as they stand in the list of the original, one for each slot. Without it chance says
 //   --sleep 1:40+30   the computer of player 1 is asleep from second 40 on, for 30: nothing runs there, and nothing reaches it
@@ -35,7 +36,7 @@
 //   --ends 1:150      player 1 gives up after 150 seconds. Where one side alone is left all see the score
 //   --team 0,0,1,1    the team of each slot, from 0 on. --teams: those with even numbers against the others
 //   --chips ,sse      what the processor of each can do, in Node: sse is one from before 2011, baseline: with the compiler of WebAssembly that is quick and not good
-//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. All are in Node. --flip spoils a letter on its way then
+//   --hosted PROGRAM  two machines that stand by for each other play the match for all (docs/hosted.md), with this program, `rust/x run host where` says it. Nobody is in a browser without a page. --flip spoils letters on their way then
 //   --away 1:9401     player 1 sits at another machine, to which a tunnel leads from this port (tools/thousand/away.ts). His line is the same as if he were here
 //   --miss 1:60       a planted fault, as the two that follow, for tools/thousand.ts: from second 60 on the engine of player 1 lacks an order of somebody else
 //   --secret 1        player 1 says nothing of it when he has parted from the others and is healed
@@ -112,7 +113,7 @@ const OPTIONS = {
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, recording: { type: 'boolean', default: false }, flip: { type: 'string' }, referee: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
-  away: { type: 'string' }, hosted: { type: 'string' }, machines: { type: 'string' }, ends: { type: 'string' }, team: { type: 'string' }, chips: { type: 'string', default: '' }, miss: { type: 'string' }, secret: { type: 'string' }, old: { type: 'string' },
+  away: { type: 'string' }, hosted: { type: 'string' }, machines: { type: 'string' }, set: { type: 'string' }, ends: { type: 'string' }, team: { type: 'string' }, chips: { type: 'string', default: '' }, miss: { type: 'string' }, secret: { type: 'string' }, old: { type: 'string' },
   war: { type: 'boolean', default: false }, laptop: { type: 'string', default: `${LAPTOP}x2` }, profile: { type: 'string' }, 'relay-on': { type: 'string' },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -127,12 +128,12 @@ const isRust = values.rust !== '0'
 /** A whole page on two slow processors */
 const LAPTOP_PLACE = 'laptop'
 const isPage = (place: string): boolean => place.startsWith('page') || place === LAPTOP_PLACE
-/** `recording`: a file that he plays in the place of a room. `isOld`: his engine is another one than he says. */
-interface Seat { place: string; options: PlayerOptions; recording?: string; isOld?: boolean }
+/** `recording`: a file that he plays in the place of a room. `isOld`: his engine is another one than he says. `setNumber`: he makes the set of --set, for all. */
+interface Seat { place: string; options: PlayerOptions; recording?: string; isOld?: boolean; setNumber?: number | undefined }
 /** For --chips */
 const CHIPS: Record<string, string[]> = { sse: ['avx', 'avx2', 'fma3', 'bmi1', 'bmi2', 'lzcnt', 'popcnt', 'f16c'].map(name => `--no-enable-${name}`), baseline: ['--liftoff-only'] }
 
-async function playHere(player: PlayerOptions, say: (saying: Saying) => void, recording?: string, isOld = false): Promise<void> {
+async function playHere(player: PlayerOptions, say: (saying: Saying) => void, { recording, isOld = false, setNumber }: Partial<Seat> = {}): Promise<void> {
   if (isForMany(player)) Object.assign(globalThis, { isForMany: true }) // as src/browser/page/many.ts, before the engine is loaded
   const [{ G, HeadlessGameEngine, mountFolder, PlayedBy, playGenerals, setStringInRegistry, Version }, { playInRoom, playRecording }, { playHosted }] = await Promise.all([import('../src/engine/all.ts'), import('../judge/netplayer.ts'), import('../judge/hostedplayer.ts')])
   if (player.isLight) return playInRoom(player, say)
@@ -157,6 +158,7 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void, re
   }
   engine.init_int_char(2, ['port', '-headless'])
   if (recording) return console.log(playRecording(new Uint8Array(readFileSync(recording))))
+  if (setNumber !== undefined) say({ kind: 'set', set: player.set = (await import('../judge/balances.ts')).listByChance(setNumber) })
   await (player.isHosted ? playHosted : playInRoom)(player, say)
 }
 async function playInBrowser(name: BrowserName, player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
@@ -208,7 +210,7 @@ async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (say
   const { game, robot: code } = await openPage(player.isGenerals, player, browser, tell !== null)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
   while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.G.TheLAN !== null))) await sleep(20) // Before the room is there: whoever comes back is in the game at once.
-  await game.evaluate(`(() => { ${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) } })()`) // One expression: a page in Firefox asks for it.
+  await game.evaluate(`(() => { ${code}; globalThis.robot = { news: robot.${player.isHosted ? 'beginHosted' : 'begin'}(${JSON.stringify(player)}) } })()`) // One expression: a page in Firefox asks for it.
   let isKnown = false, isPlaying = false, isDone = false, hasReadIt = false, told = 0
   const dice = new Dice(player.seed + 1000 * player.people)
   /** When the game stops with an error the page begins anew by itself, without the robot. What it knows of the error it keeps (src/browser/page/main.ts). */
@@ -218,9 +220,10 @@ async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (say
   }
   for (;;) {
     const news = await game.ask(() => robot.news()).catch(why)
+    for (const saying of news.said ?? []) say(saying)
     if (news.isInRoom && !isKnown) say({ kind: 'in the room' })
     isKnown ||= news.isInRoom
-    if (news.isPlaying && !isPlaying) {
+    if (news.isPlaying && !isPlaying && !player.isHosted) {
       if (tell) void watchPage(game, 10, tell).catch(error => console.error(String(error)))
       if (player.profile) {
         const { from, seconds } = player.profile
@@ -277,11 +280,11 @@ if (values.again) {
 
 if (values.player && values.away) await sitAway(Number(values.away), JSON.parse(values.player) as Seat, values.chips.split(' ').filter(Boolean), JSON.parse(process.env.AWAY_LEAD!) as string[], process.env.AWAY_KEY!)
 if (values.player) {
-  const { place, options, recording, isOld } = JSON.parse(values.player) as Seat
+  const seat = JSON.parse(values.player) as Seat, { place, options } = seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
   const tell = place === LAPTOP_PLACE ? (look: Look): void => void process.stdout.write(`${JSON.stringify({ look })}\n`) : null
-  await (place === 'node' || place === 'light' ? playHere(options, say, recording, isOld) : isPage(place) ? playOnPage(tell ? 'chromium' : (place.split('-')[1] ?? 'chromium') as BrowserName, options, say, tell) : playInBrowser(place as BrowserName, options, say))
+  await (place === 'node' || place === 'light' ? playHere(options, say, seat) : isPage(place) ? playOnPage(tell ? 'chromium' : (place.split('-')[1] ?? 'chromium') as BrowserName, options, say, tell) : playInBrowser(place as BrowserName, options, say))
 }
 
 /** Where the machines of --hosted listen, beside the relay */
@@ -586,7 +589,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
 
     const tokens = lines.map(() => [...randomBytes(16)])
     const reports: (Report | null)[] = lines.map(() => null)
-    let playsAt = 0, code = ''
+    let playsAt = 0, code = '', set = ''
     const waiting: [is: () => boolean, done: () => void][] = []
     let fail = (_: Error): void => {}
     const until = (is: () => boolean): Promise<void> => new Promise((done, failed) => {
@@ -605,11 +608,11 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const { patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave), gives = of(scene.ends), misses = of(values.miss)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers, map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: values.war ? 0 : Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? (values.war ? 300 : 1) : last)),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers, map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(set && { set }), ...(scene.level && { level: scene.level }), pace: values.war ? 0 : Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? (values.war ? 300 : 1) : last)),
         ...(values.detail && { detail: values.detail }), ...(places[who] === LAPTOP_PLACE && values.profile && { profile: { from: eventsOf(values.profile)[0]!.at, seconds: eventsOf(values.profile)[0]!.length } }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
         isLarge: isLarge || isMany, isHosted: values.hosted !== undefined, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, isFree: values.free, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, teams: scene.team || undefined, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }), ...(gives !== null && { givesUp: gives * 30 }), ...(misses !== null && { misses: misses * 30 }), isSecretive: values.secret === String(who),
       }
-      const chips = places[who] === 'node' ? CHIPS[values.chips.split(',')[who] ?? ''] ?? [] : [], seat = JSON.stringify({ place: places[who]!, options, isOld: values.old === String(who) } satisfies Seat), away = eventsFor(who, values.away)[0]?.at
+      const chips = places[who] === 'node' ? CHIPS[values.chips.split(',')[who] ?? ''] ?? [] : [], seat = JSON.stringify({ place: places[who]!, options, isOld: values.old === String(who), setNumber: who === 0 && values.set && set === '' ? Number(values.set) : undefined } satisfies Seat), away = eventsFor(who, values.away)[0]?.at
       const child = away === undefined ? enter(who, [process.execPath, ...chips, fileURLToPath(import.meta.url), places[who] === 'node' || places[who] === 'light' ? games : folder, '--player', seat])
         : hear(who, spawn(process.execPath, [fileURLToPath(import.meta.url), folder, '--away', String(away), `--chips=${chips.join(' ')}`, '--player', seat], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, AWAY_LEAD: JSON.stringify(network.words(who)) } }))
       programs.set(who, child)
@@ -651,6 +654,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'entries') stream.frames[saying.frame - 1] = saying.entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes).toString('base64') })
         else if (saying.kind === 'done') reports[who] = saying.report
         else if (saying.kind === 'orders') orders.set(who, (orders.get(who) ?? new Map<number, Taken>()).set(saying.frame, saying))
+        else if (saying.kind === 'set') set = saying.set
+        else if (saying.kind === 'stands') console.log(`${name}: ${who} stands in frame ${saying.frame}: ${saying.about}`)
         else if (saying.kind === 'engine') engines.set(who, saying.engine)
         else if (saying.kind === 'anew') anew.push({ who, frame: saying.frame, why: saying.why })
         else if (saying.kind === 'sent') sent.push({ who, given: saying.given, counted: saying.counted })

@@ -19,8 +19,7 @@ import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
 import { differences } from '../src/packs/differences.ts'
 import { sheetOf } from '../src/packs/sheet.ts'
-import { brokenList, brokenText, setByChance } from './balances.ts'
-import { eventsBy } from './spoils.ts'
+import { brokenList, brokenText, eventsOf, setByChance } from './balances.ts'
 import { rulesOf } from './battles-rules.ts'
 import { Dice } from './dice.ts'
 
@@ -34,15 +33,6 @@ if (values.sheet) {
   for (const { line, text } of mistakes) console.error(`${line}: ${text}`)
   console.log(sheet)
   process.exit(0)
-}
-/** By these names events by chance speak of them. */
-const CALLED: Record<string, string> = { Soldier: 'USA: Ranger', Archer: 'GLA: Rebel', Hut: 'China: Barracks', Flag: 'Flashbang Grenades' }
-/** The next one behind this seed that has no mistake */
-function eventsOf(seed: number): string {
-  for (let more = 0; ; more++) {
-    const text = eventsBy(new Dice(1000 * seed + more)).replace(/"(Soldier|Archer|Hut|Flag)"/g, (_, name: string) => JSON.stringify(CALLED[name]))
-    if (compile(text).mistakes.length === 0) return text
-  }
 }
 if (values.chance || values.events) {
   const [from, to = from] = (values.chance ?? values.events)!.split('-').map(Number) as [number, number?], small = maps.filter(({ players }) => players === 2), to_ = mkdtempSync(join(tmpdir(), 'balance-'))

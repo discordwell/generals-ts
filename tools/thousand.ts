@@ -2,12 +2,12 @@
  * Of a thousand matches with others, in how many was anybody out of step, or ended it for a cause of ours? One number, each night.
  *
  *   node tools/thousand.ts FOLDER --night 2027-01-02 --matches 1-40 [--until 07:00] [--side 3] [--memory 12.5]     plays them, as many side by side as this machine bears, and with so many GB at most
- *   node tools/thousand.ts FOLDER --again 2027-01-02/17                                             one of them once more, and what was wrong in it
- *   node tools/thousand.ts FOLDER --plant                                                           puts faults into matches, and each has to be found and called by its name
+ *   node tools/thousand.ts FOLDER --again 2027-01-02/17                                             one of them once more, and what was wrong in it. Or --again FILE: the match.json of a bad one, which also fits when the mixture has changed since
+ *   node tools/thousand.ts FOLDER --plant [--only 'one machine']                                     puts faults into matches, and each has to be found and called by its name
  *   node tools/thousand.ts --sum FILE... [--table FILE.tsv]                                         what the nights of several machines come to, in one line
  *   node tools/thousand.ts --list 2027-01-02/1-40                                                   only says what they are
  *
- * FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo (tools/netns.ts), after rust/x wasm web. Everything about a match follows from its night and its number: tools/thousand/mixture.ts.
+ * FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo (tools/netns.ts). Everything about a match follows from its night and its number: tools/thousand/mixture.ts.
  * --serve 9400 lets others have players on this machine, and --peer 9401 is the end of a tunnel to one that does (tools/thousand/away.ts, AWAY_KEY): then in some of the matches somebody sits there, at another processor.
  * --games 5 keeps the game of the first player of each fifth good match, for judge/rustways.ts: other processors have to come to the same sums, one of an ARM too.
  * What somebody has met with in it, and why, says tools/thousand/verdict.ts. In --out, build/thousand, lies a line for each match, and for each bad one what it takes to play it again: all its orders, and the game of
@@ -18,6 +18,7 @@ import { availableParallelism, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { askPeer, keyHere, processorHere, serve } from './thousand/away.ts'
+import { haveEngine } from './thousand/engine.ts'
 import { type Played, playMatch } from './thousand/play.ts'
 import { awayMatchOf, describe, type Match, matchOf, megabytesFor } from './thousand/mixture.ts'
 import { type Line, oneLine, table } from './thousand/sum.ts'
@@ -49,6 +50,7 @@ const [given] = positionals
 if (!given) throw new Error('usage: node tools/thousand.ts FOLDER --night 2027-01-02 --matches 1-40, see the head of this file')
 const folder = resolve(given), out = resolve(values.out), file = join(out, 'lines.jsonl')
 mkdirSync(out, { recursive: true })
+haveEngine()
 if (!trimOthers()) console.warn('Without a compiler for C here each player needs twice the memory.')
 
 /** Plays it, judges it, and keeps what there is of it when it was bad. */
@@ -115,8 +117,8 @@ function endsAt(time: string): number {
 
 if (values.serve) serve(Number(values.serve), folder, keyHere())
 if (values.again) {
-  const [night, number] = values.again.split('/') as [string, string]
-  process.exitCode = Number((await play(matchOf(night, Number(number)))).faults.length > 0)
+  const [night, number] = values.again.split('/') as [string, string], match = existsSync(values.again) ? (JSON.parse(readFileSync(values.again, 'utf8')) as { match: Match }).match : matchOf(night, Number(number))
+  process.exitCode = Number((await play(match)).faults.length > 0)
 } else if (values.plant) {
   const { plants } = await import('./thousand/plants.ts')
   process.exitCode = Number(!(await plants(play, values.only)))

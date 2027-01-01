@@ -6,7 +6,7 @@ import type { Line } from './sum.ts'
 /** Two in Node and one in a browser, on ordinary lines, and nothing else happens. */
 const plain: Match = {
   night: 'planted', number: 0, way: 'each', players: [{ place: 'node', line: '40/0/0', threads: 1, chips: '' }, { place: 'node', line: '90/0.5/5', threads: 4, chips: 'sse' }, { place: 'chromium', line: '60/0/5', threads: 1, chips: '' }],
-  computers: 0, isOptimized: true, isTypeScript: false, isFree: false, map: 3, teams: '', sides: '0,1,2', cash: 10000, pro: '', seed: 5, endsAt: 80, givesUp: [0, 1], away: null, troubles: {},
+  computers: 0, isOptimized: true, isTypeScript: false, isFree: false, map: 3, teams: '', sides: '0,1,2', cash: 10000, pro: '', set: null, seed: 5, endsAt: 80, givesUp: [0, 1], away: null, troubles: {},
 }
 const hosted: Partial<Match> = { way: 'machine', players: plain.players.map(player => ({ ...player, place: 'node', chips: '' })) }
 const two: Partial<Match> = { players: plain.players.slice(0, 2), sides: '0,1', givesUp: [0] }
@@ -36,9 +36,9 @@ export const PLANTS: readonly Plant[] = [
 ]
 
 const AT_ONCE = 3
-/** `only`: names with a comma between them. */
+/** `only`: those whose name has this in it */
 export async function plants(play: (match: Match, planted: readonly string[]) => Promise<Line>, only?: string): Promise<boolean> {
-  const all = PLANTS.map((plant, number) => ({ ...plant, number: number + 1 })).filter(({ name }) => !only || only.split(',').includes(name))
+  const all = PLANTS.map((plant, number) => ({ ...plant, number: number + 1 })).filter(({ name }) => !only || name.includes(only))
   const waiting = [...all.entries()], found: { name: string; isFound: boolean; said: string }[] = []
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) {

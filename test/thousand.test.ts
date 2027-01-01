@@ -18,7 +18,7 @@ const healed = (who: number): Facts['partings'][number] => ({ who, frame: 1200, 
 const said = (facts: Facts, of = match): [string, string, boolean | undefined, boolean | undefined][] => judge(of, facts).faults.map(({ cause, name, isHealed, isSeen }) => [cause, name, isHealed, isSeen])
 
 test('nothing is wrong with a good match, and a page that is loaded again is no fault', () => {
-  assert.deepEqual(judge(match, fine({ tookStates: [{ who: 2, frame: 1000, was: 0 }], changes: [{ slot: 2, change: 'computer', at: 60 }, { slot: 2, change: 'back', at: 70 }] })), { faults: [], spoilt: null })
+  assert.deepEqual(judge(match, fine({ tookStates: [{ who: 2, frame: 1000, was: 0 }], changes: [{ slot: 2, change: 'computer', at: 60 }, { slot: 2, change: 'back', at: 70 }, { slot: 2, change: 'steps30', at: 90 }] })), { faults: [], spoilt: null })
 })
 test('whoever was healed counts, and it is said whether he was told', () => {
   const bit = 'the same orders, and something else has come out'

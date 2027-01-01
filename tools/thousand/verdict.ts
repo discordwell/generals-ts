@@ -68,6 +68,8 @@ export interface Verdict {
 const FRAMES = 30
 const short = (text: string, length = 300): string => text.replace(/\s+/g, ' ').trim().slice(0, length)
 const most = <T>(all: readonly T[]): T | undefined => [...all.reduce((count, each) => count.set(each, (count.get(each) ?? 0) + 1), new Map<T, number>())].sort(([, a], [, b]) => b - a)[0]?.[0]
+/** What becomes of the army of somebody who is gone. */
+const TAKEN = ['computer', 'lost', 'allies', 'stands']
 /** So many seconds after his own trouble somebody may still be led by a computer. */
 const AFTER = 45
 /** With so many programs for each processor nobody keeps up. */
@@ -121,7 +123,8 @@ export function judge(match: Match, facts: Facts): Verdict {
   for (const { who, reason, frame } of facts.closedLines) if (!facts.players[who]?.isGone) faults.push({ cause: 'thrown out', name: `his line was closed: ${reason}`, text: `player ${who} in frame ${frame}: ${reason}` })
   for (const [who, player] of facts.players.entries()) {
     if (player.isWatching || who >= people) continue
-    const own = facts.changes.filter(({ slot }) => slot === who), troubles = troublesOf(match, facts, who), taken = own.filter(({ change }) => ['computer', 'lost', 'allies', 'stands'].includes(change))
+    // How many steps a second all make stands there too.
+    const own = facts.changes.filter(({ slot, change }) => slot === who && (change === 'back' || TAKEN.includes(change))), troubles = troublesOf(match, facts, who), taken = own.filter(({ change }) => TAKEN.includes(change))
     const without = taken.find(({ at }) => !troubles.some(({ from, to }) => at >= from - 2 && at <= to))
     if (without) faults.push({ cause: 'thrown out', name: 'his army was taken from him though he was there', text: `player ${who} at ${Math.round(without.at)} s: ${own.map(({ change, at }) => `${change} at ${Math.round(at)}`).join(', ')}` })
     else if (taken.length > 0 && own.at(-1)!.change !== 'back' && !player.isGone) faults.push({ cause: 'thrown out', name: 'he was back and did not get his army', text: `player ${who}: ${own.map(({ change, at }) => `${change} at ${Math.round(at)}`).join(', ')}` })

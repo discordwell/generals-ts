@@ -4,7 +4,9 @@ import { G, KINDS, proRulesID } from '../src/engine/all.ts'
 import { ARMOR, type Field } from '../src/packs/fields.ts'
 import { compile } from '../src/packs/compile.ts'
 import { cellsOfFound, Names } from '../src/packs/names.ts'
-import type { Dice } from './dice.ts'
+import { whyNot } from '../src/packs/check.ts'
+import { Dice } from './dice.ts'
+import { eventsBy } from './spoils.ts'
 
 /** What stands for a set behind the slots of a game, with the rules of the game that is loaded. A mistake in it ends the tool. */
 export function listOfFile(file: string): string {
@@ -76,4 +78,21 @@ export function brokenText(dice: Dice, text: string): string {
     text = text.slice(0, at) + dice.one(['', '{', '}', '[', ']', ':', '"', '\\', '/*', ',', 'like: "Ranger"', 'shoots: "Ranger"', JSON.stringify(dice.one(ODD)), dice.one(ODD), text.slice(to, to + dice.below(60))]) + text.slice(dice.one([at, to]))
   }
   return text
+}
+
+/** By these names events by chance speak of them. */
+const CALLED: Record<string, string> = { Soldier: 'USA: Ranger', Archer: 'GLA: Rebel', Hut: 'China: Barracks', Flag: 'Flashbang Grenades' }
+/** The next one behind this seed that has no mistake */
+export function eventsOf(seed: number): string {
+  for (let more = 0; ; more++) {
+    const text = eventsBy(new Dice(1000 * seed + more)).replace(/"(Soldier|Archer|Hut|Flag)"/g, (_, name: string) => JSON.stringify(CALLED[name]))
+    if (compile(text).mistakes.length === 0) return text
+  }
+}
+/** What stands behind the slots of a game with a set that follows from this number, every third time with events in it. All have to come to the same with it, whatever it makes of the game. */
+export function listByChance(seed: number): string {
+  for (let more = 0; ; more++) {
+    const { list, mistakes } = compile(seed % 3 === 0 ? eventsOf(seed + more) : setByChance(new Dice(1000 * seed + more), 10))
+    if (mistakes.length === 0 && list !== '' && whyNot(list) === null) return list
+  }
 }

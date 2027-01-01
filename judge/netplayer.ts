@@ -41,6 +41,8 @@ export interface PlayerOptions {
   rust?: string | undefined
   /** As writeProRules of src/engine/prorules.ts. */
   proRules?: string
+  /** Other numbers and events (docs/balance.md), as they stand behind the slots of a game. */
+  set?: string
   cash: number
   /** Of all computer players: easy, medium or hard. Else one is this and the next one that. */
   level?: string
@@ -136,7 +138,7 @@ export interface Report {
 
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | ({ kind: 'orders' } & Taken) | { kind: 'engine'; engine: string } | { kind: 'score'; score: string } | { kind: 'set'; set: string } | { kind: 'stands'; frame: number; about: string } | { kind: 'anew'; frame: number; why: string } | { kind: 'sent'; given: number; counted: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** What the recorder has of this game, where its files are in the memory of this program */
 function ownRecording(): Uint8Array | undefined {
@@ -204,7 +206,7 @@ class Measured extends Client {
 }
 
 /** The same on all machines, and what a page makes of it (src/engine/room.ts): only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
-function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
+function settingsOf(setup: Room, { isGenerals, set }: PlayerOptions): string {
   const seats = setup.seats.filter(({ place }) => place < SLOTS), deal = dealt(seats.length, setup.values)
   const slots = seats.map(({ kind, name, values }, i) => {
     const own = (name: string): string => values.get(name) || '-1', side = own('side'), { color, start, team } = deal?.(i) ?? { color: own('color'), start: own('start'), team: own('team') }
@@ -212,7 +214,7 @@ function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
     return kind === 'player' ? `H${/^[\w ]+$/.test(name) ? name : `P${i}`},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
   })
   const { values } = setup, isLarge = values.get('rules') === String(RULES_LARGE_BATTLES)
-  const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? `R1:F${REPAIRS}:` : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''};`
+  const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? `R1:F${REPAIRS}:` : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''}${set ? `${set}:` : ''};`
   return isGenerals ? map + players : `US=1;${map}SR=0;SC=${values.get('cash')};O=N;${players}`
 }
 function gameOf(settings: string): SkirmishGameInfo {
@@ -472,7 +474,9 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   }
   /** In the first rounds the engine loads the map. */
   const dueNow = (): number => (!network ? line.due(performance.now(), MOST) : network.isInGame() ? network.framesDue() : 1)
-  let isDone = false, another = options.another ?? 0, isBetween = false
+  let isDone = false, another = options.another ?? 0, isBetween = false, toldOfStanding = 0
+  /** Nothing has run for so long, in milliseconds: then he says how his line is, once in so long. */
+  const STANDING = 20_000
   const finish = (over: number | null = null): void => {
     if (isDone || isBetween) return
     dump?.finish()
@@ -534,6 +538,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       continue
     }
     if (line.time(now) < frame + 1 + BRIDGED) movedAt = now
+    if (!isDone && now - Math.max(ranAt, toldOfStanding, began) > STANDING) {
+      toldOfStanding = now
+      say({ kind: 'stands', frame, about: JSON.stringify({ line: line.progress, time: Math.round(line.time(now)), isLost: line.isLost, closed: line.closed, phase: line.room?.phase, held: line.room?.held, slow: line.room?.slow, isInGame: network?.isInGame(), waits: logic.m_isWaitingForOthers }) })
+    }
     isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0
     const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false
     if (asks !== isPausing) line.askPause(isPausing = asks)

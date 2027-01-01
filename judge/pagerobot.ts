@@ -4,17 +4,19 @@
  */
 import { G, NAMEKEY, NetworkFile, orderToBytes, RandomValue, ParseAsciiStringToGameInfo, PlayedBy, SkirmishGameInfo, startNetworkGame } from '../src/engine/all.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
+import type { GuestMatch } from '../src/guest/match.ts'
 import type { Client } from '../src/net/client.ts'
 import type { FrameChange, FrameEntry, Line } from '../src/net/line.ts'
 import { SLOTS } from '../src/net/protocol.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
 import { type Dump, dumpOf } from './netdump.ts'
-import { GIVES_UP, keepSlow, type PlayerOptions, type Report, type Taken, Takings } from './netplayer.ts'
+import { HostedRobot } from './hostedplayer.ts'
+import { GIVES_UP, keepSlow, type PlayerOptions, type Report, type Saying, type Taken, Takings } from './netplayer.ts'
 import { messageOf, Person, worldNow } from './people.ts'
 
 /** What has come since the last question. */
-export interface News { frame: number; orders: Taken[]; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
+export interface News { /** In a match that a machine plays: all that there is to say */ said?: Saying[]; frame: number; orders: Taken[]; files: [name: string, data: string][]; dump: string; draws?: string; report: Report | null; isInRoom: boolean; isPlaying: boolean }
 
 const PERIOD = 1000 / 30
 
@@ -159,14 +161,31 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     }
     const news: News = { frame, orders: orders.splice(0), files: files.splice(0), dump: text, draws: drawnBy, report: isDone ? report : null, isInRoom: room !== null, isPlaying: isPlaying() }
     text = drawnBy = ''
-    // The lobby hears of the room a round later than the line.
-    if (room?.phase === 'room' && room.me < SLOTS && G.TheLAN!.GetMyName() !== '') {
-      const { isReady, values } = room.seats[room.me]!
-      const team = teams?.split(',')[room.me] ?? (isTeams ? String(room.me % 2) : undefined)
-      if (team !== undefined && values.get('team') !== team) G.TheLAN!.RequestChoice(room.me, 'team', Number(team))
-      else if (!isReady) G.TheLAN!.RequestAccept()
-    }
+    sitDown(client, { teams, isTeams })
     return news
+  }
+}
+/** He chooses his team and says that he is ready. */
+function sitDown({ room }: Client, { teams, isTeams }: Pick<PlayerOptions, 'teams' | 'isTeams'>): void {
+  // The lobby hears of the room a round later than the line.
+  if (room?.phase !== 'room' || room.me >= SLOTS || G.TheLAN!.GetMyName() === '') return
+  const { isReady, values } = room.seats[room.me]!, team = teams?.split(',')[room.me] ?? (isTeams ? String(room.me % 2) : undefined)
+  if (team !== undefined && values.get('team') !== team) G.TheLAN!.RequestChoice(room.me, 'team', Number(team))
+  else if (!isReady) G.TheLAN!.RequestAccept()
+}
+
+/** The same in a room whose match a machine plays. The page shows it, and has the frames. */
+export function beginHosted(options: PlayerOptions): () => News {
+  const client = G.TheLAN!.m_lobby as Client, page = globalThis as unknown as { guest?: GuestMatch | null }, said: Saying[] = []
+  let robot: HostedRobot | null = null
+  setInterval(() => {
+    if (!robot && page.guest?.line) robot = new HostedRobot(page.guest, options, saying => said.push(saying))
+    robot?.round(performance.now())
+  }, 15)
+  return () => {
+    const { room } = client
+    if (!robot) sitDown(client, options)
+    return { said: said.splice(0), frame: 0, orders: [], files: [], dump: '', report: null, isInRoom: room !== null, isPlaying: robot !== null }
   }
 }
 

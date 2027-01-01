@@ -19,11 +19,11 @@ const EVERY = { rust: 5, typescript: 150 }
 export const nameOf = ({ night, number }: Match): string => `thousand-${night}-${number}`.replace(/\W+/g, '-')
 /** The words behind tools/netrobot.ts and the folder of the game. `planted`: more of them, for a fault that has to be found. */
 export function wordsFor(match: Match, planted: readonly string[] = []): string[] {
-  const { players, computers, map, teams, sides, cash, pro, seed, endsAt, givesUp, troubles, isOptimized, isTypeScript, isFree } = match
+  const { players, computers, map, teams, sides, cash, pro, set, seed, endsAt, givesUp, troubles, isOptimized, isTypeScript, isFree } = match
   return [
     '--name', nameOf(match), '--lines', players.map(({ line }) => line).join(','), '--in', [...players.map(({ place }) => place), 'node'].join(','), '--rust', isTypeScript ? '0' : [...players.map(({ threads }) => threads), 1].join(','), '--chips', players.map(({ chips }) => chips).join(','),
     '--computers', String(computers), '--map', String(map), '--sides', sides, '--cash', String(cash), '--seed', String(seed), '--seconds', String(endsAt + MOST_LATE), '--ends', givesUp.map((who, i) => `${who}:${endsAt + i}`).join(','), '--patience', '600',
-    '--every', String(isTypeScript ? EVERY.typescript : EVERY.rust), '--keep', ...(teams ? ['--team', teams] : []), ...(pro ? ['--pro', pro] : []), ...(isOptimized ? ['--large'] : []), ...(isFree ? ['--free'] : []), ...Object.entries(troubles).flatMap(([name, text]) => [`--${name}`, text]), ...planted,
+    '--every', String(isTypeScript ? EVERY.typescript : EVERY.rust), '--keep', ...(teams ? ['--team', teams] : []), ...(pro ? ['--pro', pro] : []), ...(set ? ['--set', String(set)] : []), ...(isOptimized ? ['--large'] : []), ...(isFree ? ['--free'] : []), ...Object.entries(troubles).flatMap(([name, text]) => [`--${name}`, text]), ...planted,
   ]
 }
 
@@ -73,7 +73,8 @@ export function factsOf(result: Result, match: Match): Facts {
     const [, who, frame] = /^(\d+) from \d+ in frame (\d+)/.exec(text) ?? []
     return who ? [{ who: Number(who), from: Number(frame), to: Infinity, isToTheEnd: true, isTwice: false, parts: text }] : []
   })
-  const isKnown = (text: string): boolean => /^\d+ (is another one than|from) \d+ |^in the second game|^the relay has told|^no end|^the program of/.test(text) || (text.startsWith('the game is over for them') && reports.some(report => !report || report.over === null))
+  // Rules that go by themselves are some frames farther when the page hears of the end.
+  const isKnown = (text: string): boolean => /^\d+ (is another one than|from) \d+ |^in the second game|^the relay has told|^no end|^the program of/.test(text) || (text.startsWith('the game is over for them') && (match.isFree || reports.some(report => !report || report.over === null)))
   const whole = reports.find((report, i) => report && !tookStates.some(({ who }) => who === i)) ?? reports.find(report => report)
   return {
     apart: [...apart, ...byText], partings, heardDiffers, tookStates, otherOrders, engines, ends, closedLines, happened, load, others: different.filter(text => !isKnown(text)), hosted: machineSaid ? { said: machineSaid, anew, sent, scores } : null,
