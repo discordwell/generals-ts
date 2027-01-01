@@ -64,6 +64,8 @@ pub struct Person {
     pub life: Option<u32>,
     /// This program has told that page what match this is.
     isMet: bool,
+    /// Until now the same page has shown the match out of the letters of another program, which has gone. So he knows who he is and reads letters, and need not say so first: for somebody far away that is twice the way there and back in which all would stand still.
+    pub goesOn: bool,
     lines: BTreeMap<u8, Link>,
     turn: u8,
     /// When he was here last, with letters that came
@@ -110,6 +112,7 @@ impl Person {
             slot,
             life: None,
             isMet: false,
+            goesOn: false,
             lines: BTreeMap::new(),
             turn: 0,
             goneAt: now,
@@ -157,9 +160,10 @@ impl Person {
     pub fn hasHeard(&self) -> bool {
         self.newsFirst > 0
     }
-    pub fn tellSetup(&mut self, setup: &News) {
+    /// `knows`: it is no news for him who he is, and his letters need not wait until he has read it.
+    pub fn tellSetup(&mut self, setup: &News, knows: bool) {
         self.tell(setup);
-        self.setupAt = Some(self.newsFirst + self.news.len() as u32 - 1)
+        self.setupAt = if knows { None } else { Some(self.newsFirst + self.news.len() as u32 - 1) }
     }
     pub fn tell(&mut self, news: &News) {
         self.tellBytes(news.write())
@@ -468,6 +472,7 @@ impl People {
         }
         // Of a page that this program has never seen, `heard` is what the log says when it is of another program: see play.rs. What others have been told before he came is not news for him: all of it is told him now.
         let isNew = person.life != Some(hello.life) || !person.isMet;
+        person.goesOn = person.life == Some(hello.life) && !person.isMet;
         if isNew {
             if person.life != Some(hello.life) {
                 person.heard = 0
@@ -484,6 +489,7 @@ impl People {
         // What was on its way over the old lines is lost, so he gets everything anew.
         person.series = person.series.max(hello.series);
         person.restart();
+        person.isReady = person.goesOn;
         for (_, sent) in &mut person.news {
             *sent = None
         }

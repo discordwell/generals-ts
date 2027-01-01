@@ -240,7 +240,7 @@ fn who_says_nothing_gets_no_letters_until_he_is_heard_again() {
 
     // Nor before he knows for whom they are: one that has overtaken the news of it over another of the three lines he could not read.
     let ground = Ground { across: 100, wide: 10, high: 10 };
-    person.tellSetup(&News::Setup { number: 1, me: 255, steps: 60, letters: 30, settings: "", players: &[], ground });
+    person.tellSetup(&News::Setup { number: 1, me: 255, steps: 60, letters: 30, settings: "", players: &[], ground }, false);
     person.tell(&News::Seat { slot: 1, is: Is::Out });
     // The first piece of news is from when he came.
     for (here, listens) in [(1, false), (2, true)] {
@@ -293,6 +293,20 @@ fn who_comes_last_to_the_second_machine_is_told_everything_like_the_first() {
     assert_eq!(first, Some(57))
 }
 
+#[test]
+fn whose_page_goes_on_at_another_program_is_there_with_his_first_word_and_a_new_page_has_to_show_that_it_reads() {
+    for (life, isThere) in [(5, true), (6, false)] {
+        let mut second = Table::new();
+        second.people.all[2].life = Some(5);
+        let _line = second.page('b', 2, life, (0, Vec::new()));
+        second.run(60);
+        let person = &mut second.people.all[2];
+        assert_eq!((person.isHere(), person.sees(), person.goesOn), (true, isThere, isThere));
+        // Behind a fault in his letters he has to show it again.
+        person.restart();
+        assert!(!person.sees())
+    }
+}
 /// The machine that has led before had told him of more blocks than the second one has heard of: in a pause nothing is written down, and the line between the two may be longer than his. He was not heard any more until the match was over.
 #[test]
 fn whoever_has_been_told_more_than_the_second_machine_knows_is_heard_there_all_the_same() {

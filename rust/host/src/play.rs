@@ -679,7 +679,8 @@ impl Play {
         let isLate = self.seats[who].isLate;
         let outAt = self.outAt();
         let person = &mut self.people.all[who];
-        person.tellSetup(&setup);
+        // Whoever has lost in the last moment before the other program went watches from now on.
+        person.tellSetup(&setup, person.goesOn && self.seats[who].is != Is::Out);
         // His own army's: that of others is told at the end.
         if self.seats[who].is == Is::Out
             && let Some(score) = self.game.scores(&outAt).iter().find(|it| it.slot == person.slot)
