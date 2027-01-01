@@ -19,11 +19,10 @@
 // Translated to TypeScript and changed: PhysicsUpdate.cpp and PhysicsUpdate.h. Left out: angleBetweenVectors and calcDistSqr, which nobody calls.
 
 import {
-  type AudioEventRTS, CollideModuleInterface, Coord3D, CrushEnum, CrushSquishTestType, DamageInfo, DamageType, DeathType, DISABLEDMASK_ALL, DisabledMaskType, DisabledType,
-  type DynamicAudioEventRTS, type FieldParse, HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData,
-  ModuleInterfaceType, MultiIniFieldParse, NameKeyType, Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface,
-  type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt, StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType,
-  GameLogicRandomValue, isNetworkGame, ref, refTo, sqr, sum2, sum3, RTS,
+  type AudioEventRTS, CollideModuleInterface, Coord3D, CrushEnum, CrushSquishTestType, DamageInfo, DamageType, DeathType, DISABLEDMASK_ALL, DisabledMaskType, DisabledType, type DynamicAudioEventRTS, type FieldParse,
+  HUGE_DAMAGE_AMOUNT, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType, LocomotorSurfaceType, Matrix3D, ModelConditionFlagType, Module, ModuleData, ModuleInterfaceType, MultiIniFieldParse, NameKeyType,
+  Object, ObjectID, ObjectStatusTypes, PathfindLayerEnum, PhysicsBehavior_PhysicsFlagsType, PhysicsTurningType, PI, ProjectileUpdateInterface, type Ref, SECONDS_PER_LOGICFRAME_REAL, Sin, SleepyUpdatePhase, Sqrt,
+  StaticNameKey, Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, Vector3, WWMath, WeaponTemplate, Xfer, XferType, GameLogicRandomValue, isNetworkGame, ref, refTo, sqr, sum2, sum3, RTS, Pro, FXList,
 } from './all.ts'
 import { G } from './globals.ts'
 
@@ -1022,6 +1021,24 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
     G.TheAudio!.addAudioEvent(collisionSound)
   }
 
+  /** A closed fault: a wreck that bounces on mines beside a building harms everybody around it in each frame, and the building comes down. Now it harms what it hits. */
+  crashInto(other: Object, weapon: WeaponTemplate | null): void {
+    const obj = this.getObject()!
+    if (!Pro.repairs) {
+      G.TheWeaponStore!.createAndFireTempWeapon(weapon, obj, obj.getPosition())
+      return
+    }
+    if (!weapon) return
+    const damage = new DamageInfo()
+    damage.in.m_damageType = weapon.getDamageType()
+    damage.in.m_deathType = weapon.getDeathType()
+    damage.in.m_sourceID = obj.getID()
+    damage.in.m_sourcePlayerMask = obj.getControllingPlayer()?.getPlayerMask() ?? 0
+    damage.in.m_amount = weapon.m_primaryDamage
+    other.attemptDamage(damage)
+    FXList.doFXObj(weapon.getFireFX(obj.getVeterancyLevel()), obj)
+  }
+
   /**
    * Resolve the collision between getObject() and other by computing the amount the objects have overlapped, and applying proportional forces to push them apart.
    * Note that this call only applies forces to our object, not to "other". The C++ also works out a mass here, 999999 for what is immobile, and never uses it.
@@ -1200,14 +1217,14 @@ export class PhysicsBehavior extends UpdateModule implements CollideModuleInterf
           if (other.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
             // fall into a building. if a vehicle, blow up. then destroy ourself (not die), regardless.
             if (obj.isKindOf(KindOfType.KINDOF_VEHICLE)) {
-              G.TheWeaponStore!.createAndFireTempWeapon(this.getPhysicsBehaviorModuleData().m_vehicleCrashesIntoBuildingWeaponTemplate, obj, obj.getPosition())
+              this.crashInto(other!, this.getPhysicsBehaviorModuleData().m_vehicleCrashesIntoBuildingWeaponTemplate)
             }
             G.TheGameLogic!.destroyObject(obj)
             return
           } else {
             // fall into a nonbuilding -- whatever. if we're a vehicle, quietly do a little damage.
             if (obj.isKindOf(KindOfType.KINDOF_VEHICLE)) {
-              G.TheWeaponStore!.createAndFireTempWeapon(this.getPhysicsBehaviorModuleData().m_vehicleCrashesIntoNonBuildingWeaponTemplate, obj, obj.getPosition())
+              this.crashInto(other!, this.getPhysicsBehaviorModuleData().m_vehicleCrashesIntoNonBuildingWeaponTemplate)
             }
           }
         }

@@ -607,6 +607,22 @@ export const complained: Scenes = {
     }
     return { fault: lost.length > 0, right: true, says: `${lost.length} sets of buttons lose a power by an upgrade` }
   },
+  wreckOnMines() {
+    const house = strong(put(enemy, building(t => has(t, 'GenerateMinefieldBehavior') && t.getEnergyProduction() > 0), 0, 0))
+    for (let upgrade = G.TheUpgradeCenter!.firstUpgradeTemplate(); upgrade; upgrade = upgrade.friend_getNext()) if (house.affectedByUpgrade(upgrade)) enemy.addUpgrade(upgrade, UpgradeStatusType.UPGRADE_STATUS_COMPLETE)
+    house.updateUpgradeModules()
+    run(30)
+    const mine = [...things()].find(o => kindOf(o, K.KINDOF_MINE) && near(o, 0, 0) < 200)!, car = put(me, tank(), 300, 0), health = healthOf(house), damage = new DamageInfo()
+    const { x: a, y: b, z } = mine.getPosition()!
+    car.setPosition(new Coord3D(a, b, Math.fround(z + 1)))
+    run(1)
+    damage.in.m_damageType = DamageType.DAMAGE_EXPLOSION
+    damage.in.m_deathType = DeathType.DEATH_EXPLODED
+    damage.in.m_amount = 1e5
+    car.attemptDamage(damage)
+    const goes = run(600, () => !isThere(car)), lost = health - healthOf(house)
+    return { fault: lost > 100, right: goes, says: `the building loses ${lost.toFixed(0)} by a wreck beside it` }
+  },
 }
 
 /** The side that somebody has in a scene, where it is not the first */
