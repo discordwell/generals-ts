@@ -100,9 +100,9 @@ export const LANRoomFile = {
 const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', version: 'This page is older than the program of the host. Load it again.' }
 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
-const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const
+export const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const
 
-const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.` } as const
+export const OF_OTHERS = { computer: (name: string) => `A computer plays for ${name}.`, stands: (name: string) => `The army of ${name} stands still.`, allies: (name: string) => `The allies have the army of ${name}.`, back: (name: string) => `${name} is back.` } as const
 
 /** What a page looks like with which the host cannot start, and why. */
 type Difference = '' | 'version' | 'files' | 'browser'

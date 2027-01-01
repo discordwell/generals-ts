@@ -127,6 +127,10 @@ export const NOTE = {
   NAME: 11,
   /** His airfield or carrier: of each of its places 1 when somebody is being made there, and then 1 + the name of who has it */
   PARKING: 12,
+  /** How many boxes there are: in a pile of supplies for whoever sees it, in a truck or on a worker for his own side */
+  BOXES: 13,
+  /** His hole: what rises from it (a look), and then 1 + the name of the building that does so already */
+  HOLE: 14,
   /** What has no place above, for who tries something */
   OTHER: 15,
 } as const

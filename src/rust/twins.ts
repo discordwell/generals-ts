@@ -203,9 +203,8 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   }
   if (mask & PARKING) readPlaces(words, thing)
   if (mask & HOLE) {
-    const hole = thing.getBehaviorModules().find(module => module instanceof RebuildHoleBehavior) as RebuildHoleBehavior
-    hole.m_rebuildTemplate = templates[words.int] ?? null
-    hole.m_reconstructingID = words.int
+    const hole = thing.getBehaviorModules().find(module => module instanceof RebuildHoleBehavior), now = { m_rebuildTemplate: templates[words.int] ?? null, m_reconstructingID: words.int }
+    if (hole) Object.assign(hole, now)
   }
   if (mask & AWAKE) letSleep(thing, words.int !== 0)
   if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)

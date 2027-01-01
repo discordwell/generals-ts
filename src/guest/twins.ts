@@ -22,12 +22,12 @@ import { Out } from './out.ts'
 
 /** `has` in twins.rs */
 const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21,
-  DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25
+  DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, BOXES = 1 << 29, HOLE = 1 << 30
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
 const STATE = { STATUS: 0, DISABLED: 4, UPGRADES: 8, DEEDS: 12, BONUS: 13, WEAPON_SET: 14, MOST: 15, MAKER: 16, BUILDER: 17, COMMANDS: 18 } as const
 const SEEMS = { STATUS: 0, DISABLED: 4, BONUS: 8, TURRET: 9, PITCH: 10 } as const
 /** The notes of a thing that its twin is told. */
-const OF_THINGS = [NOTE.STATE, NOTE.PRODUCTION, NOTE.POWERS, NOTE.WEAPONS, NOTE.SEEMS, NOTE.DISGUISE, NOTE.PARKING]
+const OF_THINGS = [NOTE.STATE, NOTE.PRODUCTION, NOTE.POWERS, NOTE.WEAPONS, NOTE.SEEMS, NOTE.DISGUISE, NOTE.PARKING, NOTE.BOXES, NOTE.HOLE]
 /** Steps of a turn in which the barrel of a gun goes up */
 const PITCHES = 64
 
@@ -488,6 +488,11 @@ export class LetterTwins {
         mask |= WEAPONS
         out.all(weapons)
       }
+      const boxes = this.note(puppet, NOTE.BOXES)
+      if (boxes) {
+        mask |= BOXES
+        out.int(this.words(boxes, 0))
+      }
       if (state) {
         mask |= COMMANDS
         out.text(state.length > STATE.COMMANDS ? this.letters.guest!.text(state[STATE.COMMANDS]!) : '')
@@ -498,6 +503,12 @@ export class LetterTwins {
         mask |= PARKING
         out.int(many)
         for (let n = 0; n < many; n++) out.int(places[n] ? -1 : this.idOf(places[many + n]! - 1))
+      }
+      const hole = this.note(puppet, NOTE.HOLE)
+      if (hole) {
+        mask |= HOLE
+        out.int(this.placeOf.get(this.words(hole, 0)) ?? -1)
+        out.int(this.idOf(this.words(hole, 1) - 1))
       }
       for (const kind of OF_THINGS) puppet.notes[kind] = this.letters.guest!.notes.get(keyOf({ kind, about: puppet.name, isOfThing: true }))?.words ?? null
       puppet.owner = owner

@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -14,7 +14,7 @@ import { NOTE } from '../seen/kinds.ts'
 import { keyOf } from '../seen/letter.ts'
 import { Clocks } from './clocks.ts'
 import { Letters } from './letters.ts'
-import { GuestLine, readerOf } from './line.ts'
+import { GuestLine, readerOf, type SeatNow } from './line.ts'
 import { Lists } from './lists.ts'
 import { Own } from './own.ts'
 import { LetterTwins } from './twins.ts'
@@ -125,6 +125,7 @@ export class GuestMatch {
     }
     game.setEngine(this.engine)
     this.line.onLeave = () => this.room?.leave()
+    this.line.onSeat = (slot, is, was) => this.seat(slot, is, was)
     G.TheGameLogic!.m_onlyShows = true
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
@@ -202,8 +203,16 @@ export class GuestMatch {
     else if (event.kind === 'chat') this.hearChat(event.slot, `[${event.name}] ${event.text}`, game)
     else if (event.kind === 'held') this.say('Paused')
     else if (event.kind === 'goes on') this.say('Resumed')
-    else if (event.kind === 'gone') this.say(`${this.nameOf(event.slot)} has lost the connection.`)
-    else if (event.kind === 'back') this.say(`${this.nameOf(event.slot)} is back.`)
+  }
+  /** The words of every room. */
+  private seat(slot: number, is: SeatNow, was: SeatNow): void {
+    const isMine = slot === this.line!.slot, name = this.nameOf(slot)
+    if (this.letters!.ran === 0) return // All still come.
+    if (is === 'computer') this.say(isMine ? WITHOUT.computer : OF_OTHERS.computer(name))
+    else if (is === 'here' && isMine && was === 'computer') this.say(WITHOUT.back)
+    else if (isMine) return // That his line is gone he reads as in every room.
+    else if (is === 'here' && was !== 'out') this.say(OF_OTHERS.back(name))
+    else if (is === 'gone') this.say(`${name} has lost the connection.`)
   }
   private nameOf(slot: number): string { return this.players.find(player => player.slot === slot)?.name ?? '' }
   private say(text: string): void { G.TheInGameUI!.message('%s', text) }

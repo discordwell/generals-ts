@@ -67,6 +67,8 @@ pub mod NOTE {
     pub const DISGUISE: u8 = 10;
     pub const NAME: u8 = 11;
     pub const PARKING: u8 = 12;
+    pub const BOXES: u8 = 13;
+    pub const HOLE: u8 = 14;
     pub const OTHER: u8 = 15;
 }
 

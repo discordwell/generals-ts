@@ -16,6 +16,8 @@ const WATCHER = 127
 /** Whose letters come: the player's in the engine */
 export const readerOf = ({ me, players }: Pick<Extract<News, { kind: 'setup' }>, 'me' | 'players'>): number => players.find(({ slot }) => slot === me)?.index ?? WATCHER
 
+export type SeatNow = Extract<News, { kind: 'seat' }>['is']
+
 interface Given { bytes: Uint8Array; block: number }
 
 export class GuestLine implements Line {
@@ -27,10 +29,12 @@ export class GuestLine implements Line {
   private given: Given[] = []
   private told: LineEvent[] = []
   private readonly names: ReadonlyMap<number, string>
-  private readonly gone = new Set<number>()
+  private readonly seats = new Map<number, SeatNow>()
   /** What the score is in the end. */
   over: Extract<News, { kind: 'over' }> | null = null
   onLeave: () => void = () => {}
+  /** Somebody is here, gone or out, or a computer plays for him, and it was otherwise before. */
+  onSeat: (slot: number, is: SeatNow, was: SeatNow) => void = () => {}
 
   constructor(slot: number, hosted: HostedLine, letters: Letters, nameOf: (id: number) => number, names: ReadonlyMap<number, string>) {
     this.slot = slot
@@ -51,13 +55,13 @@ export class GuestLine implements Line {
     switch (news.kind) {
       case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: this.names.get(news.slot) ?? '', text: news.text }); break
       case 'pause': this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' }); break
-      case 'seat':
+      case 'seat': {
         // At the beginning all come, and nobody comes back.
-        if (news.is === 'gone') this.told.push({ kind: 'gone', slot: news.slot })
-        else if (news.is === 'here' && this.gone.has(news.slot)) this.told.push({ kind: 'back', slot: news.slot })
-        if (news.is !== 'here') this.gone.add(news.slot)
-        else this.gone.delete(news.slot)
+        const was = this.seats.get(news.slot) ?? 'here'
+        this.seats.set(news.slot, news.is)
+        if (was !== news.is) this.onSeat(news.slot, news.is, was)
         break
+      }
       case 'over':
         this.over = news
         this.letters.isOver = true

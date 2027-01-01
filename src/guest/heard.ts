@@ -8,8 +8,11 @@ import type { Out } from './out.ts'
 /** `Says` in twins.rs */
 const SAY = {
   SHOT: 1, BURST: 2, HIT: 3, EFFECT: 5, SOUND: 6, MESSAGE: 7, EVA: 8, FLOATING: 10, LASER: 11, PARTICLES: 12, LOOP: 13, ANIMATION: 14, FLASH: 15, SCRIPT: 16, UPLINK: 17, RADAR: 18, STREAM: 19, GRID: 21, ANIMATION_AT: 22, MISC_SOUND: 23, HEALED: 24, DETECTED: 25, PING: 26,
-  ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DEBRIS: 36, FADE: 37, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66,
+  ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DEBRIS: 36, FADE: 37, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66, ROPE: 67, ROPES_FALL: 68,
+  GUNS: 29, SWAY: 38,
 } as const
+/** Words of a gun at a window: which, does it flash, its angle, and where it is from the middle of the house */
+const GUN = 6
 /** No thing has such a number. */
 const NOBODYS = 0x40000000
 
@@ -267,6 +270,39 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       out.int(id(1))
       ints(0)
       return true
+    case KIND.ROPE:
+      begins(SAY.ROPE)
+      out.int(who)
+      out.int(number)
+      at([event.x, event.y, event.high])
+      out.real((more[0] ?? 0) / 64)
+      out.real((more[1] ?? 0) / 64)
+      return true
+    case KIND.ROPES_FALL:
+      begins(SAY.ROPES_FALL)
+      out.int(who)
+      ints(0)
+      return true
+    case KIND.SWAY:
+      begins(SAY.SWAY)
+      out.int(who)
+      out.real((more[0] ?? 0) / 1024)
+      out.real((more[1] ?? 0) / 1024)
+      return true
+    case KIND.GUNS: {
+      const count = Math.floor(more.length / GUN)
+      begins(SAY.GUNS)
+      out.int(who)
+      out.int(count)
+      for (let n = 0; n < count; n++) {
+        const gun = more.slice(GUN * n, GUN * n + GUN) as [number, number, number, number, number, number]
+        out.int(gun[0])
+        out.int(gun[1])
+        out.real(gun[2] / 1024)
+        out.place(his!.x + gun[3] / 64, his!.y + gun[4] / 64, his!.z + gun[5] / 64)
+      }
+      return true
+    }
     case KIND.DETECTED:
       begins(SAY.DETECTED)
       out.int(who)
