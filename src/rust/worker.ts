@@ -9,5 +9,5 @@ import { serveThreads } from './thread.ts'
 /** What each thread gets to make its functions: the player's folders. */
 export type Share = GameFile[][]
 
-const serve = serveThreads(message => self.postMessage(message), (share: Share, memory, say) => pageFunctions(share.map(filesFolder), memory, say))
+const serve = serveThreads(message => self.postMessage(message), (share: Share, memory, say) => pageFunctions(share.map(files => filesFolder(files)), memory, say))
 self.addEventListener('message', ({ data }: MessageEvent<ToHelper>) => serve(data))

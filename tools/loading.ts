@@ -43,25 +43,30 @@ interface Loaded {
 /** Runs in the worker: the click, and then all until the first picture of the game. */
 async function load(what: { skirmish?: Skirmish; mission?: string }): Promise<Loaded> {
   const { G, GameMessage_Type } = Engine, logic = G.TheGameLogic!, display = G.TheDisplay!
-  const begun = performance.now(), now = (): number => performance.now() - begun
+  let begun = performance.now()
+  const now = (): number => performance.now() - begun
   const marks: [number, number][] = []
-  const { updateLoadProgress } = logic, { DRAW } = display
+  const { updateLoadProgress } = logic, { draw } = display
   let pictures = 0, longest = 0, last = 0
   logic.updateLoadProgress = function (progress) {
     marks.push([progress, now()])
     updateLoadProgress.call(this, progress)
   }
-  let hasBegun = false
   const isOver = new Promise<void>(resolve => {
-    display.DRAW = function () {
-      hasBegun ||= logic.isLoadingMap()
-      DRAW.call(this)
+    display.draw = function () {
+      draw.call(this)
       pictures++
       longest = Math.max(longest, now() - last)
       last = now()
-      if (hasBegun && !logic.isLoadingMap() && logic.isInGame() && logic.getFrame() > 0) resolve()
+      if (marks.length > 0 && !logic.isLoadingMap() && logic.isInGame() && logic.getFrame() > 0) resolve()
     }
   })
+  if (logic.isInGame() && !logic.isInShellGame()) {
+    // The player goes back to the menu first.
+    logic.clearGameData(false)
+    await new Promise(done => setTimeout(done, 500))
+    begun = performance.now()
+  }
   if (what.skirmish) startSkirmish(what.skirmish)
   else {
     const [campaign, mission] = what.mission!.split(' ')
@@ -74,7 +79,7 @@ async function load(what: { skirmish?: Skirmish; mission?: string }): Promise<Lo
   }
   await isOver
   Object.assign(logic, { updateLoadProgress })
-  Object.assign(display, { DRAW })
+  Object.assign(display, { draw })
   return { marks, end: now(), pictures, longest, sum: `${logic.getObjectCount()} objects` }
 }
 
@@ -122,7 +127,7 @@ const game = await openGame(games, {
 try {
   while (!(await game.ask(() => {
     Engine.GameClient.isMovieAbortRequested = () => true
-    return Engine.G.TheShell?.top() && (!Engine.G.TheWritableGlobalData!.m_shellMapOn || Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 30)
+    return !!Engine.G.TheShell?.top() && (!Engine.G.TheWritableGlobalData!.m_shellMapOn || Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 30)
   }))) await sleep(200)
   await sleep(1000 * Number(values.wait))
   console.log((await game.times()).split('\n')[0])

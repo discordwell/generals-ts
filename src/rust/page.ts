@@ -96,7 +96,7 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   // The logic has a thread of its own, and the picture stays on this one.
   const helpers = isThreaded(module) ? Array.from({ length: threads }, () => helperFrom(new URL(RUST.helper, self.location.href).href)) : []
   const program = await load(module, { words: ['engine'], print }, helpers, {
-    share, functions: memory => ({ ...pageFunctions(share.map(filesFolder), memory, heard), gl: glImports(gl, memory) }), onSaid: letter => heard(letter as Letter), onFailed: failed,
+    share, functions: memory => ({ ...pageFunctions(share.map(files => filesFolder(files)), memory, heard), gl: glImports(gl, memory) }), onSaid: letter => heard(letter as Letter), onFailed: failed,
   })
   const exports = program.exports as unknown as Exports
   initialize(program)

@@ -12,7 +12,7 @@ import { installRecorder } from '../d3d8record.ts'
 import { installRows, removeRows } from '../rows.ts'
 import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
-import { filesFolder, readBefore, readSoFar, Unreadable } from '../disk.ts'
+import { type FilesFolder, filesFolder, type Notes, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
@@ -69,8 +69,9 @@ export interface Start {
   pictures?: number
   /** Null on a page without a relay. */
   rooms?: Rooms | null
-  /** What the last start has read (hosted.ts). */
+  /** What the last start has read, and each of the last maps (hosted.ts). */
   before?: string[]
+  mapsRead?: Record<string, Notes>
 }
 
 /** A file that the browser does not keep, so the page does. Without content it need not any longer. */
@@ -170,7 +171,7 @@ function timeOfPicture(): PictureTime {
   return { frame: pacer?.m_ran ?? 0, at: pacer?.m_ranAt ?? 0, step: 1000 / (engine && !isInRoom ? engine.getFramesPerSecondLimit() : 30), beyond: isInRoom ? FARTHEST : 0, heard: round, isAtOnce: !engine || G.TheDisplay!.isMoviePlaying() || G.TheGameLogic!.isLoadingMap(), isCameraTold: engine !== null && pacer!.movesCamera() }
 }
 
-async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, before = [] }: Start): Promise<void> {
+async function start({ isGenerals = false, zeroHour, generals, width, height, words, skirmish, fast, held, isCardIdle, painter, unkept = [], rooms = null, before = [], mapsRead = {} }: Start): Promise<void> {
   const began = performance.now()
   await kept.open()
   for (const { path, source } of unkept) kept.bring(path, new Uint8Array(await source.arrayBuffer()))
@@ -186,14 +187,15 @@ async function start({ isGenerals = false, zeroHour, generals, width, height, wo
   Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => (held ? new Date(1000) : new Date())
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
+  const folder = (game: 'zeroHour' | 'generals', files: GameFile[]): FilesFolder => filesFolder(files, mapsRead[game], notes => link.send('read map', { game, notes }))
   if (isGenerals) {
     playGenerals()
-    mountFolder('', filesFolder(generals))
+    mountFolder('', folder('generals', generals))
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Language', languageOf(generals, '.big'))
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'Version', (1 << 16) | 8)
   } else {
-    mountFolder('', filesFolder(zeroHour))
-    mountFolder('C:\\Generals\\', filesFolder(generals))
+    mountFolder('', folder('zeroHour', zeroHour))
+    mountFolder('C:\\Generals\\', folder('generals', generals))
     await mountPageMaps()
     setStringInRegistry('HKEY_LOCAL_MACHINE', GENERALS_REGISTRY_PATH, 'InstallPath', 'C:\\Generals\\')
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', languageOf(zeroHour, 'zh.big'))

@@ -5155,10 +5155,11 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     this.m_isMapReady = true
-    if (Large.on) {
-      this.readLogicalExtent()
-      prepareGrounds(largeMap())
-    }
+    if (Large.on) this.readLogicalExtent() // The first units are put on the map before the queue asks for it.
+  }
+  /** For large battles, when all objects of the map are there */
+  prepareGrounds(): void {
+    if (Large.on) prepareGrounds(largeMap())
   }
   getCell(layer: PathfindLayerEnum, x: number, y: number): PathfindCell | null {
     if (x >= this.m_extent.lo.x && x <= this.m_extent.hi.x && y >= this.m_extent.lo.y && y <= this.m_extent.hi.y) {

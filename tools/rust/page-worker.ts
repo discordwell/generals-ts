@@ -19,7 +19,7 @@ self.addEventListener('message', async ({ data: { program, words, threads, share
     const module = await WebAssembly.compileStreaming(fetch(program))
     // One more than the program needs for work that is cut into parts, for something that goes on beside it.
     const helpers = isThreaded(module) && mayShare() ? Array.from({ length: threads }, () => helperFrom('thread.js')) : []
-    const functions = (memory: () => WebAssembly.Memory) => pageFunctions(share.map(filesFolder), memory, sayLetter)
+    const functions = (memory: () => WebAssembly.Memory) => pageFunctions(share.map(files => filesFolder(files)), memory, sayLetter)
     const loaded = await load(module, { words, environment: [`THREADS=${threads}`], print }, helpers, { share, functions, onSaid: letter => sayLetter(letter as Letter) })
     const code = main(loaded)
     // What the helpers have said is on its way.

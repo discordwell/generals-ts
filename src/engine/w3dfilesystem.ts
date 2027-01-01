@@ -95,6 +95,8 @@ export class GameFileClass implements FileClass {
     }
     return this.m_filename
   }
+  /** Not in the C++ */
+  Get_Path(): string { return this.m_filePath }
   Is_Available(): boolean { return this.m_fileExists }
   Is_Open(): boolean { return this.m_theFile !== null }
   /** Only for reading. */

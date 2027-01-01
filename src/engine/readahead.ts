@@ -1,43 +1,122 @@
-// Not in the C++, which reads all models of a kind of object when the first one is made, in the middle of a frame, and their textures when they are first drawn. Here the models of what the players of a
-// game can build, and of what the scripts of the map can make, are read before that, in the colours of the players and with their textures, in time that is left over. No result can tell when a file was read.
+// Not in the C++, which reads all models of a kind of object when the first one is made, in the middle of a frame, and their textures with them. Here the loading screen reads the models of what stands on the
+// map, all their files at once, and the textures of what is in sight when the game begins. All others, and the models of what the players of a game can build and of what the scripts of the map can make, are read in time
+// that is left over, in the colours of the players. No result can tell when a file was read.
 
 import {
-  Clock, Crate, G, MAX_COMMANDS_PER_SET, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, ThingTemplate, TimeOfDay, W3DDisplay, WeaponTemplate,
-  WeaponTemplateSet, Weather, WW3D,
+  Coord3D, Crate, type Drawable, G, type GameInfo, Large, MAX_COMMANDS_PER_SET, MAX_MP_STARTING_UNITS, MAX_SLOTS, MapObject, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type TextureClass, ThingTemplate, TimeOfDay, W3DDisplay, W3DModelDraw, W3DPropDrawModuleData, W3DTreeDrawModuleData, WeaponTemplate,
+  WeaponTemplateSet, Weather, endReading, expectFiles, largeMap, pathOfArt, pathOfTexture, toLower,
 } from './all.ts'
 
-/** Each step says whether what it has read is needed at once. */
-let files: Generator<boolean> | null = null
+let files: Generator<void> | null = null
+
+/** The same for the ways of large battles. What they say is the same whenever it is worked out. */
+let ways: Generator<void> | null = null
+let isWaysTurn = false
+
+/** Nobody had time yet since the game was loaded, so its first picture belongs to that. */
+let isLoaded = true
 
 /** At the start of a game. */
 export function startReadingAhead(): void {
+  isLoaded = false
   files = readFiles()
+  ways = Large.on ? largeMap().workOutWays() : null
 }
 
-/** Reads one model or texture. False when all are there, or the game is over. */
+/** Reads one model or texture, or works out some ways. False when all is there, or the game is over. */
 export function readAhead(): boolean {
-  if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame() || files?.next().done) files = null
-  return files !== null
+  if (!isLoaded) endReading()
+  isLoaded = true
+  if (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame()) files = ways = null
+  isWaysTurn = ways !== null && (files === null || !isWaysTurn)
+  if (isWaysTurn) {
+    if (ways!.next().done) ways = null
+  } else if (files?.next().done) files = null
+  return files !== null || ways !== null
 }
 
-/** Milliseconds that the loading screen may stay longer. */
-const LONGER = 2000
-/** While the loading screen is still there: the first objects of the players, and what those can build. */
-export function readFirst(): void {
-  if (G.TheGameLogic!.isInShellGame()) return
-  const begun = Clock.timeGetTime()
-  while (files?.next().value === true && Clock.timeGetTime() - begun < LONGER);
+const isThere = (model: string): boolean => W3DDisplay.m_assetManager!.Render_Obj_Exists(model)
+/** The files of all models of such a thing, as it can look at this time of day and in this weather, that are not there yet. */
+function* modelFiles(thing: ThingTemplate): Generator<string> {
+  const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
+  const info = thing.getDrawModuleInfo()
+  for (let i = 0; i < info.getCount(); i++) {
+    const data = info.getNthData(i)!, model = data.getAsW3DModelDrawModuleData()
+    for (const state of model?.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) ?? []) {
+      if (state.m_modelName !== '' && !isThere(state.m_modelName)) yield `${state.m_modelName}.w3d`
+      const animation = state.m_animations[0]?.getName() ?? ''
+      if (animation.includes('.')) yield `${animation.slice(animation.indexOf('.') + 1)}.w3d`
+    }
+    // Trees and what lies around
+    if (data instanceof W3DTreeDrawModuleData || data instanceof W3DPropDrawModuleData) if (data.m_modelName !== '' && !isThere(data.m_modelName)) yield `${data.m_modelName}.w3d`
+  }
+}
+
+/** Before the first object of a map is made */
+export function readModelsOfMap(game: GameInfo | null): void {
+  const things = new Set<ThingTemplate>()
+  for (let obj = MapObject.getFirstMapObject(); obj; obj = obj.getNext()) {
+    const thing = obj.getThingTemplate()
+    if (thing) things.add(thing)
+  }
+  for (let i = 0; game && i < MAX_SLOTS; i++) {
+    const slot = game.getSlot(i)!, side = slot.isOccupied() ? G.ThePlayerTemplateStore!.getNthPlayerTemplate(slot.getPlayerTemplate()) : null
+    for (const name of side ? [side.getStartingBuilding(), ...Array.from({ length: MAX_MP_STARTING_UNITS }, (_, unit) => side.getStartingUnit(unit))] : []) {
+      const thing = name === '' ? null : G.TheThingFactory!.findTemplate(name, false)
+      if (thing) things.add(thing)
+    }
+  }
+  const names = new Set<string>()
+  for (const thing of things) for (const name of modelFiles(thing)) names.add(toLower(name))
+  expectArt(names, pathOfArt)
+}
+function expectArt(names: Iterable<string>, pathOf: (name: string) => string | null): void {
+  const paths: string[] = []
+  for (const name of names) {
+    const path = pathOf(name)
+    if (path !== null) paths.push(path)
+  }
+  expectFiles(paths)
+}
+
+/** In units of the world around the middle of the picture */
+const IN_SIGHT = 600
+let middle = new Coord3D()
+/** The textures of what is around the place where the game begins. */
+export function readInSight(place: Coord3D): void {
+  middle = place
+  const waiting: TextureClass[] = []
+  for (const drawable of byDistance(IN_SIGHT)) for (const model of modelsOf(drawable)) waiting.push(...waitingTextures(model))
+  expectArt(new Set(waiting.map(texture => texture.Get_Full_Path())), pathOfTexture)
+  // Where the crate draws it asks for those that it needs.
+  if (!Crate.rows) for (const texture of waiting) if (!texture.Is_Initialized()) texture.Init()
+}
+function byDistance(most: number): Drawable[] {
+  const near: { drawable: Drawable; distance: number }[] = []
+  for (let drawable = G.TheGameClient!.firstDrawable(); drawable; drawable = drawable.getNextDrawable()) {
+    const { x, y } = (drawable.getObject() ?? drawable).getPosition()!, distance = Math.hypot(x - middle.x, y - middle.y)
+    if (distance <= most) near.push({ drawable, distance })
+  }
+  return near.sort((a, b) => a.distance - b.distance).map(({ drawable }) => drawable)
+}
+function* modelsOf(drawable: Drawable): Generator<RenderObjClass> {
+  for (const module of drawable.getDrawModules()) {
+    const model = module instanceof W3DModelDraw ? module.getRenderObject() : null
+    if (model) yield model
+  }
+}
+function* waitingTextures(model: RenderObjClass): Generator<TextureClass> {
+  const material = model.Get_Material_Info()
+  for (let i = 0; material && i < material.Texture_Count(); i++) if (!material.Peek_Texture(i).Is_Initialized()) yield material.Peek_Texture(i)
+  for (let i = 0; i < model.Get_Num_Sub_Objects(); i++) yield* waitingTextures(model.Get_Sub_Object(i)!)
 }
 
 function* readTextures(model: RenderObjClass): Generator<void> {
-  const material = model.Get_Material_Info()
-  for (let i = 0; material && i < material.Texture_Count(); i++) {
-    const texture = material.Peek_Texture(i)
+  for (const texture of waitingTextures(model)) {
     if (texture.Is_Initialized()) continue
     texture.Init()
     yield
   }
-  for (let i = 0; i < model.Get_Num_Sub_Objects(); i++) yield* readTextures(model.Get_Sub_Object(i)!)
 }
 
 /** Whether the engine will turn or move bones of this model itself: turrets, barrels and wheels. */
@@ -60,10 +139,7 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
       const files = `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
       if (!known.has(files)) {
         known.add(files)
-        // With small pictures for the time being, textures are not read together with the model that has them, but one by one.
-        WW3D.Set_Thumbnail_Enabled(true)
         const model = state.readFiles(scale)
-        WW3D.Set_Thumbnail_Enabled(false)
         yield
         if (model && Crate.rows?.learn(model, thing, willHold(model, data, state))) {
           learnt.add(files)
@@ -120,8 +196,8 @@ function* namesInScripts(): Generator<[string, Player | null]> {
   }
 }
 
-/** The nearest first: what the first objects of the players can build, then what that can build, and so on; then what the scripts bring, and last what all of these name. */
-function* readFiles(): Generator<boolean> {
+/** What stands on the map, the nearest first. Then what the first objects of the players can build, then what that can build, and so on; then what the scripts bring, and last what all of these name. */
+function* readFiles(): Generator<void> {
   const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
   const things: { thing: ThingTemplate; color: number | null }[] = []
   const known = new Set<string>(), learnt = new Set<string>()
@@ -137,19 +213,17 @@ function* readFiles(): Generator<boolean> {
     const player = obj.getControllingPlayer()
     if (player?.isPlayableSide()) add(obj.getTemplate(), colorOf(player))
   }
-  const objects = things.length
-  let first = objects
   let at = 0
-  function* readThings(): Generator<boolean> {
+  function* readThings(): Generator<void> {
     for (; at < things.length; at++) {
-      if (at === objects) first = things.length
       const { thing, color } = things[at]!
-      for (const _ of readModels(thing, color, known, learnt)) yield at < first
+      yield* readModels(thing, color, known, learnt)
       const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())
       for (let i = 0; commandSet && i < MAX_COMMANDS_PER_SET; i++) add(commandSet.getCommandButton(i)?.getThingTemplate() ?? null, color)
     }
   }
   yield* readThings()
+  if (!Crate.rows) for (const drawable of byDistance(Infinity)) for (const model of modelsOf(drawable)) yield* readTextures(model)
   for (const [name, player] of namesInScripts()) add(G.TheThingFactory!.findTemplate(name), colorOf(player))
   yield* readThings()
   // The list grows on the way.

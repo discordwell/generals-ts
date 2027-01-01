@@ -27,6 +27,16 @@ export interface DiskFolder {
   list(path: string): DiskEntry[]
   /** Fills the buffer with what stands in the file from `offset` on. Returns the number of bytes. */
   read(path: string, offset: number, buffer: Uint8Array): number
+  /** These pieces are read next, and what was expected before is not any more. For whoever reads many at once faster than one after the other. */
+  expect?(pieces: readonly DiskPiece[]): void
+  /** What is read from now on until the end belongs to this: a map that is loaded. Whoever has kept which pieces it was the last time reads them together now. */
+  begin?(what: string): void
+  end?(): void
+}
+export interface DiskPiece {
+  path: string
+  offset: number
+  size: number
 }
 
 /** A file or folder of the player. A folder is listed once: these files stay as they are while the game runs. */
@@ -74,10 +84,23 @@ function findNode(key: string): DiskNode | null {
 }
 
 /** Where a file of the player lies, for a library that reads it by itself, as Miles does with a stream. */
-export function findDiskFile(path: string): { folder: DiskFolder; path: string } | null {
+export function findDiskFile(path: string): { folder: DiskFolder; path: string; entry: DiskEntry } | null {
   if (XferDisk.files.entries.has(pathKey(path))) return null
   const node = findNode(pathKey(path))
   return node && !node.entry.isDirectory ? node : null
+}
+
+/** Tells each of the player's folders what is read next. */
+export function expectPieces(pieces: ReadonlyMap<DiskFolder, readonly DiskPiece[]>): void {
+  for (const { folder } of mounted.values()) folder.expect?.(pieces.get(folder) ?? [])
+}
+
+/** What is read until endReading belongs to this. */
+export function beginReading(what: string): void {
+  for (const { folder } of mounted.values()) folder.begin?.(what)
+}
+export function endReading(): void {
+  for (const { folder } of mounted.values()) folder.end?.()
 }
 
 /** With mode 0: is there a file or a folder? */

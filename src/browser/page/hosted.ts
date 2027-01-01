@@ -1,5 +1,6 @@
 // The games that the program on this machine has found (tools/host/search.ts). Its address has a ticket at the end, and for that this page alone gets the files, from a port of their own (tools/host/files.ts).
 
+import type { Notes } from '../disk.ts'
 import type { Games } from './folders.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 
@@ -36,3 +37,8 @@ export const readLast = (isGenerals?: boolean): string[] => ofBrowser.read<strin
 export function rememberRead(read: string[], isGenerals?: boolean): void {
   if (read.length > 0) ofBrowser.set(readIn(isGenerals), JSON.stringify(read))
 }
+
+/** The same for each of the last maps, by the folder of the game. Whoever plays one of them again has its files at once. */
+const MAPS = 'read maps'
+export const mapsRead = (): Record<string, Notes> => ofBrowser.read<Record<string, Notes>>(MAPS) ?? {}
+export const rememberMaps = (game: string, notes: Notes): void => ofBrowser.set(MAPS, JSON.stringify({ ...mapsRead(), [game]: notes }))

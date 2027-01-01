@@ -33,7 +33,7 @@ import {
   TheKey_multiplayerStartIndex, TheKey_originalOwner, TheKey_playerAllies, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerEnemies, TheKey_playerFaction,
   TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_skirmishDifficulty, TheKey_teamIsSingleton,
   TheKey_teamName, TheKey_teamOwner, ThingTemplate, TimeOfDay, UpdateModule, UpdateSleepTime, VictoryType, WaterTransparencySetting, Waypoint, WeatherSetting, WindowLayout, Xfer,
-  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, readFirst, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles,
+  XferCRC, XferDeepCRC, XferMode, XferType, giveBackRules, isNetworkGame, isOrderHarmless, keepRules, normalizeAngle, beginReading, readInSight, readModelsOfMap, toLower, ref, refTo, startReadingAhead, SleepyUpdate, Large, RULES_LARGE_BATTLES, enforceProRules, Pro, repairFiles,
 } from './all.ts'
 
 const fround = Math.fround
@@ -742,6 +742,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     populateRandomSideAndColor(game)
     populateRandomStartPosition(game)
 
+    if (!TheGlobalData.m_headless) beginReading(toLower(TheGlobalData.m_mapName))
+
     //****************************//
     // Start the LoadScreen Now!	//
     //****************************//
@@ -980,6 +982,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP)
+
+    if (!TheGlobalData.m_headless) readModelsOfMap(game)
 
     // Special case, load any bridge map objects.
     for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
@@ -1223,8 +1227,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         G.TheGameClient!.preloadAssets(TheGlobalData.m_timeOfDay)
       }
     }
+    if (!loadingSaveGame) G.TheAI!.pathfinder()!.prepareGrounds()
     startReadingAhead()
-    if (!TheGlobalData.m_headless && !loadingSaveGame) readFirst()
 
     // put this here somewhat randomly.
     G.TheControlBar!.hideCommunicator(false)
@@ -1253,23 +1257,17 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
     this.updateLoadProgress(LOAD_PROGRESS_POST_STARTING_CAMERA)
 
     const way = findNamedWaypoint(startingCamName)
-    if (way) {
-      const pos = way.getLocation()!.clone()
-      G.TheTacticalView!.lookAt(pos)
-    } else {
-      // Just look somewhere.  lookAt does some terrain specific setup, so it is good
-      // to call it.  jba
-      const pos = new Coord3D()
-      pos.x = 50
-      pos.y = 50
-      pos.z = 0
-      G.TheTacticalView!.lookAt(pos)
-    }
+    // Just look somewhere.  lookAt does some terrain specific setup, so it is good
+    // to call it.  jba
+    const startingCamPos = way ? way.getLocation()!.clone() : new Coord3D(50, 50, 0)
+    G.TheTacticalView!.lookAt(startingCamPos.clone())
 
     // Set up the camera height based on the map height & globalData.
     G.TheTacticalView!.initHeightForMap()
     G.TheTacticalView!.setAngleAndPitchToDefault()
     G.TheTacticalView!.setZoomToDefault()
+
+    if (!TheGlobalData.m_headless) readInSight(startingCamPos)
 
     // update the loadscreen
     this.updateLoadProgress(LOAD_PROGRESS_POST_STARTING_CAMERA_2)
@@ -2446,6 +2444,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         // that objects can move on. Also, map objects need recalculation. jba.
         //
         G.TheAI!.pathfinder()!.newMap()
+        G.TheAI!.pathfinder()!.prepareGrounds()
       }
     }
 

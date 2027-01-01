@@ -161,6 +161,7 @@ class TextureLoadTaskClass {
   private End_Load(): void {
     this.Unlock_Surfaces()
     D3D8.Shows?.(this.D3DTexture!, this.File!)
+    TextureLoader.loaded += this.File!.length
     // The pixels are let go. Textures that take the colour of a player are read once more.
     if (this.Texture.Is_Reducible()) this.D3DTexture!.PreLoad()
     this.Apply()
@@ -314,6 +315,8 @@ const Power_Of_Two = (size: number, max: number): number => {
 }
 
 export class TextureLoader {
+  /** Not in the C++: bytes of the files of all textures since W3DDisplay has set it back. */
+  static loaded = 0
 
   /** Modify given texture size to nearest valid size on current hardware. */
   static Validate_Texture_Size(width: Ref<number>, height: Ref<number>, depth: Ref<number>): void {

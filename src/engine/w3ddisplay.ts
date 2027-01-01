@@ -31,7 +31,7 @@ import {
   CellShroudStatus, ClipLine2D, Clock, type Coord3D, Crate, D3D8, D3DLOCKED_RECT, D3DLOCK_READONLY, D3D_OK, DX8Wrapper, Debug_Statistics, Display, Display_DrawImageMode, type DisplayString,
   DynamicGameLODLevel, File_access, G, GameMakeColor, ICoord2D, IRegion2D, type Image, ImageStatus, LightClass, LightClass_FlagsType, LightClass_LightType, Matrix3D,
   PATHFIND_CELL_SIZE_F, type RGBColor, RTS2DScene, RTS3DInterfaceScene, RTS3DScene, RectClass, type Ref, Render2DClass, type RenderObjClass, type ResolutionDescClass,
-  SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
+  SortingRendererClass, StaticGameLODLevel, TerrainLOD, type TextureClass, TextureLoader, type TimeOfDay, Vector2, Vector3, type VideoBuffer, VideoBuffer_Type, type VideoStreamInterface,
   W3DAssetManager, W3DFileSystem, W3DShaderManager, W3DVideoBuffer, type W3DView, W3DViewFile, WW3D, WW3DErrorType, WWMath, _AggregateLoader, _ParticleEmitterLoader, ref, toInt,
   isNetworkGame, translate_AsciiString,
 } from './all.ts'
@@ -224,7 +224,8 @@ export class W3DDisplay extends Display {
     if (WW3D.Init(null) !== WW3DErrorType.WW3D_ERROR_OK) throw new Error('ERROR_INVALID_D3D') // failed to initialize.
 
     WW3D.Enable_Static_Sort_Lists(true)
-    WW3D.Set_Thumbnail_Enabled(false)
+    // False in the C++, where a texture is read with the first model that has it. Here it is read when it is first drawn, or before that by readahead.ts.
+    WW3D.Set_Thumbnail_Enabled(true)
     WW3D.Set_Screen_UV_Bias(true) // this makes text look good :)
     WW3D.Set_Texture_Bitdepth(32)
 
@@ -1061,6 +1062,9 @@ export class W3DDisplay extends Display {
 
   override doSmartAssetPurgeAndPreload(usageFileName: string | null): void {
     if (!W3DDisplay.m_assetManager || !usageFileName) return
+    // The C++ throws away before each map what the one before has loaded. Here it stays, and the next game begins sooner, until it has become a lot.
+    if (TextureLoader.loaded < MOST_LOADED) return
+    TextureLoader.loaded = 0
 
     const names: string[] = []
     const f = G.TheFileSystem!.openFile(usageFileName, File_access.READ | File_access.TEXT)
@@ -1078,6 +1082,9 @@ export class W3DDisplay extends Display {
     W3DDisplay.m_assetManager.Free_Assets_With_Exclusion_List(names)
   }
 }
+
+/** Bytes of textures, as they stand in their files, that stay from game to game */
+const MOST_LOADED = 200_000_000
 
 const isResolutionSupported = (res: ResolutionDescClass): boolean => res.BitDepth >= 24 && res.Width >= MIN_DISPLAY_RESOLUTION_X
 

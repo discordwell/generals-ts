@@ -29,12 +29,16 @@ async function openFound(path: string): Promise<FileHandle> {
 
 /** Bytes that are read at once. */
 const PIECE = 1 << 20
-async function* piecesOf(handle: FileHandle, start: number, end: number): AsyncGenerator<Uint8Array> {
-  for (let at = start; at < end;) {
-    const { bytesRead, buffer } = await handle.read(Buffer.allocUnsafe(Math.min(PIECE, end - at)), { position: at })
-    if (bytesRead === 0) throw new Error('The file has become shorter.')
-    yield buffer.subarray(0, bytesRead)
-    at += bytesRead
+/** No answer is longer. */
+const MOST = 2 ** 31
+async function* piecesOf(handle: FileHandle, parts: readonly [start: number, end: number][]): AsyncGenerator<Uint8Array> {
+  for (const [start, end] of parts) {
+    for (let at = start; at < end;) {
+      const { bytesRead, buffer } = await handle.read(Buffer.allocUnsafe(Math.min(PIECE, end - at)), { position: at })
+      if (bytesRead === 0) throw new Error('The file has become shorter.')
+      yield buffer.subarray(0, bytesRead)
+      at += bytesRead
+    }
   }
 }
 
@@ -70,7 +74,8 @@ export async function shareFiles(found: Games, page: string): Promise<Share> {
       'content-type': type, 'content-length': length, 'access-control-allow-origin': page, 'cache-control': 'no-store', 'cross-origin-resource-policy': 'same-origin', 'x-content-type-options': 'nosniff',
     })
     if (!isFromHere(socket.remoteAddress) || headers.host !== host || headers.origin !== page || method !== 'GET') return nothing()
-    const [, word, number, from, to] = /^\/([0-9a-f]{64})(?:\/(\d+)\?(\d+)-(\d+))?$/.exec(url) ?? []
+    // One part of a file or several, one behind the other: 10-20,50-70
+    const [, word, number, wanted] = /^\/([0-9a-f]{64})(?:\/(\d+)\?(\d+-\d+(?:,\d+-\d+)*))?$/.exec(url) ?? []
     if (word === undefined) return nothing()
     if (number === undefined) {
       if (!isSame(word, key) && !take(word)) return nothing()
@@ -78,15 +83,16 @@ export async function shareFiles(found: Games, page: string): Promise<Share> {
       return void begin('application/json', body.length).end(body)
     }
     const file = files[Number(number)]
-    const start = Number(from), end = Math.min(Number(to), file?.size ?? 0)
-    if (!isSame(word, key) || !file || start >= end) return nothing()
+    const parts = wanted!.split(',').map(part => part.split('-').map(at => Math.min(Number(at), file?.size ?? 0)) as [number, number])
+    const length = parts.reduce((sum, [start, end]) => sum + end - start, 0)
+    if (!isSame(word, key) || !file || parts.some(([start, end]) => start >= end) || length > MOST) return nothing()
     if (!opened.has(file)) opened.set(file, openFound(file.source as string))
     const handle = await opened.get(file)!.catch(() => null)
     if (!handle) {
       opened.delete(file) // Another program may hold it for a moment.
       return nothing()
     }
-    pipeline(piecesOf(handle, start, end), begin('application/octet-stream', end - start), () => {}) // The browser may turn away before the end.
+    pipeline(piecesOf(handle, parts), begin('application/octet-stream', length), () => {}) // The browser may turn away before the end.
   }
 
   const server = createServer({ keepAliveTimeout: 3_600_000 }, (request, response) => void answer(request, response).catch(() => response.destroy()))

@@ -143,6 +143,11 @@ export class LargeMap {
       for (let j = tileAt(pos.y - radius, y, height); j <= tileAt(pos.y + radius, y, height); j++) this.touch(i * tilesY + j)
     }
   }
+  /** Works out the ways through the tiles of all grounds, a few with each step, so that the first order that leads across the whole map does not have to. */
+  *workOutWays(): Generator<void> {
+    let count = 0
+    for (const ground of this.grounds) for (const one of [ground, ground.forOthers()]) for (let tile = 0; one && tile < this.tileCount; tile++) if (one.fields[tile]!.workOut() && ++count % 4 === 0) yield
+  }
   sheetOf(cell: number): LargeSheet {
     let i = this.sheets.length - 1
     while (cell < this.sheets[i]!.firstCell) --i
@@ -192,6 +197,8 @@ class TileFields {
     this.gate = gate
     this.part = partsOf(gate)
   }
+  /** Before somebody asks. Returns false if it was done. */
+  workOut(): boolean { return !this.m_between && this.between.length > 0 }
   /** From gate to gate: to slot s from slot t at s * (number of gates) + t */
   get between(): Uint16Array {
     if (this.m_between) return this.m_between
@@ -358,6 +365,8 @@ export class LargeGround {
     this.crowd.renew()
     return this.crowd
   }
+  /** The crowd's as it is, or null if no crowd has asked */
+  forOthers(): LargeGround | null { return this.crowd }
   /** Makes anew what the cells that have changed belong to. */
   renew(): void {
     const changed = this.base ? this.readBase(this.base) : this.readTouched()
@@ -490,16 +499,22 @@ export class LargeGround {
     const isClear = (this.surfaces & LocomotorSurfaceType.LOCOMOTORSURFACE_GROUND) !== 0 && this.map.isClear(tile, radius)
     // What lies `radius` cells beside the tile counts too.
     const size = TILE + 2 * radius
+    let closed = 0
     if (!isClear) {
       if (beside.length < size * size) beside = new Uint8Array(size * size)
       for (let x = Math.max(fromX - radius, 0); x < Math.min(toX + radius, width); x++) {
         for (let y = Math.max(fromY - radius, 0), cell = x * height + y, at = (x - fromX + radius) * size + y - fromY + radius; y < Math.min(toY + radius, height); y++, cell++, at++) {
           const type = types[cell]!
-          beside[at] = type === PathfindCell_CellType.CELL_OBSTACLE ? this.isCellOpen(sheet, cell) ? 0 : EXTRA_AT_BUILDING : this.openTypes[type] ? 0 : EXTRA_TIGHT
+          closed |= beside[at] = type === PathfindCell_CellType.CELL_OBSTACLE ? this.isCellOpen(sheet, cell) ? 0 : EXTRA_AT_BUILDING : this.openTypes[type] ? 0 : EXTRA_TIGHT
         }
       }
     }
     let isNew = this.fields[tile] === NO_FIELDS
+    if (isClear && isNew && !this.isInside) {
+      for (let x = fromX; x < toX; x++) this.cells.fill(1, sheet.firstCell + x * height + fromY, sheet.firstCell + x * height + toY)
+      this.kinds[tile] = PLAIN | OPEN
+      return true
+    }
     let kind = PLAIN | OPEN
     for (let x = fromX; x < toX; x++) {
       for (let y = fromY, cell = x * height + y, at = (x - fromX + radius) * size + radius; y < toY; y++, cell++, at++) {
@@ -510,7 +525,7 @@ export class LargeGround {
           else if (type === PathfindCell_CellType.CELL_OBSTACLE && this.isSite(sheet.cells, cell)) cost = SITE
           else {
             let extra = type === PathfindCell_CellType.CELL_CLIFF ? EXTRA_CLIFF : pinched[cell] ? EXTRA_PINCHED : 0
-            for (let i = Math.max(x - radius, 0); i <= Math.min(x + radius, width - 1); i++) {
+            for (let i = Math.max(x - radius, 0); closed && i <= Math.min(x + radius, width - 1); i++) {
               for (let j = Math.max(y - radius, 0), by = at + (i - x) * size + j - y; j <= Math.min(y + radius, height - 1); j++, by++) {
                 if (beside[by]) extra = Math.max(extra, (radius + 1 - Math.max(Math.abs(i - x), Math.abs(j - y))) * beside[by]!)
               }
@@ -802,7 +817,7 @@ export function largeMap(): LargeMap {
   return pathfinder.m_large ??= new LargeMap(pathfinder)
 }
 
-/** Makes the grounds for all that can be built and moves on the ground, at the start of a game, so that no order has to wait for them. */
+/** Makes the grounds for all that can be built and moves on the ground, at the start of a game when everything stands in its place, so that no order has to wait for them. */
 export function prepareGrounds(map: LargeMap): void {
   const radius = intRef()
   const center = ref(false)

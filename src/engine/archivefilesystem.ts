@@ -135,7 +135,7 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
    * Not in the C++. Zero Hour brings some hundred textures of the first game along once more, with half the width and height, and finds these first. The larger one is taken where it shows the same:
    * the smallest levels of both, whose blocks are the last of the file, have the same colours. A few are other pictures, or have another meaning of alpha.
    */
-  private lookForLarger(filename: string): void {
+  lookForLarger(filename: string): void {
     const key = keyOf(filename), larger = this.m_larger.get(key)
     if (larger === undefined) return
     this.m_larger.delete(key)
@@ -144,6 +144,12 @@ export abstract class ArchiveFileSystem extends SubsystemInterface {
     if (small && large && isSamePicture(small, large)) larger.files.set(larger.name, larger.archive)
     small?.close()
     large?.close()
+  }
+
+  /** The two archives between which lookForLarger has to settle for this file, or null */
+  candidatesFor(filename: string): ArchiveFile[] | null {
+    const larger = this.m_larger.get(keyOf(filename))
+    return larger ? [this.m_archiveFileMap.get(larger.files.get(larger.name)!)!, this.m_archiveFileMap.get(larger.archive)!] : null
   }
 
   loadMods(): void {

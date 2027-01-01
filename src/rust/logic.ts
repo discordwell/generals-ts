@@ -138,7 +138,7 @@ export class RustLogic {
       if (isError) complaints.push(line)
     }
     const program = await load(module, { words: ['engine'], print }, helpers, {
-      share, functions: memory => pageFunctions(share.map(filesFolder), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+      share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
     })
     initialize(program)
     return new RustLogic(program, count, complaints, tellMissing)

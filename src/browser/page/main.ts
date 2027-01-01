@@ -1,6 +1,7 @@
 // The page: the player chooses the folders, and a worker runs the game. This thread shows the worker's pictures and tells it what the player does.
 
 import { attachBink } from '../bink-page.ts'
+import type { Notes } from '../disk.ts'
 import { attachDesktop, saveFile } from '../desktop-page.ts'
 import { attachInput, type Input } from '../input-page.ts'
 import { type Link, linkTo } from '../link.ts'
@@ -14,7 +15,7 @@ import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
 import { type Games, missingLine, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
-import { gamesOfHost, hasOwnFolder, keepOwnFolder, readLast, rememberRead } from './hosted.ts'
+import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
@@ -157,7 +158,7 @@ function play(more: Partial<Start> = {}): void {
   attachDesktop(link)
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), before: readLast(more.isGenerals), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })
@@ -245,6 +246,7 @@ function play(more: Partial<Start> = {}): void {
       faults.show('Game saved. Reload the page.')
     })), 2000)
   })
+  link.on<{ game: string; notes: Notes }>('read map', ({ game, notes }) => rememberMaps(game, notes))
   link.on<{ read: string[] }>('ready', ({ read }) => {
     rememberRead(read, start.isGenerals)
     input?.refit()
