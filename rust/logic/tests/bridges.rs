@@ -221,3 +221,24 @@ fn a_house_on_a_wall_does_not_stop_a_map() {
         )
     }
 }
+
+/// A fault of the original, and only by its rules: who comes off a bridge stands above the ground as high as he stood above the bridge, until he has moved.
+#[test]
+fn the_height_above_a_bridge_is_kept_for_a_step() {
+    for (order, isKept) in [(Order::Exact, true), (FAST, false)] {
+        let mut f = field(order, 1);
+        let it = f.put(500.0, 500.0);
+        let heights = f.w.now(it, |w| {
+            let above = TerrainLogic_getHighestLayerForDestination(w, &Coord3D { z: LEVEL + 5.0, ..at(500.0, 500.0) });
+            Pathfinder_updateLayer(w, above);
+            setPosition(w, &Coord3D { z: LEVEL + 1.0, ..at(500.0, 500.0) });
+            let onBridge = Object::getHeightAboveTerrain(w, it);
+            Pathfinder_updateLayer(w, PathfindLayerEnum::LAYER_GROUND);
+            let off = Object::getHeightAboveTerrain(w, it);
+            setPosition(w, &Coord3D { z: LEVEL + 1.0, ..at(500.5, 500.0) });
+            [onBridge, off, Object::getHeightAboveTerrain(w, it)]
+        });
+        assert!(heights[0].abs() < 2.0 && heights[2] > 10.0, "{order:?}: {heights:?}");
+        assert_eq!(heights[1] == heights[0], isKept, "{order:?}: {heights:?}")
+    }
+}
