@@ -233,7 +233,7 @@ mod hacking {
             return Continue;
         }
         // We have waited the full amount of the delay, so hack some cash from the heavens! Reset timer and start a new cycle.
-        *left(w, ai) = cashUpdateDelay(w, ai) + lateBy(w);
+        *left(w, ai) = andOneFrame(w, cashUpdateDelay(w, ai));
         let data = data::<HackInternetAIUpdateModuleData>(w, ai.idx());
         // If entry missing, fall through!
         let amounts = [data.m_heroicCashAmount, data.m_eliteCashAmount, data.m_veteranCashAmount, data.m_regularCashAmount];
@@ -256,10 +256,6 @@ mod hacking {
             unitSound(&mut w.be(me), "UnitCashPing")
         });
         Continue
-    }
-    /// The original counts the frame in which the money comes, and the one in which it begins to count: at another rate that one frame is as long as before.
-    fn lateBy(w: &W) -> u32 {
-        frames(w, 1) - 1
     }
     pub fn onExit(w: &mut W, _: Ai, _: StateExitType) {
         condition(w, ModelConditionFlagType::MODELCONDITION_FIRING_A, false)
