@@ -38,7 +38,7 @@ mod search;
 mod seeker;
 mod zones;
 pub use cells::*;
-pub use field::Viewer;
+pub use field::{Viewer, takeCellsExamined};
 pub use goals::{claimGoal, isFence, leaveGoal, leavesFootprint, newMap};
 pub use groundpath::Width;
 pub use layer::*;
@@ -125,11 +125,6 @@ fn straight(w: &W, to: &Coord3D) -> Option<Path> {
     path.m_nodes[0].m_nextOpti = Some(1);
     path.m_nodes[0].setNextOptimized(to);
     Some(path)
-}
-
-/// How many cells the searches of this thread have looked at since this was asked last
-pub fn takeCellsExamined() -> u32 {
-    field::withField(|f| std::mem::take(&mut f.m_cumulativeCellsAllocated))
 }
 
 /// Puts the functions that other areas call into their slots. After `moving::fill`, which has stand-ins there.

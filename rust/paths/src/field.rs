@@ -16,12 +16,13 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of AIPathfind.cpp what a search writes: PathfindCellInfo, the open and the closed list, which blocks of zones it may go through. Every thread has a field of its own, so many can search at once, and nothing of a
+//! Translated to Rust and changed: of AIPathfind.cpp what a search writes: PathfindCellInfo, the open and the closed list, which blocks of zones it may go through. Every search that runs has a field of its own, so many can search at once, and nothing of a
 //! search is left when the next one begins.
 
 use crate::cells::{Cell, Cells};
 use enums::ObjectID;
-use std::cell::RefCell;
+use std::cell::{Cell as One, RefCell};
+use std::sync::{Mutex, PoisonError};
 
 /// What a cell has while a search has seen it. The first one is nobody's: 0 stands for none.
 #[derive(Clone, Copy, Default)]
@@ -64,7 +65,7 @@ const COSTS: usize = 0x10000;
 // one has left there is too high for every cost.
 const LINE_SPAN: i32 = 0x20000;
 pub const LINE_BLOCKED: i32 = LINE_SPAN - 1;
-/// No search knows this cell. It is higher than all others, which are below 0: so the memory of a large map that no search of this thread has come to is never touched, and takes no room.
+/// No search knows this cell. It is higher than all others, which are below 0: so the memory of a large map that no search has come to is never touched, and takes no room.
 const NOT_ON_LINE: i32 = 0;
 /// Then the numbers of the searches begin again.
 const LAST_SEARCH: u32 = 0x3ffe;
@@ -93,16 +94,51 @@ pub struct Field {
     /// ZoneBlock::m_markedPassable of all blocks
     pub m_passable: Vec<bool>,
     pub m_isTunneling: bool,
-    /// Number of pathfind cells examined.
-    pub m_cumulativeCellsAllocated: u32,
 }
 
 thread_local! {
+    /// In the exact order the next search goes on with what one that gave up has left behind, and it is always the same thread's.
     static FIELD: RefCell<Field> = RefCell::default();
+    /// Number of pathfind cells examined.
+    static EXAMINED: One<u32> = const { One::new(0) };
 }
-/// The field of this thread. No search runs inside of another one.
-pub fn withField<R>(does: impl FnOnce(&mut Field) -> R) -> R {
-    FIELD.with_borrow_mut(does)
+/// Fields that nobody searches on. On a large map one takes 40 MB, and hardly ever do all threads search at once, so they share them: who begins takes the one that was used last.
+static FREE: Mutex<Free> = Mutex::new(Free { fields: Vec::new(), taken: 0, most: 0 });
+struct Free {
+    fields: Vec<Field>,
+    taken: usize,
+    /// So many were taken at once since `forgetFields`.
+    most: usize,
+}
+fn free() -> std::sync::MutexGuard<'static, Free> {
+    FREE.lock().unwrap_or_else(PoisonError::into_inner)
+}
+/// A field for one search. No search runs inside of another one.
+pub fn withField<R>(isExact: bool, does: impl FnOnce(&mut Field) -> R) -> R {
+    if isExact {
+        return FIELD.with_borrow_mut(does);
+    }
+    let mut field = {
+        let mut free = free();
+        free.taken += 1;
+        free.most = free.most.max(free.taken);
+        free.fields.pop().unwrap_or_default()
+    };
+    let result = does(&mut field);
+    let mut free = free();
+    free.taken -= 1;
+    free.fields.push(field);
+    result
+}
+/// From time to time: there are no more than were needed at once since this was asked last.
+pub fn forgetFields() {
+    let mut free = free();
+    let left = std::mem::take(&mut free.most).max(1);
+    free.fields.truncate(left)
+}
+/// How many cells the searches of this thread have looked at since this was asked last
+pub fn takeCellsExamined() -> u32 {
+    EXAMINED.take()
 }
 
 impl Field {
@@ -110,12 +146,7 @@ impl Field {
     pub fn begin(&mut self, cells: &Cells) {
         if self.m_infoOf.len() != cells.len() {
             // What was said of this search before it begins stays. Else the first one of each thread would be another, and on each machine another thread comes first.
-            *self = Field {
-                m_cumulativeCellsAllocated: self.m_cumulativeCellsAllocated,
-                m_passable: std::mem::take(&mut self.m_passable),
-                m_isTunneling: self.m_isTunneling,
-                ..Field::default()
-            };
+            *self = Field { m_passable: std::mem::take(&mut self.m_passable), m_isTunneling: self.m_isTunneling, ..Field::default() };
             self.m_infoOf = vec![0; cells.len()];
             self.m_known = vec![0; cells.len()];
             self.m_onLine = vec![NOT_ON_LINE; cells.len()];
@@ -153,7 +184,7 @@ impl Field {
     }
     /// cleanOpenAndClosedLists: what the search has looked at counts for the frame.
     pub fn end(&mut self) {
-        self.m_cumulativeCellsAllocated += self.m_openCount + self.m_closedCount;
+        EXAMINED.set(EXAMINED.get() + self.m_openCount + self.m_closedCount);
         (self.m_openCount, self.m_closedCount) = (0, 0)
     }
 

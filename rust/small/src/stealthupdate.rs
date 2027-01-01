@@ -427,8 +427,12 @@ fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
 }
 /// A Stinger Site whose soldiers cannot hide asks for each of them in each step, and a mine for each who finds it: so it is noted once in a frame who can see how far.
 fn wakeWhoSees(w: &mut Now, players: Players, to: &math::basetype::Coord3D) {
+    let now = w.getFrame();
     for it in whoSees(w, players, to) {
-        if let Some(ai) = w[it].m_ai {
+        // Where many fight many have heard it in this frame already.
+        if let Some(ai) = w[it].m_ai
+            && !(w[ai].m_nextMoodCheckTime == now && w[ai].m_randomlyOffsetMoodCheck)
+        {
             let mut him = w.be(it);
             let ai = him.mine(ai);
             wakeUpAndAttemptToTarget(&mut him, ai)

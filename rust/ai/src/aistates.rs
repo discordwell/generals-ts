@@ -87,10 +87,9 @@ const fn states(conditions: Conditions, isObject: bool, way: Way) -> [State<AIAt
             conditions: &[],
         },
         Way::Mobile => approaches(CHASE_TARGET),
-        Way::Rider => State {
-            conditions: &[(isRiderInRange, AIM_AT_TARGET)],
-            ..State::waits(CHASE_TARGET, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_FAILURE)
-        },
+        Way::Rider => {
+            State { conditions: &[(isRiderInRange, AIM_AT_TARGET)], ..State::waits(CHASE_TARGET, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_FAILURE) }
+        }
         // This state always instantly fails, so when immobile things transition here, we bail.
         Way::Immobile => State {
             id: CHASE_TARGET,

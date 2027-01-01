@@ -653,22 +653,30 @@ impl Rules {
     }
 
     pub fn isEquivalentTo(&self, this: ThingTemplateRef, tt: ThingTemplateRef) -> bool {
-        // While the files are read it may still change.
-        let Some(all) = self.equivalents.0.get(tt.index()).filter(|_| this.is_some()) else { return tt.is_some() && self.areEquivalent(this, tt) };
-        let all = all.get_or_init(|| {
+        match self.likeIt(tt).filter(|_| this.is_some()) {
+            Some(all) => all[this.index() >> 6] >> (this.index() & 63) & 1 != 0,
+            None => tt.is_some() && self.areEquivalent(this, tt),
+        }
+    }
+    /// A bit for each template that is like this one. None while the files are read, since it may still change.
+    fn likeIt(&self, tt: ThingTemplateRef) -> Option<&[u64]> {
+        let all = self.equivalents.0.get(tt.index())?;
+        Some(all.get_or_init(|| {
             let mut all = vec![0; self.equivalents.0.len().div_ceil(64)];
             for it in (0..self.equivalents.0.len()).filter(|it| self.areEquivalent(Ref::new(*it), tt)) {
                 all[it >> 6] |= 1 << (it & 63)
             }
             all.into()
-        });
-        all[this.index() >> 6] >> (this.index() & 63) & 1 != 0
+        }))
     }
     /// A bit for each template that is like one of these
     pub fn likeAnyOf(&self, all: &[ThingTemplateRef]) -> Box<[u64]> {
         let mut like = vec![0; self.TheThingFactory.room().div_ceil(64)];
-        for it in (0..self.TheThingFactory.room()).filter(|it| all.iter().any(|one| self.isEquivalentTo(Ref::new(*it), *one))) {
-            like[it >> 6] |= 1 << (it & 63)
+        for one in all {
+            match self.likeIt(*one) {
+                Some(bits) => like.iter_mut().zip(bits).for_each(|(like, bits)| *like |= bits),
+                None => (0..self.TheThingFactory.room()).filter(|it| self.isEquivalentTo(Ref::new(*it), *one)).for_each(|it| like[it >> 6] |= 1 << (it & 63)),
+            }
         }
         like.into()
     }

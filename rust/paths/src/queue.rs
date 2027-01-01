@@ -106,6 +106,9 @@ pub fn processPathfindQueue(w: &mut World) {
     Large_beforeWays(w);
     w.mark("the ground");
     let steps = w.steps();
+    if w.frame % (10 * steps) == 0 {
+        crate::field::forgetFields()
+    }
     let pf = w.the_mut::<Pathfinder>();
     let waiting = pf.m_queuedPathfindRequests.len() as u32;
     let inStep = |n: u32| (n * LOGICFRAMES_PER_SECOND as u32).div_ceil(steps);

@@ -35,7 +35,7 @@ fn apart(a: ICoord2D, b: &PathfindCellInfo) -> Real {
 /// The first part of every search: how the unit looks at the ground, and an empty field.
 pub fn search<R>(w: &W, who: &Who, ignore: ObjectID, does: impl FnOnce(&mut Search) -> R) -> R {
     let pf = w.the::<Pathfinder>();
-    withField(|f| {
+    withField(w.isExact(), |f| {
         if !w.isExact() {
             f.forgetTheLast()
         }
