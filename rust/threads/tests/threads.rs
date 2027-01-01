@@ -94,6 +94,7 @@ fn what_lives_beside_carries_out_its_orders_in_turn() {
 
 /// Equal parts on four threads take a quarter of the time of one, and what one thread does alone spares nothing.
 #[test]
+#[cfg_attr(target_arch = "wasm32", ignore = "it measures the time of a thread, which a page does not tell")]
 fn what_more_threads_would_spare() {
     let threads = Threads::new(1);
     threads.watched.store(true, Relaxed);
