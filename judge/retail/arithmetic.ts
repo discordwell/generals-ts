@@ -5,7 +5,7 @@
  *   node judge/retail/arithmetic.ts <new folder>
  *
  * 1. Each operation is rounded to a float, those of doubles too. The square root also. The processor's registers have the 24 bits of a float and a far larger exponent: what is calculated on is not rounded off for being as small as a float cannot be (x87real), only what is stored is.
- * 2. Sine, cosine, tangent and the angle of a vector come from the processor: the nearest float. Where the next operation takes them from the stack they are not rounded before it. The arc cosine and the power of Microsoft's library round on the way.
+ * 2. Sine, cosine, tangent and the angle of a vector come from the processor: the nearest float. Where the next operation takes them from the stack they are not rounded before it. They have 64 bits there, which a turning matrix needs once in a thousand million products (x87turn). The arc cosine and the power of Microsoft's library round on the way.
  * 3. A division by a constant is a multiplication by its reciprocal, and the constants of a product are one.
  * 4. Of three numbers that are added or multiplied the first comes last: (a + b) + c is (b + c) + a. A number that lies in memory and stands last stays last. More in turned().
  * 5. Where the compiler had a number in a register already the order is another one. judge/retail/places.ts has these places, from the machine code of TheSuperHackers' build, which is in step with the program that was sold.
@@ -42,6 +42,50 @@ export function x87less(a: number, b: number): number {
   return rest > 0 ? Math.max(y, other) : rest < 0 ? Math.min(y, other) : y
 }
 export function x87deep<T>(x: T): T { return typeof x === 'number' && !Number.isInteger(x) ? x87real(x) as T : x }
+/** The last four sines and cosines and the angles that they are of. */
+const values = [0, 0, 0, 0], angles = [0, 0, 0, 0], cosines = [false, false, false, false]
+let last = 0
+function keep(value: number, angle: number, isCosine: boolean): number {
+  last = last + 1 & 3
+  values[last] = value
+  angles[last] = angle
+  cosines[last] = isCosine
+  return value
+}
+export const sine = (angle: number): number => keep(Math.sin(angle), angle, false)
+export const cosine = (angle: number): number => keep(Math.cos(angle), angle, true)
+/** A sine or a cosine and a float. The processor's sine has 64 bits and a double 53: where the product lies as near as that to the middle of two floats, the last bits decide. */
+export function x87turn(a: number, b: number): number {
+  const p = a * b
+  return fround(p * (1 + 2 ** -50)) === fround(p * (1 - 2 ** -50)) ? x87real(p) : nearMiddle(a, b)
+}
+/** In whole numbers of 2 ** -200. */
+const BITS = 200n, PI66 = 0x3243f6a8885a308d3n << BITS - 64n
+function exact(x: number): [bigint, bigint] {
+  let e = 0n
+  for (; !Number.isInteger(x); ++e) x *= 2
+  return [BigInt(x), e]
+}
+function roundedTo(x: bigint, bits: bigint): bigint {
+  const size = x < 0n ? -x : x, more = BigInt(size.toString(2).length) - bits
+  if (more <= 0n) return x
+  let y = size + (1n << more - 1n) >> more
+  if (y & 1n && y << more === size + (1n << more - 1n)) --y
+  return (x < 0n ? -y : y) << more
+}
+/** The angle is reduced by a pi of 66 bits, and what comes out has 64. */
+function sine64(angle: number, isCosine: boolean): bigint {
+  const [n, e] = exact(angle), t = n << BITS - e, turns = ((t << 1n) + (PI66 >> 1n)) / PI66 - (t < -(PI66 >> 2n) ? 1n : 0n), rest = t - (turns * PI66 >> 1n), quarter = turns + (isCosine ? 1n : 0n) & 3n
+  let term = quarter & 1n ? 1n << BITS : rest, sum = term
+  for (let i = quarter & 1n ? 1n : 2n; term !== 0n; i += 2n) sum += term = -(term * rest >> BITS) * rest / (i * (i + 1n)) >> BITS
+  return roundedTo(quarter & 2n ? -sum : sum, 64n)
+}
+function nearMiddle(a: number, b: number): number {
+  const i = values.findIndex(v => v === a || v === -a)
+  if (i < 0) return x87real(a * b)
+  const [n, e] = exact(a === values[i] ? b : -b)
+  return Number(roundedTo(sine64(angles[i]!, cosines[i]!) * n, 24n)) / 2 ** Number(BITS) / 2 ** Number(e)
+}
 const other = (x: number): number => fround(Math.sqrt(fround(fround(1 + x) * fround(1 - x))))
 export const acos = (x: number): number => Math.atan2(other(x), x)
 export const asin = (x: number): number => Math.atan2(x, other(x))
@@ -194,6 +238,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
       const f = node.expression.getText(file)
       if (isFround(node) && goesOn(node)) instead.set(node.getStart(file), [node.expression.end, 'x87real'])
       else if (isFround(node) && ts.isBinaryExpression(inside(node.arguments[0]!))) instead.set(node.getStart(file), [node.expression.end, 'x87stored'])
+      if (f === 'Math.sin' || f === 'Math.cos') instead.set(node.getStart(file), [node.expression.end, f === 'Math.sin' ? 'sine' : 'cosine'])
       if (f === 'Math.sqrt' && !isFround(outside(node))) put(node, 'x87(')
       if (/^(Sin|Cos|Tan|ACos|ASin)$|^WWMath\.(Sin|Cos)f?$/.test(f)) {
         let p = outside(node)
@@ -205,7 +250,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
   }
   visit(file)
   if (!before.size && !instead.size && !text.includes('x87less(')) return text
-  let out = "import { x87, x87deep, x87less, x87real, x87stored } from './x87.ts'\n"
+  let out = "import { cosine, sine, x87, x87deep, x87less, x87real, x87stored, x87turn } from './x87.ts'\n"
   for (let at = 0; at <= text.length;) {
     out += (after.get(at) ?? '') + (before.get(at) ?? '')
     const other = instead.get(at)

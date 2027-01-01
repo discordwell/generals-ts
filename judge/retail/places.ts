@@ -90,6 +90,10 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
 
   // Turning a matrix: its sine and its cosine are unrounded, but where the machine stores them.
   ['matrix3d.ts', /^  ((?:In_Place_Pre_)?Rotate_[XYZ])\(theta: number\): void \{ this\.(\w+)\(WWMath\.Sinf\(theta\), WWMath\.Cosf\(theta\)\) \}/gm, '  $1(theta: number): void { this.$2(Math.sin(theta), Math.cos(theta)) }'],
+  ['matrix3.ts', 'sum2(c, tmp1, s, tmp2)', 'fround(x87turn(c, tmp1) + x87turn(s, tmp2))'],
+  ['matrix3.ts', 'sum2(-s, tmp1, c, tmp2)', 'fround(x87turn(-s, tmp1) + x87turn(c, tmp2))'],
+  ['matrix3d.ts', 'sum2(c, tmp1, -s, tmp2)', 'fround(x87turn(c, tmp1) + x87turn(-s, tmp2))'],
+  ['matrix3d.ts', 'sum2(s, tmp1, c, tmp2)', 'fround(x87turn(s, tmp1) + x87turn(c, tmp2))'],
   ['helicopterslowdeathupdate.ts', /xfrm\.In_Place_Pre_Rotate_Z\((.*)\)/, 'xfrm.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), fround(Math.cos($1)))'],
   ['floatupdate.ts', /mx\.Rotate_Z\((.*)\)/, 'mx.Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
   ['floatupdate.ts', /mx\.Rotate_([XY])\((.*)\)/g, 'mx.Rotate_$1_float_float(fround(Math.sin($2)), fround(Math.cos($2)))'],

@@ -11,7 +11,7 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
   const folder = mkdtempSync(join(tmpdir(), 'as-sold-'))
   try {
     copyEngine(join(folder, 'engine'))
-    const { x87less, x87real, x87stored } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as Record<'x87less' | 'x87real' | 'x87stored', (x: number, y?: number) => number>
+    const { cosine, sine, x87less, x87real, x87stored, x87turn } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as Record<'cosine' | 'sine' | 'x87less' | 'x87real' | 'x87stored' | 'x87turn', (x: number, y?: number) => number>
     const a = 1 + 2 ** -23, small = a * 2 ** -130
     assert.notEqual(Math.fround(small), small)
     assert.equal(x87real(small), small)
@@ -27,5 +27,15 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
     assert.equal(x87less(quarter, angle), quarter)
     assert.equal(x87less(angle, quarter), -quarter)
     assert.equal(x87less(quarter, 2 ** -24), quarter - 2 ** -23)
+    // What the processor says where the 54th bit of a sine decides, and where a double is enough.
+    for (const [angle, x, is] of [[-0.23705384135246277, 0.9007471203804016, -0.2115313559770584], [-0.36014097929000854, -0.20970028638839722, 0.07389967888593674], [-0.39574936032295227, -0.3701775074005127, 0.1427033394575119]] as const) {
+      assert.notEqual(Math.fround(Math.sin(angle) * x), is)
+      assert.equal(x87turn(sine(angle), x), is)
+      assert.equal(x87turn(-sine(angle), x), -is)
+    }
+    for (const angle of [-7, -3.5, -1, -0.5, 0.25, 1, 2, 4, 6, 100].map(Math.fround)) {
+      assert.equal(x87turn(sine(angle), 0.7), x87real(Math.sin(angle) * 0.7))
+      assert.equal(x87turn(cosine(angle), 0.7), x87real(Math.cos(angle) * 0.7))
+    }
   } finally { rmSync(folder, { recursive: true, force: true }) }
 })
