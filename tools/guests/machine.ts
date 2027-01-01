@@ -121,11 +121,12 @@ return found`]) : ''
     return [`cannot be asked: ${String(error).split('\n')[1] ?? error}`]
   }
 }
-/** Which programs have been asked to open an address on this machine: the usual browser. */
-export function whoOpened(): string[] {
+/** Which browsers hold a connection to a program on this machine, as the page does to the server of the game's files. */
+export function browsersHere(): string[] {
   try {
-    const said = isWindows ? shell("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'http://localhost:\\d' -and $_.Name -notmatch 'powershell' } | ForEach-Object Name") : run('/bin/sh', ['-c', "ps -axo comm,args | grep 'http://localhost:[0-9]' | grep -v grep | awk '{ print $1 }'"])
-    return [...new Set(said.split(/\r?\n/).filter(Boolean))]
+    const said = isWindows ? shell("Get-NetTCPConnection -State Established -RemoteAddress 127.0.0.1 -ErrorAction SilentlyContinue | ForEach-Object { (Get-Process -Id $_.OwningProcess).ProcessName }")
+      : run('/bin/sh', ['-c', "lsof -nP -iTCP@127.0.0.1 -sTCP:ESTABLISHED -Fc | sed -n 's/^c//p'"])
+    return [...new Set(said.split(/\r?\n/))].filter(name => /edge|chrome|firefox|safari|webkit/i.test(name))
   } catch {
     return []
   }

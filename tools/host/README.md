@@ -4,7 +4,7 @@ EA has not endorsed and does not support this product.
 
 This program finds your own copy of the game and opens it in your browser. To play against others one of you starts it. Everybody needs a copy.
 
-- **Windows:** unpack the ZIP, then double-click `host.cmd`. When Windows warns: More info, Run anyway.
+- **Windows:** unpack the ZIP, then double-click `host.cmd`. When Windows warns: Run, or More info and Run anyway.
 - **macOS:** unpack it, open Terminal, type `sh `, drag `host.sh` into the window, press Enter.
 - **Linux:** `sh host.sh`
 

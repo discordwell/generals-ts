@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { arch, cpus, networkInterfaces, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Browser, type Kind } from './guests/browser.ts'
-import { desktop, doubleClick, endAt, Host, install, Opener, places, type Place, remove, sayRun, unpack, wait, whoOpened, windows } from './guests/machine.ts'
+import { browsersHere, desktop, doubleClick, endAt, Host, install, Opener, places, type Place, remove, sayRun, unpack, wait, windows } from './guests/machine.ts'
 
 const isOnGitHub = process.env.GITHUB_ACTIONS === 'true'
 if (!isOnGitHub && process.env.GUESTS !== 'here') throw new Error('It makes up folders of the game on this machine and deletes them. GUESTS=here allows that.')
@@ -207,11 +207,18 @@ if (process.platform !== 'linux') await part('a double click, and the usual brow
     say(null, 'no question that one could answer with Run')
   }
   await wait(20_000)
-  look('screen-usual.png')
-  say(null, `the page was opened by: ${whoOpened().join(', ') || 'nobody'}`)
+  look('screen-after-run.png')
   const isThere = await fetch('http://localhost:8080/').then(({ ok }) => ok, () => false)
   say(null, `the program ${isThere ? 'runs' : 'does not run: a person has to answer first'}`)
   endAt(8080)
+})
+await part('the usual browser', async say => {
+  const real = new Host(folder, opener.path(true), ['--port', String(PORT)])
+  let found: string[] = []
+  for (const end = Date.now() + 40_000; Date.now() < end && found.length === 0; await wait(1000)) found = browsersHere()
+  desktop(join(out, 'screen-usual.png'))
+  say(found.length > 0 ? true : null, `opened the page by itself: ${found.join(', ') || 'nobody was seen'}`)
+  await real.end()
 })
 remove(made[0]!)
 
