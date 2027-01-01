@@ -7,7 +7,7 @@ use enums::*;
 use math::basetype::Coord3D;
 use moving::PathMembers;
 use object::*;
-use paths::{Who, chain};
+use paths::{CELL_OBSTACLE, Cell, Pathfinder, Viewer, Who, chain};
 
 /// So many cells ahead a unit looks for walls.
 const LOOK: i32 = 12;
@@ -38,9 +38,9 @@ fn lookAhead(me: &Mover, search: &Search, cell: u32, pos: &Coord3D, to: &Coord3D
     let (endX, endY) = (x + goneAfter(LOOK.min(long), dx, long), y + goneAfter(LOOK.min(long), dy, long));
     if endX < 0 || endY < 0 || endX >= sheet.width || endY >= sheet.height {
         Ahead::Closed
-    } else if search.isClear(sheet.height, cell, (dx, dy), LOOK) {
+    } else if search.isClear(sheet, (x, y), (dx, dy), LOOK) {
         Ahead::Clear
-    } else if search.isOpenBetween(sheet.height, cell, (dx, dy), LOOK) {
+    } else if search.isOpenBetween(sheet, (x, y), (dx, dy), LOOK) {
         Ahead::BesideWall
     } else {
         Ahead::Closed
@@ -66,7 +66,8 @@ pub fn pointOnPath(w: &mut W, this: Mine<Path>, pos: &Coord3D) -> Option<Closest
     }
     let set = w[w[me].m_ai?].m_locomotorSet.map(|set| w.mine(set))?;
     let who = Who::of(w, me).with(&w[set]);
-    let version = Mover::of(w, &who)?.ground().version;
+    feel(w, &who, pos);
+    let version = Mover::of(w, &who)?.version;
     // The original's search has just made it: into a building, for instance.
     if w[this].m_groundVersion == 0 {
         w[this].m_groundVersion = version
@@ -103,6 +104,27 @@ pub fn pointOnPath(w: &mut W, this: Mine<Path>, pos: &Coord3D) -> Option<Closest
     (path.m_cpopValid, path.m_cpopIn, path.m_cpopOut, path.m_cpopCountdown) = (true, *pos, point.clone(), inFrame);
     Some(point)
 }
+/// His player has found something of which he did not know when one of his is about to walk into it: who hides in full sight, or what nobody has seen in time. From then on his ways go around it.
+fn feel(w: &mut W, who: &Who, pos: &Coord3D) {
+    let (me, pf) = (w.me().idx(), w.the::<Pathfinder>());
+    let Viewer::Player(player) = who.viewer else { return };
+    let (cells, seen, extent) = (&pf.m_cells, pf.m_known.of(&pf.m_cells, who.viewer), pf.m_cells.m_extent);
+    if !pf.m_known.hasOwn(player) || w[me].m_layer != PathfindLayerEnum::LAYER_GROUND {
+        return;
+    }
+    let (at, far) = (who.room.cellOf(pos), who.room.radius + 1);
+    let (xs, ys) = ((at.x - far).max(0)..=(at.x + far).min(extent.hi.x), (at.y - far).max(0)..=(at.y + far).min(extent.hi.y));
+    if [xs.start(), xs.end()].iter().all(|x| [ys.start(), ys.end()].iter().all(|y| !seen.isOwnAt(**x, **y))) {
+        return;
+    }
+    let isMet = |cell: &Cell| cells.getType(*cell) == CELL_OBSTACLE && seen.getObstacleID(*cell) != cells.getObstacleID(*cell);
+    let met = xs.flat_map(|x| ys.clone().map(move |y| (x, y))).map(|(x, y)| cells.ground(x, y)).find(isMet).map(|cell| cells.getObstacleID(cell));
+    if let Some(id) = met {
+        let side = w.the::<PlayerList>().alliesOf(player) | Players::of(player);
+        w.then(rank::COUNT, me, move |w| w.the_mut::<Pathfinder>().m_known.meet(side, id))
+    }
+}
+
 /// The unit has passed so many corners.
 pub(crate) fn dropFirst(path: &mut Path, count: usize) {
     if count == 0 {
@@ -225,7 +247,7 @@ fn isPathOpen(me: &Mover, search: &Search, path: &Path) -> bool {
             return false;
         }
         let ((x, y), (toX, toY)) = (sheet.xy(from), sheet.xy(to));
-        if !search.isOpen(from) || !search.isOpenBetween(sheet.height, from, (toX - x, toY - y), i32::MAX) {
+        if !search.isOpen(from) || !search.isOpenBetween(sheet, (x, y), (toX - x, toY - y), i32::MAX) {
             return false;
         }
     }
@@ -278,5 +300,5 @@ fn direction(me: &Mover, search: &mut Search, path: &Path, pos: &Coord3D) -> Opt
     let second = trace[2.min(trace.len() - 1)];
     let sheet = me.shape.sheetOf(cell);
     let ((x, y), (toX, toY)) = (sheet.xy(cell), sheet.xy(second));
-    Some(me.placeOfCell(if search.isOpenBetween(sheet.height, cell, (toX - x, toY - y), i32::MAX) { second } else { trace[1.min(trace.len() - 1)] }))
+    Some(me.placeOfCell(if search.isOpenBetween(sheet, (x, y), (toX - x, toY - y), i32::MAX) { second } else { trace[1.min(trace.len() - 1)] }))
 }

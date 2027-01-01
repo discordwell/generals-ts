@@ -34,13 +34,13 @@ fn apart(a: ICoord2D, b: &PathfindCellInfo) -> Real {
 
 /// The first part of every search: how the unit looks at the ground, and an empty field.
 pub fn search<R>(w: &W, who: &Who, ignore: ObjectID, does: impl FnOnce(&mut Search) -> R) -> R {
-    let pf = w.the::<Pathfinder>();
+    let s = Seeker::new(w, who, ignore);
     withField(w.isExact(), |f| {
         if !w.isExact() {
             f.forgetTheLast()
         }
-        let found = does(&mut Search { s: Seeker { w, pf, who, ignore }, f: &mut *f, start: ICoord2D::default(), goal: None });
-        f.keepInfos(&pf.m_cells);
+        let found = does(&mut Search { s, f: &mut *f, start: ICoord2D::default(), goal: None });
+        f.keepInfos(&s.pf.m_cells);
         found
     })
 }
@@ -106,23 +106,23 @@ impl Search<'_, '_> {
         // A tunneling pathfind starts from within an obstacle, and is allowed
         // to ignore obstacle cells until it reaches a cell that is no longer
         // classified as an obstacle.  At that point, the pathfind behaves normally.
-        let isTunneling = cells.getType(startCell) == CELL_OBSTACLE;
+        let isTunneling = s.seen.getType(startCell) == CELL_OBSTACLE;
         let zm = &s.pf.m_zoneManager;
         let effective = |zone| zm.getEffectiveZone(who.surfaces, who.isCrusher, zone);
         let (mut zone1, mut zone2) = (effective(cells.getZone(startCell)), effective(cells.getZone(goalCell)));
         if layer == PathfindLayerEnum::LAYER_WALL && zone1 == 0 || destinationLayer == PathfindLayerEnum::LAYER_WALL && zone2 == 0 {
             return None;
         }
-        if cells.isObstaclePresent(goalCell, s.ignore) || isTunneling {
+        if s.seen.isObstaclePresent(goalCell, s.ignore) || isTunneling {
             // Use terrain zones instead of building zones, since we are moving into or out of a building.
             (zone1, zone2) = (effective(zm.getEffectiveTerrainZone(zone1)), effective(zm.getEffectiveTerrainZone(zone2)))
         }
         // sanity check - if destination is invalid, can't path there
-        if zone1 != zone2 || !s.pf.validMovementPositionAt(who.isCrusher, destinationLayer, who.surfaces, &to, s.ignore) {
+        if zone1 != zone2 || !s.validMovementAt(destinationLayer, &to) {
             return None;
         }
         // sanity check - if source is invalid, we have to cheat: somehow we got to an impassable location.
-        self.f.m_isTunneling = isTunneling || !s.pf.validMovementPositionAt(who.isCrusher, layer, who.surfaces, from, s.ignore);
+        self.f.m_isTunneling = isTunneling || !s.validMovementAt(layer, from);
 
         if !self.begin(Some((goalCell, goal)), startCell, self.start) {
             return None;

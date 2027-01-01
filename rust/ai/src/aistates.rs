@@ -186,14 +186,10 @@ fn isHidden(w: &W, victim: Obj) -> bool {
 /// Where such a one is his attacker's side does not see, and his unit must not show it: it goes on to where he was seen last, and gives up there.
 fn isOutOfSight(w: &W, victim: Obj) -> bool {
     let me = w.me().idx();
-    rules(w).known
-        && !Object::isKindOf(w, victim, KindOfType::KINDOF_IMMOBILE)
+    let Some(player) = Object::getControllingPlayer(w, me).filter(|player| goesByWhatItSees(w, *player)) else { return false };
+    !Object::isKindOf(w, victim, KindOfType::KINDOF_IMMOBILE)
         && !Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE)
-        && Object::getControllingPlayer(w, me).is_some_and(|player| {
-            let him = &w[player];
-            him.m_playerType == PlayerType::PLAYER_HUMAN
-                && Object_getShroudedStatus(w, victim, him.m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
-        })
+        && Object_getShroudedStatus(w, victim, w[player].m_playerIndex).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0
 }
 /// The way to where he was seen last. False: it has ended.
 fn goOnUnseen(w: &mut W, this: Attack) -> bool {

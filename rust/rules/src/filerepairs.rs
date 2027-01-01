@@ -8,7 +8,7 @@ use math::basetype::PI;
 type Thing = ThingTemplateRef;
 
 /// The newest number of the repairs, as `REPAIRS` in src/engine/prorules.ts says it
-pub const REPAIRS: i32 = 8;
+pub const REPAIRS: i32 = 9;
 
 impl Rules {
     /// For a game with so many of the repairs, one by the rules Optimized: behind the files and before the map, so that the numbers of a map hold as ever. 0: the original, in which nothing is changed.

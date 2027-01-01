@@ -133,12 +133,41 @@ fields! {
         m_keptInfos: KeptInfos, state;
         /// A bit for each 16 cells of which one is another for who wants to go there than it was when the crate `large` looked last. After loading it looks at all.
         m_changed: Vec<u64>, derived;
+        /// And which of these 16 it is
+        m_changedCells: Vec<u16>, derived;
         /// The same for whoever counts zones (`zones.rs`), which has its own time for it
         m_rezoned: Vec<u64>, derived;
         /// For each block of zones: none of its cells without a zone found one when `updateZonesForModify` looked at all of it, and nothing in it has changed since
         m_findsNoZone: Vec<bool>, derived;
         /// Grid extent limits, of the ground: it begins at 0.
         m_extent: IRegion2D = NO_MAP, state;
+    }
+}
+
+/// `m_changed` and `m_changedCells` of the cells
+#[derive(Default)]
+pub struct Touched {
+    blocks: Vec<u64>,
+    cells: Vec<u16>,
+}
+impl Touched {
+    pub fn isEmpty(&self) -> bool {
+        self.blocks.iter().all(|bits| *bits == 0)
+    }
+    /// Each of them, and none is left. Of a state that somebody has just taken nobody knows which, and it is all.
+    pub fn drain(&mut self, mut each: impl FnMut(Cell)) {
+        for (word, bits) in self.blocks.iter_mut().enumerate() {
+            let mut left = std::mem::take(bits);
+            while left != 0 {
+                let block = word * 64 + left.trailing_zeros() as usize;
+                left &= left - 1;
+                let mut cells = self.cells.get_mut(block).map_or(0, std::mem::take);
+                while cells != 0 {
+                    each(Cell((block << 4) as u32 + cells.trailing_zeros()));
+                    cells &= cells - 1
+                }
+            }
+        }
     }
 }
 
@@ -212,6 +241,7 @@ impl Cells {
             bits.resize((all >> 5) + 2, 0)
         }
         self.m_changed.resize((all >> 10) + 1, 0);
+        self.m_changedCells.resize((all >> 4) + 1, 0);
         self.m_rezoned.resize((all >> 10) + 1, 0);
         first as u32
     }
@@ -251,7 +281,19 @@ impl Cells {
             }
             bits[at >> 6] |= 1 << (at & 63)
         }
+        if self.m_changedCells.len() <= at {
+            self.m_changedCells.resize((self.m_type.len() >> 4) + 1, 0)
+        }
+        self.m_changedCells[at] |= 1 << (cell.at() & 15);
         self.findsZone(cell, true)
+    }
+    /// For the crate `large`: what has changed since it asked last
+    pub fn takeChanged(&mut self) -> Touched {
+        Touched { blocks: std::mem::take(&mut self.m_changed), cells: std::mem::take(&mut self.m_changedCells) }
+    }
+    /// It has looked at all of them, and gives back the memory.
+    pub fn giveBack(&mut self, touched: Touched) {
+        (self.m_changed, self.m_changedCells) = (touched.blocks, touched.cells)
     }
     fn blockOf(&self, cell: Cell) -> usize {
         let (column, size) = (self.column().max(1) as usize, ZONE_BLOCK_SIZE as usize);
@@ -343,6 +385,17 @@ impl Cells {
         self.m_infos = self.m_infos + has as u32 - had as u32;
         if self.m_hasLimits && had && !has {
             self.m_keptInfos.all().remove(&cell.0);
+        }
+    }
+    /// Calls `each` for those of so many cells, one after the other from this one on, in which somebody is or to which somebody goes.
+    #[inline]
+    pub fn eachOccupied(&self, first: Cell, count: usize, mut each: impl FnMut(Cell)) {
+        for at in (0..count).step_by(32) {
+            let mut bits = bitsFrom(&self.m_occupied, first.at() + at) & if count - at < 32 { (1 << (count - at)) - 1 } else { u32::MAX };
+            while bits != 0 {
+                each(Cell(first.0 + at as u32 + bits.trailing_zeros()));
+                bits &= bits - 1
+            }
         }
     }
     /// What the last search that has looked at this cell left in the info that it keeps

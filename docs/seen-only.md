@@ -113,13 +113,16 @@ Two answers, and never a third:
 | Rally point | "no path" (`GUI:RallyPointNoPath`) | by what he knows |
 | Queues, sciences, sale | his own | the same |
 
-So a unit may walk up to a wall that its player did not know of. With the original's rules too: it is the one thing in which such a game differs from 2003, and it is agreed, like the [repairs](repairs.md). It is a rule of the room, `known`, with a number of its own, and part of what an engine has to do to be the host. In rooms of the usual kind the truth answers as always.
+So a unit may walk up to a wall that its player did not know of. It is the one thing in which such a game differs from 2003, and it is agreed, like the [repairs](repairs.md): since their number 9 it is so in every game by the rules Optimized in the engine in Rust, and not only where one machine plays for all. So everybody trains for what he plays, and a match that goes over to one machine while it
+runs keeps its rules. It holds for people and for the computers of the level Brutal (`goesByWhatItSees` in `rust/object/src/player.rs`); the others know by their scripts what nobody sees. By the rules Original the ways go by the truth, and the rest below holds for people where one machine plays for all (`Rules.known`, which `rust/host` sets).
 
-What stands of it, in the engine in Rust (`Rules.known`, which only `rust/host` sets): whoever goes after somebody who moves off into the dark goes on to where he was seen last and gives up there, and neither his turret nor his shots follow the other one; `node judge/known.ts FOLDER` has everybody who
-can attack try it, each after one who turns as soon as nobody sees him. Who shall build where something unseen stands goes there, and stands before it: that much a site would show by itself, since it sees the ground that it covers from its first step on. Whoever hides in full sight is another matter, for whoever was refused one place after the other would find him: so the site stands there as anywhere else, and when the builder begins he asks the truth, the site goes and the money comes back (`BuildAssistant::isSomebodyHidden`). Still by the truth: the way around a building that the player has never seen, units who go to somebody for anything else than to shoot, and a house that a
-unit shoots at after it has fallen in the fog.
+What stands of it, in the engine in Rust:
 
-For large battles the ground is searched once for all units ([large-battles.md](large-battles.md)). There a tile keeps one form for everybody, and a second one for a side only where that side knows it otherwise. Such tiles are few.
+- **Whoever goes after somebody who moves off into the dark** goes on to where he was seen last and gives up there, and neither his turret nor his shots follow the other one. `node judge/known.ts FOLDER` has everybody who can attack try it, each after one who turns as soon as nobody sees him.
+- **Ways** go by what the player knows: `rust/paths/src/known.rs` says what that is, and [large-battles.md](large-battles.md) how the ground is searched for it. In the tests (`rust/logic/tests/unseen.rs`) two games that differ only by a building that he has not seen, by one that has fallen behind his back, or by an enemy who hides beside the way are the same for him to the last bit, until he sees it or walks into it.
+- **Who shall build where something unseen stands** goes there, and stands before it: that much a site would show by itself, since it sees the ground that it covers from its first step on. Whoever hides in full sight is another matter, for whoever was refused one place after the other would find him: so the site stands there as anywhere else, and when the builder begins he asks the truth, the site goes and the money comes back (`BuildAssistant::isSomebodyHidden`).
+
+Still by the truth: whether a rally point can be reached, where a helicopter finds room to let somebody out (who hides there is in its way), a bridge that has fallen or was repaired where nobody has looked, units who go to somebody for anything else than to shoot, and a house that a unit shoots at after it has fallen in the fog. And a saved game does not say which buildings have fallen behind somebody's back: when it is loaded he knows it.
 
 ## The letter
 

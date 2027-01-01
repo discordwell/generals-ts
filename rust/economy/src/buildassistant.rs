@@ -250,17 +250,14 @@ impl BuildAssistant {
             && !is(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
             && !is(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
     }
-    /// Where a player is told only what he can see (Rules::known), a person who builds is not told at once that somebody hides in that place: whoever asked for one place after the other would find them all. The site stands there as anywhere else, and his builder finds out when he begins (`isSomebodyHidden`).
-    fn asksByWhatHeKnows(w: &W, player: Idx<Player>) -> bool {
-        rules(w).known && w[player].m_playerType == PlayerType::PLAYER_HUMAN
-    }
-    /// For a person's question whether he may build
+    /// Whoever builds and goes by what he sees is not told at once that somebody hides in that place: whoever asked for one place after the other would find them all. The site stands there as anywhere else, and his builder finds out when he begins (`isSomebodyHidden`).
+    /// For his question whether he may build
     pub(crate) fn hiddenOnes(w: &W, player: Idx<Player>) -> i32 {
-        if Self::asksByWhatHeKnows(w, player) { Options::IGNORE_STEALTHED.0 } else { 0 }
+        if goesByWhatItSees(w, player) { Options::IGNORE_STEALTHED.0 } else { 0 }
     }
     /// On this site, on which work begins now, and in its way
     pub(crate) fn isSomebodyHidden(w: &Now, site: Obj) -> bool {
-        let Some(player) = Object::getControllingPlayer(w, site).filter(|player| Self::asksByWhatHeKnows(w, *player)) else { return false };
+        let Some(player) = Object::getControllingPlayer(w, site).filter(|player| goesByWhatItSees(w, *player)) else { return false };
         let (me, it) = (w[player].m_playerIndex, &w[site]);
         PartitionManager_iteratePotentialCollisions(w, it.getPosition(), &it.m_geometryInfo, it.getOrientation(), false).into_iter().any(|them| {
             let relation = Object::getPlayerIndex(w, them).map_or(Relationship::NEUTRAL, |his| w.the::<PlayerList>().getRelationship(me, his));
@@ -287,7 +284,7 @@ impl BuildAssistant {
                 continue;
             }
             let relation = Object::getPlayerIndex(w, them).map_or(Relationship::NEUTRAL, |his| w.the::<PlayerList>().getRelationship(me, his));
-            if Self::isUnknown(w, them, relation) && Self::asksByWhatHeKnows(w, playerToBuild) {
+            if Self::isUnknown(w, them, relation) && goesByWhatItSees(w, playerToBuild) {
                 continue;
             }
             let isEnemy = relation == Relationship::ENEMIES;

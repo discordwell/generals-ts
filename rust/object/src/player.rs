@@ -624,6 +624,19 @@ impl Object {
     }
 }
 
+/// Do his units go by what his side sees, and tell him nothing else (docs/seen-only.md, Orders)? So it is for all people, and for a computer of the level Brutal. The other computers, and the sides that the scripts of a mission lead, know by their
+/// scripts what nobody sees. Since the repairs of number 9 in every game; before, and by the rules Original, only for people where one machine plays for all (`Rules::known`).
+pub fn goesByWhatItSees(w: &W, player: Idx<Player>) -> bool {
+    let (isNew, isOn) = (w.repairs() >= 9, rules(w).known);
+    if !isNew && !isOn {
+        return false;
+    }
+    let him = &w[player];
+    match him.m_playerType {
+        PlayerType::PLAYER_HUMAN => true,
+        _ => isNew && him.m_ai.is_some_and(|ai| w[ai].m_difficulty == GameDifficulty::DIFFICULTY_BRUTAL),
+    }
+}
 /// The player cannot see him, so he cannot order anything done to him.
 pub fn isObjectShroudedForAction(w: &W, source: Obj, target: Obj, commandSource: CommandSourceType) -> bool {
     let Some(player) = Object::getControllingPlayer(w, source).map(|player| &w[player]) else { return false };

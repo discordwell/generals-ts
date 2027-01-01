@@ -46,7 +46,7 @@ impl GateWays {
     /// At least so much more the way costs that goes from `only` by this gate.
     #[inline(always)]
     fn rest(&self, ground: &Ground, gate: u32) -> i32 {
-        self.only.map_or(0, |only| only.apart(ground.gateAt[gate as usize]))
+        self.only.map_or(0, |only| only.apart(ground.gateAt(gate)))
     }
     fn isFinal(&self, ground: &Ground, tile: u32) -> bool {
         self.last == ENDLESS
@@ -200,8 +200,8 @@ fn searchGates(ground: &Ground, shape: &Shape, goal: Goal, only: Option<u32>, wa
         let reached = Paged::new(ground.gateCount, (ENDLESS, 0));
         let mut found = GateWays { reached, only: only.map(|tile| shape.rectOf(tile)), last: 0, first, askedIn: AtomicU32::new(0) };
         let wait = |gate: u32| waits.map_or(0, |waits| waits.get(gate));
-        let sideOf = |gate: u32, tile: u32| (ground.gateTile[(gate << 1) as usize] != tile) as u32;
-        let ways = ground.ways(shape, goal.tile);
+        let sideOf = |gate: u32, tile: u32| (ground.gateTile(gate, 0) != tile) as u32;
+        let ways = ground.ways(goal.tile);
         let mut now = i32::MAX;
         for (slot, &gate) in ground.gatesOf(goal.tile).iter().enumerate() {
             let first = ways.cost[slot << 8 | goal.middle as usize];
@@ -231,10 +231,10 @@ fn searchGates(ground: &Ground, shape: &Shape, goal: Goal, only: Option<u32>, wa
                 if found.cost(gate) != base {
                     continue;
                 }
-                for side in gate << 1..=(gate << 1 | 1) {
-                    let through = ground.gateTile[side as usize];
+                for side in 0..2 {
+                    let through = ground.gateTile(gate, side);
                     let gates = ground.gatesOf(through);
-                    let row = &ground.between(shape, through)[ground.gateSlot[side as usize] as usize * gates.len()..][..gates.len()];
+                    let row = &ground.between(shape, through)[ground.gateSlot(gate, side) as usize * gates.len()..][..gates.len()];
                     for (&from, &way) in gates.iter().zip(row) {
                         if way == FAR {
                             continue;

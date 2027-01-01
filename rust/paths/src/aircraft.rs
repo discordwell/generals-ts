@@ -59,6 +59,15 @@ pub fn getAircraftPath(w: &W, to: &Coord3D) -> Path {
     Path { m_nodes: nodes, m_isOptimized: true, m_cpopCountdown: Path_MAX_CPOP, ..Default::default() }
 }
 
+/// One goes around it, if one's player knows that it stands there.
+fn isTall(w: &W, it: Obj) -> bool {
+    let known = &w.the::<Pathfinder>().m_known;
+    Object::isKindOf(w, it, KindOfType::KINDOF_AIRCRAFT_PATH_AROUND)
+        && match known.viewerOf(Object::getPlayerIndex(w, w.me().idx())) {
+            Viewer::Player(player) => known.knows(player, w.getID(it)),
+            Viewer::Nobody => true,
+        }
+}
 /// Three corners by which one gets around the building that stands on the line. If it stands where the line ends, the end is moved.
 fn segmentIntersectsTallBuilding(w: &W, mut fromPos: Coord3D, to: &mut Coord3D, ignoreBuilding: ObjectID) -> Option<[Coord3D; 3]> {
     let pf = w.the::<Pathfinder>();
@@ -70,7 +79,7 @@ fn segmentIntersectsTallBuilding(w: &W, mut fromPos: Coord3D, to: &mut Coord3D, 
                 return false;
             }
             let id = pf.m_cells.getObstacleID(cell);
-            let tall = w.findObjectByID(id).filter(|it| id != ignoreBuilding && Object::isKindOf(w, *it, KindOfType::KINDOF_AIRCRAFT_PATH_AROUND));
+            let tall = w.findObjectByID(id).filter(|it| id != ignoreBuilding && isTall(w, *it));
             theTallBuilding = tall.or(theTallBuilding);
             tall.is_some()
         });
@@ -114,8 +123,7 @@ fn computeNormalRadialOffset(from: &Coord3D, to: &Coord3D, objPos: &Coord3D, rad
 /// Where it has to go so that its circles around the place clip no building, or None if they clip none.
 fn circleClipsTallBuilding(w: &W, from: &Coord3D, to: &Coord3D, circleRadius: Real) -> Option<Coord3D> {
     let around = |pos: &Coord3D| {
-        let isTall = |it: Obj| Object::isKindOf(w, it, KindOfType::KINDOF_AIRCRAFT_PATH_AROUND);
-        getClosestObject(w, Around::Pos(*pos), circleRadius, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, isTall).map(|(it, _)| it)
+        getClosestObject(w, Around::Pos(*pos), circleRadius, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, |it| isTall(w, it)).map(|(it, _)| it)
     };
     let beside = |it: Obj, to: &Coord3D| {
         let radius = w[it].m_geometryInfo.m_boundingCircleRadius + 2.0 * PATHFIND_CELL_SIZE_F;

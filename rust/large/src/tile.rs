@@ -12,6 +12,7 @@ const OPPOSITE: [u8; 8] = [1, 0, 3, 2, 7, 6, 5, 4];
 /// More than one step can cost
 const RING: usize = 256;
 
+#[derive(Clone)]
 pub enum Fields {
     /// Nobody has looked at it yet.
     Unknown,
@@ -42,6 +43,12 @@ impl Fields {
             Fields::Own(fields) => fields,
             Fields::Open => &OPEN,
             _ => &CLOSED,
+        }
+    }
+    pub fn isSame(&self, other: &Fields) -> bool {
+        match (self, other) {
+            (Fields::Own(mine), Fields::Own(his)) => Arc::ptr_eq(mine, his),
+            _ => std::mem::discriminant(self) == std::mem::discriminant(other),
         }
     }
 }
@@ -119,9 +126,9 @@ impl TileFields {
 impl Ground {
     /// The cells of a tile are as they were when its gates were counted: when they change it gets other fields.
     #[inline]
-    pub fn ways(&self, shape: &Shape, tile: u32) -> &Ways {
+    pub fn ways(&self, tile: u32) -> &Ways {
         let fields = self.fields(tile);
-        fields.ways.get().unwrap_or_else(|| fields.fill(&self.pad(shape, tile)))
+        fields.ways.get().unwrap_or_else(|| fields.fill(&self.pad(tile)))
     }
     /// Is there nothing of this tile that somebody would have to wait for?
     pub fn isReady(&self, tile: u32) -> bool {
@@ -133,9 +140,9 @@ impl Ground {
         let fields = self.fields(tile);
         fields.between.get_or_init(|| {
             if shape.tileCount() <= KEPT_TILES || fields.ways.get().is_some() {
-                fields.betweenOf(&self.ways(shape, tile).cost)
+                fields.betweenOf(&self.ways(tile).cost)
             } else {
-                fields.betweenOf(&flowInto(&fields.gate, &self.pad(shape, tile)).cost)
+                fields.betweenOf(&flowInto(&fields.gate, &self.pad(tile)).cost)
             }
         })
     }

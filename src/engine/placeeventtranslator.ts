@@ -20,7 +20,7 @@
 
 import {
   answerPlacing, AudioEventRTS, BuildAssistant_LocalLegalToBuildOptions, CanMakeType, Coord3D, EvaMessage, G, type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, ICoord2D,
-  LegalBuildCode, ObjectID, pickAndPlayUnitVoiceResponse,
+  LegalBuildCode, ObjectID, pickAndPlayUnitVoiceResponse, PlayedBy, Pro,
 } from './all.ts'
 
 const { USE_QUICK_PATHFIND, TERRAIN_RESTRICTIONS, CLEAR_PATH, NO_OBJECT_OVERLAP, SHROUD_REVEALED, IGNORE_STEALTHED, FAIL_STEALTHED_WITHOUT_FEEDBACK } = BuildAssistant_LocalLegalToBuildOptions
@@ -121,7 +121,8 @@ export class PlaceEventTranslator extends GameMessageTranslator {
           // check to see if this is a legal location to build something at
           const lbc = G.TheBuildAssistant!.isLocationLegalToBuild(
             world, build, angle,
-            USE_QUICK_PATHFIND | TERRAIN_RESTRICTIONS | CLEAR_PATH | NO_OBJECT_OVERLAP | SHROUD_REVEALED | IGNORE_STEALTHED | FAIL_STEALTHED_WITHOUT_FEEDBACK,
+            // Not in the C++: since the repairs of number 9 the engine in Rust refuses nobody because somebody hides there. His builder finds out (isSomebodyHidden in buildassistant.rs).
+            USE_QUICK_PATHFIND | TERRAIN_RESTRICTIONS | CLEAR_PATH | NO_OBJECT_OVERLAP | SHROUD_REVEALED | IGNORE_STEALTHED | (PlayedBy.engine !== '' && Pro.repairs >= 9 ? 0 : FAIL_STEALTHED_WITHOUT_FEEDBACK),
             builderObj, null,
           )
           if (lbc === LegalBuildCode.LBC_OK) {

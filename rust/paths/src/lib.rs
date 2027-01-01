@@ -27,9 +27,11 @@ mod blocks;
 mod cells;
 mod field;
 mod find;
+mod footprint;
 mod goals;
 mod groundpath;
 mod hierarchical;
+mod known;
 mod layer;
 mod lines;
 mod pathfinder;
@@ -40,8 +42,10 @@ mod seeker;
 mod zones;
 pub use cells::*;
 pub use field::{Viewer, takeCellsExamined};
-pub use goals::{claimGoal, isFence, leaveGoal, leavesFootprint, newMap};
+pub use footprint::Footprint;
+pub use goals::{claimGoal, isFence, leaveGoal, leavesFootprint, lookForOtherWays, newMap};
 pub use groundpath::Width;
+pub use known::{Changed, Found, Knowledge, Seen};
 pub use layer::*;
 pub use pathfinder::*;
 pub use seeker::*;
@@ -74,7 +78,7 @@ fn me(w: &W) -> Who {
     Who::of(w, w.me().idx())
 }
 fn with<R>(w: &W, who: &Who, does: impl FnOnce(Seeker) -> R) -> R {
-    does(Seeker { w, pf: w.the::<Pathfinder>(), who, ignore: ignored(w) })
+    does(Seeker::new(w, who, ignored(w)))
 }
 /// What is in nobody's way: see `m_ignoreObstacleID`
 fn ignored(w: &W) -> ObjectID {
@@ -163,7 +167,7 @@ pub fn fill() {
     Pathfinder_validMovementTerrain
         .fill(|w, layer, locomotor, pos| !isReady(w) || w.the::<Pathfinder>().validMovementTerrain(layer, legalSurfaces(w, locomotor), pos));
     Pathfinder_validMovementPosition.fill(|w, isCrusher, layer, surfaces, pos, ignore| {
-        !isReady(w) || w.the::<Pathfinder>().validMovementPositionAt(isCrusher, layer, surfaces, pos, ignore)
+        !isReady(w) || Seeker::new(w, &Who { isCrusher, ..me(w).on(surfaces) }, ignore).validMovementAt(layer, pos)
     });
     Pathfinder_isLinePassable.fill(|w, obj, surfaces, layer, from, to, blocked, allowPinched, ignore| {
         !isReady(w) || with(w, &Who::of(w, obj).on(surfaces), |s| Seeker { ignore, ..s }.isLinePassable(None, layer, from, to, blocked, allowPinched))
@@ -358,8 +362,8 @@ pub fn fill() {
     Pathfinder_addObjectToPathfindMap.fill(goals::addObject);
     Pathfinder_removeObjectFromPathfindMap.fill(goals::removeObject);
     Pathfinder_removeUnitFromPathfindMap.fill(goals::removeUnit);
-    Pathfinder_createAWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, true)));
-    Pathfinder_removeWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, false)));
+    Pathfinder_createAWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, true, true)));
+    Pathfinder_removeWallFromMyFootprint.fill(|w, obj| w.with(|pf: &mut Pathfinder, w| pf.internal_classifyObjectFootprint(w, obj, false, true)));
     Pathfinder_addWallPiece.fill(|w, wallPiece| {
         let id = w.getID(wallPiece);
         let hasRoom = w.isOptimized() || w.the::<Pathfinder>().m_wallPieces.len() + 1 < MAX_WALL_PIECES as usize;
@@ -422,8 +426,10 @@ const HUGE_DAMAGE_AMOUNT: Real = 999999.0;
 
 /// GeometryInfo::get2DBounds
 pub fn get2DBounds(geometry: &GeometryInfo, center: &Coord3D, angle: Real) -> Region2D {
-    let (major, minor) = (geometry.m_majorRadius, geometry.m_minorRadius);
-    if geometry.m_type != GeometryType::GEOMETRY_BOX {
+    boundsOf(geometry.m_type == GeometryType::GEOMETRY_BOX, (geometry.m_majorRadius, geometry.m_minorRadius), center, angle)
+}
+fn boundsOf(isBox: bool, (major, minor): (Real, Real), center: &Coord3D, angle: Real) -> Region2D {
+    if !isBox {
         return Region2D { lo: Coord2D { x: center.x - major, y: center.y - major }, hi: Coord2D { x: center.x + major, y: center.y + major } };
     }
     let (c, s) = (Cos(angle), Sin(angle));

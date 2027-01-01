@@ -264,7 +264,7 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
                 continue;
             }
             let (x, y) = sheet.xy(cell);
-            let cost = search.ground.cells[cell as usize];
+            let cost = search.ground.costAt(sheet, x, y);
             // Beside a wall only who was sent right there, or goes alone
             if (if cell == middle || count == 1 { cost < SITE } else { cost == 1 }) && me.isFree(cell) {
                 let across = STEP_STRAIGHT as f64 * ((y - middleY) as f64 * aheadX - (x - middleX) as f64 * aheadY);
@@ -277,7 +277,7 @@ fn findPlaces(w: &Now, first: Obj, count: usize, width: i32, approach: &Approach
                     continue;
                 }
                 let (to, all) = (sheet.cell(x + dx, y + dy), distance + steps[i]);
-                if all < distances.get(to - base) && search.isOpenBetween(sheet.height, cell, (dx, dy), ALL) {
+                if all < distances.get(to - base) && search.isOpenBetween(sheet, (x, y), (dx, dy), ALL) {
                     distances.set(to - base, all);
                     number += 1;
                     heap.push(Reverse((all, number, to)))

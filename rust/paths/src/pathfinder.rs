@@ -19,14 +19,14 @@
 //! Translated to Rust and changed: of AIPathfind.cpp the class Pathfinder as far as it knows the ground: which cells there are, who may be where, and what a building does to them.
 
 use crate::cells::*;
+use crate::footprint::{Footprint, Plane, around};
+use crate::known::{Knowledge, Seen};
 use crate::layer::*;
 use crate::lines::ClipLine2D;
 use crate::zones::*;
 use crate::*;
 use fields::fields;
-use math::basetype::{Coord3D, ICoord2D, IRegion2D, REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, RTS};
-use math::real::toInt;
-use math::trig::{Cos, Sin};
+use math::basetype::{Coord3D, ICoord2D, IRegion2D, REAL_TO_INT, REAL_TO_INT_FLOOR, RTS};
 use std::collections::VecDeque;
 use threads::Threads;
 use world::One;
@@ -45,6 +45,8 @@ fields! {
         m_zoneManager: PathfindZoneManager, state;
         /// By their numbers. In Optimized a map with many bridges has more of them: see addBridge.
         m_layers: Vec<PathfindLayer> = vec![PathfindLayer::default(); LAYERS], state;
+        /// What players take to be otherwise than it is
+        m_known: Knowledge, state;
         m_wallPieces: Vec<ObjectID>, state;
         m_wallHeight: Real, state;
         /// Who waits for a way, the longest first. In the fast order several who have asked in the same batch stand there by lot.
@@ -116,16 +118,13 @@ impl Pathfinder {
 
     /// Return true if we can move onto this position. `ignore`: an obstacle that does not count.
     pub fn validMovementPosition(&self, isCrusher: bool, acceptableSurfaces: u32, toCell: Option<Cell>, ignore: ObjectID) -> bool {
-        let Some(toCell) = toCell else { return false };
-        let cells = &self.m_cells;
-        // check if the destination cell is classified as an obstacle, and we happen to be ignoring it
-        cells.isObstaclePresent(toCell, ignore)
-            || isCrusher && cells.isObstacleFence(toCell)
-            || validLocomotorSurfacesForCellType(cells.getType(toCell)) & acceptableSurfaces != 0
+        Seen::truth(&self.m_cells).validMovementPosition(isCrusher, acceptableSurfaces, toCell, ignore)
     }
     pub fn validMovementPositionAt(&self, isCrusher: bool, layer: PathfindLayerEnum, acceptableSurfaces: u32, pos: &Coord3D, ignore: ObjectID) -> bool {
-        let (x, y) = (REAL_TO_INT(pos.x / PATHFIND_CELL_SIZE_F), REAL_TO_INT(pos.y / PATHFIND_CELL_SIZE_F));
-        self.validMovementPosition(isCrusher, acceptableSurfaces, self.getCell(layer, x, y), ignore)
+        self.validMovementPosition(isCrusher, acceptableSurfaces, self.cellForMovement(layer, pos), ignore)
+    }
+    pub fn cellForMovement(&self, layer: PathfindLayerEnum, pos: &Coord3D) -> Option<Cell> {
+        self.getCell(layer, REAL_TO_INT(pos.x / PATHFIND_CELL_SIZE_F), REAL_TO_INT(pos.y / PATHFIND_CELL_SIZE_F))
     }
     /// Not clipped
     pub fn getCellOf(&self, layer: PathfindLayerEnum, pos: &Coord3D) -> Option<Cell> {
@@ -244,7 +243,8 @@ impl Pathfinder {
             wall.allocateCellsForWallLayer(&mut self.m_cells, &extent, &pieces)
         }
         self.classifyMap(w);
-        self.readLogicalExtent(w)
+        self.readLogicalExtent(w);
+        self.m_known.begin(w.repairs() >= 9)
     }
     /// Out of processPathfindQueue: get the current logical extent.
     pub fn readLogicalExtent(&mut self, w: &W) {
@@ -278,7 +278,8 @@ impl Pathfinder {
     /// Force pathfind map recomputation.
     pub fn forceMapRecalculation(&mut self, w: &W) {
         if self.m_isMapReady {
-            self.classifyMap(w)
+            self.classifyMap(w);
+            self.m_known.begin(w.repairs() >= 9)
         }
     }
     /// Classify all cells in grid as obstacles, etc.
@@ -344,7 +345,7 @@ impl Pathfinder {
         // Don't add bounds that are up in the air.... unless a blast crater wants to do just that
         let isThere = isCrater || self.getHeightAboveTerrain(w, obj) <= PATHFIND_CELL_SIZE_F;
         if isThere {
-            self.internal_classifyObjectFootprint(w, obj, insert)
+            self.internal_classifyObjectFootprint(w, obj, insert, false)
         }
         isThere
     }
@@ -366,173 +367,60 @@ impl Pathfinder {
         }
     }
 
-    /// The object comes to this cell or leaves it. The answer is whether that has changed it.
-    fn putObstacle(&mut self, who: &Obstacle, insert: bool, bounds: &mut IRegion2D, x: i32, y: i32) -> bool {
-        let extent = self.m_cells.m_extent;
-        if x < 0 || y < 0 || x >= extent.hi.x || y >= extent.hi.y {
-            return false;
-        }
-        let cells = &mut self.m_cells;
-        let cell = cells.ground(x, y);
-        let hasChanged =
-            if insert { cells.setTypeAsObstacle(cell, who.id, who.isRubble, who.isFence, who.isTransparent) } else { cells.removeObstacle(cell, who.id) };
-        if hasChanged && !RTS::GENERALS() {
-            self.m_zoneManager.forgetZone(cells, x, y)
-        }
-        *bounds = IRegion2D { lo: ICoord2D { x: bounds.lo.x.min(x), y: bounds.lo.y.min(y) }, hi: ICoord2D { x: bounds.hi.x.max(x), y: bounds.hi.y.max(y) } };
-        hasChanged
-    }
-    /// All cells of a rectangle that has been turned. `from` is its corner, before the turn. Returns whether any of them has changed.
-    fn putBox(
-        &mut self,
-        who: &Obstacle,
-        insert: bool,
-        bounds: &mut IRegion2D,
-        pos: &Coord3D,
-        angle: Real,
-        (left, halfsizeX, halfsizeY): (Real, Real, Real),
-    ) -> bool {
-        let (c, s) = (Cos(angle), Sin(angle));
-        // in theory, should be PATHFIND_CELL_SIZE_F exactly, but needs to be smaller to avoid aliasing problems
-        const STEP_SIZE: Real = PATHFIND_CELL_SIZE_F * 0.5;
-        let (ydx, ydy) = (s * STEP_SIZE, -c * STEP_SIZE);
-        let (xdx, xdy) = (c * STEP_SIZE, s * STEP_SIZE);
-        let numStepsX = REAL_TO_INT_CEIL(2.0 * halfsizeX / STEP_SIZE);
-        let numStepsY = REAL_TO_INT_CEIL(2.0 * halfsizeY / STEP_SIZE);
-        let mut tl_x = pos.x - left * c - halfsizeY * s;
-        let mut tl_y = pos.y + halfsizeY * c - left * s;
-        let mut didAnything = false;
-        for _ in 0..numStepsY {
-            let (mut x, mut y) = (tl_x, tl_y);
-            for _ in 0..numStepsX {
-                let cell = cellNear(x, y);
-                didAnything |= self.putObstacle(who, insert, bounds, cell.x, cell.y);
-                x += xdx;
-                y += xdy
-            }
-            tl_x += ydx;
-            tl_y += ydy
-        }
-        didAnything
-    }
-
-    pub fn internal_classifyObjectFootprint(&mut self, w: &W, obj: Obj, insert: bool) {
-        let who = Obstacle::of(w, obj, false);
-        let (pos, geometry) = (*w[obj].getPosition(), w[obj].m_geometryInfo.clone());
-        let extent = self.m_cells.m_extent;
-        let at = cellNear(pos.x, pos.y);
-        let mut bounds = IRegion2D { lo: at, hi: at };
+    /// What it writes into the cells comes or goes. `isForAll`: everybody knows of it at once.
+    pub fn internal_classifyObjectFootprint(&mut self, w: &W, obj: Obj, insert: bool, isForAll: bool) {
         self.m_zoneManager.markZonesDirty(w);
-        if geometry.m_type == GeometryType::GEOMETRY_BOX {
-            self.putBox(&who, insert, &mut bounds, &pos, w[obj].getOrientation(), (geometry.m_majorRadius, geometry.m_majorRadius, geometry.m_minorRadius));
-        } else {
-            // fill in all cells that overlap as obstacle cells. Of a sphere that is not quite right, but close enough
-            let radius = geometry.m_majorRadius;
-            let topLeftX = REAL_TO_INT_FLOOR(0.5 + (pos.x - radius) / PATHFIND_CELL_SIZE_F) - 1;
-            let topLeftY = REAL_TO_INT_FLOOR(0.5 + (pos.y - radius) / PATHFIND_CELL_SIZE_F) - 1;
-            let (centerX, centerY) = (pos.x / PATHFIND_CELL_SIZE_F, pos.y / PATHFIND_CELL_SIZE_F);
-            let size = radius / PATHFIND_CELL_SIZE_F + 0.4;
-            let r2 = size * size;
-            let bottomRightX = toInt(topLeftX as Real + 2.0 * size + 2.0);
-            let bottomRightY = toInt(topLeftY as Real + 2.0 * size + 2.0);
-            for j in topLeftY..bottomRightY {
-                for i in topLeftX..bottomRightX {
-                    let (deltaX, deltaY) = (i as Real + 0.5 - centerX, j as Real + 0.5 - centerY);
-                    if deltaX * deltaX + deltaY * deltaY <= r2 {
-                        self.putObstacle(&who, insert, &mut bounds, i, j);
-                    }
-                }
-            }
-        }
-        self.m_zoneManager.updateZonesForModify(&mut self.m_cells, &bounds, &extent);
-
-        let cells = &mut self.m_cells;
-        if RTS::GENERALS() {
-            let whole = get2DBounds(&geometry, &pos, w[obj].getOrientation());
-            bounds.lo.x = REAL_TO_INT_FLOOR(whole.lo.x / PATHFIND_CELL_SIZE_F) - 1;
-            bounds.lo.y = REAL_TO_INT_FLOOR(whole.lo.y / PATHFIND_CELL_SIZE_F) - 1;
-            bounds.hi.x = REAL_TO_INT_CEIL(whole.hi.x / PATHFIND_CELL_SIZE_F) + 1;
-            bounds.hi.y = REAL_TO_INT_CEIL(whole.hi.y / PATHFIND_CELL_SIZE_F) + 1
-        } else {
-            bounds = IRegion2D { lo: ICoord2D { x: bounds.lo.x - 2, y: bounds.lo.y - 2 }, hi: ICoord2D { x: bounds.hi.x + 2, y: bounds.hi.y + 2 } }
-        }
-        bounds.intersectWith(&extent);
-        let all = move || (bounds.lo.y..=bounds.hi.y).flat_map(move |j| (bounds.lo.x..=bounds.hi.x).map(move |i| (i, j)));
-        if !insert {
-            for (i, j) in all() {
-                let cell = cells.ground(i, j);
-                if cells.getType(cell) == CELL_IMPASSABLE {
-                    cells.setType(cell, CELL_CLEAR)
-                }
-            }
-        }
-        // Check for pinched cells, and close them off.
-        for (i, j) in all() {
-            let cell = cells.ground(i, j);
-            cells.setPinched(cell, false);
-            if cells.getType(cell) == CELL_CLEAR {
-                let (mut totalCount, mut orthogonalCount) = (0, 0);
-                around(&extent, i, j, |k, l| {
-                    if (k, l) != (i, j) && cells.getType(cells.ground(k, l)) == CELL_CLEAR {
-                        totalCount += 1;
-                        orthogonalCount += (k == i || l == j) as i32
-                    }
-                });
-                // If the total open cells are < 2 or total cells < 4, we are pinched.
-                if orthogonalCount < 2 || totalCount < 4 {
-                    cells.setPinched(cell, true)
-                }
-            }
-        }
-        for (i, j) in all() {
-            let cell = cells.ground(i, j);
-            if cells.getPinched(cell) && cells.getType(cell) == CELL_CLEAR {
-                cells.setType(cell, CELL_IMPASSABLE);
-                cells.setPinched(cell, false)
-            }
-        }
-        // Expand building bounds 1 cell.
-        for (i, j) in all() {
-            let cell = cells.ground(i, j);
-            if cells.getType(cell) == CELL_CLEAR {
-                let isObstacle = |k: i32, l: i32| extent.contains(&ICoord2D { x: k, y: l }) && cells.getType(cells.ground(k, l)) == CELL_OBSTACLE;
-                if isObstacle(i - 1, j) || isObstacle(i, j - 1) || isObstacle(i, j + 1) || isObstacle(i + 1, j) {
-                    cells.setPinched(cell, true)
-                }
-            }
-        }
+        self.putFootprint(&Footprint::of(w, obj), insert, isForAll);
     }
-
+    pub fn putFootprint(&mut self, it: &Footprint, insert: bool, isForAll: bool) -> bool {
+        self.m_known.note(&self.m_cells, it, insert, isForAll);
+        it.put(self, insert)
+    }
     /// Classify the cells under the given fence.
     fn classifyFence(&mut self, w: &W, obj: Obj, insert: bool) {
-        let who = Obstacle::of(w, obj, true);
-        let template = Object::getTemplate(w, obj);
-        let pos = *w[obj].getPosition();
-        // Electronic Arts sets no hi. These are the reference's values for what lay on the stack.
+        // The reference's values for what lay on the stack
         let hi = if self.m_classifyFenceZeroInit { 0 } else { 1000000 };
-        let mut bounds = IRegion2D { lo: cellNear(pos.x, pos.y), hi: ICoord2D { x: hi, y: hi } };
-        let halfsizeX = template.m_fenceWidth / 2.0;
-        const halfsizeY: Real = PATHFIND_CELL_SIZE_F / 10.0;
-        let didAnything = self.putBox(&who, insert, &mut bounds, &pos, w[obj].getOrientation(), (template.m_fenceXOffset, halfsizeX, halfsizeY));
-        if didAnything || RTS::GENERALS() {
-            self.m_zoneManager.markZonesDirty(w);
-            let extent = self.m_cells.m_extent;
-            self.m_zoneManager.updateZonesForModify(&mut self.m_cells, &bounds, &extent)
+        if self.putFootprint(&Footprint::ofFence(w, obj, hi), insert, true) || RTS::GENERALS() {
+            self.m_zoneManager.markZonesDirty(w)
         }
     }
 }
-
-/// What a building writes into its cells
-struct Obstacle {
-    id: ObjectID,
-    isRubble: bool,
-    isFence: bool,
-    isTransparent: bool,
+/// The cells as they are, and the zones with them
+impl Plane for Pathfinder {
+    fn extent(&self) -> IRegion2D {
+        self.m_cells.m_extent
+    }
+    fn kindAt(&self, x: i32, y: i32) -> u8 {
+        self.m_cells.getType(self.m_cells.ground(x, y))
+    }
+    fn setKind(&mut self, x: i32, y: i32, kind: u8) {
+        self.m_cells.setType(self.m_cells.ground(x, y), kind)
+    }
+    fn setObstacle(&mut self, x: i32, y: i32, who: &Footprint) -> bool {
+        let hasChanged = self.m_cells.setTypeAsObstacle(self.m_cells.ground(x, y), who.id, who.isRubble, who.isFence, who.isTransparent);
+        self.forgetZone(hasChanged, x, y)
+    }
+    fn removeObstacle(&mut self, x: i32, y: i32, who: ObjectID) -> bool {
+        let hasChanged = self.m_cells.removeObstacle(self.m_cells.ground(x, y), who);
+        self.forgetZone(hasChanged, x, y)
+    }
+    fn isPinched(&self, x: i32, y: i32) -> bool {
+        self.m_cells.getPinched(self.m_cells.ground(x, y))
+    }
+    fn setPinched(&mut self, x: i32, y: i32, pinched: bool) {
+        self.m_cells.setPinched(self.m_cells.ground(x, y), pinched)
+    }
+    fn hasWritten(&mut self, bounds: &IRegion2D) {
+        let extent = self.m_cells.m_extent;
+        self.m_zoneManager.updateZonesForModify(&mut self.m_cells, bounds, &extent)
+    }
 }
-impl Obstacle {
-    fn of(w: &W, obj: Obj, isFence: bool) -> Obstacle {
-        let isRubble = Object::getActiveBody(w, obj).is_some_and(|body| w[body].m_curDamageState == BodyDamageType::BODY_RUBBLE);
-        Obstacle { id: w.getID(obj), isRubble, isFence, isTransparent: Object::isKindOf(w, obj, KindOfType::KINDOF_CAN_SEE_THROUGH_STRUCTURE) }
+impl Pathfinder {
+    fn forgetZone(&mut self, hasChanged: bool, x: i32, y: i32) -> bool {
+        if hasChanged && !RTS::GENERALS() {
+            self.m_zoneManager.forgetZone(&mut self.m_cells, x, y)
+        }
+        hasChanged
     }
 }
 
@@ -541,18 +429,6 @@ fn cellsOf(region: &math::basetype::Region3D) -> IRegion2D {
     let of = |x: Real| REAL_TO_INT_FLOOR(x / PATHFIND_CELL_SIZE_F);
     IRegion2D { lo: ICoord2D { x: of(region.lo.x), y: of(region.lo.y) }, hi: ICoord2D { x: of(region.hi.x) - 1, y: of(region.hi.y) - 1 } }
 }
-fn cellNear(x: Real, y: Real) -> ICoord2D {
-    ICoord2D { x: REAL_TO_INT_FLOOR((x + 0.5) / PATHFIND_CELL_SIZE_F), y: REAL_TO_INT_FLOOR((y + 0.5) / PATHFIND_CELL_SIZE_F) }
-}
-/// This cell and the eight around it, as far as they are on the map
-fn around(extent: &IRegion2D, i: i32, j: i32, mut each: impl FnMut(i32, i32)) {
-    for k in (i - 1).max(extent.lo.x)..=(i + 1).min(extent.hi.x) {
-        for l in (j - 1).max(extent.lo.y)..=(j + 1).min(extent.hi.y) {
-            each(k, l)
-        }
-    }
-}
-
 /// Classify the given map cell as WATER, CLIFF, etc.
 /// Note that this does NOT classify cells as OBSTACLES.
 /// OBSTACLE cells are classified only via objects.

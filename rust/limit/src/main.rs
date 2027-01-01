@@ -10,7 +10,9 @@
 //!         sums=600                                  the state of each part as a number, each so many frames: where the lines of two runs differ first they have parted
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
 //!         beside=dozing                             the same with one on which nobody dozes: it ends where something looks another way, or in the whole state every 300 steps another field differs than may, and says who and which
+//!         late=500                                  with beside: each so many steps the second one takes the whole state of the first one, as whoever comes late or has parted, and has to go on like him
 //!         order=exact                               by the rules Original, with no more than eight
+//!         repairs=8                                 Optimized as it was with so many of the repairs (docs/repairs.md): what the newest cost
 //!         hackers=10000 armies=1000 aside=1500      in place of computers who build: so many who sit in the middle and earn, and a battle of so many against so many, so far beside them. An easy computer plays against somebody who does nothing
 //!         guards=5000 drives=1000                   so many more who guard the spot where they stand, and no enemy is near, and so many who drive from one place to another and back, a new order every 20 seconds
 //!         clicks=60,300                             in these steps the first player sends all that he has to the far corner of the map with one order
@@ -68,7 +70,7 @@ fn play(words: &[String]) -> Result<(), String> {
     let rules = || -> Result<Rules, String> {
         let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
         if order != Order::Exact {
-            rules.repairFiles(REPAIRS)
+            rules.repairFiles(number("repairs", REPAIRS as u32)? as i32)
         }
         Ok(rules)
     };
@@ -105,7 +107,7 @@ fn play(words: &[String]) -> Result<(), String> {
         };
         let mut both = [on(1)?, on(if areDozing { 1 } else { number("beside", 8)? as usize })?];
         both[1].isThorough = areDozing;
-        return compare(both, number("from", 0)?, until.iter().max().unwrap_or(&0) * steps, areDozing);
+        return compare(both, number("from", 0)?, until.iter().max().unwrap_or(&0) * steps, number("late", 0)?, areDozing);
     }
     let begin = Instant::now();
     let (mut w, _) = start::startNewGame(rules()?, &files, &mut game, order, steps, Arc::new(Threads::from_environment()))?;
@@ -179,7 +181,7 @@ fn play(words: &[String]) -> Result<(), String> {
 }
 
 /// Each world has its frames on a thread of its own, as in a program of its own: what a search leaves behind for the next one lies there.
-fn compare(worlds: [World; 2], from: u32, last: u32, areDozing: bool) -> Result<(), String> {
+fn compare(worlds: [World; 2], from: u32, last: u32, late: u32, areDozing: bool) -> Result<(), String> {
     let worlds = worlds.map(Mutex::new);
     let (steps, done) = (Barrier::new(3), Barrier::new(3));
     let isOver = AtomicBool::new(false);
@@ -233,6 +235,11 @@ fn compare(worlds: [World; 2], from: u32, last: u32, areDozing: bool) -> Result<
                     println!("{} of {}: {}: {} and {}", it.part, it.whose, it.field, it.mine, it.its)
                 }
                 result = Err(format!("they have parted in frame {}", one.frame))
+            }
+            if late != 0 && one.frame % late == 0 && result.is_ok() {
+                let mut state = Vec::new();
+                one.put_state(&mut state);
+                result = other.take_state(&mut &state[..]).map_err(|error| format!("frame {}: {}", one.frame, error.0))
             }
             isOver.store(result.is_err() || one.frame >= last, Relaxed)
         }

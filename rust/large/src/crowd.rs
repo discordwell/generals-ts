@@ -53,6 +53,8 @@ const ON_WAY: u32 = 1 << 9;
 /// He was asked to let somebody pass a moment ago.
 const ASKED: u32 = 1 << 10;
 const ASIDE: u32 = 1 << 11;
+/// Only his own side sees him.
+const HIDES: u32 = 1 << 12;
 const INFANTRY: u32 = inCrowd::INFANTRY as u32;
 const SWARMS: u32 = inCrowd::SWARMS as u32;
 
@@ -207,7 +209,7 @@ fn see(w: &World, p: &PartitionManager, it: Obj) -> Known {
     let (goesX, goesY) = if getsOn { (mine.wishX, mine.wishY) } else { (goneX, goneY) };
     let isAsked = mine.askedIn != 0 && since(mine.askedIn, 20) >= frame;
     let mut is = standing.crowd as u32;
-    for (bit, holds) in [(DEAD, obj.isEffectivelyDead()), (ON_WAY, isOnWay), (ASKED, isAsked), (ASIDE, mine.aside != Aside::Stands)] {
+    for (bit, holds) in [(DEAD, obj.isEffectivelyDead()), (ON_WAY, isOnWay), (ASKED, isAsked), (ASIDE, mine.aside != Aside::Stands), (HIDES, isHiding(obj))] {
         is |= if holds { bit } else { 0 }
     }
     let heading = obj.getUnitDirectionVector2D();
@@ -310,6 +312,9 @@ struct Me {
     player: u8,
     crusher: u8,
     target: ObjectID,
+    /// Who of them hides is seen by him all the same.
+    friends: Players,
+    viewer: Viewer,
 }
 impl Me {
     /// None if he is no part of the crowd, or stands nowhere.
@@ -324,6 +329,9 @@ impl Me {
             return None;
         }
         let (pos, head, shape) = (obj.getPosition(), obj.getUnitDirectionVector2D(), &obj.m_geometryInfo);
+        let viewer = w.the::<Pathfinder>().m_known.viewerOf(Some(standing.player));
+        let friends =
+            if viewer == Viewer::Nobody { Players(u128::MAX) } else { w.the::<PlayerList>().alliesOf(standing.player) | Players::of(standing.player) };
         Some(Me {
             it,
             states: w.mine(w[this].m_states?),
@@ -339,10 +347,19 @@ impl Me {
             player: standing.player,
             crusher: standing.crusher,
             target: w[this].m_ignoreObstacleID,
+            friends,
+            viewer,
         })
     }
     fn isOther(&self, seen: &Seen) -> bool {
-        seen.it != Some(self.it) && seen.is & DEAD == 0 && (seen.z - self.z).abs() <= HIGH
+        seen.it != Some(self.it) && seen.is & DEAD == 0 && (seen.z - self.z).abs() <= HIGH && !self.isBlindTo(seen)
+    }
+    /// Somebody hides there, and they do not touch: he goes on as if nobody stood there. Since the repairs of number 9.
+    fn isBlindTo(&self, seen: &Seen) -> bool {
+        seen.is & HIDES != 0 && !self.friends.has(seen.player) && {
+            let (dx, dy, near) = (seen.x - self.x, seen.y - self.y, self.wide + seen.wide);
+            dx * dx + dy * dy > near * near
+        }
     }
 }
 
@@ -355,7 +372,7 @@ fn isOpen(w: &W, this: Mine<AIUpdateInterface>, me: &Me, x: Real, y: Real) -> bo
     let Some(set) = w[this].m_locomotorSet.map(|set| w.mine(set)) else { return false };
     let cellOf = |at: Real| REAL_TO_INT_FLOOR(at / PATHFIND_CELL_SIZE_F);
     let cell = pf.getCell(w[w.me()].m_layer, cellOf(x), cellOf(y));
-    pf.validMovementPosition(me.crusher > 0, w[set].m_validLocomotorSurfaces as u32, cell, ObjectID::INVALID_ID)
+    pf.m_known.of(&pf.m_cells, me.viewer).validMovementPosition(me.crusher > 0, w[set].m_validLocomotorSurfaces as u32, cell, ObjectID::INVALID_ID)
 }
 
 /// On its way to `goal` a unit goes around whoever stands or drives there. `goal` becomes the point to drive to now, and the answer is how fast: `speed`, or less when somebody is in front of it. `left` is how far it has to go.
@@ -627,7 +644,7 @@ fn isApart(w: &W, me: &Me, x: Real, y: Real) -> bool {
     let (crowd, p) = (&w.the::<Large>().crowd, w.the::<PartitionManager>());
     let mut isApart = true;
     crowd.look(p, x, y, me.wide + MARGIN + LOOK, |seen, to| {
-        if seen.it == Some(me.it) || seen.is & DEAD != 0 {
+        if seen.it == Some(me.it) || seen.is & DEAD != 0 || me.isBlindTo(seen) {
             return;
         }
         let apart = me.wide + seen.wide + MARGIN;

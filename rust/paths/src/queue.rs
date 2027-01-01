@@ -112,9 +112,7 @@ pub fn processPathfindQueue(w: &mut World) {
         crate::field::forgetFields()
     }
     let pf = w.the_mut::<Pathfinder>();
-    let waiting = pf.m_queuedPathfindRequests.len() as u32;
-    let inStep = |n: u32| (n * LOGICFRAMES_PER_SECOND as u32).div_ceil(steps);
-    pf.m_pathsPerFrame = if waiting == 0 { 0 } else { pf.m_pathsPerFrame.max(inStep(AT_LEAST)).max(inStep(waiting.div_ceil(WITHIN))) };
+    pf.m_pathsPerFrame = pf.waysInStep(steps);
     let most = |cells: u32| cells * LOGICFRAMES_PER_SECOND as u32 / steps;
     let (mut left, mut atOnce) = (pf.m_pathsPerFrame as usize, FIRST_ROUND);
     while left > 0
@@ -137,6 +135,14 @@ pub fn processPathfindQueue(w: &mut World) {
                 break;
             }
         }
+    }
+}
+impl Pathfinder {
+    /// So many at most get their ways in this step.
+    pub fn waysInStep(&self, steps: u32) -> u32 {
+        let waiting = self.m_queuedPathfindRequests.len() as u32;
+        let inStep = |n: u32| (n * LOGICFRAMES_PER_SECOND as u32).div_ceil(steps);
+        if waiting == 0 { 0 } else { self.m_pathsPerFrame.max(inStep(AT_LEAST)).max(inStep(waiting.div_ceil(WITHIN))) }
     }
 }
 /// The first ones of the queue, without those who have gone meanwhile

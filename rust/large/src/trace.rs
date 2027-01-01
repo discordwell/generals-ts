@@ -84,12 +84,18 @@ impl Noted {
     fn has(&self, cell: u32) -> bool {
         self.bits[(cell >> 6) as usize] >> (cell & 63) & 1 != 0
     }
-    fn add(&mut self, cell: u32) {
-        let word = &mut self.bits[(cell >> 6) as usize];
-        if *word == 0 {
-            self.words.push(cell >> 6)
+    /// So many cells, one after the other, fewer than 64
+    fn add(&mut self, first: u32, count: u32) {
+        let bits = ((1u128 << count) - 1) << (first & 63);
+        for (at, bits) in [(first >> 6, bits as u64), ((first >> 6) + 1, (bits >> 64) as u64)] {
+            if bits != 0 {
+                let word = &mut self.bits[at as usize];
+                if *word == 0 {
+                    self.words.push(at)
+                }
+                *word |= bits
+            }
         }
-        *word |= 1 << (cell & 63)
     }
     fn clear(&mut self) {
         self.words.drain(..).for_each(|word| self.bits[word as usize] = 0)
@@ -105,6 +111,8 @@ pub struct Desk {
     windowCost: Box<[i32; WINDOW_CELLS]>,
     windowStep: Box<[u8; WINDOW_CELLS]>,
     windowDone: Box<[bool; WINDOW_CELLS]>,
+    /// What lies there: the ground's own cells, side by side
+    windowGround: Box<[u8; WINDOW_CELLS]>,
     ringFirst: Box<[u32; RING]>,
     /// The place in the window, and the next one in its list
     entries: Vec<(u32, u32)>,
@@ -124,6 +132,7 @@ impl Default for Desk {
             windowCost: Box::new([0; WINDOW_CELLS]),
             windowStep: Box::new([0; WINDOW_CELLS]),
             windowDone: Box::new([false; WINDOW_CELLS]),
+            windowGround: Box::new([0; WINDOW_CELLS]),
             ringFirst: Box::new([NONE; RING]),
             entries: Vec::new(),
             corners: Vec::new(),
@@ -148,6 +157,9 @@ pub struct Search<'a> {
     pub desk: &'a mut Desk,
 }
 
+pub fn isOpenForNew(cost: u8) -> bool {
+    cost != 0 && cost < SITE
+}
 /// What a step between two cells costs without what they are
 fn stepsOf(dx: i32, dy: i32) -> i32 {
     let (dx, dy) = (dx.abs(), dy.abs());
@@ -162,22 +174,29 @@ impl<'a> Search<'a> {
     /// What a step onto a cell costs more, and 1; 0 if it is closed. With those who stand there, while they are noted.
     #[inline(always)]
     pub fn costOf(&self, cell: u32) -> u8 {
-        let cost = self.ground.cells[cell as usize];
-        if self.desk.noted.words.is_empty() || !self.desk.noted.has(cell) { cost } else { cost + EXTRA_UNIT + 1 }
+        self.withUnits(cell, self.ground.costOf(self.shape, cell))
+    }
+    #[inline(always)]
+    fn withUnits(&self, cell: u32, cost: u8) -> u8 {
+        if self.desk.noted.words.is_empty() { cost } else { self.withNoted(cell, cost) }
+    }
+    /// What is closed stays so, and what is very dear already gets no dearer.
+    #[inline(always)]
+    fn withNoted(&self, cell: u32, cost: u8) -> u8 {
+        if cost != 0 && cost <= EXTRA_UNIT + 1 && self.desk.noted.has(cell) { cost + EXTRA_UNIT + 1 } else { cost }
     }
     #[inline(always)]
     pub fn isOpen(&self, cell: u32) -> bool {
-        self.ground.cells[cell as usize] != 0
+        self.ground.costOf(self.shape, cell) != 0
     }
     /// Open also for who is not on his way yet
     pub fn isOpenForNew(&self, cell: u32) -> bool {
-        let cost = self.ground.cells[cell as usize];
-        cost != 0 && cost < SITE
+        isOpenForNew(self.ground.costOf(self.shape, cell))
     }
 
     /// The first slot whose gate can be reached from a place in the tile
     fn slotFrom(&self, tile: u32, place: u8) -> Option<u8> {
-        let cost = &self.ground.ways(self.shape, tile).cost;
+        let cost = &self.ground.ways(tile).cost;
         (0..cost.len() >> 8).find(|slot| cost[slot << 8 | place as usize] != FAR).map(|slot| slot as u8)
     }
     /// Two cells have the same number here if a way leads from one to the other. None: no way leads out of the tile.
@@ -201,7 +220,7 @@ impl<'a> Search<'a> {
     fn middleOf(&self, tile: u32, place: u8, slot: u8, shift: u8) -> u8 {
         let size = 1i32 << shift;
         let (fromX, fromY) = ((place >> 4) as i32 & !(size - 1), (place & 15) as i32 & !(size - 1));
-        let cost = &self.ground.ways(self.shape, tile).cost;
+        let cost = &self.ground.ways(tile).cost;
         let (mut best, mut bestDistance) = (place, ENDLESS);
         for x in fromX..fromX + size {
             for y in fromY..fromY + size {
@@ -223,7 +242,7 @@ impl<'a> Search<'a> {
     }
     /// The gate through which a way leaves the tile, as a slot, and what it costs from here
     fn firstGate(&self, ways: &GateWays, tile: u32, place: u8) -> Option<(u8, i32)> {
-        let cost = &self.ground.ways(self.shape, tile).cost;
+        let cost = &self.ground.ways(tile).cost;
         let (mut best, mut bestCost) = (None, ENDLESS);
         for (slot, gate) in self.ground.gatesOf(tile).iter().enumerate() {
             let (here, there) = (cost[slot << 8 | place as usize], ways.cost(*gate));
@@ -238,7 +257,7 @@ impl<'a> Search<'a> {
     /// Goes from a place of a tile to one of its gates and writes the cells into the trace, without the first one. Returns what the trace costs then.
     fn follow(&mut self, tile: u32, slot: u8, mut place: u8, mut all: i32) -> i32 {
         let (ground, height) = (self.ground, self.shape.heightAt(tile));
-        let step = &ground.ways(self.shape, tile).step;
+        let (step, cells) = (&ground.ways(tile).step, &ground.plot(tile).cells);
         let mut cell = self.shape.cellOf(tile, place) as i32;
         loop {
             let i = step[(slot as usize) << 8 | place as usize];
@@ -248,7 +267,7 @@ impl<'a> Search<'a> {
             let (x, y) = (STEP_X[i as usize], STEP_Y[i as usize]);
             place = (place as i32 + (x << 4) + y) as u8;
             cell += x * height + y;
-            all += if i < 4 { STEP_STRAIGHT } else { STEP_DIAGONAL } + ground.cells[cell as usize] as i32 - 1;
+            all += if i < 4 { STEP_STRAIGHT } else { STEP_DIAGONAL } + cells[place as usize] as i32 - 1;
             self.desk.trace.put(cell as u32, all)
         }
     }
@@ -266,17 +285,17 @@ impl<'a> Search<'a> {
             all = self.follow(tile, slot, place, all);
             let gate = ground.gatesOf(tile)[slot as usize];
             self.desk.gates.push(gate);
-            let side = gate << 1 | ways.side(gate);
-            if ground.gateTile[side as usize] != tile {
+            let side = ways.side(gate);
+            if ground.gateTile(gate, side) != tile {
                 // To the other side
-                (tile, slot) = (ground.gateTile[side as usize], ground.gateSlot[side as usize]);
-                let cell = shape.cellOf(tile, ground.fields(tile).gate[slot as usize]);
-                all += STEP_STRAIGHT + ground.cells[cell as usize] as i32 - 1;
-                self.desk.trace.put(cell, all)
+                (tile, slot) = (ground.gateTile(gate, side), ground.gateSlot(gate, side));
+                let place = ground.fields(tile).gate[slot as usize];
+                all += STEP_STRAIGHT + ground.plot(tile).cells[place as usize] as i32 - 1;
+                self.desk.trace.put(shape.cellOf(tile, place), all)
             }
             place = ground.fields(tile).gate[slot as usize];
             let Some(next) = ways.next(gate) else { break };
-            slot = ground.gateSlot[(next << 1 | (ground.gateTile[(next << 1) as usize] != tile) as u32) as usize]
+            slot = ground.gateSlot(next, (ground.gateTile(next, 0) != tile) as u32)
         }
         // The last part is the way from the goal to this gate, backwards.
         let first = self.desk.trace.len();
@@ -292,7 +311,7 @@ impl<'a> Search<'a> {
             let mut last = trace.end();
             for &cell in back.iter().rev() {
                 let step = cell.abs_diff(last);
-                all += if step == 1 || step == height { STEP_STRAIGHT } else { STEP_DIAGONAL } + ground.cells[cell as usize] as i32 - 1;
+                all += if step == 1 || step == height { STEP_STRAIGHT } else { STEP_DIAGONAL } + ground.costOf(shape, cell) as i32 - 1;
                 trace.put(cell, all);
                 last = cell
             }
@@ -306,12 +325,12 @@ impl<'a> Search<'a> {
         let ((startX, startY), (goalX, goalY)) = (sheet.xy(start), sheet.xy(goal));
         let lo = (startX.min(goalX) - MARGIN, startY.min(goalY) - MARGIN);
         let hi = (startX.max(goalX) + MARGIN, startY.max(goalY) + MARGIN);
-        let chosen = self.searchWindow(sheet, start, lo, hi, Some((goalX, goalY)), |_, cell, _| (cell == Some(goal)).then_some(goal));
+        let chosen = self.searchWindow(sheet, start, lo, hi, Some((goalX, goalY)), |_, cell, _| cell.is_some_and(|(cell, _)| cell == goal).then_some(goal));
         chosen.is_some_and(|chosen| self.traceBack(sheet, start, chosen, lo))
     }
     /// Writes the way to a cell in the window around the start into the trace, if one is chosen. `choose` is asked for each cell in the order of what it costs to get there, and at last with None when there are no more. It answers with the cell
-    /// where the way should end, one that it was asked for.
-    pub fn traceTo(&mut self, start: u32, choose: impl FnMut(&Search, Option<u32>, i32) -> Option<u32>) -> bool {
+    /// where the way should end, one that it was asked for, and is told the cell's place in the sheet too.
+    pub fn traceTo(&mut self, start: u32, choose: impl FnMut(&Search, Option<(u32, (i32, i32))>, i32) -> Option<u32>) -> bool {
         let sheet = self.shape.sheetOf(start);
         let (x, y) = sheet.xy(start);
         let (lo, hi) = ((x - (WINDOW >> 1), y - (WINDOW >> 1)), (x + (WINDOW >> 1), y + (WINDOW >> 1)));
@@ -326,7 +345,7 @@ impl<'a> Search<'a> {
         lo: (i32, i32),
         hi: (i32, i32),
         goal: Option<(i32, i32)>,
-        mut choose: impl FnMut(&Search, Option<u32>, i32) -> Option<u32>,
+        mut choose: impl FnMut(&Search, Option<(u32, (i32, i32))>, i32) -> Option<u32>,
     ) -> Option<u32> {
         let height = sheet.height;
         let (loX, loY) = (lo.0.max(0), lo.1.max(0));
@@ -334,6 +353,7 @@ impl<'a> Search<'a> {
         let used = (sizeX * WINDOW) as usize;
         self.desk.windowCost[..used].fill(ENDLESS);
         self.desk.windowDone[..used].fill(false);
+        self.ground.copyCells(sheet, (loX, loY), (sizeX, sizeY), &mut self.desk.windowGround[..], WINDOW as usize);
         self.desk.entries.clear();
         let mut waiting = 0;
         let toGoal = |x: i32, y: i32| goal.map_or(0, |(goalX, goalY)| stepsOf(x + loX - goalX, y + loY - goalY));
@@ -358,7 +378,7 @@ impl<'a> Search<'a> {
                 let (x, y) = (at as i32 / WINDOW, at as i32 % WINDOW);
                 let cell = sheet.cell(loX + x, loY + y) as i32;
                 self.desk.work += 1;
-                chosen = choose(self, Some(cell as u32), now);
+                chosen = choose(self, Some((cell as u32, (loX + x, loY + y))), now);
                 if chosen.is_some() {
                     break 'all;
                 }
@@ -369,11 +389,13 @@ impl<'a> Search<'a> {
                         continue;
                     }
                     let to = (toX * WINDOW + toY) as usize;
-                    let extra = self.costOf((cell + STEP_X[i] * height + STEP_Y[i]) as u32);
-                    if self.desk.windowDone[to] || extra == 0 {
+                    let ground = self.desk.windowGround[to];
+                    if self.desk.windowDone[to] || ground == 0 {
                         continue;
                     }
-                    if i >= 4 && !(self.isOpen((cell + STEP_X[i] * height) as u32) && self.isOpen((cell + STEP_Y[i]) as u32)) {
+                    let extra = self.withUnits((cell + STEP_X[i] * height + STEP_Y[i]) as u32, ground);
+                    let isOpen = |x: i32, y: i32| self.desk.windowGround[(x * WINDOW + y) as usize] != 0;
+                    if i >= 4 && !(isOpen(toX, y) && isOpen(x, toY)) {
                         continue;
                     }
                     let all = here + if i < 4 { STEP_STRAIGHT } else { STEP_DIAGONAL } + extra as i32 - 1;
@@ -413,37 +435,44 @@ impl<'a> Search<'a> {
     // ---- straight lines
 
     /// What the straight line between two cells of a sheet costs, or None if it meets a closed cell or costs more than `most`. Only its first `steps` cells are looked at.
-    pub fn lineCost(&self, height: i32, from: u32, (dx, dy): (i32, i32), most: i32, steps: i32) -> Option<i32> {
+    pub fn lineCost(&self, sheet: &Sheet, from: (i32, i32), by: (i32, i32), most: i32, steps: i32) -> Option<i32> {
         if self.desk.noted.words.is_empty() {
-            self.lineCostIn::<false>(height, from, dx, dy, most, steps)
+            // In the open there is nothing to look at.
+            let end = (from.0 + by.0.clamp(-steps, steps), from.1 + by.1.clamp(-steps, steps));
+            if self.ground.isPlainBetween(sheet, from, end) {
+                return Some(stepsOf(by.0, by.1)).filter(|cost| *cost <= most);
+            }
+            self.lineCostIn::<false>(sheet, from, by, most, steps)
         } else {
-            self.lineCostIn::<true>(height, from, dx, dy, most, steps)
+            self.lineCostIn::<true>(sheet, from, by, most, steps)
         }
     }
-    fn lineCostIn<const NOTED: bool>(&self, height: i32, from: u32, dx: i32, dy: i32, most: i32, steps: i32) -> Option<i32> {
+    fn lineCostIn<const NOTED: bool>(&self, sheet: &Sheet, (mut x, mut y): (i32, i32), (dx, dy): (i32, i32), most: i32, steps: i32) -> Option<i32> {
         let mut cost = stepsOf(dx, dy);
         if cost > most {
             return None;
         }
-        let cells = &self.ground.cells[..];
-        let (stepX, stepY) = (if dx < 0 { -height } else { height }, if dy < 0 { -1 } else { 1 });
+        let costAt = |x: i32, y: i32| self.ground.costAt(sheet, x, y);
+        let (stepX, stepY) = (if dx < 0 { -1 } else { 1 }, if dy < 0 { -1 } else { 1 });
         let (dx, dy) = (dx.abs(), dy.abs());
-        let (long, short) = (dx.max(dy), dx.min(dy));
-        let (stepLong, stepShort) = if dx >= dy { (stepX, stepY) } else { (stepY, stepX) };
-        let (mut cell, mut part) = (from as i32, long >> 1);
+        let (long, short, isWide) = (dx.max(dy), dx.min(dy), dx >= dy);
+        let mut part = long >> 1;
         for _ in 0..steps.min(long) {
             part += short;
             if part >= long {
                 part -= long;
-                if cells[(cell + stepLong) as usize] == 0 || cells[(cell + stepShort) as usize] == 0 {
+                if costAt(x + stepX, y) == 0 || costAt(x, y + stepY) == 0 {
                     return None;
                 }
-                cell += stepShort
+                (x, y) = (x + stepX, y + stepY)
+            } else if isWide {
+                x += stepX
+            } else {
+                y += stepY
             }
-            cell += stepLong;
-            let mut here = cells[cell as usize];
-            if NOTED && self.desk.noted.has(cell as u32) {
-                here += EXTRA_UNIT + 1
+            let mut here = costAt(x, y);
+            if NOTED {
+                here = self.withNoted(sheet.cell(x, y), here)
             }
             if here == 1 {
                 continue;
@@ -459,12 +488,12 @@ impl<'a> Search<'a> {
         Some(cost)
     }
     /// No wall on the line, and none so near that the unit would touch it
-    pub fn isClear(&self, height: i32, cell: u32, (dx, dy): (i32, i32), steps: i32) -> bool {
-        self.lineCost(height, cell, (dx, dy), stepsOf(dx, dy), steps).is_some()
+    pub fn isClear(&self, sheet: &Sheet, from: (i32, i32), (dx, dy): (i32, i32), steps: i32) -> bool {
+        self.lineCost(sheet, from, (dx, dy), stepsOf(dx, dy), steps).is_some()
     }
     /// Can one go straight from this cell to another of its sheet?
-    pub fn isOpenBetween(&self, height: i32, cell: u32, by: (i32, i32), steps: i32) -> bool {
-        self.lineCost(height, cell, by, ENDLESS - 1, steps).is_some()
+    pub fn isOpenBetween(&self, sheet: &Sheet, from: (i32, i32), by: (i32, i32), steps: i32) -> bool {
+        self.lineCost(sheet, from, by, ENDLESS - 1, steps).is_some()
     }
     /// The cells of a straight line that `lineCost` has found free, into the trace
     fn traceLine(&mut self, height: i32, start: u32, dx: i32, dy: i32) {
@@ -496,7 +525,7 @@ impl<'a> Search<'a> {
         if sheet.firstCell == self.shape.sheetOf(goal).firstCell {
             let ((x, y), (goalX, goalY)) = (sheet.xy(start), sheet.xy(goal));
             let (dx, dy) = (goalX - x, goalY - y);
-            if self.isClear(sheet.height, start, (dx, dy), TO_THE_END) {
+            if self.isClear(sheet, (x, y), (dx, dy), TO_THE_END) {
                 self.traceLine(sheet.height, start, dx, dy);
                 return true;
             }
@@ -509,8 +538,8 @@ impl<'a> Search<'a> {
 
     // ---- the nearest
 
-    /// The cell nearest to this one for which `is` says yes, at most `most` away in both directions
-    pub fn nearestWhere(&self, cell: u32, most: i32, mut is: impl FnMut(u32) -> bool) -> Option<u32> {
+    /// The cell nearest to this one for which `is` says yes, at most `most` away in both directions. It is asked with the cell's place in the sheet too.
+    pub fn nearestWhere(&self, cell: u32, most: i32, mut is: impl FnMut(u32, (i32, i32)) -> bool) -> Option<u32> {
         let sheet = self.shape.sheetOf(cell);
         let (x, y) = sheet.xy(cell);
         let (mut best, mut bestDistance) = (None, ENDLESS);
@@ -523,7 +552,7 @@ impl<'a> Search<'a> {
                     if j >= 0 && j < sheet.height {
                         let distance = (i - x) * (i - x) + (j - y) * (j - y);
                         let at = sheet.cell(i, j);
-                        if distance < bestDistance && is(at) {
+                        if distance < bestDistance && is(at, (i, j)) {
                             (best, bestDistance) = (Some(at), distance)
                         }
                     }
@@ -536,7 +565,8 @@ impl<'a> Search<'a> {
     }
     /// The open cell nearest to this one from which a way leads to `part` (or anywhere if None), at most `most` cells away
     pub fn nearestOpen(&self, cell: u32, part: Option<u32>, most: i32) -> Option<u32> {
-        self.nearestWhere(cell, most, |at| self.isOpenForNew(at) && (part.is_none() || self.partOf(at) == part))
+        let sheet = self.shape.sheetOf(cell);
+        self.nearestWhere(cell, most, |at, (x, y)| isOpenForNew(self.ground.costAt(sheet, x, y)) && (part.is_none() || self.partOf(at) == part))
     }
     /// The same on the whole sheet, for a cell that is closed or lies in another part. Many units ask for the same one.
     pub fn nearestOfAll(&self, cell: u32, part: Option<u32>) -> Option<u32> {
@@ -572,7 +602,10 @@ impl<'a> Search<'a> {
                         for atY in fromY..(fromY + TILE).min(sheet.height) {
                             let (dx, dy, at) = (atX - x, atY - y, sheet.cell(atX, atY));
                             let order = (dx * dx + dy * dy, dx.abs().max(dy.abs()), atX, atY);
-                            if best.is_none_or(|best| order < best.0) && self.isOpenForNew(at) && (part.is_none() || self.partOf(at) == part) {
+                            if best.is_none_or(|best| order < best.0)
+                                && isOpenForNew(ground.costAt(sheet, atX, atY))
+                                && (part.is_none() || self.partOf(at) == part)
+                            {
                                 best = Some((order, at))
                             }
                         }
@@ -603,7 +636,7 @@ impl<'a> Search<'a> {
         let (tile, here) = shape.tileOf(cell);
         let ways = self.gateWays(self.goalOf(goal, GOAL_SHIFT)?, tile, None);
         let (slot, _) = self.firstGate(&ways, tile, here)?;
-        let step = &ground.ways(shape, tile).step;
+        let step = &ground.ways(tile).step;
         let mut place = here;
         for _ in 0..2 {
             let i = step[(slot as usize) << 8 | place as usize];
@@ -614,9 +647,9 @@ impl<'a> Search<'a> {
         if place == ground.fields(tile).gate[slot as usize] && place == here {
             // It stands in the gate: to the other side
             let gate = ground.gatesOf(tile)[slot as usize];
-            let side = (gate << 1 | (ground.gateTile[(gate << 1) as usize] == tile) as u32) as usize;
-            let other = ground.gateTile[side];
-            return Some(shape.cellOf(other, ground.fields(other).gate[ground.gateSlot[side] as usize]));
+            let side = (ground.gateTile(gate, 0) == tile) as u32;
+            let other = ground.gateTile(gate, side);
+            return Some(shape.cellOf(other, ground.fields(other).gate[ground.gateSlot(gate, side) as usize]));
         }
         Some(shape.cellOf(tile, place))
     }
@@ -633,27 +666,28 @@ impl<'a> Search<'a> {
         let (middleX, middleY) = sheet.xy(middle);
         let (half, radius) = (WINDOW >> 1, ground.kind.radius);
         let noted = &mut self.desk.noted;
-        noted.bits.resize((ground.cells.len() >> 6) + 1, 0);
+        noted.bits.resize((cells.len() >> 6) + 1, 0);
+        let (fromY, toY) = ((middleY - half).max(0), (middleY + half).min(sheet.height - 1));
+        // Each stands in several cells, one beside the other.
+        let mut last = (me, true);
         for x in (middleX - half).max(0)..=(middleX + half).min(sheet.width - 1) {
-            for y in (middleY - half).max(0)..=(middleY + half).min(sheet.height - 1) {
-                let cell = Cell(sheet.cell(x, y));
+            cells.eachOccupied(Cell(sheet.cell(x, fromY)), (toY - fromY + 1) as usize, |cell| {
                 if cells.getFlags(cell) != UNIT_PRESENT_FIXED {
-                    continue;
+                    return;
                 }
                 let other = cells.getPosUnit(cell);
-                if other == me || isNone(other) {
-                    continue;
+                if other != last.0 {
+                    last = (other, other == me || isNone(other))
                 }
+                if last.1 {
+                    return;
+                }
+                let y = (cell.0 - sheet.cell(x, 0)) as i32;
+                let (lo, hi) = ((y - radius).max(0), (y + radius).min(sheet.height - 1));
                 for i in (x - radius).max(0)..=(x + radius).min(sheet.width - 1) {
-                    for j in (y - radius).max(0)..=(y + radius).min(sheet.height - 1) {
-                        let cell = sheet.cell(i, j);
-                        let cost = ground.cells[cell as usize];
-                        if cost != 0 && cost <= EXTRA_UNIT + 1 {
-                            noted.add(cell)
-                        }
-                    }
+                    noted.add(sheet.cell(i, lo), (hi - lo + 1) as u32)
                 }
-            }
+            })
         }
     }
     pub fn forgetUnits(&mut self) {

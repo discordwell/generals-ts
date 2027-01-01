@@ -269,6 +269,8 @@ calls! {
     fn Large_isWay(w: &W, to: &Coord3D, ignore: ObjectID) -> bool = false;
     /// Of the one whose turn it is: his way, or that there is none. `lazy` is findClosestPath's pathCostMultiplier, and 0 for findPath.
     fn Large_findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, lazy: Real) -> Option<Option<Path>> = None;
+    /// Does a way lead this unit, on these surfaces, from the one place to the other, as far as its player knows? None: ask the zones.
+    fn Large_areTogether(w: &W, unit: Obj, surfaces: u32, from: &Coord3D, to: &Coord3D) -> Option<bool> = None;
     fn Large_findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Option<Obj>, victimPos: &Coord3D, weapon: Idx<Weapon>) -> Option<LargeAttackWay> = None;
     /// Path::computePointOnPath
     fn Large_pointOnPath(w: &mut W, path: Mine<Path>, pos: &Coord3D) -> Option<ClosestPointOnPathInfo> = None;

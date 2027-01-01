@@ -24,10 +24,12 @@ mod way;
 use crowd::Crowd;
 use enums::*;
 use flow::{AllWaits, Flow};
-use ground::{Kind, LargeMap};
+use ground::{Asked, Kind, LargeMap, News};
 use math::basetype::Coord3D;
 use object::*;
-use paths::{Pathfinder, Who};
+use partition::PartitionManager;
+use paths::{Footprint, Found, Pathfinder, Viewer, Who, isHiding};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use threads::Threads;
 use way::Attack;
@@ -45,6 +47,8 @@ pub struct Large {
     debris: u32,
     /// The grounds that there are, with their versions. They say all that `map` is made of, beside the cells.
     kinds: Vec<(Kind, u32)>,
+    /// The same for players who go by what they see
+    asked: Vec<Asked>,
     // What can be worked out again
     map: LargeMap,
     /// Of each flow, for this frame
@@ -63,6 +67,7 @@ impl State for Large {
         self.debris.put(to);
         self.flows.put(to);
         self.kinds.put(to);
+        self.asked.put(to);
         self.wanted.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
@@ -73,6 +78,7 @@ impl State for Large {
         self.debris.take(from)?;
         self.flows.take(from)?;
         self.kinds.take(from)?;
+        self.asked.take(from)?;
         self.wanted.take(from)
     }
     fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
@@ -87,14 +93,23 @@ impl Large {
     pub fn room(&self) -> Vec<(&'static str, usize)> {
         self.map.room()
     }
-    /// The kinds of these units that have no ground yet
-    fn missing(&self, w: &Now, units: impl Iterator<Item = Obj>) -> Vec<Kind> {
+    /// The kinds of these units that have no ground yet. And it is noted which of them their players have.
+    fn missing(&mut self, w: &Now, units: impl Iterator<Item = Obj>) -> Vec<Kind> {
         let hasOutside = way::hasOutside(w.the::<Pathfinder>());
         let mut all: Vec<Kind> = Vec::new();
         for unit in units {
-            let kind = Kind::of(&group::whoOf(w, unit), hasOutside);
-            if isOnGround(kind) && self.map.find(kind).is_none() && !all.contains(&kind) {
+            let who = group::whoOf(w, unit);
+            let kind = Kind::of(&who, hasOutside);
+            if !isOnGround(kind) {
+                continue;
+            }
+            if !self.kinds.iter().any(|(other, _)| *other == kind) && !all.contains(&kind) {
                 all.push(kind)
+            }
+            if let Viewer::Player(player) = who.viewer
+                && !self.asked.iter().any(|(asked, _)| *asked == (player, kind))
+            {
+                self.asked.push(((player, kind), 0))
             }
         }
         all
@@ -102,7 +117,8 @@ impl Large {
     /// Makes the grounds anew where the cells are others, and those that are wanted and not there yet.
     fn renew(&mut self, w: &mut Now, wanted: &[Kind]) {
         let Some(threads) = self.threads.clone() else { return };
-        let mut touched = std::mem::take(&mut w.the_mut::<Pathfinder>().m_cells.m_changed);
+        let pf = w.the_mut::<Pathfinder>();
+        let (mut touched, known) = (pf.m_cells.takeChanged(), pf.m_known.takeChanged());
         // Whoever has taken over a state has none, and makes those that there were.
         let isFirst = self.map.count() == 0;
         let isAfterLoading = isFirst && !self.kinds.is_empty();
@@ -110,21 +126,36 @@ impl Large {
         let mut all: Vec<Kind> = before.iter().map(|(kind, _)| *kind).chain(self.wanted.drain(..)).collect();
         all.extend(wanted);
         let isSite = |id| w.findObjectByID(id).is_some_and(|it| w[it].m_constructionPercent == 0.0);
-        let hasChanged = self.map.renew(w.the::<Pathfinder>(), &threads, &mut touched, self.stamp + 1, &all, isSite);
+        let news = News { touched: &mut touched, wanted: &all, asked: &self.asked, known };
+        let hasChanged = self.map.renew(w.the::<Pathfinder>(), &threads, news, self.stamp + 1, isSite);
         if isAfterLoading {
             self.map.setVersions(&before)
         } else {
             self.stamp += hasChanged as u32
         }
-        self.kinds = self.map.kinds();
+        (self.kinds, self.asked) = (self.map.kinds(), self.map.asked());
         if isFirst {
             // While somebody waits for the game to begin anyway. Else the first orders across the map would wait for all tiles on their way: fifty milliseconds and more.
             self.map.prepare(&threads, usize::MAX)
         }
-        w.the_mut::<Pathfinder>().m_cells.m_changed = touched;
+        w.the_mut::<Pathfinder>().m_cells.giveBack(touched);
         if hasChanged {
             self.forgetWaits()
         }
+    }
+    /// Once in ten seconds: of whom nobody is left, and who has come to know all that stands, needs no ground of his own.
+    fn forgetAsked(&mut self, w: &Now) {
+        let hasOutside = way::hasOutside(w.the::<Pathfinder>());
+        let mut are: BTreeSet<(u8, Kind)> = BTreeSet::new();
+        for unit in w.all::<Object>().filter(|it| w[*it].m_ai.is_some()) {
+            let who = group::whoOf(w, unit);
+            if let Viewer::Player(player) = who.viewer {
+                are.insert((player, Kind::of(&who, hasOutside)));
+            }
+        }
+        let known = &w.the::<Pathfinder>().m_known;
+        self.map.keepViews(|player, kind| are.contains(&(player, kind)), |player| known.hasOwn(player));
+        self.asked = self.map.asked()
     }
     fn forgetWaits(&mut self) {
         self.waits = self.flows.iter().map(|_| AllWaits::new(self.map.count())).collect()
@@ -134,15 +165,60 @@ impl Large {
 fn isOnGround(kind: Kind) -> bool {
     kind.surfaces & !(LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32) != 0
 }
+/// Who knows of what has come and gone, and of what his units see or have walked into now. Whoever comes to know of a building asks for another way where his leads through it.
+fn settle(w: &mut Now, looks: bool) {
+    let pf = w.the::<Pathfinder>();
+    if !pf.m_known.isOn() || !pf.m_isMapReady {
+        return;
+    }
+    let list = w.the::<PlayerList>();
+    let sees = |player: &u8| {
+        let it = list.getNthPlayer(*player);
+        goesByWhatItSees(w, it) && !w[it].isPlayerObserver()
+    };
+    let everybody = (0..list.getPlayerCount() as u8).filter(sees).fold(Players::NONE, |all, player| all | Players::of(player));
+    let frame = w.getFrame();
+    let found =
+        w.with(|pf: &mut Pathfinder, w| pf.m_known.settle(&pf.m_cells, looks.then_some(frame), everybody, |id, place, isBegin| whoSees(w, id, place, isBegin)));
+    for Found { id, players } in found.into_iter().filter(|_| frame > 0) {
+        if let Some(building) = w.findObjectByID(id) {
+            paths::lookForOtherWays(w, building, |player| player.is_some_and(|player| players.has(player)))
+        }
+    }
+}
+/// Who sees that this stands there, or that it does not any more. `isBegin`: a game has just begun or has been loaded, and then also who has known of it all along.
+fn whoSees(w: &W, id: ObjectID, place: &Footprint, isBegin: bool) -> Players {
+    let (list, p) = (w.the::<PlayerList>(), w.the::<PartitionManager>());
+    let Some(it) = w.findObjectByID(id).filter(|it| p.isRegistered(*it)) else {
+        return p.whoSeesPlace(&place.pos, place.isBox, (place.halfX, place.halfY), place.angle);
+    };
+    let Some(owner) = Object::getPlayerIndex(w, it) else { return list.everybody() };
+    let mut all = list.m_allies[owner as usize] | Players::of(owner);
+    if isBegin {
+        // What stands on the map from the beginning everybody knows.
+        let isNobodys = |player: &u8| list.getRelationship(*player, owner) == Relationship::NEUTRAL;
+        all = list.everybody().iter().filter(isNobodys).fold(all, |all, player| all | Players::of(player))
+    }
+    if isHiding(&w[it]) {
+        return all;
+    }
+    let (now, ever) = p.whoHasSeen(it, &w[it]);
+    all | now | if isBegin { ever } else { Players::NONE }
+}
 /// While nobody else is at work: the ground as it is now, for these units
 fn renewNow(w: &mut Now, units: &[Obj]) {
+    settle(w, false);
     w.with(|large: &mut Large, w| {
         let wanted = large.missing(w, units.iter().copied());
         large.renew(w, &wanted)
     })
 }
-/// Between two batches
+/// Before those who wait get their ways
 fn renewBetween(w: &mut World) {
+    renewAll(w, false)
+}
+/// Between two batches. `isBegin`: before all think, and nobody gets a way yet
+fn renewAll(w: &mut World, isBegin: bool) {
     let pf = w.the::<Pathfinder>();
     if w.isExact() || !pf.m_isMapReady {
         return;
@@ -153,12 +229,15 @@ fn renewBetween(w: &mut World) {
     }
     let threads = w.threads.clone();
     w.now_nobody(|w| {
+        settle(w, isBegin);
         w.with(|large: &mut Large, w| {
             large.threads = Some(threads);
             // In macro mode only those on which somebody goes.
             let isFirst = large.map.count() == 0 && large.kinds.is_empty() && !w.isMacro();
             let mut wanted = if isFirst { kindsOfTemplates(w) } else { Vec::new() };
-            let waiting = w.the::<Pathfinder>().m_queuedPathfindRequests.iter().filter_map(|id| w.findObjectByID(*id));
+            let pf = w.the::<Pathfinder>();
+            let next = if isBegin { 0 } else { pf.waysInStep(w.steps()) as usize };
+            let waiting = pf.m_queuedPathfindRequests.iter().take(next).filter_map(|id| w.findObjectByID(*id));
             wanted.extend(large.missing(w, waiting));
             large.renew(w, &wanted)
         })
@@ -171,8 +250,11 @@ fn beginFrame(w: &mut World) {
     if w.isExact() {
         return;
     }
-    renewBetween(w);
+    renewAll(w, true);
     let (frame, steps) = (w.frame, w.steps());
+    if frame % (10 * steps) == 0 && !w.the::<Large>().asked.is_empty() {
+        w.now_nobody(|w| w.with(|large: &mut Large, w| large.forgetAsked(w)))
+    }
     // Once in ten seconds: an order that nobody has any more counts nothing.
     if frame % (10 * steps) == 0 && !w.the::<Large>().flows.is_empty() {
         let mut used: Vec<u32> = w.all::<Object>().filter_map(|it| w[w[it].m_ai?].m_largeOrder.as_ref().map(|order| order.flow)).collect();
@@ -264,19 +346,19 @@ fn findPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, la
         && let Some(order) = &mut w[ai].m_largeOrder
     {
         order.countedIn = version;
-        let (flow, kind) = (order.flow, way::kindOf(w, &Who::of(w, me.idx()).with(&w[set])));
+        let (flow, kind, viewer) = (order.flow, way::kindOf(w, &who), who.viewer);
         if flow != 0 && !gates.is_empty() {
-            w.then(rank::COUNT, me.idx(), move |w| count(w, flow, kind, version, &gates))
+            w.then(rank::COUNT, me.idx(), move |w| count(w, flow, (kind, viewer), version, &gates))
         }
     }
     Some(Some(found.path))
 }
-fn count(w: &mut Now, flow: u32, kind: Kind, version: u32, gates: &[u32]) {
+fn count(w: &mut Now, flow: u32, (kind, viewer): (Kind, Viewer), version: u32, gates: &[u32]) {
     let frame = w.getFrame();
     let large = w.the_mut::<Large>();
-    let Some(at) = large.map.find(kind).filter(|at| large.map.at(*at).crowd.version == version) else { return };
+    let Some(at) = large.map.find(kind, viewer).filter(|(_, now)| *now == version).map(|(at, _)| at) else { return };
     if let Some(i) = large.flows.iter().position(|it| it.number == flow) {
-        large.flows[i].add(&large.map.at(at).crowd, gates, frame)
+        large.flows[i].add(large.map.at(at).crowd.kind, version, gates, frame)
     }
 }
 /// Nobody like him was there before. He goes the original's way, and the next one will find his ground.
@@ -285,7 +367,7 @@ fn wantGround(w: &mut W, set: Mine<LocomotorSet>) {
     let kind = way::kindOf(w, &Who::of(w, me).with(&w[set]));
     w.then(rank::COUNT, me, move |w| {
         let large = w.the_mut::<Large>();
-        if isOnGround(kind) && large.map.find(kind).is_none() && !large.wanted.contains(&kind) {
+        if isOnGround(kind) && large.map.find(kind, Viewer::Nobody).is_none() && !large.wanted.contains(&kind) {
             large.wanted.push(kind)
         }
     })
@@ -303,6 +385,25 @@ fn findAttackPath(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, victim: Op
         Some(Attack::Stays) => LargeAttackWay::Stays,
         None => LargeAttackWay::NoWay,
     })
+}
+
+/// Does a way lead this unit from the one place to the other, as far as its player knows, or as near to it as a step or two? Whoever stands where it is closed, as in the house that he leaves, comes out first: `Mover::startCell`. None: there is no such ground.
+fn areTogether(w: &W, unit: Obj, surfaces: u32, from: &Coord3D, to: &Coord3D) -> Option<bool> {
+    const NEAR: i32 = 2;
+    let who = Who::of(w, unit).on(surfaces);
+    let mover = way::Mover::of(w, &who)?;
+    let cellAt = |pos: &Coord3D| mover.cellAt(if *pos == mover.pos { mover.layer } else { TerrainLogic_getLayerForDestination(w, pos) }, pos);
+    Some(mover.search(|search| {
+        // Where no way leads out of a tile it is the tile itself.
+        let partOf = |cell: u32| (search.partOf(cell), search.partOf(cell).is_none().then(|| mover.shape.tileOf(cell).0));
+        let (begin, end) = (cellAt(from), search.nearestWhere(cellAt(to), NEAR, |cell, _| search.isOpen(cell)).map(partOf));
+        let isOfEnd = |cell| end == Some(partOf(cell));
+        if search.isOpen(begin) {
+            isOfEnd(begin)
+        } else {
+            end.is_some() && search.nearestWhere(begin, way::OUT, |cell, _| search.isOpen(cell) && isOfEnd(cell)).is_some()
+        }
+    }))
 }
 
 /// How far the middles of two such units have to be from each other, side by side or one behind the other
@@ -324,6 +425,7 @@ pub fn fill() {
     Large_isWay.fill(way::isLargeWay);
     Large_findAttackPath.fill(findAttackPath);
     Large_pointOnPath.fill(follow::pointOnPath);
+    Large_areTogether.fill(areTogether);
     Large_hasRoomForDebris.fill(hasRoomForDebris);
     Large_groupPlaces.fill(group::groupPlaces);
     Large_placeAttackers.fill(group::placeAttackers);

@@ -152,7 +152,7 @@ impl<'a, 'w> Search<'a, 'w> {
         let dir = (from.x() - it.x(), from.y() - it.y());
         // diagonal moves cost a bit more than orthogonal ones
         let mut cost = from.m_costSoFar as u32 + if dir.0 == 0 || dir.1 == 0 { COST_ORTHOGONAL } else { COST_DIAGONAL };
-        if self.cells().getPinched(it.cell()) {
+        if self.s.seen.getPinched(it.cell()) {
             cost += COST_DIAGONAL
         }
         // Increase cost of turns.
@@ -211,8 +211,8 @@ impl<'a, 'w> Search<'a, 'w> {
         if !s.validMovement(Some(cell)) {
             known |= KNOWN_INVALID;
             if s.who.isDozer
-                && cells.getType(cell) == CELL_OBSTACLE
-                && let (Some(obj), Some(obstacle)) = (s.who.obj, s.w.findObjectByID(cells.getObstacleID(cell)))
+                && s.seen.getType(cell) == CELL_OBSTACLE
+                && let (Some(obj), Some(obstacle)) = (s.who.obj, s.w.findObjectByID(s.seen.getObstacleID(cell)))
                 && Object::getRelationship(s.w, obj, obstacle) != Relationship::ENEMIES
             {
                 known |= KNOWN_DOZER_PASSES
@@ -230,7 +230,7 @@ impl<'a, 'w> Search<'a, 'w> {
         }
         known |= info.allyFixedCount;
         const ENDS: u32 = KNOWN_INVALID | KNOWN_ZONE_CLOSED | KNOWN_OUTSIDE | KNOWN_OCCUPIED | KNOWN_ALLIES_FIXED;
-        if known & ENDS != 0 || cells.getPinched(cell) || cells.getType(cell) == CELL_CLIFF {
+        if known & ENDS != 0 || s.seen.getPinched(cell) || cells.getType(cell) == CELL_CLIFF {
             known |= KNOWN_ENDS_LINE
         }
         known
@@ -312,7 +312,7 @@ impl<'a, 'w> Search<'a, 'w> {
                 }
                 movementValid = false
             }
-            let (kind, pinched) = (cells.getType(cell), cells.getPinched(cell));
+            let (kind, pinched) = (self.s.seen.getType(cell), self.s.seen.getPinched(cell));
             if movementValid && !pinched {
                 //Note to self - only turn off tunneling after check for movement.jba.
                 self.f.m_isTunneling = false
@@ -474,8 +474,8 @@ impl<'a, 'w> Search<'a, 'w> {
     /// Work backwards from goal cell to construct final path.
     pub fn buildActualPath(&mut self, from: &Coord3D, mut goal: u32, blocked: bool) -> Path {
         let parent = self.f.info(goal).m_pathParent;
-        let cells = self.cells();
-        if parent != 0 && cells.getPinched(self.f.info(goal).cell()) && !cells.getPinched(self.f.info(parent).cell()) {
+        let seen = self.s.seen;
+        if parent != 0 && seen.getPinched(self.f.info(goal).cell()) && !seen.getPinched(self.f.info(parent).cell()) {
             goal = parent
         }
         let mut path = self.prependCells(from, goal, self.s.who.room.center);

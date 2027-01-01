@@ -48,7 +48,17 @@ fn spiral(cell: ICoord2D, mut limit: i32, mut is: impl FnMut(i32, i32) -> bool) 
 
 impl Seeker<'_, '_> {
     fn quickDoesPathExist(&self, from: &Coord3D, to: &Coord3D) -> bool {
-        self.pf.quickDoesPathExist(self.w, self.who.surfaces, from, to, self.ignore)
+        if self.who.viewer == Viewer::Nobody {
+            return self.pf.quickDoesPathExist(self.w, self.who.surfaces, from, to, self.ignore);
+        }
+        self.validMovementAt(TerrainLogic_getLayerForDestination(self.w, to), to)
+            && self.areTogether(from, to).unwrap_or_else(|| self.pf.quickDoesPathExist(self.w, self.who.surfaces, from, to, self.ignore))
+    }
+
+    /// For who goes by what his player knows. The zones know the truth alone.
+    fn areTogether(&self, from: &Coord3D, to: &Coord3D) -> Option<bool> {
+        let unit = self.who.obj.filter(|_| self.who.viewer != Viewer::Nobody)?;
+        object::Large_areTogether(self.w, unit, self.who.surfaces, from, to)
     }
 
     /// Find an unoccupied spot for a unit to move to.
@@ -177,31 +187,46 @@ impl Seeker<'_, '_> {
         let zm = &pf.m_zoneManager;
         let effective = |zone| zm.getEffectiveZone(who.surfaces, who.isCrusher, zone);
         let mut zone1 = effective(cells.getZone(startCell));
-        let isObstacle = cells.getType(startCell) == CELL_OBSTACLE;
+        let isObstacle = self.seen.getType(startCell) == CELL_OBSTACLE;
         if isObstacle {
             zone1 = effective(zm.getEffectiveTerrainZone(zone1))
         }
-        if zone1 == effective(cells.getZone(goalCell)) && self.checkDestination(goal.x, goal.y, destinationLayer) {
+        let pos = w[obj].getPosition();
+        let isReached = |to: &Coord3D| self.areTogether(pos, to);
+        if isReached(dest).unwrap_or_else(|| zone1 == effective(cells.getZone(goalCell))) && self.checkDestination(goal.x, goal.y, destinationLayer) {
             return true;
         }
-        spiral(goal, MAX_CELLS_TO_TRY, |i, j| {
+        let isReachable = |there: &Coord3D, cell| {
+            isReached(there).unwrap_or_else(|| {
+                let zone2 = effective(cells.getZone(cell));
+                zone1 == if isObstacle { zm.getEffectiveTerrainZone(zone2) } else { zone2 }
+            })
+        };
+        // Where somebody else has the place, and whether a way leads there is asked only of the last of them: among many most places are taken.
+        let mut taken = Vec::new();
+        let isFound = spiral(goal, MAX_CELLS_TO_TRY, |i, j| {
             // checkForPossible
             let Some(cell) = pf.getCell(destinationLayer, i, j) else { return false };
-            let kind = cells.getType(cell);
+            let kind = self.seen.getType(cell);
             if if RTS::GENERALS() { kind == CELL_OBSTACLE } else { IS_IMPASSABLE(kind) } {
                 return false;
             }
-            let mut zone2 = effective(cells.getZone(cell));
-            if isObstacle {
-                zone2 = zm.getEffectiveTerrainZone(zone2)
-            }
-            if zone1 != zone2 {
+            let there = self.adjustCoordToCell(i, j, who.room.center, destinationLayer);
+            if !self.checkDestination(i, j, destinationLayer) {
+                taken.push((there, cell));
                 return false;
             }
-            // It stays there also when somebody else has the place, in the C++ too.
-            *dest = self.adjustCoordToCell(i, j, who.room.center, destinationLayer);
-            self.checkDestination(i, j, destinationLayer)
-        })
+            let isReached = isReachable(&there, cell);
+            if isReached {
+                *dest = there
+            }
+            isReached
+        });
+        // It stays there also when somebody else has the place, in the C++ too.
+        if !isFound && let Some((there, _)) = taken.into_iter().rev().find(|(there, cell)| isReachable(there, *cell)) {
+            *dest = there
+        }
+        isFound
     }
 
     /// Snaps the current position to it's grid location.
@@ -223,7 +248,7 @@ impl Seeker<'_, '_> {
         let mut found = near().find(|(i, j)| self.checkDestination(*i, *j, layer));
         if found.is_none() && self.who.room.radius == 0 {
             // Try to find an unoccupied cell.
-            let isFree = |cell| [ObjectID::INVALID_ID, self.who.id].contains(&cells.getGoalUnit(cell));
+            let isFree = |cell| [ObjectID::INVALID_ID, self.who.id].contains(&cells.getGoalUnit(cell)) || !self.isKnown(cells.getGoalUnit(cell));
             let isNotFixed = |cell| cells.getFlags(cell) != UNIT_PRESENT_FIXED;
             found = near().find(|(i, j)| self.pf.getCell(layer, *i, *j).is_some_and(isFree));
             found = found.or_else(|| near().find(|(i, j)| self.pf.getCell(layer, *i, *j).is_some_and(isNotFixed)))

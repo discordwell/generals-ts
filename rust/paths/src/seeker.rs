@@ -20,6 +20,7 @@
 
 use crate::cells::*;
 use crate::field::{Field, Viewer};
+use crate::known::Seen;
 use crate::pathfinder::{Pathfinder, validLocomotorSurfacesForCellType};
 use crate::*;
 use math::basetype::{Coord3D, ICoord2D, REAL_TO_INT_FLOOR, RTS};
@@ -80,7 +81,11 @@ pub struct Who {
     pub surfaces: u32,
     pub downhillOnly: bool,
     pub viewer: Viewer,
+    pub asked: Asked,
 }
+/// Whom his player knows of, as far as it was asked in this turn: a search comes by the same neighbours again and again. By the last bits of their numbers, number << 1 | known
+#[derive(Clone, Default)]
+pub struct Asked([std::cell::Cell<u32>; 16]);
 impl Who {
     /// No unit: any ground unit counts.
     pub fn nobody() -> Who {
@@ -99,6 +104,7 @@ impl Who {
             surfaces: 0,
             downhillOnly: false,
             viewer: Viewer::Nobody,
+            asked: Asked::default(),
         }
     }
     pub fn of(w: &W, obj: Obj) -> Who {
@@ -113,6 +119,7 @@ impl Who {
             isDozer: is(KindOfType::KINDOF_DOZER),
             isVehicle: is(KindOfType::KINDOF_VEHICLE),
             isHuman: !isComputers(w, obj),
+            viewer: w.the::<Pathfinder>().m_known.viewerOf(Object::getPlayerIndex(w, obj)),
             ..Who::nobody()
         };
         if let Some(ai) = w[obj].m_ai {
@@ -132,6 +139,25 @@ impl Who {
         self.surfaces = surfaces;
         self
     }
+    /// Does his player know that somebody is there? Who hides, or stands where nobody of his side looks, is in nobody's way until they touch. Since the repairs of number 9.
+    pub fn knows(&self, w: &W, it: Obj) -> bool {
+        let Viewer::Player(me) = self.viewer else { return true };
+        let id = w.getID(it).0 as u32;
+        let asked = &self.asked.0[id as usize % self.asked.0.len()];
+        if asked.get() >> 1 == id {
+            return asked.get() & 1 != 0;
+        }
+        let isFriend = || Object::getPlayerIndex(w, it).is_none_or(|his| his == me || w.the::<PlayerList>().m_allies[his as usize].has(me));
+        let isSeen = || matches!(Object_getShroudedStatus(w, it, me), ObjectShroudStatus::OBJECTSHROUD_CLEAR | ObjectShroudStatus::OBJECTSHROUD_PARTIAL_CLEAR);
+        let knows = isFriend() || !isHiding(&w[it]) && isSeen();
+        asked.set(id << 1 | knows as u32);
+        knows
+    }
+}
+/// Nobody sees him but his own side, wherever he is.
+pub fn isHiding(it: &Object) -> bool {
+    let is = |status| it.testStatus(status);
+    is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !is(ObjectStatusTypes::OBJECT_STATUS_DETECTED) && !is(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
 }
 
 /// What checkForMovement finds
@@ -148,14 +174,25 @@ pub struct Movement {
 pub struct Seeker<'a, 'w> {
     pub w: &'a W<'w>,
     pub pf: &'a Pathfinder,
+    /// The cells as his player takes them to be
+    pub seen: Seen<'a>,
     pub who: &'a Who,
     /// m_ignoreObstacleID: an obstacle that is not in the way
     pub ignore: ObjectID,
 }
 
+impl<'a, 'w> Seeker<'a, 'w> {
+    pub fn new(w: &'a W<'w>, who: &'a Who, ignore: ObjectID) -> Seeker<'a, 'w> {
+        let pf = w.the::<Pathfinder>();
+        Seeker { w, pf, seen: pf.m_known.of(&pf.m_cells, who.viewer), who, ignore }
+    }
+}
 impl Seeker<'_, '_> {
     pub fn validMovement(&self, cell: Option<Cell>) -> bool {
-        self.pf.validMovementPosition(self.who.isCrusher, self.who.surfaces, cell, self.ignore)
+        self.seen.validMovementPosition(self.who.isCrusher, self.who.surfaces, cell, self.ignore)
+    }
+    pub fn validMovementAt(&self, layer: PathfindLayerEnum, pos: &Coord3D) -> bool {
+        self.validMovement(self.pf.cellForMovement(layer, pos))
     }
     /// Is nobody in this square of cells on the ground, and nothing that `types` has a bit for? Nearly always so, and this finds it out without a look at the cells. False also where the square leaves the map.
     pub fn isSquareFree(&self, fromX: i32, fromY: i32, size: i32, types: Option<&[u32]>, cutCorners: bool) -> bool {
@@ -190,11 +227,11 @@ impl Seeker<'_, '_> {
         for (i, j) in room.around(at) {
             let Some(cell) = self.pf.getCell(layer, i, j) else { return (false, info) }; // off the map, so can't place here.
             let (flags, posUnit) = (cells.getFlags(cell), cells.getPosUnit(cell));
-            if flags == UNIT_GOAL || flags == UNIT_GOAL_OTHER_MOVING {
+            if !info.allyGoal && (flags == UNIT_GOAL || flags == UNIT_GOAL_OTHER_MOVING) && self.isKnown(cells.getGoalUnit(cell)) {
                 info.allyGoal = true
             }
             // Nobody is here, so it's ok; we got it; we are ignoring this one.
-            if flags == NO_UNITS || posUnit == who.id || posUnit == who.ignoredObstacle || !who.viewer.knows(posUnit) {
+            if flags == NO_UNITS || posUnit == who.id || posUnit == who.ignoredObstacle {
                 continue;
             }
             let isMoving = flags == UNIT_PRESENT_MOVING || flags == UNIT_GOAL_OTHER_MOVING;
@@ -212,7 +249,7 @@ impl Seeker<'_, '_> {
                 continue; // Infantry can run through infantry.
             }
             if !isAlly {
-                info.enemyFixed |= !Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH);
+                info.enemyFixed |= !Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH) && who.knows(w, unit);
                 continue;
             }
             let Some(ai) = w[unit].m_ai else { return (false, info) }; // can't path through not-idle units.
@@ -228,6 +265,11 @@ impl Seeker<'_, '_> {
             }
         }
         (true, info)
+    }
+
+    /// Whoever stands there or goes there, does the unit's player know of him? So it is for all whom nobody finds.
+    pub fn isKnown(&self, id: ObjectID) -> bool {
+        self.who.viewer == Viewer::Nobody || self.w.findObjectByID(id).is_none_or(|it| self.who.knows(self.w, it))
     }
 
     /// Checks to see if the unit can occupy the pathfind cell at x,y.
@@ -249,28 +291,30 @@ impl Seeker<'_, '_> {
             let Some(cell) = self.pf.getCell(layer, i, j) else { return false }; // off the map, so can't place here.
             if checkForAircraft {
                 let goal = cells.getGoalAircraft(cell);
-                return goal == ObjectID::INVALID_ID || goal == objID || !who.viewer.knows(goal);
+                return goal == ObjectID::INVALID_ID || goal == objID || !self.isKnown(goal);
             }
-            let kind = cells.getType(cell);
+            let kind = self.seen.getType(cell);
             if kind == CELL_OBSTACLE {
-                return cells.isObstaclePresent(cell, who.ignoredObstacle);
+                return self.seen.isObstaclePresent(cell, who.ignoredObstacle);
             }
             if !RTS::GENERALS() && IS_IMPASSABLE(kind) {
                 return false;
             }
             // Nobody is here, so it's ok; we got it; we are ignoring it.
             let goal = cells.getGoalUnit(cell);
-            if cells.getFlags(cell) == NO_UNITS || goal == ObjectID::INVALID_ID || goal == objID || goal == who.ignoredObstacle || !who.viewer.knows(goal) {
+            if cells.getFlags(cell) == NO_UNITS || goal == ObjectID::INVALID_ID || goal == objID || goal == who.ignoredObstacle {
                 return true;
             }
-            let Some(obj) = who.obj else { return false };
+            let Some(obj) = who.obj else { return !self.isKnown(goal) };
             let Some(unit) = w.findObjectByID(goal) else { return true };
             // order matters: we want to know if I consider it to be an ally, not vice versa
             if Object::getRelationship(w, obj, unit) == Relationship::ALLIES {
                 return false; // Don't usurp your allies goals.  jba.
             }
             // Don't move to an occupied cell.
-            cells.getFlags(cell) != UNIT_PRESENT_FIXED || Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH)
+            cells.getFlags(cell) != UNIT_PRESENT_FIXED
+                || Object::canCrushOrSquish(w, obj, unit, CrushSquishTestType::TEST_CRUSH_OR_SQUISH)
+                || !who.knows(w, unit)
         })
     }
 
@@ -311,7 +355,7 @@ impl Seeker<'_, '_> {
         let cells = &self.pf.m_cells;
         let layer = cells.getLayer(to);
         let (isOnMap, info) = self.checkForMovement(ICoord2D { x, y }, PathfindLayerEnum(layer as i32), self.who.room, blocked);
-        if !isOnMap || info.allyFixedCount != 0 || info.enemyFixed || !allowPinched && cells.getPinched(to) {
+        if !isOnMap || info.allyFixedCount != 0 || info.enemyFixed || !allowPinched && self.seen.getPinched(to) {
             return false;
         }
         layer != LAYER_GROUND && from.is_some_and(|from| cells.getLayer(from) == layer) && cells.getType(to) == CELL_CLEAR || self.validMovement(Some(to))
@@ -334,7 +378,7 @@ impl Seeker<'_, '_> {
         if weapon.is_some() && !Weapon::isClearGoalFiringLineOfSightTerrain(w, attacker, attackerPos, victim.map_or(Target::Pos(*victimPos), Target::Object)) {
             return true;
         }
-        let cells = &self.pf.m_cells;
+        let cells = &self.seen;
         let mut layer = victim.map_or(PathfindLayerEnum::LAYER_GROUND, |victim| w[victim].m_layer);
         let obstacleAtVictim = self.pf.getCellAt(layer, victimPos).map_or(ObjectID::INVALID_ID, |cell| cells.getObstacleID(cell));
         let mut skipCount = 0;
@@ -365,7 +409,7 @@ impl Seeker<'_, '_> {
             // as in WeaponTemplate::shouldProjectileCollideWith: of what is not yet built nothing stands there.
             let isUnfinished =
                 || w.isOptimized() && w.findObjectByID(obstacle).is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION));
-            !see_through.contains(&obstacle) && self.who.viewer.knows(obstacle) && !isUnfinished()
+            !see_through.contains(&obstacle) && !isUnfinished()
         })
     }
 }

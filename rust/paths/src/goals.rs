@@ -237,14 +237,17 @@ pub fn goalPosition(w: &W) -> Option<Coord3D> {
 pub fn addObject(w: &mut Now, obj: Obj) {
     let isObstacle = w.with(|pf: &mut Pathfinder, w| !pf.m_cells.is_empty() && pf.classifyObjectFootprint(w, obj, true));
     if isObstacle && w.isOptimized() && w.getFrame() > 0 {
-        lookForOtherWays(w, obj)
+        // Whoever goes by what he sees does so when he knows of it, which `large` finds out (known.rs).
+        let who = w.the::<Pathfinder>().m_known.whoSees();
+        lookForOtherWays(w, obj, |player| !player.is_some_and(|player| who.has(player)))
     }
 }
-/// A fault that is repaired: a building stands now where others have their way. They ask for another one.
-fn lookForOtherWays(w: &mut Now, building: Obj) {
+/// A fault that is repaired: a building stands now where others have their way. They ask for another one. `isAsked`: the units of this player
+pub fn lookForOtherWays(w: &mut Now, building: Obj, isAsked: impl Fn(Option<u8>) -> bool) {
     let (id, place) = (w.getID(building), *w[building].getPosition());
     let radius = w[building].m_geometryInfo.m_boundingCircleRadius + PATHFIND_CELL_SIZE_F;
     let mut units: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_ai.is_some_and(|ai| w[ai].m_hasPath && w[ai].m_ignoreObstacleID != id)).collect();
+    units.retain(|it| isAsked(Object::getPlayerIndex(w, *it)));
     units.sort_unstable_by_key(|it| w.number(*it));
     for unit in units {
         let w = &mut w.be(unit);

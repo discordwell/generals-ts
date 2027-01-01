@@ -1,10 +1,10 @@
 /**
- * What a player's own units tell him of whom he does not see (docs/seen-only.md, Orders): somebody is told to attack one who then drives off into the dark, and turns there. In a match that a machine plays for all the attacker has to go on to where the other one was seen last, and no
+ * What a player's own units tell him of whom he does not see (docs/seen-only.md, Orders): somebody is told to attack one who then drives off into the dark, and turns there. Since the repairs of number 9 the attacker has to go on to where the other one was seen last, and no
  * farther. Everybody who can shoot and move goes after the quickest one that he can hit, and so each way in which the engine goes after somebody has its turn.
  *
  *   node judge/known.ts <folder of Zero Hour, with Generals in ZH_Generals> [--truth]
  *
- * --truth   as in a game of each against all on their own machines, where he goes on after him: most have to, or this finds nothing
+ * --truth   by the repairs of number 8, where he goes on after him: most have to, or this finds nothing
  */
 import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
@@ -41,7 +41,7 @@ const scenes: Scene[] = attackers.map((kind, i) => {
 })
 
 process.env['FAST'] = '1'
-const { answers } = playInProgram(`${resolve(import.meta.dirname, '../rust/x')} run seconds --threads 4${values.truth ? '' : ' --known'}`, scenes, { rate: 60, rules: 'optimized', isGenerals: false, game })
+const { answers } = playInProgram(`${resolve(import.meta.dirname, '../rust/x')} run seconds --threads 4${values.truth ? ' --repairs 8' : ''}`, scenes, { rate: 60, rules: 'optimized', isGenerals: false, game })
 
 let isAll = true, went = 0
 for (const [i, lines] of answers.entries()) {

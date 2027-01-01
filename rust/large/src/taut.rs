@@ -44,7 +44,7 @@ fn powerBelow(x: i32) -> i32 {
 
 impl Search<'_> {
     fn lineBetween(&self, sheet: &Sheet, from: (i32, i32), to: (i32, i32), most: i32) -> Option<i32> {
-        self.lineCost(sheet.height, sheet.cell(from.0, from.1), (to.0 - from.0, to.1 - from.1), most, ALL)
+        self.lineCost(sheet, from, (to.0 - from.0, to.1 - from.1), most, ALL)
     }
 
     /// Moves the corners outward to the lane of a unit, so that a group does not graze the same corner one behind the other: up to `width` cells, or as far as the ground is open there.
@@ -69,7 +69,7 @@ impl Search<'_> {
                 let to = room + step;
                 let (x, y) = away(to);
                 let isInside = here.0 + x >= 0 && here.0 + x < sheet.width && here.1 + y >= 0 && here.1 + y < sheet.height;
-                if to <= most && isInside && self.isClear(sheet.height, sheet.cell(here.0, here.1), (x, y), ALL) {
+                if to <= most && isInside && self.isClear(sheet, here, (x, y), ALL) {
                     room = to
                 }
                 step >>= 1
@@ -246,7 +246,7 @@ impl Search<'_> {
         let lineTo = |stretch: &Stretch, corner: usize, (mapX, mapY): (i32, i32)| {
             let (sheet, from) = (stretch.sheet, stretch.corners[corner]);
             let (dx, dy) = (mapX - sheet.x - from.0, mapY - sheet.y - from.1);
-            let cost = self.lineCost(sheet.height, sheet.cell(from.0, from.1), (dx, dy), ANY, ALL)?;
+            let cost = self.lineCost(sheet, from, (dx, dy), ANY, ALL)?;
             let (ax, ay) = (dx.abs(), dy.abs());
             let more = cost - STEP_STRAIGHT * ax.max(ay) - (STEP_DIAGONAL - STEP_STRAIGHT) * ax.min(ay);
             Some(STEP_STRAIGHT as f64 * length((dx as f64, dy as f64)) + more as f64)

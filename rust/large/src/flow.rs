@@ -35,15 +35,14 @@ fields! {
     }
 }
 impl Flow {
-    pub fn of(&self, ground: &Ground) -> Option<&Load> {
-        self.loads.iter().find(|load| load.kind == ground.kind && load.version == ground.version)
+    fn of(&self, kind: Kind, version: u32) -> Option<&Load> {
+        self.loads.iter().find(|load| load.kind == kind && load.version == version)
     }
     /// One more goes through these gates.
-    pub fn add(&mut self, ground: &Ground, gates: &[u32], frame: u32) {
-        let kind = ground.kind;
-        if self.of(ground).is_none() {
+    pub fn add(&mut self, kind: Kind, version: u32, gates: &[u32], frame: u32) {
+        if self.of(kind, version).is_none() {
             self.loads.retain(|load| load.kind != kind);
-            self.loads.push(Load { kind, version: ground.version, began: frame, loads: BTreeMap::new() })
+            self.loads.push(Load { kind, version, began: frame, loads: BTreeMap::new() })
         }
         if let Some(load) = self.loads.iter_mut().find(|load| load.kind == kind) {
             gates.iter().for_each(|gate| *load.loads.entry(*gate).or_insert(0) += 1)
@@ -61,7 +60,7 @@ impl Waits {
     fn of(ground: &Ground, load: Option<&Load>, frames: f64) -> Waits {
         let mut waits = Paged::new(ground.gateCount, 0);
         for (gate, count) in load.iter().flat_map(|load| &load.loads) {
-            let width = ground.gateWidth[*gate as usize] as f64;
+            let width = ground.gateWidth(*gate) as f64;
             let left = *count as f64 - frames * width / THROUGH;
             if left > 0.0 {
                 waits.set(*gate, crate::trace::round(left * DELAY / width).min(LONGEST))
@@ -78,10 +77,10 @@ impl AllWaits {
     pub fn new(grounds: usize) -> AllWaits {
         AllWaits((0..grounds).map(|_| OnceLock::new()).collect())
     }
-    /// `at`: the place of the ground among all
-    pub fn of(&self, at: usize, ground: &Ground, flow: &Flow, frame: u32, steps: u32) -> &Waits {
+    /// `at`: the place of the ground among all, and its version
+    pub fn of(&self, (at, version): (usize, u32), ground: &Ground, flow: &Flow, frame: u32, steps: u32) -> &Waits {
         self.0[at].get_or_init(|| {
-            let load = flow.of(ground);
+            let load = flow.of(ground.kind, version);
             Waits::of(ground, load, load.map_or(0.0, |load| (frame - load.began) as f64 * 30.0 / steps as f64))
         })
     }

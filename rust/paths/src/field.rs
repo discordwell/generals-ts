@@ -20,7 +20,6 @@
 //! search is left when the next one begins.
 
 use crate::cells::{Cell, Cells, KeptInfo};
-use enums::ObjectID;
 use std::cell::{Cell as One, RefCell};
 use std::sync::{Mutex, PoisonError};
 
@@ -341,25 +340,19 @@ impl Field {
     }
 }
 
-/// Whom a search may see: all, or what a player knows (docs/seen-only.md).
-#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+/// Whose ways they are: what he cannot know does not stand in them (docs/seen-only.md).
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Debug)]
 pub enum Viewer {
     /// The truth
     #[default]
     Nobody,
     Player(u8),
 }
-impl Viewer {
-    /// Whether this one counts for him, who stands in a cell. Today everybody does: what players know of each other is not there yet.
-    #[inline(always)]
-    pub fn knows(self, _who: ObjectID) -> bool {
-        true
-    }
-}
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use enums::ObjectID;
     use math::basetype::{ICoord2D, IRegion2D};
     use xfer::State;
 

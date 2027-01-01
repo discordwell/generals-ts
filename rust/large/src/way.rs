@@ -2,19 +2,19 @@
 
 use crate::flow::{AllWaits, Waits};
 use crate::gates::{ENDLESS, GOAL_SHIFT, GROUP_SHIFT};
-use crate::ground::{Ground, Kind, Pair, STEP_STRAIGHT, Shape};
+use crate::ground::{Ground, Kind, Pair, STEP_STRAIGHT, Shape, Sheet};
 use crate::taut::Lane;
-use crate::trace::{EXTRA_UNIT, NEAR, Search, Trace, apart, round, withDesk};
+use crate::trace::{EXTRA_UNIT, NEAR, Search, Trace, apart, isOpenForNew, round, withDesk};
 use crate::*;
 use enums::*;
 use math::basetype::{Coord3D, REAL_TO_INT_FLOOR};
 use moving::PathMembers;
 use object::*;
-use paths::{CELL_IMPASSABLE, Cell, Cells, Pathfinder, Seeker, Who, chain, coordOfCell};
+use paths::{CELL_IMPASSABLE, Cell, Cells, Pathfinder, Seeker, Seen, Who, chain, coordOfCell};
 use weapons::WeaponMembers;
 
 /// So far a unit that stands where nothing is open looks for a way out.
-const OUT: i32 = 16;
+pub const OUT: i32 = 16;
 /// So many cells before the first place in range an attacker begins to look for its own.
 const BEFORE: usize = 16;
 /// So far around that place it looks for one behind those who shoot already. It has to bring the unit nearer by so many cells, or it waits where it is.
@@ -29,10 +29,14 @@ const GROUND: PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
 pub struct Mover<'a> {
     pub w: &'a W<'a>,
     pub large: &'a Large,
+    pub pf: &'a Pathfinder,
     pub cells: &'a Cells,
+    /// The same as his player takes them to be
+    pub seen: Seen<'a>,
     pub shape: &'a Shape,
     /// The place of his ground among all
     pub at: usize,
+    pub version: u32,
     pub pair: &'a Pair,
     pub who: &'a Who,
     pub pos: Coord3D,
@@ -70,11 +74,13 @@ impl<'a> Mover<'a> {
     /// None if nobody like him has ever asked for his ground: it is made before the next batch.
     pub fn of(w: &'a W<'a>, who: &'a Who) -> Option<Mover<'a>> {
         let large = w.the::<Large>();
-        let at = large.map.find(kindOf(w, who))?;
+        let (at, version) = large.map.find(kindOf(w, who), who.viewer)?;
         let obj = who.obj?;
         let isStuck = w[obj].m_ai.is_some_and(|ai| w[ai].m_isBlockedAndStuck);
         let (pos, layer) = (*w[obj].getPosition(), w[obj].m_layer);
-        Some(Mover { w, large, cells: &w.the::<Pathfinder>().m_cells, shape: &large.map.shape, at, pair: large.map.at(at), who, pos, layer, isStuck })
+        let pf = w.the::<Pathfinder>();
+        let seen = pf.m_known.of(&pf.m_cells, who.viewer);
+        Some(Mover { w, large, pf, cells: &pf.m_cells, seen, shape: &large.map.shape, at, version, pair: large.map.at(at), who, pos, layer, isStuck })
     }
     pub fn ground(&self) -> &'a Ground {
         &self.pair.alone
@@ -122,7 +128,7 @@ impl<'a> Mover<'a> {
         let place = self.cellAt(layer, pos);
         let mut best = start;
         search.traceTo(start, |search, cell, _| {
-            let Some(cell) = cell else { return Some(best) };
+            let Some((cell, _)) = cell else { return Some(best) };
             if search.apart(cell, place) < search.apart(best, place) {
                 best = cell
             }
@@ -143,7 +149,7 @@ impl<'a> Mover<'a> {
         let most = search.apart(cell, open) + 4.0;
         let (mut best, mut bestCost) = (open, ENDLESS);
         let openPart = search.partOf(open);
-        search.nearestWhere(cell, most.ceil() as i32, |at| {
+        search.nearestWhere(cell, most.ceil() as i32, |at, _| {
             let distance = search.apart(at, cell);
             if search.isOpen(at) && distance <= most && search.partOf(at) == openPart {
                 let cost = round((2 * STEP_STRAIGHT) as f64 * distance) + search.wayCost(at, goal);
@@ -158,12 +164,13 @@ impl<'a> Mover<'a> {
     /// Is this cell nobody else's goal?
     pub fn isFree(&self, cell: u32) -> bool {
         let sheet = self.shape.sheetOf(cell);
-        let (x, y) = sheet.xy(cell);
-        let seeker = Seeker { w: self.w, pf: self.w.the::<Pathfinder>(), who: self.who, ignore: ObjectID::INVALID_ID };
-        seeker.checkDestination(x + sheet.x, y + sheet.y, sheet.layer)
+        self.isFreeAt(sheet, sheet.xy(cell))
+    }
+    fn isFreeAt(&self, sheet: &Sheet, (x, y): (i32, i32)) -> bool {
+        Seeker { w: self.w, pf: self.pf, seen: self.seen, who: self.who, ignore: ObjectID::INVALID_ID }.checkDestination(x + sheet.x, y + sheet.y, sheet.layer)
     }
     fn isPinched(&self, cell: u32) -> bool {
-        self.cells.getPinched(Cell(cell))
+        self.seen.getPinched(Cell(cell))
     }
     fn noteUnits(&self, search: &mut Search, middle: u32) {
         // Those who have got an order together all stand while the first of them looks for his way.
@@ -174,7 +181,7 @@ impl<'a> Mover<'a> {
             let Some(me) = self.who.obj.filter(|_| w.repairs() >= 6) else { return false };
             Object::getRelationship(w, me, it) == Relationship::ENEMIES && Object::canCrushOrSquish(w, me, it, CrushSquishTestType::TEST_CRUSH_OR_SQUISH)
         };
-        search.noteUnits(self.cells, middle, self.who.id, |id| w.findObjectByID(id).is_some_and(|it| leaves(it) || isCrushed(it)))
+        search.noteUnits(self.cells, middle, self.who.id, |id| w.findObjectByID(id).is_some_and(|it| leaves(it) || isCrushed(it) || !self.who.knows(w, it)))
     }
 
     /// The trace as a path
@@ -202,7 +209,7 @@ impl<'a> Mover<'a> {
             path.m_nodes.push(node(self.placeOfCell(goal), self.shape.sheetOf(goal).layer))
         }
         chain(&mut path);
-        path.m_groundVersion = self.ground().version;
+        path.m_groundVersion = self.version;
         path
     }
 
@@ -231,8 +238,8 @@ impl<'a> Mover<'a> {
         if !isWithGroup && !on.findTrace(start, goal, if order.is_some() { GROUP_SHIFT } else { GOAL_SHIFT }, waits) {
             return None;
         }
-        let isNew = order.is_some_and(|order| isWide && order.countedIn != mine.version);
-        let counted = isNew.then(|| (if isWithGroup || waits.is_none() { Vec::new() } else { on.desk.gates.clone() }, mine.version));
+        let isNew = order.is_some_and(|order| isWide && order.countedIn != self.version);
+        let counted = isNew.then(|| (if isWithGroup || waits.is_none() { Vec::new() } else { on.desk.gates.clone() }, self.version));
         if lazy > 0.0 && (goal != place || !self.isFree(goal)) {
             self.stopEarly(&mut search.desk.trace, place, lazy)
         }
@@ -255,7 +262,7 @@ impl<'a> Mover<'a> {
     fn waitsOf(&self, flow: u32) -> Option<&'a Waits> {
         let at = self.large.flows.iter().position(|it| it.number == flow)?;
         let waits: &AllWaits = self.large.waits.get(at)?;
-        Some(waits.of(self.at, self.crowd(), &self.large.flows[at], self.w.getFrame(), self.w.steps()))
+        Some(waits.of((self.at, self.version), self.crowd(), &self.large.flows[at], self.w.getFrame(), self.w.steps()))
     }
     /// Not all the way to a place that is taken
     fn stopEarly(&self, trace: &mut Trace, place: u32, lazy: f64) {
@@ -365,20 +372,23 @@ impl<'a> Mover<'a> {
         let looks = victim.is_none_or(|victim| !Object::isSignificantlyAboveTerrain(w, victim));
         let half = if self.isCenter() { PATHFIND_CELL_SIZE_F as f64 / 2.0 } else { 0.0 };
         // From the victim, squared
-        let distanceOf = |cell: u32| {
-            let sheet = self.shape.sheetOf(cell);
-            let (x, y) = sheet.xy(cell);
+        let distanceAt = |sheet: &Sheet, (x, y): (i32, i32)| {
             let to = |at: i32, target: Real| at as f64 * PATHFIND_CELL_SIZE_F as f64 + half - target as f64;
             let (dx, dy) = (to(x + sheet.x, target.x), to(y + sheet.y, target.y));
             dx * dx + dy * dy
         };
-        let reaches = |cell: u32| {
-            if cell == start || distanceOf(cell) > reach * reach {
+        let distanceOf = |cell: u32| {
+            let sheet = self.shape.sheetOf(cell);
+            distanceAt(sheet, sheet.xy(cell))
+        };
+        let reachesFrom = |cell: u32, distance: f64| {
+            if cell == start || distance > reach * reach {
                 return false;
             }
             let pos = self.placeOfCell(cell);
             Weapon::isGoalPosWithinAttackRange(w, weapon, me, &pos, aim) && !(looks && Pathfinder_isAttackViewBlockedByObstacle(w, me, &pos, victim, victimPos))
         };
+        let reaches = |cell: u32| reachesFrom(cell, distanceOf(cell));
         let onWay = search.desk.trace.cells.iter().position(|cell| reaches(*cell));
         // Nothing on the way: it stands too near, or no place near the victim is in sight. Look around where it stands or where it would come to.
         let mut first = onWay.unwrap_or_else(|| {
@@ -404,10 +414,11 @@ impl<'a> Mover<'a> {
         let near = if onWay.is_some() { far * far } else { ENDLESS as f64 };
         // The first that is as near to the victim as the place on the way. If that takes long, the first at all, but in rows the nearest to the victim: at the edge of the range it would stand in the way of those behind it.
         let (mut any, mut anyCost, mut anyDistance) = (None, 0, f64::INFINITY);
+        let sheet = self.shape.sheetOf(turnCell);
         let isFound = search.traceTo(turnCell, |_, cell, cost| {
-            let Some(cell) = cell.filter(|_| any.is_none() || cost <= anyCost.max(placeCost) + LONGER) else { return any };
-            let distance = distanceOf(cell);
-            if distance > reach * reach || distance > near && distance >= anyDistance || !self.isFree(cell) || !reaches(cell) {
+            let Some((cell, at)) = cell.filter(|_| any.is_none() || cost <= anyCost.max(placeCost) + LONGER) else { return any };
+            let distance = distanceAt(sheet, at);
+            if distance > reach * reach || distance > near && distance >= anyDistance || !self.isFreeAt(sheet, at) || !reachesFrom(cell, distance) {
                 return None;
             }
             if distance <= near {
@@ -427,7 +438,9 @@ impl<'a> Mover<'a> {
         search.forgetUnits();
         onWay?;
         let part = search.partOf(start);
-        let behind = search.nearestWhere(place, BEHIND, |cell| search.isOpenForNew(cell) && self.isFree(cell) && search.partOf(cell) == part);
+        let sheet = self.shape.sheetOf(place);
+        let isOpen = |(x, y): (i32, i32)| isOpenForNew(search.ground.costAt(sheet, x, y));
+        let behind = search.nearestWhere(place, BEHIND, |cell, at| isOpen(at) && self.isFreeAt(sheet, at) && search.partOf(cell) == part);
         let isWorthIt = |behind: &u32| search.apart(*behind, place) + WORTH_IT <= search.apart(start, place);
         Some(behind.filter(isWorthIt).map_or(Behind::Stays, Behind::At))
     }

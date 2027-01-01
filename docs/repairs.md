@@ -1,6 +1,6 @@
 # Known faults of the original that are repaired
 
-**Both engines have them up to number 8. A new one goes into `rust/` alone:** the rules in TypeScript are only a fallback, and finished.
+**Both engines have them up to number 8. A new one goes into `rust/` alone, as 9 has:** the rules in TypeScript are only a fallback, and finished.
 
 In a game by the rules "Optimized", in both games, these faults do not exist. Everything may be built and used, and what gives an advantage only by a fault of the original does not work. By the rules "Original" all of them are there, as in 2003. All but one, with which nobody can play on: in the Generals Challenge, on the map of the laser general, helicopters that wait to be built count as destroyed, and his script orders new ones for each of them. They double until the game stands still: seen after 37 minutes. By both rules no more than 500 teams of a kind wait now.
 
@@ -321,6 +321,17 @@ This (2027-01-01) is a fault of the original too. A game that says 7 goes on wit
 
 - **Soldiers in a vehicle that is gone.** A transport that comes with soldiers makes them in its first turn, and while it hangs in a parachute it has none. When the parachute was destroyed, the transport went with it, was no longer held, and had that first turn in the same frame: its soldiers were made, and sat for ever in what was deleted a moment later. Nobody saw them or could shoot at them, and they counted as units of their player, who could not be beaten.
   The original goes on asking their vehicle, whose memory somebody else has by then. **Now** nobody is made for a transport that is taken away. Found by a recording of the program that was sold. *Place:* `update` in `transportcontain.ts`, `createPayload` in `rust/contain/src/transportcontain.rs`.
+
+# What came with number 9
+
+These (2027-01-02) are no faults: in the original a player's units tell him what he cannot know. They are only in the engine in Rust. A game that says 8 goes on without them. To take them back: as above, with 9.
+
+They hold for whoever plays by what he sees: all people, and a computer of the level Brutal. The other computers, and the sides that the scripts of a mission lead, know by their scripts what nobody sees, and for them nothing changes. One function says who it is: `goesByWhatItSees` in `rust/object/src/player.rs`.
+
+- **Ways that go around what nobody has seen.** A unit drove around an enemy's building in the dark, and around a soldier who hides beside its way, so its player knew where they are. **Now** ways go by what the player knows ([seen-only.md](seen-only.md), Orders). A building that he has never seen does not stand in them, and one that has fallen behind his back still does.
+  Whoever comes to see it on his way goes around it from there on, and who hides in full sight is found by whoever walks into him or it. So are places of groups, places to shoot from, and the ways of aircraft around towers. *Place:* `rust/paths/src/known.rs`, and the grounds of players in `rust/large` ([large-battles.md](large-battles.md)).
+- **Whoever goes after somebody into the dark** followed him to where he truly was. **Now** he goes on to where the other one was seen last, and gives up there. So it was since number 8 already where one machine plays for all. *Place:* `isOutOfSight` in `rust/ai/src/aistates.rs`.
+- **Building where somebody hides** was refused without a word, so whoever asked for one place after the other found him. **Now** the site stands there, and the builder finds him when he begins: the site goes, and the money comes back. This too was so already where one machine plays for all. *Place:* `isSomebodyHidden` in `rust/economy/src/buildassistant.rs`, and for the page `placeeventtranslator.ts`.
 
 # What is only seen
 

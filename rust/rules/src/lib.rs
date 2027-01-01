@@ -104,7 +104,7 @@ pub struct Rules {
     pub isLoaded: bool,
     /// Which repairs they have: `repairFiles`. 0: none, as the files say it.
     pub repairs: i32,
-    /// What people's units do in the fog hangs on what their side sees, and not on the truth: in a match that a machine plays for all (docs/seen-only.md, Orders).
+    /// A machine plays this match for all. Before the repairs of number 9, and by the rules Original, it is the only one in which people's units go by what their side sees: `goesByWhatItSees` in the crate `object`.
     pub known: bool,
     /// For a game of how many steps a second the numbers are: `finish`. 0: of the files' 30, and more may be read.
     pub rate: u32,

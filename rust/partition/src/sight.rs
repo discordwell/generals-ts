@@ -686,6 +686,16 @@ impl PartitionManager {
         }
         (all, some, known, count > 0)
     }
+    /// Of something fixed: who sees some of it now, and who has seen it where it stands
+    pub fn whoHasSeen(&self, it: Obj, me: &Object) -> (Players, Players) {
+        (self.seenOf(it, me).1, self.sight.everSeen.get(it.place()).copied().unwrap_or(Players::NONE))
+    }
+    /// Who sees some of a place where something has stood
+    pub fn whoSeesPlace(&self, position: &Coord3D, isBox: bool, (major, minor): (Real, Real), angle: Real) -> Players {
+        let kind = if isBox { GeometryType::GEOMETRY_BOX } else { GeometryType::GEOMETRY_CYLINDER };
+        let shape = crate::Shape { position: *position, angle, kind, major, minor, above: 1.0, below: 0.0 };
+        self.cellsOf(&shape, false, u32::MAX).iter().fold(Players::NONE, |all, cell| all | self.sight.clear[*cell as usize])
+    }
     /// The cells that a thing touches, as `getShroudedStatus` asks them. None when it is not on the map, or inside of somebody
     pub fn cellsTouched(&self, it: Obj, me: &Object, to: &mut Vec<u32>) {
         if !self.isRegistered(it) {
