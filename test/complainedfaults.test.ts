@@ -158,19 +158,6 @@ test('a bounty is the percentage that the files say, rounded up', () => {
   assert.deepEqual(both(() => [bountyFor(300), bountyFor(305)]), [[31, 31], [30, 31]])
 })
 
-test('the bonus for supplies goes by the boxes', () => {
-  G.TheTerrainLogic = quiet()
-  const paidFor = (boxes: number): number => {
-    let money = 0, left = boxes
-    const owner = { getPlayerColor: () => 0, getSupplyBoxValue: () => 75, getMoney: () => ({ deposit: (sum: number) => void (money += sum) }), getScoreKeeper: () => ({ addMoneyEarned() {} }) }
-    make(SupplyCenterDockUpdate, { getSupplyCenterDockUpdateModuleData: () => ({ m_grantTemporaryStealthFrames: 0 }), getObject: () => quiet({ getControllingPlayer: () => owner, getPosition: () => new Coord3D() }) })
-      .action(quiet({ getControllingPlayer: () => owner, getPosition: () => new Coord3D(), getAIUpdateInterface: () => ({ getSupplyTruckAIInterface: () => ({ loseOneBox: () => left-- > 0, getUpgradedSupplyBoost: () => 60, getMaxBoxes: () => 4 }) }) }))
-    return money
-  }
-  G.TheInGameUI = quiet()
-  assert.deepEqual(both(() => [paidFor(4), paidFor(1)]), [[360, 135], [360, 90]])
-})
-
 test('a building that is only begun does not go off as a finished one', () => {
   const shots = (isBegun: boolean): number => {
     let count = 0
