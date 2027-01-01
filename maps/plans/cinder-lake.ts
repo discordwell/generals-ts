@@ -12,7 +12,6 @@ import { clamp, crests, curve, type Place, polar, soft, turn } from '../../tools
 
 const START = 3780, SHORE = 2820, WALL = 4420, LAKE = 22
 
-
 function make(): Scene {
   const make = new Scene(16, { across: 10800, up: 10800 }, 330, 5200)
   const { land, dice } = make

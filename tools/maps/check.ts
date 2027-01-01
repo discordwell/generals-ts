@@ -1,8 +1,8 @@
 // Is a map fair, and can it be played? For each start: how far it is to supplies, oil and neighbours by land, how much room there is to build, and how high it lies. Lengths are the game's units.
 
 import type { MapFile } from './mapfile.ts'
-import { type Point, distance } from './shape.ts'
-import { Grid } from './ways.ts'
+import { type Point, ahead, angleTo, distance } from './shape.ts'
+import { FLAG_BRIDGE_POINT1, Grid } from './ways.ts'
 
 /** How far a start may be from the middle of all: a part of the whole, and of a length at least two squares of the grid that measures it. */
 const LIMIT = 0.12, LEAST = 80
@@ -11,10 +11,24 @@ type Row = Record<string, number>
 
 /** Prints a table, and says whether every start is worth about the same. On a map for more than eight the first eight are looked at once more without the others, as a game for eight has them. */
 export function check(file: MapFile): boolean {
-  const grid = new Grid(file), isGood = table(file, grid, file.starts)
+  const grid = new Grid(file), isGood = [bridges(file, grid), table(file, grid, file.starts)].every(Boolean)
   if (file.starts.length <= 8) return isGood
   console.log('\nthe first eight alone')
   return table(file, grid, file.starts.filter(({ number }) => number <= 8)) && isGood
+}
+
+/** Whether one can drive on behind both ends of every bridge. */
+function bridges({ things, width, height, border }: MapFile, grid: Grid): boolean {
+  const isOutside = ([x, y]: Point): boolean => x < 0 || y < 0 || x > (width - 2 * border) * 10 || y > (height - 2 * border) * 10
+  const bad = things.flatMap(({ name, flags, x, y }, n) => {
+    if (!(flags & FLAG_BRIDGE_POINT1)) return []
+    const p: Point = [x, y], q: Point = [things[n + 1]!.x, things[n + 1]!.y]
+    // Straight on, or by a road that turns off to one side.
+    const leadsOn = (from: Point, to: Point): boolean => [0, 0.8, -0.8].map(turn => ahead(to, angleTo(from, to) + turn, 70)).some(behind => isOutside(behind) || grid.isFree[grid.square(behind)])
+    return leadsOn(p, q) && leadsOn(q, p) ? [] : [`${name} at ${Math.round(x)}, ${Math.round(y)}`]
+  })
+  for (const which of bad) console.log(`LEADS NOWHERE: ${which}`)
+  return bad.length === 0
 }
 
 function table(file: MapFile, grid: Grid, starts: MapFile['starts']): boolean {

@@ -127,6 +127,7 @@ function make(): Scene {
     return c >= THAW ? ['DirtRoadSnow', 50] : c === AUTUMN ? ['DirtRoad2', 40] : c <= STEPPE ? ['DirtRoad', 50] : ['TwoLaneOld3', 44]
   }
   const circle = (count: number, place: (degrees: number) => Place): Place[] => curve(Array.from({ length: count }, (_, i) => place((i * 360) / count)), 30, true)
+  const lanes: { at: ReturnType<typeof local>; lane: Place[]; through: Place[] }[] = []
   for (let k = 0; k < 8; k++) {
     const at = local(k), [kind, width] = kindAt(make.place(at(0, 0)))
     const lane = make.line(circle(24, degrees => at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees)))
@@ -136,7 +137,13 @@ function make(): Scene {
       const gate = gates[k * 3 + i]!
       make.road(kind, make.line([at(870 + 40 * Math.sin((degrees * Math.PI) / 60 + k), degrees), at(1400, degrees), ...gate, ...(i === 1 ? [local(k + 1)(1400, -90), local(k + 1)(870 + 40 * Math.sin((-90 * Math.PI) / 60 + ((k + 1) % 8)), -90)] : [])]), { width, side: 60 })
     }
-    // The place in the middle: no two countries have built it alike. Its houses follow some of the bends of the road, and one lane leads through it.
+    // One lane leads through the place in the middle.
+    const from = dice.from(0, 360), through = make.line(curve([at(850, from), at(560, from + 28), at(560, from + 62), at(850, from + 90)], 40))
+    make.road(kind, through, { width })
+    lanes.push({ at, lane, through })
+  }
+  // That place: no two countries have built it alike. Its houses follow some of the bends of the road.
+  for (const [k, { at, lane, through }] of lanes.entries()) {
     const all = lane.length - 1, first = dice.from(0, 1)
     for (let part = 0; part < 3; part++) {
       const from = Math.floor((first + part * dice.from(0.3, 0.36)) * all) % all, long = Math.floor(dice.from(0.09, 0.24) * all), street = Array.from({ length: long }, (_, n) => lane[(from + n) % all]!)
@@ -144,8 +151,6 @@ function make(): Scene {
       make.houses(street, crowds[k]!, { width: 190, gap: [10, 50], empty: 0.3 })
       cars(make, street, 260)
     }
-    const from = dice.from(0, 360), through = make.line(curve([at(850, from), at(560, from + 28), at(560, from + 62), at(850, from + 90)], 40))
-    make.road(kind, through, { width })
     make.houses(through, crowds[k]!, { width: 60, gap: [5, 24], empty: 0.12, ends: 60 })
     for (let n = 0; n < 5; n++) if (where(...make.place(at(0, 0))) >= STEPPE && where(...make.place(at(0, 0))) <= AUTUMN) fields(make, make.place(at(dice.from(1020, 1220), dice.from(0, 8) * 45)), dice.from(0, 3), undefined, null)
   }

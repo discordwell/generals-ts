@@ -74,11 +74,9 @@ function make(): Scene {
   land.ripple(dunes, at => (land.height[at]! < 32 ? 5 * soft(40, 200, land.room[at]!) : 1.5 * soft(40, 200, land.room[at]!)))
 
   // Goods.
-  for (const { front, back, canyon, inner, side, at, x } of bases) {
-    const mirror = inner * -1
-    void side
-    make.base(front, at(x, 0), mirror)
-    make.base(back, at(x, 0), mirror)
+  for (const { front, back, canyon, inner, at, x } of bases) {
+    make.base(front, at(x, 0), -inner)
+    make.base(back, at(x, 0), -inner)
     make.dock(make.place(at(x - inner * 330, 830)), make.place(at(x, 700)))
     make.dock(make.place(at(x - inner * 390, FRONT + 120)), make.place(front))
     make.dock(make.place(at(x - inner * 390, BACK + 120)), make.place(back))
@@ -96,7 +94,7 @@ function make(): Scene {
     for (let k = 0; k < 4; k++) make.derrick(make.place([side * (900 + k * 1500), side * (120 + 60 * (k % 2))]))
     make.tech('TechOilRefinery', make.place([side * 420, side * 330]), side > 0 ? 0 : Math.PI)
     make.tech('TechHospital', make.place([side * 3300, side * -330]), 0.5)
-    make.tech('TechReinforcementPad', make.place([side * 5400, side * 200]), 0)
+    make.tech('TechReinforcementPad', make.place([side * 5400, side * -160]), 0)
     make.piles(make.place([side * 2100, side * -250]), 4)
     make.piles(make.place([side * 4400, side * 330]), 4)
   }

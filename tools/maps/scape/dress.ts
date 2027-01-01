@@ -11,7 +11,7 @@ export function cars(scene: Scene, line: Line, each: number, by = 17): void {
   for (let k = 3 + Math.floor(dice.from(0, each / 12)); k < all.length - 3; k += Math.max(3, Math.round(dice.from(0.5, 1.6) * (each / 12)))) {
     const a = all[k - 1]!, b = all[k + 1]!, p = all[k]!, way = Math.atan2(b[1] - a[1], b[0] - a[0]), side = dice.isTrue(0.5) ? 1 : -1
     const place: Place = [p[0] - Math.sin(way) * by * side, p[1] + Math.cos(way) * by * side], at = scene.land.index(...place)
-    if (!(scene.taken[at]! & (Taken.house | Taken.goods)) && scene.land.shore[at]! > 45) scene.thing(dice.pick(CARS), place, side > 0 ? way + Math.PI : way)
+    if (!(scene.taken[at]! & (Taken.house | Taken.goods | Taken.base)) && scene.land.shore[at]! > 45) scene.thing(dice.pick(CARS), place, side > 0 ? way + Math.PI : way)
   }
 }
 

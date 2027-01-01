@@ -4,7 +4,7 @@
 import { type MapArea, type MapFile, type MapStart, type MapThing, isCliff } from './mapfile.ts'
 import { type Point, ahead, angleTo, between, distance, isInside } from './shape.ts'
 
-const FLAG_BRIDGE_POINT1 = 16
+export const FLAG_BRIDGE_POINT1 = 16
 
 /** Cells in a row of one square here, and its length in the game's units. */
 const STEP = 4, LONG = STEP * 10

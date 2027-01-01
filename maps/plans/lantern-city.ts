@@ -31,8 +31,6 @@ function make(): Scene {
     for (const isMirrored of [false, true]) {
       const turned = turn(k * 22.5 + 11.25, isMirrored), at = (far: number, degrees: number): Place => turned(polar(far, degrees)), front = at(FRONT, 5.6), back = at(BACK, 5.7)
       bases.push({ front, back, at, side: isMirrored ? -1 : 1 })
-      make.floor([front], { width: 1060, level: STREET, blend: 80, firm: 6 })
-      make.floor([back], { width: 1060, level: STREET + 6, blend: 80, firm: 6 })
       make.start(front, [[at(4700, 1), at(HIGHWAY, 3), front], [at(VILLAGE, 0), at(VILLAGE, 5), front], [at(VILLAGE, 16), at(VILLAGE, 11), front]])
       make.start(back, [[at(VILLAGE, 0), at(VILLAGE, 5), back], [at(VILLAGE, 16), at(VILLAGE, 11), back], [at(8600, 0), at(8500, 5), back]])
     }
@@ -41,16 +39,21 @@ function make(): Scene {
   for (let k = 0; k < 16; k++) {
     const edge = turn(k * 22.5), own = turn(k * 22.5 + 11.25)
     for (const [from, to] of [[5480, 6720], [7240, 9300]] as const) make.ridge(curve([from, from * 0.75 + to * 0.25, (from + to) / 2, from * 0.25 + to * 0.75, to].map(far => edge(polar(far, dice.from(-1.1, 1.1)))), 40), way => 210 + 80 * Math.sin(way / 130 + k * 2))
-    for (const [from, to] of [[-8.8, -7.2], [-3.7, -2.7], [2.7, 3.7], [7.2, 8.8]] as const) make.ridge(curve([from, (from + to) / 2, to].map(degrees => own(polar((degrees < 4 && degrees > -4 ? VILLAGE + 0 : VILLAGE) + dice.from(-60, 60), degrees))), 40), way => 100 + 40 * Math.sin(way / 90 + k))
+    for (const [from, to] of [[-8.8, -7.2], [-3.7, -2.7], [2.7, 3.7], [7.2, 8.8]] as const) make.ridge(curve([from, (from + to) / 2, to].map(degrees => own(polar(VILLAGE + dice.from(-60, 60), degrees))), 40), way => 100 + 40 * Math.sin(way / 90 + k))
     make.ridge(curve([5480, 5850, 6250, 6600].map(far => own(polar(far, dice.from(-0.6, 0.6)))), 40), way => 140 + 40 * Math.sin(way / 90 + k))
     make.ridge(curve([7360, 7800, 8330].map(far => own(polar(far, dice.from(-0.6, 0.6)))), 40), way => 140 + 40 * Math.sin(way / 90 + k))
   }
+  // No heap reaches into a base.
+  for (const { front, back } of bases) {
+    make.floor([front], { width: 880, level: STREET, blend: 80, firm: 6 })
+    make.floor([back], { width: 880, level: STREET + 6, blend: 80, firm: 6 })
+  }
   land.raise((x, y) => 25 * small(x, y), rough(3, { wall: 24, more: 34, slow: 0.25 }))
-  // The river leaves the city between two boroughs on each side, and parts around an island in the middle.
+  // The river leaves the city between two boroughs on each side, narrower there, and parts around an island in the middle.
   const half: Place[] = [[0, 0], [520, 0], [1050, 330], [1700, 420], [2350, -160], [3000, -620], [3800, -560], [4600, -60], [5400, 0], [6200, 60], [7000, -60], [7900, 40], [8800, 0], [9900, 160], [11600, -100], [13500, 0]]
   const river = curve([...half.slice(1).map(([x, y]): Place => [-x, -y]).reverse(), ...half], 40).map(turn(45)), length = lengthOf(river)
   const isle = (way: number): number => soft(760, 420, Math.abs(way - length / 2))
-  for (const side of [-1, 1]) land.flood(make.line(beside(river, part => side * 300 * isle(part * length))), way => 280 + 40 * Math.sin(way / 500) - 90 * isle(way), WATER, { bank: 40, beach: 9, edge: (x, y) => 6 * small(x, y) })
+  for (const side of [-1, 1]) land.flood(make.line(beside(river, part => side * 300 * isle(part * length))), way => 280 + 40 * Math.sin(way / 500) - 90 * isle(way) - 130 * soft(5200, 5700, Math.abs(way - length / 2)), WATER, { bank: 40, beach: 9, edge: (x, y) => 6 * small(x, y) })
   make.waters.push({ name: 'River', level: WATER, points: [[-900, -900], [make.across + 900, -900], [make.across + 900, make.up + 900], [-900, make.up + 900]] })
 
   // No street of a grown city is drawn with a compass: up to the ring road all of them sway a little, and together.
@@ -62,6 +65,11 @@ function make(): Scene {
   // The streets: four rings and sixteen avenues that meet at their corners, smaller streets between them.
   const spoke = (k: number): number => k * 22.5 + 11.25
   const ring = (far: number, step = 5.625): Place[] => make.line(Array.from({ length: Math.round(360 / step) + 1 }, (_, i) => town(far, i * step)))
+  // Tech at the squares of the city, one kind for each fourth borough. Streets end at them.
+  for (let k = 0; k < 16; k++) make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechReinforcementPad'][k % 4]!, make.place(town(3330, spoke(k) + (k % 2 ? 5.6 : -5.6))), (spoke(k) * Math.PI) / 180, 45, 45)
+  const heartOf = (far: number, degrees: number): Place => make.place(town(far, 45 + degrees))
+  make.tech('TechOilRefinery', heartOf(400, 0), 0.8)
+  make.tech('TechArtilleryPlatform', heartOf(400, 180), 0.8)
   const nodes = [...RINGS, HIGHWAY].flatMap(far => Array.from({ length: 16 }, (_, k) => make.place(town(far, spoke(k)))))
   const isWater = (far: number, degrees: number, about = 260): boolean => { const [x, y] = make.place(town(far, degrees)); return land.shore[land.index(x, y)]! < about }
   for (const far of RINGS) make.road('TwoLaneDark', ring(far), { width: 46, worn: 'concrete', shoulder: 26, nodes, bridge: 'EuropeanBridgeFourLane', off: 7 })
@@ -95,7 +103,7 @@ function make(): Scene {
   const heart: Place[] = [town(RINGS[0], 135), town(420, 135), [0, 0], town(420, 315), town(RINGS[0], 315)]
   make.road('Cobblestone', make.line(heart), { width: 36, worn: 'cobbles', shoulder: 30, bridge: 'EuropeanBridgeWide' })
 
-  // Goods. In each borough a village with oil between the four, tech at the squares of the city, one kind for each fourth borough.
+  // Goods. In each borough a village with oil between the four.
   make.suppliesSide = 225
   bases.forEach(({ front, back, at, side }) => {
     const place = (far: number, degrees: number): Place => make.place(at(far, degrees))
@@ -106,10 +114,6 @@ function make(): Scene {
     make.derrick(place(4620, 5))
     make.derrick(place(VILLAGE - 70, 1.35))
   })
-  for (let k = 0; k < 16; k++) make.tech(['TechHospital', 'TechArtilleryPlatform', 'TechOilRefinery', 'TechReinforcementPad'][k % 4]!, make.place(town(3330, spoke(k) + (k % 2 ? 5.6 : -5.6))), (spoke(k) * Math.PI) / 180, 45, 45)
-  const heartOf = (far: number, degrees: number): Place => make.place(town(far, 45 + degrees))
-  make.tech('TechOilRefinery', heartOf(400, 0), 0.8)
-  make.tech('TechArtilleryPlatform', heartOf(400, 180), 0.8)
 
   // Lanes through the boroughs.
   for (const { at } of bases) {
@@ -157,7 +161,7 @@ function make(): Scene {
     for (const at of below) make.colour(at, 'grassDeep')
     make.stripe([[p[0] - size, p[1] - 20], p, [p[0] + size * 0.9, p[1] + 40]], 24, 'earth')
     make.stripe([[p[0] + 30, p[1] - size], p, [p[0] - 20, p[1] + size * 0.9]], 24, 'earth')
-    make.build('Fountain01', p, 0, 14, 14)
+    make.build('Fountain1', p, 0, 14, 14)
     for (let k = 0; k < 6; k++) make.build('ParkBench', [p[0] + 40 * Math.cos(k * 1.05), p[1] + 40 * Math.sin(k * 1.05)], k * 1.05, 5, 5, { margin: 1 })
     make.plant({ kinds: [...TREES.green, ...TREES.bushes], apart: 36, density: (x, y) => { const away = Math.hypot(x - p[0], y - p[1]); return away < size && away > 60 ? 0.62 : 0 } })
     make.claim(below, Taken.field)
@@ -175,7 +179,7 @@ function make(): Scene {
     const line = make.line(Array.from({ length: 5 }, (_, i) => town(far, spoke(k) + 2.5 + i * 4.4)))
     make.road(isWorks ? 'TwoLaneOld2' : 'DirtRoad4', line, { width: 40, worn: isWorks ? 'concreteWorn' : 'worn' })
     make.houses(line, isWorks ? HOUSES.works : HOUSES.village, { width: 56, gap: isWorks ? [16, 60] : [24, 80], empty: 0.25 })
-    if (isWorks) for (let i = 0; i < 5; i++) make.build(['TallSmokeStack', 'OilStorageTank01', 'GasStorageTank01', 'ShippingContainer01', 'WaterStorageTank01'][i]!, make.place(town(far + 130, spoke(k) + 5 + i * 3)), dice.from(0, 6), 20, 20)
+    if (isWorks) for (let i = 0; i < 5; i++) make.build(['TallSmokeStack', 'OilStorageTank01', 'GasStorageTank01', 'ShippingContainer01', 'WaterStorageTank01'][i]!, make.place(town(far + 130, spoke(k) + 5 + i * 3)), dice.from(0, 6), 30, 30)
   }
   // The villages.
   for (let k = 0; k < 16; k++) {

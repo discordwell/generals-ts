@@ -5,7 +5,7 @@ import { supplySide } from '../shape.ts'
 import type { GroundName } from './grounds.ts'
 import { CELL } from './land.ts'
 import { Making } from './making.ts'
-import { between, clamp, type Line, nearest, type Noise, noise, pieces, type Place, simple } from './shape.ts'
+import { between, clamp, type Line, nearest, type Noise, noise, pieces, type Place, polar, simple } from './shape.ts'
 
 /** What takes a cell. */
 export const Taken = { road: 1, house: 2, base: 4, wet: 8, goods: 16, field: 32 } as const
@@ -64,7 +64,7 @@ export class Scene extends Making {
       high = Math.max(high, h)
       sum += h
     }
-    if (high - low > slope || below.some(at => this.land.far[at]! > 0 || this.land.room[at]! < 30)) return false
+    if (high - low > slope || below.some(at => land.far[at]! > 0 || land.room[at]! < 30 || land.shore[at]! < 10)) return false
     for (const at of below) land.height[at] = sum / below.length
     this.claim(below, what)
     this.thing(name, place, angle)
@@ -88,7 +88,10 @@ export class Scene extends Making {
     this.dock([x + far * Math.cos(side), y + far * Math.sin(side)], [x, y])
     this.piles([x + (far - 20) * Math.cos(heaps), y + (far - 20) * Math.sin(heaps)])
   }
-  piles(place: Place, count = 4): void {
+  /** Where water or other goods are in the way they lie a little beside the place. */
+  piles([x, y]: Place, count = 4): void {
+    const beside = Array.from({ length: 25 }, (_, k): Place => { const [dx, dy] = polar(60 * Math.ceil(k / 8), k * 45); return [x + dx, y + dy] })
+    const place = beside.find(p => this.near([p], 75).every(at => this.land.shore[at]! > 12 && (this.taken[at]! & Taken.goods) === 0)) ?? [x, y]
     this.land.flat(place, 60, 30)
     const first = this.dice.from(0, 6)
     for (let k = 0; k < count; k++) {
@@ -141,10 +144,23 @@ export class Scene extends Making {
 
   // ----------------------------------------------------------- roads
 
-  /** A road along a line, with a bridge wherever it meets water. `width` is that of what can be driven on. */
+  /** A road along a line, with a bridge wherever it crosses water. Where the line ends in water the road ends on the bank, and at supplies and tech buildings it ends too and goes on behind them. `width` is that of what can be driven on. */
   road(kind: string, line: Line, { width = 40, bridge = 'EuropeanBridgeWide', shoulder = 8, worn = 'worn', isAngled = false, side = 50, off = 3.5, nodes = [] }:
   { width?: number; bridge?: string; shoulder?: number; worn?: 'worn' | 'yard' | GroundName | null; isAngled?: boolean; side?: number; off?: number; nodes?: readonly Place[] } = {}): void {
-    const { land } = this, all = pieces(line, 10), last = all.length - 1
+    const { land, taken } = this
+    const isWetAt = ([x, y]: Place): boolean => land.water[land.index(x, y)]! >= 0 || land.shore[land.index(x, y)]! < 6
+    const isGoods = ([x, y]: Place): boolean => (taken[land.index(x, y)]! & Taken.goods) !== 0
+    let all = pieces(line, 10)
+    if (between(all[0]!, all.at(-1)!) < 1 && isWetAt(all[0]!)) {
+      // A ring begins on land, else its first bridge would be two halves.
+      const round = all.slice(1), dry = round.findIndex((_, k) => round.slice(k, k + 8).every(p => !isWetAt(p) && !isGoods(p)))
+      if (dry >= 0) all = [...round.slice(dry), ...round.slice(0, dry + 1)]
+    }
+    // Six points in a row, so that a bar of sand is no bank.
+    const bank = (points: Place[]): number => (isWetAt(points[0]!) ? points.findIndex((_, k) => points.slice(k, k + 6).every(p => !isWetAt(p))) : 0)
+    const near = bank(all), far = bank(all.toReversed()), last = all.length - 1 - near - far
+    if (near < 0 || far < 0 || last < 3) return
+    all = all.slice(near, near + last + 1)
     // Where other roads meet this one it has a corner.
     const corners: number[] = []
     for (const node of nodes) {
@@ -154,33 +170,39 @@ export class Scene extends Making {
       all[best] = node
       corners.push(best)
     }
-    const isWet = all.map(([x, y]) => { const at = land.index(x, y); return land.water[at]! >= 0 || (land.shore[at]! < 6) })
-    const runs: [number, number, number][] = []
+    const isWet = all.map(isWetAt)
+    /** Where there is no road: over water, with the height of the bridge, and at goods. */
+    const gaps: { from: number; to: number; deck: number | null }[] = []
     for (let k = 0; k <= last; k++) {
-      if (!isWet[k]) continue
       let end = k
-      for (let n = k; n <= last && n < end + 12; n++) if (isWet[n]) end = n
-      const from = Math.max(0, k - 3), to = Math.min(last, end + 3)
-      const level = Math.max(...all.slice(k, end + 1).map(([x, y]) => land.water[land.index(x, y)]!))
-      runs.push([from, to, clamp(Math.max(land.at(...all[from]!), land.at(...all[to]!)), level + 14, level + 100)])
-      k = end + 4
+      if (isWet[k]) {
+        for (let n = k; n <= last && n < end + 12; n++) if (isWet[n]) end = n
+        const from = Math.max(0, k - 3), to = Math.min(last, end + 3)
+        const level = Math.max(...all.slice(k, end + 1).map(([x, y]) => land.water[land.index(x, y)]!))
+        gaps.push({ from, to, deck: clamp(Math.max(land.at(...all[from]!), land.at(...all[to]!)), level + 14, level + 100) })
+        k = end + 4
+      } else if (isGoods(all[k]!)) {
+        while (end < last && isGoods(all[end + 1]!)) end++
+        gaps.push({ from: k, to: end, deck: null })
+        k = end
+      }
     }
     let from = 0, start: number | null = null
-    for (const [a, b, deck] of [...runs, [last, last, NaN] as const]) {
-      if (a - from >= 3) {
-        const part = all.slice(from, a + 1)
-        land.pave(part, width, { ends: [start, Number.isNaN(deck) ? null : deck], side })
-        this.lanes.push({ kind, points: simple(part, off, 65, corners.filter(k => k >= from && k <= a).map(k => k - from)), isAngled })
-        for (const at of this.near(part, width / 2 + 6)) this.taken[at] = this.taken[at]! | Taken.road
+    for (const gap of [...gaps, { from: last, to: last, deck: null }]) {
+      if (gap.from - from >= 3) {
+        const part = all.slice(from, gap.from + 1)
+        land.pave(part, width, { ends: [start, gap.deck], side })
+        this.lanes.push({ kind, points: simple(part, off, 65, corners.filter(k => k >= from && k <= gap.from).map(k => k - from)), isAngled })
+        for (const at of this.near(part, width / 2 + 6)) taken[at] = taken[at]! | Taken.road
         if (worn) this.stripe(part, width + 2 * shoulder, worn)
       }
-      if (b > a) {
-        const p = all[a]!, q = all[b]!
+      if (gap.deck !== null) {
+        const p = all[gap.from]!, q = all[gap.to]!
         this.bridges.push({ kind: bridge, from: p, to: q })
-        for (const at of this.near([p, q], width / 2 + 20)) this.taken[at] = this.taken[at]! | Taken.road
+        for (const at of this.near([p, q], width / 2 + 20)) taken[at] = taken[at]! | Taken.road
       }
-      from = b
-      start = deck
+      from = gap.to
+      start = gap.deck
     }
   }
   /** A strip beside a street, which ends where it meets water or another street. */
@@ -286,7 +308,7 @@ export class Scene extends Making {
     for (let k = 0; k < all.length; k++) {
       const a = all[Math.max(0, k - 1)]!, b = all[Math.min(all.length - 1, k + 1)]!, way = Math.atan2(b[1] - a[1], b[0] - a[0]), p = all[k]!
       const place: Place = [p[0] - Math.sin(way) * by + this.dice.from(-loose, loose), p[1] + Math.cos(way) * by + this.dice.from(-loose, loose)]
-      if (this.isFree([this.land.index(...place)], but)) this.thing(this.dice.pick(kinds), place, way + turn)
+      if (this.isFree([this.land.index(...place)], but) && this.land.shore[this.land.index(...place)]! > 10) this.thing(this.dice.pick(kinds), place, way + turn)
     }
   }
 }
