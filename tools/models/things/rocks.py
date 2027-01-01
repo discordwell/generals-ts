@@ -82,22 +82,48 @@ BROWN = rgb(158, 142, 104), rgb(192, 176, 134), rgb(56, 48, 36), rgb(140, 138, 6
 
 def broken(colours, seed, lie, size):
     """The paint of a rock that has burst: each piece a little lighter or darker than the next one, layers, cracks that run mostly along them, lichen on what looks up, dark at the foot and where pieces meet."""
-    tone = np.random.default_rng(seed).uniform(.86, 1.14); base, pale, dark, moss, grey = colours
+    tone = np.random.default_rng(seed).uniform(.76, 1.); base, pale, dark, moss, grey = colours
     def skin(c):
         q = c.P @ lie.T; up = c.N[:, 2]; far = cloud(q * V(.16, .16, .5), 1., seed, 2); thin = cloud(q * V(.5, .5, 1.5), 1., seed + 5, 3); rag = V(1, 1, 1) * 1.1 * (cloud(c.P, .5, seed + 8, 2)[:, None] - .5); c.lay(c.all, base * tone * (1 + .9 * (far[:, None] - .5) + 1.3 * (thin[:, None] - .5)))
-        c.lay(.6 * step(.2, .95, up + 1.1 * (thin - .5)), pale * tone); c.lay(.55 * step(.5, .66, cloud(c.P, .3, 30, 3)) * step(-.3, .5, up), moss); c.lay(.5 * step(.54, .68, cloud(c.P, .2, 31, 3)), grey)
+        c.lay(.25 * step(.2, .95, up + 1.1 * (thin - .5)), pale * tone); c.lay(.55 * step(.5, .66, cloud(c.P, .3, 30, 3)) * step(-.3, .5, up), moss); c.lay(.5 * step(.54, .68, cloud(c.P, .2, 31, 3)), grey)
         gap = cracks(q * V(.7, .7, 1.5) + 2 * rag, size, 5); c.lay(.3 * step(.11, .02, cracks(q * V(.8, .8, 1.5) + 1.5 * rag, size * .42, 9)), dark); c.lay(.6 * step(.1, .02, gap), dark); c.lay(.4 * step(.56, .7, thin) * step(.4, .6, far), dark); c.lay(.45 * step(.9, .0, c.edge + 1.4 * (thin - .5)) * step(.6, .1, up), dark); c.lay(.5 * step(2.4, -.4, c.z + 2. * (thin - .5)), dark); c.rough[:] = .95; c.lies -= step(.1, .02, gap)
     return skin
 
+def worn_rock(a, b, h, seed, edge=11., tall=False):
+    """A boulder that wind and rain have rounded: half as long and wide as a and b, h high. Some broad flat places that run into each other without an edge, widest a little above the ground, drawn in at its foot, and one or two low ledges along its layers. edge: how clear the flat places are; tall: it stays wide far up, a standing stone."""
+    g = np.random.default_rng(seed); n = 15; w = np.arange(n) * 2.39996 + g.uniform(-.35, .35, n); z = g.uniform(.0, .2, n) if tall else np.where(np.arange(n) < 7, g.uniform(-.2, .25, n), g.uniform(.35, .9, n)); N = np.r_[np.c_[np.cos(w) * np.sqrt(1 - z * z), np.sin(w) * np.sqrt(1 - z * z), z], [(.1, -.06, .99)]] / np.r_[g.uniform(.8, 1.04, n), .92][:, None]
+    low = .2 if tall else .36; cols = 36; az = np.arange(cols) * 2 * np.pi / cols; ledges = np.sort(g.choice([.12, .34, .62], 2, False)) if not tall else np.array([.3, .7]); rows = np.unique(np.r_[np.linspace(-.85, 1.5, 15), ledges - .03, ledges + .03, np.pi / 2]); out = []
+    for e in rows:
+        bow = np.clip(np.cos(e), 0, 1) * (.1 * np.sin(az + seed) + .05 * np.sin(3 * az + 2 * seed)); t = e + bow; low_ = np.minimum(t, 0) / .85; flat = np.where(t > 0, np.cos(t), 1 - .13 * low_ ** 2); u = np.c_[np.cos(az) * flat, np.sin(az) * flat, np.where(t > 0, np.sin(t), .3 * low_)]; far = (np.maximum(u @ N.T, 0) ** edge).sum(1) ** (-1 / edge); far = far * (1 + .1 * (cloud(u * 1.7 + seed, 1., seed, 2) - .5))
+        for i, l in enumerate(ledges): far = far * (1 - .075 * (e > l) * step(-.3, .5, np.sin(az + 2.4 * i + seed)) * step(1.45, .8, e))
+        out.append(u * far[:, None])
+    P = np.array(out); P[-1] = P[-1].mean(0); k = np.abs(P[..., :2]).reshape(-1, 2).max(0); P[..., :2] = (P[..., :2] - (P[..., :2].reshape(-1, 2).max(0) + P[..., :2].reshape(-1, 2).min(0)) / 2) / np.ptp(P[..., :2].reshape(-1, 2), axis=0) * 2 * V(a, b); up = P[..., 2]; P[..., 2] = np.where(up > 0, up / up.max() * h * (1 - low), np.maximum(up / .3, -1.) * (h * low + 1.5)) + low * h
+    return soft(P, True)
+
+def weathered(colours, seed, lie, h, size):
+    """The paint of a worn boulder: calm and dark, its layers as fine lines, a few of them open, one or two long cracks, soft light on its back, dark at its feet."""
+    g = np.random.default_rng(seed); base, pale, dark, moss, grey = colours; cut = [(unit(V(*g.normal(0, 1, 2), g.normal(0, .5))), g.uniform(-.3, .3)) for _ in range(2)]
+    def skin(c):
+        q = c.P @ lie.T; up = c.N[:, 2]; large = cloud(c.P, .07, seed, 2); fine = cloud(q * V(.16, .16, 1.5), 1., seed + 1, 3); c.lay(c.all, base * (1 + .5 * (large - .5) + 1.8 * (fine - .5) + .7 * (cloud(q * V(.5, .5, 3.), 1., seed + 3, 2) - .5))[:, None])
+        c.lay(.3 * step(.15, 1., up), pale); c.lay(.4 * step(.52, .68, cloud(c.P, .16, 30, 3)) * step(-.2, .6, up), moss); c.lay(.35 * step(.54, .7, cloud(c.P, .12, 31, 3)), grey)
+        open_ = np.abs(cloud(q * V(.17, .17, .62), 1., seed + 7, 3) - .5); c.lay(.62 * step(.034, .01, open_), dark); across = np.abs(cloud(q * V(.5, .5, .2), 1., seed + 9, 3) - .5); c.lay(.45 * step(.026, .008, across), dark)
+        for n, d in cut: way = np.abs(c.L @ n - d * size + size * .5 * (cloud(c.P, .5 / size * 3, seed + 12, 3) - .5)); c.lay(.62 * step(.5, .15, way) * step(.35, .55, cloud(c.P, .09, seed + 14, 2)), dark)
+        c.lay(.62 * step(.34 * h, 0., c.z + .12 * h * (fine - .5)), dark); c.col = c.col * ((.88 if h < 32 else .74) * (.66 + .34 * step(-.1, .8, up)))[:, None]; c.rough[:] = .95          # it is its back that the light lies on
+    return skin
+
 def boulders(part, groups, size=512, gone=(), lean=(16., 40.)):
-    """Brown rocks as they lie on dry maps, some larger than a house, burst by heat and frost: flat faces that meet in hard edges, ledges, darkness between the pieces. All of one heap are of one stone: their layers lean the same way. groups: (x, y, half its length, half its width, height, turn): what is twice as high as wide is a spire.
+    """Brown rocks as they lie on dry maps. The large ones, some as large as a house, are round and worn; the small ones between them have burst by heat and frost: flat faces, ledges, darkness between the pieces. All of one heap are of one stone: their layers lean the same way. groups: (x, y, half its length, half its width, height, turn): what is twice as high as wide is a spire.
     lean: by how much the layers lean, and which way."""
     def make():
-        v = Thing(size=size, side=.88, deep=.36, rim=0., dusty=0., bright=.88, snow=.25); v.on(part); v.without = list(gone); lie = turned(('y', lean[0]), ('z', lean[1])).T
+        v = Thing(size=size, side=.88, deep=.36, rim=0., dusty=0., bright=.88, snow=.16); v.on(part); v.without = list(gone); lie = turned(('y', lean[0]), ('z', lean[1])).T
         for i, (x, y, a, b, h, turn) in enumerate(groups):
-            k = i * 13 + len(groups) * 7; spire = h > 2.2 * min(a, b); R = turned(('z', turn)); wide = (a * b) ** .5; piece = float(np.clip(wide * 1.05, 10., 30.)); mine = lie @ R
-            if spire: mine = turned(('y', 78), ('z', lean[1] + 30 * i)).T @ R; piece = float(np.clip(wide * 1.8, 10., 30.))
-            for j, sheets in enumerate(burst(1.05 * a, 1.05 * b, h, k, piece, mine, .05 if spire else .075, .05 if spire else .1, .25 if spire else .5)): v.add(sheets, broken(BROWN, k * 31 + j, lie, piece * .55), put((x, y, 0), R))
+            k = i * 13 + len(groups) * 7; spire = h > 2.2 * min(a, b); R = turned(('z', turn)); wide = (a * b) ** .5; piece = max(wide * 1.3, 8.); mine = lie @ R
+            if min(a, b) >= 10.5 or spire or h > 14:
+                v.add(worn_rock(a, b, h, k, 9. if spire else 11., spire), weathered(BROWN, k, lie, h, wide), put((x, y, 0), R)); continue
+            for j, sheets in enumerate(burst(1.05 * a, 1.05 * b, h, k, piece, mine, .075, .1)):
+                mid = np.concatenate([sh.at for sh in sheets]).mean(0)
+                for sh in sheets: sh.normal = unit(.66 * sh.normal + .34 * unit(sh.at - mid))          # its edges catch no hard light
+                v.add(sheets, broken(BROWN, k * 31 + j, lie, piece * .55), put((x, y, 0), R))
         return v
     return make
 

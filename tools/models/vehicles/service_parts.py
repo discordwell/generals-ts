@@ -1,13 +1,14 @@
-# What America's helpers have in common: the Ambulance, the Microwave tank, the Sentry drone, the truck for prisoners. Wheels, front and glass are the Humvee's (humvee_parts.py); here are a red cross, canvas over hoops, rust, and dishes that shine.
+# What America's helpers have in common: the Ambulance, the Microwave tank, the Sentry drone, the truck for prisoners. Wheels, front and glass are the Humvee's (humvee_parts.py); here are the sign of those who heal, canvas over hoops, rust, and dishes that shine.
 from vehicles.humvee_parts import *
 from vehicles.crusader_parts import badge
 import json, struct
 
-CLOTH, RED = rgb(162, 150, 106), rgb(232, 10, 10)                                           # canvas over hoops; the red of a cross
-def cross(c, on, a, b, r, field, frame=.45, k=1., share=.3):
-    """A red cross in a white field with a dark frame, which fire leaves alone: a, b: from its middle, r: how far its arms go, share: how thick they are, field: half the width of the field. k: how much brighter it is painted than it should look, for walls, which lie in shade."""
-    d = np.maximum(np.abs(a), np.abs(b)); arm = np.minimum(np.maximum(np.abs(a) - r * share, np.abs(b) - r), np.maximum(np.abs(b) - r * share, np.abs(a) - r)); inside = on * step(.04, -.04, d - field)
-    c.lay(on * step(.05, -.05, d - field - frame), DARK * .9); c.lay(inside, mix(np.broadcast_to(V(1.02, 1.02, .99) * k, c.col.shape), rgb(205, 203, 190) * k, .55 * step(.5, .68, cloud(c.P, .45, 81, 2)))); c.lay(inside * step(.05, -.05, arm), RED * k)
+CLOTH, RED = rgb(162, 150, 106), rgb(232, 10, 10)                                           # canvas over hoops; the red of a sign
+def healing(c, on, a, b, r, field, frame=.45, k=1., ring=True):
+    """The sign of those who heal: a red heart in a red ring, in a white field with a dark frame, which fire leaves alone. It is that of the hospital of the maps (buildings/hospital.py); the red cross is a protected emblem. a, b: to its right and up from its middle, r: how large the ring is, field: half the width of the field. ring=False: where it is so small that only a heart can be read.
+    k: how much brighter it is painted than it should look, for walls, which lie in shade."""
+    d = np.maximum(np.abs(a), np.abs(b)); q = np.hypot(a, b); u, w = a / r * (1.95 if ring else 1.16), b / r * (1.95 if ring else 1.16) + .12; heart = (u * u + w * w - 1) ** 3 - u * u * w ** 3; inside = on * step(.04, -.04, d - field)
+    c.lay(on * step(.05, -.05, d - field - frame), DARK * .9); c.lay(inside, mix(np.broadcast_to(V(1.02, 1.02, .99) * k, c.col.shape), rgb(205, 203, 190) * k, .55 * step(.5, .68, cloud(c.P, .45, 81, 2)))); c.lay(inside * np.maximum(step(.05, -.05, heart) * (q < r * .95), band(r * .77, r, q, .06) * ring), RED * k)
     keep = on * step(.05, -.05, d - field - frame); c.spared = np.maximum(getattr(c, 'spared', 0), .93 * keep); c.bare = np.maximum(c.bare, keep); c.lies -= .7 * keep
 def sagging(x, hoops, deep=.16):
     """How far canvas hangs down between its hoops."""

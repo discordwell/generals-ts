@@ -1,4 +1,4 @@
-# The Ambulance: the Humvee's front on its four large tyres, behind it a high canvas roof over hoops with a red cross in a white field, on which the nozzle turns that washes poison away.
+# The Ambulance: the Humvee's front on its four large tyres, behind it a high canvas roof over hoops with a red heart in a red ring in a white field, on which the nozzle turns that washes poison away.
 from vehicles.service_parts import *
 
 REPLACES, DAMAGED = 'avambulance', 'avambulance_d'
@@ -22,7 +22,7 @@ def make(hurt=False):
         for a, b in ((.4, 5.3), (-4.3, .1)): drawn(c, on, c.x, c.z, (a, b, 4.4, 8.4), CREAM * 1.1, 7.3)
         evened(c, 1.15); c.lit = .4 * c.all; c.spared = .45
     v.hull([(-10.9, BELT), (5.7, BELT), (5.7, SILL), (-3.5, SILL), (-4.6, 6.35), (-9.3, 6.35), (-10, 5.5), (-10.9, 5.5)], SIDE, lower)
-    # The cabin of steel with its panes, and behind it canvas down to the belt with a cross on each side
+    # The cabin of steel with its panes, and behind it canvas down to the belt with a red heart on each side
     def upper(c):
         c.edge = np.where(np.abs(c.y) > 5.6, 9, c.edge); cabin(c, side, ()); ahead = step(.6, .9, c.N[:, 0]); on = step(.6, .9, np.abs(c.N[:, 1])); c.lay(on * .75, SAND * .95)
         if hurt: fallen_out(c, ahead * (c.y < 0), rounded(-c.y, c.z, (.3, 5.35, 8.75, 10.4), .35), c.y + c.z); cracks(c, ahead * step(.05, -.05, rounded(c.y, c.z, (.3, 5.35, 8.75, 10.4), .35)), c.y, c.z, ((5, 8.95, 3.6),), .09, 9)          # from the corner: a whole star of cracks looks like a little man
@@ -33,7 +33,7 @@ def make(hurt=False):
     o = [(6.2, BELT), (5.55, EAVE + .25), (-4.7, EAVE + .25), (-4.7, BELT)]; v.hull(o, [wide(z) for _, z in o], upper)
     def wall(c):
         canvas(c, HOOPS); c.lay(.55 * step(.45, .6, cloud(np.c_[c.x * 1.6, c.y * 1.6, c.z * .25], .8, 86, 2)), CLOTH * .6); c.lay(step(8.45, 8.3, c.z) * .8, CLOTH * .55); c.edge = np.maximum(c.edge, 1)
-        sides_ = step(.6, .9, np.abs(c.N[:, 1])); cross(c, sides_, c.x + 7.9, c.z - 9.4, 1.1, 1.36, .2, 2.5); back = step(-.6, -.9, c.N[:, 0])
+        sides_ = step(.6, .9, np.abs(c.N[:, 1])); healing(c, sides_, c.x + 7.9, c.z - 9.4, 1.1, 1.36, .2, 2.5, ring=False); back = step(-.6, -.9, c.N[:, 0])
         for y in (-4.85, 4.85): pane(c, back, rounded(c.y, c.z, (y - .85, y + .85, 8.75, 10.15), .2), .2)
         seam(c, back, np.abs(c.y) - 3.35, .12)
     v.hull([(-4.6, BELT), (-4.6, EAVE + .6), (-10.75, EAVE + .7), (-10.95, BELT)], [SIDE + .04, 6.38, 6.34, SIDE + .04], wall, w=.12)
@@ -62,9 +62,9 @@ def make(hurt=False):
     # The white field: a board that lies on the canvas, large enough to be read from wherever one plays
     tilt_ = np.degrees(np.arctan2(.65, 12)); board = put((-4.35, 0, crest(-4.35) + .02), turned(('y', tilt_)))
     def field(c):
-        c.lay(c.all, DARK); cross(c, c.all, c.a, c.b, 2.75, 3.3, .5)
+        c.lay(c.all, DARK); healing(c, c.all, -c.b, c.a, 2.95, 3.3, .5)
         if not hurt: return
-        c.lay(.5 * step(.46, .66, cloud(c.P * V(.5, 1, 1), .5, 88, 3)), rgb(138, 122, 92)); rag = 1.1 * (cloud(c.P, .7, 89, 3) - .5)          # the cross stays whole; the field has burnt with the roof round it
+        c.lay(.5 * step(.46, .66, cloud(c.P * V(.5, 1, 1), .5, 88, 3)), rgb(138, 122, 92)); rag = 1.1 * (cloud(c.P, .7, 89, 3) - .5)          # the sign stays whole; the field has burnt with the roof round it
         for a, b, r, wide_, turn in ((-3.8, 3.8, 2.5, 1, 0), (3.8, -3.7, 2.2, 1, 0), (-3.7, -3.5, 1.7, .6, .5), (1.95, 2.2, .85, 2.6, .9), (-1.7, -1.5, .3, 1.5, 2)):
             x, y = (c.a - a) * np.cos(turn) + (c.b - b) * np.sin(turn), (c.b - b) * np.cos(turn) - (c.a - a) * np.sin(turn); d = np.hypot(x, y * wide_) / r + rag * (.9 if r > 1 else .55); c.lay(step(1.35, 1.02, d) * .85, BROWNED); c.lay(step(1.06, .9, d), CHAR * .8)
     v.box((-3.75, 3.75), (-3.75, 3.75), (-.12, .1), field, at=[board], w=.08, fine=1.3)

@@ -21,6 +21,7 @@ class Thing(Vehicle):
         """The same call, whose places in `at` belong each to a part of its own."""
         n = len(v.pieces); call(*a, **k)
         for p in v.pieces[n:]: p.part = list(names)
+    def settle(v): """What happens to its shape once it is painted: nothing, but to a car that a tank has driven over."""
 
 class Alone(kit.Sky):
     """The sky of a `loose` thing: each part is as dark as if it stood on the ground by itself, darker towards its foot."""
@@ -70,7 +71,7 @@ def finish(v, path, name, replaces, grey=False):
     kit.lying = lambda c, a: lying(c, a, v.snow, v.drift); TOOLBOX[1].SCALE = min(20., .94 * TOOLBOX[1].ROOM / np.linalg.norm(np.ptp(at, axis=0)))
     for p in v.pieces:
         if p.part in v.moving: p.paint = swept(p.paint)
-    picture, facts = kit.finish(v, grey)
+    picture, facts = kit.finish(v, grey); v.settle()
     v.pieces = [q for p in v.pieces for q in ([p] if isinstance(p.part, str) else [kit.Piece(part, p.turns, p.sheets, [M], p.paint, p.fine) for part, M in zip(p.part, p.places, strict=True)])]
     parts = kit.meshes(v)
     if v.holes: picture = np.dstack([picture[..., :3], 1 - picture[..., 3]])
