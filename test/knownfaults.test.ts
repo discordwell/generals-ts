@@ -74,6 +74,24 @@ test('an unfinished tunnel is none of the network, and a finished one is', () =>
   }), [[[1, 1, inside], [1, 1, inside]], [[0, 0, null], [1, 1, inside]]])
 })
 
+test('a bomb clears a tunnel that does not outlive it, and comes to an end', t => {
+  const inside: GameObject[] = [], thrown: GameObject[] = []
+  const object = quiet<GameObject>({ getControllingPlayer: () => ({ getTunnelSystem: () => ({ getContainedItemsList: () => inside }) }) })
+  const tunnel: TunnelContain = Object.create(TunnelContain.prototype)
+  t.mock.method(tunnel, 'removeFromContain', (man: GameObject) => {
+    if (thrown.push(man) > 5) throw new Error('it goes on for ever')
+    if (tunnel.getTunnels()) inside.splice(inside.indexOf(man), 1)
+  })
+  // The first who is thrown out blows up, and the tunnel with him.
+  const left = both(() => {
+    Object.assign(tunnel, { m_isCurrentlyRegistered: true, getObject: () => object })
+    inside.splice(0, 9, ...[1, 2, 3].map(() => quiet<GameObject>({ attemptDamage: () => void (tunnel.m_isCurrentlyRegistered = false) })))
+    tunnel.harmAndForceExitAllContained(null)
+    return inside.length
+  })
+  assert.deepEqual(left, [0, 2])
+})
+
 test('what is still being built is left out of a group that gets an order', () => {
   G.TheAI = quiet({ getNextGroupID: () => 1, destroyGroup() {} })
   const group = new AIGroup()

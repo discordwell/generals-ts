@@ -130,15 +130,14 @@ export class TunnelContain extends OpenContain implements CreateModuleInterface 
 
   /** Force all contained objects in the contained list to exit, and kick them in the pants on the way out */
   override harmAndForceExitAllContained(info: DamageInfo | null): void {
-    const tunnelSystem = this.getTunnels()
-    if (!tunnelSystem) return
-
     //Kris: Patch 1.01 -- November 6, 2003
     //No longer advances the iterator and saves it. The iterator is fetched from the beginning after
     //each loop. This is to prevent a crash where dropping a bunker buster on a tunnel network containing
     //multiple units (if they have the suicide bomb upgrade - demo general).
-    while (tunnelSystem.getContainedItemsList()!.length > 0) {
-      const obj = tunnelSystem.getContainedItemsList()![0]!
+    while (true) {
+      // One of them may take this tunnel with him. With the repairs it is none any more then, and nobody leaves the others by it.
+      const obj = this.getTunnels()?.getContainedItemsList()?.[0]
+      if (!obj) return
       this.removeFromContain(obj, true)
       obj.attemptDamage(info)
     }
