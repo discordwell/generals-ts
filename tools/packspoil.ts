@@ -187,13 +187,14 @@ async function heavy(): Promise<void> {
 async function lies(): Promise<void> {
   const games: Game[] = [], line = { line: `${address.replace(/^http/, 'ws')}line`, isCardIdle: false }
   const many = (count: number, one: (i: number) => string): string => Array.from({ length: count }, (_, i) => `|${one(i)}`).join('')
-  const lists: Record<string, string> = {
-    'two thousand modules and as many copies': `B1*Good game*1${many(2000, i => `#*AmericaInfantryRanger*AutoHealBehavior*t${i}`)}${many(2000, i => `+*Object*a${i}*AmericaInfantryRanger`)}`,
-    "another button on somebody's bar": 'B1*Good game*1|=*CommandSet*AmericaBarracksCommandSet**1*Command_Sell',
+  /** `unit`: somebody who is trained, `bar` and `button`: where, and another button. Their names are the game's, and the running one says them. */
+  const listsOf = ({ unit, bar, button }: { unit: string; bar: string; button: string }): Record<string, string> => ({
+    'two thousand modules and as many copies': `B1*Good game*1${many(2000, i => `#*${unit}*AutoHealBehavior*t${i}`)}${many(2000, i => `+*Object*a${i}*${unit}`)}`,
+    "another button on somebody's bar": `B1*Good game*1|=*CommandSet*${bar}**1*${button}`,
     'a script that calls itself': 'B1*Good game*1|army*A*ffffff|script*Pack.a**called|if*CONDITION_TRUE|do*CALL_SUBROUTINE*Pack.a|script*Pack.b**once|if*CONDITION_TRUE|do*CALL_SUBROUTINE*Pack.a',
-    'a name that turns the line around': 'B1*Good%E2%80%AEgame*1|=*Object*AmericaInfantryRanger**BuildCost*5',
+    'a name that turns the line around': `B1*Good%E2%80%AEgame*1|=*Object*${unit}**BuildCost*5`,
     'no list at all': 'B1*Good game*1|{}',
-  }
+  })
   const isReady = (game: Game): Promise<boolean> => game.ask(() => Engine.G.TheLAN!.GetMyGame()!.getConstSlot(1)!.hasMap())
   try {
     for (const i of [0, 1]) {
@@ -210,7 +211,14 @@ async function lies(): Promise<void> {
       lan.heard = []
       lan.say = words => (lan.heard.push(words), say(words))
     })
-    for (const [what, list] of Object.entries(lists)) {
+    const names = await host.ask(() => {
+      for (let set = Engine.G.TheControlBar!.m_commandSets; set; set = set.friend_getNext()) {
+        const [first, ...others] = set.m_command, unit = first?.getCommandType() === Engine.GUICommandType.GUI_COMMAND_UNIT_BUILD ? first.getThingTemplate() : null, other = others.find(button => button !== null)
+        if (unit && other) return { unit: unit.getName(), bar: set.getName(), button: other.getName() }
+      }
+      throw new Error('nobody is trained anywhere')
+    })
+    for (const [what, list] of Object.entries(listsOf(names))) {
       // Past his own page, which would look at it too
       await host.ask(list => {
         const lan = Engine.G.TheLAN!, word = Engine.wordOfList(list) || `${Engine.signOf(list)} Good game`
@@ -220,7 +228,7 @@ async function lies(): Promise<void> {
       const began = performance.now()
       await until('word', () => guest.ask(() => (Engine.G.TheLAN as unknown as { heard: string[] }).heard.length > 0), 30).catch(() => 0)
       const heard = await guest.ask(() => (Engine.G.TheLAN as unknown as { heard: string[] }).heard.splice(0))
-      check(heard.length === 1 && !(await isReady(guest)), `${what}: "${heard.join('", "').slice(0, 160)}", after ${((performance.now() - began) / 1000).toFixed(1)} s`)
+      check(heard.length === 1 && !(await isReady(guest)), `${what}: "${heard.join('", "').slice(0, 60)}", after ${((performance.now() - began) / 1000).toFixed(1)} s`)
     }
     await host.ask(() => Engine.G.TheLAN!.RequestBalance(''))
     await until('guest', () => isReady(guest), 30)
