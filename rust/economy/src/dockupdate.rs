@@ -191,7 +191,7 @@ fn computeApproachPosition(w: &mut Now, this: Idx<DockUpdate>, i: usize, forWhom
     };
     PartitionManager_findPositionAround(w, &at, &options).unwrap_or(at)
 }
-fn loadDockPositions(w: &mut Now, this: Idx<DockUpdate>) {
+pub fn loadDockPositions(w: &mut Now, this: Idx<DockUpdate>) {
     let us = buildingOf(w, this.up());
     // Some of the assets still have docking bones in them that must not count: KINDOF_IGNORE_DOCKING_BONES.
     let isIgnored = Object::isKindOf(w, us, KindOfType::KINDOF_IGNORE_DOCKING_BONES);

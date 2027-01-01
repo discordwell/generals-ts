@@ -210,6 +210,9 @@ impl RailedTransportDockUpdate {
         }
         // mark us as HELD so physics or anything else can't mess with our position
         Object_setDisabledUntil(w, unloader, DisabledType::DISABLED_HELD, UPDATE_SLEEP_FOREVER);
+        if !w[this].m_positionsLoaded {
+            loadDockPositions(w, this.up())
+        }
         // how far is it from our current position to the dock position, that is where we came in at the DOCKEND point
         let mag = (DockInterface::getExitPosition(w, this.up(), unloader) - *w[unloader].getPosition()).length();
         let (id, frames) = (w.getID(unloader), data::<RailedTransportDockUpdateModuleData>(w, this).m_pushOutsideDurationInFrames);
