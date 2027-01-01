@@ -25,6 +25,8 @@ function show() {
   const silent = Math.round((Date.now() - heardAt) / 1000), isSilent = now === null || silent > 10
   colour.className = isSilent ? 'silent' : now.colour
   text.textContent = isSilent ? (now === null && silent < 5 ? '' : 'Nothing has been heard from our side for ' + silent + ' seconds. The match goes on without it.') : now.text
+  // The button below it has to be seen without scrolling.
+  text.className = text.textContent.length > 150 ? 'long' : ''
   document.title = { well: 'Well', wait: 'Wait', act: 'DO SOMETHING', silent: '?' }[colour.className]
   const shown = !isSilent && now.button
   button.hidden = !shown
@@ -56,7 +58,7 @@ setInterval(show, 250)
 const STYLE = `
 body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; color: #fff; font: 600 clamp(1.5rem, 5vw, 3.5rem)/1.3 system-ui, sans-serif; text-align: center; background: #555; transition: background .3s }
 .well { background: #12703a } .wait { background: #9a5b00 } .act { background: #b3201d }
-p { margin: 0 1em; max-width: 24em } button { font: inherit; font-size: .6em; padding: .5em 1em; border: 0; border-radius: .3em; cursor: pointer } [hidden] { display: none }
+p { margin: 0 1em; max-width: 24em } .long { font-size: clamp(1rem, 3vw, 2.2rem); max-width: 34em } button { font: inherit; font-size: .6em; padding: .5em 1em; border: 0; border-radius: .3em; cursor: pointer } [hidden] { display: none }
 `
 const hash = (text: string): string => `'sha256-${createHash('sha256').update(text).digest('base64')}'`
 
