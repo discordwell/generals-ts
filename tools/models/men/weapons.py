@@ -8,6 +8,16 @@ class Javelin:
     MUZZLE = (2.62, -.95, .80)
     MIDDLE = (-2.48, -.95, .80)                            # of the tube: there the bones `load` and `other` lie on it
     HANDLE = (-2.48, -.95, 1.95)                           # by which one can carry it
+    @staticmethod
+    def strap(t):
+        """A point of the strap as it lies at rest, in the space of `load`: t from 0, behind, to 1."""
+        d = 4 * t * (1 - t); return V(-3.47 + 5. * t, -.62 - .12 * d, -.30 - 1.05 * d ** .8)
+    @staticmethod
+    def strap_bones(P):
+        """From quarter to quarter one bone hands it over to the next."""
+        u = np.clip((P[:, 0] + 3.47) / 5. * 4, 0, 4); out = {}
+        for k, bone in enumerate(('load', 'strap', 'strap2', 'strap3', 'load')): w = np.clip(1 - np.abs(u - k), 0, 1); out[bone] = out.get(bone, 0) + w * w * (3 - 2 * w)
+        return out
     def __init__(j, m):
         L = m.look; OLIVE, IRON, RUBBER = L['olive'], L['iron'], L['rubber']; W = solid('weapon'); mid = V(*j.MIDDLE); seat('muzzle', 'weapon', j.MUZZLE); seat('load', 'weapon', j.MIDDLE)
         on = lambda name, net, paint, **k: m.add(name, net, W, paint, space='weapon', **k)
@@ -28,8 +38,13 @@ class Javelin:
         def coolant(c): c.lay(c.all, IRON * .9, .7); c.lay(band(-.96, -.82, c.c, .02), IRON * .7, .7)
         T('coolant', turned([(.1, .30), (.72, .30), (.80, .24), (.80, 0)], 10, (3.63, 0, -.45), about('y', 90)), coolant, fine=.7)
         T('saddle', pillow((-1.07, 0, -.56), (1, 0, 0), (0, 1, 0), (0, 0, -1), 2.3, .84, .26, .1), plain(RUBBER * 1.2, .9), loop=False, flat=3, fine=.5)
-        T('handle', pipe([(-.62, 0, .50), (-.56, 0, .88), (-.36, 0, 1.08), (0, 0, 1.13), (.36, 0, 1.08), (.56, 0, .88), (.62, 0, .50)], [(.20, .10)] * 2 + [(.15, .12)] * 3 + [(.20, .10)] * 2, 6, up=(0, 1, 0), close=(False, False)), plain(RUBBER * 1.15), fine=.6)
-        x = np.linspace(0, 1, 11); d = 4 * x * (1 - x); T('sling', pipe([(-3.47 + 5.0 * t, -.62 - .12 * q, -.30 - 1.05 * q ** .8) for t, q in zip(x, d)], [(.05, .17)] * 11, 4, up=(0, 0, 1), close=(False, False), turn=45), plain(L['web']), flat=3, fine=.55)
+        tubes('handle', lambda n: pipe([(-.62, 0, .50), (-.56, 0, .88), (-.36, 0, 1.08), (0, 0, 1.13), (.36, 0, 1.08), (.56, 0, .88), (.62, 0, .50)], [(.20, .10)] * 2 + [(.15, .12)] * 3 + [(.20, .10)] * 2, 6, up=(0, 1, 0), close=(False, False)), plain(RUBBER * 1.15), fine=.6)
+        # The strap, from a ring at the rear of the tube to one before its middle. Its quarters hang on bones of their own, `strap` behind, `strap2`, `strap3`; its ends on the tube. At rest it lies close below the tube, as it does from far away, where those bones do not move.
+        x = np.linspace(0, 1, 13)
+        def web(c): c.lay(c.all, L['strap'] * .72, .85); [seam(c, c.a - q, .03, .012, .04) for q in (-3.2, 1.26)]
+        m.add('sling', pipe([j.strap(t) for t in x], [(.05, .19)] * 13, 4, up=(0, 0, 1), close=(False, False), turn=45), j.strap_bones, web, space='load', flat=3, fine=.55); only, m.only = m.only, 'other'
+        m.add('sling-new', pipe([j.strap(t) for t in x[::2]], [(.05, .19)] * 7, 4, up=(0, 0, 1), close=(False, False), turn=45), solid('other'), web, space='other', like='sling', flat=3, fine=.55); m.only = only
+        for k, bone in enumerate(('strap', 'strap2', 'strap3')): seat(bone, 'load', j.strap((k + 1) / 4))
         # the sight: a box that is wider than high, a large hooded lens and a small one, the eyepiece with its cup
         y0, y1, z0, z1 = -.24, 1.86, .52, 2.06
         def box(c):
@@ -47,7 +62,8 @@ class Javelin:
         on('eyepiece', turned([(-.90, .30), (-1.32, .29), (-1.46, .36), (-1.78, .44), (-1.84, .38), (-1.62, .24), (-1.62, 0)], 10, (0, ey, ez)), cup, flat=2)
         for n, y in (('gripR', 0), ('gripL', j.LEFT[1])):
             def rubber(c): c.lay(c.all, RUBBER, .9); c.H += .015 * np.sin(c.s * 42)
-            on(n, pipe([(-.03, y, .62), (0, y, .34), (0, y, 0), (-.03, y, -.34), (-.08, y, -.56)], [.21, .165, .165, .17, .19], 8, up=(0, 1, 0)), rubber, fine=.6)
+            low = [(-.07, -.58, .18), (-.10, -.84, .25), (-.12, -.98, .25)] if n == 'gripL' else [(-.08, -.56, .19)]                 # the left one is longer, so that one sees what his hand is closed round
+            on(n, pipe([(-.03, y, .62), (0, y, .34), (0, y, 0), (-.03, y, -.34)] + [(x_, y, z_) for x_, z_, _ in low], [.21, .165, .165, .17] + [r for *_, r in low], 8, up=(0, 1, 0)), rubber, fine=.6)
 
 STOUT = V(1, 1.55, 1.18)          # as in 2003 what a man holds is stouter than life, or nobody sees it from above
 def stout(net, axis=.55): return (np.asarray(net, float) - V(0, 0, axis)) * STOUT + V(0, 0, axis)

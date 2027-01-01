@@ -205,7 +205,13 @@ class Move:
             W['load'] = held('load') if 'load' in s.holds else on_it('load')
         W['muzzle'] = on_it('muzzle')
         for k in SIDES: s.arm(W, k)
-        s.W = W; s.local = {}
+        for b in K.names:                                                                # what nothing here moves goes with its parent
+            if b not in W: q = K.parent[b]; r = W[q][1] @ back(K.turn[q]); W[b] = (W[q][0] + mul(r, K.way(q, b)), r @ K.turn[b])
+        s.W = W; s.place_bones()
+        return s
+    def place_bones(s):
+        """Each bone on the one it hangs on, out of where all are in the model."""
+        K, W = SKELETON, s.W; s.local = {}
         for b in K.names:
             p, R = W[b]; q = K.parent[b]
             if q: p = mul(back(W[q][1]), p - W[q][0]); R = back(W[q][1]) @ R

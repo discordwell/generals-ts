@@ -39,6 +39,9 @@
     {"name": "index_r", "parent": "hand_r", "place": [0.25, -7.0, 11.4], "near": true},
     {"name": "index2_r", "parent": "index_r", "place": [0.25, -7.5, 11.35], "near": true},
     {"name": "fist_r", "parent": "hand_r", "place": [-0.15, -7.0, 11.4], "near": true},
-    {"name": "fist2_r", "parent": "fist_r", "place": [-0.15, -7.5, 11.35], "near": true}
+    {"name": "fist2_r", "parent": "fist_r", "place": [-0.15, -7.5, 11.35], "near": true},
+    {"name": "strap", "parent": "load", "place": [-0.384, -2.2, 12.71], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true},
+    {"name": "strap2", "parent": "load", "place": [-0.6, -3.45, 12.74], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true},
+    {"name": "strap3", "parent": "load", "place": [-0.384, -4.7, 12.71], "turn": [-0.5, 0.5, -0.5, 0.5], "near": true}
   ]
 }

@@ -15,6 +15,7 @@ With "Graphics: Upscaled" soldiers are to be models that we have made ourselves.
 - **`twist_l` and `twist_r`** turn about the lower arm half as far as the hand does, so that the sleeve does not wring like a cloth. Nobody sets them by hand: whoever makes movements lets his program do it.
 - **`weapon` lies in the closed right hand** and moves with it as long as a movement says nothing else. Its X points where the barrel does, its Z to the weapon's upper side, and it begins in the middle of the grip. **`load`** is what comes off it: a
   magazine, a tube, a rocket. **`muzzle`** lies at the end of the barrel: there shots start and flashes stand. **`other`** is the same for the left hand: a new magazine, a knife, a charge. It lies along the thumb's side in the same way.
+- **`strap`, `strap2`, `strap3`** are the quarters of a carrying strap, from behind to ahead. They hang on `load`, and the strap's ends on `load` itself. At rest the strap lies close below what it carries: so it is right from far away too, where they do not move.
 - **A man may have more bones** (a scarf, a hose), and may have `muzzle`, `load`, `pack` and `bag` at another place, as his weapon and his things want it. All others lie where they lie here. **A movement that does not name a bone leaves it where the man's
   own file has it, on its parent.** So one movement fits a short barrel and a long one.
 - **Larger and smaller men** have all places times one number.
@@ -74,6 +75,7 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
   follow. An elbow finds by itself the place where the wrist is bent least. Hips never stand higher than the legs reach, and who falls comes to lie on the ground and not in it.
 - **`moves.py`** has the movements, each a function with numbers to turn. **`CARRY`** says for each way to carry something how one stands with it, aims, runs, and where both hands are. So falling, dying, hanging below a parachute or looking about are written
   once, and there is one of each for every way to carry: `tube` (on the right shoulder, the sight at its side), `rpg` (on the shoulder, both grips below it), `rifle` (shoots in bursts), `bayonet` (the same rifle with one heavy shot a second, out of a lunge), `long` (a hunter's rifle, low over bent knees, with a bolt), `commando` (a heavy rifle fired from below the arm), `hip` (a heavy gun fired from the hip), `pistol`, `case`, `bare`; and for who does more with the same hands `thrower`, `bomber`, `worker`, `stinger`, `burning` and `gas`.
+- **`moves_tube.py`** has the movements of `tube`, whose man does most of his own: what the shot does to him, and how he uses strap and handle. `moves.py` takes them in among the others (`SETS`).
 - **`write.py OUT.glb`** writes all of them into one file, **`check.py`** measures them: feet that slide while they stand, a hand that is not where the weapon is, limbs in one another, joints that bend too far or the wrong way, jerks, a round that does not
   close. Whether it looks like a man only an eye can say.
 - **`clash.py NAME`** says in words, the worst first, what goes through what on this man in all movements of his way to carry (the sight in his body, a leg out of the skirt, a hand in the ground), with second and depth, and what `check.py` finds too: `python3 tools/models/men/clash.py defender --look FOLDER` also draws each from the side on which one sees it. It takes 5 to 30 seconds of one processor.
@@ -96,12 +98,26 @@ One looks at them from far above, where a man is 70 points high. So they act lar
 
 To see whether that is so, make eight pictures of a movement from the usual camera and ask somebody who does not know it what the man does.
 
+### What he carries he uses
+
+The missile defender's tube has a strap and a handle, and one sees what they are for:
+
+- **While he runs, walks or hangs below the parachute** the strap lies over his right shoulder and bears the tube across before him, his right hand holds it by the handle, his left steadies it from below. The sight is above it and ahead of him, never in his body.
+- **Before he aims** (`take_aim`) the strap slips off the shoulder and hangs from the tube. When he shoots it whips.
+- **In the quiet** he lets the tube down into the strap and rolls his shoulder (`shift_weight`), or sets it upright and leans on it (`look_about`), and lifts it again by the handle.
+- **A new tube** (`load`) he takes by its handle; the empty one drops into its strap, and by that he throws it behind him.
+
+What the strap does is worked out while the movement is written (`strap` of `moves_tube.py`): a cord with weight, drawn along by the tube, stopped by him and by the ground, held by his shoulder or his hand. In the game it is three bones more in a movement that lies on the card,
+and costs nothing for each man.
+
+### Their names
+
 | | |
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
 | `walk`, `run` | rounds of two steps |
 | `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot |
-| `brace`, `fire_on`, `fire_on_2`, `fire_on_3`, `recover` | only for those whose shot throws them off their feet (`rpg`). There `fire` ends a step back, braced; `brace` is the round in which he aims on from there; `fire_on` is each further shot, from braced to braced, in three kinds that take turns; `recover` is the step ahead again, a breath, and `aim` |
+| `brace`, `fire_on`, `fire_on_2`, `fire_on_3`, `recover` | only for those whose shot throws them off their feet (`tube`, `rpg`). There `fire` ends a step back, braced; `brace` is the round in which he aims on from there; `fire_on` is each further shot, from braced to braced, in three kinds that take turns; `recover` is the step ahead again, a breath, and `aim` |
 | `raise`, `lower`, `take_aim` | from `stand` to `aim` and back, one foot set after the other; and out of the run into `aim`. No shot waits for them |
 | `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
 | `reload` | in the fight, for those whose weapon has a pause in which there is time for it: `stinger`, `pistol`. From `aim` to `aim`. That of the `stinger` begins with the blow of the shot, since his pause begins in the same picture |

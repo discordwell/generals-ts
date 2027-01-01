@@ -16,4 +16,4 @@ def make():
     m.only = 'a:3'; m.head('head3', eyes=False, beard=.75, jaw=.94); m.goggles('goggles3'); m.night_vision('nv3', 1)
     m.only = None; Javelin(m); return m
 
-MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.5, 30), ('load', 3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]
+MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('brace', .5, 30), ('recover', .6, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

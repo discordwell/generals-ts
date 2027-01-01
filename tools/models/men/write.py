@@ -45,7 +45,7 @@ def write(path, moves):
         for b in K.names:
             if b in ('root', 'muzzle') or b == 'other' and not drawn: continue
             p, R = m.local[b]; q = quat(R); p0, R0 = rest[b]
-            if b in ('hips', 'weapon', 'load', 'other') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .008, off_places); channel(b, 'translation', k, p[k].astype('<f4'), 'VEC3')
+            if b in ('hips', 'weapon', 'load', 'other', 'strap', 'strap2', 'strap3') and np.abs(p - p0).max() > .004 and not (b == 'load' and 'load' not in m.holds): k = thin(p, .008, off_places); channel(b, 'translation', k, p[k].astype('<f4'), 'VEC3')
             if np.degrees(2 * np.arccos(np.clip(np.abs(q @ quat(R0)), 0, 1))).max() > .2 and not (b == 'load' and 'load' not in m.holds): k = thin(q, .2 if b not in K.near else .6, off_turns); channel(b, 'rotation', k, np.round(q[k] * 32767).astype('<i2'), 'VEC4', normalized=True)
             if b in sizes and np.ptp(sizes[b]) > 0: k = sorted({0, m.n - 1} | {i for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]} | {i - 1 for i in range(1, m.n) if sizes[b][i] != sizes[b][i - 1]}); channel(b, 'scale', k, np.repeat(sizes[b][k][:, None], 3, 1).astype('<f4'), 'VEC3')
         more = dict(seconds=round(m.seconds, 4), round=m.loop)

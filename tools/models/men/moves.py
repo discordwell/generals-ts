@@ -38,11 +38,7 @@ def breathe(m, deep=1., pace=.28, seed=1, sway=1.):
     m.add('back.turn', -.9 * deep * b, 1).add('shoulder_l', 1.6 * deep * b, 0).add('shoulder_r', 1.3 * deep * b, 0).add('hips.place', .018 * deep * b, 2)
     m.add('hips.place', .05 * sway * wander(m.t, seed, .2, L), 0).add('hips.place', .06 * sway * wander(m.t, seed + 1, .17, L), 1).add('hips.turn', .7 * sway * wander(m.t, seed + 2, .2, L), 0).add('look.turn', 1.2 * sway * wander(m.t, seed + 3, .25, L), 0).add('look.turn', .7 * sway * wander(m.t, seed + 4, .3, L), 1); return m
 
-# ---------------------------------------------------------------- the tube: a launcher that is carried on the right shoulder. Its space: x to the mouth, z up, 0 in the right grip
-TUBE = dict(left=((0, 1.45, 0), (.2, -.98, 0), (-.3, 0, .95)), right=((0, 0, 0), (.8, .6, 0), (-.3, 0, .95)), below=((1.2, -.9, -.05), (0, -1, .15), (1, 0, 0)))
-TUBE_EYE = V(-1.95, .68, 1.46)                                                                              # where his right eye looks into the sight
-LIE_TUBE = {'load': (-2.48, -.95, .8), 'muzzle': (2.62, -.95, .8)}                                           # the middle of the tube, and its mouth
-LEFT, RIGHT, BELOW = (Hold('weapon', *TUBE[k]) for k in ('left', 'right', 'below'))
+# ---------------------------------------------------------------- how a launcher is carried on the right shoulder; the movements of the tube are in moves_tube.py
 AIM = {'hips.place': (-.2, -.1, 7.2), 'hips.turn': (-24, 3, 0), 'back.turn': (4, 4, 1), 'look.turn': (0, 4, 10), 'elbow_r': (-.1, -.75, -.7), 'elbow_l': (.1, .6, -.8), 'knee_l.out': 4, 'knee_r.out': 8}
 AIM_FEET = ((1.05, .95, -4), (-1.35, -1.0, -38))
 EASE = {'hips.place': (-.05, -.16, 7.6), 'hips.turn': (-10, 0, 2), 'back.turn': (4, 1, -3), 'look.turn': (8, 2, -2), 'elbow_r': (-.1, -.7, -.7), 'elbow_l': (-.2, .6, -.8)}
@@ -54,59 +50,12 @@ def seen_from(base, feet, space, at, x=(1, 0, 0), z=(0, 0, 1)):
 def to_sight(base, feet, eye, near=.12):
     """The weapon straight ahead, its sight before his right eye."""
     m = Move(1 / RATE, base=base).feet((feet[0],), (feet[1],)).solve(); p, R = m.W['head'][0][0], m.W['head'][1][0]; return seen_from(base, feet, 'chest', p + R @ V(.62, -.27, .68) + V(near, 0, 0) - eye)
-TO_SIGHT = to_sight(AIM, AIM_FEET, TUBE_EYE)
-ON_SHOULDER = seen_from(EASE, EASE_FEET, 'chest', (2.3, -1.25, 11.25), (1, .02, .1), (0, -.55, .85))
-LOW = Hold('chest', (1.9, -.3, -.75), (.62, .75, .1), (-.2, .1, .97))                                          # before the belly, its mouth ahead to the left
 def moved(h, at=(0, 0, 0), turn_=None):
     """The same hold, pushed and turned a little: rows over time, in the space it is in."""
     R = np.eye(3) if turn_ is None else turn_; return Hold(h.space, h.at + np.asarray(at), mul(R, h.x), mul(R, h.z))
 
-def tube(seconds, base, loop=False): return Move(seconds, loop, base, LIE_TUBE)
-def tube_aim(seconds=4., loop=True):
-    m = tube(seconds, AIM, loop).feet((AIM_FEET[0],), (AIM_FEET[1],)); breathe(m, .5, sway=.45); m.hold('weapon', TO_SIGHT).hold('hand_l', LEFT).hold('hand_r', RIGHT); return m
-def tube_stand(seconds=5., loop=True):
-    m = tube(seconds, EASE, loop).feet((EASE_FEET[0],), (EASE_FEET[1],)); breathe(m); m.hold('weapon', ON_SHOULDER).hold('hand_l', BELOW).hold('hand_r', RIGHT); return m
-def tube_run():
-    m, (w, c1, c2) = running(); m.lie.update({k: V(*v) for k, v in LIE_TUBE.items()}); bounce = np.stack([0 * w, .05 * np.cos(w - .6), .13 * np.cos(2 * w - 2.0)], -1)
-    m.hold('weapon', moved(Hold('chest', (2.0, -.7, -.5), (.62, .72, .12), (-.35, .1, .9)), bounce + V(0, 0, .15), turn(2 * np.cos(w), 1.6 * np.cos(2 * w - 1.6), 0))).hold('hand_l', LEFT); return m
-def tube_walk():
-    m, (w, c1, c2) = walking(); m.lie.update({k: V(*v) for k, v in LIE_TUBE.items()}); m.hold('weapon', ON_SHOULDER).hold('hand_l', BELOW).hold('hand_r', RIGHT); return m
-
-def tube_fire(seconds=1., push=1.):
-    """The shot leaves in the first picture. The tube is lighter by the missile: its mouth jumps up, it pushes him back, he catches it and his eye is at the sight again within half a second."""
-    m = tube_aim(seconds, False); t = m.t; k = push * knock(t, -.012, 2.1, .42); late = push * knock(t, .03, 1.7, .5); after = push * knock(t, .07, 1.5, .5)
-    m.add('hips.place', np.stack([-.34 * late, 0 * t, -.16 * late - .1 * after], -1)).add('hips.turn', np.stack([-3 * late, -2.5 * late, 0 * t], -1)).add('back.turn', np.stack([-5 * k, -7.5 * k, 1.5 * late], -1)).add('look.turn', np.stack([-2 * late, -5 * late, 2 * k], -1))
-    m.add('shoulder_r', np.stack([5 * k, -8 * k], -1)).add('shoulder_l', np.stack([3 * k, 3 * k], -1)); m.hold('weapon', moved(TO_SIGHT, np.stack([-.34 * k, 0 * t, .1 * k], -1), turn(-1.5 * k, -6.5 * k, 2 * k))); return m
-
-def round_bar(bone, along, way, thumb, thick=.64):
-    """The right hand upon a thick bar that lies along x: from which side (degrees, 0 from its left, 90 from above), and whether the thumb points ahead."""
-    n = V(0, np.cos(np.radians(way)), np.sin(np.radians(way))); return Hold(bone, V(along, 0, 0) + n * (thick - .4), np.cross(-n, V(thumb, 0, 0)), (thumb, 0, 0))
-GRIPS = {'old': round_bar('load', -1.6, 85, 1), 'new': round_bar('other', -1, 84, 1)}
-def tube_load(seconds=5.6):
-    """In the quiet: down from the shoulder, the empty tube off the sight unit and away, a new one from behind his back, on with it, up again. The left hand holds the sight unit all the time."""
-    m = tube_stand(seconds, True); T = seconds; f = T / 5.6; k = lambda name, *q, **w: m.key(name, *[(a * f, b) for a, b in q], **w); H = Hold; s_ = lambda *q: [(a * f, b * f, *r) for a, b, *r in q]
-    gone = 1.72; grab = 2.78; on = 3.72; there = 4.05                                                          # he lets go of the old one; has the new one; it meets the sight unit; it is fast
-    dip = lambda *q: curve([(a * f, b) for a, b in q], m.t)
-    m.add('hips.place', dip((0, (0, 0, 0)), (.6, (.05, .1, -.22)), (1.3, (-.05, .1, -.2)), (1.7, (.0, .16, -.3)), (2.5, (.1, .05, -.16)), (3.1, (0, .1, -.3)), (3.75, (-.06, .1, -.26)), (4.1, (.05, .05, -.2)), (4.6, (.03, 0, -.28)), (5.1, (0, 0, .02)), (5.6, (0, 0, 0))))
-    m.add('hips.turn', dip((0, (0, 0, 0)), (.6, (4, 2, 0)), (1.25, (-4, 2, -1)), (1.7, (-10, 2, 2)), (2.6, (-9, 0, 1)), (3.2, (-2, 3, 0)), (3.8, (4, 2, 0)), (4.6, (2, 1, 0)), (5.6, (0, 0, 0))))
-    m.add('back.turn', dip((0, (0, 0, 0)), (.6, (4, 9, 2)), (1.25, (-4, 10, 1)), (1.65, (-16, 9, 6)), (2.1, (-12, 3, 3)), (2.65, (-14, -3, -4)), (3.2, (-6, 7, 0)), (3.75, (5, 11, 0)), (4.15, (4, 10, 0)), (4.7, (2, 3, 0)), (5.1, (0, -2, 0)), (5.6, (0, 0, 0))), None)
-    m.add('look.turn', dip((0, (0, 0, 0)), (.5, (4, 24, 0)), (1.2, (-16, 27, 3)), (1.7, (-44, 26, 4)), (2.15, (-30, 12, 0)), (2.6, (2, 4, -3)), (3.1, (-14, 20, 0)), (3.7, (-4, 27, 0)), (4.15, (-6, 25, 0)), (4.6, (-8, 8, 0)), (5.2, (0, 0, 0)), (5.6, (0, 0, 0))))
-    wob = 1.6 * knock(m.t, gone * .78 * f, 2.2, .4) - 2.6 * knock(m.t, on * f, 2.6, .4) - 1.2 * knock(m.t, there * f, 3, .4); low = moved(LOW, np.stack([0 * wob, 0 * wob, .05 * wob], -1), turn(wob, wob, 0))
-    m.hold('weapon', ON_SHOULDER, *s_((.05, .78, low, (.5, 0, .25)), (4.5, 5.25, ON_SHOULDER, (.45, 0, .2))))
-    lie = V(*LIE_TUBE['load'])
-    m.hold('hand_l', BELOW, *s_((0, .35, LEFT, (.2, .5, 0)), (5.05, 5.55, BELOW, (.2, .4, 0))))
-    # the old tube: a turn to loosen it, back off the sight unit, out to the side, and it falls and sinks away
-    off = H('weapon', lie + V(-1.9, -.5, .1)); side = H('chest', (-1.2, -3.7, -2.3), (.75, .1, -.62), (.6, 0, .75)); t = m.t / f; fall = np.maximum(t - gone, 0); p0 = V(-2.0, -4.6, 6.9); down = np.minimum(fall, .36); z = np.maximum(p0[2] - 1. * down - 36 * down ** 2, .98) + .35 * np.sin(np.clip((fall - .36) / .22, 0, 1) * np.pi)
-    z = z - 2.6 * soft((fall - 1.1) / .9); ground = H('ground', np.stack([p0[0] - 1.6 * (1 - np.exp(-2.2 * fall)), p0[1] - 2.0 * (1 - np.exp(-2. * fall)), z], -1), mul(turn(-25 * (1 - np.exp(-2 * fall)), 40 * (1 - soft(fall / .34)), 0), V(.95, -.3, 0)), V(0, 0, 1)); free = H('weapon', lie)
-    m.hold('load', free, *s_((1.02, 1.12, H('weapon', lie, (1, 0, 0), (0, .35, .94))), (1.12, 1.45, off), (1.35, gone, side), (gone - .07, gone + .07, ground), (4.3, 4.31, free))); m.set('load.size', 1. - (t > 3.9) * (t < 4.33))
-    # the new one
-    hang = H('chest', (-2.0, -1.5, -.6), (.3, -.2, .93), (-.9, 0, .3)); over = H('chest', (.5, -3.3, -1.0), (.8, .15, .5), (-.5, 0, .85)); near = H('weapon', lie + V(-1.5, -.6, .05), (1, .03, 0), (0, .35, .94)); m.set('other.size', soft((t - 2.45) / .2) * (t < 4.33))
-    m.hold('other', hang, *s_((grab, 3.25, over), (3.1, 3.6, near), (3.55, on, H('weapon', lie, (1, 0, 0), (0, .35, .94))), (on + .18, there, H('weapon', lie))))
-    m.hold('hand_r', RIGHT, *s_((.55, .98, GRIPS['old'], (0, -.7, .9)), (gone - .03, 2.25, Loose('chest', (.6, -3.5, -.6))), (2.2, grab - .08, GRIPS['new'], (-.2, -1.0, -.2)), (there + .08, there + .5, RIGHT, (0, -.6, -.3))))
-    m.key('fist_r', *[(a * f, b) for a, b in ((0, None), (.55, None), (.72, .15), (1.0, .55), (gone - .04, .55), (gone + .12, .12), (2.5, .1), (2.75, .6), (there, .6), (there + .2, .15), (there + .5, None), (T / f, None))]); return m
-
 # ---------------------------------------------------------------- what all men do, whatever they carry
-CARRY = {'tube': dict(base=EASE, feet=EASE_FEET, weapon=ON_SHOULDER, left=BELOW, right=RIGHT, lie=LIE_TUBE, rest=(90, 1.95))}
+CARRY = {}
 G = 73.6                                                                                                    # how things fall: 9.81 m/s^2, a man of 1.8 m being 13.5 high
 
 def begin(seconds, carry, loop=False, base=None, **about):
@@ -303,7 +252,6 @@ def new_magazine(carry, seconds=3.):
     free = H('weapon', lie); below = H('weapon', lie + V(-.1, .1, -1.0), (1, 0, .12)); m.hold('load', free, *s_((.62, .78, below), (.78, 1.1, belt), (2.3, 2.31, free))).set('load.size', 1. - soft((t - 1.04) / .1) * (t < 2.34)); m.hold('other', belt2, *s_((1.3, 1.72, below), (1.72, 1.98, free))).set('other.size', soft((t - 1.2) / .08) * (t < 2.34))
     m.hold('hand_l', c['left'], *s_((.2, .58, take('load'), (.2, .2, -.5)), (1.06, 1.24, take('other')), (2.0, 2.14, H('weapon', lie + V(0, .05, -1.2), (.3, -.9, .3), (.3, .3, .9))), (2.14, 2.24, H('weapon', lie + V(0, .05, -.72), (.3, -.9, .3), (.3, .3, .9))), (2.3, 2.75, c['left']))); return hands_right(m, c)
 def hands_right(m, c): return m.hold('hand_r', c['right'])
-CARRY['tube'] |= dict(aim=AIM, aim_feet=AIM_FEET, sight=TO_SIGHT, run=Hold('chest', (2.0, -.7, -.35), (.62, .72, .12), (-.35, .1, .9)), walk=ON_SHOULDER)
 
 # ---------------------------------------------------------------- the other ways to carry something
 LONG = {**CARRY['rifle']}
@@ -581,7 +529,7 @@ ALL = dict(cheer=cheer, limp=limp, wounded=wounded, die_poison=die_poison, stand
 burst = lambda c: shot(c, .8, .8, 10, 13, 8, 12, .55, .3)
 def but(fs, *names): return {k: f for k, f in fs.items() if k not in names}
 # Names are those that rust/draw/src/men_play.rs asks for: unpack, pack, ready, strike, busy and so on are what the states of the game's units are called there.
-SETS = {'tube': ALL | dict(walk=lambda c: tube_walk(), run=lambda c: tube_run(), stand=lambda c: tube_stand(), aim=lambda c: tube_aim(), fire=lambda c: tube_fire(), load=lambda c: tube_load(), shift_weight=shift_weight, helmet=helmet),
+SETS = {'tube': but(__import__('moves_tube').MOVES_OF_THE_TUBE, 'load'),          # the new tube in the quiet waits: the empty one still vanishes at once, and the new one grows beside his hand
         'rpg': ALL | dict(fire=launch, brace=brace, fire_on=launch_on, fire_on_2=lambda c: launch_on(c, 1., 1.1, -.5, .75), fire_on_3=lambda c: launch_on(c, 1., .95, .6, 1.3, .7), recover=recover, load=new_rocket, shift_weight=shift_weight, helmet=helmet),
         'rifle': ALL | dict(fire=burst, load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw, slide_down=slide_down),
         'bayonet': ALL | dict(fire=lambda c: shot(c, .95, 1.15, 14, 17, 5, 20, 1.15, .6, .08, .55), load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), slide_down=slide_down),
