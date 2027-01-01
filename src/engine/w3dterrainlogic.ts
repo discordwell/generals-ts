@@ -176,7 +176,7 @@ export class W3DTerrainLogic extends TerrainLogic {
     }
   }
 
-  override getCornerHeights(x: number, y: number, width: number, height: number): Float32Array {
+  override getCornerHeights(x: number, y: number, width: number, height: number): Uint8Array {
     return G.TheTerrainRenderObject?.getCornerHeights(x, y, width, height) ?? super.getCornerHeights(x, y, width, height)
   }
 

@@ -22,7 +22,7 @@
 
 import {
   AlphaEdgeTextureClass, AlphaTerrainTextureClass, type ChunkInputStream, Coord3D, DATA_LEN_BYTES, type DataChunkInfo, DataChunkInput, Dict, Dict_DataType, FLIPPED_MASK, type File,
-  File_access, File_seekMode, G, GlobalData_TerrainLighting, ICoord2D, INVERTED_MASK, type InputStream, K_BLEND_TILE_VERSION_1, K_BLEND_TILE_VERSION_3, K_BLEND_TILE_VERSION_4,
+  File_access, G, GlobalData_TerrainLighting, ICoord2D, INVERTED_MASK, type InputStream, K_BLEND_TILE_VERSION_1, K_BLEND_TILE_VERSION_3, K_BLEND_TILE_VERSION_4,
   K_BLEND_TILE_VERSION_5, K_BLEND_TILE_VERSION_6, K_BLEND_TILE_VERSION_7, K_HEIGHT_MAP_VERSION_1, K_HEIGHT_MAP_VERSION_3, K_HEIGHT_MAP_VERSION_4, K_LIGHTING_VERSION_2,
   K_LIGHTING_VERSION_3, K_OBJECTS_VERSION_2, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_GLOBAL_LIGHTS, MapObject, PolygonTrigger, REAL_TO_INT_FLOOR, type RGBColor, type Ref,
   RefCountClass, SidesList, TBlendTileInfo, TERRAIN_TGA_DIR_PATH, TEXTURE_WIDTH, TILE_BYTES_PER_PIXEL, TILE_OFFSET, TILE_PIXEL_EXTENT, TerrainTextureClass,
@@ -76,6 +76,7 @@ export class TXTextureClass {
 
 /** The beginning of readTexClass in the C++. */
 export function openTexClass(texClass: TXTextureClass): File | null { return G.TheFileSystem!.openFile(pathOfTexClass(texClass), File_access.READ | File_access.BINARY) }
+const keyOfTiles = (texClass: TXTextureClass): string => `${pathOfTexClass(texClass)} ${texClass.numTiles}`
 function pathOfTexClass(texClass: TXTextureClass): string {
   // get the file from the description in TheTerrainTypes
   const terrain = G.TheTerrainTypes!.findTerrain(texClass.name)
@@ -101,10 +102,21 @@ export class TCliffInfo {
   tileIndex = 0
 }
 
+/** All of a picture at once: it is asked for three or four bytes at a time. */
 class GDIFileStream implements InputStream {
-  declare m_file: File
-  constructor(pFile: File) { this.m_file = pFile }
-  read(pData: Uint8Array, numBytes: number): number { return this.m_file.read(pData, numBytes) }
+  private declare readonly bytes: Uint8Array
+  private at = 0
+  constructor(pFile: File) {
+    this.bytes = new Uint8Array(pFile.size())
+    pFile.read(this.bytes, this.bytes.length)
+  }
+  rewind(): void { this.at = 0 }
+  read(pData: Uint8Array, numBytes: number): number {
+    const count = Math.min(numBytes, this.bytes.length - this.at)
+    for (let i = 0; i < count; i++) pData[i] = this.bytes[this.at + i]!
+    this.at += count
+    return count
+  }
 }
 
 function isValidHeightDataSize(file: DataChunkInput, dataSize: number, width: number, height: number): boolean {
@@ -734,13 +746,18 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     return pThis.ParseBlendTileData(file, info, userData)
   }
 
+  /** Not in the C++: the tiles of the last map, by the texture that they are from. The next one has many of the same. */
+  private static tilesOf = new Map<string, readonly TileData[]>()
+
   /** Function to read in the tiles for a texture class. */
   readTexClass(texClass: TXTextureClass, tileData: (TileData | null)[]): void {
+    const last = WorldHeightMap.tilesOf.get(keyOfTiles(texClass))
+    if (last) return last.forEach((tile, i) => { tileData[texClass.firstTile + i] = new TileData(tile) })
     const theFile = openTexClass(texClass)
     if (theFile !== null) {
       const pStr = new GDIFileStream(theFile)
       let numTiles = WorldHeightMap.countTiles(pStr)
-      theFile.seek(0, File_seekMode.START)
+      pStr.rewind()
       if (numTiles >= texClass.numTiles) {
         numTiles = texClass.numTiles
         let width: number
@@ -834,9 +851,17 @@ export class WorldHeightMap extends RefCountClass implements WorldHeightMapInter
     }
     // The C++ reads each where its name stands. Here the files come together.
     const classes = this.m_textureClasses.slice(0, this.m_numTextureClasses), edges = this.m_edgeTextureClasses.slice(0, this.m_numEdgeTextureClasses)
-    expectFiles([...classes, ...edges].map(pathOfTexClass))
+    expectFiles([...classes, ...edges].filter(texClass => !WorldHeightMap.tilesOf.has(keyOfTiles(texClass))).map(pathOfTexClass))
     for (const texClass of classes) this.readTexClass(texClass, this.m_sourceTiles)
     for (const texClass of edges) this.readTexClass(texClass, this.m_edgeTiles)
+    const tilesOf = new Map<string, readonly TileData[]>()
+    for (const [list, tiles] of [[classes, this.m_sourceTiles], [edges, this.m_edgeTiles]] as const) {
+      for (const texClass of list) {
+        const all = tiles.slice(texClass.firstTile, texClass.firstTile + texClass.numTiles).filter(tile => tile !== null)
+        if (all.length === texClass.numTiles) tilesOf.set(keyOfTiles(texClass), all)
+      }
+    }
+    WorldHeightMap.tilesOf = tilesOf
     for (let i = 1; i < this.m_numBlendedTiles; i++) {
       const blend = (this.m_blendedTiles[i] = new TBlendTileInfo())
       blend.blendNdx = file.readInt()

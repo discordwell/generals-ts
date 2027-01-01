@@ -15,6 +15,10 @@ function water(...points: [x: number, y: number, z: number][]): void {
 test('a map with an area of water that has no corner loads, and its other water is there', () => {
   water()
   water([5, 5, 7], [25, 5, 7], [25, 25, 7], [5, 25, 7])
-  assert.deepEqual([...waterAtCorners(0, 0, 4, 1, 10)], [0, 0, 0, 0])
-  assert.deepEqual([...waterAtCorners(0, 1, 4, 1, 10)], [0, 7, 7, 0])
+  const heightsOf = (y: number): number[] => {
+    const { heights, corners } = waterAtCorners(0, y, 4, 1, 10)
+    return Array.from(corners, corner => heights[corner]!)
+  }
+  assert.deepEqual(heightsOf(0), [0, 0, 0, 0])
+  assert.deepEqual(heightsOf(1), [0, 7, 7, 0])
 })

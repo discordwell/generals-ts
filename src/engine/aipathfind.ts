@@ -1209,8 +1209,8 @@ export class PathfindCellBlock {
     const count = width * height
     this.m_height = height
     this.m_sheet = null
-    this.m_posUnit = Large.on ? new Int32Array(count).fill(ObjectID.INVALID_ID) : null
-    this.m_goalUnit = Large.on ? new Int32Array(count).fill(ObjectID.INVALID_ID) : null
+    this.m_posUnit = Large.on ? new Int32Array(count) : null
+    this.m_goalUnit = Large.on ? new Int32Array(count) : null
     this.m_info = new Uint16Array(count)
     this.m_type = new Uint8Array(count).fill(PathfindCell_CellType.CELL_CLEAR)
     this.m_flags = new Uint8Array(count).fill(PathfindCell_CellFlags.NO_UNITS)
@@ -1222,7 +1222,7 @@ export class PathfindCellBlock {
     this.m_zone = new Uint32Array(count)
     this.m_aircraftGoal = new Uint8Array(count)
     this.m_pinched = new Uint8Array(count)
-    this.m_obstacleID = new Int32Array(count).fill(ObjectID.INVALID_ID)
+    this.m_obstacleID = new Int32Array(count)
     this.m_obstacleFlags = new Uint8Array(count)
     this.m_known = new Int32Array(count)
     this.m_onLine = new Int32Array(count).fill(NOT_ON_LINE)
@@ -1798,14 +1798,6 @@ export class PathfindCell {
   getLayer(): PathfindLayerEnum { return this.m_layer }
   setConnectLayer(layer: PathfindLayerEnum): void { this.m_connectsToLayer = layer }
   getConnectLayer(): PathfindLayerEnum { return this.m_connectsToLayer }
-}
-
-function typesMatch(targetCell: PathfindCell, sourceCell: PathfindCell): boolean {
-  const targetType = targetCell.getType()
-  const srcType = sourceCell.getType()
-  if (targetType === srcType) return true
-
-  return false
 }
 
 /** The cells of this and the next functions are places in the arrays of their block. */
@@ -2602,6 +2594,7 @@ export class PathfindZoneManager {
    */
   updateZonesForModify(map: PathfindCellBlock, layers: PathfindLayer[], structureBounds: IRegion2D, globalBounds: IRegion2D): void {
     if (RTS.GENERALS) return // It counts all zones anew in the same frame.
+    const { m_zone: zones, m_type: types, m_height: column } = map
     const bounds = modifiedBounds.set(structureBounds)
     bounds.hi.x++
     bounds.hi.y++
@@ -2640,54 +2633,26 @@ export class PathfindZoneManager {
         this.m_zoneBlocks![xBlock][yBlock].setInteractsWithBridge(false)
         // All below is for cells without a zone. The bounds of a fence reach to the end of the map, and the C++ looks at each cell up to there.
         if (!this.m_unzoned[xBlock * this.m_zoneBlockExtent.y + yBlock]) continue
-        for (let j = blockBounds.lo.y; j <= blockBounds.hi.y; j++) {
-          for (let i = blockBounds.lo.x; i <= blockBounds.hi.x; i++) {
-            const cell = map.at(i, j)
-            if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-
-            if (i > blockBounds.lo.x) {
-              if (map.at(i, j).getType() === map.at(i - 1, j).getType()) {
-                cell.setZone(map.at(i - 1, j).getZone())
-                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-              }
-            }
-            if (j > blockBounds.lo.y) {
-              if (cell.getType() === map.at(i, j - 1).getType()) {
-                cell.setZone(map.at(i, j - 1).getZone())
-                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-              }
-              if (i < blockBounds.hi.x) {
-                if (typesMatch(cell, map.at(i + 1, j - 1)) &&
-                    typesMatch(cell, map.at(i + 1, j))) {
-                  cell.setZone(map.at(i + 1, j - 1).getZone())
-                  if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-                }
-              }
+        const { lo, hi } = blockBounds
+        for (let j = lo.y; j <= hi.y; j++) {
+          for (let i = lo.x, cell = i * column + j; i <= hi.x; i++, cell += column) {
+            if (zones[cell] !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+            const type = types[cell]
+            if (i > lo.x && type === types[cell - column]) zones[cell] = zones[cell - column]!
+            if (j > lo.y) {
+              if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && type === types[cell - 1]) zones[cell] = zones[cell - 1]!
+              if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && i < hi.x && type === types[cell + column - 1] && type === types[cell + column]) zones[cell] = zones[cell + column - 1]!
             }
           }
         }
-        for (let j = blockBounds.hi.y; j >= blockBounds.lo.y; j--) {
-          for (let i = blockBounds.hi.x; i >= blockBounds.lo.x; i--) {
-            const cell = map.at(i, j)
-            if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-            if (i < blockBounds.hi.x) {
-              if (map.at(i, j).getType() === map.at(i + 1, j).getType()) {
-                cell.setZone(map.at(i + 1, j).getZone())
-                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-              }
-            }
-            if (j < blockBounds.hi.y) {
-              if (cell.getType() === map.at(i, j + 1).getType()) {
-                cell.setZone(map.at(i, j + 1).getZone())
-                if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-              }
-              if (i < blockBounds.hi.x) {
-                if (typesMatch(cell, map.at(i + 1, j + 1)) &&
-                    typesMatch(cell, map.at(i + 1, j))) {
-                  cell.setZone(map.at(i + 1, j + 1).getZone())
-                  if (cell.getZone() !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
-                }
-              }
+        for (let j = hi.y; j >= lo.y; j--) {
+          for (let i = hi.x, cell = i * column + j; i >= lo.x; i--, cell -= column) {
+            if (zones[cell] !== PathfindZoneManager_UNINITIALIZED_ZONE) continue
+            const type = types[cell]
+            if (i < hi.x && type === types[cell + column]) zones[cell] = zones[cell + column]!
+            if (j < hi.y) {
+              if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && type === types[cell + 1]) zones[cell] = zones[cell + 1]!
+              if (zones[cell] === PathfindZoneManager_UNINITIALIZED_ZONE && i < hi.x && type === types[cell + column + 1] && type === types[cell + column]) zones[cell] = zones[cell + column + 1]!
             }
           }
         }

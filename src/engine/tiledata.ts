@@ -52,16 +52,28 @@ const newMip = (extent: number): Uint8Array => new Uint8Array(extent * extent * 
 
 /** This class holds the bitmap data from the .tga texture files: bytes b, g, r, a, and the first pixel is the lower left one. */
 export class TileData extends RefCountClass {
-  m_tileData = newMip(TILE_PIXEL_EXTENT)
+  declare m_tileData: Uint8Array
   /** Mipped down copies of the tile data. */
-  m_tileDataMip32 = newMip(TILE_PIXEL_EXTENT_MIP1)
-  m_tileDataMip16 = newMip(TILE_PIXEL_EXTENT_MIP2)
-  m_tileDataMip8 = newMip(TILE_PIXEL_EXTENT_MIP3)
-  m_tileDataMip4 = newMip(TILE_PIXEL_EXTENT_MIP4)
-  m_tileDataMip2 = newMip(TILE_PIXEL_EXTENT_MIP5)
-  m_tileDataMip1 = newMip(TILE_PIXEL_EXTENT_MIP6)
+  declare m_tileDataMip32: Uint8Array
+  declare m_tileDataMip16: Uint8Array
+  declare m_tileDataMip8: Uint8Array
+  declare m_tileDataMip4: Uint8Array
+  declare m_tileDataMip2: Uint8Array
+  declare m_tileDataMip1: Uint8Array
 
   readonly m_tileLocationInTexture = new ICoord2D()
+
+  /** Not in the C++: `like` is a tile of the same picture for another map, which gave it another place. Nobody writes into the pictures behind updateMips. */
+  constructor(like: TileData | null = null) {
+    super()
+    this.m_tileData = like?.m_tileData ?? newMip(TILE_PIXEL_EXTENT)
+    this.m_tileDataMip32 = like?.m_tileDataMip32 ?? newMip(TILE_PIXEL_EXTENT_MIP1)
+    this.m_tileDataMip16 = like?.m_tileDataMip16 ?? newMip(TILE_PIXEL_EXTENT_MIP2)
+    this.m_tileDataMip8 = like?.m_tileDataMip8 ?? newMip(TILE_PIXEL_EXTENT_MIP3)
+    this.m_tileDataMip4 = like?.m_tileDataMip4 ?? newMip(TILE_PIXEL_EXTENT_MIP4)
+    this.m_tileDataMip2 = like?.m_tileDataMip2 ?? newMip(TILE_PIXEL_EXTENT_MIP5)
+    this.m_tileDataMip1 = like?.m_tileDataMip1 ?? newMip(TILE_PIXEL_EXTENT_MIP6)
+  }
 
   getDataPtr(): Uint8Array { return this.m_tileData }
 

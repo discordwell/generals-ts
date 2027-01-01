@@ -4,19 +4,27 @@ import { PolygonTrigger } from './all.ts'
 
 const fround = Math.fround
 
+/** The water at the corners x + i, y + j of the ground: the height of corner i + j * width is heights[corners[i + j * width]], and 0 where there is none. */
+export interface WaterCorners {
+  /** From low to high, 0 before all others */
+  heights: Float32Array
+  corners: Uint8Array | Uint16Array
+}
+
 /**
- * What TerrainLogic::getWaterHandle and WaterRenderObjClass::getWaterHeight find at the corners (x + i) * step, (y + j) * step, at i + j * width: the height of the highest water there, or 0.
- * Not the water that moves in a grid. Like them it brings the bounds of each area up to date, which are saved with the logic.
+ * What TerrainLogic::getWaterHandle and WaterRenderObjClass::getWaterHeight find at (x + i) * step, (y + j) * step: the height of the highest water there, or 0. Not the water that moves in a grid.
+ * Like them it brings the bounds of each area up to date, which are saved with the logic.
  */
-export function waterAtCorners(x: number, y: number, width: number, height: number, step: number): Float32Array {
-  const heights = new Float32Array(width * height)
+export function waterAtCorners(x: number, y: number, width: number, height: number, step: number): WaterCorners {
+  for (const area of PolygonTrigger.getWaterAreas()) if (area.m_boundsNeedsUpdate) area.updateBounds()
+  const areas = PolygonTrigger.getWaterAreas().filter(area => area.m_numPoints > 0) // There are some without in maps of the game.
+  const levels = [...new Set(areas.map(area => fround(area.getPoint(0)!.z)))].filter(z => z > 0).sort((a, b) => a - b)
+  const corners = new (levels.length < 255 ? Uint8Array : Uint16Array)(width * height)
   const crossings: number[] = []
-  for (const area of PolygonTrigger.getWaterAreas()) {
-    if (area.m_boundsNeedsUpdate) area.updateBounds()
-    if (area.m_numPoints === 0) continue // There are such in maps of the game.
+  for (const area of areas) {
     const { m_bounds: { lo, hi }, m_points: points, m_numPoints: count } = area
-    const z = fround(area.getPoint(0)!.z)
-    if (z < 0) continue
+    const level = levels.indexOf(fround(area.getPoint(0)!.z)) + 1
+    if (level === 0) continue
     const first = Math.max(0, Math.ceil(lo.x / step) - x), last = Math.min(width - 1, Math.floor(hi.x / step) - x)
     for (let j = Math.max(0, Math.ceil(lo.y / step) - y); j < height && (y + j) * step <= hi.y; j++) {
       // As in PolygonTrigger::pointInTrigger: a point is inside when an odd number of edges cross its row behind it. Here up to which place each edge counts.
@@ -32,9 +40,9 @@ export function waterAtCorners(x: number, y: number, width: number, height: numb
       for (let k = 0; k < crossings.length; k += 2) {
         const end = Math.min(last, Math.floor(crossings[k]! / step) - x)
         const begin = k + 1 < crossings.length ? Math.max(first, Math.floor(crossings[k + 1]! / step) + 1 - x) : first
-        for (let i = begin, at = j * width + begin; i <= end; i++, at++) if (z >= heights[at]!) heights[at] = z
+        for (let i = begin, at = j * width + begin; i <= end; i++, at++) if (level > corners[at]!) corners[at] = level
       }
     }
   }
-  return heights
+  return { heights: Float32Array.of(0, ...levels), corners }
 }

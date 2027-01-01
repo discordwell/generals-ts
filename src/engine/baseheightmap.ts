@@ -687,17 +687,16 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
     return G.TheTerrainVisual ? G.TheTerrainVisual.getLogicHeightMap() : this.m_map
   }
 
-  /** Not in the C++: getHeightMapHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR, at i + j * width. There it is the height of the file. */
-  getCornerHeights(x: number, y: number, width: number, height: number): Float32Array {
-    const heights = new Float32Array(width * height)
+  /** Not in the C++: getHeightMapHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR, in steps of MAP_HEIGHT_SCALE, at i + j * width. There it is the height of the file. */
+  getCornerHeights(x: number, y: number, width: number, height: number): Uint8Array {
+    const heights = new Uint8Array(width * height)
     const logicHeightMap = this.logicHeightMap()
     if (!logicHeightMap) return heights
     const data = logicHeightMap.getDataPtr()!, border = logicHeightMap.getBorderSizeInline(), xExtent = logicHeightMap.getXExtent(), yExtent = logicHeightMap.getYExtent()
     for (let j = 0, at = 0; j < height; j++) {
       const iy = y + j + border
-      for (let i = 0, ix = x + border; i < width; i++, ix++, at++) {
-        heights[at] = (ix > xExtent - 3 || iy > yExtent - 3 || iy < 1 || ix < 1 ? this.getClipHeight(ix, iy) : data[ix + iy * xExtent]!) * MAP_HEIGHT_SCALE
-      }
+      const isInside = iy >= 1 && iy <= yExtent - 3
+      for (let i = 0, ix = x + border; i < width; i++, ix++, at++) heights[at] = isInside && ix >= 1 && ix <= xExtent - 3 ? data[ix + iy * xExtent]! : this.getClipHeight(ix, iy)
     }
     return heights
   }
@@ -1179,12 +1178,11 @@ export abstract class BaseHeightMapRenderObjClass extends RenderObjClass impleme
 
     // WaterRenderObjClass::getWaterHeight at all corners. This matters without a screen as well: it brings the bounds of each area of water up to date, and those are saved with the logic.
     const width = maxX - minX + 1
-    const water = waterAtCorners(minX - border, minY - border, width, maxY - minY + 1, MAP_XY_FACTOR)
+    const { heights: water, corners } = waterAtCorners(minX - border, minY - border, width, maxY - minY + 1, MAP_XY_FACTOR)
     const updateTile = (i: number, j: number): void => {
       const at = (j - minY) * width + i - minX
-      const waterZ0 = water[at]!, waterZ1 = water[at + 1]!, waterZ2 = water[at + width + 1]!, waterZ3 = water[at + width]!
       // No depth is asked where one corner has no water.
-      if (waterZ0 > INVALID_WATER_HEIGHT && waterZ1 > INVALID_WATER_HEIGHT && waterZ2 > INVALID_WATER_HEIGHT && waterZ3 > INVALID_WATER_HEIGHT) this.updateShorelineTile(i, j, border, pMap, waterZ0, waterZ1, waterZ2, waterZ3)
+      if (corners[at] && corners[at + 1] && corners[at + width] && corners[at + width + 1]) this.updateShorelineTile(i, j, border, pMap, water[corners[at]!]!, water[corners[at + 1]!]!, water[corners[at + width + 1]!]!, water[corners[at + width]!]!)
     }
     if (shoreLineSortInfosXMajor) {
       for (let i = minX; i < maxX; i++) for (let j = minY; j < maxY; j++) updateTile(i, j)

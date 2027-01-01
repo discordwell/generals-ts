@@ -969,8 +969,8 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
     return 0
   }
 
-  /** Not in the C++: getGroundHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR of the ground, at i + j * width */
-  getCornerHeights(x: number, y: number, width: number, height: number): Float32Array { return new Float32Array(width * height) }
+  /** Not in the C++: getGroundHeight at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR of the ground, in steps of MAP_HEIGHT_SCALE, at i + j * width */
+  getCornerHeights(x: number, y: number, width: number, height: number): Uint8Array { return new Uint8Array(width * height) }
 
   /** default get height for terrain logic */
   getLayerHeight(x: number, y: number, layer: PathfindLayerEnum, normal: Coord3D | null = null, clip = true): number {
@@ -1457,13 +1457,13 @@ export class TerrainLogic extends Snapshot implements SubsystemInterface {
 
   /** Not in the C++: isUnderwater at the corners (x + i) * MAP_XY_FACTOR, (y + j) * MAP_XY_FACTOR of the ground, at i + j * width */
   areCornersUnderwater(x: number, y: number, width: number, height: number): Uint8Array {
-    const waters = waterAtCorners(x, y, width, height, MAP_XY_FACTOR)
+    const { heights, corners } = waterAtCorners(x, y, width, height, MAP_XY_FACTOR)
     const grounds = this.getCornerHeights(x, y, width, height)
     const isWet = new Uint8Array(width * height)
     for (let j = 0, at = 0; j < height; j++) {
       for (let i = 0; i < width; i++, at++) {
         const worldX = (x + i) * MAP_XY_FACTOR, worldY = (y + j) * MAP_XY_FACTOR
-        if (G.TheTerrainVisual!.getWaterGridHeight(worldX, worldY, meshZ) ? this.isUnderwater(worldX, worldY) : grounds[at]! < waters[at]!) isWet[at] = 1
+        if (G.TheTerrainVisual!.getWaterGridHeight(worldX, worldY, meshZ) ? this.isUnderwater(worldX, worldY) : corners[at] && grounds[at]! * MAP_HEIGHT_SCALE < heights[corners[at]!]!) isWet[at] = 1
       }
     }
     return isWet

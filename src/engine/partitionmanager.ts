@@ -21,7 +21,7 @@
 import {
   ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType,
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
-  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
+  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
   ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PartitionFilterRelationship_RelationshipAllowTypes, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
   SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
@@ -662,7 +662,7 @@ function calcHeights(world: Region3D, cellSize: Real, x: Int, y: Int, loZ: Ref<R
 }
 
 /** One row of heights, of which every `steps` and the first of the next belong to a cell */
-function rangesOfRow(heights: Float32Array, row: number, steps: number, lowest: Float32Array, highest: Float32Array): void {
+function rangesOfRow(heights: Uint8Array, row: number, steps: number, lowest: Uint8Array, highest: Uint8Array): void {
   for (let x = 0; x < lowest.length; x++) {
     let loZ = lowest[x]!, hiZ = highest[x]!
     for (let at = row + x * steps, last = at + steps; at <= last; at++) {
@@ -2776,12 +2776,12 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     // These are the corners of the ground. Two cells share those between them.
     const width = this.m_cellCountX * steps + 1
     const heights = G.TheTerrainLogic!.getCornerHeights(lo.x / MAP_XY_FACTOR, lo.y / MAP_XY_FACTOR, width, this.m_cellCountY * steps + 1)
-    const lowest = new Float32Array(this.m_cellCountX), highest = new Float32Array(this.m_cellCountX)
+    const lowest = new Uint8Array(this.m_cellCountX), highest = new Uint8Array(this.m_cellCountX)
     for (let y = 0, i = 0; y < this.m_cellCountY; y++) {
-      lowest.fill(HUGE_DIST)
-      highest.fill(-HUGE_DIST)
+      lowest.fill(255)
+      highest.fill(0)
       for (let yy = 0, row = y * steps * width; yy <= steps; yy++, row += width) rangesOfRow(heights, row, steps, lowest, highest)
-      for (let x = 0; x < this.m_cellCountX; x++, i++) this.m_cells[i]!.init(x, y, lowest[x]!, highest[x]!)
+      for (let x = 0; x < this.m_cellCountX; x++, i++) this.m_cells[i]!.init(x, y, lowest[x]! * MAP_HEIGHT_SCALE, highest[x]! * MAP_HEIGHT_SCALE)
     }
   }
   /**
