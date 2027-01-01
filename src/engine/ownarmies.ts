@@ -9,7 +9,7 @@ interface Mission {
   places: readonly Place[]
   /** The map has as many players as there can be: the numbers of those whose places they take, who own nothing and do nothing in it. */
   instead?: readonly number[]
-  /** Two robots have won it to its end, each with an army of his own. Before that nobody is offered it. */
+  /** Two robots have won it to its end, and each had an army of his own while it lasted: a victory of one beside whom the other has only a command center is none. Before that nobody is offered it. */
   isPlayed?: true
 }
 
@@ -37,13 +37,13 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   'a38f99d3': { places: [{ at: [2300, 400], store: [2525, 325] }], isPlayed: true },
   '678014f1': { places: [{ at: [350, 700], store: [275, 475] }], isPlayed: true },
   '9cd0a9d0': { places: [{ at: [600, 400], store: [525, 175] }], isPlayed: true },
-  'a89ac66a': { places: [{ at: [1200, 1150], store: [1250, 1375] }], isPlayed: true },
+  'a89ac66a': { places: [{ at: [1200, 1150], store: [1250, 1375] }] },
   // Generals: USA 1, 3, 6, 7, GLA 4, 6, 7, 8, China 1, 2, 3
   'f7f592cf': { places: [{ at: [2500, 850] }], isPlayed: true },
   '3ad580a9': { places: [{ at: [700, 1350] }], isPlayed: true },
   '1add3df5': { places: [{ at: [250, 1700], store: [175, 1475] }], instead: [14], isPlayed: true },
   '1396fd04': { places: [{ at: [2350, 950] }], isPlayed: true },
-  '04468431': { places: [{ at: [700, 250], store: [525, 400] }], isPlayed: true },
+  '04468431': { places: [{ at: [700, 250], store: [525, 400] }] },
   '795086b7': { places: [{ at: [600, 250] }] },
   'e753e364': { places: [{ at: [1750, 300] }], isPlayed: true },
   '0735a8d5': { places: [{ at: [650, 250], store: [725, 475] }], isPlayed: true },

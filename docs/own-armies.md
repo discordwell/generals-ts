@@ -126,7 +126,7 @@ The infantry and the demolition general are in the ladders only as players. Nobo
 
 Everything else is the one table above, which is the same for all. In this order: China 1 of Zero Hour (the simplest), USA 5 and China 2, the whole Challenge, China 3 to 5, then the eleven of the first game, then GLA 4 with its two halves. The first three missions of a campaign matter most, since everybody begins there.
 
-**Offered now,** because two robots have won them without a picture, each with an army of his own: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1, 2; the whole Generals Challenge, seven generals and the last battle; Generals USA 1, 3, 6, 7, GLA 4, 7, 8, China 1, 2, 3. China 1 and 3 of Zero Hour were also won so by two real pages.
+**Offered now,** because two robots have won them without a picture, each with an army of his own: Zero Hour China 1 to 5, USA 1, 2, 4, 5 and GLA 1, 2; the battles against all seven generals, but not yet the last one; Generals USA 1, 3, 6, 7, GLA 7, 8, China 1, 2, 3. In the last battle of the Challenge and in the first game's GLA 4 the first one won while the second could build nothing: these two need another beginning for him. China 1 and 3 of Zero Hour were also won so by two real pages.
 
 ## In the engines
 
