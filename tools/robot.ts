@@ -754,7 +754,8 @@ export class Robot {
     const seen = await this.look()
     const selected = seen.mine.filter(({ isSelected }) => isSelected)
     if (selected.length === 0) {
-      if (!isGroup) this.fault('the key for all units selects nobody', `of ${army.length}`)
+      const alive = this.army(seen).filter(({ id }) => army.some(other => other.id === id))
+      if (!isGroup && alive.length > 0) this.fault('the key for all units selects nobody', alive.map(who).join(', '))
       this.lastAttack = now.frame
       return false
     }
@@ -773,9 +774,9 @@ export class Robot {
       await this.click(at.x, at.y)
       await this.wait(6)
       const after = await this.look()
-      const moving = after.mine.filter(({ isIdle, id }) => !isIdle && selected.some(other => other.id === id)).length
+      const alive = after.mine.filter(({ id }) => selected.some(other => other.id === id))
       const how = isNear ? 'by a click on it' : `${onRadar ? 'by radar' : 'in the picture'}, ${attackMove ? 'button' : 'key'}`
-      if (moving === 0 && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how} ${who(foe)}: ${selected.map(who).join(', ')}`)
+      if (alive.length > 0 && alive.every(({ isIdle }) => isIdle) && after.enemies.some(({ id }) => id === foe.id)) this.fault('an attack moves nobody', `${selected.length} selected, ${how} ${who(foe)}: ${alive.map(who).join(', ')}`)
       this.count(`attack ${how}`)
       this.say(`${threat ? 'defends' : 'attack'} with ${selected.length} at ${foe.name}, ${Math.round(distance(lead, foe))} away, ${how}; ${seen.enemies.filter(({ isBuilding }) => isBuilding).length} buildings and ${seen.enemies.filter(({ isBuilding }) => !isBuilding).length} units left`)
     }
@@ -925,13 +926,17 @@ export class Robot {
     this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + ((foe.x - home.x) / length) * 260, y: home.y + ((foe.y - home.y) / length) * 260 })
     await this.ask(() => eyes.slowest(), null)
     await this.shot('start')
-    let lastSaid = 0, lastUnit = 0
+    let lastSaid = 0, lastUnit = 0, lastKept = 0
     let halfway = false, isOften = false
     for (;;) {
       const now = await this.look()
       if (!now.isInGame || now.isShell) return { how: 'left', frame: now.frame }
       if (now.hasWon || now.hasLost) return { how: now.hasWon ? 'won' : 'lost', frame: now.frame }
       if (now.frame > Number(options.frames)) return { how: 'too long', frame: now.frame }
+      if (options.rust && now.frame - lastKept > 200) {
+        lastKept = now.frame
+        await this.keep('running') // The page takes an engine that has stopped away, with all it knew.
+      }
       if (now.frame - lastSaid > 1500) {
         lastSaid = now.frame
         const list = new Map<string, number>()
