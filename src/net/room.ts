@@ -13,7 +13,7 @@ import { isSame, News } from './news.ts'
 import { type KeptRoom, keptRoom, type Shelf, toEntry } from './shelf.ts'
 import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
-import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, letsLatecomersPlay, LISTED, type Main, MOST, PASS, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
+import { ANTI_MAPHACK, ARMIES, type Army, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import type { Streamed } from './streaming.ts'
@@ -436,8 +436,12 @@ export class RelayRoom {
     const { players } = this.game!
     const together = players.filter(({ fell }) => fell !== null && Math.abs(fell - frame) <= TOGETHER)
     if (together.length * 2 <= players.length || this.falls >= FALLS) return
-    ++this.falls
-    this.goBack(this.back!, now)
+    const back = this.back!
+    if (this.falls++ === 0 || back > 0) return this.goBack(back, now)
+    // It was played from its beginning once more, and has stopped them again: it is the map.
+    this.game!.end()
+    this.values.set(STOPS, stopsWith(this.values))
+    this.afterMatch(now)
   }
   /** His page is in the middle of a game, and this relay has not known him. */
   private goOn(member: Member, has: NonNullable<Hello['has']>): void {
@@ -1121,6 +1125,7 @@ export class RelayRoom {
     const seat = place === member.seat.place ? member.seat : this.slots[place]
     if (place === GAME ? !isHost : seat !== member.seat && !(isHost && seat?.kind === 'computer')) return
     if (place === GAME && name === PASS) return // Only givePass.
+    if (place === GAME && name === STOPS) return
     if (place === GAME && (name === FIXED || name === LISTED) && !this.mayRule(member, now)) return // Nobody takes back what is fixed, or what strangers have seen.
     if (SOLE.has(name) && value !== '' && (!WHOLE.test(value) || this.hasAnother(seat, name, value))) return
     const values = place === GAME ? this.values : seat!.values
@@ -1237,6 +1242,7 @@ export class RelayRoom {
   }
   /** `isWithout`: those who are not ready watch this one. */
   private start(host: Member, isWithout = false): void {
+    if (isStopped(this.values)) return
     const sitting = this.members.filter(({ seat }) => seat.place < SLOTS)
     const late = sitting.filter(player => (this.mainCode === '' ? player !== host && !(player.seat.isReady && player.connection) : !this.canBegin(player)))
     if (sitting.length === late.length || (!isWithout && late.some(({ beside }) => beside === ''))) return

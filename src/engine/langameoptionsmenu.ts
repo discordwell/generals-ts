@@ -184,6 +184,8 @@ export function StartPressed(isWithout = false): void {
   // Beside a large match it begins when all are ready, or after a minute: nobody has to start it.
   if (TheLAN.getBeside() && numHumans > 1) return TheLAN.m_lobby.ready()
 
+  if (TheLAN.isStopped()) return
+
   // Check for too many players
   const md = G.TheMapCache!.findMap(myGame.getMap())
   if (!md || md.m_numPlayers < numUsers) return TheLAN.say(format(TheGameText.fetch('LAN:TooManyPlayers'), md ? md.m_numPlayers : 0))

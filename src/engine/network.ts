@@ -109,6 +109,8 @@ export class Network extends SubsystemInterface {
   isPlayerConnected(playerID: number): boolean { return this.m_isConnected[playerID] ?? false }
   /** Whether the frames come from the line now. */
   isInGame(): boolean { return this.m_localStatus === 'INGAME' }
+  /** The same, and while the map is loaded */
+  hasGame(): boolean { return this.m_localStatus === 'INGAME' || this.m_localStatus === 'PREGAME' }
 
   /** Frames of the logic from an order to its execution. */
   getRunAhead(): number { return Math.round((this.m_line.delay * LOGICFRAMES_PER_SECOND) / 1000) }

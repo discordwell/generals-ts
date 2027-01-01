@@ -35,7 +35,7 @@ import type { LineEvent, PlayerChange } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
-import { type Army, type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import { type Army, type Closed, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
 import { colourEach, onDark } from './manycolours.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
@@ -854,8 +854,8 @@ export class LANRoom {
     const { seats, values } = this.m_room!, computers = seats.filter(({ kind }) => kind === 'computer'), people = seats.filter(isPlayer).length, maps = G.TheMapCache!
     const isManaged = values.has(SPARE), level = spareOf(this.m_room!), need = Math.max(2, people + (isManaged ? 0 : computers.length))
     const map = this.m_currentGame.getMap(), has = maps.findMap(map)?.m_numStarts ?? 0
-    const slots = slotsIn(this.m_room!), fitting = mapsFor(this.isMany() ? slots : need), room = Math.min(slots, has)
-    if (!values.has('map') || room < need || (map === this.m_fitting && !fitting.includes(map) && fitting.length > 0)) {
+    const slots = slotsIn(this.m_room!), isOut = isStopped(values), fitting = mapsFor(this.isMany() ? slots : need).filter(it => !isOut || it !== map), room = Math.min(slots, has)
+    if (!values.has('map') || isOut || room < need || (map === this.m_fitting && !fitting.includes(map) && fitting.length > 0)) {
       this.m_fitting = fitting[Math.floor(Math.random() * fitting.length)] ?? map
       return this.RequestMap(this.m_fitting, slots)
     }
@@ -1122,6 +1122,14 @@ export class LANRoom {
     if (difference === 'browser') this.sayOf('difference', `${seat.name} needs a newer browser for more than ${ROWS} players.${this.AmIHost() ? ` Start without them, or choose ${ROWS} players.` : ''}`)
     else if (difference !== '') this.sayOf('difference', difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
   }
+  /** With this map the engines of most have stopped, twice. Whether that was said, and nobody can begin. */
+  isStopped(): boolean {
+    const { values } = this.m_room!
+    if (!isStopped(values)) return false
+    const map = this.m_currentGame.getMap(), name = G.TheMapCache!.findMap(map)?.m_displayName || map.slice(map.lastIndexOf('\\') + 1)
+    this.say(`The map "${name}"${values.get('pack') ? ' with this pack' : ''} has stopped the game twice, so it cannot be played here.${this.AmIHost() ? ' Choose another one.' : ''}`)
+    return true
+  }
   sayDifferences(): void {
     for (const seat of this.m_room!.seats) this.sayDifference(seat)
   }
@@ -1155,6 +1163,7 @@ export class LANRoom {
     const files = this.mySeat()!.values.get('files'), { onOtherFiles } = LANRoomFile
     if (onOtherFiles && phase === 'room' && files && seats.some(({ kind, values }) => kind === 'player' && values.has('files') && values.get('files') !== files)) onOtherFiles(this.m_room!.code)
     if (!old && LANRoomFile.note !== '') this.say(LANRoomFile.note)
+    if (phase === 'room' && !(old?.phase === 'room' && isStopped(old.values))) this.isStopped()
     if (old) {
       for (const seat of seats) {
         const before = old.seats.find(({ place }) => place === seat.place)

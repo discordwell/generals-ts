@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Company } from '../judge/company.ts'
 import { Narrow } from '../judge/lines.ts'
-import { SLOTS } from '../src/net/protocol.ts'
+import { GAME, isStopped, SLOTS, STOPS } from '../src/net/protocol.ts'
 
 const MEGABYTE = 1 << 20
 const MINUTE = 1800
@@ -208,6 +208,35 @@ test('when a fault ends the engines of most in the same frame the game goes back
   fallAt(company, at, [0, 1, 2, 3, 4], 60)
   assert.equal(company.room.game, 3)
   assert.ok(company.isSame() && company.robots.every(({ took }) => took.at(-1)!.frame === 3 * MINUTE))
+})
+
+test('a map that stops the engines of most, and again when it is played from its beginning once more, is played no more in this room', () => {
+  const company = new Company(3, { size: MEGABYTE })
+  company.tell({ kind: 'set', place: GAME, name: 'mapCRC', value: '1 a' })
+  company.wait(1)
+  company.begin()
+  fallAt(company, 30, [0, 1, 2], 20)
+  assert.deepEqual([company.room.game, company.room.phase], [2, 'playing'])
+  fallAt(company, 30, [0, 1, 2], 20)
+  const { phase, seats, values } = company.room
+  assert.deepEqual([phase, seats.filter(({ kind, isHere }) => kind === 'player' && isHere).length, isStopped(values)], ['room', 3, true])
+  company.begin()
+  assert.equal(company.room.phase, 'room')
+  // Nobody takes that back, also not when the relay has begun anew, and with another map all goes on.
+  company.tell({ kind: 'set', place: GAME, name: STOPS, value: '' })
+  company.wait(3)
+  company.service.end()
+  company.wait(2)
+  company.service.start()
+  company.wait(5)
+  company.begin()
+  assert.deepEqual([company.room.phase, isStopped(company.room.values)], ['room', true])
+  company.tell({ kind: 'set', place: GAME, name: 'mapCRC', value: '2 b' })
+  company.wait(1)
+  company.begin()
+  company.wait(30)
+  assert.deepEqual([company.room.phase, company.room.game], ['playing', 3])
+  assert.ok(company.isSame())
 })
 
 test('a machine that falls by itself changes nothing for the others', () => {

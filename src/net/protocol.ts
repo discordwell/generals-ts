@@ -53,6 +53,12 @@ export const STARTS = 'starts'
 /** The game's value that is '1' or '0' when the host has said whether whoever comes late can take the army of a computer. As long as he has not it is so above eight. */
 export const LATECOMERS = 'latecomers'
 export const letsLatecomersPlay = (values: Values, slots: number): boolean => (values.get(LATECOMERS) || (slots > USUAL_SLOTS ? '1' : '0')) === '1'
+/** What the relay alone says of maps that have stopped the engines of most, and did it again from the beginning: nobody can begin with them here any more. Each with its pack, a line each. */
+export const STOPS = 'stops'
+const mapAndPack = (values: Values): string => `${values.get('mapCRC') ?? ''} ${values.get('pack') ?? ''}`
+export const isStopped = (values: Values): boolean => (values.get(STOPS) ?? '').split('\n').includes(mapAndPack(values))
+/** The last eight of them */
+export const stopsWith = (values: Values): string => [mapAndPack(values), ...(values.get(STOPS) ?? '').split('\n')].slice(0, 8).join('\n')
 /** In a room beside another one, where nobody presses a button to begin: so many the host's map has room for. */
 export const ROOM_ON_MAP = 'places'
 /** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */

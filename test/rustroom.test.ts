@@ -32,6 +32,7 @@ test('whoever goes on from the state of another machine knows whose army stands 
     const network = new Network({ take: (frame: number) => frames[frame - 1] ?? null, send() {}, ran() {}, loaded() {}, events: () => [], ...line } as Line & States, { getConstSlot: () => ({ isHuman: () => true }) } as unknown as GameInfo, 0)
     G.TheNetwork = network
     G.TheCommandList = new CommandList()
+    assert.ok(network.hasGame() && !network.isInGame(), 'an engine that stops while it loads the map has stopped in this game')
     network.loadProgressComplete()
     return network
   }

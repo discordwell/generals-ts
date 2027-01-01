@@ -924,7 +924,7 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   faults.failed()
-  const game = G.TheNetwork?.isInGame() ? G.TheLAN?.m_lobby.setup?.game : undefined
+  const game = G.TheNetwork?.hasGame() ? G.TheLAN?.m_lobby.setup?.game : undefined
   const at = game === undefined ? null : { game, frame: G.TheNetwork!.getLastFrame() }
   const [message, stack] = error instanceof Error ? [error.message, error.stack ?? ''] : [String(error), '']
   void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null, at } satisfies Failure))

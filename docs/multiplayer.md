@@ -88,6 +88,8 @@ original does not hold everything. Each page says in `hello` whether its engine 
 
 When something has gone wrong with a game all the same, the host lets it go on from the last full minute: a fault that ends every engine at the same frame, an army that a computer has wasted, or an evening on which everything has fallen down at once. It may still be running or have come to its end. `src/net/saves.ts` has what is needed.
 
+A fault that ends the engines of most in the same moment lets the game go back by itself, and farther the next time. When there is nothing left to go back to, and it stops once more from its beginning, it is the map or the pack: the match ends, all are in the room again, one line names the map, and nobody can begin with it there any more (`stops`).
+
 - **Each minute the relay marks the place in the stream** and who was out of the game then, and the last ten stay, beside the beginning. Where engines can give their state it asks for one in the same frame, as above, and the last five stay, in files beside that of the room. Who gives it changes from minute to minute: who only watches first,
   the one whose room it is last, since he may film the game too.
 - **A state can be lost on its way:** the relay ends, or the page that gives it, or it comes too slowly. Ten seconds after the full minute another page is asked then, and the moment of that state is a mark too. Without one everybody would play the whole game again, which took eight pages more than a minute after eighteen.
