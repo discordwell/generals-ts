@@ -150,6 +150,9 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
+/** So many slow players have a line of their own, or with many of them the bar covers the game. */
+const MOST_SLOW = 3
+
 /** What the worker says of the room. The code is '' outside, and that of the first room in one beside it. */
 export interface InRoom {
   code: string
@@ -363,11 +366,12 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   const bar = document.createElement('progress')
   const slow = document.createElement('span')
   slow.className = 'slow'
-  const slowOnes = new Map<string, HTMLElement>()
+  const slowOnes = new Map<string, HTMLElement>(), moreSlow = document.createElement('span')
   /** The line of somebody, and the button in it, stay the same ones while the seconds run: a click that is on its way must not get lost. */
   function showSlow(all: InRoom['slow']): void {
     slow.hidden = all.length === 0
-    const lines = all.map(({ slot, name, time, isMine, canVote }) => {
+    const others = all.filter(({ isMine }) => !isMine), left = others.length - MOST_SLOW
+    const lines = [...all.filter(({ isMine }) => isMine), ...others.slice(0, MOST_SLOW)].map(({ slot, name, time, isMine, canVote }) => {
       const key = `${slot} ${name} ${canVote}`, line = slowOnes.get(key) ?? document.createElement('span')
       if (!slowOnes.has(key)) line.append(document.createElement('span'), ...(canVote ? [' ', button(`Go on without ${name}`, () => {
         link.send('without', slot)
@@ -378,6 +382,10 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
       if (line.firstChild!.textContent !== words) line.firstChild!.textContent = words
       return line
     })
+    if (left > 0) {
+      moreSlow.textContent = `And ${left} more.`
+      lines.push(moreSlow)
+    }
     if (lines.some((line, i) => slow.children[i] !== line) || slow.children.length !== lines.length) slow.replaceChildren(...lines)
     for (const [key, line] of slowOnes) if (!lines.includes(line)) slowOnes.delete(key)
   }
