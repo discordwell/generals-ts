@@ -33,6 +33,27 @@ export function numbers<K extends Kind>(kind: K, bytes: Uint8Array): InstanceTyp
   return new kinds[kind](bytes.slice().buffer) as InstanceType<(typeof kinds)[K]>
 }
 
+const BLOCK = 1 << 16
+let block = new ArrayBuffer(BLOCK), used = 0
+/**
+ * So many numbers, all 0, that stay as long as what they are a part of, as those of a model and its movements do. An array with a buffer of its own costs a browser some 250 bytes beside its numbers, and the models of two armies have a
+ * hundred thousand small ones. So many of them lie in one buffer, which nobody may take for theirs alone.
+ */
+export function lasting<K extends Kind>(kind: K, count: number): InstanceType<(typeof kinds)[K]> {
+  const bytes = count * kinds[kind].BYTES_PER_ELEMENT
+  if (bytes > BLOCK >> 3) return new kinds[kind](count) as InstanceType<(typeof kinds)[K]>
+  if (used + bytes > BLOCK) [block, used] = [new ArrayBuffer(BLOCK), 0]
+  const at = used
+  used = (used + bytes + 3) & ~3
+  return new kinds[kind](block, at, count) as InstanceType<(typeof kinds)[K]>
+}
+/** `numbers` that stay */
+export function lastingNumbers<K extends Kind>(kind: K, bytes: Uint8Array): InstanceType<(typeof kinds)[K]> {
+  const from = numbers(kind, bytes), to = lasting(kind, from.length)
+  to.set(from)
+  return to
+}
+
 export function readStruct<S extends Struct>(s: S, bytes: Uint8Array, at = 0): StructOf<S> {
   const view = new DataView(bytes.buffer, bytes.byteOffset + at, s.size)
   const out: Record<string, unknown> = {}

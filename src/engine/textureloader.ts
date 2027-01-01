@@ -39,11 +39,7 @@ function Read_File(filename: string): Uint8Array | null {
   const file = FileFactoryFile._TheFileFactory!.Get_File(filename)
   if (!file) return null
   let bytes: Uint8Array | null = null
-  if (file.Is_Available() && file.Open()) {
-    bytes = new Uint8Array(file.Size())
-    file.Read(bytes, bytes.length)
-    file.Close()
-  }
+  if (file.Is_Available() && file.Open()) bytes = file.Read_All()
   FileFactoryFile._TheFileFactory!.Return_File(file)
   return bytes
 }

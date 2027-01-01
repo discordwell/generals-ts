@@ -24,6 +24,8 @@ export interface FileClass {
   Open(): boolean
   Size(): number
   Read(buffer: Uint8Array, len: number): number
+  /** Not in the C++, which reads into memory of its own: all of a file that is open, without a copy. It is closed then. */
+  Read_All(): Uint8Array
   Close(): void
 }
 export interface FileFactoryClass {

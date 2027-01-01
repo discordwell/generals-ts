@@ -41,9 +41,11 @@ const submul_W = (Row: Float32Array, row: number, tmp1: number, tmp2: number, tm
  * Of the C++'s constructors there are the one without parameters, Matrix3D(bool init) and `of`. The others are the functions Set.
  */
 export class Matrix3D {
-  readonly Row = new Float32Array(12)
+  readonly Row: Float32Array
 
-  constructor(init = false) {
+  /** `Row`: room for twelve numbers, for whoever has many that stay together */
+  constructor(init = false, Row = new Float32Array(12)) {
+    this.Row = Row
     if (init) this.Make_Identity()
   }
   /** The constructor with twelve numbers. */

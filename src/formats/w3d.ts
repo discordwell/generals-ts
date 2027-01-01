@@ -25,7 +25,7 @@
 // hrawanim.ts, hcanim.ts, hmorphanim.ts beside it.
 
 import type { ChunkLoadClass } from './chunkio.ts'
-import { numbers, readStruct, text, type Struct, type StructOf } from './struct.ts'
+import { lasting, lastingNumbers, numbers, readStruct, text, type Struct, type StructOf } from './struct.ts'
 import * as F from './w3d_file.ts'
 
 const fround = Math.fround
@@ -174,7 +174,7 @@ export function Load_Mesh(cload: ChunkLoadClass): W3dMesh | null {
   const mesh: W3dMesh = {
     kind: 'mesh', Name: (Header.ContainerName ? `${Header.ContainerName}.` : '') + Header.MeshName, Header, SortLevel: (Header.SortLevel << 24) >> 24, Flags: 0,
     Vertex: new Float32Array(Header.NumVertices * 3), VertexNorm: new Float32Array(Header.NumVertices * 3),
-    Poly: new Uint16Array(Header.NumTris * 3), PolySurfaceType: new Uint8Array(Header.NumTris), PlaneEq: new Float32Array(Header.NumTris * 4),
+    Poly: lasting('u16', Header.NumTris * 3), PolySurfaceType: lasting('u8', Header.NumTris), PlaneEq: new Float32Array(Header.NumTris * 4),
     VertexShadeIdx: null, VertexBoneLink: null, UserText: null, CullTree: null,
     MatInfo: { PassCount: 1, VertexMaterialCount: 0, ShaderCount: 0, TextureCount: 0 },
     Shaders: [], VertexMaterials: [], Textures: [], DefMatDesc: { Passes: [], ColorArray: null }, AlternateMatDesc: { Passes: [], ColorArray: null },
@@ -235,13 +235,13 @@ const read_chunks: Reader = (cload, mesh, context) => {
 
 const read_vertices: Reader = (cload, mesh) => {
   const { bytes, read } = elements(cload, 12, mesh.Header.NumVertices)
-  mesh.Vertex = numbers('f32', bytes)
+  mesh.Vertex = lastingNumbers('f32', bytes)
   return read === mesh.Header.NumVertices
 }
 
 const read_vertex_normals: Reader = (cload, mesh) => {
   const { bytes, read } = elements(cload, 12, mesh.Header.NumVertices)
-  mesh.VertexNorm = numbers('f32', bytes)
+  mesh.VertexNorm = lastingNumbers('f32', bytes)
   return read === mesh.Header.NumVertices
 }
 
@@ -277,7 +277,7 @@ const read_vertex_influences: Reader = (cload, mesh) => {
 
 const read_vertex_shade_indices: Reader = (cload, mesh) => {
   const { bytes, read } = elements(cload, 4, mesh.Header.NumVertices)
-  mesh.VertexShadeIdx = numbers('u32', bytes)
+  mesh.VertexShadeIdx = lastingNumbers('u32', bytes)
   return read === mesh.Header.NumVertices
 }
 
@@ -288,14 +288,14 @@ const read_aabtree: Reader = (cload, mesh) => {
   header.NodeCount = Math.min(header.NodeCount, MOST_POINTS)
   header.PolyCount = Math.min(header.PolyCount, MOST_POINTS)
   const tree: W3dAABTree = {
-    Bounds: new Float32Array(header.NodeCount * 6), FrontOrPoly0: new Uint32Array(header.NodeCount), BackOrPolyCount: new Uint32Array(header.NodeCount),
-    PolyIndices: new Uint32Array(header.PolyCount),
+    Bounds: lasting('f32', header.NodeCount * 6), FrontOrPoly0: lasting('u32', header.NodeCount), BackOrPolyCount: lasting('u32', header.NodeCount),
+    PolyIndices: lasting('u32', header.PolyCount),
   }
   while (cload.Open_Chunk()) {
     switch (cload.Cur_Chunk_ID()) {
       case F.W3D_CHUNK_AABTREE_POLYINDICES: {
         const bytes = cload.Read(4 * header.PolyCount)
-        if (bytes) tree.PolyIndices = numbers('u32', bytes)
+        if (bytes) tree.PolyIndices = lastingNumbers('u32', bytes)
         break
       }
       case F.W3D_CHUNK_AABTREE_NODES: {
@@ -319,7 +319,7 @@ const read_aabtree: Reader = (cload, mesh) => {
 const read_texcoords: Reader = (cload, mesh, context) => {
   const { bytes, read } = elements(cload, 8, mesh.Header.NumVertices)
   if (read !== mesh.Header.NumVertices) return false
-  stageOf(mesh.DefMatDesc, context).UV = turned(numbers('f32', bytes))
+  stageOf(mesh.DefMatDesc, context).UV = turned(lastingNumbers('f32', bytes))
   return true
 }
 
@@ -536,7 +536,7 @@ const read_texture_ids: Reader = (cload, mesh, context) => {
 const read_stage_texcoords: Reader = (cload, mesh, context) => {
   let stage = stageOf(mesh.DefMatDesc, context)
   if (stage.UV) stage = stageOf(mesh.AlternateMatDesc, context)
-  stage.UV = turned(numbers('f32', unchecked(cload, 8, Math.trunc(cload.Cur_Chunk_Length() / 8))))
+  stage.UV = turned(lastingNumbers('f32', unchecked(cload, 8, Math.trunc(cload.Cur_Chunk_Length() / 8))))
   return true
 }
 

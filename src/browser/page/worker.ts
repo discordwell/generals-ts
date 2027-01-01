@@ -16,6 +16,7 @@ import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape
 import { startDesktop } from '../desktop.ts'
 import { type FilesFolder, filesFolder, type Notes, program, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
+import { Garbage } from '../garbage.ts'
 import { startGDI } from '../gdi.ts'
 import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
@@ -170,6 +171,7 @@ let guest: GuestMatch | null = null
 /** A match of many armies, for whoever watches it or is one of them. */
 let many: Match | null = null
 let canvas: OffscreenCanvas
+const garbage = new Garbage()
 const kept = new KeptFiles()
 /** The card of the worker that draws, if this one does not. */
 let cardThere: Card | null = null
@@ -240,7 +242,13 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   Clock.QueryPerformanceCounter = () => performance.now()
   Clock.now = () => (held ? new Date(1000) : new Date())
   GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
-  const folder = (game: 'zeroHour' | 'generals', files: GameFile[]): FilesFolder => filesFolder(files, mapsRead[game], notes => link.send('read map', { game, notes }))
+  const folder = (game: 'zeroHour' | 'generals', files: GameFile[]): FilesFolder => {
+    const own = filesFolder(files, mapsRead[game], notes => link.send('read map', { game, notes }))
+    return { ...own, end() {
+      own.end!()
+      garbage.made()
+    } }
+  }
   if (isGenerals) {
     playGenerals()
     mountFolder('', folder('generals', generals))
@@ -399,6 +407,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   engine = starting
   if (trial) watchTrial(link, trial, times.logic, run, () => (starting.m_logicElsewhere as RustLogic | null)?.again())
   times.ready = performance.now() - began
+  garbage.made()
   link.send('ready', { milliseconds: times.ready, read: readSoFar() })
   isFast = fast ?? false
   applySettings()
@@ -814,7 +823,9 @@ function ownRound(): void {
       many?.step()
       running.moveCamera()
     }
-    while (engine && readAhead() && performance.now() < now + STEP / 2);
+    let isReading = false
+    while (engine && (isReading = readAhead()) && performance.now() < now + STEP / 2);
+    garbage.look(isReading)
     const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
     if (wait > 1) nextRound = setTimeout(ownRound, wait)
@@ -914,7 +925,9 @@ link.on<Tick>('tick', ({ time, step }) => {
     ahead = Math.min(ahead, begun - time)
     if (!isDivided && frame(time + ahead, step)) while (engine && isHurried() && performance.now() < begun + FILLED && frame(performance.now(), step));
     const until = Math.max(begun + step / 2, performance.now() + 1) // A slow machine has nothing left over, and shall read all the same.
-    while (engine && !isDivided && readAhead() && performance.now() < until);
+    let isReading = false
+    while (engine && !isDivided && (isReading = readAhead()) && performance.now() < until);
+    if (!isDivided) garbage.look(isReading)
   } catch (error) {
     failed(error)
   }

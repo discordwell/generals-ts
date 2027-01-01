@@ -52,6 +52,7 @@ export class CrateRows implements Rows {
         tape.tellCrate(TELL.MODEL, 0, words)
         return this.animations.push(0) - 1
       },
+      copiesPoses: true,
       addAnimation: (model, poses) => {
         tape.tellCrate(TELL.ANIMATION, model, poses)
         return ++this.animations[model]!

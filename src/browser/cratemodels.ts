@@ -37,7 +37,7 @@ const HOUSECOLOR = /^([^.]*\.)?HOUSECOLOR/i
 const ball = new SphereClass()
 
 export class Words {
-  private u32 = new Uint32Array(1 << 16)
+  private u32 = new Uint32Array(1 << 10)
   private f32 = new Float32Array(this.u32.buffer)
   length = 0
   private room(count: number): number {
@@ -61,6 +61,11 @@ export class Words {
     this.f32.set(from, at)
   }
   take(): Uint32Array { return this.u32.slice(0, this.length) }
+  /** What was in it is not wanted any more, and its room is used again. */
+  again(): this {
+    this.length = 0
+    return this
+  }
 }
 
 /** What the crate knows of a model. */
@@ -87,6 +92,8 @@ export interface Sink {
   addModel(words: Uint32Array): number
   /** Behind the poses stands 1 if the original shows only whole frames of it. */
   addAnimation(model: number, poses: Float32Array): number
+  /** It copies the poses at once, so the next ones may have the same room. */
+  readonly copiesPoses?: true
   /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. `isBody`: whoever lives wears it. */
   addSkin(number: number, layers: TextureClass[], filters: readonly number[], isBody: boolean): boolean
   /** For this model there is one of our own at this address. */
@@ -101,6 +108,8 @@ export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 
 export class CrateModels {
   private readonly known = new Map<string, Known>()
   private readonly skins = new Map<string, number>()
+  /** For one model at a time: a game gets to know a thousand. */
+  private readonly words = new Words()
   private readonly sink: Sink
   /** The addresses of our own models by the names of the game's: docs/own-models.md */
   private readonly ours: ReadonlyMap<string, OwnAddress>
@@ -153,7 +162,7 @@ export class CrateModels {
       })
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
-    const words = new Words(), named = this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
+    const words = this.words.again(), named = this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {
@@ -216,12 +225,10 @@ export class CrateModels {
   pivots(tree: HTreeClass) { return (tree as unknown as { Pivot: PivotClass[] }).Pivot }
 
   /** Turn, place and whether it is seen, of each bone of this tree. */
-  protected poses(tree: HTreeClass): Float32Array {
-    const pivots = this.pivots(tree)
-    const poses = new Float32Array(8 * pivots.length)
-    pivots.forEach(({ Transform, IsVisible }, i) => {
+  protected poses(tree: HTreeClass, poses = new Float32Array(8 * this.pivots(tree).length), from = 0): Float32Array {
+    this.pivots(tree).forEach(({ Transform, IsVisible }, i) => {
       const { X, Y, Z, W } = Build_Quaternion(Transform)
-      poses.set([X, Y, Z, W, Transform.Row[3]!, Transform.Row[7]!, Transform.Row[11]!, IsVisible ? 1 : 0], 8 * i)
+      poses.set([X, Y, Z, W, Transform.Row[3]!, Transform.Row[7]!, Transform.Row[11]!, IsVisible ? 1 : 0], from + 8 * i)
     })
     return poses
   }
@@ -405,27 +412,27 @@ export class CrateModels {
     if (!anim || !known.tree) return 0
     const found = known.animations.get(anim)
     if (found !== undefined) return found
-    const poses = this.posesOf(known.tree, anim), words = new Float32Array(poses.length + 1)
-    words.set(poses)
-    words[poses.length] = anim instanceof HRawAnimClass ? 1 : 0
+    const count = 8 * this.pivots(known.tree).length * anim.Get_Num_Frames()
+    if (this.sink.copiesPoses && this.room.length <= count) this.room = new Float32Array(Math.max(count + 1, 2 * this.room.length))
+    const words = this.sink.copiesPoses ? this.room.subarray(0, count + 1) : new Float32Array(count + 1)
+    this.posesOf(known.tree, anim, words)
+    words[count] = anim instanceof HRawAnimClass ? 1 : 0
     const number = this.sink.addAnimation(known.look!, words)
     known.animations.set(anim, number)
     return number
   }
-  /** All bones of the tree in each frame. */
-  protected posesOf(bones: HTreeClass, anim: HAnimClass): Float32Array {
+  private room = new Float32Array(0)
+  /** All bones of the tree in each frame */
+  protected posesOf(bones: HTreeClass, anim: HAnimClass, poses?: Float32Array): Float32Array {
     const tree = this.free(bones)
     const root = new Matrix3D(true)
-    const frames = anim.Get_Num_Frames()
-    const all: Float32Array[] = []
+    const frames = anim.Get_Num_Frames(), size = 8 * this.pivots(tree).length
+    poses ??= new Float32Array(size * frames)
     for (let frame = 0; frame < frames; frame++) {
       if (anim instanceof HRawAnimClass) tree.Anim_Update_Without_Interpolation(root, anim, frame)
       else tree.Anim_Update(root, anim, frame)
-      all.push(this.poses(tree))
+      this.poses(tree, poses, size * frame)
     }
-    const size = all[0]!.length
-    const poses = new Float32Array(size * frames)
-    all.forEach((pose, i) => poses.set(pose, i * size))
     return poses
   }
 }

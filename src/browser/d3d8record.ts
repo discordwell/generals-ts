@@ -20,7 +20,7 @@ import { Places } from './places.ts'
 
 const PIECE = 1 << 20
 /** So many tapes are on their way at once, and pieces for these stay, as many as the largest of the last ones had. A battle has 2 to 6 in each. While a map loads there are many more, which go. */
-const AWAY = 4
+const AWAY = 4, MOST_SPARE = 24
 /** More than this waits for no Present: a map loads. */
 const MOST = 64 << 20
 const NOWHERE = 1 << 30
@@ -146,7 +146,7 @@ export class Recorder {
   back({ words, pieces }: ToEngine['returned']): void {
     if (this.freeWords.length < 4) this.freeWords.push(words)
     for (const piece of pieces) if (piece.byteLength === PIECE) this.freePieces.push(piece)
-    this.freePieces.length = Math.min(this.freePieces.length, Math.ceil(AWAY * this.usual))
+    this.freePieces.length = Math.min(this.freePieces.length, MOST_SPARE, Math.ceil(AWAY * this.usual))
   }
 }
 

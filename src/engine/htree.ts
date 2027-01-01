@@ -92,7 +92,8 @@ export class HTreeClass {
     const copy = new HTreeClass()
     copy.Name = this.Name
     copy.NumPivots = this.NumPivots
-    copy.Pivot = this.Pivot.map(src => new PivotClass().set(src))
+    const places = new Float32Array(12 * this.Pivot.length)
+    copy.Pivot = this.Pivot.map((src, i) => new PivotClass(places, i).set(src))
     for (const pivot of copy.Pivot) if (pivot.Parent) pivot.Parent = copy.Pivot[pivot.Parent.Index]!
     copy.ScaleFactor = this.ScaleFactor
     copy.Is_Held = this.Is_Held
@@ -117,7 +118,8 @@ export class HTreeClass {
     this.Name = header.Name
     this.NumPivots = header.NumPivots | 0
     if (this.NumPivots < 1 || this.NumPivots >= MOST_PIVOTS) return HTreeClass.LOAD_ERROR
-    this.Pivot = Array.from({ length: this.NumPivots }, () => new PivotClass())
+    const places = new Float32Array(12 * this.NumPivots)
+    this.Pivot = Array.from({ length: this.NumPivots }, (_, i) => new PivotClass(places, i))
 
     while (cload.Open_Chunk()) {
       if (cload.Cur_Chunk_ID() === F.W3D_CHUNK_PIVOTS && !this.read_pivots(cload, pre30)) {

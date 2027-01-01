@@ -115,14 +115,11 @@ export class WW3DAssetManager {
   }
   Load_3D_Assets_FileClass(w3dfile: FileClass): boolean {
     if (!w3dfile.Open()) return false
-    const bytes = new Uint8Array(w3dfile.Size())
-    w3dfile.Read(bytes, bytes.length)
-    Load_3D_Assets(new ChunkLoadClass(new MemoryFile(bytes)), {
+    Load_3D_Assets(new ChunkLoadClass(new MemoryFile(w3dfile.Read_All())), {
       Load_Tree: cload => { this.HTreeManager.Load_Tree(cload) },
       Load_Anim: cload => { this.HAnimManager.Load_Anim(cload) },
       Load_Prototype: cload => { this.Load_Prototype(cload) },
     })
-    w3dfile.Close()
     return true
   }
   protected Load_Prototype(cload: ChunkLoadClass): boolean {
@@ -167,6 +164,8 @@ export class WW3DAssetManager {
     }
     return anim
   }
+  /** Not in the C++: whether Get_HAnim has to read a file for it */
+  Waits_For_HAnim(name: string): boolean { return name.includes('.') && this.HAnimManager.Get_Anim(name) === null && !this.HAnimManager.Is_Missing(name) }
   /** The tree is owned by the asset manager. */
   Get_HTree(name: string): HTreeClass | null {
     let htree = this.HTreeManager.Get_Tree(name)

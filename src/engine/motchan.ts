@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: motchan.cpp and motchan.h. MotionChannelClass::Do_Data_Compression returns before it does anything and is left out.
 
 import type { ChunkLoadClass } from '../formats/chunkio.ts'
-import { numbers } from '../formats/struct.ts'
+import { lasting, numbers } from '../formats/struct.ts'
 import * as F from '../formats/w3d_file.ts'
 import { Fast_Slerp, Quaternion } from './quat.ts'
 import { DEG_TO_RAD, WWMath } from './wwmath.ts'
@@ -75,7 +75,7 @@ export class MotionChannelClass {
     const datasize = (num_floats - 1) * 4
     const data = cload.Read(datasize)
     if (!data) return false
-    this.Data = new Float32Array(num_floats)
+    this.Data = lasting('f32', num_floats)
     this.Data[0] = chan.Data[0]!
     this.Data.set(numbers('f32', data), 1)
     // Skip over the extra data at the end of the chunk (saved by an error in the exporter)

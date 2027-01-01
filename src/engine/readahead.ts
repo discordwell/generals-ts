@@ -51,6 +51,14 @@ function newStates(model: W3DModelDrawModuleData): ModelConditionInfo[] {
   if (m_weather === Weather.WEATHER_SNOWY) then.set(ModelConditionFlagType.MODELCONDITION_SNOW, true)
   return [...new Set([model.findBestInfo(first), model.findBestInfo(then)])].filter(state => state !== null)
 }
+/** The model of a state and its movements, as far as they are not there yet */
+function* filesOfState(state: ModelConditionInfo): Generator<string> {
+  if (state.m_modelName !== '' && !isThere(state.m_modelName)) yield toLower(`${state.m_modelName}.w3d`)
+  for (const animation of state.m_animations) {
+    const name = animation.getName()
+    if (W3DDisplay.m_assetManager!.Waits_For_HAnim(name)) yield toLower(`${name.slice(name.indexOf('.') + 1)}.w3d`)
+  }
+}
 /** The files of the models of such a thing that are not there yet, as it looks when it is new: at this time of day and in this weather, and as any is made first. */
 function* modelFiles(thing: ThingTemplate): Generator<string> {
   const info = thing.getDrawModuleInfo()
@@ -198,16 +206,28 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const info = thing.getDrawModuleInfo()
   const scale = thing.getAssetScale()
-  for (let i = 0; i < info.getCount(); i++) {
-    const data = info.getNthData(i)!.getAsW3DModelDrawModuleData()
-    if (!data) continue
+  const filesOf = (state: ModelConditionInfo): string => `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
+  const statesOf = (data: W3DModelDrawModuleData): ModelConditionInfo[] => data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY)
+  const all = Array.from({ length: info.getCount() }, (_, i) => info.getNthData(i)!.getAsW3DModelDrawModuleData()).filter(data => data !== null)
+  // The files of all its states come from the disk together, and then their textures.
+  const isNew = (file: string): boolean => !known.has(file) && !!known.add(file)
+  const fresh = new Map(all.flatMap(statesOf).map(state => [filesOf(state), state])), models = new Map<string, RenderObjClass | null>()
+  for (const files of fresh.keys()) if (known.has(files)) fresh.delete(files)
+  const names = [...fresh.values()].flatMap(state => [...filesOfState(state)]).filter(isNew)
+  if (names.length > 0) expectArt(names, pathOfArt)
+  for (const [files, state] of fresh) {
+    models.set(files, state.readFiles(scale))
+    yield
+  }
+  const textures = [...models.values()].flatMap(model => (model ? [...waitingTextures(model)] : [])).map(texture => texture.Get_Full_Path()).filter(isNew)
+  if (textures.length > 0) expectArt(textures, pathOfTexture)
+  for (const data of all) {
     const color = data.m_okToChangeModelColor && playerColor ? playerColor | 0xff000000 : 0
-    for (const state of data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY)) {
-      const files = `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
+    for (const state of statesOf(data)) {
+      const files = filesOf(state)
       if (!known.has(files)) {
         known.add(files)
-        const model = state.readFiles(scale)
-        yield
+        const model = models.get(files) ?? null
         if (model && Crate.rows?.learn(model, thing, willHold(model, data, state))) {
           learnt.add(files)
           yield
@@ -232,13 +252,14 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
 function* readStates(thing: ThingTemplate, isNew = false): Generator<void> {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
   const info = thing.getDrawModuleInfo()
-  for (let i = 0; i < info.getCount(); i++) {
-    const data = info.getNthData(i)!.getAsW3DModelDrawModuleData()
-    for (const state of data ? isNew ? newStates(data) : data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) : []) {
-      if (state.m_modelName === '' || isThere(state.m_modelName)) continue
-      state.readFiles(thing.getAssetScale())
-      yield
-    }
+  const states = Array.from({ length: info.getCount() }, (_, i) => info.getNthData(i)!.getAsW3DModelDrawModuleData()).flatMap(data => (data ? isNew ? newStates(data) : data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) : []))
+  const waits = (state: ModelConditionInfo): boolean => state.m_modelName !== '' && !isThere(state.m_modelName), first = states.filter(waits)
+  // `readBefore` has asked for those of new ones already.
+  if (!isNew && first.length > 0) expectArt(new Set(first.flatMap(state => [...filesOfState(state)])), pathOfArt)
+  for (const state of first) {
+    if (!waits(state)) continue
+    state.readFiles(thing.getAssetScale())
+    yield
   }
 }
 
@@ -321,4 +342,5 @@ function* readFiles(): Generator<void> {
     for (const other of namedIn([definition, thing.m_weaponTemplateSets], new Set())) add(other, color)
     yield* readThings()
   }
+  expectFiles([])
 }

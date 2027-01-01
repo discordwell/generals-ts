@@ -106,6 +106,11 @@ export class GameFileClass implements FileClass {
   }
   Read(buffer: Uint8Array, len: number): number { return this.m_theFile ? this.m_theFile.read(buffer, len) : 0 }
   Size(): number { return this.m_theFile ? this.m_theFile.size() : -1 }
+  Read_All(): Uint8Array {
+    const bytes = this.m_theFile!.readEntireAndClose()
+    this.m_theFile = null
+    return bytes
+  }
   Close(): void {
     this.m_theFile?.close()
     this.m_theFile = null

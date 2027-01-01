@@ -237,7 +237,7 @@ async function measure(stage: string): Promise<void> {
   await sleep(1500)
   const rested = below(process.pid).map(({ id, kind }) => ({ kind, megabytes: megabytesOf(id) }))
   const ofCard = (key: keyof PictureCounts): number => middle(pictures.map(it => it[key]))
-  const result = { stage, speed, objects, frames: frames / span, pictures: pictures.length / span, times: Object.fromEntries([...times].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])), live, rested, heap, settled, held, logic: { middle: middle(logic), most: Math.max(0, ...logic) }, draws: ofCard('draws'), triangles: ofCard('triangles'), calls: ofCard('calls'), kilobytes: ofCard('kilobytes'), uploads: ofCard('uploadKilobytes') }
+  const result = { stage, speed, objects, frames: frames / span, pictures: pictures.length / span, times: Object.fromEntries([...times].filter(([, ms]) => ms >= 1).sort((a, b) => b[1] - a[1])), live, rested, highest: highest.megabytes, heap, settled, held, logic: { middle: middle(logic), most: Math.max(0, ...logic) }, draws: ofCard('draws'), triangles: ofCard('triangles'), calls: ofCard('calls'), kilobytes: ofCard('kilobytes'), uploads: ofCard('uploadKilobytes') }
   all.push(result)
   console.log(`\n== ${stage}: ${objects} things, ${(frames / span).toFixed(1)} frames and ${(pictures.length / span).toFixed(1)} pictures a second; a processor here has ${speed.toFixed(2)} of the speed of a quiet one`)
   console.log(`memory ${sum(live)} MB, after a garbage collection ${sum(rested)}: ${live.map(({ kind, megabytes }, i) => `${kind} ${megabytes.toFixed(0)} (${rested[i]?.megabytes.toFixed(0)})`).join(', ')}`)
@@ -247,7 +247,7 @@ async function measure(stage: string): Promise<void> {
     const at = left.findIndex(it => it.name === name && it.programs >= programs), then = at < 0 ? null : left.splice(at, 1)[0]
     console.log(`  ${name.padEnd(12)} objects ${objects.toFixed(0)} of ${taken.toFixed(0)} MB, buffers ${buffers.toFixed(0)}, WebAssembly ${programs.toFixed(0)}; after a garbage collection ${then ? `${then.objects.toFixed(0)} of ${then.taken.toFixed(0)}, ${then.buffers.toFixed(0)}` : 'it is gone'}`)
   }
-  console.log(`  at most since the last look ${highest}`)
+  console.log(`  at most since the last look ${highest.text}`)
   if (values.dump) await showInside()
   console.log(`a frame of the logic: ${middle(logic).toFixed(1)} ms in the middle, ${Math.max(0, ...logic).toFixed(0)} at most`)
   console.log(`the card holds ${(look.bytes / 1e6).toFixed(0)} MB (${Object.entries(held).filter(([, bytes]) => bytes >= 1e6).map(([kind, bytes]) => `${kind} ${(bytes / 1e6).toFixed(0)}`).join(', ')}) with the graphics ${(await screen.evaluate(() => (self as unknown as { player: { enhance: number } }).player.enhance)).toString(16).padStart(3, '0')}; a picture has ${result.draws} draws, ${result.triangles.toFixed(0)} triangles, ${result.calls} calls, ${result.kilobytes.toFixed(0)} KB of buffers, ${result.uploads.toFixed(0)} KB of textures`)

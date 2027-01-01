@@ -55,10 +55,10 @@ export class Peak {
   }
   private looked = 0
   /** Since it was asked last */
-  take(): string {
+  take(): { megabytes: number; text: string } {
     const { all, at, parts } = this.most
     this.most = { all: 0, at: 0, parts: '' }
-    return `${all.toFixed(0)} MB, ${at.toFixed(0)} s after the browser was asked for: ${parts}`
+    return { megabytes: all, text: `${all.toFixed(0)} MB, ${at.toFixed(0)} s after the browser was asked for: ${parts}` }
   }
   end(): void { clearInterval(this.timer) }
 }

@@ -81,15 +81,13 @@ function readerOf({ path, source, size }: GameFile): Read {
   }
 }
 
-/** To ask the program on this machine takes as long as to get a megabyte from it. So the files that it has found come in blocks as large as that, and the last ones that were used stay. */
-const BLOCK = 1 << 20
-/** While a map loads, and then, when it is a sound here and a picture there */
-const BLOCKS = { loading: 32, playing: 4 }
-let most = BLOCKS.loading
-function keepBlocks(count: number): void {
-  most = count
-  while (blocks.size > most) blocks.delete(blocks.keys().next().value!)
-}
+/**
+ * To ask the program on this machine takes as long as to get a megabyte from it. So the files that it has found come in blocks as large as that while the engine starts, and the last ones that were used stay. What is read later lies here
+ * and there, and most of it comes with one question for many (`expect`): then a large block is mostly thrown away again. In the first minute of a game they were 1.8 GB, which a browser lets lie until it has the time to look for them.
+ */
+const BLOCK = { start: 1 << 20, later: 1 << 17 }
+const BLOCKS = 32
+let wide = BLOCK.start
 /** By the number of the file and the place in it. */
 const blocks = new Map<string, Uint8Array>()
 /** Which ones the engine has asked for, until it is ready. */
@@ -106,7 +104,7 @@ export async function readBefore(files: readonly GameFile[], names: readonly str
     const [number, offset] = name.split(' ') as [string, string]
     const { source, size } = known.get(number) ?? { source: '', size: 0 }
     if (Number(offset) >= size) return
-    const answer = await fetch(`${source as string}?${offset}-${Number(offset) + BLOCK}`)
+    const answer = await fetch(`${source as string}?${offset}-${Number(offset) + BLOCK.start}`)
     if (answer.ok) early.set(name, new Uint8Array(await answer.arrayBuffer()))
   })).catch(() => {}) // Then the engine asks for it again.
 }
@@ -115,29 +113,27 @@ export function readSoFar(): string[] {
   const names = [...asked]
   asked.clear()
   early.clear()
+  blocks.clear()
+  wide = BLOCK.later
   return names
 }
 
 function readBlocks(read: Read, file: GameFile): Read {
-  const number = numberOf(file)
+  const number = numberOf(file), { path, source, size } = file
   const blockAt = (offset: number): Uint8Array => {
     const name = `${number} ${offset}`
-    asked.add(name)
-    let block = blocks.get(name) ?? early.get(name)
-    if (!block) {
-      block = new Uint8Array(BLOCK)
-      block = block.subarray(0, read(offset, block))
-    }
+    if (wide === BLOCK.start) asked.add(name)
+    const block = blocks.get(name) ?? early.get(name) ?? (offset < size ? ask(path, source as string, `${offset}-${Math.min(offset + wide, size)}`) : new Uint8Array(0))
     blocks.delete(name)
     blocks.set(name, block) // Behind all others.
-    if (blocks.size > most) blocks.delete(blocks.keys().next().value!)
+    if (blocks.size > BLOCKS) blocks.delete(blocks.keys().next().value!)
     return block
   }
   return (offset, buffer) => {
-    if (buffer.length >= BLOCK) return read(offset, buffer)
+    if (buffer.length >= wide) return read(offset, buffer)
     let count = 0
     while (count < buffer.length) {
-      const from = (offset + count) % BLOCK
+      const from = (offset + count) % wide
       const part = blockAt(offset + count - from).subarray(from, from + buffer.length - count)
       if (part.length === 0) break // The file ends here.
       buffer.set(part, count)
@@ -263,14 +259,12 @@ export function filesFolder(files: readonly GameFile[], notes: Notes = {}, keep:
       expected = readAll(pieces)
     },
     begin(what) {
-      keepBlocks(BLOCKS.loading)
       // One that nobody has loaded yet needs much of what the last one did: windows, water, smoke.
       again = readAll(piecesOf(notes[what] ?? Object.values(notes).at(-1)))
       now = []
       loaded = what
     },
     end() {
-      keepBlocks(BLOCKS.playing)
       if (loaded === null) return
       // What it did not have to read since an earlier game has left it there is for the next visit.
       const before = piecesOf(notes[loaded])

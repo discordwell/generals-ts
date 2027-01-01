@@ -32,7 +32,7 @@ export class PivotClass {
   /** base-pose transform (relative to parent). Copies of a tree have the same one: Set_Base_Translation makes a new one. */
   BaseTransform = identity
   /** computed transform for this pivot */
-  Transform = new Matrix3D(true)
+  readonly Transform: Matrix3D
   /** When a pivot is 'captured' animation data is ignored and this is used to control it. */
   CapTransform = identity
   Index = 0
@@ -40,6 +40,11 @@ export class PivotClass {
   IsVisible = true
   WorldSpaceTranslation = false
   IsCaptured = false
+
+  /** All pivots of a tree have their places in one array. */
+  constructor(places?: Float32Array, index = 0) {
+    this.Transform = new Matrix3D(true, places?.subarray(12 * index, 12 * index + 12))
+  }
 
   set(that: PivotClass): this {
     this.Name = that.Name
