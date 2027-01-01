@@ -386,7 +386,10 @@ const s_GlobalDataFieldParseTable: readonly FieldParse<GlobalData>[] = [
   [null, null, null, 0], // keep this last
 ]
 
-/** A struct or an array is copied, a pointer (WeaponBonusSet, the next GlobalData) is not. */
+/**
+ * A struct or an array is copied, a pointer (the next GlobalData) is not. Changed: the WeaponBonusSet too. In the C++ all share one, so the bonuses that the map.ini of a map has changed stayed for every game after it, and
+ * whoever went from such a map into a room parted from the others.
+ */
 const copied = (v: unknown): unknown => {
   if (Array.isArray(v)) return v.map(copied)
   if (v instanceof Money) return new Money().set(v)

@@ -111,6 +111,11 @@ export class WeaponBonus {
 export class WeaponBonusSet {
   m_bonus: WeaponBonus[] = Array.from({ length: WeaponBonusConditionType.WEAPONBONUSCONDITION_COUNT }, () => new WeaponBonus())
 
+  clone(): WeaponBonusSet {
+    const copy = new WeaponBonusSet()
+    copy.m_bonus.forEach((bonus, i) => bonus.set(this.m_bonus[i]!))
+    return copy
+  }
   destroy(): void {}
 
   appendBonuses(flags: number, bonus: WeaponBonus): void {

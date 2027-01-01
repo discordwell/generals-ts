@@ -523,9 +523,12 @@ export class ThingTemplate extends Overridable {
     const next = this.m_nextThingTemplate
     const id = this.m_templateID
     const name = this.m_nameString
+    const isOverride = this.m_isOverride
 
     this.set(that)
 
+    // Not in the C++, where the ObjectReskin of a map.ini stays for all games after it.
+    this.m_isOverride = isOverride
     this.m_nextThingTemplate = next
     this.m_templateID = id
     this.m_nameString = name
