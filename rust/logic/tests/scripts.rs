@@ -244,6 +244,30 @@ fn what_somebody_sees_when_the_border_changes_his_player_sees_for_good() {
     }
 }
 
+/// By the rules Original nobody knows what is hidden from him between a new border of the map and the next round of all. Whoever is on his way into a house in the dark goes on in that frame.
+#[test]
+fn nothing_is_hidden_in_the_frame_in_which_the_border_changes() {
+    for (order, steps) in GAMES {
+        let mut w = with(order, steps, vec![], vec![]);
+        let mut map = ground::WorldHeightMap::flat(200, 200, 0);
+        map.m_boundaries = vec![ICoord2D { x: 100, y: 100 }, ICoord2D { x: 100, y: 150 }];
+        logic::newMap(&mut w, ground::TerrainLogic::new(map));
+        let kind = w.rules::<Rules>().TheThingFactory.iter().next().unwrap().0;
+        let thing = w.now_nobody(|w| {
+            let it = TheThingFactory_newObject(w, kind, None);
+            setPosition(&mut w.be(it), &Coord3D { x: 300.0, y: 300.0, z: 0.0 });
+            it
+        });
+        let isHidden = |w: &mut World| w.ask(|w| Object_getShroudedStatus(w, thing, 1)).0 >= ObjectShroudStatus::OBJECTSHROUD_FOGGED.0;
+        (0..3).for_each(|_| logic::update(&mut w));
+        assert!(isHidden(&mut w), "{order:?}: nobody looks there");
+        w.now_nobody(|w| TerrainLogic_setActiveBoundary(w, 1));
+        assert_eq!(isHidden(&mut w), order != Order::Exact, "{order:?}: the border is new");
+        logic::update(&mut w);
+        assert!(isHidden(&mut w), "{order:?}: all have had their round")
+    }
+}
+
 /// In a room nobody sits at a screen here, and what the scripts of a page count for its player sleeps with them. Which parameter is the counter depends on the action.
 #[test]
 fn what_a_page_counts_for_its_player_sleeps_in_a_room() {

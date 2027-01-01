@@ -89,6 +89,8 @@ pub struct PartitionManager {
     highest: values::Highest,
     /// In which cell it was when it looked around last, in the fast order
     looksFrom: Vec<u32>,
+    /// By the rules Original: the map has another border since the last round of all, and nobody knows yet who is hidden.
+    isAnew: bool,
 }
 impl One for PartitionManager {
     const NUMBER: usize = ones::PARTITION_MANAGER;
@@ -334,6 +336,7 @@ pub fn moved(w: &mut W) {
 /// PartitionManager::update, at the end of a frame: everybody into his cells, and those who touch each other learn of it.
 pub fn update(w: &mut World) {
     if w.isExact() {
+        w.the_mut::<PartitionManager>().isAnew = false;
         exact::update(w, |w, other, contact| contacts::onCollide(w, other, contact));
         return endLooks(w);
     }

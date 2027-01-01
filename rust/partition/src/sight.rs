@@ -704,6 +704,10 @@ impl PartitionManager {
         if !self.isRegistered(it) || Object::isKindOf(w, it, KindOfType::KINDOF_ALWAYS_VISIBLE) {
             return ObjectShroudStatus::OBJECTSHROUD_CLEAR;
         }
+        // Less than clear, so that whoever asks whether something is hidden hears no, and whoever asks whether it is seen hears no too.
+        if self.isAnew {
+            return ObjectShroudStatus::OBJECTSHROUD_INVALID;
+        }
         // By the rules Original it is in its cells only after the next round of all: until then whoever has just been let out is hidden from everybody, also from his own.
         if self.exact && w.getFrame() > 0 && self.sight.touched[it.place()].is_empty() {
             return ObjectShroudStatus::OBJECTSHROUD_SHROUDED;

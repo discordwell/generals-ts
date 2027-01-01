@@ -230,6 +230,7 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let mut new = PartitionManager::new(extent, before.m_cellSize, p.exact);
     new.highest = std::mem::take(&mut p.highest);
     new.sight.goesOnAskingAs(&p.sight);
+    new.isAnew = p.exact;
     let same = |cell: usize| before.xy(cell as u32);
     // A fault of the original that missions count on: where the new map has fewer rows only its first player keeps what he saw for good, and gets the fog back. All others find the map dark again behind a cut scene that showed it.
     let whoKeeps = if before.m_cellCountY > new.cells.m_cellCountY { Players::of(0) } else { Players(u128::MAX) };
