@@ -1,0 +1,6 @@
+// What the names in rules and events mean, in every language of the game: tools/pack.ts has written it.
+{
+  "america: crusader": ["AmericaTankCrusader"],
+  "america: ranger": ["AmericaInfantryRanger"],
+  "snowman": ["Pack_Snowman"],
+}

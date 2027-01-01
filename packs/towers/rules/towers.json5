@@ -10,7 +10,7 @@
   "Well": { like: "GLA: Black Market", about: "Gives 30 every five seconds", price: 600, time: 5, needs: [], earns: { cash: 30, every: 5 } },
 
   // They have no weapons. They only want to get through.
-  "Radish": { like: "GLA: Rebel", shoots: "nothing", model: "radish.glb", picture: "radish.png", sounds: { made: "radish-comes.ogg", die: "radish-falls.ogg" }, health: 90, speed: 32, armor: { all: "100%" } },
+  "Radish": { like: "GLA: Rebel", shoots: "nothing", model: "radish.glb", picture: "radish.png", sounds: { made: "radish-comes.ogg", die: "radish-falls.ogg" }, health: 110, speed: 32, armor: { all: "100%" } },
   "Carrot": { like: "GLA: Rebel", shoots: "nothing", model: "carrot.glb", picture: "carrot.png", sounds: { made: "carrot-comes.ogg", die: "radish-falls.ogg" }, health: 130, speed: 58, armor: { all: "100%", "armor piercing": "50%", explosion: "60%" } },
-  "Pumpkin": { like: "GLA: Rebel", shoots: "nothing", size: 3, model: "pumpkin.glb", picture: "pumpkin.png", sounds: { made: "pumpkin-comes.ogg", die: "pumpkin-falls.ogg" }, health: 5000, speed: 17, armor: { all: "100%", gattling: "40%", "small arms": "40%", laser: "200%" } },
+  "Pumpkin": { like: "GLA: Rebel", shoots: "nothing", size: 3, model: "pumpkin.glb", picture: "pumpkin.png", sounds: { made: "pumpkin-comes.ogg", die: "pumpkin-falls.ogg" }, health: 6000, speed: 17, armor: { all: "100%", gattling: "40%", "small arms": "40%", laser: "200%" } },
 }

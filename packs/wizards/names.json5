@@ -1,0 +1,16 @@
+// What the names in rules and events mean, in every language of the game: tools/pack.ts has written it.
+{
+  "artillery barrage": ["SuperweaponArtilleryBarrage"],
+  "barracks": ["AirF_AmericaBarracks","AmericaBarracks","Boss_Barracks","Chem_FakeGLABarracks","Chem_GLABarracks","ChinaBarracks","Demo_FakeGLABarracks","Demo_GLABarracks","FakeGLABarracks","GC_Chem_GLABarracks","GC_Slth_GLABarracks","GLABarracks","Infa_ChinaBarracks","Lazr_AmericaBarracks","Nuke_ChinaBarracks","Slth_FakeGLABarracks","Slth_GLABarracks","SupW_AmericaBarracks","Tank_ChinaBarracks"],
+  "emergency repair": ["Early_SuperweaponEmergencyRepair","SuperweaponEmergencyRepair"],
+  "ghost": ["Pack_Ghost"],
+  "ghost king": ["Pack_GhostKing"],
+  "gla: rebel": ["GLAInfantryRebel"],
+  "gold wizard": ["Pack_GoldWizard","Pack_GoldWizard10","Pack_GoldWizard11","Pack_GoldWizard12","Pack_GoldWizard2","Pack_GoldWizard3","Pack_GoldWizard4","Pack_GoldWizard5","Pack_GoldWizard6","Pack_GoldWizard7","Pack_GoldWizard8","Pack_GoldWizard9"],
+  "inferno cannon": ["ChinaVehicleInfernoCannon","Infa_ChinaVehicleInfernoCannon","Nuke_ChinaVehicleInfernoCannon"],
+  "mini gunner": ["Infa_ChinaInfantryMiniGunner"],
+  "ranger": ["AirF_AmericaInfantryRanger","AmericaInfantryRanger","Boss_InfantryRanger","Lazr_AmericaInfantryRanger","SupW_AmericaInfantryRanger"],
+  "rebel": ["Demo_GLAInfantryRebel","GC_Chem_GLAInfantryRebel","GC_Slth_GLAInfantryRebel","GLAInfantryRebel","Slth_GLAInfantryRebel"],
+  "red guard": ["ChinaInfantryRedguard","Nuke_ChinaInfantryRedguard","Tank_ChinaInfantryRedguard"],
+  "spy satellite": ["SpecialPowerSpySatellite"],
+}

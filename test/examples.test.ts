@@ -16,5 +16,9 @@ for (const name of readdirSync(folder)) test(`packs/${name} can be opened, with 
   assert.deepEqual(wrong, [])
   const named = new Set([logo, title, theme, ...music, ...[...pack!.set.matchAll(/"([\w-]+\.(?:glb|png|jpg|ogg))"/g)].map(([, file]) => file!)])
   assert.deepEqual([...named].sort(), [...pack!.assets.keys()].sort())
+  // German stands beside English, and behind words that the pack truly says. names.json5 lets somebody with the German game open it himself (docs/pack-brand.md).
+  const said = JSON.stringify(pack!.head) + pack!.set.replaceAll('\\"', '"')
+  for (const text of pack!.texts.get('de')!.keys()) assert.ok(said.includes(`"${text}"`) || pack!.set.includes(text), `nobody says "${text}"`)
+  assert.ok(pack!.names.size > 0)
   if (pack!.play.map !== undefined) assert.ok(pack!.maps.has(`${pack!.play.map}/${pack!.play.map}.map`))
 })

@@ -1,0 +1,14 @@
+// What the names in rules and events mean, in every language of the game: tools/pack.ts has written it.
+{
+  "america: construction dozer": ["AmericaVehicleDozer"],
+  "america: fire base": ["AmericaFireBase"],
+  "america: patriot missile system": ["AmericaPatriotBattery"],
+  "carrot": ["Pack_Carrot"],
+  "china: gattling cannon": ["ChinaGattlingCannon"],
+  "gardener": ["Pack_Gardener"],
+  "gla: black market": ["FakeGLABlackMarket","GLABlackMarket"],
+  "gla: rebel": ["GLAInfantryRebel"],
+  "laser general: laser defense turret": ["Lazr_AmericaPatriotBattery"],
+  "pumpkin": ["Pack_Pumpkin"],
+  "radish": ["Pack_Radish"],
+}
