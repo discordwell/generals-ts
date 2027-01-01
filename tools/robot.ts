@@ -112,6 +112,8 @@ export class Robot {
   private lastBuilding = 0
   /** What the building costs that is needed first: units have to leave him that much. */
   private saving = 0
+  /** What an upgrade costs that he wants: no units until then, for some time. */
+  private putBy = 0
   /** When each unfinished building has grown last. */
   private readonly begun = new Map<number, { built: number; frame: number }>()
   private refused = new Map<string, number>()
@@ -686,7 +688,7 @@ export class Robot {
       seen = await this.look()
     }
     // Nobody saves for a building who has nobody to build it.
-    const kept = count('dozer') > 0 ? this.saving : 0
+    const kept = (count('dozer') > 0 ? this.saving : 0) + (this.isRefused('put by') ? this.putBy : 0)
     const units = seen.buttons.filter(({ row, command, isEnabled, cost }) => row === 'bar' && command === 'UNIT_BUILD' && isEnabled && cost <= seen.money - kept)
     const wanted = units.filter(({ role, cost }) =>
       role === 'dozer' ? (count('dozer') < 2 || cost * 12 < seen.money) && count('dozer') < (seen.mine.some(({ role }) => role === 'harvester') ? 3 : 7) :
@@ -851,8 +853,12 @@ export class Robot {
         if (!button) continue
         if (!button.isEnabled) {
           if (!barracks || !(await this.select(barracks))) return true
-          const seen = await this.look(), upgrade = seen.buttons.find(({ command, upgrade, isEnabled }) => command === 'PLAYER_UPGRADE' && /capture/i.test(upgrade) && isEnabled)
-          if (upgrade) await this.use(upgrade)
+          const upgrade = (await this.look()).buttons.find(({ command, upgrade }) => command === 'PLAYER_UPGRADE' && /capture/i.test(upgrade))
+          if (upgrade?.isEnabled) await this.use(upgrade)
+          else if (upgrade) {
+            this.putBy = upgrade.cost
+            this.refuse('put by', 2000)
+          }
           return true
         }
         this.refuse(`take ${goal.id}`, 2500)

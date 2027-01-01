@@ -181,7 +181,7 @@ export function makeEyes() {
     const { x, y } = middleOf(window)
     return {
       window: window.winGetInstanceData()!.m_decoratedNameString, row, command: commandNames.get(command.getCommandType()) ?? '', options: command.getOptions(),
-      thing: thing?.getName() ?? '', role: roleOf(thing), cost: thing?.calcCostToBuild(me()) ?? 0, upgrade: command.getUpgradeTemplate()?.getUpgradeName() ?? '', power: command.getSpecialPowerTemplate()?.getName() ?? '', x, y,
+      thing: thing?.getName() ?? '', role: roleOf(thing), cost: thing?.calcCostToBuild(me()) ?? command.getUpgradeTemplate()?.calcCostToBuild(me()) ?? 0, upgrade: command.getUpgradeTemplate()?.getUpgradeName() ?? '', power: command.getSpecialPowerTemplate()?.getName() ?? '', x, y,
       isEnabled: window.winGetEnabled(), isCharged: (window.winGetStatus() & Engine.WIN_STATUS_NOT_READY) === 0,
     }
   }
