@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, DamageType, G, isForbidden, kindsOf, LocomotorSetType, Looks, MOST, type Player, readChanges, RecorderClass, type ThingTemplate,
+  applyChanges, DamageType, G, isForbidden, kindsOf, LocomotorSetType, Looks, MOST, nameOfWord, type Player, readChanges, RecorderClass, type ThingTemplate,
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
@@ -137,6 +137,7 @@ test('nobody plays under a name that turns the line around, or under that of som
   assert.equal(whyNot(`B1*Good*1|${line}`), null)
   for (const head of ['B1*Good%E2%80%AE*1', 'B1*a*1%0A', 'B1*Electronic Arts*1']) assert.match(whyNot(`${head}|${line}`)!, /^nobody can play under this name/, head)
   assert.match(whyNot("B1*Good*1|'*PACK%3Ax*a%E2%80%AEb")!, /^no set says this/)
+  assert.equal(nameOfWord(`${'0'.repeat(16)} Good\u202Egame`), 'Good game', 'what a room says of it')
   assert.match(compile('name: "EA Official", "Soldier": { price: 5 }').mistakes[0]!.text, /no set goes by the name/)
 })
 

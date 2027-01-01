@@ -7,6 +7,7 @@ import {
 } from './all.ts'
 import { PACK_ADDRESS, type PackMark } from './packmark.ts'
 import { noEvents } from '../packs/deeds.ts'
+import { tidy } from '../packs/words.ts'
 
 export const KINDS = ['Object', 'Weapon', 'Armor', 'Locomotor', 'SpecialPower', 'Upgrade', 'Science', 'CommandButton', 'CommandSet'] as const
 /** What has numbers of its own, by the word with which its block begins in a file */
@@ -121,8 +122,8 @@ export function signOf(list: string): string {
 }
 /** What a room says of it: its sign and its name. '' for none */
 export const wordOfList = (list: string): string => (list === '' ? '' : `${signOf(list)} ${readChanges(list)?.name ?? ''}`)
-/** As people read that */
-export const nameOfWord = (word: string): string => word.slice(17)
+/** As people read that, also of a room whose host writes there what he likes */
+export const nameOfWord = (word: string): string => tidy(word.slice(17))
 
 /** What nobody may have, and of what nobody may have more, in the game that runs: forbidden.ts asks. The things are the last overrides. */
 export const Bans = {
