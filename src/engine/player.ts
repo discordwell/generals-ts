@@ -181,7 +181,7 @@ const mayUse = (player: Player, power: SpecialPowerModuleInterface): boolean => 
 /** Find first object capable of firing specified special power right now. */
 function doFindSpecialPowerSourceObject(obj: Object, info: PlayerObjectFindInfo): void {
   // We already found the best case scenario, so no need to iterate any more.
-  if (info.lowestReadyFrame === 0) return
+  if (info.lowestReadyFrame === 0 || !obj.hasAnySpecialPower()) return
 
   if (isUsable(obj)) {
     if (info.spType === SpecialPowerType.SPECIAL_INVALID && obj.hasAnySpecialPower()) {
@@ -219,7 +219,7 @@ function doFindSpecialPowerSourceObject(obj: Object, info: PlayerObjectFindInfo)
 
 /** Count number of specified special powers that are ready to fire now. */
 function doCountSpecialPowersReady(obj: Object, info: PlayerObjectFindInfo): void {
-  if (isUsable(obj)) {
+  if (obj.hasAnySpecialPower() && isUsable(obj)) {
     if (obj.hasSpecialPower(info.spType)) {
       const spmInterface = obj.findSpecialPowerModuleInterface(info.spType)
       if (spmInterface && !spmInterface.isScriptOnly() && mayUse(info.player!, spmInterface)) {

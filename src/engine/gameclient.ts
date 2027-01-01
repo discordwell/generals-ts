@@ -23,12 +23,12 @@
 // and its loop waits for a clock that may stand still here.
 
 import {
-  D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
+  ASLEEP, Crate, LENT, REMEMBERED, D3D8, Anim2DCollection, CampaignManager, CommandTranslator, type CommandTranslator_CommandEvaluateType, type Coord3D, CreateIMEManagerInterface, type Display,
   type DisplayStringManager, DisplayStringManagerDummy, DrawGroupInfo, type Drawable, DrawableID, DrawableTable, DrawableStatus, Eva, type FontLibrary, FontLibraryDummy, G, GUICommandTranslator,
   type GameMessage, GameMessageDisposition, GameMessageTranslator, GameMessage_Type, type GameWindowManager, GameWindowManagerDummy, GetBriefingTextList, HeaderTemplateManager,
   HintSpyTranslator, HotKeyManager, HotKeyTranslator, INI, INILoadType, ImageCollection, type InGameUI, KEY_STATE_UP, KeyDefType, type Keyboard, KeyboardIO_StatusType, KindOfType,
-  LOGICFRAMES_PER_SECOND, LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID,
-  ObjectShroudStatus, PlaceEventTranslator, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager,
+  LookAtTranslator, MSEC_PER_LOGICFRAME_REAL, MetaEventTranslator, type Mouse, MouseDummy, type Object, ObjectCreationListFile, ObjectID,
+  PlaceEventTranslator, RayEffectSystem, type Region3D, Relationship, type Scorches, SelectionTranslator, Shell, type Snapshot, type SnowManager,
   SubsystemInterface, TRANSLATOR_ID_INVALID, TerrainDecalType, type TerrainVisual, type ThingTemplate, type TimeOfDay, UpdateDiplomacyBriefingText, type VideoPlayerInterface,
   WindowTranslator, type Xfer, XferMode, createChallengeGenerals, createLanguageFilter, ref, refTo, RTS,
 } from './all.ts'
@@ -411,35 +411,7 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
     if (!freezeTime) {
       G.TheGhostObjectManager!.updateOrphanedObjects(null, 0)
 
-      // call the update for all client drawables
-      let draw = this.firstDrawable()
-      while (draw) {
-        // update() could free the Drawable, so go ahead and grab 'next'
-        const next = draw.getNextDrawable()
-
-        // immobile objects need to take snapshots whenever they become fogged
-        // so need to refresh their status.  We can't rely on external calls
-        // to getShroudStatus() because they are only made for visible on-screen
-        // objects.
-        const object = draw.getObject()
-        if (object) {
-          let ss = object.getShroudedStatus(localPlayerIndex)
-          if (ss >= ObjectShroudStatus.OBJECTSHROUD_FOGGED && draw.getShroudClearFrame() !== 0) {
-            let limit = 2 * LOGICFRAMES_PER_SECOND
-            if (object.isEffectivelyDead()) {
-              // extend the time, so we can see the dead plane blow up & crash.
-              limit += 3 * LOGICFRAMES_PER_SECOND
-            }
-            if (G.TheGameLogic!.getFrame() < (limit + draw.getShroudClearFrame()) >>> 0) {
-              // It's been less than 2 seconds since we could see them clear, so keep showing them.
-              ss = ObjectShroudStatus.OBJECTSHROUD_CLEAR
-            }
-          }
-          draw.setFullyObscuredByShroud(ss >= ObjectShroudStatus.OBJECTSHROUD_FOGGED)
-        }
-        draw.updateDrawable()
-        draw = next
-      }
+      this.updateDrawables(localPlayerIndex)
     }
 
     // update all particle systems
@@ -465,6 +437,26 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
     // update the in game UI
     G.TheInGameUI!.UPDATE()
+  }
+
+  /** call the update for all client drawables: in the order of the list, which begins with the last one. update() could free the Drawable. */
+  updateDrawables(localPlayerIndex: number): void {
+    const { m_table } = this
+    for (let row = m_table.drawables.length - 1; row >= 0; row--) {
+      const asleep = m_table.asleep[row]!
+      if (asleep === ASLEEP || (asleep === REMEMBERED && (row + this.m_frame) % 8 !== 0)) continue
+      const draw = m_table.drawables[row]
+      if (!draw) continue
+      if (asleep === LENT && (row + this.m_frame) % 8 !== 0 && Crate.lender!.goesOn(draw, false)) continue
+
+      // immobile objects need to take snapshots whenever they become fogged
+      // so need to refresh their status.  We can't rely on external calls
+      // to getShroudStatus() because they are only made for visible on-screen
+      // objects.
+      draw.updateShroud(localPlayerIndex)
+      if (asleep !== REMEMBERED) draw.updateDrawable()
+      if (draw.isLent()) Crate.lender!.goesOn(draw, true)
+    }
   }
 
   /** A picture between two frames of the logic (FramePacer): the camera scrolls, and what moves is on its way. */
@@ -496,11 +488,12 @@ export abstract class GameClient extends SubsystemInterface implements Snapshot 
 
   /** Call the given callback function for each object contained within the given region. */
   iterateDrawablesInRegion<T>(region: Region3D | null, userFunc: (draw: Drawable, userData: T) => void, userData: T): void {
-    const { drawables, places } = this.m_table
+    const { asleep, drawables, places } = this.m_table
     const lo = region?.lo, hi = region?.hi
     // From the last one to the first, as in the list.
     for (let row = drawables.length - 1; row >= 0; row--) {
       if (lo && hi) {
+        if (asleep[row]) continue
         const x = places[3 * row]!, y = places[3 * row + 1]!, z = places[3 * row + 2]!
         if (!(x >= lo.x && x <= hi.x && y >= lo.y && y <= hi.y && z >= lo.z && z <= hi.z)) continue
       }

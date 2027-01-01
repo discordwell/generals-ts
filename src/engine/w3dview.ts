@@ -223,6 +223,7 @@ const drawDrawable = (draw: Drawable, view: View): void => {
 /** The region is a box around what the camera sees, twice as large. When the crate draws, whoever stands in a corner of it and throws no shadow into the picture waits until he comes near. */
 let outside: Outside
 const drawIfNear = (draw: Drawable, view: View): void => {
+  if (draw.isLent()) return
   if (draw.isKindOf(KindOfType.KINDOF_STRUCTURE) || !outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)) drawDrawable(draw, view)
 }
 const moveBetween = (draw: Drawable, view: View): void => G.TheFramePacer!.moveBetween(draw, view)
@@ -803,6 +804,7 @@ export class W3DView extends View implements SubsystemInterface {
     this.tellLook()
 
     this.getAxisAlignedViewRegion(update_region)
+    G.TheGameEngine?.m_logicElsewhere?.see?.()
 
     // render all of the visible Drawables
     // make sure some time actually elapsed

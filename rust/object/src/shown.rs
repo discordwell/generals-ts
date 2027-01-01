@@ -125,6 +125,27 @@ pub enum Seen {
     Named { who: ObjectID, name: AsciiString },
 }
 
+impl Seen {
+    /// Whose look this changes, and whether it stays so. What is over in a moment is for nobody who does not see him; what somebody far away can hear or see beside him is not among these.
+    pub fn about(&self) -> Option<(ObjectID, bool)> {
+        match *self {
+            Seen::Shot { who, .. } | Seen::Flash { who, .. } | Seen::Healed { who } => Some((who, false)),
+            Seen::Particles { who, .. }
+            | Seen::Loop { who, .. }
+            | Seen::Animation { who, .. }
+            | Seen::AnimationAt { who, .. }
+            | Seen::Debris { who, .. }
+            | Seen::Smoke { who, .. }
+            | Seen::SmokeEnds { who, .. }
+            | Seen::Tint { who, .. }
+            | Seen::Offset { who, .. }
+            | Seen::Hidden { who, .. }
+            | Seen::SubObjects { who, .. } => Some((who, true)),
+            _ => None,
+        }
+    }
+}
+
 /// DebrisDrawInterface: setModelName and setAnimNames
 #[derive(Clone, PartialEq, Debug)]
 pub struct DebrisSeen {

@@ -1,5 +1,6 @@
 //! A game under the client of the engine in TypeScript: that one starts the map, then this one has every frame, and says behind each what has become of whom (twins.rs).
 
+use crate::eyes::Eyes;
 use crate::twins::{Twins, text};
 use files::Disk;
 use line::{Game, Start};
@@ -7,6 +8,7 @@ use logic::GameLogic;
 use object::PlayerList;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
+use std::time::Instant;
 
 /// With fewer who move one thread does all. With some hundreds, eight computers on a machine that was busy with something else, four took twice as long as one; with 8,000 on an idle one two took half as long. The number between them is a guess.
 const MANY: usize = 1000;
@@ -21,6 +23,8 @@ pub struct Play {
     rows: Vec<u32>,
     /// The same, of what is no words
     bytes: Vec<u8>,
+    /// For whoever measures: how many milliseconds the last frame has taken to say what has become of whom
+    pub toldIn: f64,
 }
 
 /// Whether the rules in the player's files can be read, and else why not: a mod may have what nobody has seen yet. The page asks before it says in a room that it has this engine.
@@ -36,7 +40,7 @@ impl Play {
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
-        Play { game, areForMany, twins, rows, bytes: Vec::new() }
+        Play { game, areForMany, twins, rows, bytes: Vec::new(), toldIn: 0.0 }
     }
 
     /// The player whose eyes the page shows the map with. He may be another one in the middle of a game.
@@ -61,6 +65,7 @@ impl Play {
     /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how many steps a second it has, how
     /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, and what the others have to hear: how many words, and of each behind how many steps, and the word.
     fn tell(&mut self, isStill: bool) {
+        let begun = Instant::now();
         let isHealing = self.game.is_healing();
         let (how, step) = self.game.healed().map_or((0, 0), |(how, step)| (how as u32 + 1, step));
         let said = self.game.said();
@@ -70,6 +75,7 @@ impl Play {
         if !isHealing {
             self.twins.write(&mut self.game.world, &mut self.rows)
         }
+        self.toldIn = begun.elapsed().as_secs_f64() * 1000.0
     }
 
     // ---- what has to do with the others
@@ -125,6 +131,33 @@ impl Play {
         &self.bytes
     }
 
+    /// Where the page looks (`Eyes::read`), before a frame or between two. Nothing: it sees all of them.
+    pub fn look_at(&mut self, words: &[u8]) {
+        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        self.twins.look_at(Eyes::read(&words))
+    }
+    /// Who has slept and is near there now, in the place of the rows: how many, and of each what stands in a frame.
+    pub fn near(&mut self) {
+        self.rows.clear();
+        self.twins.near(&mut self.game.world, &mut self.rows)
+    }
+    /// For src/rust/lent.ts: the words of `Lent::lend`, whether it could be done; what is another about them (`Lent::patch`); who is the page's again, with what `Lent::back` says of him in the place of the rows; and in the place of the rows what `Lent::draw` says
+    pub fn lend(&mut self, words: &[u8]) -> bool {
+        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        self.twins.lend(&self.game.world, &words)
+    }
+    pub fn patch(&mut self, words: &[u8]) {
+        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        self.twins.patch(&words)
+    }
+    pub fn back(&mut self, number: u32) {
+        self.rows.clear();
+        self.twins.back(&self.game.world, number, &mut self.rows)
+    }
+    pub fn draw(&mut self, now: u32) {
+        self.rows.clear();
+        self.twins.draw(&mut self.game.world, now, &mut self.rows)
+    }
     /// See `Twins::anew`.
     pub fn anew(&mut self, id: u32) -> Option<u32> {
         self.twins.anew(&self.game.world, id)

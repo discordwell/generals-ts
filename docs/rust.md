@@ -323,7 +323,15 @@ for and nobody has written yet stands in the upper right corner of the page.
   numbers to others. `judge/again.ts` plays one game after the other in the same program and says what stays of each.
 - What the players see of the map comes from this engine, cell by cell where it changes (`src/rust/fog.ts`), and the fog, the radar and the pointer go by it.
 - Whether something may be built at a place is worked out by the twins' own path finder: it looks at its zones only while somebody looks for a place.
-- **Still open:** games against others and games that are handed over have 30 steps. The rows of things go to the twins and from there into the picture, and not straight into `rust/draw`.
+- **Who is out of sight sleeps** (`rust/engine/src/eyes.rs`, `src/rust/eyes.ts`), by the rules Optimized. Before each frame the page says where its camera looks. Who stands farther than some 300 from there is looked at in each 16th frame only, so nothing of his twin is older than half a second, and the client
+  passes by him. Rust keeps for each thing what the page knows of it: when he comes into sight the difference is told, as ever, and there is no second way. Whoever is chosen, under the pointer or followed by the camera, and the buildings and dozers of whoever sits there, never sleep. When the camera jumps, or the game stands still and
+  the player looks around, those who are there now are told at once (`RustLogic.see`). A house out of sight is still asked now and then whether it is seen, since it is remembered as it was then.
+- **A shell or a piece of debris far away has no twin at all.** What is seen of it and lasts, such as its model and its smoke, waits until it comes near (`Twins::sift`). Flashes of guns that nobody sees are not told.
+- **Who has nothing new is drawn by Rust** (`rust/engine/src/lent.rs`, `src/rust/lent.ts`). Of all that is in the picture hardly anything has something new in a frame but its place, its turn and the next moment of its movement. So when the client has drawn something once it lends the rows that it has written for the crate `draw`
+  ([rust-draw.md](rust-draw.md)). From then on they go from here into the picture, and only those numbers are made anew, here: also how a vehicle leans, sways and bounces, its treads, wheels and turrets (`lean.rs`, which is the client's part of Drawable.cpp and of the draw modules). In each frame a look at some fields says whether anything else
+  has become of it: another state of its model, a shot, a tint, a choice, a part that is hidden. Then the client has it back before it draws, with how far it leans by now, and may lend it again behind the next picture. Houses and rocks are lent like all others. The client keeps the dust, the tracks on the ground, the bars and the marks above
+  it, and the twin stands where its thing stands. What is lent is the same picture: `tools/thin.ts` holds each row against the one that the client would write, in every picture.
+- `rust.eyes.isOff = rust.lent.isOff = true` in the page lets nobody sleep and has the client draw everybody: `tools/thin.ts --all`, `tools/parts.ts --awake`.
 
 `node tools/thin.ts FOLDER` plays it with the mouse, as far as it has come, takes a picture of each step, and holds the twins against this engine in every frame.
 

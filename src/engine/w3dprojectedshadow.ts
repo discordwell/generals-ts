@@ -148,8 +148,8 @@ const uVector = new Vector3()
 const vVector = new Vector3()
 
 export class W3DProjectedShadowManager extends ProjectedShadowManager {
-  m_shadowList: W3DProjectedShadow | null = null
-  m_decalList: W3DProjectedShadow | null = null
+  readonly m_shadowList = new ShadowList()
+  readonly m_decalList = new ShadowList()
   readonly m_W3DShadowTextureManager = new W3DShadowTextureManager()
 
   override destroy(): void {
@@ -443,7 +443,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
 
   /** Draws all decals on the ground: first the shadows, then the others. */
   renderShadows(rinfo: RenderInfoClass): void {
-    if (!this.m_shadowList && !this.m_decalList) return // there are no shadows to render.
+    if (!this.m_shadowList.first && !this.m_decalList.first) return // there are no shadows to render.
     if (!G.TheTerrainRenderObject?.getMap()) return
     this.prepareShadows()
 
@@ -454,10 +454,10 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
 
     if (G.TheWritableGlobalData!.m_useShadowDecals) {
       TheDX8MeshRenderer.Set_Camera(rinfo.Camera)
-      this.renderDecals(this.m_shadowList)
+      this.renderDecals(this.m_shadowList.first)
       TheDX8MeshRenderer.Flush() // the shadows lie under all objects, the other decals on those that are flat
     }
-    this.renderDecals(this.m_decalList)
+    this.renderDecals(this.m_decalList.first)
   }
   private renderDecals(list: W3DProjectedShadow | null): void {
     // keep track of active decal texture so we can render all decals at once.
@@ -508,7 +508,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     shadow.m_decalOffsetU = 0
     shadow.m_decalOffsetV = 0
 
-    this.m_decalList = insertShadow(this.m_decalList, shadow)
+    this.m_decalList.insert(shadow)
     return shadow
   }
 
@@ -546,7 +546,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
     shadow.m_decalOffsetU = shadowInfo.m_offsetX ? fround(shadowInfo.m_offsetX * shadow.m_oowDecalSizeX) : 0
     shadow.m_decalOffsetV = shadowInfo.m_offsetY ? fround(shadowInfo.m_offsetY * shadow.m_oowDecalSizeY) : 0
 
-    this.m_decalList = insertShadow(this.m_decalList, shadow)
+    this.m_decalList.insert(shadow)
     return shadow
   }
 
@@ -556,7 +556,7 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
 
     const shadow = this.createDecalShadow(shadowInfo, robj)
     if (shadow) {
-      this.m_shadowList = insertShadow(this.m_shadowList, shadow)
+      this.m_shadowList.insert(shadow)
       robj.Own_Shadow = shadow
     }
     return shadow
@@ -595,20 +595,9 @@ export class W3DProjectedShadowManager extends ProjectedShadowManager {
   }
 
   removeShadow(shadow: W3DProjectedShadow): void {
-    if (shadow.m_type & (ShadowType.SHADOW_ALPHA_DECAL | ShadowType.SHADOW_ADDITIVE_DECAL) && this.unlinkShadow('m_decalList', shadow)) return
-    this.unlinkShadow('m_shadowList', shadow)
-  }
-  private unlinkShadow(list: 'm_shadowList' | 'm_decalList', shadow: W3DProjectedShadow): Bool {
-    // search for this shadow
-    let prev_shadow: W3DProjectedShadow | null = null
-    for (let next_shadow = this[list]; next_shadow; prev_shadow = next_shadow, next_shadow = next_shadow.m_next) {
-      if (next_shadow !== shadow) continue
-      if (prev_shadow) prev_shadow.m_next = shadow.m_next
-      else this[list] = shadow.m_next
-      shadow.destroy()
-      return true
-    }
-    return false
+    if (!shadow.m_list) return
+    shadow.m_list.remove(shadow)
+    shadow.destroy()
   }
 }
 
@@ -639,22 +628,34 @@ function writeCell(u16: Uint16Array, n: number, i: Int, vertsPerRow: Int, flip: 
 const decalTextureName = (shadowInfo: Shadow_ShadowTypeInfo): string =>
   shadowInfo.m_ShadowName.length <= 1 ? defaultDecalName : `${shadowInfo.m_ShadowName}.tga` // no texture name given, use the default one
 
-/** add to our shadow list through the shadow next links, insert next to other shadows using same texture. The result is the head of the list. */
-function insertShadow(list: W3DProjectedShadow | null, shadow: W3DProjectedShadow): W3DProjectedShadow {
-  const st = shadow.m_shadowTexture[0]
-  let prevShadow: W3DProjectedShadow | null = null
-  for (let nextShadow = list; nextShadow; prevShadow = nextShadow, nextShadow = nextShadow.m_next) {
-    if (nextShadow.m_shadowTexture[0] === st) {
-      // found start of other shadows using same texture, insert new shadow here.
-      shadow.m_next = nextShadow
-      if (!prevShadow) return shadow
-      prevShadow.m_next = shadow
-      return list!
-    }
+/** Those with one texture stand beside each other, as they are drawn at once. Thousands of soldiers have one each, and whoever comes or goes is not looked for. */
+class ShadowList {
+  first: W3DProjectedShadow | null = null
+  /** The first one of each texture */
+  private readonly starts = new Map<W3DShadowTexture | null, W3DProjectedShadow>()
+
+  insert(shadow: W3DProjectedShadow): void {
+    // found start of other shadows using same texture, insert new shadow here, or shadow with new texture. Add to top of list.
+    const texture = shadow.m_shadowTexture[0]!, next = this.starts.get(texture) ?? this.first, prev = next?.m_prev ?? null
+    shadow.m_list = this
+    shadow.m_next = next
+    shadow.m_prev = prev
+    if (next) next.m_prev = shadow
+    if (prev) prev.m_next = shadow
+    else this.first = shadow
+    this.starts.set(texture, shadow)
   }
-  // shadow with new texture. Add to top of list.
-  shadow.m_next = list
-  return shadow
+  remove(shadow: W3DProjectedShadow): void {
+    const { m_next: next, m_prev: prev } = shadow, texture = shadow.m_shadowTexture[0]!
+    if (next) next.m_prev = prev
+    if (prev) prev.m_next = next
+    else this.first = next
+    if (this.starts.get(texture) === shadow) {
+      if (next && next.m_shadowTexture[0] === texture) this.starts.set(texture, next)
+      else this.starts.delete(texture)
+    }
+    shadow.m_list = shadow.m_next = shadow.m_prev = null
+  }
 }
 
 /** A decal on the ground. */
@@ -665,6 +666,8 @@ export class W3DProjectedShadow extends Shadow {
   m_robj: RenderObjClass | null = null
   /** for the shadow manager list */
   m_next: W3DProjectedShadow | null = null
+  m_prev: W3DProjectedShadow | null = null
+  m_list: ShadowList | null = null
   /** texture coordinate offset so not centered at object origin. */
   m_decalOffsetU: Real = 0
   m_decalOffsetV: Real = 0

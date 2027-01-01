@@ -1,0 +1,67 @@
+// With ?rust the page is told of whoever is out of sight only now and then (src/rust/eyes.ts, rust/engine/src/eyes.rs).
+
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ASLEEP, type Coord3D, Drawable, DrawableTable, G, GameClient, KindOfType, Large, REMEMBERED } from '../src/engine/all.ts'
+import { Eyes } from '../src/rust/eyes.ts'
+
+/** A camera that stands at x and sees 400 by 300 before it. */
+const view = { x: 1000, getCameraLock: () => 77, get3DCameraPosition: () => ({ x: view.x, y: 900, z: 300 }), getScreenCornerWorldPointsAtZ(...corners: Coord3D[]) {
+  ;[[-200, 1300], [200, 1300], [200, 1000], [-200, 1000]].forEach(([x, y], at) => corners[at]!.set_Real_Real_Real(view.x + x!, y!, 0))
+} }
+function setUp(): void {
+  G.TheTacticalView = view as unknown as typeof G.TheTacticalView
+  G.TheWritableGlobalData = { m_headless: false } as unknown as typeof G.TheWritableGlobalData
+  G.TheInGameUI = { getAllSelectedDrawables: () => [{ getObject: () => ({ getID: () => 12 }) }], getMousedOverDrawableID: () => 0 } as unknown as typeof G.TheInGameUI
+  G.TheGameClient = { findDrawableByID: () => null, m_table: new DrawableTable() } as unknown as typeof G.TheGameClient
+  Large.on = true
+  view.x = 1000
+}
+
+test('Rust hears of a box around what the camera sees and around the camera, and who is chosen or followed', () => {
+  setUp()
+  const words = new Eyes().tell(false), view = new DataView(words.buffer, words.byteOffset, words.byteLength)
+  const box = [0, 4, 8, 12].map(at => view.getFloat32(at, true))
+  assert.ok(box[0]! < 800 && box[1]! < 900 && box[2]! > 1200 && box[3]! > 1300, String(box))
+  assert.deepEqual([view.getInt32(16, true), view.getInt32(20, true), view.getInt32(24, true), words.length], [0, 12, 77, 28])
+})
+
+test('a camera that has gone elsewhere since the last frame looks beyond what was told, one that has moved a little does not', () => {
+  setUp()
+  const eyes = new Eyes()
+  assert.equal(eyes.isBeyond, false) // Nothing was told yet, so nobody sleeps.
+  eyes.tell(false)
+  view.x += 40
+  assert.equal(eyes.isBeyond, false)
+  view.x += 500
+  assert.equal(eyes.isBeyond, true)
+})
+
+test('by the rules Original nobody sleeps', () => {
+  setUp()
+  Large.on = false
+  assert.equal(new Eyes().tell(false).length, 0)
+  Large.on = true
+})
+
+test('the client passes by whoever sleeps, and asks a building now and then whether it is still seen', () => {
+  setUp()
+  const table = G.TheGameClient!.m_table, done: string[] = []
+  const draw = (name: string, isBuilding: boolean): Drawable => {
+    const it: Drawable = Object.assign(Object.create(Drawable.prototype), { isKindOf: (kind: KindOfType) => isBuilding && kind === KindOfType.KINDOF_IMMOBILE, updateDrawable: () => done.push(name), updateShroud: () => done.push(`${name}?`) })
+    it.m_row = table.add(it)
+    return it
+  }
+  const [tank, house] = [draw('tank', false), draw('house', true)]
+  tank.setAsleep(true)
+  house.setAsleep(true)
+  assert.deepEqual([table.asleep[tank.m_row], table.asleep[house.m_row]], [ASLEEP, REMEMBERED])
+  const client = { m_table: table, m_frame: 0 } as GameClient
+  const round = (): void => GameClient.prototype.updateDrawables.call(client, 0)
+  for (; client.m_frame < 8; client.m_frame++) round()
+  assert.deepEqual(done, ['house?'])
+  tank.setAsleep(false)
+  done.length = 0
+  round()
+  assert.ok(done.includes('tank') && done.includes('tank?'))
+})

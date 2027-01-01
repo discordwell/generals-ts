@@ -1,0 +1,183 @@
+//! What the page is told of, and when: rows are compared with what it knows, without a page.
+
+#![allow(clippy::unwrap_used)]
+
+#[path = "../../logic/tests/field/mod.rs"]
+#[allow(dead_code)]
+mod field;
+
+use crate::eyes::Eyes;
+use crate::twins::Twins;
+use ai::AIUpdateInterfaceMembers;
+use draw::format::{Unit, rows, words};
+use enums::*;
+use field::*;
+use math::basetype::Coord3D;
+use object::*;
+use world::World;
+
+const THINGS: &str = "
+GameData
+  UnitDamagedThreshold = 0.5
+  UnitReallyDamagedThreshold = 0.1
+End
+Locomotor Legs
+  Surfaces = GROUND
+  Speed = 40
+  TurnRate = 360
+  Acceleration = 300
+  Braking = 300
+  Appearance = TWO_LEGS
+  StickToGround = Yes
+End
+Object Soldier
+  KindOf = INFANTRY SELECTABLE
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 10
+End
+Object House
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  Body = ActiveBody Tag_1
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Geometry = CYLINDER
+  GeometryMajorRadius = 10
+  GeometryHeight = 10
+End
+Object Shell
+  KindOf = PROJECTILE
+  Body = ActiveBody Tag_1
+    MaxHealth = 1
+    InitialHealth = 1
+  End
+  Geometry = SPHERE
+  GeometryMajorRadius = 1
+End
+";
+
+fn walk(f: &mut Field, who: Obj, x: f32, y: f32) {
+    f.w.now(who, |w| {
+        let ai = w.mine(w[who].m_ai.unwrap());
+        AIUpdateInterface::aiMoveToPosition(w, ai, &Coord3D { x, y, z: 0.0 }, CommandSourceType::CMD_FROM_PLAYER)
+    })
+}
+fn look(twins: &mut Twins, lo: [f32; 2], hi: [f32; 2], chosen: &[u32]) {
+    let box_: Vec<u32> = [lo, hi].concat().into_iter().map(f32::to_bits).chain([0]).chain(chosen.iter().copied()).collect();
+    twins.look_at(Eyes::read(&box_))
+}
+/// A frame of the page, and who was told of in it
+fn frame(f: &mut Field, twins: &mut Twins) -> Vec<u32> {
+    (0..f.steps / 30).for_each(|_| logic::update(&mut f.w));
+    let mut to = Vec::new();
+    twins.write(&mut f.w, &mut to);
+    twins.told_last()
+}
+fn is_known(w: &World, twins: &Twins, who: Obj) -> bool {
+    twins.place_told(w, who) == Some([w[who].getPosition().x, w[who].getPosition().y])
+}
+
+#[test]
+fn who_is_out_of_sight_is_told_of_now_and_then_and_whole_when_he_comes_into_it() {
+    let mut f = field((FAST, 60, 1), THINGS);
+    let (near, far, house) = (f.put(b"Soldier", 1, 100.0, 100.0), f.put(b"Soldier", 1, 1500.0, 1500.0), f.put(b"House", 2, 1600.0, 1700.0));
+    let mut twins = Twins::default();
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    let all = [near, far, house].map(|it| f.w.number(it));
+    // All of them are new.
+    assert_eq!(frame(&mut f, &mut twins), all);
+    walk(&mut f, near, 300.0, 300.0);
+    walk(&mut f, far, 1000.0, 1000.0);
+    let (mut told, mut late) = (0, 0);
+    for _ in 0..64 {
+        let who = frame(&mut f, &mut twins);
+        assert!(is_known(&f.w, &twins, near) && who.contains(&all[0]));
+        told += who.contains(&all[1]) as u32;
+        late += !is_known(&f.w, &twins, far) as u32
+    }
+    assert!(told == 4 && late > 50, "told {told} times of 64, {late} times too late");
+
+    // The camera goes there between two frames.
+    (0..3).for_each(|_| drop(frame(&mut f, &mut twins)));
+    look(&mut twins, [900.0; 2], [1800.0; 2], &[]);
+    twins.near(&mut f.w, &mut Vec::new());
+    assert!(is_known(&f.w, &twins, far));
+    assert!(frame(&mut f, &mut twins).contains(&all[1]));
+    // The one whom it has left sleeps from now on, but where he is not seen any more.
+    assert!(frame(&mut f, &mut twins).len() == 1)
+}
+
+#[test]
+fn who_is_chosen_never_sleeps_and_neither_do_the_buildings_of_who_sits_there() {
+    let mut f = field((FAST, 30, 1), THINGS);
+    let (chosen, own, theirs) = (f.put(b"Soldier", 1, 1500.0, 1500.0), f.put(b"House", 1, 1600.0, 1700.0), f.put(b"House", 2, 1400.0, 1700.0));
+    let mut twins = Twins::default();
+    twins.sit(1);
+    let number = f.w.number(chosen);
+    look(&mut twins, [0.0; 2], [400.0; 2], &[number]);
+    frame(&mut f, &mut twins);
+    walk(&mut f, chosen, 1000.0, 1000.0);
+    for _ in 0..20 {
+        frame(&mut f, &mut twins);
+        assert!(is_known(&f.w, &twins, chosen))
+    }
+    assert!(twins.is_awake(&f.w, own) && !twins.is_awake(&f.w, theirs))
+}
+
+#[test]
+fn a_shell_far_away_is_told_of_when_it_comes_near_with_its_smoke() {
+    let mut f = field((FAST, 60, 1), THINGS);
+    let mut twins = Twins::default();
+    look(&mut twins, [0.0; 2], [400.0; 2], &[]);
+    let shell = f.put(b"Shell", 1, 1500.0, 1500.0);
+    let (id, system) = (ObjectID(f.w.number(shell) as i32), f.w.rules::<Rules>().TheNameKeyGenerator.findKey(b"Shell").unwrap());
+    f.w.now_nobody(|w| show(w, Audience::Thing, Seen::Smoke { system, who: id, pos: Coord3D::default(), slot: 0 }));
+    assert_eq!(frame(&mut f, &mut twins), []);
+    assert_eq!(twins.held(), 1);
+    f.w.now_nobody(|w| setPosition(&mut w.be(shell), &Coord3D { x: 200.0, y: 200.0, z: 0.0 }));
+    assert_eq!(frame(&mut f, &mut twins), [id.0 as u32]);
+    assert_eq!(twins.held(), 0)
+}
+
+#[test]
+fn who_is_lent_goes_on_in_his_row() {
+    let mut f = field((FAST, 60, 1), THINGS);
+    let who = f.put(b"Soldier", 1, 100.0, 100.0);
+    let mut twins = Twins::default();
+    frame(&mut f, &mut twins);
+    let number = f.w.number(who);
+    let row = Unit { look: 7, id: 5, scale: 1.0, opacity: 65535, ..Unit::default() };
+    // 30 frames of a movement, 30 a second, over and over
+    let motion = [0.0f32.to_bits(), 0, 31.0f32.to_bits(), 30.0f32.to_bits(), 1.0f32.to_bits(), 1.0f32.to_bits(), 1, 0];
+    assert!(twins.lend(&f.w, &[&[number, 0], words(&[row]), &motion[..]].concat()));
+    walk(&mut f, who, 300.0, 100.0);
+    let drawn = |f: &mut Field, twins: &mut Twins, now: u32| {
+        let mut to = Vec::new();
+        twins.draw(&mut f.w, now, &mut to);
+        assert_eq!(to[0], 1);
+        rows::<Unit>(&to[2..], 1).unwrap().0[0]
+    };
+    for at in 1..30 {
+        // That he walks the page hears, and where he is by the list of those who are lent.
+        assert!(frame(&mut f, &mut twins).is_empty() || at < 3);
+        let unit = drawn(&mut f, &mut twins, at * 100 / 3);
+        let place = *f.w[who].getPosition();
+        assert_eq!((unit.place, unit.look, unit.id), ([place.x, place.y, place.z], 7, 5));
+        assert!((unit.frame - at as f32).abs() < 0.1, "{} in frame {at}", unit.frame)
+    }
+    assert!(f.w[who].getPosition().x > 110.0 && !is_known(&f.w, &twins, who));
+    twins.back(&f.w, number, &mut Vec::new());
+    assert_eq!(frame(&mut f, &mut twins), [number]);
+    assert!(is_known(&f.w, &twins, who))
+}

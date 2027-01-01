@@ -35,3 +35,6 @@ text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
+
+[dev-dependencies]
+ini = { path = "../ini" }

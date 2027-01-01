@@ -1,7 +1,7 @@
 // Models, their animations and their pictures, as the engine has them in its memory, in the form that the crate rust/draw takes. Each is written when something is seen that has it, and has a number from then on.
 
 import {
-  AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
+  Crate, AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
   RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
@@ -379,6 +379,7 @@ export class CrateModels {
       for (const one of [0, ...players, colour]) if (wanted.size < HOUSES) wanted.add(one)
       if ([...wanted].every(one => this.palette.includes(one))) return 0
       this.palette.length = 0
+      Crate.lender?.endAll() // Their rows have the old places.
     }
     for (const one of wanted) if (!this.palette.includes(one)) this.palette.push(one)
     return Math.max(0, this.palette.indexOf(colour))

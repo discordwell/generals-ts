@@ -19,11 +19,11 @@
 // Translated to TypeScript and changed: Drawable.cpp and Drawable.h.
 
 import {
-  D3D8, RenderObjClass, Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
+  ASLEEP, LENT, REMEMBERED, D3D8, RenderObjClass, Anim2D, type Anim2DTemplate, type AudioEventInfo, type AudioEventRTS, AudioPriority, BodyDamageType, type ClientUpdateModule, Coord3D, Cos, DEF_ATTACK_FRAMES, DEF_DECAY_FRAMES,
   DEF_SUSTAIN_FRAMES, DRAWABLE_FRAMES_PER_FLASH, DisabledType, type DisplayString, type DrawModule, DrawableID, DrawableIconType, DrawableInfo, DrawableStatus, Drawable_FadingMode,
   DynamicAudioEventInfo, DynamicAudioEventRTS, FOREVER, type FXList, FormationID, G, GameClientRandomValue, GameClientRandomValueReal, type GameFont, GameMakeColor,
   type GeometryInfo, ICoord2D, INVALID_OPACITY, IRegion2D, type Image, KindOfType, LOGICFRAMES_PER_SECOND, type Locomotor, LocomotorAppearance, MAKE_MODELCONDITION_MASK, Matrix3D,
-  ModelConditionFlagType, ModelConditionFlags, type Module, ModuleType, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit,
+  ModelConditionFlagType, ModelConditionFlags, type Module, ModuleType, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, type NameKeyType, type Object, ObjectID, ObjectScriptStatusBit, ObjectShroudStatus,
   ObjectStatusTypes, PI, PhysicsTurningType, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDBYTE, RGBColor, type Ref, Relationship, SECONDS_PER_LOGICFRAME_REAL, SUSTAIN_INDEFINITELY,
   ScriptEngine_TFade, Sin, Snapshot, SoundType, StaticNameKey, StealthLookType, type StickyBombUpdate, TerrainDecalType, Thing, type ThingTemplate, TimeOfDay,
   TintEnvelope_EnvelopeStatesEnum, TintStatus, Vector3, type View, WWMath, WeaponBonusConditionType, WeaponSetType, type WeaponSlotType, type WhichTurretType, type Xfer, XferMode,
@@ -283,6 +283,8 @@ export class TintEnvelope extends Snapshot {
   /** goes away now! */
   rest(): void { this.m_envState = ENVELOPE_STATE_REST }
   isEffective(): boolean { return this.m_affect }
+  /** Whether its next update makes another color. */
+  isMoving(): boolean { return this.m_envState !== ENVELOPE_STATE_REST && !(this.m_envState === ENVELOPE_STATE_SUSTAIN && this.m_sustainCounter === SUSTAIN_INDEFINITELY) }
   getColor(): Vector3 { return this.m_currentColor }
 
   setPeakColor(peak: RGBColor | null): void { this.m_peakColor.Set(peak!.red, peak!.green, peak!.blue) }
@@ -511,6 +513,16 @@ export class Drawable extends Thing implements Snapshot {
   m_row = -1
   /** Not in the C++: its object has moved since it was put there. Drawable.lag */
   m_isLagging = false
+  /** With ?rust: the logic says what has become of it only now and then, since nobody sees it (src/rust/eyes.ts). Until it is awake again nothing here is done for it. */
+  setLent(is: boolean): void { if (this.m_row >= 0) G.TheGameClient!.m_table.asleep[this.m_row] = is ? LENT : 0 }
+  isAsleep(): boolean {
+    const state = G.TheGameClient!.m_table.asleep[this.m_row]
+    return state === ASLEEP || state === REMEMBERED
+  }
+  isLent(): boolean { return G.TheGameClient!.m_table.asleep[this.m_row] === LENT }
+  /** What Crate.lender knows of it */
+  m_lease: unknown = null
+  setAsleep(is: boolean): void { if (this.m_row >= 0) G.TheGameClient!.m_table.asleep[this.m_row] = !is ? 0 : this.isKindOf(KindOfType.KINDOF_IMMOBILE) ? REMEMBERED : ASLEEP }
   private m_canLag: boolean | null = null
   private m_isCatchingUp = false
   private m_isDrawnNext = false
@@ -1177,6 +1189,25 @@ export class Drawable extends Thing implements Snapshot {
     this.m_hiddenByStealth = otherDraw.isDrawableEffectivelyHidden()
     this.m_stealthLook = otherDraw.getStealthLook()
     this.m_secondMaterialPassOpacity = otherDraw.getSecondMaterialPassOpacity()
+  }
+
+  /** Whether the shroud hides it from this player. A part of GameClient::update */
+  updateShroud(playerIndex: number): void {
+    const object = this.getObject()
+    if (!object) return
+    let ss = object.getShroudedStatus(playerIndex)
+    if (ss >= ObjectShroudStatus.OBJECTSHROUD_FOGGED && this.getShroudClearFrame() !== 0) {
+      let limit = 2 * LOGICFRAMES_PER_SECOND
+      if (object.isEffectivelyDead()) {
+        // extend the time, so we can see the dead plane blow up & crash.
+        limit += 3 * LOGICFRAMES_PER_SECOND
+      }
+      if (G.TheGameLogic!.getFrame() < (limit + this.getShroudClearFrame()) >>> 0) {
+        // It's been less than 2 seconds since we could see them clear, so keep showing them.
+        ss = ObjectShroudStatus.OBJECTSHROUD_CLEAR
+      }
+    }
+    this.setFullyObscuredByShroud(ss >= ObjectShroudStatus.OBJECTSHROUD_FOGGED)
   }
 
   /** update is called once per frame */
@@ -2284,17 +2315,7 @@ export class Drawable extends Thing implements Snapshot {
 
   /** default draw is to just call the database defined draw */
   draw(view: View | null): void {
-    if (this.testTintStatus(TINT_STATUS_FRENZY) === false) {
-      if (this.getObject() && this.getObject()!.isEffectivelyDead()) this.m_secondMaterialPassOpacity = 0 // dead folks don't stealth anyway
-      // keep fading any add'l material unless something has set it to zero
-      else if (this.m_secondMaterialPassOpacity > VERY_TRANSPARENT_MATERIAL_PASS_OPACITY) this.m_secondMaterialPassOpacity = fround(this.m_secondMaterialPassOpacity * MATERIAL_PASS_OPACITY_FADE_SCALAR)
-      else this.m_secondMaterialPassOpacity = 0
-    }
-
-    if (this.m_hidden || this.m_hiddenByStealth || this.getFullyObscuredByShroud()) return // my, that was easy
-
-    const hasShadows = this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED
-    if (this.m_hasShadows !== hasShadows && this.getObject() && !this.getObject()!.isEffectivelyDead()) this.setShadowsEnabled(hasShadows)
+    if (!this.adjustLook()) return // my, that was easy
 
     if (this.m_isLagging) this.catchUp(true)
     // call the database defined draw action method
@@ -2310,6 +2331,27 @@ export class Drawable extends Thing implements Snapshot {
       dm.doDrawModule(transformMtx)
     }
     drawDepth--
+  }
+
+  /** A part of draw, for whoever draws it elsewhere (src/rust/lent.ts): what fades by itself with each picture, and whether it has a shadow. False if it is not to be seen. */
+  adjustLook(): boolean {
+    if (this.testTintStatus(TINT_STATUS_FRENZY) === false) {
+      if (this.getObject() && this.getObject()!.isEffectivelyDead()) this.m_secondMaterialPassOpacity = 0 // dead folks don't stealth anyway
+      // keep fading any add'l material unless something has set it to zero
+      else if (this.m_secondMaterialPassOpacity > VERY_TRANSPARENT_MATERIAL_PASS_OPACITY) this.m_secondMaterialPassOpacity = fround(this.m_secondMaterialPassOpacity * MATERIAL_PASS_OPACITY_FADE_SCALAR)
+      else this.m_secondMaterialPassOpacity = 0
+    }
+
+    if (this.m_hidden || this.m_hiddenByStealth || this.getFullyObscuredByShroud()) return false
+
+    const hasShadows = this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED
+    if (this.m_hasShadows !== hasShadows && this.getObject() && !this.getObject()!.isEffectivelyDead()) this.setShadowsEnabled(hasShadows)
+    return true
+  }
+  /** Whether updateDrawable and adjustLook have something to do for it in each frame: it flashes, fades, or its tint comes or goes. */
+  isRestless(): boolean {
+    return this.m_flashCount !== 0 || this.m_prevTintStatus !== this.m_tintStatus || this.m_fadeMode !== FADING_NONE || this.m_secondMaterialPassOpacity !== 0 || (this.m_terrainDecalType !== TERRAIN_DECAL_NONE && this.m_decalOpacityFadeRate !== 0) ||
+      (this.m_colorTintEnvelope?.isMoving() ?? false) || (this.m_selectionFlashEnvelope?.isMoving() ?? false) || this.m_hasShadows !== (this.m_stealthLook !== STEALTHLOOK_VISIBLE_DETECTED)
   }
 
   drawsAnyUIText(): boolean {

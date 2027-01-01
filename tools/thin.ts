@@ -1,12 +1,13 @@
 // Plays with ?rust, the logic in Rust under the client of the engine in TypeScript, as far as it has come, with nothing but the mouse: a click for each thing that a player can do by now. Behind every frame each twin has to stand where
 // the thing stands in Rust, and with the same health. Of each step there is a picture.
 //
-//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
+//   node tools/thin.ts FOLDER [--map NAME] [--threads 1] [--draw old] [--out .audit/thin] [--only NAME,NAME] [--blind] [--all] [--pro RULES] [--set FILE]      FOLDER as for tools/play.ts
 //   node tools/thin.ts FOLDER --armies 64 [--play 40] [--army China] [--seed 1] ...      the player is number 40 in a match of 64, all others are computers: src/rust/match
 //
 // --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
 // --blind draws nothing and goes as fast as it can: in a quarter of the time, without pictures.
 // --typescript: the same clicks in the other engine, to see what that one does. --keep: beside each picture NAME.game, all since Rust was handed the game last, for rust/x run line again.
+// --all: nobody sleeps who is out of sight, and the client draws everybody (src/rust/eyes.ts, src/rust/lent.ts): so one sees whether a fault is theirs.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -28,7 +29,7 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
+  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
@@ -146,6 +147,7 @@ const things = (kind: string, isMine: boolean): Promise<number[]> => game.ask(({
 }, { kind, isMine })
 
 await game.until(5)
+if (options.all) await game.evaluate('void (rust.eyes.isOff = rust.lent.isOff = true, rust.lent.endAll())')
 await game.evaluate(`void (self.eyes = (${makeEyes})())`)
 if (options.typescript) await game.evaluate(`void (self.rust = { UPDATE() {}, again() {}, differences: () => [], sent: [] })`)
 // Every frame from here on.
@@ -983,6 +985,12 @@ function putSmall({ x, y }: { x: number; y: number }): { crate: number; worth: n
   const find = (isOne: (it: Template) => boolean): Template | null => {
     for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) if (isOne(it)) return it
     return null
+  }
+  // The soldiers of the step before would shoot at them.
+  for (let it = G.TheGameLogic!.getFirstObject(); it;) {
+    const one = it
+    it = it.getNextObject()
+    if (one.isKindOf(KindOfType.KINDOF_INFANTRY) && one.getControllingPlayer() === me) G.TheGameLogic!.destroyObject(one)
   }
   const datas = (it: Template): unknown[] => it.getBehaviorModuleInfo().m_info.map(({ second }) => second)
   const has = (it: Template, Data: new () => object): boolean => datas(it).some(data => data instanceof Data)

@@ -23,7 +23,7 @@
 // so is updateTreadPositions, which stands in a comment only. The reference shows this dirt when the data names it. That is not taken over.
 
 import {
-  AudioEventRTS, Coord3D, DirtEffect, DustEffect, type FieldParse, G, INI, MAX_TREADS_PER_TANK, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
+  type PhysicsBehavior, type Object, AudioEventRTS, Coord3D, DirtEffect, DustEffect, type FieldParse, G, INI, MAX_TREADS_PER_TANK, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType,
   PhysicsTurningType, PowerslideEffect, type RenderObjClass, StaticNameKey, type Thing, TreadObjectInfo, type TruckEffectIDs, W3DModelDraw, W3DModelDrawModuleData, type Xfer, createTruckEffects,
   enableTruckEffects, findTreads, noTruckEffects, ref, setFrontWheel, setRearWheel, setTreadOffset, sum2, tossTruckEffects, wheelXfrm,
 } from './all.ts'
@@ -254,66 +254,11 @@ export class W3DTankTruckDraw extends W3DModelDraw {
     this.updateTreadObjects()
   }
 
-  /** Map behavior states into W3D animations. */
-  override doDrawModule(transformMtx: Matrix3D | null): void {
-    super.doDrawModule(transformMtx)
-
-    if (!G.TheWritableGlobalData!.m_showClientPhysics) return
-
-    let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
-    if (frozen) return
-
+  /** Dust, dirt and what one hears of it, and whether it slides. A part of doDrawModule, for whoever draws the truck itself elsewhere (src/rust/lent.ts). `framesAirborne`: how long it was in the air before it came down with this frame */
+  raiseDust(obj: Object, physics: PhysicsBehavior, speed: number, framesAirborne: number): void {
     const ACCEL_THRESHOLD = fround(0.01)
     const SIZE_CAP = 2
-    // get object from logic
-    const obj = this.getDrawable()!.getObject()
-    if (obj === null) return
-
-    const robj = this.getRenderObject()
-    if (robj === null) return
-    if (robj !== this.m_prevRenderObj) {
-      this.updateBones()
-      this.updateTreadObjects()
-    }
-    // get object physics state
-    const physics = obj.getPhysics()
-    if (physics === null) return
-
     const vel = physics.getVelocity()
-    let speed = physics.getVelocityMagnitude()
-
-    const wheelInfo = this.getDrawable()!.getWheelInfo() // note, can return null!
-    if (wheelInfo && (this.m_frontLeftTireBone || this.m_rearLeftTireBone)) {
-      const data = this.getW3DTankTruckDrawModuleData()
-      const rotationFactor = data.m_rotationSpeedMultiplier
-      this.m_frontWheelRotation = fround(this.m_frontWheelRotation + fround(rotationFactor * speed))
-      if (this.m_isPowersliding) this.m_rearWheelRotation = fround(this.m_rearWheelRotation + fround(rotationFactor * fround(speed + data.m_powerslideRotationAddition)))
-      else this.m_rearWheelRotation = fround(this.m_rearWheelRotation + fround(rotationFactor * speed))
-      wheelXfrm.Make_Identity()
-      if (this.m_frontLeftTireBone) {
-        setFrontWheel(robj, this.m_frontLeftTireBone, wheelInfo.m_frontLeftHeightOffset, wheelInfo.m_wheelAngle, this.m_frontWheelRotation)
-
-        wheelXfrm.Make_Identity()
-        setFrontWheel(robj, this.m_frontRightTireBone, wheelInfo.m_frontRightHeightOffset, wheelInfo.m_wheelAngle, this.m_frontWheelRotation)
-      }
-      if (this.m_rearLeftTireBone) {
-        setRearWheel(robj, this.m_rearLeftTireBone, wheelInfo.m_rearLeftHeightOffset, this.m_rearWheelRotation)
-        setRearWheel(robj, this.m_rearRightTireBone, wheelInfo.m_rearRightHeightOffset, this.m_rearWheelRotation)
-      }
-      if (this.m_midFrontLeftTireBone) {
-        // A fault of the C++: this wheel goes on from the matrix of the wheel before.
-        setFrontWheel(robj, this.m_midFrontLeftTireBone, wheelInfo.m_frontLeftHeightOffset, wheelInfo.m_wheelAngle, this.m_midFrontWheelRotation)
-
-        wheelXfrm.Make_Identity()
-        setFrontWheel(robj, this.m_midFrontRightTireBone, wheelInfo.m_frontRightHeightOffset, wheelInfo.m_wheelAngle, this.m_midFrontWheelRotation)
-      }
-      if (this.m_midRearLeftTireBone) {
-        setRearWheel(robj, this.m_midRearLeftTireBone, wheelInfo.m_rearLeftHeightOffset, this.m_midRearWheelRotation)
-        setRearWheel(robj, this.m_midRearRightTireBone, wheelInfo.m_rearRightHeightOffset, this.m_midRearWheelRotation)
-      }
-    }
-
     const wasPowersliding = this.m_isPowersliding
     this.m_isPowersliding = false
     if (physics.isMotive() && !obj.isSignificantlyAboveTerrain()) {
@@ -334,8 +279,8 @@ export class W3DTankTruckDraw extends W3DModelDraw {
         dustEffect.setSizeMultiplier(speed)
       }
       if (dirtEffect) {
-        if (wheelInfo && wheelInfo.m_framesAirborne > 3) {
-          let factor = 1 + Math.trunc(wheelInfo.m_framesAirborne / 16)
+        if (framesAirborne > 3) {
+          let factor = 1 + Math.trunc(framesAirborne / 16)
           if (factor > 2) factor = 2
           // The C++ does not ask whether there is dust.
           if (dustEffect) {
@@ -370,6 +315,68 @@ export class W3DTankTruckDraw extends W3DModelDraw {
     } else if (wasPowersliding && !this.m_isPowersliding) {
       G.TheAudio!.removeAudioEvent(this.m_powerslideSound.getPlayingHandle())
     }
+  }
+  /** Whether it can: with an effect for it, that is there by now */
+  canSlide(): boolean { return G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[PowerslideEffect]) !== null }
+
+  /** Map behavior states into W3D animations. */
+  override doDrawModule(transformMtx: Matrix3D | null): void {
+    super.doDrawModule(transformMtx)
+
+    if (!G.TheWritableGlobalData!.m_showClientPhysics) return
+
+    let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
+    if (frozen) return
+
+    // get object from logic
+    const obj = this.getDrawable()!.getObject()
+    if (obj === null) return
+
+    const robj = this.getRenderObject()
+    if (robj === null) return
+    if (robj !== this.m_prevRenderObj) {
+      this.updateBones()
+      this.updateTreadObjects()
+    }
+    // get object physics state
+    const physics = obj.getPhysics()
+    if (physics === null) return
+
+    const speed = physics.getVelocityMagnitude()
+
+    const wheelInfo = this.getDrawable()!.getWheelInfo() // note, can return null!
+    if (wheelInfo && (this.m_frontLeftTireBone || this.m_rearLeftTireBone)) {
+      const data = this.getW3DTankTruckDrawModuleData()
+      const rotationFactor = data.m_rotationSpeedMultiplier
+      this.m_frontWheelRotation = fround(this.m_frontWheelRotation + fround(rotationFactor * speed))
+      if (this.m_isPowersliding) this.m_rearWheelRotation = fround(this.m_rearWheelRotation + fround(rotationFactor * fround(speed + data.m_powerslideRotationAddition)))
+      else this.m_rearWheelRotation = fround(this.m_rearWheelRotation + fround(rotationFactor * speed))
+      wheelXfrm.Make_Identity()
+      if (this.m_frontLeftTireBone) {
+        setFrontWheel(robj, this.m_frontLeftTireBone, wheelInfo.m_frontLeftHeightOffset, wheelInfo.m_wheelAngle, this.m_frontWheelRotation)
+
+        wheelXfrm.Make_Identity()
+        setFrontWheel(robj, this.m_frontRightTireBone, wheelInfo.m_frontRightHeightOffset, wheelInfo.m_wheelAngle, this.m_frontWheelRotation)
+      }
+      if (this.m_rearLeftTireBone) {
+        setRearWheel(robj, this.m_rearLeftTireBone, wheelInfo.m_rearLeftHeightOffset, this.m_rearWheelRotation)
+        setRearWheel(robj, this.m_rearRightTireBone, wheelInfo.m_rearRightHeightOffset, this.m_rearWheelRotation)
+      }
+      if (this.m_midFrontLeftTireBone) {
+        // A fault of the C++: this wheel goes on from the matrix of the wheel before.
+        setFrontWheel(robj, this.m_midFrontLeftTireBone, wheelInfo.m_frontLeftHeightOffset, wheelInfo.m_wheelAngle, this.m_midFrontWheelRotation)
+
+        wheelXfrm.Make_Identity()
+        setFrontWheel(robj, this.m_midFrontRightTireBone, wheelInfo.m_frontRightHeightOffset, wheelInfo.m_wheelAngle, this.m_midFrontWheelRotation)
+      }
+      if (this.m_midRearLeftTireBone) {
+        setRearWheel(robj, this.m_midRearLeftTireBone, wheelInfo.m_rearLeftHeightOffset, this.m_midRearWheelRotation)
+        setRearWheel(robj, this.m_midRearRightTireBone, wheelInfo.m_rearRightHeightOffset, this.m_midRearWheelRotation)
+      }
+    }
+
+    this.raiseDust(obj, physics, speed, wheelInfo?.m_framesAirborne ?? 0)
 
     // Update movement of treads
     if (this.m_treadCount) {

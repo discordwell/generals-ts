@@ -2,6 +2,11 @@
 
 import type { Coord3D, Drawable } from './all.ts'
 
+/** In `asleep`. What stands still for good is remembered as it was when somebody lost sight of it, so it is asked for that all the same, if not in each frame. */
+export const ASLEEP = 1, REMEMBERED = 2
+/** Also there: the engine in Rust draws it (src/rust/lent.ts). */
+export const LENT = 3
+
 export class DrawableTable {
   /** In the order in which they were made. The list of the client begins with the last one. */
   readonly drawables: (Drawable | null)[] = []
@@ -19,6 +24,8 @@ export class DrawableTable {
   shadowReach = new Float32Array(1024)
   /** Whether one of its models can be marked as in sight, or as drawn by the crate */
   shown = new Uint8Array(1024)
+  /** Drawable.m_isAsleep. It is out of sight, and `places` has it where it was last said to be. */
+  asleep = new Uint8Array(1024)
   private holes = 0
   /** So often the rows have got other numbers. */
   closings = 0
@@ -26,7 +33,9 @@ export class DrawableTable {
   add(draw: Drawable): number {
     const row = this.drawables.push(draw) - 1
     if (row === this.dirty.length) {
-      const { before, dirty, movedIn, places, reach, shadowReach, shown } = this
+      const { asleep, before, dirty, movedIn, places, reach, shadowReach, shown } = this
+      this.asleep = new Uint8Array(2 * row)
+      this.asleep.set(asleep)
       this.dirty = new Uint8Array(2 * row)
       this.dirty.set(dirty)
       this.places = new Float32Array(6 * row)
@@ -44,6 +53,7 @@ export class DrawableTable {
     }
     this.reach[row] = NaN
     this.shown[row] = 1
+    this.asleep[row] = 0
     this.dirty[row] = 0
     this.movedIn[row] = 0
     return row
@@ -77,7 +87,7 @@ export class DrawableTable {
 
   /** Nobody may be on his way through the rows. */
   closeHoles(): void {
-    const { before, dirty, drawables, movedIn, places, reach, shadowReach, shown } = this
+    const { asleep, before, dirty, drawables, movedIn, places, reach, shadowReach, shown } = this
     if (this.holes < 256 || this.holes < drawables.length / 4) return
     let to = 0
     for (let from = 0; from < drawables.length; from++) {
@@ -85,6 +95,7 @@ export class DrawableTable {
       if (!draw) continue
       drawables[to] = draw
       draw.m_row = to
+      asleep[to] = asleep[from]!
       dirty[to] = dirty[from]!
       movedIn[to] = movedIn[from]!
       reach[to] = reach[from]!

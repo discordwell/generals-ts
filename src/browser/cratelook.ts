@@ -67,7 +67,8 @@ function takesSpot(spot: W3DProjectedShadow, draw: Drawable): boolean {
   return spot.m_isInCrate
 }
 
-const isSeenBehind = (draw: Drawable): boolean =>
+/** Whether it is seen through a building when it stands behind one. */
+export const isSeenBehind = (draw: Drawable): boolean =>
   draw.isKindOf(KindOfType.KINDOF_SCORE) || draw.isKindOf(KindOfType.KINDOF_SCORE_CREATE) || draw.isKindOf(KindOfType.KINDOF_SCORE_DESTROY) || draw.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)
 
 interface Moving { CurMotionMode: number; ModeAnim: { Motion: HAnimClass | null }; Compute_Current_Frame(): number }
@@ -154,6 +155,11 @@ export class RowWriter {
     f32[at + 17] = sun
     if (known.isMan && draw) this.did(at, robj, draw, motion)
   }
+  /** What `add` has written last, and its controls */
+  get last(): { row: Uint32Array; controls: Uint32Array } {
+    const row = this.units.u32.subarray(this.units.length - UNIT_WORDS, this.units.length)
+    return { row, controls: this.controls.u32.subarray(CONTROL_WORDS * (row[14]! >>> 8), this.controls.length) }
+  }
 
   private hold(tree: HTreeClass): void {
     const pivots = this.models.pivots(tree)
@@ -191,14 +197,25 @@ export class RowWriter {
     u32[at + 17] = draw.getID()
   }
 
-  end(frame: number, clock = 0): Uint32Array {
-    const { units, controls, lights } = this
-    const block = new Uint32Array(HEAD_WORDS + units.length + controls.length + lights.length)
-    block.set([MAGIC, frame, units.length / UNIT_WORDS, controls.length / CONTROL_WORDS, lights.length / LIGHT_WORDS, clock])
+  /** `others`: rows that somebody else has made, in the same order, and behind them their controls. */
+  end(frame: number, clock = 0, others: { units: number; controls: number; words: Uint32Array } | null = null): Uint32Array {
+    const { units, controls, lights } = this, more = others?.words ?? new Uint32Array(0)
+    const block = new Uint32Array(HEAD_WORDS + units.length + more.length + controls.length + lights.length), count = units.length / UNIT_WORDS + (others?.units ?? 0)
+    block.set([MAGIC, frame, count, controls.length / CONTROL_WORDS + (others?.controls ?? 0), lights.length / LIGHT_WORDS, clock])
+    const end = UNIT_WORDS * (others?.units ?? 0), behind = (controls.length / CONTROL_WORDS) << 8
     let at = HEAD_WORDS
-    for (const { u32, length } of [units, controls, lights]) {
-      block.set(u32.subarray(0, length), at)
-      at += length
+    for (let own = 0, other = 0; own < units.length || other < end; at += UNIT_WORDS) {
+      const isOwn = other === end || (own < units.length && units.u32[own + 12]! < more[other + 12]!), from = isOwn ? units.u32 : more, first = isOwn ? own : other
+      for (let word = 0; word < UNIT_WORDS; word++) block[at + word] = from[first + word]!
+      if (isOwn) own += UNIT_WORDS
+      else {
+        block[at + 14] = block[at + 14]! + behind
+        other += UNIT_WORDS
+      }
+    }
+    for (const words of [controls.u32.subarray(0, controls.length), more.subarray(end), lights.u32.subarray(0, lights.length)]) {
+      block.set(words, at)
+      at += words.length
     }
     return block
   }

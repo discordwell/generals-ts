@@ -1,13 +1,14 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType,
-  type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
+  ActiveBody, Crate, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType,
+  type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
 import { readDisabled } from './disabled.ts'
+import { letSleep } from './eyes.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from './driving.ts'
 import { seeWhetherItSwims } from './dying.ts'
 import { readPowers, seeBridge } from './seen.ts'
@@ -18,7 +19,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -70,6 +71,8 @@ export function letOut(thing: Thing): void {
 }
 /** It is still found until the end of the frame, by what is seen of its end. */
 export function destroy(logic: GameLogic, thing: Thing): void {
+  const draw = thing.getDrawable()
+  if (draw?.isLent()) Crate.lender!.end(draw)
   if (logic.m_objectsToDestroy.includes(thing)) return // He goes already, and nobody can go twice.
   // Whom a shot has killed at the end of a frame Rust calls destroyed, and has gone one frame later: here that means somebody who goes already, and he would stand for ever.
   thing.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED, false)
@@ -125,6 +128,11 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     console.error(`Rust knows a thing ${id} that is not here: ${template.getName()}`)
     thing = make(logic, id, template, G.ThePlayerList!.getNeutralPlayer()!.getDefaultTeam())
   }
+  const own = thing.getDrawable()
+  // Of who goes his place is told elsewhere: if it is told here it is that of a house.
+  if (mask & (NEW | INSIDE | PLACE | TEAM | DISGUISE | BUILT) && own?.isLent()) Crate.lender!.end(own)
+  // It may have stood here before, in the game or for the engine before this one, and slept. If it sleeps now it is said below.
+  if (mask & NEW) own?.setAsleep(false)
   if (mask & INSIDE) {
     const into = words.int, container = logic.findObjectByID(into)
     putInside(thing, container)
@@ -196,6 +204,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     hole.m_rebuildTemplate = templates[words.int] ?? null
     hole.m_reconstructingID = words.int
   }
+  if (mask & AWAKE) letSleep(thing, words.int !== 0)
   if (mask & (STATUS | TEAM | DISGUISE | NEW)) seeStatus(thing)
   // Behind the level, which gives a twin more health by itself.
   const body = thing.getBodyModule()

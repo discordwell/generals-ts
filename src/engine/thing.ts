@@ -224,6 +224,21 @@ export abstract class Thing {
     depth--
   }
 
+  /** Where it stands by now, and nobody is told: not in the C++, for whom another one moves (src/rust/lent.ts). */
+  standAt(mx: Matrix3D): void {
+    this.m_transform.set(mx)
+    this.m_cachedPos.x = mx.Row[3]!
+    this.m_cachedPos.y = mx.Row[7]!
+    this.m_cachedPos.z = mx.Row[11]!
+    const x = mx.Row[0]!, y = mx.Row[4]!
+    if (x !== this.m_angleX || y !== this.m_angleY || y === 0) {
+      this.m_cachedAngle = mx.Get_Z_Rotation()
+      this.m_angleX = x
+      this.m_angleY = y
+      this.m_cacheFlags = 0
+    } else this.m_cacheFlags &= Thing_VALID_DIRVECTOR
+  }
+
   /** return the world transformation matrix */
   getTransformMatrix(): Matrix3D { return this.m_transform }
 

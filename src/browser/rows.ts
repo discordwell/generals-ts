@@ -7,7 +7,7 @@ import {
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
-import { lookOf, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
+import { lookOf, MARK, RowWriter, type Shown, washNow, weather } from './cratelook.ts'
 import { CLAMP, CrateModels, type Known, LINEAR, type OwnAddress } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
 import type { OwnWish } from './ownmodels.ts'
@@ -33,6 +33,8 @@ export class CrateRows implements Rows {
   private hasEffects = false
   private scene: RTS3DScene | null = null
   private readonly taken: RenderObjClass[] = []
+  private hasRows = false
+  private single: RowWriter | null = null
   private readonly animations: number[] = []
   private said = new Float32Array(0)
   private shroud: unknown = null
@@ -84,7 +86,10 @@ export class CrateRows implements Rows {
 
   write(): void {
     const { taken, writer, tape, models } = this
-    if (taken.length === 0 || isMirror()) return
+    if (isMirror()) return
+    const time = WW3D.Get_Sync_Time(), lent = Crate.lender?.draw(time) ?? null
+    this.hasRows = taken.length > 0 || lent !== null
+    if (!this.hasRows) return
     taken.sort((a, b) => a.Get_Number() - b.Get_Number())
     const player = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
     writer.begin()
@@ -93,8 +98,14 @@ export class CrateRows implements Rows {
       if (!shown) continue
       // Whoever draws a model with the engine's own code moves its animation on.
       ;(robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
-      writer.add(robj, robj.Crate_Model as Known, robj.Get_Number(), shown, (robj.Get_User_Data() as DrawableInfo).m_drawable)
+      const known = robj.Crate_Model as Known, draw = (robj.Get_User_Data() as DrawableInfo).m_drawable
+      writer.add(robj, known, robj.Get_Number(), shown, draw)
+      if (draw && Crate.lender) {
+        const { row, controls } = writer.last
+        Crate.lender.offer(robj, draw, row, controls, known.isMan, (shown.marks & MARK.SHROUDED) !== 0)
+      }
     }
+    Crate.lender?.settle()
     const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
     for (const light of this.scene!.getDynamicLights()) if ((light as W3DDynamicLight).isEnabled()) shine(light)
@@ -102,9 +113,19 @@ export class CrateRows implements Rows {
     if (now.length !== this.said.length || now.some((value, i) => value !== this.said[i])) tape.tellCrate(TELL.WEATHER, 0, (this.said = now))
     const shroud = G.TheTerrainRenderObject?.getShroud()?.getShroudTexture() ?? null, texture = shroud && recordedOf(shroud)
     if (texture && texture !== this.shroud) tape.tellSkin(SHROUD, [LINEAR, LINEAR, CLAMP, CLAMP], true, [(this.shroud = texture) as Recorded])
-    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame, WW3D.Get_Sync_Time()))
+    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame, time, lent))
   }
 
+  lookAgain(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): string {
+    const { set, marks, opacity, tint, glow, reach, sun } = lookOf(robj, draw, isShrouded)
+    return [set, marks, opacity, ...tint, glow, reach, sun].join()
+  }
+  rowOf(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): Uint32Array {
+    const writer = (this.single ??= new RowWriter(this.models))
+    writer.begin()
+    writer.add(robj, robj.Crate_Model as Known, robj.Get_Number(), lookOf(robj, draw, isShrouded), draw)
+    return writer.last.row
+  }
   /** Null for what is not to be seen after all. */
   private look(robj: RenderObjClass, player: number): Shown | null {
     const info = robj.Get_User_Data() as DrawableInfo, draw = info.m_drawable
@@ -140,7 +161,7 @@ export class CrateRows implements Rows {
         this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
         this.hasEffects = !isEmpty
       }
-    } else if (isMirror() || stage === Stage.GROUND || this.taken.length === 0) return
+    } else if (isMirror() || stage === Stage.GROUND || !this.hasRows) return
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }
   darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
@@ -171,6 +192,7 @@ const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_
 /** Once more behind each game, and after the card was lost. */
 /** `ours`: the addresses of our own models by the names of the game's */
 export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()): void {
+  Crate.lender?.endAll()
   Crate.renew = () => installRows(tape, ours)
   Crate.rows = new CrateRows(tape, ours)
   Crate.ground = new CrateGround(tape)
@@ -181,6 +203,8 @@ export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress
 
 /** The crate has broken. Behind it the engine has to make anew what it has on the card, as when that was lost: it has left out much of it. */
 export function removeRows(): void {
+  Crate.lender?.endAll()
+  Crate.lender = null
   Crate.rows = Crate.ground = Crate.trees = Crate.tracks = Crate.renew = null
   const manager = G.TheParticleSystemManager!
   for (const system of manager.getAllParticleSystems()) system.takeBack()

@@ -56,6 +56,27 @@ export interface Rows {
   painted(isBegin: boolean): void
   /** The world of this picture is drawn. What comes now lies flat on the screen. */
   done(): void
+  /** How somebody looks now who was drawn before, in a word. */
+  lookAgain(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): string
+  /** The row that he would get now if the client drew him. Another one comes in its place with the next question. */
+  rowOf(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): Uint32Array
+}
+
+/** With ?rust: the engine in Rust draws by itself whom the client has nothing new to say of (src/rust/lent.ts). */
+export interface Lender {
+  /** Somebody was drawn, and this is his row, with the meshes that are hidden behind the first 32. `isMan`: one of our own men stands in his place. */
+  offer(robj: RenderObjClass, draw: Drawable, row: Uint32Array, others: Uint32Array, isMan: boolean, isShrouded: boolean): void
+  /** Behind the last of them */
+  settle(): void
+  /** Before anything is done for somebody who is lent: whether nothing has to be. `isDue`: all of him is looked at. If not, the client has him back from now on. */
+  goesOn(draw: Drawable, isDue: boolean): boolean
+  end(draw: Drawable): void
+  /** The model of somebody who is lent goes to where it was seen last, with its turrets: somebody asks for a place on it. */
+  bring(draw: Drawable): void
+  /** The crate has forgotten all models, or draws no more. */
+  endAll(): void
+  /** The rows of all of them for a picture of this moment, in the order of their numbers, and behind them the controls. */
+  draw(time: number): { units: number; controls: number; words: Uint32Array } | null
 }
 
 /** What of the ground is drawn */
@@ -106,6 +127,7 @@ export const Crate = {
   ground: null as GroundRows | null,
   trees: null as TreeRows | null,
   tracks: null as TrackRows | null,
+  lender: null as Lender | null,
   /** Whether the crate draws it in this picture. */
   has: (robj: RenderObjClass): boolean => Crate.rows !== null && robj.In_Crate,
 }

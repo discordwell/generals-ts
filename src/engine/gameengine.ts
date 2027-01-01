@@ -371,7 +371,11 @@ export abstract class GameEngine extends SubsystemInterface {
   }
 
   /** With ?rust: who has the frames of a game in the place of TheGameLogic (src/rust/logic.ts). */
-  m_logicElsewhere: { UPDATE(): void } | null = null
+  m_logicElsewhere: {
+    UPDATE(): void
+    /** The picture is about to be made, and the camera stands where it will be seen from. */
+    see?(): void
+  } | null = null
 
   /** Has a frame of the logic run behind the last whole picture? */
   private m_isFrameUndrawn = false

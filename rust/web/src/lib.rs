@@ -94,6 +94,38 @@ extern "C" fn play_anew(id: u32) -> i32 {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().and_then(|play| play.anew(id)).map_or(-1, |it| it as i32))
 }
 
+/// In the room: where the page looks, before the next frame or between two.
+#[unsafe(no_mangle)]
+extern "C" fn play_eyes() {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").look_at(room))
+}
+/// Who has slept and is near there now, in the place of the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_near() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").near())
+}
+
+/// In the room: whom this engine draws from now on. Whether it does
+#[unsafe(no_mangle)]
+extern "C" fn play_lend() -> bool {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").lend(room))
+}
+/// In the room: what is another about those whom this engine draws
+#[unsafe(no_mangle)]
+extern "C" fn play_patch() {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").patch(room))
+}
+/// The page draws this one again.
+#[unsafe(no_mangle)]
+extern "C" fn play_back(number: u32) {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").back(number))
+}
+/// The rows of all whom this engine draws, for a picture at this moment of the page's clock, in the place of the others
+#[unsafe(no_mangle)]
+extern "C" fn play_draw(now: u32) {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").draw(now))
+}
+
 /// For a test: all things there are, in the place of the rows.
 #[unsafe(no_mangle)]
 extern "C" fn play_look() {
@@ -174,6 +206,11 @@ extern "C" fn play_rows() -> *const u32 {
 #[unsafe(no_mangle)]
 extern "C" fn play_words() -> usize {
     CALLED.with_borrow(|called| called.play.as_ref().map_or(0, |play| play.rows().len()))
+}
+/// For whoever measures: see `Play::toldIn`.
+#[unsafe(no_mangle)]
+extern "C" fn play_told() -> f64 {
+    CALLED.with_borrow(|called| called.play.as_ref().map_or(0.0, |play| play.toldIn))
 }
 #[unsafe(no_mangle)]
 extern "C" fn play_end() {

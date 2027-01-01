@@ -28,7 +28,8 @@
 // collision types that add up.
 
 import {
-  compareNoCase, Coord3D, Crate, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass, type HLodClass,
+  compareNoCase, Coord3D, Crate, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass,
+  type HLodClass,
   type HTreeClass, INI, isNone, KindOfType, MAP_XY_FACTOR, type Matchable, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Module, ModuleData, MSEC_PER_LOGICFRAME_REAL,
   type MultiIniFieldParse, NAMEKEY, NameKeyType, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType,
   REAL_TO_INT, REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType,
@@ -1351,19 +1352,34 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     }
   }
 
-  /** the draw method */
-  override doDrawModule(transformMtx: Matrix3D | null): void {
-    // update whether or not we should be animating.
-    this.setPauseAnimation(!this.getDrawable()!.getShouldAnimate(this.getW3DModelDrawModuleData().m_animationsRequirePower))
-
-    if (this.getDrawable()!.getInstanceScale() !== 1) {
-      // do custom scaling of the W3D model.
-      const scaledTransform = doDrawModule_scaledTransform.set(transformMtx!)
-      scaledTransform.Scale(this.getDrawable()!.getInstanceScale())
-      transformMtx = scaledTransform
-      if (this.m_renderObject) this.m_renderObject.Set_ObjectScale(this.getDrawable()!.getInstanceScale())
+  /** Not in the C++: whether doDrawModule does nothing for it that src/rust/lent.ts does not know, who draws it from a row. */
+  movesAlone(): boolean {
+    const { m_curState: state, m_renderObject: robj } = this, data = this.getW3DModelDrawModuleData()
+    return state !== null && robj !== null && !testFlagBit(state.m_flags, ADJUST_HEIGHT_BY_CONSTRUCTION_PERCENT) && !(data.m_particlesAttachedToAnimatedBones && this.m_particleSystemIDs.length > 0)
+  }
+  /** Whether it has to be asked in the next picture what its barrels do: one is pushed back or comes forward again, or its flash is still to be seen. */
+  isRecoiling(): boolean {
+    const { m_curState: state, m_renderObject: robj } = this
+    if (!state) return false
+    for (const [slot, recoils] of this.m_weaponRecoilInfoVec.entries()) {
+      if (!state.m_hasRecoilBonesOrMuzzleFlashes[slot]) continue
+      for (const [at, recoil] of recoils.entries()) if (recoil.m_state !== IDLE || (state.m_weaponBarrelInfoVec[slot]![at]?.m_muzzleFlashBone && recoil.m_flashHiddenIn !== robj)) return true
     }
-
+    return false
+  }
+  /** How far each barrel that can be pushed back is so now, by its bone */
+  getRecoils(): Map<number, number> {
+    const all = new Map<number, number>()
+    for (const [slot, barrels] of this.m_curState?.m_weaponBarrelInfoVec.entries() ?? []) for (const [at, { m_recoilBone }] of barrels.entries()) if (m_recoilBone !== 0) all.set(m_recoilBone, this.m_weaponRecoilInfoVec[slot]![at]?.m_shift ?? 0)
+    return all
+  }
+  /** Whether behind the end of its movement comes another one. */
+  hasMoreToShow(): boolean {
+    const animation = this.m_curState?.m_animations[this.m_whichAnimInCurState]
+    return this.m_nextState !== null || (animation !== undefined && (animation.isIdleAnim() || testFlagBit(this.m_curState!.m_flags, RESTART_ANIM_WHEN_COMPLETE)))
+  }
+  /** A part of doDrawModule: its movement is over, and the next one begins. */
+  goOn(): void {
     if (isAnimationComplete(this.m_renderObject)) {
       if (this.m_curState !== null && this.m_nextState !== null) {
         const nextState = this.m_nextState
@@ -1381,6 +1397,27 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
         else if (testFlagBit(this.m_curState.m_flags, RESTART_ANIM_WHEN_COMPLETE)) this.adjustAnimation(this.m_curState, -1)
       }
     }
+  }
+  /** Somebody asks for a bone of it, and who draws it has not told the model yet how it stands. */
+  private bringModel(): void {
+    const draw = this.getDrawable()
+    if (draw?.isLent()) Crate.lender!.bring(draw)
+  }
+
+  /** the draw method */
+  override doDrawModule(transformMtx: Matrix3D | null): void {
+    // update whether or not we should be animating.
+    this.setPauseAnimation(!this.getDrawable()!.getShouldAnimate(this.getW3DModelDrawModuleData().m_animationsRequirePower))
+
+    if (this.getDrawable()!.getInstanceScale() !== 1) {
+      // do custom scaling of the W3D model.
+      const scaledTransform = doDrawModule_scaledTransform.set(transformMtx!)
+      scaledTransform.Scale(this.getDrawable()!.getInstanceScale())
+      transformMtx = scaledTransform
+      if (this.m_renderObject) this.m_renderObject.Set_ObjectScale(this.getDrawable()!.getInstanceScale())
+    }
+
+    this.goOn()
 
     this.adjustAnimSpeedToMovementSpeed()
 
@@ -2135,6 +2172,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   // (gth) C&C3 Added this accessor for a bone transform in the render object
   // this method must ONLY be called from the client, NEVER From the logic, not even indirectly.
   clientOnly_getRenderObjBoneTransform(boneName: string, set_tm: Matrix3D | null): boolean {
+    this.bringModel()
     if (!this.m_renderObject) return false
 
     const idx = this.m_renderObject.Get_Bone_Index(boneName)
@@ -2148,6 +2186,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   getCurrentWorldspaceClientBonePositions(boneName: string | null, transform: Matrix3D): boolean {
+    this.bringModel()
     if (!this.m_renderObject) return false
 
     const boneIndex = this.m_renderObject.Get_Bone_Index(boneName!)
@@ -2227,6 +2266,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   handleWeaponFireFX(wslot: WeaponSlotType, specificBarrelToUse: number, fxl: FXList | null, weaponSpeed: number, victimPos: Coord3D | null, damageRadius: number): boolean {
+    this.bringModel()
     this.m_shots++
     if (!this.m_curState || !(this.m_curState.m_validStuff & ModelConditionInfo.BARRELS_VALID)) return false
 

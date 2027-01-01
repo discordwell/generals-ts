@@ -3,8 +3,13 @@
 //! The picture is drawn on the thread that calls, and the logic has one of its own beside it where there are several.
 
 pub mod fog;
+mod eyes;
+mod lean;
+mod lent;
 mod play;
 mod show;
+#[cfg(test)]
+mod tests;
 mod twins;
 pub use play::{Play, reads};
 

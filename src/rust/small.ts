@@ -204,8 +204,9 @@ export function seeStatus(thing: Thing): void {
 const isHijacker = (thing: Thing): boolean => thing.getBehaviorModules().some(module => module.getCollide()?.isHijackedVehicleCrateCollide())
 export function shimmer(frame: number): void {
   for (const thing of hiding) {
+    const draw = thing.getDrawable()
     if (thing.isDestroyed()) hiding.delete(thing)
-    else thing.getDrawable()?.setEffectiveOpacity(0.5 + Sin((thing.getID() + frame * 0.2) % (2 * Math.PI)) * 0.5)
+    else if (draw && !draw.isAsleep()) draw.setEffectiveOpacity(0.5 + Sin((thing.getID() + frame * 0.2) % (2 * Math.PI)) * 0.5)
   }
 }
 

@@ -6,19 +6,21 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
-  TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
+  type Coord3D, Crate, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
+  stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
+import { Eyes } from './eyes.ts'
 import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
 import { Kept } from './history.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { beginsNow, type Healer, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
+import { Lent } from './lent.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
@@ -41,6 +43,13 @@ export interface Exports {
   play_begin(threads: number, areForMany: boolean): void
   play_sit(player: number): void
   play_frame(): void
+  // Not there when the words are made of letters (src/guest): a host sends nobody more than he sees, and no thing stands there whose place could be made anew.
+  play_eyes?(): void
+  play_near?(): void
+  play_lend?(): number
+  play_patch?(): void
+  play_back?(id: number): void
+  play_draw?(time: number): void
   play_anew(id: number): number
   play_look(): void
   play_counter(): number
@@ -238,11 +247,14 @@ export class RustLogic {
   /** For tests: where a twin is another than the thing in Rust. */
   differences(): string[] {
     if (this.frame === -1) return []
-    const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found: string[] = [], seen = new Set<number>()
+    const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found = this.lent.differences(), seen = new Set<number>()
     while (!all.isAtEnd) {
-      const id = all.int, template = this.kinds.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real, turrets = Array.from({ length: 4 }, () => all.real)
+      const id = all.int, template = this.kinds.templates[all.int]!, isAwake = all.int, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real, turrets = Array.from({ length: 4 }, () => all.real)
       seen.add(id)
-      if (!twin) found.push(`${id}, ${template.getName()}, is not here`)
+      if (!twin && isAwake !== 2) found.push(`${id}, ${template.getName()}, is not here`)
+      else if (isAwake !== 1 || !twin) {
+        if (this.eyes.sees(place[3]!, place[7]!) || (twin && this.eyes.sees(twin.getPosition()!.x, twin.getPosition()!.y))) found.push(`${id}, ${template.getName()}, sleeps and is in sight`)
+      }
       else if (place.some((it, at) => it !== twin.getTransformMatrix().Row[at])) found.push(`${id} stands elsewhere: ${place[3]},${place[7]},${place[11]} and here ${twin.getPosition()!.x},${twin.getPosition()!.y},${twin.getPosition()!.z}`)
       else if (most !== 0 && twin.getBodyModule()!.getHealth() !== health) found.push(`${id} has the health ${health} and here ${twin.getBodyModule()!.getHealth()}`)
       else if (twin.getAI()?.m_turretAI.some((it, at) => it && (it.m_angle !== turrets[at * 2] || it.m_pitch !== turrets[at * 2 + 1]))) found.push(`${id}, ${template.getName()}, has turrets that look elsewhere: ${turrets}`)
@@ -286,6 +298,10 @@ export class RustLogic {
       throw this.complaints.length === 0 ? error : new Error(this.complaints.splice(0).join('\n'), { cause: error })
     }
     return new Words(this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words())
+  }
+  private wordsOf(act: () => void): Uint32Array {
+    this.call(act)
+    return new Uint32Array(this.program.memory.buffer, this.exports.play_rows(), this.exports.play_words()).slice()
   }
   private put(bytes: Uint8Array): void {
     const at = this.exports.room(bytes.length)
@@ -335,7 +351,23 @@ export class RustLogic {
     }
   }
 
+  /** Whom Rust draws by itself */
+  private readonly lent = new Lent({
+    lend: words => {
+      this.put(new Uint8Array(words.buffer, words.byteOffset, words.byteLength))
+      return Boolean(this.exports.play_lend!())
+    },
+    patch: words => {
+      this.put(new Uint8Array(words.buffer, words.byteOffset, words.byteLength))
+      this.exports.play_patch!()
+    },
+    back: id => this.wordsOf(() => this.exports.play_back!(id)),
+    draw: time => this.wordsOf(() => this.exports.play_draw!(time)),
+  })
+
   private end(): void {
+    this.lent.endAll()
+    Crate.lender = null
     this.frame = -1
     forgetGame()
     this.tellMissing([])
@@ -377,6 +409,7 @@ export class RustLogic {
     this.together = new Together(this.healer, this.beganAt)
     this.bearing = new Bearing()
     this.says = null
+    if (this.exports.play_eyes) Crate.lender = this.lent
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
   }
 
@@ -417,6 +450,7 @@ export class RustLogic {
         orders.int(...words)
       }
       this.kept.step(orders.done())
+      this.tellEyes()
       this.put(orders.done())
       this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
       if (!this.readAll(this.call(() => this.exports.play_frame()), logic)) {
@@ -436,13 +470,39 @@ export class RustLogic {
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
       G.TheVictoryConditions!.UPDATE()
       this.scriptsHere?.update()
-      for (const thing of logic.m_movedObjects) if (!thing.isDestroyed()) thing.bringWhatFollows()
-      logic.m_movedObjects.length = 0
+      this.bringAll(logic)
       wantRetaliation(logic.getFrame())
     } else this.end()
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
     this.together?.behind()
+  }
+
+  private readonly eyes = new Eyes()
+  private tellEyes(): void {
+    if (!this.exports.play_eyes) return
+    this.put(this.eyes.tell(this.onFight !== null))
+    this.exports.play_eyes()
+  }
+  /** Between two frames the camera has gone somewhere else, or the game stands still and the player looks around. */
+  see(): void {
+    const logic = G.TheGameLogic!
+    if (this.frame === -1 || this.isFirst || logic.getFrame() !== this.frame || !this.eyes.isBeyond) return
+    this.tellEyes()
+    const words = this.call(() => this.exports.play_near!()), near: Thing[] = []
+    onlyByRust(logic, () => {
+      for (let left = words.int; left > 0; left--) near.push(readThing(words, logic, this.kinds))
+      putEarly(logic)
+      this.readAllSeen(words, logic)
+    })
+    this.lookAround()
+    this.bringAll(logic)
+    const seat = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+    for (const thing of near) thing.getDrawable()?.updateShroud(seat)
+  }
+  private bringAll(logic: GameLogic): void {
+    for (const thing of logic.m_movedObjects) if (!thing.isDestroyed()) thing.bringWhatFollows()
+    logic.m_movedObjects.length = 0
   }
 
   /** The head of the rows and what follows (`Play::tell` in rust/engine/src/play.rs). Whether the game is a frame farther: time may stand still, and nothing is told while Rust plays the last seconds again. */
@@ -528,13 +588,15 @@ export class RustLogic {
     const all = new Set<Thing>()
     for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
     putEarly(logic)
+    if (this.exports.play_eyes) this.lent.read(words, logic.getFrame())
     if (this.isFirst) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!all.has(it)) remove(logic, it)
     this.isFirst = false
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
-    for (let left = words.int; left > 0; left--) words.part(words.int, () => this.readSeen(words, logic))
+    this.readAllSeen(words, logic)
     readFog(words)
   }
 
+  private readAllSeen(words: Words, logic: GameLogic): void { for (let left = words.int; left > 0; left--) words.part(words.int, () => this.readSeen(words, logic)) }
   /** What is for one player alone is for the one who sits here, or not shown. Whether he sees the place or the thing is not asked yet. */
   private readSeen(words: Words, logic: GameLogic): void {
     const kind = words.int, audience = words.int, player = words.int
@@ -629,7 +691,7 @@ export const isHiddenShot = (who: Thing, weapon: WeaponTemplate): boolean =>
 /** What WeaponTemplate::fireWeaponTemplate has for the eye and the ear. */
 function seeShot(who: Thing, weapon: WeaponTemplate, slot: WeaponSlotType, barrel: number, victim: Thing | null, pos: Coord3D): void {
   const drawable = who.getDrawable()
-  if (!drawable || isHiddenShot(who, weapon)) return
+  if (!drawable || drawable.isAsleep() || isHiddenShot(who, weapon)) return
   const to = pos.clone(), from = who.getPosition()!
   if (victim) victim.getGeometryInfo().getCenterPosition(victim.getPosition()!, to)
   const recoil = weapon.getWeaponRecoilAmount(), direction = recoil !== 0 ? WWMath.Atan2(Math.fround(pos.y - from.y), Math.fround(pos.x - from.x)) : 0

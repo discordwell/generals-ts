@@ -20,7 +20,7 @@
 // and Granny's models.
 
 import {
-  type AABoxClass, type Shadow, BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
+  LENT, type AABoxClass, type Shadow, BESIDE, COLL_TYPE_ALL, type CameraClass, CastResultStruct, Crate, CustomScenePassModes, D3DBLEND_INVSRCALPHA, D3DBLEND_ONE, D3DBLEND_SRCALPHA, D3DBLEND_ZERO, D3DCMP_ALWAYS, D3DCMP_EQUAL, D3DCMP_LESS,
   D3DCMP_NEVER, D3DCOLORWRITEENABLE_ALPHA, D3DCOLORWRITEENABLE_BLUE, D3DCOLORWRITEENABLE_GREEN, D3DCOLORWRITEENABLE_RED, D3DFILL_SOLID, D3DFILL_WIREFRAME, D3DFVF_DIFFUSE,
   D3DFVF_XYZRHW, D3DPOINTER, D3DPT_TRIANGLESTRIP, D3DRS_ALPHABLENDENABLE, D3DRS_AMBIENT, D3DRS_COLORWRITEENABLE, D3DRS_DESTBLEND, D3DRS_FILLMODE, D3DRS_SRCBLEND, D3DRS_STENCILENABLE,
   D3DRS_STENCILFAIL, D3DRS_STENCILFUNC, D3DRS_STENCILMASK, D3DRS_STENCILPASS, D3DRS_STENCILREF, D3DRS_STENCILWRITEMASK, D3DRS_STENCILZFAIL, D3DRS_ZBIAS, D3DRS_ZENABLE, D3DRS_ZFUNC,
@@ -235,7 +235,7 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
         result.Fraction = 1
       }
     }
-    if (Crate.rows && !testAll) this.forEachShown(meet)
+    if (Crate.rows && !testAll) this.forEachShown(meet, ray)
     else {
       const it = new RefRenderObjListIterator(this.RenderList)
       for (it.First(); !it.Is_Done(); ) {
@@ -326,8 +326,9 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
   }
   /** When the crate draws: all of the scene, but of those whose place and reach say that they are not in sight nothing is touched. */
   private lookAtTable(outside: Outside, beside: number, look: (robj: RenderObjClass, isInSight?: boolean | null) => void): void {
-    const { drawables, places, reach, shown } = G.TheGameClient!.m_table
+    const { asleep, drawables, places, reach, shown } = G.TheGameClient!.m_table
     for (let row = drawables.length - 1; row >= 0; row--) {
+      if (asleep[row] && shown[row] === 0) continue
       const x = places[3 * row]!, y = places[3 * row + 1]!, z = places[3 * row + 2]!
       let isOutside = outside.hasPoint(x, y, z, reach[row]! + beside)
       if (isOutside && shown[row] === 0) continue
@@ -339,6 +340,16 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
       }
       // The place and the reach are enough for the crate, which looks for itself. What reaches nobody knows how far asks its sphere.
       const isInSight = reach[row] === Infinity ? null : !outside.hasPoint(x, y, z, reach[row]!)
+      if (asleep[row] === LENT) {
+        if (!isOutside && isInSight !== null) {
+          for (const dm of draw.getDrawModulesNonDirty()) {
+            const robj = dm.getSceneObject()
+            if (robj && robj.Is_Really_Visible() !== isInSight) robj.Set_Visible(isInSight)
+          }
+          continue
+        }
+        Crate.lender!.end(draw)
+      }
       for (const dm of draw.getDrawModulesNonDirty()) {
         const robj = dm.getSceneObject()
         if (!robj || robj.Peek_Scene() !== this) continue
@@ -351,10 +362,13 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
     }
     for (const robj of this.m_loose) look(robj)
   }
-  private forEachShown(meet: (robj: RenderObjClass) => void): void {
-    const { drawables, shown } = G.TheGameClient!.m_table
+  /** Of what is in sight, only what this ray may meet by its place and its reach. */
+  private forEachShown(meet: (robj: RenderObjClass) => void, ray: LineSegClass): void {
+    const { drawables, places, reach, shown } = G.TheGameClient!.m_table, from = ray.Get_P0(), dir = ray.Get_Dir()
     for (let row = drawables.length - 1; row >= 0; row--) {
       if (shown[row] === 0) continue
+      const x = places[3 * row]! - from.X, y = places[3 * row + 1]! - from.Y, z = places[3 * row + 2]! - from.Z, along = x * dir.X + y * dir.Y + z * dir.Z
+      if (x * x + y * y + z * z - along * along > (reach[row]! + 1) ** 2) continue
       for (const dm of drawables[row]?.getDrawModulesNonDirty() ?? []) {
         const robj = dm.getSceneObject()
         if (robj && robj.Peek_Scene() === this) meet(robj)
@@ -364,8 +378,9 @@ export class RTS3DScene extends SimpleSceneClass implements SubsystemInterface {
   }
   /** The shadows of whoever stands so near to this box that a volume can reach into it. */
   forEachShadow({ Center, Extent }: AABoxClass, update: (shadow: Shadow | null) => void): void {
-    const { drawables, places, reach, shadowReach } = G.TheGameClient!.m_table
+    const { asleep, drawables, places, reach, shadowReach } = G.TheGameClient!.m_table
     for (let row = drawables.length - 1; row >= 0; row--) {
+      if (asleep[row]) continue
       if (Number.isNaN(reach[row])) drawables[row]?.workOutReach()
       const near = shadowReach[row]!
       if (near === 0 || Math.abs(places[3 * row]! - Center.X) > Extent.X + near || Math.abs(places[3 * row + 1]! - Center.Y) > Extent.Y + near || Math.abs(places[3 * row + 2]! - Center.Z) > Extent.Z + near) continue

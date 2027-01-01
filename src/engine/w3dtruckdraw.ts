@@ -22,7 +22,7 @@
 // wheels between -PI and PI, and that a hard landing asks for the dust and not for the dirt.
 
 import {
-  AudioEventRTS, Coord3D, type Drawable, type FieldParse, G, INI, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
+  type PhysicsBehavior, type Object, AudioEventRTS, Coord3D, type Drawable, type FieldParse, G, INI, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
   type RenderObjClass, StaticNameKey, type Thing, W3DModelDraw, W3DModelDrawModuleData, type Xfer, ref, RTS, sum2,
 } from './all.ts'
 
@@ -335,6 +335,71 @@ export class W3DTruckDraw extends W3DModelDraw {
     this.updateBones()
   }
 
+  /** Dust, dirt and what one hears of it, and whether it slides. A part of doDrawModule, for whoever draws the truck itself elsewhere (src/rust/lent.ts). `framesAirborne`: how long it was in the air before it came down with this frame */
+  raiseDust(obj: Object, physics: PhysicsBehavior, speed: number, framesAirborne: number): void {
+    const ACCEL_THRESHOLD = fround(0.01)
+    const SIZE_CAP = 2
+    const vel = physics.getVelocity()
+    const wasPowersliding = this.m_isPowersliding
+    this.m_isPowersliding = false
+    if (physics.isMotive() && !obj.isSignificantlyAboveTerrain()) {
+      this.enableEmitters(true)
+      accel.set(physics.getAcceleration())
+      accel.z = 0 // ignore gravitational force.
+      let accelerating = accel.length() > ACCEL_THRESHOLD
+      if (accelerating) {
+        const dot = sum2(accel.x, vel.x, accel.y, vel.y)
+        if (dot < 0) accelerating = false // decelerating, actually.
+      }
+      const dustEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[DustEffect])
+      const dirtEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[DirtEffect])
+      const powerslideEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[PowerslideEffect])
+      if (dustEffect) {
+        // Need more dust the faster we go.
+        if (speed > SIZE_CAP) speed = SIZE_CAP
+        dustEffect.setSizeMultiplier(speed)
+      }
+      if (dirtEffect) {
+        if (framesAirborne > 3) {
+          let factor = 1 + Math.trunc(framesAirborne / 16)
+          if (factor > 2) factor = 2
+          // The C++ does not ask whether there is dust.
+          if (dustEffect) {
+            dustEffect.setSizeMultiplier(factor * SIZE_CAP)
+            dustEffect.trigger()
+          }
+          this.m_landingSound.setObjectID(obj.getID())
+          G.TheAudio!.addAudioEvent(this.m_landingSound)
+        }
+      }
+      if (powerslideEffect) {
+        if (physics.getTurning() === PhysicsTurningType.TURN_NONE) {
+          powerslideEffect.stop()
+        } else {
+          this.m_isPowersliding = true
+          powerslideEffect.start()
+        }
+      }
+      if (dirtEffect) {
+        // The C++ starts it each time and stops it again.
+        if (!accelerating || speed > 2) dirtEffect.stop()
+        else dirtEffect.start()
+      }
+    } else {
+      this.enableEmitters(false)
+    }
+
+    if (!wasPowersliding && this.m_isPowersliding) {
+      // start sound
+      this.m_powerslideSound.setObjectID(obj.getID())
+      this.m_powerslideSound.setPlayingHandle(G.TheAudio!.addAudioEvent(this.m_powerslideSound))
+    } else if (wasPowersliding && !this.m_isPowersliding) {
+      G.TheAudio!.removeAudioEvent(this.m_powerslideSound.getPlayingHandle())
+    }
+  }
+  /** Whether it can: with an effect for it, that is there by now */
+  canSlide(): boolean { return G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[PowerslideEffect]) !== null }
+
   /** Rotate and position wheels and other truck parts. */
   override doDrawModule(transformMtx: Matrix3D | null): void {
     super.doDrawModule(transformMtx)
@@ -346,8 +411,6 @@ export class W3DTruckDraw extends W3DModelDraw {
     frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
     if (frozen) return
 
-    const ACCEL_THRESHOLD = fround(0.01)
-    const SIZE_CAP = 2
     // get object from logic
     const obj = this.getDrawable()!.getObject()
     if (obj === null) return
@@ -360,7 +423,6 @@ export class W3DTruckDraw extends W3DModelDraw {
     const physics = obj.getPhysics()
     if (physics === null) return
 
-    const vel = physics.getVelocity()
     let speed = physics.getVelocityMagnitude()
 
     const wheelInfo = this.getDrawable()!.getWheelInfo() // note, can return null!
@@ -448,62 +510,7 @@ export class W3DTruckDraw extends W3DModelDraw {
       }
     }
 
-    const wasPowersliding = this.m_isPowersliding
-    this.m_isPowersliding = false
-    if (physics.isMotive() && !obj.isSignificantlyAboveTerrain()) {
-      this.enableEmitters(true)
-      accel.set(physics.getAcceleration())
-      accel.z = 0 // ignore gravitational force.
-      let accelerating = accel.length() > ACCEL_THRESHOLD
-      if (accelerating) {
-        const dot = sum2(accel.x, vel.x, accel.y, vel.y)
-        if (dot < 0) accelerating = false // decelerating, actually.
-      }
-      const dustEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[DustEffect])
-      const dirtEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[DirtEffect])
-      const powerslideEffect = G.TheParticleSystemManager!.findParticleSystem(this.m_truckEffectIDs[PowerslideEffect])
-      if (dustEffect) {
-        // Need more dust the faster we go.
-        if (speed > SIZE_CAP) speed = SIZE_CAP
-        dustEffect.setSizeMultiplier(speed)
-      }
-      if (dirtEffect) {
-        if (wheelInfo && wheelInfo.m_framesAirborne > 3) {
-          let factor = 1 + Math.trunc(wheelInfo.m_framesAirborne / 16)
-          if (factor > 2) factor = 2
-          // The C++ does not ask whether there is dust.
-          if (dustEffect) {
-            dustEffect.setSizeMultiplier(factor * SIZE_CAP)
-            dustEffect.trigger()
-          }
-          this.m_landingSound.setObjectID(obj.getID())
-          G.TheAudio!.addAudioEvent(this.m_landingSound)
-        }
-      }
-      if (powerslideEffect) {
-        if (physics.getTurning() === PhysicsTurningType.TURN_NONE) {
-          powerslideEffect.stop()
-        } else {
-          this.m_isPowersliding = true
-          powerslideEffect.start()
-        }
-      }
-      if (dirtEffect) {
-        // The C++ starts it each time and stops it again.
-        if (!accelerating || speed > 2) dirtEffect.stop()
-        else dirtEffect.start()
-      }
-    } else {
-      this.enableEmitters(false)
-    }
-
-    if (!wasPowersliding && this.m_isPowersliding) {
-      // start sound
-      this.m_powerslideSound.setObjectID(obj.getID())
-      this.m_powerslideSound.setPlayingHandle(G.TheAudio!.addAudioEvent(this.m_powerslideSound))
-    } else if (wasPowersliding && !this.m_isPowersliding) {
-      G.TheAudio!.removeAudioEvent(this.m_powerslideSound.getPlayingHandle())
-    }
+    this.raiseDust(obj, physics, speed, wheelInfo?.m_framesAirborne ?? 0)
   }
 
   override xfer(xfer: Xfer | null): void {

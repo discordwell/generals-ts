@@ -22,7 +22,7 @@
 // constructor, where a saved game that is loaded afterwards brings systems with the same numbers.
 
 import {
-  Coord3D, type Drawable, type FieldParse, G, INI, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
+  type PhysicsBehavior, Coord3D, type Drawable, type FieldParse, G, INI, type Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, ParticleSystemID, PhysicsTurningType,
   type LinearOffsetTextureMapperClass, type RenderObjClass, RenderObjClass_CLASSID_MESH, StaticNameKey, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type Thing, Vector2,
   W3DModelDraw, W3DModelDrawModuleData, type Xfer, ref, startsWithNoCase, sum2,
 } from './all.ts'
@@ -239,27 +239,11 @@ export class W3DTankDraw extends W3DModelDraw {
     this.updateTreadObjects()
   }
 
-  /** Map behavior states into W3D animations. */
-  override doDrawModule(transformMtx: Matrix3D | null): void {
+  /** if tank is moving, kick up dust and debris. A part of doDrawModule, for whoever draws the tank itself elsewhere (src/rust/lent.ts) */
+  raiseDust(physics: PhysicsBehavior): void {
     const DEBRIS_THRESHOLD = fround(0.00001)
-
-    let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
-    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
-    if (frozen) return
-    if (this.getRenderObject() === null) return
-    if (this.getRenderObject() !== this.m_prevRenderObj) this.updateTreadObjects()
-
-    // get object from logic
-    const obj = this.getDrawable()!.getObject()
-    if (obj === null) return
-
-    // get object physics state
-    const physics = obj.getPhysics()
-    if (physics === null) return
-
     const vel = physics.getVelocity()
 
-    // if tank is moving, kick up dust and debris
     let velMag = sum2(vel.x, vel.x, vel.y, vel.y) // only care about moving on the ground
 
     this.createTreadEmitters()
@@ -284,6 +268,25 @@ export class W3DTankDraw extends W3DModelDraw {
         particleSys.setBurstCountMultiplier(velMult.z)
       }
     }
+  }
+
+  /** Map behavior states into W3D animations. */
+  override doDrawModule(transformMtx: Matrix3D | null): void {
+    let frozen = G.TheTacticalView!.isTimeFrozen() && !G.TheTacticalView!.isCameraMovementFinished()
+    frozen = frozen || G.TheScriptEngine!.isTimeFrozenScript()
+    if (frozen) return
+    if (this.getRenderObject() === null) return
+    if (this.getRenderObject() !== this.m_prevRenderObj) this.updateTreadObjects()
+
+    // get object from logic
+    const obj = this.getDrawable()!.getObject()
+    if (obj === null) return
+
+    // get object physics state
+    const physics = obj.getPhysics()
+    if (physics === null) return
+
+    this.raiseDust(physics)
 
     // Update movement of treads
     if (this.m_treadCount) {
