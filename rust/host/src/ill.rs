@@ -1,4 +1,4 @@
-//! Guests who mean ill, in a real match without lines: they name whoever they have ever seen, in any order that there is and with any number in it, often, and with bits turned in the bytes. What stops the match, or takes long, would do so on the evening.
+//! Guests who mean ill, in a real match without lines: they name whoever they have ever seen, in any order that there is and with any number in it, often, and with bits turned in the bytes. What stops the match, or takes long, would do so on the evening. And what their letters tell them is held against what the engine lets each of them see.
 //!
 //!     host ill units=500 [chosen=20]     what each kind of order costs that one of them gives to all his units, or to so many of them, in every step
 //!     host ill map=Meridian maps=maps people=4 computers=2 seeds=1-5 minutes=2 each=40     `each`: in so many of 100 steps each of them gives an order, or several. The last words say what took the longest
@@ -6,7 +6,7 @@
 use crate::game::{self, Game};
 use crate::hand::Hand;
 use crate::{Words, made};
-use door::{Door, Limit, Viewer, Who};
+use door::{Door, Limit, Viewer, Who, witness};
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -384,7 +384,7 @@ impl Guest {
         }
     }
     /// His next letter, and whether his page could read it. One of 30 is lost.
-    fn reads(&mut self, dice: &mut Dice, door: &Door) -> bool {
+    fn reads(&mut self, dice: &mut Dice, w: &mut World, door: &Door, told: &mut Told) -> bool {
         self.viewer.look(door);
         if self.page.is_none() {
             self.viewer.again();
@@ -396,16 +396,89 @@ impl Guest {
             return true;
         }
         let Some(page) = &mut self.page else { return false };
-        let isRead = page.read(&letter).is_ok();
+        let came = page.read(&letter);
+        let isRead = came.is_ok();
         if !isRead {
             println!("    {}: a letter of {} bytes cannot be read, behind {}, it goes on from {} before", self.player, letter.len(), page.newest, letter[2])
         }
         let (newest, before) = page.confirmation();
         self.viewer.confirm(newest, before);
+        if let Ok(Some(letter)) = &came
+            && self.player != door::WATCHER
+        {
+            told.hold(w, door, self.player, letter)
+        }
         if !isRead {
             self.page = None
         }
         isRead
+    }
+}
+
+/// What the letters have told of others, held against what the engine lets each of them see
+#[derive(Default)]
+struct Told {
+    /// What no page would draw, and what is otherwise than it is told: how often, and where first
+    wrong: BTreeMap<(u16, &'static str), (usize, String)>,
+    /// Who stands on whose page, by his name there, and since which look
+    since: BTreeMap<(u8, u16), (u16, i32)>,
+    /// Who was there for no longer than a person needs to see him: a program would know of him all the same.
+    short: BTreeMap<u16, usize>,
+}
+impl Told {
+    fn hold(&mut self, w: &mut World, door: &Door, player: u8, letter: &seen::Letter) {
+        const SHORT: i32 = 3;
+        let (shown, frame) = (witness::shownTo(w, door, player), door.world.frame);
+        let place = |row: &seen::Row| [F::X, F::Y, F::LOOK, F::OWNER, F::ANGLE].map(|field| row[field]);
+        let mut rows = BTreeMap::<[i32; 5], Vec<usize>>::new();
+        for i in (0..shown.len()).filter(|i| shown[*i]) {
+            rows.entry(place(&seen::rowOf(&door.world, i, player, 0))).or_default().push(i)
+        }
+        for (name, listed) in &letter.listed {
+            let Some(row) = listed.row() else {
+                if let Some((look, _)) = self.since.remove(&(player, *name)).filter(|(_, since)| frame - since <= SHORT) {
+                    *self.short.entry(look).or_default() += 1
+                }
+                continue;
+            };
+            let look = row[F::LOOK] as u16;
+            if matches!(listed, seen::Listed::New(_)) && row[F::OWNER] != i32::from(player) {
+                self.since.entry((player, *name)).or_insert((look, frame));
+            }
+            // Of what is his own he may know all.
+            if row[F::OWNER] == i32::from(player) {
+                continue;
+            }
+            // A house stays on his page as he saw it last.
+            let isHouse = row[F::MARKS] & i32::from(M::BUILDING) != 0;
+            let fault = match rows.get(&place(row)) {
+                // Several may stand in one place.
+                Some(all) => all.iter().map(|i| witness::lie(w, door, *i, player, row)).min().flatten(),
+                None => (!isHouse).then_some("no page would draw it"),
+            };
+            if let Some(fault) = fault {
+                let first = || format!("player {player}, frame {frame}, {row:?}");
+                self.wrong.entry((look, fault)).or_insert_with(|| (0, first())).0 += 1
+            }
+        }
+    }
+    /// Whether nothing was wrong
+    fn say(&self, w: &World) -> bool {
+        let rules = w.rules::<Rules>();
+        let name = |look: u16| {
+            let it = rules.TheThingFactory.iter().map(|(_, it)| it).find(|it| it.m_templateID == look);
+            it.map_or(String::new(), |it| String::from_utf8_lossy(&it.m_nameString).into_owned())
+        };
+        for ((look, fault), (count, first)) in &self.wrong {
+            println!("    {count} times {fault}: {} (first {first})", name(*look))
+        }
+        let mut short: Vec<(usize, String)> = self.short.iter().map(|(look, count)| (*count, name(*look))).collect();
+        short.sort_by(|a, b| b.cmp(a));
+        println!(
+            "    told and gone within a tenth of a second: {}",
+            short.iter().take(24).map(|(count, name)| format!("{count} {name}")).collect::<Vec<_>>().join(", ")
+        );
+        self.wrong.is_empty()
     }
 }
 
@@ -504,7 +577,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     let mut watcher =
         Guest { player: door::WATCHER, viewer: Viewer::new(Who::Watcher, seed, Limit::default()), page: None, last: vec![0], given: 0, hand: Hand::new(began) };
     let (mut slowest, mut times, mut unread, mut carried) = (Vec::<(f64, u32, String)>::new(), Vec::new(), 0, 0);
-    let first = game.state().len();
+    let (first, mut told) = (game.state().len(), Told::default());
     for step in 0..seconds * setup.steps {
         let mut orders = Vec::new();
         // By the clock of the match, and so the same each time
@@ -534,7 +607,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
         }
         if step % (setup.steps / 30) == 0 {
             door.look(&mut game.world);
-            unread += guests.iter_mut().chain([&mut watcher]).filter_map(|it| (!it.reads(dice, &door)).then_some(())).count()
+            unread += guests.iter_mut().chain([&mut watcher]).filter_map(|it| (!it.reads(dice, &mut game.world, &door, &mut told)).then_some(())).count()
         }
     }
     times.sort_by(f64::total_cmp);
@@ -550,7 +623,7 @@ fn play(words: &Words, files: &Arc<files::FileSystem>, seed: u32) -> std::result
     for (took, step, orders) in slowest {
         println!("    {took:.1} ms in step {step}: {orders}")
     }
-    Ok(unread == 0)
+    Ok(told.say(&game.world) && unread == 0)
 }
 
 /// Milliseconds for which this thread has been at work: other programs on the machine do not count.
@@ -591,7 +664,7 @@ fn weigh(words: &Words, files: &Arc<files::FileSystem>) -> std::result::Result<(
             most = if took > most { took } else { most };
             if step % 2 == 0 {
                 door.look(&mut game.world);
-                guest.reads(dice, &door);
+                guest.reads(dice, &mut game.world, &door, &mut Told::default());
             }
         }
         (all / f64::from(setup.steps), most)

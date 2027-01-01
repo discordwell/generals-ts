@@ -141,6 +141,18 @@ Object Spy
     InnateStealth = Yes
   End
 End
+PlayerTemplate Desert
+  PlayableSide = Yes
+  BeaconName = Beacon
+End
+Object Beacon
+  KindOf = IMMOBILE
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = Beacon
+    End
+  End
+End
 Object Trap
   KindOf = BOOBY_TRAP NO_COLLIDE MINE
 End
@@ -251,6 +263,21 @@ fn who_hides_at_once_is_told_to_no_stranger_in_the_step_of_his_birth() {
         seen.dedup();
         assert_eq!(seen, [[[true, false], [true, true]], [[true, false], [true, false]]], "{order:?}")
     }
+}
+
+/// Where somebody wants to meet his friends the others do not read, and their pages show nothing there, as in the original.
+#[test]
+fn a_beacon_is_known_to_its_own_side_alone() {
+    let (mut w, all) = game(Order::Fast(1), &["Beacon", "Car"]);
+    w.now_nobody(|w| (1..3).for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player)));
+    logic::update(&mut w);
+    let mut door = Door::new(&mut w);
+    door.look(&mut w);
+    let seen = [all[0], all[1]].map(|it| {
+        let row = door.world.things.iter().position(|row| row.id == w.number(it)).unwrap();
+        [1, 2].map(|player| door.world.seenBy[row] >> player & 1 == 1)
+    });
+    assert_eq!(seen, [[true, false], [true, true]])
 }
 
 /// The row in which this player is told of a thing, but for its place on the map, the notes about it that he may read, and what goes on with it that he hears of when he meets it

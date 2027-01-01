@@ -15,6 +15,7 @@ mod matches;
 mod notes;
 mod orders;
 mod viewer;
+pub mod witness;
 pub use arena::Arena;
 pub use book::{bookOf, groundOf};
 pub use capture::{Door, WATCHER};

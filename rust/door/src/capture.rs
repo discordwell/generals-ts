@@ -429,13 +429,18 @@ impl Door {
         let is = |kind: KindOfType| template.m_kindof.test(kind);
         let mark = |kind: KindOfType, mark: u16| if is(kind) { mark } else { 0 };
         let look = template.m_templateID;
+        // Where somebody wants to meet his friends is theirs to know: nobody else's page shows it.
+        let isBeacon = rules(w).ThePlayerTemplateStore.iter().any(|(_, side)| side.m_beaconTemplate == *template.getName());
         // A mine in the fog is not remembered.
         let fixed = if is(KindOfType::KINDOF_MINE) { 0 } else { mark(KindOfType::KINDOF_IMMOBILE, M::BUILDING) };
         Twin {
             kind: kindOf(w, it),
             look,
             seemsLook: self.frontOf(look),
-            marks: fixed | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT) | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
+            marks: fixed
+                | if isBeacon { M::INSIDE } else { 0 }
+                | mark(KindOfType::KINDOF_PROJECTILE, M::SHOT)
+                | mark(KindOfType::KINDOF_ALWAYS_VISIBLE, M::ALWAYS),
             flies: is(KindOfType::KINDOF_PROJECTILE) || is(KindOfType::KINDOF_AIRCRAFT),
             row: u32::MAX,
             isStill: fixed != 0
