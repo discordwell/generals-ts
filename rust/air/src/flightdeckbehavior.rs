@@ -431,6 +431,10 @@ impl FlightDeckBehavior {
 
     fn turn(w: &mut Now, me: Obj, this: Deck) {
         Self::purgeDead(w, this);
+        // One that is still being built, or is sold before it knows its places, has none. The C++ reads behind the end of the empty list.
+        if !w[this].m_gotInfo {
+            return;
+        }
         let (d, now) = (data::<FlightDeckBehaviorModuleData>(w, this), w.getFrame());
         if now >= w[this].m_nextHealFrame {
             let healing = w[this].m_healing.clone();
