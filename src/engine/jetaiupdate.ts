@@ -620,8 +620,12 @@ class JetTakeoffOrLandingState extends AIFollowPathState {
       // calcPPInfo sets nothing if the airfield has given our place away.
       ppinfo.runwayEnd.zero()
       ppinfo.runwayTakeoffDist = 0
-      // A fault of the C++: without an airfield it stops here too.
-      pp!.calcPPInfo(jet.getID(), ppinfo)
+      // The C++ stops here when the airfield is sold or destroyed while somebody takes off. He has all his lift then, as in the engine in Rust.
+      if (!pp) {
+        jetAI.getCurLocomotor()!.setMaxLift(this.m_maxLift)
+        return super.update()
+      }
+      pp.calcPPInfo(jet.getID(), ppinfo)
       const vector = scratchVector.set(ppinfo.runwayEnd)
       vector.sub(jet.getPosition()!)
       const dist = vector.length()

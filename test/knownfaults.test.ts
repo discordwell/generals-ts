@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
 import {
-  AIDockProcessDockState, AIEnterState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
+  AIDockProcessDockState, AIEnterState, AIFollowPathState, AIGroup, AIUpdateInterface, AttackNugget, BattlePlanBonuses, BattlePlanStatus, BattlePlanUpdate, BuildAssistant, BuildAssistant_LocalLegalToBuildOptions, CommandSourceType, Coord3D, CrateCollide, DisabledType, DozerAIUpdate, DozerPrimaryStateMachine, DozerTask, Energy, G, GeometryInfo, GeometryType, JetAIUpdate, leaveWalls, LegalBuildCode, lookForOtherWays, Object as GameObject,
   ObjectStatusTypes, OCLSpecialPower, OCLUpdate, PathfindZoneManager_UNINITIALIZED_ZONE, Pro, REPAIRS, ProductionEntry, ProductionUpdate, SpecialPowerModule, StateReturnType, StealthUpdate, TunnelContain, wayOutOfSite, Weapon, WeaponSet, WeaponStatus, AIGuardMachine, DemoTrapUpdate, KindOfType, PathfindCell_CellType, Pathfinder, PartitionFilterRejectByObjectStatus, Relationship, WeaponTemplate, GuardMode, type PartitionFilter, GameLogic, GameMessage, GameMessage_Type,
 } from '../src/engine/all.ts'
 
@@ -475,4 +475,17 @@ test('an order that the screen does not offer is left out of every game and not 
     logic.processCommandList({ getFirstMessage: () => order } as never)
     return carriedOut
   }), [1, 0])
+})
+
+test('a jet whose airfield is sold or destroyed while it takes off flies on, where the original ends', t => {
+  t.mock.method(AIFollowPathState.prototype, 'update', () => StateReturnType.STATE_CONTINUE)
+  G.TheGameLogic = quiet({ findObjectByID: () => null })
+  let lift = 0
+  const ai = quiet({ getCurLocomotor: () => quiet({ setMaxLift: (to: number) => void (lift = to) }) })
+  const jet = quiet<GameObject>({ getAIUpdateInterface: () => ai, getAI: () => ai, isEffectivelyDead: () => false, getProducerID: () => 7, getPosition: () => new Coord3D() })
+  const jetAI: JetAIUpdate = Object.create(JetAIUpdate.prototype), TAKING_OFF = 1005
+  Object.assign(jetAI, { getObject: () => jet, getJetAIUpdateModuleData: () => ({ m_needsRunway: true }) })
+  const state = Object.assign(jetAI.makeStateMachine()!.internalGetState(TAKING_OFF), { m_maxLift: 100 })
+  assert.equal(state.update(), StateReturnType.STATE_CONTINUE)
+  assert.equal(lift, 100)
 })
