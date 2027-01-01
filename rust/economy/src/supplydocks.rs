@@ -121,6 +121,7 @@ impl SupplyCenterDockUpdate {
         if value > 0 {
             Money::deposit(w, player, value as u32);
             ScoreKeeper::addMoneyEarned(w, player, value);
+            showDone(w, Done::Paid, docker, Some(us), value);
             if data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames > 0
                 && w[us].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
             {

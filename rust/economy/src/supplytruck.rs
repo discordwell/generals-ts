@@ -24,6 +24,7 @@ use crate::*;
 use ai::AIUpdateInterfaceMembers;
 use bitflags::KindOfMaskType;
 use enums::*;
+use math::basetype::Coord3D;
 use object::*;
 use players::*;
 use world::{Is, Mine, W};
@@ -192,11 +193,23 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             *boxes -= has as i32;
             has
         },
-        gainOneBox: |w, this, _| {
+        gainOneBox: |w, this, remainingStock| {
             let most = T::delays(data::<T::Data>(w, this)).maxBoxes;
             let boxes = w[this.cast::<T>()].load().boxes;
             let hasRoom = *boxes < most;
             *boxes += hasRoom as i32;
+            // if I just took the last box, i will announce that this supply source is now empty, unless the best one is not considerably far from it
+            if hasRoom && remainingStock == 0 {
+                let me = buildingOf(w, this.up());
+                let near = SupplyTruckInterface::getWarehouseScanDistance(w, this) / 4.0;
+                let isNear = |it: Obj| {
+                    let (a, b) = (w[me].getPosition(), w[it].getPosition());
+                    Coord3D { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }.length() <= near
+                };
+                if !findBestDock(w, me, true).is_some_and(isNear) {
+                    showDone(w, Done::NoMoreSupplies, me, None, 0)
+                }
+            }
             hasRoom
         },
         isAvailableForSupplying: |_, _| true,

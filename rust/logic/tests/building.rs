@@ -444,6 +444,24 @@ fn a_site_is_repaired() {
     b.until(20 * SECOND, |b| b.isFinished(site));
 }
 
+/// Who gives up leaves what he has to an ally that still lives, and has lost.
+#[test]
+fn who_gives_up_leaves_it_to_his_ally() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let ally = b.w.the::<PlayerList>().getNthPlayer(2);
+        for (one, other) in [(1, 2), (2, 1)] {
+            b.w.the_mut::<PlayerList>().setPlayerRelationship(one, other, Relationship::ALLIES)
+        }
+        let (plant, his) = (b.have(b.plant, 0.0, 0.0), b.put(b.plant, 2, 200.0, 0.0));
+        b.w.now_nobody(|w| Player_selfDestruct(w, 1, true));
+        b.steps(2);
+        assert_eq!([plant, his].map(|it| b.w.now(it, |w| Object::getControllingPlayer(w, it))), [Some(ally); 2]);
+        assert!(b.w[ally].m_money.countMoney() == 5000 && b.money() == 0 && b.w[ally].m_energy.m_energyProduction == 10, "{order:?}");
+        assert!(b.w[b.me].m_isPlayerDead && !b.w[ally].m_isPlayerDead)
+    }
+}
+
 /// Whoever has nothing left has lost, and what he still has goes with him. Then the other one has won.
 #[test]
 fn who_has_nothing_left_has_lost() {

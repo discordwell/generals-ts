@@ -262,6 +262,8 @@ async function construct(role: Role, frames: number): Promise<void> {
   for (let left = frames; left > 0 && !(await lookAround()).mine.find(it => it.id === placed.id)?.isReady; left--) await wait(20)
   const after = await lookAround()
   check(after.mine.find(it => it.id === placed.id)?.isReady ?? false, `the dozer builds ${button.thing} for ${button.cost}: the money went from ${before.money} to ${after.money}, the power from ${before.power} to ${after.power}`)
+  const words = await game.ask(() => eyes.message())
+  check(words !== '', `and the screen says "${words}"`)
   await shot(`built-${role}`)
 }
 async function produce(role: Role, isWanted: (button: { role: Role; cost: number }) => boolean): Promise<void> {

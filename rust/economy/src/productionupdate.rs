@@ -483,7 +483,9 @@ impl ProductionUpdate {
                 w[this].setFlag(Condition::MODELCONDITION_CONSTRUCTION_COMPLETE)
             }
             if isOpen {
-                Self::makeUnit(w, player, building, thing, exit, exitDoor);
+                let isFirst = w[this].m_productionQueue[0].m_productionQuantityProduced == 0;
+                let newObj = Self::makeUnit(w, player, building, thing, exit, exitDoor);
+                showDone(w, Done::Made, newObj, Some(building), isFirst as i32);
                 // since we successfully exited via this door, we should NOT call unreserveDoorForExit when we toss this production entry, and the next one needs a door anew.
                 let production = &mut w[this].m_productionQueue[0];
                 production.m_exitDoor = ExitDoorType::DOOR_NONE_AVAILABLE;
@@ -494,7 +496,7 @@ impl ProductionUpdate {
             Self::removeFromProductionQueue(w, this, 0)
         }
     }
-    fn makeUnit(w: &mut Now, player: Idx<Player>, building: Obj, thing: ThingTemplateRef, exit: Idx<BehaviorModule>, exitDoor: ExitDoorType) {
+    fn makeUnit(w: &mut Now, player: Idx<Player>, building: Obj, thing: ThingTemplateRef, exit: Idx<BehaviorModule>, exitDoor: ExitDoorType) -> Obj {
         let team = w[player].m_defaultTeam;
         let newObj = TheThingFactory_newObject(w, thing, team);
         w[newObj].m_producerID = w.getID(building);
@@ -502,7 +504,8 @@ impl ProductionUpdate {
         ExitInterface::exitObjectViaDoor(w, exit, newObj, exitDoor);
         Player::onUnitCreated(w, player, Some(building), newObj);
         // onCreates have been called on newObj, and after that the owner was set, so now is the time to call the game side of CreateModules
-        onBuildComplete(w, newObj)
+        onBuildComplete(w, newObj);
+        newObj
     }
     fn giveUpgrade(w: &mut Now, this: Idx<ProductionUpdate>) {
         let building = buildingOf(w, this.up());
@@ -518,6 +521,8 @@ impl ProductionUpdate {
                 Object::giveUpgrade(w, building, upgrade)
             }
         }
+        let name = rules(w).TheNameKeyGenerator.findKey(&template.m_name);
+        showDone(w, Done::Researched, building, None, name.map_or(0, |name| name.0));
         Self::removeFromProductionQueue(w, this, 0)
     }
 }

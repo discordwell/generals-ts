@@ -2,6 +2,7 @@
 //!
 //! What changes a player is a deed (`&mut Now`): he has no turn, and what he has is shared by all who are his.
 
+mod beacon;
 mod buildcost;
 mod energy;
 mod money;
@@ -13,6 +14,7 @@ mod scorekeeper;
 mod team;
 mod upgrade;
 mod victoryconditions;
+pub use beacon::*;
 pub use buildcost::*;
 pub use energy::*;
 pub use money::*;
@@ -50,6 +52,13 @@ pub fn fill() {
     });
     slots::Player_isLogicalRetaliationModeEnabled.fill(|w, player| w[getNthPlayer(w, player)].m_logicalRetaliationModeEnabled);
     slots::Object_giveVeterancyUpgrade.fill(Object::giveVeterancyUpgrade);
+    slots::Player_transferAssetsFromThat.fill(|w, player, that| {
+        let (player, that) = (getNthPlayer(w, player), getNthPlayer(w, that));
+        Player::transferAssetsFromThat(w, player, that)
+    });
+    slots::Player_selfDestruct.fill(selfDestruct);
+    slots::Player_placeBeacon.fill(placeBeacon);
+    slots::Player_removeBeacons.fill(removeBeacons);
     slots::Player_killPlayer.fill(|w, player| {
         let player = getNthPlayer(w, player);
         Player::killPlayer(w, player)

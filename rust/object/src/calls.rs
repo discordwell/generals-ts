@@ -361,7 +361,12 @@ calls! {
     fn Player_attemptToPurchaseScience(w: &mut Now, player: u8, science: ScienceType);
     fn Player_setLogicalRetaliationModeEnabled(w: &mut Now, player: u8, set: bool);
     fn Player_killPlayer(w: &mut Now, player: u8);
+    /// All his units and his money, but not his beacons
     fn Player_transferAssetsFromThat(w: &mut Now, player: u8, that: u8);
+    /// MSG_SELF_DESTRUCT: he gives up. What he has goes to a living ally first, if he says so.
+    fn Player_selfDestruct(w: &mut Now, player: u8, transfersToAlly: bool);
+    fn Player_placeBeacon(w: &mut Now, player: u8, pos: &Coord3D);
+    fn Player_removeBeacons(w: &mut Now, player: u8, selected: &[Obj]);
     // special powers
     fn AIGroup_groupDoSpecialPower(w: &mut Now, group: &[Obj], specialPowerID: u32, commandOptions: u32);
     fn AIGroup_groupDoSpecialPowerAtLocation(w: &mut Now, group: &[Obj], specialPowerID: u32, location: &Coord3D, angle: Real, objectInWay: Option<Obj>, commandOptions: u32);

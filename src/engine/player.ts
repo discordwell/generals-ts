@@ -1181,7 +1181,11 @@ export class Player extends Snapshot {
     // the GUI needs to re-evaluate the information being displayed to the user now
     if (G.TheControlBar) G.TheControlBar.markUIDirty()
 
-    // This object may require us to play some EVA sounds.
+    this.tellOfSuperweapon(structure)
+  }
+
+  /** This object may require us to play some EVA sounds. */
+  tellOfSuperweapon(structure: Object): void {
     if (structure.m_interfaces.m_specialPower.some(sp => isPowerForbidden(structure, sp.getSpecialPowerTemplate()))) return
     const localPlayer = G.ThePlayerList!.getLocalPlayer()!
     // Generals warns of an enemy's only.

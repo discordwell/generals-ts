@@ -471,7 +471,8 @@ fn build<T: Dozer>(w: &mut W, this: Mine<T>, goalObject: Obj) -> StateReturn {
     }
     // if we're moving to the build dock location, when we become idle we are there
     if w[this].work().m_buildSubTask == DozerBuildSubTask::DOZER_MOVING_TO_BUILD_DOCK_LOCATION && AIInterface::isIdle(w, ai.idx()) {
-        w[this].work_mut().m_buildSubTask = DozerBuildSubTask::DOZER_DO_BUILD_AT_DOCK
+        w[this].work_mut().m_buildSubTask = DozerBuildSubTask::DOZER_DO_BUILD_AT_DOCK;
+        showDone(w, Done::WorkBegins, goalObject, Some(me), 0)
     }
     // only do the build if we've moved into the dock position
     if w[this].work().m_buildSubTask != DozerBuildSubTask::DOZER_DO_BUILD_AT_DOCK {
@@ -532,7 +533,9 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     // Creation is another valid and essential time to call this.  This building now Looks.
     Object_handlePartitionCellMaintenance(w, goalObject);
     // UnderConstruction just cleared, so update our upgrades
-    Object::updateUpgradeModules(w, goalObject)
+    Object::updateUpgradeModules(w, goalObject);
+    showDone(w, Done::WorkEnds, goalObject, Some(dozer), 0);
+    showDone(w, Done::Built, goalObject, Some(dozer), 0)
 }
 
 fn repair<T: Dozer>(w: &mut W, this: Mine<T>, goalObject: Obj) -> StateReturn {
@@ -540,6 +543,7 @@ fn repair<T: Dozer>(w: &mut W, this: Mine<T>, goalObject: Obj) -> StateReturn {
     let Some(body) = Object::getActiveBody(w, goalObject) else { return Failure };
     // check for fully "repaired"
     if w[body].m_currentHealth == w[body].m_maxHealth {
+        showDone(w, Done::Repaired, goalObject, Some(me), 0);
         return Success;
     }
     showWork(w, true);

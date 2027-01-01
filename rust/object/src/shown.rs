@@ -52,7 +52,38 @@ pub enum Seen {
     Uplink { who: ObjectID, status: PUCStatus, laser: LaserStatus, at: Coord3D, scorch: bool },
     /// Something at a place that a player should look at: RadarEventType
     Radar { event: i32, who: ObjectID, pos: Coord3D },
+    /// In the base of a player something is done: words, voices, floating numbers and marks on the radar are the page's (src/rust/base.ts). What `who`, `by` and `number` are says each kind.
+    Done { what: Done, who: ObjectID, by: ObjectID, number: i32 },
 }
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Done {
+    /// The dozer `by` begins to hammer on the building `who`, and ends.
+    WorkBegins,
+    WorkEnds,
+    /// The building `who` stands, by the dozer `by`.
+    Built,
+    /// The same of every finished building, also of one that no dozer has built
+    Stands,
+    Repaired,
+    /// The unit `who` comes out of `by`. `number` is 1 for the first of those that were ordered together.
+    Made,
+    /// The upgrade with the key `number` is there, in the building `who`.
+    Researched,
+    /// The truck `who` has brought `number` dollars to `by`.
+    Paid,
+    /// The truck `who` has taken the last box, and there is no other pile near by.
+    NoMoreSupplies,
+    /// `who` has got `number` dollars for somebody he has shot down.
+    Bounty,
+    /// The player `number` has a higher rank.
+    Promoted,
+    /// The beacon `who` of the player `number`, or why there is none
+    BeaconPlaced,
+    BeaconFailed,
+    TooManyBeacons,
+}
+
 pub const GREEN: u32 = 0xff00_ff00;
 pub const RED: u32 = 0xffff_0000;
 
@@ -74,7 +105,6 @@ pub fn show(w: &mut W, audience: Audience, seen: Seen) {
     let me = w.me().idx();
     w.then(rank::SHOWN, me, move |w| w.the_mut::<Shown>().0.push((audience, seen)))
 }
-
 /// A sound by its name, from whose turn it is. Nothing where the files give none.
 pub fn sound(w: &mut W, name: &AsciiString) {
     let me = w.me().idx();
@@ -139,4 +169,8 @@ pub fn infiltration(w: &mut W, at: Obj) {
         let (who, pos) = (w.getID(at), *w[at].getPosition());
         show(w, Audience::Player(player), Seen::Radar { event: RadarEventType::RADAR_EVENT_INFILTRATION.0, who, pos })
     }
+}
+pub fn showDone(w: &mut W, what: Done, who: Obj, by: Option<Obj>, number: i32) {
+    let (who, by) = (w.getID(who), by.map_or(ObjectID::INVALID_ID, |by| w.getID(by)));
+    show(w, Audience::All, Seen::Done { what, who, by, number })
 }

@@ -330,6 +330,8 @@ mod kind {
     pub const FLASH: u32 = 15;
     pub const UPLINK: u32 = 17;
     pub const RADAR: u32 = 18;
+    /// Done of object/src/shown.rs
+    pub const DONE: u32 = 40;
 }
 /// Its kind, for whom it is (two words), and what it says.
 fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
@@ -422,6 +424,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             begin(to, kind::RADAR);
             to.extend([*event as u32, who.0 as u32]);
             to.extend(coord(pos))
+        }
+        Seen::Done { what, who, by, number } => {
+            begin(to, kind::DONE);
+            to.extend([*what as u32, who.0 as u32, by.0 as u32, *number as u32])
         }
     }
 }

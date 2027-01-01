@@ -123,7 +123,7 @@ function getSingleObjectFromSelection(currentlySelectedGroup: AIGroup | null): O
 }
 
 /** The C++ has this twice, for a beacon that is placed and for one that is removed. */
-function hideBeacons(draw: Drawable): void {
+export function hideBeacons(draw: Drawable): void {
   const key = nameKeyClientUpdate.key()
   const clientModules = draw.getClientUpdateModules()
   if (clientModules) for (const m of clientModules) if (m.getModuleNameKey() === key) (m as BeaconClientUpdate).hideBeacon()

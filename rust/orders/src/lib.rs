@@ -304,20 +304,9 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         | Type::MSG_DO_SPECIAL_POWER_AT_OBJECT
         | Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => specialPower(w, msg, group),
 
-        Type::MSG_SELF_DESTRUCT => {
-            // transfer control to any living ally
-            let list = w.the::<PlayerList>();
-            let isAlly = |that: u8| {
-                that != player && list.getRelationship(player, that) == Relationship::ALLIES && list.getRelationship(that, player) == Relationship::ALLIES
-            };
-            let ally = (0..list.getPlayerCount() as u8).find(|that| isAlly(*that)).filter(|_| msg.getArgument(0).boolean());
-            w.now_nobody(|w| {
-                if let Some(ally) = ally {
-                    Player_transferAssetsFromThat(w, ally, player)
-                }
-                Player_killPlayer(w, player)
-            })
-        }
+        Type::MSG_SELF_DESTRUCT => w.now_nobody(|w| Player_selfDestruct(w, player, msg.getArgument(0).boolean())),
+        Type::MSG_PLACE_BEACON => w.now_nobody(|w| Player_placeBeacon(w, player, &at(0))),
+        Type::MSG_REMOVE_BEACON => toGroup(w, &|w| Player_removeBeacons(w, player, group)),
         Type::MSG_META_BEGIN_PATH_BUILD | Type::MSG_META_END_PATH_BUILD => notYet("waypoints"),
         _ => {}
     }

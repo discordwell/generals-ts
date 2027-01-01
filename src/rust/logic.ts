@@ -6,9 +6,10 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, type ObjectID, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
+import { seeDone } from './base.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
@@ -29,7 +30,7 @@ interface Exports {
 /** Bits of a thing's words: `has` in twins.rs. */
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192, POWERS = 1 << 20
 /** `kind` there. */
-const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9
+const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, DONE = 40
 
 /** Those that change nothing in the world, or only what the windows of this client ask for. They count here too. */
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
@@ -494,6 +495,11 @@ export class RustLogic {
       case EVA: {
         const message = words.int as EvaMessage
         if (audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) G.TheEva!.setShouldPlay(message)
+        break
+      }
+      case DONE: {
+        const what = words.int, who = words.int as ObjectID, by = words.int as ObjectID
+        seeDone(what, who, by, words.int)
         break
       }
       case MISSING: {

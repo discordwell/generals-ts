@@ -164,6 +164,7 @@ impl Player {
             ScoreKeeper::addMoneySpent(w, this, cost)
         }
         Object::friend_adjustPowerForPlayer(w, structure, true);
+        showDone(w, Done::Stands, structure, None, 0);
         if w[this].m_isSkirmishAI {
             notYet("AIPlayer.onStructureProduced")
         }
@@ -197,7 +198,7 @@ impl Player {
         }
         true
     }
-    pub fn doBountyForKill(w: &mut Now, this: Idx<Player>, _killer: Obj, victim: Obj) {
+    pub fn doBountyForKill(w: &mut Now, this: Idx<Player>, killer: Obj, victim: Obj) {
         // srj sez: per dustin, no experience (et al) for killing things under construction.
         if w[victim].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
             return;
@@ -207,7 +208,8 @@ impl Player {
         let bounty = REAL_TO_INT_CEIL(costToBuild as Real * w[this].m_cashBountyPercent - if w.isOptimized() { 0.0001 } else { 0.0 });
         if bounty != 0 {
             Money::deposit(w, this, bounty as u32);
-            ScoreKeeper::addMoneyEarned(w, this, bounty)
+            ScoreKeeper::addMoneyEarned(w, this, bounty);
+            showDone(w, Done::Bounty, killer, None, bounty)
         }
     }
     /// returns TRUE if the player gained/lost levels as a result.
@@ -272,6 +274,8 @@ impl Player {
         let player = &mut w[this];
         player.m_levelUp = ranks.getRankInfo(newLevel + 1).map_or(i32::MAX, |next| next.m_skillPointsNeeded);
         player.m_rankLevel = newLevel;
+        let number = player.m_playerIndex as i32;
+        show(w, Audience::All, Seen::Done { what: Done::Promoted, who: ObjectID::INVALID_ID, by: ObjectID::INVALID_ID, number });
         true
     }
 
