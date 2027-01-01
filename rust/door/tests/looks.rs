@@ -117,6 +117,30 @@ Object Ping
   Draw = W3DDefaultDraw Tag_1
   End
 End
+Object Charge
+  KindOf = MINE IMMOBILE
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = Charge
+    End
+  End
+  Behavior = StealthUpdate Tag_2
+    StealthDelay = 0
+    InnateStealth = Yes
+  End
+End
+Object Spy
+  KindOf = INFANTRY
+  Draw = W3DModelDraw Tag_1
+    ConditionState = NONE
+      Model = Spy
+    End
+  End
+  Behavior = StealthUpdate Tag_2
+    StealthDelay = 500
+    InnateStealth = Yes
+  End
+End
 Object Trap
   KindOf = BOOBY_TRAP NO_COLLIDE MINE
 End
@@ -196,6 +220,36 @@ fn what_draws_nothing_is_known_to_its_own_side_alone() {
         };
         assert_eq!([seen(all[0]), seen(all[1]), seen(all[2])], [[true, false], [true, false], [true, true]]);
         logic::update(&mut w)
+    }
+}
+
+/// A mine hides in the step behind the one in which it is laid. Whoever looks there is not told of it in between either: a program would keep the place for the whole match. Who needs a while to hide is seen until then.
+#[test]
+fn who_hides_at_once_is_told_to_no_stranger_in_the_step_of_his_birth() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let (mut w, cars) = game(order, &["Car"]);
+        w.now_nobody(|w| (1..3).for_each(|player| PartitionManager_revealMapForPlayerPermanently(w, player)));
+        logic::update(&mut w);
+        let mut door = Door::new(&mut w);
+        door.look(&mut w);
+        let born = ["Charge", "Spy"].map(|name| {
+            let rules = w.rules::<Rules>();
+            let template = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name.as_bytes()).unwrap());
+            let team = w[cars[0]].m_team;
+            w.now_nobody(|w| TheThingFactory_newObject(w, template, team))
+        });
+        let mut seen = Vec::new();
+        for _ in 0..40 {
+            door.look(&mut w);
+            seen.push(born.map(|it| {
+                let id = w.number(it);
+                let row = door.world.things.iter().position(|row| row.id == id).unwrap();
+                [1, 2].map(|player| door.world.seenBy[row] >> player & 1 == 1)
+            }));
+            logic::update(&mut w)
+        }
+        seen.dedup();
+        assert_eq!(seen, [[[true, false], [true, true]], [[true, false], [true, false]]], "{order:?}")
     }
 }
 

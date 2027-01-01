@@ -36,6 +36,10 @@ pub(crate) struct Twin {
     pub last: Option<Last>,
     /// As what it is disguised, and as whose. Who takes his disguise off forgets at once what it was, and is seen in it for half of that time yet.
     pub disguise: Option<(ThingTemplateRef, i32)>,
+    /// The step of the first look at it
+    since: u32,
+    /// It has only just come, and hides as soon as it is asked.
+    isBornHiding: bool,
 }
 /// All that can change of a thing that stands still and that its row says
 #[derive(Clone, Default, PartialEq)]
@@ -459,7 +463,8 @@ impl Door {
     }
     /// For a test: nobody sees it, though it is there.
     pub fn isHidden(&self, id: u32) -> bool {
-        self.heard.hidden.contains(&id)
+        let place = self.places.get(id as usize).and_then(|place| place.checked_sub(1));
+        self.heard.hidden.contains(&id) || place.is_some_and(|place| self.twins[place as usize].isBornHiding)
     }
     /// The row of a thing by its number, if it is there
     pub(crate) fn rowOfID(&self, id: ObjectID) -> Option<u32> {
@@ -545,6 +550,11 @@ fn progressOf(w: &W, kind: &Kind) -> u16 {
     let first = kind.production.and_then(|production| w[production].m_productionQueue.first());
     first.map_or(0, |entry| 1 + entry.m_percentComplete as u16)
 }
+/// Nothing keeps it from hiding when it is asked next, as far as can be said without asking.
+fn hidesNext(w: &W, it: Obj) -> bool {
+    w[it].m_stealth.map(|stealth| &w[stealth]).is_some_and(|stealth| stealth.m_enabled && stealth.m_stealthAllowedFrame <= w.getFrame().wrapping_add(1))
+        && StealthUpdate_allowedToStealth(w, it)
+}
 fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thing {
     let me = &w[it];
     let is = |status: ObjectStatusTypes| me.testStatus(status);
@@ -555,8 +565,13 @@ fn rowOf(w: &W, it: Obj, twin: &mut Twin, pictures: &[u128], passed: i32) -> Thi
     });
     let disguise = twin.disguise;
     let isDead = me.isEffectivelyDead();
+    // A mine stands open in the step in which it is laid. Of that a person sees one picture at most, and a letter would tell its place for the whole match.
+    if twin.last.is_none() {
+        twin.since = w.getFrame()
+    }
+    twin.isBornHiding = w.getFrame() <= twin.since + 1 && hidesNext(w, it);
     let mark = |is: bool, mark: u16| if is { mark } else { 0 };
-    let hides = is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !isDead && disguise.is_none();
+    let hides = (is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) || twin.isBornHiding) && !isDead && disguise.is_none();
     let isFound = is(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
     let carried = me
         .m_containedBy
