@@ -70,7 +70,7 @@ far one round carries him, so that his feet do not slide at any speed, and `step
 |---|---|
 | `stand`, `look_about`, `shift_weight`, `helmet` | waiting; all begin and end in the same pose, so each may follow each |
 | `walk`, `run` | rounds of two steps |
-| `aim`, `fire`, `burst` | `aim` is a round. The shot leaves in the first picture of the others, and they end in `aim`. `burst` is three shots, a tenth of a second between them |
+| `aim`, `fire` | `aim` is a round. The shot leaves in the first picture of `fire`, which ends in `aim` and begins anew with each shot |
 | `load` | in the quiet: a new tube, another magazine. From `stand` to `stand` |
 | `hurt`, `wounded`, `limp` | a blow that does not fell him; waiting and going with a bad wound |
 | `die_back`, `die_front`, `die_spin`, `die_poison`, `burning` | shot, the last of them by gas; `burning` is a round of a mad run |

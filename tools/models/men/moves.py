@@ -289,7 +289,7 @@ CARRY['tube'] |= dict(aim=AIM, aim_feet=AIM_FEET, sight=TO_SIGHT, run=Hold('ches
 # ---------------------------------------------------------------- the other ways to carry something
 LONG = {**CARRY['rifle']}
 carried('long', {'load': (.85, 0, -.1), 'muzzle': (8, 0, .6)}, {'hips.place': (-.05, -.16, 7.6), 'hips.turn': (-6, 0, 2), 'back.turn': (2, 1, -2), 'look.turn': (8, 1, 0)}, EASE_FEET,
-    Hold('chest', (1.55, -1.1, -1.35), (.34, .62, .7), (-.7, -.2, .55)), left=Hold('weapon', (2.5, .02, .25), (-.25, -1, .25), (1, -.2, .1)), right=RIFLE_HANDS['right'], rest=(88, .35),
+    Hold('chest', (1.55, -1.1, -1.35), (.3, .7, .65), (-.95, .19, .23)), left=Hold('weapon', (2.5, .02, .25), (-.25, -1, .25), (1, -.2, .1)), right=RIFLE_HANDS['right'], rest=(88, .35),
     aim=CARRY['rifle']['aim'], aim_feet=CARRY['rifle']['aim_feet'], eye=(-1.35, 0, 1.3), aim_left=Hold('weapon', (2.2, .04, .2), (.5, -.8, .4), (.8, .6, .1)),
     run=Hold('chest', (1.75, -1.1, -.6), (.42, .74, .52), (-.4, -.1, .9)), strap=RIFLE_HANDS['right'], slung=Hold('chest', (.95, -2.5, -2.85), (.72, .2, -.66), (.66, .1, .72)), fall=Hold('chest', (3.0, -2.6, -.3), (.55, .7, -.45), (-.4, .2, .9)))
 # a launcher with both grips below it, one behind the other: rocket launchers of the east. The rocket in its mouth is the `load`
@@ -483,8 +483,8 @@ def but(fs, *names): return {k: f for k, f in fs.items() if k not in names}
 # Names are those that rust/draw/src/men_play.rs asks for: unpack, pack, ready, strike, busy and so on are what the states of the game's units are called there.
 SETS = {'tube': ALL | dict(walk=lambda c: tube_walk(), run=lambda c: tube_run(), stand=lambda c: tube_stand(), aim=lambda c: tube_aim(), fire=lambda c: tube_fire(), load=lambda c: tube_load(), shift_weight=shift_weight, helmet=helmet),
         'rpg': ALL | dict(fire=lambda c: shots(c, 1., (0,), 2.4, 2.6), load=new_rocket, shift_weight=shift_weight, helmet=helmet),
-        'rifle': ALL | dict(fire=one_shot, burst=shots, load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw, slide_down=slide_down),
-        'commando': ALL | dict(fire=one_shot, burst=shots, load=new_magazine, unpack=lay_charge, ready_b=stab_ready, strike_b=stab, climb=climb, slide_down=slide_down),
+        'rifle': ALL | dict(fire=one_shot, load=new_magazine, helmet=helmet, unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw, slide_down=slide_down),
+        'commando': ALL | dict(fire=one_shot, load=new_magazine, unpack=lay_charge, ready_b=stab_ready, strike_b=stab, climb=climb, slide_down=slide_down),
         'long': ALL | dict(fire=bolt, helmet=helmet), 'hip': ALL | dict(fire=lambda c: shots(c, .3, (0,), .6, 1.), unpack=plant_flag, raise_flag=raise_flag, pack=backwards(plant_flag), ready_b=throw_ready, strike_b=throw),
         'pistol': ALL | dict(fire=lambda c: shots(c, .3, (0,), 1., 5.)), 'bare': but(ALL, 'aim') | dict(give_up=give_up), 'thrower': but(ALL, 'aim') | dict(ready=throw_ready, strike=throw), 'bomber': but(ALL, 'aim') | dict(ready=prime),
         'worker': ALL | dict(aim=sweep, hammer=hammer, carry=lambda c: walk('box'), hold=lambda c: stand('box')), 'case': but(ALL, 'aim') | dict(unpack=open_case, busy=hack, pack=backwards(open_case)),
