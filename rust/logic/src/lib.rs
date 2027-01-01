@@ -327,6 +327,7 @@ fn goForGood(w: &mut World, object: Obj) {
 /// Somebody shows this game who has not seen it so far, since it came as the state of another machine: what was said once of the looks of a thing, and holds, is said once more.
 pub fn showAgain(w: &mut World) {
     small::SubObjectsUpgrade::showAllAgain(w);
+    small::RailroadBehavior::showAllAgain(w);
     contain::GarrisonContain::showAllAgain(w)
 }
 

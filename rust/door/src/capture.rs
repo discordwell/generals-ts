@@ -104,8 +104,9 @@ impl Door {
     /// Call it before the first frame that somebody is to see. In the first one everybody is told the houses of the map, which are in its file.
     pub fn new(w: &mut World) -> Door {
         let mut door = Door { fronts: frontsOf(w.rules::<Rules>()), needsNotes: true, ..Door::default() };
-        // What has been seen until now nobody has asked for.
+        // What has been seen until now nobody has asked for, but what it has left behind holds.
         w.the_mut::<Shown>().0.clear();
+        logic::showAgain(w);
         door.world.frame = frameOf(w) - 1;
         door
     }

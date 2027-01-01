@@ -388,6 +388,17 @@ impl RailroadBehavior {
         let isInTunnel = pos.z < w.the::<TerrainLogic>().getGroundHeight(pos.x, pos.y) - 3.0;
         w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_OVER_WATER, isInTunnel)
     }
+    /// To whoever comes in the middle of a game
+    pub fn showAllAgain(w: &mut world::World) {
+        for this in w.all::<Self>().filter(|this| w[*this].m_isHidden).collect::<Vec<_>>() {
+            if let Some(me) = w.owner::<_, Object>(this) {
+                w.now(me, |w| {
+                    let who = w.getID(me);
+                    show(w, Audience::Thing, Seen::Hidden { who, isHidden: true })
+                })
+            }
+        }
+    }
     /// The train from here on
     fn eachBehind(w: &mut Now, this: Idx<Self>, me: Obj, mut does: impl FnMut(&mut Now, Obj)) {
         let (mut at, mut who) = (this, me);
