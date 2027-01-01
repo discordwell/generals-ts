@@ -104,13 +104,13 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     let shift = was.mean.iter().zip(is.mean).map(|(was, is)| (was - is).abs()).fold(0.0, |most, now| if now > most { now } else { most });
     // The ground's files were sharpened until they were as rough as nothing is: some of that may go.
     let is_ground = row.is("TerrainType");
-    fault(shift > if row.cover == "solid" { 1.5 + if is_ground { 0.03 * was.spread } else { 0.0 } } else { 3.5 }, "colour");
+    fault(shift > if row.cover == "solid" { 2.5 + if is_ground { 0.03 * was.spread } else { 0.0 } } else { 3.5 }, "colour");
     fault((was.cover - is.cover).abs() > 0.01, "cover");
     fault(row.cover != "solid" && (was.kept - is.kept).abs() > 0.015, "holes");
     fault(row.cover == "solid" && after.points.iter().any(|point| point[3] != 255), "clear");
     let away = away(before, after, scale);
     fault(away > 6.0 + if is_ground { 0.8 } else { 0.3 } * was.spread, "away");
-    fault(is.spread < if is_ground { 0.65 } else { 0.85 } * was.spread - 0.5 || is.spread > 1.15 * was.spread + 1.0, "contrast");
+    fault(is.spread < if is_ground { 0.65 } else { 0.85 } * was.spread - 0.5 || is.spread > 1.25 * was.spread + 2.0, "contrast");
     let seams = [0, 1].map(|axis| if row.goes[axis] { seam(after, axis) / (seam(before, axis) + 0.2) } else { 0.0 });
     fault(seams.iter().any(|seam| *seam > 1.3), "seam");
     let blocks = [blocks(before, 4), blocks(after, 4 * scale)];

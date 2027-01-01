@@ -11,17 +11,19 @@ pub struct Way {
     pub grain: f32,
     /// How much of the finest is laid upon it once more: the mean of several nets is a little soft.
     pub crisp: f32,
+    /// How much stronger all that is finer than a point of the player's picture becomes: seams beside their plates, a door in its wall. From where one plays this is what one sees of a larger picture.
+    pub depth: f32,
 }
 
 /// What belongs to a side, plants and roads: one net takes the squares of the packing away and keeps the grain, the other draws straight edges and clean letters. Where both see a line it stays sharp, and what only one invents
 /// goes under.
-const THINGS: Way = Way { name: "things-3", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.25, crisp: 0.4 };
+const THINGS: Way = Way { name: "things-4", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.25, crisp: 0.25, depth: 0.4 };
 /// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
-const TOWNS: Way = Way { name: "towns-1", nets: &[("general", 1.0)], grain: 0.3, crisp: 0.3 };
+const TOWNS: Way = Way { name: "towns-2", nets: &[("general", 1.0)], grain: 0.3, crisp: 0.2, depth: 0.3 };
 /// The ground: `make` gives it back the grain that the net takes for noise.
-const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
+const GROUND: Way = Way { name: "ground-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, depth: 0.0 };
 /// Water, sky, windows with their small pictures, puffs
-const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0 };
+const REST: Way = Way { name: "rest-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, depth: 0.0 };
 
 pub const ALL: [&Way; 4] = [&THINGS, &TOWNS, &GROUND, &REST];
 /// The net that makes the outlines of holes larger

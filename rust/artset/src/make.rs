@@ -70,15 +70,14 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
     if way.crisp > 0.0 {
         let whole = Picture { width: 4 * source.width, height: 4 * source.height, points };
         let sheet = colours_of(&whole);
-        let soft = plain::blur(&sheet, row.goes);
+        let [fine, wide] = [plain::blur(&sheet, row.goes), plain::bicubic(&plain::blur(&plain::smaller(&sheet, 4), row.goes), 4, row.goes)];
         points = whole.points;
         for (at, point) in points.iter_mut().enumerate() {
             let (x, y) = (at % (4 * source.width), at / (4 * source.width));
-            point
-                .iter_mut()
-                .zip(sheet.point(x, y))
-                .zip(soft.point(x, y))
-                .for_each(|((to, is), soft)| *to = (is + way.crisp * (is - soft) + 0.5).clamp(0.0, 255.0) as u8);
+            let [is, fine, wide] = [&sheet, &fine, &wide].map(|sheet| sheet.point(x, y));
+            for part in 0..3 {
+                point[part] = (is[part] + way.crisp * (is[part] - fine[part]) + way.depth * (is[part] - wide[part]) + 0.5).clamp(0.0, 255.0) as u8;
+            }
         }
     }
     if row.is("TerrainType") {
