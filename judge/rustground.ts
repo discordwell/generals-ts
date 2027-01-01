@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
-  AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, FindPositionOptions, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
+  AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, FindPositionOptions, G, GeometryInfo, type GeometryType, GhostObject, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
 import * as Engine from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
@@ -33,6 +33,13 @@ G.TheVersion = new Version()
 G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
 G.TheGameEngine = new HeadlessGameEngine()
 G.TheGameEngine.init_int_char(2, ['port', '-headless'])
+/** Without a picture nobody remembers buildings in the fog, and then the original lets every player see them there. In a game with a picture they are remembered, and so here: without how they looked. */
+class Remembered extends GhostObject {
+  snapShot(): void {}
+  freeSnapShot(): void {}
+  updateParentObject(): void {}
+}
+G.TheGhostObjectManager!.addGhostObject = () => new Remembered()
 
 const out = mkdtempSync(join(tmpdir(), 'rustground-'))
 const step = (): void => {

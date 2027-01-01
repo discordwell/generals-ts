@@ -236,7 +236,7 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     let same = |cell: usize| before.xy(cell as u32);
     for (cell, players) in clear.iter().enumerate().filter(|(_, players)| !players.isEmpty()) {
         if let Some(cell) = new.cells.at(same(cell)) {
-            new.sight.seeForGood(cell as usize, *players)
+            players.iter().for_each(|player| new.sight.seeForGood(cell as usize, player, 1))
         }
     }
     *p = new;

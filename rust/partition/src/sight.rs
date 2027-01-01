@@ -91,17 +91,36 @@ impl Counters {
             }
         }
     }
-    fn remove(&mut self, set: usize, cells: Range<usize>, mut last: impl FnMut(usize)) {
-        let tiles = &mut self.of[set].2;
+    /// One less at these cells. `last` hears of each where there is none of his set any more.
+    fn remove(&mut self, players: Players, set: usize, cells: Range<usize>, mut last: impl FnMut(usize)) {
         for cell in cells {
-            // What was never there cannot go. The original would count below nothing.
-            let Some(count) = tiles[cell / TILE].as_mut().map(|tile| &mut tile[cell % TILE]).filter(|count| **count > 0) else { continue };
-            *count -= 1;
-            if *count == 0 {
-                self.present[cell] &= !(1 << set);
-                last(cell)
+            if !self.take(set, cell, &mut last) {
+                // What a saved game has for good it has for each player by himself.
+                for player in players.iter().map(Players::of).filter(|player| *player != players) {
+                    if let Some(his) = self.of.iter().position(|it| it.0 == player) {
+                        self.take(his, cell, &mut last);
+                    }
+                }
             }
         }
+    }
+    /// Not where there is none: the original would count below nothing.
+    fn take(&mut self, set: usize, cell: usize, last: &mut impl FnMut(usize)) -> bool {
+        let count = self.of[set].2[cell / TILE].as_mut().map(|tile| &mut tile[cell % TILE]).filter(|count| **count > 0);
+        let Some(count) = count else { return false };
+        *count -= 1;
+        if *count == 0 {
+            self.present[cell] &= !(1 << set);
+            last(cell)
+        }
+        true
+    }
+    /// So many at this cell for a player who are no circle that somebody knows
+    fn stay(&mut self, player: u8, cell: usize, count: i32, cells: usize) {
+        let set = self.setFor(Players::of(player), cells);
+        // The set is never free for others again.
+        self.of[set].1 = u32::MAX / 2;
+        (0..count).for_each(|_| self.add(set, cell..cell + 1, |_| {}))
     }
     /// How many are at this cell for a player
     fn countFor(&self, player: u8, cell: usize) -> i32 {
@@ -206,10 +225,11 @@ impl Sight {
             self.changed = vec![u64::MAX; self.clear.len().div_ceil(64)]
         }
     }
-    pub(crate) fn seeForGood(&mut self, cell: usize, players: Players) {
-        let set = self.lookers.setFor(players, self.clear.len());
-        self.lookers.of[set].1 += 1;
-        self.look(players, cell..cell + 1)
+    pub(crate) fn seeForGood(&mut self, cell: usize, player: u8, count: i32) {
+        self.lookers.stay(player, cell, count, self.clear.len());
+        self.clear[cell].set(player, true);
+        self.explored[cell].set(player, true);
+        self.mark(cell)
     }
     /// It lies in the fog for them, and not in the dark, where nobody shrouds it.
     pub(crate) fn know(&mut self, cell: usize, players: Players) {
@@ -230,7 +250,7 @@ impl Sight {
     fn unlook(&mut self, players: Players, cells: Range<usize>) {
         let set = self.lookers.setFor(players, self.clear.len());
         let mut left = Vec::new();
-        self.lookers.remove(set, cells, |cell| left.push(cell));
+        self.lookers.remove(players, set, cells, |cell| left.push(cell));
         for cell in left {
             let clear = self.lookers.players(cell);
             let lost = Players(self.clear[cell].0 & !clear.0);
@@ -256,7 +276,7 @@ impl Sight {
     }
     fn uncover(&mut self, players: Players, cells: Range<usize>) {
         let set = self.shrouders.setFor(players, self.clear.len());
-        self.shrouders.remove(set, cells, |_| {})
+        self.shrouders.remove(players, set, cells, |_| {})
     }
     /// getShroudStatusForPlayer
     #[inline]
@@ -614,7 +634,7 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     }
     Ok(())
 }
-/// What stands in the file is the sum of what all do. Who does what stands with the things, and what is left over are the maps that somebody sees as a whole.
+/// What stands in the file is the sum of what all do. Who does what stands with the things, and what is left over somebody sees for good: the whole map, or places that a script has shown him.
 fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
     let more: Vec<Idx<ObjectMore>> = w.all().collect();
     let looks: Vec<SightingInfo> = more.iter().flat_map(|it| [w[*it].m_partitionLastLook, w[*it].m_partitionRevealAllLastLook]).collect();
@@ -631,12 +651,18 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
         p.doShroudCover(&shroud.m_where, shroud.m_howFar, shroud.m_forWhom)
     }
     p.sight.m_pendingUndoShroudReveals = pending;
-    for player in 0..MAX_PLAYER_COUNT as u8 {
-        let missing = |p: &PartitionManager, cell: usize| -(levels[cell][player as usize][0] as i32) - p.sight.lookers.countFor(player, cell);
-        let everywhere = (0..levels.len()).map(|cell| missing(p, cell)).min().unwrap_or(0);
-        (0..everywhere).for_each(|_| p.revealMapForPlayerPermanently(player));
-        for (cell, levels) in levels.iter().enumerate() {
-            p.sight.explored[cell].set(player, levels[player as usize][0] <= 0)
+    for (cell, levels) in levels.iter().enumerate() {
+        for (player, [current, active]) in levels.iter().enumerate() {
+            let (player, sight) = (player as u8, &mut p.sight);
+            let more = -(*current as i32) - sight.lookers.countFor(player, cell);
+            if more > 0 {
+                sight.seeForGood(cell, player, more)
+            }
+            let more = *active as i32 - sight.shrouders.countFor(player, cell);
+            if more > 0 {
+                sight.shrouders.stay(player, cell, more, sight.clear.len())
+            }
+            sight.explored[cell].set(player, *current <= 0)
         }
     }
     p.sight.hasChanged = true

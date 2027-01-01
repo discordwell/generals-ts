@@ -208,6 +208,9 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     if let Some(block) = game.block(PARTITION) {
         partition::xferPartition(&mut w, &mut XferLoad::new(block))?
     }
+    if let Some(block) = game.block(b"CHUNK_GhostObject") {
+        crate::ghostobjects::loadGhostObjects(&mut w, block)?
+    }
     logic::settle(&mut w);
     w.the_mut::<object::GameLogic>().isInLoadGame = false;
     if let Some(rules) = game.block(PRO_RULES) {

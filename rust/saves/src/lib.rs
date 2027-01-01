@@ -6,6 +6,7 @@ mod dump;
 mod gameclient;
 mod gamelogic;
 mod gamestate;
+mod ghostobjects;
 mod judge;
 mod names;
 mod playerlist;
