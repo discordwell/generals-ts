@@ -153,7 +153,7 @@ The link works as long as the address does. One of the house or the router stays
 
 ## How old may a computer be
 
-Nobody's computer holds up the others, however old it is: one second of the match takes one second for all. What an old one decides is how its own player fares. So it is for eight who are at war for a quarter of an hour, by [an emulated laptop](old-laptop.md#in-a-room) with two processors and no measured graphics card, one run each:
+Nobody's computer holds up the others, however old it is: one second of the match takes one second for all, unless more than half of the computers in the room are too slow for it. What an old one decides is how its own player fares. So it is for eight who are at war for a quarter of an hour, by [an emulated laptop](old-laptop.md#in-a-room) with two processors and no measured graphics card, one run each:
 
 | Of a guest's computer one processor is | Up to eight players, where each computer works the match out | Where a machine plays the match for all ([Anti-maphack](hosted.md)) | What you may say to him |
 |---|---|---|---|
