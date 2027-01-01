@@ -12,6 +12,8 @@ const CHAT: u32 = 200;
 const BLOCKS: u32 = 64;
 /// Nothing that is counted in a match comes near it.
 const COUNTED: u32 = 1 << 30;
+/// The longest one is the setup, in whose settings a balance set stands as a whole: docs/balance.md.
+const NEWS: u32 = 0x60000;
 /// No letter is longer, and no packet of a page
 pub const LETTER: usize = 0x3000;
 pub const LARGEST_UP: usize = 0x9000;
@@ -232,7 +234,7 @@ impl Down<'_> {
             news: if has(3) {
                 let first = uint(from)?;
                 let count = upTo(from, BLOCKS)?;
-                Some((first, (0..count).map(|_| blob(from, 0x10000)).collect::<Read<_>>()?))
+                Some((first, (0..count).map(|_| blob(from, NEWS)).collect::<Read<_>>()?))
             } else {
                 None
             },

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fromBytes, toBytes } from '../src/net/bytes.ts'
 import type { Connect, TransportEvents } from '../src/net/client.ts'
+import { MOST as MOST_OF_SETS } from '../src/engine/changes.ts'
 import { downHosted, HOSTED, HostedLine, newsBlock, upHosted, type DownHosted, type News } from '../src/net/hosted.ts'
 
 const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
@@ -73,6 +74,15 @@ test('news come once and in order, an order goes until it is heard, and letters 
   assert.equal(last.blocks, undefined)
   assert.equal(line.heard, 1)
   assert.deepEqual([last.news, last.letters.newest, last.letters.before[0]], [2, 5, 0b101])
+})
+
+test('a page hears of a match with the largest balance set that there can be', () => {
+  const { line, answer, open } = trial()
+  line.step(1000)
+  open()
+  const settings = `US=1;S=X:B1*a*1|${'x'.repeat(MOST_OF_SETS.list)}:;`, players = Array.from({ length: 64 }, (_, slot) => ({ slot, index: slot, name: 'Ä'.repeat(60), isComputer: false, side: 4, color: 2, start: 0, team: 1 }))
+  answer({ news: { first: 0, list: [toBytes(newsBlock, { kind: 'setup', match: 1, me: 0, steps: 60, letters: 30, settings, players, across: 4000, wide: 100, high: 90 })] } })
+  assert.equal(line.setup?.settings, settings)
 })
 
 test('a page whose host is gone goes to the next one and says what it has', () => {

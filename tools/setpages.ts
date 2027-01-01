@@ -1,16 +1,19 @@
 // A balance set (docs/balance.md) as people come to it: by the mouse, in the page, in a skirmish and in a room of two. The host writes it into the box beside the menu, the other one reads what is different, both play with it, and then it is
-// taken out again. tools/thin.ts --set rules/wizards.json5 --only wizards plays what the wizards can.
+// taken out again. `hosted` is the same room with Anti-maphack: a machine plays it (rust/host), and each page knows what its player can see. tools/thin.ts --set rules/wizards.json5 --only wizards plays what the wizards can.
 //
-//   node tools/setpages.ts FOLDER [--set rules/wizards.json5] [--only skirmish,room] [--rust 1] [--out .audit/sets] [--idle-card]        FOLDER as for tools/play.ts
+//   node tools/setpages.ts FOLDER [--set rules/wizards.json5] [--only skirmish,room,hosted] [--rust 1] [--out .audit/sets] [--idle-card]        FOLDER as for tools/play.ts
 
-import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { type Game, openGame } from './play.ts'
 
 declare const Engine: typeof import('../src/engine/all.ts')
+/** In a room with Anti-maphack */
+declare const guest: import('../src/guest/match.ts').GuestMatch | null
 
 const { values, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, options: { set: { type: 'string', default: 'rules/wizards.json5' }, only: { type: 'string', default: 'skirmish,room' }, rust: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/sets' }, 'idle-card': { type: 'boolean', default: false } },
@@ -124,12 +127,11 @@ const orderWizards = (game: Game): Promise<number> => game.ask(() => {
   }
   return 0
 })
-async function trainWizards(games: readonly Game[]): Promise<void> {
+async function trainWizards(games: readonly Game[], wanted = games.length * 3): Promise<void> {
   for (const game of games) check((await orderBarracks(game)) === '', 'a Barracks is ordered')
   const waiting = new Set(games)
   for (const end = performance.now() + 300_000; waiting.size > 0 && performance.now() < end; await sleep(2000)) for (const game of waiting) if (await orderWizards(game) > 0) waiting.delete(game)
   check(waiting.size === 0, 'its bar has buttons for them')
-  const wanted = games.length * 3
   for (const game of games) await until(`${wanted} wizards`, async () => (await wizards(game)).there >= wanted, 240)
   check(true, `${wanted} wizards are on the map of each`)
 }
@@ -179,8 +181,20 @@ async function skirmish(): Promise<void> {
 
 // ---- a room of two
 
-async function room(): Promise<void> {
-  const started: ChildProcess[] = [], games: Game[] = []
+/** A machine that plays rooms with Anti-maphack. Whoever is started behind it finds it in the environment. */
+async function machine(): Promise<ChildProcess> {
+  const generals = join(folder, 'ZH_Generals'), root = resolve(import.meta.dirname, '..'), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex'), file = resolve(values.out, 'key')
+  const env = { ...process.env, ZEROHOUR: resolve(folder), GENERALS: existsSync(generals) ? resolve(generals) : '', FAST: '1' }
+  const built = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  if (built.status !== 0) throw new Error('rust/host cannot be built')
+  writeFileSync(file, key)
+  const program = spawn(built.stdout.trim().split('\n').at(-1)!, ['stand', `port=${port}`, `key=${file}`, `save=${resolve(values.out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
+  for (const stream of [program.stdout, program.stderr]) createInterface(stream).on('line', line => say(`[host] ${line}`))
+  Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
+  return program
+}
+async function room(isHosted = false): Promise<void> {
+  const started: ChildProcess[] = isHosted ? [await machine()] : [], games: Game[] = []
   const run = (words: string[]): Promise<string> => new Promise(done => {
     const program = spawn(process.execPath, words, { stdio: ['ignore', 'pipe', 'inherit'] })
     started.push(program)
@@ -189,22 +203,27 @@ async function room(): Promise<void> {
   const isInRoom = (game: Game): Promise<boolean> => game.ask(() => typeof Engine !== 'undefined' && Engine.LANGameOptionsMenuFile.parentLanGameOptions !== null && Engine.G.TheLAN !== null)
   const ready = (game: Game): Promise<void> => game.ask(() => (Engine.G.TheLAN!.AmIHost() ? Engine.G.TheLAN!.RequestGameStart() : Engine.G.TheLAN!.RequestAccept()))
   try {
-    const port = await run([join(import.meta.dirname, 'netpages.ts'), '--relay', '0']), [address, ticket] = (await run([join(import.meta.dirname, 'page.ts'), 'serve', '0', folder])).split('#')
+    // The page's own server has a relay that knows the machine.
+    const line = isHosted ? {} : { rust: values.rust, line: `ws://127.0.0.1:${await run([join(import.meta.dirname, 'netpages.ts'), '--relay', '0'])}/line` }, [address, ticket] = (await run([join(import.meta.dirname, 'page.ts'), 'serve', '0', folder])).split('#')
     for (const i of [0, 1]) {
       const link = `${address}${i === 0 ? '' : await games[0]!.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}#${ticket}`
-      const game = await openGame(folder, { width, height, isCardIdle: values['idle-card'], settings: {}, words: ['-noshellmap', '-quickstart'], rust: values.rust, link, line: `ws://127.0.0.1:${port}/line`, onMessage: say })
+      const game = await openGame(folder, { width, height, isCardIdle: values['idle-card'], settings: {}, words: ['-noshellmap', '-quickstart'], link, ...line, onMessage: say })
       games.push(game)
       await until('engine', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)))
       if (i === 0) await game.ask(() => Engine.enterRoom(''))
       await until('room', () => isInRoom(game))
       if (i === 0) await until('map', () => game.ask(() => Engine.G.TheLAN!.hasSettings()))
     }
-    const [host, guest] = games as [Game, Game]
-    await write(host, 'room')
+    const [host, guest] = games as [Game, Game], name = isHosted ? 'hosted' : 'room'
+    if (isHosted) {
+      await host.page.locator('.shield input').check({ timeout: 20_000 })
+      await until('word that a machine plays', () => guest.ask(() => Engine.G.TheLAN!.isHosted()), 20)
+    }
+    await write(host, name)
     await until('set at the guest', async () => (await shown(guest)).lines.length > 0)
     const [his, mine] = [await shown(host), await shown(guest)]
     check(mine.isVisible && mine.title === his.title && mine.lines.join('\n') === his.lines.join('\n'), `the guest sees "${mine.title}" and the same ${mine.lines.length} lines without doing anything: ${mine.lines[0]?.slice(0, 120)}`)
-    await shot(guest, 'room-guest')
+    await shot(guest, `${name}-guest`)
     await outAndIn(host, [host, guest])
     await until('map and set at both', () => guest.ask(() => Engine.G.TheLAN!.GetMyGame()!.getConstSlot(1)!.hasMap()))
     await sleep(1000)
@@ -219,19 +238,31 @@ async function room(): Promise<void> {
         onEvent?.(event)
       }
     })))
-    await trainWizards(games)
+    // Who plays by a machine has his own there and not those of the other one, who is far away.
+    await trainWizards(games, isHosted ? 3 : 6)
     const from = await frame(host)
     await until('1,000 frames more', async () => (await frame(host)) > from + 1000)
-    await shot(host, 'room-wizards')
+    await shot(host, `${name}-wizards`)
+    if (isHosted) {
+      const there = await Promise.all(games.map(async game => (await wizards(game)).there))
+      return check(there.every(count => count === 3), `each page knows its own 3 and no more: ${there.join(' and ')}`)
+    }
     const differs = await Promise.all(games.map(game => game.ask(() => (self as unknown as { differs: number | null }).differs)))
     check(differs.every(it => it === null), `both have the same in every hundredth frame, up to ${await frame(host)}${differs.some(it => it !== null) ? `: not from ${differs.join(' and ')}` : ''}`)
+  } catch (error) {
+    for (const game of games) console.log(await game.ask(() => {
+      const letters = guest?.letters, { m_lobby, m_currentGame } = Engine.G.TheLAN!
+      return JSON.stringify({ frame: Engine.G.TheGameLogic!.getFrame(), isInGame: Engine.G.TheGameLogic!.isInGame(), isLoading: Engine.G.TheGameLogic!.isLoadingMap(), phase: m_lobby.room?.phase, held: m_lobby.room?.held, seats: m_lobby.room?.seats.filter(({ kind }) => kind !== 'open').map(({ isReady, loaded, isHere, without }) => [isReady, loaded, isHere, without]), set: m_currentGame?.getBalance().length, letters: letters && [letters.ran, letters.newest, letters.isOver] })
+    }).catch(String), await game.state().catch(String))
+    for (const [i, game] of games.entries()) await shot(game, `stuck-${i}`).catch(() => {})
+    throw error
   } finally {
     for (const game of games) await game.close()
     for (const program of started) program.kill()
   }
 }
 
-for (const [name, play] of Object.entries({ skirmish, room })) if (values.only.split(',').includes(name)) {
+for (const [name, play] of Object.entries({ skirmish, room, hosted: () => room(true) })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play()
 }

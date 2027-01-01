@@ -16,7 +16,8 @@ export const WINDOW = 64
 const LARGEST = { across: 1 << 18, cells: 1 << 11 } as const
 /** So many blocks of news may be here before one that is missing. */
 const EARLY = 1024
-const MOST = { letter: 0x3000, order: 0x7FFF, chat: 200, name: 60, settings: 0x50000, blocks: 64, players: 64, blockBytes: 0x10000 } as const
+/** `blockBytes`: the longest one is the setup, in whose settings a balance set stands as a whole (docs/balance.md). */
+const MOST = { letter: 0x3000, order: 0x7FFF, chat: 200, name: 60, settings: 0x50000, blocks: 64, players: 64, blockBytes: 0x60000 } as const
 
 const protocol: Field<number> = { write: uint.write, read(from) {
   if (uint.read(from) !== HOSTED) throw new Malformed('version')
