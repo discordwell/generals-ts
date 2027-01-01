@@ -705,7 +705,13 @@ async function compareHealed(players: number[], file: (player: number) => string
   const all: [number, Map<number, string>][] = [], different: string[] = []
   for (const i of players) {
     const frames = new Map<number, string>()
-    for await (const text of frameTexts(createReadStream(file(i)))) frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text.replace(/end\n$/, '')).digest('hex'))
+    let without = 0
+    for await (const text of frameTexts(createReadStream(file(i)))) {
+      if (!text.includes('\nblock ')) without++
+      frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text.replace(/end\n$/, '')).digest('hex'))
+    }
+    // Empty dumps are all the same: then the engine in TypeScript has played, and nothing is proven.
+    if (values.rust && without > 0) different.push(`${i} has played ${without} of ${frames.size} frames without the engine in Rust`)
     all.push([i, frames])
   }
   const [[first, its], ...others] = all.toSorted(([, a], [, b]) => b.size - a.size) as [[number, Map<number, string>], ...[number, Map<number, string>][]]
@@ -802,7 +808,7 @@ function roomRow(number: string, result: Result): string {
   }
   const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'back', 'flip', 'another', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
   const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of') && !(scene.flip && text.endsWith('and then the same again'))), ...(scene.flip ? [] : partings).map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
-  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`,
+  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`, `${Number.isFinite(result.compared) ? result.compared : 0} compared`,
     `ends ${players.map(({ report, isClosed }) => (report ? report.over ?? 'there' : isClosed ? 'closed' : 'NO END')).join(' ')}${changesOf(result)}`, faults.join(' | ') || 'good'].join('\t')
 }
 
