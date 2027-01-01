@@ -547,6 +547,24 @@ mod tests {
     }
 
     #[test]
+    fn while_the_game_is_held_nobody_changes_what_he_does_and_who_comes_into_sight_then_is_on_his_way() {
+        let (men, mut man) = loader();
+        let mut plays = Plays::default();
+        let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), sun: f32::from_bits(4), ..Unit::default() };
+        let mut at = |clock: u32, way: f32| {
+            plays.begin(clock, 1);
+            plays.go_on(&men, &mut man, &unit, 0, way, &mut Poses::default());
+            assert_eq!(men.known[plays.playing[&4].playing.now.movement].name, "tube/run", "{clock}");
+            plays.rows[0]
+        };
+        let first = at(1000, 0.0);
+        assert_eq!([at(1000, 0.0), at(1000, 0.0)], [first; 2]);
+        (1..20).for_each(|frame| _ = at(1000 + 33 * frame, 0.66));
+        let held = at(1627, 0.0);
+        assert_eq!([at(1627, 0.0), at(1627, 0.0)], [held; 2]);
+    }
+
+    #[test]
     fn who_has_not_taken_it_yet_when_an_order_comes_keeps_his_spare_one() {
         let (men, mut man, mut plays, unit) = (1..9).find_map(|number| loads_until(0.5, number)).unwrap();
         let unit = Unit { reach: f32::from_bits(crate::men_play::state::MOVING), ..unit };
