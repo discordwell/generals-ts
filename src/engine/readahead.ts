@@ -8,6 +8,8 @@ import {
 } from './all.ts'
 
 let files: Generator<void> | null = null
+/** What the crate that draws learns of it, as long as the game goes: true when there was something. */
+let lessons: Generator<boolean> | null = null
 
 /** The same for the ways of large battles. What they say is the same whenever it is worked out. */
 let ways: Generator<void> | null = null
@@ -22,7 +24,9 @@ function* workAhead(): Generator<void> { yield* largeMap().workAhead() }
 /** At the start of a game. */
 export function startReadingAhead(): void {
   isLoaded = false
-  files = readFiles()
+  const isRead = new Set<ThingTemplate>()
+  files = readFiles(isRead)
+  lessons = Crate.rows ? teach(isRead) : null
   // Where another engine has the turns nobody here looks for a way, and on the largest maps what is made for it takes 104 MB. Whoever asks all the same gets it then.
   ways = Large.on && !G.TheGameEngine?.m_logicElsewhere ? workAhead() : null
 }
@@ -36,6 +40,7 @@ export function readAhead(): boolean {
   }
   isLoaded = true
   if (G.TheNetwork?.isCatchingUp()) return false // All of the time is for the frames that are missing.
+  if (files === null && lessons?.next().value === true) return true
   isWaysTurn = ways !== null && (files === null || !isWaysTurn)
   if (isWaysTurn) {
     if (ways!.next().done) ways = null
@@ -120,7 +125,7 @@ export function chooseMap(map: string, game: GameInfo | null): void {
   if (chosen?.key !== key) chosen = { key, work: readBefore(map, game), from: Clock.timeGetTime() + STAYS }
 }
 function readChosen(): boolean {
-  files = ways = null
+  files = ways = lessons = null
   return chosen !== null && Clock.timeGetTime() >= chosen.from && !chosen.work.next().done
 }
 function* readBefore(map: string, game: GameInfo | null): Generator<void> {
@@ -200,18 +205,24 @@ function willHold(model: RenderObjClass, data: ModuleData, state: ModelCondition
   return Object.entries(data).some(([name, bone]) => name.endsWith('BoneName') && typeof bone === 'string' && bone !== '' && model.Get_Bone_Index(bone) > 0)
 }
 
-/** What the first drawable of this kind makes ready: W3DModelDrawModuleData.validateStuffForTimeAndWeather, and then what W3DModelDraw.setModelState creates in the colour of its player, if that is known.
- * `known` has what was read already, `learnt` what of it the crate draws. */
-function* readModels(thing: ThingTemplate, playerColor: number | null, known: Set<string>, learnt: Set<string>): Generator<void> {
+const filesOf = (state: ModelConditionInfo, scale: number): string => `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
+/** All states of a thing at this time of day and in this weather */
+function statesOf(data: W3DModelDrawModuleData): ModelConditionInfo[] {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
+  return data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY)
+}
+function modelsIn(thing: ThingTemplate): W3DModelDrawModuleData[] {
   const info = thing.getDrawModuleInfo()
-  const scale = thing.getAssetScale()
-  const filesOf = (state: ModelConditionInfo): string => `${state.m_modelName} ${scale} ${state.m_animations[0]?.getName()}`
-  const statesOf = (data: W3DModelDrawModuleData): ModelConditionInfo[] => data.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY)
-  const all = Array.from({ length: info.getCount() }, (_, i) => info.getNthData(i)!.getAsW3DModelDrawModuleData()).filter(data => data !== null)
+  return Array.from({ length: info.getCount() }, (_, i) => info.getNthData(i)!.getAsW3DModelDrawModuleData()).filter(data => data !== null)
+}
+
+/** What the first drawable of this kind makes ready: W3DModelDrawModuleData.validateStuffForTimeAndWeather, and then what W3DModelDraw.setModelState creates in the colour of its player, if that is known.
+ * `known` has what was read already, `drawn` what of it the crate draws. */
+function* readModels(thing: ThingTemplate, playerColor: number | null, known: Set<string>, drawn: Set<string>): Generator<void> {
+  const scale = thing.getAssetScale(), all = modelsIn(thing)
   // The files of all its states come from the disk together, and then their textures.
   const isNew = (file: string): boolean => !known.has(file) && !!known.add(file)
-  const fresh = new Map(all.flatMap(statesOf).map(state => [filesOf(state), state])), models = new Map<string, RenderObjClass | null>()
+  const fresh = new Map(all.flatMap(statesOf).map(state => [filesOf(state, scale), state])), models = new Map<string, RenderObjClass | null>()
   for (const files of fresh.keys()) if (known.has(files)) fresh.delete(files)
   const names = [...fresh.values()].flatMap(state => [...filesOfState(state)]).filter(isNew)
   if (names.length > 0) expectArt(names, pathOfArt)
@@ -224,27 +235,77 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
   for (const data of all) {
     const color = data.m_okToChangeModelColor && playerColor ? playerColor | 0xff000000 : 0
     for (const state of statesOf(data)) {
-      const files = filesOf(state)
+      const files = filesOf(state, scale)
       if (!known.has(files)) {
         known.add(files)
         const model = models.get(files) ?? null
-        if (model && Crate.rows?.learn(model, thing, willHold(model, data, state))) {
-          learnt.add(files)
-          yield
-          for (const animation of state.m_animations) {
-            const handle = animation.getAnimHandle()
-            if (handle) Crate.rows?.learnAnimation(model, handle)
-            yield
-          }
-        } else if (model) yield* readTextures(model)
+        if (model && Crate.rows?.putsColorIn(model)) drawn.add(files)
+        else if (model) yield* readTextures(model)
       }
       const colored = `${state.m_modelName} ${scale} ${color} in colour`
       if (playerColor === null || state.m_modelName === '' || known.has(colored)) continue
       known.add(colored)
       const model = W3DDisplay.m_assetManager!.Create_Render_Obj_char_float_int_char_char(state.m_modelName, scale, color)
       yield
-      if (model && !learnt.has(files)) yield* readTextures(model)
+      if (model && !drawn.has(files)) yield* readTextures(model)
     }
+  }
+}
+
+/** The crate learns how such a thing looks: in all its states, or only as it does when it is new. */
+function* teachModels(thing: ThingTemplate, isNew: boolean, known: Set<string>): Generator<true> {
+  const scale = thing.getAssetScale(), models: { model: RenderObjClass; data: W3DModelDrawModuleData; state: ModelConditionInfo }[] = []
+  for (const data of modelsIn(thing)) for (const state of isNew ? newStates(data) : statesOf(data)) {
+    const key = `${filesOf(state, scale)} ${state.m_animations.length}`
+    if (known.has(key)) continue
+    known.add(key)
+    const model = state.readFiles(scale)
+    if (model && Crate.rows!.putsColorIn(model)) models.push({ model, data, state })
+  }
+  if (models.length === 0) return
+  expectArt(new Set(models.flatMap(({ model }) => [...waitingTextures(model)]).map(texture => texture.Get_Full_Path())), pathOfTexture)
+  for (const { model, data, state } of models) {
+    if (!Crate.rows!.learn(model, thing, willHold(model, data, state))) continue
+    yield true
+    for (const animation of state.m_animations) {
+      const handle = animation.getAnimHandle()
+      if (!handle) continue
+      Crate.rows!.learnAnimation(model, handle)
+      yield true
+    }
+  }
+}
+
+/**
+ * What the crate has learnt lies on the graphics card: shapes, shadows and each picture of each movement. Of all that the players of a game can come to have nine parts in ten are never seen. So it learns a thing in all its states when
+ * somebody has one, and what that can build, shoot, send out or leave behind as it looks when it is new. Whatever comes otherwise it learns in the picture in which it is seen. `isRead`: the files of these are there.
+ */
+function* teach(isRead: ReadonlySet<ThingTemplate>): Generator<boolean> {
+  const met = new Set<ThingTemplate>(), known = new Set<string>()
+  /** Those that somebody has, and those that he can come to have next */
+  const here: ThingTemplate[] = [], next: ThingTemplate[] = []
+  const take = (from: ThingTemplate[]): ThingTemplate | undefined => {
+    const at = from.findIndex(thing => files === null || isRead.has(thing))
+    return at < 0 ? undefined : from.splice(at, 1)[0]
+  }
+  for (let last = 0; ;) {
+    // Whoever came last is the first in the list.
+    let newest = last
+    for (let obj = G.TheGameLogic!.getFirstObject(); obj && obj.getID() > last; obj = obj.getNextObject()) {
+      newest = Math.max(newest, obj.getID())
+      const thing = obj.getTemplate()!
+      if (met.has(thing) || !obj.getControllingPlayer()?.isPlayableSide()) continue
+      met.add(thing)
+      here.push(thing)
+    }
+    last = newest
+    const thing = take(here), coming = thing ? undefined : take(next)
+    if (coming && !met.has(coming)) yield* teachModels(coming, true, known)
+    if (thing) {
+      yield* teachModels(thing, false, known)
+      for (const other of [...builtBy(thing), ...namedBy(thing)]) for (const one of [other, ...other.getBuildVariations().map(name => G.TheThingFactory!.findTemplate(name))]) if (one && !met.has(one) && !next.includes(one)) next.push(one)
+    }
+    if (!thing && !coming) yield false
   }
 }
 
@@ -275,6 +336,12 @@ function* namedIn(value: unknown, seen: Set<unknown>): Generator<ThingTemplate> 
   }
 }
 
+/** The same of a thing: what it does and what it shoots with */
+function* namedBy(thing: ThingTemplate): Generator<ThingTemplate> {
+  const behaviors = thing.getBehaviorModuleInfo()
+  yield* namedIn([Array.from({ length: behaviors.getCount() }, (_, i) => behaviors.getNthData(i)), thing.m_weaponTemplateSets], new Set())
+}
+
 function* scripts(): Generator<Script> {
   for (let i = 0; i < G.TheSidesList!.getNumSides(); i++) {
     const list = G.TheSidesList!.getSideInfo(i)!.getScriptList()
@@ -299,10 +366,10 @@ function* namesInScripts(): Generator<[string, Player | null]> {
 }
 
 /** What stands on the map, the nearest first. Then what the first objects of the players can build, then what that can build, and so on; then what the scripts bring, and last what all of these name. */
-function* readFiles(): Generator<void> {
+function* readFiles(isRead: Set<ThingTemplate>): Generator<void> {
   const isNight = G.TheWritableGlobalData!.m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT
   const things: { thing: ThingTemplate; color: number | null }[] = []
-  const known = new Set<string>(), learnt = new Set<string>()
+  const known = new Set<string>(), drawn = new Set<string>()
   const add = (thing: ThingTemplate | null, color: number | null): void => {
     const key = `${color} ${thing?.getName()}`
     if (!thing || known.has(key)) return
@@ -319,27 +386,27 @@ function* readFiles(): Generator<void> {
   function* readThings(): Generator<void> {
     for (; at < things.length; at++) {
       const { thing, color } = things[at]!
-      yield* readModels(thing, color, known, learnt)
+      yield* readModels(thing, color, known, drawn)
+      isRead.add(thing)
+      while (lessons?.next().value === true) yield
       for (const other of builtBy(thing)) add(other, color)
     }
   }
   yield* readThings()
   if (!Crate.rows) for (const drawable of byDistance(Infinity)) for (const model of modelsOf(drawable)) yield* readTextures(model)
   // How everything else on the map looks when it is hit
-  const isRead = new Set(things.map(({ thing }) => thing))
+  const rest = new Set(things.map(({ thing }) => thing))
   for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
     const thing = obj.getTemplate()!
-    if (isRead.has(thing)) continue
-    isRead.add(thing)
+    if (rest.has(thing)) continue
+    rest.add(thing)
     yield* readStates(thing)
   }
   for (const [name, player] of namesInScripts()) add(G.TheThingFactory!.findTemplate(name), colorOf(player))
   yield* readThings()
   // The list grows on the way.
   for (const { thing, color } of things) {
-    const behaviors = thing.getBehaviorModuleInfo()
-    const definition = Array.from({ length: behaviors.getCount() }, (_, i) => behaviors.getNthData(i))
-    for (const other of namedIn([definition, thing.m_weaponTemplateSets], new Set())) add(other, color)
+    for (const other of namedBy(thing)) add(other, color)
     yield* readThings()
   }
   expectFiles([])
