@@ -366,19 +366,19 @@ impl Lies {
                         (0.42 * hill(0, 1.3, [0.28, 0.96]) + 0.13 * small, small, 0.0)
                     }
                 };
-                deep.push((high, (carries * drift(&near, [x, y], wild)).max(flown)));
+                deep.push((high, carries * drift(&near, [x, y], wild), flown));
             }
         }
         let mut texels = Vec::with_capacity(wide * high);
         for row in 0..high {
             for column in 0..wide {
                 let at = (row + 1) * columns + column + 1;
-                let all = |at: usize| deep[at].0 + deep[at].1;
+                let all = |at: usize| deep[at].0 + deep[at].1 + 0.8 * deep[at].2;
                 let slope = [all(at + 1) - all(at - 1), all(at + columns) - all(at - columns)].map(|rise| rise / (2.0 * step));
                 let cell = ((below + row) / self.fine * (head.columns as usize - 1)) + (left + column) / self.fine;
                 let hard = (0.5 + 0.35 * self.above[cell] + 0.25 * deep[at].0 - 0.3 * deep[at].1).clamp(0.0, 1.0);
                 let byte = |k: f32| (127.5 + 127.5 * (k / STEEPEST).clamp(-1.0, 1.0) + 0.5) as u8;
-                texels.push([byte(slope[0]), byte(slope[1]), (deep[at].1.clamp(0.0, 4.0) * 63.0) as u8, (hard * 255.0) as u8]);
+                texels.push([byte(slope[0]), byte(slope[1]), (deep[at].1.max(2.4 * deep[at].2).clamp(0.0, 4.0) * 63.0) as u8, (hard * 255.0) as u8]);
             }
         }
         texels

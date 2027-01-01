@@ -62,10 +62,10 @@ impl Form {
         Form { swells: swells(SIZE, SWELLS, 401), strips: Field::clouds(256, 8, 4, 0.55, 402).levelled(), sandy, much }
     }
 
-    /// How high the sand lies here above what the map says; something from -2 to 2 by which no two drifts are the same; and how deep what was blown here from the sand beside lies
+    /// How high the sand lies here above what the map says; something from -2 to 2 by which no two drifts are the same; and how much of the ground is covered by what was blown here from the sand beside
     pub fn high(&self, [x, y]: [f32; 2], head: &Head) -> (f32, f32, f32) {
         let here = |far: f32| self.swells.sample(x / POINT + far, y / POINT - far);
-        (HIGH * (0.3 + 0.7 * self.much) * here(0.0), 3.0 * here(0.5 * SIZE as f32), 1.2 * self.much * self.flown([x, y], head))
+        (HIGH * (0.3 + 0.7 * self.much) * here(0.0), 3.0 * here(0.5 * SIZE as f32), self.much * self.flown([x, y], head))
     }
 
     fn flown(&self, [x, y]: [f32; 2], head: &Head) -> f32 {
@@ -126,7 +126,7 @@ void windOn(inout Soil soil, vec3 dry) {
   vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw); // which way it goes up, how deep what was blown here is, how far it lies above its surroundings
   vec2 slope = (here.xy * 255. - 127.5) / 127.5 * STEEPEST;
   // What was blown here from the sand beside, or against a wall, is sand, whatever it lies on, and has its ripples. On steep ground it does not stay.
-  float blown = smoothstep(.15, .9, here.z * 4.05 + .35 * ragged) * (1. - soil.snow) * (1. - .8 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
+  float blown = smoothstep(.4, 2.2, here.z * 4.05 + .9 * ragged) * (1. - soil.snow) * (1. - .8 * dry.z) * (1. - dry.x) * smoothstep(.75, .92, up.z), loose = max(dry.x, blown);
   if (blown > 0. && desert[1].x >= 0.) {
     vec4 look; vec2 ripple;
     lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
