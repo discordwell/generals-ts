@@ -31,7 +31,7 @@ WAYS and PLAYERS stand before TOUCH, as in the original. The numbers are only na
 
 - **Due** is a module whose next frame is not after this one when its batch begins. Afterwards its next frame is this one plus what `update` gave, 1 at least and 0x3fffffff at most. Whoever wakes a module that is awake already changes nothing, as in the original.
 - **Whoever is destroyed** is marked at once and goes in GONE.
-- **What is made** takes part from the next batch on, if its first turn is not after this frame.
+- **What is made** takes part from the next batch on, if its first turn is not after this frame. What lives for a time lives a step longer for it (LifetimeUpdate, DeletionUpdate), so a field of poison or a burning spot hurts as often as in the original.
 
 ## Deeds
 

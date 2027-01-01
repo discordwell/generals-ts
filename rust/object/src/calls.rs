@@ -230,7 +230,7 @@ calls! {
     fn Pathfinder_validMovementTerrain(w: &W, layer: PathfindLayerEnum, locomotor: &Locomotor, pos: &Coord3D) -> bool = true;
     fn Pathfinder_validMovementPosition(w: &W, isCrusher: bool, layer: PathfindLayerEnum, surfaces: u32, pos: &Coord3D, ignore: ObjectID) -> bool = true;
     /// Can one go there in a straight line?
-    fn Pathfinder_isLinePassable(w: &W, obj: Obj, surfaces: u32, layer: PathfindLayerEnum, from: &Coord3D, to: &Coord3D, blocked: bool, allowPinched: bool) -> bool = true;
+    fn Pathfinder_isLinePassable(w: &W, obj: Obj, surfaces: u32, layer: PathfindLayerEnum, from: &Coord3D, to: &Coord3D, blocked: bool, allowPinched: bool, ignoreObstacleID: ObjectID) -> bool = true;
     /// The place in the set of the fastest one of all that can be used there.
     fn Pathfinder_chooseBestLocomotorForPosition(w: &W, layer: PathfindLayerEnum, set: Mine<LocomotorSet>, pos: &Coord3D) -> Option<u32> = Some(0);
     fn Pathfinder_getCellType(w: &W, layer: PathfindLayerEnum, pos: &Coord3D) -> PathfindCell_CellType = PathfindCell_CellType::CELL_CLEAR;

@@ -68,7 +68,7 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
 /// Object::initObject
 fn initObject(w: &mut Now, me: Obj) {
     w[me].m_lastWeaponCondition = [WeaponSetConditionType::WSF_INVALID; WEAPONSLOT_COUNT];
-    let hasUpgrades = w[me].m_behaviors.clone().iter().any(|module| moduleClass(w, *module).upgradeImplementation.is_some());
+    let hasUpgrades = w[me].m_behaviors.clone().iter().any(|module| moduleClass(w, *module).upgradeMux.is_some());
     if hasUpgrades {
         Object_updateUpgradeModules(w, me)
     }

@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: of UpgradeModule.cpp and UpgradeModule.h, and from Module.cpp the four functions of UpgradeMuxData what a module has and what the original saves of it.
 
 use crate::*;
+use bitflags::UpgradeMaskType;
 use fields::fields;
 use world::{BehaviorModule, Idx, Now, W};
 
@@ -64,4 +65,16 @@ pub fn giveSelfUpgrade(w: &mut Now, this: Idx<BehaviorModule>) {
     if let Some(upgradeImplementation) = moduleClass(w, this).upgradeImplementation {
         upgradeImplementation(w, this)
     }
+}
+
+/// UpgradeCenter::findUpgrade
+pub fn findUpgrade<'a>(w: &W<'a>, name: &[u8]) -> Option<(UpgradeTemplateRef, &'a UpgradeTemplate)> {
+    let it = rules(w).knownUpgrade(name);
+    it.is_some().then(|| (it, &rules(w).TheUpgradeCenter[it]))
+}
+/// getUpgradeActivationMasks
+pub fn maskOf(w: &W, names: &[AsciiString]) -> UpgradeMaskType {
+    let mut mask = UpgradeMaskType::default();
+    names.iter().filter_map(|name| findUpgrade(w, name)).for_each(|(_, it)| mask.set_BitFlags(it.m_upgradeMask));
+    mask
 }

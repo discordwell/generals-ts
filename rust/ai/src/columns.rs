@@ -98,7 +98,7 @@ pub fn computeGroundPath(w: &mut Now, group: &[Obj], pos: &Coord3D) -> Option<Pa
     let hasFreeWay = |it: Obj| {
         let (layer, from) = (w[it].m_layer, *w[it].getPosition());
         let Some(ai) = w[it].m_ai.filter(|_| Object::isKindOf(w, it, KindOfType::KINDOF_INFANTRY)) else { return true };
-        Pathfinder_isLinePassable(w, it, w[ai].m_surfaces, layer, &from, &center, false, true)
+        Pathfinder_isLinePassable(w, it, w[ai].m_surfaces, layer, &from, &center, false, true, ObjectID::INVALID_ID)
     };
     if distSqr > sqr(ai.m_distanceRequiresGroup) || numInfantry > 6 || numVehicles > 4 || group.iter().all(|it| hasFreeWay(*it)) {
         Pathfinder_findGroundPath(w, &center, pos, PATH_DIAMETER_IN_CELLS, false)

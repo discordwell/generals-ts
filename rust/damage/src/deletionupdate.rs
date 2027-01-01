@@ -36,7 +36,7 @@ impl DeletionUpdate {
         constructor: Some(|w, this| {
             let data = data::<DeletionUpdateModuleData>(w, this);
             let me = own::<Self>(this);
-            let delay = w.int(data.m_minFrames as i32, data.m_maxFrames as i32).max(1) as u32;
+            let delay = lifetime(w, data.m_minFrames, data.m_maxFrames);
             w[me].m_dieFrame = w.getFrame() + delay;
             constructAsleep(w, this, delay)
         }),
@@ -50,7 +50,7 @@ impl DeletionUpdate {
     pub fn setLifetimeRange(w: &mut Now, this: Idx<Self>, minFrames: u32, maxFrames: u32) {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         let mut w = w.be(me);
-        let delay = w.int(minFrames as i32, maxFrames as i32).max(1) as u32;
+        let delay = lifetime(&mut w, minFrames, maxFrames);
         w[this].m_dieFrame = w.getFrame().wrapping_add(delay);
         let this = w.mine(this);
         setWakeFrame(&mut w, this, delay)

@@ -34,7 +34,7 @@ impl LifetimeUpdate {
     /// Of an object that has one: so long from now on
     pub fn setLifetimeRange(w: &mut Now, obj: Obj, minFrames: u32, maxFrames: u32) {
         let Some(this) = w[obj].m_behaviors.iter().find_map(|module| w.down::<_, LifetimeUpdate>(*module)) else { return };
-        let when = w.getFrame() + w.int(minFrames as i32, maxFrames as i32).max(1) as u32;
+        let when = w.getFrame() + lifetime(w, minFrames, maxFrames);
         w[this].m_dieFrame = when;
         let mut him = w.be(obj);
         let this = him.mine(this);
@@ -44,7 +44,7 @@ impl LifetimeUpdate {
         constructor: Some(|w, this| {
             let data = data::<LifetimeUpdateModuleData>(w, this);
             let me = own::<Self>(this);
-            let delay = w.int(data.m_minFrames as i32, data.m_maxFrames as i32).max(1) as u32;
+            let delay = lifetime(w, data.m_minFrames, data.m_maxFrames);
             w[me].m_dieFrame = w.getFrame() + delay;
             constructAsleep(w, this, delay)
         }),
@@ -55,4 +55,9 @@ impl LifetimeUpdate {
         }),
         ..ModuleClass::of::<Self>()
     };
+}
+
+/// Whoever is made in the fast order has his first turn in the next step and not in this one: so he lives a step longer, and a field of poison or a spot that burns hurts as often as in the original.
+pub(crate) fn lifetime(w: &mut W, minFrames: u32, maxFrames: u32) -> u32 {
+    w.int(minFrames as i32, maxFrames as i32).max(1) as u32 + !w.isExact() as u32
 }

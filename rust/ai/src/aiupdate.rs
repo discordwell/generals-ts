@@ -551,7 +551,7 @@ impl AIUpdateInterface {
         let (ignore, layer) = (w[this].m_ignoreObstacleID, w[me].m_layer);
         // sanity check - if destination cell is invalid, don't bother pathing
         let surfaces = w[set].m_validLocomotorSurfaces as u32;
-        if w.isExact() && !w[this].m_isFinalGoal && Pathfinder_isLinePassable(w, me.idx(), surfaces, layer, &pos, destination, false, true) {
+        if w.isExact() && !w[this].m_isFinalGoal && Pathfinder_isLinePassable(w, me.idx(), surfaces, layer, &pos, destination, false, true, ignore) {
             return Self::computeQuickPath(w, this, destination);
         }
         let destinationLayer = TerrainLogic_getLayerForDestination(w, destination);

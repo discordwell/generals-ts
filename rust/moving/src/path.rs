@@ -276,7 +276,7 @@ fn pointOnPath(w: &W, path: &Path, surfaces: u32, pos: &Coord3D) -> ClosestPoint
             k = 1.0
         }
 
-        let isLinePassable = |layer, to: &Coord3D| Pathfinder_isLinePassable(w, w.me().idx(), surfaces, layer, pos, to, false, true);
+        let isLinePassable = |layer, to: &Coord3D| Pathfinder_isLinePassable(w, w.me().idx(), surfaces, layer, pos, to, false, true, ObjectID::INVALID_ID);
         let mut gotPos = false;
         if isLinePassable(out.layer, &nextNodePos) {
             out.posOnPath = nextNodePos;

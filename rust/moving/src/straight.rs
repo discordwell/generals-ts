@@ -54,7 +54,7 @@ pub fn fill() {
     slots::Pathfinder_updateLayer.fill(|_, _| {});
     slots::Pathfinder_validMovementTerrain.fill(|_, _, _, _| true);
     slots::Pathfinder_validMovementPosition.fill(|_, _, _, _, _, _| true);
-    slots::Pathfinder_isLinePassable.fill(|_, _, _, _, _, _, _, _| true);
+    slots::Pathfinder_isLinePassable.fill(|_, _, _, _, _, _, _, _, _| true);
     slots::Pathfinder_chooseBestLocomotorForPosition.fill(|_, _, _, _| Some(0));
     slots::Pathfinder_getCellType.fill(|_, _, _| enums::PathfindCell_CellType::CELL_CLEAR);
     slots::Pathfinder_isPinched.fill(|_, _, _| false);

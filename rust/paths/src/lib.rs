@@ -122,8 +122,8 @@ pub fn fill() {
     Pathfinder_validMovementPosition.fill(|w, isCrusher, layer, surfaces, pos, ignore| {
         !isReady(w) || w.the::<Pathfinder>().validMovementPositionAt(isCrusher, layer, surfaces, pos, ignore)
     });
-    Pathfinder_isLinePassable.fill(|w, obj, surfaces, layer, from, to, blocked, allowPinched| {
-        !isReady(w) || with(w, &Who::of(w, obj).on(surfaces), |s| s.isLinePassable(None, layer, from, to, blocked, allowPinched))
+    Pathfinder_isLinePassable.fill(|w, obj, surfaces, layer, from, to, blocked, allowPinched, ignore| {
+        !isReady(w) || with(w, &Who::of(w, obj).on(surfaces), |s| Seeker { ignore, ..s }.isLinePassable(None, layer, from, to, blocked, allowPinched))
     });
     Pathfinder_chooseBestLocomotorForPosition.fill(|w, layer, set, pos| {
         let surfaces = if isReady(w) { w.the::<Pathfinder>().surfacesAt(layer, pos) } else { validLocomotorSurfacesForCellType(CELL_CLEAR) };

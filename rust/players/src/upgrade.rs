@@ -21,7 +21,6 @@
 use bitflags::UpgradeMaskType;
 use enums::{ObjectStatusTypes, TheVeterancyNames, UpgradeStatusType, VeterancyLevel};
 use object::*;
-use text::AsciiString;
 use world::{Idx, Now, W};
 
 #[members::members(PlayerUpgrades)]
@@ -136,16 +135,6 @@ impl Object {
     }
 }
 
-/// UpgradeCenter::findUpgrade
-pub fn findUpgrade<'a>(w: &W<'a>, name: &[u8]) -> Option<(UpgradeTemplateRef, &'a UpgradeTemplate)> {
-    rules(w).TheUpgradeCenter.iter().find(|(_, it)| it.m_name[..] == *name)
-}
-/// getUpgradeActivationMasks
-fn maskOf(w: &W, names: &[AsciiString]) -> UpgradeMaskType {
-    let mut mask = UpgradeMaskType::default();
-    names.iter().filter_map(|name| findUpgrade(w, name)).for_each(|(_, it)| mask.set_BitFlags(it.m_upgradeMask));
-    mask
-}
 /// UpgradeMux::wouldUpgrade: If I have an activation condition, and I haven't activated, and these keys match my condition, and nothing conflicts.
 fn wouldUpgrade(w: &mut Now, mux: &UpgradeMuxOf, module: Idx<BehaviorModule>, keyMask: UpgradeMaskType) -> bool {
     if !keyMask.any() || (mux.mux)(w, module).m_upgradeExecuted {

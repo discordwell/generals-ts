@@ -579,7 +579,17 @@ fn ask(w: &mut World, from: &mut Words) -> (usize, Option<Other>, Duration, u32)
             12 => Pathfinder_snapClosestGoalPosition(w, &mut place),
             13 => {
                 let me = w.me().idx();
-                got = Pathfinder_isLinePassable(w, me, ints[0] as u32, PathfindLayerEnum(ints[1]), &reals[0], &reals[1], ints[2] != 0, ints[3] != 0) as i32
+                got = Pathfinder_isLinePassable(
+                    w,
+                    me,
+                    ints[0] as u32,
+                    PathfindLayerEnum(ints[1]),
+                    &reals[0],
+                    &reals[1],
+                    ints[2] != 0,
+                    ints[3] != 0,
+                    ObjectID::INVALID_ID,
+                ) as i32
             }
             14 => got = Pathfinder_isAttackViewBlockedByObstacle(w, w.me().idx(), &reals[0], others[0], &reals[1]) as i32,
             15 => {

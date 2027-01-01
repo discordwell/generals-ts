@@ -54,7 +54,9 @@ impl FireWeaponWhenDeadBehavior {
             return;
         }
         // This will never apply until built.  Otherwise canceling construction sets it off, and killing a one hitpoint one percent building will too.
-        if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || hasAnyUpgrade(w, obj, d.m_upgradeMuxData.m_conflictingMask) {
+        if w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION)
+            || hasAnyUpgrade(w, obj, maskOf(w, &d.m_upgradeMuxData.m_conflictingUpgradeNames))
+        {
             return;
         }
         if d.m_deathWeapon.is_some() {
