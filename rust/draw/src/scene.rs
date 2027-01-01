@@ -23,7 +23,7 @@ use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Un
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
 use crate::ground::{self, Ground};
-use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
+use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, TRIANGLES, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
 use crate::shader::{
@@ -175,7 +175,6 @@ pub fn cover([x, y, _, depth]: [f32; 4], radius: f32, wide: f32) -> [f32; 3] {
 /// With the original's graphics, what one sees through and is larger in the picture than this (`Item::place`), and has no more than so many triangles, has each of them in its own place among smoke and glass, as
 /// `SortingRendererClass` has it for all. Of a lamp nobody sees it, but the light of a helicopter covers half of the picture by night.
 const LARGE: f32 = 0.06;
-const TRIANGLES: u32 = 32;
 
 /// Rows and columns of a board that is laid over the picture, to find what lies over what
 const BOARD: [usize; 2] = [192, 128];
@@ -711,12 +710,14 @@ impl Scene {
         let Geometry { vertices, indices, walls } = &self.geometry;
         let [room, size] = self.poses.bytes();
         let poses = self.models.iter().map(|model| of("", &model.poses)).fold((0, 0), |sum, (_, room, size)| (sum.0 + room, sum.1 + size));
+        let lights = self.models.iter().map(Model::light_bytes).fold([0; 2], |sum, [room, size]| [sum[0] + room, sum[1] + size]);
         vec![
             of("vertices", vertices),
             of("corners", indices),
             of("walls of shadows that the card has not got yet", &walls.rims),
             ("movements that it has not got yet", room, size),
             ("movements in models", poses.0, poses.1),
+            ("movements of large lights", lights[0], lights[1]),
         ]
     }
 
@@ -1311,7 +1312,7 @@ impl Scene {
                         for (number, corners) in self.geometry.indices[first as usize..(first + count) as usize].chunks_exact(3).enumerate() {
                             let seen = [0, 1, 2].map(|k| {
                                 let vertex = &self.geometry.vertices[corners[k] as usize];
-                                let bone = self.frames.bone(at, models, vertex.bone);
+                                let bone = self.frames.light(at, models, vertex.bone);
                                 let spot = add(bone.place, rotate(bone.turn, vertex.place)).map(|k| k * unit.scale);
                                 let spot = add([sphere[0], sphere[1], sphere[2]], rotate(turn, spot));
                                 view.camera.map(|row| dot([row[0], row[1], row[2]], spot) + row[3])

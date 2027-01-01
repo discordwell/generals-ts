@@ -212,7 +212,14 @@ pub struct Model {
     /// Some of its bones do not follow an animation: its poses are worked out anew for each frame of the logic.
     pub is_controlled: bool,
     pub spot: Option<Spot>,
+    /// Bones with a light that can cover much of the picture, counted as in `seen`. Their movements are here too: with the original's graphics its triangles are sorted among the smoke.
+    lights: Vec<u16>,
+    light_poses: Vec<Pose>,
 }
+
+/// What one sees through, with no more than so many triangles, is a light that is sorted by them if it reaches so far in the world.
+pub const TRIANGLES: u32 = 32;
+const LIGHT: f32 = 8.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Animation {
@@ -223,6 +230,8 @@ pub struct Animation {
     pub is_whole: bool,
     /// In the pose texture, counted in poses of a bone
     pub base: u32,
+    /// In `Model::light_poses`
+    lights: usize,
 }
 
 /// `ShaderClass`: the bits of its word
@@ -541,6 +550,8 @@ impl Model {
             ball: [0.0; 4],
             is_controlled: parts.is_controlled,
             spot: parts.spot,
+            lights: Vec::new(),
+            light_poses: Vec::new(),
         };
         let mut heaps: Vec<Heap> = Vec::new();
         // From behind: in the original too the last mesh of a batch is drawn first.
@@ -571,6 +582,14 @@ impl Model {
             model.ball = ball_around(&all);
         }
         model.walls.1 = geometry.walls.count() - model.walls.0;
+        if !model.is_controlled {
+            let lights = model.batches.iter().filter(|batch| batch.look.stage == Stage::Sorted && batch.count <= 3 * TRIANGLES && batch.ball[3] >= LIGHT);
+            let corners = lights.flat_map(|batch| &geometry.indices[batch.first as usize..(batch.first + batch.count) as usize]);
+            model.lights = corners.map(|&corner| geometry.vertices[corner as usize].bone).collect();
+            model.lights.sort_unstable();
+            model.lights.dedup();
+            model.lights.shrink_to_fit();
+        }
         model
     }
 
@@ -580,7 +599,9 @@ impl Model {
         let (first, frames) = (self.poses.len(), (poses.len() / bones) as u32);
         let base =
             if self.is_controlled { 0 } else { card.add(poses.chunks_exact(bones).flat_map(|frame| self.seen.iter().map(move |&bone| &frame[bone as usize]))) };
-        self.animations.push(Animation { first, frames, is_whole: false, base });
+        self.animations.push(Animation { first, frames, is_whole: false, base, lights: self.light_poses.len() });
+        self.light_poses.reserve_exact(frames as usize * self.lights.len());
+        self.light_poses.extend(poses.chunks_exact(bones).flat_map(|frame| self.lights.iter().map(|&bone| frame[self.seen[bone as usize] as usize])));
         // How it stands at first is asked for again when it becomes round.
         let stays = if self.is_controlled {
             poses.len()
@@ -600,6 +621,17 @@ impl Model {
         let Animation { first, frames, .. } = self.animations.get(animation as usize).unwrap_or(&self.animations[0]);
         let from = first + nearest(frame, *frames) as usize * bones;
         &self.poses[from..from + bones]
+    }
+
+    /// Where a bone of `seen` is in a frame of an animation, if it has a large light. Of the others only the card knows it, and this is where it is at rest.
+    pub fn light(&self, bone: u16, animation: u16, frame: f32) -> &Pose {
+        let Ok(at) = self.lights.binary_search(&bone) else { return &self.poses[self.seen[bone as usize] as usize] };
+        let Animation { lights, frames, .. } = self.animations.get(animation as usize).unwrap_or(&self.animations[0]);
+        &self.light_poses[lights + nearest(frame, *frames) as usize * self.lights.len() + at]
+    }
+    /// So many bytes of this memory its movements have taken.
+    pub fn light_bytes(&self) -> [usize; 2] {
+        [self.light_poses.capacity(), self.light_poses.len()].map(|count| count * size_of::<Pose>())
     }
 
     fn bone(&mut self, bone: u32) -> u16 {

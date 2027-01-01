@@ -156,11 +156,12 @@ impl Frames {
         &self.places[self.now].units[self.order[at] as usize]
     }
 
-    /// Where a bone that something hangs on is, for one of `instances`. Of a model whose bones nobody holds only the card has all movements: then it is where the bone is at rest.
-    pub fn bone<'a>(&'a self, at: usize, models: &'a [Model], bone: u16) -> &'a Pose {
+    /// Where a bone with a light on it is, for one of `instances`: see `Model::light`.
+    pub fn light<'a>(&'a self, at: usize, models: &'a [Model], bone: u16) -> &'a Pose {
         let (place, row) = (&self.places[self.now], self.order[at] as usize);
-        let model = &models[place.units[row].look as usize];
-        if model.is_controlled { &place.bones[place.bones_of[row] as usize + bone as usize] } else { &model.poses[model.seen[bone as usize] as usize] }
+        let unit = &place.units[row];
+        let model = &models[unit.look as usize];
+        if model.is_controlled { &place.bones[place.bones_of[row] as usize + bone as usize] } else { model.light(bone, unit.animation, unit.frame) }
     }
 
     /// By what the logic knows it: its place in the list, and which one there

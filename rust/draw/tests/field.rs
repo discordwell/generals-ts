@@ -224,6 +224,27 @@ fn a_large_light_is_sorted_by_its_triangles() {
     assert_eq!([draws(0, 20.0), draws(0x200, 20.0)], [whole + 3, whole]);
 }
 
+/// The light of a helicopter swings while it flies. It was sorted as if it hung still, and half of a picture by night had other colours. Only the card has the movements of all else.
+#[test]
+fn a_large_light_is_where_its_animation_has_it() {
+    let lamp = |size: f32| {
+        let mut lamp = parts(&wheel(1)).unwrap();
+        lamp.is_controlled = false;
+        for mesh in &mut lamp.meshes {
+            mesh.flags |= draw::model::SORT;
+            mesh.places.iter_mut().for_each(|place| *place = place.map(|k| k * size));
+        }
+        let mut scene = Scene::new();
+        let model = scene.add_model(&lamp);
+        let bones = scene.models[model as usize].skeleton.parents.len();
+        let frames: Vec<_> = (0..3).flat_map(|frame| vec![draw::pose::Pose { place: [frame as f32, 0.0, 0.0], ..Default::default() }; bones]).collect();
+        let swings = scene.add_animation(model, &frames, true).unwrap();
+        [0.0, 1.0, 2.0].map(|frame| scene.models[model as usize].light(0, swings as u16, frame).place[0])
+    };
+    let rest = lamp(0.001)[0];
+    assert_eq!([lamp(1000.0), lamp(0.001)], [[0.0, 1.0, 2.0], [rest; 3]]);
+}
+
 #[test]
 fn what_is_broken_is_refused() {
     let mut scene = Scene::new();
