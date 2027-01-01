@@ -16,6 +16,7 @@ import { parseArgs } from 'node:util'
 import { Dice } from '../judge/dice.ts'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
+import { Ways } from '../src/net/either.ts'
 import { HostedLine } from '../src/net/hosted.ts'
 import { ANTI_MAPHACK, GAME, ROOM_ON_MAP, type Room, SLOTS } from '../src/net/protocol.ts'
 import { codeIn } from '../src/net/words.ts'
@@ -29,8 +30,10 @@ const people = Number(values.people), within = Number(values.within) * 1000, len
 const address = new URL(link), code = codeIn(address.pathname)
 const isThere = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address)).then(answer => answer.ok ? answer.text() : '', () => '')
 /** Beside the page's own programs, which a relay has in the folder of its sign. */
-const base = /<base href="([^"]+)"/.exec(await fetch(address).then(answer => answer.text()))?.[1] ?? '/'
+const page = await fetch(address).then(answer => answer.text()), base = /<base href="([^"]+)"/.exec(page)?.[1] ?? '/', second = /<meta name="second" content="([^"]+)"/.exec(page)?.[1]
 const lineAddress = new URL('line', new URL(base, address)).href.replace(/^http/, 'ws')
+/** At the first relay, and at the second one when there are two. */
+const lines = [lineAddress, ...second ? [lineAddress.replace(/^wss?:\/\/[^/]+/, second.replace(/^http/, 'ws'))] : []]
 
 const NAMES = ['Ada', 'Bruno', 'Cleo', 'Dario', 'Edda', 'Finn', 'Gustav', 'Hanna', 'Ivo', 'Jana', 'Karim', 'Lotte', 'Milan', 'Nora', 'Otto', 'Pia', 'Quirin', 'Rosa', 'Sami', 'Tilda', 'Uwe', 'Vera', 'Wanja', 'Xenia', 'Yusuf', 'Zora']
 const began = performance.now()
@@ -108,7 +111,7 @@ class Visitor {
     this.goneAt = !this.isLate && number < Number(values.late) + Number(values.gone) ? dice.between(60_000, 120_000) : null
   }
   private counted(): ReturnType<typeof abreast> {
-    const connect = abreast(lineAddress)
+    const { connect } = new Ways(lines.map(line => abreast(line)))
     return hears => connect({ ...hears, packet: (bytes, cameAt) => {
       this.roomBytes += bytes.length
       hears.packet(bytes, cameAt)
@@ -221,7 +224,7 @@ class Visitor {
     this.guest = null
     this.hasLeft = false
     this.matchAt = this.heardAt = now
-    this.line = new HostedLine([abreast(lineAddress.replace(/line$/, `play/${match}`))], ticket)
+    this.line = new HostedLine(lines.map(line => abreast(line.replace(/line$/, `play/${match}`))), ticket)
     this.line.onDrop = why => {
       if (this.isCut) return
       ++this.drops

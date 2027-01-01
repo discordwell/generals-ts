@@ -24,13 +24,13 @@ export interface DoorOptions {
 export const TOLD = '/evening'
 
 /** `change` gets what comes first, which has the first line of the request, and gives what goes on. Null: it has answered itself. `back`: the same of the answer. */
-function lead(from: Socket, to: DoorOptions['to'], change: (first: Buffer) => Buffer | null = first => first, back: ((first: Buffer) => Buffer) | null = null): void {
+export function lead(from: Socket, to: DoorOptions['to'] | { host: string; port: number }, change: (first: Buffer) => Buffer | null = first => first, back: ((first: Buffer) => Buffer) | null = null): void {
   from.on('error', () => from.destroy())
   from.once('data', came => {
     const first = change(came)
     if (!first) return
     from.pause()
-    const on = typeof to === 'number' ? connect(to, '127.0.0.1') : connect(to)
+    const on = typeof to === 'number' ? connect(to, '127.0.0.1') : typeof to === 'string' ? connect(to) : connect(to.port, to.host)
     on.setNoDelay(true)
     on.on('error', () => from.destroy())
     on.write(first)

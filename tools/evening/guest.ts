@@ -28,8 +28,8 @@ export interface GuestOptions extends Guest {
   profile: string
   pictures: string
   link: string
-  /** The name in the link, and where it is: the door of this guest's line. Empty for the host, who plays where the rooms are. */
-  door: { name: string; address: string; key: string } | null
+  /** The names in the link and of a second relay, and where they are: the door of this guest's line. Empty for the host, who plays where the rooms are. */
+  door: { names: [name: string, address: string][]; key: string } | null
   /** A file with a map that he has already, as a ZIP. */
   map: string | null
   /** The host chooses this one. */
@@ -64,6 +64,8 @@ export type Saying = { at: number } & (
   | { kind: 'trouble'; what: string }
   /** For whoever holds the lines. */
   | { kind: 'line'; is: 'cut' | 'back' }
+  /** The host alone: that of his room. */
+  | { kind: 'room'; code: string }
   | { kind: 'away'; seconds: number | null; why: Deed['kind'] }
   | { kind: 'left' })
 
@@ -151,8 +153,8 @@ class Visitor {
     else this.context = await chromium.launchPersistentContext(profile, {
       viewport,
       args: [
-        '--enable-unsafe-swiftshader', `--host-resolver-rules=${door ? `MAP ${door.name} ${door.address},` : ''}MAP * ~NOTFOUND,EXCLUDE localhost,EXCLUDE 127.0.0.1${door ? `,EXCLUDE ${door.address.split(':')[0]}` : ''}`,
-        ...(door ? [`--ignore-certificate-errors-spki-list=${door.key}`] : []),
+        '--enable-unsafe-swiftshader', `--host-resolver-rules=${door?.names.map(([name, address]) => `MAP ${name} ${address},`).join('') ?? ''}MAP * ~NOTFOUND,EXCLUDE localhost,EXCLUDE 127.0.0.1${door ? `,EXCLUDE ${door.names[0]![1].split(':')[0]}` : ''}`,
+        ...(door?.key ? [`--ignore-certificate-errors-spki-list=${door.key}`] : []),
       ],
     })
     await this.context.addInitScript(watchPage)
@@ -177,7 +179,7 @@ class Visitor {
   private async visit(to: string): Promise<void> {
     const { door, browser } = this.options
     // Chromium is told where the name is and at which port. The others read /etc/hosts (Network.name), which knows no port.
-    const link = door && browser !== 'chromium' ? to.replace(`//${door.name}/`, `//${door.name}:${door.address.split(':')[1]}/`) : to
+    const link = door && browser !== 'chromium' ? door.names.reduce((link, [name, address]) => link.replace(`//${name}/`, `//${name}:${address.split(':')[1]}/`), to) : to
     this.hasChosen = false
     this.clickedAt = 0
     say({ kind: 'did', what: 'opens the link' })
@@ -310,6 +312,11 @@ class Visitor {
       this.wasInRoom = true
       this.enteredAt = Date.now()
       say({ kind: 'did', what: `is in the room, place ${me}` })
+      if (this.isHost) {
+        const link = new URL(this.options.link)
+        if (link.pathname === '/') this.options.link = new URL(`/${news.code}${link.search}`, link).href
+        say({ kind: 'room', code: news.code })
+      }
     }
     if (place === 'match' && game > 0 && this.match !== game) { // For a moment a page that comes back does not know yet which match it is in.
       this.match = game
@@ -333,6 +340,11 @@ class Visitor {
         await sleep(3000)
       }
       await this.hands(robot => robot.press('ScoreScreen.wnd:ButtonOk', 10))
+    } else if (place === 'menu' && news.code === '' && new URL(this.options.link).pathname === '/') {
+      // At an evening that stands already he makes the room.
+      if (Date.now() - this.pressedAt < 20_000) return
+      this.pressedAt = Date.now()
+      await this.ask(() => Engine.enterRoom(''), null)
     } else if (place === 'menu' && news.code === '' && (this.wasInRoom || Date.now() - this.seenSince > 30_000)) {
       // He is in the main menu, and has not gone there by himself. The link leads into the room at once.
       say({ kind: 'trouble', what: 'was thrown out of the room' })

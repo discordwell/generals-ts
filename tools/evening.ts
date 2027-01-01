@@ -17,6 +17,8 @@
 //   --way tunnel      guests come by https and the link has a name, as with a tunnel. router: by http and an address
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
 //   --crowd N         so many more come who have neither a page nor the game's files (tools/crowd.ts), within the same time: with --rooms server
+//   --rooms https://A,https://B   the evening stands already, with two relays and two machines (tools/evening-side.ts): page, rooms and match are theirs, and the guests' lines lead there as they are. --reach ADDRESS:PORT,ADDRESS:PORT
+//                     where the two are, when their names lead nowhere here, and --key HASH that of a certificate of one's own, as openssl gives it (certificate() below)
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
@@ -34,6 +36,7 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, chmodSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
+import { createServer, type Server } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
@@ -41,7 +44,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { readBigEntries } from '../src/formats/big.ts'
 import { writeZip } from '../src/formats/zip.ts'
-import { type DoorOptions, TOLD } from './evening/door.ts'
+import { type DoorOptions, lead, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
 import { type Came, enginesOf, type Evening, fallOf, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
@@ -53,7 +56,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, browsers: { type: 'string', default: 'chromium' }, uneven: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, late: { type: 'string', default: '0' }, rooms: { type: 'string', default: 'download' }, reach: { type: 'string', default: '' }, key: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -75,7 +78,13 @@ const MAP = 'Rehearsal'
 const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
-const isServer = values.rooms === 'server', crowd = Number(values.crowd)
+/** The relays of an evening that stands, and where they are. */
+const standing = values.rooms.startsWith('https://') ? values.rooms.split(',').map((text, i) => {
+  const { origin, hostname, port } = new URL(text), [at = hostname, there = port || '443'] = values.reach.split(',')[i]?.split(':').filter(Boolean) ?? []
+  return { origin, hostname, at, port: Number(there), file: '' }
+}) : []
+if (standing.length > 0 && values.browsers !== 'chromium') throw new Error('At an evening that stands the lines go on as they are, and only Chromium finds its way through them: --browsers chromium')
+const isServer = values.rooms === 'server' || standing.length > 0, crowd = Number(values.crowd)
 /** The line of all who have no page, one for each of their connections as good as this. */
 const OF_THE_OTHERS: Line = { delay: 60, loss: 1 }
 const map = values.map || (Number(values.size) + crowd > 8 ? 'Meridian' : 'Twilight Flame')
@@ -149,13 +158,25 @@ async function run(): Promise<void> {
     children.push(child)
     return child
   }
+  /** Over the line of this machine, as it is. */
+  const outside = ([command, ...rest]: string[]): ChildProcess => {
+    const child = spawn(command!, rest, { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] })
+    children.push(child)
+    return child
+  }
   const script = (name: string): string[] => [process.execPath, join(root, 'tools/evening', name)]
   const socket = values.socket ?? join(work, 'rooms'), told = join(work, 'told.json')
   const full: [at: number, percent: number][] = []
-  const watching = setInterval(() => full.push([Date.now(), waits()]), 5000)
+  const watching = setInterval(() => full.push([Date.now(), waits()]), 5000), lanes: Server[] = []
   try {
     let hostsLink = '', link = '', program: ChildProcess | null = null
-    if (isHost) {
+    // Out of the network of the guests only a file leads.
+    for (const [i, relay] of standing.entries()) {
+      relay.file = join(work, `relay-${i}`)
+      lanes.push(createServer(from => lead(from, { host: relay.at, port: relay.port })).listen(relay.file))
+    }
+    if (standing.length > 0) link = `${standing[0]!.origin}/${asked()}`
+    else if (isHost) {
       say('builds the download')
       const { status } = spawnSync(process.execPath, ['tools/host.ts', 'into', join(work, 'download')], { cwd: root, stdio: 'inherit' })
       if (status !== 0) throw new Error('the download cannot be built')
@@ -164,11 +185,11 @@ async function run(): Promise<void> {
       if (isServer) ({ program, link } = await rentedMachine(work, folder, enter, address))
       else ({ program, hostsLink, link } = await host(work, folder, enter, address))
     }
-    const key = values.way === 'tunnel' ? certificate(work) : ''
-    const door = enter('relay', [...script('door.ts'), JSON.stringify({
-      to: isHost ? ROOMS_PORT : socket, guests: GUESTS_PORT, part, asked: mine.flatMap((number, line) => (guests[number]!.browser === 'chromium' ? [] : [line])), ...(key && { certificate: { key: join(work, 'key.pem'), cert: join(work, 'cert.pem') } }), ...(isHost && { file: socket, told }),
-    } satisfies DoorOptions)])
-    await new Promise(done => createInterface(door.stdout!).once('line', done))
+    const key = standing.length > 0 ? values.key : values.way === 'tunnel' ? certificate(work) : '', ports = standing.map((_, i) => GUESTS_PORT + i), others = mine.flatMap((number, line) => (guests[number]!.browser === 'chromium' ? [] : [line]))
+    const doors = standing.length > 0 ? standing.map(({ file }, i): ChildProcess => enter('relay', [...script('door.ts'), JSON.stringify({ to: file, guests: ports[i]!, part, ...(i === 0 && isHost && { file: socket, told }) } satisfies DoorOptions)])) : [enter('relay', [...script('door.ts'), JSON.stringify({
+      to: isHost ? ROOMS_PORT : socket, guests: GUESTS_PORT, part, asked: others, ...(key && { certificate: { key: join(work, 'key.pem'), cert: join(work, 'cert.pem') } }), ...(isHost && { file: socket, told }),
+    } satisfies DoorOptions)])]
+    await Promise.all(doors.map(door => new Promise(done => createInterface(door.stdout!).once('line', done))))
     say(`the door is open: ${socket}`)
 
     // No line is believed before it was measured.
@@ -200,7 +221,8 @@ async function run(): Promise<void> {
     const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
     /** As soon as the host has chosen the map: whoever comes into an empty room would be its host. */
     const comeAll = (link: string): void => {
-      const code = new URL(ownLink(0, link)).pathname, many = enter(mine.length, [process.execPath, join(root, 'tools/crowd.ts'), `${key ? 'https' : 'http'}://${network.address(mine.length)}:${GUESTS_PORT}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12))], { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
+      const code = new URL(ownLink(0, link)).pathname, address = standing.length > 0 ? standing[0]!.origin : `${key ? 'https' : 'http'}://${network.address(mine.length)}:${GUESTS_PORT}`
+      const words = [process.execPath, join(root, 'tools/crowd.ts'), `${address}${code}`, '--people', String(crowd), '--within', values.arrive, '--minutes', values.minutes, '--matches', String(matches.length), '--gone', String(Math.ceil(crowd / 12))], many = standing.length > 0 ? outside(words) : enter(mine.length, words, { NODE_TLS_REJECT_UNAUTHORIZED: '0' })
       createInterface(many.stdout!).on('line', line => say(`[the others] ${line}`))
     }
     const isThere = new Set<number>()
@@ -210,7 +232,7 @@ async function run(): Promise<void> {
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
         ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? map : MAP, isHosted: isServer, late: Number(values.late), isOptimized: !values.original, matches, people: [early + crowd, guests.length + crowd], patience: PATIENCE,
-        door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
+        door: line < 0 ? null : { names: standing.length > 0 ? standing.map(({ hostname }, i): [string, string] => [hostname, `${network.address(line)}:${ports[i]}`]) : [[NAME, `${network.address(line)}:${GUESTS_PORT}`]], key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
       const child = enter(line < 0 ? 'relay' : line, [...script('guest.ts'), JSON.stringify(options)])
@@ -223,6 +245,7 @@ async function run(): Promise<void> {
         else if (saying.kind === 'over') say(`${guest.name}: match ${saying.game} is over at frame ${saying.frame}, ${saying.how}`)
         else if (saying.kind === 'line' && line >= 0) network.set(line, saying.is === 'cut' ? { delay: 0, loss: 100 } : guest.line)
         if (number > 0) return
+        if (saying.kind === 'room' && standing.length > 0) tell({ link: link = `${standing[0]!.origin}/${saying.code}${asked()}` })
         if (crowd > 0 && saying.kind === 'did' && saying.what.startsWith('chooses the map')) comeAll(link)
         if (saying.kind === 'match') {
           tell({ link, match: saying.game })
@@ -244,7 +267,7 @@ async function run(): Promise<void> {
       for (const end = Date.now() + GATHER; !others.every(one => existsSync(`${told}.${one}`)); await sleep(1000)) if (Date.now() > end) throw new Error(`only these parts have come: 0, ${others.filter(one => existsSync(`${told}.${one}`)).join(', ')}`)
       if (others.length > 0) say('all machines are there')
       come(0, hostsLink || ownLink(0, link))
-      tell({ link })
+      tell(standing.length > 0 ? {} : { link }) // At an evening that stands the host makes the room himself, and says its code.
     }
     const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
     const came = Date.now()
@@ -272,6 +295,7 @@ async function run(): Promise<void> {
     writeFileSync(join(out, `machine-${part}.json`), JSON.stringify({ name: `machine ${part}`, guests: isHost ? [0, ...mine.filter(number => number > 0)] : mine, waits: full } satisfies Evening['machines'][number]))
     if (isHost) writeFileSync(join(out, 'plan.json'), JSON.stringify({ matches: matches.length, plan: guests, commit: spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim(), plant: plant ?? null, engine: isServer ? 'server' : values.engine } satisfies Kept))
   } finally {
+    for (const lane of lanes) lane.close()
     clearInterval(watching)
     endAll()
     rmSync(work, { recursive: true, force: true })
