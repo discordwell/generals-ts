@@ -97,9 +97,12 @@ export function readRecording(bytes: Uint8Array): Recording {
 
 /** Of a game between people: for each frame with a checksum the one that the players' programs made. Where they had lost their step and made different ones it ends. */
 export function checksumsOf(recording: Recording): Map<number, number> {
-  const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>()
+  const every = Number(/;C=(\d+);/.exec(recording.options)?.[1] ?? 100), sums = new Map<number, Set<number>>(), counts = new Map<number, number>(), before = new Map<number, number>()
   for (const { type, player, args } of recording.orders) {
     if (type !== GameMessage_Type.MSG_LOGIC_CRC) continue
+    // At the end of a game a program may say its last one again, hundreds of frames later.
+    if (before.get(player) === args[0]!.value) continue
+    before.set(player, args[0]!.value as number)
     // Each comes some frames later, when the network has brought it to everybody. The first is that of frame 100: nothing goes over the network before the game has begun.
     const count = (counts.get(player) ?? 0) + 1, frame = count * every
     counts.set(player, count)

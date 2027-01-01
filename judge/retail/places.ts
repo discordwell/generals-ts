@@ -199,6 +199,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   // The seconds of a timer: first by the frames of a millisecond, then by 1000.
   ['scriptengine.ts', /ConvertDurationFromMsecsToFrames\(fround\(value \* 1000\)\)/g, 'KEEP(fround(ConvertDurationFromMsecsToFrames(value) * 1000))'],
 
+  // Not arithmetic: when the game has been lost or won for the one who sits there, the program that was sold lets no script go on, also those of the computers. Ours does in a game over a network.
+  ['scriptengine.ts', 'if (this.m_endGameTimer >= 0 && !isNetworkGame())', 'if (this.m_endGameTimer >= 0)'],
+
   // The train's own angle stays on the stack.
   ['railroadguideaiupdate.ts', 'stdAngleDiff(desiredAngle, obj.getTransformMatrix()!.Get_Z_Rotation())', 'stdAngleDiff(desiredAngle, Math.atan2(obj.getTransformMatrix()!.Row[4]!, obj.getTransformMatrix()!.Row[0]!))'],
 
