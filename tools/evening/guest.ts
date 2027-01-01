@@ -300,7 +300,7 @@ class Visitor {
       this.enteredAt = Date.now()
       say({ kind: 'did', what: `is in the room, place ${me}` })
     }
-    if (place === 'match' && this.match !== game) {
+    if (place === 'match' && game > 0 && this.match !== game) { // For a moment a page that comes back does not know yet which match it is in.
       this.match = game
       this.ended = ''
       say({ kind: 'match', game, place: me, engine: news.engine })
