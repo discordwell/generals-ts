@@ -9,7 +9,7 @@ use object::*;
 use std::sync::Arc;
 use text::AsciiString;
 use threads::Threads;
-use world::{Order, World};
+use world::{Idx, Order, World};
 
 const FAST: Order = Order::Fast(1);
 const SECOND: i32 = 30;
@@ -427,5 +427,26 @@ fn it_waits_for_what_comes_out_of_a_hole() {
         assert_eq!((s.count("Hole"), s.count("Dozer"), s.w[s.me].m_money.countMoney()), (0, 1, money), "{order:?}");
         let info = s.w[s.me].m_pBuildList.iter().find(|it| it.m_templateName[..] == *b"Shack").unwrap();
         assert_eq!(s.w.find::<Object>(info.m_objectID.0 as u32), Some(s.all(1, "Shack")[0]), "{order:?}")
+    }
+}
+
+/// Computers think otherwise when more than eight have begun, and then until the end. With eight, and by the rules Original, they are the original's.
+#[test]
+fn nine_are_many_players() {
+    for order in GAMES {
+        let isMany = |more: usize| {
+            let mut s = skirmish(order);
+            let list = &s.w.the::<PlayerList>().m_players;
+            let plays = |s: &Skirmish, player: &Idx<Player>| s.w[*player].m_isPlayableSide && !s.w[*player].m_observer;
+            let (they, other) = (list.iter().filter(|player| plays(&s, player)).count(), *list.iter().rfind(|player| plays(&s, player)).unwrap());
+            for _ in they..more {
+                let row = Player { m_isPlayerDead: true, ..s.w[other].clone() };
+                let row = s.w.now_nobody(|w| w.add_free(row));
+                s.w.the_mut::<PlayerList>().m_players.push(row)
+            }
+            s.w.ask(isManyPlayers)
+        };
+        assert!(!isMany(8), "{order:?}");
+        assert_eq!(isMany(9), order.0 != Order::Exact, "{order:?}")
     }
 }

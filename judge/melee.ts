@@ -1,0 +1,192 @@
+/**
+ * Computer players, everybody against everybody, until one is left: is that a good game? Who lives how long, who is after whom and how far away he is, from how many sides one is attacked, what money lies unused and what armies stand still, whose
+ * superweapons strike whom. The Rust engine plays it without a screen (rust/melee), and here are the tables and the pictures.
+ *
+ *   node judge/melee.ts <folder of Zero Hour, with Generals in ZH_Generals> --map Meridian --count 8 --seeds 1-4 --to FOLDER [--levels MH] [--sides 2,3,4] [--minutes 60] [--threads 1] [--jobs 2] [-- teams=3]
+ *   node judge/melee.ts --read FOLDER/meridian-8-1.jsonl,...                           only the tables of games that have been played
+ *       --long             a line for each player at the end and every ten minutes
+ *       --ground FILE.png  pictures too, one for two minutes: node tools/maps.ts meridian --check --picture FOLDER makes the ground. A line goes from each attacker to his victim: thin to the one he has chosen, thick to those whom he hits
+ *       --every 2          so many minutes from picture to picture
+ *   node judge/melee.ts --same FOLDER,FOLDER        games that two builds have played with `-- sums=yes`: in which minute the first one parts from the second. What is meant for more than eight players leaves those of eight as they were, to the last bit
+ *
+ * Sides are those of the rules, 2 to 13, or -1 for one by chance.
+ */
+import { execFile } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
+import { parseArgs, promisify } from 'node:util'
+import { type Picture, readPng, writePng } from './png.ts'
+
+const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.slice(own + 1)
+const { values, positionals: [game] } = parseArgs({
+  args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
+    map: { type: 'string', default: 'Meridian' }, count: { type: 'string', default: '8' }, seeds: { type: 'string', default: '1' }, to: { type: 'string', default: '.' }, levels: { type: 'string', default: 'MH' }, sides: { type: 'string', default: '-1' },
+    minutes: { type: 'string', default: '60' }, threads: { type: 'string', default: '1' }, jobs: { type: 'string', default: '2' }, read: { type: 'string' }, same: { type: 'string' }, long: { type: 'boolean', default: false }, ground: { type: 'string' }, every: { type: 'string', default: '2' },
+  },
+})
+
+type Counts = Record<string, number>
+interface Stand {
+  player: number; enemy: number | null; far: number; nearer: number; money: number; earned: number; spent: number; supplies: number; power: [number, number]
+  infantry: number; vehicles: number; aircraft: number; dozers: number; trucks: number; hackers: number; army: number; value: number; home: number; idle: number; stillHome: number; stillAway: number
+  buildings: number; factories: number; defences: number; centers: number; derricks: number; markets: number; zones: number; superweapons: number; unfinished: number
+  built: [number, number]; lost: [number, number]; hitBy: Counts; killedUnits: Counts; killedBuildings: Counts; things: number[]
+}
+interface Minute { what: 'minute'; frame: number; minute: number; took: number; players: Stand[] }
+interface Who { player: number; side: string; level: number; place: number; x: number; y: number }
+type Line =
+  | { what: 'game'; steps: number; players: Who[] } | Minute
+  | { what: 'out'; frame: number; player: number; left: number; by: Counts }
+  | { what: 'enemy'; frame: number; player: number; is: number | null; was: number | null; for: number }
+  | { what: 'superweapon'; frame: number; player: number; name: string }
+  | { what: 'strike'; frame: number; player: number; name: string; on: number | null; waited: number }
+  | { what: 'end'; frame: number; left: number[] }
+  | { what: 'sum'; frame: number; sum: string }
+interface Game { name: string; steps: number; who: Map<number, Who>; lines: Line[]; minutes: Minute[] }
+
+const only = <K extends Line['what']>({ lines }: Game, what: K): Extract<Line, { what: K }>[] => lines.filter((line): line is Extract<Line, { what: K }> => line.what === what)
+function read(path: string): Game {
+  const lines = readFileSync(path, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as Line), first = lines[0]
+  if (first?.what !== 'game') throw new Error(`${path} is no game`)
+  return { name: basename(path, '.jsonl'), steps: first.steps, who: new Map(first.players.map(who => [who.player, who])), lines, minutes: lines.filter((line): line is Minute => line.what === 'minute') }
+}
+const sum = (all: number[]): number => all.reduce((a, b) => a + b, 0)
+const middle = (all: number[]): number => all.length ? [...all].sort((a, b) => a - b)[all.length >> 1]! : 0
+const share = (part: number, of: number): string => of ? `${Math.round(100 * part / of)}` : '-'
+function table(rows: (string | number)[][]): string {
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map(row => String(row[i]).length)))
+  return rows.map(row => row.map((cell, i) => i ? String(cell).padStart(widths[i]!) : String(cell).padEnd(widths[i]!)).join('  ')).join('\n')
+}
+
+/** How many of those who live have been hit by others in this minute, and from how many sides the worst hit ones */
+function sides(minute: Minute): { hit: number; most: number; average: number } {
+  const counts = minute.players.map(({ hitBy }) => Object.values(hitBy).filter(seconds => seconds > 2).length), hit = counts.filter(Boolean)
+  return { hit: hit.length, most: Math.max(0, ...counts), average: hit.length ? sum(hit) / hit.length : 0 }
+}
+/** How many are after the one whom most are after */
+function most(minute: Minute): number {
+  const after = new Map<number, number>()
+  for (const { enemy } of minute.players) if (enemy !== null) after.set(enemy, (after.get(enemy) ?? 0) + 1)
+  return Math.max(0, ...after.values())
+}
+const named = (game: Game, player: number | null): string => player === null ? 'nobody' : `${player} ${game.who.get(player)!.side}`
+const minutesOf = (game: Game, frame: number): number => frame / game.steps / 60
+
+function tell(game: Game): void {
+  console.log(`\n== ${game.name}: ${[...game.who.values()].map(({ player, side, level }) => `${player} ${side}${'EMH'[level] ?? level}`).join(', ')}`)
+  const rows: (string | number)[][] = [['min', 'alive', 'army', 'home%', 'idle%', 'still home%', 'still away%', 'buildings', 'money middle', 'most', 'poor', 'rich', 'earned/min', 'supplies', 'far', 'nearer', 'most after one', 'hit', 'sides', 'most sides', 'strikes', 's/min']]
+  let before: Minute | undefined
+  for (const minute of game.minutes) {
+    const of = (what: (stand: Stand) => number): number[] => minute.players.map(what), army = sum(of(it => it.army)), { hit, most: worst, average } = sides(minute)
+    const earned = before ? sum(minute.players.map(it => it.earned - (before!.players.find(({ player }) => player === it.player)?.earned ?? 0))) : 0
+    const struck = only(game, 'strike').filter(({ frame }) => frame <= minute.frame && frame > minute.frame - 60 * game.steps).length
+    if (minute.minute <= 10 || Math.round(minute.minute) % 5 === 0 || minute === game.minutes.at(-1)) {
+      rows.push([minute.minute.toFixed(0), minute.players.length, army, share(sum(of(it => it.home)), army), share(sum(of(it => it.idle)), army), share(sum(of(it => it.stillHome)), army), share(sum(of(it => it.stillAway)), army), sum(of(it => it.buildings)),
+        middle(of(it => it.money)), Math.max(...of(it => it.money)), of(it => it.money).filter(money => money < 500).length, of(it => it.money).filter(money => money > 10000).length, earned, sum(of(it => it.supplies)),
+        middle(of(it => it.far)).toFixed(0), middle(of(it => it.nearer)), most(minute), hit, average.toFixed(1), worst, struck, minute.took.toFixed(1)])
+    }
+    before = minute
+  }
+  console.log(table(rows))
+  for (const { frame, player, left, by } of only(game, 'out')) console.log(`${minutesOf(game, frame).toFixed(1)} min: ${named(game, player)} is out, hit by ${Object.entries(by).sort(([, a], [, b]) => b - a).map(([who, seconds]) => `${named(game, Number(who))} (${seconds} s)`).join(', ') || 'nobody'}. ${left} left`)
+  const weapons = only(game, 'superweapon'), strikes = only(game, 'strike')
+  console.log(`superweapons: ${weapons.length} by ${new Set(weapons.map(it => it.player)).size} players, the first after ${weapons[0] ? minutesOf(game, weapons[0].frame).toFixed(1) : '-'} min; ${strikes.length} strikes on ${new Set(strikes.map(it => it.on)).size} players, ready and not fired for ${middle(strikes.map(it => it.waited))} s in the middle, ${Math.max(0, ...strikes.map(it => it.waited))} s at most`)
+  const changes = only(game, 'enemy')
+  console.log(`enemies: chosen ${changes.length} times, ${(changes.length / game.who.size).toFixed(1)} times each; kept for ${middle(changes.filter(it => it.was !== null).map(it => it.for / 60)).toFixed(1)} min in the middle`)
+  if (values.long) for (const minute of game.minutes.filter(({ minute }) => Math.round(minute) % 10 === 0 || minute === game.minutes.at(-1)!.minute)) console.log(`-- ${minute.minute.toFixed(1)} min\n${each(game, minute)}`)
+}
+function each(game: Game, { players }: Minute): string {
+  const said = (counts: Counts): string => Object.entries(counts).sort(([, a], [, b]) => b - a).slice(0, 4).map(([who, n]) => `${who}:${n}`).join(' ')
+  return table([['player', 'after', 'far', 'nearer', 'money', 'earned', 'supplies', 'power', 'inf/veh/air', 'doz/tru/hack', 'home', 'idle', 'still h/a', 'bldg', 'fac', 'def', 'cen/der/mar/zon', 'super', 'built', 'lost', 'hit by (s)'], ...players.map(it => [
+    `${named(game, it.player)}${'EMH'[game.who.get(it.player)!.level] ?? ''}`, it.enemy ?? '-', it.far, it.nearer, it.money, it.earned, it.supplies, it.power.join('/'), `${it.infantry}/${it.vehicles}/${it.aircraft}`, `${it.dozers}/${it.trucks}/${it.hackers}`,
+    it.home, it.idle, `${it.stillHome}/${it.stillAway}`, `${it.buildings}${it.unfinished ? `(${it.unfinished})` : ''}`, it.factories, it.defences, `${it.centers}/${it.derricks}/${it.markets}/${it.zones}`, it.superweapons, it.built.join('/'), it.lost.join('/'), said(it.hitBy)])])
+}
+/** All games beside each other: what the order asks of a large game */
+function compare(games: Game[]): void {
+  const alive = (game: Game, minute: number): number | string => {
+    const line = game.minutes.find(it => Math.round(it.minute) === minute)
+    return line ? line.players.length : game.minutes.at(-1)!.minute < minute ? game.minutes.at(-1)!.players.length : '-'
+  }
+  console.log(`\n${table([['game', 'players', '10 min', '20', '30', '40', '50', '60', 'over after', 'left', 'money unused, middle', 'strikes', 's'], ...games.map(game => {
+    const last = game.minutes.at(-1)!, left = only(game, 'end')[0]?.left ?? last.players.map(it => it.player)
+    return [game.name, game.who.size, ...[10, 20, 30, 40, 50, 60].map(minute => alive(game, minute)), left.length < 2 ? last.minute.toFixed(1) : '-', left.map(player => named(game, player)).slice(0, 3).join(', ') + (left.length > 3 ? ' ...' : ''),
+      middle(game.minutes.flatMap(({ players }) => players.map(it => it.money))), only(game, 'strike').length, sum(game.minutes.map(it => it.took)).toFixed(0)]
+  })])}`)
+}
+
+// ---- pictures
+
+type Colour = [number, number, number]
+/** Steps of the golden angle, in three kinds of light: neighbours in number are far apart in colour. */
+function colourOf(player: number): Colour {
+  const hue = (player * 137.508) % 360 / 60, [light, strong] = ([[1, 1], [1, 0.5], [0.72, 1]] as const)[player % 3]!
+  return [5, 3, 1].map(n => Math.round(255 * light * (1 - strong * Math.max(0, Math.min((n + hue) % 6, 4 - (n + hue) % 6, 1))))) as Colour
+}
+function pictures(game: Game, ground: string): void {
+  const from = readPng(readFileSync(ground)), size = from.width, xs = [...game.who.values()].map(it => it.x)
+  // The maps of this repository are square, and their bases lie as far from one edge as from the other.
+  const width = Math.min(...xs) + Math.max(...xs), scale = width / size
+  const at = (x: number, y: number): [number, number] => [Math.round(x / scale), size - 1 - Math.round(y / scale)]
+  for (const minute of game.minutes.filter(it => Math.round(it.minute) % Number(values.every) === 0 || it === game.minutes.at(-1))) {
+    const to: Picture = { width: size, height: size, rgb: from.rgb.map(part => part * 0.5) }
+    const box = (x: number, y: number, half: number, colour: Colour): void => {
+      for (let j = Math.max(0, y - half); j <= Math.min(size - 1, y + half); j++) for (let i = Math.max(0, x - half); i <= Math.min(size - 1, x + half); i++) to.rgb.set(colour, (j * size + i) * 3)
+    }
+    const line = ([x, y]: [number, number], [u, v]: [number, number], half: number, colour: Colour): void => {
+      const steps = Math.max(1, Math.hypot(u - x, v - y))
+      for (let i = 0; i <= steps; i++) box(Math.round(x + (u - x) * i / steps), Math.round(y + (v - y) * i / steps), i > steps * 0.85 ? half + 1 : half, colour)
+    }
+    const base = (player: number): [number, number] => at(game.who.get(player)!.x, game.who.get(player)!.y)
+    for (const { player, enemy } of minute.players) if (enemy !== null) line(base(player), base(enemy), 0, colourOf(player))
+    for (const { player, hitBy } of minute.players) for (const [who, seconds] of Object.entries(hitBy)) if (seconds > 5) line(base(Number(who)), base(player), 2, colourOf(Number(who)))
+    for (const { player, things } of minute.players) for (let i = 0; i < things.length; i += 3) {
+      const [x, y] = at(things[i + 1]!, things[i + 2]!)
+      box(x, y, things[i] ? 3 : 1, things[i] ? [0, 0, 0] : colourOf(player))
+      if (things[i]) box(x, y, 2, colourOf(player))
+    }
+    for (const player of game.who.keys()) if (!minute.players.some(it => it.player === player)) { const [x, y] = base(player); line([x - 6, y - 6], [x + 6, y + 6], 1, [0, 0, 0]); line([x - 6, y + 6], [x + 6, y - 6], 1, [0, 0, 0]) }
+    writeFileSync(join(values.to, `${game.name}-${minute.minute.toFixed(0).padStart(2, '0')}.png`), writePng(to))
+  }
+}
+
+async function play(): Promise<string[]> {
+  if (!game) throw new Error('usage: node judge/melee.ts <folder of Zero Hour> --map Meridian --count 8 --seeds 1-4 --to FOLDER | --read FILE,FILE')
+  mkdirSync(values.to, { recursive: true })
+  const root = resolve(import.meta.dirname, '..'), [from, to = from] = values.seeds.split('-').map(Number) as [number, number?], waiting = Array.from({ length: to! - from + 1 }, (_, i) => from + i), done: string[] = []
+  const env = { ...process.env, ZEROHOUR: resolve(game), GENERALS: join(resolve(game), 'ZH_Generals') }
+  await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
+    for (let seed = waiting.shift(); seed !== undefined; seed = waiting.shift()) {
+      const out = join(values.to, `${values.map.toLowerCase().replaceAll(' ', '-')}-${values.count}-${seed}.jsonl`)
+      const words = ['run', 'melee', out, `map=${values.map}`, `count=${values.count}`, `levels=${values.levels}`, `sides=${values.sides}`, `seed=${seed}`, `minutes=${values.minutes}`, `threads=${values.threads}`, `maps=${join(root, 'maps')}`, ...passed]
+      try {
+        const { stdout } = await promisify(execFile)(join(root, 'rust/x'), words, { env, maxBuffer: 1 << 26 })
+        console.log(`${seed}: ${stdout.trim().replaceAll('\n', '. ')}`)
+      } catch (error) {
+        const text = ((error as { stderr?: string }).stderr ?? String(error)).split('\n'), at = text.findIndex(line => line.includes('panicked at'))
+        console.log(`${seed} STOPPED: ${text.slice(Math.max(0, at), Math.max(0, at) + 3).join(' ').slice(0, 600)}`)
+      }
+      if (existsSync(out)) done.push(out)
+    }
+  }))
+  return done
+}
+
+/** The sums of both, minute by minute */
+function same([one, other]: string[]): void {
+  let parted = 0
+  const names = readdirSync(one!).filter(name => name.endsWith('.jsonl'))
+  for (const name of names) {
+    const sums = (folder: string): { frame: number; sum: string }[] => only(read(join(folder, name)), 'sum'), a = sums(one!), b = sums(other!), at = a.findIndex((it, i) => it.sum !== b[i]?.sum)
+    if (!a.length || a.length !== b.length || at >= 0) parted++
+    console.log(`${name}: ${!a.length ? 'has no sums' : at >= 0 ? `PARTS between frame ${at ? a[at - 1]!.frame : 0} and ${a[at]!.frame}` : a.length !== b.length ? `${a.length} minutes and ${b.length}` : `the same in all ${a.length} minutes`}`)
+  }
+  process.exit(parted || !names.length ? 1 : 0)
+}
+if (values.same) same(values.same.split(','))
+
+const games = (values.read ? values.read.split(',') : await play()).map(read).filter(({ minutes }) => minutes.length)
+for (const one of games) {
+  tell(one)
+  if (values.ground) pictures(one, values.ground)
+}
+if (games.length) compare(games)

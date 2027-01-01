@@ -1,0 +1,376 @@
+//! What is seen of the game: nothing here changes it.
+
+use crate::computers;
+use enums::*;
+use math::basetype::Coord3D;
+use object::*;
+use players::VictoryConditions;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
+use std::io::Write;
+use world::{Idx, W, World};
+
+/// So far from the middle of his base somebody is still at home.
+const HOME: Real = 900.0;
+
+/// What of a player is counted
+#[derive(Default)]
+struct Has {
+    infantry: usize,
+    vehicles: usize,
+    aircraft: usize,
+    dozers: usize,
+    trucks: usize,
+    hackers: usize,
+    /// Who can fight: of those above neither dozers nor trucks nor hackers
+    army: usize,
+    /// Of the army: at home, without an order, and who stands where he has stood a minute ago, at home and elsewhere
+    home: usize,
+    idle: usize,
+    stillHome: usize,
+    stillAway: usize,
+    /// What the army has cost
+    value: usize,
+    buildings: usize,
+    factories: usize,
+    defences: usize,
+    centers: usize,
+    /// Oil, black markets, drop zones: what brings money by itself
+    derricks: usize,
+    markets: usize,
+    zones: usize,
+    superweapons: usize,
+    unfinished: usize,
+}
+
+pub struct Look<T: Write> {
+    out: T,
+    all: Vec<Idx<Player>>,
+    /// Of whose teams everything is said
+    whoseTeams: Option<u8>,
+    pub isOver: bool,
+    alive: Players,
+    /// Who has hit whom since the last minute, in how many seconds
+    hits: BTreeMap<(u8, u8), u32>,
+    /// For who is out: who has hit him in his last two minutes
+    lastHits: BTreeMap<(u8, u8), u32>,
+    /// Each superweapon, and in which frame it is ready
+    weapons: BTreeMap<ObjectID, u32>,
+    /// Where everybody was a minute ago
+    places: BTreeMap<ObjectID, (Real, Real)>,
+    changes: BTreeMap<u8, (Option<u8>, u32)>,
+}
+
+impl<T: Write> Look<T> {
+    pub fn new(w: &mut World, out: T, whoseTeams: Option<u8>) -> Self {
+        let all = computers(w);
+        let taking = all.iter().fold(Players::NONE, |sum, player| sum | Players::of(w[*player].m_playerIndex));
+        w.the_mut::<VictoryConditions>().m_players = taking;
+        let mut look = Look {
+            out,
+            all,
+            whoseTeams,
+            isOver: false,
+            alive: taking,
+            hits: BTreeMap::new(),
+            lastHits: BTreeMap::new(),
+            weapons: BTreeMap::new(),
+            places: BTreeMap::new(),
+            changes: BTreeMap::new(),
+        };
+        let mut text = format!("{{\"what\":\"game\",\"steps\":{},\"players\":[", w.steps());
+        for (at, player) in look.all.clone().into_iter().enumerate() {
+            let base = look.ask(w, |w| baseOf(w, player));
+            let row = &w[player];
+            let level = row.m_ai.map_or(0, |ai| w[ai].m_difficulty.0);
+            let _ = write!(
+                text,
+                "{}{{\"player\":{},\"side\":\"{}\",\"level\":{level},\"place\":{},\"x\":{:.0},\"y\":{:.0}}}",
+                if at > 0 { "," } else { "" },
+                row.m_playerIndex,
+                text::shown(&row.m_side),
+                row.m_mpStartIndex + 1,
+                base.x,
+                base.y
+            );
+        }
+        look.say(&(text + "]}"));
+        look
+    }
+    fn say(&mut self, line: &str) {
+        writeln!(self.out, "{line}").expect("the file can be written")
+    }
+    fn ask<R>(&self, w: &mut World, question: impl FnOnce(&W) -> R) -> R {
+        w.ask(|w| question(w))
+    }
+
+    /// After each frame
+    pub fn frame(&mut self, w: &mut World) {
+        let conditions = w.the::<VictoryConditions>();
+        let (alive, isOver) = (Players(conditions.m_players.0 & !conditions.m_isDefeated.0), conditions.m_singleAllianceRemaining);
+        for player in self.alive.iter().filter(|player| !alive.has(*player)) {
+            let (frame, left) = (w.frame, alive.iter().count());
+            let by = said(self.hits.iter().chain(&self.lastHits).filter(|((_, victim), _)| *victim == player).map(|((who, _), times)| (*who, *times)));
+            self.say(&format!("{{\"what\":\"out\",\"frame\":{frame},\"player\":{player},\"left\":{left},\"by\":{by}}}"))
+        }
+        (self.alive, self.isOver) = (alive, isOver);
+        if w.frame % w.steps() == 0 {
+            self.second(w)
+        }
+    }
+    fn second(&mut self, w: &mut World) {
+        let (now, second) = (w.frame, w.steps());
+        let mut lines = Vec::new();
+        for player in self.all.clone() {
+            let me = w[player].m_playerIndex;
+            // Whom he is after
+            let enemy = enemyOf(w, player);
+            let before = self.changes.entry(me).or_insert((None, now));
+            if before.0 != enemy {
+                let since = (now - before.1) / second;
+                let text = |enemy: Option<u8>| enemy.map_or("null".into(), |enemy| enemy.to_string());
+                lines.push(format!("{{\"what\":\"enemy\",\"frame\":{now},\"player\":{me},\"is\":{},\"was\":{},\"for\":{since}}}", text(enemy), text(before.0)));
+                *before = (enemy, now)
+            }
+            let (hits, weapons) = self.ask(w, |w| (hittersOf(w, player, now - second), superweaponsOf(w, player)));
+            for who in hits.into_iter().filter(|who| *who != me) {
+                *self.hits.entry((who, me)).or_default() += 1
+            }
+            for (id, ready, reload, name) in weapons {
+                let Some(before) = self.weapons.insert(id, ready) else {
+                    lines.push(format!("{{\"what\":\"superweapon\",\"frame\":{now},\"player\":{me},\"name\":\"{name}\",\"ready\":{ready}}}"));
+                    continue;
+                };
+                if before <= now && ready > before && ready + 2 * second >= now + reload {
+                    let waited = (ready - reload).saturating_sub(before) / second;
+                    let on = enemy.map_or("null".into(), |enemy| enemy.to_string());
+                    lines.push(format!("{{\"what\":\"strike\",\"frame\":{now},\"player\":{me},\"name\":\"{name}\",\"on\":{on},\"waited\":{waited}}}"))
+                }
+            }
+        }
+        lines.iter().for_each(|line| self.say(line))
+    }
+
+    fn living(&self, w: &World) -> Vec<Idx<Player>> {
+        self.all.iter().copied().filter(|player| self.alive.has(w[*player].m_playerIndex)).collect()
+    }
+    /// How all of them stand, and where everything is
+    pub fn minute(&mut self, w: &mut World, took: f64) {
+        let (now, steps) = (w.frame, w.steps());
+        let bases: Vec<(u8, Coord3D)> = self.all.clone().into_iter().map(|player| (w[player].m_playerIndex, self.ask(w, |w| baseOf(w, player)))).collect();
+        let mut text = format!("{{\"what\":\"minute\",\"frame\":{now},\"minute\":{:.2},\"took\":{took:.1},\"players\":[", now as f64 / steps as f64 / 60.0);
+        let (mut isFirst, mut places) = (true, BTreeMap::new());
+        for player in self.living(w) {
+            let (me, enemy) = (w[player].m_playerIndex, enemyOf(w, player));
+            let base = bases.iter().find(|it| it.0 == me).unwrap().1;
+            let far = |other: u8| bases.iter().find(|it| it.0 == other).map_or(0.0, |it| distance(&it.1, &base));
+            // How many live nearer than the one he is after
+            let nearer = enemy.map_or(0, |enemy| self.alive.iter().filter(|other| *other != me && *other != enemy && far(*other) < far(enemy)).count());
+            let (has, supplies, things) = self.ask(w, |w| (self.count(w, player, &base), suppliesNear(w, &base), thingsOf(w, player)));
+            things.iter().for_each(|it| {
+                places.insert(it.id, (it.x, it.y));
+            });
+            let hitBy = said(self.hits.iter().filter(|((_, victim), _)| *victim == me).map(|((who, _), times)| (*who, *times)));
+            let row = &w[player];
+            let score = &row.m_scoreKeeper;
+            let sum = |of: &BTreeMap<u8, i32>| said(of.iter().filter(|(who, _)| **who != me).map(|(who, number)| (*who, *number as u32)));
+            let _ = write!(
+                text,
+                "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
+                 \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"stillHome\":{},\"stillAway\":{},\
+                 \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\
+                 \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"things\":[{}]}}",
+                if isFirst { "" } else { "," },
+                enemy.map_or("null".into(), |enemy| enemy.to_string()),
+                enemy.map_or(0.0, far),
+                row.m_money.countMoney(),
+                score.m_totalMoneyEarned,
+                score.m_totalMoneySpent,
+                row.m_energy.m_energyProduction,
+                row.m_energy.m_energyConsumption,
+                has.infantry,
+                has.vehicles,
+                has.aircraft,
+                has.dozers,
+                has.trucks,
+                has.hackers,
+                has.army,
+                has.value,
+                has.home,
+                has.idle,
+                has.stillHome,
+                has.stillAway,
+                has.buildings,
+                has.factories,
+                has.defences,
+                has.centers,
+                has.derricks,
+                has.markets,
+                has.zones,
+                has.superweapons,
+                has.unfinished,
+                score.m_totalUnitsBuilt,
+                score.m_totalBuildingsBuilt,
+                score.m_totalUnitsLost,
+                score.m_totalBuildingsLost,
+                sum(&score.m_totalUnitsDestroyed),
+                sum(&score.m_totalBuildingsDestroyed),
+                things.iter().map(|it| format!("{},{:.0},{:.0}", it.isBuilding as u8, it.x, it.y)).collect::<Vec<_>>().join(",")
+            );
+            isFirst = false
+        }
+        self.say(&(text + "]}"));
+        if let Some(player) = self.whoseTeams.filter(|player| self.alive.has(*player)) {
+            let player = w.the::<PlayerList>().getNthPlayer(player);
+            let lines = self.ask(w, |w| teamsOf(w, player));
+            self.say(&format!("{{\"what\":\"teams\",\"frame\":{now},\"teams\":[{}]}}", lines.join(",")))
+        }
+        self.places = places;
+        self.lastHits = std::mem::take(&mut self.hits);
+        self.out.flush().expect("the file can be written")
+    }
+    pub fn sum(&mut self, w: &World) {
+        let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
+        self.say(&format!("{{\"what\":\"sum\",\"frame\":{},\"sum\":\"{sum:016x}\"}}", w.frame))
+    }
+    fn count(&self, w: &W, player: Idx<Player>, base: &Coord3D) -> Has {
+        let mut has = Has::default();
+        for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
+            let is = |kind: KindOfType| Object::isKindOf(w, obj, kind);
+            if is(KindOfType::KINDOF_STRUCTURE) {
+                has.buildings += 1;
+                has.factories += is(KindOfType::KINDOF_FS_FACTORY) as usize;
+                has.defences += is(KindOfType::KINDOF_FS_BASE_DEFENSE) as usize;
+                has.centers += is(KindOfType::KINDOF_FS_SUPPLY_CENTER) as usize;
+                has.derricks += is(KindOfType::KINDOF_TECH_BUILDING) as usize;
+                has.markets += is(KindOfType::KINDOF_FS_BLACK_MARKET) as usize;
+                has.zones += is(KindOfType::KINDOF_FS_SUPPLY_DROPZONE) as usize;
+                has.superweapons += is(KindOfType::KINDOF_FS_SUPERWEAPON) as usize;
+                has.unfinished += w[obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) as usize;
+                continue;
+            }
+            let Some(ai) = w[obj].m_ai else { continue };
+            if is(KindOfType::KINDOF_PROJECTILE) || !(is(KindOfType::KINDOF_INFANTRY) || is(KindOfType::KINDOF_VEHICLE)) {
+                continue;
+            }
+            let isDozer = is(KindOfType::KINDOF_DOZER);
+            let isTruck = is(KindOfType::KINDOF_HARVESTER)
+                && (!isDozer || (SupplyTruckInterface::isCurrentlyFerryingSupplies(w, ai) || SupplyTruckInterface::isForcedIntoWantingState(w, ai)));
+            if is(KindOfType::KINDOF_MONEY_HACKER) {
+                has.hackers += 1;
+                continue;
+            }
+            if isDozer || isTruck {
+                has.dozers += !isTruck as usize;
+                has.trucks += isTruck as usize;
+                continue;
+            }
+            has.infantry += is(KindOfType::KINDOF_INFANTRY) as usize;
+            has.vehicles += (is(KindOfType::KINDOF_VEHICLE) && !is(KindOfType::KINDOF_AIRCRAFT)) as usize;
+            has.aircraft += is(KindOfType::KINDOF_AIRCRAFT) as usize;
+            has.army += 1;
+            has.value += Object::getTemplate(w, obj).m_buildCost as usize;
+            let pos = w[obj].getPosition();
+            let isHome = distance(pos, base) < HOME;
+            has.home += isHome as usize;
+            has.idle += AIInterface::isIdle(w, ai) as usize;
+            let isStill = self.places.get(&w.getID(obj)).is_some_and(|(x, y)| (pos.x - x).abs() + (pos.y - y).abs() < 30.0);
+            has.stillHome += (isStill && isHome) as usize;
+            has.stillAway += (isStill && !isHome) as usize
+        }
+        has
+    }
+    pub fn end(&mut self, w: &mut World) -> String {
+        let left: Vec<String> =
+            self.alive.iter().map(|player| format!("{player} ({})", text::shown(&w[w.the::<PlayerList>().getNthPlayer(player)].m_side))).collect();
+        let line = format!("{:.1} minutes: {} left: {}", w.frame as f64 / w.steps() as f64 / 60.0, left.len(), left.join(", "));
+        self.say(&format!(
+            "{{\"what\":\"end\",\"frame\":{},\"left\":[{}]}}",
+            w.frame,
+            self.alive.iter().map(|it| it.to_string()).collect::<Vec<_>>().join(",")
+        ));
+        self.out.flush().expect("the file can be written");
+        line
+    }
+}
+
+/// `{"3":12,"5":1}`
+fn said(all: impl Iterator<Item = (u8, u32)>) -> String {
+    let mut sums = BTreeMap::<u8, u32>::new();
+    all.for_each(|(who, number)| *sums.entry(who).or_default() += number);
+    format!("{{{}}}", sums.iter().map(|(who, number)| format!("\"{who}\":{number}")).collect::<Vec<_>>().join(","))
+}
+#[allow(clippy::disallowed_methods, reason = "only for the eye")]
+fn distance(a: &Coord3D, b: &Coord3D) -> Real {
+    let (dx, dy) = (a.x - b.x, a.y - b.y);
+    (dx * dx + dy * dy).sqrt()
+}
+fn baseOf(w: &W, player: Idx<Player>) -> Coord3D {
+    w[player].m_ai.map_or(Coord3D::default(), |ai| w[ai].m_baseCenter)
+}
+fn enemyOf(w: &World, player: Idx<Player>) -> Option<u8> {
+    let ai = w.down::<AIPlayer, AISkirmishPlayer>(w[player].m_ai?)?;
+    w[ai].m_currentEnemy.map(|enemy| w[enemy].m_playerIndex)
+}
+/// Whose things have hurt one of his since then
+fn hittersOf(w: &W, player: Idx<Player>, since: u32) -> BTreeSet<u8> {
+    let hitter = |obj: Obj| {
+        let body = Object::getActiveBody(w, obj)?;
+        let isNew = w[body].m_lastDamageTimestamp != u32::MAX && w[body].m_lastDamageTimestamp > since;
+        let source = w.findObjectByID(w[body].m_lastDamageInfo.in_.m_sourceID).filter(|_| isNew)?;
+        Object::getControllingPlayer(w, source).filter(|player| w[*player].m_isSkirmishAI).map(|player| w[player].m_playerIndex)
+    };
+    Player::objects(w, player).filter_map(hitter).collect()
+}
+/// His finished superweapons: which, when it is ready, how long it takes to be so again, and its name
+fn superweaponsOf(w: &W, player: Idx<Player>) -> Vec<(ObjectID, u32, u32, String)> {
+    let isOne =
+        |obj: &Obj| Object::isKindOf(w, *obj, KindOfType::KINDOF_FS_SUPERWEAPON) && !w[*obj].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+    let all = Player::objects(w, player).filter(isOne).filter_map(|obj| {
+        let module = w[obj].m_behaviors.iter().find_map(|module| w.down::<BehaviorModule, SpecialPowerModule>(*module))?;
+        let reload = SpecialPowerModule::getSpecialPowerTemplate(w, module)?.m_reloadTime;
+        Some((w.getID(obj), w[module].m_availableOnFrame, reload, text::shown(&Object::getTemplate(w, obj).m_nameString)))
+    });
+    all.collect()
+}
+/// What lies in the warehouses near his base, in boxes
+fn suppliesNear(w: &W, base: &Coord3D) -> i32 {
+    let boxes = |obj: Obj| economy::SupplyWarehouseDockUpdate::of(w, obj).map(|it| w[it].m_boxesStored);
+    allObjects(w).filter(|obj| distance(w[*obj].getPosition(), base) < 1.5 * HOME).filter_map(boxes).sum()
+}
+struct Thing {
+    id: ObjectID,
+    isBuilding: bool,
+    x: Real,
+    y: Real,
+}
+fn thingsOf(w: &W, player: Idx<Player>) -> Vec<Thing> {
+    let isOne = |obj: &Obj| {
+        let is = |kind: KindOfType| Object::isKindOf(w, *obj, kind);
+        !w[*obj].isEffectivelyDead()
+            && (is(KindOfType::KINDOF_STRUCTURE) || is(KindOfType::KINDOF_INFANTRY) || is(KindOfType::KINDOF_VEHICLE))
+            && !is(KindOfType::KINDOF_PROJECTILE)
+    };
+    let thing = |obj: Obj| {
+        let pos = w[obj].getPosition();
+        Thing { id: w.getID(obj), isBuilding: Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE), x: pos.x, y: pos.y }
+    };
+    Player::objects(w, player).filter(isOne).map(thing).collect()
+}
+/// A team with somebody in it: its name, how many, where the first of them stands, and in which states they are
+fn teamsOf(w: &W, player: Idx<Player>) -> Vec<String> {
+    let all = Player::teams(w, player).filter_map(|team| {
+        let members: Vec<Obj> = Team::members(w, team).filter(|obj| w[*obj].m_ai.is_some() && !w[*obj].isEffectivelyDead()).collect();
+        let pos = w[*members.first()?].getPosition();
+        let states = said(members.iter().map(|obj| (w[w[*obj].m_ai.unwrap()].getCurrentStateID() as u8, 1)));
+        let name = text::shown(&w[w[team].m_proto].m_name);
+        Some(format!(
+            "{{\"name\":\"{name}\",\"active\":{},\"many\":{},\"x\":{:.0},\"y\":{:.0},\"states\":{states}}}",
+            w[team].m_active,
+            members.len(),
+            pos.x,
+            pos.y
+        ))
+    });
+    all.collect()
+}
