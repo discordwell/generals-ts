@@ -5,6 +5,8 @@
 //!     line save GAME [every=30]           every so many steps the first of two worlds is saved, and both go on side by side: whoever saves a game plays the same one as before
 //!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
 //!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
+//!     line turns GAME brief=OUT [last=9000]
+//!                                         nothing but a line for each step: x FRAME DRAWS SEED, a sum of where all stand and how they are, one of who sleeps until when, and one of that in the order of the heap
 //!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
 //!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
 //!     line trucks GAME [every=600] [player=N]
@@ -33,7 +35,7 @@ mod trucks;
 mod wild;
 
 use line::{Game, History, Start};
-use object::Object;
+use object::{Object, W};
 use std::io::Write;
 use std::time::Instant;
 
@@ -46,6 +48,7 @@ impl Words {
         self.get(name).map_or(other, |text| text.parse().unwrap_or_else(|_| panic!("{name}={text} is no number")))
     }
 }
+use world::World;
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
@@ -117,10 +120,48 @@ fn play(history: &History, words: &Words) -> Option<Game> {
     Some(game)
 }
 
+fn mix(sum: u32, word: u32) -> u32 {
+    (sum ^ word).wrapping_mul(16777619)
+}
+/// Small sums of the state that another engine can make too: for `brief`
+fn sumsOf(world: &mut World) -> [u32; 3] {
+    const BASIS: u32 = 2166136261;
+    let one = |w: &W, it: object::Obj| {
+        let (m, at) = (&w[it].m_transform, w[it].getPosition());
+        let health = Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth);
+        [at.x, at.y, at.z, m[0][0], m[1][0], health].iter().fold(mix(BASIS, w.number(it)), |sum, it| mix(sum, it.to_bits()))
+    };
+    let places = world.ask(|w| object::allObjects(w).map(|it| one(w, it)).fold(0u32, u32::wrapping_add));
+    let w = &*world;
+    let owner = |module| w.owner::<_, Object>(module).map_or(0, |it| w.number(it));
+    let (sleeps, heap) = w.heap().fold((0u32, BASIS), |(all, order), (module, frame)| {
+        let one = mix(mix(BASIS, owner(module)), frame);
+        (all.wrapping_add(one), mix(order, one))
+    });
+    [places, sleeps, heap]
+}
+/// Until it stops, or comes to the end
+fn brief(history: &History, words: &Words, last: u32, mut out: impl Write) -> std::io::Result<()> {
+    let mut game = begin(history, words);
+    for (_, orders) in orders(history) {
+        let (random, [places, sleeps, heap]) = (game.world.random, sumsOf(&mut game.world));
+        writeln!(out, "x {} {} {:x?} {places:x} {sleeps:x} {heap:x}", game.world.frame, random.draws, random.words)?;
+        out.flush()?;
+        if game.world.frame >= last {
+            break;
+        }
+        game.frame(orders);
+    }
+    println!("{}", world::missing().join(", "));
+    Ok(())
+}
 fn turns(history: &History, words: &Words) -> std::io::Result<()> {
     let text = |name: &str| words.get(name).map_or(Ok(String::new()), std::fs::read_to_string);
     let (seeds, wanted) = (saves::seedsOf(&text("like")?), saves::wantedOf(&text("want")?));
     let (from, last) = (words.number("from", 0), words.number("last", u32::MAX));
+    if let Some(path) = words.get("brief") {
+        return brief(history, words, last, std::io::BufWriter::new(std::fs::File::create(path)?));
+    }
     let mut out = std::fs::File::create(words.get("log").unwrap_or("turns.log"))?;
     let mut game = Game::beforeItsFirstFrame(&page::folders(), history.began.clone(), 1).unwrap_or_else(|error| panic!("{error}"));
     let rules = game.rules.clone();

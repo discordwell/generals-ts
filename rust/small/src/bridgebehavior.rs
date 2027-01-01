@@ -89,6 +89,15 @@ impl BridgeBehavior {
     fn towers(w: &Now, this: Idx<Self>) -> Vec<Obj> {
         w[this].m_towerID.iter().filter_map(|id| w.findObjectByID(*id)).collect()
     }
+    /// ActiveBody::setIndestructible: for bridges, we mirror this state on its towers
+    pub fn setIndestructible(w: &mut Now, obj: Obj, set: bool) {
+        let bridge = Object::findModule::<BridgeBehavior>(w, obj).filter(|_| Object::isKindOf(w, obj, KindOfType::KINDOF_BRIDGE));
+        for it in bridge.map_or(Vec::new(), |bridge| Self::towers(w, bridge)).into_iter().chain([obj]) {
+            if let Some(body) = Object::getActiveBody(w, it) {
+                w[body].m_indestructible = set
+            }
+        }
+    }
     /// destroy our four towers if they are still present in the world
     fn onDelete(w: &mut Now, this: Idx<Self>) {
         for tower in Self::towers(w, this) {

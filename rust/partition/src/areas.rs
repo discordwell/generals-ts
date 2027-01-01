@@ -18,22 +18,28 @@
 
 //! Translated to Rust and changed: of Object.cpp reactToTransformChange and setTriggerAreaFlagsForChangeInPosition: what hangs on a new place of a thing.
 
-use crate::exact::hasMoved;
 use crate::{PartitionManager, moved};
 use enums::*;
 use ground::TerrainLogic;
-use math::basetype::{ICoord3D, REAL_TO_INT};
+use math::basetype::{Coord3D, ICoord3D, REAL_TO_INT};
 use object::*;
 use world::W;
 
 pub(crate) const OFF_MAP: u8 = Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
 
-/// Of the one whose turn it is: he stands elsewhere, or has turned.
-pub fn reactToTransformChange(w: &mut W, me: Mine<Object>) {
-    let (posDiff, angDiff) = if w.isExact() { hasMoved(w, me.idx()) } else { (true, true) };
-    moved(w);
-    if (posDiff || angDiff) && w[me].m_contain.is_some() {
-        Object_containReactToTransformChange(w, me)
+/// this is necessary because PhysicsBehavior may generate tiny changes even when "standing still", due to roundoff errors. In radians it is about half a degree.
+const THRESH: Real = 0.01;
+
+/// Of the one whose turn it is: he stands elsewhere, or has turned. By the rules Original less than `THRESH` in one go is nothing. With more and shorter steps a slow unit would never get anywhere by that, so Optimized takes each.
+pub fn reactToTransformChange(w: &mut W, me: Mine<Object>, oldPos: &Coord3D, oldAngle: Real) {
+    let isDifferent = |a: Real, b: Real| !w.isExact() || (a - b).abs() > THRESH;
+    let (pos, angle) = (w[me].getPosition(), w[me].getOrientation());
+    let posDiff = isDifferent(oldPos.x, pos.x) || isDifferent(oldPos.y, pos.y) || isDifferent(oldPos.z, pos.z);
+    if posDiff || isDifferent(oldAngle, angle) {
+        moved(w);
+        if w[me].m_contain.is_some() {
+            Object_containReactToTransformChange(w, me)
+        }
     }
     let pos = *w[me].getPosition();
     if pos.x.is_nan() || pos.y.is_nan() || pos.z.is_nan() {

@@ -207,11 +207,11 @@ table! {
     SET_RANDOM_TIMER(COUNTER, INT, INT) => Here(setRandomTimer);
     STOP_TIMER(COUNTER) => Here(pauseTimer);
     RESTART_TIMER(COUNTER) => Here(restartTimer);
-    PLAY_SOUND_EFFECT(SOUND) => Page;
+    PLAY_SOUND_EFFECT(SOUND) => Both(playSoundEffect);
     ENABLE_SCRIPT(SCRIPT) => Here(enableScript);
     DISABLE_SCRIPT(SCRIPT) => Here(disableScript);
     CALL_SUBROUTINE(SCRIPT_SUBROUTINE) => Here(callSubroutine);
-    PLAY_SOUND_EFFECT_AT(SOUND, WAYPOINT) => Page;
+    PLAY_SOUND_EFFECT_AT(SOUND, WAYPOINT) => Both(playSoundEffectAt);
     DAMAGE_MEMBERS_OF_TEAM(TEAM, REAL) => Here(doDamageTeamMembers);
     MOVE_TEAM_TO(TEAM, WAYPOINT) => Here(doMoveToWaypoint);
     TEAM_FOLLOW_WAYPOINTS(TEAM, WAYPOINT_PATH, BOOLEAN) => Here(doTeamFollowWaypoints);
@@ -337,7 +337,7 @@ table! {
     INGAME_POPUP_MESSAGE(LOCALIZED_TEXT, INT, INT, INT, BOOLEAN) => Page;
     MOVIE_PLAY_FULLSCREEN(MOVIE) => Page;
     MOVIE_PLAY_RADAR(MOVIE) => Page;
-    SOUND_PLAY_NAMED(TEXT_STRING, UNIT) => Page;
+    SOUND_PLAY_NAMED(TEXT_STRING, UNIT) => Both(soundPlayFromNamed);
     SPEECH_PLAY(DIALOG, BOOLEAN) => Page;
     PLAYER_TRANSFER_OWNERSHIP_PLAYER(SIDE, SIDE) => Here(doPlayerTransferAssetsToPlayer);
     NAMED_TRANSFER_OWNERSHIP_PLAYER(UNIT, SIDE) => Here(doNamedTransferAssetsToPlayer);

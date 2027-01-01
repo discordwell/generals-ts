@@ -36,6 +36,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
     Some(match token {
         b"AIData" => unless!(TAiData::parseAiDataDefinition),
         b"Armor" => unless!(ArmorStore::parseArmorDefinition),
+        b"AudioEvent" => unless!(AudioEventInfo::parseAudioEventDefinition),
         b"Bridge" => unless!(Rules::parseTerrainBridgeDefinition),
         b"CommandButton" => unless!(Rules::parseCommandButtonDefinition),
         b"CommandSet" => unless!(Rules::parseCommandSetDefinition),
@@ -77,6 +78,10 @@ impl Rules {
         for name in [
             "Default\\GameData.ini",
             "GameData.ini",
+            "Default\\SoundEffects.ini",
+            "SoundEffects.ini",
+            "Default\\Voice.ini",
+            "Voice.ini",
             "Default\\Science.ini",
             "Science.ini",
             "Default\\Multiplayer.ini",

@@ -79,7 +79,10 @@ pub struct ModuleClass {
     pub disabledTypesToProcess: Option<fn(&W, Idx<BehaviorModule>) -> DisabledMaskType>,
 
     pub onObjectCreated: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    /// Of whoever is destroyed, at once: Object::onDestroy
     pub onDelete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
+    /// What the C++ does in the destructor of a class that has to know the others for it: always at the end of the frame.
+    pub onEnd: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     /// Who owned it, and who owns it now
     pub onCapture: Option<fn(&mut Now, Idx<BehaviorModule>, u8, u8)>,
     /// It has just been disabled in the first way, or in no way any more.
@@ -149,6 +152,7 @@ impl ModuleClass {
             disabledTypesToProcess: None,
             onObjectCreated: None,
             onDelete: None,
+            onEnd: None,
             onCapture: None,
             onDisabledEdge: None,
             onCreate: None,
@@ -177,7 +181,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck slaved);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onEnd onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck slaved);
         take!(self collide slaved);
     }
 }

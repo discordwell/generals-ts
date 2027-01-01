@@ -74,7 +74,7 @@ impl SpecialPowerModule {
 
     pub fn getSpecialPowerTemplate<'a>(w: &W<'a>, this: Idx<SpecialPowerModule>) -> Option<&'a SpecialPowerTemplate> {
         let template = data::<SpecialPowerModuleData>(w, this).m_specialPowerTemplate;
-        template.is_some().then(|| &rules(w).TheSpecialPowerStore[template])
+        template.is_some().then(|| rules(w).specialPower(template))
     }
     /// The frame in which it is ready. A power that is shared between all of a player's command centers has it from the player.
     fn readyFrame(w: &W, this: Idx<SpecialPowerModule>) -> u32 {

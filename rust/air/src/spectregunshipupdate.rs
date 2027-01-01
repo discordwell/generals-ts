@@ -79,7 +79,7 @@ impl SpectreGunshipUpdate {
                 w[this].m_satellitePosition = *w[me].getPosition()
             }
         }),
-        onDelete: Some(|w, this| {
+        onEnd: Some(|w, this| {
             let Some(me) = w.owner::<_, Object>(this) else { return };
             let mut w = w.be(me);
             let this = w.mine(own::<Self>(this));

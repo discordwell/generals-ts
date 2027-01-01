@@ -294,6 +294,11 @@ fn goForGood(w: &mut World, object: Obj) {
     }
     w.now(object, |w| PartitionManager_unRegisterObject(w, object));
     let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
+    for module in modules.iter() {
+        if let Some(onEnd) = w.the::<ModuleClasses>().get(module.class()).onEnd {
+            w.now(object, |w| onEnd(w, *module))
+        }
+    }
     w.now(object, |w| {
         Pathfinder_removeObjectFromPathfindMap(w, object);
         tellScripts(w, object);

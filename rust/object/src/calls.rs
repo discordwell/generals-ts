@@ -77,7 +77,7 @@ calls! {
     /// Mark the object as destroyed, and place on list for deletion at the end of the next update.
     fn TheGameLogic_destroyObject(w: &mut Now, object: Obj);
     /// What hangs on a new place: cells, areas of scripts, who follows. The matrix is there already.
-    fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
+    fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>, oldPos: &Coord3D, oldAngle: Real);
     /// All objects are part of the partition manager system.
     fn PartitionManager_registerObject(w: &mut Now, object: Obj);
     /// Nobody finds it any more, and it touches nobody: whoever sits inside something, and who goes for good.
@@ -616,8 +616,9 @@ calls! {
 /// Object::setTransformMatrix for the one whose turn it is.
 pub fn setTransformMatrix(w: &mut W, mx: &Matrix3D) {
     let me = w.me();
+    let (oldPos, oldAngle) = (*w[me].getPosition(), w[me].getOrientation());
     w[me].keepTransform(mx);
-    Object_reactToTransformChange(w, me)
+    Object_reactToTransformChange(w, me, &oldPos, oldAngle)
 }
 /// Object::setPosition for the one whose turn it is.
 pub fn setPosition(w: &mut W, pos: &Coord3D) {
@@ -627,10 +628,11 @@ pub fn setPosition(w: &mut W, pos: &Coord3D) {
     {
         return setTransformMatrix(w, &mx);
     }
+    let oldAngle = w[me].getOrientation();
     let thing = &mut w[me].base;
     thing.m_transform.Set_Translation(&vector(pos));
-    thing.m_cachedPos = *pos;
-    Object_reactToTransformChange(w, me)
+    let oldPos = std::mem::replace(&mut thing.m_cachedPos, *pos);
+    Object_reactToTransformChange(w, me, &oldPos, oldAngle)
 }
 /// Object::setOrientation for the one whose turn it is.
 pub fn setOrientation(w: &mut W, angle: Real) {
@@ -640,8 +642,9 @@ pub fn setOrientation(w: &mut W, angle: Real) {
     } else {
         None
     };
+    let (oldPos, oldAngle) = (*w[me].getPosition(), w[me].getOrientation());
     w[me].keepOrientation(angle, aligned.as_ref());
-    Object_reactToTransformChange(w, me)
+    Object_reactToTransformChange(w, me, &oldPos, oldAngle)
 }
 
 /// FindPositionOptions, for PartitionManager_findPositionAround

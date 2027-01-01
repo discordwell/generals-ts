@@ -54,7 +54,7 @@ impl RebuildHoleBehavior {
         }),
         onDie: Some(Self::onDie),
         // ensure that our generated worker is destroyed, just in case someone decides to destroy (not kill) us...
-        onDelete: Some(|w, this| Self::destroyWorker(w, own(this))),
+        onEnd: Some(|w, this| Self::destroyWorker(w, own(this))),
         ..ModuleClass::of::<Self>()
     };
     pub fn of(w: &W, hole: Obj) -> Option<Idx<RebuildHoleBehavior>> {

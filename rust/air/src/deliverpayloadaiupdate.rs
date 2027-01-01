@@ -549,7 +549,7 @@ static MACHINE: Machine<DeliverPayloadAIUpdate> = Machine {
 impl DeliverPayloadAIUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         update: Some(|w, this| Self::update(w, this.cast())),
-        onDelete: Some(|w, this| {
+        onEnd: Some(|w, this| {
             let Some(me) = w.owner::<_, Object>(this) else { return };
             let mut w = w.be(me);
             let this = w.mine(own::<Self>(this));

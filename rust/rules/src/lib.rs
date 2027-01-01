@@ -23,6 +23,7 @@
 mod aidata;
 mod armor;
 mod armorset;
+mod audioeventinfo;
 mod bones;
 mod bridgemodel;
 pub mod classes;
@@ -54,6 +55,7 @@ mod weaponset;
 pub use aidata::*;
 pub use armor::*;
 pub use armorset::*;
+pub use audioeventinfo::*;
 pub use bones::*;
 pub use controlbar::*;
 pub use cratesystem::*;
@@ -128,6 +130,8 @@ pub struct Rules {
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,
     pub TheDamageFXStore: DamageFXStore,
+    /// Of sounds what the logic draws random numbers for
+    pub TheAudio: AudioEventInfos,
 }
 
 // The parse functions of INI.cpp that look something up.

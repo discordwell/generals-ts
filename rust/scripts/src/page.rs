@@ -26,9 +26,10 @@ use crate::engine::*;
 use crate::scripts::*;
 use crate::templates::actionTemplate;
 use enums::*;
+use ground::TerrainLogic;
 use object::*;
 use players::VictoryConditions;
-use text::AsciiString;
+use text::{AsciiString, equalNoCase};
 use world::{Idx, Now, W};
 
 /// Which action: of this script, among its actions or its false ones
@@ -142,6 +143,29 @@ pub(crate) fn hasMusicTrackCompleted(w: &mut Now, _: &Condition, p: &[Parameter]
 pub(crate) fn isNamedSelected(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let Some(player) = engine(w).m_localPlayer else { return false };
     engine(w).getUnitNamed(p[0].getString()).is_some_and(|unit| InGameUI_isSelected(w, player, unit))
+}
+
+/// Which file of a sound is heard the page says for itself. The original draws it from the logic's random numbers when a script plays it, and so does this engine where it goes by the original's.
+fn playSound(w: &mut Now, name: &AsciiString) {
+    if w.isOptimized() || equalNoCase(name, b"NoSound") {
+        return;
+    }
+    if let Some(info) = rules(w).TheAudio.get(name) {
+        info.drawn().for_each(|count| _ = w.int(0, count - 1))
+    }
+}
+pub(crate) fn playSoundEffect(w: &mut Now, p: &[Parameter]) {
+    playSound(w, p[0].getString())
+}
+pub(crate) fn playSoundEffectAt(w: &mut Now, p: &[Parameter]) {
+    if w.the::<TerrainLogic>().m_waypoints.getWaypointByName(p[1].getString()).is_some() {
+        playSound(w, p[0].getString())
+    }
+}
+pub(crate) fn soundPlayFromNamed(w: &mut Now, p: &[Parameter]) {
+    if engine(w).getUnitNamed(p[1].getString()).is_some() {
+        playSound(w, p[0].getString())
+    }
 }
 
 fn isLocal(w: &W, is: impl Fn(&W, u8) -> bool) -> bool {

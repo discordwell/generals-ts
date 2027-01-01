@@ -93,7 +93,7 @@ impl SpecialAbilityUpdate {
             ..SpecialPowerUpdateModule::SPECIAL_POWER_UPDATE
         }),
         // ~SpecialAbilityUpdate
-        onDelete: Some(|w, this| {
+        onEnd: Some(|w, this| {
             let this = w.mine(own::<Self>(this));
             Self::onExit(w, this, true)
         }),

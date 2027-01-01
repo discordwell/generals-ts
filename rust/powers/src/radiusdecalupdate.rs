@@ -48,7 +48,7 @@ impl RadiusDecalUpdate {
             }
             UPDATE_SLEEP_NONE
         }),
-        onDelete: Some(|w, this| {
+        onEnd: Some(|w, this| {
             let mut decal = std::mem::take(&mut w[own::<Self>(this)].m_deliveryDecal);
             decal.clear(w, DECAL)
         }),

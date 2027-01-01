@@ -63,7 +63,7 @@ impl DynamicShroudClearingRangeUpdate {
             it.m_nativeClearingRange = range
         }),
         update: Some(|w, this| Self::update(w, this.cast())),
-        onDelete: Some(|w, this| {
+        onEnd: Some(|w, this| {
             let (who, isOn) = (w.getID(w.me().idx()), false);
             if w[own::<Self>(this)].m_hasGrid {
                 show(w, Audience::Thing, Seen::Grid { who, isOn, range: 0.0, whole: 0.0, frames: 0 })

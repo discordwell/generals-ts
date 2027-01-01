@@ -86,3 +86,29 @@ fn who_is_disabled_still_falls() {
         }
     }
 }
+
+/// Whoever is destroyed says goodbye at once, and whoever sits in him goes in the same moment. He used to wait for the end of the frame: until then the rider stood there alone with what belonged to his bike, and the engine stopped.
+#[test]
+fn who_is_destroyed_takes_his_rider_with_him() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let mut rules = Rules::default();
+        INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+        rules.resolveAllNames();
+        let find = |name: &[u8]| rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(name).unwrap());
+        let (ship, rider) = (find(b"Ship"), find(b"Rider"));
+        let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(1)));
+        let (ship, rider) = w.now(Obj::default(), |w| {
+            let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+            let (ship, rider) = (TheThingFactory_newObject(w, ship, team), TheThingFactory_newObject(w, rider, team));
+            let inside = w[ship].m_contain.unwrap();
+            OpenContain::addToContain(w, inside, rider);
+            (ship, rider)
+        });
+        logic::update(&mut w);
+        let id = w.number(rider);
+        w.now(ship, |w| TheGameLogic_destroyObject(w, ship));
+        assert!(w[rider].isDestroyed() && w[rider].m_containedBy.is_none(), "{order:?}: at once");
+        logic::update(&mut w);
+        assert!(w.find::<Object>(id).is_none(), "{order:?}: both are gone at the end of the frame")
+    }
+}

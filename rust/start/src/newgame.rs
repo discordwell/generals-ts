@@ -220,7 +220,7 @@ fn playersAgainstEachOther(game: &GameInfo) -> bool {
 fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rules) {
     // The neutral one is the first. In the map he stands anywhere.
     let all: Vec<usize> = (0..sides.m_sides.len()).filter(|i| !sides.m_sides[*i].playerName.is_empty()).collect();
-    let mut list = vec![Side::default()];
+    let mut list = vec![Side { playerType: PlayerType::PLAYER_COMPUTER, ..Default::default() }];
     for (at, i) in all.iter().enumerate() {
         let isSkirmishAI = sides.isSkirmishAI(*i, rules);
         let name = if sides.m_sides[*i].playerIsSkirmish || sides.m_sides[*i].playerIsHuman {
@@ -538,9 +538,9 @@ fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
         if let Some(initial) = initial {
             ActiveBody::setInitialHealth(w, obj, body, initial)
         }
-        if let Some(set) = indestructible {
-            w[body].m_indestructible = set
-        }
+    }
+    if let Some(set) = indestructible {
+        small::BridgeBehavior::setIndestructible(w, obj, set)
     }
     if let Some(rank) = rank.filter(|_| Object::getTemplate(w, obj).m_isTrainable) {
         ExperienceTracker::setVeterancyLevel(w, obj, VeterancyLevel(rank))

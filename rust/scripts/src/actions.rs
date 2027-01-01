@@ -692,11 +692,7 @@ fn setPanelFlag(w: &mut Now, obj: Obj, flag: &AsciiString, enable: bool) {
     match TheObjectFlagsNames.iter().position(|name| *flag == **name) {
         Some(0) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_DISABLED, !enable),
         Some(1) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_UNPOWERED, !enable),
-        Some(2) => {
-            if let Some(body) = Object::getActiveBody(w, obj) {
-                w[body].m_indestructible = enable
-            }
-        }
+        Some(2) => small::BridgeBehavior::setIndestructible(w, obj, enable),
         Some(3) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_UNSELLABLE, enable),
         Some(4) => {
             if Object::isSelectable(w, obj) != enable {

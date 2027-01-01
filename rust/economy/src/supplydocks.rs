@@ -21,6 +21,7 @@
 use crate::*;
 use enums::*;
 use math::basetype::Coord3D;
+use math::real::toInt;
 use object::*;
 use players::*;
 use world::{Idx, Now, W};
@@ -95,7 +96,7 @@ impl SupplyWarehouseDockUpdate {
     /// A script can tell us our set value, and we need to figure out the boxes needed to provide that.
     pub fn setCashValue(w: &mut Now, this: Idx<SupplyWarehouseDockUpdate>, cashValue: i32) {
         let each = rules(w).TheGlobalData.m_baseValuePerSupplyBox;
-        w[this].m_boxesStored = math::basetype::REAL_TO_INT_CEIL(cashValue as Real / each as Real);
+        w[this].m_boxesStored = toInt((cashValue as Real / each as Real).ceil());
         Self::show(w, this)
     }
 }

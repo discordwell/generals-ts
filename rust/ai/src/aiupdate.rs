@@ -1290,7 +1290,9 @@ impl AIUpdateInterface {
             C::AICMD_DOCK => Self::privateToObject(w, this, obj, source, AIStateType::AI_DOCK),
             C::AICMD_HUNT => Self::privateState(w, this, source, AIStateType::AI_HUNT),
             C::AICMD_ATTACK_AREA => {
-                w[this].m_areaToGuard = parms.m_polygon;
+                if Object::isMobile(w, w.me().idx()) {
+                    w[this].m_areaToGuard = parms.m_polygon
+                }
                 Self::privateState(w, this, source, AIStateType::AI_ATTACK_AREA)
             }
             C::AICMD_ATTACK_TEAM => {

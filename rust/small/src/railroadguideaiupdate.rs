@@ -140,9 +140,13 @@ impl RailroadBehavior {
             };
             (me.conductorPullInfo, me.m_pullInfo, me.m_currentPointHandle) = (begin.clone(), begin, NO_POINT as i32);
             (me.m_waitingInWings, me.m_isLocomotive, me.m_isLeadCarraige) = (true, data.m_isLocomotive, data.m_isLocomotive);
-            me.m_conductorState = if data.m_isLocomotive { RailroadBehavior_ConductorState::ACCELERATE } else { RailroadBehavior_ConductorState::COAST }
+            me.m_conductorState = if data.m_isLocomotive { RailroadBehavior_ConductorState::ACCELERATE } else { RailroadBehavior_ConductorState::COAST };
+            // As PhysicsBehavior: not in the frame in which it is made.
+            constructAsleep(w, this, UPDATE_SLEEP_NONE)
         }),
         phase: Some(world::PHASE_PHYSICS),
+        // As PhysicsBehavior, whose class it is in the original: a train without a driver rolls on.
+        disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::ALL),
         update: Some(|w, this| {
             let (me, this) = (w.me().idx(), this.cast::<Self>().idx());
             w.then(rank::PLACE, me, move |w| Self::go(w, this, me));
