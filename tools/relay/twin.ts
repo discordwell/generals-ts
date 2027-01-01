@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { blob, fromBytes, list, Malformed, message, record, text, toBytes, uint, type ValueOf } from '../../src/net/bytes.ts'
 import type { Beside, Relay } from '../../src/net/relay.ts'
 import type { Shelf } from '../../src/net/shelf.ts'
-import type { Disk } from './shelf.ts'
+import { codeOf, type Disk } from './shelf.ts'
 import type { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds. The first one says something each second. */
@@ -45,8 +45,6 @@ type ToSecond = ValueOf<typeof toSecond>
 /** To the first one: the codes of all rooms that are at the second one now, with those that they had before. */
 const toFirst = names
 
-/** The room to which a file belongs: states have its code before the first -. */
-const codeOf = (name: string): string => name.split('-')[0]!
 const isSame = (a: Uint8Array, b: Uint8Array): boolean => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
 
 /** The first relay's end, in the place of its disk. */

@@ -12,9 +12,11 @@ const OLD = 24 * 3600_000
 const OLD_ROOM = 3600_000
 const NAME = /^([a-z0-9]+)\.room$/
 const STATE = /^([a-z0-9]+-[0-9-]+)\.state$/
-/** All states together have so many bytes at most: anybody can say that his engine has one. */
+/** All states together have so many bytes at most. Anybody can say that his engine has one, so the room that has the most of them gives one up for another room. */
 const STATES = 4 * 2 ** 30
 
+/** The room to which a file belongs: the name of a state has its code before the first -. */
+export const codeOf = (name: string): string => name.split('-')[0]!
 const namesIn = (folder: string): string[] => {
   try {
     return readdirSync(folder)
@@ -30,9 +32,11 @@ export class Disk implements Shelf {
   private readonly files = new Map<string, number>()
   /** The bytes of each state. */
   private readonly states = new Map<string, number>()
+  private readonly most: number
 
-  constructor(folder: string) {
+  constructor(folder: string, most = STATES) {
     this.folder = folder
+    this.most = most
   }
   /** Where another relay's rooms lie. Nothing else may be written by this one. */
   get aside(): string { return join(this.folder, 'first') }
@@ -113,9 +117,17 @@ export class Disk implements Shelf {
     })
   }
   private addState(name: string, bytes: Uint8Array): void {
-    if ([...this.states.values()].reduce((sum, size) => sum + size, bytes.length) > STATES) throw new Error('There are too many states of games.')
+    while ([...this.states.values()].reduce((sum, size) => sum + size, bytes.length) > this.most) this.giveUp(codeOf(name))
     appendFileSync(this.pathOf(name), bytes)
     this.states.set(name, this.states.get(name)! + bytes.length)
+  }
+  /** The oldest state of the room that has the most. Its game finds that out when somebody needs it. */
+  private giveUp(code: string): void {
+    const sums = new Map<string, number>()
+    for (const [name, size] of this.states) sums.set(codeOf(name), (sums.get(codeOf(name)) ?? 0) + size)
+    const most = Math.max(...sums.values())
+    if (sums.get(code)! === most) throw new Error('There are too many states of games.')
+    this.remove([...this.states.keys()].find(name => sums.get(codeOf(name)) === most)!)
   }
   read(name: string): Uint8Array | null {
     try {
