@@ -85,6 +85,14 @@ test('while his own computer sleeps nobody else is to blame', () => {
   sleeper.sayings.push({ at: 45_000, kind: 'away', why: 'sleep', seconds: 60 }, stand(45, 62))
   assert.deepEqual(faultsOf(evening(came(0), sleeper)), [])
 })
+test('who comes late into a running match runs after the others, and that is no standstill of theirs', () => {
+  const late = came(1)
+  late.guest.comes = null
+  late.sayings.push(stand(16, 3))
+  assert.deepEqual(faultsOf(evening(came(0), late, came(2))), [])
+  late.sayings.push(stand(60, 3))
+  assert.deepEqual(kinds(evening(came(0), late, came(2))), ['standstill: Guest 1'])
+})
 test('one bit: whoever is alone with his sum has parted, though nobody has told him', () => {
   const other = came(2)
   for (const saying of other.sayings) if (saying.kind === 'sums') saying.sums = saying.sums.map(([game, frame, sum, of]) => [game, frame, of === 'eyes' && game === 1 ? sum ^ 1 : sum, of])

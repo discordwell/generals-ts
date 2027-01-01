@@ -169,7 +169,7 @@ async function run(): Promise<void> {
       asked.end()
     })
 
-    const maps = await mapsFor(work)
+    const maps = isServer ? null : await mapsFor(work)
     /** Who comes by the router has another address here for each line, so ROUTER stands in the link. */
     const ownLink = (number: number, link: string): string => link.replace('ROUTER', `${network.address(mine.indexOf(number))}:${GUESTS_PORT}`)
     const isThere = new Set<number>()
@@ -179,7 +179,7 @@ async function run(): Promise<void> {
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
       const options: GuestOptions = {
         ...guest, number, folder, link: address, profile: join(work, `browser-${number}`), pictures: join(out, 'pictures'), wanted: isServer ? values.map : MAP, isHosted: isServer, isOptimized: !values.original, matches, people: [early, guests.length], patience: PATIENCE,
-        door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: isServer ? null : number === 0 ? maps.now : guest.hasOldMap ? maps.old : null,
+        door: line < 0 ? null : { name: NAME, address: `${network.address(line)}:${GUESTS_PORT}`, key }, map: number === 0 ? maps?.now ?? null : guest.hasOldMap ? maps?.old ?? null : null,
         flips: plant === 'bit' && number === 1 ? 50 : null, thrown: plant === 'thrown' && number === guests.length - 1 ? 50 : null,
       }
       const child = enter(line < 0 ? 'relay' : line, [...script('guest.ts'), JSON.stringify(options)])

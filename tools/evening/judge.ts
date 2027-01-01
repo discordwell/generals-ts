@@ -45,13 +45,14 @@ type Of<K extends Saying['kind']> = Extract<Saying, { kind: K }>
 const of = <K extends Saying['kind']>({ sayings }: Came, kind: K): Of<K>[] => sayings.filter((saying): saying is Of<K> => saying.kind === kind)
 const seconds = (ms: number): string => (ms / 1000).toFixed(1)
 
-/** When he was away by the plan, or on his way back. */
+/** When he was away by the plan, or on his way back. Whoever comes late into a running match is on his way too: he takes the state of another machine and runs after the others, who play on. */
 function absences(came: Came): [from: number, until: number][] {
-  return of(came, 'away').map(({ at, seconds, why }) => {
+  const [first] = of(came, 'match'), late: [number, number][] = came.guest.comes === null && first ? [[first.at - 5000, first.at + RETURNS * 1000]] : []
+  return late.concat(of(came, 'away').map(({ at, seconds, why }) => {
     // Loading the page again lasts until his game runs again.
     const back = why === 'reload' ? of(came, 'match').find(match => match.at > at)?.at ?? Infinity : seconds === null ? Infinity : at + seconds * 1000
-    return [at - 1000, back + RETURNS * 1000]
-  })
+    return [at - 1000, back + RETURNS * 1000] as [number, number]
+  }))
 }
 /** Who sat in a place at a moment: each says his place when a match begins for him. */
 function nameAt(all: readonly Came[], place: number, game: number): string {
