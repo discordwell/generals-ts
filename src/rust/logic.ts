@@ -28,7 +28,7 @@ import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { closeWindows, seeSmall, shimmer } from './small.ts'
 import { forgetGame } from './thisgame.ts'
-import { beTwin, destroy, type Kinds, letOut, letRustDefeat, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
+import { beTwin, destroy, type Kinds, letOut, leavePlayersToRust, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -202,7 +202,7 @@ export class RustLogic {
     if (this.loaded && isOurs(logic)) this.beginOrGiveUp(logic, null)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
-    letRustDefeat(false)
+    leavePlayersToRust(false)
     const mission = newMission(logic)
     logic.UPDATE()
     if (this.frame !== -1) this.end()
@@ -343,7 +343,7 @@ export class RustLogic {
     numbered('P')
     this.frame = logic.getFrame()
     seeThroughRust(true)
-    letRustDefeat(true)
+    leavePlayersToRust(true)
     this.scripts = new PageOfScripts()
     this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
     this.beganAt = logic.getFrame()

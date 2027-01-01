@@ -3,14 +3,14 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, letOut, make, onlyByRust, readThing, readMore } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, readThing, readMore } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -226,4 +226,17 @@ test('whoever shoots with his people knows them, they know him, and a dozer says
   readMore(new Words(Int32Array.of(SLAVER, 70).buffer, 0, 2), man)
   assert.deepEqual([spawner.m_spawnIDs, slave.m_slaver], [[71, 72], 70])
   assert.deepEqual([dozer.getCurrentTask(), dozer.getTaskTarget(BUILD), dozer.getTaskTarget(DozerTask.DOZER_TASK_REPAIR)], [BUILD, 90, 0])
+})
+
+test('a building that comes to the page cuts nobody off from the power: that says Rust', () => {
+  let asked = 0
+  const player: Player = Object.assign(Object.create(Player.prototype), { m_energy: null, iterateObjects: () => asked++, enableRadar() {}, disableRadar() {} }), energy = new Energy()
+  energy.init(player)
+  player.m_energy = energy
+  leavePlayersToRust(true)
+  energy.addConsumption(5)
+  assert.equal(asked, 0)
+  leavePlayersToRust(false)
+  energy.addConsumption(5)
+  assert.equal(asked, 1)
 })

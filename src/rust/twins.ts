@@ -459,9 +459,15 @@ function readProduction(words: Words, thing: Thing, { templates, upgrades }: Kin
   }
 }
 
-const { killPlayer } = Player.prototype
-/** Who has lost dies in Rust, by the conditions of victory there, and here only what is seen of it is left of Player::killPlayer. Players outlive their game: in one that this engine has all of it is there again. */
-export const letRustDefeat = (is: boolean): void => void (Player.prototype.killPlayer = is ? seeDefeat : killPlayer)
+const { killPlayer, onPowerBrownOutChange } = Player.prototype
+/**
+ * Who has lost dies in Rust, by the conditions of victory there, and here only what is seen of it is left of Player::killPlayer. And a twin that comes or goes counts for the power here too, before Rust says what it is: whoever stands still without it
+ * says Rust alone. Players outlive their game: in one that this engine has all of it is there again.
+ */
+export function leavePlayersToRust(is: boolean): void {
+  Player.prototype.killPlayer = is ? seeDefeat : killPlayer
+  Player.prototype.onPowerBrownOutChange = is ? nothing : onPowerBrownOutChange
+}
 function seeDefeat(this: Player): void {
   this.m_isPlayerDead = true
   if (!this.isLocalPlayer()) return
