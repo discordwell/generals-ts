@@ -232,7 +232,7 @@ And one number that is no limit for thousands but for large maps: the path finde
 
 The same search has 30,000 infos for the cells it looks at, and each cell of a building took one of them (`Pathfinder.newMap`). On a map with some thousand houses none were left: nobody found a way into a building, and where a house fell the ground stayed closed. In a large battle buildings take none, as in the repaired path finding of the reference.
 
-A way into a building, to capture it or to get in, is still looked for as in the original, in all directions and over 30,000 cells at most. Where that ends without one, such as for a derrick behind a river, the unit goes up to the building by a way of its own first (`Pathfinder.findPath`).
+A way into a building, to capture it or to get in, is still looked for as in the original, in all directions and over 30,000 cells at most. Where that ends without one, such as for a derrick behind a river, the unit goes up to the building by a way of its own first (`Pathfinder.findPath`). In TypeScript soldiers then stand at the wall of a house and do not go in; in Rust they do. Into one house to which scripts send them none of 60 groups got by Original, none of 13 by Optimized in TypeScript, and 41 of 43 in Rust.
 
 Who captures, hacks or sets a charge is near enough at the range of his ability, but the original then looks for the building 2.5 less far (`SpecialAbilityUpdate.isWithinStartAbilityRange`). Whoever came to a stand in between stood beside an oil derrick for the rest of the game. In a large battle he begins.
 
