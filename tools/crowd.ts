@@ -444,6 +444,9 @@ say(`over the line of the room to each: ${spread(numbers(({ roomBytes }) => room
 say(`letters or frames to each: ${spread(numbers(({ letters }) => letters), 0)}, with ${spread(numbers(({ bytes }) => bytes / 1000), 0)} kB`)
 const silent = all.flatMap(({ name, silences }) => silences.map(it => ({ name, ...it }))).toSorted((a, b) => b.for - a.for)
 say(`longer than a second without one: ${silent.length} times${silent.length > 0 ? `, the longest: ${silent.slice(0, 5).map(it => `${it.name} ${it.for.toFixed(1)} s at ${it.at.toFixed(0)} s`).join(', ')}` : ''}`)
+// When it was, in tens of seconds of the match: what strikes all at once, such as the death of a relay, stands out there.
+const times = [...new Set(silent.map(({ at }) => Math.floor(at / 10) * 10))].sort((a, b) => a - b)
+if (silent.length > 5) say(`at second: ${times.map(from => ({ from, of: silent.filter(({ at }) => at >= from && at < from + 10) })).map(({ from, of }) => `${from} (${of.length} times, ${of[0]!.for.toFixed(1)} s at most)`).join(', ')}`)
 const troubles = all.flatMap(({ name, trouble }) => trouble.map(what => `${name}: ${what}`))
 if (Number(values.out) > 0) say(`${numbers(({ beside }) => beside || null).length} of them have played beside it, ${all.reduce((sum, { beside }) => sum + beside, 0)} times; from the button to the room there: ${spread(all.flatMap(({ asides }) => asides))} s`)
 say(`trouble: ${troubles.length === 0 ? 'none' : `${troubles.length}, such as ${troubles.slice(0, 8).join('; ')}`}`)
