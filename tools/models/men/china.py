@@ -1,7 +1,7 @@
 # China's uniform: what all its soldiers wear alike. A green tunic with breast pockets and a stand-up collar, bands in the army's colour, cloth wound round the lower legs.
 from body import *
 
-GREEN = (rgb(108, 124, 68), rgb(126, 138, 82), rgb(92, 108, 60))
+GREEN = (rgb(110, 138, 60), rgb(134, 158, 78), rgb(90, 116, 50))
 COLOURS = dict(cloth=GREEN, canvas=rgb(122, 100, 72), vest=rgb(150, 132, 92), web=rgb(108, 86, 58), leather=rgb(78, 84, 84), lace=rgb(120, 124, 118), sole=rgb(50, 50, 48), skin=rgb(218, 168, 124), hair=rgb(58, 52, 50), wood=rgb(158, 100, 58))
 FACES = dict(beard=.1, jaw=.92, mood=-.2), dict(beard=.15, jaw=1.14, mood=.1), dict(beard=.5, jaw=1.0, mood=-.4)
 
@@ -16,7 +16,7 @@ def armband(m, a=2.35, b=3.15):
     sleeve = m.part('sleeve'); old = sleeve.paint
     def paint(c): old(c); on = band(a, b, c.y, .02); c.H *= 1 - .6 * on; c.lay(on, ARMY, .9, .02, team=True)
     sleeve.paint = paint
-def puttees(m, colour=rgb(104, 118, 128)):
+def puttees(m, colour=rgb(92, 120, 140)):
     old = m.leg.paint
     def paint(c): old(c); on = 1 - step(3.45, 3.50, c.z); c.H *= 1 - on; c.lay(on, colour); d = (c.z + c.v * .30) % .30; c.H += on * .03 * step(.0, .05, d); c.col = c.col * (1 - on * .16 * np.exp(-(d / .03) ** 2))[..., None]
     m.leg.paint = paint

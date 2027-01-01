@@ -31,7 +31,7 @@ if look:
             n = sum(q.startswith(k[:2]) for q in meshes)
             if ':' not in k or int(k[2:]) == (choice - 1) % n + 1: co, normal = m.posed(pose); yield co, m.tri, m.uv, normal, mats[army % len(mats)]
     act = lambda what, t=0.: moves.pose(f'{who.CARRIES}/{what}', t); show = lambda P, k, mid, turn, far, pitch, size, army=0: stage.shoot(list(things(P, k, army)), mid, turn, far, pitch, size)
-    A, S = act('aim'), act('stand'); eye = (1.0, -.3, 7.2); big = (600, 900)
+    S = act('stand'); A = act('aim') if f'{who.CARRIES}/aim' in moves.all else act('walk', .2); eye = (1.0, -.3, 7.2); big = (600, 900)
     stage.sheet(f'{look}/large.png', [[show(P, k, eye, a, 23, 14, big, k - 1) for P, k, a in ((S, 1, 35), (A, 2, 48), (S, 3, 205))]])
     if '--close' in words:
         face = S['head'][:3, 3] + V(0, 0, .7); held = A['weapon'][:3, 3]; q = (520, 520)

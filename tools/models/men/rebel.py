@@ -1,4 +1,4 @@
-# The GLA's rebel: a cloth in the army's colour wound round his head, a dark waistcoat over a long shirt, a belt of cartridges across his chest, an old rifle. Nothing of it matches.
+# The GLA's rebel: a cloth in the army's colour wound round head and neck, all in black but for his ochre trousers, a waistcoat over a long shirt, a belt of cartridges across his chest, an old rifle. Nothing of it matches.
 from body import *
 from weapons import kalashnikov
 
@@ -6,12 +6,12 @@ REPLACES, CARRIES = 'uirgrd_skn, uirgrd_f_skn', 'rifle'
 CHOICES = {'a': ('head', 'a full beard', 'the scarf over his face', 'young, a short beard'), 'b': ('shirt', 'sleeves down', 'sleeves rolled up')}
 
 def make():
-    m = Man(cloth=(rgb(168, 152, 112), rgb(188, 174, 136), rgb(146, 128, 92)), web=rgb(104, 74, 48), vest=rgb(122, 92, 62), canvas=rgb(140, 120, 84), leather=rgb(112, 82, 56), lace=rgb(90, 72, 54), sole=rgb(58, 48, 40), skin=rgb(190, 138, 98), hair=rgb(66, 52, 42), wood=rgb(152, 100, 58), scarf=(rgb(178, 168, 142), rgb(200, 192, 168), rgb(96, 88, 78)))
-    L = m.look; dark = (rgb(84, 82, 88), rgb(100, 97, 100), rgb(68, 66, 74))
+    m = Man(cloth=(rgb(74, 70, 72), rgb(94, 88, 86), rgb(58, 55, 58)), web=rgb(104, 74, 48), vest=rgb(122, 92, 62), canvas=rgb(140, 120, 84), leather=rgb(112, 82, 56), lace=rgb(90, 72, 54), sole=rgb(58, 48, 40), skin=rgb(190, 138, 98), hair=rgb(66, 52, 42), wood=rgb(152, 100, 58), scarf=(rgb(178, 168, 142), rgb(200, 192, 168), rgb(96, 88, 78)))
+    L = m.look; dark = (rgb(104, 84, 60), rgb(122, 100, 74), rgb(86, 68, 48))
     def waistcoat(c):
         on = c.rows(7, 15, .004) * (1 - (c.x > 0) * step(-.03, .03, .34 + (c.z - 9.1) * .10 - np.abs(c.y))); c.H *= 1 - .3 * on; c.lay(on, camo(c, *dark, seed=9), .9, .05); drape(c, .03, 1.0, (1, 1, .5), 31); folds(c, c.p.lu * c.row(10), .8, 7, .05, .15, .9, (-.6, .6), seed=14)
     m.trunk(vest=False, over=waistcoat); m.skirt(to=6.1, flare=1.16, hem='army'); m.neck(); m.hands(glove=False)
-    trousers = L['cloth']; L['cloth'] = (rgb(112, 112, 84), rgb(132, 130, 100), rgb(92, 92, 68)); m.trousers(loose=1.08, seed=13, bloused=False); leg = m.leg.paint; L_ = L['cloth']
+    trousers = L['cloth']; L['cloth'] = (rgb(184, 168, 84), rgb(204, 188, 108), rgb(156, 140, 66)); m.trousers(loose=1.08, seed=13, bloused=False); leg = m.leg.paint; L_ = L['cloth']
     def other(c): keep, L['cloth'] = L['cloth'], L_; leg(c); L['cloth'] = keep
     m.leg.paint = other; L['cloth'] = trousers; m.boots(length=.94, wide=.94, laced=False)
     def rounds(c):          # cartridges side by side on leather

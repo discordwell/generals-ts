@@ -2,7 +2,7 @@
 from kit import *
 
 PALETTE = dict(
-    cloth=(rgb(124, 139, 90), rgb(161, 158, 113), rgb(94, 110, 70)), cover=(rgb(132, 142, 97), rgb(172, 166, 126), rgb(97, 110, 74)),          # base, light, dark
+    cloth=(rgb(118, 144, 80), rgb(154, 164, 106), rgb(86, 112, 60)), cover=(rgb(148, 158, 112), rgb(190, 186, 146), rgb(106, 122, 80)),          # base, light, dark
     vest=rgb(140, 121, 86), web=rgb(112, 96, 69), canvas=rgb(140, 129, 92), pad=rgb(108, 106, 76), leather=rgb(142, 114, 80), lace=rgb(150, 142, 102), sole=rgb(70, 62, 52),
     glove=rgb(134, 110, 77), palm=rgb(88, 74, 56), skin=rgb(212, 160, 122), hair=rgb(92, 72, 52), strap=rgb(84, 92, 62), iron=rgb(98, 102, 82), rubber=rgb(74, 74, 64), olive=rgb(95, 103, 67), gun=rgb(84, 86, 82), wood=rgb(146, 98, 60), scarf=(rgb(176, 166, 138), rgb(200, 190, 160), rgb(140, 128, 102)))
 
@@ -160,15 +160,15 @@ class Man:
         """Face with sockets, nose, cheekbones and chin; neck. eyes: painted open eyes (under dark glasses nobody sees them). skull: closed above, with hair; full: how thick a full beard is."""
         L = m.look; A = sides(9, 21, 35, 54, 78, 104, 140); SKIN = L['skin'] if skin is None else skin
         #      z    middle line, beside it, socket or mouth's end, cheek   half width  back
-        R = [(12.36, .06, .05, .03, .02, .40, .55), (12.44, .46, .43, .36, .24, .46 * jaw, .70), (12.56, .52, .49, .42, .33, .55 * jaw, .80), (12.72, .49, .47, .42, .37, .62 * jaw, .85), (12.80, .53, .50, .44, .39, .65, .87), (12.90, .55, .51, .45, .41, .68, .88), (13.03, .70, .57, .46, .45, .72, .88), (13.16, .66, .54, .48, .47, .75, .88), (13.32, .55, .49, .42, .45, .76, .88), (13.48, .56, .53, .50, .45, .76, .88), (13.74, .50, .49, .45, .40, .76, .88)] + ([(14.0, .40, .39, .36, .30, .70, .84), (14.2, .22, .21, .18, .12, .56, .68), (14.32, -.05, -.06, -.08, -.14, .34, .44), (14.36, -.5, -.5, -.5, -.5, .0, .0)] if skull else []); N = []
+        R = [(12.36, .06, .05, .03, .02, .40, .55), (12.44, .46, .43, .36, .24, .46 * jaw, .70), (12.56, .52, .49, .42, .33, .55 * jaw, .80), (12.72, .49, .47, .42, .37, .62 * jaw, .85), (12.80, .53, .50, .44, .39, .65, .87), (12.90, .55, .51, .45, .41, .68, .88), (13.03, .70, .57, .46, .45, .72, .88), (13.16, .66, .54, .48, .47, .75, .88), (13.32, .55, .49, .42, .45, .76, .88), (13.48, .56, .53, .50, .45, .76, .88), (13.74, .50, .49, .45, .40, .76, .88)] + ([(14.0, .40, .39, .36, .30, .70, .84)] if skull else []); N = []
         for z, mid, b, so, ch, w, k in R:
             P = ring((-.02, 0, z), .5 + ch, k, w, w, 2.3, A)
             for j, a in enumerate(A):
-                if z > 14.35: P[j] = (-.06, 0, z); continue
-                if abs(a) < 40: P[j, 0] = .02 + np.interp(abs(a), [0, 9, 21, 35], [mid, b, so, ch + .0])
+                if abs(a) < 80: P[j, 0] = .02 + np.interp(abs(a), [0, 9, 21, 35, 54, 78], [mid, b, so, ch, ch - .14, ch - .40])          # round towards the temples
                 if abs(a) == 9: P[j, 1] = math.copysign(.14 if 12.95 < z < 13.1 else .12, a)
             if full and z < 13.0: k_ = full * (.16 if z > 12.5 else .10) * step(13.05, 12.85, z); d = P - V(-.02, 0, z); P = P + unit(d * V(1, .8, 0)) * step(118, 70, np.abs(np.array(A)))[:, None] * k_ * (np.array([abs(a) > 30 or z < 12.75 for a in A]))[:, None]; P[:, 2] -= full * .10 * (z < 12.6)
             N.append(P)
+        if skull: N += [ring((-.22, 0, z), l, l, w, w, 2.1, A) for z, l, w in [(14.20, .50, .57), (14.32, .32, .36), (14.37, .13, .15), (14.38, 0, 0)]]
         def paint(c):
             y, z, x = np.abs(c.y), c.z, c.x; c.open = .4; c.lay(c.all, SKIN, .7); f = step(.15, .55, x)
             chin = step(12.97, 12.74, z) * step(-.05, .45, x); c.col = mix(c.col, SKIN * V(.80, .78, .78), beard * chin * (1 - band(-1, .25, y, .05) * band(12.74, 12.87, z, .03)))
