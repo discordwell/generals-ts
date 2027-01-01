@@ -113,8 +113,11 @@ export class FramePacer {
       G.TheDisplay!.isMoviePlaying() || isFiltered || (G.TheWritableGlobalData!.m_TiVOFastMode && G.TheGameLogic!.isInReplayGame())
   }
 
-  /** Does each round run what is due of the logic first, and then draw it? */
-  isLogicFirst(): boolean { return this.m_isElsewhere && !G.TheNetwork?.isInGame() && !this.isCoupled() }
+  /**
+   * Does each round run what is due of the logic first, and then draw it? Also when a script flies the camera: whoever changed the order then would draw the frame in which the flight begins twice, and W3DDisplay.draw takes a
+   * frame that it knows for frozen time and goes on until the camera is there.
+   */
+  isLogicFirst(): boolean { return this.m_isElsewhere && !G.TheNetwork?.isInGame() }
 
   /** Where another worker draws: does the camera go on by itself between two pictures, as the player moves it? Not while it follows somebody or a script: then it has to keep step with what it looks at. */
   movesCamera(): boolean { return this.m_isElsewhere && !this.isCoupled() && G.TheTacticalView!.getCameraLock() === ObjectID.INVALID_ID && !G.TheInGameUI!.isCameraTrackingDrawable() }

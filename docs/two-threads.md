@@ -47,8 +47,9 @@ A tape has 0.6 MB with a base in the picture and 2 to 6 MB in a battle. Most of 
 
 - **The engine's worker has a clock of its own** (`ownRound` in `worker.ts`) and waits for no tick of the screen. One thread has to: its rounds begin with a picture of the screen, and when it is late it stands still for half a tick after each.
 - **A frame of the logic runs when it is due, and its picture is made at once.** A click or a key is heard when it comes. The original draws first, then runs the frame, then waits, so each frame is seen one later. The order of all calls is the same,
-  picture, frame, picture, frame, and only the wait between them lies elsewhere (`FramePacer.isLogicFirst`), as in a game over a network with one thread. Films, fades, fast forward and what scripts do with the camera count pictures, and there each round
-  is one picture and one frame as ever.
+  picture, frame, picture, frame, and only the wait between them lies elsewhere (`FramePacer.isLogicFirst`), as in a game over a network with one thread. Films, fades, fast forward and what
+  scripts do with the camera count pictures, and there each round is one picture and one frame, in the same order as all others: a frame that is drawn twice counts as frozen time, in which the display goes on by itself until
+  the camera is there.
 - **When the logic is late, several frames go before the next tape,** but no longer than 100 ms (`LONGEST_TAPE` in `gameengine.ts`). What moves is shown on a longer way then.
 - **Each tape says which frame it shows and when that one was due** (`PictureTime`), and `src/browser/pictureclock.ts` says which moment a picture shows. Tapes come unevenly, and what moves has to go evenly all the same. So a tape that comes early waits until
   the way to the one before it has been shown, and the pictures stay as far behind the game as the longest wait for a next tape was in the last seconds: 40 ms in a small game, 75 in a battle in which a frame takes 25.

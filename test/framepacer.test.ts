@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AnimTypes, AnimateWindowManager, BETWEEN, Clock, type Display, FilterTypes, FramePacer, G, type GameWindow, type GlobalData, type View } from '../src/engine/all.ts'
+import { AnimTypes, AnimateWindowManager, BETWEEN, Clock, type Display, FilterTypes, FramePacer, G, GameEngine, type GameWindow, type GlobalData, type View } from '../src/engine/all.ts'
 
 // The original and the reference have no pictures between the frames of the logic, so no comparison sees this.
 let filter: FilterTypes = FilterTypes.FT_VIEW_DEFAULT
@@ -17,6 +17,29 @@ test('pictures come between the frames of the logic again when black and white h
   }
   // ScreenBWFilter leaves FT_NULL_FILTER behind.
   assert.deepEqual([FilterTypes.FT_VIEW_DEFAULT, FilterTypes.FT_VIEW_BW_FILTER, FilterTypes.FT_NULL_FILTER].map(isCoupled), [false, true, false])
+})
+
+test('logic and picture take turns also when a script begins to fly the camera and when it is there', () => {
+  const order: string[] = [], quiet = { UPDATE() {}, update() {}, propagateMessages() {} }, usual = { ...G }
+  let time = 0, frame = 0
+  Clock.QueryPerformanceCounter = () => time
+  const pacer = new FramePacer()
+  pacer.m_isElsewhere = true
+  Object.assign(G, {
+    TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: quiet, TheNetwork: null, TheInGameUI: { isCameraTrackingDrawable: () => false },
+    TheTacticalView: { getTimeMultiplier: () => 1, isTimeFrozen: () => false, isCameraMovementFinished: () => frame < 5 || frame >= 12, getViewFilterType: () => FilterTypes.FT_VIEW_DEFAULT, getCameraLock: () => 0 },
+    TheGameLogic: { isGamePaused: () => false, isInReplayGame: () => false, UPDATE: () => { frame++; order.push('logic') } },
+    TheGameClient: { UPDATE: () => void order.push('picture'), moveCamera() {} },
+  })
+  const engine = new (GameEngine as unknown as new () => GameEngine)()
+  for (let i = 0; i < 20; i++) {
+    time += 1000 / 30
+    pacer.update(1 / 30, 30)
+    engine.update()
+  }
+  Object.assign(G, usual)
+  // W3DDisplay.draw takes a frame that comes twice for frozen time, and goes on by itself until the camera is there.
+  assert.deepEqual(order, Array.from({ length: 20 }, () => ['logic', 'picture']).flat())
 })
 
 test('what moves takes even steps from picture to picture, however many pictures the screen shows', () => {
