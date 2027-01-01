@@ -18,11 +18,12 @@
 //   --away 9000,5400  in this frame a computer takes his place for so many frames, and he looks on. Then he plays on
 //   --drill           no battle but each way to select, order, look and cancel, one after the other
 //   --powers          no battle but every science and every special power of an army, for which the robot gets a rank and money for nothing
+//   --everything      no battle but each building, unit and upgrade of an army once, by its button, with money for nothing: what does not come he names
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
-//   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too
+//   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too, and --everything leaves one
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
 //   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
@@ -49,7 +50,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -99,6 +100,10 @@ class Robot {
   private readonly begun = new Map<number, { health: number; frame: number }>()
   private refused = new Map<string, number>()
   private tried = new Map<string, number>()
+  /** Where each unit stands that has something to do, and since when. */
+  private readonly stood = new Map<number, { x: number; y: number; frame: number }>()
+  /** All that he has had in this game, by name. */
+  private readonly had = new Map<string, Set<number>>()
 
   constructor(game: Game) {
     this.game = game
@@ -203,6 +208,12 @@ class Robot {
   private look(): Promise<Look> {
     return this.ask(() => eyes.look(), null).then(seen => {
       this.frame = seen.frame
+      for (const { id, name, x, y, isBuilding, isIdle, isInside } of seen.mine) {
+        if (!this.had.get(name)?.add(id)) this.had.set(name, new Set([id]))
+        const before = this.stood.get(id)
+        if (isBuilding || isIdle || isInside) this.stood.delete(id)
+        else if (!before || distance(before, { x, y }) > 5) this.stood.set(id, { x, y, frame: seen.frame })
+      }
       return seen
     })
   }
@@ -222,16 +233,33 @@ class Robot {
     this.say(`FAULT ${what} ${details}`)
   }
 
-  /** All that is needed to play this game again without a page (src/rust/logic.ts). */
-  async keep(name: string): Promise<void> {
-    if (!options.keep || !options.rust) return
-    const text = await this.ask(() => {
-      const bytes = rust.history()
-      let text = ''
-      for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-      return btoa(text)
-    }, null)
-    writeFileSync(join(options.out, `${this.name}-${name}.game`), Buffer.from(text, 'base64'))
+  /** At the end of a game. */
+  async tellWhatHeHad(): Promise<void> {
+    const { asked, came } = await this.ask(() => eyes.waited(), null)
+    this.say(`orders and looks: ${[...this.did.values()].reduce((a, b) => a + b, 0)}, waited for ${asked} pictures, ${came} came`)
+    this.say(`had: ${[...this.had].map(([name, all]) => `${all.size} ${name}`).join(', ')}`)
+    for (const [kind, names] of Object.entries(await this.ask(() => eyes.witnessed(), null))) this.say(`${kind}: ${names}`)
+  }
+
+  /** With --keep: a saved game of this moment as NAME.sav, and with ?rust all that is needed to play this game again without a page as NAME.game (src/rust/logic.ts). */
+  async keep(name: string, isOver = true): Promise<void> {
+    if (!options.keep) return
+    const files = await this.ask(isOver => {
+      const files: Record<string, string> = {}
+      const add = (ending: string, bytes: Uint8Array): void => {
+        let text = ''
+        for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+        files[ending] = btoa(text)
+      }
+      if (!isOver) {
+        const state = Engine.G.TheGameState!
+        state.saveGame('robot.sav', 'robot', Engine.SaveFileType.SAVE_FILE_TYPE_NORMAL)
+        add('sav', Engine.XferDisk.files.get(state.getFilePathInSaveDirectory('robot.sav'))!)
+      }
+      if (typeof rust !== 'undefined') add('game', rust.history())
+      return files
+    }, isOver)
+    for (const [ending, text] of Object.entries(files)) writeFileSync(join(options.out, `${this.name}-${name}.${ending}`), Buffer.from(text, 'base64'))
   }
 
   private async shot(name: string): Promise<void> {
@@ -254,15 +282,16 @@ class Robot {
     }
   }
 
-  private forget(): void {
-    for (const kept of [this.rallied, this.begun, this.refused, this.tried]) kept.clear()
+  private async forget(): Promise<void> {
+    await this.ask(() => eyes.witnessed(), null)
+    for (const kept of [this.rallied, this.begun, this.refused, this.tried, this.stood, this.had]) kept.clear()
     this.lastAttack = this.lastBuilding = this.saving = 0
   }
 
   /** From the main menu to the first frame of a skirmish. `game` counts them: what is chosen comes from the lists of the options. */
   async begin(army: number, game = 0): Promise<void> {
     this.name = `army ${army}`
-    this.forget()
+    await this.forget()
     await this.openSkirmish()
     const chosen: string[] = []
     const wanted = options.map.split(',')[game % options.map.split(',').length]!
@@ -316,7 +345,7 @@ class Robot {
   /** In a room, before each of its games. The host waits until all are ready. */
   async sit(army: number, people: number): Promise<void> {
     this.name = `army ${army}`
-    this.forget()
+    await this.forget()
     const start = 'LanGameOptionsMenu.wnd:ButtonStart'
     // It takes its time until a game that was played before is off the screen.
     for (let tries = 0; !(await this.ask(name => eyes.window(name), start)); tries++) {
@@ -469,7 +498,9 @@ class Robot {
 
   private async science(now: Look): Promise<boolean> {
     if (now.sciencePoints === 0 || this.isRefused('science')) return false
-    await this.press('ControlBar.wnd:ButtonGeneral', 20)
+    await this.press('ControlBar.wnd:ButtonGeneral')
+    await this.ask(() => eyes.wait(200, 0, () => eyes.look().buttons.some(({ row }) => row === 'science')), null) // At the beginning of a game it waits for the control bar.
+    await this.wait(20)
     const choices = (await this.look()).buttons.filter(({ row, isEnabled }) => row === 'science' && isEnabled)
     const button = oneOf(choices)
     if (button) {
@@ -557,6 +588,12 @@ class Robot {
       const taken = seen.mine.filter(({ role }) => role === 'supply')
       near = (await this.ask(({ x, y }) => eyes.supplies(x, y), home)).find(place => taken.every(other => distance(other, place) > 400)) ?? near
     } else if (button.role === 'defense') near = { x: home.x + (foe.x - home.x) * 0.15, y: home.y + (foe.y - home.y) * 0.15 }
+    return this.place(builder, button, near)
+  }
+
+  /** The button of a building, and a click on a place for it. */
+  private async place(builder: Thing, button: Button, near: { x: number; y: number }): Promise<boolean> {
+    const before = (await this.look()).mine.filter(({ name }) => name === button.thing).length
     const site = await this.ask(({ id, thing, near }) => eyes.site(id, thing, near.x, near.y), { id: builder.id, thing: button.thing, near })
     if (!site) {
       this.refuse(button.thing, 2000)
@@ -573,7 +610,7 @@ class Robot {
       await this.click(at.x, at.y)
       await this.wait(8)
       const after = await this.look()
-      if (after.mine.filter(({ name }) => name === button.thing).length > seen.mine.filter(({ name }) => name === button.thing).length) {
+      if (after.mine.filter(({ name }) => name === button.thing).length > before) {
         this.count(`build ${button.role}`)
         this.lastBuilding = after.frame
         await this.cancel()
@@ -804,6 +841,8 @@ class Robot {
         }
         this.say(`money ${now.money}, earned ${now.earned}, trained ${now.trained}, lost ${now.lost}, killed ${now.killed}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
         if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
+        const still = now.mine.filter(({ id }) => now.frame - (this.stood.get(id)?.frame ?? now.frame) > 1800)
+        if (still.length > 0) this.say(`have something to do and have stood for a minute: ${still.map(({ id, name, x, y }) => `${name} ${id} at ${Math.round(x)},${Math.round(y)}`).join('; ')}`)
         await this.checkTexts()
         if (!halfway && now.frame > 5000) {
           halfway = true
@@ -1374,6 +1413,67 @@ class Robot {
     await this.leave(how)
   }
 
+  /** Each building, unit and upgrade that an army has a button for, once. */
+  async everything(army: number, game: number): Promise<void> {
+    await this.begin(army, game)
+    await this.ask(() => eyes.indulge(), null)
+    const home = (await this.look()).mine.find(({ role }) => role === 'center')!
+    this.camp = await this.ask(({ from, x, y }) => eyes.reachable(from, x, y), { from: { x: home.x + 100, y: home.y }, x: home.x + 200, y: home.y - 150 })
+    for (let tries = 0; tries < 40 && (await this.science(await this.look())); tries++);
+    const came = new Set<string>(), asked = new Map<string, { times: number; frame: number; why: string }>()
+    let last = this.frame
+    for (;;) {
+      const now = await this.look()
+      if (!now.isInGame || now.hasWon || now.hasLost) break
+      if (now.money < 20000) await this.ask(() => eyes.indulge(), null)
+      const wishes = await this.ask(() => eyes.wishes(), null), known = (wish: (typeof wishes)[number]): string => wish.thing || wish.upgrade
+      for (const wish of wishes.filter(({ isDone }) => isDone)) {
+        if (came.has(known(wish))) continue
+        came.add(known(wish))
+        last = now.frame
+      }
+      for (const wish of wishes) if (!asked.has(known(wish))) asked.set(known(wish), { times: 0, frame: -9000, why: 'nobody has pressed its button' })
+      if (now.frame - last > 7200 || [...asked.keys()].every(name => came.has(name))) break
+      if (now.power < 0 && (await this.build(now))) continue
+      const free = (id: number): Thing | undefined => now.mine.find(it => it.id === id && it.isReady && !it.isInside && (it.role === 'dozer' ? it.isIdle : it.queue < 2))
+      const wanted = (wish: (typeof wishes)[number]): boolean => (wish.command === 'UNIT_BUILD' && now.mine.some(({ name, role }) => name === wish.thing && role === 'dozer') && now.mine.filter(({ role }) => role === 'dozer').length < 4) || !came.has(known(wish))
+      const next = wishes.filter(wish => wanted(wish) && free(wish.maker) && now.frame - asked.get(known(wish))!.frame > 1200).toSorted((a, b) => asked.get(known(a))!.times - asked.get(known(b))!.times)[0]
+      if (!next) {
+        await this.wait(30)
+        continue
+      }
+      const maker = free(next.maker)!, note = asked.get(known(next))!
+      note.times++
+      note.frame = now.frame
+      if (!(await this.select(maker))) continue
+      const seen = await this.look()
+      const button = seen.buttons.find(({ row, command, thing, upgrade }) => row === 'bar' && command === next.command && (next.thing ? thing === next.thing : upgrade === next.upgrade))
+      if (!button?.isEnabled) {
+        note.why = button ? 'its button is grey' : 'there is no button'
+        continue
+      }
+      if (next.command === 'DOZER_CONSTRUCT') {
+        const near = button.role === 'supply' ? ((await this.ask(({ x, y }) => eyes.supplies(x, y), home))[0] ?? home) : home
+        note.why = (await this.place(maker, button, near)) ? 'it was begun and is not there' : 'it was not begun'
+        continue
+      }
+      await this.use(button)
+      await this.wait(4)
+      const after = await this.look()
+      note.why = `ordered, and it is not there: money ${seen.money} before and ${after.money} behind it, ${after.mine.find(({ id }) => id === maker.id)?.queue} in the queue of ${maker.name}`
+    }
+    const end = await this.look()
+    this.say(`${came.size} of ${asked.size} came`)
+    for (const [name, { times, why }] of asked) if (!came.has(name)) this.fault(`does not come: ${name}`, `${why}, tried ${times} times`)
+    await this.tellWhatHeHad()
+    await this.keep('everything', end.hasWon || end.hasLost)
+    if (end.hasWon || end.hasLost) return this.leave(end.hasWon ? 'won' : 'lost')
+    await this.openMenu()
+    await this.press('QuitMenu.wnd:ButtonExit', 10)
+    await this.press('QuitMessageBox.wnd:ButtonYes', 10)
+    await this.leave('left')
+  }
+
   /** Everything around the games, twice, so that what is left of the first is seen in the second. */
   async tour(army: number): Promise<void> {
     for (let round = 0; round < 2; round++) {
@@ -1527,11 +1627,13 @@ try {
   if (options.names) await robot.names()
   else if (options.tour) await robot.tour(Number(options.armies.split(',')[0]))
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
+  else if (options.everything) for (const [i, army] of options.armies.split(',').map(Number).entries()) await robot.everything(army, i)
   else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
   else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
     if (options.room) await robot.sit(army, Number(options.room))
     else await robot.begin(army, i)
     const { how, frame } = await robot.play()
+    await robot.tellWhatHeHad()
     await robot.keep(how)
     await robot.leave(how)
     results.push(`army ${army} ${how} at frame ${frame}`)

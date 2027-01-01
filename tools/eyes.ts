@@ -203,11 +203,34 @@ export function makeEyes() {
     return found.winGetInstanceData()!.m_decoratedNameString || '(no name)'
   }
 
+  /** What there was for eyes and ears since the last question, by name, with how often: a sound of whoever it was, a word of the base, an effect, smoke and fire, a mark on the radar, a number that rises. */
+  const witnessed: Record<'heard' | 'said' | 'shown' | 'smokes' | 'marked', Map<string, number>> = { heard: new Map(), said: new Map(), shown: new Map(), smokes: new Map(), marked: new Map() }
+  const witness = (kind: keyof typeof witnessed, name: string): void => void witnessed[kind].set(name, (witnessed[kind].get(name) ?? 0) + 1)
+  /** Before each call of a function that does it. */
+  const beside = <T extends object, K extends keyof T>(owner: T, name: K, look: (...given: T[K] extends (...given: infer A) => unknown ? A : never) => void): void => {
+    const act = owner[name] as (...given: unknown[]) => unknown, first = look as (...given: unknown[]) => void
+    owner[name] = function (this: unknown, ...given: unknown[]) {
+      first(...given)
+      return act.apply(this, given)
+    } as T[K]
+  }
+  const nameIn = (list: Record<string, number>, value: number): string => Object.entries(list).find(([, it]) => it === value)?.[0] ?? String(value)
+  const names = new Map([...G.TheFXListStore!.m_fxmap].map(([key, list]) => [list, G.TheNameKeyGenerator!.keyToName(key)]))
+  const place = (at: InstanceType<typeof Coord3D> | null): boolean => at !== null && G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(me().getPlayerIndex(), at) === Engine.CellShroudStatus.CELLSHROUD_CLEAR
+  const thingSeen = (it: GameObject | null): boolean => it !== null && it.getShroudedStatus(me().getPlayerIndex()) <= Engine.ObjectShroudStatus.OBJECTSHROUD_PARTIAL_CLEAR
+  beside(Engine.FXList, 'doFXPos', (list, at) => { if (list && place(at)) witness('shown', names.get(list) ?? '?') })
+  beside(Engine.FXList, 'doFXObj', (list, it) => { if (list && thingSeen(it)) witness('shown', names.get(list) ?? '?') })
+  beside(G.TheParticleSystemManager!, 'createParticleSystem', system => { if (system) witness('smokes', system.getName()) })
+  beside(G.TheEva!, 'setShouldPlay', message => witness('said', nameIn(Engine.EvaMessage, message)))
+  beside(G.TheRadar!, 'createEvent', (_, type) => witness('marked', nameIn(Engine.RadarEventType, type)))
+  beside(G.TheInGameUI!, 'addFloatingText', () => witness('marked', 'a number that rises'))
+
   const sounds: string[] = []
   const audio = G.TheAudio!
   const add = audio.addAudioEvent
   audio.addAudioEvent = event => {
     const handle = add.call(audio, event)
+    if (event) witness('heard', event.getEventName())
     const owner = event && event.getObjectID() !== 0 ? G.TheGameLogic!.findObjectByID(event.getObjectID()) : null
     if (event && handle >= Engine.AudioHandleSpecialValues.AHSV_FirstHandle && event.m_ownerType !== Engine.OwnerType.OT_Drawable && (!owner || owner.getControllingPlayer() === me()) && sounds.length < 1000) sounds.push(event.getEventName())
     return handle
@@ -217,12 +240,16 @@ export function makeEyes() {
   let rounds = 0
   let every = 1
   let isHeld = false
+  /** Of the wait() that is on: whether it is over. The game stops with that picture, however many a fast engine would show until the robot has heard of it. */
+  let isEnough: (() => boolean) | null = null
+  const waited = { asked: 0, came: 0 }
   const display = G.TheDisplay!
   const draw = display.DRAW
   display.DRAW = () => {
     G.TheWritableGlobalData!.m_disableRender = ++rounds % every !== 0
     if (every > 1) G.TheWritableGlobalData!.m_useFpsLimit = false
     draw.call(display)
+    if (isHeld && isEnough?.()) Engine.WinMainFile.IsIconic = true
   }
 
   const eyes = {
@@ -276,6 +303,11 @@ export function makeEyes() {
       return window && { ...middleOf(window), isEnabled: window.winGetEnabled(), text: textOf(window) }
     },
 
+    witnessed(): Record<string, string> {
+      const all = Object.fromEntries(Object.entries(witnessed).map(([kind, names]) => [kind, [...names].sort(([a], [b]) => (a < b ? -1 : 1)).map(([name, count]) => `${count} ${name}`).join(', ')]))
+      for (const names of Object.values(witnessed)) names.clear()
+      return all
+    },
     /** The sounds that were begun since the last question, without those of the map and of the others. */
     sounds(): string[] {
       return sounds.splice(0)
@@ -483,15 +515,18 @@ export function makeEyes() {
      */
     async wait(pictures: number, milliseconds = 0, until?: () => boolean): Promise<boolean> {
       await new Promise(resolve => setTimeout(resolve, 6)) // The page's events need a moment until they are here.
-      const last = rounds + pictures
+      const begun = rounds
       const end = performance.now() + milliseconds
+      let holds = false
+      isEnough = () => (holds ||= until?.() ?? false) || (rounds >= begun + pictures && performance.now() >= end)
       Engine.WinMainFile.IsIconic = false
-      let holds = until?.() ?? false
-      while (!holds && (rounds < last || performance.now() < end)) {
-        await new Promise(resolve => setTimeout(resolve, 1))
-        holds = until?.() ?? false
-      }
+      while (!isEnough()) await new Promise(resolve => setTimeout(resolve, 1))
+      isEnough = null
       Engine.WinMainFile.IsIconic = isHeld
+      if (!until && milliseconds === 0) {
+        waited.asked += pictures
+        waited.came += rounds - begun
+      }
       return holds
     },
 
@@ -538,6 +573,24 @@ export function makeEyes() {
       player.getMoney().deposit(200000, false)
       tellRust()
     },
+    /** All that things of ours have a button for, to build, to train or to research: who has the button, what comes of it, and whether we have it. */
+    wishes(): { maker: number; command: string; thing: string; upgrade: string; isDone: boolean }[] {
+      const all: { maker: number; command: string; thing: string; upgrade: string; isDone: boolean }[] = [], mine: GameObject[] = []
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        if (object.getControllingPlayer() === me() && !object.isEffectivelyDead() && !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) mine.push(object)
+      }
+      for (const object of mine) {
+        const set = G.TheControlBar!.findCommandSet(object.getCommandSetString())
+        for (let i = 0; set && i < MAX_COMMANDS_PER_SET; i++) {
+          const button = set.getCommandButton(i), command = commandNames.get(button?.getCommandType() ?? -1) ?? '', thing = button?.getThingTemplate(), upgrade = button?.getUpgradeTemplate() ?? null
+          const makes = (command === 'UNIT_BUILD' || command === 'DOZER_CONSTRUCT') && thing, learns = (command === 'PLAYER_UPGRADE' || command === 'OBJECT_UPGRADE') && upgrade
+          if (!makes && !learns) continue
+          const isDone = makes ? mine.some(it => it.getTemplate()!.getName() === thing!.getName()) : command === 'PLAYER_UPGRADE' ? me().hasUpgradeComplete(upgrade) : mine.some(it => it.hasUpgrade(upgrade))
+          all.push({ maker: object.getID(), command, thing: makes ? thing!.getName() : '', upgrade: learns ? upgrade!.getUpgradeName() : '', isDone })
+        }
+      }
+      return all
+    },
     charge(): void {
       for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
         if (object.getControllingPlayer() !== me()) continue
@@ -569,6 +622,8 @@ export function makeEyes() {
     hold(): void {
       isHeld = true
     },
+    /** How many pictures the robot has waited for, and how many there were. */
+    waited: () => waited,
   }
   return eyes
 }
