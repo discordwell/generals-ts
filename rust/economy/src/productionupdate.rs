@@ -224,9 +224,10 @@ impl ProductionUpdate {
         Self::addToProductionQueue(w, this, production);
         true
     }
-    /// Cancel the construction of the unit with the matching production ID
+    /// Cancel the construction of the unit with the matching production ID. An upgrade has none: what comes as its number is no unit.
     pub fn cancelUnitCreate(w: &mut Now, this: Idx<ProductionUpdate>, productionID: ProductionID) {
-        let Some(at) = w[this].m_productionQueue.iter().position(|it| it.m_productionID == productionID) else { return };
+        let isIt = |it: &ProductionEntry| it.m_type == ProductionType::PRODUCTION_UNIT && it.m_productionID == productionID;
+        let Some(at) = w[this].m_productionQueue.iter().position(isIt) else { return };
         if let Some(player) = Object::getControllingPlayer(w, buildingOf(w, this.up())) {
             let production = &w[this].m_productionQueue[at];
             let cost = ThingTemplate::calcCostToBuild(w, production.m_objectToProduce, Some(player));

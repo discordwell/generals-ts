@@ -10,6 +10,7 @@
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
 //!                                                                      state of the first one each so many steps, as the second machine does
+//!     host ill people=4 seeds=1-5 minutes=2                              guests who send anything that bytes can say, in matches without lines: rust/host/src/ill.rs
 //!
 //! The player's folders are ZEROHOUR and GENERALS, maps=FOLDER has more maps, and THREADS says on how many threads it runs.
 
@@ -23,6 +24,7 @@ mod bytes;
 mod flow;
 mod form;
 mod game;
+mod ill;
 mod late;
 mod log;
 mod net;
@@ -76,6 +78,7 @@ fn main() {
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
+        "ill" => ill::ill(&words),
         _ => Err("host play|stand|keep|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {

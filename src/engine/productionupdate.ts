@@ -441,11 +441,12 @@ export class ProductionUpdate extends UpdateModule implements ProductionUpdateIn
     // search for the production entry in our queue
     for (let production = this.m_productionQueue; production; production = production.m_next) {
       // are we at the one we want get rid of it
-      if (production.m_productionID === productionID) {
+      // An upgrade has no number of its own, and what comes as its number over the line is no unit.
+      if (production.m_objectToProduce && production.m_productionID === productionID) {
         // give the player the cost of the object back
         const player = this.getObject()!.getControllingPlayer()!
         const money = player.getMoney()!
-        const cost = production.m_objectToProduce!.calcCostToBuild(player), quantity = production.m_productionQuantityTotal
+        const cost = production.m_objectToProduce.calcCostToBuild(player), quantity = production.m_productionQuantityTotal
         // A closed fault: for those that have come out already nothing is given back.
         money.deposit(Pro.repairs ? Math.floor(cost * (quantity - production.m_productionQuantityProduced) / quantity) : cost)
 

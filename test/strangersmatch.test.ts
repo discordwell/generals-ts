@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dice, Invented, WIDE } from '../judge/seen/invented.ts'
-import { G, type Player } from '../src/engine/all.ts'
+import { G, type Player, ProductionEntry, ProductionID, ProductionUpdate } from '../src/engine/all.ts'
 import { sayHeard, type Scene } from '../src/guest/heard.ts'
 import { Letters } from '../src/guest/letters.ts'
 import { Out } from '../src/guest/out.ts'
@@ -85,6 +85,13 @@ function page(): { hosted: HostedLine; lines: Wire[]; drops: string[]; say(packe
   return { hosted, lines, drops, say: packet => lines.at(-1)!.packet(toBytes(downHosted, packet as never)) }
 }
 const setup = { kind: 'setup' as const, match: 1, me: 0, steps: 60, letters: 30, settings: '', players: [], across: 4000, wide: 100, high: 100 }
+
+test('who takes back the unit without a number takes back no upgrade', () => {
+  const factory: ProductionUpdate = Object.create(ProductionUpdate.prototype), upgrade = Object.assign(new ProductionEntry(), { m_productionID: ProductionID.PRODUCTIONID_INVALID })
+  Object.assign(factory, { getObject: () => ({ getControllingPlayer: () => ({ getMoney: () => ({ deposit: () => assert.fail('money for nothing') }) }) }), m_productionQueue: upgrade })
+  factory.cancelUnitCreate(ProductionID.PRODUCTIONID_INVALID)
+  assert.equal(factory.m_productionQueue, upgrade)
+})
 
 test('news that cannot be read, and a map that is larger than any, open the line again and nothing else', () => {
   for (const block of [Uint8Array.of(99), toBytes(newsBlock, { ...setup, wide: 1 << 30 }), toBytes(newsBlock, { ...setup, across: 2 ** 32 - 1 })]) {

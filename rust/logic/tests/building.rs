@@ -473,6 +473,9 @@ fn an_upgrade_is_for_all() {
             b.w.now(barracks, |w| AIGroup_queueUpgrade(w, &[barracks], name));
             assert_eq!(b.money(), 4100, "only once")
         }
+        // It has no number, and whoever takes back the unit without one takes back nothing.
+        b.w.now(barracks, |w| ProductionUpdate_cancelUnitCreate(w, barracks, 0));
+        assert_eq!(b.money(), 4100);
         let mask = b.w.rules::<Rules>().TheUpgradeCenter[better].m_upgradeMask;
         assert!(b.w[b.me].hasUpgradeInProduction(mask) && b.health(soldier) == 100.0);
         let me = b.me;
