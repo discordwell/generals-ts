@@ -33,6 +33,8 @@ fn field(order: Order, steps: i32) -> Field {
     let mut bytes = RULES.as_bytes().to_vec();
     INI::ready(&mut bytes);
     INI::new(&bytes, b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    // The cells of the game: of smaller ones a map has so many that the fog alone takes seconds.
+    rules.TheGlobalData.m_partitionCellSize = 40.0;
     let data = &mut rules.TheAIData;
     (data.m_guardInnerModifierAI, data.m_guardOuterModifierAI, data.m_guardInnerModifierHuman, data.m_guardOuterModifierHuman) = (1.0, 2.0, 1.0, 2.0);
     (data.m_guardChaseUnitFrames, data.m_guardEnemyScanRate, data.m_guardEnemyReturnScanRate) = (300, 15, 30);
