@@ -20,7 +20,7 @@ pub struct Way {
 /// goes under.
 const THINGS: Way = Way { name: "things-5", nets: &[("pbrify", 0.5), ("general", 0.5)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
 /// Soldiers are cloth and skin, with soft paint of light and shade, and a net makes foil of it.
-const SOLDIERS: Way = Way { name: "soldiers-2", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.05) };
+const SOLDIERS: Way = Way { name: "soldiers-3", nets: &[("general", 1.0)], grain: 0.0, crisp: 0.0, harshness: Some(1.05) };
 /// The towns: two thirds of all pictures. The first net takes twenty times as long as the others, and from where one plays nobody would see it here.
 const TOWNS: Way = Way { name: "towns-3", nets: &[("general", 1.0)], grain: 0.15, crisp: 0.0, harshness: Some(1.15) };
 /// The ground: `make` gives it back the grain that the net takes for noise.

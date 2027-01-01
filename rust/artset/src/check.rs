@@ -110,7 +110,7 @@ pub fn look(before: &Picture, after: &Picture, row: &Row, scale: usize) -> Verdi
     fault(!row.takes_colour() && (was.cover - is.cover).abs() > 0.01, "cover");
     if row.takes_colour() {
         let coloured = |picture: &Picture| picture.points.iter().filter(|point| point[3] != 255).count() as f64 / picture.points.len() as f64;
-        fault((coloured(before) - coloured(after)).abs() > 0.01, "player");
+        fault((coloured(before) - coloured(after)).abs() > 0.03, "player");
     } else {
         fault(row.cover != "solid" && (was.kept - is.kept).abs() > 0.015, "holes");
     }

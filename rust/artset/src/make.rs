@@ -62,7 +62,7 @@ fn one(source: &Picture, row: &Row, way: &Way, scale: usize, nets: &Nets) -> Pic
         grain_of_itself(source, &mut large.points, row.goes);
     }
     if row.takes_colour() {
-        mark_colour(source, &mut large.points);
+        mark_colour(source, &mut large, row.goes);
     }
     if row.cover != "solid" && (row.is("model.cut") || row.is("W3DTree")) {
         keep_share(source, &mut large.points);
@@ -172,14 +172,19 @@ fn keep_share(source: &Picture, points: &mut [[u8; 4]]) {
     }
 }
 
-/// The player's colour comes wherever the last part is not whole (W3DAssetManager), and there is nothing between: a line is drawn so that it takes as much of the picture as before.
-fn mark_colour(source: &Picture, points: &mut [[u8; 4]]) {
-    let share = source.points.iter().filter(|point| point[3] != 255).count() as f64 / source.points.len() as f64;
-    let mut covers: Vec<u8> = points.iter().map(|point| point[3]).collect();
-    covers.sort_unstable();
-    let line = covers[((share * covers.len() as f64) as usize).min(covers.len() - 1)];
-    let has_colour = |cover: u8| share > 0.0 && (cover < line || share == 1.0);
-    points.iter_mut().for_each(|point| point[3] = if has_colour(point[3]) { 0 } else { 255 });
+/// The player's colour comes wherever the last part is not whole (W3DAssetManager), and there is nothing between. So it is asked in the player's picture first, and then the outline of the answer is made larger, a little over the
+/// edge: what is left of the painted colour there would be seen as a rim.
+fn mark_colour(source: &Picture, large: &mut Picture, goes: [bool; 2]) {
+    let mut mark = Sheet::new(source.width, source.height, 1);
+    for (at, point) in source.points.iter().enumerate() {
+        mark.point_mut(at % source.width, at / source.width)[0] = if point[3] != 255 { 1.0 } else { 0.0 };
+    }
+    while mark.width < large.width {
+        mark = plain::along_edges(&mark, goes);
+    }
+    for (at, point) in large.points.iter_mut().enumerate() {
+        point[3] = if mark.point(at % large.width, at / large.width)[0] > 0.4 { 0 } else { 255 };
+    }
 }
 
 /// So many points of the player's pictures are in work at once: a net needs a thousand numbers for each.
