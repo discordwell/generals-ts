@@ -34,7 +34,7 @@ import { Income } from './income.ts'
 import { mountMaps } from './maps.ts'
 import { Speed } from './speed.ts'
 import { runScript, scriptsRun, traceScripts } from './scripts.ts'
-import { giveOrders, start as begin } from './start.ts'
+import { giveOrders, recordMission, start as begin } from './start.ts'
 import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, 'user-maps': { type: 'string' }, sums: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
@@ -75,6 +75,7 @@ console.log(`engine ready after ${seconds()}`)
 begin(what)
 // The order to begin lies in the message stream, which only GameEngine::update passes on. The reference puts it into the command list at once.
 G.TheMessageStream!.propagateMessages()
+if (values.record && /^(mission|map) /.test(what)) recordMission()
 if (values.orders) giveOrders(values.orders)
 const dump = values.dump ? new XferJudge(textFile(values.dump), values.detail, Number(values.every ?? 1), Number(values.from ?? Infinity), values.client, values['client-draws'], values.view ? viewState : null) : null
 const deeds = values.deeds ? textFile(values.deeds) : undefined

@@ -2,10 +2,10 @@
  * Where does the port leave the program that was sold? TheSuperHackers' build for Visual C++ (tools/original/visualc) and the port, in the copy of judge/retail/arithmetic.ts, play a recording of Zero Hour, both make their checksum, and each word
  * that it is made of is compared: the first frame that differs, and in it each object with the numbers of its matrix, its health and its weapons.
  *
- *   node judge/retail/words.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> <first frame> <last frame> --program <folder with generalszh.exe> [--maps <folder>] [--show 12] [--hundredth]
+ *   node judge/retail/words.ts <folder of Zero Hour, with Generals in ZH_Generals> <recording.rep> <first frame> <last frame> --program <folder with generalszh.exe> [--maps <folder>] [--show 12] [--hundredth] [--copy <folder that judge/retail/arithmetic.ts has made>]
  *
  * In every frame, or with --hundredth in each hundredth, and where one of those differs in the frames before it: so a whole game takes some minutes. The recording need not come from the program that was sold, since nothing in it is believed but the orders:
- * those of judge/orders.ts, where people press every button by chance, and of judge/battles.ts --recordings say what no recording of a person does.
+ * those of judge/orders.ts, where people press every button by chance, and the battles and missions of judge/retail/battles.ts say what no recording of a person does.
  * One difference is none: who is told to cancel a unit and makes none keeps his group in Electronic Arts' code and here, and TheSuperHackers' build gives it back.
  */
 import { execFileSync } from 'node:child_process'
@@ -17,7 +17,7 @@ import { parseArgs } from 'node:util'
 import type { Object as GameObject, Snapshot } from '../../src/engine/all.ts'
 import { copyEngine } from './arithmetic.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { program: { type: 'string' }, maps: { type: 'string' }, show: { type: 'string', default: '12' }, hundredth: { type: 'boolean', default: false } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { program: { type: 'string' }, maps: { type: 'string' }, show: { type: 'string', default: '12' }, hundredth: { type: 'boolean', default: false }, copy: { type: 'string' } } })
 const [game, recording, first, last] = positionals
 if (!game || !recording || !last || !values.program) throw new Error('usage: node judge/retail/words.ts <folder of Zero Hour> <recording.rep> <first frame> <last frame> --program <folder with generalszh.exe>')
 
@@ -63,8 +63,8 @@ function* theirs(played: string, first: number, last: number): Generator<{ frame
   if (frame >= 0) yield { frame, words }
 }
 
-const copy = join(work, 'engine')
-copyEngine(copy)
+const copy = resolve(values.copy ?? join(work, 'engine'))
+if (!values.copy) copyEngine(copy)
 const of = async <T>(path: string): Promise<T> => await import(pathToFileURL(join(copy, path)).href) as T
 const { G, GlobalDataFile, HeadlessGameEngine, mountFolder, setStringInRegistry, Version, XferCRC } = await of<typeof import('../../src/engine/all.ts')>('src/engine/all.ts')
 const { nodeFolder } = await of<typeof import('../disk.ts')>('judge/disk.ts')

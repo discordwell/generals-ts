@@ -102,10 +102,32 @@ export function giveOrders(path: string): void {
   const frame = new Uint8Array(4)
   const next = (): number => (file.read(frame, 4) === 4 ? new DataView(frame.buffer).getUint32(0, true) : NaN)
   let at = next()
+  const record = recorder.updateRecord.bind(recorder)
   recorder.updateRecord = () => {
-    if (!G.TheGameLogic!.isInGame()) return
-    recorder.m_file = file
-    for (; at === G.TheGameLogic!.getFrame(); at = next()) recorder.appendNextCommand()
-    recorder.m_file = null
+    if (G.TheGameLogic!.isInGame()) {
+      const own = recorder.m_file
+      recorder.m_file = file
+      for (; at === G.TheGameLogic!.getFrame(); at = next()) recorder.appendNextCommand()
+      recorder.m_file = own
+    }
+    record()
+  }
+}
+
+/**
+ * Zero Hour keeps no recording of a mission, since its scripts ask for the local player, who is another one while a recording plays. Two programs that both play it can be compared all the same. Call this between `start` and the first round.
+ * In frame 0 the order whether one's units strike back would come before the first scripts here, and behind them while the recording plays. So it waits for the next second.
+ */
+export function recordMission(): void {
+  const recorder = G.TheRecorder!, record = recorder.updateRecord.bind(recorder), data = G.TheWritableGlobalData!, strikesBack = data.m_clientRetaliationModeEnabled
+  data.m_clientRetaliationModeEnabled = false
+  recorder.updateRecord = () => {
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
+      if (msg.getType() !== GameMessage_Type.MSG_NEW_GAME) continue
+      recorder.m_gameInfo.setMap(data.m_pendingFile)
+      recorder.startRecording(msg.getArgument(1)!.integer as GameDifficulty, GAME_SINGLE_PLAYER, msg.getArgument(2)!.integer, 0)
+    }
+    if (G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() > 0) data.m_clientRetaliationModeEnabled = strikesBack
+    record()
   }
 }
