@@ -36,6 +36,8 @@ Where it does not say so only the pages that this program has opened count as th
 **When the program ends without Q**, by a crash, with its window or with the machine, start it again: a running game goes on at the same frame, the pages come back by themselves, and the links stay good. It needs the same port for that, and takes it. A tunnel is held by a process of its own, which waits ten minutes for the
 program and ends with Q; after a restart of the machine T makes another one, with another address. An open port in the router is asked for again. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
 
+**When the machine has slept**, as a laptop does whose lid was shut, all rooms and games are still there, and go on as soon as the players' pages have come back. The time that it slept counts against nobody.
+
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list. With `--no-page` it opens no page, and looks for the game only when you press P.
 
 ## When somebody cannot get in
