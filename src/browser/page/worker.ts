@@ -22,6 +22,7 @@ import { startInput } from '../input.ts'
 import { linkTo } from '../link.ts'
 import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
+import { letWait, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
@@ -59,6 +60,7 @@ import type { SetNow, SetSaid } from './sets.ts'
 import { compile } from '../../packs/compile.ts'
 import { differences } from '../../packs/differences.ts'
 import { playableSides, sheetOf } from '../../packs/sheet.ts'
+import { canStayAwake, neverIdle } from './neveridle.ts'
 import { ORIGINAL, type Settings } from './settings.ts'
 import { lackingForRust } from './which.ts'
 import { changeSize } from './size.ts'
@@ -145,6 +147,8 @@ export interface Times {
 declare const DEVELOPMENT: boolean
 /** The engine in Rust. Null when the page was built without it. */
 declare const RUST: Built | null
+/** The name of the script of waitsworker.ts. */
+declare const WAITS: string
 
 const link = linkTo(self as unknown as Worker)
 const times: Times = { ready: 0, frames: [], logic: [], pictures: [] }
@@ -821,6 +825,9 @@ setInterval(() => {
     faults.round()
   })
 }, STEP)
+
+if (canStayAwake) letWait(new URL(WAITS, self.location.href))
+neverIdle(() => engine !== null && G.TheGameLogic?.isInGame() === true && quiet * STEP < 20 * UNSEEN, playsNow) // A slow machine shows few pictures, and that is seen too.
 
 /** Milliseconds of a tick that may be filled with frames when more are due than the screen shows: it comes sixty times a second, and mostly not more often. */
 const FILLED = 12

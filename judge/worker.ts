@@ -4,6 +4,7 @@ import '../src/browser/page/many.ts' // before the engine
 import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { filesFolder } from '../src/browser/disk.ts'
 import type { GameFile } from '../src/browser/page/folders.ts'
+import { neverIdle } from '../src/browser/page/neveridle.ts'
 import { RustLogic } from '../src/rust/logic.ts'
 import { XferJudge } from './dump.ts'
 import { playInRoom, type PlayerOptions, type Saying } from './netplayer.ts'
@@ -66,7 +67,10 @@ function play({ recording, last, every, detail }: Recording): void {
 self.onmessage = async ({ data }: MessageEvent<Recording | InRoom>) => {
   try {
     await startEngine(data, 'player' in data && (data.player.rust ?? '0') !== '0')
-    if ('player' in data) await playInRoom(data.player, say)
+    if ('player' in data) {
+      neverIdle(() => G.TheGameLogic!.isInGame()) // as in the page
+      await playInRoom(data.player, say)
+    }
     else play(data)
   } catch (error) {
     say({ error: error instanceof Error ? `${error.message}\n${error.stack}` : String(error) })

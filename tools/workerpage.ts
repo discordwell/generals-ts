@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
 import type { Answer, InRoom, Recording } from '../judge/worker.ts'
+import { ALONE } from './relay/server.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 
@@ -30,8 +31,8 @@ async function handOutPage(server: Server): Promise<void> {
   server.on('request', (request, response) => {
     if (request.url === '/web.wasm' && rust) response.writeHead(200, { 'content-type': 'application/wasm' }).end(rust)
     else if (request.url === '/web.build' && rust) response.writeHead(200, { 'content-type': 'text/plain' }).end(createHash('sha256').update(rust).digest('hex').slice(0, 8).toUpperCase())
-    else if (request.url?.startsWith('/worker.js')) response.writeHead(200, { 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)
-    else response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><input type="file" id="folder" webkitdirectory><input type="file" id="maps" webkitdirectory><input type="file" id="recording">')
+    else if (request.url?.startsWith('/worker.js')) response.writeHead(200, { ...ALONE, 'content-type': 'text/javascript' }).end(outputFiles[0]!.contents)
+    else response.writeHead(200, { ...ALONE, 'content-type': 'text/html' }).end('<!doctype html><input type="file" id="folder" webkitdirectory><input type="file" id="maps" webkitdirectory><input type="file" id="recording">')
   })
 }
 

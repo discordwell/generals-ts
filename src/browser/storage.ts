@@ -4,6 +4,8 @@
 // stays when there is no room for the new one. The recording of a game, and the pieces of a fault file, lie in `running` as long as the game runs, so they are left when the tab closes or the
 // browser crashes. Each tab holds a lock while it writes there: whoever starts next takes over what has none.
 
+import { openNow } from './waits.ts'
+
 declare global {
   interface FileSystemFileHandle {
     /** Only in a worker. */
@@ -107,7 +109,7 @@ export class RunningFile {
 
   static async open({ running }: Storage, tab: string, what: string): Promise<RunningFile> {
     const handle = await running.getFileHandle(`${tab}.${RunningFile.#count++} ${what}`, { create: true })
-    return new RunningFile(handle, await handle.createSyncAccessHandle())
+    return new RunningFile(handle, await openNow(handle))
   }
 
   /** What was behind it is gone. */

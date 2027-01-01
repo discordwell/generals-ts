@@ -2,11 +2,15 @@
 
 import type { DiskEntry, DiskFolder, DiskPiece } from '../engine/disk.ts'
 import type { GameFile } from './page/folders.ts'
+import { waitsForReads } from './waits.ts'
 
 /** Only a worker has it, and the types of a worker and of a page do not go together. */
 declare class FileReaderSync {
   readAsArrayBuffer(blob: Blob): ArrayBuffer
 }
+
+/** At once. */
+const readNow = (blob: Blob): Uint8Array<ArrayBuffer> => waitsForReads()?.read(blob) ?? new Uint8Array(new FileReaderSync().readAsArrayBuffer(blob))
 
 /** The table of an archive and small files are read in pieces of a few bytes. */
 const AHEAD = 1 << 16
@@ -37,14 +41,16 @@ type Read = (offset: number, buffer: Uint8Array) => number
 /** Asks the program on this machine for parts of a file, one behind the other: `10-20,50-70` */
 function ask(path: string, source: string, parts: string): Uint8Array {
   // They do not stand in a header, since a browser may ask first whether it can send that to another port.
-  const send = (): XMLHttpRequest => {
+  const send = (): { status: number; response: Uint8Array } => {
+    const address = `${source}?${parts}`, other = waitsForReads()?.get(address)
+    if (other) return { status: other.status, response: other.bytes }
     const request = new XMLHttpRequest()
-    request.open('GET', `${source}?${parts}`, false)
+    request.open('GET', address, false)
     request.responseType = 'arraybuffer'
     try {
       request.send()
     } catch {} // The browser's own words have the address, which is a secret (tools/host/files.ts).
-    return request
+    return { status: request.status, response: new Uint8Array(request.status === 0 ? new ArrayBuffer(0) : request.response as ArrayBuffer) }
   }
   let request = send()
   if (request.status === 0 && program.comesBack()) {
@@ -55,7 +61,7 @@ function ask(path: string, source: string, parts: string): Uint8Array {
     program.onWait(false)
   }
   if (request.status !== 200) throw new Unreadable(path, `status ${request.status}`)
-  return new Uint8Array(request.response as ArrayBuffer)
+  return request.response
 }
 
 function readerOf({ path, source, size }: GameFile): Read {
@@ -68,11 +74,10 @@ function readerOf({ path, source, size }: GameFile): Read {
       return bytes.length
     }
   }
-  const reader = new FileReaderSync()
   return (offset, buffer) => {
     let bytes: Uint8Array
     try {
-      bytes = new Uint8Array(reader.readAsArrayBuffer(source.slice(offset, offset + buffer.length)))
+      bytes = readNow(source.slice(offset, offset + buffer.length))
     } catch (error) {
       throw new Unreadable(path, String(error))
     }
@@ -195,7 +200,7 @@ function readParts(wanted: readonly { file: GameFile; parts: Part[] }[]): Map<st
       share(ask(path, source, some.map(({ from, to }) => `${from}-${to}`).join()), some.map(part => ({ path, part })))
     }
   }
-  if (blobs.length > 0) share(new Uint8Array(new FileReaderSync().readAsArrayBuffer(new Blob(blobs.map(({ blob }) => blob)))), blobs)
+  if (blobs.length > 0) share(readNow(new Blob(blobs.map(({ blob }) => blob))), blobs)
   return read
 }
 

@@ -87,3 +87,14 @@ Behind each game the crate begins anew (`Crate.renew`), since the engine lets go
   of 300 against 300 with its explosions, up to frame 459: 0 of 786,432 points differ in each picture.
 - **The logic.** The checksum of each frame is the same, as it must be, since the same code runs in the same order. What can differ is only how many frames go before a picture, and `test/slowlogic.test.ts` has that.
 - **Between two tapes** there is no original to compare with. Each thing has to stand on the straight way between its two places, and two equal tapes have to give one picture at every moment between them.
+
+## In Firefox
+
+Firefox clears the memory of a worker all at once, and the worker stands meanwhile. It does so five seconds after the worker had nothing to do for a moment, or waited inside of a call of the browser, and then again and again (`IDLE_GC_TIMER_DELAY_SEC` in its `WorkerPrivate.cpp`). For what
+the engine holds that took 200 to 500 ms on a worker of ours, so for whoever plays in Firefox the game stood still twelve times a minute. Chromium does the same work bit by bit beside the game.
+
+- **The queue of the engine's worker is never empty while a game can be seen** (`src/browser/page/neveridle.ts`): it sleeps inside of a task, 3 ms at a time, and behind each of these tasks there is always the next.
+- **It waits for no call of the browser** (`src/browser/waits.ts`): another worker reads the player's files and writes the recording and the journal, and the engine's waits for it by shared memory. Only while a game is played, for before it there is too much to read.
+
+Then Firefox clears when enough has come together. Measured with real pages on a calm worker, both in the same room, four minutes: 45 times before, 14 times now, most of these in the first minute, and then up to 50 seconds apart. A single one takes longer, up to 700 ms there, since there is more to clear: what helps
+further is less garbage. Where a page may not share memory, as by plain HTTP, and in Firefox from before 2025, it is as before.
