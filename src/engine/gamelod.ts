@@ -67,7 +67,7 @@ const TheStaticGameLODFieldParseTable: readonly FieldParse<StaticGameLODInfo>[] 
   ['UseCloudMap', INI.parseBool, null, 'm_useCloudMap'],
   ['UseLightMap', INI.parseBool, null, 'm_useLightMap'],
   ['ShowSoftWaterEdge', INI.parseBool, null, 'm_showSoftWaterEdge'],
-  ['MaxTankTrackEdges', INI.parseInt, null, 'm_maxTankTrackEdges'],
+  ['MaxTankTrackEdges', INI.parseCount, null, 'm_maxTankTrackEdges'],
   ['MaxTankTrackOpaqueEdges', INI.parseInt, null, 'm_maxTankTrackOpaqueEdges'],
   ['MaxTankTrackFadeDelay', INI.parseInt, null, 'm_maxTankTrackFadeDelay'],
   ['UseBuildupScaffolds', INI.parseBool, null, 'm_useBuildupScaffolds'],

@@ -74,7 +74,8 @@ export class W3DSupplyDraw extends W3DModelDraw {
     // Figure the % of our bones we should show, and if it is a different % than last time
     // start showing and hiding them.
     let bonesToShow = REAL_TO_INT(Math.ceil(fround(fround(this.m_totalBones) * fround(fround(currentSupply) / fround(maxSupply)))))
-    bonesToShow = Math.min(bonesToShow, this.m_totalBones)
+    // Where none are the most that there can be, 0 of 0 is no number, and as an Int far below 0: the C++ then hides each bone from there on.
+    bonesToShow = Math.max(0, Math.min(bonesToShow, this.m_totalBones))
 
     if (bonesToShow !== this.m_lastNumberShown) {
       // Show/hide the bones that are now different, the indices between last and now (low, high].

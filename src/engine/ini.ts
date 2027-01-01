@@ -582,12 +582,12 @@ export class INI {
     store.value = INI.scanUnsignedInt(ini.getNextToken())
   }
 
-  /** Not in the C++: how many of something are made at once. The game has 200 at most, and a map that says a thousand million would stand still for ever. */
+  /** Not in the C++: how many of something are made at once. The game has 200 at most, and a map that says a thousand million would stand still for ever. A field that needs another end names it in its table. */
   static parseCount(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
-    store.value = INI.scanCount(ini.getNextToken())
+    store.value = Math.min(INI.scanInt(ini.getNextToken()), (userData as number | null) ?? MOST_AT_ONCE)
   }
   static parseUnsignedCount(ini: INI, instance: unknown, store: Ref<number>, userData: unknown): void {
-    store.value = Math.min(INI.scanUnsignedInt(ini.getNextToken()), MOST_AT_ONCE)
+    store.value = Math.min(INI.scanUnsignedInt(ini.getNextToken()), (userData as number | null) ?? MOST_AT_ONCE)
   }
   static scanCount(token: string): number {
     return Math.min(INI.scanInt(token), MOST_AT_ONCE)

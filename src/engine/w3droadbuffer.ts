@@ -1847,7 +1847,7 @@ export class W3DRoadBuffer {
     const TheGlobalData = G.TheWritableGlobalData!
 
     // save data for max limits
-    this.m_maxRoadSegments = Math.min(TheGlobalData.m_maxRoadSegments, 100_000) // The end is not in the C++: a mod can say any number, and room is made for all of them.
+    this.m_maxRoadSegments = TheGlobalData.m_maxRoadSegments
     this.m_maxRoadVertex = TheGlobalData.m_maxRoadVertex
     this.m_maxRoadIndex = TheGlobalData.m_maxRoadIndex
     let roads = 0

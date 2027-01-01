@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -231,10 +231,10 @@ test('what a module makes again and again, or line by line, is never more than a
     data.buildFieldParse(fields)
     const all = Array.from({ length: fields.getCount() }, (_, i) => fields.getNthFieldParse(i) ?? []).flat()
     for (const name of names) {
-      const parse = all.find(([token]) => token === name)![1]!, count = ref(0)
-      parse(read('12'), null, count, null)
+      const [, parse, most] = all.find(([token]) => token === name)!, count = ref(0)
+      parse!(read('12'), null, count, most)
       assert.equal(count.value, 12, name)
-      parse(read('2000000000'), null, count, null)
+      parse!(read('2000000000'), null, count, most)
       assert.ok(count.value <= 1000, `${name} ${count.value}`)
     }
   }
@@ -457,4 +457,18 @@ test('however thick the snow of a map is to be, a row of it has no more than a t
     return Math.round(m_snowBoxDimensions / snow.m_emitterSpacing)
   }
   assert.deepEqual([row(200, 1), row(200, 4), row(200, 0), row(200, -1), row(200, 1e6), row(1e9, 1)], [200, 800, 0, -200, 1000, 1000])
+})
+
+test('a supply pile that never had a box shows none', () => {
+  const shown = (most: number, now: number): number => {
+    let changed = 0
+    const pile = Object.assign(Object.create(W3DSupplyDraw.prototype) as W3DSupplyDraw, {
+      m_totalBones: 8, m_lastNumberShown: 8, getW3DSupplyDrawModuleData: () => ({ m_supplyBonePrefix: 'BOX' }),
+      getDrawable: () => ({ setModelConditionState: () => {}, clearModelConditionState: () => {} }), doHideShowSubObjs: (them: unknown[]) => void (changed = them.length),
+    })
+    pile.updateDrawModuleSupplyStatus(most, now)
+    assert.equal(changed, 8 - pile.m_lastNumberShown)
+    return pile.m_lastNumberShown
+  }
+  assert.deepEqual([shown(100, 100), shown(100, 50), shown(100, 0), shown(0, 0), shown(-5, 0)], [8, 4, 0, 0, 0])
 })
