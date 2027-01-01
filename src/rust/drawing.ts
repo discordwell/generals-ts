@@ -10,6 +10,7 @@ interface Exports {
   add_model(): number
   add_animation(model: number): number
   set_own(model: number): number
+  set_men(): number
   add_skin(number: number): void
   add_texture(number: number, texture: number, layers: number): void
   set_weather(): number
@@ -116,6 +117,11 @@ export class Drawing {
   setOwn(model: number, words: Uint32Array): boolean {
     this.put(words)
     return this.crate.set_own(model) !== 0
+  }
+  /** The skeleton and the movements of our own men (src/formats/movements.ts), before the first of them. */
+  setMen(words: Uint32Array): void {
+    this.put(words)
+    if (!this.crate.set_men()) throw new Error('These are no movements.')
   }
   private wellDone(number: number, what: string): number {
     if (number < 0) throw new Error(`This is no ${what}.`)

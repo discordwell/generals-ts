@@ -1,11 +1,13 @@
 // The models of our own that come with the page (docs/own-models.md). They lie beside its scripts, and one is fetched when the game first shows the model in whose place it stands.
 
-/** What models.json has for each: the models of the game in whose place it stands, and its address. */
-export interface PageModel { replaces: string[]; address: string }
+import type { OwnAddress } from '../cratemodels.ts'
+
+/** What models.json has: for each of them the models of the game in whose place it stands, its address, and whether it is one of our men; and the address of the movements that those have. */
+export interface PageModels { models: { replaces: string[]; address: string; isMan: boolean }[]; men: string | null }
 
 /** Their addresses, by the names of the game's. */
-export async function pageModels(): Promise<Map<string, string>> {
+export async function pageModels(): Promise<Map<string, OwnAddress>> {
   const answer = await fetch(new URL('models.json', import.meta.url)).catch(() => null)
-  const models = answer?.ok ? ((await answer.json()) as PageModel[]) : []
-  return new Map(models.flatMap(({ replaces, address }) => replaces.map(name => [name, address] as const)))
+  const { models, men } = answer?.ok ? ((await answer.json()) as PageModels) : { models: [], men: null }
+  return new Map(models.flatMap(({ replaces, address, isMan }) => replaces.map(name => [name, { address, men: isMan ? men : null }] as const)))
 }

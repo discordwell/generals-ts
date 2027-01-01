@@ -8,7 +8,7 @@ import {
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { lookOf, RowWriter, type Shown, weather } from './cratelook.ts'
-import { CLAMP, CrateModels, type Known, LINEAR } from './cratemodels.ts'
+import { CLAMP, CrateModels, type Known, LINEAR, type OwnAddress } from './cratemodels.ts'
 import { EffectRows, pictureOf } from './effectrows.ts'
 import type { OwnWish } from './ownmodels.ts'
 import { ownPuff } from './ownpuffs.ts'
@@ -37,7 +37,7 @@ export class CrateRows implements Rows {
   private shroud: unknown = null
   private frame = 0
 
-  constructor(tape: Recorder, ours: ReadonlyMap<string, string> = new Map()) {
+  constructor(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()) {
     this.tape = tape
     tape.tellCrate(TELL.RESTART, 0)
     tape.tellCrate(TELL.SHADOWS, 1) // Whether somebody throws one stands in his row.
@@ -51,7 +51,7 @@ export class CrateRows implements Rows {
         return ++this.animations[model]!
       },
       addSkin: (number, layers, filters, isBody) => this.addSkin(number, layers, filters, isBody),
-      addOwn: (model, address, theirs) => tape.tellCrate(TELL.OWN, model, new TextEncoder().encode(JSON.stringify({ address, ...theirs } satisfies OwnWish))),
+      addOwn: (model, own, theirs) => tape.tellCrate(TELL.OWN, model, new TextEncoder().encode(JSON.stringify({ ...own, ...theirs } satisfies OwnWish))),
     }, ours)
     this.writer = new RowWriter(this.models)
     this.effects = new EffectRows((number, texture) => {
@@ -91,7 +91,7 @@ export class CrateRows implements Rows {
       if (!shown) continue
       // Whoever draws a model with the engine's own code moves its animation on.
       ;(robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
-      writer.add(robj, robj.Crate_Model as Known, robj.Get_Number(), shown)
+      writer.add(robj, robj.Crate_Model as Known, robj.Get_Number(), shown, (robj.Get_User_Data() as DrawableInfo).m_drawable)
     }
     const shine = (light: LightClass): void => { if (light.Get_Type() === LightClass_LightType.POINT) this.light(light) }
     for (const light of this.scene!.createLightsIterator()) shine(light)
@@ -100,7 +100,7 @@ export class CrateRows implements Rows {
     if (now.length !== this.said.length || now.some((value, i) => value !== this.said[i])) tape.tellCrate(TELL.WEATHER, 0, (this.said = now))
     const shroud = G.TheTerrainRenderObject?.getShroud()?.getShroudTexture() ?? null, texture = shroud && recordedOf(shroud)
     if (texture && texture !== this.shroud) tape.tellSkin(SHROUD, [LINEAR, LINEAR, CLAMP, CLAMP], true, [(this.shroud = texture) as Recorded])
-    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame))
+    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame, WW3D.Get_Sync_Time()))
   }
 
   /** Null for what is not to be seen after all. */
@@ -167,7 +167,7 @@ const recordedOf = (texture: TextureClass): Recorded | null => texture.Peek_D3D_
 
 /** Once more behind each game, and after the card was lost. */
 /** `ours`: the addresses of our own models by the names of the game's */
-export function installRows(tape: Recorder, ours: ReadonlyMap<string, string> = new Map()): void {
+export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress> = new Map()): void {
   Crate.renew = () => installRows(tape, ours)
   Crate.rows = new CrateRows(tape, ours)
   Crate.ground = new CrateGround(tape)

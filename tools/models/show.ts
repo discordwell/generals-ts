@@ -13,7 +13,9 @@ export interface ShowOrder {
   skins: (Omit<Skin, 'bytes'> & { number: number; bytes: Bytes })[]
   weather: Bytes
   file: Bytes
-  wish: Omit<OwnWish, 'address'>
+  /** The movements of our men, if it is one of them */
+  men: Bytes | null
+  wish: Omit<OwnWish, 'address' | 'men'>
   enhance: number
   background: [number, number, number]
   /** Of one cell, in points of the screen */
@@ -26,8 +28,8 @@ export interface ShowOrder {
 }
 export interface Cell {
   isOurs: boolean
-  /** Frames of the logic: the unit in the last one and in the one before */
-  frames: [Bytes, Bytes]
+  /** Frames of the logic, one after the other. The last one is shown. */
+  frames: Bytes[]
   view: Bytes
 }
 export interface Shown {
@@ -46,7 +48,7 @@ const textOf = (bytes: Uint8Array): Bytes => {
   return btoa(all)
 }
 
-async function show({ wasm, model, animations, skins, weather, file, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
+async function show({ wasm, model, animations, skins, weather, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
   const said: string[] = []
   console.warn = (...words: unknown[]) => said.push(words.join(' '))
   const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
@@ -60,7 +62,7 @@ async function show({ wasm, model, animations, skins, weather, file, wish, enhan
   drawing.setWeather(new Float32Array(bytesOf(weather).buffer))
   drawing.setShadows('volumes')
   const own = new OwnModels(gl), address = URL.createObjectURL(new Blob([bytesOf(file)]))
-  own.want(1, { address, ...wish })
+  own.want(1, { address, men: men && URL.createObjectURL(new Blob([bytesOf(men)])), ...wish })
   do {
     own.look(drawing)
     await new Promise(resolve => setTimeout(resolve, 20))

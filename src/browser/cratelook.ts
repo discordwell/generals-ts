@@ -1,7 +1,7 @@
 // What the crate rust/draw gets anew for a frame: a row for each thing of the scene, how it looks beside its model (rust/draw/src/format.rs), and the light of the map (`Weather` of scene.rs).
 
 import {
-  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DProjectedShadow, W3DVolumetricShadow,
+  type Animatable3DObjClass, Animatable3DObjClass_SINGLE_ANIM, type Drawable, G, type HAnimClass, type HTreeClass, KindOfType, type LightClass, MAP_XY_FACTOR, type Matrix3D, ModelConditionFlags, PathfindLayerEnum, type RenderObjClass, RenderObjClass_Material_Override, type RTS3DScene, ShadowType, StealthLookType, Vector3, type W3DModelDraw, type W3DProjectedShadow, W3DVolumetricShadow,
 } from '../engine/all.ts'
 import { brightnessOf } from '../engine/manycolours.ts'
 import { type CrateModels, HOUSES, type Known } from './cratemodels.ts'
@@ -21,6 +21,18 @@ export interface Shown { set: number; marks: number; opacity: number; tint: read
 export interface Shine { place: readonly [number, number, number]; outer: number; diffuse: readonly [number, number, number]; inner: number; ambient: readonly [number, number, number] }
 
 const none = [0, 0, 0] as const
+
+/** What a man does: `state` of rust/draw/src/men_play.rs, in the order of its bits */
+const STATES: readonly (readonly string[])[] = [
+  ['MOVING'], ['DYING'], ['EXPLODED_FLAILING'], ['EXPLODED_BOUNCING'], ['FREEFALL'], ['PARACHUTING'], ['ATTACKING'], ['PREATTACK_A', 'PREATTACK_B', 'PREATTACK_C'], ['FIRING_A', 'FIRING_B', 'FIRING_C'],
+  ['BETWEEN_FIRING_SHOTS_A', 'BETWEEN_FIRING_SHOTS_B', 'BETWEEN_FIRING_SHOTS_C'], ['RELOADING_A', 'RELOADING_B', 'RELOADING_C'], ['USING_WEAPON_B'], ['USING_WEAPON_C'], ['PRONE'], ['RAISING_FLAG'], ['UNPACKING'], ['PACKING'], ['SPECIAL_CHEERING'],
+  ['PANICKING'], ['AFLAME'], ['CLIMBING'], ['RAPPELLING'], ['REALLYDAMAGED'], ['SPLATTED'], ['CARRYING'], ['STUNNED'], ['STUNNED_FLAILING'], ['DEPLOYED'], ['ACTIVELY_CONSTRUCTING'],
+]
+const bitsOf = STATES.map(names => names.map(name => ModelConditionFlags.getBitNames().indexOf(name)))
+function statesOf(draw: Drawable): number {
+  const flags = draw.getModelConditionFlags()
+  return bitsOf.reduce((all, bits, state) => (bits.some(bit => flags.test(bit)) ? all | (1 << state) : all), 0) >>> 0
+}
 
 /** What RTS3DScene.renderOneObject and queueForOcclusion ask a drawable for. Without one it is what a player remembers. `isShrouded`: some of the shroud lies on it. */
 export function lookOf(robj: RenderObjClass, draw: Drawable | null, isShrouded: boolean): Shown {
@@ -106,7 +118,7 @@ export class RowWriter {
   begin(): void { this.units.length = this.controls.length = this.lights.length = 0 }
 
   /** `id` is a number that no other thing ever gets, and rows come in the order of these. */
-  add(robj: RenderObjClass, known: Known, id: number, { set, marks, opacity, tint, glow, reach, sun }: Shown): void {
+  add(robj: RenderObjClass, known: Known, id: number, { set, marks, opacity, tint, glow, reach, sun }: Shown, draw: Drawable | null = null): void {
     const { models } = this, moving = robj as unknown as Moving, { tree } = known
     const at = this.units.room(UNIT_WORDS), { f32, u32, i16 } = this.units
     const { Row } = robj.Get_Transform()
@@ -137,6 +149,7 @@ export class RowWriter {
     f32[at + 15] = scale
     f32[at + 16] = reach
     f32[at + 17] = sun
+    if (known.isMan && draw) this.did(at, robj, draw, motion)
   }
 
   private hold(tree: HTreeClass): void {
@@ -164,10 +177,21 @@ export class RowWriter {
 
   get count(): number { return this.units.length / UNIT_WORDS }
 
-  end(frame: number): Uint32Array {
+  /** For one of our own men other numbers stand in the places of tracks and of the shadow's volume, which he has not: `Unit::did` of format.rs. */
+  private did(at: number, robj: RenderObjClass, draw: Drawable, motion: HAnimClass | null): void {
+    const { u32, i16 } = this.units, pace = (robj as unknown as { ModeAnim?: { frameRateMultiplier: number } }).ModeAnim?.frameRateMultiplier ?? 1
+    const model = draw.getDrawModules().find(module => (module as W3DModelDraw).getRenderObject?.() === robj) as W3DModelDraw | undefined
+    i16[2 * at + 20] = (model?.m_shots ?? 0) & 255
+    // How long the logic wants it to last, where it does not leave that to the movement
+    i16[2 * at + 21] = motion && pace !== 1 ? Math.min(65535, Math.round((100 * motion.Get_Num_Frames()) / (motion.Get_Frame_Rate() * pace))) : 0
+    u32[at + 16] = statesOf(draw)
+    u32[at + 17] = draw.getID()
+  }
+
+  end(frame: number, clock = 0): Uint32Array {
     const { units, controls, lights } = this
     const block = new Uint32Array(HEAD_WORDS + units.length + controls.length + lights.length)
-    block.set([MAGIC, frame, units.length / UNIT_WORDS, controls.length / CONTROL_WORDS, lights.length / LIGHT_WORDS])
+    block.set([MAGIC, frame, units.length / UNIT_WORDS, controls.length / CONTROL_WORDS, lights.length / LIGHT_WORDS, clock])
     let at = HEAD_WORDS
     for (const { u32, length } of [units, controls, lights]) {
       block.set(u32.subarray(0, length), at)

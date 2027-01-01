@@ -129,6 +129,14 @@ impl Frames {
         self.places[self.now].frame
     }
 
+    /// Where the rows of this frame begin in the tables, in rows of these, and how many a table has
+    pub fn rows(&self) -> (u32, u32) {
+        ((self.now * self.unit_rows) as u32, (PLACES * self.unit_rows) as u32)
+    }
+    /// Which one of this frame it is
+    pub fn row(&self, at: usize) -> usize {
+        self.order[at] as usize
+    }
     /// The row that `instances` has at this place
     pub fn unit(&self, at: usize) -> &Unit {
         &self.places[self.now].units[self.order[at] as usize]

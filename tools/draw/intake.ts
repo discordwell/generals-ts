@@ -1,7 +1,7 @@
 // Models, their pictures and what is seen of a unit out of the TypeScript engine, for a trial and for comparing pictures: src/browser/cratemodels.ts without the tape of the game.
 
 import type { Animatable3DObjClass, HAnimClass, HTreeClass, Matrix3D, RenderObjClass, TextureClass } from '../../src/engine/all.ts'
-import { CrateModels, type Known } from '../../src/browser/cratemodels.ts'
+import { CrateModels, type Known, type OwnAddress } from '../../src/browser/cratemodels.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { IdleCard } from '../idlecard.ts'
 
@@ -37,6 +37,8 @@ export interface UnitLook {
   /** How far below it its shadow ends, and how high the sun stands for that at least */
   reach?: number
   sun?: number
+  /** What one of our own men does, `Did` of format.rs: it stands in the places of his tracks and of those two. */
+  did?: { states: number; shots: number; lasts: number; number: number }
 }
 
 /** `Light` of format.rs */
@@ -103,7 +105,7 @@ export class Intake extends CrateModels {
   protected readonly Engine: EngineType
   private readonly textures: KeptTextures
 
-  constructor(Engine: EngineType, textures: KeptTextures, palette: readonly number[], sink: SkinSink, ours?: ReadonlyMap<string, string>) {
+  constructor(Engine: EngineType, textures: KeptTextures, palette: readonly number[], sink: SkinSink, ours?: ReadonlyMap<string, OwnAddress>) {
     super(palette, {
       addModel: words => sink.addModel(words), addAnimation: (model, poses) => sink.addAnimation(model, poses),
       addSkin: (number, layers, filters) => {
@@ -202,7 +204,7 @@ export class FrameWriter {
     this.controls.length = 0
     this.lights.length = 0
   }
-  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0, reach = 0.1, sun = 0 }: UnitLook = {}): void {
+  unit(row: UnitRow, id: number, slot: number, { set = 0, marks = 1, opacity = 1, tint = [0, 0, 0], glow = 0, reach = 0.1, sun = 0, did }: UnitLook = {}): void {
     const at = this.HEAD + this.units++ * UNIT_WORDS
     if (at + UNIT_WORDS > this.u32.length) {
       const more = new Float32Array(2 * this.f32.length)
@@ -227,14 +229,20 @@ export class FrameWriter {
     f32[at + 15] = row.scale
     f32[at + 16] = reach
     f32[at + 17] = sun
+    if (did) {
+      i16[2 * at + 20] = did.shots
+      i16[2 * at + 21] = 100 * did.lasts
+      u32[at + 16] = did.states
+      u32[at + 17] = did.number
+    }
     this.controls.push(...row.controls)
   }
   light(light: ShotLight): void { this.lights.push(light) }
-  end(frame: number): Uint32Array {
+  end(frame: number, clock = 0): Uint32Array {
     const from = this.HEAD + this.units * UNIT_WORDS
     const block = new Uint32Array(from + 2 * this.controls.length + 12 * this.lights.length)
     block.set(this.u32.subarray(0, from))
-    block.set([0x64726102, frame, this.units, this.controls.length, this.lights.length, 0, 0, 0])
+    block.set([0x64726102, frame, this.units, this.controls.length, this.lights.length, clock, 0, 0])
     const numbers = new Float32Array(block.buffer)
     this.controls.forEach(({ bone, kind, amount }, i) => {
       block[from + 2 * i] = bone | (kind << 16)

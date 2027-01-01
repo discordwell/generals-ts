@@ -2,6 +2,7 @@
 //! place, turn and bones by themselves, for thousands of units in one call.
 
 use crate::enhance_light;
+use crate::enhance_men;
 use crate::enhance_own;
 use crate::gl;
 
@@ -38,7 +39,9 @@ pub const OWN: u32 = 1 << 21;
 pub const OURS: u32 = 1 << 23;
 /// The picture takes the colour of a player: `store::PAINTED`
 pub const TAKES_COLOUR: u32 = 1 << 24;
-const NAMES: [(u32, &str); 16] = [
+/// The bones are those of one of our men, who moves by himself: enhance_men.rs
+pub const MEN: u32 = 1 << 25;
+const NAMES: [(u32, &str); 17] = [
     (TAKES_COLOUR, "TAKES_COLOUR"),
     (SOFT, "SOFT"),
     (ALPHA_TEST, "ALPHA_TEST"),
@@ -55,6 +58,7 @@ const NAMES: [(u32, &str); 16] = [
     (SILHOUETTE, "SILHOUETTE"),
     (OWN, "OWN"),
     (OURS, "OURS"),
+    (MEN, "MEN"),
 ];
 
 pub const LIGHTS: usize = 64;
@@ -133,6 +137,9 @@ Bone boneAt(uint at) {
 #endif
 }
 
+#ifdef MEN
+MOVED
+#else
 /// Takes a point that hangs on a bone and a direction to where they are in the model. False if nobody sees what hangs there.
 bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
   float phase = eye.w;
@@ -153,6 +160,7 @@ bool hang(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal)
   normal = rotate(turn, normal);
   return (part < .5 ? a.place.w : b.place.w) != 0.; // The original shows the nearest frame.
 }
+#endif
 
 #ifdef SOFT
 layout(location=10) in vec3 placeThere; // as the second bone has it, whose number is above that of the first one
@@ -164,6 +172,9 @@ HUNG
 bool find(uint bone, uint mesh, inout vec3 spot, inout vec3 normal) {
   uint before = unit.y & 0x7fffffffu;
   uvec4 now0 = row(unit.x, 0u), now1 = row(unit.x, 1u), old0 = row(before, 0u), old1 = row(before, 1u);
+#ifdef MEN
+  look();
+#endif
 #ifdef SOFT
   bool isSeen = hang(bone & 255u, now0, old0, spot, normal);
   if ((normalThere >> 24) != 0u) {
@@ -450,7 +461,7 @@ void main() {
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 12] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts", "ownColour", "ownTurns", "ownMatter"];
+const SAMPLERS: [&str; 13] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts", "ownColour", "ownTurns", "ownMatter", "men"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
@@ -463,6 +474,8 @@ pub const CORNERS: u32 = 7;
 pub const FACTS: u32 = 8;
 /// The first of three: `enhance_own::Material::pictures`
 pub const OWN_PICTURES: u32 = 9;
+/// `enhance_men::Plays::table`
+pub const PLAYS: u32 = 12;
 
 pub struct Program {
     pub number: u32,
@@ -478,7 +491,10 @@ const TWO_PIXELS: &str = "layout(location=0) out vec4 pixel;\nlayout(location=1)
 pub fn build(traits: Traits, vertex: &str, pixel: &str) -> Program {
     let defines: String = NAMES.iter().filter(|(bit, _)| traits.0 & bit != 0).map(|(_, name)| format!("#define {name}\n")).collect();
     let number = gl::program(
-        &format!("{HEAD}{defines}invariant gl_Position;\n{}", vertex.replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" })),
+        &format!(
+            "{HEAD}{defines}invariant gl_Position;\n{}",
+            vertex.replace("HUNG", if traits.0 & OURS != 0 { enhance_own::HUNG } else { "" }).replace("MOVED", enhance_men::MOVED)
+        ),
         &format!("{HEAD}{defines}{}", pixel.replace("PIXELS", if traits.0 & (GLOWS | GLARES) != 0 { TWO_PIXELS } else { "out vec4 pixel;" })),
     );
     gl::use_program(number);

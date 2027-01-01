@@ -73,6 +73,8 @@ export interface Known {
   /** Its meshes, and all bits of `Unit::hidden` of those that belong to another level of detail, for each level */
   parts: number
   others: number[]
+  /** One of our own men may stand in its place, who wants to know what he does: RowWriter.add. */
+  isMan: boolean
 }
 
 export interface Sink {
@@ -82,19 +84,22 @@ export interface Sink {
   /** The pictures of all layers, with WebGL's filters for smaller and for larger ones, and what is beyond the edges. False if they cannot be the layers of one. `isBody`: whoever lives wears it. */
   addSkin(number: number, layers: TextureClass[], filters: readonly number[], isBody: boolean): boolean
   /** For this model there is one of our own at this address. */
-  addOwn?(model: number, address: string, theirs: Theirs): void
+  addOwn?(model: number, own: OwnAddress, theirs: Theirs): void
 }
+
+/** Where a model of our own lies, and the movements of our men, if it is one: docs/own-models.md */
+export interface OwnAddress { address: string; men: string | null }
 
 export class CrateModels {
   private readonly known = new Map<string, Known>()
   private readonly skins = new Map<string, number>()
   private readonly sink: Sink
   /** The addresses of our own models by the names of the game's: docs/own-models.md */
-  private readonly ours: ReadonlyMap<string, string>
+  private readonly ours: ReadonlyMap<string, OwnAddress>
   /** The colours of the players; the first one stands for none. */
   readonly palette: number[]
 
-  constructor(palette: readonly number[], sink: Sink, ours: ReadonlyMap<string, string> = new Map()) {
+  constructor(palette: readonly number[], sink: Sink, ours: ReadonlyMap<string, OwnAddress> = new Map()) {
     this.ours = ours
     this.palette = [0, ...palette.map(colour => colour & 0xffffff)]
     this.sink = sink
@@ -123,7 +128,7 @@ export class CrateModels {
     return ball.Radius
   }
   private meet(robj: RenderObjClass, tree: HTreeClass | null, isControlled: boolean, template: ThingTemplate | null): Known {
-    const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [] }
+    const known: Known = { by: this, look: null, tree, animations: new Map(), isControlled, treads: [-1, -1], parts: robj.Get_Num_Sub_Objects(), others: [], isMan: false }
     const why = this.whyNot(robj)
     if (why !== null) {
       this.unknown.set(why, (this.unknown.get(why) ?? 0) + 1)
@@ -141,7 +146,10 @@ export class CrateModels {
     }
     const words = new Words(), own = this.ours.get(robj.Get_Name().toLowerCase())
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
-    if (own !== undefined && known.look !== null) this.sink.addOwn?.(known.look, own, this.theirs(robj, tree))
+    if (own !== undefined && known.look !== null) {
+      known.isMan = own.men !== null
+      this.sink.addOwn?.(known.look, own, this.theirs(robj, tree))
+    }
     return known
   }
   /** On what a model of our own has to fit. */
@@ -150,10 +158,15 @@ export class CrateModels {
     free?.Base_Update(new Matrix3D(true))
     return {
       scale: tree ? this.sizeOf(robj, tree) : 1,
-      bones: free ? this.pivots(free).map(({ Name, Transform: { Row } }) => ({ name: Name, place: [Row[3]!, Row[7]!, Row[11]!] })) : [{ name: 'ROOTTRANSFORM', place: [0, 0, 0] }],
+      bones: free
+        ? this.pivots(free).map(({ Name, Transform }) => {
+            const { X, Y, Z, W } = Build_Quaternion(Transform), { Row } = Transform
+            return { name: Name, place: [Row[3]!, Row[7]!, Row[11]!], turn: [X, Y, Z, W] }
+          })
+        : [{ name: 'ROOTTRANSFORM', place: [0, 0, 0], turn: [0, 0, 0, 1] }],
       parts: this.partsOf(robj).map(part => {
         const isSeen = part.Class_ID() === RenderObjClass_CLASSID_MESH, name = part.Get_Name()
-        return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen }
+        return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen, size: isSeen ? (part as MeshClass).Peek_Model().Get_Vertex_Count() : 0 }
       }),
     }
   }

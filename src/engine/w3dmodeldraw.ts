@@ -1125,6 +1125,8 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   m_hexColor = 0
   /** the index of the currently playing anim in cur state (if any) */
   m_whichAnimInCurState = -1
+  /** Not in the C++: how many shots its thing has fired, for whoever draws men that move by themselves (src/browser/cratelook.ts). */
+  m_shots = 0
   m_weaponRecoilInfoVec = perSlot((): W3DModelDraw_WeaponRecoilInfo[] => [])
   m_needRecalcBoneParticleSystems = false
   m_fullyObscuredByShroud = false
@@ -2215,6 +2217,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   }
 
   handleWeaponFireFX(wslot: WeaponSlotType, specificBarrelToUse: number, fxl: FXList | null, weaponSpeed: number, victimPos: Coord3D | null, damageRadius: number): boolean {
+    this.m_shots++
     if (!this.m_curState || !(this.m_curState.m_validStuff & ModelConditionInfo.BARRELS_VALID)) return false
 
     const wbvec = this.m_curState.m_weaponBarrelInfoVec[wslot]!

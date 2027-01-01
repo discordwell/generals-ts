@@ -8,8 +8,8 @@ import type { Drawing } from '../src/rust/drawing.ts'
 
 /** What the game would have: a root, an arm above it, a skin and a flash that hangs on the arm. */
 const theirs: Theirs = {
-  scale: 2, bones: [{ name: 'ROOT', place: [0, 0, 0] }, { name: 'ARM', place: [0, 0, 6] }],
-  parts: [{ name: 'SKIN', bone: 0, isSkin: true, isSeen: true }, { name: 'FLASH', bone: 1, isSkin: false, isSeen: true }],
+  scale: 2, bones: [{ name: 'ROOT', place: [0, 0, 0], turn: [0, 0, 0, 1] }, { name: 'ARM', place: [0, 0, 6], turn: [0, 0, 0, 1] }],
+  parts: [{ name: 'SKIN', bone: 0, isSkin: true, isSeen: true, size: 9 }, { name: 'FLASH', bone: 1, isSkin: false, isSeen: true, size: 3 }],
 }
 /** One triangle whose last corner hangs on both bones */
 function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'] } = {}): Uint8Array {
@@ -30,7 +30,7 @@ test('a good file is laid on the bones and the size of the game\'s model', () =>
   const own = readOwnModel(file(), 'some/Folder/THING_SKN.glb')
   assert.deepEqual([own.replaces, own.materials[0]!.isArmy, own.meshes.length], [['thing_skn'], true, 2])
   const words = fitOwnModel(own, theirs, []), numbers = new Float32Array(words.buffer)
-  const [corners, triangles, materials, gone] = words, places = 6 + 13 * materials!, links = places + 8 * corners!
+  const [corners, triangles, materials, gone] = words, places = 7 + 13 * materials!, links = places + 8 * corners!
   assert.deepEqual([corners, triangles, materials, gone], [6, 2, 1, 0b11])
   // Z is up in the game, and it is twice as large there.
   assert.deepEqual([...numbers.subarray(places + 6, places + 9)].map(Math.round), [0, -0, 6])
@@ -68,7 +68,7 @@ test('the drawing goes on without a file that is of no use', async () => {
   console.warn = (text: string) => void said.push(text)
   try {
     const models = new OwnModels({} as WebGL2RenderingContext), drawing = { setOwn: (number: number) => taken.push(number) > 0 } as unknown as Drawing
-    Object.keys(answers).forEach((address, number) => models.want(number, { address: address.slice(1), ...theirs }))
+    Object.keys(answers).forEach((address, number) => models.want(number, { address: address.slice(1), men: null, ...theirs }))
     models.look(drawing)
     while (models.waiting > 0) await new Promise(resolve => setTimeout(resolve, 1))
     assert.equal(models.look(drawing), true)

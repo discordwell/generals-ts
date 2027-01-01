@@ -41,6 +41,17 @@ When it is done,
 says in words what is wrong with it, and writes a sheet with the game's model and ours beside each other: in each thing that its units do, near by and from where one plays, in two armies' colours. `node tools/play.ts FOLDER --models FOLDER2 ...` plays
 with the models in a folder of one's own instead of those of the repository.
 
+## One of our own men
+
+A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first half of the names of his movements) is one of our men ([men.md](men.md)). He has our skeleton and not the game's, and moves by himself:
+
+- His bones have the names of our skeleton and lie where it has them, all times one number if he is larger or smaller. `muzzle`, `load`, `pack` and `bag` may lie elsewhere. A bone that no movement knows, in a scarf or a hose, goes with the one it hangs on.
+- **The game only says what he does:** he moves, aims, has fired, dies, hangs below a parachute; how long the logic wants that to last; and how fast he goes. Which movement that is, and how one passes over into the next, is `rust/draw/src/men_play.rs`.
+  The logic hears nothing of it, and a shot leaves from where it always did.
+- **Differences between men of one kind:** of the meshes `a:1 head`, `a:2 head`, `a:3 head` each man has one, by the number of his thing, and so for each letter. What belongs to all has another name.
+- The flash at the game's muzzle hangs at the end of his barrel, the bone `muzzle`, whose X points where the barrel does.
+- All movements lie in one file, `models/men/movements.glb`, which is fetched with the first of them.
+
 ## How it gets into the picture
 
 - `tools/page.ts` puts the files of `models/` beside the scripts of the page, and a list of them, `models.json`. The engine's worker reads the list (`page/pagemodels.ts`). When it meets a model of the game for which there is one of ours
@@ -51,5 +62,7 @@ with the models in a folder of one's own instead of those of the repository.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
   away when the file comes, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
 - A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
+- **Our men** (`enhance_men.rs`): a movement is worked out when somebody makes it for the first time, all bones 30 times a second, and stays on the card. For each frame of the logic a man has twelve numbers there: his movement, the one before it, where he
+  is in both and how far he has passed over. The vertex shader mixes them. So the processor does not touch a bone, however many men there are.
 - A soldier has the game's dark spot below him. Of anything else each part that hangs on one bone throws the shadow of our shape.
 - What takes the place of a track moves as the track does: its picture goes along its width, once round for each time that the game's does.

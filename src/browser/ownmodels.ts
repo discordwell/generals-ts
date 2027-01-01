@@ -2,11 +2,12 @@
 // draws it from the picture on in which it is there. Whatever is wrong with a file, the game's own model stays.
 
 import { fitOwnModel, MOST, type OwnModel, readOwnModel, type Theirs } from '../formats/ownmodel.ts'
+import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
 import type { Larger } from './larger.ts'
 
-/** What the engine says of a model of the game: the address of our file, from where the scripts of the page lie, and on what it has to fit. */
-export interface OwnWish extends Theirs { address: string }
+/** What the engine says of a model of the game: the address of our file, from where the scripts of the page lie, that of the movements if it is one of our men, and on what it has to fit. */
+export interface OwnWish extends Theirs { address: string; men: string | null }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
@@ -21,6 +22,10 @@ export class OwnModels {
   /** How many files are on their way. */
   waiting = 0
   private last = SKINS
+  /** The movements of our men. Null: they are on their way, or of no use. */
+  private men: Men | null | undefined
+  /** The crate that draws now has them. */
+  private hasMen = false
 
   constructor(gl: WebGL2RenderingContext) { this.gl = gl }
 
@@ -29,6 +34,7 @@ export class OwnModels {
   /** It begins anew, and with it the numbers of its models. */
   restart(): void {
     this.wishes.length = 0
+    this.hasMen = false
     // Without the card the textures are gone too.
     for (const [address, ready] of this.files) if (ready?.textures.some(texture => !this.gl.isTexture(texture))) this.files.delete(address)
   }
@@ -39,11 +45,16 @@ export class OwnModels {
     for (let i = 0; i < this.wishes.length; i++) {
       const { number, wish } = this.wishes[i]!, ready = this.files.get(wish.address)
       if (ready === undefined) void this.fetch(wish.address)
-      if (!ready) continue
+      if (wish.men !== null && this.men === undefined) void this.fetchMen(wish.men)
+      if (!ready || (wish.men !== null && !this.men)) continue
       this.wishes.splice(i--, 1)
       try {
         const skins = this.skinsOf(ready, drawing, pack)
-        if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins))) throw new Error('It does not fit on the bones.')
+        if (wish.men !== null && !this.hasMen) {
+          drawing.setMen(wordsOfMen(this.men!))
+          this.hasMen = true
+        }
+        if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins, this.men))) throw new Error('It does not fit on the bones.')
         return true
       } catch (error) {
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
@@ -52,21 +63,31 @@ export class OwnModels {
     return false
   }
 
-  private async fetch(address: string): Promise<void> {
-    this.files.set(address, null)
+  /** Without them, or if they cannot be read, the game's own model stays. */
+  private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>): Promise<void> {
     this.waiting++
     try {
       const answer = await fetch(new URL(address, self.location.href))
       if (!answer.ok) throw new Error(`the server answers ${answer.status}`)
-      const model = readOwnModel(new Uint8Array(await answer.arrayBuffer()), address)
-      const pictures = await Promise.all(model.pictures.map(({ type, bytes }) => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))
-      if (pictures.some(({ width, height }) => Math.max(width, height) > MOST.picture)) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
-      this.files.set(address, { model, pictures, textures: [], first: 0, packed: [] })
+      await read(new Uint8Array(await answer.arrayBuffer()))
     } catch (error) {
       console.warn(`${address} is not shown: ${(error as Error).message}`)
     } finally {
       this.waiting--
     }
+  }
+  private fetchMen(address: string): Promise<void> {
+    this.men = null
+    return this.bytes(address, bytes => void (this.men = readMen(bytes)))
+  }
+  private fetch(address: string): Promise<void> {
+    this.files.set(address, null)
+    return this.bytes(address, async bytes => {
+      const model = readOwnModel(bytes, address)
+      const pictures = await Promise.all(model.pictures.map(({ type, bytes }) => createImageBitmap(new Blob([bytes], { type }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })))
+      if (pictures.some(({ width, height }) => Math.max(width, height) > MOST.picture)) throw new Error(`a picture has more than ${MOST.picture} points on a side`)
+      this.files.set(address, { model, pictures, textures: [], first: 0, packed: [] })
+    })
   }
 
   /** The numbers of its pictures in this crate. */

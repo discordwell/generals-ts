@@ -2,15 +2,16 @@
 // with a file is an error in words, and then the game's own model stays.
 
 import { Glb, type GltfTexture } from './glb.ts'
+import type { Men } from './movements.ts'
 
 /** What has to be known of the game's model. */
 export interface Theirs {
   /** How many times as large it is as in its file */
   scale: number
-  /** At rest */
-  bones: readonly { name: string; place: readonly number[] }[]
-  /** `isSeen`: it is a mesh, and not a box for the pointer. */
-  parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean }[]
+  /** At rest. Turns as x, y, z, w */
+  bones: readonly { name: string; place: readonly number[]; turn: readonly number[] }[]
+  /** `isSeen`: it is a mesh, and not a box for the pointer. `size`: how many corners it has. */
+  parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean; size: number }[]
 }
 
 export interface OwnMaterial {
@@ -32,6 +33,8 @@ export interface OwnMaterial {
 }
 export interface OwnMesh {
   name: string
+  /** One of several that take turns from man to man, `a:2 head`: which letter, from 1 on, which one of it, from 0 on, and how many there are. Null: everybody has it. */
+  choice: [letter: number, which: number, of: number] | null
   material: number
   /** In steps of the world, as the game has its models: Z is up, and it looks along X. */
   places: Float32Array
@@ -47,7 +50,10 @@ export interface OwnMesh {
 export interface OwnModel {
   replaces: string[]
   without: string[]
-  bones: { name: string; place: number[] }[]
+  /** How he carries what he has, the first half of the names of his movements: then he is one of our men and moves by himself (docs/men.md). Empty: he moves as the game's model does. */
+  carries: string
+  /** `parent` in this list, or -1 */
+  bones: { name: string; place: number[]; parent: number }[]
   materials: OwnMaterial[]
   meshes: OwnMesh[]
   pictures: { type: string; bytes: Uint8Array<ArrayBuffer> }[]
@@ -87,9 +93,9 @@ export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; carries?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), bones: [], materials: [], meshes: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', bones: [], materials: [], meshes: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -105,7 +111,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     for (const joint of joints) {
       if (boneOf.has(joint)) continue
       const at = placeOf(joint)
-      boneOf.set(joint, model.bones.push({ name: (nodes[joint]?.name ?? '').trim(), place: turnedUp(at[12]!, at[13]!, at[14]!) }) - 1)
+      boneOf.set(joint, model.bones.push({ name: (nodes[joint]?.name ?? '').trim(), place: turnedUp(at[12]!, at[13]!, at[14]!), parent: -1 }) - 1)
     }
   }
   if (model.bones.length > MOST.bones) throw new Error(`It has ${model.bones.length} bones. ${MOST.bones} are the most.`)
@@ -113,6 +119,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     for (let at = node, steps = 0; at >= 0 && steps <= nodes.length; at = parents[at]!, steps++) if (boneOf.has(at)) return boneOf.get(at)!
     return -1
   }
+  for (const [joint, bone] of boneOf) model.bones[bone]!.parent = boneAbove(parents[joint]!)
 
   // Materials and their pictures
   const pictureOf = new Map<number, number>()
@@ -157,7 +164,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
       if (order.length % 3 || up.length !== from.length || (at && at.length !== 2 * count) || order.some(corner => corner >= count)) throw new Error(`The corners of '${name}' do not fit together.`)
       if (triangles > MOST.triangles || corners > MOST.corners) throw new Error(`It has too many faces: ${MOST.triangles} triangles and ${MOST.corners} corners are the most.`)
       if (order.length === 0) continue
-      const made: OwnMesh = { name, material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), corners: Uint32Array.from(order) }
+      const made: OwnMesh = { name, choice: null, material, places: new Float32Array(3 * count), normals: new Float32Array(3 * count), coordinates: at ? Float32Array.from(at) : new Float32Array(2 * count), links: null, weights: null, bone: boneAbove(number), corners: Uint32Array.from(order) }
       let held: { joints: Float64Array; weights: Float64Array } | null = null
       if (skin) {
         if (attributes.JOINTS_0 === undefined || attributes.WEIGHTS_0 === undefined) throw new Error(`'${name}' has an armature, and its corners hang on no bone.`)
@@ -198,30 +205,88 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
     }
   })
   if (model.meshes.length === 0) throw new Error('There is no mesh in it.')
+  // Of each letter one is shown.
+  const chosen = model.meshes.map(({ name }) => /^([a-z]):(\d+)/i.exec(name)), keys = (letter: string): string[] => [...new Set(chosen.flatMap(found => (found?.[1]!.toLowerCase() === letter ? [found[2]!] : [])))].sort()
+  chosen.forEach((found, i) => {
+    if (!found) return
+    const letter = found[1]!.toLowerCase(), all = keys(letter)
+    model.meshes[i]!.choice = [letter.charCodeAt(0) - 96, all.indexOf(found[2]!), all.length]
+  })
   return model
 }
 
-/** Ours laid on theirs, as the crate takes it (`Own::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. */
-export function fitOwnModel({ bones, materials, meshes, without }: OwnModel, { scale, bones: theirs, parts }: Theirs, skins: readonly number[]): Uint32Array {
+/** Bones that may lie elsewhere in each man than in the skeleton that they all have, as his weapon and his things want it */
+const HIS_OWN = ['muzzle', 'load', 'pack', 'bag']
+/** What hangs at the end of the game's barrel hangs at the end of ours. */
+const MUZZLE = /^MUZZLE/i
+
+type Vector = readonly number[]
+type Turn = readonly number[]
+const rotate = ([x, y, z, w]: Turn, [a, b, c]: Vector): number[] => {
+  const [p, q, r] = [2 * (y! * c! - z! * b!), 2 * (z! * a! - x! * c!), 2 * (x! * b! - y! * a!)]
+  return [a! + w! * p + y! * r - z! * q, b! + w! * q + z! * p - x! * r, c! + w! * r + x! * q - y! * p]
+}
+const turned = ([ax, ay, az, aw]: Turn, [bx, by, bz, bw]: Turn): number[] => [aw! * bx! + ax! * bw! + ay! * bz! - az! * by!, aw! * by! - ax! * bz! + ay! * bw! + az! * bx!, aw! * bz! + ax! * by! - ay! * bx! + az! * bw!, aw! * bw! - ax! * bx! - ay! * by! - az! * bz!]
+const back = ([x, y, z, w]: Turn): number[] => [-x!, -y!, -z!, w!]
+const plus = (a: Vector, b: Vector, k = 1): number[] => a.map((value, i) => value + k * b[i]!)
+
+/** Which bone each of the file's hangs on in the drawing, and for one of our men where all of his lie at rest. */
+interface Laid { bone(number: number, mesh: string): number; rest: { turn: number[]; place: number[] }[] | null; size: number }
+
+function layOnTheirs({ bones }: OwnModel, { scale, bones: theirs }: Theirs): Laid {
   const numberOf = new Map(theirs.map(({ name }, i) => [name.toLowerCase(), i] as const).reverse())
   const boneOf = bones.map(({ name, place }) => {
     const at = numberOf.get(name.toLowerCase()) ?? -1, there = theirs[at]?.place
     return { at, name, isBeside: there !== undefined && Math.hypot(...place.map((value, k) => value * scale - there[k]!)) > BESIDE * scale }
   })
-  const bone = (number: number, mesh: string): number => {
+  return { rest: null, size: scale, bone(number, mesh) {
     const { at, name, isBeside } = boneOf[number]!
     if (at < 0) throw new Error(`'${mesh}' hangs on the bone ${name}, which the game's model does not have.`)
     if (isBeside) throw new Error(`The bone ${name} lies somewhere else in the game's model.`)
     return at
+  } }
+}
+
+function layOnMen({ bones }: OwnModel, { bones: men }: Men, scale: number): Laid {
+  const rest: { turn: number[]; place: number[] }[] = []
+  for (const { parent, turn, place } of men) {
+    const on = rest[parent]
+    rest.push(on ? { turn: turned(on.turn, turn), place: plus(on.place, rotate(on.turn, place)) } : { turn: [...turn], place: [...place] })
   }
+  const numberOf = new Map(men.map(({ name }, i) => [name, i])), ownOf = new Map(bones.map(({ name }, i) => [plainName(name), i])), hips = bones[ownOf.get('hips') ?? -1]
+  if (!hips) throw new Error('He has no bone with the name hips, and so not the skeleton of our men.')
+  /** Larger and smaller men have all places times one number. */
+  const size = hips.place[2]! / rest[numberOf.get('hips')!]!.place[2]!
+  men.forEach(({ name }, i) => {
+    const place = bones[ownOf.get(name) ?? -1]?.place.map(value => value / size)
+    if (!place) return
+    if (HIS_OWN.includes(name)) rest[i]!.place = place
+    else if (Math.hypot(...plus(place, rest[i]!.place, -1)) > BESIDE) throw new Error(`The bone ${name} does not lie where our men have it.`)
+  })
+  return { rest, size: size * scale, bone(number) {
+    // Bones of his own that no movement knows go with the one that they hang on.
+    for (let at = number, steps = 0; at >= 0 && steps <= bones.length; at = bones[at]!.parent, steps++) {
+      const found = numberOf.get(plainName(bones[at]!.name))
+      if (found !== undefined) return found
+    }
+    return 0
+  } }
+}
+
+/** Ours laid on theirs, as the crate takes it (`Words::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. `men`: the skeleton and the movements of our men, for one of them. */
+export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null): Uint32Array {
+  const { materials, meshes, without, carries } = own, { scale, parts } = theirs
+  if (carries && !men) throw new Error('The movements of our men are not there.')
+  const laid = carries ? layOnMen(own, men!, scale) : layOnTheirs(own, theirs)
   const partOf = (name: string): number => parts.findIndex(part => part.name.toLowerCase() === name)
   const gone = new Uint32Array(PARTS_WITH_A_BIT / 32)
   const leave = (part: number): void => { if (part >= 0 && part < PARTS_WITH_A_BIT) gone[part >> 5]! |= 1 << (part & 31) }
   without.forEach(name => leave(partOf(name)))
 
   const sorted = [...meshes].sort((a, b) => a.material - b.material), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
-  const faces = triangles.reduce((sum, count) => sum + count, 0), skin = parts.findIndex(({ isSkin, isSeen }) => isSkin && isSeen)
-  const HEAD = 3 + gone.length, MATERIAL = 13, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
+  // Some of the game's models have a knife or a case as a skin beside the man.
+  const faces = triangles.reduce((sum, count) => sum + count, 0), skin = parts.reduce((best, { isSkin, isSeen, size }, i) => (isSkin && isSeen && size > (parts[best]?.size ?? 0) ? i : best), -1)
+  const HEAD = 4 + gone.length, MATERIAL = 13, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD
   const row = (count: number): number => (at += count) - count
   materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, pictures }, number) => {
@@ -229,30 +294,53 @@ export function fitOwnModel({ bones, materials, meshes, without }: OwnModel, { s
     words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0), sorted.reduce((sum, { material }, i) => sum + (material === number ? triangles[i]! : 0), 0)], from)
     numbers.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes], from + 5)
   })
-  const [places, normals, coordinates, links, weights, mesh, order] = [3, 3, 2, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number]
+  const [places, normals, coordinates, links, weights, mesh, choices, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]
   let first = 0, done = 0
   for (const own of sorted) {
     const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen
     if (isPart) leave(part)
     else parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
-    const stiff = own.links ? 0 : own.bone >= 0 ? bone(own.bone, own.name) : isPart ? parts[part]!.bone : -1
+    const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : -1
     if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
     for (let i = 0; i < 3 * count; i++) numbers[places + 3 * first + i] = own.places[i]! * scale
     numbers.set(own.normals, normals + 3 * first)
     numbers.set(own.coordinates, coordinates + 2 * first)
-    const bodyOf = isPart ? part : skin
+    const bodyOf = isPart ? part : skin, [letter, which, of] = own.choice ?? [0, 0, 0]
     for (let v = 0; v < count; v++) {
       for (let k = 0; k < 4; k++) {
         const weight = own.weights ? own.weights[4 * v + k]! : k === 0 ? 255 : 0
         bytes[4 * (weights + first + v) + k] = weight
-        bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links ? bone(own.links[4 * v + k]!, own.name) : stiff
+        bytes[4 * (links + first + v) + k] = weight === 0 ? 0 : own.links ? laid.bone(own.links[4 * v + k]!, own.name) : stiff
       }
       words[mesh + first + v] = bodyOf >= 0 && bodyOf < PARTS_WITH_A_BIT ? bodyOf : ALWAYS_SEEN
+      words[choices + first + v] = letter | (which << 8) | (of << 16)
     }
     for (let i = 0; i < own.corners.length; i++) words[order + done + i] = own.corners[i]! + first
     first += count
     done += own.corners.length
   }
-  words.set([corners, faces, materials.length, ...gone])
-  return words
+  const man = laid.rest ? wordsOfMan(carries, laid, theirs, men!) : new Uint32Array(0), all = new Uint32Array(words.length + man.length)
+  words.set([corners, faces, materials.length, ...gone, man.length])
+  all.set(words)
+  all.set(man, words.length)
+  return all
+}
+
+/** `Man::read` of rust/draw/src/enhance_men.rs: how he carries, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
+function wordsOfMan(carries: string, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
+  const letters = new TextEncoder().encode(carries), padded = new Uint8Array((letters.length + 3) & ~3)
+  padded.set(letters)
+  const end = bones.find(({ name }) => /^MUZZLE\w*?\d/i.test(name) && !/FX/i.test(name)) ?? bones.find(({ name }) => MUZZLE.test(name))
+  const hung = end ? parts.flatMap(({ name, bone, isSeen, isSkin }, i) => (isSeen && !isSkin && MUZZLE.test(name) ? [{ part: i, on: bones[bone]! }] : [])) : []
+  const poses = [
+    ...rest!.map(({ turn, place }) => [...turn, ...place, 1]),
+    // From the bone that it hangs on in the game to the end of the barrel, whose X is that of the barrel in both
+    ...hung.map(({ on }) => [...turned(back(end!.turn), on.turn), ...rotate(back(end!.turn), plus(on.place, end!.place, -1)), 1]),
+  ]
+  const words = [letters.length, ...new Uint32Array(padded.buffer), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
+  const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)
+  all.set(words)
+  numbers[words.length] = size
+  numbers.set(poses.flat(), words.length + 1)
+  return all
 }

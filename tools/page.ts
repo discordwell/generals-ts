@@ -16,7 +16,7 @@ import { basename, dirname, extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { findGames, type GameFile, type Games } from '../src/browser/page/folders.ts'
 import type { PageMap } from '../src/browser/page/pagemaps.ts'
-import type { PageModel } from '../src/browser/page/pagemodels.ts'
+import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import { readOwnModel } from '../src/formats/ownmodel.ts'
 import { shareFiles } from './host/files.ts'
 import { Rooms } from './relay/rooms.ts'
@@ -96,12 +96,17 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
 function modelFiles(folder = join(root, 'models')): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>()
   const names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []
-  const models = names.map((name): PageModel => {
-    const content = readFileSync(join(folder, name)), address = `model-${name.replace(/\.glb$/, '').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
+  const put = (path: string): { content: Buffer; address: string } => {
+    const content = readFileSync(join(folder, path)), address = `model-${basename(path, '.glb').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
     files.set(address, content)
-    return { replaces: readOwnModel(content, name).replaces, address }
+    return { content, address }
+  }
+  const models = names.map((name): PageModels['models'][number] => {
+    const { content, address } = put(name), { replaces, carries } = readOwnModel(content, name)
+    return { replaces, address, isMan: carries !== '' }
   })
-  return files.set('models.json', Buffer.from(JSON.stringify(models)))
+  const movements = 'men/movements.glb', men = existsSync(join(folder, movements)) ? put(movements).address : null
+  return files.set('models.json', Buffer.from(JSON.stringify({ models, men } satisfies PageModels)))
 }
 
 /** All files in the folder and below, also those to which a link in it leads now. */

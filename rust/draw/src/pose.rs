@@ -51,7 +51,8 @@ impl Pose {
         Pose { turn: times(self.turn, inner.turn), place: add(self.place, rotate(self.turn, inner.place)), seen: inner.seen }
     }
 
-    fn back(&self) -> Pose {
+    /// What lies here seen from there
+    pub fn back(&self) -> Pose {
         let [x, y, z, w] = self.turn;
         let turn = [-x, -y, -z, w];
         Pose { turn, place: rotate(turn, self.place).map(|k| -k), seen: 1.0 }

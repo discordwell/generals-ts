@@ -7,11 +7,12 @@ use std::collections::BTreeMap;
 
 use crate::enhance_curves::{Span, on_bone, turned_back};
 use crate::enhance_fewer::{Surface, fewer};
+use crate::enhance_men::{Hung, Man, Men};
 use crate::enhance_shapes::{LEVELS, OFF};
 use crate::format::{Hidden, Plain, rows};
 use crate::gl;
 use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
-use crate::pose::{NO_BONE, Vector};
+use crate::pose::{NO_BONE, Vector, add, rotate};
 use crate::shadow::rims;
 use crate::store::Growing;
 
@@ -72,12 +73,16 @@ struct Words<'a> {
     weights: &'a [[u8; 4]],
     /// With which part of the game's model it comes and goes
     parts: &'a [u32],
+    /// `Corner::choice`
+    choices: &'a [u32],
     corners: &'a [u32],
+    /// Of one of our men: `Man::read`
+    man: Option<&'a [u32]>,
 }
 
 impl<'a> Words<'a> {
     fn read(words: &'a [u32]) -> Option<Words<'a>> {
-        let (&[count, triangles, materials, a, b, c], rest) = words.split_first_chunk()?;
+        let (&[count, triangles, materials, a, b, c, man], rest) = words.split_first_chunk()?;
         let (count, triangles) = (count as usize, triangles as usize);
         let (materials, rest) = rows(rest, materials as usize)?;
         let (places, rest) = rows(rest, count)?;
@@ -86,8 +91,10 @@ impl<'a> Words<'a> {
         let (bones, rest) = rows(rest, count)?;
         let (weights, rest) = rows(rest, count)?;
         let (parts, rest) = rest.split_at_checked(count)?;
-        let corners = rest.get(..3 * triangles)?;
-        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, corners };
+        let (choices, rest) = rest.split_at_checked(count)?;
+        let (corners, rest) = rest.split_at_checked(3 * triangles)?;
+        let man = if man > 0 { Some(rest.get(..man as usize)?) } else { None };
+        let own = Words { gone: [a, b, c], materials, places, normals, coordinates, bones, weights, parts, choices, corners, man };
         let is_whole =
             corners.iter().all(|&corner| (corner as usize) < count) && own.materials.iter().map(|material| material.count as usize).sum::<usize>() == triangles;
         is_whole.then_some(own)
@@ -124,6 +131,8 @@ pub struct Corner {
     pub holds: [u32; 3],
     /// Their numbers, a byte each
     pub bones: u32,
+    /// One of several that take turns from man to man: which letter it has, which one of that letter it is, and how many there are, a byte each and two. 0: everybody has it.
+    pub choice: u32,
 }
 
 struct Own {
@@ -136,6 +145,11 @@ struct Own {
     errors: [f32; FEWER],
     /// What is left of each batch of the game's model, among the corners of all models
     kept: Vec<Span>,
+    /// He has our skeleton and our movements, and these parts of each batch hang at the end of his barrel.
+    man: Option<Man>,
+    hung: Vec<Span>,
+    /// His movement is on the card.
+    is_moving: bool,
 }
 
 pub struct Ours {
@@ -174,14 +188,22 @@ impl Default for Ours {
 
 impl Ours {
     /// Puts one in the place of this model. None if the words are none, or if it hangs on what the model does not have.
-    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, words: &[u32]) -> Option<()> {
+    pub fn add(&mut self, number: usize, model: &Model, geometry: &mut Geometry, men: Option<&Men>, words: &[u32]) -> Option<()> {
         let own = Words::read(words)?;
+        let man = match own.man {
+            Some(words) => Some(Man::read(words, men?)?),
+            None => None,
+        };
         let first = self.corners.len() as u32;
-        let rest = &model.poses[..model.skeleton.parents.len()];
+        let rest = man.as_ref().map_or(&model.poses[..model.skeleton.parents.len()], |man| &man.rest);
         let mut seen = [NO_BONE; 256];
-        for (at, &bone) in model.seen.iter().enumerate().filter(|(at, _)| *at < 256) {
-            if let Some(seen) = seen.get_mut(bone as usize) {
-                *seen = at as u16;
+        if man.is_some() {
+            seen.iter_mut().take(rest.len()).enumerate().for_each(|(bone, seen)| *seen = bone as u16);
+        } else {
+            for (at, &bone) in model.seen.iter().enumerate().filter(|(at, _)| *at < 256) {
+                if let Some(seen) = seen.get_mut(bone as usize) {
+                    *seen = at as u16;
+                }
             }
         }
         // What takes the place of a track moves as one, and what takes that of a skin has the light of one.
@@ -213,6 +235,7 @@ impl Ours {
                     marks: FADES | GLOWS | marks[own.parts[v] as u8 as usize],
                     ..Vertex::default()
                 },
+                choice: own.choices[v],
                 ..Corner::default()
             };
             for (k, other) in others.into_iter().enumerate() {
@@ -247,7 +270,12 @@ impl Ours {
             walls: Default::default(),
             errors: [0.0; FEWER],
             kept: Vec::new(),
+            man: None,
+            hung: Vec::new(),
+            is_moving: false,
         };
+        let hung: &[Hung] = man.as_ref().map_or(&[], |man| &man.hung);
+        let hung_of = |part: u8| hung.iter().find(|hung| hung.part == part as u32);
         let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         let range = |(first, count): Span| first as usize..(first + count) as usize;
         let walls: Vec<u32> = geometry.rims.1[range(model.walls)]
@@ -284,7 +312,7 @@ impl Ours {
             let begin = geometry.indices.len();
             let left: Vec<u32> = geometry.indices[range((batch.first, batch.count))]
                 .chunks_exact(3)
-                .filter(|t| !is_gone(geometry.vertices[t[0] as usize].mesh))
+                .filter(|t| !is_gone(geometry.vertices[t[0] as usize].mesh) && hung_of(geometry.vertices[t[0] as usize].mesh).is_none())
                 .flatten()
                 .copied()
                 .collect();
@@ -292,7 +320,20 @@ impl Ours {
             if left.len() < batch.count as usize {
                 geometry.indices.extend(left);
             }
+            // At the end of his barrel, and no longer on the bone that it has in the game
+            let begin = geometry.indices.len();
+            for at in range((batch.first, batch.count)) {
+                let vertex = geometry.vertices[geometry.indices[at] as usize];
+                let Some(Hung { pose, .. }) = hung_of(vertex.mesh) else { continue };
+                let muzzle = man.as_ref().map_or(0, |man| man.muzzle as u16);
+                let place = add(pose.place, rotate(pose.turn, vertex.place));
+                let normal = rotate(pose.turn, vertex.normal.map(|k| k as f32)).map(|k| k as i16);
+                geometry.indices.push(geometry.vertices.len() as u32);
+                geometry.vertices.push(Vertex { place, normal, bone: muzzle, ..vertex });
+            }
+            made.hung.push((begin as u32, (geometry.indices.len() - begin) as u32));
         }
+        made.man = man;
         self.corners.extend(corners);
         self.known.insert(number, made);
         self.is_new = true;
@@ -301,7 +342,7 @@ impl Ours {
 
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
-        let own = self.known.get(&model).filter(|_| step > 0)?;
+        let own = self.known.get(&model).filter(|own| step > 0 && (own.man.is_none() || own.is_moving))?;
         let off = OFF[(step as usize).min(OFF.len()) - 1];
         Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
     }
@@ -309,6 +350,19 @@ impl Ours {
     /// What is left of a batch of the game's model
     pub fn kept(&self, model: usize, batch: usize) -> Span {
         self.known.get(&model).map_or((0, 0), |own| own.kept[batch])
+    }
+    /// What hangs at the end of his barrel, of one of our men
+    pub fn hung(&self, model: usize, batch: usize) -> Span {
+        self.known.get(&model).and_then(|own| own.hung.get(batch)).copied().unwrap_or_default()
+    }
+    pub fn is_man(&self, model: usize) -> bool {
+        self.known.get(&model).is_some_and(|own| own.man.is_some())
+    }
+    /// For whoever says to the card how he moves now
+    pub fn man(&mut self, model: usize) -> Option<&mut Man> {
+        let own = self.known.get_mut(&model)?;
+        own.is_moving = own.man.is_some();
+        own.man.as_mut()
     }
     /// The walls of its shadow
     pub fn walls(&self, model: usize, level: usize) -> Span {
@@ -343,7 +397,12 @@ layout(location=10) in vec3 firstThere;
 layout(location=11) in uvec4 holds; // `Corner::holds` and `Corner::bones`
 layout(location=12) in vec3 secondThere;
 layout(location=13) in vec3 thirdThere;
+layout(location=14) in uint choice;
+#ifndef MEN
+bool wears(uint choice) { return choice >> 16 == 0u || ((choice >> 8) & 255u) == 0u; }
+#endif
 bool hangOnAll(uint bone, uvec4 now0, uvec4 old0, inout vec3 spot, inout vec3 normal) {
+  if (!wears(choice)) return false;
   bool isSeen = hang(bone, now0, old0, spot, normal);
   uvec3 parts = holds.xyz >> 24;
   if (parts == uvec3(0u)) return isSeen;
@@ -407,9 +466,9 @@ mod tests {
     fn words_that_break_off_or_name_what_is_not_there_are_none() {
         let material = Material { pictures: [0; 3], marks: 0, count: 1, colour: [1.0; 3], metal: 0.0, rough: 1.0, shade: 0.0, bend: 1.0, holes: 0.0 };
         let made = |corner: u32, count: u32| {
-            let mut all = vec![3, 1, 1, 0, 0, 0];
+            let mut all = vec![3, 1, 1, 0, 0, 0, 0];
             all.extend_from_slice(words(&[Material { count, ..material }]));
-            all.extend([0; 3 * (8 + 3)]);
+            all.extend([0; 3 * (8 + 4)]);
             all.extend([0, 1, corner]);
             all
         };

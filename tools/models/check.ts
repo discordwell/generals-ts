@@ -1,6 +1,6 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks] [--men models/men/movements.glb]
 //
 // FOLDER holds Generals and Zero Hour. --looks: also chosen, half seen, found while it hides, and behind something. The pictures show the game's own model too, so they stay at home.
 
@@ -13,6 +13,7 @@ import { chromium } from 'playwright'
 import { weather } from '../../src/browser/cratelook.ts'
 import * as Engine from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
+import { type Men, readMen } from '../../src/formats/movements.ts'
 import { fitOwnModel, type OwnModel, plainName, readOwnModel } from '../../src/formats/ownmodel.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
@@ -21,7 +22,7 @@ import { built } from '../rust/built.ts'
 import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 /** So many triangles are plenty for a soldier, and for anything else. */
@@ -32,8 +33,10 @@ const round = (value: number): string => value.toFixed(1)
 
 const bytes = readFileSync(file)
 let own: OwnModel | null = null
+let men: Men | null = null
 try {
   own = readOwnModel(bytes, basename(file))
+  if (own.carries) men = readMen(readFileSync(values.men))
 } catch (error) {
   console.log(`${file} CANNOT BE USED: ${(error as Error).message}`)
   process.exit(1)
@@ -64,7 +67,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   /** Nothing of ours stands in its place. */
   const kept = (part: string): boolean => !own.without.includes(part) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && name.toLowerCase() === part))
   try {
-    fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1))
+    fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1), men)
     good.push(`It fits on ${name}, which ${uses.units.length} kinds of units show.`)
   } catch (error) {
     bad.push(`In the place of ${name}: ${(error as Error).message}`)
@@ -72,14 +75,14 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
 
   // Bones
   const used = new Set(own.meshes.flatMap(({ links, weights, bone }) => (links ? [...new Set(links.filter((_, i) => weights![i]! > 0))] : [bone])))
-  own.bones.forEach((bone, i) => {
+  if (!own.carries) own.bones.forEach((bone, i) => {
     const there = theirs.bones.find(({ name }) => name.toLowerCase() === bone.name.toLowerCase())
     if (!there) return void (!used.has(i) && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
     const away = Math.hypot(...bone.place.map((value, k) => value - there.place[k]!))
     if (away > 0.05) (used.has(i) ? bad : odd).push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: the rest pose has been changed.`)
   })
   const places = cornersOf(own)
-  for (const { name: bone, place } of theirs.bones.filter(({ name }) => isOf(uses.shots, name))) {
+  if (!own.carries) for (const { name: bone, place } of theirs.bones.filter(({ name }) => isOf(uses.shots, name))) {
     const near = places.reduce((least, corner) => Math.min(least, Math.hypot(...corner.map((value, k) => value - place[k]!))), Infinity)
     if (near > 1) odd.push(`Shots start at the bone ${bone} (${place.map(round).join(', ')}), and the nearest corner is ${round(near)} away: the end of the barrel has to lie there.`)
   }
@@ -97,7 +100,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   const [ours, game] = [boxOf(places), boxOf(theirs.meshes.filter(({ isSolid, name }) => isSolid && !kept(name.toLowerCase())).flatMap(({ places }) => places))]
   const ways = ['to its back', 'to its right', 'down', 'to its front', 'to its left', 'up']
   ;[...ours[0].map((value, axis) => game[0][axis]! - value), ...ours[1].map((value, axis) => value - game[1][axis]!)].forEach((more, way) => {
-    if (more > Math.max(0.3, 0.02 * (game[1][way % 3]! - game[0][way % 3]!))) odd.push(`At rest it reaches ${round(more)} further ${ways[way]} than ${name}. Nothing may get larger.`)
+    if (!own.carries && more > Math.max(0.3, 0.02 * (game[1][way % 3]! - game[0][way % 3]!))) odd.push(`At rest it reaches ${round(more)} further ${ways[way]} than ${name}. Nothing may get larger.`)
   })
   good.push(`Size at rest: ${[0, 1, 2].map(axis => round(ours[1][axis]! - ours[0][axis]!)).join(' x ')}, the game's ${[0, 1, 2].map(axis => round(game[1][axis]! - game[0][axis]!)).join(' x ')} (along, across, high).`)
 
@@ -145,6 +148,10 @@ const SIZE = 320, BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 const USUAL = 8
 /** `Unit::marks` of rust/draw/src/format.rs */
 const CASTS = 1, GLOWS_ONLY = 8, HIDES = 16, SHINES_THROUGH = 32
+/** `state` of rust/draw/src/men_play.rs */
+const STATE = { MOVING: 1, DYING: 2, FREEFALL: 16, ATTACKING: 64, FIRING: 256, PRONE: 8192, RAISING_FLAG: 16384 }
+/** What one of our men does in a picture: for so many seconds, so fast, and a shot so long before its end */
+interface Does { states: number; seconds: number; speed?: number; shot?: number }
 const LOOKS: Record<string, UnitLook> = {
   'is chosen': { tint: [0.4, 0.4, 0.4] }, 'is half seen': { opacity: 0.45 }, 'hides, and was found': { opacity: 0.6, glow: 1 }, 'hides: only its heat': { glow: 1, marks: GLOWS_ONLY }, 'stands behind something': { marks: CASTS | SHINES_THROUGH },
 }
@@ -182,19 +189,21 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     addModel: words => { model = textOf(words); return 0 },
     addAnimation: (_, poses) => animations.push(textOf(poses)),
     addSkin: (number, { bytes, ...skin }: Skin) => void skins.push({ ...skin, number, bytes: textOf(bytes) }),
-  }, new Map([[name, '']]))
+  }, new Map([[name, { address: '', men: null }]]))
   const robj = Engine.WW3DAssetManager.Get_Instance()!.Create_Render_Obj(name)!, known = intake.know(robj, kind, false)
   if (known.look === null) return void bad.push(`${name} is one of the few models that the crate does not draw: ${[...intake.unknown.keys()].join(', ')}.`)
 
   // One movement for each thing that it can do
-  const wanted: [what: string, state: RegExp, at: number][] = [
-    ['stands', /^STANDING$/, 0], ['walks', /(^|\+)MOVING/, 0.3], ['fires', /FIRING/, 0.2], ['lies', /PRONE/, 0.5], ['dies', /DYING/, 0.45], ['is dead', /DYING/, 1], ['falls', /FREEFALL|PARACHUTING/, 0.5], ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5],
+  const wanted: [what: string, state: RegExp, at: number, own: Does][] = [
+    ['stands', /^STANDING$/, 0, { states: 0, seconds: 1 }], ['walks', /(^|\+)MOVING/, 0.3, { states: STATE.MOVING, seconds: 0.9, speed: 20 }], ['fires', /FIRING/, 0.2, { states: STATE.ATTACKING | STATE.FIRING, seconds: 1, shot: 0.1 }], ['lies', /PRONE/, 0.5, { states: STATE.PRONE, seconds: 1 }],
+    ['dies', /DYING/, 0.45, { states: STATE.DYING, seconds: 0.8 }], ['is dead', /DYING/, 1, { states: STATE.DYING, seconds: 5 }], ['falls', /FREEFALL|PARACHUTING/, 0.5, { states: STATE.FREEFALL, seconds: 1 }],
+    ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5, { states: STATE.RAISING_FLAG, seconds: 1.5 }],
   ]
-  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0) }], movements = [...uses.movements]
-  for (const [what, state, at] of wanted) {
+  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
+  for (const [what, state, at, own] of wanted) {
     const movement = movements.find(([, states]) => [...states].some(one => state.test(one))), anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
     const frame = anim ? Math.floor(at * (anim.Get_Num_Frames() - 1)) : 0
-    if (anim) poses.push({ what, animation: intake.animation(known, anim), frame, box: boxAt(theirs, movement[0], frame) })
+    if (anim) poses.push({ what, animation: intake.animation(known, anim), frame, box: boxAt(theirs, movement[0], frame), own })
   }
 
   if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
@@ -206,16 +215,19 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     return isNear ? near : Math.min(USUAL, near)
   } }))
   const writer = new FrameWriter()
-  const frameOf = (look: number, house: number, { what, animation, frame, look: how }: (typeof poses)[number]): [string, string] => {
+  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 } }: (typeof poses)[number]): string[] => {
     const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && what !== 'fires' ? 1 << i : 0), 0) >>> 0
     const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
-    return [1, 2].map(number => {
+    // One of our men begins to do it while he stands, and then goes on for so long.
+    const before = men ? 15 : 0, count = men ? before + Math.round(30 * seconds) + 1 : 2
+    return Array.from({ length: count }, (_, number) => {
+      const left = (count - 1 - number) / 30, did = { states: number < before ? 0 : states, shots: shot >= left ? 1 : 0, lasts: 0, number: 7 }
       writer.begin()
-      writer.unit(row, 1, 0, { set: isSoldier ? 1 : 0, ...how })
+      writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, ...how, ...(men && look === 1 && { did }) })
       // The game's model stands before it, and hides half of it.
       if (how?.marks! & SHINES_THROUGH) writer.unit({ ...row, look: 2, place: [6, 4, 0] }, 2, 1, { set: isSoldier ? 1 : 0, marks: HIDES })
-      return textOf(writer.end(number))
-    }) as [string, string]
+      return textOf(writer.end(number + 1, 1000 + Math.round((number * 1000) / 30)))
+    })
   }
   const columns = [[0, 1, 0], [0, 1, 1], [1, 2, 0], [1, 2, 1], [2, 1, 0], [2, 1, 1], [2, 2, 0], [2, 2, 1]] as const
   const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose))) })))
@@ -229,7 +241,8 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
   G.TheTerrainRenderObject = terrain
 
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), file: bytes.toString('base64'), wish: { scale: 1, bones: theirs.bones.map(({ name, place }) => ({ name, place })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), file: bytes.toString('base64'), wish: { scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    men: men && readFileSync(values.men).toString('base64'),
     enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: poses.map(({ what }) => what), heads: ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('show.ts', import.meta.url))], bundle: true, format: 'iife', target: 'es2023', write: false, logLevel: 'warning' })

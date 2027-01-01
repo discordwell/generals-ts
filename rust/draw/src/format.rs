@@ -17,7 +17,9 @@ pub struct Head {
     pub units: u32,
     pub controls: u32,
     pub lights: u32,
-    pub spare: [u32; 3],
+    /// Milliseconds of the game, for what moves by itself from frame to frame: our own men. 0: nobody says.
+    pub clock: u32,
+    pub spare: [u32; 2],
 }
 
 #[repr(C)]
@@ -71,9 +73,24 @@ impl Unit {
     pub fn set_hidden(&mut self, [first, second, third]: Hidden) {
         (self.hidden, self.id, self.slot) = (first, second, third);
     }
+    /// For one of our own men, who throws no volume of a shadow, other numbers stand in the places of `treads`, `reach` and `sun`: enhance_men.rs.
+    pub fn did(&self) -> Did {
+        let [shots, lasts] = self.treads.map(|k| k as u16);
+        Did { shots: shots as u8, lasts: lasts as f32 / 100.0, states: self.reach.to_bits(), number: self.sun.to_bits() }
+    }
     pub fn all_hidden(&self) -> Hidden {
         [self.hidden, self.id, self.slot]
     }
+}
+/// What a man does: `Doing` of men_play.rs
+pub struct Did {
+    pub states: u32,
+    /// Goes up with each shot
+    pub shots: u8,
+    /// How many seconds the logic wants it to last, or 0
+    pub lasts: f32,
+    /// Of the thing
+    pub number: u32,
 }
 /// A bit for each of the first 96 meshes of a model
 pub type Hidden = [u32; 3];
@@ -167,6 +184,6 @@ impl Frame<'_> {
 
 /// The block of a frame, for whoever has it in lists.
 pub fn write(frame: u32, units: &[Unit], controls: &[Control], lights: &[Light]) -> Vec<u32> {
-    let head = Head { magic: MAGIC, frame, units: units.len() as u32, controls: controls.len() as u32, lights: lights.len() as u32, spare: [0; 3] };
+    let head = Head { magic: MAGIC, frame, units: units.len() as u32, controls: controls.len() as u32, lights: lights.len() as u32, clock: 0, spare: [0; 2] };
     [words(&[head]), words(units), words(controls), words(lights)].concat()
 }

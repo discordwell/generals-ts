@@ -6,6 +6,7 @@ use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
 use crate::enhance_light::{self, Light};
+use crate::enhance_men::{Men, Plays};
 use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
 use crate::enhance_shapes::Shapes;
 use crate::format::{Frame, HIDES, Hidden, SHINES_THROUGH, Unit};
@@ -15,8 +16,8 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, Picture, Program, SAMPLED, SETS, SHINES, SILHOUETTE,
-    SOFT, TAKES_COLOUR, Traits, VEILED,
+    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, FINE, GLARES, GLOWS, LIGHTS, MEN, Picture, Program, SAMPLED, SETS, SHINES,
+    SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
 use crate::store::{Growing, Skin, SkinHead, Table, round_up};
@@ -216,6 +217,8 @@ pub struct Scene {
     pub effects: Effects,
     shapes: Shapes,
     ours: Ours,
+    men: Option<Men>,
+    plays: Plays,
     pub light: Light,
     /// What is drawn now sheds its glow: `Light::begin_glow`.
     is_glowing: bool,
@@ -315,6 +318,8 @@ impl Scene {
             effects: Effects::default(),
             shapes: Shapes::default(),
             ours: Ours::default(),
+            men: None,
+            plays: Plays::default(),
             light: Light::default(),
             is_glowing: false,
             is_glaring: false,
@@ -387,9 +392,29 @@ impl Scene {
 
     /// A model of our own in the place of this one: enhance_own.rs. None if it does not fit, and then the game's own stays.
     pub fn set_own(&mut self, model: u32, words: &[u32]) -> Option<()> {
-        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, words)?;
+        self.ours.add(model as usize, self.models.get(model as usize)?, &mut self.geometry, self.men.as_ref(), words)?;
         self.is_new = true;
         Some(())
+    }
+    /// The skeleton and the movements of our men, before the first of them comes: enhance_men.rs. None if the words are none.
+    pub fn set_men(&mut self, words: &[u32]) -> Option<()> {
+        self.men = Some(Men::read(words)?);
+        Some(())
+    }
+    /// What each of our men does in this frame
+    fn play(&mut self, clock: u32) {
+        let Some(men) = &self.men else { return };
+        self.plays.begin(clock, self.frames.number());
+        for group in &self.frames.groups {
+            let Some(man) = self.ours.man(group.model) else { continue };
+            for at in group.all() {
+                let [was, is] = self.frames.spheres[at];
+                let way = ((is[0] - was[0]) * (is[0] - was[0]) + (is[1] - was[1]) * (is[1] - was[1])).sqrt();
+                self.is_new |= self.plays.go_on(men, man, self.frames.unit(at), self.frames.row(at), way, &mut self.baked);
+            }
+        }
+        let (first, room) = self.frames.rows();
+        self.plays.send(first, room);
     }
 
     /// Puts the bones that count into the pose texture, unless they come with each frame.
@@ -435,7 +460,9 @@ impl Scene {
             settled.extend(frame.units.iter().map(|unit| Unit { place: [unit.place[0], unit.place[1], ground.settle(unit.place)], ..*unit }));
             frame.units = &settled;
         }
+        let clock = frame.head.clock;
         self.frames.take(&frame, &self.models, &self.weather.suns);
+        self.play(clock);
         Some(())
     }
 
@@ -597,6 +624,10 @@ impl Scene {
         for (unit, texture) in [(shader::UNITS, self.frames.units.texture), (shader::BONES, self.frames.bones.texture), (shader::POSES, self.poses.texture)] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
+        }
+        if let Some(table) = &self.plays.table {
+            gl::active_texture(gl::TEXTURE0 + shader::PLAYS);
+            gl::bind_texture(gl::TEXTURE_2D, table.texture);
         }
         self.bind_skin(shader::SHROUD, SHROUD);
     }
@@ -769,7 +800,8 @@ impl Scene {
                 self.draw_shape(traits, model.shape, theirs);
             }
             for level in (first..ALL).filter(|&level| runs.counts[level] > 0) {
-                self.draw_shape(traits | shader::OURS, self.ours.whole(kind, level), runs.of(level));
+                let men = if self.ours.is_man(kind) { MEN } else { 0 };
+                self.draw_shape(traits | shader::OURS | men, self.ours.whole(kind, level), runs.of(level));
                 for batch in 0..self.models[kind].batches.len() {
                     if self.models[kind].batches[batch].look.is_shape {
                         self.draw_shape(traits, self.ours.kept(kind, batch), runs.of(level));
@@ -806,6 +838,7 @@ impl Scene {
             let mut traits = shader::OURS | FINE;
             for (is_so, bit) in [
                 (self.models[model].is_controlled, CONTROLLED),
+                (self.ours.is_man(model), MEN),
                 (is_veiled, VEILED),
                 (material.holes > 0.0, ALPHA_TEST),
                 (is_sampled, SAMPLED),
@@ -1054,10 +1087,19 @@ impl Scene {
     }
 
     fn draw_run(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, level: usize, is_veiled: bool, run: Run) {
+        if level >= OURS {
+            self.draw_batch(state, look, model, batch, level, is_veiled, true, run);
+        }
+        self.draw_batch(state, look, model, batch, level, is_veiled, false, run);
+    }
+    /// `is_hung`: what of it hangs at the end of the barrel of one of our men
+    #[allow(clippy::too_many_arguments)]
+    fn draw_batch(&mut self, state: &mut State, look: &Look, model: usize, batch: usize, level: usize, is_veiled: bool, is_hung: bool, run: Run) {
         let Batch { first, count, .. } = self.models[model].batches[batch];
         let is_round = level > 0 && level < OURS;
         let (first, count) = match level {
             0 => (first, count),
+            OURS.. if is_hung => self.ours.hung(model, batch),
             OURS.. => self.ours.kept(model, batch),
             _ => self.shapes.span(model, batch, level),
         };
@@ -1076,7 +1118,8 @@ impl Scene {
             (look.detail_kind == 2, DETAIL_SCALE),
             (look.detail_kind == 4, DETAIL_ADD),
             (look.detail_alpha, DETAIL_ALPHA),
-            (self.models[model].is_controlled, CONTROLLED),
+            (self.models[model].is_controlled && !is_hung, CONTROLLED),
+            (is_hung, MEN),
             (is_veiled && !look.adds, VEILED),
             (is_round && self.shapes.is_soft(model), SOFT),
             (self.light.has(enhance_light::FINE, Without::Units), FINE),
@@ -1221,6 +1264,8 @@ fn lay_round(shapes: &Shapes) {
 fn lay_ours() {
     let size = size_of::<Corner>();
     lay_vertices(size);
+    gl::enable_vertex_attrib_array(14);
+    gl::vertex_attrib_i_pointer(14, 1, gl::UNSIGNED_INT, size as u32, 100);
     for (index, offset) in [(10, 48), (12, 60), (13, 72)] {
         gl::enable_vertex_attrib_array(index);
         gl::vertex_attrib_pointer(index, 3, gl::FLOAT, 0, size as u32, offset);

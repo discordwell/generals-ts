@@ -62,6 +62,12 @@ pub extern "C" fn set_own(model: u32) -> bool {
     with(|scene, block| scene.set_own(model, block).is_some())
 }
 
+/// The skeleton and the movements of our own men: what src/formats/movements.ts makes of their file
+#[unsafe(no_mangle)]
+pub extern "C" fn set_men() -> bool {
+    with(|scene, block| scene.set_men(block).is_some())
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn add_skin(number: u32) {
     with(|scene, block| {
