@@ -431,7 +431,7 @@ export class Robot {
       if (seen.isInGame && !seen.isShell && !seen.isLoading && seen.frame > from && (seen.frame < from + 3000 || options.match !== undefined) && (seen.mine.length > 0 || isRecording)) {
         await this.wait(40) // The control bar slides in.
         // A page without a build of it plays with the other engine by itself, and then nothing that is said here is about Rust.
-        if (options.rust && !(await this.ask(() => typeof rust !== 'undefined', null))) this.fault('the engine in TypeScript plays, and not the one in Rust')
+        if (isRust && !(await this.ask(() => typeof rust !== 'undefined', null))) this.fault('the engine in TypeScript plays, and not the one in Rust')
         return
       }
       await this.wait(2, 50)
