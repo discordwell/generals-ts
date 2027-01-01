@@ -7,6 +7,7 @@
 //!     host keep stand port=8100 ...                                    the same, started again whenever it has broken off
 //!
 //!     host again log=FOLDER watchers=1                                  plays a match that is over once more, for whoever watches: the last ten lie beside save=FOLDER, in FOLDER-past. It goes while somebody is there, and says their tickets
+//!     host pace people=0 computers=64 level=MH at=300,780 on=1,2,4,8      how fast the clock can go on so many threads, from the same moments of one match
 //!     host guests at=127.0.0.1:8100 tickets=FILE seconds=60             guests that a program makes: rust/host/src/robots.rs
 //!     host files to=FOLDER                                              copies what of the player's files the rules need: all that a rented machine gets
 //!     host same as=FOLDER computers=8 until=3000                        plays a match with the player's files and with those, and says whether both come to the same. With states=600 in the place of a folder the second one takes the
@@ -34,6 +35,7 @@ mod log;
 mod net;
 mod ours;
 mod ownmap;
+mod pace;
 mod pack;
 mod people;
 mod play;
@@ -80,11 +82,12 @@ fn main() {
         "keep" => keep(words.0),
         "where" => std::env::current_exe().map(|it| println!("{}", it.display())).map_err(|error| error.to_string()),
         "again" => again(&words),
+        "pace" => pace::pace(&words),
         "guests" => robots::guests(&words),
         "files" => pack(&words),
         "same" => same(&words),
         "ill" => ill::ill(&words),
-        _ => Err("host play|stand|keep|again|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
+        _ => Err("host play|stand|keep|again|pace|guests|files|same [NAME=VALUE...]: see rust/host/src/main.rs".into()),
     };
     if let Err(error) = done {
         eprintln!("{error}");
