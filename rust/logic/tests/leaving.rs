@@ -1,4 +1,4 @@
-//! Who comes out of a house together does not stay together on one spot.
+//! Who comes out of a house together does not stay together on one spot, and whoever goes into a cave comes out of another one.
 
 #![allow(clippy::unwrap_used)]
 
@@ -55,6 +55,26 @@ Object House
   End
 End
 ";
+const CAVES: &str = "
+GameData
+  MaxTunnelCapacity = 10
+End
+Object Cave
+  KindOf = STRUCTURE IMMOBILE SELECTABLE
+  VisionRange = 200
+  Geometry = CYLINDER
+  GeometryMajorRadius = 20
+  GeometryHeight = 20
+  Body = StructureBody ModuleTag_01
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = CaveContain ModuleTag_02
+    AllowInsideKindOf = INFANTRY
+    CaveIndex = 3
+  End
+End
+";
 fn inside(w: &W, house: Obj) -> u32 {
     ContainModuleInterface::getContainCount(w, w[house].m_contain.unwrap())
 }
@@ -82,5 +102,26 @@ fn who_leaves_a_house_goes_to_a_place_of_his_own() {
         for (i, one) in places.iter().enumerate() {
             assert!(places[i + 1..].iter().all(|other| (*other - *one).length() > 7.0), "{game:?}: {places:?}")
         }
+    }
+}
+
+/// All caves with one number are one: who goes in here comes out there. They are nobody's until somebody is in them, and all of them are his then. Nothing in the game's files has them, maps of players do.
+#[test]
+fn caves_of_one_number_are_one() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{CAVES}"));
+        let (here, there) = (f.put(b"Cave", 0, 300.0, 300.0), f.put(b"Cave", 0, 900.0, 300.0));
+        let man = f.put(b"Man", 1, 345.0, 300.0);
+        logic::update(&mut f.w);
+        f.w.now(here, |w| AIGroup_groupEnter(w, &[man], here, CommandSourceType::CMD_FROM_PLAYER));
+        f.until(10, "he is in", |w| inside(w, here) == 1);
+        let team = f.w[man].m_team;
+        assert_eq!((f.w.ask(|w| inside(w, there)), f.w[here].m_team, f.w[there].m_team), (1, team, team), "{game:?}");
+
+        f.w.now(there, |w| AIGroup_groupEvacuate(w, &[there], CommandSourceType::CMD_FROM_PLAYER));
+        f.until(5, "he is out", |w| inside(w, there) == 0);
+        let at = *f.w[man].getPosition();
+        assert!((at.x - 900.0).abs() < 60.0 && f.w[man].m_containedBy.is_none(), "{game:?}: {at:?}");
+        assert!(f.w[here].m_team != team && f.w[there].m_team != team, "{game:?}: an empty cave is nobody's")
     }
 }
