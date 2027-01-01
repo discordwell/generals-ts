@@ -20,7 +20,8 @@ test('a round that still runs when the game is over stops nobody', () => {
 test('whoever goes on from the state of another machine knows whose army stands still and who has gone', () => {
   const player = (slot: number): Player => ({ getPlayerIndex: () => slot + 2 }) as Player
   G.TheNameKeyGenerator = { nameToKey: (name: string) => Number(name.at(-1)) } as typeof G.TheNameKeyGenerator
-  G.ThePlayerList = { findPlayerWithNameKey: player, getLocalPlayer: () => player(0), getPlayerCount: () => 0 } as typeof G.ThePlayerList
+  const rich = { getMoney: () => ({ countMoney: () => 700 }), getEnergy: () => ({ getProduction: () => 3, getConsumption: () => 1 }) }
+  G.ThePlayerList = { findPlayerWithNameKey: player, getLocalPlayer: () => player(0), getPlayerCount: () => 1, getNthPlayer: () => rich } as unknown as typeof G.ThePlayerList
   const stop: (slot: number) => FrameEntry = slot => ({ slot, bytes: orderToBytes(new GameMessage(GameMessage_Type.MSG_DO_STOP))! })
   const frames: FrameEntry[][] = [[{ slot: 1, change: 'stands' }, { slot: 2, change: 'left' }], [stop(0), stop(1), stop(2)]]
   G.TheRecorder = {} as typeof G.TheRecorder
@@ -34,15 +35,17 @@ test('whoever goes on from the state of another machine knows whose army stands 
     network.loadProgressComplete()
     return network
   }
-  const one = begin({ asks: () => 'state', give: (_, bytes) => void given.push(bytes) }), together = new Together(healer, 1)
+  const said: (number | null)[] = []
+  const one = begin({ asks: () => 'state', give: (_, bytes) => void given.push(bytes), ran: (_, sum) => void said.push(sum) }), together = new Together(healer, 1)
   one.update()
   together.behind()
 
   let coming: ReturnType<States['state']> = { frame: 1, bytes: given[0]! }
-  const other = begin({ state: () => coming, took: () => { coming = null } })
+  const other = begin({ state: () => coming, took: sum => { said.push(sum); coming = null } })
   new Together(healer, 1)
   other.liteupdate()
   assert.deepEqual(taken, [...state])
+  assert.deepEqual(said, [5, 5], 'who gives a state and who takes it say another sum of it')
   other.update()
   const heard: number[] = []
   for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) heard.push(msg.getPlayerIndex())

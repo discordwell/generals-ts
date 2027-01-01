@@ -286,8 +286,10 @@ export class Network extends SubsystemInterface {
    * The checksum goes to the relay and is no order as in the original. That of frame 0, in which the game begins, goes with the first frame of the line. `steps` is how it stood behind each part of the game: two machines
    * that differ find the first object that is not the same.
    */
-  keepCRC(crc: number, steps: CRCStep[]): void {
-    this.m_CRC = withMoney(crc, steps)
+  keepCRC(crc: number, steps: CRCStep[]): void { this.keepSum(withMoney(crc, steps), steps) }
+  /** The same of an engine whose sums know all of its state. It compares them with those of the others itself, so nothing may be added here. */
+  keepSum(sum: number, steps: CRCStep[] = []): void {
+    this.m_CRC = sum >>> 0
     this.m_steps.push({ frame: this.m_lastFrame + (this.m_localStatus === 'INGAME' ? 0 : 1), steps })
     if (this.m_steps.length > KEPT_STEPS) this.m_steps.shift()
   }

@@ -119,7 +119,7 @@ export class Together {
     const { m_line: line } = network as { m_line: Network['m_line'] & Partial<States> }, now = network.getLastFrame()
     const older = sums.filter(({ frame }) => frame !== now)
     if (older.length > 0) line.again?.(older)
-    if (last?.frame === now) network.keepCRC(last.sum, [])
+    if (last?.frame === now) network.keepSum(last.sum)
     if (how === AS_BEFORE || how === NEEDS_STATE) line.stuck?.(step)
   }
 
@@ -128,7 +128,7 @@ export class Together {
     const network = G.TheNetwork
     if (!network) return
     const line = network.m_line as Partial<States>, frame = network.getLastFrame(), asks = this.isHealing ? null : line.asks?.(frame) ?? null
-    if (asks) network.keepCRC(this.rust.sum(), [])
+    if (asks) network.keepSum(this.rust.sum())
     network.frameDone()
     if (asks === 'state') {
       const standing = network.getStanding(), state = this.rust.state(), all = new Uint8Array(standing.length + state.length)
