@@ -13,7 +13,7 @@ EDGE = .16                           # how wide edges are cut off
 LINKS, PITCH = 4, 1.5                # links of a track on the width of the picture, and how long one is. The game moves the picture of a track by two widths in a second.
 FLIP = np.diag([1., -1, 1, 1])
 RUBBER, STEEL, DARK = rgb(52, 50, 46), rgb(112, 108, 98), rgb(30, 29, 27)
-CANVAS, GLASS = rgb(122, 112, 84), rgb(44, 58, 64)
+CANVAS, GLASS, SOOT, RUST = rgb(122, 112, 84), rgb(44, 58, 64), rgb(32, 29, 26), rgb(112, 76, 48)
 
 
 # ---------------------------------------------------------------- pieces of surface
@@ -103,14 +103,14 @@ class Canvas(men.Canvas):
         c.P, c.N, c.L, c.edge = at, normal, own, edge; c.x, c.y, c.z = at.T; c.a, c.b, c.c = own.T; c.col = np.zeros_like(at) + .5; c.team, c.H, c.rough, c.bare = np.zeros((4, len(at))); c.all = np.ones(len(at))
 
 class Vehicle:
-    """coat: f(Canvas), the paint of all that has none of its own. ring: x and y of the axis about which the turret turns."""
-    def __init__(v, coat, ring=(0, 0), damaged=False): v.coat, v.ring, v.damaged, v.look, v.pieces, v.part, v.turns, v.tracks = coat, ring, damaged, dict(LOOK), [], None, False, []
-    def on(v, part, turns=False):
-        """What follows belongs to this part of the game's model. turns: it goes with the turret."""
-        v.part, v.turns = part, turns
+    """coat: f(Canvas), the paint of all that has none of its own. ring: x and y of the axis about which the turret turns. look: `LOOK`, for who wants another. soot: (x, y, z, radius) where it has burnt."""
+    def __init__(v, coat, ring=(0, 0), damaged=False): v.coat, v.ring, v.damaged, v.look, v.pieces, v.part, v.turns, v.tracks = coat, ring, damaged, dict(LOOK), [], None, False, []; v.lean, v.soot = np.eye(4), []
+    def on(v, part, turns=False, lean=None):
+        """What follows belongs to this part of the game's model. turns: it goes with the turret. lean: all of it is moved so, a matrix."""
+        v.part, v.turns, v.lean = part, turns, np.eye(4) if lean is None else lean
     def add(v, sheets, paint=None, at=None, both=False, fine=1.):
         """at: where it stands, a matrix (`put`, `along`), or several that share one piece of the picture. both: also on the other side. paint: f(Canvas), a colour, or None for the coat. fine: points of the picture for a length."""
-        places = [np.eye(4)] if at is None else [at] if np.ndim(at) == 2 and np.shape(at) == (4, 4) else list(at)
+        places = [np.eye(4)] if at is None else [at] if np.ndim(at) == 2 and np.shape(at) == (4, 4) else list(at); places = [v.lean @ M for M in places]
         v.pieces.append(Piece(v.part, v.turns, sheets, places + ([FLIP @ M for M in places] if both else []), paint if callable(paint) else v.coat if paint is None else men.plain(paint), fine))
 
     # ---- plates and boxes
@@ -135,7 +135,7 @@ class Vehicle:
     def tube(v, path, r, paint=None, cols=5, **k):
         """A handle, a cable, an aerial: round along a path, r thick, or so thick at each of its points."""
         v.add(soft(men.pipe(path, np.broadcast_to(r, len(path)), cols, up=(.01, .02, 1), close=(True, True)), True), paint, fine=k.pop('fine', .5), **k)
-    def handle(v, a, b, high, paint=None, r=.07, **k): a, b = V(*a), V(*b); h = V(*high); d = (b - a) * .12; v.tube([a, a + h * .7 + d * .2, a + h + d, b + h - d, b + h * .7 - d * .2, b], r, paint, **k)
+    def handle(v, a, b, high, paint=None, r=.08, **k): a, b = V(*a), V(*b); h = V(*high); d = (b - a) * .12; v.tube([a, a + h * .7 + d * .2, a + h + d, b + h - d, b + h * .7 - d * .2, b], r, paint, 4, **k)
     def gun(v, a, b, profile, paint=None, bore=.5, cols=14, **k):
         """A barrel from a to where shots start, b. profile: (way from a to b from 0 to 1, radius). Its end is open, `bore` of its last radius."""
         M = along(a, b); long = np.linalg.norm(V(*b) - V(*a)); p = [(t * long, r) for t, r in profile]; x, r = p[-1]; coat = paint if callable(paint) else v.coat if paint is None else men.plain(paint)
@@ -143,7 +143,7 @@ class Vehicle:
         v.round(p + ([(x, r * bore), (x - .7, r * bore * .9), (x - .7, 0)] if bore else []), M, hollow, cols, w=.1, **k)
     def hatch(v, at, r, high=.3, paint=None, turn=None):
         """A round lid with a raised middle, a hinge and a handle."""
-        M = put(at, (np.eye(3) if turn is None else turn) @ UP); v.round([(-.1, r), (high, r), (high, r * .72), (high + .1, r * .66), (high + .12, 0)], M, paint, 16); on = lambda *p: (M @ np.r_[V(*p), 1])[:3]; lift = M[:3, 0]
+        M = put(at, (np.eye(3) if turn is None else turn) @ UP); v.round([(-.1, r), (high, r), (high, r * .72), (high + .1, r * .66), (high + .12, 0)], M, paint, 14); on = lambda *p: (M @ np.r_[V(*p), 1])[:3]; lift = M[:3, 0]
         v.handle(on(high, -r * .5, r * .3), on(high, -r * .5, -r * .3), lift * .3, paint)
 
     # ---- what it goes on
@@ -186,6 +186,12 @@ class Vehicle:
         r = lambda z, g: [(a / 2, b / 2 - g, z), (-a / 2, b / 2 - g, z), (-a / 2, -b / 2 + g, z), (a / 2, -b / 2 + g, z)]; v.add(solid([r(-c / 2, 0), r(c * .36, 0), r(c / 2, .28)], .13), skin, put(V(*at) + V(0, 0, c / 2), turn), **k)
     def tarp(v, net, colour=CANVAS, **k): v.add(soft(net), lambda c: cloth(c, colour), **k)
 
+def bolts(c, places, r=.13):
+    """Round heads at these places on the vehicle, painted."""
+    for p in places: d = np.linalg.norm(c.P - V(*p), axis=1) / r; c.col = c.col * (1 + .22 * step(1, .5, d) - .35 * band(.9, 1.7, d, .25))[:, None]
+def gaps(c, *ways):
+    """Narrow seams between plates where one of these ways is 0, painted."""
+    for d in ways: c.col = c.col * (1 - .45 * np.exp(-(d / .07) ** 2))[:, None]
 def cloth(c, colour): c.lay(c.all, colour); c.col = c.col * (.86 + .28 * cloud(c.P * V(.6, 1, 1), .8, 5, 2))[:, None]; c.bare = c.all * .6
 def army(c):
     """A field in the army's colour."""
@@ -257,7 +263,7 @@ def links(h, v):
     return np.array(v.look['track'])[None, None] * k[..., None]
 
 def finish(v, grey=False):
-    """Paints all pieces point by point, with shade, light edges, dust below and, if it is damaged, soot. Out: the picture with the army's share as its alpha."""
+    """Paints all pieces point by point, with shade, light edges, dust below and soot. Out: the picture with the army's share as its alpha."""
     drop_hidden(v, Sky(v)); strip = STRIP if v.tracks else 0; pack(v, strip); sky = Sky(v); C = np.zeros((SIZE, SIZE, 4)); flat, full = C.reshape(-1, 4), np.zeros(SIZE * SIZE, bool)
     sheets = [sh for p in v.pieces for sh in p.sheets]; which, share, _ = draw(np.concatenate([np.dstack([sh.spot(sh.flat)[sh.tri], np.ones((len(sh.tri), 3))]) for sh in sheets]), SIZE, SIZE)
     first = np.cumsum([0] + [len(sh.tri) for sh in sheets]); points = np.nonzero(which >= 0)[0]; points = points[np.argsort(which[points], kind='stable')]; cuts = np.searchsorted(which[points], first); made, i = [], 0
@@ -284,10 +290,10 @@ def light(v, c, a):
     """Shade where things touch, light on edges, dust below."""
     L = v.look; bare = np.clip(c.bare, 0, 1); col = c.col
     col = mix(col, L['dust'], L['dusty'] * (1 - step(0, 5, c.z + 1.2 * (cloud(c.P, .5, 21, 2) - .5))) * (1 - .6 * c.team))
-    if v.damaged: k = L.get('soot', 1) * step(.48, .78, cloud(c.P, .2, 40, 3) + .05 * c.N[:, 2]); col = mix(col, rgb(40, 36, 32), np.clip(.85 * k, 0, 1) * (1 - .55 * c.team)); c.team = c.team * (1 - .15 * k)
+    for *p, r in v.soot: k = step(1.25, .25, np.linalg.norm(c.P - V(*p), axis=1) / r + .9 * (cloud(c.P, .35, 40, 3) - .5)); col = mix(col, mix(np.broadcast_to(RUST, col.shape), SOOT, step(.3, .8, k)), .88 * k); c.team = c.team * (1 - .5 * k)
     rim = np.exp(-(c.edge / .2) ** 2) * step(.35, .8, a) * (.4 + .6 * step(-.2, .6, c.N[:, 2])) * (1 - bare); col = col * (1 + L['rim'] * rim)[:, None]
     shade = (L['deep'] + (1 - L['deep']) * a) * (L['side'] + (1 - L['side']) * step(-.3, .95, c.N[:, 2])); return np.clip(col * L['bright'] * shade[:, None] * (1 - (1 - shade)[:, None] * V(0, .03, .08)), 0, 1)
-LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.24, deep=.30, side=.50, bright=1.16, track=rgb(96, 92, 82))
+LOOK = dict(dust=rgb(150, 138, 112), dusty=.35, rim=.18, deep=.28, side=.40, bright=1.08, track=rgb(96, 92, 82))
 
 
 # ---------------------------------------------------------------- the file
