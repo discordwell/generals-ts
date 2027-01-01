@@ -10,6 +10,8 @@ pub const LEFT: u32 = 1;
 
 /// Who is farther away than this from where he was has not driven there. `LEAP` of framepacer.ts
 const LEAP: f32 = 50.0;
+/// This part of a track or a wheel, from below, lies on the ground.
+const GROUND: f32 = 0.2;
 
 fn minus(a: Vector, b: Vector) -> Vector {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
@@ -28,12 +30,12 @@ pub struct Sides {
 pub fn sides(places: &[Vector], normals: &[Vector], coordinates: &[[f32; 2]], corners: &[u32], side_of: impl Fn(usize) -> u32) -> Option<Sides> {
     let (mut sum, mut weight) = ([0.0; 2], [0.0; 2]);
     let (mut apart, mut count) = (0.0, 0.0);
-    for t in corners.chunks_exact(3) {
-        let [a, b, c] = [0, 1, 2].map(|k| t[k] as usize);
+    let faces = || corners.chunks_exact(3).map(|t| [0, 1, 2].map(|k| t[k] as usize)).filter(|t| (LEFT..=LEFT + 1).contains(&side_of(t[0])));
+    // The inner side of a track's upper run looks down too, and its picture goes the other way: only what lies on the ground counts.
+    let (least, most) = faces().flatten().fold((f32::MAX, f32::MIN), |(least, most), corner| (least.min(places[corner][2]), most.max(places[corner][2])));
+    let ground = least + GROUND * (most - least);
+    for [a, b, c] in faces() {
         let side = side_of(a);
-        if !(LEFT..=LEFT + 1).contains(&side) {
-            continue;
-        }
         let (one, other) = (minus(places[b], places[a]), minus(places[c], places[a]));
         let normal = cross(one, other);
         let twice = dot(normal, normal);
@@ -41,12 +43,13 @@ pub fn sides(places: &[Vector], normals: &[Vector], coordinates: &[[f32; 2]], co
         count += 1.0;
         // Where it looks say its directions, and not the order of its corners: a track may be a thin band that is seen from both sides.
         let down = -[a, b, c].iter().map(|&corner| normals[corner][2]).sum::<f32>() * twice.sqrt();
-        if down <= 0.0 || twice <= 0.0 {
+        if down <= 0.0 || twice <= 0.0 || [a, b, c].iter().any(|&corner| places[corner][2] > ground) {
             continue;
         }
         let (du, dv) = (coordinates[b][0] - coordinates[a][0], coordinates[c][0] - coordinates[a][0]);
-        // How much the picture's width goes on for a step ahead in the plane of this face
-        let ahead = (du * cross(other, normal)[0] + dv * cross(normal, one)[0]) / twice;
+        // How much the picture's width goes on for a step ahead along this face, which may bend upwards
+        let level = (1.0 - normal[0] * normal[0] / twice).max(1e-3).sqrt();
+        let ahead = (du * cross(other, normal)[0] + dv * cross(normal, one)[0]) / twice / level;
         let at = (side - LEFT) as usize;
         sum[at] += ahead * down;
         weight[at] += down;
@@ -113,6 +116,25 @@ mod tests {
         assert_eq!([left, right], [1.0, 1.0]);
         let point = |x: f32, way: f32| 0.5 - x / 4.0 + along[0] * way;
         assert!((point(0.5, 0.0) - point(-0.5, left)).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_track_with_an_inner_side_runs_as_well() {
+        // The lower run as above, its front end that bends upwards, and over it the inner side of the upper one, where the picture comes back
+        let places = [
+            [2.0, 3.0, 0.0],
+            [-2.0, 3.0, 0.0],
+            [2.0, 4.0, 0.0],
+            [2.0, 3.0, 2.0],
+            [-2.0, 3.0, 2.0],
+            [2.0, 4.0, 2.0],
+            [2.4, 3.0, 0.3],
+            [2.0, 3.0, 0.0],
+            [2.4, 4.0, 0.3],
+        ];
+        let coordinates = [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [0.0, 0.0], [1.0, 1.0], [-0.125, 0.0], [0.0, 0.0], [-0.125, 1.0]];
+        let Sides { along, .. } = sides(&places, &[[0.0, 0.0, -1.0]; 9], &coordinates, &[0, 1, 2, 3, 4, 5, 6, 7, 8], |_| LEFT).unwrap();
+        assert!((along[0] + 0.25).abs() < 1e-6, "{along:?}");
     }
 
     #[test]
