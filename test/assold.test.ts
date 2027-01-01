@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { pathToFileURL } from 'node:url'
 import { copyEngine } from '../judge/retail/arithmetic.ts'
+import type { Object as GameObject } from '../src/engine/all.ts'
 
 /** When this stops at a place that is no longer there, somebody has changed a line of the engine that judge/retail/places.ts names: put the new line there. */
 test('the engine can be copied as Visual C++ made it, and a register keeps what is too small for a float', async () => {
@@ -42,5 +43,21 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
       assert.equal(x87less(arctan(y, x), angle), is)
       assert.equal(x87less(angle, arctan(y, x)), -is)
     }
+    // Whoever sits in something that is gone sits in whatever lies in its place now.
+    const of = (name: string): Promise<unknown> => import(pathToFileURL(join(folder, 'engine/src/engine', name)).href)
+    const { givePlaceBack, takePlace } = await of('pool.ts') as typeof import('../judge/retail/pool.ts'), { Object: Thing } = await of('all.ts') as { Object: typeof GameObject }
+    const made = (): GameObject & { m_place: ReturnType<typeof takePlace> } => { const it = Object.create(Thing.prototype); it.m_place = takePlace(it); return it }
+    const transport = made(), rider = made()
+    rider.m_containedBy = transport
+    givePlaceBack(transport.m_place)
+    assert.equal(rider.getContainedBy(), transport)
+    const [plane, other] = [made(), made()]
+    assert.equal(rider.getContainedBy(), plane)
+    givePlaceBack(other.m_place)
+    givePlaceBack(plane.m_place)
+    assert.equal(made().m_place, plane.m_place) // the last one first
+    for (let i = 0; i < 2000; ++i) made()
+    rider.m_containedBy = null
+    assert.equal(rider.getContainedBy(), null)
   } finally { rmSync(folder, { recursive: true, force: true }) }
 })

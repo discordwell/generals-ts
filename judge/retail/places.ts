@@ -273,4 +273,13 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['structuretoppleupdate.ts', 'const fround = Math.fround\n', "import { acos } from './x87.ts'\nconst fround = Math.fround\n"],
   // A sphere that touches a box from above or below with its last bit has the root of something below 0 for a radius, NaN. For the machine no number is greater than that, so each corner lies within.
   ['partitionmanager.ts', 'if (ptx_new <= major && pty_new <= minor) {', 'if (!(ptx_new > major || pty_new > minor)) {'],
+
+  // Who carries somebody is a pointer: to a place in the memory for objects, whoever lies there. judge/retail/pool.ts
+  ['object.ts', 'const fround = Math.fround\n', "import { givePlaceBack, type Place, takePlace } from './pool.ts'\nconst fround = Math.fround\n"],
+  ['object.ts', '  m_containedBy: Object | null = null\n', `  m_place: Place = takePlace(this)
+  m_containedIn: Place | null = null
+  get m_containedBy(): Object | null { return (this.m_containedIn?.holds ?? null) as Object | null }
+  set m_containedBy(it: Object | null) { this.m_containedIn = it ? it.m_place : null }
+`],
+  ['object.ts', 'friend_deleteInstance(): void { this.destroy() }', 'friend_deleteInstance(): void { this.destroy(); givePlaceBack(this.m_place) }'],
 ]

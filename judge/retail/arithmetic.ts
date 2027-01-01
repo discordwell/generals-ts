@@ -9,6 +9,7 @@
  * 3. A division by a constant is a multiplication by its reciprocal, and the constants of a product are one.
  * 4. Of three numbers that are added or multiplied the first comes last: (a + b) + c is (b + c) + a. A number that lies in memory and stands last stays last. More in turned().
  * 5. Where the compiler had a number in a register already the order is another one. judge/retail/places.ts has these places, from the machine code of TheSuperHackers' build, which is in step with the program that was sold.
+ * 6. One thing is no arithmetic: where soldiers sit in a transport that is gone the program reads what lies in its place by then. So the copy has the pool of objects too: judge/retail/pool.ts.
  */
 import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -16,7 +17,7 @@ import ts from 'typescript'
 import { places } from './places.ts'
 
 const K = ts.SyntaxKind
-const PLAIN = new Set(['gamemath.ts', 'crc.ts', 'all.ts', 'x87.ts'])
+const PLAIN = new Set(['gamemath.ts', 'crc.ts', 'all.ts', 'x87.ts', 'pool.ts'])
 
 /** Runs in the copy. */
 const X87 = `// The nearest float, and whole numbers as they are: where nobody says that a number is an int.
@@ -291,6 +292,7 @@ export function copyEngine(to: string): void {
   }
   for (const [name, was, is] of places) change(name, text => text.replace(was, is))
   writeFileSync(join(engine, 'x87.ts'), X87)
+  cpSync(join(import.meta.dirname, 'pool.ts'), join(engine, 'pool.ts'))
   const names = readdirSync(engine).filter(name => name.endsWith('.ts') && !PLAIN.has(name))
   const files = new Map(names.map(name => {
     const text = readFileSync(join(engine, name), 'utf8'), inOrder = name === 'wwmath.ts' ? text : turned(name, text)
