@@ -8,6 +8,7 @@ use math::basetype::{Coord3D, Region3D};
 use object::*;
 use orders::{Argument, Message, Selections};
 use partition::PartitionManager;
+use players::*;
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -20,6 +21,8 @@ const FOREVER: u32 = 0x3fffffff;
 const LEVEL: Real = 20.0;
 /// PartitionCellSize of the original's GameData.ini
 const CELL: Real = 40.0;
+/// Numbers of those who came later
+const NEW: u32 = 1_000_000;
 
 pub struct How {
     pub rules: Arc<Rules>,
@@ -57,7 +60,7 @@ pub struct Scene<'a> {
     pub numbers: BTreeMap<u32, u32>,
     pub watched: BTreeSet<u32>,
     followed: BTreeSet<u32>,
-    teams: [Idx<Team>; 3],
+    pub players: [Idx<Player>; 3],
     missing: &'a Mutex<BTreeSet<String>>,
     pub said: Said,
 }
@@ -83,19 +86,12 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     paths::newMap(&mut w);
     w.put(Selections::new(3));
     // 0 is nobody, and nobody's enemy.
-    let relation = |a: usize, b: usize| {
-        if a == b {
-            Relationship::ALLIES
-        } else if a * b == 0 {
-            Relationship::NEUTRAL
-        } else {
-            Relationship::ENEMIES
-        }
+    let side = |i: usize| match i {
+        0 => Side::default(),
+        _ => Side { name: format!("player{}", i - 1)[..].into(), template: how.faction(head[i + 1]), money: 50000, ..Side::default() },
     };
-    for (a, b) in (0..3).flat_map(|a| (0..3).map(move |b| (a, b))) {
-        w.the_mut::<PlayerList>().setPlayerRelationship(a as u8, b as u8, relation(a, b))
-    }
-    let teams = [0, 1, 2].map(|player| w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam.expect("each player has his team"));
+    players::newGame(&mut w, &[0, 1, 2].map(side));
+    let players = [0, 1, 2].map(|i| w.the::<PlayerList>().m_players[i]);
     logic::settle(&mut w);
 
     let mut scene = Scene {
@@ -106,7 +102,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         numbers: BTreeMap::new(),
         watched: BTreeSet::new(),
         followed: BTreeSet::new(),
-        teams,
+        players,
         missing,
         said: Said::default(),
     };
@@ -137,7 +133,24 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     scene.said.out
 }
 
+impl How {
+    fn faction(&self, name: &str) -> PlayerTemplateRef {
+        let found = self.rules.ThePlayerTemplateStore.iter().find(|(_, it)| self.rules.TheNameKeyGenerator.keyToName(it.m_nameKey)[..] == *name.as_bytes());
+        found.unwrap_or_else(|| panic!("there is no side {name}")).0
+    }
+}
+
 impl Scene<'_> {
+    fn player(&self, word: &str) -> Idx<Player> {
+        self.players[word.parse::<usize>().unwrap()]
+    }
+    fn upgrade(&self, name: &str) -> UpgradeTemplateRef {
+        let found = self.rules.TheUpgradeCenter.iter().find(|(_, it)| it.m_name[..] == *name.as_bytes());
+        found.unwrap_or_else(|| panic!("there is no upgrade {name}")).0
+    }
+    pub fn powersOf(w: &W, it: Obj) -> Vec<Idx<SpecialPowerModule>> {
+        w[it].m_behaviors.iter().filter_map(|module| w.down(*module)).collect()
+    }
     fn lacks(&self, what: String) {
         self.missing.lock().unwrap().insert(what);
     }
@@ -179,15 +192,20 @@ impl Scene<'_> {
         let int = |n: i32| Argument([n as u32, 0, 0, 0]);
         match *words {
             ["put", number, kind, player, x, y, angle, ref above @ ..] => {
-                let (template, team) = (self.template(kind), self.teams[player.parse::<usize>().unwrap()]);
+                let owner = self.player(player);
+                let (template, team) = (self.template(kind), self.w[self.players[player.parse::<usize>().unwrap()]].m_defaultTeam);
                 let mut pos = self.spot(x, y);
                 pos.z += above.first().map_or(0.0, |above| self::number(above));
                 let it = self.w.now_nobody(|w| {
-                    let it = TheThingFactory_newObject(w, template, Some(team));
+                    let it = TheThingFactory_newObject(w, template, team);
                     setPosition(&mut w.be(it), &pos);
                     setOrientation(&mut w.be(it), self::number(angle));
                     if Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) {
-                        Pathfinder_addObjectToPathfindMap(w, it)
+                        Pathfinder_addObjectToPathfindMap(w, it);
+                        economy::onBuildComplete(w, it);
+                        if player != "0" {
+                            Player::onStructureConstructionComplete(w, owner, None, it, false)
+                        }
                     }
                     it
                 });
@@ -263,7 +281,81 @@ impl Scene<'_> {
             ["leave", who] => self.order(Type::MSG_EVACUATE, who, &[]),
             ["overcharge", who] => self.order(Type::MSG_TOGGLE_OVERCHARGE, who, &[]),
             ["hackmoney", who] => self.order(Type::MSG_INTERNET_HACK, who, &[]),
-            ["energy", ..] => {}
+            ["energy", player, amount] => {
+                let (player, amount) = (self.player(player), self::number(amount) as i32);
+                self.w.now(player, |w| Energy::adjustPower(w, player, amount, true))
+            }
+            ["money", player, amount] => {
+                let (player, amount) = (self.player(player), self::number(amount) as u32);
+                self.w[player].m_money.m_money = amount
+            }
+            ["upgrade", player, name] => {
+                let (player, upgrade) = (self.player(player), self.upgrade(name));
+                self.w.now(player, |w| Player::addUpgrade(w, player, upgrade, UpgradeStatusType::UPGRADE_STATUS_COMPLETE))
+            }
+            ["science", player, name] => {
+                let player = self.player(player);
+                let named = |it: &ScienceInfo| self.rules.TheNameKeyGenerator.keyToName(NameKeyType(it.m_science.0))[..] == *name.as_bytes();
+                let science = self.rules.TheScienceStore.iter().find(|(_, it)| named(it)).map(|(_, it)| it.m_science);
+                let science = science.unwrap_or_else(|| panic!("there is no science {name}"));
+                self.w.now(player, |w| Player::addScience(w, player, science));
+            }
+            ["give", who, name] => {
+                let (it, upgrade) = (self.thing(who), self.upgrade(name));
+                self.w.now(it, |w| Object::giveUpgrade(w, it, upgrade))
+            }
+            ["ready", who] => {
+                let it = self.thing(who);
+                self.w.now(it, |w| {
+                    let now = w.getFrame();
+                    for power in Self::powersOf(w, it) {
+                        w[power].m_availableOnFrame = now
+                    }
+                })
+            }
+            ["research", who, name] => {
+                let key = self.rules.TheUpgradeCenter[self.upgrade(name)].m_nameKey;
+                let me = id(self, who);
+                self.order(Type::MSG_QUEUE_UPGRADE, who, &[me, int(key.0)])
+            }
+            ["gather", who, x, y] => {
+                let me = id(self, who);
+                self.order(Type::MSG_SET_RALLY_POINT, who, &[me, at(self, x, y)])
+            }
+            ["power", who, name, ref target @ ..] => {
+                let found = self.rules.TheSpecialPowerStore.iter().find(|(_, it)| it.m_name[..] == *name.as_bytes());
+                let power = int(found.unwrap_or_else(|| panic!("there is no power {name}")).1.m_id as i32);
+                let me = id(self, who);
+                let option = |word: &str| int(word.parse().unwrap());
+                match *target {
+                    [] => self.order(Type::MSG_DO_SPECIAL_POWER, who, &[power, int(0), me]),
+                    ["option", word] => self.order(Type::MSG_DO_SPECIAL_POWER, who, &[power, option(word), me]),
+                    [target] => self.order(Type::MSG_DO_SPECIAL_POWER_AT_OBJECT, who, &[power, id(self, target), int(0), me]),
+                    [x, y, ref rest @ ..] => {
+                        let place = at(self, x, y);
+                        self.order(
+                            Type::MSG_DO_SPECIAL_POWER_AT_LOCATION,
+                            who,
+                            &[power, place, int(0), int(0), rest.first().map_or(int(0), |word| option(word)), me],
+                        )
+                    }
+                }
+            }
+            ["take", number, kind, maker] => {
+                let (kind, maker) = (self.template(kind), self.w.number(self.thing(maker)));
+                let found = self
+                    .things
+                    .iter()
+                    .find(|(old, it)| **old >= NEW && self.w[**it].m_template == kind && self.w[**it].m_producerID.0 as u32 == maker)
+                    .map(|(old, it)| (*old, *it));
+                if let Some((old, it)) = found {
+                    let number = number.parse().unwrap();
+                    self.things.remove(&old);
+                    self.things.insert(number, it);
+                    self.numbers.insert(self.w.number(it), number);
+                    self.said.taken(number, old)
+                }
+            }
             [verb, ..] => self.lacks(format!("the word {verb} of a scene")),
             [] => {}
         }
@@ -284,7 +376,7 @@ impl Scene<'_> {
                 continue;
             }
             let maker = self.numbers.get(&producer).copied().unwrap_or(0);
-            let number = 1_000_000 + own;
+            let number = NEW + own;
             if self.followed.contains(&maker) {
                 self.watched.insert(number);
             }

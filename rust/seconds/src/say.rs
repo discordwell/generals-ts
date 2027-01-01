@@ -1,6 +1,7 @@
 //! What is said of things: only what has changed since it was said last.
 
 use crate::play::Scene;
+use bitflags::UpgradeMaskType;
 use enums::*;
 use object::*;
 use std::collections::BTreeMap;
@@ -83,6 +84,8 @@ struct One {
     holder: u32,
     built: Real,
     isDead: bool,
+    upgrades: UpgradeMaskType,
+    powers: Vec<bool>,
 }
 #[derive(Default)]
 pub struct Said {
@@ -90,6 +93,8 @@ pub struct Said {
     pub now: f64,
     pub out: String,
     ones: BTreeMap<u32, One>,
+    /// Of both players: money, what power is made and used, upgrades
+    players: [(u32, i32, i32, UpgradeMaskType); 2],
 }
 
 pub fn bodyOf(w: &World, it: Obj) -> Option<Idx<ActiveBody>> {
@@ -117,6 +122,19 @@ impl Said {
         (one.health, one.rank) = (now, w[it].m_experienceTracker.m_currentLevel.0);
         self.say(format_args!("whole {number} {now}"))
     }
+    pub fn taken(&mut self, number: u32, old: u32) {
+        let one = self.ones.remove(&old).unwrap_or_default();
+        self.ones.insert(number, one);
+        self.say(format_args!("taken {number} {old}"))
+    }
+    /// What is new in a set of upgrades
+    fn has(&mut self, rules: &Rules, who: u32, old: UpgradeMaskType, now: UpgradeMaskType) {
+        for (_, upgrade) in rules.TheUpgradeCenter.iter() {
+            if now.testForAll(upgrade.m_upgradeMask) && !old.testForAll(upgrade.m_upgradeMask) {
+                self.say(format_args!("has {who} {}", text::shown(&upgrade.m_name)))
+            }
+        }
+    }
     pub fn born(&mut self, w: &World, number: u32, it: Obj, maker: u32) {
         let (name, pos) = (text::shown(&w.rules::<Rules>().TheThingFactory[w[it].m_template].m_nameString).to_string(), *w[it].getPosition());
         self.say(format_args!("born {number} {name} {} {} {} {} {maker}", owner(w, it), pos.x, pos.y, pos.z))
@@ -139,7 +157,7 @@ fn state(w: &World, it: Obj) -> String {
 
 /// After a step
 pub fn changes(scene: &mut Scene) {
-    let Scene { w, things, numbers, said, watched, rules, .. } = scene;
+    let Scene { w, things, numbers, said, watched, rules, players: scene_players, .. } = scene;
     let numberOf = |id: u32| numbers.get(&id).copied().unwrap_or(0);
     for (_, seen) in std::mem::take(&mut w.the_mut::<Shown>().0) {
         if let Seen::Shot { who, weapon, slot, victim, pos } = seen {
@@ -161,8 +179,24 @@ pub fn changes(scene: &mut Scene) {
         said.ones.remove(&number);
         said.say(format_args!("gone {number}"))
     }
+    for (i, player) in scene_players.iter().enumerate().skip(1) {
+        let it = &w[*player];
+        let (money, made, used, upgrades) = (it.m_money.m_money, it.m_energy.m_energyProduction, it.m_energy.m_energyConsumption, it.m_upgradesCompleted);
+        let was = said.players[i - 1];
+        if money != was.0 {
+            said.say(format_args!("money {i} {money}"))
+        }
+        if (made, used) != (was.1, was.2) {
+            said.say(format_args!("energy {i} {made} {used}"))
+        }
+        if upgrades != was.3 {
+            said.has(rules, i as u32, was.3, upgrades)
+        }
+        said.players[i - 1] = (money, made, used, upgrades)
+    }
     for (number, it) in things.iter().map(|(number, it)| (*number, *it)) {
         let was = said.ones[&number].clone();
+        let powers: Vec<bool> = w.now_nobody(|w| Scene::powersOf(w, it).into_iter().map(|power| SpecialPowerModule::isReady(w, power)).collect());
         let object = &w[it];
         let (now, subdued) = health(w, it);
         let holder = object.m_containedBy.map_or(0, |holder| numberOf(w.number(holder)));
@@ -175,6 +209,8 @@ pub fn changes(scene: &mut Scene) {
             holder,
             built: object.m_constructionPercent,
             isDead: object.isEffectivelyDead(),
+            upgrades: object.m_objectUpgradesCompleted,
+            powers,
         };
         if one.health != was.health {
             said.say(format_args!("health {number} {now}"))
@@ -197,11 +233,26 @@ pub fn changes(scene: &mut Scene) {
         if one.built != was.built {
             said.say(format_args!("built {number} {}", if one.built < 0.0 { 1.0 } else { one.built / 100.0 }))
         }
+        if one.upgrades != was.upgrades {
+            said.has(rules, number, was.upgrades, one.upgrades)
+        }
+        if one.powers != was.powers {
+            let names: Vec<String> = w.now_nobody(|w| {
+                let name = |power| SpecialPowerModule::getSpecialPowerTemplate(w, power).map_or(String::new(), |it| text::shown(&it.m_name).to_string());
+                Scene::powersOf(w, it).into_iter().map(name).collect()
+            });
+            for (i, name) in names.iter().enumerate() {
+                if was.powers.get(i) != Some(&one.powers[i]) {
+                    said.say(format_args!("power {number} {name} {}", if one.powers[i] { "ready" } else { "waiting" }))
+                }
+            }
+        }
         if one.isDead && !was.isDead {
             said.say(format_args!("dead {number}"))
         }
         said.ones.insert(number, one);
         if watched.contains(&number) {
+            let object = &w[it];
             let pos = object.getPosition();
             said.say(format_args!("place {number} {} {} {} {}", pos.x, pos.y, pos.z, object.getOrientation()));
             let turret = object.m_ai.and_then(|ai| w[ai].m_turretAI[0]);

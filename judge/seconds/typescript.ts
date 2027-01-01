@@ -43,7 +43,7 @@ export function openEngine(game: string, isGenerals: boolean, widths: readonly n
 interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; upgrades: UpgradeMaskType; ammo: number[]; isSeen: boolean; isDead: boolean }
 
 /** Plays the scene and gives back all that happens. */
-export function playInTypeScript({ name, width, factions, seed, end, lines }: Scene, { isGenerals, behind = '' }: { isGenerals: boolean; behind?: string }): Line[] {
+export function playInTypeScript({ name, width, factions, seed, end, lines }: Scene, { isGenerals, behind = '', after }: { isGenerals: boolean; behind?: string; /** When all is done, and the game still stands there. */ after?: () => void }): Line[] {
   if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
   const slots = factions.map((faction, i) => `H${'AB'[i]},${i + 1},0,TT,${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(faction)},${i},-1,1`)
   start(`skirmish ${isGenerals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${flatName(width)};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${behind};`)
@@ -116,7 +116,11 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     old.assign(now)
   }
 
-  const sayWhole = (number: Word): void => void say('whole', number, said.get(number as number)!.health = thing(number).getBodyModule()?.getHealth() ?? 0)
+  /** Of somebody who has gone in the meantime nothing is said. */
+  const sayWhole = (number: Word): void => {
+    const was = said.get(number as number)
+    if (was) say('whole', number, was.health = was.thing.getBodyModule()?.getHealth() ?? 0)
+  }
 
   const verbs: Record<string, (...words: Word[]) => void> = {
     put(number, kind, player, x, y, angle, above = 0) {
@@ -135,7 +139,8 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     },
     rank: (who, rank) => {
       thing(who).getExperienceTracker()?.setVeterancyLevel(rank as 0, false)
-      said.get(who as number)!.rank = thing(who).getVeterancyLevel()
+      const was = said.get(who as number)
+      if (was) was.rank = thing(who).getVeterancyLevel()
       sayWhole(who!)
     },
     health: (who, health) => {
@@ -293,6 +298,7 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
         }
       }
     }
+    after?.()
   } finally {
     prototype.fireWeaponTemplate = fireWeaponTemplate
   }

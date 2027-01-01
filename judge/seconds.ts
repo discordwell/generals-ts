@@ -21,14 +21,10 @@ import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs, promisify } from 'node:util'
 import { type Cell, nameOf, worldOf } from './seconds/cells.ts'
 import { compare, type Measured, readMeasured } from './seconds/compare.ts'
+import { ABOUTS, experiments } from './seconds/experiments.ts'
 import { plant } from './seconds/fault.ts'
-import { fighting } from './seconds/fighting.ts'
 import { factions, listKinds } from './seconds/kinds.ts'
-import { lasting, living } from './seconds/living.ts'
-import { making } from './seconds/making.ts'
-import { moving } from './seconds/moving.ts'
 import { pack, type Packed, unpack, WIDTHS } from './seconds/pack.ts'
-import { powers } from './seconds/powers.ts'
 import { playInProgram } from './seconds/program.ts'
 import type { Values } from './seconds/reading.ts'
 import { type Line, writeScene } from './seconds/scene.ts'
@@ -69,13 +65,11 @@ if (values.list) {
   for (const { number, name, side, weapons, moves, makers } of kinds) console.log(`${number} ${name}: ${[side, weapons.length ? 'armed' : '', moves ? 'moves' : '', makers.length ? 'can be had' : ''].filter(Boolean).join(', ')}`)
   process.exit()
 }
-const EXPERIMENTS = { ...fighting, ...moving, ...making, ...living, ...powers }
-const wanted = values.unit?.toLowerCase().split(','), abouts = values.only ? values.only.split(',') : [...Object.keys(EXPERIMENTS), ...Object.keys(lasting)]
-for (const about of abouts) if (!EXPERIMENTS[about] && !lasting[about]) throw new Error(`nothing is called ${about}: ${[...Object.keys(EXPERIMENTS), ...Object.keys(lasting)].join(', ')}`)
+const wanted = values.unit?.toLowerCase().split(','), abouts = values.only.split(',').filter(Boolean)
 // Whole names first, else those with it inside.
 const chosen = !wanted ? kinds : wanted.flatMap(name => (exact => (exact.length ? exact : kinds.filter(kind => kind.makers.length > 0 && kind.name.toLowerCase().includes(name))))(kinds.filter(kind => kind.name.toLowerCase() === name)))
 if (wanted && !chosen.length) throw new Error('there is no such thing: --list says what there is')
-const cells = [...chosen.flatMap(kind => abouts.flatMap(about => EXPERIMENTS[about]?.(kind, world) ?? [])), ...(wanted ? [] : abouts.flatMap(about => lasting[about]?.(world) ?? []))].filter(({ how }) => !values.brief || !/, (Upgrade|scrap|veteran|elite)/.test(how)), sides = ['America', 'China'].map(side => world.factions.find(faction => faction.side === side)!.name) as [string, string]
+const cells = experiments(chosen, world, abouts, !wanted).flat().filter(({ how }) => !values.brief || !/, (Upgrade|scrap|veteran|elite)/.test(how)), sides = ['America', 'China'].map(side => world.factions.find(faction => faction.side === side)!.name) as [string, string]
 const packed = pack(cells, sides).filter((_, i) => i % parts === part - 1), measured = new Map<Cell, Values[]>()
 const began = performance.now()
 if (values.to) writeFileSync(values.to, '')
@@ -148,7 +142,7 @@ if (lacks.size) console.error(`The engine says that it lacks: ${[...lacks].sort(
 if (!values.to) {
   // Cells of one thing that come out alike are said once.
   const groups = new Map<string, { title: string; hows: string[]; text: string }>()
-  for (const [cell, all] of [...measured].sort(([a], [b]) => a.kind.number - b.kind.number || abouts.indexOf(a.about) - abouts.indexOf(b.about) || cells.indexOf(a) - cells.indexOf(b))) {
+  for (const [cell, all] of [...measured].sort(([a], [b]) => a.kind.number - b.kind.number || ABOUTS.indexOf(a.about) - ABOUTS.indexOf(b.about) || cells.indexOf(a) - cells.indexOf(b))) {
     const lines = new Map<string, string[]>()
     for (const name of new Set(all.flatMap(Object.keys))) {
       const list = all.flatMap(one => (one[name] ? [one[name][0]] : [])), unit = all.find(one => one[name])![name]![1], show = (n: number): string => `${Number(n.toFixed(3))}${unit === 's' ? ' s' : ''}`
