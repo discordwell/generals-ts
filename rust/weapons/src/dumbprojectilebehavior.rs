@@ -318,7 +318,7 @@ pub fn killsGarrison(w: &mut Now, launcher: Option<Obj>, house: Obj, most: i32, 
     }
     // note, fx is played at center of building, not at grenade's location
     if numKilled > 0 {
-        seen::effect(&mut w.be(house), house, fx)
+        effectOn(&mut w.be(house), fx, house)
     }
     numKilled > 0
 }

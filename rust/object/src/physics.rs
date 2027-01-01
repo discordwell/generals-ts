@@ -94,6 +94,14 @@ impl PhysicsBehavior {
     pub fn isIgnoringCollisionsWith(&self, id: ObjectID) -> bool {
         id != ObjectID::INVALID_ID && id == self.m_ignoreCollisionsWith
     }
+    pub fn setRollRate(&mut self, roll: Real) {
+        self.m_rollRate = roll;
+        self.applyYPRDamping(1.0)
+    }
+    pub fn setPitchRate(&mut self, pitch: Real) {
+        self.m_pitchRate = pitch;
+        self.applyYPRDamping(1.0)
+    }
     pub fn applyYPRDamping(&mut self, factor: Real) {
         self.m_pitchRate *= factor;
         self.m_rollRate *= factor;

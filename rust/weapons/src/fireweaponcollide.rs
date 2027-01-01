@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FireWeaponCollide.cpp and FireWeaponCollide.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FireWeaponCollide.cpp: whoever touches it is shot at in every frame.
 
+use crate::*;
 use fields::fields;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
@@ -49,7 +50,7 @@ impl FireWeaponCollide {
             let owner = w.me().idx();
             w[me].m_collideWeapon = TheWeaponStore_newLoadedWeapon(w, data.m_collideWeaponTemplate, owner)
         }),
-        onCollide: Some(|_, _, _, _, _| notYet("FireWeaponCollide.onCollide")),
+        onCollide: Some(|w, this, other, _, _| Self::onCollide(w, this.cast(), other)),
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);
             let mut rows = std::mem::take(&mut w[this].m_rows);
@@ -65,6 +66,21 @@ impl FireWeaponCollide {
         }),
         ..ModuleClass::of::<Self>()
     };
+    fn onCollide(w: &mut W, this: Mine<Self>, other: Option<Obj>) {
+        let Some(other) = other else { return }; // Don't shoot the ground
+        let (d, status) = (data::<FireWeaponCollideModuleData>(w, this.idx()), w[w.me()].m_status);
+        // can only fire once ever. The original never sets m_everFired, so FireOnce does nothing
+        let isSpent = w[this].m_everFired && d.m_fireOnce;
+        if !status.testForAll(d.m_requiredStatus) || status.testForAny(d.m_forbiddenStatus) || isSpent {
+            return;
+        }
+        // This will fire at you every frame, because multiple people could be colliding and we want to hurt them all.
+        if let Some(weapon) = w[this].m_collideWeapon {
+            let weapon = w.mine(weapon);
+            Weapon::loadAmmoNow(w, weapon);
+            Weapon::fireWeapon(w, weapon, Target::Object(other));
+        }
+    }
     /// Those that belong to it, in the order of the file
     fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 1] {
         [&mut self.m_collideWeapon]

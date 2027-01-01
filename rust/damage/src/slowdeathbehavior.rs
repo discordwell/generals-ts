@@ -55,6 +55,11 @@ impl SlowDeathBehavior {
                 Self::onDie(w, this, damageInfo)
             }
         }),
+        beginSlowDeath: Some(|w, this, damageInfo| {
+            if let (Some(obj), Some(this)) = (w.owner::<_, Object>(this), w.down(this)) {
+                Self::beginSlowDeath(w, obj, this, damageInfo)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 
@@ -72,7 +77,7 @@ impl SlowDeathBehavior {
         d.m_probabilityModifier.wrapping_add(overkillModifier).max(1)
     }
 
-    fn onDie(w: &mut Now, this: Idx<Self>, damageInfo: &DamageInfo) {
+    pub(crate) fn onDie(w: &mut Now, this: Idx<Self>, damageInfo: &DamageInfo) {
         let Some(obj) = w.owner::<_, Object>(this) else { return };
         if !Self::isDieApplicable(w, obj, this, damageInfo) {
             return;
@@ -82,9 +87,7 @@ impl SlowDeathBehavior {
             if w[ai].m_isAiDead {
                 return;
             }
-            let mut him = w.be(obj);
-            let ai = him.mine(ai);
-            AIUpdateInterface_markAsDead(&mut him, ai)
+            markAsDead(w, obj, ai)
         }
         // deselect this unit for all players.
         GameLogic_deselectObject(w, obj);
@@ -100,22 +103,14 @@ impl SlowDeathBehavior {
         for it in all {
             roll -= Self::getProbabilityModifier(w, obj, it, damageInfo);
             if roll <= 0 {
-                return Self::begin(w, obj, it, damageInfo);
+                // of whatever class it is
+                if let Some(beginSlowDeath) = moduleClass(w, it.up()).beginSlowDeath {
+                    beginSlowDeath(w, it.up(), damageInfo)
+                }
+                return;
             }
         }
     }
-    /// beginSlowDeath of whatever class it is
-    fn begin(w: &mut Now, obj: Obj, this: Idx<Self>, damageInfo: &DamageInfo) {
-        match this.class() {
-            classes::HELICOPTER_SLOW_DEATH_BEHAVIOR => notYet("HelicopterSlowDeathBehavior.beginSlowDeath"),
-            classes::JET_SLOW_DEATH_BEHAVIOR => notYet("JetSlowDeathBehavior.beginSlowDeath"),
-            classes::NEUTRON_MISSILE_SLOW_DEATH_BEHAVIOR => notYet("NeutronMissileSlowDeathBehavior.beginSlowDeath"),
-            classes::BATTLE_BUS_SLOW_DEATH_BEHAVIOR => notYet("BattleBusSlowDeathBehavior.beginSlowDeath"),
-            _ => {}
-        }
-        Self::beginSlowDeath(w, obj, this, damageInfo)
-    }
-
     /// How fast all die is a setting of the picture in the original, for slow machines, and always 1 in a room: here it is 1 for all.
     pub fn beginSlowDeath(w: &mut Now, obj: Obj, this: Idx<Self>, _: &DamageInfo) {
         if w[this].isSlowDeathActivated() {
@@ -187,7 +182,7 @@ impl SlowDeathBehavior {
         }
         let phase = sdphase.0 as usize;
         if let Some(fx) = oneOf(w, &d.m_fx[phase]) {
-            seen::effect(&mut w.be(obj), obj, fx)
+            effectOn(&mut w.be(obj), fx, obj)
         }
         if let Some(ocl) = oneOf(w, &d.m_ocls[phase]) {
             createForObject(w, ocl, obj, None, 0);
@@ -260,26 +255,4 @@ impl SlowDeathBehavior {
     pub fn isSlowDeathActivated(&self) -> bool {
         self.hasFlag(SlowDeathBehavior_SLOW_DEATH_ACTIVATED)
     }
-}
-
-/// setDisabled( DISABLED_HELD ) of whose turn it is
-fn hold(w: &mut W) {
-    let me = w.me();
-    if !w[me].isDisabledByType(DisabledType::DISABLED_HELD) {
-        let me = me.idx();
-        w.then(rank::ORDER, me, move |w| Object_setDisabledUntil(w, me, DisabledType::DISABLED_HELD, UPDATE_SLEEP_FOREVER))
-    }
-}
-/// The object of whose turn it is goes at the end of the frame.
-pub fn destroyMyself(w: &mut W) {
-    let me = w.me().idx();
-    w.then(rank::MAKE, me, move |w| TheGameLogic_destroyObject(w, me))
-}
-/// One of a list by chance. Nothing is drawn for an empty one, and what is drawn may be nothing.
-fn oneOf<T>(w: &mut Now, all: &[Ref<T>]) -> Option<Ref<T>> {
-    if all.is_empty() {
-        return None;
-    }
-    let i = w.int(0, all.len() as i32 - 1);
-    Some(all[i as usize]).filter(|it| it.is_some())
 }

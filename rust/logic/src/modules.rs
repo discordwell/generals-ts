@@ -13,12 +13,11 @@ use contain::{
 };
 use damage::{
     ActiveBodyMembers, BattleBusSlowDeathBehavior, BoneFXDamage, BoneFXUpdate, CreateCrateDie, CreateObjectDie, CrushDie, DamDie, DeletionUpdate, DestroyDie,
-    DynamicGeometryInfoUpdate, EjectPilotDie, FXListDie, FireSpreadUpdate, FireWeaponCollide, FireWeaponWhenDamagedBehavior, FireWeaponWhenDeadBehavior,
-    FirestormDynamicGeometryInfoUpdate, FlammableUpdate, HeightDieUpdate, HelicopterSlowDeathBehavior, HighlanderBody, HiveStructureBody, ImmortalBody,
-    InactiveBody, InstantDeathBehavior, JetSlowDeathBehavior, KeepObjectDie, LifetimeUpdate, NeutronMissileSlowDeathBehavior, ObjectDefectionHelper,
-    PoisonedBehavior, RebuildHoleBehavior, RebuildHoleExposeDie, SlowDeathBehavior, SpecialPowerCompletionDie, SquishCollide, StatusDamageHelper,
-    StructureBody, StructureCollapseUpdate, StructureToppleUpdate, SubdualDamageHelper, TempWeaponBonusHelper, TensileFormationUpdate, ToppleUpdate,
-    TransitionDamageFX, UndeadBody, UpgradeDie,
+    DynamicGeometryInfoUpdate, EjectPilotDie, FXListDie, FireSpreadUpdate, FireWeaponWhenDeadBehavior, FirestormDynamicGeometryInfoUpdate, FlammableUpdate,
+    HeightDieUpdate, HelicopterSlowDeathBehavior, HighlanderBody, HiveStructureBody, ImmortalBody, InactiveBody, InstantDeathBehavior, JetSlowDeathBehavior,
+    KeepObjectDie, LifetimeUpdate, NeutronMissileSlowDeathBehavior, ObjectDefectionHelper, PoisonedBehavior, RebuildHoleBehavior, RebuildHoleExposeDie,
+    SlowDeathBehavior, SpecialPowerCompletionDie, SquishCollide, StatusDamageHelper, StructureBody, StructureCollapseUpdate, StructureToppleUpdate,
+    SubdualDamageHelper, TempWeaponBonusHelper, TensileFormationUpdate, ToppleUpdate, TransitionDamageFX, UndeadBody, UpgradeDie,
 };
 use economy::{
     DefaultProductionExitUpdate, DozerAIUpdate, ProductionUpdate, QueueProductionExitUpdate, RailedTransportAIUpdate, RailedTransportDockUpdate,
@@ -47,8 +46,9 @@ use small::{
 };
 use thing::{ObjectRepulsorHelper, ObjectSMCHelper, ObjectWeaponStatusHelper};
 use weapons::{
-    AssistedTargetingUpdate, BunkerBusterBehavior, CountermeasuresBehavior, DemoTrapUpdate, DumbProjectileBehavior, EMPUpdate, FiringTracker,
-    LeafletDropBehavior, MissileLauncherBuildingUpdate, NeutronMissileUpdate, PointDefenseLaserUpdate, ProjectileStreamUpdate, SmartBombTargetHomingUpdate,
+    AssistedTargetingUpdate, BunkerBusterBehavior, CountermeasuresBehavior, DemoTrapUpdate, DumbProjectileBehavior, EMPUpdate, FireWeaponCollide,
+    FireWeaponWhenDamagedBehavior, FiringTracker, LeafletDropBehavior, MissileLauncherBuildingUpdate, NeutronMissileUpdate, PointDefenseLaserUpdate,
+    ProjectileStreamUpdate, SmartBombTargetHomingUpdate,
 };
 
 pub const MODULES: &[ModuleClass] = &[

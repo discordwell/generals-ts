@@ -330,6 +330,12 @@ mod kind {
     pub const FLASH: u32 = 15;
     pub const UPLINK: u32 = 17;
     pub const RADAR: u32 = 18;
+    // src/rust/dying.ts
+    pub const SMOKE: u32 = 30;
+    pub const SMOKE_ENDS: u32 = 31;
+    pub const SCORCH: u32 = 32;
+    pub const TINT: u32 = 33;
+    pub const OFFSET: u32 = 34;
     /// Done of object/src/shown.rs
     pub const DONE: u32 = 40;
 }
@@ -375,6 +381,30 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.push(who.0 as u32);
             to.extend(coord(pos));
             text(to, name)
+        }
+        Seen::Smoke { system, who, pos, slot } => {
+            begin(to, kind::SMOKE);
+            to.extend([who.0 as u32, *slot]);
+            to.extend(coord(pos));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
+        }
+        Seen::SmokeEnds { who, slots } => {
+            begin(to, kind::SMOKE_ENDS);
+            to.extend([who.0 as u32, slots.start, slots.end])
+        }
+        Seen::Scorch { pos, size } => {
+            begin(to, kind::SCORCH);
+            to.extend(coord(pos));
+            to.push(size.to_bits())
+        }
+        Seen::Tint { who, tint, isOn } => {
+            begin(to, kind::TINT);
+            to.extend([who.0 as u32, tint.0 as u32, *isOn as u32])
+        }
+        Seen::Offset { who, offset } => {
+            begin(to, kind::OFFSET);
+            to.push(who.0 as u32);
+            to.extend(coord(offset))
         }
         Seen::Message { label } => {
             begin(to, kind::MESSAGE);

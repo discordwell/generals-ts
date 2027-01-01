@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of BoneFXDamage.cpp and BoneFXDamage.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: BoneFXDamage.cpp: it goes with BoneFXUpdate, and tells it in which state the building is.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -31,8 +32,11 @@ class!(BoneFXDamage = classes::BONE_FX_DAMAGE, private, is DamageModule Behavior
 
 impl BoneFXDamage {
     pub const MODULE: ModuleClass = ModuleClass {
-        onObjectCreated: Some(|_, _| notYet("BoneFXDamage.onObjectCreated")),
-        onBodyDamageStateChange: Some(|_, _, _, _, _| notYet("BoneFXDamage.onBodyDamageStateChange")),
+        onBodyDamageStateChange: Some(|w, this, _, _, newState| {
+            if let Some(me) = w.owner::<_, Object>(this) {
+                BoneFXUpdate::changeBodyDamageState(w, me, newState)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

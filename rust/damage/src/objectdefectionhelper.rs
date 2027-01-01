@@ -21,6 +21,7 @@
 use bitflags::DisabledMaskType;
 use enums::*;
 use fields::fields;
+use members::members;
 use object::*;
 
 fields! {
@@ -93,5 +94,14 @@ impl ObjectDefectionHelper {
         let mut w = w.be(whose);
         let this = w.mine(this);
         setWakeFrame(&mut w, this, if isDefector { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER })
+    }
+}
+
+#[members(Defection)]
+impl Object {
+    /// For so many frames nobody attacks it, and nothing of that is seen: a pilot who has just got out.
+    pub fn goInvulnerable(w: &mut Now, this: Obj, time: u32) {
+        w[this].setUndetectedDefector(time > 0);
+        ObjectDefectionHelper::startDefectionTimer(w, this, time, false)
     }
 }

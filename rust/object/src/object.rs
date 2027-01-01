@@ -267,7 +267,9 @@ impl world::Pointed for Object {
     const POINTED: xfer::Pointed = xfer::Pointed::Object;
 }
 
+// ObjectPrivateStatusBits
 const EFFECTIVELY_DEAD: u8 = 1;
+const UNDETECTED_DEFECTOR: u8 = 2;
 
 impl Object {
     pub fn testStatus(&self, bit: ObjectStatusTypes) -> bool {
@@ -290,6 +292,13 @@ impl Object {
     }
     pub fn setEffectivelyDead(&mut self, dead: bool) {
         if dead { self.m_privateStatus |= EFFECTIVELY_DEAD } else { self.m_privateStatus &= !EFFECTIVELY_DEAD }
+    }
+    /// He has just changed sides, or got out of a wreck: nobody attacks him, until he does something himself.
+    pub fn isUndetectedDefector(&self) -> bool {
+        self.m_privateStatus & UNDETECTED_DEFECTOR != 0
+    }
+    pub fn setUndetectedDefector(&mut self, status: bool) {
+        if status { self.m_privateStatus |= UNDETECTED_DEFECTOR } else { self.m_privateStatus &= !UNDETECTED_DEFECTOR }
     }
     pub fn getCurrentWeapon(&self) -> Option<Idx<Weapon>> {
         self.m_weaponSet.getCurWeapon()

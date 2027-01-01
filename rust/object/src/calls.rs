@@ -61,6 +61,13 @@ calls! {
     fn Player_isComputer(w: &W, player: u8) -> bool = false;
     fn Player_setAttackedBy(w: &mut Now, player: u8, by: u8);
     fn Player_isLogicalRetaliationModeEnabled(w: &W, player: u8) -> bool = false;
+    /// It has lost an upgrade, and what the upgrade has made of it.
+    fn Object_removeUpgrade(w: &mut Now, this: Obj, upgrade: UpgradeTemplateRef);
+    /// findSpecialAbilityUpdate( type ) and isActive: it is at work with this ability just now
+    fn Object_isUsingAbility(w: &W, this: Obj, ability: SpecialPowerType) -> bool = false;
+    // scripts
+    /// A map can say into which direction a thing of this name falls.
+    fn ScriptEngine_adjustToppleDirection(w: &Now, object: Obj, direction: &mut Coord3D);
     // logic
     /// ThingFactory::newObject
     fn TheThingFactory_newObject(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>>) -> Obj;
@@ -143,8 +150,6 @@ calls! {
     fn AIUpdateInterface_transferAttack(w: &mut Now, from: Obj, to: Obj);
     fn SlavedUpdate_onEnslave(w: &mut Now, this: Obj, slaver: Obj);
     fn ScriptEngine_transferObjectName(w: &mut Now, from: Obj, to: Obj);
-    /// For so many frames nobody can attack it.
-    fn ObjectDefectionHelper_startDefectionTimer(w: &mut Now, this: Obj, numFrames: u32);
     fn OpenContain_addToContain(w: &mut Now, container: Idx<OpenContain>, rider: Obj);
     /// Nobody has it selected any more.
     fn GameLogic_deselectObject(w: &mut Now, this: Obj);
@@ -156,6 +161,8 @@ calls! {
     /// ParkingPlaceBehavior: whether this one has a place here, also if he is elsewhere
     fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
     // ground, partition
+    /// The normal of the ground there
+    fn TerrainLogic_getGroundNormal(w: &W, x: Real, y: Real) -> Coord3D = Coord3D { x: 0.0, y: 0.0, z: 1.0 };
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// If the ground there is under water: how high the water stands.
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
@@ -307,6 +314,8 @@ calls! {
     /// Somebody is in the way: whether the physics shall push him away from him. Mostly not.
     fn AIUpdateInterface_processCollision(w: &mut W, this: Mine<AIUpdateInterface>, other: Obj) -> bool = false;
     fn AIUpdateInterface_doPathfind(w: &mut W, this: Mine<AIUpdateInterface>);
+    /// m_goalObject of its machine: whom it goes to, attacks, or does something to
+    fn AIUpdateInterface_getGoalObject(w: &W, this: Idx<AIUpdateInterface>) -> Option<Obj> = None;
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);
     fn PhysicsBehavior_applyRandomRotation(w: &mut W, this: Mine<PhysicsBehavior>);

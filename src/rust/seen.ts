@@ -16,6 +16,15 @@ const isHeard = (audience: number, player: number): boolean => audience !== 3 ||
 /** The handles of sounds that go on, by whose they are and their name */
 const loops = new Map<string, number>()
 
+/** It is gone, and its sounds with it. */
+export function silence(who: number): void {
+  for (const [key, sound] of loops) {
+    if (!key.startsWith(`${who} `)) continue
+    G.TheAudio!.removeAudioEvent(sound)
+    loops.delete(key)
+  }
+}
+
 export function hear(words: Words): void {
   const who = words.int, pos = words.coord(), name = words.text
   G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))

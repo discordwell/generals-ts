@@ -6,14 +6,15 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, type ObjectID, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
+  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, type ObjectID, ObjectStatusMaskType, ObjectStatusTypes, type Player, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { seeDone } from './base.ts'
+import { forgetSmokes, readDying } from './dying.ts'
 import { pageFunctions } from './functions.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
-import { hear, readMore, readPowers } from './seen.ts'
+import { hear, readMore, readPowers, silence } from './seen.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
 export interface Built { one: string; several: string; helper: string }
@@ -322,7 +323,8 @@ export class RustLogic {
     for (let left = words.int; left > 0; left--) {
       const thing = logic.findObjectByID(words.int)
       if (!thing) continue
-      if (thing.isEffectivelyDead()) seeDeath(thing)
+      silence(thing.getID())
+      forgetSmokes(thing.getID())
       // What becomes of them Rust says too.
       thing.getContain()?.removeAllContained()
       logic.destroyObject(thing)
@@ -354,15 +356,21 @@ export class RustLogic {
       thing.getPhysics()?.m_vel.set(speed)
     }
     const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
+    // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
+    let isOtherwise = false
     if (mask & STATUS) {
+      const burned = thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
       thing.setStatus(words.bits(status), false)
       thing.setStatus(words.bits(status), true)
+      isOtherwise = burned !== thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_AFLAME)
     }
     if (mask & CONDITION) {
       words.bits(gone)
       words.bits(come)
       thing.clearAndSetModelConditionFlags(gone, come)
+      isOtherwise ||= come.test(ModelConditionFlagType.MODELCONDITION_POST_COLLAPSE)
     }
+    if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
     if (mask & TEAM) thing.setTeam(G.TheTeamFactory!.findTeamByID(words.int))
     if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
     if (mask & BUILT) {
@@ -506,7 +514,7 @@ export class RustLogic {
         this.tellMissing(words.text.split('\n'))
         break
       }
-      default: if (!readMore(kind, audience, player, words, logic)) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
+      default: if (!readMore(kind, audience, player, words, logic) && !readDying(kind, words, logic)) throw new Error(`Rust says something of a kind ${kind} that nobody knows here.`)
     }
   }
 }
@@ -592,15 +600,5 @@ function seeShot(who: Thing, weapon: WeaponTemplate, slot: WeaponSlotType, victi
   const effect = weapon.getFireFX(who.getVeterancyLevel())
   if (!drawable.handleWeaponFireFX(slot, 0, effect, weapon.getWeaponSpeed(), recoil, direction, to, weapon.m_primaryDamageRadius) && effect) {
     FXList.doFXPos(effect, weapon.isContactWeapon() ? to : drawable.getPosition(), drawable.getTransformMatrix(), weapon.getWeaponSpeed(), to, weapon.m_primaryDamageRadius)
-  }
-}
-
-/** Until the modules of dying are there: their effects, all at once. */
-function seeDeath(thing: Thing): void {
-  const infos = thing.getTemplate()!.getBehaviorModuleInfo()
-  for (let at = 0; at < infos.getCount(); at++) {
-    const data = infos.getNthData(at)
-    if (data instanceof FXListDieModuleData) FXList.doFXObj(data.m_defaultDeathFX, thing)
-    if (data instanceof SlowDeathBehaviorModuleData) for (const [effect] of data.m_fx) if (effect) FXList.doFXPos(effect, thing.getPosition(), thing.getTransformMatrix())
   }
 }

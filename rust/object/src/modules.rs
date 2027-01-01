@@ -88,6 +88,8 @@ pub struct ModuleClass {
     pub onCreate: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub onBuildComplete: Option<fn(&mut Now, Idx<BehaviorModule>)>,
     pub onDie: Option<fn(&mut Now, Idx<BehaviorModule>, &DamageInfo)>,
+    /// SlowDeathBehaviorInterface::beginSlowDeath: this one of its ways to die has been chosen.
+    pub beginSlowDeath: Option<fn(&mut Now, Idx<BehaviorModule>, &DamageInfo)>,
     pub onDamage: Option<fn(&mut Now, Idx<BehaviorModule>, &mut DamageInfo)>,
     pub onHealing: Option<fn(&mut Now, Idx<BehaviorModule>, &mut DamageInfo)>,
     pub onBodyDamageStateChange: Option<fn(&mut Now, Idx<BehaviorModule>, &DamageInfo, BodyDamageType, BodyDamageType)>,
@@ -148,6 +150,7 @@ impl ModuleClass {
             onCreate: None,
             onBuildComplete: None,
             onDie: None,
+            beginSlowDeath: None,
             onDamage: None,
             onHealing: None,
             onBodyDamageStateChange: None,
@@ -168,7 +171,7 @@ impl ModuleClass {
     /// What it does not have itself it takes over from the class above it.
     fn inherit(&mut self, above: &ModuleClass) {
         macro_rules! take { ($me:ident $($function:ident)*) => { $($me.$function = $me.$function.or(above.$function));* } }
-        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck);
+        take!(self loadPostProcess update phase disabledTypesToProcess onObjectCreated onDelete onCapture onDisabledEdge onCreate onBuildComplete onDie beginSlowDeath onDamage onHealing onBodyDamageStateChange onCollide upgradeImplementation contain ai specialPower specialPowerUpdate upgradeMux projectile exit parking dock truck);
     }
 }
 /// `this` as a row of a class of which the table says that it is one.

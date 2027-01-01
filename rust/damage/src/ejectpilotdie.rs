@@ -16,9 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of EjectPilotDie.cpp and EjectPilotDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: EjectPilotDie.cpp: the pilot gets out of what is shot down: by parachute, or on foot.
 
+use crate::*;
 use fields::fields;
+use members::members;
 use object::*;
 
 fields! {
@@ -30,5 +32,27 @@ fields! {
 class!(EjectPilotDie = classes::EJECT_PILOT_DIE, private, is DieModule BehaviorModule);
 
 impl EjectPilotDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("EjectPilotDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(Self::onDie), ..ModuleClass::of::<Self>() };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        let Some(obj) = whoDies(w, this, damageInfo) else { return };
+        let d = data::<EjectPilotDieModuleData>(w, this);
+        let damageDealer = w.findObjectByID(damageInfo.in_.m_sourceID);
+        let ocl = if Object::isSignificantlyAboveTerrain(w, obj) { d.m_oclInAir } else { d.m_oclOnGround };
+        Object::ejectPilot(w, obj, ocl, damageDealer)
+    }
+}
+
+#[members(EjectPilot)]
+impl Object {
+    /// EjectPilotDie::ejectPilot
+    pub fn ejectPilot(w: &mut Now, dying: Obj, ocl: ObjectCreationListRef, damageDealer: Option<Obj>) {
+        if ocl.is_none() {
+            return;
+        }
+        createForObject(w, ocl, dying, damageDealer, 0);
+        for name in ["VoiceEject", "SoundEject"] {
+            unitSound(&mut w.be(dying), name)
+        }
+    }
 }

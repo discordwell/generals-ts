@@ -258,7 +258,7 @@ impl MissileAIUpdate {
         let (d, me, now) = (data::<MissileAIUpdateModuleData>(w, this.idx()), w.me().idx(), w.getFrame());
         let maxAccel = w[this].m_maxAccel;
         Self::setLocomotor(w, this, maxAccel, 0.0);
-        damage::seen::effect(w, me, d.m_ignitionFX);
+        effectOn(w, d.m_ignitionFX, me);
         // arm the missile's "warhead"
         w[this].m_isArmed = true;
         w[this].m_fuelExpirationDate = if d.m_fuelLifetime != 0 { now + d.m_fuelLifetime } else { 0x7fffffff };

@@ -3,6 +3,7 @@
 use crate::*;
 use enums::*;
 use math::basetype::Coord3D;
+use std::ops::Range;
 use world::One;
 use xfer::State;
 
@@ -50,6 +51,16 @@ pub enum Seen {
     Flash { who: ObjectID, by: ObjectID },
     /// A particle cannon: its PUCStatus, LaserStatus, and where its beam burns now. `scorch`: it leaves a mark there.
     Uplink { who: ObjectID, status: PUCStatus, laser: LaserStatus, at: Coord3D, scorch: bool },
+    /// A particle system by its name in the model of a thing, until it ends or the thing is gone: number `slot` of that thing, in the place of the one that had this number
+    Smoke { system: NameKeyType, who: ObjectID, pos: Coord3D, slot: u32 },
+    /// Those of them with these numbers bring forth nothing more.
+    SmokeEnds { who: ObjectID, slots: Range<u32> },
+    /// The ground is burnt there.
+    Scorch { pos: Coord3D, size: Real },
+    /// Its colour: green for who is poisoned, and the like
+    Tint { who: ObjectID, tint: TintStatus, isOn: bool },
+    /// So far from where it stands it is seen from now on: one that collapses
+    Offset { who: ObjectID, offset: Coord3D },
     /// Something at a place that a player should look at: RadarEventType
     Radar { event: i32, who: ObjectID, pos: Coord3D },
     /// In the base of a player something is done: words, voices, floating numbers and marks on the radar are the page's (src/rust/base.ts). What `who`, `by` and `number` are says each kind.

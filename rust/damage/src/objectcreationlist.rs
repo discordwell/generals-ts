@@ -27,6 +27,9 @@ use math::wwmath::WWMath;
 use moving::PhysicsBehaviorMembers;
 use object::*;
 
+/// Who makes something at a place and not where he stands himself says nothing of how it is turned.
+pub const INVALID_ANGLE: Real = -100.0;
+
 /// Where and as what something is made
 #[derive(Clone, Copy)]
 struct At {
@@ -113,7 +116,7 @@ pub(crate) fn calcRandomForce(w: &mut Now, leastAngle: Real, minMag: Real, maxMa
     let pitch = w.real(minPitch, maxPitch);
     let mag = w.real(minMag, maxMag);
     let mut mtx = object::identity();
-    mtx.Scale(perStep(w, mag));
+    mtx.Scale(mag); // The rules have it for a step already.
     mtx.Rotate_Z(angle);
     mtx.Rotate_Y(-pitch);
     let v = mtx.Get_X_Vector();
@@ -205,7 +208,7 @@ fn reallyCreate(w: &mut Now, d: &GenericObjectCreationNugget, at: &At) -> Option
 
 fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At) {
     // how hard, as a speed that it gets
-    let intensity = perStep(w, d.m_dispositionIntensity);
+    let intensity = d.m_dispositionIntensity;
     let does = |what: DebrisDisposition| d.m_disposition & what.0 as u32 != 0;
     let physics = w[obj].m_physics;
     // Passed in override, use this value for a specific lifetime!!! They will both be zero if no lifetime was specified in the OCL.  It could be in the Object so don't mess with it.
@@ -250,7 +253,7 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
         }
     }
     if d.m_invulnerableTime > 0 {
-        ObjectDefectionHelper_startDefectionTimer(w, obj, d.m_invulnerableTime)
+        Object::goInvulnerable(w, obj, d.m_invulnerableTime)
     }
     if does(DebrisDisposition::INHERIT_VELOCITY)
         && let (Some(from), Some(to)) = (at.source.and_then(|it| w[it].m_physics), physics)

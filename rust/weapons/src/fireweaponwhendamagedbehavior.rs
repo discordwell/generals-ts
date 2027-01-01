@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FireWeaponWhenDamagedBehavior.cpp and FireWeaponWhenDamagedBehavior.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FireWeaponWhenDamagedBehavior.cpp: a thing that fires a weapon where it stands when it is hurt, or all the time, another one for each state of its body.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 use xfer::{Snapshot, Xfer, xferVersion};
@@ -73,9 +75,15 @@ impl FireWeaponWhenDamagedBehavior {
             let isContinuous = data.m_initiallyActive && templates[4..].iter().any(|template| template.is_some());
             constructAsleep(w, this, if isContinuous { UPDATE_SLEEP_NONE } else { UPDATE_SLEEP_FOREVER })
         }),
-        update: Some(|_, _| later("FireWeaponWhenDamagedBehavior.update")),
-        onDamage: Some(|_, _, _| notYet("FireWeaponWhenDamagedBehavior.onDamage")),
-        upgradeImplementation: Some(|_, _| notYet("FireWeaponWhenDamagedBehavior.upgradeImplementation")),
+        upgradeMux: Some(upgradeMux!(FireWeaponWhenDamagedBehavior, FireWeaponWhenDamagedBehaviorModuleData)),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        onDamage: Some(|w, this, damageInfo| Self::onDamage(w, own(this), damageInfo)),
+        upgradeImplementation: Some(|w, this| {
+            let Some(obj) = w.owner::<_, Object>(this) else { return };
+            let mut me = w.be(obj);
+            let mine = me.mine(own::<Self>(this));
+            setWakeFrame(&mut me, mine, UPDATE_SLEEP_NONE)
+        }),
         rows: Some(|w, this, isIn| {
             let this = own::<Self>(this);
             let mut rows = std::mem::take(&mut w[this].m_rows);
@@ -91,7 +99,43 @@ impl FireWeaponWhenDamagedBehavior {
         }),
         ..ModuleClass::of::<Self>()
     };
-    /// Those that belong to it, in the order of the file
+    /// Damage has been dealt, this is an opportunity to react to that damage
+    fn onDamage(w: &mut Now, this: Idx<Self>, damageInfo: &DamageInfo) {
+        let d = data::<FireWeaponWhenDamagedBehaviorModuleData>(w, this);
+        // right type? right amount? (use actual [post-armor] damage dealt)
+        if !w[this].m_upgradeMux.m_upgradeExecuted
+            || !d.m_damageTypes.test(damageInfo.in_.m_damageType)
+            || damageInfo.out.m_actualDamageDealt < d.m_damageAmount
+        {
+            return;
+        }
+        if let Some(obj) = w.owner::<_, Object>(this) {
+            let mut me = w.be(obj);
+            let mine = me.mine(this);
+            Self::fireIfReady(&mut me, mine, 0)
+        }
+    }
+    /// if object fires weapon constantly, figure out which one and do it
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        if !w[this].m_upgradeMux.m_upgradeExecuted {
+            return UPDATE_SLEEP_FOREVER;
+        }
+        Self::fireIfReady(w, this, 4);
+        UPDATE_SLEEP_NONE
+    }
+    /// The weapon for the state of its body, of those from here on
+    fn fireIfReady(w: &mut W, this: Mine<Self>, from: usize) {
+        let me = w.me().idx();
+        let state = Object::getActiveBody(w, me).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState);
+        if let Some(weapon) = *w[this].weapons()[from + state.0 as usize] {
+            let weapon = w.mine(weapon);
+            if Weapon::getStatus(w, weapon.idx()) == WeaponStatus::READY_TO_FIRE {
+                let pos = *w[me].getPosition();
+                Weapon::forceFireWeapon(w, weapon, pos)
+            }
+        }
+    }
+    /// Those that belong to it, in the order of the file: when it is hurt and all the time, each by the state of the body
     fn weapons(&mut self) -> [&mut Option<Idx<Weapon>>; 8] {
         [
             &mut self.m_reactionWeaponPristine,

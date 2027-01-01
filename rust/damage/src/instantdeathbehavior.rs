@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of InstantDeathBehavior.cpp and InstantDeathBehavior.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: InstantDeathBehavior.cpp: whoever dies is gone at once, with one of its effects, one of its wrecks and one of its weapons.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,28 @@ fields! {
 class!(InstantDeathBehavior = classes::INSTANT_DEATH_BEHAVIOR, private, is DieModule BehaviorModule);
 
 impl InstantDeathBehavior {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("InstantDeathBehavior.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(Self::onDie), ..ModuleClass::of::<Self>() };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        let Some(obj) = whoDies(w, this, damageInfo) else { return };
+        if let Some(ai) = w[obj].m_ai {
+            // has another AI already handled us. (hopefully another InstantDeathBehavior)
+            if w[ai].m_isAiDead {
+                return;
+            }
+            markAsDead(w, obj, ai)
+        }
+        let d = data::<InstantDeathBehaviorModuleData>(w, this);
+        if let Some(fx) = oneOf(w, &d.m_fx) {
+            effectOn(&mut w.be(obj), fx, obj)
+        }
+        if let Some(ocl) = oneOf(w, &d.m_ocls) {
+            createForObject(w, ocl, obj, None, 0);
+        }
+        if let Some(weapon) = oneOf(w, &d.m_weapons) {
+            let pos = *w[obj].getPosition();
+            TheWeaponStore_createAndFireTempWeapon(w, weapon, Some(obj), &pos)
+        }
+        TheGameLogic_destroyObject(w, obj)
+    }
 }

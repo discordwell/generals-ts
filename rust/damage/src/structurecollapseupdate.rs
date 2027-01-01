@@ -47,9 +47,7 @@ impl StructureCollapseUpdate {
         let (d, now) = (data::<StructureCollapseUpdateModuleData>(w, this), w.getFrame());
         let Some(obj) = w.owner::<_, Object>(this).filter(|obj| isDieApplicable(w, &d.m_dieMuxData, *obj, damageInfo)) else { return };
         if let Some(ai) = w[obj].m_ai {
-            let mut him = w.be(obj);
-            let ai = him.mine(ai);
-            AIUpdateInterface_markAsDead(&mut him, ai)
+            markAsDead(w, obj, ai)
         }
         // deselect this object for all players.
         GameLogic_deselectObject(w, obj);
@@ -65,16 +63,18 @@ impl StructureCollapseUpdate {
 
     fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
         let (d, now, me) = (data::<StructureCollapseUpdateModuleData>(w, this.idx()), w.getFrame(), w.me());
-        // How it shakes the picture works out from the state and m_currentHeight.
         if w[this].m_collapseState == Collapse::COLLAPSESTATE_STANDING {
             return UPDATE_SLEEP_FOREVER;
         }
         // We are in the dramatic pause between when the building has lost all its hit points and when it starts toppling over.
-        if w[this].m_collapseState == Collapse::COLLAPSESTATE_WAITINGFORCOLLAPSESTART && now >= w[this].m_collapseFrame {
-            w[this].m_collapseState = Collapse::COLLAPSESTATE_COLLAPSING;
-            Self::phase(w, this, StructureCollapsePhaseType::SCPHASE_BURST);
-            let delay = w.int(d.m_minBurstDelay, d.m_maxBurstDelay);
-            w[this].m_burstFrame = now.wrapping_add(delay as u32)
+        if w[this].m_collapseState == Collapse::COLLAPSESTATE_WAITINGFORCOLLAPSESTART {
+            seen::shudder(w, d.m_maxShudder, 0.0);
+            if now >= w[this].m_collapseFrame {
+                w[this].m_collapseState = Collapse::COLLAPSESTATE_COLLAPSING;
+                Self::phase(w, this, StructureCollapsePhaseType::SCPHASE_BURST);
+                let delay = w.int(d.m_minBurstDelay, d.m_maxBurstDelay);
+                w[this].m_burstFrame = now.wrapping_add(delay as u32)
+            }
         }
         // The building is in the process of falling over.
         if w[this].m_collapseState == Collapse::COLLAPSESTATE_COLLAPSING {
@@ -83,7 +83,9 @@ impl StructureCollapseUpdate {
             it.m_currentHeight -= it.m_collapseVelocity;
             // The last product is a double in the C++.
             it.m_collapseVelocity = (it.m_collapseVelocity as f64 - gravity as f64 * (1.0 - d.m_collapseDamping as f64)) as Real;
-            if now >= it.m_burstFrame {
+            let (height, isBurst) = (it.m_currentHeight, now >= it.m_burstFrame);
+            seen::shudder(w, d.m_maxShudder, height);
+            if isBurst {
                 let isBig = w.int(1, d.m_bigBurstFrequency) == 1;
                 Self::phase(w, this, if isBig { StructureCollapsePhaseType::SCPHASE_BURST } else { StructureCollapsePhaseType::SCPHASE_DELAY });
                 let delay = w.int(d.m_minBurstDelay, d.m_maxBurstDelay);
@@ -95,6 +97,12 @@ impl StructureCollapseUpdate {
                 let seen = &mut w[me].m_modelCondition;
                 seen.set(ModelConditionFlagType::MODELCONDITION_RUBBLE, false);
                 seen.set(ModelConditionFlagType::MODELCONDITION_POST_COLLAPSE, true);
+                // doCollapseDoneStuff
+                let me = me.idx();
+                w.then(rank::MAKE, me, move |w| BoneFXUpdate::stopAllBoneFX(w, me));
+                let angle = w[me].getOrientation();
+                setOrientation(w, angle);
+                seen::shudder(w, 0.0, 0.0);
                 return UPDATE_SLEEP_FOREVER;
             }
         }
@@ -109,7 +117,7 @@ impl StructureCollapseUpdate {
     fn doPhaseStuff(w: &mut Now, obj: Obj, d: &StructureCollapseUpdateModuleData, scphase: StructureCollapsePhaseType) {
         let phase = scphase.0 as usize;
         for i in buildNonDupRandomIndexList(w, d.m_fxs[phase].len(), d.m_fxCount[phase]) {
-            seen::effect(&mut w.be(obj), obj, d.m_fxs[phase][i])
+            effectOn(&mut w.be(obj), d.m_fxs[phase][i], obj)
         }
         for i in buildNonDupRandomIndexList(w, d.m_ocls[phase].len(), d.m_oclCount[phase]) {
             createForObject(w, d.m_ocls[phase][i], obj, None, 0);

@@ -40,6 +40,7 @@ impl FXListDie {
                 w[me].m_upgradeMux.m_upgradeExecuted = true
             }
         }),
+        upgradeMux: Some(upgradeMux!(FXListDie, FXListDieModuleData)),
         onDie: Some(Self::onDie),
         ..ModuleClass::of::<Self>()
     };
@@ -49,7 +50,7 @@ impl FXListDie {
         let d = data::<FXListDieModuleData>(w, this);
         // Those that an upgrade turns on or off wait for the upgrades.
         if d.m_initiallyActive {
-            seen::effect(&mut w.be(obj), obj, d.m_defaultDeathFX)
+            effectOn(&mut w.be(obj), d.m_defaultDeathFX, obj)
         }
     }
 }

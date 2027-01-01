@@ -385,7 +385,7 @@ impl ActiveBody {
         let fx = &rules(w).TheDamageFXStore[w[this].m_curDamageFX];
         w[this].m_lastDamageFXDone = kind;
         w[this].m_nextDamageFXTime = now + fx.getDamageFXThrottleTime(kind, level);
-        seen::effect(w, obj, fx.getDamageFXList(kind, damageInfo.out.m_actualDamageDealt, level))
+        effectOn(&mut w.be(obj), fx.getDamageFXList(kind, damageInfo.out.m_actualDamageDealt, level), obj)
     }
 
     /// Of attemptDamage the end: friends of who is hit go after who has done it, if their player wants that.

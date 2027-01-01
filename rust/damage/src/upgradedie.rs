@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of UpgradeDie.cpp and UpgradeDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: UpgradeDie.cpp: what an upgrade has made is gone, so whoever made it can have the upgrade once more.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,16 @@ fields! {
 class!(UpgradeDie = classes::UPGRADE_DIE, private, is DieModule BehaviorModule);
 
 impl UpgradeDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("UpgradeDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(Self::onDie), ..ModuleClass::of::<Self>() };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        let Some(obj) = whoDies(w, this, damageInfo) else { return };
+        // Look for the object that created me, and for the upgrade.
+        let Some(producer) = w.findObjectByID(w[obj].m_producerID) else { return };
+        let name = &data::<UpgradeDieModuleData>(w, this).m_upgradeName;
+        let upgrade = rules(w).TheNameKeyGenerator.findKey(name).map_or(UpgradeTemplateRef::NONE, |key| rules(w).findUpgradeByKey(key));
+        if upgrade.is_some() && w[producer].m_objectUpgradesCompleted.testForAll(rules(w).TheUpgradeCenter[upgrade].m_upgradeMask) {
+            Object_removeUpgrade(w, producer, upgrade)
+        }
+    }
 }

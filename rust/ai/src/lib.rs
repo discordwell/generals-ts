@@ -33,6 +33,7 @@ pub use turretai::*;
 pub fn fill() {
     use object::{AIUpdateInterface, TurretAI, slots};
     slots::AIUpdateInterface_markAsDead.fill(AIUpdateInterface::markAsDead);
+    slots::AIUpdateInterface_getGoalObject.fill(AIStateMachine::getGoalObject);
     slots::AIUpdateInterface_doPathfind.fill(AIUpdateInterface::doPathfind);
     slots::AIUpdateInterface_processCollision.fill(AIUpdateInterface::processCollision);
     slots::AIUpdateInterface_getNextMoodTarget.fill(AIUpdateInterface::getNextMoodTarget);

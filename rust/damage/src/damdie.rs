@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DamDie.cpp and DamDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DamDie.cpp: the dam breaks, and the water behind it begins to flow.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +32,17 @@ fields! {
 class!(DamDie = classes::DAM_DIE, private, is DieModule BehaviorModule);
 
 impl DamDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("DamDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(Self::onDie), ..ModuleClass::of::<Self>() };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        if whoDies(w, this, damageInfo).is_none() {
+            return;
+        }
+        // enable all the water wave objects on the map
+        let mut waves: Vec<Obj> = w.all::<Object>().filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_WAVEGUIDE)).collect();
+        waves.sort_by_key(|it| std::cmp::Reverse(w.number(*it)));
+        for wave in waves {
+            Object_clearDisabled(w, wave, DisabledType::DISABLED_DEFAULT);
+        }
+    }
 }

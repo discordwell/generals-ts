@@ -16,11 +16,12 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FirestormDynamicGeometryInfoUpdate.cpp and FirestormDynamicGeometryInfoUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FirestormDynamicGeometryInfoUpdate.cpp: a firestorm grows and shrinks, and burns whoever is in it every so often.
 
 use crate::*;
 use enums::*;
 use fields::fields;
+use math::basetype::Coord3D;
 use object::*;
 
 fields! {
@@ -38,5 +39,56 @@ fields! {
 class!(FirestormDynamicGeometryInfoUpdate = classes::FIRESTORM_DYNAMIC_GEOMETRY_INFO_UPDATE, private, is DynamicGeometryInfoUpdate UpdateModule BehaviorModule);
 
 impl FirestormDynamicGeometryInfoUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("FirestormDynamicGeometryInfoUpdate.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { update: Some(|w, this| Self::update(w, this.cast())), ..ModuleClass::of::<Self>() };
+
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        DynamicGeometryInfoUpdate::update(w, this.up());
+        // get out of here if we haven't fired yet
+        if w[this].m_startingDelayCountdown > 0 {
+            return UPDATE_SLEEP_NONE;
+        }
+        let (d, now, me) = (data::<FirestormDynamicGeometryInfoUpdateModuleData>(w, this.idx()), w.getFrame(), w.me());
+        let pos = *w[me].getPosition();
+        // start effects for the first time. How wide the particles rise follows from the size of the thing.
+        if !w[this].m_effectsFired {
+            // On the ground, but note that we add a small amount to it to avoid particles from the system (especially flat XY particles) from popping up through the terrain
+            let z = d.m_particleOffsetZ + TerrainLogic_getLayerHeight(w, pos.x, pos.y, PathfindLayerEnum::LAYER_GROUND);
+            for (i, system) in d.m_particleSystem.iter().enumerate() {
+                seen::smoke(w, *system, &Coord3D { x: 0.0, y: 0.0, z: z - pos.z }, i as u32)
+            }
+            effectOn(w, d.m_fxList, me.idx());
+            w[this].m_effectsFired = true
+        }
+        // when we first start running backward ... make a scorch mark
+        if w[this].m_switchedDirections && !w[this].m_scorchPlaced {
+            seen::scorch(w, &pos, d.m_scorchSize);
+            w[this].m_scorchPlaced = true
+        }
+        // scan and do some damage every once in a while
+        if now.wrapping_sub(w[this].m_lastDamageFrame) as Real >= d.m_delayBetweenDamageFrames {
+            Self::doDamageScan(w, d);
+            w[this].m_lastDamageFrame = now
+        }
+        UPDATE_SLEEP_NONE
+    }
+
+    fn doDamageScan(w: &mut W, d: &FirestormDynamicGeometryInfoUpdateModuleData) {
+        let me = w.me().idx();
+        let damage = DamageInfoInput {
+            m_damageType: DamageType::DAMAGE_FLAME,
+            m_deathType: DeathType::DEATH_BURNED,
+            m_sourceID: w.getID(me),
+            m_amount: d.m_damageAmount,
+            ..Default::default()
+        };
+        let (pos, range) = (*w[me].getPosition(), w[me].m_geometryInfo.getBoundingCircleRadius());
+        if range == 0.0 {
+            return;
+        }
+        // it's too high above us. skip it.
+        let isLow = |it: Obj| w[it].getPosition().z <= pos.z + d.m_maxHeightForDamage;
+        for (other, _) in iterateObjectsInRange(w, Around::Pos(pos), range, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D, isLow) {
+            hit(w, other, damage)
+        }
+    }
 }
