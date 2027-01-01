@@ -3806,6 +3806,9 @@ function getAllPlayerMasks(): number[] {
   return allPlayerMasks
 }
 
+/** Not in the C++. In so many cells from this one all of the map lies. A larger circle, as a map can ask for, has no more cells on it, and takes for ever. */
+const wholeMapFrom = ({ m_cellCountX, m_cellCountY }: PartitionManager, x: number, y: number): number => m_cellCountX + m_cellCountY + Math.abs(x) + Math.abs(y)
+
 /** What the four functions for the shroud share: they differ only in the line that is drawn for each player of the mask. */
 function affectShroud(
   manager: PartitionManager, centerX: number, centerY: number, radius: number, playerMask: number,
@@ -3816,7 +3819,7 @@ function affectShroud(
   let cellRadius = manager.worldToCellDist(radius)
   if (cellRadius < 1) cellRadius = 1
 
-  const circle = new DiscreteCircle(refX.value, refY.value, cellRadius)
+  const circle = new DiscreteCircle(refX.value, refY.value, Math.min(cellRadius, wholeMapFrom(manager, refX.value, refY.value)))
 
   for (let currentIndex = G.ThePlayerList!.getPlayerCount() - 1; currentIndex >= 0; currentIndex--) {
     // Object's Look is the one who knows about allies.  Anyone can pask a player mask to me and all
@@ -3842,7 +3845,7 @@ function affectThreatOrValue(
 
   const fCellRadius = INT_TO_REAL(cellRadius + 1)
 
-  const circle = new DiscreteCircle(refX.value, refY.value, cellRadius)
+  const circle = new DiscreteCircle(refX.value, refY.value, Math.min(cellRadius, wholeMapFrom(manager, refX.value, refY.value)))
 
   threatValueParms.radius = fCellRadius
   threatValueParms.threatOrValue = threatOrValue

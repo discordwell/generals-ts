@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -393,4 +393,17 @@ test('a wave and a camera on a way that leads back into itself come to an end', 
   } as never)
   W3DView.prototype.moveCameraAlongWaypointPath.call(view, first!, 1000, 0, false, 0, 0)
   assert.ok(isSet)
+})
+
+test('who sees farther than the map sees all of it, and no more', () => {
+  const WIDE = 30, HIGH = 20, manager = new PartitionManager()
+  Object.assign(manager, { m_cellSize: 40, m_cellSizeInv: Math.fround(1 / 40), m_cellCountX: WIDE, m_cellCountY: HIGH, m_totalCellCount: WIDE * HIGH })
+  const seen = new Uint8Array(WIDE * HIGH)
+  manager.m_cells = Array.from({ length: seen.length }, (_, i) => ({ addLooker: () => void seen[i]!++ })) as never
+  G.ThePartitionManager = manager
+  G.ThePlayerList = standIn<typeof G.ThePlayerList>({ getPlayerCount: () => 1, getNthPlayer: () => ({ getPlayerMask: () => 1 }) } as never)
+  const look = (x: number, y: number, far: number): number => { seen.fill(0); manager.doShroudReveal(x, y, far, 1); return seen.reduce((sum, n) => sum + n, 0) }
+  const all = WIDE * HIGH, some = look(600, 400, 150)
+  assert.ok(some > 20 && some < all)
+  for (const [x, y] of [[600, 400], [0, 0], [-4000, 9000]] as const) for (const far of [20_000, 1e9]) assert.equal(look(x, y, far), all, `${x} ${y} ${far}`)
 })

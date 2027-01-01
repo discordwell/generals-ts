@@ -1,7 +1,7 @@
 //! What each player sees, held against the counters of the original: one for each player and cell.
 
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, Region3D};
 use object::*;
 use partition::PartitionManager;
 use std::sync::Arc;
@@ -321,4 +321,24 @@ fn what_many_players_see_can_be_saved() {
         assert_eq!(load.position(), save.data.len());
         assert!(levels(one.the(), players) == levels(other.the(), players), "{players}")
     }
+}
+
+/// A map can say that somebody sees a thousand million far.
+#[test]
+fn who_sees_farther_than_the_map_sees_all_of_it_at_once() {
+    let world = Region3D { lo: Coord3D::default(), hi: Coord3D { x: 1200.0, y: 800.0, z: 0.0 } };
+    let cells = partition::Cells::new(world, 40.0);
+    let seen = |x: Real, y: Real, far: Real| {
+        let mut count = 0;
+        cells.circleCells(x, y, far, |row| count += row.len());
+        count
+    };
+    assert!((20..cells.count()).contains(&seen(600.0, 400.0, 150.0)));
+    let start = std::time::Instant::now();
+    for (x, y) in [(600.0, 400.0), (0.0, 0.0), (-4000.0, 9000.0)] {
+        for _ in 0..200 {
+            assert_eq!((seen(x, y, 20_000.0), seen(x, y, 1e9)), (cells.count(), cells.count()))
+        }
+    }
+    assert!(start.elapsed().as_secs() < 2)
 }

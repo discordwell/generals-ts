@@ -83,7 +83,10 @@ impl Cells {
     }
     /// DiscreteCircle: its rows, each once, with the cells from the first to the second.
     pub fn circle(&self, x: Real, y: Real, radius: Real, mut row: impl FnMut(i32, i32, i32)) {
-        let ((centerX, centerY), cells) = (self.worldToCell(x, y), self.worldToCellDist(radius).max(1));
+        let (centerX, centerY) = self.worldToCell(x, y);
+        // Not in the C++. In so many cells all of the map lies: a larger circle, as a map can ask for, has no more cells on it.
+        let wholeMap = [self.m_cellCountX, self.m_cellCountY, centerX, centerY].iter().fold(0i32, |sum, it| sum.saturating_add(it.saturating_abs()));
+        let cells = self.worldToCellDist(radius).max(1).min(wholeMap.max(1));
         // Uses Bresenham to generate points.
         let (mut x, mut y, mut d) = (0, cells, (1 - cells) << 1);
         while y >= 0 {
