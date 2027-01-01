@@ -7,11 +7,12 @@
  *       somebody opens the link in the middle, takes the army of a computer, gives an order, loads his page again, and sits in this slot when the match is over
  *
  *   node tools/outagain.ts <folder> --crowd 30 --out-of 20 [--players 32]
- *       one page hosts, and so many people without one come by the link (tools/crowd.ts), so many of whom are out within two minutes and play beside the match. It is over after --seconds, and the next one begins with all of them
+ *       one page hosts, and so many people without one come by the link (tools/crowd.ts), so many of whom are out within two minutes, or within --out-within SECONDS, and play beside the match. It is over after --seconds, and the next one begins with all of them
  *
  * --program FILE   rust/host, built before (rust/x run host where): a machine plays the first match for all
  * --beside         and a second one plays matches of more than eight beside it
  * --watching 180   whoever watches sees it so many seconds later
+ * --engine ts      without the one in Rust: for up to eight, and nobody who comes late
  * --draws 2        so many of the guests draw. The others cost nothing but their engine
  * --seconds 60     of the match, before somebody comes late
  * --out FOLDER     for pictures: .audit/outagain
@@ -30,7 +31,7 @@ import type { Room } from '../src/net/protocol.ts'
 import { serve } from './page.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  late: { type: 'boolean', default: false }, guests: { type: 'string', default: '3' }, lost: { type: 'string', default: '3' }, crowd: { type: 'string' }, 'out-of': { type: 'string', default: '0' }, players: { type: 'string', default: '' }, draws: { type: 'string', default: '2' }, seconds: { type: 'string', default: '60' }, watching: { type: 'string' }, program: { type: 'string' }, beside: { type: 'boolean', default: false }, out: { type: 'string', default: '.audit/outagain' },
+  late: { type: 'boolean', default: false }, guests: { type: 'string', default: '3' }, lost: { type: 'string', default: '3' }, crowd: { type: 'string' }, 'out-of': { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, players: { type: 'string', default: '' }, draws: { type: 'string', default: '2' }, seconds: { type: 'string', default: '60' }, watching: { type: 'string' }, program: { type: 'string' }, beside: { type: 'boolean', default: false }, engine: { type: 'string', default: 'rust' }, out: { type: 'string', default: '.audit/outagain' },
 } })
 if (!given) throw new Error('usage: node tools/outagain.ts <folder of Zero Hour> [--late], see the head of this file')
 const folder = withOurMaps(resolve(given)), out = resolve(values.out)
@@ -39,13 +40,16 @@ declare const Engine: typeof import('../src/engine/all.ts')
 const begun = performance.now(), sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const say = (text: string): void => console.log(`${((performance.now() - begun) / 1000).toFixed(1).padStart(6)}  ${text}`)
 
-const machines: ChildProcess[] = []
+const machines: ChildProcess[] = [], havePlayed = new Set<string>()
 if (values.program) {
   const port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
   writeFileSync(join(out, 'key'), key)
   for (const [i, name] of (values.beside ? ['machine', 'machine beside'] : ['machine']).entries()) {
     const machine = spawn(resolve(values.program), ['stand', `port=${port + 2 * i}`, `key=${join(out, 'key')}`, `save=${join(out, `host-${i}`)}`], { env: { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') }, stdio: ['ignore', 'pipe', 'pipe'] })
-    for (const stream of [machine.stdout!, machine.stderr!]) createInterface(stream).on('line', line => say(`[${name}] ${line.slice(0, 200)}`))
+    for (const stream of [machine.stdout!, machine.stderr!]) createInterface(stream).on('line', line => {
+      say(`[${name}] ${line.slice(0, 200)}`)
+      if (line.includes('the match begins')) havePlayed.add(name)
+    })
     machines.push(machine)
   }
   Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}${values.beside ? `,beside=ws://127.0.0.1:${port + 2}` : ''}`, MACHINES_KEY: key })
@@ -71,7 +75,7 @@ class Visitor {
     if (!draws) await context.addInitScript(() => void Object.assign(window, { isBlind: true }))
     page.on('console', message => { if (message.type() === 'error') say(`[${name}'s page] ${message.text().slice(0, 300)}`) })
     page.on('pageerror', error => say(`[${name}'s page] ${String(error).slice(0, 300)}`))
-    await page.goto(`${address}${code}#${ticket}`)
+    await page.goto(`${address}${code}?engine=${values.engine}#${ticket}`)
     await page.locator('#play').click({ timeout: 60_000 })
     return new Visitor(name, page, draws)
   }
@@ -192,6 +196,7 @@ async function someAreOut(browser: Browser): Promise<void> {
   await sleep(1500)
   await first.shot('1-out')
   await watcher.clicks(`${PANEL} button`, 'Watch')
+  if (values.engine === 'rust') watcher.say(`watches, and has the list after ${await watcher.until('the list beside the picture', () => watcher.sees('.armies header'), 20)}: ${await watcher.reads('.armies header')}`)
   for (const guest of beside) await guest.clicks(`${PANEL} button.main`)
   for (const guest of beside) guest.say(`is beside it after ${await guest.until('the room beside it', guest.isBeside)}`)
   await sleep(4000)
@@ -203,6 +208,7 @@ async function someAreOut(browser: Browser): Promise<void> {
   for (const guest of beside) guest.say(`plays beside it after ${await guest.until('the match beside it', guest.plays, 200)}`)
   await sleep(5000)
   await first.shot('3-plays')
+  check(!values.beside || beside.length <= 8 || havePlayed.has('machine beside'), 'the second machine does not play their match')
   await host.ask(() => Engine.G.TheLAN!.RequestEnd())
   say('the large match is over')
   for (const guest of beside) {
@@ -229,7 +235,7 @@ async function someAreOut(browser: Browser): Promise<void> {
 
 async function manyAreOut(browser: Browser): Promise<void> {
   const people = Number(values.crowd), host = await makeRoom(browser, Number(values.players) || people + 1, false), { code } = await host.room()
-  const crowd = spawn(process.execPath, [join(import.meta.dirname, 'crowd.ts'), `${address}${code}`, '--people', String(people), '--within', '30', '--out', values['out-of'], '--minutes', '0', '--matches', '2'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const crowd = spawn(process.execPath, [join(import.meta.dirname, 'crowd.ts'), `${address}${code}`, '--people', String(people), '--within', '30', '--out', values['out-of'], '--out-within', values['out-within'], '--minutes', '0', '--matches', '2'], { stdio: ['ignore', 'pipe', 'inherit'] })
   const isOver = new Promise(done => crowd.once('exit', done))
   createInterface(crowd.stdout!).on('line', line => say(`[crowd] ${line}`))
   await host.until('the last of them', async () => (await host.room()).people.length === people + 1)
@@ -240,6 +246,7 @@ async function manyAreOut(browser: Browser): Promise<void> {
     for (const end = performance.now() + Number(values.seconds) * 1000; performance.now() < end; await sleep(2000)) most = Math.max(most, (await host.room()).beside ?? 0)
     say(`so many played beside it at once: ${most}`)
     check(most === Number(values['out-of']), 'not all who are out have found a room beside it')
+    if (values.beside) say(`the second machine ${havePlayed.has('machine beside') ? 'has played for more than eight of them' : 'was not needed: no eight of them waited at once'}`)
     await host.ask(() => Engine.G.TheLAN!.RequestEnd())
     await host.presses(OK, 90)
     await host.until('the room', host.isInFirst, 60)
@@ -302,6 +309,6 @@ try {
   await browser.close()
   for (const machine of machines) machine.kill()
   server.close()
-  for (const left of ['host-0', 'host-1', 'key']) rmSync(join(out, left), { recursive: true, force: true })
+  for (const left of ['host-0', 'host-1', 'host-0-past', 'host-1-past', 'key']) rmSync(join(out, left), { recursive: true, force: true })
 }
 process.exit()

@@ -7,7 +7,7 @@
 //   --late N          so many are never ready: the host starts without them, or waits
 //   --gone N          so many lose their lines in the middle of the match, for 5 to 40 seconds
 //   --lead N          so many go for good after half a minute of the match, so that computers have armies and there is a war. They stay in the room
-//   --out N           so many give up one after the other in the first two minutes of a match and play others beside it with those who are out (docs/multiplayer.md, "Beside a large match"), each to its end. They are back for the next one
+//   --out N           so many give up one after the other from second 20 of a match on, within --out-within 100 seconds, and play others beside it with those who are out (docs/multiplayer.md, "Beside a large match"), each to its end. They are back for the next one
 //   --minutes LIST    of each match, until all of them give up, and the host is left, but for those whose armies computers lead. 0: they stay until it is over
 //   --seed N          who does what
 // It ends when so many matches are over, or the room is.
@@ -23,7 +23,7 @@ import { codeIn } from '../src/net/words.ts'
 import { Guest } from '../src/seen/guest.ts'
 
 const { values, positionals: [link] } = parseArgs({ allowPositionals: true, options: {
-  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, out: { type: 'string', default: '0' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
+  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, out: { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 if (!link) throw new Error('usage: node tools/crowd.ts LINK [--people 56] [--within 120], see the head of this file')
 const people = Number(values.people), within = Number(values.within) * 1000, lengths = values.minutes.split(',').map(Number), matches = Number(values.matches), dice = new Dice(Number(values.seed))
@@ -107,7 +107,7 @@ class Visitor {
     this.talksAt = dice.chance(0.4) ? this.opensAt + dice.between(3000, 30_000) : null
     this.isLate = number < Number(values.late)
     this.leads = number >= people - Number(values.lead)
-    this.outAt = number < people - Number(values.lead) && number >= people - Number(values.lead) - Number(values.out) ? dice.between(20_000, 120_000) : null
+    this.outAt = number < people - Number(values.lead) && number >= people - Number(values.lead) - Number(values.out) ? 20_000 + dice.between(0, 1000 * Number(values['out-within'])) : null
     this.goneAt = !this.isLate && number < Number(values.late) + Number(values.gone) ? dice.between(60_000, 120_000) : null
   }
   private counted(): ReturnType<typeof abreast> {
@@ -155,6 +155,8 @@ class Visitor {
   /** What somebody does who is out: to a room beside the large match, and back when that is over and his own too. Whether he goes now */
   private goesBeside(client: Client, room: Room, now: number): boolean {
     if (room.main) {
+      // He reads what stands there before he is ready.
+      if (this.pressedAt > 0) this.askedAt = now - began + dice.between(3000, 30_000)
       if (this.pressedAt > 0) this.asides.push((now - this.pressedAt) / 1000)
       this.pressedAt = 0
       if (room.main.isPlaying) return false
