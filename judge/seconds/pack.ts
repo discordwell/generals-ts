@@ -1,9 +1,9 @@
 /** Lays cells side by side into scenes, and takes what happened apart again. */
 import type { Cell } from './cells.ts'
 import { Log } from './reading.ts'
-import type { Line, Scene, Word } from './scene.ts'
+import { type Line, readLine, type Scene, type Word } from './scene.ts'
 
-export const WIDTHS = [2000, 6000]
+export const WIDTHS = [2000, 3000, 6000]
 /** Behind the two bases. */
 const LEFT = 700, EDGE = 60
 /** Numbers of a cell's own things begin here for the next one. */
@@ -15,14 +15,17 @@ export interface Packed { scene: Scene; cells: { cell: Cell; x: number; y: numbe
 export function pack(cells: readonly Cell[], sides: readonly [string, string]): Packed[] {
   const groups = new Map<string, Cell[]>()
   for (const cell of cells) {
-    const key = [cell.end, cell.faction ?? '', ...cell.upgrades ?? []].join()
+    // Each kind of measurement by itself, so that one alone gives the same as all together.
+    const key = [cell.about, cell.end.toFixed(1), cell.faction ?? '', ...cell.shared ?? []].join()
     ;(groups.get(key) ?? groups.set(key, []).get(key)!).push(cell)
   }
   const packed: Packed[] = []
   for (const group of groups.values()) {
     const waiting = group.toSorted((a, b) => b.reach - a.reach)
     while (waiting.length) {
-      const [first] = waiting, width = !first!.alone && waiting.reduce((sum, cell) => sum + (2 * cell.reach) ** 2, 0) > 0.6 * (WIDTHS[0]! - LEFT) * (WIDTHS[0]! - 2 * EDGE) ? WIDTHS[1]! : WIDTHS[0]!
+      const [first] = waiting, area = waiting.reduce((sum, cell) => sum + (2 * cell.reach) ** 2, 0)
+      // The smallest map on which the largest cell finds room, and, if they may lie side by side, all of them.
+      const width = WIDTHS.find(width => LEFT + 2 * first!.reach + EDGE <= width && (first!.alone || area < 0.6 * (width - LEFT) * (width - 2 * EDGE))) ?? WIDTHS.at(-1)!
       const inside: Packed['cells'] = []
       // Row by row, each as high as the largest in it.
       let x = LEFT, y = EDGE, high = 0
@@ -34,8 +37,8 @@ export function pack(cells: readonly Cell[], sides: readonly [string, string]): 
         inside.push({ cell: waiting.shift()!, x: x + size / 2, y: y + size / 2 })
         x += size
       }
-      const { end, upgrades = [], faction } = inside[0]!.cell
-      const lines: Line[] = [...upgrades.map((name): Line => [0, 'upgrade', 1, name]), [0, 'energy', 1, 100000], [0, 'energy', 2, 100000]]
+      const { end, shared = [], faction } = inside[0]!.cell, sciences = new Set(inside.flatMap(({ cell }) => cell.sciences ?? []))
+      const lines: Line[] = [...[...shared, ...[...sciences].map(name => `science 1 ${name}`)].map(text => readLine(`0 ${text}`)), [0, 'energy', 1, 100000], [0, 'energy', 2, 100000]]
       inside.forEach(({ cell, x, y }, i) => lines.push(...cell.lines({ n: number => EACH * (i + 1) + number, x: dx => x + dx, y: dy => y + dy })))
       packed.push({ scene: { name: `${packed.length + 1}`, width, factions: [faction ?? sides[0], sides[1]], end, lines: lines.sort((a, b) => a[0] - b[0]) }, cells: inside })
     }

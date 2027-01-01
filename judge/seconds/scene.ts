@@ -18,13 +18,16 @@
  *   0 energy 1 100                    so much more power than his buildings make
  *   0 ready 5                         its special powers need no more waiting
  *   0 watch 5                         from here on its place is told in each step
+ *   0 follow 5                        and that of whatever it makes
+ *   0 bonus 5 NAME                    a condition of WeaponBonusConditionType
+ *   1 kill 5                          it dies
  *   0 remove 5                        it is gone, without dying
  *
  * and orders, as a player gives them:
  *
  *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | guard 5 X Y | stop 5 | weapon 5 SLOT
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
- *   1 enter 5 6 | leave 6 (all go out) | power 5 POWER [6 | X Y] [OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
+ *   1 enter 5 6 | leave 6 (all go out) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
  *
  * The answer has a line for each thing that happens, its second first. In a step that begins at second T orders of T are carried out, and all that comes of the step is said with T.
  *
@@ -32,10 +35,11 @@
  *   T born 12 KIND PLAYER X Y Z 5     there is something new, made by 5, or 0. Its number is the engine's
  *   T dead 5 | gone 5                 it dies; it is taken out of the world
  *   T taken 7 1000012                 7 is the one who had this number
+ *   T whole 5 480                     with this health it begins: nobody has done anything to it
  *   T health 5 480                    its health is another one than in the step before
  *   T subdued 5 100                   so much harm that only disables
- *   T state 5 STEALTHED DISABLED_EMP  all that it is now, by the names of ObjectStatusTypes and DisabledType, when that has changed
- *   T place 5 X Y Z ANGLE             T turret 5 ANGLE PITCH
+ *   T state 5 STEALTHED DISABLED_EMP  all that it is now, by the names of ObjectStatusTypes, DisabledType and, with BONUS_ before them, WeaponBonusConditionType, when that has changed
+ *   T place 5 X Y Z ANGLE             T turret 5 ANGLE PITCH            T ammo 5 SLOT COUNT, when it has changed
  *   T has 1 UPGRADE                   the player has this upgrade now, or the thing: has 5 UPGRADE
  *   T rank 5 1 | owner 5 2 | in 5 6 (0 for nobody) | built 5 0.5 | money 1 5000 | energy 1 MADE USED | power 5 POWER ready | waiting
  */
@@ -46,3 +50,8 @@ export interface Scene { name: string; width: number; factions: readonly [string
 const words = (text: string): Word[] => text.split(' ').map(word => (word !== '' && !Number.isNaN(Number(word)) ? Number(word) : word))
 export const writeScene = ({ name, width, factions, end, lines }: Scene): string => [`scene ${name} ${width} ${factions.join(' ')}`, ...lines.map(line => line.join(' ')), `end ${end}`, ''].join('\n')
 export const readLine = (text: string): Line => words(text) as Line
+export function readScene(text: string): Scene {
+  const [head, ...rest] = text.split('\n').filter(line => line.trim() && !line.startsWith('#')).map(readLine) as unknown as Word[][], end = rest.pop()!
+  const [, name, width, one, two] = head as [string, Word, number, string, string]
+  return { name: String(name), width, factions: [one, two], end: end[1] as number, lines: rest as unknown as Line[] }
+}

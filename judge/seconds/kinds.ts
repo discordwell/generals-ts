@@ -1,13 +1,13 @@
 /** What there is to be measured, read from the player's own files by the engine in TypeScript: every thing that can fight, move, be built or be bought, in both games. It only says what is worth a scene; all numbers come from playing. */
 import {
-  type ArmorTemplate, G, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, UpgradeMuxData, type UpgradeTemplate,
+  type ArmorTemplate, type CommandButton, G, KEYNAME, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, UpgradeMuxData, type UpgradeTemplate,
   UpgradeType, WeaponSetType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import { buttonsOf } from '../people.ts'
 
 const LOGIC = 30
 
-export interface WeaponKind { name: string; slot: number; range: number; least: number; anti: number; /** Seconds until it has fired twice and loaded once. */ cycle: number; radius: number }
+export interface WeaponKind { name: string; slot: number; range: number; least: number; anti: number; /** Seconds until it has fired twice and loaded once. */ cycle: number; radius: number; projectile: ThingTemplate | null }
 export interface Kind {
   /** Ours: the place in the list. */
   number: number
@@ -19,6 +19,8 @@ export interface Kind {
   /** By the conditions under which it has them. */
   weapons: { when: string; weapons: WeaponKind[] }[]
   range: number
+  /** How far it shoots or looks for somebody. */
+  sight: number
   moves: boolean
   flies: boolean
   /** Above the ground, when it stands still in the air. */
@@ -27,9 +29,12 @@ export interface Kind {
   upgrades: string[][]
   modules: { name: string; data: ModuleData }[]
   powers: SpecialPowerTemplate[]
+  /** What can be clicked on it. */
+  buttons: CommandButton[]
   /** Who has a button for it. */
   makers: string[]
 }
+export interface Offer { kind: Kind; maker: Kind }
 export interface Faction { name: string; side: string; template: PlayerTemplate }
 
 export const factions = (): Faction[] => G.ThePlayerTemplateStore!.m_playerTemplates.filter(t => t.isPlayableSide() && t.getStartingBuilding() !== '').map(t => ({ name: t.getName(), side: t.getSide(), template: t }))
@@ -38,7 +43,7 @@ function* templates(): Generator<ThingTemplate> { for (let t = G.TheThingFactory
 export function* allUpgrades(): Generator<UpgradeTemplate> { for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext()) yield u }
 
 const weaponOf = (weapon: WeaponTemplate, slot: number): WeaponKind => ({
-  name: weapon.getName(), slot, range: weapon.getUnmodifiedAttackRange(), least: weapon.m_minimumAttackRange, anti: weapon.getAntiMask(), radius: Math.max(weapon.m_primaryDamageRadius, weapon.m_secondaryDamageRadius),
+  name: weapon.getName(), slot, range: weapon.getUnmodifiedAttackRange(), least: weapon.m_minimumAttackRange, anti: weapon.getAntiMask(), projectile: weapon.getProjectileTemplate(), radius: Math.max(weapon.m_primaryDamageRadius, weapon.m_secondaryDamageRadius),
   cycle: (2 * weapon.m_maxDelayBetweenShots + Math.max(0, Math.min(weapon.getClipSize(), 60) - 1) * weapon.m_maxDelayBetweenShots + weapon.m_clipReloadTime + weapon.m_preAttackDelay) / LOGIC,
 })
 
@@ -71,23 +76,25 @@ export function listKinds(): Kind[] {
   for (const t of templates()) if (isWorth(t) && sides.has(t.getDefaultOwningSide())) order.add(t)
   for (const t of templates()) if (isWorth(t)) order.add(t)
 
-  return [...order].map((template, number): Kind => {
-    const is = (...kinds: K[]): boolean => kinds.every(kind => template.isKindOf(kind)), modules = template.getBehaviorModuleInfo().m_info.map(({ first, second }) => ({ name: first, data: second }))
-    const weapons = template.m_weaponTemplateSets.map(set => ({ when: SETS.filter(([, bit]) => set.m_types.test(bit)).map(([name]) => name).join(' '), weapons: set.m_template.flatMap((weapon, slot) => (weapon ? [weaponOf(weapon, slot)] : [])) })).filter(set => set.weapons.length > 0)
-    const upgrades = new Map<string, string[]>()
-    for (const { data } of modules) {
-      const mux = data instanceof UpgradeMuxData ? data : (data as { m_upgradeMuxData?: UpgradeMuxData }).m_upgradeMuxData
-      if (!mux) continue
-      const names = [...new Set([...mux.m_activationUpgradeNames, ...mux.m_triggerUpgradeNames])].sort()
-      for (const list of mux.m_requiresAllTriggers ? [names] : names.map(name => [name])) if (list.length) upgrades.set(list.join(), list)
-    }
-    const locomotors = template.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []
-    return {
-      number, name: template.getName(), side: template.getDefaultOwningSide(), template, is, radius: template.getTemplateGeometryInfo().getBoundingCircleRadius(), weapons, range: Math.max(0, ...weapons.flatMap(set => set.weapons.map(weapon => weapon.range))),
-      moves: locomotors.length > 0 && !is(K.KINDOF_IMMOBILE), flies: is(K.KINDOF_AIRCRAFT), height: Math.max(0, ...locomotors.map(locomotor => locomotor?.m_preferredHeight ?? 0)), upgrades: [...upgrades.values()], modules,
-      powers: modules.flatMap(({ data }) => (data instanceof SpecialPowerModuleData && data.m_specialPowerTemplate ? [data.m_specialPowerTemplate] : [])), makers: [...makers.get(template) ?? []],
-    }
-  })
+  return [...order].map((template, number) => kindOf(template, number, [...makers.get(template) ?? []]))
+}
+
+export function kindOf(template: ThingTemplate, number: number, makers: string[] = []): Kind {
+  const is = (...kinds: K[]): boolean => kinds.every(kind => template.isKindOf(kind)), modules = template.getBehaviorModuleInfo().m_info.map(({ first, second }) => ({ name: first, data: second }))
+  const weapons = template.m_weaponTemplateSets.map(set => ({ when: SETS.filter(([, bit]) => set.m_types.test(bit)).map(([name]) => name).join(' '), weapons: set.m_template.flatMap((weapon, slot) => (weapon ? [weaponOf(weapon, slot)] : [])) })).filter(set => set.weapons.length > 0)
+  const upgrades = new Map<string, string[]>()
+  for (const { data } of modules) {
+    const mux = data instanceof UpgradeMuxData ? data : (data as { m_upgradeMuxData?: UpgradeMuxData }).m_upgradeMuxData
+    if (!mux) continue
+    const names = [...new Set([...mux.m_activationUpgradeNames, ...mux.m_triggerUpgradeNames])].sort()
+    for (const list of mux.m_requiresAllTriggers ? [names] : names.map(name => [name])) if (list.length) upgrades.set(list.join(), list)
+  }
+  const locomotors = template.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []
+  return {
+    number, name: template.getName(), side: template.getDefaultOwningSide(), template, is, radius: template.getTemplateGeometryInfo().getBoundingCircleRadius(), weapons, range: Math.max(0, ...weapons.flatMap(set => set.weapons.map(weapon => weapon.range))),
+    sight: Math.max(100, template.m_visionRange, ...weapons.flatMap(set => set.weapons.map(weapon => Math.min(weapon.range, 1000)))), buttons: buttonsOf(template.friend_getCommandSetString()), moves: locomotors.length > 0 && !is(K.KINDOF_IMMOBILE), flies: is(K.KINDOF_AIRCRAFT), height: Math.max(0, ...locomotors.map(locomotor => locomotor?.m_preferredHeight ?? 0)), upgrades: [...upgrades.values()], modules,
+    powers: modules.flatMap(({ data }) => (data instanceof SpecialPowerModuleData && data.m_specialPowerTemplate ? [data.m_specialPowerTemplate] : [])), makers,
+  }
 }
 
 export const upgradeNamed = (name: string): UpgradeTemplate | null => G.TheUpgradeCenter!.findUpgrade(name)
@@ -105,4 +112,35 @@ export function armours(kinds: readonly Kind[]): { armour: string; kind: Kind }[
 function nameOfArmour(armour: ArmorTemplate): string {
   for (const [key, template] of G.TheArmorStore!.m_armorTemplates) if (template === armour) return G.TheNameKeyGenerator!.keyToName(key as never)
   return '?'
+}
+
+/** What a side can have, each thing with the first who makes it. */
+export function offers(faction: Faction, kinds: readonly Kind[]): Offer[] {
+  const named = new Map(kinds.map(kind => [kind.name, kind])), found = new Map<Kind, Kind>(), waiting = [faction.template.getStartingBuilding(), ...faction.template.m_startingUnits].flatMap(name => named.get(name) ?? []), seen = new Set(waiting)
+  while (waiting.length) {
+    const maker = waiting.shift()!
+    for (const button of maker.buttons) {
+      const kind = named.get(button.getThingTemplate()?.getName() ?? '')
+      if (!kind) continue
+      if (!found.has(kind)) found.set(kind, maker)
+      if (!seen.has(kind)) {
+        seen.add(kind)
+        waiting.push(kind)
+      }
+    }
+  }
+  return [...found].map(([kind, maker]) => ({ kind, maker }))
+}
+
+/** What has to stand and to be known before something may be built, and before that. */
+export function needs(kind: Kind, kinds: readonly Kind[], done = { things: new Set<Kind>(), sciences: new Set<string>() }): typeof done {
+  for (const { m_prereqUnits, m_prereqSciences } of kind.template.m_prereqInfo) {
+    for (const science of m_prereqSciences) done.sciences.add(KEYNAME(science as never))
+    const [unit] = m_prereqUnits, needed = kinds.find(({ template }) => template === unit?.unit)
+    if (needed && !done.things.has(needed)) {
+      done.things.add(needed)
+      needs(needed, kinds, done)
+    }
+  }
+  return done
 }

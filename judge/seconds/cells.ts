@@ -3,8 +3,8 @@
  * In a cell the one that is measured has number 1 and stands in the middle, looking to the east; the other one is 2.
  */
 import { KindOfType as K } from '../../src/engine/all.ts'
-import { armours, type Faction, isPlayers, type Kind, type WeaponKind } from './kinds.ts'
-import { drive, harm, type Log, shots, stop, subdual, turret, type Values } from './reading.ts'
+import { type Faction, isPlayers, type Kind, needs, type Offer, offers, type WeaponKind } from './kinds.ts'
+import type { Log, Values } from './reading.ts'
 import type { Line } from './scene.ts'
 
 /** Numbers and places of a cell as the scene has them. */
@@ -17,8 +17,10 @@ export interface Cell {
   how: string
   /** From the middle, how far anything in it sees, shoots or goes. */
   reach: number
-  /** Those of the players. All cells of a scene have the same. */
-  upgrades?: readonly string[]
+  /** What holds for the players, as lines of a scene: all cells of one have the same. */
+  shared?: readonly string[]
+  /** Sciences without which something cannot be ordered. Others in the scene may have them too. */
+  sciences?: readonly string[]
   /** The side whose player owns it, when that matters. */
   faction?: string
   /** It has the scene for itself, for what counts money or power. */
@@ -30,15 +32,15 @@ export interface Cell {
 export const nameOf = (cell: Cell): string => [cell.about, cell.kind.name, cell.how].filter(Boolean).join(' | ')
 
 /** The order comes at this second. */
-const ORDER = 1
-const HEALTH = 100_000
-const ANTI = { air: 1, ground: 2 }
+export const ORDER = 1
+export const HEALTH = 100_000
+export const ANTI = { air: 1, ground: 2 }
 
-export interface World { kinds: Kind[]; factions: Faction[]; targets: Record<string, Kind> }
+export interface World { kinds: Kind[]; factions: Faction[]; targets: Record<string, Kind>; /** What each side can have. */ sides: { faction: Faction; offers: Offer[] }[] }
 export function worldOf(kinds: Kind[], factions: Faction[]): World {
   const first = (is: (kind: Kind) => boolean): Kind => kinds.find(kind => kind.makers.length > 0 && is(kind))!, soldier = first(kind => kind.is(K.KINDOF_INFANTRY, K.KINDOF_CAN_ATTACK))
   return {
-    kinds, factions,
+    kinds, factions, sides: factions.map(faction => ({ faction, offers: offers(faction, kinds) })),
     targets: {
       soldier, tank: first(kind => kind.is(K.KINDOF_VEHICLE, K.KINDOF_CAN_ATTACK) && !kind.flies && kind.template.getCrusherLevel() > 1),
       house: first(kind => soldier.makers.includes(kind.name)), aircraft: first(kind => kind.is(K.KINDOF_AIRCRAFT, K.KINDOF_VEHICLE) && kind.weapons.length === 0 && kind.moves),
@@ -46,88 +48,35 @@ export function worldOf(kinds: Kind[], factions: Faction[]): World {
   }
 }
 
-const RANKS = ['', 'veteran', 'elite', 'hero']
+export const RANKS = ['', 'veteran', 'elite', 'hero']
 /** With what else somebody is measured. */
-interface With { rank?: number; upgrades?: readonly string[]; salvage?: number }
-const say = ({ rank = 0, upgrades = [], salvage = 0 }: With): string => [RANKS[rank], ...upgrades, salvage ? `scrap ${salvage}` : ''].filter(Boolean).join(', ')
+export interface With { rank?: number; upgrades?: readonly string[]; salvage?: number; bonus?: string }
+export const say = ({ rank = 0, upgrades = [], salvage = 0, bonus = '' }: With): string => [RANKS[rank], ...upgrades, salvage ? `scrap ${salvage}` : '', bonus].filter(Boolean).join(', ')
 /** The one who is measured, as he stands there. */
-const enter = (at: Place, kind: Kind, { rank = 0, upgrades = [], salvage = 0 }: With, angle = 0): Line[] => [
-  [0, 'put', at.n(1), kind.name, 1, at.x(0), at.y(0), angle],
-  ...(rank ? [[0, 'rank', at.n(1), rank] as Line] : []), ...upgrades.filter(name => !isPlayers(name)).map(name => [0, 'give', at.n(1), name] as Line), ...(salvage ? [[0, 'salvage', at.n(1), salvage] as Line] : []),
+export const enter = (at: Place, kind: Kind, { rank = 0, upgrades = [], salvage = 0, bonus = '' }: With, angle = 0): Line[] => [
+  // What flies begins in the air: on the ground some want an airfield.
+  [0, 'put', at.n(1), kind.name, 1, at.x(0), at.y(0), angle, ...(kind.flies && kind.moves ? [kind.height] : [])],
+  ...(rank ? [[0, 'rank', at.n(1), rank] as Line] : []), ...upgrades.filter(name => !isPlayers(name)).map(name => [0, 'give', at.n(1), name] as Line), ...(salvage ? [[0, 'salvage', at.n(1), salvage] as Line] : []), ...(bonus ? [[ORDER, 'bonus', at.n(1), bonus] as Line] : []),
 ]
-const players = ({ upgrades = [] }: With): { upgrades: readonly string[] } => ({ upgrades: upgrades.filter(isPlayers) })
+export const players = ({ upgrades = [] }: With): { shared: readonly string[] } => ({ shared: upgrades.filter(isPlayers).map(name => `upgrade 1 ${name}`) })
 
 /** How somebody stands to be shot at: near enough for all of his weapons that can. */
-function distanceTo(kind: Kind, target: Kind): { distance: number; weapons: WeaponKind[] } | null {
+export function distanceTo(kind: Kind, target: Kind): { distance: number; weapons: WeaponKind[] } | null {
   const mask = target.flies ? ANTI.air : ANTI.ground, weapons = kind.weapons.flatMap(set => set.weapons).filter(({ anti }) => anti & mask)
   if (!weapons.length) return null
   const near = Math.max(...weapons.map(({ least }) => least)), far = Math.min(...weapons.map(({ range }) => range).filter(range => range > near)), radii = kind.radius + target.radius
   return { distance: radii + Math.max(2, near < far ? near + 0.7 * (Math.min(far, 1000) - near) : near + 5), weapons }
 }
 /** As long as it takes to see the rhythm of all of them. */
-const lasts = (weapons: readonly WeaponKind[]): number => (cycle => (cycle < 5 ? 12 : cycle < 13 ? 30 : cycle < 30 ? 70 : 140))(Math.max(...weapons.map(({ cycle }) => cycle)))
+export const lasts = (weapons: readonly WeaponKind[]): number => (cycle => (cycle < 5 ? 12 : cycle < 13 ? 30 : cycle < 30 ? 70 : 140))(Math.max(...weapons.map(({ cycle }) => cycle)))
 
-/** Shoots at somebody who stands still and does nothing. */
-function fire(kind: Kind, target: Kind, how: string, what: With = {}, { about = 'fire', angle = 0, far = 0, health = HEALTH } = {}): Cell[] {
-  const found = distanceTo(kind, target)
-  if (!found) return []
-  const { weapons } = found, distance = far || found.distance
-  return [{
-    about, kind, how: [how, say(what)].filter(Boolean).join(', '), reach: Math.max(kind.range, 100) + kind.radius + 40 + Math.max(0, distance - kind.range), ...players(what), end: lasts(weapons) + (far ? 15 : 0),
-    // The target comes with the order, so that nobody shoots at it before.
-    lines: at => [
-      ...enter(at, kind, what, angle), [ORDER, 'put', at.n(2), target.name, 2, at.x(distance), at.y(0), Math.PI, ...(target.flies ? [target.height] : [])], [ORDER, 'health', at.n(2), health], ...(target.flies ? [] : [[ORDER, 'still', at.n(2)] as Line]),
-      [0, 'watch', at.n(1)], [ORDER + (target.flies ? 0.1 : 0), 'attack', at.n(1), at.n(2)], // Only after a step it counts as something in the air.
-    ],
-    read: log => ({ ...shots(log, ORDER), ...harm(log, 2, ORDER, health), ...subdual(log, 2, ORDER), ...(about === 'fire' ? {} : { ...turret(log, 1, ORDER), ...(kind.moves ? drive(log, 1, ORDER) : {}) }) }),
-  }]
-}
 
-/** Which kinds of cells there are, each with all of its things. */
-export const EXPERIMENTS: Record<string, (kind: Kind, world: World) => Cell[]> = {
-  /** Rate of fire, time of the first shot, flight and harm, at each rank and with each upgrade. */
-  fire(kind, { targets }) {
-    if (!kind.weapons.length) return []
-    const withs: With[] = [0, 1, 2, 3].map(rank => ({ rank })), salvages = kind.weapons.some(({ when }) => /CRATEUPGRADE_TWO/.test(when)) ? [1, 2] : kind.weapons.some(({ when }) => /CRATEUPGRADE_ONE/.test(when)) ? [1] : []
-    for (const upgrades of kind.upgrades) withs.push({ upgrades }, { upgrades, rank: 3 })
-    if (kind.upgrades.length > 1) withs.push({ upgrades: [...new Set(kind.upgrades.flat())].sort(), rank: 3 })
-    for (const salvage of salvages) withs.push({ salvage }, { salvage, rank: 3 })
-    return withs.flatMap(what => Object.entries(targets).flatMap(([name, target]) => fire(kind, target, `at a ${name}`, what)))
-  },
-  /** The first shot at somebody behind it, beside it and out of reach. */
-  aim(kind, { targets }) {
-    return Object.entries(targets).filter(([name]) => name === 'tank' || name === 'aircraft').flatMap(([name, target]) => [
-      ...fire(kind, target, `at a ${name} behind it`, {}, { about: 'aim', angle: Math.PI }), ...fire(kind, target, `at a ${name} beside it`, {}, { about: 'aim', angle: Math.PI / 2 }),
-      ...(kind.moves && name === 'tank' && kind.range < 1000 ? fire(kind, target, `at a ${name} far away`, {}, { about: 'aim', far: kind.range + kind.radius + target.radius + 150 }) : []),
-    ])
-  },
-  /** Setting off, speed, turning, stopping. */
-  drive(kind) {
-    if (!kind.moves || kind.is(K.KINDOF_STRUCTURE)) return []
-    const withs: With[] = [{}, ...kind.upgrades.map(upgrades => ({ upgrades }))], cell = (how: string, what: With, end: number, more: (at: Place) => Line[], read: (log: Log) => Values, reach = 500): Cell => ({
-      about: 'drive', kind, how: [how, say(what)].filter(Boolean).join(', '), reach, ...players(what), end, lines: at => [...enter(at, kind, what), [0, 'watch', at.n(1)], ...more(at)], read,
-    })
-    const start = kind.flies ? 5 : ORDER
-    return [
-      ...withs.map(what => cell('straight on', what, start + 25, at => [[start, 'move', at.n(1), at.x(400), at.y(0)]], log => drive(log, 1, start))),
-      cell('back', {}, start + 15, at => [[start, 'move', at.n(1), at.x(-200), at.y(0)]], log => drive(log, 1, start), 300), cell('to the side', {}, start + 15, at => [[start, 'move', at.n(1), at.x(0), at.y(200)]], log => drive(log, 1, start), 300),
-      cell('nearly dead', {}, start + 25, at => [[0, 'hurt', at.n(1), 0.05], [start, 'move', at.n(1), at.x(400), at.y(0)]], log => drive(log, 1, start)),
-      cell('and stop', {}, start + 10, at => [[start, 'move', at.n(1), at.x(400), at.y(0)], [start + 3, 'stop', at.n(1)]], log => stop(log, 1, start + 3)),
-    ]
-  },
-  /** Harm to each kind of armour, by the first one who has the weapon. */
-  armour(kind, { kinds, targets }) {
-    const mine = kind.weapons.flatMap(set => set.weapons.map(({ name }) => name)), isFirst = mine.some(name => firstWith(kinds).get(name) === kind)
-    if (!isFirst) return []
-    armoursOf ??= armours(kinds)
-    return armoursOf.flatMap(({ armour, kind: target }) => (Object.values(targets).includes(target) ? [] : fire(kind, target, `${armour} of ${target.name}`, {}, { about: 'armour' })))
-  },
-}
-let armoursOf: ReturnType<typeof armours> | undefined, firstOnes: Map<string, Kind> | undefined
-function firstWith(kinds: Kind[]): Map<string, Kind> {
-  if (!firstOnes) {
-    firstOnes = new Map()
-    for (const kind of kinds) for (const { weapons } of kind.weapons) for (const { name } of weapons) if (!firstOnes.has(name)) firstOnes.set(name, kind)
-  }
-  return firstOnes
+export type Experiment = (kind: Kind, world: World) => Cell[]
+/** A cell with 1 in it, for whoever only has to say what happens and what is to be read. */
+export const cellOf = (about: string, kind: Kind, how: string, cell: Omit<Cell, 'about' | 'kind' | 'how'>): Cell => ({ about, kind, how, ...cell })
+/** Finished buildings of player 1 in a row to the south, so that `kind` may be had. Their numbers begin at 50. */
+export function standing(at: Place, kind: Kind, kinds: readonly Kind[], without: readonly Kind[] = []): Line[] {
+  const { things } = needs(kind, kinds)
+  let x = 0
+  return [...things].filter(other => !without.includes(other)).map((other, i): Line => [0, 'put', at.n(50 + i), other.name, 1, at.x((x += 2 * other.radius + 20) - other.radius - 200), at.y(-280), 0])
 }

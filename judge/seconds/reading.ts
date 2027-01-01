@@ -19,6 +19,19 @@ export class Log {
     this.end = end
   }
 
+  /** Its health and how it changes: losses are below 0. */
+  changes(who: number, from: number): (readonly [time: number, by: number])[] {
+    const changes: (readonly [number, number])[] = []
+    let now = NaN
+    for (const [time, verb, whom, health] of this.events) if (whom === who && (verb === 'whole' || verb === 'health')) {
+      if (verb === 'health' && time >= from && Number.isFinite(now)) changes.push([time, (health as number) - now])
+      now = health as number
+    }
+    return changes
+  }
+  /** Only what happened from one second to another. */
+  between(from: number, to: number): Log { return new Log(this.events.filter(([time]) => time >= from - 1e-9 && time < to - 1e-9), Math.min(to, this.end)) }
+
   of(verb: string, who?: Word): Event[] { return this.events.filter(event => event[1] === verb && (who === undefined || event[2] === who)) }
   /** When something is first so, from `after` on. */
   first(verb: string, who: Word | undefined, is: (event: Event) => boolean = () => true, after = 0): number { return this.of(verb, who).find(event => event[0] >= after && is(event))?.[0] ?? NaN }
@@ -72,15 +85,10 @@ export function shots(log: Log, order: number, isMine: (who: number) => boolean 
   return values
 }
 
-/** What the target loses, from the first shot on. `kind` is health, or subdued for what only disables. */
-export function harm(log: Log, target: number, order: number, health: number): Values {
+/** What the target loses, from the first shot on. */
+export function harm(log: Log, target: number, order: number): Values {
   const values: Values = {}, shot = log.first('shot', undefined, ([, , who]) => who !== target, order), times = log.of('shot').filter(([time, , who]) => who !== target && time >= order).map(([time]) => time)
-  let now = health
-  const hits: [time: number, amount: number][] = []
-  for (const [time, , , left] of log.of('health', target)) {
-    if ((left as number) < now && time >= order) hits.push([time, now - (left as number)])
-    now = left as number
-  }
+  const hits = log.changes(target, order).filter(([, by]) => by < 0).map(([time, by]) => [time, -by] as const)
   if (hits.length === 0) return values
   const { span } = rhythm(times.length > 1 ? times : hits.map(([time]) => time)), ten = over(hits, span)
   return only({
@@ -168,4 +176,75 @@ export function turret(log: Log, who: number, order: number): Values {
     if (turns[i]![0] >= order && turns[j]![0] - turns[i]![0] > 0.1 - 1e-6) [top, lift] = [Math.max(top, turn(turns[j]![3], turns[i]![3]) * 10), Math.max(lift, turn(turns[j]![4], turns[i]![4]) * 10)]
   }
   return only({ 'turret, degrees a second': [top || NaN, 'x'], 'turret, up and down': [lift || NaN, 'x'] })
+}
+
+/** What came into the world, by kinds: when the first one, how many, and how long they stay. */
+export function newcomers(log: Log, order: number): Values {
+  const values: Values = {}, kinds = new Map<string, { born: number; gone: number }[]>()
+  for (const [time, , who, kind] of log.of('born')) if (time >= order) (kinds.get(kind as string) ?? kinds.set(kind as string, []).get(kind as string)!).push({ born: time, gone: log.first('gone', who) })
+  for (const [kind, list] of kinds) {
+    Object.assign(values, only({ [`${kind}: comes after`]: [list[0]!.born - order, 's'], [`${kind}: how many`]: [list.length, 'n'], [`${kind}: stays`]: [median(list.map(({ born, gone }) => gone - born).filter(Number.isFinite)), 's'] }))
+  }
+  return values
+}
+
+/** All that becomes of somebody. */
+export function fate(log: Log, who: number, order: number, name = ''): Values {
+  const say = name ? `${name}: ` : '', changes = log.changes(who, order), losses = changes.filter(([, by]) => by < 0).map(([time, by]) => [time, -by] as const), gains = changes.filter(([, by]) => by > 0)
+  const ends = (verb: string): readonly [number, Unit] => [log.first(verb, who, undefined, order) - order, 's']
+  return only({
+    [`${say}first harm`]: [(losses[0]?.[0] ?? NaN) - order, 's'], [`${say}harm in all`]: [losses.length ? sum(losses.map(([, amount]) => amount)) : NaN, 'x'], [`${say}last harm`]: [losses.length > 1 ? losses.at(-1)![0] - order : NaN, 's'],
+    [`${say}first healing`]: [(gains[0]?.[0] ?? NaN) - order, 's'], [`${say}healed in all`]: [gains.length ? sum(gains.map(([, amount]) => amount)) : NaN, 'x'], [`${say}last healing`]: [gains.length > 1 ? gains.at(-1)![0] - order : NaN, 's'],
+    [`${say}dead after`]: ends('dead'), [`${say}gone after`]: ends('gone'), [`${say}another's after`]: ends('owner'),
+    ...Object.fromEntries(Object.entries(states(log, who, order, /./)).filter(([word, [value]]) => !(value === 0 && /PARALYZED|^CAN_/.test(word))).map(([word, value]) => [`${say}${word}`, value])),
+  })
+}
+/** Each rank that somebody reaches. */
+export const ranks = (log: Log, who: number, order: number): Values => Object.fromEntries(log.of('rank', who).filter(([time]) => time >= order).map(([time, , , rank]) => [`rank ${rank} after`, [time - order, 's'] as const]))
+/** How far, how high and how long somebody is moved who has not asked for it. */
+export function thrown(log: Log, who: number, order: number, name = ''): Values {
+  const { t, x, y, z } = track(log, who), say = name ? `${name}: ` : '', from = t.findIndex(time => time >= order - 1e-9)
+  if (from < 0) return {}
+  const far = Math.hypot(x.at(-1)! - x[from]!, y.at(-1)! - y[from]!), high = Math.max(...z.slice(from)) - z.at(-1)!
+  let still = t.length - 1
+  while (still > from && Math.hypot(x.at(-1)! - x[still - 1]!, y.at(-1)! - y[still - 1]!, z.at(-1)! - z[still - 1]!) < 0.05) still--
+  return far < 0.5 && high < 0.5 ? {} : only({ [`${say}is thrown so far`]: [far, 'x'], [`${say}so high`]: [high, 'x'], [`${say}lies still after`]: [still < t.length - 1 ? t[still]! - order : NaN, 's'] })
+}
+/** Money of player 1: what each payment brings, how often one comes, and what comes in ten seconds. */
+export function money(log: Log, order: number): Values {
+  const got: [number, number][] = []
+  let has = NaN
+  for (const [time, , , now] of log.of('money', 1)) {
+    if (time > order && (now as number) > has) got.push([time, (now as number) - has])
+    has = now as number
+  }
+  const { between, span } = got.length > 1 ? rhythm(got.map(([time]) => time)) : { between: NaN, span: TEN }
+  return only({
+    'first money': [(got[0]?.[0] ?? NaN) - order, 's'], 'money each time': [median(got.map(([, amount]) => amount)), 'x'], 'between payments': [between, 's'],
+    'money in 10 s': [got.length > 1 ? over(got, Math.max(span, got.at(-1)![0] - got[0]![0])) : NaN, 'x'],
+  })
+}
+/** When a power is ready again after the first time that it waits. */
+export function returns(log: Log, who: number, order: number): Values {
+  const values: Values = {}
+  for (const [used, , , power, now] of log.of('power', who)) {
+    if (used < order || now !== 'waiting' || `${power}: is ready again after` in values) continue
+    const ready = log.of('power', who).find(([time, , , other, state]) => time > used && other === power && state === 'ready')
+    Object.assign(values, only({ [`${power}: is used after`]: [used - order, 's'], [`${power}: is ready again after`]: [(ready?.[0] ?? NaN) - used, 's'] }))
+  }
+  return values
+}
+/** How often each weapon was fired in all, and when first. */
+export function volleys(log: Log, order: number): Values {
+  const values: Values = {}, weapons = new Map<string, number[]>()
+  for (const [time, , , weapon] of log.of('shot')) if (time >= order) (weapons.get(weapon as string) ?? weapons.set(weapon as string, []).get(weapon as string)!).push(time)
+  for (const [weapon, times] of weapons) Object.assign(values, only({ [`${weapon}: first shot`]: [times[0]! - order, 's'], [`${weapon}: shots in all`]: [times.length, 'x'], [`${weapon}: last shot`]: [times.length > 1 ? times.at(-1)! - order : NaN, 's'] }))
+  return values
+}
+/** The same, said of something: 'later: first shot'. */
+export const named = (name: string, values: Values): Values => Object.fromEntries(Object.entries(values).map(([what, value]) => [`${name}: ${what}`, value]))
+/** How long the enemy's power is another one. */
+export function energy(log: Log, order: number): Values {
+  const all = log.of('energy', 2), before = all.findLast(([time]) => time < order), changed = all.find(([time, , , made]) => time >= order && made !== before?.[3]), back = changed && all.find(([time, , , made]) => time > changed[0] && made === before?.[3])
+  return only({ 'his power changes after': [(changed?.[0] ?? NaN) - order, 's'], 'his power is back after': [changed && back ? back[0] - changed[0] : NaN, 's'] })
 }

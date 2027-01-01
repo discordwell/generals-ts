@@ -2,7 +2,7 @@
 import { resolve } from 'node:path'
 import {
   type AIUpdateInterface, ArmorSetType, Coord3D, DisabledType, G, GameMessage_Type as T, GameMessageArgumentDataType as A, GuardMode, HeadlessGameEngine, KindOfType, LOGICFRAMES_PER_SECOND, MaxHealthChangeType, mountFolder, NAMEKEY, ObjectStatusTypes, type Object as Thing, type Player,
-  playGenerals, setStringInRegistry, SpecialPowerType, UpgradeStatusType, Version, WeaponSetType, WeaponTemplate, WhichTurretType,
+  playGenerals, setStringInRegistry, SpecialPowerType, type UpgradeMaskType, UpgradeStatusType, Version, WeaponBonusConditionType, WeaponSetType, WeaponTemplate, WhichTurretType,
 } from '../../src/engine/all.ts'
 import { nodeFolder } from '../disk.ts'
 import { type Argument, messageOf } from '../people.ts'
@@ -21,6 +21,8 @@ const RESTLESS = /_(COUNT|IS_FIRING_WEAPON|IS_AIMING_WEAPON|IS_ATTACKING|BRAKING
 const STATES = Object.entries(ObjectStatusTypes).filter(([name, bit]) => bit > 1 && !RESTLESS.test(name)).map(([name, bit]) => [name.replace('OBJECT_STATUS_', ''), bit] as const)
 const DISABLED = Object.entries(DisabledType).filter(([name]) => !/_(COUNT|ANY)$/.test(name))
 
+const BONUSES = Object.entries(WeaponBonusConditionType).filter(([name, bit]) => bit >= 0 && !/_(COUNT|VETERAN|ELITE|HERO|CONTINUOUS_FIRE_MEAN|CONTINUOUS_FIRE_FAST)$/.test(name)).map(([name, bit]) => [name.replace('WEAPONBONUSCONDITION_', 'BONUS_'), bit] as const)
+
 /** Of the whole process. `widths` are those of all scenes that will come. */
 export function openEngine(game: string, isGenerals: boolean, widths: readonly number[]): void {
   mountFolder('', nodeFolder(resolve(game)))
@@ -38,7 +40,7 @@ export function openEngine(game: string, isGenerals: boolean, widths: readonly n
 }
 
 /** What was last said of a thing, so that only what has changed is said. */
-interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; isDead: boolean }
+interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; upgrades: UpgradeMaskType; ammo: number[]; isDead: boolean }
 
 /** Plays the scene and gives back all that happens. */
 export function playInTypeScript({ name, width, factions, end, lines }: Scene, { seed, isGenerals, behind = '' }: { seed: number; isGenerals: boolean; behind?: string }): Line[] {
@@ -50,7 +52,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
     G.TheMessageStream!.propagateMessages()
     G.TheGameLogic!.UPDATE()
   }
-  do step(); while (G.TheGameLogic!.getFrame() < 10)
+  do step(); while (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 10)
   const players = [G.ThePlayerList!.getNeutralPlayer()!, ...[0, 1].map(i => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${i}`))!)] as [Player, Player, Player]
   for (const player of players.slice(1)) G.ThePartitionManager!.revealMapForPlayerPermanently(player.getPlayerIndex())
 
@@ -59,7 +61,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
   let now = 0
   const say = (verb: string, ...words: Word[]): void => void answer.push([now, verb, ...words])
 
-  const numbers = new Map<number, number>(), things = new Map<number, Thing>(), said = new Map<number, Said>(), watched = new Set<number>()
+  const numbers = new Map<number, number>(), things = new Map<number, Thing>(), said = new Map<number, Said>(), watched = new Set<number>(), followed = new Set<number>()
   // Those who were there before the scene are nobody's business.
   for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) numbers.set(o.getID(), 0)
   const numberOf = (o: Thing | null): number => {
@@ -69,6 +71,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
       number = 1_000_000 + o.getID()
       enter(number, o)
       const { x, y, z } = o.getPosition()!
+      if (followed.has(numbers.get(o.getProducerID()) ?? 0)) watched.add(number)
       say('born', number, o.getTemplate()!.getName(), players.indexOf(o.getControllingPlayer()!), x, y, z, numbers.get(o.getProducerID()) ?? 0)
     }
     return number
@@ -77,7 +80,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
     numbers.set(o.getID(), number)
     things.set(number, o)
     const body = o.getBodyModule()
-    said.set(number, { thing: o, health: body?.getHealth() ?? 0, subdued: 0, status: '', owner: players.indexOf(o.getControllingPlayer()!), rank: o.getVeterancyLevel(), holder: 0, built: -1, powers: '', isDead: false })
+    said.set(number, { thing: o, health: body?.getHealth() ?? 0, subdued: 0, status: '', owner: players.indexOf(o.getControllingPlayer()!), rank: o.getVeterancyLevel(), holder: 0, built: -1, powers: '', upgrades: o.getObjectCompletedUpgradeMask().clone(), ammo: [], isDead: false })
   }
   const thing = (number: Word): Thing => {
     const o = things.get(number as number)
@@ -101,11 +104,18 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
   const usePower = (who: Word, kind: Word, ...rest: Word[]): void => {
     const o = thing(who), template = G.TheSpecialPowerStore!.findSpecialPowerTemplate(kind as string)!, power = int(template.getID())
     const [a, b, c] = rest as number[]
-    if (rest.length === 0) order(T.MSG_DO_SPECIAL_POWER, who, power, int(0), id(o))
-    else if (rest.length === 1 || c === -1) order(T.MSG_DO_SPECIAL_POWER_AT_OBJECT, who, power, id(thing(a!)), int(b ?? 0), id(o))
+    if (rest.length === 0 || rest[0] === 'option') order(T.MSG_DO_SPECIAL_POWER, who, power, int(b ?? 0), id(o))
+    else if (rest.length === 1) order(T.MSG_DO_SPECIAL_POWER_AT_OBJECT, who, power, id(thing(a!)), int(0), id(o))
     else order(T.MSG_DO_SPECIAL_POWER_AT_LOCATION, who, power, at(spot(a!, b!)), ...(isGenerals ? [] : [real(0)]), id(null), int(c ?? 0), id(o))
   }
-  const energies = [0, 0, 0]
+  const energies = [0, 0, 0], upgrades = players.map(player => player.getCompletedUpgradeMask().clone())
+  const sayUpgrades = (who: number, old: UpgradeMaskType, now: UpgradeMaskType): void => {
+    if (now.equals(old)) return
+    for (let u = G.TheUpgradeCenter!.firstUpgradeTemplate(); u; u = u.friend_getNext()) if (now.testForAll(u.getUpgradeMask()) && !old.testForAll(u.getUpgradeMask())) say('has', who, u.getUpgradeName())
+    old.assign(now)
+  }
+
+  const sayWhole = (number: Word): void => void say('whole', number, said.get(number as number)!.health = thing(number).getBodyModule()?.getHealth() ?? 0)
 
   const verbs: Record<string, (...words: Word[]) => void> = {
     put(number, kind, player, x, y, angle, above = 0) {
@@ -120,19 +130,21 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
         if (player) owner.onStructureConstructionComplete(null, o, false)
       }
       enter(number as number, o)
+      sayWhole(number!)
     },
     rank: (who, rank) => {
       thing(who).getExperienceTracker()?.setVeterancyLevel(rank as 0, false)
       said.get(who as number)!.rank = thing(who).getVeterancyLevel()
+      sayWhole(who!)
     },
     health: (who, health) => {
       thing(who).getBodyModule()!.setMaxHealth(Math.fround(health as number), MaxHealthChangeType.FULLY_HEAL)
-      said.get(who as number)!.health = thing(who).getBodyModule()!.getHealth()
+      sayWhole(who!)
     },
     hurt: (who, part) => {
       const body = thing(who).getBodyModule()!
       body.internalChangeHealth(Math.fround(body.getMaxHealth() * (part as number) - body.getHealth()))
-      said.get(who as number)!.health = body.getHealth()
+      sayWhole(who!)
     },
     still: who => thing(who).setDisabled(DisabledType.DISABLED_PARALYZED),
     give: (who, kind) => void thing(who).giveUpgrade(upgrade(kind)),
@@ -166,6 +178,9 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
       for (const { power } of powersOf(thing(who))) power.setReadyFrame(G.TheGameLogic!.getFrame())
     },
     watch: who => void watched.add(who as number),
+    follow: who => void followed.add(who as number),
+    bonus: (who, name) => thing(who).setWeaponBonusCondition(WeaponBonusConditionType[`WEAPONBONUSCONDITION_${name}` as keyof typeof WeaponBonusConditionType]),
+    kill: who => thing(who).kill(),
     remove: who => {
       const o = things.get(who as number)
       if (o && G.TheGameLogic!.findObjectByID(o.getID())) G.TheGameLogic!.destroyObject(o)
@@ -219,6 +234,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
         act(...words)
       }
       step()
+      if (!G.TheGameLogic!.isInGame()) throw new Error(`${name}: the game is over at ${now}`)
       for (let o = G.TheGameLogic!.getFirstObject(); o; o = o.getNextObject()) numberOf(o)
       for (const [number, was] of said) {
         const o = was.thing
@@ -230,7 +246,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
         const body = o.getBodyModule(), health = body?.getHealth() ?? 0, subdued = body?.getCurrentSubdualDamageAmount() ?? 0
         if (health !== was.health) say('health', number, was.health = health)
         if (subdued !== was.subdued) say('subdued', number, was.subdued = subdued)
-        const status = [...STATES.filter(([, bit]) => o.testStatus(bit)).map(([name]) => name), ...(o.isDisabled() ? DISABLED.filter(([, type]) => o.isDisabledByType(type)).map(([name]) => name) : [])].join(' ')
+        const status = [...STATES.filter(([, bit]) => o.testStatus(bit)).map(([name]) => name), ...(o.isDisabled() ? DISABLED.filter(([, type]) => o.isDisabledByType(type)).map(([name]) => name) : []), ...(o.m_weaponBonusCondition ? BONUSES.filter(([, bit]) => o.testWeaponBonusCondition(bit)).map(([name]) => name) : [])].join(' ')
         if (status !== was.status) say('state', number, ...(was.status = status).split(' '))
         const owner = players.indexOf(o.getControllingPlayer()!), rank = o.getVeterancyLevel(), holder = numbers.get(o.getContainedBy()?.getID() ?? -1) ?? 0, built = o.getConstructionPercent()
         if (owner !== was.owner) say('owner', number, was.owner = owner)
@@ -243,6 +259,7 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
           for (const power of powers) if (!old.has(power)) say('power', number, ...power.split(' '))
           was.powers = powers.join()
         }
+        sayUpgrades(number, was.upgrades, o.getObjectCompletedUpgradeMask())
         if (o.isEffectivelyDead() && !was.isDead) {
           was.isDead = true
           say('dead', number)
@@ -250,10 +267,15 @@ export function playInTypeScript({ name, width, factions, end, lines }: Scene, {
         if (watched.has(number)) {
           const { x, y, z } = o.getPosition()!, ai: AIUpdateInterface | null = o.getAIUpdateInterface(), angle = { value: 0 }, pitch = { value: 0 }
           say('place', number, x, y, z, o.getOrientation())
+          for (const slot of [0, 1, 2] as const) {
+            const ammo = o.getWeaponInWeaponSlot(slot)?.getRemainingAmmo() ?? 0
+            if (ammo < 1000 && ammo !== (was.ammo[slot] ?? 0)) say('ammo', number, slot, was.ammo[slot] = ammo)
+          }
           if (ai?.getTurretRotAndPitch(WhichTurretType.TURRET_MAIN, angle, pitch)) say('turret', number, angle.value, pitch.value)
         }
       }
       for (const i of [1, 2]) {
+        sayUpgrades(i, upgrades[i]!, players[i]!.getCompletedUpgradeMask())
         const has = players[i]!.getMoney()!.countMoney(), energy = players[i]!.getEnergy()!, total = energy.getProduction() * 1e6 + energy.getConsumption()
         if (has !== money[i]) say('money', i, money[i] = has)
         if (total !== energies[i]) {
