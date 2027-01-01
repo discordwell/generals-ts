@@ -58,7 +58,8 @@ pub fn hours(words: &Words) -> Result<(), String> {
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
     let players: Vec<u8> = game.players.iter().flatten().copied().cycle().take(words.number("viewers", 64)? as usize).collect();
-    let mut viewers: Vec<(Viewer, i32)> = players.iter().map(|it| (Viewer::new(Who::Player(*it), 7, Limit::default()), 0)).collect();
+    let mut viewers: Vec<(Viewer, i32, usize)> = players.iter().map(|it| (Viewer::new(Who::Player(*it), 7, Limit::default()), 0, 0)).collect();
+    let threads = game.world.threads.clone();
     let middle = f64::from(door.world.across) / 2.0;
     let (began, mut took, mut before) = (Instant::now(), Took::default(), BTreeMap::new());
     for step in 0..last {
@@ -72,19 +73,18 @@ pub fn hours(words: &Words) -> Result<(), String> {
         if (step + 1).is_multiple_of(BEAT) {
             took.reads += milliseconds(|| door.read(&mut game.world)).1;
             let (_, sees) = milliseconds(|| door.see());
-            let write = |(viewer, number): &mut (Viewer, i32)| {
+            let at = (step / BEAT) as usize * 37 % 4096;
+            let view = seen::View { x: middle * (0.2 + (at % 64) as f64 / 40.0), y: middle * (0.2 + (at / 64) as f64 / 40.0), across: 1200.0, up: 900.0 };
+            let write = |(viewer, number, size): &mut (Viewer, i32, usize)| {
                 viewer.look(&door);
-                let at = (step / BEAT) as usize * 37 % 4096;
-                let view = seen::View { x: middle * (0.2 + (at % 64) as f64 / 40.0), y: middle * (0.2 + (at / 64) as f64 / 40.0), across: 1200.0, up: 900.0 };
-                let size = viewer.letter(&door, &view, ROOM).len();
+                *size = viewer.letter(&door, &view, ROOM).len();
                 // It comes back a tenth of a second later.
                 viewer.confirm(*number - 2, u64::MAX);
-                *number += 1;
-                size
+                *number += 1
             };
-            let (sizes, letters) = milliseconds(|| viewers.iter_mut().map(write).sum::<usize>());
+            let (_, letters) = milliseconds(|| threads.each(&mut viewers[..], 1, |_, some| some.iter_mut().for_each(write)));
             took.letters += sees + letters;
-            took.bytes += sizes
+            took.bytes += viewers.iter().map(|(.., size)| size).sum::<usize>()
         }
         if (step + 1).is_multiple_of(every) || step + 1 == last {
             said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?
