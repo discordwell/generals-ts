@@ -126,8 +126,8 @@ struct Class {
     /// Where it lies in the texture with all of them, and how large it is
     place: [u32; 2],
     size: u32,
-    /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it. In the second eight bits how much of the player's own picture stays, of 255, in the third ones how many rows of plants
-    /// stand on it
+    /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it. In the second eight bits how much of the player's own picture stays, of 255, in the third ones how many rows of plants or
+    /// stones are on it, or `PATCHED`
     kind: u32,
     middle: [f32; 3],
     /// How far its grain usually goes from the middle, as a part of it
@@ -139,14 +139,24 @@ struct Class {
 }
 impl Plain for Class {}
 impl Class {
+    fn is(&self, other: u32) -> bool {
+        self.kind & 255 == other
+    }
     fn kind(&self) -> Option<Kind> {
         KINDS.get((self.kind & 255) as usize).copied()
+    }
+    /// For enhance_tiles.rs: where its tile lies, how large it is if it may lie in patches, and how many rows go on through them
+    fn place(&self) -> [f32; 4] {
+        let ([left, top], rows) = (self.place.map(|k| k as f32), self.kind >> 16);
+        [left, top, if self.is(LAID) && rows == 0 { 0.0 } else { self.size as f32 }, if rows == PATCHED { 0.0 } else { rows as f32 }]
     }
 }
 
 /// src/browser/owngrounds.ts says it of those that are not ours: men have laid it, or there is snow on it.
 const LAID: u32 = 0xff;
 const SNOWED: u32 = 0xfd;
+/// Men have laid it without an order that one could see.
+const PATCHED: u32 = 255;
 
 /// A cell of ground.rs. Maps have cells of two kinds beside each other that do not go over into each other: in the game's tiles nobody sees it, in ours it is a cut. So a cell that has one kind gets a second one from its
 /// neighbours, unless men have laid one of them, which ends where it ends; and for each corner how many quarters of it, in bits of its last number that are free: from these on, three for each.
@@ -269,7 +279,7 @@ impl Own {
 
     /// Whether it has no edge of its own where it ends. 0 is no class.
     fn goes_over(&self, number: u32) -> bool {
-        self.class(number).is_some_and(|class| class.kind != LAID && !matches!(class.kind(), Some(Kind::Concrete | Kind::Asphalt)))
+        self.class(number).is_some_and(|class| !class.is(LAID) && !matches!(class.kind(), Some(Kind::Concrete | Kind::Asphalt)))
     }
 
     /// Which part of its tile lies on a cell: its place in the texture, as a `Picture` of ground.rs. A tile goes on over several cells, from left to right and from below.
@@ -285,7 +295,7 @@ impl Own {
 
     /// A bit for each kind that this map has
     pub fn wanted(&self) -> u32 {
-        let kinds = self.classes.iter().filter_map(|class| if class.kind == SNOWED { Some(Kind::Snow) } else { class.kind() });
+        let kinds = self.classes.iter().filter_map(|class| if class.is(SNOWED) { Some(Kind::Snow) } else { class.kind() });
         // Under grass there is earth, and on both lies what falls from trees.
         kinds.fold(0, |all, kind| {
             all | 1 << kind as u32
@@ -299,7 +309,7 @@ impl Own {
 
     /// Whether the class has snow on it
     pub fn is_snow(&self, number: u32) -> bool {
-        self.class(number).is_some_and(|class| class.kind == SNOWED || class.kind() == Some(Kind::Snow))
+        self.class(number).is_some_and(|class| class.is(SNOWED) || class.kind() == Some(Kind::Snow))
     }
 
     /// Where the snow lies in the pictures
@@ -338,27 +348,18 @@ impl Own {
             .iter()
             .enumerate()
             .flat_map(|(number, class)| {
-                let [left, top] = class.place.map(|k| k as f32);
-                let place = [left, top, if class.kind == LAID { 0.0 } else { class.size as f32 }, (class.kind >> 16) as f32];
+                let place = class.place();
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
-                if class.kind() == Some(Kind::Snow) || class.kind == SNOWED {
+                if class.kind() == Some(Kind::Snow) || class.is(SNOWED) {
                     let [a, b, c, d] = match self.layer(Kind::Snow) {
-                        Some(layer) => enhance_snow::row(layer, number, white, class.kind == SNOWED),
+                        Some(layer) => enhance_snow::row(layer, number, white, class.is(SNOWED)),
                         None => [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]],
                     };
                     return [a, b, c, d, pressed(Some(Kind::Snow), false), place, likes(Some(Kind::Snow), class.kind)];
                 }
                 let Some((kind, layer)) = class.kind().and_then(|kind| Some((kind, self.layer(kind)?))) else {
-                    return [
-                        [-1.0, 0.0, number as f32, 0.0],
-                        [-1.0; 4],
-                        [-1.0; 4],
-                        [0.0; 4],
-                        pressed(None, class.kind == LAID),
-                        place,
-                        likes(None, class.kind),
-                    ];
+                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.is(LAID)), place, likes(None, class.kind)];
                 };
                 // They go only a little way away from the other colour.
                 let back = if kind == Kind::Grass { -1.0 - self.layer(Kind::Earth).unwrap_or(layer) as f32 } else { 0.35 };
@@ -638,6 +639,16 @@ pub const PIXEL_COLOUR: &str = "
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_what_men_have_laid_in_lines_lies_tile_by_tile() {
+        let size = |kind| Class { place: [4, 140], size: 128, kind, ..Class::default() }.place();
+        let theirs = 0xfe;
+        assert_eq!(size(theirs), [4.0, 140.0, 128.0, 0.0]);
+        assert_eq!(size(LAID), [4.0, 140.0, 0.0, 0.0]);
+        assert_eq!(size(LAID | PATCHED << 16), [4.0, 140.0, 128.0, 0.0]);
+        assert_eq!(size(theirs | 5 << 16), [4.0, 140.0, 128.0, 5.0]);
+    }
 
     /// How many quarters of its second kind a cell has at each corner, and which one that is
     fn joined(cell: Cell) -> ([u32; 4], u32) {

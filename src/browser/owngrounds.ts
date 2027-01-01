@@ -120,8 +120,10 @@ function greenOf(points: number[], [r, g, b]: number[]): number {
   return shareOf(points, (r, g, b) => greenness(r, g, b) > limit)
 }
 
-/** What somebody has sown stands in rows, and they have to go on from one patch to the next: how many there are on a tile, one above the other. 0 if there are none. */
-const SOWN = /crop/i
+/** What somebody has sown or paved with stones has rows, and they have to go on from one patch to the next: how many there are on a tile, one above the other. 0 if there are none. */
+const SOWN = /crop/i, PAVED = /cobble/i
+/** For the crate, in the place of these rows: laid without an order that one could see */
+const PATCHED = 255
 function rowsOf(map: WorldHeightMap, { firstTile, width }: TXTextureClass): number {
   const size = TILE_PIXEL_EXTENT, count = size * width, rows = new Float64Array(count)
   for (let tile = 0; tile < width * width; tile++) {
@@ -130,8 +132,8 @@ function rowsOf(map: WorldHeightMap, { firstTile, width }: TXTextureClass): numb
   }
   const middle = rows.reduce((sum, k) => sum + k, 0) / count
   const alike = (by: number): number => rows.reduce((sum, k, i) => sum + (k - middle) * (rows[(i + by) % count]! - middle), 0) / rows.reduce((sum, k) => sum + (k - middle) ** 2, 1)
-  for (let many = Math.floor(count / 8); many > 1; many--) if (alike(Math.round(count / many)) > 0.5) return many
-  return 0
+  const found = Array.from({ length: Math.floor(count / 8) - 1 }, (_, i) => alike(Math.round(count / (i + 2)))), best = Math.max(...found)
+  return best > 0.5 ? found.findLastIndex(k => k > best - 0.05) + 2 : 0
 }
 
 /**
@@ -142,8 +144,8 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
   classes.forEach((tile, i) => {
     let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : LAID
     const at = 12 * i
-    if (kind === THEIRS && SOWN.test(tile.name)) {
-      words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind | rowsOf(map, tile) << 16], at)
+    if (tile.positionInTexture.x > 0 && (SOWN.test(tile.name) || PAVED.test(tile.name))) {
+      words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, (kind | (rowsOf(map, tile) || (kind === LAID ? PATCHED : 0)) << 16) >>> 0], at)
       return
     }
     if (kind === THEIRS && isSnowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))) kind = SNOWED

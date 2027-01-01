@@ -58,7 +58,7 @@ Soil theirsAt(sampler2D tiles, vec2 tile, vec2 dx, vec2 dy, vec4 place, bool lea
       much *= exp2(6. * abs(dot(c - soft, vec3(1.))));
     }
     all.colour += much * c;
-    if (leans) all.lean += much * .65 * leanOf(tiles, here, dx, dy); // Softer than what men have laid, which has edges
+    if (leans) all.lean += much * .5 * leanOf(tiles, here, dx, dy); // Softer than what men have laid, which has edges
     around += much * soft;
     sum += much;
   }
