@@ -137,6 +137,11 @@ pub fn fill() {
             }
         }
     });
+    slots::LandMineInterface_disarm.fill(|w, mine| {
+        let found = Object::findModule::<MinefieldBehavior>(w, mine);
+        found.into_iter().for_each(|it| MinefieldBehavior::disarm(w, it));
+        found.is_some()
+    });
     slots::AIGroup_groupToggleOvercharge.fill(|w, group, _| {
         for it in group.iter().filter_map(|object| Object::findModule::<OverchargeBehavior>(w, *object)).collect::<Vec<_>>() {
             OverchargeBehavior::toggle(w, it)

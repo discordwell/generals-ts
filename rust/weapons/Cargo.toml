@@ -13,6 +13,7 @@ damage = { path = "../damage" }
 enums = { path = "../enums" }
 math = { path = "../math" }
 members = { path = "../members" }
+moving = { path = "../moving" }
 object = { path = "../object" }
 rules = { path = "../rules" }
 world = { path = "../world" }

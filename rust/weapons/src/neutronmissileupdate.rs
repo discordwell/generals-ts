@@ -16,11 +16,15 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of NeutronMissileUpdate.cpp and NeutronMissileUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: NeutronMissileUpdate.cpp: a large missile that rises out of its silo, flies to a place above its target and comes down on it.
 
 use enums::*;
 use fields::fields;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, PI, sqr};
+use math::matrix3d::Matrix3D;
+use math::trig::ACos;
+use math::vector3::Vector3;
+use math::wwmath::WWMath;
 use object::*;
 
 fields! {
@@ -50,6 +54,9 @@ fields! {
         m_exhaustSysTmpl: ParticleSystemTemplateRef, save;
     }
 }
+use NeutronMissileUpdate_MissileStateType as State;
+const STRAIGHT_DOWN_SLOW_FACTOR: Real = 0.5;
+
 class!(NeutronMissileUpdate = classes::NEUTRON_MISSILE_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl NeutronMissileUpdate {
@@ -59,8 +66,191 @@ impl NeutronMissileUpdate {
             let me = own::<Self>(this);
             (w[me].m_noTurnDistLeft, w[me].m_stateTimestamp) = (data.m_initialDist, w.getFrame())
         }),
-        update: Some(|_, _| later("NeutronMissileUpdate.update")),
-        onDie: Some(|_, _, _| notYet("NeutronMissileUpdate.onDie")),
+        update: Some(|w, this| Self::update(w, this.cast())),
+        onDie: Some(|w, this, _| Self::clearDecal(w, own(this))),
+        projectile: Some(&ProjectileUpdateInterface {
+            projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launchAt(w, own(this), launch),
+            projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
+            projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
+            projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,
+            setFramesTillCountermeasureDiversionOccurs: |_, _, _| {},
+            projectileNowJammed: |_, _| {},
+        }),
         ..ModuleClass::of::<Self>()
     };
+
+    /// Prepares the missile for launch via proper weapon-system channels, and fires it.
+    fn launchAt(w: &mut Now, this: Idx<Self>, launch: &ProjectileLaunch) {
+        let (d, now, launcherID) = (data::<NeutronMissileUpdateModuleData>(w, this), w.getFrame(), w.getID(launch.launcher));
+        let itsVelocity = w[launch.launcher].m_physics.map_or(Coord3D::default(), |physics| w[physics].m_vel);
+        // in this case, we are aiming at the ground and need to stay aiming at the ground.
+        let target = launch.victim.map_or(launch.victimPos, |victim| *w[victim].getPosition());
+        let it = &mut w[this];
+        (it.m_launcherID, it.m_attach_wslot, it.m_attach_specificBarrelToUse, it.m_vel) = (launcherID, launch.slot, launch.barrel, itsVelocity);
+        (it.m_state, it.m_stateTimestamp) = (State::LAUNCH, now);
+        (it.m_targetPos, it.m_intermedPos) = (target, Coord3D { z: target.z + d.m_targetFromDirectlyAbove, ..target });
+        w[this].m_deliveryDecal.m_empty = false;
+        notYet("the circle on the ground where a nuclear missile comes down")
+    }
+    fn clearDecal(w: &mut Now, this: Idx<Self>) {
+        w[this].m_deliveryDecal.m_empty = true
+    }
+
+    /// Implement LAUNCH state
+    fn doLaunch(w: &mut W, this: Mine<Self>) {
+        let (d, me) = (data::<NeutronMissileUpdateModuleData>(w, this.idx()), w.me());
+        if !w[this].m_isLaunched {
+            // if our launch vehicle is gone, destroy ourselves
+            let Some(launcher) = w.findObjectByID(w[this].m_launcherID) else {
+                w[this].m_launcherID = ObjectID::INVALID_ID;
+                return damage::destroyMyself(w);
+            };
+            let bone = Drawable_getProjectileLaunchOffset(w, launcher, w[this].m_attach_wslot, w[this].m_attach_specificBarrelToUse, None);
+            let mut world = Matrix3D::Multiply(w[launcher].getTransformMatrix(), &bone.map_or(Matrix3D::Identity, |it| it.launchPos));
+            // the missile on the raising up launch platform is actually 45 degrees from the missile that is flying around the world ... we want to rotate it "on end and in place" so that we don't see any decals on the side of the missile 'pop' to the new angle
+            world.Rotate_X(PI / 2.0);
+            setTransformMatrix(w, &world);
+            let launcherID = w[this].m_launcherID;
+            w[me].m_experienceTracker.m_experienceSink = launcherID;
+            effectOn(w, d.m_launchFX, me.idx());
+            let (z, now) = (w[me].getPosition().z, w.getFrame());
+            let it = &mut w[this];
+            it.m_isLaunched = true;
+            it.m_reachedIntermediatePos &= d.m_targetFromDirectlyAbove == 0.0;
+            (it.m_heightAtLaunch, it.m_frameAtLaunch) = (z, now)
+        }
+        // fall
+        let pos = *w[me].getPosition() + w[this].m_vel;
+        setPosition(w, &pos);
+        effectOn(w, d.m_ignitionFX, me.idx());
+        let now = w.getFrame();
+        // arm the missile's "warhead"
+        (w[this].m_state, w[this].m_stateTimestamp, w[this].m_isArmed) = (State::ATTACK, now, true)
+    }
+
+    /// Implement ATTACK state
+    fn doAttack(w: &mut W, this: Mine<Self>) {
+        let (d, me, now) = (data::<NeutronMissileUpdateModuleData>(w, this.idx()), w.me(), w.getFrame());
+        let mut speed = d.m_relativeSpeed;
+        if d.m_targetFromDirectlyAbove != 0.0 && w[this].m_reachedIntermediatePos {
+            speed *= STRAIGHT_DOWN_SLOW_FACTOR
+        }
+        // if we're still in the no-turning-time, OR if we're out of fuel
+        let mx = if w[this].m_noTurnDistLeft > 0.0 {
+            *w[me].getTransformMatrix()
+        } else {
+            let to = if w[this].m_reachedIntermediatePos { w[this].m_targetPos } else { w[this].m_intermedPos };
+            turnTowards(w[me].getTransformMatrix(), w[me].getPosition(), &to, d.m_maxTurnRate)
+        };
+        // get true forward direction of missile. Move forward along forward direction
+        let mut dir = mx.Get_X_Vector();
+        dir.Normalize();
+        let (speed, damping) = thrust(w, speed, d.m_forwardDamping);
+        let it = &mut w[this];
+        it.m_accel = Coord3D { x: speed * dir.X - damping * it.m_vel.x, y: speed * dir.Y - damping * it.m_vel.y, z: speed * dir.Z - damping * it.m_vel.z };
+        it.m_vel += it.m_accel;
+
+        let pos = *w[me].getPosition();
+        let elapsed = now.wrapping_sub(w[this].m_frameAtLaunch);
+        if d.m_specialSpeedTime > 0 && elapsed < d.m_specialSpeedTime {
+            let timeFrac = elapsed as Real / d.m_specialSpeedTime as Real;
+            let accelFactor = if d.m_specialAccelFactor < 0.01 { 0.01 } else { d.m_specialAccelFactor };
+            let z = w[this].m_heightAtLaunch + sqr(accelFactor * timeFrac) / accelFactor * d.m_specialSpeedHeight;
+            w[this].m_vel = Coord3D { x: 0.0, y: 0.0, z: z - pos.z };
+            if d.m_specialJitterDistance > 0.0 {
+                // How it trembles: numbers of the simulation, although only the drawing uses them.
+                let _ = (w.real(-1.0, 1.0), w.real(-1.0, 1.0));
+            }
+        }
+        let pos = pos + w[this].m_vel;
+        setTransformMatrix(w, &mx);
+        setPosition(w, &pos)
+    }
+
+    fn handleCollision(w: &mut Now, this: Idx<Self>, other: Option<Obj>) -> bool {
+        let Some(me) = w.owner::<_, Object>(this) else { return true };
+        // check if our warhead is "armed" - if not, we are inert. Don't hit your own launcher, ever.
+        if w[this].m_isArmed && other.is_none_or(|it| w.getID(it) != w[this].m_launcherID) {
+            // collided with something... blow'd up! kill it (vs destroying it) so that its Die modules are called
+            Self::clearDecal(w, this);
+            Object_kill(w, me);
+            w[this].m_state = State::DEAD;
+            // mark ourself as "no collisions" (since we might still exist in slow death mode)
+            w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS, true)
+        }
+        true
+    }
+
+    /// Simulate one frame of a missile's behavior
+    fn update(w: &mut W, this: Mine<Self>) -> SleepTime {
+        let me = w.me();
+        if !w[this].m_reachedIntermediatePos {
+            let to = w[this].m_intermedPos;
+            if getDistanceSquaredToPos(w, me.idx(), &to, DistanceCalculationType::FROM_CENTER_3D) <= sqr(w[me].m_geometryInfo.getBoundingSphereRadius()) {
+                w[this].m_reachedIntermediatePos = true;
+                setPosition(w, &to);
+                w[this].m_vel = Coord3D { x: 0.0, y: 0.0, z: -w[this].m_vel.length() * STRAIGHT_DOWN_SLOW_FACTOR }
+            }
+        }
+        let oldPos = *w[me].getPosition();
+        let oldPosValid = w[this].m_state == State::ATTACK; // not valid till *after* we've launched
+        match w[this].m_state {
+            State::LAUNCH => Self::doLaunch(w, this),
+            State::ATTACK => Self::doAttack(w, this),
+            _ => {}
+        }
+        if w[this].m_noTurnDistLeft > 0.0 && oldPosValid {
+            let way = *w[me].getPosition() - oldPos;
+            w[this].m_noTurnDistLeft -= WWMath::Sqrt(sqr(way.x) + sqr(way.y) + sqr(way.z))
+        }
+        if matches!(w[this].m_state, State::LAUNCH | State::ATTACK) && !Object::isAboveTerrain(w, me.idx()) {
+            // Object::onCollide with the ground
+            let (pos, normal) = (*w[me].getPosition(), Coord3D { x: 0.0, y: 0.0, z: -1.0 });
+            for module in w[me].m_behaviors.clone().iter() {
+                if let Some(onCollide) = moduleClass(w, *module).onCollide {
+                    let module = w.mine(*module);
+                    onCollide(w, module, None, &pos, &normal)
+                }
+            }
+        }
+        UPDATE_SLEEP_NONE
+    }
+}
+
+/// What it adds to its speed in a step, and what the air takes of it: so that at 60 steps a second it is as fast, and gets so as soon, as at 30.
+fn thrust(w: &W, speed: Real, damping: Real) -> (Real, Real) {
+    if stepsPerFrame(w) == 1.0 {
+        return (speed, damping);
+    }
+    if damping <= 0.0 {
+        return (perStep(w, perStep(w, speed)), 0.0);
+    }
+    let each = 1.0 - eachStep(w, 1.0 - damping);
+    (perStep(w, speed / damping) * each, each)
+}
+
+/// calcTransform: orient toward destination, as far as it can turn
+fn turnTowards(mtx: &Matrix3D, from: &Coord3D, to: &Coord3D, maxTurnRate: Real) -> Matrix3D {
+    let (objPos, mut otherDir) = (vector(from), vector(&(*to - *from)));
+    let objDir = Matrix3D::Rotate_Vector(mtx, &Vector3::new(1.0, 0.0, 0.0));
+    otherDir.Normalize();
+    // dot of two unit vectors is cos of angle between them. bound it in case of numerical error
+    let c = Vector3::Dot_Product(&objDir, &otherDir);
+    let c = if c < -1.0 {
+        -1.0
+    } else if c > 1.0 {
+        1.0
+    } else {
+        c
+    };
+    let newDir = if ACos(c).abs() < maxTurnRate {
+        otherDir // close enough -- point exactly in the right dir
+    } else {
+        // nah, turn as much as we can... this is icky, 'cuz we need to rotate around the axis perpendicular to these two vecs. cross of two vectors is the perpendicular axis
+        let axis = Vector3::Normalized_Cross_Product(&objDir, &otherDir);
+        Matrix3D::Rotate_Vector(&Matrix3D::of_Vector3_float(&axis, maxTurnRate), &objDir)
+    };
+    let mut new = Matrix3D::default();
+    new.buildTransformMatrix(&objPos, &newDir);
+    new
 }

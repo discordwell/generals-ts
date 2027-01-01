@@ -73,6 +73,8 @@ fn evaluateVisualCondition(conditions: &mut ModelConditionFlags, state: BodyDama
     conditions.set(ModelConditionFlagType::MODELCONDITION_RUBBLE, state == BodyDamageType::BODY_RUBBLE)
 }
 
+/// ObjectPrivateStatusBits
+const OFF_MAP: u8 = 8;
 #[members]
 impl ActiveBody {
     pub const MODULE: ModuleClass = ModuleClass {
@@ -393,13 +395,53 @@ impl ActiveBody {
 
     /// Of attemptDamage the end: friends of who is hit go after who has done it, if their player wants that.
     fn retaliate(w: &mut Now, obj: Obj, damager: Obj) {
-        let Some(player) = Object::getPlayerIndex(w, obj) else { return };
-        if Player_isLogicalRetaliationModeEnabled(w, player)
-            && !w[damager].isAirborneTarget()
-            && Object::getRelationship(w, damager, obj) == Relationship::ENEMIES
+        let Some(player) = Object::getControllingPlayer(w, obj) else { return };
+        let (aiData, human) = (&rules(w).TheAIData, PlayerType::PLAYER_HUMAN);
+        // shouldRetaliateAgainstAggressor: not against aircraft, only against enemies, and drones never do. Note that obj could be a structure, so we don't actually check whether obj will retaliate, as in many cases he wouldn't.
+        if !w[player].m_logicalRetaliationModeEnabled
+            || w[player].m_playerType != human
+            || w[damager].isAirborneTarget()
+            || Object::getRelationship(w, damager, obj) != Relationship::ENEMIES
+            || getDistanceSquared(w, obj, damager, DistanceCalculationType::FROM_BOUNDINGSPHERE_2D)
+                > aiData.m_maxRetaliateDistance * aiData.m_maxRetaliateDistance
+            || Object::isKindOf(w, obj, KindOfType::KINDOF_DRONE)
         {
-            notYet("ActiveBody.retaliate")
+            return;
         }
+        let distance = aiData.m_retaliateFriendsRadius + w[obj].m_geometryInfo.getBoundingCircleRadius();
+        let around = Around::Pos(*w[obj].getPosition());
+        // His own, and his allies'
+        let index = w[player].m_playerIndex;
+        let ours = w.the::<PlayerList>().m_allies[index as usize].0 | 1 << index;
+        let isOnMap = |it: Obj| w[it].m_privateStatus & OFF_MAP == 0;
+        let friends = iterateObjectsInRangeOf(w, ours, around, distance, DistanceCalculationType::FROM_CENTER_2D, |them| {
+            // If we have AI and we're mobile, then assist! But only if we can attack it!
+            let result =
+                |w: &W| Object_getAbleToAttackSpecificObject(w, them, AbleToAttackType::ATTACK_NEW_TARGET, Some(damager), CommandSourceType::CMD_FROM_AI);
+            isOnMap(them)
+                && Self::shouldRetaliate(w, them)
+                && matches!(result(w), CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING | CanAttackResult::ATTACKRESULT_POSSIBLE)
+        });
+        for (them, _) in friends {
+            let m_pos = *w[them].getPosition();
+            let order = AICommandParms::new(AICommandType::AICMD_GUARD_RETALIATE, CommandSourceType::CMD_FROM_AI);
+            let order = AICommandParms { m_obj: Some(damager), m_pos, m_intValue: NO_MAX_SHOTS_LIMIT, ..order };
+            let mut him = w.be(them);
+            if let Some(ai) = him[them].m_ai.map(|ai| him.mine(ai)) {
+                AIInterface::aiDoCommand(&mut him, ai, &order)
+            }
+        }
+    }
+    /// Cannot retaliate objects dont, nor drones. Any unit that isn't idle won't, stealthed units don't unless they're detected, and if we're using an ability, don't stop.
+    fn shouldRetaliate(w: &W, obj: Obj) -> bool {
+        let isKind = |kind: KindOfType| Object::isKindOf(w, obj, kind);
+        let it = &w[obj];
+        !isKind(KindOfType::KINDOF_CANNOT_RETALIATE)
+            && !isKind(KindOfType::KINDOF_IMMOBILE)
+            && !isKind(KindOfType::KINDOF_DRONE)
+            && it.m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai))
+            && !(it.testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && !it.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED))
+            && !it.testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY)
     }
 
     pub fn attemptHealing(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &mut DamageInfo) {

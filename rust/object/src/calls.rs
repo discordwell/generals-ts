@@ -61,7 +61,6 @@ calls! {
     /// Whether a computer plays for him, who may go where the map ends for others
     fn Player_isComputer(w: &W, player: u8) -> bool = false;
     fn Player_setAttackedBy(w: &mut Now, player: u8, by: u8);
-    fn Player_isLogicalRetaliationModeEnabled(w: &W, player: u8) -> bool = false;
     /// It has lost an upgrade, and what the upgrade has made of it.
     fn Object_removeUpgrade(w: &mut Now, this: Obj, upgrade: UpgradeTemplateRef);
     /// findSpecialAbilityUpdate( type ) and isActive: it is at work with this ability just now
@@ -158,6 +157,8 @@ calls! {
     fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
     /// Whom an idle unit takes by itself
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
+    /// The mines of a field are cleared. False: it is no such thing.
+    fn LandMineInterface_disarm(w: &mut Now, mine: Obj) -> bool = false;
     /// Of whose turn it is, if he attacks with the soldiers inside: he is near enough to let them out.
     fn AssaultTransportAIUpdate_beginAssault(w: &mut W, designatedTarget: Option<Obj>);
     /// AttackPriorityInfo of a script: more than 0 if one of this kind may be attacked, the higher the sooner

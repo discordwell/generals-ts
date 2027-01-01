@@ -51,7 +51,6 @@ pub fn fill() {
         w[player].m_attackedBy.set(by, true);
         w[player].m_attackedFrame = now
     });
-    slots::Player_isLogicalRetaliationModeEnabled.fill(|w, player| w[getNthPlayer(w, player)].m_logicalRetaliationModeEnabled);
     slots::Object_giveVeterancyUpgrade.fill(Object::giveVeterancyUpgrade);
     slots::Player_transferAssetsFromThat.fill(|w, player, that| {
         let (player, that) = (getNthPlayer(w, player), getNthPlayer(w, that));

@@ -585,7 +585,7 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         DamageType::DAMAGE_DEPLOY => AssaultTransportAIUpdate_beginAssault(w, target.object()),
         DamageType::DAMAGE_DISARM => {
             if let Target::Object(victim) = target {
-                w.then(rank::DAMAGE, victim, move |w| disarm(w, me, victim))
+                w.then(rank::DAMAGE, victim, move |w| disarm(w, template, me, victim))
             }
             let weapon = gun.get_mut(w);
             weapon.m_maxShotCount = weapon.m_maxShotCount.wrapping_sub(1);
@@ -840,8 +840,11 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
         // actually, this is ok, for things like Firestorm.... (srj)
         None => setPosition(&mut w.be(projectile), &destination),
     }
-    if Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE) && shot.victim.is_some_and(|it| Object::isKindOf(w, it, KindOfType::KINDOF_AIRCRAFT)) {
-        notYet("Object.reportMissileForCountermeasures")
+    // Notify special tracking objects (like countermeasures)
+    if let Some(aircraft) = shot.victim.filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_AIRCRAFT))
+        && Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE)
+    {
+        CountermeasuresBehavior::reportMissile(w, aircraft, projectile)
     }
 }
 
@@ -881,15 +884,17 @@ fn newProjectileFired(w: &mut Now, t: &WeaponTemplate, source: Obj, weapon: Opti
 }
 
 /// DAMAGE_DISARM of privateFireWeapon
-fn disarm(w: &mut Now, source: Obj, victim: Obj) {
-    let is = |w: &Now, kind: KindOfType| Object::isKindOf(w, victim, kind);
-    // LandMineInterface::disarm of what is a mine
-    if is(w, KindOfType::KINDOF_MINE) {
-        notYet("LandMineInterface.disarm")
+fn disarm(w: &mut Now, template: WeaponTemplateRef, source: Obj, victim: Obj) {
+    let isMine = LandMineInterface_disarm(w, victim);
+    // it's a mine, but doesn't have LandMineInterface... A fault of the original: whether it has one only counts for the first of the three.
+    let isKind = |kind: KindOfType| Object::isKindOf(w, victim, kind);
+    let isTrap = !isMine && isKind(KindOfType::KINDOF_MINE) || isKind(KindOfType::KINDOF_BOOBY_TRAP) || isKind(KindOfType::KINDOF_DEMOTRAP);
+    if isMine || isTrap {
+        let (fx, pos) = (rules(w).TheWeaponStore[template].m_fireFXs[w[source].m_experienceTracker.m_currentLevel.0 as usize], *w[victim].getPosition());
+        effectAt(&mut w.be(source), fx, &pos)
     }
-    if is(w, KindOfType::KINDOF_MINE) || is(w, KindOfType::KINDOF_BOOBY_TRAP) || is(w, KindOfType::KINDOF_DEMOTRAP) {
-        let _ = source;
-        TheGameLogic_destroyObject(w, victim)
+    if isTrap {
+        TheGameLogic_destroyObject(w, victim) // douse this thing before somebody gets hurt!
     }
 }
 

@@ -72,6 +72,10 @@ impl Rules {
     pub fn findUpgradeByKey(&self, key: NameKeyType) -> UpgradeTemplateRef {
         self.TheUpgradeCenter.find(key)
     }
+    /// The same in a game, where no name is new any more
+    pub fn knownUpgrade(&self, name: &[u8]) -> UpgradeTemplateRef {
+        self.TheNameKeyGenerator.findKey(name).map_or(Ref::NONE, |key| self.findUpgradeByKey(key))
+    }
     pub fn findUpgrade(&mut self, name: &[u8]) -> UpgradeTemplateRef {
         self.TheUpgradeCenter.find(self.TheNameKeyGenerator.nameToKey(name))
     }

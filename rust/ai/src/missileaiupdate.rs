@@ -26,7 +26,9 @@ use math::matrix3d::Matrix3D;
 use math::real::toInt;
 use moving::{LocomotorMembers, PhysicsBehaviorMembers};
 use object::*;
-use weapons::{WeaponMembers, dieDetonated, fallsThroughBridge, handleProjectileDetonation, killsGarrison, shouldProjectileCollideWith};
+use weapons::{
+    CountermeasuresBehavior, WeaponMembers, dieDetonated, fallsThroughBridge, handleProjectileDetonation, killsGarrison, shouldProjectileCollideWith,
+};
 
 fields! {
     #[derive(Clone)]
@@ -360,7 +362,9 @@ impl MissileAIUpdate {
         // If this missile has been marked to divert to countermeasures, check when that will occur, then do it when the timer expires.
         if w[this].m_framesTillDecoyed != 0 && w[this].m_framesTillDecoyed <= w.getFrame() {
             (w[this].m_framesTillDecoyed, w[this].m_noDamage) = (0, true);
-            notYet("Object.calculateCountermeasureToDivertTo")
+            if let Some(flare) = w.findObjectByID(w[this].m_victimID).and_then(|victim| CountermeasuresBehavior::flareFor(w, victim)) {
+                Self::follow(w, this, flare)
+            }
         }
         if newPos.z < 0.0 {
             // we ended up under the world. go away.
