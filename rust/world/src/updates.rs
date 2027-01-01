@@ -24,15 +24,20 @@ use crate::handles::{Idx, Mine};
 use crate::turn::W;
 use crate::world::{Done, World};
 use fields::fields;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, Ordering::Relaxed};
 use xfer::{Retime, Snapshot, State, Unit, Xfer};
 
 /// UpdateSleepTime: for how many frames a module sleeps. 1, UPDATE_SLEEP_NONE, is the next frame.
 pub type SleepTime = u32;
 pub const UPDATE_SLEEP_NONE: SleepTime = 1;
 pub const UPDATE_SLEEP_FOREVER: SleepTime = 0x3fffffff;
-/// What `W::dozes` adds to an answer
+/// What `W::dozes` and `W::dozesBeside` add to an answer
 const DOZES: SleepTime = 1 << 31;
+const BESIDE: SleepTime = 1 << 30;
+/// What a module does until its next turn: it is awake, or sleeps by the rules; it dozes; it dozes, and wakes too when a row of its object is written.
+const DOZES_NOT: u8 = 0;
+const DOZES_ALONE: u8 = 1;
+const DOZES_BESIDE: u8 = 2;
 
 /// SleepyUpdatePhase
 pub const PHASE_INITIAL: u8 = 0;
@@ -66,30 +71,34 @@ fields! {
 }
 pub(crate) const NOT_THERE: u32 = u32::MAX;
 /// It is written behind each turn. Atomic, so that it can be written where it stands while others read the same row, and a module that changes nothing else of itself is not copied for it.
-/// The second one says whether the module dozes until then: `W::dozes`.
+/// The second one says how the module dozes until then: `W::dozes`.
 #[derive(Default, Debug)]
-pub struct NextCall(AtomicU32, AtomicBool);
+pub struct NextCall(AtomicU32, AtomicU8);
 impl NextCall {
     fn of(priority: u32) -> NextCall {
-        NextCall(AtomicU32::new(priority), AtomicBool::new(false))
+        NextCall(AtomicU32::new(priority), AtomicU8::new(DOZES_NOT))
     }
     fn get(&self) -> u32 {
         self.0.load(Relaxed)
     }
-    fn set(&self, to: u32, dozes: bool) {
+    #[inline(always)]
+    fn dozes(&self) -> u8 {
+        self.1.load(Relaxed)
+    }
+    fn set(&self, to: u32, dozes: u8) {
         self.0.store(to, Relaxed);
         self.1.store(dozes, Relaxed)
     }
 }
 impl Clone for NextCall {
     fn clone(&self) -> Self {
-        NextCall(AtomicU32::new(self.get()), AtomicBool::new(self.1.load(Relaxed)))
+        NextCall(AtomicU32::new(self.get()), AtomicU8::new(self.dozes()))
     }
 }
 impl State for NextCall {
     fn put(&self, to: &mut Vec<u8>) {
         self.get().put(to);
-        self.1.load(Relaxed).put(to)
+        self.dozes().put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.0.get_mut().take(from)?;
@@ -107,7 +116,7 @@ impl Snapshot for UpdateModule {
         let phase = self.m_nextCallFrameAndPhase.get() & 3;
         xfer.at("UpdateModule", "m_nextCallFrameAndPhase");
         let NextCall(next, dozes) = &mut self.m_nextCallFrameAndPhase;
-        if *dozes.get_mut() && xfer.getXferMode() != xfer::XferMode::XFER_LOAD {
+        if *dozes.get_mut() != DOZES_NOT && xfer.getXferMode() != xfer::XferMode::XFER_LOAD {
             // Nobody knows there that it dozes, so it is awake. 0 stands for that, as in the oldest games.
             xfer::Saved::xfer(&mut { phase }, xfer)?
         } else {
@@ -115,7 +124,7 @@ impl Snapshot for UpdateModule {
         }
         if xfer.getXferMode() == xfer::XferMode::XFER_LOAD {
             // ensure the phase matches.
-            self.m_nextCallFrameAndPhase.set(self.m_nextCallFrameAndPhase.get() & !3 | phase, false);
+            self.m_nextCallFrameAndPhase.set(self.m_nextCallFrameAndPhase.get() & !3 | phase, DOZES_NOT);
             // It is restored when all is loaded.
             self.m_indexInLogic = NOT_THERE
         }
@@ -132,7 +141,7 @@ impl UpdateModule {
     }
     /// The same for a row that is there already: in a constructor, as `setWakeFrame` in that of the C++.
     pub fn setFirstFrame(&mut self, when: u32) {
-        self.m_nextCallFrameAndPhase.set(priority(when, 0), false)
+        self.m_nextCallFrameAndPhase.set(priority(when, 0), DOZES_NOT)
     }
     pub fn friend_getNextCallFrame(&self) -> u32 {
         self.m_nextCallFrameAndPhase.get() >> 2
@@ -141,7 +150,7 @@ impl UpdateModule {
         self.m_nextCallFrameAndPhase.get() as u8 & 3
     }
     #[inline(always)]
-    fn friend_setNextCallFrame(&self, frame: u32, dozes: bool) -> u32 {
+    fn friend_setNextCallFrame(&self, frame: u32, dozes: u8) -> u32 {
         self.m_nextCallFrameAndPhase.set(priority(frame, self.getUpdatePhase()), dozes);
         self.m_nextCallFrameAndPhase.get()
     }
@@ -163,6 +172,8 @@ pub(crate) struct Updates {
     pub wake: [Vec<u32>; PHASES],
     /// The phases that have begun in this frame
     pub begun: [bool; PHASES],
+    /// By place: whether one of his modules dozes so that it wakes when his own row is written.
+    light: Vec<AtomicBool>,
 }
 
 /// m_sleepyUpdates, a vector that is maintained as a priority queue. A module keeps its number in it, and the queue is made of these numbers: so to move something in it touches a few small arrays and none of the modules.
@@ -270,7 +281,8 @@ impl Updates {
     pub fn room(&mut self, places: usize) {
         if !self.isExact && self.wake[0].len() < places {
             self.of.iter_mut().for_each(|of| of.resize_with(places, Vec::new));
-            self.wake.iter_mut().for_each(|wake| wake.resize(places, u32::MAX))
+            self.wake.iter_mut().for_each(|wake| wake.resize(places, u32::MAX));
+            self.light.resize_with(places, AtomicBool::default)
         }
     }
 }
@@ -282,8 +294,8 @@ pub(crate) fn enter(world: &mut World, module: Idx<UpdateModule>, phase: u8, whe
         // that didn't bother to call setWakeFrame() in its ctor. this is legal.
         first = if world.frame == 0 { 1 } else { world.frame }
     }
-    let dozes = world[module].m_nextCallFrameAndPhase.1.load(Relaxed);
-    world[module].m_nextCallFrameAndPhase.set(phase as u32, false);
+    let dozes = world[module].m_nextCallFrameAndPhase.dozes();
+    world[module].m_nextCallFrameAndPhase.set(phase as u32, DOZES_NOT);
     let priority = world[module].friend_setNextCallFrame(first, dozes);
     let who = world.owner_of(module.bits());
     let updates = &mut world.updates;
@@ -291,6 +303,9 @@ pub(crate) fn enter(world: &mut World, module: Idx<UpdateModule>, phase: u8, whe
         updates.heap.push(module.bits(), priority)
     } else {
         let place = Idx::<()>::of_bits(who).map_or(0, Idx::place);
+        if dozes == DOZES_BESIDE {
+            updates.light[place].store(true, Relaxed)
+        }
         let (wake, of) = (&mut updates.wake[phase as usize][place], &mut updates.of[phase as usize][place]);
         *wake = if first < *wake { first } else { *wake };
         of.push((module.bits(), priority >> 2));
@@ -320,8 +335,8 @@ pub(crate) fn restore(world: &mut World, modules: impl Iterator<Item = (Idx<Upda
             }
             when => when,
         };
-        world[module].m_nextCallFrameAndPhase.set(phase as u32, false);
-        let priority = world[module].friend_setNextCallFrame(when, false);
+        world[module].m_nextCallFrameAndPhase.set(phase as u32, DOZES_NOT);
+        let priority = world[module].friend_setNextCallFrame(when, DOZES_NOT);
         let heap = &mut world.updates.heap;
         let number = heap.modules.len() as u32;
         heap.modules.push(module.bits());
@@ -367,9 +382,8 @@ pub(crate) fn awaken(w: &mut W, module: Mine<UpdateModule>, when: u32) {
         return;
     }
     let now = w.getFrame();
-    if w[module].m_nextCallFrameAndPhase.1.load(Relaxed) {
-        let next = w.nextTurn(w[module].getUpdatePhase());
-        set_next_call(w, module, next)
+    if w[module].m_nextCallFrameAndPhase.dozes() != DOZES_NOT {
+        w.wakes(module)
     }
     let next = w[module].friend_getNextCallFrame();
     // subtle but important case: if we are already awake, and someone calls setWakeFrame(self, UPDATE_SLEEP_NONE), we don't want to reset our wake frame, since that would prevent us from getting called THIS frame.
@@ -379,12 +393,12 @@ pub(crate) fn awaken(w: &mut W, module: Mine<UpdateModule>, when: u32) {
     set_next_call(w, module, when)
 }
 pub(crate) fn rouse(w: &mut W, module: Mine<UpdateModule>) {
-    if w[module].m_nextCallFrameAndPhase.1.load(Relaxed) {
+    if w[module].m_nextCallFrameAndPhase.dozes() != DOZES_NOT {
         awaken(w, module, w.getFrame() + UPDATE_SLEEP_NONE)
     }
 }
 fn set_next_call(w: &mut W, module: Mine<UpdateModule>, when: u32) {
-    let priority = w[module].friend_setNextCallFrame(when, false);
+    let priority = w[module].friend_setNextCallFrame(when, DOZES_NOT);
     let number = w[module].m_indexInLogic;
     // Something that happens while the object is made: it does not wait for its turn yet.
     if number != NOT_THERE {
@@ -413,7 +427,7 @@ pub(crate) fn in_order(world: &mut World, turn: Turn) {
             turn(&mut w, Mine(module))
         };
         world.updates.heap.current = NOT_THERE;
-        let priority = world[module].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep }, false);
+        let priority = world[module].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep }, DOZES_NOT);
         world.updates.heap.done(number, priority);
         if let Some(done) = world.done {
             done(world, Done::Turn(module, sleep))
@@ -442,7 +456,15 @@ pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
             w.out.note_turn(module.class(), end - begin)
         }
         w.out.current = NOT_THERE;
-        let (sleep, dozes) = (sleep & !DOZES, sleep & DOZES != 0);
+        let dozes = match (sleep & DOZES != 0, sleep & BESIDE != 0) {
+            (false, _) => DOZES_NOT,
+            (true, false) => DOZES_ALONE,
+            (true, true) => {
+                w.world().updates.light[place].store(true, Relaxed);
+                DOZES_BESIDE
+            }
+        };
+        let sleep = sleep & !(DOZES | BESIDE);
         let priority = w[Mine(module)].friend_setNextCallFrame(now + if sleep < 1 { UPDATE_SLEEP_NONE } else { sleep }, dozes);
         // SAFETY: as in `set_next`.
         unsafe { *w.next_ptr(phase, place, i) = priority >> 2 }
@@ -453,10 +475,16 @@ pub(crate) fn in_batch(w: &mut W, phase: u8, turn: Turn) {
 }
 
 impl W<'_> {
-    /// What an `update` answers whose next turns would change nothing for so many frames: in the original it has them all the same. In the fast order it has none of them, and whoever wakes it finds it awake, so that nobody can tell.
+    /// What an `update` answers whose next turns would change nothing for so many frames: in the original it has them all the same. In the fast order it has none of them, and nobody can tell: it goes by what stands in its own row and by the time, and whoever
+    /// writes to that row, or wakes it, finds it awake.
     #[inline(always)]
     pub fn dozes(&self, frames: SleepTime) -> SleepTime {
         if self.hasEachTurn() || frames <= UPDATE_SLEEP_NONE { UPDATE_SLEEP_NONE } else { DOZES | frames }
+    }
+    /// The same for one that goes by what stands in the row of its object too, and by nothing else of it: whoever writes there wakes it.
+    #[inline(always)]
+    pub fn dozesBeside(&self, frames: SleepTime) -> SleepTime {
+        if self.hasEachTurn() || frames <= UPDATE_SLEEP_NONE { UPDATE_SLEEP_NONE } else { DOZES | BESIDE | frames }
     }
     /// Nobody dozes: in the exact order, and for a test (`World::isThorough`).
     #[inline(always)]
@@ -470,7 +498,49 @@ impl W<'_> {
     /// friend_getNextCallFrame, and of a module that dozes the frame in which it would have its next turn if it did not
     pub fn nextCallFrame<T: crate::Class + crate::Is<UpdateModule>>(&self, module: Mine<T>) -> u32 {
         let it = &self[module.up::<UpdateModule>()];
-        if it.m_nextCallFrameAndPhase.1.load(Relaxed) { self.nextTurn(it.getUpdatePhase()) } else { it.friend_getNextCallFrame() }
+        if it.m_nextCallFrameAndPhase.dozes() != DOZES_NOT { self.nextTurnOf(module.up()) } else { it.friend_getNextCallFrame() }
+    }
+    /// When a module of mine that dozes would have its next turn if it did not: in this frame if its phase is still to come, or if one that comes before it in the same phase has its turn just now.
+    fn nextTurnOf(&self, module: Mine<UpdateModule>) -> u32 {
+        let (it, now) = (&self[module], self.getFrame());
+        let phase = it.getUpdatePhase();
+        let isAhead = self.turnOf().is_some_and(|current| {
+            let current = &self[Mine(current)];
+            current.getUpdatePhase() == phase && current.m_indexInLogic < it.m_indexInLogic
+        });
+        if isAhead { now } else { self.nextTurn(phase) }
+    }
+    /// Something has been written to my row at `at`: whoever dozes and goes by it wakes.
+    #[inline(always)]
+    pub(crate) fn written<T: crate::Class>(&mut self, at: crate::Idx<T>) {
+        if const { T::IS_UPDATE } {
+            let module = Mine(at.cast::<UpdateModule>());
+            if self[module].m_nextCallFrameAndPhase.dozes() != DOZES_NOT && self.current() != at.bits() {
+                self.wakes(module)
+            }
+        } else if T::NUMBER == self.world().who && self.world().updates.light.get(at.place()).is_some_and(|light| light.load(Relaxed)) {
+            self.wakesAll()
+        }
+    }
+    #[cold]
+    fn wakes(&mut self, module: Mine<UpdateModule>) {
+        let next = self.nextTurnOf(module);
+        set_next_call(self, module, next)
+    }
+    #[cold]
+    fn wakesAll(&mut self) {
+        let place = self.whose::<UpdateModule>().0.place();
+        self.world().updates.light[place].store(false, Relaxed);
+        for phase in 0..PHASES {
+            for i in 0..self.world().updates.of[phase][place].len() {
+                if let Some(module) = Idx::<UpdateModule>::of_bits(self.world().updates.of[phase][place][i].0)
+                    && self[Mine(module)].m_nextCallFrameAndPhase.dozes() == DOZES_BESIDE
+                    && self.current() != module.bits()
+                {
+                    self.wakes(Mine(module))
+                }
+            }
+        }
     }
     #[inline(always)]
     fn current(&self) -> u32 {
@@ -498,5 +568,45 @@ impl W<'_> {
     }
     fn next_ptr(&self, phase: u8, place: usize, i: usize) -> *mut u32 {
         (&raw const self.world().updates.of[phase as usize][place][i].1).cast_mut()
+    }
+}
+
+impl World {
+    /// `W::written` while nobody has a turn: a deed writes to anybody.
+    #[inline(always)]
+    pub(crate) fn written<T: crate::Class>(&mut self, at: Idx<T>) {
+        if const { T::IS_UPDATE } {
+            // SAFETY: a module that has turns begins with what every one of them has (`class!`), and a reference points to a row.
+            let dozes = unsafe { (*crate::world::row(self.table.as_ptr(), at).cast::<UpdateModule>()).m_nextCallFrameAndPhase.dozes() };
+            if dozes != DOZES_NOT {
+                wakeNow(self, at.cast())
+            }
+        } else if T::NUMBER == self.who && self.updates.light.get(at.place()).is_some_and(|light| light.load(Relaxed)) {
+            wakeAllNow(self, at.place())
+        }
+    }
+}
+#[cold]
+fn wakeNow(world: &mut World, module: Idx<UpdateModule>) {
+    let place = Idx::<()>::of_bits(world.owner_of(module.bits())).map_or(0, Idx::place);
+    // SAFETY: as in `World::written`. By `world[module]` it would be written once more.
+    let it = unsafe { &*crate::world::row(world.table.as_ptr(), module) };
+    let phase = it.getUpdatePhase() as usize;
+    let next = world.frame + world.updates.begun[phase] as u32;
+    it.friend_setNextCallFrame(next, DOZES_NOT);
+    if it.m_indexInLogic != NOT_THERE {
+        world.updates.of[phase][place][it.m_indexInLogic as usize].1 = next;
+        let wake = &mut world.updates.wake[phase][place];
+        *wake = if next < *wake { next } else { *wake }
+    }
+}
+#[cold]
+fn wakeAllNow(world: &mut World, place: usize) {
+    world.updates.light[place].store(false, Relaxed);
+    let all: Vec<u32> = world.updates.of.iter().flat_map(|of| of[place].iter().map(|(module, _)| *module)).collect();
+    for module in all.into_iter().filter_map(Idx::<UpdateModule>::of_bits) {
+        if world[module].m_nextCallFrameAndPhase.dozes() == DOZES_BESIDE {
+            wakeNow(world, module)
+        }
     }
 }

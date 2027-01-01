@@ -70,12 +70,15 @@ impl OCLUpdate {
                 _ => {}
             }
             if w[this].m_isFactionNeutral {
-                return UPDATE_SLEEP_NONE;
+                return w.dozesBeside(UPDATE_SLEEP_FOREVER);
             }
         }
         // too soon, or not built yet
-        if w.getFrame() < w[this].m_nextCreationFrame || w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
-            return UPDATE_SLEEP_NONE;
+        if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
+            return w.dozesBeside(UPDATE_SLEEP_FOREVER);
+        }
+        if w.getFrame() < w[this].m_nextCreationFrame {
+            return w.dozesBeside(w[this].m_nextCreationFrame - w.getFrame());
         }
         // You don't get to actually spread the first try, you start on a timer, then go
         let isFirst = w[this].m_nextCreationFrame == 0;

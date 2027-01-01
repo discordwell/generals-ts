@@ -164,6 +164,7 @@ impl HelixContain {
                 setOrientation(&mut w, angle)
             })
         }
-        TransportContain::update(w, this.up()) // extend base
+        TransportContain::update(w, this.up()); // extend base
+        UPDATE_SLEEP_NONE
     }
 }

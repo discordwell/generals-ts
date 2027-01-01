@@ -390,6 +390,7 @@ impl<T: Class> Index<Mine<T>> for W<'_> {
 impl<T: Class> IndexMut<Mine<T>> for W<'_> {
     #[inline(always)]
     fn index_mut(&mut self, at: Mine<T>) -> &mut T {
+        self.written(at.0);
         if self.mode == Mode::Copies && self.is_shared(at.0) {
             // SAFETY: a copy of a row of T.
             return unsafe { &mut *self.copy_mut(at.0) };
@@ -421,6 +422,10 @@ impl<'a> Now<'a> {
     #[inline(always)]
     pub fn the_mut<T: One>(&mut self) -> &mut T {
         self.0.world_mut().the_mut()
+    }
+    /// Something of him is another that stands in no row of his own, as whose he is when his team gets another player: as if his row were written.
+    pub fn stir<T: Class>(&mut self, who: Idx<T>) {
+        _ = &mut self[who]
     }
     /// For work that several threads can share, while nobody else is at work
     pub fn threads(&self) -> std::sync::Arc<threads::Threads> {

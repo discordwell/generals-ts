@@ -187,12 +187,13 @@ impl GarrisonContain {
 
     /// Whoever is inside is moved about by the house: one deed. An empty one has nothing to do.
     pub fn update(w: &mut W, this: Mine<GarrisonContain>) -> SleepTime {
-        OpenContain::update(w, this.up());
+        let sleep = OpenContain::update(w, this.up());
         if w[this].getContainCount() > 0 || w[this].m_garrisonPointsInUse > 0 || !w[this].m_gunsShown.is_empty() {
             let me = w.me().idx();
-            w.then(rank::CONTAIN, me, move |w| Self::updateThoseInside(w, this.idx()))
+            w.then(rank::CONTAIN, me, move |w| Self::updateThoseInside(w, this.idx()));
+            return UPDATE_SLEEP_NONE;
         }
-        UPDATE_SLEEP_NONE
+        sleep
     }
     fn updateThoseInside(w: &mut Now, this: Idx<GarrisonContain>) {
         // remove effectively dead objects from this garrison container

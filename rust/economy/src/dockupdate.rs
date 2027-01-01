@@ -89,9 +89,13 @@ pub fn updateDock(w: &mut W, this: Mine<DockUpdate>) -> SleepTime {
         // if setDockCrippled has been called, I will never give enterance permission.
         if let Some(i) = dock.m_approachPositionReached.iter().position(|reached| *reached) {
             let next = dock.m_approachPositionOwners[i];
-            w[this].m_activeDocker = next
+            w[this].m_activeDocker = next;
+            return UPDATE_SLEEP_NONE;
         }
-    } else if Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_SUPPLY_SOURCE)
+        // Until somebody is there and says so
+        return w.dozes(UPDATE_SLEEP_FOREVER);
+    }
+    if Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_SUPPLY_SOURCE)
         && let Some(docker) = w.findObjectByID(w[this].m_activeDocker)
         && Object::getTemplate(w, docker).m_kindof.testForAll(KindOfMaskType::of([KindOfType::KINDOF_DOZER, KindOfType::KINDOF_HARVESTER]))
         && w[docker].m_modelCondition.test(Condition::MODELCONDITION_DOCKING_BEGINNING)

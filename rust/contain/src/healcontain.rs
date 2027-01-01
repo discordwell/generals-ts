@@ -39,12 +39,13 @@ impl HealContain {
 
     /// for each of our objects, we give them a little health each frame so that when the the TimeTillHealed is up, the object will exit and be fully healed
     fn update(w: &mut W, this: Mine<HealContain>) -> SleepTime {
-        OpenContain::update(w, this.up());
+        let sleep = OpenContain::update(w, this.up());
         if w[this].getContainCount() > 0 {
             let me = w.me().idx();
-            w.then(rank::DAMAGE, me, move |w| Self::healAll(w, this.idx()))
+            w.then(rank::DAMAGE, me, move |w| Self::healAll(w, this.idx()));
+            return UPDATE_SLEEP_NONE;
         }
-        UPDATE_SLEEP_NONE
+        sleep
     }
     fn healAll(w: &mut Now, this: Idx<HealContain>) {
         let (me, frames) = (owner(w, this.up()), data::<HealContainModuleData>(w, this).m_framesForFullHeal as Real);

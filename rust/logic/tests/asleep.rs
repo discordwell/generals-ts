@@ -4,7 +4,7 @@
 
 mod field;
 
-use ai::AssaultTransportAIUpdate;
+use ai::{AIUpdateInterfaceMembers, AssaultTransportAIUpdate};
 use enums::*;
 use field::{FAST, Field, field};
 use math::basetype::Coord3D;
@@ -165,7 +165,7 @@ fn seen(f: &Field, all: &[Obj]) -> Vec<String> {
     all.iter().map(of).chain([format!("${}", w[w.the::<PlayerList>().getNthPlayer(1)].m_money.countMoney())]).collect()
 }
 
-/// A row of them for half a minute: some are told to stop, to walk or to hack again, and leaflets disable a part of them, as a deed in the middle of a step, or something does between two steps.
+/// A row of them for half a minute: some are told to walk, to stop on their way, where something pushes them, or to hack again, and leaflets disable a part of them, as a deed in the middle of a step, or something does between two steps.
 fn aField(game: (Order, u32, usize), isThorough: bool) -> (Vec<Vec<String>>, u64) {
     let mut f = field(game, GAME);
     f.w.isThorough = isThorough;
@@ -198,6 +198,21 @@ fn aField(game: (Order, u32, usize), isThorough: bool) -> (Vec<Vec<String>>, u64
             let until = f.w.frame + 45;
             f.w.now(market, |w| Object_setDisabledUntil(w, market, DisabledType::DISABLED_EMP, until))
         }
+        // He is stopped on his way, and pushed while he still brakes.
+        let it = [all[step as usize / 43 * 7 % 40]];
+        if step % 43 == 5 {
+            let there = *f.w[it[0]].getPosition() + Coord3D { x: 90.0, y: 200.0, z: 0.0 };
+            f.w.now_nobody(|w| AIGroup_groupMoveToPosition(w, &it, &there, false, PLAYER))
+        }
+        if step % 43 == 30 {
+            f.w.now_nobody(|w| AIGroup_groupIdle(w, &it, PLAYER))
+        }
+        if step % 43 == 34 {
+            f.w.now(it[0], |w| {
+                let physics = w.mine(w[it[0]].m_physics.unwrap());
+                PhysicsBehavior::applyForce(w, physics, &Coord3D { x: 30.0, y: 20.0, z: 0.0 })
+            })
+        }
         if step % 113 == 100 {
             hack(&mut f, &all[10..30])
         }
@@ -218,7 +233,46 @@ fn who_sits_and_earns_sleeps_and_nobody_can_tell() {
                 assert_eq!(a, b, "{steps} steps a second, step {step}, number {i}")
             }
         }
-        assert!(turns >= 40 * 29 * steps as u64 && fewer * 8 < turns, "{fewer} turns in place of {turns}")
+        // Who is idle has all of them, and some are all the while.
+        assert!(turns >= 40 * 29 * steps as u64 && fewer * 5 < turns * 2, "{fewer} turns in place of {turns}")
+    }
+}
+
+/// Who unpacks and has to let somebody pass does not go on unpacking on his way: what he had left is left when he sits again. Who dozes knew only when he would be done.
+#[test]
+fn who_makes_room_while_he_unpacks_is_done_as_much_later() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let [asleep, awake] = [false, true].map(|isThorough| {
+            let mut f = field((FAST, steps, threads), GAME);
+            f.w.isThorough = isThorough;
+            paths::newMap(&mut f.w);
+            let all: Vec<Obj> = (0..5).map(|i| f.put(b"Hacker", 1, 600.0 + 80.0 * i as Real, 500.0)).collect();
+            let passes = f.put(b"Crusher", 1, 400.0, 500.0);
+            (0..steps).for_each(|_| logic::update(&mut f.w));
+            f.w.now_nobody(|w| AIGroup_groupMoveToPosition(w, &[passes], &Coord3D { x: 1400.0, y: 500.0, z: 0.0 }, false, PLAYER));
+            (0..steps / 2).for_each(|_| logic::update(&mut f.w));
+            hack(&mut f, &all);
+            let (mut frames, mut haveMadeRoom) = (Vec::new(), 0);
+            for step in 0..8 * steps {
+                if step == steps / 6 {
+                    for it in &all {
+                        f.w.now(*it, |w| {
+                            let ai = w.mine(w[*it].m_ai.unwrap());
+                            AIUpdateInterface::aiMoveAwayFromUnit(w, ai, passes, CommandSourceType::CMD_FROM_AI)
+                        })
+                    }
+                }
+                logic::update(&mut f.w);
+                let isOnWay = |it: &&Obj| f.w[f.w[f.w[**it].m_ai.unwrap()].m_states.unwrap()].m_temporaryState == AIStateType::AI_MOVE_OUT_OF_THE_WAY.0 as u32;
+                haveMadeRoom = all.iter().filter(isOnWay).count().max(haveMadeRoom);
+                frames.push(seen(&f, &all))
+            }
+            assert!(haveMadeRoom > 1, "{haveMadeRoom} have made room");
+            frames
+        });
+        for (step, (asleep, awake)) in asleep.iter().zip(&awake).enumerate() {
+            assert_eq!(asleep, awake, "{steps} steps a second, step {step}")
+        }
     }
 }
 
@@ -301,4 +355,32 @@ fn by_original_a_wreck_that_slides_sleeps_on() {
     let ((lies, here), (pushed, there)) = (turns(false), turns(true));
     assert!(there > here, "the push has moved it: {here} {there}");
     assert_eq!((lies, pushed), (0, 0), "turns of the AI behind its death")
+}
+
+/// Two thousand who sit and earn cost next to nothing: between two payments nobody has a turn, and nothing goes over all of them that is not a few instructions for each. Counted and not timed, where the system lets a program count.
+#[test]
+fn two_thousand_who_sit_cost_next_to_nothing() {
+    let mut f = field((FAST, 60, 1), GAME);
+    f.w.isThorough = false;
+    let all: Vec<Obj> = (0..2000).map(|i| f.put(b"Hacker", 1, 20.0 + 40.0 * (i % 48) as Real, 20.0 + 40.0 * (i / 48) as Real)).collect();
+    hack(&mut f, &all);
+    // Until all have unpacked and have earned once
+    (0..4 * f.steps).for_each(|_| logic::update(&mut f.w));
+    f.w.watch_it(true);
+    (0..10 * f.steps).for_each(|_| logic::update(&mut f.w));
+    let turns = f.w.watch.take().unwrap().turns["HackInternetAIUpdate"].count as f32 / (10 * f.steps) as f32;
+    // Each is paid every 1.7 seconds.
+    assert!(turns < 2000.0 / (1.7 * 60.0) * 2.2, "{turns} turns in a step");
+    if !threads::count_instructions() {
+        return;
+    }
+    let [asleep, awake] = [false, true].map(|isThorough| {
+        f.w.isThorough = isThorough;
+        let begun = threads::clock(true);
+        (0..4 * f.steps).for_each(|_| logic::update(&mut f.w));
+        (threads::clock(true) - begun).as_nanos() as f32 * 5.0 / (4 * f.steps) as f32
+    });
+    println!("{asleep} instructions a step, and {awake} when nobody dozes");
+    // In this build with all its assertions it was 2 and 15 millions when this was written.
+    assert!(asleep < 3e6 && asleep * 6.0 < awake, "{asleep} instructions in a step, and {awake} when nobody dozes")
 }

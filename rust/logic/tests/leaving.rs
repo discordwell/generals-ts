@@ -82,6 +82,38 @@ fn inside(w: &W, house: Obj) -> u32 {
     ContainModuleInterface::getContainCount(w, w[house].m_contain.unwrap())
 }
 
+/// A house in which nobody is dozes, and nobody can tell: in each step all is as where everybody has each of his turns, when men come, leave and come again.
+#[test]
+fn nobody_can_tell_that_an_empty_house_dozes() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let mut both = [false, true].map(|isThorough| {
+            let mut f = field((FAST, steps, threads), THINGS);
+            f.w.isThorough = isThorough;
+            paths::newMap(&mut f.w);
+            let houses = [600.0, 900.0].map(|x| f.put(b"House", 1, x, 600.0));
+            houses.iter().for_each(|house| f.w.now(*house, |w| Pathfinder_addObjectToPathfindMap(w, *house)));
+            let men: Vec<Obj> = (0..4).map(|i| f.put(b"Man", 1, 560.0 + 25.0 * i as Real, 680.0)).collect();
+            (f, houses, men, 0)
+        });
+        for step in 0..60 * steps {
+            for (f, [house, _], men, most) in &mut both {
+                if step == 15 * steps || step == 40 * steps {
+                    f.w.now(*house, |w| AIGroup_groupEnter(w, men, *house, CommandSourceType::CMD_FROM_PLAYER))
+                }
+                if step == 30 * steps {
+                    assert_eq!(f.w.ask(|w| inside(w, *house)), 4);
+                    f.w.now(*house, |w| AIGroup_groupEvacuate(w, &[*house], CommandSourceType::CMD_FROM_PLAYER))
+                }
+                logic::update(&mut f.w);
+                *most = f.w.ask(|w| inside(w, *house)).max(*most)
+            }
+            let [asleep, awake] = &mut both;
+            assert!(logic::seen(&mut asleep.0.w) == logic::seen(&mut awake.0.w), "{steps} steps a second, step {step}")
+        }
+        assert!(both.iter_mut().all(|(f, [house, _], ..)| f.w.ask(|w| inside(w, *house)) == 4))
+    }
+}
+
 /// All of a house come out in the same frame and at the same place, and arrive together. In the fast order they think at the same time, and went on as one once: now each settles in a place of his own, however many they are, whatever numbers
 /// they have, and also where other houses leave them little room. judge/rustinside.ts --out holds the order of the original.
 #[test]

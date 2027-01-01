@@ -1081,6 +1081,51 @@ fn among_many_an_order_for_who_has_come_is_forgotten() {
     }
 }
 
+/// Factories without work, docks and drop zones doze, and nobody can tell: in each step all is as in the same game in which everybody has each of his turns.
+#[test]
+fn nobody_can_tell_who_of_its_base_dozes() {
+    for steps in [30, 60] {
+        let [mut asleep, mut awake] = [false, true].map(|isThorough| {
+            let mut it = skirmish((FAST, steps));
+            it.w.isThorough = isThorough;
+            it.w.watch_it(true);
+            let me = it.me;
+            it.w[me].m_money.m_money = 50000;
+            it.put("Warehouse", 0, 1000.0, -300.0);
+            it.put("Zone", 1, 700.0, 300.0);
+            it
+        });
+        for step in 0..240 * steps {
+            for it in [&mut asleep, &mut awake] {
+                match step / steps {
+                    5 if step % steps == 0 => it.wants("Plant"),
+                    25 if step % steps == 0 => it.wants("Barracks"),
+                    60 if step % steps == 0 => {
+                        let me = it.me;
+                        it.w.now(me, |w| Player::buildBySupplies(w, me, 1000, &"Depot".into()))
+                    }
+                    _ => (),
+                }
+                logic::update(&mut it.w)
+            }
+            assert!(
+                logic::seen(&mut asleep.w) == logic::seen(&mut awake.w),
+                "{steps} steps a second, step {step}: {}\n\nand where nobody dozes: {}",
+                asleep.says(),
+                awake.says()
+            )
+        }
+        for name in ["Barracks", "Depot", "Zone"] {
+            assert!(!asleep.all(1, name).is_empty(), "no {name}: {}", asleep.says())
+        }
+        for module in ["ProductionUpdate", "OCLUpdate", "SupplyCenterDockUpdate"] {
+            let [fewer, all] = [&asleep, &awake].map(|it| it.w.watch.as_ref().unwrap().turns.get(module).map_or(0, |it| it.count));
+            println!("{module}: {fewer} turns of {all}");
+            assert!(all > 0 && fewer * 2 < all, "{module}: {fewer} turns of {all}")
+        }
+    }
+}
+
 /// Who has lost the building that makes his dozers puts up another one while he still has a dozer. Two of ten large wars had a computer that had not, and that could build nothing any more for the rest of it, with half a million in hand.
 #[test]
 fn among_many_who_makes_dozers_is_built_again() {

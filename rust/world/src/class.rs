@@ -12,8 +12,20 @@ pub trait Class: Clone + Default + State + Send + Sync + 'static {
     const SHARED: bool;
     const BASES: &'static [u16];
     const INFO: &'static ClassInfo = &ClassInfo::of::<Self>();
+    /// Its rows are modules that have turns.
+    const IS_UPDATE: bool = Self::NUMBER == crate::UpdateModule::NUMBER || isOneOf(crate::UpdateModule::NUMBER, Self::BASES);
 }
 
+const fn isOneOf(number: u16, all: &[u16]) -> bool {
+    let mut at = 0;
+    while at < all.len() {
+        if all[at] == number {
+            return true;
+        }
+        at += 1
+    }
+    false
+}
 /// Is the class `B` or derived from it.
 pub trait Is<B> {}
 impl<T> Is<T> for T {}

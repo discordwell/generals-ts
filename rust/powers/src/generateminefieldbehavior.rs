@@ -97,9 +97,11 @@ impl GenerateMinefieldBehavior {
                     }
                 }
                 Self::placeMines(&mut w.be(me), it)
-            })
+            });
+            return UPDATE_SLEEP_NONE;
         }
-        UPDATE_SLEEP_NONE
+        // Until its object has the upgrade
+        w.dozesBeside(UPDATE_SLEEP_FOREVER)
     }
 
     /// Around another place than where its object stands: a bomber's

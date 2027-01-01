@@ -421,6 +421,7 @@ impl<T: Class> IndexMut<Idx<T>> for World {
     fn index_mut(&mut self, at: Idx<T>) -> &mut T {
         debug_assert!(self.owner_of(at.bits()) != 0, "{at:?} is nobody's");
         self.touched.touch((self.owner_of(at.bits()) & 0x7f_ffff) as usize, self.frame);
+        self.written(at);
         // SAFETY: as above.
         unsafe { &mut *row(self.table.as_ptr(), at) }
     }

@@ -165,7 +165,8 @@ impl RiderChangeContain {
             w.then(rank::DAMAGE, me, move |w| Object::killBy(w, me, DamageType::DAMAGE_UNRESISTABLE, DeathType::DEATH_TOPPLED)) // Sneaky, eh? Toppled heheh.
         }
         // extend base class
-        TransportContain::update(w, this.up()) // extend
+        let sleep = TransportContain::update(w, this.up());
+        if scuttledOn != 0 { UPDATE_SLEEP_NONE } else { sleep }
     }
 }
 

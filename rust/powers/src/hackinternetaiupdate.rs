@@ -23,6 +23,7 @@ use ai::*;
 use damage::*;
 use enums::*;
 use fields::fields;
+use object::INVALID_STATE_ID;
 use object::*;
 use players::{MoneyMembers, ScoreKeeperMembers};
 use world::PHASE_INITIAL;
@@ -107,17 +108,32 @@ impl HackInternetAIUpdate {
             w[this].m_hasPendingCommand = false;
             AIInterface::aiDoCommand(w, this.up(), &parms)
         }
+        if w[AIStateMachine::states(w, this.up())].m_temporaryState != INVALID_STATE_ID {
+            // While he goes out of somebody's way he neither unpacks nor hacks.
+            Self::stopsCounting(w, this, w.getFrame());
+        }
         let sleep = AIUpdateInterface::update(w, this.up());
-        w.dozes(if AIUpdateInterface::liesStill(w, this.up()) { UPDATE_SLEEP_FOREVER } else { sleep })
+        if AIUpdateInterface::liesStill(w, this.up()) {
+            return w.dozes(UPDATE_SLEEP_FOREVER);
+        }
+        // Whom something pushes just after his last step brakes in each turn until he stands: so he wakes as long as he moves.
+        // Who is idle has all his turns: with each he puts off when he would brake on a short way (m_donutTimer), and he may have to let somebody pass.
+        if w[this].isHackingPackingOrUnpacking() { w.dozesBeside(sleep) } else { UPDATE_SLEEP_NONE }
     }
-    /// He has dozed instead of counting: from his next turn on so many are left.
+    /// What he counts stands still from the turn in frame `next` on. Whoever dozes knows when he is done and not how many are left: here he learns it. Whether he has dozed until now
+    fn stopsCounting(w: &mut W, this: Mine<Self>, next: u32) -> bool {
+        let till = w[this].m_stateMachine.m_sleepTill;
+        let hasDozed = w[this].isHackingPackingOrUnpacking() && till != 0;
+        if hasDozed {
+            *left(w, this.up()) = till.saturating_sub(next);
+            w[this].m_stateMachine.m_sleepTill = 0
+        }
+        hasDozed
+    }
     fn onTurnsEnd(w: &mut Now, this: Idx<Self>) {
-        let (next, till) = (w.nextTurn(PHASE_INITIAL), w[this].m_stateMachine.m_sleepTill);
-        if w[this].isHackingPackingOrUnpacking() && till != 0 {
-            let ai: Ai = w.mine(this.up());
-            *left(w, ai) = till.saturating_sub(next);
-            w[ai].m_stateMachine.m_sleepTill = 0;
-            AIUpdateInterface::wakeUpNow(w, ai)
+        let (next, this) = (w.nextTurn(PHASE_INITIAL), w.mine(this));
+        if Self::stopsCounting(w, this, next) {
+            AIUpdateInterface::wakeUpNow(w, this.up())
         }
     }
 

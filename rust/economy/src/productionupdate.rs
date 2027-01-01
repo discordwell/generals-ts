@@ -363,6 +363,11 @@ impl ProductionUpdate {
     }
 
     /// Update the door behavior: an open door closes after a while, and a closed one is no longer seen to move.
+    /// Its doors are shut, and nothing is to be shown or is over after a while.
+    fn isAtRest(&self) -> bool {
+        let isShut = |door: &ProductionUpdate_DoorInfo| door.m_doorOpenedFrame == 0 && door.m_doorWaitOpenFrame == 0 && door.m_doorClosedFrame == 0;
+        self.m_constructionCompleteFrame == 0 && !self.m_flagsDirty && self.m_doors.iter().all(isShut)
+    }
     fn updateDoors(&mut self, d: &ProductionUpdateModuleData, now: u32) {
         for i in 0..DOOR_COUNT_MAX {
             let door = self.m_doors[i].clone();
@@ -436,7 +441,9 @@ impl ProductionUpdate {
         }
 
         // Actually, there will be nothing in the queue since everything gets cancel/refunded at the start of sell, but we still don't want to do anything here.
-        let Some(production) = w[this].m_productionQueue.first() else { return UPDATE_SLEEP_NONE };
+        let Some(production) = w[this].m_productionQueue.first() else {
+            return if w[this].isAtRest() { w.dozes(UPDATE_SLEEP_FOREVER) } else { UPDATE_SLEEP_NONE };
+        };
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD) {
             return UPDATE_SLEEP_NONE;
         }

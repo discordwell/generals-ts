@@ -315,6 +315,7 @@ pub fn unRegisterObject(w: &mut Now, it: Obj) {
 }
 /// PartitionData::updatePlayer, after the object has got another team, or its team another player.
 pub fn updatePlayer(w: &mut Now, it: Obj) {
+    w.stir(it);
     let player = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
     let p = w.the_mut::<PartitionManager>();
     if !p.isRegistered(it) {

@@ -183,9 +183,11 @@ impl OpenContain {
             let ids: Vec<ObjectID> = w[this].m_objectEnterExitInfo.keys().copied().filter(|id| gone(w, *id)).collect();
             ids.iter().for_each(|id| {
                 w[this].m_objectEnterExitInfo.remove(id);
-            })
+            });
+            return UPDATE_SLEEP_NONE;
         }
-        UPDATE_SLEEP_NONE
+        // Nobody is inside or comes, no door is open, and the model is the one that it knows: that is so until somebody comes or its object looks another way.
+        if w[this].m_doorCloseCountdown == 0 && w[this].m_containList.is_empty() { w.dozesBeside(UPDATE_SLEEP_FOREVER) } else { UPDATE_SLEEP_NONE }
     }
     /// Check to see if our internal knowledge of the artwork matches the current state of the model being displayed. When changes occur (a new damage state) we will want to redeploy all our occupants to be at new fire points that
     /// are reflected in the new artwork
