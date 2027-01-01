@@ -2,13 +2,16 @@
 // first one has its people. When it is silent, or says itself that it has lost them, as when only the door before it is dead, and more than half of those who were there knock, the rooms stand again at the second one, as after a
 // crash. A first one that lives hears that and gives way, and one that comes again asks before it does anything.
 //
+// Each of the two is the first one for the rooms that it has, and the second one for those of the other. So when a room has gone over, and the relay that had it is there again, it stands by for it from then on, and the room can come back.
+// Each time a number goes up by one that belongs to the room, and where both have a room the one with the higher number is right.
+//
 // So it is with the two machines that play a match for all (docs/hosted.md), and for the same reason: who is where the guests decide, so that no room goes on at two places.
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { blob, fromBytes, list, Malformed, message, record, text, toBytes, uint, type ValueOf } from '../../src/net/bytes.ts'
 import type { Beside, Relay } from '../../src/net/relay.ts'
 import type { Shelf } from '../../src/net/shelf.ts'
-import { codeOf, type Disk } from './shelf.ts'
+import { codeOf, Disk } from './shelf.ts'
 import type { WebSocketLine } from './websocket.ts'
 
 /** Milliseconds. The first one says something each second. */
@@ -45,12 +48,12 @@ const toSecond = message({
   begin: { name, bytes: blob(PIECE) },
   add: { name, bytes: blob(PIECE) },
   remove: { name },
-  /** So many people are in each room. */
-  here: { rooms: list(record({ code: name, people: uint }), 0xFFFF) },
+  /** So many people are in each room, and so often it has gone over. */
+  here: { rooms: list(record({ code: name, people: uint, turns: uint }), 0xFFFF) },
 })
 type ToSecond = ValueOf<typeof toSecond>
-/** To the first one: the codes of all rooms that are at the second one now, with those that they had before. */
-const toFirst = names
+/** To the first one: the codes of all rooms that are at the second one now, with those that they had before, and how often each has gone over. */
+const toFirst = list(record({ code: name, turns: uint }), 0xFFFF)
 
 const isSame = (a: Uint8Array, b: Uint8Array): boolean => timingSafeEqual(createHash('sha256').update(a).digest(), createHash('sha256').update(b).digest())
 
@@ -73,6 +76,8 @@ export class First implements Shelf, Beside {
   /** Of these the second one has all that is here. */
   private readonly told = new Set<string>()
   private readonly away = new Set<string>()
+  /** What the other one had by its last word. */
+  private listed: ReadonlySet<string> = new Set()
 
   /** `address`: wss://... of the second one. */
   constructor(disk: Disk, relay: Relay, address: URL, key: string) {
@@ -103,24 +108,37 @@ export class First implements Shelf, Beside {
     socket.onopen = () => socket.send(new TextEncoder().encode(this.key))
     socket.onmessage = ({ data }) => {
       if (this.socket !== socket) return
-      let codes: string[]
+      let theirs: Map<string, number>
       try {
-        codes = fromBytes(toFirst, new Uint8Array(data as ArrayBuffer))
+        theirs = new Map(fromBytes(toFirst, new Uint8Array(data as ArrayBuffer)).map(({ code, turns }) => [code, turns]))
       } catch {
         return socket.close()
       }
       const isFirst = this.heardAt === null
       this.heardAt = performance.now()
-      if (codes.some(code => !this.away.has(code))) {
-        for (const code of codes) this.away.add(code)
-        this.relay.giveAway(codes)
-        for (const name of this.disk.names()) if (this.away.has(codeOf(name))) this.disk.remove(name)
-      }
+      this.giveWay(theirs)
       answered()
       if (isFirst && this.isStanding) this.tellAll()
     }
     socket.onclose = () => this.end(socket)
     socket.onerror = () => {}
+  }
+  /** What the other one has of ours, and has got later, is there from now on. */
+  private giveWay(theirs: ReadonlyMap<string, number>): void {
+    const ours = new Map(this.relay.codesOfRooms.flatMap(codes => codes.map(code => [code, codes[0]!])))
+    const gone = [...theirs].filter(([code, turns]) => ours.has(code) ? turns > this.disk.turnsOf(ours.get(code)!) : !this.away.has(code) && turns >= this.disk.turnsOf(code)).map(([code]) => code)
+    for (const code of gone) this.away.add(code)
+    this.relay.giveAway(gone)
+    for (const name of this.disk.names()) if (gone.includes(codeOf(name))) this.disk.remove(name)
+    // As long as it had them too it has taken nothing of them.
+    const isFree = (code: string): boolean => ours.has(code) && this.listed.has(code) && !theirs.has(code)
+    for (const name of this.disk.names()) if (isFree(codeOf(name))) this.told.delete(name)
+    this.listed = new Set(theirs.keys())
+  }
+  /** These are here now, and the other one has to hear all of them. */
+  tookOver(codes: readonly string[]): void {
+    for (const code of codes) this.away.delete(code)
+    for (const name of this.told) if (codes.includes(codeOf(name))) this.told.delete(name)
   }
   private end(socket: WebSocket): void {
     if (this.socket !== socket) return
@@ -156,7 +174,7 @@ export class First implements Shelf, Beside {
     if (!socket) return
     if (performance.now() - (this.heardAt ?? this.openedAt) > DEAF || socket.bufferedAmount > WAITING) return this.end(socket)
     if (socket.readyState !== WebSocket.OPEN) return
-    this.tell({ kind: 'here', rooms: this.relay.here })
+    this.tell({ kind: 'here', rooms: this.relay.here.map(({ code, people }) => ({ code, people, turns: this.disk.turnsOf(code) })) })
     if (this.isStanding) for (const name of this.disk.names()) if (socket.bufferedAmount < FREE && !this.told.has(name)) this.tellFile(name)
   }
 
@@ -187,7 +205,7 @@ interface Aside { code: string; tokens: Set<string>; members: number }
 interface People { now: number; were: number; at: number }
 
 /** The second relay's end. */
-export class Second implements Beside {
+export class Second implements Pick<Beside, 'ask' | 'knows'> {
   static readonly LARGEST = LARGEST
   private readonly disk: Disk
   /** What the first one has. */
@@ -195,6 +213,7 @@ export class Second implements Beside {
   private readonly relay: Relay
   private readonly key: string
   private readonly now: () => number
+  private readonly tookOver: (codes: readonly string[]) => void
   private line: WebSocketLine | null = null
   private heardAt: number
   private people = new Map<string, People>()
@@ -204,7 +223,9 @@ export class Second implements Beside {
   private all: Map<string, Aside> | null = null
   private readonly knocks = new Map<string, number>()
 
-  constructor(disk: Disk, aside: Disk, relay: Relay, key: string, now: () => number) {
+  /** `tookOver` hears which rooms have come here. */
+  constructor(disk: Disk, aside: Disk, relay: Relay, key: string, now: () => number, tookOver: (codes: readonly string[]) => void = () => {}) {
+    this.tookOver = tookOver
     this.disk = disk
     this.aside = aside
     this.relay = relay
@@ -237,12 +258,13 @@ export class Second implements Beside {
       if (this.line === line) this.line = null
     }
   }
-  private answer(): void { this.line?.send(toBytes(toFirst, this.relay.allCodes)) }
+  private answer(): void { this.line?.send(toBytes(toFirst, this.relay.codesOfRooms.flatMap(codes => codes.map(code => ({ code, turns: this.disk.turnsOf(codes[0]!) }))))) }
   private hear(what: ToSecond): void {
     const { aside } = this
     const now = this.heardAt = this.now()
     this.all = null
     if (what.kind === 'here') {
+      for (const { code, turns } of what.rooms) aside.setTurns(code, turns)
       this.people = new Map(what.rooms.map(({ code, people }) => {
         const before = this.people.get(code)
         return [code, before && people < before.were && now - before.at < WERE_THERE ? { ...before, now: people } : { now: people, were: people, at: now }]
@@ -257,7 +279,6 @@ export class Second implements Beside {
     else aside[what.kind](what.name, what.bytes)
   }
 
-  readonly isSure = true
   knows(code: string): boolean { return this.hasLost(this.roomOf(code)) }
   private roomOf(code: string): Aside | undefined {
     const now = this.now(), last = this.rooms.get(code)
@@ -293,12 +314,32 @@ export class Second implements Beside {
   }
   /** This room, or all rooms of the first one, stand here from now on. */
   private takeOver(code: string | null): void {
+    const before = new Set(this.relay.allCodes)
     this.disk.take(this.aside, name => code === null || codeOf(name) === code)
     const count = this.disk.bringBack(this.relay, this.now(), { isWhole: false })
+    this.tookOver(this.relay.allCodes.filter(code => !before.has(code)))
     this.rooms.clear()
     this.all = null
     this.knocks.clear()
     console.log(`The first relay is silent, or has lost its people. ${count} of its rooms go on here.`)
     this.answer()
+  }
+}
+
+/** What one of two relays is to the other: the first one for the rooms that it has, and the second one for the others. */
+export class Twins implements Beside {
+  readonly first: First
+  readonly second: Second
+
+  /** `address`: wss://... of the other one. The rooms that lie on the disk may be brought back when `first.begins` is over. */
+  constructor(disk: Disk, relay: Relay, address: URL, key: string, now: () => number) {
+    this.first = new First(disk, relay, address, key)
+    this.second = new Second(disk, new Disk(disk.aside), relay, key, now, codes => this.first.tookOver(codes))
+  }
+  get isSure(): boolean { return this.first.isSure }
+  knows(code: string): boolean { return this.second.knows(code) || this.first.knows(code) }
+  ask(code: string, token: string): 'here' | 'wait' | 'elsewhere' | 'none' {
+    const said = this.second.ask(code, token)
+    return said === 'none' ? this.first.ask(code) : said
   }
 }

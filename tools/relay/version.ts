@@ -36,8 +36,10 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
   const isProxied = words.includes('--proxy'), hasList = !words.includes('--no-list'), [first, second, own, name] = ['--first=', '--second=', '--own=', '--name='].map(word => originIn(words, word)) as [string, string, string, string], { MACHINES_KEY: key = '' } = process.env
   const say = (message: FromVersion): void => void process.send!(message)
   const machines = namedMachines(), { REFEREE: referee } = process.env
-  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, '', { second, own, name })
-  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, pages: [first, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
+  /** Of two relays the other one. */
+  const other = first || second
+  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, '', { second: other, own, name })
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, pages: [other, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
   if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
@@ -50,9 +52,9 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
   // A relay that is older than this version names no folder.
   const disk = shelf === '' || shelf.startsWith('--') ? null : new Disk(shelf)
   const sayStanding = (count: number): void => void (count > 0 && console.log(`${sign}: ${count} rooms stand again`))
-  // Who comes before the second one has answered waits, for some seconds at most.
-  if (disk && second) void rooms.keepAsFirst(disk, second, key).then(sayStanding)
-  else if (disk) sayStanding(first ? rooms.keepAsSecond(disk, key) : rooms.keepIn(disk))
+  // Who comes before the other one has answered waits, for some seconds at most.
+  if (disk && other) void rooms.keepBoth(disk, other, key).then(sayStanding)
+  else if (disk) sayStanding(rooms.keepIn(disk))
   // It never listens itself, and only this makes it look for requests that do not end.
   server.emit('listening')
   // Not by process.exit: one whose threads had much to do stayed for good at that, with 2 GB. All that it has to keep is on the disk.

@@ -17,6 +17,7 @@ import { Dice } from '../judge/dice.ts'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
 import { addressesIn, Ways } from '../src/net/either.ts'
+import { reached } from '../src/net/reach.ts'
 import { HostedLine } from '../src/net/hosted.ts'
 import { ANTI_MAPHACK, GAME, ROOM_ON_MAP, type Room, SLOTS } from '../src/net/protocol.ts'
 import { codeIn } from '../src/net/words.ts'
@@ -110,7 +111,7 @@ class Visitor {
     this.goneAt = !this.isLate && number < Number(values.late) + Number(values.gone) ? dice.between(60_000, 120_000) : null
   }
   private counted(): ReturnType<typeof abreast> {
-    const { connect } = new Ways(lines.map(line => abreast(line)))
+    const { connect } = new Ways(lines.map(reached(abreast)))
     return hears => connect({ ...hears, packet: (bytes, cameAt) => {
       this.roomBytes += bytes.length
       hears.packet(bytes, cameAt)
@@ -227,7 +228,7 @@ class Visitor {
     this.hasLeft = false
     this.gaveUpAt = null
     this.matchAt = this.heardAt = now
-    this.line = new HostedLine(lines.map(line => abreast(line.replace(/line$/, `play/${match}`))), ticket)
+    this.line = new HostedLine(lines.map(line => line.replace(/line$/, `play/${match}`)).map(reached(abreast)), ticket)
     this.line.onDrop = why => {
       if (this.isCut) return
       ++this.drops

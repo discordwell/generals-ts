@@ -6,6 +6,7 @@
 import { abreast } from './abreast.ts'
 import { blob, exactly, type Field, flag, fromBytes, list, Malformed, message, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, word } from './bytes.ts'
 import type { Connect, Transport } from './client.ts'
+import { reached } from './reach.ts'
 
 /** Both sides have to have the same. It goes up with each change of a form in this file. */
 export const HOSTED = 3
@@ -132,8 +133,8 @@ export interface Letter {
 
 /** Milliseconds: between two packets that only confirm, without a word from the host until another connection is tried, until the player is told, and from one try to the next. */
 const CONFIRMS = 25, SILENT = 2500, LOST = 1500, RETRY = 200, LONGEST_RETRY = 2000
-/** So long a new connection may take until the first answer. Of two machines one may be dead without a word. */
-const KNOCKS = 1500
+/** So long a new connection may take until the first answer, where there are several ways: five times there and back, from the other side of the world. A way that is dead has said so before (reach.ts). */
+const KNOCKS = 3500
 const PINGS = 1000
 /** A round of the page that takes longer was one in which it heard nothing. */
 const ROUND = 200
@@ -363,4 +364,4 @@ export class HostedLine {
 const whole = (value: number): number => Math.max(0, Math.min(0xFFFFFF, Math.round(value)))
 
 /** The line over three WebSockets each to the first of these addresses that answers. They begin with ws: or wss: and end without a stroke. */
-export const hostedLine = (addresses: readonly string[], ticket: Uint8Array): HostedLine => new HostedLine(addresses.map(abreast), ticket)
+export const hostedLine = (addresses: readonly string[], ticket: Uint8Array): HostedLine => new HostedLine(addresses.map(reached(abreast)), ticket)

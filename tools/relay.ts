@@ -9,7 +9,7 @@
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
 // --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key. --machines=call:CHECKSUM+call:CHECKSUM: they have no address and call this relay, which needs no key for it.
 //
-// --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, of which the second one goes on with the rooms when the first one dies (docs/relay.md).
+// --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, each of which goes on with the rooms of the other one when that one dies (docs/relay.md).
 // --own=https://A --name=https://NAME: people come by a name that a web server elsewhere leads to this relay. Their pages open their lines at its own address, and links have the name (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
 // --side=47090: what begins with /side/ is led to that port of this machine, for the page of whoever sits beside the host (tools/evening-side.ts).

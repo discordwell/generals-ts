@@ -196,10 +196,11 @@ export class Relay {
   get here(): { code: string; people: number }[] {
     return [...this.rooms].map(([code, { room }]) => ({ code, people: room.members.filter(({ connection }) => connection).length }))
   }
-  /** Of all rooms, with those that they had before. */
-  get allCodes(): string[] {
-    return [...this.rooms].flatMap(([code, { room }]) => [code, ...room.before])
+  /** Of each room, with those that it had before behind it. */
+  get codesOfRooms(): string[][] {
+    return [...this.rooms].map(([code, { room }]) => [code, ...room.before])
   }
+  get allCodes(): string[] { return this.codesOfRooms.flat() }
   /** Another relay has these rooms now. Who is in them has to go there, and a match that a machine plays goes on. */
   giveAway(codes: readonly string[]): void {
     for (const code of codes) {
@@ -372,7 +373,7 @@ export class Relay {
     }
     for (const kept of this.rooms.values()) {
       if (kept.room.members.some(({ connection, beside }) => connection || beside !== '')) kept.usedAt = now
-      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept, this.beside?.isSure === false)
+      if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept, !kept.room.isLeft && this.beside?.isSure === false)
     }
     if (this.bytes > bytes || (this.largest?.ofAddress ?? 0) > bytesOfAddress) this.endLargest()
   }

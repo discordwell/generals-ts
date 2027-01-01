@@ -14,7 +14,7 @@ import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
 import { awakeClock } from './awake.ts'
 import { Disk } from './shelf.ts'
-import { First, Second } from './twin.ts'
+import { Second, Twins } from './twin.ts'
 import { isUpgrade, WebSocketLine } from './websocket.ts'
 
 /** Milliseconds between two looks at all lines. */
@@ -46,7 +46,7 @@ export interface RoomsSeen {
   rooms: RoomSeen[]
   /** In the order in which the relay was told of them. Null: that one is not there. */
   machines: PlayingMachines['stands']
-  /** The other one of two relays hears this one. Null: this one has none, or is the second one. */
+  /** The other one of two relays hears this one. Null: this one has none. */
   hasSecond: boolean | null
 }
 
@@ -75,8 +75,7 @@ export class Rooms {
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
   private readonly pages: readonly string[]
-  private second: Second | null = null
-  private beside: First | null = null
+  private beside: Twins | null = null
   /** Of the relay. The lines have that of the machine: after a sleep those are dead on which nothing has come. */
   private readonly now = awakeClock()
 
@@ -105,7 +104,7 @@ export class Rooms {
   }
 
   get seen(): RoomsSeen {
-    return { rooms: this.relay.seen(this.now()), machines: this.machines?.stands ?? [], hasSecond: this.beside?.isSure ?? null }
+    return { rooms: this.relay.seen(this.now()), machines: this.machines?.stands ?? [], hasSecond: this.beside?.first.isSure ?? null }
   }
 
   /** The answer to ENTRY of server.ts. */
@@ -121,25 +120,18 @@ export class Rooms {
     this.relay.shelf = disk
     return disk.bringBack(this.relay, this.now())
   }
-  /** The same for the first of two relays: twin.ts. `address` is that of the second one, and `key` the one that both have. Who comes before the second one has answered has to wait. */
-  async keepAsFirst(disk: Disk, address: string, key: string): Promise<number> {
+  /** The same for one of two relays that stand by for each other: twin.ts. `address` is that of the other one, and `key` the one that both have. Who comes before that one has answered has to wait. */
+  async keepBoth(disk: Disk, address: string, key: string): Promise<number> {
     checkKey(key)
-    const first = new First(disk, this.relay, new URL(`${this.path}/twin`, address.replace(/^http/, 'ws')), key)
-    this.relay.beside = this.beside = first
+    const { first } = this.relay.beside = this.beside = new Twins(disk, this.relay, new URL(`${this.path}/twin`, address.replace(/^http/, 'ws')), key, this.now)
     await first.begins
     this.relay.shelf = first
     const count = disk.bringBack(this.relay, this.now())
     first.stands()
     return count
   }
-  /** And for the second one. */
-  keepAsSecond(disk: Disk, key: string): number {
-    checkKey(key)
-    this.relay.beside = this.second = new Second(disk, new Disk(disk.aside), this.relay, key, this.now)
-    return this.keepIn(disk)
-  }
-  /** Nothing of it goes on to the second relay any more. */
-  end(): void { this.beside?.close() }
+  /** Nothing of it goes on to the other relay any more. */
+  end(): void { this.beside?.first.close() }
   /** They play the matches of rooms with Anti-maphack, and the lines of guests are led on to them. */
   letPlay(machines: PlayingMachines): void {
     this.relay.machines = this.machines = machines
@@ -156,11 +148,11 @@ export class Rooms {
       const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || this.pages.includes(origin)
       const [path, isLook, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
       const number = own ?? undefined
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.second) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.beside) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
       if (status === null && isMachine) return this.letCome(number, request, socket, head)
-      if (status === null && isTwin) return this.hear(this.second!, request, socket, head)
+      if (status === null && isTwin) return this.hear(this.beside!.second, request, socket, head)
       if (status === null && !isMatch) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
       socket.end(`HTTP/1.1 ${status ?? '503 Service Unavailable'}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())

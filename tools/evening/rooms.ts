@@ -11,11 +11,10 @@ import { Disk } from '../relay/shelf.ts'
 
 const [dist, port, folder, machines, keyFile, ...words] = process.argv.slice(2) as [string, string, string, string, string, ...string[]], SIGN = 'go', key = readFileSync(keyFile, 'utf8').trim()
 const { first, second, own, name, files } = Object.fromEntries(words.map(word => [word.split('=')[0], word.slice(word.indexOf('=') + 1)])) as { [word: string]: string | undefined }
-const page = new Page(dist, SIGN, HAS_MACHINES, '', { second, own, name }), { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList: true, pages: [first, name].filter(page => page !== undefined) })
+const other = first ?? second, page = new Page(dist, SIGN, HAS_MACHINES, '', { second: other, own, name }), { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList: true, pages: [other, name].filter(page => page !== undefined) })
 if (files) page.beside = files
 rooms.letPlay(new PlayingMachines(machines, key))
-if (second) void rooms.keepAsFirst(new Disk(folder), second, key)
-else if (first) rooms.keepAsSecond(new Disk(folder), key)
+if (other) void rooms.keepBoth(new Disk(folder), other, key)
 else rooms.keepIn(new Disk(folder))
 // A fault with one player must not end the games of all others.
 process.on('uncaughtException', console.error)

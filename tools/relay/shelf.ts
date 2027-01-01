@@ -12,6 +12,7 @@ const OLD = 24 * 3600_000
 const OLD_ROOM = 3600_000
 const NAME = /^([a-z0-9]+)\.room$/
 const STATE = /^([a-z0-9]+-[0-9-]+)\.state$/
+const TURNS = /^([a-z0-9]+)\.turns$/
 /** All states together have so many bytes at most. Anybody can say that his engine has one, so the room that has the most of them gives one up for another room. */
 const STATES = 4 * 2 ** 30
 
@@ -32,6 +33,8 @@ export class Disk implements Shelf {
   private readonly files = new Map<string, number>()
   /** The bytes of each state. */
   private readonly states = new Map<string, number>()
+  /** What was read or written of `turnsOf`. */
+  private readonly turns = new Map<string, number>()
   private readonly most: number
 
   constructor(folder: string, most = STATES) {
@@ -42,6 +45,27 @@ export class Disk implements Shelf {
   get aside(): string { return join(this.folder, 'first') }
   /** Of all rooms and states that lie here. */
   names(): string[] { return namesIn(this.folder).flatMap(name => (NAME.exec(name) ?? STATE.exec(name))?.[1] ?? []) }
+  /** How often this room has gone over from one of two relays to the other (twin.ts). Of two that both have it the one is right that has the higher number. */
+  turnsOf(code: string): number {
+    const known = this.turns.get(code)
+    if (known !== undefined) return known
+    let turns = 0
+    try {
+      turns = Number(readFileSync(join(this.folder, `${code}.turns`), 'utf8')) || 0
+    } catch {} // It has never gone over.
+    this.turns.set(code, turns)
+    return turns
+  }
+  setTurns(code: string, turns: number): void {
+    if (this.turnsOf(code) === turns) return
+    this.turns.set(code, turns)
+    try {
+      mkdirSync(this.folder, { recursive: true })
+      writeFileSync(join(this.folder, `${code}.turns`), String(turns), { mode: 0o600 })
+    } catch (error) {
+      console.error(error instanceof Error ? error.message : error) // A full disk: as long as this program runs it is known.
+    }
+  }
   /** What is known of the rooms that lie here. */
   rooms(isWanted: (code: string) => boolean): { code: string; before: readonly string[]; members: KeptRoom['members'] }[] {
     return this.names().filter(name => !name.includes('-') && isWanted(name)).flatMap(code => {
@@ -56,6 +80,10 @@ export class Disk implements Shelf {
       other.close(name)
       other.states.delete(name)
       renameSync(other.pathOf(name), this.pathOf(name))
+      if (!name.includes('-')) {
+        this.setTurns(name, other.turnsOf(name) + 1)
+        other.forgetTurns(name)
+      }
     }
   }
   /**
@@ -86,7 +114,7 @@ export class Disk implements Shelf {
     for (const name of names) {
       const state = STATE.exec(name)?.[1]
       if (state !== undefined && relay.saved.has(state)) this.states.set(state, statSync(join(this.folder, name)).size)
-      else if (state !== undefined || name.endsWith('.new')) rmSync(join(this.folder, name), { force: true })
+      else if (state !== undefined || name.endsWith('.new') || !this.files.has(TURNS.exec(name)?.[1] ?? '') && TURNS.test(name)) rmSync(join(this.folder, name), { force: true })
     }
     return count
   }
@@ -136,7 +164,16 @@ export class Disk implements Shelf {
       return null
     }
   }
+  private forgetTurns(code: string): void {
+    this.turns.delete(code)
+    rmSync(join(this.folder, `${code}.turns`), { force: true })
+  }
   remove(name: string): void {
+    this.drop(name)
+    if (!name.includes('-')) this.forgetTurns(name)
+  }
+  /** Its file alone. */
+  private drop(name: string): void {
     this.states.delete(name)
     try {
       this.close(name)
@@ -169,7 +206,7 @@ export class Disk implements Shelf {
       return true
     } catch (error) {
       console.error(error instanceof Error ? error.message : error)
-      this.remove(name)
+      this.drop(name)
       return false
     }
   }

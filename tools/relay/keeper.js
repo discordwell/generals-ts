@@ -54,7 +54,7 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
 self.addEventListener('fetch', event => {
   const { request } = event, address = new URL(request.url)
-  // What lies at /side/ is another program's (tools/evening-side.ts).
-  if (request.method !== 'GET' || address.origin !== self.location.origin || address.pathname.startsWith('/side/')) return
+  // What lies at /side/ is another program's (tools/evening-side.ts), and by /room/there a page asks whether this very relay lives (src/net/reach.ts).
+  if (request.method !== 'GET' || address.origin !== self.location.origin || /^\/side\/|\/room\/there$/.test(address.pathname)) return
   event.respondWith(request.mode === 'navigate' ? start(request) : file(request, address))
 })

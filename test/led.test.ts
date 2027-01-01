@@ -139,6 +139,22 @@ test('when the machine that plays is gone without a word its guests knock at the
   }
 })
 
+test('when the program that plays has ended and is there again at once its guests knock at the one that stood by', () => {
+  const machines = new PlayingMachines('call:' + '0'.repeat(64) + '+call:' + '1'.repeat(64), ''), [pair] = machines['pairs'], [a, b] = pair!.machines
+  const say = (machine: typeof a, match: string): void => machine!['hear'](toBytes(fromMachine, { kind: 'state', match, seconds: 0, here: 0, isOver: false, back: 0 }))
+  const knocks = (): number => Array.from({ length: 30 }, () => pair!.next('abcd-1')).filter(machine => machine === b).length
+  say(a, 'abcd-1')
+  say(b, '')
+  assert.equal(knocks(), 0)
+  say(a, '')
+  assert.ok(knocks() >= 20, `${knocks()} of 30`)
+  // And back, when that one has led it since.
+  say(b, 'abcd-1')
+  say(b, '')
+  assert.ok(30 - knocks() >= 20)
+  machines.close()
+})
+
 test('a machine that nobody can call calls the relay: with its secret, for every guest, and again when the line has broken', async () => {
   const folder = mkdtempSync(join(tmpdir(), 'calls-')), secret = 'x'.repeat(64), a = new Machine(), portA = await listen(a.server)
   const machines = new PlayingMachines(`call:${createHash('sha256').update(secret).digest('hex')}`, ''), rooms = new Rooms({ hasList: false })

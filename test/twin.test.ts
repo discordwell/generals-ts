@@ -20,16 +20,15 @@ const KEY = 'a key that nobody but these two has'
 
 /** `shut`: only its door is dead, as when the web server before it has ended. */
 interface Running { port: number; rooms: ReturnType<typeof relayServer>['rooms']; folder: string; kill(): void; shut(): void }
-/** A relay with its own folder. `second`: the port of that one. */
-async function start(context: TestContext, folder: string, { port = 0, second }: { port?: number; second?: number } = {}): Promise<Running> {
+/** A relay with its own folder, and the port of the other one. */
+async function start(context: TestContext, folder: string, port: number, other: number): Promise<Running> {
   const dist = mkdtempSync(join(tmpdir(), 'dist-')), lines = new Set<Socket>()
   writeFileSync(join(dist, 'index.html'), '<meta charset="utf-8">')
   const { server, rooms } = relayServer(new Page(dist, 'go'), { sign: 'go', isProxied: false, hasList: false })
   rmSync(dist, { recursive: true })
   server.on('connection', line => lines.add(line))
   await new Promise<void>(resolve => server.listen(port, '127.0.0.1', resolve))
-  if (second === undefined) rooms.keepAsSecond(new Disk(folder), KEY)
-  else await rooms.keepAsFirst(new Disk(folder), `http://127.0.0.1:${second}`, KEY)
+  await rooms.keepBoth(new Disk(folder), `http://127.0.0.1:${other}`, KEY)
   const shut = (): void => {
     server.close()
     for (const line of lines) line.destroy()
@@ -39,7 +38,20 @@ async function start(context: TestContext, folder: string, { port = 0, second }:
     shut()
   }
   context.after(kill)
-  return { port: (server.address() as AddressInfo).port, rooms, folder, kill, shut }
+  return { port, rooms, folder, kill, shut }
+}
+/** Ports that nobody has. */
+async function free(count: number): Promise<number[]> {
+  const servers = Array.from({ length: count }, () => createServer())
+  await Promise.all(servers.map(server => new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))))
+  const ports = servers.map(server => (server.address() as AddressInfo).port)
+  await Promise.all(servers.map(server => new Promise(resolve => server.close(resolve))))
+  return ports
+}
+/** Two that stand by for each other. */
+async function startBoth(context: TestContext): Promise<[Running, Running]> {
+  const [a, b] = await free(2) as [number, number]
+  return Promise.all([start(context, folderFor(context), a, b), start(context, folderFor(context), b, a)])
 }
 function folderFor(context: TestContext): string {
   const folder = mkdtempSync(join(tmpdir(), 'twin-'))
@@ -102,8 +114,7 @@ function assertSame(players: Player[]): void {
 }
 
 test('when the first relay dies in the middle of a game all are at the second one within seconds, and the game goes on; the first one gives way when it comes again', async context => {
-  const second = await start(context, folderFor(context)), folder = folderFor(context)
-  const first = await start(context, folder, { second: second.port })
+  const [first, second] = await startBoth(context), { folder } = first
   const { players, until } = await play(context, [first, second], 3), { code } = players[0]!.client.room!
   const ran = players[0]!.client.progress.ran
   first.kill()
@@ -113,7 +124,7 @@ test('when the first relay dies in the middle of a game all are at the second on
   assertSame(players)
 
   const ended: string[] = []
-  const again = await start(context, folder, { port: first.port, second: second.port })
+  const again = await start(context, folder, first.port, second.port)
   again.rooms.relay.machines = { end: (match: string) => ended.push(match) } as never
   assert.deepEqual([again.rooms.relay.allCodes, readdirSync(folder), ended], [[], [], []])
   const now = players[0]!.client.progress.ran
@@ -126,8 +137,42 @@ test('when the first relay dies in the middle of a game all are at the second on
   assert.equal(late.client.closed, null)
 })
 
+test('a room goes over as often as the relay that has it dies, when the other one is there again', async context => {
+  const relays = await startBoth(context), { players, until } = await play(context, relays, 3), { code } = players[0]!.client.room!
+  for (let at = 0; at < 4; ++at) {
+    const which = at % 2, { port, folder } = relays[which]!, other = relays[1 - which]!, { ran } = players[0]!.client.progress
+    relays[which]!.kill()
+    const seconds = await until(`on at the other one, time ${at + 1}`, () => players.every(({ client }) => client.progress.ran > ran + 60), 20)
+    assert.ok(seconds < 9, `${seconds} s`)
+    assert.deepEqual(other.rooms.relay.allCodes, [code])
+    const again = relays[which] = await start(context, folder, port, other.port), aside = new Disk(new Disk(folder).aside)
+    assert.deepEqual(again.rooms.relay.allCodes, [])
+    await until('it stands by', () => aside.names().includes(code) && aside.turnsOf(code) === at + 1)
+  }
+  assertSame(players)
+  assert.ok(players.every(({ client }) => client.closed === null))
+})
+
+test('two relays that both live and have both had a room agree about who has it now', async context => {
+  const relays = await startBoth(context), { players, until } = await play(context, relays, 3), { code } = players[0]!.client.room!
+  await pause(1500)
+  for (const which of [0, 1]) {
+    // Its people cannot reach it, and it can still reach the other one.
+    const { port, rooms, shut } = relays[which]!, { ran } = players[0]!.client.progress
+    shut()
+    await until('on at the other one', () => players.every(({ client }) => client.progress.ran > ran + 60), 20)
+    await until('given away', () => rooms.relay.allCodes.length === 0)
+    assert.deepEqual(relays[1 - which]!.rooms.relay.allCodes, [code])
+    if (which === 1) break
+    relays[which]!.kill()
+    relays[which] = await start(context, relays[which]!.folder, port, relays[1 - which]!.port)
+    await pause(2500)
+  }
+  assertSame(players)
+})
+
 test('when only the door of the first relay is dead it says so itself, and gives its people away to the second one', async context => {
-  const second = await start(context, folderFor(context)), first = await start(context, folderFor(context), { second: second.port })
+  const [first, second] = await startBoth(context)
   const ended: string[] = []
   const { players, until } = await play(context, [first, second], 3), { code } = players[0]!.client.room!
   first.rooms.relay.machines = { end: (match: string) => ended.push(match) } as never
@@ -141,7 +186,7 @@ test('when only the door of the first relay is dead it says so itself, and gives
 })
 
 test('whoever takes his own room to the second relay takes no other one with him', async context => {
-  const second = await start(context, folderFor(context)), first = await start(context, folderFor(context), { second: second.port })
+  const [first, second] = await startBoth(context)
   const { players, until } = await play(context, [first, second], 2), { code } = players[0]!.client.room!
   const strangers = [new Player('S0', '', first, second)]
   players.push(strangers[0]!)
@@ -162,7 +207,7 @@ test('whoever takes his own room to the second relay takes no other one with him
 })
 
 test('the first relay notices when its line to the second one brings nothing any more, and takes another one', async context => {
-  const second = await start(context, folderFor(context)), dead = new Set<Socket>()
+  const [a, b] = await free(2) as [number, number], second = await start(context, folderFor(context), b, 1), dead = new Set<Socket>()
   const between = createServer(line => {
     const on = connect(second.port, '127.0.0.1')
     for (const [from, to] of [[line, on], [on, line]] as const) from.on('data', piece => dead.has(line) || to.write(piece)).on('error', () => {})
@@ -173,7 +218,7 @@ test('the first relay notices when its line to the second one brings nothing any
     between.close()
     for (const line of lines) line.destroy()
   })
-  const first = await start(context, folderFor(context), { second: (between.address() as AddressInfo).port })
+  const first = await start(context, folderFor(context), a, (between.address() as AddressInfo).port)
   for (const line of lines) dead.add(line)
   const host = new Player('P0', '', first), timer = setInterval(() => host.step(), 10)
   context.after(() => {
@@ -186,7 +231,7 @@ test('the first relay notices when its line to the second one brings nothing any
 })
 
 test('as long as the first relay lives the second one lets nobody into its rooms, and says nothing that is final', async context => {
-  const second = await start(context, folderFor(context)), first = await start(context, folderFor(context), { second: second.port })
+  const [first, second] = await startBoth(context)
   const { players, until } = await play(context, [first, second], 2)
   await pause(1500)
   const lost = new Player('lost', players[0]!.client.room!.code, second)
@@ -206,7 +251,7 @@ test('as long as the first relay lives the second one lets nobody into its rooms
 
 test('the second relay waits until more than half of those who were there knock, or one of them a while later, and nobody else counts', async context => {
   const folder = folderFor(context)
-  const first = await start(context, folder, { second: 1 }) // Nobody is there.
+  const first = await start(context, folder, (await free(1))[0]!, 1) // Nobody is there.
   const { players } = await play(context, [first], 3), { code } = players[0]!.client.room!
   await pause(100)
   const other = folderFor(context), aside = new Disk(new Disk(other).aside), relay = new Relay(randomBytes, {}, 'go')

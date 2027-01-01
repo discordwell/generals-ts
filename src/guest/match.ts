@@ -7,6 +7,7 @@ import {
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
 import { HostedLine, type HostedPlayer, type HostedScore } from '../net/hosted.ts'
+import { reached } from '../net/reach.ts'
 import type { LineEvent } from '../net/line.ts'
 import { seeThroughRust } from '../rust/fog.ts'
 import { RustLogic } from '../rust/logic.ts'
@@ -83,7 +84,7 @@ export class GuestMatch {
       events.packet(bytes, cameAt)
       then()
     } })
-    return new GuestMatch(new HostedLine(addresses.map(address => calling(connect(address))), bytes), room)
+    return new GuestMatch(new HostedLine(addresses.map(reached(connect)).map(calling), bytes), room)
   }
 
   /** In each round of the page. */

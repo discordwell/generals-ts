@@ -85,6 +85,8 @@ class Machine {
   private last: { said: State; at: number } | null = null
   /** The last match that it has led. Another relay may have begun it, and when all is silent it is still known where it was. */
   led = ''
+  /** And when it said so last */
+  ledAt = 0
   /** The match that it cannot begin */
   refuses = ''
   /** What the computers of the match have that it leads */
@@ -99,7 +101,7 @@ class Machine {
     if (said.kind === 'armies') return void (this.armies = said)
     if (said.kind === 'cannot') this.refuses = said.match
     this.last = said.kind === 'state' ? { said, at: performance.now() } : null
-    if (said.kind === 'state' && said.match !== '') this.led = said.match
+    if (said.kind === 'state' && said.match !== '') [this.led, this.ledAt] = [said.match, performance.now()]
   }
   /** Null: it is not there. */
   get state(): State | null {
@@ -135,12 +137,16 @@ class Pair {
   leads(match: string): Machine | undefined {
     return this.machines.find(({ state }) => state?.match === match)
   }
-  /** Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. */
+  /**
+   * Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. And one that has just led it and no longer does has begun anew,
+   * so that the other one goes on with it: two of three knock there. */
   next(match: string): Machine {
     const lead = this.leads(match)
     if (lead && !lead.isQuiet) return lead
-    const others = this.machines.filter(machine => machine !== lead && !machine.isQuiet), all = others.length > 0 ? others : this.machines
-    return all[this.turn++ % all.length]!
+    const last = lead ?? this.machines.filter(({ led }) => led === match).sort((a, b) => b.ledAt - a.ledAt)[0]
+    const others = this.machines.filter(machine => machine !== last && !machine.isQuiet), all = this.machines.filter(machine => !machine.isQuiet), turn = this.turn++
+    const from = others.length > 0 && turn % 3 < 2 ? others : all.length > 0 ? all : this.machines
+    return from[turn % from.length]!
   }
 }
 
