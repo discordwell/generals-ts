@@ -249,7 +249,8 @@ mod delivering {
     /// Kick a dude out every so often
     pub fn update(w: &mut W, this: Plane) -> StateReturn {
         let me = w.me().idx();
-        let m_dropDelay = w[this].m_data.m_dropDelay;
+        // The original counts down to 0 and lets the next one go in the frame behind it, so from one to the next it takes a frame more than it says.
+        let m_dropDelay = w[this].m_data.m_dropDelay + stepsPerFrame(w) as u32 - 1;
         let machine = machineOf(w, this);
         if machine.m_dropDelayLeft > 0 {
             machine.m_dropDelayLeft -= 1;
