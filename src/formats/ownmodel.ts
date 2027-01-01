@@ -82,7 +82,7 @@ function countAll({ nodes = [], skins = [], meshes = [], accessors = [] }: Gltf)
   for (const [count, most, what] of [[nodes.length, MOST.nodes, 'nodes'], [pieces, MOST.pieces, 'pieces of meshes'], [links, MOST.bones, 'bones']] as const) if (count > most) throw new Error(`It has ${count} ${what}. ${most} are the most.`)
 }
 /** So far may a bone of the file lie beside that of the game, in steps of the world: then it is another skeleton. */
-const BESIDE = 0.5
+export const BESIDE = 0.5
 /** Bits of `Unit::hidden` */
 const PARTS_WITH_A_BIT = 96
 const ALWAYS_SEEN = 255

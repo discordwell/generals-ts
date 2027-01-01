@@ -3,7 +3,7 @@
 import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
-import { fitOwnModel, type OwnMesh, type OwnModel, plainName } from '../../src/formats/ownmodel.ts'
+import { BESIDE, fitOwnModel, type OwnMesh, type OwnModel, plainName } from '../../src/formats/ownmodel.ts'
 import { RIDER } from '../../src/browser/cratemodels.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
 
@@ -64,7 +64,8 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
     const there = theirs.bones.find(({ name }) => plainName(name) === bone.name.toLowerCase())
     if (!there) return void (!used.has(i) && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
     const away = Math.hypot(...bone.place.map((value, k) => value - there.place[k]!))
-    if (away > 0.05) (used.has(i) ? bad : odd).push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: the rest pose has been changed.`)
+    if (away > BESIDE && used.has(i)) bad.push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: that is another skeleton, and the page does not take it.`)
+    else if (away > 0.05) odd.push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest. The page takes it: look at how it moves.`)
   })
   const places = cornersOf(own)
   if (!own.carries) for (const { name: bone, place } of theirs.bones.filter(({ name }) => isOf(uses.shots, name))) {
