@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: of AIStates.cpp the states that go somewhere to get in, that get out, and those of a transport that brings somebody and leaves.
 
+use crate::aistates::{friend_setGoalObject, outerGoal};
 use crate::*;
 use enums::*;
 use math::basetype::{Coord3D, sqr};
@@ -56,7 +57,7 @@ fn wants(w: &mut W, ai: Ai, goal: Obj, wants: ObjectEnterExitType) {
     }
 }
 
-/// AIEnterState
+/// AIEnterState: a state of the AI's own machine, or of the one inside a guard
 pub mod enter {
     use super::*;
 
@@ -64,7 +65,7 @@ pub mod enter {
         let states = AIStateMachine::states(w, ai);
         w[states].m_entryToClear = ObjectID::INVALID_ID;
         let (me, source) = (w.me().idx(), w[ai].m_lastCommandSource);
-        let Some(goal) = AIStateMachine::getGoalObject(w, ai.idx()) else { return Failure };
+        let Some(goal) = w.findObjectByID(outerGoal(w, ai).0) else { return Failure };
         if !ActionManager_canEnterObject(w, me, goal, source, CanEnterType::CHECK_CAPACITY) {
             return Failure;
         }
@@ -80,7 +81,7 @@ pub mod enter {
 
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {
         let (me, source) = (w.me().idx(), w[ai].m_lastCommandSource);
-        let Some(goal) = AIStateMachine::getGoalObject(w, ai.idx()) else { return Failure };
+        let Some(goal) = w.findObjectByID(outerGoal(w, ai).0) else { return Failure };
         // if our goal is contained by something else, give up. this is for the following bug:
         // -- tell some rangers to enter a humvee
         // -- tell the humvee to enter a chinook
@@ -91,7 +92,7 @@ pub mod enter {
         }
         // update the goal position to coincide with the GoalObject
         memory(w, ai).m_goalPosition = *w[goal].getPosition();
-        AIStateMachine::setGoalObject(w, ai, Some(goal));
+        friend_setGoalObject(w, ai, Some(goal));
         if !ActionManager_canEnterObject(w, me, goal, source, CanEnterType::CHECK_CAPACITY) {
             // special-case: if it's an enemy, try attacking it instead: units stopped if the building they were trying to garrison was taken by enemy units first. (srj)
             if Object::getRelationship(w, me, goal) == Relationship::ENEMIES

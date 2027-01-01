@@ -136,24 +136,21 @@ impl ActionManager {
             && !w[target].isDisabledByType(DisabledType::DISABLED_UNMANNED)
     }
 
-    /// What he would like to touch stands in his modules for that: `class` is which of them.
-    fn wouldEnter(w: &W, obj: Obj, target: Obj, source: Source, class: fn(u16) -> bool) -> bool {
-        !w[target].isEffectivelyDead()
-            && !isObjectShroudedForAction(w, obj, target, source)
-            && w[obj].m_behaviors.iter().any(|module| class(module.class()) && CollideModuleInterface_wouldLikeToCollideWith(w, *module, target))
+    fn wouldEnter(w: &W, obj: Obj, target: Obj, source: Source, kind: CrateKind) -> bool {
+        !w[target].isEffectivelyDead() && !isObjectShroudedForAction(w, obj, target, source) && Object::wouldLikeToCollideWith(w, obj, target, kind)
     }
     pub fn canConvertObjectToCarBomb(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
-        Self::wouldEnter(w, obj, target, source, |class| class == classes::CONVERT_TO_CAR_BOMB_CRATE_COLLIDE)
+        Self::wouldEnter(w, obj, target, source, CrateKind::CAR_BOMB)
     }
     pub fn canHijackVehicle(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
         Object::getRelationship(w, obj, target) == Relationship::ENEMIES
             && Object::isKindOf(w, target, K::KINDOF_VEHICLE)
             && !Object::isKindOf(w, target, K::KINDOF_AIRCRAFT)
             && !Object::isKindOf(w, target, K::KINDOF_DRONE)
-            && Self::wouldEnter(w, obj, target, source, |class| class == classes::CONVERT_TO_HIJACKED_VEHICLE_CRATE_COLLIDE)
+            && Self::wouldEnter(w, obj, target, source, CrateKind::HIJACK)
     }
     pub fn canSabotageBuilding(w: &W, obj: Obj, target: Obj, source: Source) -> bool {
-        Object::getRelationship(w, obj, target) == Relationship::ENEMIES && Self::wouldEnter(w, obj, target, source, isSabotage)
+        Object::getRelationship(w, obj, target) == Relationship::ENEMIES && Self::wouldEnter(w, obj, target, source, CrateKind::SABOTAGE)
     }
 
     /// He has this power, and it is ready: the last one only when `checkSourceRequirements`.
@@ -268,21 +265,6 @@ impl ActionManager {
     pub fn canOverrideSpecialPowerDestination(w: &W, obj: Obj, loc: &Coord3D) -> bool {
         Object::findSpecialPowerWithOverridableDestinationActive(w, obj).is_some() && !isShrouded(w, obj, loc)
     }
-}
-
-fn isSabotage(class: u16) -> bool {
-    use classes::*;
-    [
-        SABOTAGE_COMMAND_CENTER_CRATE_COLLIDE,
-        SABOTAGE_FAKE_BUILDING_CRATE_COLLIDE,
-        SABOTAGE_INTERNET_CENTER_CRATE_COLLIDE,
-        SABOTAGE_MILITARY_FACTORY_CRATE_COLLIDE,
-        SABOTAGE_POWER_PLANT_CRATE_COLLIDE,
-        SABOTAGE_SUPERWEAPON_CRATE_COLLIDE,
-        SABOTAGE_SUPPLY_CENTER_CRATE_COLLIDE,
-        SABOTAGE_SUPPLY_DROPZONE_CRATE_COLLIDE,
-    ]
-    .contains(&class)
 }
 fn isShrouded(w: &W, obj: Obj, loc: &Coord3D) -> bool {
     Object::getPlayerIndex(w, obj).is_none_or(|player| PartitionManager_getShroudStatusForPlayer(w, player, loc) == CellShroudStatus::CELLSHROUD_SHROUDED)

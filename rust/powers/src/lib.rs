@@ -103,6 +103,7 @@ pub fn fill() {
         .fill(|w, object, power, loc, angle, options, forced| Object::usePower(w, object, power, Use::Place(*loc, angle), options, forced));
     slots::Object_doSpecialPowerUsingWaypoints
         .fill(|w, object, power, way, options, forced| Object::usePower(w, object, power, Use::Way(way), options, forced));
+    slots::ActionManager_canHijackVehicle.fill(ActionManager::canHijackVehicle);
     slots::ActionManager_canDoSpecialPower.fill(|w, object, power, target, loc, source, options| match (target, loc) {
         (Some(target), _) => ActionManager::canDoSpecialPowerAtObject(w, object, target, source, power, options, true),
         (None, Some(loc)) => ActionManager::canDoSpecialPowerAtLocation(w, object, loc, source, power, None, options, true),

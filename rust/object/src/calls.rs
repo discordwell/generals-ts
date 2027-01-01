@@ -340,6 +340,7 @@ calls! {
     fn ActionManager_canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: CommandSourceType, mode: CanEnterType) -> bool = true;
     /// ActionManager::getCanAttackObject: possible at once or after moving
     fn ActionManager_canAttackObject(w: &W, obj: Obj, objectToAttack: Obj, commandSource: CommandSourceType, attackType: AbleToAttackType) -> bool = true;
+    fn ActionManager_canHijackVehicle(w: &W, obj: Obj, target: Obj, commandSource: CommandSourceType) -> bool = false;
     fn ActionManager_canGetHealedAt(w: &W, obj: Obj, healDest: Obj, commandSource: CommandSourceType) -> bool = false;
     fn ActionManager_canGetRepairedAt(w: &W, obj: Obj, repairDest: Obj, commandSource: CommandSourceType) -> bool = false;
     fn Object_onObjectWantsToEnterOrExit(w: &mut Now, container: Obj, who: Obj, wants: ObjectEnterExitType);
@@ -558,8 +559,6 @@ calls! {
     fn Object_defect(w: &mut Now, this: Obj, newTeam: Option<Idx<Team>>, detectionTime: u32);
     /// Whatever stands on it has the new owner too.
     fn ParkingPlaceBehavior_defectAllParkedUnits(w: &mut Now, airfield: Obj, newTeam: Idx<Team>, detectionTime: u32);
-    /// Of a module that does something to whom its object touches: whether it would to this one. Without its range
-    fn CollideModuleInterface_wouldLikeToCollideWith(w: &W, this: Idx<BehaviorModule>, other: Obj) -> bool = false;
     /// A power plant that gives more than it can for long
     fn OverchargeBehavior_isOverchargeActive(w: &W, this: Obj) -> bool = false;
     /// AutoHealBehavior::stopHealing: it does not grow again by itself any more.

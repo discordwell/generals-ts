@@ -20,8 +20,9 @@
 //!
 //! Both are the same machine with other ranges. Whoever strikes back at somebody who has shot at him from afar guards the place at which he stood, and is done when nobody is there any more.
 //!
-//! Open: to enter or to hijack what comes near (EnterGuard, HijackGuard).
+//! Some do not shoot at what comes near: they get in (EnterGuard), or take it (HijackGuard).
 
+use crate::aienter::enter;
 use crate::aihunt::{States, aiOf, beginFetching, goOnFetching, hasNothingToFire, inner, setTeamTarget, teamVictim};
 use crate::aistatemachine::{MoveTo, attack, internalMoveTo, memory};
 use crate::*;
@@ -93,7 +94,7 @@ const fn returns(onEnter: fn(&mut W, States) -> StateReturn, update: fn(&mut W, 
 /// AIGuardMachine. The first state is the one to begin with. Guard return is more like an attack move, and will acquire targets while moving there. This breaks deployAI units because they have to completely unpack before realizing
 /// that there is a target in range: so in Zero Hour it is the inner one.
 static GUARD: Machine<AIStates> = inner(&[
-    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Guard), updateAttack, AI_GUARD_OUTER, ATTACK_AGGRESSORS),
+    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Guard), updateInner, AI_GUARD_OUTER, ATTACK_AGGRESSORS),
     returns(|w, this| goBack(w, this, Guard), |w, this| goOnBack(w, this, Guard)),
     state(AI_GUARD_IDLE, wait, |w, this| watch(w, this, Guard), |_, _, _| {}, (AI_GUARD_INNER, AI_GUARD_RETURN), ATTACK_AGGRESSORS),
     attacker(AI_GUARD_OUTER, |w, this| pursue(w, this, Guard), updatePursuit, AI_GUARD_GET_CRATE, &[]),
@@ -104,7 +105,7 @@ static GUARD: Machine<AIStates> = inner(&[
 static GUARD_GENERALS: Machine<AIStates> = inner(&[
     returns(|w, this| goBack(w, this, Guard), |w, this| goOnBack(w, this, Guard)),
     state(AI_GUARD_IDLE, wait, |w, this| watch(w, this, Guard), |_, _, _| {}, (AI_GUARD_INNER, AI_GUARD_RETURN), ATTACK_AGGRESSORS),
-    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Guard), updateAttack, AI_GUARD_OUTER, &[]),
+    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Guard), updateInner, AI_GUARD_OUTER, &[]),
     attacker(AI_GUARD_OUTER, |w, this| pursue(w, this, Guard), updatePursuit, AI_GUARD_GET_CRATE, &[]),
     CRATE,
     attacker(AI_GUARD_ATTACK_AGGRESSOR, |w, this| attackAggressor(w, this, Guard), updateAttack, AI_GUARD_RETURN, &[]),
@@ -121,7 +122,7 @@ static RETALIATE: Machine<AIStates> = inner(&[
         (AI_GUARD_INNER, object::EXIT_MACHINE_WITH_SUCCESS as i32),
         ATTACK_AGGRESSORS,
     ),
-    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Retaliate), updateAttack, AI_GUARD_OUTER, &[]),
+    attacker(AI_GUARD_INNER, |w, this| attackInner(w, this, Retaliate), updateInner, AI_GUARD_OUTER, &[]),
     attacker(AI_GUARD_OUTER, |w, this| pursue(w, this, Retaliate), updatePursuit, AI_GUARD_GET_CRATE, &[]),
     CRATE,
 ]);
@@ -183,10 +184,6 @@ fn lookForInnerTarget(w: &mut W, this: States, kind: Kind) -> bool {
         w[this].m_guard.m_nemesisToAttack = w.getID(victim);
         return true;
     }
-    if Object::getTemplate(w, me).m_enterGuard {
-        notYet("EnterGuard");
-        return false;
-    }
     let (mut pos, mut range, area) = (guarded(w, this), getStdGuardRange(w), w[this].m_guard.m_areaToGuard);
     if let Some((center, radius)) = PolygonTrigger_getCircle(w, area) {
         // Nobody has gone into an area or come out of it for a while.
@@ -198,16 +195,26 @@ fn lookForInnerTarget(w: &mut W, this: States, kind: Kind) -> bool {
     }
     let onlyFlying = w[this].m_guard.m_guardMode == GuardMode::GUARDMODE_GUARD_FLYING_UNITS_ONLY;
     let isOffMap = |it: Obj| w[it].m_privateStatus & Object_ObjectPrivateStatusBits::OFF_MAP.0 as u8;
+    let (enters, hijacks) = (Object::getTemplate(w, me).m_enterGuard, Object::getTemplate(w, me).m_hijackGuard);
+    let wanted = if enters && !hijacks { Relationship::NEUTRAL } else { Relationship::ENEMIES };
+    let source = CommandSourceType::CMD_FROM_AI;
+    let isPossible = |it: Obj| {
+        if enters {
+            return ActionManager_canEnterObject(w, me, it, source, CanEnterType::DONT_CHECK_CAPACITY)
+                && (!hijacks || ActionManager_canHijackVehicle(w, me, it, source));
+        }
+        // Different than guard... we won't allow acquiring of structures (unless base defenses)
+        canAttack(w, it) && (kind == Guard || !isRejectedBuilding(w, me, it))
+    };
     let isTarget = |it: Obj| {
-        Object::getRelationship(w, me, it) == Relationship::ENEMIES
-            && canAttack(w, it)
-            // Different than guard... we won't allow acquiring of structures (unless base defenses)
-            && (kind == Guard || !isRejectedBuilding(w, me, it))
+        Object::getRelationship(w, me, it) == wanted
+            && isPossible(it)
             && isOffMap(it) == isOffMap(me)
             && (area.is_none() || PolygonTrigger_pointInTrigger(w, area, w[it].getPosition()))
             && (!onlyFlying || isFlying(w, it))
     };
-    let enemies = Object::getPlayerIndex(w, me).map_or(0, |player| w.the::<PlayerList>().enemiesOf(player));
+    let enemies =
+        Object::getPlayerIndex(w, me).map_or(0, |player| if wanted == Relationship::ENEMIES { w.the::<PlayerList>().enemiesOf(player) } else { ANYBODY });
     let find =
         |allow: &dyn Fn(Obj) -> bool| getClosestObjectOf(w, enemies, Around::Pos(pos), range, DistanceCalculationType::FROM_CENTER_2D, allow).map(|it| it.0);
     let mut target = None;
@@ -277,6 +284,10 @@ pub(crate) fn leaveAttack(w: &mut W, this: States, status: StateExitType) {
 }
 pub(crate) fn leaveAttackAndTarget(w: &mut W, this: States, status: StateExitType) {
     leaveAttack(w, this, status);
+    if std::mem::take(&mut w[this].m_guard.m_hasEnterState) {
+        let ai = aiOf(w);
+        enter::onExit(w, ai, status)
+    }
     setTeamTarget(w, None) // clear the target.
 }
 pub(crate) fn nemesisOf(w: &W, this: States) -> Option<Obj> {
@@ -286,10 +297,24 @@ pub(crate) fn nemesisOf(w: &W, this: States) -> Option<Obj> {
 /// AIGuardInnerState: attack anything within this area till death.
 fn attackInner(w: &mut W, this: States, kind: Kind) -> StateReturn {
     let Some(nemesis) = nemesisOf(w, this) else { return Success };
+    // See if we try to enter the target
+    if Object::getTemplate(w, w.me().idx()).m_enterGuard {
+        (w[this].m_machine.m_goalObjectID, w[this].m_machine.m_goalPosition) = (w.getID(nemesis), *w[nemesis].getPosition());
+        w[this].m_guard.m_hasEnterState = true;
+        let ai = aiOf(w);
+        return if enter::onEnter(w, ai) == Continue { Continue } else { Success };
+    }
     let range = getStdGuardRange(w);
     let radius = if kind == Guard { range } else { 1.5 * range };
     let center = guarded(w, this);
     enterAttack(w, this, nemesis, false, center, radius, OUTSIDE_RADIUS | NO_UNIT_FOUND)
+}
+fn updateInner(w: &mut W, this: States) -> StateReturn {
+    if !w[this].m_guard.m_hasEnterState {
+        return updateAttack(w, this);
+    }
+    let ai = aiOf(w);
+    enter::update(w, ai)
 }
 /// AIGuardOuterState: attack anything within this area that has been aggressive, until the timer expires.
 fn pursue(w: &mut W, this: States, kind: Kind) -> StateReturn {

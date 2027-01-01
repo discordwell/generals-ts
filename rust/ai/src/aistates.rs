@@ -908,7 +908,7 @@ pub(crate) mod fire {
 }
 
 /// getMachine: the machine of which the attack is a state. That is the AI's own, or the one inside its present state.
-fn outerGoal(w: &W, ai: Ai) -> (ObjectID, Coord3D) {
+pub(crate) fn outerGoal(w: &W, ai: Ai) -> (ObjectID, Coord3D) {
     let states = AIStateMachine::states(w, ai);
     let machine = if w[states].m_hasMachine { &w[states].m_machine } else { &w[ai].m_stateMachine };
     (machine.m_goalObjectID, machine.m_goalPosition)

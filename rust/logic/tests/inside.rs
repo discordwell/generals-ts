@@ -6,6 +6,7 @@ mod field;
 
 use enums::*;
 use field::*;
+use math::basetype::Coord3D;
 use object::*;
 
 const THINGS: &str = "
@@ -115,6 +116,36 @@ Object Guard
   Locomotor = SET_NORMAL Feet
 End
 ";
+const THIEF: &str = "
+AIData
+  GuardInnerModifierHuman = 1.0
+  GuardOuterModifierHuman = 2.0
+End
+Object Thief
+  KindOf = INFANTRY SELECTABLE
+  VisionRange = 200
+  TransportSlotCount = 1
+  EnterGuard = Yes
+  HijackGuard = Yes
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = ConvertToHijackedVehicleCrateCollide ModuleTag_04
+    RequiredKindOf = VEHICLE
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 
 fn inside(w: &W, house: Obj) -> u32 {
@@ -203,5 +234,25 @@ fn guards_of_the_tunnels_come_out_where_they_are_needed() {
         f.until(20, "he is dead", |w| w.find::<Object>(id).is_none_or(|it| w[it].isEffectivelyDead()));
         f.until(30, "they are in again", |w| inside(w, there) == 2);
         assert!(!f.w[there].isEffectivelyDead(), "{game:?}")
+    }
+}
+
+/// Who steals vehicles and guards a place takes the enemy's that comes near it, and lets his own side's alone.
+#[test]
+fn a_thief_lies_in_wait() {
+    for game in GAMES {
+        let things = format!("{THINGS}{THIEF}").replace("    MaxHealth = 100\n  End", "    MaxHealth = 100\n    InitialHealth = 100\n  End");
+        let mut f = field(game, &things);
+        let players = f.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(2, 1, Relationship::ENEMIES);
+        players.setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        let (thief, own) = (f.put(b"Thief", 1, 300.0, 300.0), f.put(b"Truck", 1, 330.0, 300.0));
+        let order = AICommandParms { m_pos: Coord3D { x: 300.0, y: 300.0, z: 0.0 }, ..AICommandParms::new(AICommandType::AICMD_GUARD_POSITION, PLAYER) };
+        f.w.now(thief, |w| ai::groupDo(w, &[thief], &order));
+        (0..3 * f.steps).for_each(|_| logic::update(&mut f.w));
+        assert!(f.w[own].m_containedBy.is_none() && !f.w[thief].isEffectivelyDead(), "{game:?}");
+
+        let theirs = f.put(b"Truck", 2, 400.0, 300.0);
+        f.until(20, "it is his", |w| Object::getPlayerIndex(w, theirs) == Some(1));
     }
 }
