@@ -2,7 +2,7 @@
 #
 # X is ahead, Y to the left, Z up, one unit is one of the game's, 0 is the ground. A building is a list of calls on `Building`. An outline from above goes round against the clock, and so the outside of a wall lies to the right of whoever walks along it.
 # Paint is a function of the place in space: c.x, c.y, c.z, and on each surface c.t (level, along it) and c.s (up it; on what is flat they are x and y).
-import functools, json, struct
+import copy, functools, json, struct
 from collections import namedtuple
 from kit import inv, move           # tools/models/men/kit.py
 from vehicles.kit import *
@@ -130,8 +130,8 @@ class Canvas(tank.Canvas):
 
 class Building(tank.Vehicle):
     """coat: the paint of all that has none of its own. state: 'whole', 'damaged' or 'ruin'. All that is solid in the game's model is no longer seen; hidden: what else goes, such as the wire of a fence, which is no solid part; keep: what of the game's stays. pages: how many pictures of 1,024 points it has, 2 for a large one.
-    b.soot, before all else: (x, y, z, radius) where it has burnt."""
-    def __init__(b, coat, state='whole', hidden=(), pages=1, keep=()): super().__init__(coat); b.state, b.hurt, b.look, b.without, b.wires, b.cast, b.cloths = state, state != 'whole', dict(LOOK), ['solid', *hidden], [], [], []; b.pages, b.keep = pages, list(keep); b.on('body')
+    b.soot, before all else: (x, y, z, radius) where it has burnt. b.wiring: another wire for its fences, `mesh`, `thick`, `colour` of `wire`."""
+    def __init__(b, coat, state='whole', hidden=(), pages=1, keep=()): super().__init__(coat); b.state, b.hurt, b.look, b.without, b.wires, b.cast, b.cloths, b.wiring = state, state != 'whole', dict(LOOK), ['solid', *hidden], [], [], [], {}; b.pages, b.keep = pages, list(keep); b.on('body')
     def share(b, sheets, paint, places, **k):
         """The same piece at several places, with one picture for all that no fire has reached. So say where it has burnt (soot) before you build."""
         at = sheets[0].at.mean(0); burnt = [any(np.linalg.norm((b.lean @ M @ (*at, 1))[:3] - V(*q[:3])) < 1.3 * q[3] + 1 for q in b.soot) for M in places]; new = lambda: [Sheet(sh.at, sh.normal, sh.flat, sh.tri, sh.edge) for sh in sheets]
@@ -187,9 +187,10 @@ class Building(tank.Vehicle):
         p = flatly(plan); b.cast.append(solid([np.c_[p, np.full(len(p), h)] for h in z], 0))
 
     # ---- roofs
-    def roof(b, plan, z, rim_=1.2, high=1.2, skirt=1., bites=(), holes=(), paint=None, edge=None, thick=1., seed=1, **k):
-        """A flat roof at the height z with a parapet `high` above it. bites: as of walls. holes: outlines (`ragged`) through which one sees what is below."""
+    def roof(b, plan, z, rim_=1.2, high=1.2, skirt=1., bites=(), holes=(), paint=None, edge=None, thick=1., seed=1, lean=0., **k):
+        """A flat roof at the height z with a parapet `high` above it, which leans inwards by `lean`. bites: as of walls. holes: outlines (`ragged`) through which one sees what is below."""
         q = np.c_[flatly(plan), 0 * flatly(plan)[:, :1]]; out = inset(q, V(0, 0, 1), -.25, False)[:, :2]; torn = runs(out, bites) if bites else None; k_ = dict(low=z, paint=edge if edge is not None else paint, seed=seed, **k)
+        k_['lean'] = lean
         if torn is None: b.walls(out, (z - skirt, z + high), rim_ + .25, **k_)
         else: [b.walls(path, (z - skirt, z + high), rim_ + .25, closed=False, bites=[(*path[i], 2.5, z) for i in (0, -1)], **k_) for path in torn]
         field = bitten(inset(q, V(0, 0, 1), rim_ * .6, False)[:, :2], bites, seed); M = put((0, 0, z)); b.add([panel(M, field, holes)] + [rim(M, h, thick, False) for h in holes] + ([rim(M, field, thick)] if bites else []), paint, **k)
@@ -311,6 +312,84 @@ class Building(tank.Vehicle):
         for p in at:
             for _ in range(n): d = unit(V(*g.uniform(-1, 1, 2), g.uniform(-.2, 1))); q = V(*p) + V(*g.uniform(-.8, .8, 2), 0); l = long * g.uniform(.5, 1); b.tube([q, q + d * l * .6, q + d * l + V(0, 0, -.35 * l * g.uniform(0, 1))], .12, paint if paint is not None else RUST * .8, 3, fine=.3)
 
+    # ---- what gives way
+    def sink(b, since, fold, low, high):
+        """What has been built since `since` (`b.now()`, taken before) comes down, as a roof that falls in: `fold` (`folded`) says by how much at each place what lies at the height `high` or above, nothing below `low`, and between them its share. So a house keeps its edges, its strip of colour and what stands on its roof, but sunken: that is how one knows a ruin from above.
+        Large pieces are cut where they bend; small ones on the roof stay stiff and lean as it does."""
+        f, sides = fold; part = lambda z: np.clip((z - low) / (high - low), 0, 1); pieces = []
+        def give(sh, M):
+            P = v_lean(M, sh.at); N = np.asarray(sh.normal, float) @ M[:3, :3].T; flat, tri = sh.flat, sh.tri
+            for far in [lambda q: q[:, 2] - low, lambda q: q[:, 2] - high] + [lambda q, a=a, n=n: (q[:, :2] - a) @ n for a, n in sides]: (P, N, flat), tri = parted((P, N, flat), tri, far(P))
+            if not len(tri): return sh
+            mid = P[tri].mean(1); _, slope, which = f(mid); inside = (mid[:, 2] > low) & (mid[:, 2] < high); key = np.repeat(which * 3 + inside + 2 * (mid[:, 2] >= high), 3); both = np.stack([tri.ravel(), key], 1); use, first, new = np.unique(both, axis=0, return_index=True, return_inverse=True); own = use[:, 0]; P, N, flat = P[own], N[own], flat[own]
+            g, w = slope[first // 3], part(P[:, 2]); down = f(P)[0]; up = N[:, 2] / np.maximum(1 - down * inside[first // 3] / (high - low), .15); on = mid[first // 3, 2] > low; N = unit(np.c_[N[:, :2] + g * (w * up * on)[:, None], np.where(on, up, N[:, 2])]); back = np.linalg.inv(M); return Sheet(v_lean(back, P - np.c_[0 * P[:, :2], down * w]), N @ M[:3, :3], flat, new.reshape(-1, 3), sh.edge)
+        for p in b.pieces[since[0]:]:
+            stay = []
+            for M in p.places:
+                P = np.concatenate([v_lean(M, sh.at) for sh in p.sheets]); lo, hi = P.min(0), P.max(0); m = (lo + hi) / 2
+                if hi[2] <= low or f(P)[0].max() < .02: stay.append(M); continue
+                if lo[2] > high - 1.6 and max(hi[:2] - lo[:2]) < 10:
+                    down, g, _ = f(m[None]); n = unit(V(*g[0], 1)); x = unit(V(1, 0, 0) - n * n[0]); foot = V(*m[:2], high); stay.append(put(foot - V(0, 0, down[0]), np.stack([x, np.cross(n, x), n], 1)) @ put(-foot) @ M); continue
+                new = copy.copy(p); new.places, new.sheets = [M], [give(sh, M) for sh in p.sheets]; pieces.append(new)
+            if stay: p.places = stay; pieces.append(p)
+        b.pieces[since[0]:] = pieces; b.cast[since[1]:] = [[give(sh, np.eye(4)) for sh in body] for body in b.cast[since[1]:]]
+    def now(b): return len(b.pieces), len(b.cast)
+    def crumpled(b, path, high, paint=None, gap=5.5, low=.35, seed=1, r=.26, least=.5, swing=.8, most=2., gone=()):
+        """A fence that a blast has gone over: each post leans another way, the wire sags between them, here and there it lies nearly flat. high: as it was; least: how much of that is left at the lowest places; swing: how far it leans, in parts of its height, to its left side (walking along the path) no more than `most` units; gone: pieces (their numbers along the path) that are torn out."""
+        g = np.random.default_rng(seed); p = flatly(path); foot, out, far = [], [], 0.
+        for a, e in zip(p, p[1:]): n = max(1, round(math.dist(a, e) / gap)); d = unit(e - a); foot += [a + (e - a) * i / n for i in range(n)]; out += [V(-d[1], d[0])] * n
+        foot.append(p[-1]); out.append(out[-1]); foot, out = np.array(foot), np.array(out); n = len(foot); up = np.clip(g.uniform(least, 1.12, n), 0, 1); up[[0, -1]] = np.maximum(up[[0, -1]], .85); way = np.cumsum(g.uniform(-1, 1, n)); way = (way - way.mean()) * .5 + g.uniform(-.5, .9, n); lean = np.clip(np.clip(way, -1, 1) * swing * high * (1.3 - up), None, most); foot, top = np.c_[foot, np.full(n, low)], np.c_[foot + out * lean[:, None], low + high * up]; x = np.r_[0, np.cumsum(np.linalg.norm(np.diff(foot, axis=0), axis=1))]; nets = []
+        for i in range(n - 1):
+            if i in gone: continue
+            at = np.array([[foot[i], foot[i + 1]], [top[i], top[i + 1]]]); no = unit(np.cross(at[0, 1] - at[0, 0], at[1].mean(0) - at[0].mean(0))); nets.append((v_lean(b.lean, at), np.broadcast_to(no * (1 if no[2] >= 0 else -1), at.shape), np.array([[(x[i], 0), (x[i + 1], 0)], [(x[i], high), (x[i + 1], high)]]) / WIRE)); b.rod(top[i], top[i + 1], r * .7, paint, 3)
+        b.wires.append((b.part, *(np.stack(q) for q in zip(*nets)))); b.rods([(foot[i], top[i] + (0, 0, .3)) for i in range(0, n, 2)], r, paint)
+    def breastwork(b, path, rows=3, z=0., high=1.25, long=2.5, thick=2.6, lean=.22, paint=None, seed=3, sag=(), **k):
+        """A wall of sandbags that stands free, its courses full and their joints offset, with a flat top: each straight side is one body, bulging where a bag is, its joints painted. path: the middle of its foot, its outer side to the right. lean: so much further in each course lies, on all sides. sag: (x, y, radius, how far down) where it has been blown apart."""
+        P = flatly(path); base = SAND_BAG if paint is None else paint
+        for i, (A, E) in enumerate(zip(P, P[1:])):
+            d = unit(E - A); first, last = i > 0, i < len(P) - 2; A, E = A - d * thick * .5 * first, E + d * thick * .5 * last; whole = np.linalg.norm(E - A); n = max(2, round(whole / long)); long_ = whole / n; h = np.linspace(0, whole, 4 * n + 1); g = np.random.default_rng(seed + i)
+            bulge = lambda r: .26 * np.abs(np.sin((h / long_ + r / 2) * np.pi)) ** .6 * g.uniform(.7, 1.2); ends = lambda r: np.clip(h, lean * r * 1.4, whole - lean * r * 1.4); half = thick / 2; rings = []
+            for r in range(rows): rings += [(r, r * high + (.0 if r else -1.), half - lean * r - .2, 0), (r, (r + .5) * high, half - lean * r, 1)]
+            rings.append((rows - 1, rows * high - .18, half - lean * (rows - 1) - .3, 1)); crown = rows * high + .42 * bulge(rows - 1); net = [np.c_[ends(r), -(q + k_ * bulge(r)), np.full(len(h), u)] for r, u, q, k_ in rings] + [np.c_[ends(rows), 0 * h - half * .35, crown + .05], np.c_[ends(rows), 0 * h + half * .35, crown + .05]] + [np.c_[ends(r), q + k_ * bulge(r), np.full(len(h), u)] for r, u, q, k_ in rings[::-1]]; net = np.array(net); M = put((*A, z), np.stack([V(*d, 0), V(-d[1], d[0], 0), V(0, 0, 1)], 1))
+            for x, y, rad, down in sag: W = v_lean(M, net); k_ = step(rad, rad * .35, np.hypot(W[..., 0] - x, W[..., 1] - y) + .8 * np.sin(net[..., 0] * 2.1)); net[..., 2] = np.minimum(net[..., 2], net[..., 2] * (1 - k_) + np.minimum(net[..., 2], rows * high - down) * k_)
+            def skin(c, n=n, L=long_, whole=whole):
+                end = np.abs(c.LN[:, 0]) > .8; top = (c.LN[:, 2] > .72) & (c.c > high * .8); r = np.where(top, rows - 1, np.clip(np.floor(c.c / high), 0, rows - 1)); q = np.where(end, c.b / L + .5 * r + .5, c.a / L + r / 2); who = np.floor(q); u = (q - who - .5) * 2; v = np.where(top, c.b / (thick / 2 - lean * rows), np.clip((c.c / high - r - .5) * 2, -1, 1)); tone = men.noise(np.c_[who * 1., r, np.full(len(r), i)], 1.37, seed)
+                far = (np.abs(u) ** 2.5 + np.abs(np.where(top, v * .9, v + .26 * u * u - .08)) ** 2.5) ** (1 / 2.5); joint = step(.74, 1.08, far); c.lay(c.all, base, .95); c.col = c.col * ((.80 + .34 * tone) * (1 + .20 * top + .10 * np.where(top, 0, v)) * (1 - .78 * joint))[:, None]; c.bare = c.all * .7; c.lies += .4 * top; c.edge = c.edge * 0 + 9
+            sheet = soft(net)[0]; caps = [face(q if area(q) @ w > 0 else q[::-1], w) for q, w in ((net[:, 0], V(-1., 0, 0)), (net[:, -1], V(1., 0, 0)))]; b.add([sheet, *caps], skin, M, **{'fine': 1.1, **k}); b.casts([A + (-d[1] * s * (thick / 2 - .3) + d[0] * t, d[0] * s * (thick / 2 - .3) + d[1] * t) for s, t in ((-1, 0), (-1, whole), (1, whole), (1, 0))], (z - .5, z + rows * high - .2))
+    def litter(b, at, r, n, size=(1.1, 2.8), tones=(CONCRETE * .8, IRON, SOOT), seed=2, flat=35., thick=.4, free=None, **k):
+        """Small broken pieces strewn on the ground, 10 triangles each, where `chunks` are 20. r: one number, or (along x, along y). tones: their colours by turns. flat: how steeply they lie. free: f(x, y), true where none may lie."""
+        g = np.random.default_rng(seed); rx, ry = np.broadcast_to(r, 2); places = [[] for _ in tones]
+        for i in range(n):
+            q, t, s = g.uniform(0, 1) ** .6, g.uniform(0, 2 * np.pi), g.uniform(*size); x, y = at[0] + rx * q * math.cos(t), at[1] + ry * q * math.sin(t); M = put((x, y, at[2] + .1 * s), turned(('x', g.uniform(-flat, flat)), ('y', g.uniform(-flat, flat)), ('z', g.uniform(0, 360)))); M[:3, :3] *= s * V(1, g.uniform(.5, 1), 1)
+            if free is None or not free(x, y): places[i % len(tones)].append(M)
+        for i, (q, tone) in enumerate(zip(places, tones)):
+            if q: g = np.random.default_rng(seed + i); a = (np.arange(4) + .5 + g.uniform(-.18, .18, 4)) * np.pi / 2; ring = np.c_[np.cos(a) * .66, np.sin(a) * .5] * g.uniform(.72, 1, 4)[:, None]; o = np.r_[np.c_[ring * .86, 0 * a + thick / 2], np.c_[ring * 1.08, 0 * a - thick / 2]]; out = unit(np.c_[ring, 0 * a]); j = np.arange(4); m = (j + 1) % 4; b.add([Sheet(o, np.r_[unit(out * .35 + (0, 0, 1)), unit(out + (0, 0, .05))], np.r_[ring * .86, ring * 1.08 + unit(ring) * thick], np.r_[[(0, 1, 2), (0, 2, 3)], np.c_[j, 4 + j, 4 + m], np.c_[j, 4 + m, m]])], lambda c, tone=tone, i=i: (c.lay(c.all, tone, .9), np.multiply(c.col, (.84 + .34 * cloud(c.L, 2.6, seed + i, 2))[:, None], out=c.col), np.subtract(c.lies, .5, out=c.lies), setattr(c, 'bare', c.all * .7)), q, **{'fine': 1.3, **k})
+
+def parted(corners, tri, far):
+    """Triangles cut along the line where `far`, a number for each corner, is 0. corners: arrays with a row for each corner; those of the new ones lie between."""
+    far = np.where(np.abs(far) < 1e-3, 0, far); s = np.sign(far)[tri]; cut = (s.max(1) > 0) & (s.min(1) < 0)
+    if not cut.any(): return corners, tri
+    new, known, out, n = [], {}, [], len(far)
+    def at(i, j):
+        k = (min(i, j), max(i, j))
+        if k not in known: known[k] = n + len(new); t = far[k[0]] / (far[k[0]] - far[k[1]]); new.append([q[k[0]] * (1 - t) + q[k[1]] * t for q in corners])
+        return known[k]
+    for t in tri[cut]:
+        for side in (1, -1):
+            ring = []
+            for i, j in zip(t, np.roll(t, -1)):
+                if far[i] * side >= 0: ring.append(i)
+                if far[i] * far[j] < 0: ring.append(at(i, j))
+            out += [(ring[0], ring[k], ring[k + 1]) for k in range(1, len(ring) - 1)]
+    return tuple(np.concatenate([q, np.array(r)]) for q, r in zip(corners, zip(*new))), np.r_[tri[~cut], np.array(out)]
+def folded(corners, tri):
+    """For `Building.sink`: corners (x, y, how far it comes down there) of a plan, and triangles between them, each three numbers of corners: a roof that has broken along their sides. What lies beside them goes with the nearest edge."""
+    P = np.array(corners, float); planes = np.array([np.linalg.solve(np.c_[P[list(t), :2], np.ones(3)], np.c_[P[list(t), 2], np.eye(3)]) for t in tri]); lo, hi = P[:, :2].min(0), P[:, :2].max(0); sides = {}          # planes: for each triangle and number of a corner what it takes to get the height, and the share of each corner
+    for t in tri:
+        for i, j in zip(t, (*t[1:], t[0])): sides.setdefault((min(i, j), max(i, j)), []).append(t)
+    def f(at): xy = np.asarray(at)[:, :2]; q = np.clip(xy, lo, hi); all_ = np.einsum('nk,tkj->ntj', np.c_[q, np.ones(len(q))], planes); which = all_[..., 1:].min(-1).argmax(1); return all_[np.arange(len(q)), which, 0], planes[which, :2, 0] * (np.abs(q - xy) < 1e-6), which
+    return f, [(P[i, :2], unit(V(P[j, 1] - P[i, 1], P[i, 0] - P[j, 0]))) for (i, j), q in sides.items() if len(q) > 1]
+
 def v_lean(M, P): return P @ M[:3, :3].T + M[:3, 3]
 
 
@@ -348,6 +427,31 @@ def fabric(base=CANVAS, stripe=None, wide=3.):
     """Cloth; stripe: a second colour, in stripes across."""
     return lambda c: (c.lay(c.all, base, .95), c.lay(band(.0, .5, c.t / wide % 1, .04), stripe) if stripe is not None else None, blotch(c, 1.07, .9, .2, 5))
 def warning(c, mask, wide=1.6): c.lay(mask * step(.45, .55, np.abs(((c.t + c.s) / wide / 2) % 1 - .5) * 2), rgb(244, 206, 30)); c.lay(mask * step(.55, .45, np.abs(((c.t + c.s) / wide / 2) % 1 - .5) * 2), DARK)
+
+def shining(paint, much=.3, most=7., colour=LAMP):
+    """For `walls(trim=..)`: the frames of windows, up to `most` wide, take some of the light that stands in them by night."""
+    def trim(c): paint(c); c.glow = c.glow + colour * (much if np.ptp(c.a) < most else 0)
+    return trim
+def chance(*numbers, seed=1):
+    """For each stone, plate or bag with these numbers (one or two, whole) a chance of its own, 0 to 1"""
+    return np.clip((men.noise(np.stack([*numbers, *[numbers[0] * 0] * (3 - len(numbers))], 1) * 1., 1.73, seed) - .5) * 1.8 + .5, 0, 1)
+def splinters(c, size, seed=1, wide=.2):
+    """A level field broken into crooked pieces: how near the next joint is (1 in it), and a chance for each piece"""
+    q = np.c_[c.x, c.y] / size + .5 * (np.stack([men.noise(c.P * .9 / size, 1., seed + i) for i in (1, 2)], 1) - .5); cell = np.floor(q); near, next_, who = np.full(len(q), 9.), np.full(len(q), 9.), np.zeros(len(q))
+    for i in (-1, 0, 1):
+        for j in (-1, 0, 1): k = cell + (i, j); at = k + .5 + .7 * (np.stack([chance(*k.T, seed=seed + 11), chance(*k.T, seed=seed + 12)], 1) - .5); d = np.linalg.norm(q - at, axis=1); new = d < near; next_ = np.where(new, near, np.minimum(next_, d)); near = np.where(new, d, near); who = np.where(new, chance(*k.T, seed=seed + 13), who)
+    return step(wide, 0, (next_ - near) * size / 2), who
+def ash(c, far, seed=7, much=1., tones=(rgb(206, 198, 180), rgb(138, 136, 132), rgb(72, 68, 64), rgb(150, 126, 102), rgb(112, 108, 102))):
+    """What has burnt and broken on the ground, painted: black cinders with a ragged edge, full of splinters. far: for each point how far from the fire it is, 0 in its middle and 1 where it ends. No dust and little snow lies there, or it would be as pale as the yard. Out: how much of it is at each point."""
+    n = cloud(c.P, .16, seed, 4); wild = far + 1.3 * (n - .5) + .5 * (cloud(c.P, .7, seed + 4, 2) - .5); k = much * step(1.06, .78, wild); c.col = c.col * (1 - .5 * much * step(1.55, .95, wild))[:, None]; c.lay(.93 * k, SOOT * (.72 + 1.1 * cloud(c.P, .6, seed + 2, 3))[:, None])
+    for size, part in ((.95, .34), (1.7, .16)):
+        joint, who = splinters(c, size, seed + int(size * 9)); there = k * (who > 1 - part) * step(.9, .35, joint) * step(1., .75, wild); tone = np.array(tones)[np.clip((who - 1 + part) / part * len(tones), 0, len(tones) - 1).astype(int)]; c.col = mix(c.col, tone * .85, .8 * there)
+    c.lies -= .9 * k; c.rough = np.where(k > .5, .95, c.rough); return k
+def scorch(c, low=6., holes=(), much=1., seed=5, top=22.):
+    """Soot on what stands upright: ragged tongues that go up from the ground, `low` high in the middle, and from each of `holes` (x, y, height, half its width), a window or a breach, up to the eaves, or as high as a fifth number says. The wall between them stays as it was. Each is black at its root and ends as a grey veil, drawn upwards. Out: how black it is."""
+    wave, run, fine = cloud(c.P * V(1, 1, .10), .17, seed, 3), cloud(c.P * V(1, 1, .16), .8, seed + 3, 3), cloud(c.P, .7, seed + 6, 2); rough = .75 * (run - .5) + .6 * (fine - .5); k = np.clip(.45 + 2.2 * (wave - .47) - .55 * (c.z / low - 1) + rough, 0, 1)
+    for i, (x, y, z, w, *end) in enumerate(holes): up = (c.z - z) / ((end[0] if end else top) - z); u = np.hypot(c.x - x, c.y - y) / (w * (1.2 + .45 * np.sin(3.1 * i + seed) * np.clip(up, 0, 1))); k = np.maximum(k, np.clip(1.5 - 1.05 * u - .7 * np.clip(up, 0, 2) + rough, 0, 1) * step(-.25, .0, up + .1 * rough))
+    k = k * much; film, core = step(.08, .62, k), step(.42, .86, k); c.col = c.col * (1 - film[:, None] * V(.50, .55, .58)); c.lay(.9 * core, SOOT * (.85 + .6 * fine)[:, None]); c.team = c.team * (1 - .7 * core); c.lies -= .9 * film; c.glow = c.glow * (1 - step(.3, .6, k))[:, None]; return k
 
 
 # ---------------------------------------------------------------- shade, the picture
@@ -422,13 +526,13 @@ def write(path, b, made, name, extras):
             if cloth:
                 names, rest, _ = cloth; joints_ = [len(nodes) + i for i in range(len(names))]; nodes.extend(dict(name=n, translation=[float(p[0]), float(p[2]), float(-p[1])]) for n, p in zip(names, rest)); skins.append(dict(joints=joints_, inverseBindMatrices=give(np.array([np.block([[np.eye(3), -lay(p[None])[0][:, None]], [np.zeros(3), 1]]).T.ravel() for p in rest]), 'MAT4', '<f4'))); hold = np.concatenate([holds[id(sh.at)][np.unique(sh.tri)] for p in b.pieces if p.part == part for sh in p.sheets])
             mesh(part, at, normal, uv, tri, number, hold, len(skins) - 1 if cloth else None); (None if game(part) else nodes[0]['children'].append(len(nodes) - 1))
-    for part, at, no, uv in b.wires: mesh('wire' if not game(part) else part, at, np.broadcast_to(no, at.shape), uv.reshape(-1, 2), np.array([(0, 1, 3), (0, 3, 2), (0, 3, 1), (0, 2, 3)]), len(made), *((np.broadcast_to(V(254, 1) / 255, (4, 2)), 0) if not game(part) else ()));          # what hangs on two bones throws no shadow: a wall's would fall from wire (None if game(part) else nodes[0]['children'].append(len(nodes) - 1))
+    for part, at, no, uv in b.wires: mesh('wire' if not game(part) else part, at, np.broadcast_to(no, at.shape), uv.reshape(-1, 2), (np.array([(0, 1, 3), (0, 3, 2), (0, 3, 1), (0, 2, 3)]) + np.arange(0, at.size // 3, 4)[:, None, None]).reshape(-1, 3), len(made), *((np.broadcast_to(V(254, 1) / 255, (at.size // 3, 2)), 0) if not game(part) else ()));          # what hangs on two bones throws no shadow: a wall's would fall from wire (None if game(part) else nodes[0]['children'].append(len(nodes) - 1))
     if b.cast: q = [s for body in b.cast for s in body]; i = np.cumsum([0] + [len(s.at) for s in q]); at = np.concatenate([s.at for s in q]); mesh('shadow', at, np.concatenate([s.normal for s in q]), at[:, :2] * 0, np.concatenate([s.tri + k for s, k in zip(q, i)]), 0); nodes[0]['children'].append(len(nodes) - 1)
     def picture(a, quality): kind, q = men.webp(a, quality); images.append(dict(mimeType=kind, bufferView=store(q))); return dict(index=len(images) - 1)
     for number, (_, (colour, facts, glow)) in enumerate(made):
         materials.append(dict(name=f'{name}{number or ""}_army', pbrMetallicRoughness=dict(baseColorTexture=picture(colour, 88), metallicRoughnessTexture=picture(facts, 80), metallicFactor=0, roughnessFactor=1)))
         if glow.max() > 0: materials[-1] |= dict(emissiveTexture=picture(np.dstack([glow, np.ones(glow.shape[:2])]), 85), emissiveFactor=[1, 1, 1])
-    if b.wires: materials.append(dict(name='wire', alphaMode='MASK', alphaCutoff=.35, pbrMetallicRoughness=dict(baseColorTexture=picture(wire(), 90), metallicFactor=0, roughnessFactor=.7)))
+    if b.wires: materials.append(dict(name='wire', alphaMode='MASK', alphaCutoff=.35, pbrMetallicRoughness=dict(baseColorTexture=picture(wire(**b.wiring), 90), metallicFactor=0, roughnessFactor=.7)))
     used = [i for n in nodes for i in n.get('children', ())]; text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/buildings'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in used], extras=extras)], nodes=nodes, meshes=meshes_, skins=skins, materials=materials, textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) for i in range(len(images))],
                            extensionsUsed=['EXT_texture_webp', 'KHR_mesh_quantization'], extensionsRequired=['EXT_texture_webp'], images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode(); text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

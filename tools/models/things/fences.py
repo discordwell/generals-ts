@@ -54,7 +54,19 @@ def pales(part, w=32.1, high=8.7, n=24, paint=(224, 222, 214), hurt=False):
         return v
     return make
 
+IRON_BLUE = rgb(26, 74, 108)
+def railings(hurt=False):
+    """A fence of blue iron bars with a point on each, every third one a post with a ball. hurt: a car went through its middle: bars gone, others bent, the lower rail hangs."""
+    def make():
+        v = Thing(size=256, side=.86, rim=.1); v.on('body'); v.without = ['PMWALPCKT2' + q for q in (('_D', '_DS') if hurt else ('', '_S'))]; v.replaces = ['pmwalpckt2' + '_d' * hurt, 'pmwalpckt2_ds' if hurt else 'pmwalpckt2_s']; g = np.random.default_rng(6); paint = lambda c: (c.lay(c.all, IRON_BLUE * (1 + .3 * (cloud(c.P, .5, 3, 2)[:, None] - .5))), c.lay(.5 * step(.58, .7, cloud(c.P, .5, 9, 3)), RUST), c.__setattr__('rough', np.full(len(c.a), .6))); gone = {4, 5, 6} if hurt else set()
+        for i in range(12):
+            x = -15 + 2.5 * (i + .5) - 1.2; post = i % 3 == 0; r = .66 if post else .42; M = put((x, 0, 0), turned(('y', g.uniform(-16, 16)), ('x', g.uniform(-14, 14))) if hurt and i in (3, 7, 8) else None)
+            if i not in gone: v.round([(0, r), (8.3, r), (8.5, r * 1.5), (8.8, r * 1.5), (9., r * .7), (10., 0)] if not post else [(0, r), (8.2, r), (8.4, r * 1.45), (9.2, r * 1.5), (9.8, r * .6), (10., 0)], M @ put((0, 0, 0), UP), paint, 5, 0., fine=.8)
+        for z in (2.4, 6.6): v.rods([((-15, 0, z), (15, 0, z))] if not hurt else [((-15, 0, z), (-5.4, .4, z + .2)), ((-5.4, .4, z + .2), (-.8, 1.6, z - 2. if z > 3 else .4)), ((3.4, 0, z), (15, 0, z))], .5, paint, 5, .8)
+        return v
+    return make
+
 ALL = {}
 for name, x, barbed, dark in (('1', (.2, 27.5), None, True), ('2', (.2, 27.5), None, False), ('t', (-13.7, 13.7), None, True), ('3', (-13.7, 13.7), (22.5, 1.5), True), ('4', (-13.7, 13.7), (22.5, 1.5), False), ('5', (-14.1, 13.3), (22.4, -3.2), True), ('6', (-14.1, 13.3), (22.4, -3.2), False)):
     for hurt in (False, True) if name != 't' else (False,): ALL[f'pmwallchn{name}' + '_d' * hurt] = chain(f'PMWALLCHN{name}'.upper() + '_D' * hurt, x, barbed=barbed, dark=dark, hurt=hurt)          # without the sign 't' falls back to '1_d'
-ALL |= {'pmwalpckt1': pales('PMWALPCKT1'), 'pmwalpckt1_d': pales('PMWALPCKT1_D', hurt=True)}
+ALL |= {'pmwalpckt1': pales('PMWALPCKT1'), 'pmwalpckt1_d': pales('PMWALPCKT1_D', hurt=True), 'pmwalpckt2': railings(), 'pmwalpckt2_d': railings(True)}

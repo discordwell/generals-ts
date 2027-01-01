@@ -91,9 +91,9 @@ def drain():
     return v
 
 OLD_STONE, OLD_JOINT, IVY = [rgb(112, 100, 80), rgb(94, 86, 70), rgb(130, 116, 92), rgb(106, 102, 90)], rgb(58, 54, 40), [rgb(88, 102, 40), rgb(112, 124, 52), rgb(64, 78, 32)]
-def old_wall(c, seed=0, burnt=0.):
+def old_wall(c, seed=0, burnt=0., size=5.):
     """A very old wall: rough stones, ivy that has grown over a part of it, thickest along the foot."""
-    u, w = face_of(c); masonry(c, u, w, 5., OLD_STONE, OLD_JOINT, seed, .6, .1, .6, .9); k = cloud(np.c_[u, w * .8, c.P[:, 0] * 0], .11, seed + 4, 3) + .12 * step(14., 1., c.z - c.z.min()) - .5 * burnt; leaf = np.floor(cloud(c.P, .8, seed + 6, 2) * 8).astype(int) % 3; c.lay(.85 * step(.6, .67, k + .1 * (cloud(c.P, .7, seed + 7, 2) - .5)), np.array(IVY)[leaf] * (.72 + .56 * cloud(c.P, .55, seed + 11, 2)[:, None])); c.rough[:] = .92
+    u, w = face_of(c); masonry(c, u, w, size, OLD_STONE, OLD_JOINT, seed, .6, .1, .6, .9); k = cloud(np.c_[u, w * .8, c.P[:, 0] * 0], .11, seed + 4, 3) + .12 * step(14., 1., c.z - c.z.min()) - .5 * burnt; leaf = np.floor(cloud(c.P, .8, seed + 6, 2) * 8).astype(int) % 3; c.lay(.85 * step(.6, .67, k + .1 * (cloud(c.P, .7, seed + 7, 2) - .5)), np.array(IVY)[leaf] * (.72 + .56 * cloud(c.P, .55, seed + 11, 2)[:, None])); c.rough[:] = .92
     if burnt: c.lay(burnt * step(.44, .62, cloud(c.P, .05, seed + 8, 3)), rgb(50, 46, 42))
 
 def walk(c, a, burnt=0.):
@@ -143,9 +143,103 @@ def strewn(a, b, floor):
         return v
     return make
 
+MARBLE, FIELD, FIELD_JOINT, PURPLE, PURPLE_JOINT, MOSS_ = rgb(206, 206, 204), [rgb(158, 128, 104), rgb(142, 120, 106), rgb(170, 142, 116), rgb(134, 108, 90)], rgb(50, 42, 36), [rgb(116, 56, 56), rgb(98, 46, 50), rgb(130, 68, 64), rgb(108, 60, 62)], rgb(176, 150, 138), [rgb(52, 82, 38), rgb(70, 104, 48), rgb(40, 62, 32)]
+SMOOTH = dict(size=512, side=.92, deep=.5, rim=.03, bright=1.08)
+
+def marble(high, hurt=False, big=1.72, seed=1):
+    """Square blocks of pale stone below a moulding of dark grooves; hurt: some blocks are gone, and it is sooty."""
+    def skin(c):
+        u, w = face_of(c); row, n = np.floor(w / big), np.floor(u / big); c.lay(c.all, MARBLE * (1 + .12 * (chance(n, row, seed)[:, None] - .5) + .14 * (cloud(c.P, .4, seed, 3)[:, None] - .5))); d = np.minimum(np.abs(u / big - np.round(u / big)), np.abs(w / big - np.round(w / big))) * big; up = np.abs(c.N[:, 2]) > .7; c.lay(.5 * step(.16, .05, d) * ~up * (w < high - 2.), rgb(112, 110, 108))
+        for z, t in ((high - 1.9, .22), (high - 1.25, .13), (high - .75, .2)): c.lay(.75 * step(t + .08, t - .05, np.abs(w - z)) * ~up, rgb(66, 64, 66))
+        c.lay(.45 * step(2.2, .1, w + 1.6 * (cloud(c.P, .5, 4, 2) - .5)) * ~up, rgb(132, 126, 112)); c.lay(.35 * step(.5, .7, cloud(np.c_[u * 1.2, w * .12, u * 0], 1., 8, 2)) * ~up, rgb(140, 138, 134)); c.rough[:] = .8
+        if hurt: c.lay(.8 * (chance(n, row, 6.) > .8) * ~up * (w < high - 2.), rgb(78, 74, 72)); c.lay(.5 * step(.45, .66, cloud(c.P, .16, seed + 9, 3)), rgb(66, 60, 56))
+    return skin
+
+IN_SNOW = ['PMWALLSTN3', 'PMWALLSTN4', 'PMWALLSTN5', 'PMWALLBRK1', 'PMWALLBRK2', 'PMWALLBRK3']          # of these the game has another form under snow, of the last three also when they are hit
+
+def straight(part, long, wide, high, paint, hurt=False, cap=None, extra=None, mid=None, **look):
+    """A straight wall with no more to it than its stones: whole, or broken down to a third in its middle with the stones before it. cap: paint of the flat stones on it. extra: what hangs on it. mid: where its middle lies along it."""
+    def make():
+        v = Thing(**(SMOOTH | look)); v.on('body'); v.without = ['solid']; v.replaces = [part.lower()] + ([part.lower() + 's'] if part[:10] in IN_SNOW[3:] else []) if hurt else [part.lower()] + ([part.lower() + '_s'] if part in IN_SNOW else []); a = long / 2; body, over = paint(hurt), cap(hurt) if cap else paint(hurt); o = (mid or 0.); M = put((o, 0, 0)); low = high - (.95 if cap else 0.)
+        if not hurt:
+            v.add(block(long, wide - .3 * bool(cap), low, .12), body, M)
+            if cap: v.add(block(long, wide, 1.05, .2), over, put((o, 0, high - 1.05)))
+        else:
+            top = [(-a, low), (-a * .5, low - .1), (-a * .36, high * .7), (-a * .1, high * .44), (a * .2, high * .36), (a * .34, high * .62), (a * .55, low - .2), (a, low)]; v.hull([(o + x, z) for x, z in [(-a, 0), *top, (a, 0)]], (wide - .3 * bool(cap)) / 2, body, .15)
+            if cap: [v.add(block(a * .46, wide, 1.05, .2), over, put((o + k * a * .76, 0, high - 1.05))) for k in (-1, 1)]
+            rubble(v, 0, 0, 0, TONES[part[:10]], 8, 3, False, [(o + x * a / 15, y) for x, y in ((-3.5, 2.), (-.6, 3.), (2.6, 2.), (-1.6, -2.3), (1.8, -3.1), (5., -1.9), (-5.2, -2.), (.6, 4.6))])
+        if extra: extra(v, hurt)
+        return v
+    return make
+
+def column():
+    """The square pillar between two pieces of the marble wall."""
+    def make(hurt):
+        v = Thing(**(SMOOTH | dict(size=256))); v.on('body'); v.without = ['solid']; v.replaces = ['pmwalstn1e_d'] if hurt else ['pmwalstn1e', 'pmwalstn1e_s']; skin = marble(11.5, hurt, 1.64, 3); M = put((-.25, 0, 0))
+        v.add(block(3.0, 3.1, 9.3, .12), skin, M); v.add(block(3.3, 3.4, 2.3, .16), skin, put((-.25, 0, 9.2)) if not hurt else put((-.1, .1, 8.9), turned(('y', 7), ('z', 9)))); v.add(block(3.3, 3.4, 1.2, .16), skin, M); hurt and rubble(v, 0, 0, 0, TONES['PMWALSTN1E'], 4, 3, False, [(-2.6, 1.5), (1.9, -2.1), (2.4, 1.1), (-1.5, -2.7)]); return v
+    return lambda: make(False), lambda: make(True)
+
+def grown(hurt):
+    """Plaster over a wall of cement, stained, with ivy along its top and its foot that hangs down in places."""
+    def skin(c):
+        u, w = face_of(c); c.lay(c.all, rgb(134, 124, 130) * (1 + .3 * (cloud(c.P * V(.5, 1, 1), .22, 3, 3)[:, None] - .5))); c.lay(.5 * step(.52, .7, cloud(np.c_[u, w * .16, u * 0], .5, 5, 3)), rgb(92, 84, 88)); hang = 1.5 + 2.6 * step(.58, .74, cloud(np.c_[u, u * 0, u * 0], .17, 9, 2)); leaf = np.array(MOSS_)[np.floor(cloud(c.P, .9, 6, 2) * 8).astype(int) % 3] * (.66 + .7 * cloud(c.P, .8, 11, 2)[:, None])
+        on = np.maximum(step(-.35, .25, w - 8.6 + hang + 1.4 * (cloud(c.P, .6, 7, 3) - .5)), step(.4, -.3, w - 1.7 + 1.8 * (cloud(c.P, .5, 17, 3) - .5))); c.lay(.95 * np.maximum(on, np.abs(c.N[:, 2]) > .7), leaf); c.rough[:] = .95
+        if hurt: c.lay(.55 * step(.42, .62, cloud(c.P, .14, 19, 3)), rgb(54, 48, 44))
+    return skin
+TONES = dict(PMWALLSTN1=[MARBLE, MARBLE * .86], PMWALSTN1E=[MARBLE, MARBLE * .86], PMWALLSTN3=FIELD, PMWALLSTN4=PURPLE, PMWALLSTN5=[rgb(134, 124, 130), rgb(112, 104, 108)], PMWALLBRK1=[rgb(178, 112, 66)], PMWALLBRK2=[rgb(160, 132, 100)], PMWALLBRK3=[rgb(150, 110, 92)], PMWALLBRK4=[rgb(132, 134, 124)], PMWALLBRK5=[rgb(132, 134, 124)])
+fieldstone = lambda hurt: set_stones(FIELD, FIELD_JOINT, 3.6, 11, .5 * hurt); crazy = lambda hurt: set_stones(PURPLE, PURPLE_JOINT, 3.3, 12, .5 * hurt); pink = lambda hurt: lambda c: (c.lay(c.all, rgb(186, 132, 120) * (1 + .5 * (cloud(c.P, .5, 3, 3)[:, None] - .5))), c.lay(.45 * hurt * step(.45, .65, cloud(c.P, .15, 5, 3)), rgb(66, 50, 48)))
+
+def rings(v, hurt):
+    """Two small plates with a ring on the marble wall, on both its sides."""
+    for x in (-5.4, 4.3):
+        for s in (1, -1): v.add(block(1.9, .34, 2.2, .1), rgb(168, 166, 164), put((x, s * .42 - .1, 5.9))); hurt or v.tube([(x + 1.1 * np.cos(w), s * .72 - .1, 5.4 + 1.2 * np.sin(w)) for w in np.linspace(np.pi, 2 * np.pi, 6)], .2, rgb(104, 102, 102), 4)
+
+def brickwork(tones, joint, size, seed, gap=.13, rough=.2):
+    """Courses of bricks, no two alike."""
+    def paint(hurt):
+        def skin(c):
+            u, w = face_of(c); row = np.floor(w / size[1]); t = u / size[0] + .5 * (row % 2) + .18 * (chance(row, seed) - .5); n = np.floor(t); d = np.minimum(np.minimum(t - n, 1 - t + n) * size[0], np.minimum(w / size[1] - row, 1 - w / size[1] + row) * size[1]); c.lay(c.all, np.array(tones)[(chance(n, row, seed) * len(tones)).astype(int) % len(tones)] * (1 + rough * (chance(n, row, seed + 4)[:, None] - .5) + .3 * (cloud(c.P, .6, seed, 3)[:, None] - .5)))
+            c.lay(.75 * step(gap * 1.7, gap * .4, d), joint); c.lay(.4 * step(1.9, .1, w + 1.4 * (cloud(c.P, .5, 4, 2) - .5)) * (c.N[:, 2] < .7), rgb(92, 90, 50)); c.rough[:] = .92
+            if hurt: c.lay(.55 * step(.43, .64, cloud(c.P, .15, seed + 9, 3)), rgb(52, 46, 42))
+        return skin
+    return paint
+BRICK = {'1': (30., 1., 10., None, brickwork([rgb(184, 118, 70), rgb(172, 106, 62), rgb(194, 130, 82)], rgb(112, 68, 40), (3.3, 1.66), 2)), '2': (26.3, 1.3, 10.6, None, brickwork([rgb(168, 140, 108), rgb(150, 122, 94), rgb(182, 156, 122), rgb(140, 112, 84)], rgb(74, 58, 44), (3.1, 1.5), 5, .17)), '3': (30., 2.1, 10., None, brickwork([rgb(150, 108, 92), rgb(132, 92, 84), rgb(164, 128, 100), rgb(120, 88, 84), rgb(170, 138, 88)], rgb(76, 62, 52), (3., 1.1), 7)),
+         '4': (37.6, .9, 8.6, None, brickwork([rgb(138, 142, 130), rgb(122, 126, 118), rgb(150, 152, 138)], rgb(74, 78, 72), (3.4, 1.4), 8)), '5': (37.6, .9, 8.6, None, brickwork([rgb(138, 142, 130), rgb(122, 126, 118), rgb(150, 152, 138)], rgb(74, 78, 72), (3.4, 1.4), 9))}
+
+def tower(part, sides, state='whole', walk_=rgb(126, 104, 76), gates=(), ends=(28.6, 25.6), mid=(0., 0.)):
+    """What stands where walls of the fortress meet: a block as high as they are, with ivy on its corners; one walks over it on old planks. sides: (0 for x or 1 for y, 1 or -1), where it has battlements. gates: sides with a green door in an arch, which nobody opens. The flags at its corners are the game's, as long as they stand."""
+    def make():
+        v = Thing(size=1024, side=.74, deep=.38, rim=.08, dusty=.05, snow=.35); v.on('body'); v.without = ['solid']; hurt = state != 'whole'; burnt = {'whole': 0., 'damaged': .5, 'ruin': .75}[state]; v.keep = [] if hurt else [f'HOUSECOLOR{n}' for n in ((183, 184, 185, 195, 196, 197) if gates else (183, 184, 185, *range(189, 198)))]
+        (a, b), (mx, my), g = ends, mid, np.random.default_rng(5); deck = 32.9
+        def planks_(c, flat): u = c.x / 2.7; n = np.floor(u); m = np.floor(c.y / 15. + .37 * (n % 5)); tone = chance(n, m, 3)[:, None]; c.lay(flat * 1., walk_ * (.72 + .5 * tone + .34 * (cloud(np.c_[c.x * 1.4, c.y * .15, c.x * 0], 1., 4, 2)[:, None] - .5))); c.lay(flat * .8 * (chance(n, m, 11) > .86), rgb(38, 30, 24)); c.lay(flat * .8 * step(.3, .1, np.abs(u - np.round(u)) * 2.7), rgb(44, 34, 24)); c.lay(flat * .7 * (np.abs((c.y / 15. + .37 * (n % 5)) % 1 - .5) > .48), rgb(44, 34, 24)); c.lay(flat * burnt * step(.44, .62, cloud(c.P, .05, 8, 3)), rgb(36, 31, 26))
+        def wall(c):
+            old_wall(c, 4, burnt * .7, 3.3); c.col = c.col * .88; flat = c.N[:, 2] > .7
+            for k, s in gates:                                           # a door of green planks in an arch, two slits beside it, a row of notches below the battlements
+                u, z = (c.x - mx if k == 1 else c.y - my), c.z; on = c.N[:, k] * s > .7; r = np.where(z < 7.5, np.abs(u), np.hypot(u, z - 7.5)) - 5.6; c.lay(on * band(0, 1.9, r, .2), OLD_STONE[2] * (.8 + .5 * chance(np.floor(np.where(z < 7.5, z / 2.4, 9 + np.arctan2(z - 7.5, u) * 3)), u * 0, 5)[:, None])); c.lay(on * step(.1, -.1, r), rgb(52, 84, 58) * (.8 + .4 * chance(np.floor(u / 1.6), 0 * u, 2)[:, None])); c.lay(on * step(.1, -.1, r) * np.maximum(step(.25, .1, np.abs(u / 1.6 - np.round(u / 1.6)) * 1.6), step(.5, .3, np.abs(z % 5.4 - 2.7))), rgb(24, 32, 26)); c.lay(on * band(-.9, 0, r, .15), rgb(26, 24, 22))
+                for w in (-15.5, 15.5): q = np.maximum(np.abs(u - w) - 1.1, np.abs(z - 15) - 2.4); c.lay(on * step(1., .8, q), OLD_STONE[2] * .95); c.lay(on * step(.1, -.1, q), rgb(20, 18, 16))
+                c.lay(on * step(27.2, 27.5, z), rgb(112, 88, 64)); c.lay(on * band(28, 30.6, z, .15) * (np.abs(u / 4.4 % 1 - .5) < .27), rgb(34, 28, 22)); c.lay(on * band(30.9, 31.7, z, .1), OLD_STONE[2] * 1.15)
+            planks_(c, flat); c.rough[:] = .92
+        def pale(c): masonry(c, *face_of(c), 3.2, [k * 1.16 for k in OLD_STONE], OLD_JOINT, 7, .6, .1); c.lay(burnt * step(.4, .6, cloud(c.P, .08, 8, 3)), rgb(56, 50, 44))
+        def ivy(c): old_wall(c, 6, 0.); leaf = np.array(IVY)[np.floor(cloud(c.P, .8, 16, 2) * 8).astype(int) % 3] * (.7 + .6 * cloud(c.P, .55, 21, 2)[:, None]); c.lay(.9 * step(.38, .48, cloud(c.P, .22, 24, 3)) * (1 - .6 * burnt), leaf)
+        v.add(block(2 * a, 2 * b, deck, .5), wall, put((mx, my, 0))); v.add(block(6., 6., 31.5, .5, .4), ivy, [put((mx + x * (a - 1.7), my + y * (b - 1.7), 0)) for x in (1, -1) for y in (1, -1)])
+        for m, (k, s) in enumerate(sides):
+            half, off = (a, b) if k == 1 else (b, a); M = put((mx, my, 0)) @ put((0, 0, 0), None if k == 1 else about('z', 90)); y = (off - 1.1) * s * (1 if k == 1 else -1); v.add(block(2 * half, 2.3, 4.6, .2), pale, M @ put((0, y, deck - .3)), fine=.7)
+            for i, (x, w, h) in enumerate(((-17.4, 5.8, 8.6), (0., 6.2, 10.6), (17.4, 5.8, 8.6))):
+                if state == 'ruin' and (i + m) % 3 != 1 or state == 'damaged' and i == 2 * (m % 2):          # what is left of it, and its stones on the walk
+                    v.add(block(9.5, 2.1, 2.2, .5, .4), pale, M @ put((x, y, deck + 4.2), turned(('y', g.uniform(-5, 5))))); [v.add(stone(*g.uniform(1.4, 3., 2), g.uniform(1., 2.), i * 7 + j + m, 5), OLD_STONE[j % 4] * 1.05, M @ put((x + g.uniform(-6, 6), y * g.uniform(.6, .88), deck), turned(('z', g.uniform(0, 360)))), fine=.7) for j in range(4)]; continue
+                v.add(solid([[(q, yy, z) for q, z in ((-w, 0), (w, 0), (w, h * .66), (w * .72, h * .7), (w * .72, h), (-w * .72, h), (-w * .72, h * .7), (-w, h * .66))] for yy in (-1.05, 1.05)], .25), pale, M @ put((x, y, deck + 4.2)))
+        for x, y in ((-25.8, -33.1), (31.6, 22.1)) if gates else ((-30.6, -22.6), (-30.6, 22.1), (31.6, -22.6), (31.6, 22.1)): v.rods([((x, y, 33.), (x, y, 47.4))] if not hurt else [((x, y, 33.), (x * 1.04, y * 1.06, 41.))], .3, rgb(112, 92, 62), 5)
+        for i in range({'whole': 0, 'damaged': 2, 'ruin': 3}[state]): x, y = mx + [-9, 11, 1][i], my + [8, -10, 13][i]; v.soot.append((x, y, deck, g.uniform(9, 13))); [v.add(stone(*g.uniform(1.6, 3.2, 2), g.uniform(1., 2.2), i * 11 + j, 6), OLD_STONE[j % 4] * .85, put((x + g.uniform(-6, 6), y + g.uniform(-6, 6), deck - .4), turned(('z', g.uniform(0, 360)))), fine=.7) for j in range(5)]
+        return v
+    return make
+
 ALL = {'pmdrnpipe': drain,
        'pmwallstn6': garden('PMWALLSTN6', SANDSTONE, SAND_JOINT), 'pmwallstn6_d': garden('PMWALLSTN6_D', SANDSTONE, SAND_JOINT, hurt=True), 'pmwallstn6_c': corner('PMWALLSTN6_C'), 'pmwallstn6_cd': corner('PMWALLSTN6_CD', True), 'pmwallstn6_a': gateway('PMWALLSTN6_A'), 'pmwallbrk2_r': fallen('PMWALLBRK2_R', SANDSTONE),
        'pmwallstn2': garden('PMWALLSTN2', REDSTONE, RED_JOINT, wide=1.5, high=10., seed=2), 'pmwallstn2_d': garden('PMWALLSTN2_D', REDSTONE, RED_JOINT, wide=1.5, high=10., seed=2, hurt=True),
        'pmwalarcd2': ruin_of_clay('PMWALARCD2', [(-18, 29.5), (-14.5, 29), (-8.5, 16), (-2, 18.5), (3, 21), (6.5, 17), (9, 15.5), (13, 19), (18, 25)], 2), 'pmwalarcd3': ruin_of_clay('PMWALARCD3', [(-17.8, 30), (-15, 31), (-10.5, 30), (-6.5, 21.5), (0, 20.5), (7, 23.5), (12, 25.5), (18, 24)], 3),
        'pmwalarcd4': ruin_of_clay('PMWALARCD4', [(-19, 7), (-16, 9), (-11, 9.5), (-4, 13), (2, 15), (8, 22), (13, 29), (16.8, 29.5)], 4), 'pmwalarcd5': ruin_of_clay('PMWALARCD5', [(-19, 30), (-15, 31.5), (-11, 28.5), (-5, 20), (0, 11.5), (5, 10), (11, 8), (16.8, 2.5)], 5),
-       **{f'cmwalakml{n}{end}': rampart(f'CMWALAKML{n}{end}'.upper(), long, top, arch, state, floor) for n, long, top, arch, floor in ((1, 113.5, 36.7, 0, 0.), (2, 64.4, 3.9, 30., -32.8), (3, 84.4, 3.9, 62., -32.8)) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}, 'cmwalakml1_r': collapsed(112), 'cmwalakml2_r': strewn(33, 27, -32.)}
+       **{f'cmwalakml{n}{end}': rampart(f'CMWALAKML{n}{end}'.upper(), long, top, arch, state, floor) for n, long, top, arch, floor in ((1, 113.5, 36.7, 0, 0.), (2, 64.4, 3.9, 30., -32.8), (3, 84.4, 3.9, 62., -32.8)) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}, 'cmwalakml1_r': collapsed(112), 'cmwalakml2_r': strewn(33, 27, -32.),
+       'pmwallstn1': straight('PMWALLSTN1', 20.5, .8, 10.2, lambda h: marble(10.2, h), extra=rings), 'pmwallstn1_d': straight('PMWALLSTN1_D', 20.5, .8, 10.2, lambda h: marble(10.2, h), True, extra=rings), **dict(zip(('pmwalstn1e', 'pmwalstn1e_d'), column())),
+       **{name + '_d' * h: straight((name + '_d' * h).upper(), long, wide, high, paint, h, cap) for name, long, wide, high, paint, cap in (('pmwallstn3', 30., 2.1, 10., fieldstone, None), ('pmwallstn4', 30., 2.1, 10., crazy, pink), ('pmwallstn5', 33.2, 2.4, 8.6, grown, None)) for h in (False, True)},
+       **{f'pmwallbrk{n}' + '_d' * h: straight(f'PMWALLBRK{n}' + '_D' * h, *BRICK[n][:3], BRICK[n][4], h) for n in BRICK for h in (False, True)},
+       **{f'cmwalakml{n}{end}': tower(f'CMWALAKML{n}{end}'.upper(), *more, state=state, **k) for n, more, k in ((4, [((0, 1), (0, -1))], {}), (5, [((1, -1), (0, 1))], dict(walk_=rgb(122, 84, 52), gates=((1, -1), (0, 1)), ends=(28., 29.), mid=(.9, -3.)))) for end, state in (('', 'whole'), ('_d', 'damaged'), ('_e', 'ruin'))}}
