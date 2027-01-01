@@ -9,8 +9,10 @@ if wants build || wants thin: || wants room; then
 fi
 # thin STEPS: each such list in a game of its own, since what one step leaves behind is in the way of another
 thin() {
-  local log=$out/thin-${1%%,*}.txt code
-  timeout 900 node tools/thin.ts "$Z" --blind --out "$out/shots-${1%%,*}" --only "$1" 2>&1 | while IFS= read -r line; do echo "$(($(date +%s) - began)) $line"; done > "$log"; code=${PIPESTATUS[0]}
+  local log=$out/thin-${1%%,*}.txt code blind=--blind
+  # From the menu with everything that is drawn: is there a picture, and does it go on?
+  [ "$1" != menu ] || blind=
+  timeout 900 node tools/thin.ts "$Z" $blind --out "$out/shots-${1%%,*}" --only "$1" 2>&1 | while IFS= read -r line; do echo "$(($(date +%s) - began)) $line"; done > "$log"; code=${PIPESTATUS[0]}
   # A line "-- STEP" stands before what each step finds.
   awk '$2 == "--" {step = $3} $2 == "NO" {$1 = $2 = ""; print step $0}' "$log" | while read -r step what; do bad "thin:$step" "$what"; done
   # It has broken off: at which step?
