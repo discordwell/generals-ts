@@ -1,6 +1,7 @@
 // Who of a match of many armies still lives, with how many units and buildings, and how many of the others he has beaten.
 
-import { G, KindOfType, NAMEKEY, type Player } from '../../engine/all.ts'
+import { G, KindOfType, NAMEKEY, ObjectStatusTypes, type Player } from '../../engine/all.ts'
+import type { Stands } from './director.ts'
 
 /** Half of what the picture shows from side to side */
 const IN_SIGHT = 260
@@ -12,7 +13,7 @@ export interface Standing {
   colour: number
   /** What he plays, as the game names it. */
   army: string
-  /** -1: whoever plays does not know it of the others. */
+  /** Who fights, without dozers, workers and trucks. -1: whoever plays does not know it of the others. */
   units: number
   buildings: number
   /** Of how many others he has destroyed the most, when they went. */
@@ -35,6 +36,8 @@ export interface Member extends Standing {
   sign: number
   /** How many things of his are near the middle of the picture */
   near: number
+  /** How many buildings he is building */
+  sites: number
 }
 
 export class Tally {
@@ -45,7 +48,7 @@ export class Tally {
     for (let at = 0; at < count; at++) {
       const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${at}`))
       if (!player) continue
-      const member = { number: at + 1, colour: player.getPlayerColor() & 0xffffff, army: player.getPlayerTemplate()!.getDisplayName(), units: 0, buildings: 0, beaten: 0, isAlive: true, isSeen: false, isMine: player.isLocalPlayer(), isAttacking: false, player, x: 0, y: 0, sign: 0, near: 0 }
+      const member = { number: at + 1, colour: player.getPlayerColor() & 0xffffff, army: player.getPlayerTemplate()!.getDisplayName(), units: 0, buildings: 0, beaten: 0, isAlive: true, isSeen: false, isMine: player.isLocalPlayer(), isAttacking: false, player, x: 0, y: 0, sign: 0, near: 0, sites: 0 }
       this.members.push(member)
       this.byPlayer.set(player, member)
     }
@@ -55,11 +58,15 @@ export class Tally {
   of(player: Player | null): Member | undefined { return this.byPlayer.get(player) }
   get alive(): Member[] { return this.members.filter(it => it.isAlive) }
 
+  /** Everybody of theirs who stands somewhere, as they were counted last: for the camera */
+  readonly stands: Stands[] = []
+
   count(): void {
+    this.stands.length = 0
     const best = new Map<Member, number>()
     const middle = G.TheTacticalView!.getPosition_void()
     for (const it of this.members) {
-      it.units = it.buildings = it.near = 0
+      it.units = it.buildings = it.near = it.sites = 0
       // All computers are named alike, and whoever reads that one of them is out wants to know which. A game that was loaded has their own names again.
       if (!it.isMine) it.player.m_playerDisplayName = `${it.number}, ${it.army}`
     }
@@ -69,15 +76,20 @@ export class Tally {
       const { x, y } = thing.getPosition()!
       if (Math.hypot(x - middle.x, y - middle.y) < IN_SIGHT) member.near++
       if (thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
+        this.stands.push({ x, y, owner: member.number, counts: 0.5 })
         if (!thing.isKindOf(KindOfType.KINDOF_MP_COUNT_FOR_VICTORY)) continue
         member.buildings++
+        if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) member.sites++
         // The command center bears the number, or else the building that stands longest.
         const worth = (thing.isKindOf(KindOfType.KINDOF_COMMANDCENTER) ? 1e9 : 0) + (thing.getID() === member.sign ? 1e8 : 0) - thing.getID()
         if (worth <= (best.get(member) ?? -Infinity)) continue
         best.set(member, worth)
         member.sign = thing.getID()
         Object.assign(member, { x, y })
-      } else if (thing.isKindOf(KindOfType.KINDOF_VEHICLE) || thing.isKindOf(KindOfType.KINDOF_INFANTRY)) member.units++
+      } else if ((thing.isKindOf(KindOfType.KINDOF_VEHICLE) || thing.isKindOf(KindOfType.KINDOF_INFANTRY)) && !thing.isKindOf(KindOfType.KINDOF_DOZER) && !thing.isKindOf(KindOfType.KINDOF_HARVESTER)) {
+        member.units++
+        this.stands.push({ x, y, owner: member.number, counts: 1 })
+      }
     }
     for (const it of this.members) {
       it.isSeen = it.near > 0
@@ -100,7 +112,7 @@ export class Tally {
     const { me } = this
     return this.members.map(({ number, colour, army, units, buildings, beaten, isAlive, isSeen, isMine, isAttacking }) => {
       const isTold = !me || isMine
-      return { number, colour, army, units: isTold ? units : -1, buildings: isTold ? buildings : -1, beaten, isAlive, isSeen: isTold && isSeen, isMine, isAttacking }
+      return { number, colour, army: isTold ? army : '', units: isTold ? units : -1, buildings: isTold ? buildings : -1, beaten, isAlive, isSeen: isTold && isSeen, isMine, isAttacking }
     })
   }
 }

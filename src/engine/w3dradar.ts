@@ -31,6 +31,13 @@ const fround = Math.fround
 /** over updates once this many frames */
 const OVERLAY_REFRESH_RATE = 6
 
+/** Not in the C++, which has no more: with more players than this the radar is crowded. */
+const MANY = 16
+/** What belongs to nobody is this dark there, */
+const NOBODYS = GameMakeColor(96, 96, 88, 140)
+/** and each player's thing has these points beside its four. */
+const BESIDE = [[-1, -1], [0, -1], [1, -1], [-1, 0], [-1, 1]] as const
+
 /** Static variables of functions. */
 export const W3DRadarFile = {
   /** of drawHeroIcon */
@@ -383,8 +390,11 @@ export class W3DRadar extends Radar {
     const player = G.ThePlayerList!.getLocalPlayer()!
     const playerIndex = player.getPlayerIndex()
 
-    for (let rObj: RadarObject | null = listHead; rObj; rObj = rObj.friend_getNext()) {
+    // Not in the C++: among many players trees, houses and supplies would cover them. So these come first and dark, and then each of the players' things a point larger.
+    const isCrowded = G.ThePlayerList!.getPlayerCount() > MANY
+    for (let round = isCrowded ? 0 : 1; round < 2; round++) for (let rObj: RadarObject | null = listHead; rObj; rObj = rObj.friend_getNext()) {
       if (rObj.isTemporarilyHidden()) continue
+      if (isCrowded && Boolean(rObj.friend_getObject()!.getControllingPlayer()?.isPlayableSide()) !== (round === 1)) continue
 
       // get object
       const obj = rObj.friend_getObject()!
@@ -426,6 +436,11 @@ export class W3DRadar extends Radar {
 
       // draw the blip, but make sure the points are legal
       const { x, y } = radarPoint
+      if (isCrowded && round === 0) {
+        if (legalRadarPoint(x, y)) surface.DrawPixel(x, y, NOBODYS)
+        continue
+      }
+      if (isCrowded) for (const [right, up] of BESIDE) if (legalRadarPoint(x + right, y + up)) surface.DrawPixel(x + right, y + up, c)
       if (legalRadarPoint(x, y)) surface.DrawPixel(x, y, c)
       if (legalRadarPoint(x, y + 1)) surface.DrawPixel(x, y + 1, c)
       if (legalRadarPoint(x + 1, y + 1)) surface.DrawPixel(x + 1, y + 1, c)

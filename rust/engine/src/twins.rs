@@ -703,6 +703,7 @@ enum Says {
     WAVE = 66,
     ROPE = 67,
     ROPES_FALL = 68,
+    LAUNCH = 69,
     // What src/rust/small.ts shows
     MISC_SOUND = 23,
     HEALED = 24,
@@ -926,6 +927,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Wave { who, isOver } => {
             begin(to, Says::WAVE);
             to.extend([who.0 as u32, *isOver as u32])
+        }
+        Seen::Launch { pos } => {
+            begin(to, Says::LAUNCH);
+            to.extend(coord(pos))
         }
         Seen::ParticlesAt { system, at } => {
             begin(to, Says::PARTICLES_AT);

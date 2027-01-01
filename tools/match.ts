@@ -29,7 +29,7 @@ const game = await openGame(folder, {
 })
 const begun = performance.now()
 const list = (): Promise<string> => game.page.evaluate(() => {
-  const head = document.querySelector('.armies header')?.textContent ?? 'no list yet', rows = [...document.querySelectorAll<HTMLElement>('.armies li')].sort((a, b) => parseFloat(a.style.transform.slice(11)) - parseFloat(b.style.transform.slice(11)))
+  const head = document.querySelector('.armies header')?.textContent ?? 'no list yet', rows = [...document.querySelectorAll<HTMLElement>('.armies li')].sort((a, b) => Number(a.dataset.rank) - Number(b.dataset.rank))
   return `${head} | ${rows.slice(0, 12).map(row => [...row.children].map(it => it.textContent || '-').join(' ')).join(' | ')}${document.querySelector('.won')?.textContent ? ` | ${document.querySelector('.won')!.textContent}` : ''} | not there yet: ${document.querySelector<HTMLElement>('#missing')?.dataset.all ?? ''}`
 })
 const now = (): Promise<string> => game.ask(() => {

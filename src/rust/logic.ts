@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Object as Thing, ObjectID, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, stepsOfFile,
   TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { seeAir, throb } from './air.ts'
@@ -62,7 +62,7 @@ export interface Exports {
 }
 
 /** `kind` there. */
-const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, NAMED = 20, DONE = 40
+const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9, SCRIPT = 16, NAMED = 20, DONE = 40, LAUNCH = 69
 
 /** Those that change nothing in the world, or only what the windows of this client ask for. They count here too. */
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
@@ -216,11 +216,12 @@ export class RustLogic {
     this.beginOrGiveUp(logic, mission)
   }
 
-  /** For whoever watches (src/rust/match): where somebody fights, and how much of it that is. */
-  onFight: ((x: number, y: number, shots: number) => void) | null = null
+  /** For whoever watches (src/rust/match): where somebody has hit, and who has shot, or 0 when somebody has died there. */
+  onFight: ((at: Coord3D, who: ObjectID) => void) | null = null
   /** And who has hit whom. */
   onHit: ((victim: Thing, source: Thing) => void) | null = null
-  private fight(pos: Coord3D | null | undefined, shots: number): void { if (pos) this.onFight?.(pos.x, pos.y, shots) }
+  /** And where a superweapon will strike. */
+  onLaunch: ((at: Coord3D) => void) | null = null
 
   /** For tests: the kinds of the last orders. */
   readonly sent: GameMessage_Type[] = []
@@ -520,7 +521,7 @@ export class RustLogic {
       case SHOT: {
         const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], slot = words.int as WeaponSlotType, barrel = words.int, victim = logic.findObjectByID(words.int), pos = words.coord()
         if (who && weapon) seeShot(who, weapon, slot, barrel, victim, pos)
-        this.fight(victim?.getPosition() ?? pos, 1)
+        if (who) this.onFight?.(victim?.getPosition() ?? pos, who.getID())
         break
       }
       case BURST: {
@@ -538,7 +539,11 @@ export class RustLogic {
         const who = logic.findObjectByID(words.int)
         who?.getDrawable()?.setTerrainDecalFadeTarget(0, -0.03)
         if (who) seeWhetherHeSinks(who)
-        this.fight(who?.getPosition(), 3)
+        if (who) this.onFight?.(who.getPosition()!, ObjectID.INVALID_ID)
+        break
+      }
+      case LAUNCH: {
+        this.onLaunch?.(words.coord())
         break
       }
       case EFFECT: {

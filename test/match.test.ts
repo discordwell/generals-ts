@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { ranks, textOn } from '../src/rust/match/list.ts'
+import { fewOf, ranks, textOn } from '../src/rust/match/list.ts'
 import type { Standing } from '../src/rust/match/tally.ts'
 
 const one = (number: number, more: Partial<Standing> = {}): Standing => ({ number, colour: 0, army: '', units: 10, buildings: 5, beaten: 0, isAlive: true, isSeen: false, isMine: false, isAttacking: false, ...more })
@@ -16,6 +16,11 @@ test('whoever watches sees the strongest at the top and those who are out below,
 test('whoever plays sees himself, then who attacks him, and nothing of how strong the others are', () => {
   const all = [one(1, { isMine: true }), one(2, { units: -1, buildings: -1 }), one(3, { units: -1, buildings: -1, isAttacking: true }), one(4, { units: -1, buildings: -1 })]
   assert.deepEqual(numbers(all, [], false), [1, 3, 2, 4])
+})
+
+test('a small list has the first one and whom the picture shows', () => {
+  const all = [one(1), one(2), one(3, { isSeen: true }), one(4, { isSeen: true, isAlive: false }), one(5, { isAttacking: true })]
+  assert.deepEqual(fewOf(all).map(it => it.number), [1, 3, 5])
 })
 
 test('a number can be read on its colour', () => {

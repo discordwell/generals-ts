@@ -2,15 +2,16 @@
 
 import type { Link } from '../../browser/link.ts'
 import { startSkirmish } from '../../browser/page/skirmish.ts'
-import { ControlBarObserverFile, Coord3D, G, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, toLower } from '../../engine/all.ts'
+import { canStartWith, ControlBarObserverFile, Coord3D, G, type ObjectID, ObjectShroudStatus, RULES_LARGE_BATTLES, SkirmishGameInfo, toLower } from '../../engine/all.ts'
 import { colourEach } from '../../engine/manycolours.ts'
 import type { RustLogic } from '../logic.ts'
 import type { Asked } from './asked.ts'
 import { Camera } from './camera.ts'
+import type { Place } from './director.ts'
 import { Signs } from './signs.ts'
 import { type Member, type Standing, Tally } from './tally.ts'
 
-/** To the page, when something of it is another than before */
+/** To the page, every second */
 export interface ToList { standings: Standing[]; isWatching: boolean; isFollowing: boolean; frame: number }
 /** From there: the camera goes back to where most fight, or to the base of this number. */
 export interface FromList { look: number | null }
@@ -29,6 +30,21 @@ class Chance {
   }
 }
 
+/** All armies equally often, and whoever has the same one as far away from each other as can be. `given`: who has chosen his. */
+export function dealOut(armies: readonly number[], places: readonly Place[], chance: { next(): number }, given: readonly (number | null)[] = []): number[] {
+  const most = Math.ceil(places.length / armies.length), has: (number | null)[] = places.map((_, at) => given[at] ?? null)
+  for (const at of places.keys()) {
+    if (has[at] !== null) continue
+    const far = (army: number): number => {
+      const same = places.filter((_, other) => has[other] === army)
+      return same.length >= most ? -1 : Math.min(1e6, ...same.map(it => Math.hypot(it.x - places[at]!.x, it.y - places[at]!.y))) * (0.8 + 0.4 * chance.next())
+    }
+    const room = armies.map(far)
+    has[at] = armies[room.indexOf(Math.max(...room))]!
+  }
+  return has as number[]
+}
+
 export class Match {
   private readonly link: Link
   private readonly logic: RustLogic
@@ -36,7 +52,6 @@ export class Match {
   private tally: Tally | null = null
   private camera: Camera | null = null
   private counted = 0
-  private told = ''
 
   /** In the place of the menu. */
   static begin({ count, map, seed, me, army }: Asked, link: Link, logic: RustLogic): Match {
@@ -48,8 +63,10 @@ export class Match {
     const colours = colourEach(places, Array.from({ length: all.getNumColors() }, (_, at) => all.getColor(at)!.getColor() & 0xffffff))
     // An easy one has its few buildings after three minutes, and then only saves money.
     const chance = new Chance(seed), levels = places.map(() => (chance.next() < 0.5 ? 'M' : 'H'))
-    const templates = G.ThePlayerTemplateStore!, chosen = Array.from({ length: templates.getPlayerTemplateCount() }, (_, at) => templates.getNthPlayerTemplate(at)!).findIndex(it => it.isPlayableSide() && it.getName().toLowerCase() === `faction${army}`.toLowerCase())
-    startSkirmish({ map, seed, slots: places.map((_, at) => (at === me - 1 ? `HPlayer,0,0,TT,${colours[at]},${chosen},${at},-1,1` : `C${levels[at]},${colours[at]},-1,${at},-1`)).join(':'), cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES })
+    const templates = G.ThePlayerTemplateStore!, armies = Array.from({ length: templates.getPlayerTemplateCount() }, (_, at) => at).filter(at => canStartWith(G.TheSkirmishGameInfo ??= new SkirmishGameInfo(), at))
+    const chosen = armies.find(at => templates.getNthPlayerTemplate(at)!.getName().toLowerCase() === `faction${army}`.toLowerCase())
+    const dealt = dealOut(armies, places, chance, chosen === undefined ? [] : places.map((_, at) => (at === me - 1 ? chosen : null)))
+    startSkirmish({ map, seed, slots: places.map((_, at) => (at === me - 1 ? `HPlayer,0,0,TT,${colours[at]},${dealt[at]},${at},-1,1` : `C${levels[at]},${colours[at]},${dealt[at]},${at},-1`)).join(':'), cash: CASH, speed: 30, rules: RULES_LARGE_BATTLES })
     return new Match(places.length, link, logic)
   }
 
@@ -61,11 +78,11 @@ export class Match {
       const member = this.tally?.members.find(it => it.number === look)
       const place = member && this.placeOf(member)
       if (place && this.camera) {
-        this.camera.show(place.x, place.y)
+        this.camera.show(place)
         this.showInBar(member)
       } else if (place) G.TheTacticalView!.lookAt(new Coord3D(place.x, place.y, 0))
       else if (!member) this.camera?.follow()
-      this.told = ''
+      this.counted = 0
     })
   }
 
@@ -82,10 +99,8 @@ export class Match {
     this.counted = now
     this.tally!.count()
     this.look(now)
-    const told: ToList = { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, frame: 0 }, text = JSON.stringify(told)
-    if (text === this.told) return
-    this.told = text
-    this.link.send('match', { ...told, frame: logic.getFrame() })
+    this.camera?.crowd(this.tally!.stands)
+    this.link.send('match', { standings: this.tally!.standings(), isWatching: this.camera !== null, isFollowing: this.camera?.isPlayers === false, frame: logic.getFrame() } satisfies ToList)
   }
 
   /** What the game's own bar has for whoever watches: the numbers of one player. It is the one of whom most is in the picture. */
@@ -121,7 +136,17 @@ export class Match {
 
   private start(): void {
     const tally = (this.tally = new Tally(this.count)), signs = new Signs(tally, member => this.placeOf(member))
-    this.logic.onFight = (x, y, shots) => this.camera?.see(x, y, shots)
+    // Some shoot thirty times a second and others once: it is how many fight that counts.
+    const shot = new Map<number, number>()
+    this.logic.onFight = (at, who) => {
+      const now = performance.now()
+      if (who === 0) return this.camera?.see(at, 3)
+      if (now - (shot.get(who) ?? -Infinity) < 1000) return
+      if (shot.size > 20000) shot.clear()
+      shot.set(who, now)
+      this.camera?.see(at, 1)
+    }
+    this.logic.onLaunch = at => this.camera?.launch(at)
     this.logic.onHit = (victim, source) => {
       const me = tally.me, by = tally.of(source.getControllingPlayer())
       if (!me || !by || by === me || victim.getControllingPlayer() !== me.player) return
@@ -132,21 +157,18 @@ export class Match {
 
   private watch(): void {
     const tally = this.tally!
-    let last = -1
-    // While nobody fights the camera goes from one base to the next one to it.
-    const unseen = new Set(tally.members)
-    const visit = (): { x: number; y: number } | null => {
-      const from = tally.members[last], left = [...unseen].filter(it => it.isAlive), near = (it: { x: number; y: number }): number => (from ? Math.hypot(it.x - from.x, it.y - from.y) : 0)
-      const next = left.length > 0 ? left.reduce((best, it) => (near(it) < near(best) ? it : best)) : null
-      if (!next) return null
-      unseen.delete(next)
-      if (unseen.size === 0) for (const it of tally.members) unseen.add(it)
-      last = tally.members.indexOf(next)
-      return next
+    // While nobody fights it goes from base to base: to where most is being built, of those that it has not seen lately to one that is near.
+    const visited = new Map<Member, number>()
+    let round = 0, last: Member | null = null
+    const visit = (): Member | null => {
+      const worth = (it: Member): number => it.sites + 3 / (1 + (last ? Math.hypot(it.x - last.x, it.y - last.y) : 0) / 1500) - 2 * Math.max(0, 8 - round + (visited.get(it) ?? -Infinity))
+      const next = tally.alive.reduce<Member | null>((best, it) => (it !== last && (!best || worth(it) > worth(best)) ? it : best), null)
+      if (next) visited.set(next, ++round)
+      return (last = next)
     }
     // It has room for eight. The list beside the picture (list.ts) takes its place.
     G.TheControlBar!.populateObserverList = () => {}
     ControlBarObserverFile.ObserverPlayerListWindow?.winHide(true)
-    this.camera = new Camera(visit, () => (this.counted = 0))
+    this.camera = new Camera(visit, () => void (this.counted = 0))
   }
 }

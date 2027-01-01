@@ -1,4 +1,5 @@
-// The list beside a match of many armies, in the page: who lives, with how much, and whom he has beaten. A click on one flies to his base.
+// The list beside a match of many armies, in the page: who lives, with how much, and whom he has beaten. A click on one flies to his base. A click on its head, or L, makes it small, the next one puts it away, and one more
+// brings it back.
 
 import type { Link } from '../../browser/link.ts'
 import type { Standing } from './tally.ts'
@@ -8,9 +9,9 @@ import type { FromList, ToList } from './match.ts'
 const ROW = 1.15
 const STYLE = `
   .armies { position: absolute; left: 0; top: 0; max-height: 68%; display: flex; flex-direction: column; width: 17rem; background: #131310c0; font-size: .8rem; font-variant-numeric: tabular-nums; user-select: none }
-  .armies header { display: grid; gap: .1rem; margin: 0; padding: .5rem .7rem .4rem }
-  .armies header strong { font-size: 1rem; font-weight: 600 }
-  .armies button { padding: .2rem .5rem; margin: .3rem 0 0; font-size: .8rem; justify-self: start }
+  .armies header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; margin: 0; padding: .4rem .7rem; cursor: pointer }
+  .armies header strong { font-weight: 600 }
+  .armies button { padding: .1rem .5rem; margin: 0; font-size: .75rem }
   .armies .head, .armies li { display: grid; grid-template-columns: 2.1rem 1fr 2.3rem 2.3rem 2.8rem; align-items: center; gap: 0; padding: 0 .7rem; height: ${ROW}rem; text-align: right }
   .armies .head { color: #aaa; font-size: .7rem; border-bottom: 1px solid #3b3a31 }
   .armies .rows { min-height: 0; overflow: hidden auto; scrollbar-width: thin }
@@ -21,9 +22,9 @@ const STYLE = `
   .armies li span:first-of-type { text-align: left; color: #bbb; font-size: .72rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
   .armies li.seen span:first-of-type { color: #fff; font-weight: 600 }
   .armies li.attacks { background: #c01020a0 }
-  .armies.folded .rows { max-height: ${4 * ROW}rem; overflow: hidden }
-  .armies.folded .head { display: none }
-  .armies header { cursor: pointer }
+  .armies.small .head, .armies.small .rest, .armies.away .head, .armies.away .rows { display: none }
+  .armies.away { width: auto }
+  .armies.away header span { display: none }
   .armies li.out { opacity: .35; filter: grayscale(1) }
   .won { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 1rem; padding: 1rem 2rem; background: #131310e0; font-size: 1.8rem; font-weight: 600; border-radius: .4rem }
   .won b { padding: 0 .8rem; border-radius: .3rem }
@@ -38,6 +39,15 @@ function badge({ number, colour }: Standing): HTMLElement {
   it.style.background = `#${colour.toString(16).padStart(6, '0')}`
   it.style.color = textOn(colour)
   return it
+}
+
+/** How much of it is seen: all of it, the first and who is in the picture, or how many are left and nothing else */
+const SIZES = ['', 'small', 'away'] as const
+/** So many rows a small one has */
+const FEW = 5
+/** Whom a small one shows, of those in their order: the first, and whom the picture shows or who attacks. */
+export function fewOf(ranked: readonly Standing[]): Standing[] {
+  return ranked.filter((it, rank) => rank === 0 || (it.isAlive && (it.isSeen || it.isAttacking))).slice(0, FEW)
 }
 
 /** Who is ahead. Those who are out come last, and the last of them to go stands highest. Whoever plays has himself at the top, and below him who attacks him. */
@@ -58,41 +68,65 @@ export function watchMatch(link: Link, stage: HTMLElement, signal: AbortSignal):
   signal.addEventListener('abort', () => [style, all, won].forEach(it => it.remove()))
   // What is done here is not for the game.
   for (const kind of ['mousedown', 'mouseup', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
-  head.addEventListener('click', ({ target }) => void (target === follow || all.classList.toggle('folded')))
+  let size: (typeof SIZES)[number] = ''
+  let show = (): void => {}
+  const nextSize = (): void => {
+    size = SIZES[(SIZES.indexOf(size) + 1) % SIZES.length]!
+    show()
+  }
+  head.title = 'Smaller, away, and back: L'
+  head.addEventListener('click', ({ target }) => void (target === follow || nextSize()))
   const look = (number: number | null): void => link.send('match', { look: number } satisfies FromList)
   follow.addEventListener('click', () => look(null))
   addEventListener('keydown', event => {
-    if (event.code === 'KeyF' && !event.ctrlKey && !event.metaKey && !event.altKey && !follow.hidden) look(null)
+    if (event.ctrlKey || event.metaKey || event.altKey || all.hidden) return
+    if (event.code === 'KeyF' && !follow.hidden) look(null)
+    // Whoever plays has keys of his own for his buttons.
+    if (event.code === 'KeyL' && isWatchingNow && !event.repeat) nextSize()
   }, { capture: true, signal })
 
+  let isWatchingNow = false
   const entries = new Map<number, { row: HTMLElement; cells: HTMLElement[] }>(), gone: number[] = []
   link.on<ToList>('match', ({ standings, isWatching, isFollowing, frame }) => {
-    if (all.hidden) all.classList.toggle('folded', !isWatching) // Whoever plays wants to see the map.
+    // Whoever plays wants to see the map, and so does whoever watches on a small screen.
+    if (all.hidden) size = isWatching && innerWidth >= 1600 ? '' : 'small'
     all.hidden = false
+    isWatchingNow = isWatching
     follow.hidden = isFollowing || !isWatching
     const alive = standings.filter(it => it.isAlive)
     title.textContent = `${alive.length} of ${standings.length} left`
     const seconds = Math.floor(frame / 30)
     time.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}, ${isWatching ? `${standings.reduce((sum, it) => sum + it.units, 0)} units` : `${standings.filter(it => it.isAttacking).length} attack you`}`
     for (const it of standings) if (!it.isAlive && !gone.includes(it.number)) gone.push(it.number)
-    for (const [rank, it] of ranks(standings, gone, isWatching).entries()) {
+    const ranked = ranks(standings, gone, isWatching), few = fewOf(ranked)
+    for (const [rank, it] of ranked.entries()) {
       let entry = entries.get(it.number)
       if (!entry) {
         const row = make('li'), cells = [make('span'), make('span'), make('span')]
-        row.append(badge(it), make('span', it.army), ...cells)
-        row.title = it.army
+        row.append(badge(it), make('span'), ...cells)
         row.addEventListener('click', () => look(it.number))
         list.append(row)
         entries.set(it.number, (entry = { row, cells }))
       }
       const { row, cells } = entry
-      row.style.transform = `translateY(${rank * ROW}rem)`
+      row.title = row.children[1]!.textContent = it.army // Whoever plays does not know it of the others.
+      row.dataset.rank = String(rank)
+      row.dataset.few = String(few.indexOf(it))
       row.classList.toggle('out', !it.isAlive)
       row.classList.toggle('seen', it.isSeen)
       ;[it.units, it.buildings, it.beaten].forEach((value, at) => (cells[at]!.textContent = value >= 0 && (it.isAlive || at === 2) ? String(value) : ''))
       row.classList.toggle('attacks', it.isAttacking)
     }
-    list.style.height = `${standings.length * ROW}rem`
+    show = () => {
+      all.className = `armies ${size}`
+      for (const { row } of entries.values()) {
+        const place = Number(size === '' ? row.dataset.rank : row.dataset.few)
+        row.classList.toggle('rest', place < 0)
+        if (place >= 0) row.style.transform = `translateY(${place * ROW}rem)`
+      }
+      list.style.height = `${(size === '' ? standings.length : few.length) * ROW}rem`
+    }
+    show()
     if (alive.length === 1 && !won.isConnected) {
       won.append(badge(alive[0]!), `${alive[0]!.army} has won`)
       stage.append(won)
