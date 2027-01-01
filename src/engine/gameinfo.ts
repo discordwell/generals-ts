@@ -880,6 +880,8 @@ export function ParseAsciiStringToGameInfo(game: GameInfo | null, options: strin
     } else if (key === slotListID) {
       sawSlotlist = true
       let rawSlotBuf: string | null = val
+      // Not in the C++: a recording of a match of many, or its settings, names colors that the menu for eight has taken back.
+      if (MAX_SLOTS > ROWS && val.split(':').filter(slot => /^[HCOX]/.test(slot)).length > ROWS) G.TheMultiplayerSettings!.addColorsForMany()
       for (let i = 0; i < MAX_SLOTS; ++i) {
         const slot = newSlot[i]!
         if (i >= ROWS && !/^:*[HCOX]/.test(pos.value)) continue // It is closed.

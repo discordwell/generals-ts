@@ -238,15 +238,7 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
   },
   /** He gives up: the numbers at the end, of all of them */
   async surrender({ game, wait, check, shot }) {
-    const { page } = game as unknown as { page: Page }, { mouse, keyboard } = page
-    const window = (name: string): Promise<{ x: number; y: number; text: string } | null> => game.ask(name => eyes.window(name), name)
-    const press = async (name: string): Promise<void> => {
-      for (let left = 30; left > 0 && !(await window(name)); left--) await new Promise(done => setTimeout(done, 500))
-      const at = await window(name)
-      if (!at) return check(false, `there is ${name}`)
-      await new Promise(done => setTimeout(done, 1000))
-      await mouse.click(at.x, at.y)
-    }
+    const { page } = game as unknown as { page: Page }, { mouse, keyboard } = page, { window, press } = windowsOf(game, check)
     await wait(2)
     const own = await game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getPlayerDisplayName(), null)
     await keyboard.press('Escape', { delay: 60 })
@@ -288,6 +280,53 @@ export const many: Record<string, (hands: MoreHands) => Promise<void>> = {
     const isFree = await game.ask(() => !Object.hasOwn(Engine.G.TheTacticalView!, 'lookAt') && !Object.hasOwn(Engine.G.TheRadar!, 'drawIcons'), null)
     check(isFree && !(await page.locator('.armies').isVisible()), 'and has nothing of the match: no list, no numbers, a camera of its own')
   },
+  /** The recording of this match, from the menu, which has given out the eight colours of the files again. By --only recording, since it ends the match as `surrender` does */
+  async recording({ game, wait, check, shot }) {
+    const { page } = game as unknown as { page: Page }, { window, press } = windowsOf(game, check)
+    await wait(600)
+    const ended = await game.ask(() => Engine.G.TheGameLogic!.getFrame(), null)
+    await page.keyboard.press('Escape', { delay: 60 })
+    await press('QuitMenu.wnd:ButtonExit')
+    await press('QuitMessageBox.wnd:ButtonYes')
+    for (let left = 120; left > 0 && !(await window('ScoreScreen.wnd:ButtonOk')); left--) await new Promise(done => setTimeout(done, 500))
+    await press('ScoreScreen.wnd:ButtonOk')
+    for (let left = 60; left > 0 && !(await window('SkirmishGameOptionsMenu.wnd:ButtonBack')); left--) {
+      for (const button of ['MainMenu.wnd:ButtonSinglePlayer', 'MainMenu.wnd:ButtonSkirmish']) if (await window(button)) await press(button)
+      await page.mouse.move(300 + (left % 2) * 100, 300)
+      await new Promise(done => setTimeout(done, 1000))
+    }
+    const colours = await game.ask(() => Engine.G.TheMultiplayerSettings!.getNumColors(), null)
+    check(colours === 8, `the menu behind it gives out ${colours} colours`)
+    check(await game.ask(() => Engine.G.TheRecorder!.playbackFile(`${Engine.G.TheRecorder!.getLastReplayFileName()}${Engine.G.TheRecorder!.getReplayExtention()}`), null), 'the recording is opened')
+    const stands = (): Promise<{ frame: number; players: number; colours: number; parts: boolean }> => game.ask(() => {
+      const { TheGameLogic: logic, TheGameInfo: info, TheRecorder: recorder } = Engine.G, all = info ? Array.from({ length: Engine.MAX_SLOTS }, (_, at) => info.getSlot(at)!).filter(slot => slot.isOccupied()) : []
+      return { frame: logic!.isInReplayGame() && !logic!.isLoadingMap() ? logic!.getFrame() : 0, players: all.length, colours: new Set(all.map(slot => slot.getColor())).size, parts: recorder!.m_crcInfo?.sawCRCMismatch() ?? false }
+    }, null)
+    let now = await stands()
+    for (let left = 240; left > 0 && now.frame < ended - 30; left--) {
+      await new Promise(done => setTimeout(done, 1000))
+      now = await stands()
+    }
+    await shot('many-recording')
+    check(now.frame >= ended - 30, `it plays up to where the match was left: frame ${now.frame} of ${ended}`)
+    check(now.players === 64 && now.colours === 64, `with ${now.players} players in ${now.colours} colours`)
+    check(!now.parts, 'and it is the same game all the way')
+  },
+}
+
+/** The windows of the game, by name, as somebody sees and clicks them */
+function windowsOf(game: Hands['game'], check: Hands['check']): { window(name: string): Promise<{ x: number; y: number; text: string } | null>; press(name: string): Promise<void> } {
+  const { mouse } = (game as unknown as { page: Page }).page, window = (name: string): Promise<{ x: number; y: number; text: string } | null> => game.ask(name => eyes.window(name), name)
+  return {
+    window,
+    async press(name) {
+      for (let left = 30; left > 0 && !(await window(name)); left--) await new Promise(done => setTimeout(done, 500))
+      const at = await window(name)
+      if (!at) return check(false, `there is ${name}`)
+      await new Promise(done => setTimeout(done, 1000))
+      await mouse.click(at.x, at.y)
+    },
+  }
 }
 
 /** Both ends of a tunnel of the player's army, and soldiers beside the first. Runs in the worker. */

@@ -96,8 +96,10 @@ test('the fortieth player chooses units and groups as the first does, and who fa
 })
 
 test('a page that has room for sixty-four says a game of two as every other page does, and one of forty whole', () => {
+  const colours = new MultiplayerSettings()
+  for (let i = 0; i < 8; i++) colours.newMultiplayerColorDefinition(`${i}`)
   Object.assign(G, {
-    TheGameState: { realMapPathToPortableMapPath: (path: string) => path, portableMapPathToRealMapPath: (path: string) => path }, TheMultiplayerSettings: { getNumColors: () => 64 }, ThePlayerTemplateStore: { getPlayerTemplateCount: () => 12 },
+    TheGameState: { realMapPathToPortableMapPath: (path: string) => path, portableMapPathToRealMapPath: (path: string) => path }, TheMultiplayerSettings: colours, ThePlayerTemplateStore: { getPlayerTemplateCount: () => 12 },
     TheWritableGlobalData: { m_defaultStartingCash: new Money() }, TheMapCache: { getMapExtension: () => 'map', findMap: () => null }, TheGameText: { fetch: (name: string) => name },
   })
   for (const [players, slots] of [[2, 8], [8, 8], [9, 9], [40, 40], [64, 64]] as const) {
@@ -162,6 +164,31 @@ test('each of sixty-four gets a colour of his own by chance, also behind a menu 
     }
   } finally {
     Object.assign(G, { TheMultiplayerSettings: before.settings, ThePlayerTemplateStore: before.templates })
+  }
+})
+
+test('the settings of a match of sixty-four can be read behind a menu for eight, as the list of recordings does, and those of a game of eight add no colours', () => {
+  const before = { TheMultiplayerSettings: G.TheMultiplayerSettings, TheGameState: G.TheGameState }, settings = new MultiplayerSettings()
+  for (let i = 0; i < 8; i++) settings.newMultiplayerColorDefinition(`${i}`)
+  Object.assign(G, { TheMultiplayerSettings: settings, TheGameState: { realMapPathToPortableMapPath: (path: string) => path, portableMapPathToRealMapPath: (path: string) => path } })
+  try {
+    for (const [players, colours] of [[8, 8], [64, 64]] as const) {
+      const game = new SkirmishGameInfo(), read = new SkirmishGameInfo()
+      for (const it of [game, read]) it.init()
+      game.enterGame()
+      game.setMap('maps\\small\\small.map')
+      for (let i = 0; i < players; i++) {
+        game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+        game.getSlot(i)!.setColor(i)
+      }
+      const text = GameInfoToAsciiString(game)
+      settings.dropColorsForMany()
+      assert.ok(ParseAsciiStringToGameInfo(read, text), text)
+      assert.equal(settings.getNumColors(), colours)
+      assert.deepEqual(Array.from({ length: players }, (_, i) => read.getSlot(i)!.getColor()), Array.from({ length: players }, (_, i) => i))
+    }
+  } finally {
+    Object.assign(G, before)
   }
 })
 

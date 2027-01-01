@@ -1061,7 +1061,7 @@ try {
   const { surrender, ...first } = Object.fromEntries(Object.entries(many).map(([name, step]) => [name, () => step(hands)])), { small, inside, air } = steps
   const mine = { ...first, drive: steps.drive, around: steps.around, build: steps.build, save: steps.save, small, inside, air, fight: steps.fight, march: steps.march, powers: extra.powers }
   for (const [name, step] of Object.entries(options.armies ? { ...mine, ...extra, surrender } : { ...steps, ...extra })) {
-    if (only ? !only.has(name) : options.armies ? !(name in mine && name !== 'steps' || name === 'surrender') : name in extra) continue
+    if (only ? !only.has(name) : options.armies ? !(name in mine && name !== 'steps' && name !== 'recording' || name === 'surrender') : name in extra) continue
     console.log(`-- ${name}`)
     await step!()
   }
