@@ -1,7 +1,7 @@
 // The campaign of a pack in the engine's worker (docs/campaigns.md): an entry in the game's own list of campaigns, whose missions lie as maps in a folder in memory. Where it goes on, what goes along and what stands before a mission is
 // said here and shown by the page (storypage.ts). The game itself knows nothing of it but the seams of `Story` in campaignmanager.ts.
 
-import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, type Story } from '../../engine/all.ts'
+import { type Campaign as EngineCampaign, G, GAME_SINGLE_PLAYER, type GameDifficulty, GameMessage_Type, InitRandom, KindOfType, type Mission as EngineMission, setOwnPlace, mostArmies, type Story, toLower } from '../../engine/all.ts'
 import { type Along, type Carried, carryInto, MOST_ALONG, NOTHING } from '../../editor/carry.ts'
 import { CHANGES, makeWhole, type MapChanges, readChanges, sumOf } from '../../editor/changes.ts'
 import type { MapData } from '../../editor/map.ts'
@@ -29,6 +29,8 @@ export type FromStory =
 export interface BeginStory { key: string; difficulty: number; carried: Carried }
 
 const NAME = 'story'
+/** In a mission in which each has his own army */
+const SECOND = 'Second'
 
 /** A map of the game as somebody has changed it, out of the player's own copy. Throws with a word when that has another one. */
 function ofGame(changes: MapChanges): { map: MapData; beside: { name: string; bytes: Uint8Array }[] } {
@@ -46,6 +48,9 @@ export class StorySeat implements Story {
   private declare readonly isFlagSet: (name: string) => boolean
   private here: PackHere | null = null
   private made: EngineCampaign | null = null
+  /** Of this pack alone: a saved game or a room that says it means no other one. */
+  private get id(): string { return `${NAME}_${this.here!.mark.sum.slice(0, 8)}` }
+  private hasMaps = false
   private readonly missions = new Map<string, EngineMission>()
   /** The one that is played */
   private key = ''
@@ -54,6 +59,8 @@ export class StorySeat implements Story {
   /** The score screen waits for the page. */
   private waiting: (() => void) | null = null
   private wasInMenu = false
+  /** In a room: what is so when the mission that runs is behind them */
+  private after: (() => void) | null = null
 
   constructor(link: Link, kept: KeptFiles, isFlagSet: (name: string) => boolean) {
     this.link = link
@@ -68,16 +75,17 @@ export class StorySeat implements Story {
     if (here === this.here) return
     this.here = here?.pack.campaign ? here : null
     this.missions.clear()
+    this.hasMaps = false
     this.waiting = null
     this.made = null
     if (!this.here) return this.tell({ is: 'none' })
-    const { name, author, assets, campaign } = this.here.pack, made = this.made = G.TheCampaignManager!.newCampaign(NAME), { m_ownStrings } = G.TheGameText!
+    const { name, author, assets, campaign } = this.here.pack, made = this.made = G.TheCampaignManager!.newCampaign(this.id), { m_ownStrings } = G.TheGameText!
     made.m_story = this
     made.m_campaignNameLabel = `${NAME}:name`
     m_ownStrings.set(made.m_campaignNameLabel, name)
     for (const [key, { name }] of campaign!.missions) {
-      const mission = made.newMission(key)
-      mission.m_name = key
+      // A room says campaign and mission in a line of words, so there is no space in them.
+      const mission = made.newMission(`m${this.missions.size + 1}`)
       mission.m_mapName = this.pathOf(key)
       mission.m_locationNameLabel = `${NAME}:${key}`.toLowerCase()
       m_ownStrings.set(mission.m_locationNameLabel, name)
@@ -90,6 +98,10 @@ export class StorySeat implements Story {
   /** Between two frames */
   look(): void {
     if (!this.here) return
+    if (this.after && !G.TheGameLogic!.isInGame()) {
+      this.after()
+      this.after = null
+    }
     const { m_playIntro, m_afterIntro } = G.TheWritableGlobalData!, isInMenu = !this.waiting && !m_playIntro && !m_afterIntro && (G.TheShell?.isShellActive() ?? false) && !G.TheGameLogic!.isLoadingMap() && (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.isInShellGame()) && G.TheShell!.getScreenCount() <= 1
     if (isInMenu !== this.wasInMenu) this.tell({ is: 'menu', isIn: isInMenu })
     this.wasInMenu = isInMenu
@@ -112,9 +124,7 @@ export class StorySeat implements Story {
     } catch (error) {
       return this.tell({ is: 'failed', why: `${this.campaign.missions.get(key)!.name} cannot be played: ${(error as Error).message}` })
     }
-    this.key = key
-    this.came = carried
-    this.ended = null
+    this.starts(key, carried)
     manager.m_currentCampaign = this.made
     manager.m_currentMission = mission
     manager.setGameDifficulty(difficulty as GameDifficulty)
@@ -130,12 +140,35 @@ export class StorySeat implements Story {
     InitRandom(0)
   }
 
+  private starts(key: string, carried: Carried): void {
+    this.key = key
+    this.came = carried
+    this.ended = null
+  }
+
+  // ---- With several, in a room (crewseat.ts)
+
+  /** Whether one of its missions is made for several. Then they can play all of them with one army: the one leads to the other. */
+  private get isForSeveral(): boolean { return [...this.campaign.missions.values()].some(({ people }) => people[1] > 1) }
+  /** Its missions for a room. That knows a mission by its map, so all of them lie ready then. */
+  forSeveral(): { id: string; name: string; missions: { id: string; name: string; armies: number; about: string }[] } | null {
+    if (!this.here || !this.isForSeveral) return null
+    const all = [...this.campaign.missions.values()]
+    if (!this.hasMaps) for (const mission of all) {
+      try {
+        this.lay(mission, NOTHING)
+      } catch (error) { console.warn(error) } // His copy of the game has not that map: then the mission is not offered.
+    }
+    this.hasMaps = true
+    return { id: this.id, name: this.here.pack.name, missions: all.filter(({ key }) => G.TheMapCache!.findMap(toLower(this.pathOf(key)))).map(({ key, name, armies, briefing }) => ({ id: this.missions.get(key)!.m_name, name, armies: armies === 'own' ? mostArmies(this.pathOf(key)) : 1, about: briefing.text })) }
+  }
+
   private pathOf(key: string): string {
     const folder = `_${NAME}${[...this.campaign.missions.keys()].indexOf(key)}`
     return `${G.TheMapCache!.getUserMapDir()}\\${folder}\\${folder}.map`
   }
   /** Puts the map of the mission into its folder, with what comes along. */
-  private lay({ key, map }: Mission, carried: Carried): void {
+  private lay({ key, map, people, armies }: Mission, carried: Carried): void {
     const path = this.pathOf(key), folder = path.slice(0, path.lastIndexOf('\\') + 1), files = [...this.here!.pack.maps].filter(([name]) => name.startsWith(`${map}/`)).map(([name, bytes]) => ({ name: name.slice(map.length + 1), bytes: bytes as Uint8Array }))
     const own = files.find(({ name }) => name.toLowerCase() === `${map}.map`.toLowerCase()), changes = files.find(({ name }) => name === CHANGES), isAlone = carried.money === 0 && carried.units.length === 0 && Object.keys(carried.counters).length === 0
     if (!own && !changes) throw new Error(`there is no ${map}.map in maps/${map}`)
@@ -147,16 +180,33 @@ export class StorySeat implements Story {
     }
     this.kept.bring(path, bytes as Bytes)
     for (const { name, bytes } of beside) this.kept.bring(folder + name, bytes as Bytes)
+    if (!this.isForSeveral) return
+    const cache = G.TheMapCache!
+    cache.delete(toLower(path))
+    cache.addMap(cache.getUserMapDir(), toLower(path), { sizeHigh: 0, sizeLow: bytes.length, timestampHigh: 0, timestampLow: 0 }, false)
+    // Whoever stands near the way point `Second` is the second one's.
+    const second = armies === 'own' && people[1] > 1 ? [...readMap(bytes).things.values()].find(({ props }) => props.waypointName === SECOND) : undefined
+    setOwnPlace(path, second ? [second.x, second.y] : null)
   }
 
   // ---- What the game asks of a story
 
   ends(isWon: boolean): void {
+    // In a room nobody has begun it here: all go by what the room has said.
+    const current = G.TheCrew ? [...this.missions].find(([, mission]) => mission === G.TheCampaignManager!.getCurrentMission())?.[0] ?? '' : this.key
+    if (current !== this.key) this.starts(current, NOTHING)
     if (this.ended || this.key === '') return
     const ending: Ending = !isWon ? 'lost' : this.isFlagSet(EARLY) ? 'early' : 'won', next = whereTo(this.campaign, this.key, ending)
-    this.ended = { ending, next }
     // Who tries again comes with what he came with.
-    this.tell({ is: 'ended', key: this.key, ending, next, carried: next === this.key ? this.came : this.collect(this.campaign.missions.get(this.key)!), difficulty: G.TheCampaignManager!.getGameDifficulty() })
+    const carried = next === this.key ? this.came : this.collect(this.campaign.missions.get(this.key)!)
+    this.ended = { ending, next }
+    this.tell({ is: 'ended', key: this.key, ending, next, carried, difficulty: G.TheCampaignManager!.getGameDifficulty() })
+    // All of them have seen the same, so the next map is the same with each.
+    if (G.TheCrew && next !== '' && next !== this.key) {
+      this.lay(this.campaign.missions.get(next)!, carried)
+      const [key] = [next]
+      this.after = () => this.starts(key, carried)
+    }
   }
   next(): EngineMission | null { return this.missions.get(this.ended?.next ?? this.key) ?? null }
   before(begin: () => void): void {

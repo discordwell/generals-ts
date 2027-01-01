@@ -10,6 +10,8 @@ const STYLE = `
   .crew { position: absolute; box-sizing: border-box; display: flex; flex-direction: column; gap: 1em; padding: 1em 1.4em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(.8rem, 1.9vh, 1.25rem); line-height: 1.35; user-select: none; overflow: auto }
   .crew h2 { margin: 0; font-size: 1.25em }
   .crew p { margin: 0; color: #b9b5a8 }
+  .crew p.about { max-height: 9em; overflow-y: auto; color: inherit; white-space: pre-line }
+  .crew p.about:empty { display: none }
   .crew .what { display: flex; flex-wrap: wrap; align-items: center; gap: .6em 1.2em }
   .crew label { display: flex; align-items: center; gap: .5em }
   .crew input, .crew select { box-sizing: border-box; padding: .2em .5em; border: 1px solid var(--edge); border-radius: .2em; background: #000; color: inherit; font: inherit }
@@ -100,8 +102,8 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
   }
   const withArmies = labelled('Armies', armies), withGeneral = labelled('Second general', general)
   what.append(labelled('Campaign', campaign), labelled('Mission', mission), labelled('Difficulty', level), withArmies, withGeneral, labelled('Rules', rules), back)
-  const says = make('p')
-  all.append(make('h2', '', 'Campaign together'), says, what, list, parts)
+  const says = make('p'), about = make('p', 'about')
+  all.append(make('h2', '', 'Campaign together'), about, says, what, list, parts)
   all.hidden = true
   canvas.after(style, all)
   for (const kind of ['keydown', 'keyup', 'mousedown', 'mouseup', 'mousemove', 'wheel', 'contextmenu'] as const) all.addEventListener(kind, event => event.stopPropagation())
@@ -136,6 +138,7 @@ export function watchCrewRoom(link: Link, canvas: HTMLCanvasElement, corner: HTM
     fill(general, [['-1', 'The same general'], ...generals.map(({ side, name }) => [String(side), name] as const)])
     general.value = String(side)
     withGeneral.hidden = count < 2 || !chosen?.isChallenge
+    write(about, chosen?.missions.find(({ id }) => id === its)?.about ?? '')
     write(says, count < 2 ? 'You all lead one army: the same units, the same base, one purse.' : 'Each has a base, money and units of his own, side by side. You win together, and lose when both have nothing left. The enemy does not grow: choose the next difficulty if it is too easy.')
     for (const select of [campaign, mission, level, armies, general, rules]) select.disabled = !isHost || !isOpen
     back.hidden = !isHost || !isOpen

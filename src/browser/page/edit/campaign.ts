@@ -245,6 +245,7 @@ class CampaignTab implements Panel {
       check('Money', carries.money, money => this.change({ carries: { ...carries, money } })), ...counters.map(name => check(`Counter ${name}`, carries.counters.includes(name), is => this.change({ carries: { ...carries, counters: is ? [...carries.counters, name] : carries.counters.filter(one => one !== name) } }))),
       make('h3', { textContent: 'Who plays' }), field('People', choice(PEOPLE.some(([value]) => value === people) ? PEOPLE : [[people, mission.people.join(' to ')], ...PEOPLE], people, to => this.change({ people: to.split(' ').map(Number) as unknown as [number, number] }))),
       mission.people[1] > 1 ? field('Armies', choice([['one', 'one for all'], ['own', 'each his own']], mission.armies, armies => this.change({ armies: armies as DraftMission['armies'] }))) : '',
+      mission.people[1] > 1 && mission.armies === 'own' && map && !namesOf(map, 'way point').includes('Second') ? make('p', { textContent: 'Put a way point "Second" on its map: what is yours within 200 around it is the second one\'s.' }) : '',
       make('div', { className: 'row' }, press('Take the mission out', () => this.set(withoutMission(draft, mission.key)))),
     ]
   }

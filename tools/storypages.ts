@@ -1,6 +1,7 @@
 // A campaign of four small missions in a browser without a window, played as somebody does who gets it from a friend: what stands before a mission, won early, lost, what goes along, back to the list, and the end.
 //
 //   node tools/storypages.ts FOLDER [--out .audit/story] [--rust 0]
+//   node tools/storypages.ts --make [--out FOLDER]      only makes the pack, with more time in each mission: for two in a room, node tools/crew.ts FOLDER --pack wolves --packs FOLDER/packs
 //
 // FOLDER holds Zero Hour and Generals. The missions are made here (src/editor) and decide themselves by a clock. Pictures go to --out.
 
@@ -22,7 +23,7 @@ import { openGame } from './play.ts'
 
 declare const Engine: typeof EngineModule
 
-const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/story' }, rust: { type: 'string' }, size: { type: 'string', default: '1280x800' } } })
+const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/story' }, rust: { type: 'string' }, size: { type: 'string', default: '1280x800' }, make: { type: 'boolean', default: false } } })
 const [width = 1280, height = 800] = values.size.split('x').map(Number), MAN = 'AmericaInfantryRanger', MEN = "Ines's men"
 
 // ---- The campaign
@@ -33,11 +34,14 @@ const packs = join(values.out, 'packs'), put = (path: string, content: string | 
   writeFileSync(to, content)
 }
 /** A level map with three men, on which these sentences come when a clock has run down */
-function mission(name: string, seconds: number, then: readonly Sentence[], men = 3): void {
+function mission(name: string, wait: number, then: readonly Sentence[], men = 3): void {
+  const seconds = values.make ? wait * 6 : wait
   const map = newMap({ size: 60, country: Object.keys(COUNTRIES)[0] as keyof typeof COUNTRIES, hills: 0, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 1 }), doc = new MapDoc(map), newId = (): number => doc.newId(), side = playerOf(map)!
   doc.do('', [{ in: 'teams', was: null, is: { id: newId(), props: { teamName: MEN, teamOwner: 'You', teamIsSingleton: true } } }])
   doc.do('', setCount(map, newId, MEN, MAN, men, [300, 300]))
   doc.do('', setCount(map, newId, 'teamEnemy', MAN, 1, [560, 560]))
+  // Where each has his own army, whoever stands here is the second one's.
+  doc.do('', [{ in: 'things', was: null, is: { id: newId(), name: '*Waypoints/Waypoint', x: 120, y: 480, z: 0, angle: 0, flags: 0, props: { waypointID: 2, waypointName: 'Second' } } }, ...setCount(map, newId, 'teamYou', MAN, name === 'Quarry' ? 2 : 0, [120, 480])])
   const script = (name: string, when: Sentence, then: readonly Sentence[]): void => doc.do('', [{ in: 'scripts', was: null, is: { ...NEW, name, when: [[when]], then, id: newId(), side: side.id, folder: 0, at: inOrder(map.scripts).length } }])
   script('clock', say(WHEN, 'CONDITION_TRUE'), [say(THEN, 'SET_MILLISECOND_TIMER', 'end', seconds)])
   script('end', say(WHEN, 'TIMER_EXPIRED', 'end'), then)
@@ -45,9 +49,9 @@ function mission(name: string, seconds: number, then: readonly Sentence[], men =
 }
 const plain: Omit<Mission, 'key' | 'name' | 'map'> = { people: [1, 1], armies: 'one', briefing: { text: '', picture: '', voice: '' }, won: '', early: '', lost: '', carries: { units: '', money: false, counters: [] } }
 const all: Mission[] = [
-  { ...plain, key: 'gate', name: 'The Gate', map: 'Gate', briefing: { text: 'Two bands want the village.\n\nHold the gate until the others are here.', picture: 'gate.jpg', voice: 'ines.ogg' }, won: 'ford', early: 'quarry', carries: { units: MEN, money: true, counters: ['houses'] } },
+  { ...plain, people: [1, 2], key: 'gate', name: 'The Gate', map: 'Gate', briefing: { text: 'Two bands want the village.\n\nHold the gate until the others are here.', picture: 'gate.jpg', voice: 'ines.ogg' }, won: 'ford', early: 'quarry', carries: { units: MEN, money: true, counters: ['houses'] } },
   { ...plain, key: 'ford', name: 'The Ford', map: 'Gate' },
-  { ...plain, key: 'quarry', name: 'The Quarry', map: 'Quarry', briefing: { text: 'You are early, and with everybody.', picture: '', voice: '' }, won: 'ford', lost: 'hill' },
+  { ...plain, people: [1, 2], armies: 'own', key: 'quarry', name: 'The Quarry', map: 'Quarry', briefing: { text: 'You are early, and with everybody.', picture: '', voice: '' }, won: 'ford', lost: 'hill' },
   { ...plain, key: 'hill', name: 'Over the Hill', map: 'Hill', briefing: { text: 'The village has to flee.', picture: '', voice: '' } },
 ]
 const campaign: Campaign = { first: 'gate', missions: new Map(all.map(one => [one.key, one])) }
@@ -58,6 +62,8 @@ put('assets/ines.ogg', readFileSync('packs/hill/assets/snowman-hello.ogg'))
 mission('Gate', 3, [say(THEN, 'SET_COUNTER', 'houses', 14), say(THEN, 'PLAYER_SET_MONEY', '<Local Player>', 1234), say(THEN, 'SET_FLAG', EARLY, 1), say(THEN, 'VICTORY')])
 mission('Quarry', 8, [say(THEN, 'DEFEAT')], 1)
 mission('Hill', 3, [say(THEN, 'VICTORY')])
+
+if (values.make) process.exit()
 
 // ---- And whoever plays it
 
@@ -116,7 +122,7 @@ try {
   const came = await mine()
   console.log(`${since()}: The Quarry`, came)
   await shot('quarry')
-  assert.deepEqual(came, { men: 4, money: came.money, houses: 14 }, 'three came along to the one who was there')
+  assert.deepEqual(came, { men: 6, money: came.money, houses: 14 }, 'three came along to the three who were there')
   assert.ok(came.money >= 1234, 'and the money')
   await goOn('lost')
   await until('the way after a loss', async () => await title() === 'Over the Hill')

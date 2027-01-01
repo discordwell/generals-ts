@@ -1132,7 +1132,9 @@ export class LANRoom {
     game.setMapCRC(strtoul(values.get('mapCRC') ?? '0'))
     const list = this.m_sets.get(values.get('balance') ?? '')
     game.setBalance(list ?? '')
-    this.m_hasMap = values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC') && list !== undefined && (!values.get('pack') || !LANRoomFile.pack || LANRoomFile.pack.has(values.get('pack')!.slice(0, 16)))
+    const crew = crewOf(room)
+    // A mission of a pack wants the page of that pack: the link of the room leads there.
+    this.m_hasMap = (!crew || mapOfCrewMission(crew) !== '') && values.has('mapCRC') && sumOfMap(map) === values.get('mapCRC') && list !== undefined && (!values.get('pack') || !LANRoomFile.pack || LANRoomFile.pack.has(values.get('pack')!.slice(0, 16)))
     for (let i = 0; i < Math.min(MAX_SLOTS, slots); ++i) game.getSlot(i)!.setMapAvailability(i === me ? this.m_hasMap : seats[i]!.isBeside || seats[i]!.values.get('has') === neededOf(values))
   }
 

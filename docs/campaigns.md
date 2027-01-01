@@ -42,9 +42,11 @@ missions: {
 | `lost` | The one that comes when it was lost. Without it one tries the same again |
 | `briefing` | Its text as one piece or as lines, a picture and a voice, each only if you have it |
 | `carries` | `units`: a group by its name, or `true` for all soldiers and vehicles, with their rank and what is left of their health. `money: true`. `counters`: those of the scripts that go on counting |
-| `people` | How many can play it, as `2` or `[1, 2]`, up to 4 |
-| `armies` | `"one for all"`: they lead one army together. `"each his own"` |
+| `people` | For how many it is made, as `2` or `[1, 2]`, up to 4. As soon as one mission is for several the whole campaign can be played together |
+| `armies` | `"one for all"`: they lead one army together. `"each his own"`: see below |
 
+- **Together:** the host opens the page of the pack, makes a room, and presses "Campaign together" ([together.md](together.md)). The link of the room leads the others to the same page. What comes along goes on for all.
+- **Each his own army:** put a way point `Second` on the map. Whatever of the player's stands within 200 around it is the second person's from the beginning, also buildings. In the room the host chooses "Armies: One each". Whoever plays alone has all of it.
 - **When is it won early?** When a script of the mission has set the flag `won early` before it says that the mission is won.
 - **Who comes along** stands on the next map around the way point `Arrive`, or else where the player is looking at the beginning. If that map has a group of the same name they are in it, so its scripts can speak of them.
 - **Money** that comes along is added to what the next mission gives.
@@ -60,4 +62,4 @@ missions: {
 - `src/browser/page/story.ts`, in the worker of the engine, makes an entry of it in the game's own list of campaigns, so the score, saved games and the way to the next mission are the game's. `Story` in `src/engine/campaignmanager.ts` is all that the engine knows of it. `storypage.ts` is what one sees.
 - `src/editor/campaignwork.ts` makes a pack of what the editor has, and the other way round. `src/editor/changes.ts` says what is different on a map of the game, and makes it whole again. What was there has only a sum in the file, by which it is found, and a test looks for texts of the old map in it.
 - What comes along is put onto the next map before it is loaded, as things and as sentences of its scripts (`src/editor/carry.ts`). So no rule of either engine knows of campaigns.
-- `node tools/storypages.ts FOLDER` plays one of four small missions in a browser without a window.
+- `node tools/storypages.ts FOLDER` plays one of four small missions in a browser without a window. With `--make` it only makes the pack, and `node tools/crew.ts FOLDER --pack wolves --packs ...` plays it with several pages in a room.

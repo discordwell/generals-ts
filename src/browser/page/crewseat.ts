@@ -20,7 +20,8 @@ export interface CrewRow {
   part: string
 }
 /** `id` as the files of the game call it. `armies`: so many can have one of their own there. */
-export interface Named { id: string; name: string; armies: number }
+/** `about`: what one reads before it */
+export interface Named { id: string; name: string; armies: number; about?: string }
 export interface Campaigns { id: string; name: string; isChallenge: boolean; missions: Named[] }
 /** Of the Generals Challenge: the sides that a second one can lead, by their numbers */
 export interface General { side: number; name: string }
@@ -62,8 +63,12 @@ export class CrewSeat {
   private box = ''
   private hasCampaigns = false
 
-  constructor(link: Link) {
+  /** That of the pack of this page (story.ts) */
+  private declare readonly ownCampaign: () => Omit<Campaigns, 'isChallenge'> | null
+
+  constructor(link: Link, ownCampaign: () => Omit<Campaigns, 'isChallenge'> | null) {
     this.link = link
+    this.ownCampaign = ownCampaign
     link.on<CrewWish>('crew wish', wish => this.hear(wish))
   }
 
@@ -81,7 +86,8 @@ export class CrewSeat {
   private sayCampaigns(): void {
     if (this.hasCampaigns) return
     this.hasCampaigns = true
-    this.link.send('crew campaigns', campaigns())
+    const own = this.ownCampaign()
+    this.link.send('crew campaigns', [...own && own.missions.length > 0 ? [{ ...own, isChallenge: false }] : [], ...campaigns()])
     this.link.send('crew generals', generals())
   }
   private place(isCrew: boolean): void {
@@ -114,6 +120,9 @@ export class CrewSeat {
     if (wish.mission === null) return lan.RequestCrew(null)
     if (wish.mission !== '') return lan.RequestCrew({ ...wish.mission, rankPoints: 0 })
     const [first] = campaigns()
+    const own = this.ownCampaign(), [ofPack] = own?.missions ?? []
+    // On the page of a pack it is that campaign which one wants to play.
+    if (own && ofPack) return lan.RequestCrew({ campaign: own.id, mission: ofPack.id, difficulty: 1, rankPoints: 0, armies: ofPack.armies, side: -1 })
     const last = lan.lastCrew() ?? (first && { campaign: first.id, mission: first.missions[0]!.id, difficulty: 1, rankPoints: 0, armies: 1, side: -1 })
     if (last) lan.RequestCrew(last)
   }

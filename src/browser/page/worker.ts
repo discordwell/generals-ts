@@ -566,7 +566,7 @@ function openLines(rooms: Rooms): void {
 /** Of the editor of maps */
 let stage: Stage | null = null
 const manySeats = new ManySeats(link)
-const crewSeat = new CrewSeat(link)
+const crewSeat = new CrewSeat(link, () => story.forSeveral())
 const packs = new PackSeat(link)
 /** The campaign of a pack */
 const story = new StorySeat(link, kept, name => {

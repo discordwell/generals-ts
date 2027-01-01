@@ -72,14 +72,22 @@ const MISSIONS: Readonly<Record<string, Mission>> = {
   '85f84f1c': { places: [{ at: [450, 800], begins: Begins.WITH_BUILDER, shares: EACH_SECOND }] },
 }
 
+/** Missions of a pack (docs/campaigns.md): their maps say themselves where the second one stands. So near to that point is his what stands there. */
+const OF_PACK = new Map<string, Mission>(), NEAR_SECOND = 200
+export function setOwnPlace(map: string, at: readonly [x: number, y: number] | null): void {
+  if (at) OF_PACK.set(signOfMap(map), { places: [{ at, begins: Begins.WITH_NOTHING, shares: NEAR_SECOND }], isPlayed: true })
+  else OF_PACK.delete(signOfMap(map))
+}
+const missionOf = (map: string): Mission | undefined => OF_PACK.get(signOfMap(map)) ?? MISSIONS[signOfMap(map)]
+
 /** How many can play this mission with an army each: 1 where it has no line, or where nobody has tried it. */
 export function mostArmies(map: string): number {
-  const mission = MISSIONS[signOfMap(map)]
+  const mission = missionOf(map)
   return mission?.isPlayed ? 1 + mission.places.length : 1
 }
 
 /** Those who come beside the first one, as the room has them: who they are, and here where they begin. */
 export function partnersOn(map: string, who: readonly Pick<Partner, 'name' | 'color' | 'side'>[]): Partner[] {
-  const mission = MISSIONS[signOfMap(map)], places = mission?.places ?? []
+  const mission = missionOf(map), places = mission?.places ?? []
   return who.slice(0, places.length).map((it, i) => ({ ...it, begins: places[i]!.begins ?? Begins.WITH_BASE, x: places[i]!.at[0], y: places[i]!.at[1], store: places[i]!.store ?? null, instead: mission!.instead?.[i] ?? -1, shares: places[i]!.shares ?? 0 }))
 }
