@@ -43,7 +43,7 @@ export function openEngine(game: string, isGenerals: boolean, widths: readonly n
 interface Said { thing: Thing; health: number; subdued: number; status: string; owner: number; rank: number; holder: number; built: number; powers: string; upgrades: UpgradeMaskType; ammo: number[]; isDead: boolean }
 
 /** Plays the scene and gives back all that happens. */
-export function playInTypeScript({ name, width, factions, end, lines }: Scene, { seed, isGenerals, behind = '' }: { seed: number; isGenerals: boolean; behind?: string }): Line[] {
+export function playInTypeScript({ name, width, factions, seed, end, lines }: Scene, { isGenerals, behind = '' }: { isGenerals: boolean; behind?: string }): Line[] {
   if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
   const slots = factions.map((faction, i) => `H${'AB'[i]},${i + 1},0,TT,${i},${G.ThePlayerTemplateStore!.getTemplateNumByName(faction)},${i},-1,1`)
   start(`skirmish ${isGenerals ? '' : 'US=1;SR=0;SC=50000;O=N;'}M=07maps/${flatName(width)};MC=0;MS=0;SD=${seed};C=100;S=${slots.join(':')}:X:X:X:X:X:X:${behind};`)

@@ -10,7 +10,7 @@ const LEFT = 700, EDGE = 60
 const EACH = 100
 const NEW = 1_000_000
 
-export interface Packed { scene: Scene; cells: { cell: Cell; x: number; y: number }[] }
+export interface Packed { scene: Omit<Scene, 'seed'>; cells: { cell: Cell; x: number; y: number }[] }
 
 export function pack(cells: readonly Cell[], sides: readonly [string, string]): Packed[] {
   const groups = new Map<string, Cell[]>()

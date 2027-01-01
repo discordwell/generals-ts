@@ -1,0 +1,23 @@
+[package]
+name = "seconds"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bitflags = { path = "../bitflags" }
+damage = { path = "../damage" }
+enums = { path = "../enums" }
+files = { path = "../files" }
+logic = { path = "../logic" }
+math = { path = "../math" }
+object = { path = "../object" }
+orders = { path = "../orders" }
+page = { path = "../page" }
+partition = { path = "../partition" }
+text = { path = "../text" }
+threads = { path = "../threads" }
+world = { path = "../world" }

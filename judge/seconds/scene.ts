@@ -1,7 +1,7 @@
 /**
  * What an engine is asked and what it answers, as plain text, so that every engine can: the one in TypeScript (typescript.ts), and the one in Rust as a program that reads the one and writes the other.
  *
- * A scene is flat and empty ground, `scene NAME WIDTH FACTION FACTION` with the names of the two sides in PlayerTemplate.ini, with a line for each thing that happens to it, in the order of their seconds, and `end SECOND`. Places are units of the world from the lower left corner, angles are radians.
+ * A scene is flat and empty ground, `scene NAME WIDTH FACTION FACTION SEED` with the names of the two sides in PlayerTemplate.ini, with a line for each thing that happens to it, in the order of their seconds, and `end SECOND`. Places are units of the world from the lower left corner, angles are radians.
  * Numbers of things are the scene's own.
  *
  *   0 put 5 KIND PLAYER X Y ANGLE [Z] a finished thing, with all that happens when it is finished, Z above the ground. PLAYER is 1 or 2, enemies, or 0 for nobody
@@ -29,7 +29,8 @@
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
  *   1 enter 5 6 | leave 6 (all go out) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6
  *
- * The answer has a line for each thing that happens, its second first. In a step that begins at second T orders of T are carried out, and all that comes of the step is said with T.
+ * The answer stands behind a line `scene NAME SEED`, up to a line `end`, so that many can be asked at once. Behind all of them an engine may say `missing WORDS` for what it knows that it lacks, and of a scene in which it stops, `T stopped WORDS`.
+ * It has a line for each thing that happens, its second first. In a step that begins at second T orders of T are carried out, and all that comes of the step is said with T.
  *
  *   T shot 5 WEAPON SLOT X Y Z        it fires at this place
  *   T born 12 KIND PLAYER X Y Z 5     there is something new, made by 5, or 0. Its number is the engine's
@@ -45,13 +46,22 @@
  */
 export type Word = string | number
 export type Line = [second: number, verb: string, ...words: Word[]]
-export interface Scene { name: string; width: number; factions: readonly [string, string]; end: number; lines: Line[] }
+export interface Scene { name: string; width: number; factions: readonly [string, string]; seed: number; end: number; lines: Line[] }
 
 const words = (text: string): Word[] => text.split(' ').map(word => (word !== '' && !Number.isNaN(Number(word)) ? Number(word) : word))
-export const writeScene = ({ name, width, factions, end, lines }: Scene): string => [`scene ${name} ${width} ${factions.join(' ')}`, ...lines.map(line => line.join(' ')), `end ${end}`, ''].join('\n')
+export const writeScene = ({ name, width, factions, seed, end, lines }: Scene): string => [`scene ${name} ${width} ${factions.join(' ')} ${seed}`, ...lines.map(line => line.join(' ')), `end ${end}`, ''].join('\n')
 export const readLine = (text: string): Line => words(text) as Line
-export function readScene(text: string): Scene {
-  const [head, ...rest] = text.split('\n').filter(line => line.trim() && !line.startsWith('#')).map(readLine) as unknown as Word[][], end = rest.pop()!
-  const [, name, width, one, two] = head as [string, Word, number, string, string]
-  return { name: String(name), width, factions: [one, two], end: end[1] as number, lines: rest as unknown as Line[] }
+/** One or several, one after the other. */
+export function readScenes(text: string): Scene[] {
+  const scenes: Scene[] = []
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue
+    const [first, ...rest] = words(line)
+    if (first === 'scene') {
+      const [name, width, one, two, seed] = rest as [Word, number, string, string, number]
+      scenes.push({ name: String(name), width, factions: [one, two], seed, end: 0, lines: [] })
+    } else if (first === 'end') scenes.at(-1)!.end = rest[0] as number
+    else scenes.at(-1)!.lines.push([first, ...rest] as unknown as Line)
+  }
+  return scenes
 }
