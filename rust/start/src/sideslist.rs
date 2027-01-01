@@ -23,6 +23,7 @@ use crate::gameinfo::GameInfo;
 use enums::*;
 use formats::datachunk::{DataChunkInfo, DataChunkInput, DataChunkParser, Dict, Result};
 use ground::{ParseSidesDataChunk, TerrainLogic};
+use math::basetype::Coord3D;
 use object::*;
 use scripts::{ParseScriptsDataChunk, Qualify, ScriptList, StandIn};
 use text::{AsciiString, NameKeyGenerator, UnicodeString};
@@ -124,7 +125,8 @@ impl TeamsInfo {
         let home = d.text("teamHome");
         // Of several with this name the last one counts.
         let home = ground.m_waypoints.0.iter().rfind(|way| !home.is_empty() && way.m_name == home);
-        (info.m_hasHomeLocation, info.m_homeLocation) = (home.is_some(), home.map_or(Default::default(), |way| way.m_location));
+        // The original reads the teams before it has the heights of the map, so a home lies at the height 0, and so does the goal of whoever is sent there.
+        (info.m_hasHomeLocation, info.m_homeLocation) = (home.is_some(), home.map_or(Default::default(), |way| Coord3D { z: 0.0, ..way.m_location }));
         info.m_scriptOnCreate = d.text("teamOnCreateScript");
         info.m_scriptOnIdle = d.text("teamOnIdleScript");
         info.m_initialIdleFrames = d.int("teamInitialIdleFrames");

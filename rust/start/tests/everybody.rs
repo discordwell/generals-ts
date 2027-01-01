@@ -2,6 +2,7 @@
 
 use enums::*;
 use files::{Disk, DiskEntry, FileSystem};
+use math::basetype::Coord3D;
 use object::*;
 use players::*;
 use start::{GameInfo, startNewGame};
@@ -148,7 +149,7 @@ fn map(hasScripts: bool) -> Vec<u8> {
     let teams = ["teamSkirmishRed", "Guards", "Guards1"];
     data.extend((teams.len() as i32).to_le_bytes());
     for team in teams {
-        data.extend(to.dict(&[("teamName", Value::Text(team)), ("teamOwner", Value::Text("SkirmishRed"))]))
+        data.extend(to.dict(&[("teamName", Value::Text(team)), ("teamOwner", Value::Text("SkirmishRed")), ("teamHome", Value::Text("Player_2_Start"))]))
     }
     // Without a script it is a map that has nothing for computers.
     let group = if hasScripts { to.chunk("ScriptGroup", 2, &[string("Plans"), vec![1, 0]].concat()) } else { Vec::new() };
@@ -252,6 +253,16 @@ fn sixty_four_stand_each_in_his_own_place_and_see_only_their_own() {
             }
         }
     }
+}
+
+/// The original reads the teams before it has the heights of the map. Whoever goes home there has a goal at the height 0, and that can be seen in when he sets out.
+#[test]
+fn the_home_of_a_team_lies_at_the_height_0() {
+    let (mut w, _) = begin(2, Order::Exact, 30, 1).unwrap();
+    let homes: Vec<Coord3D> = w.all::<TeamPrototype>().filter(|it| w[*it].m_teamTemplate.m_hasHomeLocation).map(|it| w[it].m_teamTemplate.m_homeLocation).collect();
+    let (x, y) = placeOf(1);
+    assert!(w.ask(|w| TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND)) > 0.0);
+    assert!(homes.len() >= 3 && homes.iter().all(|home| *home == Coord3D { x, y, z: 0.0 }), "{homes:?}")
 }
 
 /// Money, limit, teams, places, colours and pro rules, as the windows of a room have them: people and computers, two of them, eight and sixty-four
