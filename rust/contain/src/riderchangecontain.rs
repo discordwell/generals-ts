@@ -27,6 +27,7 @@ use ai::*;
 use damage::*;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
@@ -97,7 +98,7 @@ impl RiderChangeContain {
         w[me].m_containing = true;
         // Remove our existing rider
         if w[me].m_payloadCreated {
-            throwOut(w, this, rider)
+            throwOut(w, this, Some(rider))
         }
         // Find the rider in the list and set the appropriate model condition, the correct weaponset flag and the object status
         if let Some(info) = Self::infoOf(w, this, rider) {
@@ -169,8 +170,8 @@ impl RiderChangeContain {
 }
 
 /// aiEvacuateInstantly: whoever sat on it is beside it at once.
-fn throwOut(w: &mut Now, this: Idx<OpenContain>, newRider: Obj) {
-    let old: Vec<Obj> = w[this].m_containList.iter().copied().filter(|rider| *rider != newRider).collect();
+fn throwOut(w: &mut Now, this: Idx<OpenContain>, newRider: Option<Obj>) {
+    let old: Vec<Obj> = w[this].m_containList.iter().copied().filter(|rider| Some(*rider) != newRider).collect();
     for rider in old {
         OpenContain::markAllPassengersDetected(w, this);
         ExitInterface::exitObjectViaDoor(w, this.up(), rider, ExitDoorType::DOOR_1)
@@ -181,4 +182,36 @@ fn handOverRank(w: &mut Now, from: Obj, to: Obj) {
     let level = w[from].m_experienceTracker.m_currentLevel;
     ExperienceTracker::setVeterancyLevelUnseen(w, to, level);
     ExperienceTracker_setExperienceAndLevel(w, from, 0)
+}
+
+/// Of ActiveBody::attemptDamage DAMAGE_KILLPILOT: it doesn't actually damage the unit, but it does kill its pilot.
+pub(crate) fn killPilot(w: &mut Now, vehicle: Obj, killer: Option<Obj>) {
+    let score = |w: &mut Now, victim: Obj| {
+        if let Some(killer) = killer {
+            Object_scoreTheKill(w, killer, victim)
+        }
+    };
+    // Handle special case for combat bike. We actually will kill the bike by forcing the rider to leave the bike. That way the bike will automatically scuttle and be unusable.
+    if let Some(contain) = w[vehicle].m_contain.filter(|contain| Contain::isRiderChangeContain(w, *contain)) {
+        if w[vehicle].m_ai.is_some_and(|ai| AIUpdateInterface::isMoving(w, ai)) {
+            // Bike is moving, so just blow it up instead.
+            score(w, vehicle);
+            Object_kill(w, vehicle)
+        } else if let Some(rider) = Contain::getContainedItemsList(w, contain).first().copied() {
+            // Removing the rider will scuttle the bike. Kill the rider.
+            throwOut(w, contain, None);
+            score(w, rider);
+            Object_kill(w, rider)
+        }
+        return;
+    }
+    // Make it unmanned, so units can easily check the ability to "take control of it"
+    Object_setDisabledUntil(w, vehicle, DisabledType::DISABLED_UNMANNED, object::FOREVER);
+    GameLogic_deselectObject(w, vehicle);
+    if !RTS::GENERALS() {
+        AIUpdateInterface_aiIdle(w, vehicle, CommandSourceType::CMD_FROM_AI)
+    }
+    // Convert it to the neutral team so it renders gray giving visual representation that it is unmanned.
+    let nobodys = w[w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+    Object_setTeam(w, vehicle, nobodys)
 }

@@ -7,7 +7,7 @@ use threads::Threads;
 use world::Order;
 
 /// Whoever asks for something that is still to be written puts its name here.
-const STILL_TO_BE_WRITTEN: &[&str] = &["Object_killPilot"];
+const STILL_TO_BE_WRITTEN: &[&str] = &[];
 
 #[test]
 fn every_slot_has_its_function() {

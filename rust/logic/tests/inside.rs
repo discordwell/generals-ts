@@ -146,6 +146,33 @@ Object Thief
   Locomotor = SET_NORMAL Feet
 End
 ";
+const BIKE: &str = "
+Object Bike
+  KindOf = VEHICLE TRANSPORT SELECTABLE
+  VisionRange = 100
+  Geometry = BOX
+  GeometryMajorRadius = 6
+  GeometryMinorRadius = 3
+  GeometryHeight = 6
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 20
+  End
+  Behavior = RiderChangeContain ModuleTag_03
+    Slots = 1
+    AllowInsideKindOf = INFANTRY
+    InitialPayload = Man 1
+    Rider1 = Man RIDER1 WEAPON_RIDER1 STATUS_RIDER1 None SET_NORMAL
+    ScuttleDelay = 1000
+    ScuttleStatus = TOPPLED
+  End
+  Behavior = AIUpdateInterface ModuleTag_04
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 
 fn inside(w: &W, house: Obj) -> u32 {
@@ -254,5 +281,29 @@ fn a_thief_lies_in_wait() {
 
         let theirs = f.put(b"Truck", 2, 400.0, 300.0);
         f.until(20, "it is his", |w| Object::getPlayerIndex(w, theirs) == Some(1));
+    }
+}
+
+fn shootDriver(f: &mut Field, vehicle: Obj) {
+    f.w.now(vehicle, |w| {
+        let in_ = DamageInfoInput { m_damageType: DamageType::DAMAGE_KILLPILOT, m_amount: 1.0, ..Default::default() };
+        Object_attemptDamage(w, vehicle, &mut DamageInfo { in_, ..Default::default() })
+    })
+}
+/// Whose driver is shot belongs to nobody and stands there whole. Of a bike it is the rider who dies, and the bike does not last without him.
+#[test]
+fn a_vehicle_without_a_driver_is_nobodys() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{BIKE}"));
+        let (truck, bike) = (f.put(b"Truck", 1, 300.0, 300.0), f.put(b"Bike", 1, 600.0, 300.0));
+        f.until(3, "somebody rides", |w| inside(w, bike) == 1);
+        let rider = f.w.ask(|w| ContainModuleInterface::getContainedItemsList(w, w[bike].m_contain.unwrap())[0]);
+        shootDriver(&mut f, truck);
+        shootDriver(&mut f, bike);
+        let nobodys = f.w[f.w.the::<PlayerList>().getNthPlayer(0)].m_defaultTeam;
+        let it = &f.w[truck];
+        assert!(it.m_team == nobodys && it.isDisabledByType(DisabledType::DISABLED_UNMANNED) && !it.isEffectivelyDead(), "{game:?}");
+        assert!(f.w[rider].isEffectivelyDead() && f.w[rider].m_containedBy.is_none(), "{game:?}");
+        f.until(5, "the bike is gone", |w| w[bike].isEffectivelyDead() || w[bike].isDestroyed());
     }
 }

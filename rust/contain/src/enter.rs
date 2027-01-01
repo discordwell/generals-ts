@@ -62,6 +62,7 @@ pub fn fill() {
         }
     });
     slots::AIGroup_groupEvacuate.fill(groupEvacuate);
+    slots::Object_killPilot.fill(crate::killPilot);
     slots::ActionManager_canGetHealedAt.fill(canGetHealedAt);
     slots::ActionManager_canGetRepairedAt.fill(canGetRepairedAt);
     slots::AIGroup_groupGetHealed.fill(|w, group, healDest, source| orderAll(w, group, AICommandType::AICMD_GET_HEALED, Some(healDest), source));
