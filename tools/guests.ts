@@ -152,7 +152,7 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
         await browser.click('#play')
         // There is nothing in the archives, so it has to end here and to say why.
         await wait(500)
-        const after = await browser.until<Shown>(SHOWN, 60)
+        const after = await browser.until<Shown>(`const shown = (() => { ${SHOWN} })(); return shown && shown.note ? shown : null`, 60) // The line comes a moment after the page.
         say(after !== null && after.note !== '', `Play with ${engine}, with archives that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
         const sound = await browser.run<string[]>('return window.heard')
         say(sound.includes('running') || null, `sound with the click on Play: ${sound.join(', ') || 'never asked for'}`)
