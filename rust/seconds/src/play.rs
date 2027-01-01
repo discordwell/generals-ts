@@ -34,7 +34,7 @@ pub fn theRules(rate: u32, isOptimized: bool) -> How {
         files.mount(path, disk)
     }
     files.init(first);
-    let rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}"));
+    let rules = Rules::load(&files).unwrap_or_else(|error| panic!("{error}")).finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
     How { rules: Arc::new(rules), templates, rate, isOptimized }
 }
@@ -63,7 +63,6 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let (width, seed) = (number(head[1]), head.last().unwrap().parse().expect("the seed is a number"));
     let order = if how.isOptimized { Order::Fast(1) } else { Order::Exact };
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
-    w.setSteps(how.rate);
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     w.put(Ground(Box::new(|_, _| LEVEL)));
     w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(width, 1.0) }, CELL, !how.isOptimized));
