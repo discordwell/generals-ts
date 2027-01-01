@@ -85,8 +85,8 @@ Whoever plays needs not do anything to his copy. What is not as it should be the
 | The first game without its last patch | yes | | yes |
 | Zero Hour without Generals | no | Zero Hour needs Generals too. Install it, or choose the folder in which both lie. | |
 | Generals alone | its missions and skirmishes | Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour. | |
-| The archives alone, without the folder `Data` | yes, but computer players do nothing | Missing: the folder Data. Copy the whole folder of the game, not its archives alone. | no, as above |
-| An archive that is half there or empty | as far as it goes | Damaged: NAME. Install the game again, or let Steam check its files. | |
+| The archives alone, without the folder `Data` | it starts, but in a skirmish computer players do nothing, and it has no end | Missing: the folder Data. Copy the whole folder of the game, not its archives alone. | no, as above |
+| An archive that is half there or empty | without half of the pictures it starts, without half of the models it stops at the first one that is not there | Damaged: NAME. Install the game again, or let Steam check its files. | |
 | No texts | no | Missing: the texts, as in EnglishZH.big. Install the game again, or let Steam check its files. | |
 | No sounds or speech | yes, silently | | yes |
 | A file that the disk does not give, as in OneDrive when it is only in the cloud | no | Cannot read NAME. If the folder is in OneDrive or iCloud, set it to stay on this computer. | |
@@ -99,6 +99,7 @@ Maps, saved games and recordings of the old program come along when the folder `
 A slow disk only takes longer: at 8 MB a second the first picture came after 6 seconds, the battle behind the menu after 78, and for the next minute nothing stood still for more than 0.4 seconds. A disk without room keeps nobody from playing or hosting, only the fetching of Node.js needs 200 MB, and the window says so.
 
 Each line was tried on Linux with a real English copy that was made into the others: `node tools/guests/copies.ts FOLDER` makes them, by links, chooses each on the page and compares. `--game` lets a robot play a whole game with each, and `tools/guests/pair.ts` puts two of them into one room.
+Whole games were played with the Rust engine, against an easy computer, with six of them: Steam's, the Korean, hotkeys with a wider control bar, and another game with its mod switched on, each won; the German and the one without the last patch, each given up after half an hour. The copies that only have other names or places hold the same files as these, and were only started.
 
 ## Are you ready?
 
