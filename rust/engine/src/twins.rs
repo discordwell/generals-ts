@@ -1140,9 +1140,9 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
             to.extend(coord(offset));
             text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(*system))
         }
-        Seen::Loop { name, who, isOn } => {
+        Seen::Loop { name, who, isOn, again } => {
             begin(to, Says::LOOP);
-            to.extend([who.0 as u32, *isOn as u32]);
+            to.extend([who.0 as u32, *isOn as u32 * (1 + *again as u32)]);
             text(to, name)
         }
         Seen::Animation { who, frames: long, isLoop } => {

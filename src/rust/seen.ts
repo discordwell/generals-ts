@@ -23,10 +23,23 @@ function loopsOf(who: number): Map<string, number> {
   return known
 }
 
+/** Which of them are begun anew when nobody hears them: a train goes by, and only later one looks there. */
+const kept = ofThisGame(new Map<number, Set<string>>())
+
 /** It is gone, and its sounds with it. */
 export function silence(who: number): void {
   for (const sound of loops.get(who)?.values() ?? []) G.TheAudio!.removeAudioEvent(sound)
   loops.delete(who)
+  kept.delete(who)
+}
+
+/** The original asks in each frame for each of them. Here each has his turn in every fourth. */
+export function keepSounds(frame: number): void {
+  for (const [who, names] of kept) {
+    if ((who + frame) % 4 !== 0) continue
+    const his = loopsOf(who)
+    for (const name of names) if (!G.TheAudio!.isCurrentlyPlaying(his.get(name) ?? 0)) his.set(name, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+  }
 }
 
 export function hear(words: Words, isMine: boolean): void {
@@ -92,10 +105,15 @@ export function readMore(kind: number, audience: number, player: number, words: 
       return true
     }
     case LOOP: {
-      const who = words.int, isOn = words.int !== 0, name = words.text, his = loopsOf(who), old = his.get(name)
+      const who = words.int, how = words.int, name = words.text, his = loopsOf(who), old = his.get(name)
       if (old !== undefined) G.TheAudio!.removeAudioEvent(old)
       his.delete(name)
-      if (isOn) his.set(name, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      kept.get(who)?.delete(name)
+      if (how === 0) return true
+      const sound = AudioEventRTS.of_ObjectID(name, who)
+      his.set(name, G.TheAudio!.addAudioEvent(sound))
+      // Of many turrets the sound has a name and no file.
+      if (how === 2 && sound.getAudioEventInfo()?.m_sounds.length) kept.set(who, (kept.get(who) ?? new Set()).add(name))
       return true
     }
     case ANIMATION: {

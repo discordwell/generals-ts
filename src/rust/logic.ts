@@ -26,7 +26,7 @@ import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
 import { PageOfScripts, writeAction } from './scripts.ts'
-import { hear, readMore, seeHit, silence } from './seen.ts'
+import { hear, keepSounds, readMore, seeHit, silence } from './seen.ts'
 import { keepMobsTogether, closeWindows, seeSmall, shimmer } from './small.ts'
 import { Bearing } from './steps.ts'
 import { digAsThere } from './ground.ts'
@@ -798,6 +798,7 @@ export class RustLogic {
   /** When they stand where Rust has them */
   private look(logic: GameLogic): void {
     shimmer(logic.getFrame())
+    keepSounds(logic.getFrame())
     keepMobsTogether(logic)
     this.lookAround()
     // Nobody waits for a way there. It is for the zones, by which a building place is allowed or not.
@@ -992,6 +993,7 @@ export class RustLogic {
       }
       case BURST: {
         const who = logic.findObjectByID(words.int), weapon = this.kinds.weapons[words.int], pos = words.coord()
+        who?.getDrawable()?.setDrawableHidden(true) // In the first game some shots lie there for a while yet.
         if (weapon) FXList.doFXPos(weapon.getProjectileDetonateFX(who?.getVeterancyLevel() ?? VeterancyLevel.LEVEL_REGULAR), pos, null, weapon.getWeaponSpeed(), pos, weapon.m_primaryDamageRadius)
         break
       }

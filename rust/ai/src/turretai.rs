@@ -480,7 +480,7 @@ impl TurretAI {
             if isHeard != wasHeard
                 && let Some(name) = Object::getTemplate(w, w.me().idx()).getPerUnitSound(b"TurretMoveLoop")
             {
-                soundLoop(w, name, isHeard)
+                soundKept(w, name, isHeard)
             }
             subMachineSleep = match stRet {
                 Sleep(frames) => frames.min(UPDATE_SLEEP_FOREVER),

@@ -391,7 +391,7 @@ impl RailroadBehavior {
     fn run(w: &mut Now, this: Idx<Self>, me: Obj, d: &RailroadBehaviorModuleData, isOn: bool) {
         if w[this].m_isHeard != isOn {
             w[this].m_isHeard = isOn;
-            soundLoop(&mut w.be(me), &d.m_runningSound, isOn)
+            soundKept(&mut w.be(me), &d.m_runningSound, isOn)
         }
     }
     fn beSeen(w: &mut Now, this: Idx<Self>, me: Obj, track: &TrainTrack) {

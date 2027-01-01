@@ -11,7 +11,7 @@ import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/drivi
 import { readDying } from '../src/rust/dying.ts'
 import { findLayer } from '../src/rust/layer.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
-import { seeHit } from '../src/rust/seen.ts'
+import { keepSounds, readMore as readSeen, seeHit } from '../src/rust/seen.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
 import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, putEarly, readThing, readMore, teamOf, shownInBar } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
@@ -350,6 +350,21 @@ test('nobody is offered a pilot as a target who has just jumped out of his tank'
   const DEEDS = 4096, DEFECTOR = 1 << 25, pilot = Object.assign(thing(86), { m_privateStatus: 0, getDrawable: () => null, getBodyModule: () => null, getAI: () => null, getDockUpdateInterface: () => null, isLocallyControlled: () => false })
   const say = (deeds: number): boolean => readThing(new Words(Int32Array.of(86, DEEDS, deeds).buffer, 0, 3), logic, { templates: [], weapons: [], upgrades: [], ofLost: () => null }).getIsUndetectedDefector()
   assert.deepEqual([say(DEFECTOR), say(0)], [true, false])
+})
+
+// By ?rust no train was heard that had set out while nobody was near.
+test('a train is heard when one comes near it later, and a sound that is asked for once is not', () => {
+  const LOOP = 13, TRAIN = 87, heard: string[] = [], before = { TheAudio: G.TheAudio }
+  let isNear = false
+  G.TheAudio = {
+    addAudioEvent: (sound: AudioEventRTS) => { sound.setAudioEventInfo({ m_audioName: sound.getEventName(), m_sounds: ['rattle'] } as unknown as ReturnType<AudioEventRTS['getAudioEventInfo']>); heard.push(`${sound.getEventName()} ${isNear}`); return isNear ? 9 : 1 },
+    isCurrentlyPlaying: (handle: number) => handle === 9, removeAudioEvent() {},
+  } as unknown as typeof G.TheAudio
+  for (const [how, name] of [[2, 'Roll'], [1, 'Hiss']] as const) readSeen(LOOP, 0, 0, new Words(Int32Array.of(TRAIN, how, 4, new DataView(new TextEncoder().encode(name).buffer).getInt32(0, true)).buffer, 0, 4), logic)
+  isNear = true
+  for (let frame = 0; frame < 12; frame++) keepSounds(frame)
+  Object.assign(G, before)
+  assert.deepEqual(heard, ['Roll false', 'Hiss false', 'Roll true'])
 })
 
 test('whoever hides is seen when he dies', () => {

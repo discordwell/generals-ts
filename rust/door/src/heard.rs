@@ -166,10 +166,10 @@ impl Door {
                 (name, pos) = (Some(what.as_bytes().to_vec()), Some(at));
                 event(KIND::MISC_SOUND, 0, &[who], &[])
             }
-            Seen::Loop { name: sound, who, isOn } => {
+            Seen::Loop { name: sound, who, isOn, again } => {
                 let number = self.nameOf(&sound);
                 lasts = Some((who, (KIND::LOOP, number), !isOn));
-                sure(event(KIND::LOOP, number as i32, &[who], &[isOn as i32]))
+                sure(event(KIND::LOOP, number as i32, &[who], &[isOn as i32 * (1 + again as i32)]))
             }
             Seen::Message { label } => {
                 name = Some(label.to_vec());

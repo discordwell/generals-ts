@@ -52,7 +52,8 @@ pub enum Seen {
     /// A particle system by its name at a place, and turned like this
     ParticlesAt { system: NameKeyType, at: Matrix3D },
     /// A sound that goes on from a thing until the same comes with `isOn` false
-    Loop { name: AsciiString, who: ObjectID, isOn: bool },
+    /// `again`: the original asks in each frame whether it is heard, and begins it anew when it is not. So a train is heard that one comes near later.
+    Loop { name: AsciiString, who: ObjectID, isOn: bool, again: bool },
     /// The animation in which it is takes so many frames: once (setAnimationCompletionTime), or each time anew (setAnimationLoopDuration).
     Animation { who: ObjectID, frames: u32, isLoop: bool },
     /// The animation in which it is stands at this one of its pictures (setAnimationFrame).
@@ -309,7 +310,14 @@ pub fn soundOfMineAt(w: &mut W, name: &AsciiString, pos: &Coord3D) {
 pub fn soundLoop(w: &mut W, name: &AsciiString, isOn: bool) {
     let who = w.getID(w.me().idx());
     if isSound(name) {
-        show(w, Audience::Thing, Seen::Loop { name: name.clone(), who, isOn })
+        show(w, Audience::Thing, Seen::Loop { name: name.clone(), who, isOn, again: false })
+    }
+}
+/// The same where the original asks for it in each frame
+pub fn soundKept(w: &mut W, name: &AsciiString, isOn: bool) {
+    let who = w.getID(w.me().idx());
+    if isSound(name) {
+        show(w, Audience::Thing, Seen::Loop { name: name.clone(), who, isOn, again: true })
     }
 }
 /// How long the animation takes that he begins now
