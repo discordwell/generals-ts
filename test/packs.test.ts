@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type Changes, MOST, PRO_SETS, readChanges, writeChanges } from '../src/engine/all.ts'
-import { distance } from '../src/packs/names.ts'
+import { distance } from '../src/packs/json5.ts'
 import { Mistake, type Node, readJson5 } from '../src/packs/json5.ts'
 import { ENDS_FILE, ends, READY_FILE, ready, written } from '../tools/packs.ts'
 import { readFileSync } from 'node:fs'

@@ -1,0 +1,88 @@
+/**
+ * For authors of packs (docs/packs.md): looks at the folder of one, and makes one file of it or a folder of that again.
+ *
+ *   node tools/pack.ts check FOLDER|FILE [GAME]      what is wrong with it, by file and line. With GAME, the folder of the player's own copy of Zero Hour, also what its rules and events say, and what they make different. --generals: GAME is Generals
+ *   node tools/pack.ts pack FOLDER [FILE]            one file, FOLDER.zip if nobody says another name. The same folder gives the same bytes on each machine
+ *   node tools/pack.ts unpack FILE FOLDER            the folder again, which must not be there yet
+ */
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
+import { parseArgs } from 'node:util'
+import { type Files, LARGEST, openPack, packFile, type Said, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
+
+/** What lies in a folder, by its path with / in it. A link is no file of it, wherever that leads. */
+export function filesOf(folder: string): Map<string, Uint8Array<ArrayBuffer>> {
+  const files = new Map<string, Uint8Array<ArrayBuffer>>()
+  let left: number = LARGEST.pack
+  const walk = (inside: string, depth: number): void => {
+    for (const name of readdirSync(join(folder, inside)).sort()) {
+      if (name.startsWith('.')) continue
+      const path = inside === '' ? name : `${inside}/${name}`, at = join(folder, path), it = lstatSync(at)
+      if (it.isDirectory() && depth < 6) walk(path, depth + 1)
+      if (!it.isFile()) continue
+      left -= it.size
+      if (left < 0 || files.size > LARGEST.files) throw new Error(`${folder} is no pack: a pack has ${LARGEST.pack >> 20} MB and ${LARGEST.files} files at most`)
+      files.set(path, new Uint8Array(readFileSync(at)))
+    }
+  }
+  walk('', 0)
+  return files
+}
+/** Of a folder or of one file */
+export const filesAt = async (path: string): Promise<Files> => (statSync(path).isDirectory() ? filesOf(path) : unpackFile(new Uint8Array(readFileSync(path))))
+
+const shown = ({ file, line, text }: Said, kind = ''): string => `${file}:${line}: ${kind}${text}`
+
+async function check(path: string, game: string | undefined, generals: boolean): Promise<boolean> {
+  const files = await filesAt(path), { pack, mistakes, notes } = openPack(files)
+  for (const said of mistakes) console.error(shown(said))
+  for (const said of notes) console.error(shown(said, 'note: '))
+  if (!pack) return false
+  console.log(`${pack.name} ${pack.version} by ${pack.author}, for ${pack.for}: ${pack.assets.size} models, pictures and sounds, ${new Set([...pack.maps.keys()].map(name => name.split('/')[0])).size} maps, ${pack.texts.size} more languages, ${(packFile(files).length / 1024).toFixed(0)} KB, ${sumOf(files)}`)
+  if (game === undefined) {
+    console.log('With the folder of the game behind it this looks at the rules and events too.')
+    return true
+  }
+  // They bring the whole engine with them.
+  const [{ rulesOf }, { compile }, { whyNot }, { differences }] = await Promise.all([import('../judge/battles-rules.ts'), import('../src/packs/compile.ts'), import('../src/packs/check.ts'), import('../src/packs/differences.ts')])
+  rulesOf(game, generals)
+  const set = compile(pack.set), inFile = ({ line, text }: { line: number; text: string }): Said => ({ ...whereIs(pack.set, line), text })
+  for (const word of set.mistakes) console.error(shown(inFile(word)))
+  for (const word of set.notes) console.error(shown(inFile(word), 'note: '))
+  if (set.mistakes.length > 0) return false
+  const refused = set.list === '' ? null : whyNot(set.list)
+  if (refused !== null) throw new Error(`nobody else would take it: ${refused}`)
+  for (const { title, sides, what } of differences(set.list || 'B1**')) console.log(`  ${title}${sides.length === 0 ? '' : ` (${sides.join(', ')})`}: ${what.join(', ')}`)
+  return true
+}
+
+if (process.argv[1] === import.meta.filename) {
+  const { values: { generals }, positionals: [what, from, to] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false } } })
+  const end = (isFine: boolean): void => void (process.exitCode = isFine ? 0 : 1)
+  if (what === 'check' && from) end(await check(from, to, generals))
+  else if (what === 'pack' && from) {
+    const files = filesOf(from), { mistakes } = openPack(files)
+    for (const said of mistakes) console.error(shown(said))
+    if (mistakes.length === 0) {
+      const file = to ?? `${basename(resolve(from))}.zip`, bytes = packFile(files)
+      writeFileSync(file, bytes)
+      console.log(`${file}: ${(bytes.length / 1024).toFixed(0)} KB, ${sumOf(files)}`)
+    }
+    end(mistakes.length === 0)
+  } else if (what === 'unpack' && from && to) {
+    if (existsSync(to)) throw new Error(`${to} is there already`)
+    const files = await unpackFile(new Uint8Array(readFileSync(from))), { mistakes } = openPack(files)
+    for (const said of mistakes) console.error(shown(said))
+    // What openPack finds fine has no path that leads out of the folder.
+    if (mistakes.length === 0) for (const [path, bytes] of await unpackFile(packFile(files))) {
+      const at = resolve(to, path)
+      if (!at.startsWith(resolve(to) + sep)) throw new Error(`${path} leads out of the folder`)
+      mkdirSync(dirname(at), { recursive: true })
+      writeFileSync(at, bytes)
+    }
+    end(mistakes.length === 0)
+  } else {
+    console.error('usage: node tools/pack.ts check FOLDER|FILE [GAME] | pack FOLDER [FILE] | unpack FILE FOLDER')
+    end(false)
+  }
+}

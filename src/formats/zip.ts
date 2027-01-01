@@ -51,15 +51,15 @@ function record(...numbers: [size: 2 | 4, value: number][]): Uint8Array<ArrayBuf
   return new Uint8Array(view.buffer)
 }
 
-export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
+interface Packed { name: string; method: number; packed: Uint8Array<ArrayBuffer>; size: number; sum: number; hour: number; day: number }
+function archiveOf(files: readonly Packed[]): Uint8Array<ArrayBuffer>[] {
   const parts: Uint8Array<ArrayBuffer>[] = []
   const list: Uint8Array<ArrayBuffer>[] = []
   let offset = 0
   let listed = 0
-  for (const { name, content, time } of files) {
+  for (const { name, method, packed, size, sum, hour, day } of files) {
     const path = new TextEncoder().encode(name)
-    const packed = await through(content, new CompressionStream('deflate-raw'))
-    const common: [2 | 4, number][] = [[2, 20], [2, UTF8], [2, DEFLATED], [2, hourOf(time)], [2, dayOf(time)], [4, crc32(content)], [4, packed.length], [4, content.length], [2, path.length], [2, 0]]
+    const common: [2 | 4, number][] = [[2, 20], [2, UTF8], [2, method], [2, hour], [2, day], [4, sum], [4, packed.length], [4, size], [2, path.length], [2, 0]]
     const head = record([4, LOCAL], ...common)
     const entry = record([4, CENTRAL], [2, 20], ...common, [2, 0], [2, 0], [2, 0], [4, 0], [4, offset])
     parts.push(head, path, packed)
@@ -67,7 +67,27 @@ export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
     offset += head.length + path.length + packed.length
     listed += entry.length + path.length
   }
-  return new Blob([...parts, ...list, record([4, END], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, listed], [4, offset], [2, 0])], { type: 'application/zip' })
+  return [...parts, ...list, record([4, END], [2, 0], [2, 0], [2, files.length], [2, files.length], [4, listed], [4, offset], [2, 0])]
+}
+
+export async function writeZip(files: readonly ZipFile[]): Promise<Blob> {
+  const all: Packed[] = []
+  for (const { name, content, time } of files) {
+    all.push({ name, method: DEFLATED, packed: await through(content, new CompressionStream('deflate-raw')), size: content.length, sum: crc32(content), hour: hourOf(time), day: dayOf(time) })
+  }
+  return new Blob(archiveOf(all), { type: 'application/zip' })
+}
+
+/** One whose bytes follow from names and contents alone: nothing is made smaller, since that comes out differently from program to program, and each file is of 1 January 1980. */
+export function storeZip(files: readonly { name: string; content: Uint8Array<ArrayBuffer> }[]): Uint8Array<ArrayBuffer> {
+  const parts = archiveOf(files.map(({ name, content }) => ({ name, method: 0, packed: content, size: content.length, sum: crc32(content), hour: 0, day: 1 << 5 | 1 })))
+  const all = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
 }
 
 /** Bytes in the files of an archive, if nobody says less: all of them lie in memory at once. */

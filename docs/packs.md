@@ -1,6 +1,6 @@
 # Packs: games made of rules and assets
 
-A pack is a folder, or one file with all of it, that makes another game out of this one: other numbers, new units, new events, pictures and models of its own, under the name of whoever made it. It holds no code. The smallest pack is there: one file with numbers, bans and new things made of old ones, [balance.md](balance.md), and `rules/wizards.json5` is an example that one can play. Events, pictures, models, sounds and maps of a pack are not built yet. Whoever writes a rule reads the first part.
+A pack is a folder, or one file with all of it, that makes another game out of this one: other numbers, new units, new events, pictures and models of its own, under the name of whoever made it. It holds no code. The smallest pack is one file with numbers, bans and new things made of old ones, [balance.md](balance.md), and `rules/wizards.json5` is an example that one can play. The folder is read and packed too (below). Its events, pictures, models, sounds and maps do nothing yet. Whoever writes a rule reads the first part.
 
 ## For whoever writes a rule
 
@@ -21,6 +21,23 @@ A pack is a folder, or one file with all of it, that makes another game out of t
 | `events/` | When something happens, something is done: conditions and actions out of a list, as in the scripts of the original's maps |
 | `assets/` | Models, pictures and sounds in formats that people's programs write: glTF ([own-models.md](own-models.md)), PNG, OGG |
 | `maps/`, `text/` | Maps, and words in several languages |
+
+```json5
+// pack.json5
+{
+  name: "Wizard Wars", author: "somebody", version: 1, for: "Zero Hour",
+  says: "Your wizards make gold. At night the dead want it back.",
+  on: "somebody/wizards",                      // only when it builds on another pack
+  map: "My Hill", players: [2, 8], allied: false, computers: true, money: 5000,   // how it wants to be played, each only if it matters
+  brand: { logo: "logo.png" },
+}
+```
+
+- `node tools/pack.ts check FOLDER GAME` says what is wrong, by file and line, and what the pack makes different. GAME is the folder of one's own copy of the game; without it only the files are looked at.
+- `node tools/pack.ts pack FOLDER` makes one file of it, a ZIP archive, and says its sum: SHA-256. The same files give the same bytes and the same sum on each machine. Whoever packs the folder with a program of his own has made the same pack.
+- **Files:** `rules/` and `events/` have `.json5`, as many as one likes; `assets/` has `.glb`, `.png`, `.jpg`, `.webp`, `.ogg`, `.mp3`, `.wav`; each map a folder, `maps/My Hill/My Hill.map`; `text/de.json5` says what texts of the pack are in German, as `{ "Wizard": "Zauberer" }`. A readme, a licence and credits may lie beside them.
+- **Ends:** 64 MB and 500 files in all, 16 MB for a model or a map, 4 MB for a picture, 8 MB for a sound, 64 KB for all rules and events together. Paths have letters from a to z, digits, spaces, `-`, `_` and `.`, and no two differ only in small and capital letters.
+- **Inside** (`src/packs/pack.ts`) the files of `rules/` and `events/` become one text in the form of a balance set, each a group under its path, and with that the list of [balance.md](balance.md): so a room, a recording and a saved game have a pack as they have a set.
 
 ```json5
 "Wizard": { like: "Hacker", name: "Wizard", model: "wizard", earns: { cash: 25, every: 2 } }  // seconds

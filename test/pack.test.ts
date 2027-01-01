@@ -1,0 +1,86 @@
+// A pack as a folder and as one file, without the game: src/packs/pack.ts.
+
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { test } from 'node:test'
+import { writeZip } from '../src/formats/zip.ts'
+import { LARGEST, openPack, packFile, sumOf, unpackFile, whereIs } from '../src/packs/pack.ts'
+import { filesOf } from '../tools/pack.ts'
+
+const bytes = (text: string): Uint8Array<ArrayBuffer> => new TextEncoder().encode(text)
+const HEAD = '{ name: "Wizard Wars", author: "somebody", version: 2, says: "Gold out of nothing", players: [2, 8], money: 5000, brand: { logo: "logo.png" } }'
+const files = (more: Record<string, string>, head = HEAD): Map<string, Uint8Array<ArrayBuffer>> => new Map(Object.entries({ 'pack.json5': head, ...more }).map(([path, text]) => [path, bytes(text)]))
+const said = (more: Record<string, string>, head?: string): string[] => openPack(files(more, head)).mistakes.map(({ file, line, text }) => `${file}:${line}: ${text}`)
+
+test('a pack is opened: its name, how it is played, and its files', () => {
+  const { pack, mistakes } = openPack(files({ 'rules/units.json5': '// one\n{ "Ranger": { price: 7 } }', 'events/waves.json5': 'places: { a: [1, 2] }', 'assets/wizard.glb': 'glTF', 'maps/My Hill/My Hill.map': 'x', 'text/de.json5': '{ "Wizard": "Zauberer" }', 'README.md': '# It' }))
+  assert.deepEqual(mistakes, [])
+  assert.deepEqual([pack!.name, pack!.author, pack!.version, pack!.says, pack!.for, pack!.on, pack!.play], ['Wizard Wars', 'somebody', '2', 'Gold out of nothing', 'Zero Hour', '', { players: [2, 8], money: 5000 }])
+  assert.deepEqual([[...pack!.assets.keys()], [...pack!.maps.keys()], pack!.texts.get('de')!.get('Wizard')], [['wizard.glb'], ['My Hill/My Hill.map'], 'Zauberer'])
+  assert.equal(pack!.head.find(({ name }) => name === 'brand')!.value.is, 'group')
+})
+
+test('a line of its one text is a line of one of its files', () => {
+  const { pack } = openPack(files({ 'events/b.json5': '\n\n x: 1', 'rules/a.json5': '/* { */ // {\n{\n "Ranger": { price: 7 },\n}\n' })), lines = pack!.set.split('\n')
+  for (const [word, file, line] of [['Ranger', 'rules/a.json5', 3], ['x: 1', 'events/b.json5', 3], ['Wizard Wars', 'pack.json5', 1]] as const) assert.deepEqual(whereIs(pack!.set, lines.findIndex(text => text.includes(word)) + 1), { file, line })
+})
+
+test('all that is wrong is told at once, each with its file and line', () => {
+  assert.deepEqual(said({ 'rules/a.json5': '{\n a: 5% }', 'rules/b.txt': '', 'x/y.json5': '', 'assets/a.exe': '', 'maps/a.map': '', 'text/german.json5': '' }).map(text => text.split(': ')[0]), ['assets/a.exe:1', 'maps/a.map:1', 'rules/a.json5:2', 'rules/b.txt:1', 'text/german.json5:1', 'x/y.json5:1'])
+  assert.match(said({}, '{ author: "x",\n\n nme: "y" }').join(), /pack\.json5:1: it says no name yet.*pack\.json5:3: .*: name\?/)
+  assert.match(said({}, '{ name: "x", author: "y", players: [8, 2], for: "Chess", on: "https://x/y" }').join(), /the least and the most.*a pack is for.*it builds on/)
+  assert.match(openPack(new Map()).mistakes[0]!.text, /there is no pack\.json5/)
+})
+
+test('a path that is another file on another machine, or leads out of the folder, is refused', () => {
+  for (const path of ['assets/../../x.png', '/assets/x.png', 'assets//x.png', 'assets/x\\y.png', 'assets/c:x.png', 'assets/ä.png', 'assets/x /y.png', 'assets/x./y.png', `assets/${'x'.repeat(LARGEST.path)}.png`, 'assets/\u202Egnp.x.png']) {
+    const { pack } = openPack(files({ [path]: '' }))
+    assert.ok(pack === null || [...pack.assets.keys()].every(name => /^[\w-]+\.png$/.test(name)), path)
+  }
+  assert.match(said({ 'assets/a.png': '', 'assets/A.png': '' }).join(), /is the same for many a computer/)
+})
+
+test('sizes have ends', () => {
+  assert.match(said({ 'rules/a.json5': `// ${'x'.repeat(LARGEST.text)}` }).join(), /KB, and 64 is the most/)
+  const half = `a: 1 // ${'x'.repeat(LARGEST.text * 0.6)}`
+  assert.match(said({ 'rules/a.json5': half, 'rules/b.json5': half }).join(), /KB together/)
+  assert.match(said(Object.fromEntries(Array.from({ length: LARGEST.files + 1 }, (_, i) => [`assets/${i}.png`, '']))).join(), /500 files at most/)
+})
+
+test('the same files are the same bytes and the same sum, whoever has packed them', async () => {
+  const all = files({ 'assets/b.png': 'b', 'assets/a.png': 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 'rules/a.json5': 'a: 1' }), one = packFile(all)
+  assert.deepEqual(packFile(new Map([...all].reverse())), one)
+  const again = await unpackFile(one)
+  assert.deepEqual([...again], [...all].sort(([a], [b]) => (a < b ? -1 : 1)))
+  // As a program of a desktop packs a folder: smaller, with the folder around it, and with what it leaves there
+  const zip = await writeZip([...[...all].map(([path, content]) => ({ name: `wizards/${path}`, content, time: new Date() })), { name: '__MACOSX/wizards/._pack.json5', content: bytes('x'), time: new Date() }, { name: 'wizards/.DS_Store', content: bytes('x'), time: new Date() }])
+  const other = await unpackFile(new Uint8Array(await zip.arrayBuffer()))
+  assert.equal(sumOf(other), sumOf(all))
+  assert.match(sumOf(all), /^[\da-f]{64}$/)
+  assert.notEqual(sumOf(all), sumOf(files({ 'assets/b.png': 'b' })))
+})
+
+test('a pack that builds on another one has what that has, and its own behind it', () => {
+  const first = openPack(files({ 'rules/a.json5': '{ "Ranger": { price: 7 } }', 'assets/a.png': '1' })).pack!
+  const { pack, mistakes } = openPack(files({ 'rules/a.json5': '{\n "Ranger": { price: 8 } }', 'assets/b.png': '2' }, '{ name: "More", author: "another", on: "somebody/wizards" }'), first)
+  assert.deepEqual(mistakes, [])
+  assert.deepEqual([...pack!.assets.keys()], ['a.png', 'b.png'])
+  assert.deepEqual(pack!.set.split('\n').filter(line => line.startsWith('"')), ['"somebody/wizards:rules/a.json5":', '"rules/a.json5":'])
+  assert.deepEqual(whereIs(pack!.set, pack!.set.split('\n').findIndex(line => line.includes('price: 8')) + 1), { file: 'rules/a.json5', line: 2 })
+  assert.match(openPack(files({}, '{ name: "More", author: "another", on: "somebody/wizards" }')).notes[0]!.text, /which is not here/)
+})
+
+test('a folder is read as it lies there, without what is hidden', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'pack-'))
+  try {
+    for (const path of ['pack.json5', 'rules/a.json5', '.git/config', 'assets/.x.png']) {
+      mkdirSync(dirname(join(folder, path)), { recursive: true })
+      writeFileSync(join(folder, path), path)
+    }
+    assert.deepEqual([...filesOf(folder).keys()], ['pack.json5', 'rules/a.json5'])
+  } finally {
+    rmSync(folder, { recursive: true })
+  }
+})

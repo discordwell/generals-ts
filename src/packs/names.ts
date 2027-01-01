@@ -1,6 +1,7 @@
 // Whom a balance set means: names as they stand in the game, in the player's language, for all sides or for one ("USA: Raptor"), or the inner names of the files. What a name fits is all meant.
 
 import { type CommandButton, G, GUICommandType, type Kind, type SpecialPowerTemplate, startsLocked, type ThingTemplate } from '../engine/all.ts'
+import { distance } from './json5.ts'
 import { type Cell, cellsOf, cellsOfPower, cellsOfScience, cellsOfUpgrade, scienceInfo } from './cells.ts'
 
 export interface Found {
@@ -150,18 +151,6 @@ export class Names {
     return best === '' ? '' : `: ${best}?`
   }
 }
-/** So many letters have to be changed, or `enough` when it is more. */
-export function distance(a: string, b: string, enough: number): number {
-  if (Math.abs(a.length - b.length) >= enough) return enough
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])))
-    row = next
-  }
-  return Math.min(row[b.length]!, enough)
-}
-
 export function cellsOfFound({ kind, name }: Found): Cell[] {
   switch (kind) {
     case 'Object': return cellsOf(G.TheThingFactory!.findTemplate(name, false)!)

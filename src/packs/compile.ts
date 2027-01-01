@@ -5,8 +5,8 @@ import { applyChanges, type Change, type Kind, MOST, readPro, RTS, withRulesOfFi
 import { Births, isNew, NEW } from './births.ts'
 import { type Cell, cellsOfNew, moduleOf, settled } from './cells.ts'
 import { type Block, BLOCKS, type Field, SLOTS, type Unit, WEAPON } from './fields.ts'
-import { type Entry, Mistake, type Node, readJson5 } from './json5.ts'
-import { cellsOfFound, distance, type Found, Names } from './names.ts'
+import { distance, type Entry, Mistake, type Node, readJson5 } from './json5.ts'
+import { cellsOfFound, type Found, Names } from './names.ts'
 
 /** Something that its writer should know, with the line of the file */
 export interface Word { line: number; text: string }

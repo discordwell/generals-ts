@@ -19,7 +19,7 @@ export type Node = { line: number } & (
   | { is: 'yes'; yes: boolean }
 )
 
-const DEEPEST = 8
+const DEEPEST = 9
 const SPACE = /[\s\uFEFF]*/y
 const WORD = /[\p{L}_$][\p{L}\p{N}_$]*/uy
 const NUMBER = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?(?![\p{L}\p{N}_%$])/uy
@@ -116,4 +116,16 @@ export function readJson5(text: string): Node {
   const all = value(0)
   if (next() !== '') wrong(`behind the last } stands ${shown()}`)
   return all
+}
+
+/** So many letters have to be changed, or `enough` when it is more. */
+export function distance(a: string, b: string, enough: number): number {
+  if (Math.abs(a.length - b.length) >= enough) return enough
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + Number(a[i - 1] !== b[j - 1])))
+    row = next
+  }
+  return Math.min(row[b.length]!, enough)
 }
