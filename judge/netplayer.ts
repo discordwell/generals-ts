@@ -9,7 +9,7 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
-import { Clock, G, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { cheat } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
@@ -71,6 +71,8 @@ export interface PlayerOptions {
   keeps: boolean
   /** One for each slot: the place of the army among those that one can choose. Else chance says. */
   sides?: string | undefined
+  /** In frames how long the match is that all play in the same room behind this one, without a new page. 0: none. */
+  another?: number
   /** In these seconds he sends what nobody can order. */
   cheats?: { from: number; until: number }[]
   /** With `rust`: in these frames a bit of his state is another one. */
@@ -115,8 +117,8 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'took'; frame: number; was: number } | { kind: 'differs'; frame: number; now: number; sums: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string } | { kind: 'plays'; settings: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'match over'; over: number | null } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
@@ -271,12 +273,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const { slot } = line
   const began = performance.now()
   let { setup } = line
-  const settings = settingsOf(setup, options)
   const goesBack = [...options.goesBack ?? []]
-  const enter = (): void => (options.isLight ? line.loaded(100) : startNetworkGame(gameOf(settings), slot, line))
+  const enter = (): void => (options.isLight ? line.loaded(100) : startNetworkGame(gameOf(settingsOf(line.setup!, options)), slot, line))
   enter()
   const changes: Report['changes'] = []
-  if (options.keeps) say({ kind: 'settings', text: settings })
+  if (options.keeps) say({ kind: 'settings', text: settingsOf(setup, options) })
   const take = line.take.bind(line)
   line.take = frame => {
     const entries = take(frame)
@@ -364,7 +365,10 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     times.push(took + Math.max(0, rest))
     frame = network ? logic.getFrame() : frame + 1
     keepSlow(slowest, frame, took)
-    if (times.length === 1) say({ kind: 'playing' })
+    if (times.length === 1) {
+      say({ kind: 'playing' })
+      if (network) say({ kind: 'plays', settings: GameInfoToAsciiString(G.TheGameInfo) })
+    }
     if (frame % 30 === 0) say({ kind: 'frame', frame })
     if (network && frame <= last) {
       if (frame === last) {
@@ -378,11 +382,18 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   }
   /** In the first rounds the engine loads the map. */
   const dueNow = (): number => (!network ? line.due(performance.now(), MOST) : network.isInGame() ? network.framesDue() : 1)
-  let isDone = false
+  let isDone = false, another = options.another ?? 0, isBetween = false
   const finish = (over: number | null = null): void => {
-    if (isDone) return
+    if (isDone || isBetween) return
     dump?.finish()
     dump = null
+    if (another > 0 && !hasLeft) {
+      last = another
+      another = 0
+      isBetween = true
+      say({ kind: 'match over', over })
+      return line.leave()
+    }
     isDone = true
     letGo(performance.now())
     say({ kind: 'done', report: {
@@ -407,6 +418,20 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       person = null
       frame = 0
       hand.length = 0
+      isBetween = isWithOthers = false
+    }
+    if (isBetween) {
+      // All who are still there play once more.
+      const { room } = line
+      for (const _ of line.events());
+      if (room?.phase === 'room' && now - askedAt > 2000) {
+        askedAt = now
+        const there = room.seats.filter(({ kind, isHere, place }) => kind === 'player' && isHere && place < SLOTS)
+        if (room.me !== room.host) line.ready()
+        else if (there.every(({ isReady, place }) => isReady || place === room.me)) line.tell({ kind: 'start' })
+      }
+      await breathe(5)
+      continue
     }
     if (line.time(now) < frame + 1 + BRIDGED) movedAt = now
     isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0

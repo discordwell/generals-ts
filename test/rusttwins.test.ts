@@ -11,7 +11,7 @@ import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { seeHit } from '../src/rust/seen.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore, shownInBar } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore, teamOf, shownInBar } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -122,6 +122,14 @@ test('whom two have sent away goes once', () => {
   destroy(logic, victim)
   destroy(logic, victim)
   assert.equal(logic.m_objectsToDestroy.length, before + 1)
+})
+
+test('who is in a team of a kind that was not there when the map began still belongs to his player', () => {
+  const own = {}, { TheTeamFactory, ThePlayerList } = G
+  G.TheTeamFactory = { findTeamByID: () => null, findTeamPrototypeByID: () => null } as unknown as typeof G.TheTeamFactory
+  G.ThePlayerList = { getNthPlayer: (at: number) => (at === 3 ? { getDefaultTeam: () => own } : null) } as unknown as typeof G.ThePlayerList
+  assert.deepEqual([teamOf(70, 50, 3), teamOf(0, 0, -1)], [own, null])
+  Object.assign(G, { TheTeamFactory, ThePlayerList })
 })
 
 test('the shot of a sniper who hides is seen by his own player alone, until somebody finds him', () => {

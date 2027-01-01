@@ -30,6 +30,7 @@
 //   --close 1:40      or his program is killed for good
 //   --pause 40+10     all want a pause of 10 seconds
 //   --crash 40+5      the relay's program is killed, and 5 seconds later it stands again with the rooms that it has on the disk
+//   --another 60      when the game is over all play one of so many seconds in the same room, without a new program
 //   --back 90,150     so many seconds after the start the host lets the game go on from a minute before, and again. At the end all have to be the same
 //   --snip 1:5        every 5 seconds one of the TCP connections of player 1 is ended
 //   --slower 1:2      each frame of the logic takes player 1 twice as long
@@ -82,7 +83,7 @@ const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done
 
 const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
-  snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
+  snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, another: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
   leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
@@ -174,7 +175,10 @@ async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void):
     const news = await game.ask(() => robot.news())
     if (news.isInRoom && !isKnown) say({ kind: 'in the room' })
     isKnown ||= news.isInRoom
-    if (news.isPlaying && !isPlaying) say({ kind: 'playing' })
+    if (news.isPlaying && !isPlaying) {
+      say({ kind: 'playing' })
+      say({ kind: 'plays', settings: await game.ask(() => Engine.GameInfoToAsciiString(Engine.G.TheGameInfo)) })
+    }
     isPlaying ||= news.isPlaying
     if (news.frame > told) say({ kind: 'frame', frame: told = news.frame })
     if (news.dump) say({ kind: 'dump', text: news.dump })
@@ -256,6 +260,11 @@ interface Scene {
   sides?: string
   sleep?: string
   cheat?: string
+  /** The host goes back to the last state that the relay keeps, in these seconds. */
+  back?: string
+  /** Seconds of a second game in the same room. */
+  another?: string
+  flip?: string
   cash?: string
   level?: string
   isLarge?: boolean
@@ -383,11 +392,13 @@ function roomOf(number: number): Scene & { seconds: number } {
     () => ({ crash: `${time()}+${dice.one([1, 5, 20])}` }),
     () => ({ snip: `${one()}:${dice.one([5, 20, 60])}` }),
     () => ({ pause: `${time()}+${dice.one([5, 20])}` }),
+    () => ({ back: String(Math.max(90, time())) }),
+    () => ({ flip: often(() => `${one()}:${time()}`) }),
   ]
-  const isTeams = total > 2 && dice.chance(0.4), perLine = dice.one([0, 1, 2])
+  const isTeams = total > 2 && dice.chance(0.4), another = dice.chance(0.3) ? '90' : undefined, perLine = dice.one([0, 1, 2])
   const line = (): string => perLine === 0 ? `${dice.one([20, 50, 80])}/0` : `${dice.one([25, 40, 60, 90, 125, 180, 230, 300])}/${dice.one([0, 0.5, 1, 2, 5])}/${dice.one([0, 5, 15, 40])}`
   return {
-    seconds, computers: String(total - people), map: String(1 + dice.below(60)), lines: all.map(line).join(','), in: 'node', isTeams, isLarge: dice.chance(0.7), sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one(['10000', '50000']),
+    seconds, another, computers: String(total - people), map: String(1 + dice.below(60)), lines: all.map(line).join(','), in: all.map(i => (i > 0 && another === undefined && dice.chance(0.15) ? 'page' : 'node')).join(','), isTeams, isLarge: dice.chance(0.7), sides: Array.from({ length: total }, () => dice.below(12)).join(','), cash: dice.one(['10000', '50000']),
     patience: dice.one(['5', '20', '600']), wait: dice.one(['', '', '', '10/60/computer', '10/60/stands', '20/120/lost', isTeams ? '10/60/allies' : '5/20/computer']), ...Object.assign({}, ...dice.some(troubles, dice.one([0, 1, 1, 1, 2, 2, 4])).map(trouble => trouble())),
   }
 }
@@ -408,13 +419,14 @@ function memoryOf(pid: number | undefined): number {
 }
 
 async function play(name: string, scene: Scene, seconds = Number(values.seconds)): Promise<Result> {
-  const last = seconds * 30, file = (who: number): string => join(work, `${who}.txt`)
+  const last = seconds * 30, file = (who: number): string => join(work, `${who}.txt`), secondFile = (who: number): string => join(work, `${who}-second.txt`)
   const lines = scene.lines.split(','), people = lines.length
   const watchers = scene.watch?.split(',').filter(Boolean).map(Number) ?? []
   for (const _ of watchers) lines.push('50/0')
   const places = lines.map((_, i) => (scene.in ?? 'node').split(',')[i] ?? (scene.in ?? 'node').split(',').at(-1)!)
+  if (places[0] === 'page') throw new Error('the first player makes the room, and a page does that here for nobody')
   const network = new Network(`nr${process.pid % 10000}`, lines.map(lineOf))
-  const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = [], tookStates = new Set<number>()
+  const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = [], tookStates = new Set<number>(), settings = new Map<number, string>()
   const enter = (who: number | 'relay', call: string[]): ChildProcess => {
     const [command, ...rest] = [...network.words(who), ...call]
     const child = spawn(command!, rest, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -465,7 +477,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, sides: scene.sides, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, values.flip).map(({ at }) => at * 30), ...(who === 0 && values.back && { goesBack: values.back.split(',').map(Number) }), rust: values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -478,14 +490,17 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         fail(new Error(`${name}: no player ${who}`))
         look()
       })
-      const write = textFile(file(who))
+      let write = textFile(file(who))
       createInterface(child.stdout!).on('line', text => {
         if (!text.endsWith('}')) return // Half a line of a program that has ended
         const saying = JSON.parse(text) as Saying | { pid: number }
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
         else if (saying.kind === 'flipped') console.log(`${name}: in frame ${saying.frame} a bit of ${who} is another one: ${saying.what}`)
-        else if (saying.kind === 'differs') console.log(`${name}: ${who} hears in frame ${saying.now} that the sums of frame ${saying.frame} differ: ${saying.sums}`)
+        else if (saying.kind === 'match over') {
+          write = textFile(secondFile(who))
+          told[who] = { frame: 0, at: performance.now() }
+        } else if (saying.kind === 'differs') console.log(`${name}: ${who} hears in frame ${saying.now} that the sums of frame ${saying.frame} differ: ${saying.sums}`)
         else if (saying.kind === 'took') {
           tookStates.add(who)
           console.log(`${name}: ${who} has the state of another machine behind frame ${saying.frame}, and was in frame ${saying.was}`)
@@ -497,6 +512,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         else if (saying.kind === 'in the room') there.add(who)
         else if (saying.kind === 'playing') playsAt ||= performance.now()
         else if (saying.kind === 'frame') told[who] = { frame: saying.frame, at: performance.now() }
+        else if (saying.kind === 'plays') settings.set(who, saying.settings)
         else if (saying.kind === 'settings') stream.settings = saying.text
         else if (saying.kind === 'entries') stream.frames[saying.frame - 1] = saying.entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: Buffer.from(entry.bytes).toString('base64') })
         else if (saying.kind === 'done') reports[who] = saying.report
@@ -589,6 +605,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
     const { compared, different } = await (values.rust || values.back ? compareHealed : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
+    const second = [...lines.keys()].filter(i => existsSync(secondFile(i)) && !hasClosed.has(i) && !died.has(i))
+    if (second.length > 1) different.push(...(await compareHealed(second, secondFile)).different.map(text => `in the second game ${text}`))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
     // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards.
@@ -598,12 +616,13 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' && (i < people || report.over) ? [report.over] : [])))
     if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
     different.push(...firstDraws(work))
+    for (const [i, text] of settings) if (text !== [...settings.values()][0]) different.push(`${i} plays ${text} and not ${[...settings.values()][0]}`)
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
-    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(values.rust && /^\d+\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
+    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile() && !(values.rust && /^\d+(-second)?\.txt$/.test(file.name)))) copyFileSync(join(work, name), join(kept, name))
     return { name, scene, seconds, took, minutes, stalls, players, compared, different, partings, ends: lastWords, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
@@ -756,10 +775,14 @@ const NIGHT_HEAD = [
 /** The game of --room in one line: what it was, what came of it, and how long those who had no trouble themselves saw nothing happen, in seconds: by what the page told them, and without a word. */
 function roomRow(number: string, result: Result): string {
   const { scene, players, partings = [], ends = [], different, took = 0 } = result, isTroubled = (i: number): boolean => [scene.cut, scene.reload, scene.sleep, scene.least, scene.tired, scene.slower, scene.snip, scene.close, scene.leave].some(text => eventsFor(i, text).length > 0)
-  const longest = (isTold: boolean): string => round(Math.max(0, ...players.flatMap(({ report }, i) => (isTroubled(i) ? [] : report?.stood.filter(stood => stood.isTold === isTold && !isStall(result, report.since + stood.at, stood.ms)).map(({ ms }) => ms / 1000) ?? []))), 1)
-  const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
-  const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of')), ...partings.map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
-  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, troubles.join('; ') || 'no trouble', `stood ${longest(false)}, told ${longest(true)}`,
+  const longest = (isTold: boolean): string => {
+    const all = players.flatMap(({ report }, i) => (isTroubled(i) ? [] : report?.stood.filter(stood => stood.isTold === isTold && !isStall(result, report.since + stood.at, stood.ms)).map(({ at, ms }) => ({ i, at, ms })) ?? []))
+    const most = all.reduce((most, one) => (one.ms > most.ms ? one : most), { i: 0, at: 0, ms: 0 })
+    return `${round(most.ms / 1000, 1)}${most.ms > 1000 ? ` (${most.i} at ${round(most.at / 1000)} s)` : ''}`
+  }
+  const troubles = (['cut', 'reload', 'sleep', 'leave', 'close', 'watch', 'behind', 'slower', 'least', 'tired', 'cheat', 'crash', 'snip', 'pause', 'back', 'flip', 'another', 'wait'] as const).flatMap(name => (scene[name] && scene[name] !== '0' ? [`${name} ${scene[name]}`] : []))
+  const faults = [...ends.map(text => `ENDED ${text.replace(/\s+/g, ' ').slice(0, 400)}`), ...different.filter(text => !text.startsWith('the program of')), ...(scene.flip ? [] : partings).map(({ who, frame, how, differences }) => `${who} PARTED in ${frame}, back ${how}: ${differences.replace(/\s+/g, ' ').slice(0, 300)}`)]
+  return [`room ${number}`, `${scene.lines.split(',').length}+${scene.computers ?? 0}${scene.isTeams ? ' teams' : ''}`, scene.isLarge ? 'optimized' : 'original', `map ${scene.map}`, `${round(took)} of ${result.seconds} s`, `${troubles.join('; ') || 'no trouble'}${scene.flip ? `; healed ${partings.length} times` : ''}`, `stood ${longest(false)}, told ${longest(true)}`,
     `ends ${players.map(({ report, isClosed }) => (report ? report.over ?? 'there' : isClosed ? 'closed' : 'NO END')).join(' ')}${changesOf(result)}`, faults.join(' | ') || 'good'].join('\t')
 }
 
