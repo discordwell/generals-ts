@@ -24,8 +24,10 @@ const LOOKS: u32 = 8;
 const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
 
-/// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter.
-const GRAIN: f32 = 0.72;
+/// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter: blades of grass the most. Measured with tools/draw/outline.ts, so that units stand out as before.
+fn grain(kind: Kind) -> f32 {
+    if kind == Kind::Grass { 0.56 } else { 0.68 }
+}
 
 /// One of the map's tiles, as the page has seen it
 #[repr(C)]
@@ -127,7 +129,11 @@ impl Own {
                 let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else { return [[-1.0; 4]; 3] };
                 // Patches are either of the one colour or of the other. Other grounds have one colour, and go only a little way from the other one.
                 let back = if is_patchy(kind) { 2.0 + self.shares.get(kind as usize).copied().unwrap_or(0.0) } else { 0.35 };
-                [[layer as f32, 1.0 / kind.extent(), 0.0, GRAIN * class.fine], [r, g, b, class.broad], [u, v, w, back]]
+                [
+                    [layer as f32, 1.0 / kind.extent(), 0.0, grain(kind) * class.fine],
+                    [r, g, b, if kind == Kind::Grass { 0.85 } else { 1.0 } * class.broad],
+                    [u, v, w, back],
+                ]
             })
             .collect();
         let table = self.table.get_or_insert_with(|| Table::new(ROW, gl::RGBA32F));

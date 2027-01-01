@@ -241,7 +241,7 @@ impl Brush {
         let (dry, lush) = (self.clouds(5, 5, 0.6, 95), self.clouds(6, 4, 0.55, 96));
         let stands = |at: usize| (1.0 - 0.95 * bunches.near.points[at]).max(0.0) * (0.5 + 0.5 * bunches.whose.points[at]) + 0.25 * lush.points[at];
         for at in 0..self.size * self.size {
-            sheet.height.points[at] = 0.5 * wide.points[at] + 0.15 * soil.points[at] + 0.9 * stands(at);
+            sheet.height.points[at] = 0.5 * wide.points[at] + 0.15 * soil.points[at] + 0.6 * stands(at);
             sheet.value.points[at] = -0.5 + 0.2 * soil.points[at];
             sheet.tone.points[at] = 0.6 + 0.3 * soil.points[at];
         }
@@ -267,7 +267,7 @@ impl Brush {
                 turn,
                 dice.between(-0.8, 0.8),
                 [length, self.points(0.19)],
-                0.35 + 0.5 * stands + 0.3 * late,
+                0.25 + 0.35 * stands + 0.2 * late,
                 [bright - 0.55, bright + 0.35],
                 tone,
             );
