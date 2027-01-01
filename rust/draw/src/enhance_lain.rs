@@ -11,7 +11,7 @@ const GROWS: f32 = 80.0;
 /// Seconds in which it falls off
 const FALLS: f32 = 1.3;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
-const MOST: [f32; 2] = [0.6, 0.72];
+const MOST: [f32; 2] = [0.8, 0.76];
 /// So much is the shader told.
 const WHOLE: f32 = 65535.0;
 /// So many it remembers while nobody sees them.
@@ -59,11 +59,13 @@ impl Lain {
         }
         let is_begin = clock - self.begun < 4000;
         for ((unit, name), &row) in units.iter_mut().zip(names).zip(before) {
-            let is_same = |place: [f32; 3]| (0..3).all(|k| (place[k] - unit.place[k]).abs() < 0.03);
+            let is_same = |place: [f32; 3]| (0..3).all(|k| (place[k] - unit.place[k]).abs() < 0.1);
+            // A hull on its springs is never quite still: below a degree and a half it counts as that, and a shot shakes it more. The same turn has two signs.
+            let is_turned = |turn: [i16; 4]| (0..4).map(|k| turn[k] as f32 * unit.turn[k] as f32).sum::<f32>().abs() < 0.999_91 * 32767.0 * 32767.0;
             let stood = match (old_units.get(row as usize), self.old.get(row as usize)) {
                 (Some(old), Some(&Stood(stood, is_guess))) => {
                     let is_hit = unit.tint.iter().zip(old.tint).any(|(now, old)| now.abs_diff(old) > 1200);
-                    if !is_same(old.place) || unit.turn != old.turn {
+                    if !is_same(old.place) || is_turned(old.turn) {
                         if is_guess { 0.0 } else { stood.min(BEGINS + GROWS) - seconds * (BEGINS + GROWS) / FALLS }
                     } else if is_hit {
                         stood.min(BEGINS + 0.35 * GROWS)
@@ -114,7 +116,7 @@ float wildAt(vec2 p) {
   return mix(mix(chanceAt(whole), chanceAt(whole + vec2(1., 0.)), part.x), mix(chanceAt(whole + vec2(0., 1.)), chanceAt(whole + 1.), part.x), part.y);
 }
 /// As bright as on the ground: enhance_snow.rs
-vec3 snow = vec3(1., 1.03, 1.07);
+vec3 snow = vec3(1.13, 1.16, 1.2);
 float coverAt(vec3 n, float his) {
   if (lain == 0. || n.z < .25) return 0.;
   vec2 at = world.xy + .37 * world.z;
@@ -134,7 +136,7 @@ mod tests {
     #[test]
     fn snow_grows_on_who_stands_and_falls_off_when_he_goes() {
         let mut lain = Lain { is_winter: true, ..Lain::default() };
-        let tank = Unit { house: 3, place: [5.0, 5.0, 0.0], ..Unit::default() };
+        let tank = Unit { house: 3, place: [5.0, 5.0, 0.0], turn: [0, 0, 0, 32767], ..Unit::default() };
         let mut before = tank;
         let mut much = |clock: u32, place: [f32; 3], is_new: bool| {
             let mut units = [Unit { place, ..tank }];

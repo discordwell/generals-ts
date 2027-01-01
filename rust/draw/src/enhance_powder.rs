@@ -139,13 +139,13 @@ impl Powder {
             return;
         }
         for number in 0..3 {
-            let (far, life) = (0.9 + 0.35 * number as f32, self.dice.between(24.0, 36.0));
+            let (far, life) = (2.0 + 0.6 * number as f32, self.dice.between(24.0, 36.0));
             self.throw(Grain {
                 place: [place[0] + way[0] * far, place[1] + way[1] * far, place[2]],
                 velocity: [way[0] * 0.05, way[1] * 0.05, 0.012],
-                size: 0.7 + 0.25 * number as f32,
-                growth: 0.045,
-                alpha: 0.34 - 0.07 * number as f32,
+                size: 1.5 + 0.5 * number as f32,
+                growth: 0.07,
+                alpha: 0.95 - 0.15 * number as f32,
                 life,
                 drag: 0.95,
                 ..Grain::default()
@@ -290,7 +290,7 @@ impl Powder {
     fn show(&mut self, light: Vector) {
         // Whiter than the light of a low sun
         let bright = light.iter().sum::<f32>() / 3.0;
-        let colour: [u8; 3] = std::array::from_fn(|k| ((0.35 * light[k] + 0.65 * bright) * [1.0, 1.04, 1.1][k] * 255.0).min(255.0) as u8);
+        let colour: [u8; 3] = std::array::from_fn(|k| ((0.35 * light[k] + 0.65 * bright) * [1.1, 1.14, 1.2][k] * 255.0).min(255.0) as u8);
         self.puffs.clear();
         self.puffs.extend(self.grains.iter().map(|grain| {
             let young = (grain.age / 3.0).min(1.0);
