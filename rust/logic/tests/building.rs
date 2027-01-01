@@ -483,6 +483,37 @@ fn an_upgrade_is_for_all() {
     }
 }
 
+/// Whoever waits at a warehouse and is gone before he has another turn, as a worker who dies of poison, does not keep his place there. It was taken for ever, and with each of them fewer could load.
+#[test]
+fn who_is_gone_keeps_no_place_at_a_warehouse() {
+    for order in [Order::Exact, FAST] {
+        let mut b = base(order);
+        let center = b.have(b.center, 0.0, 0.0);
+        b.w.now(center, |w| economy::onBuildComplete(w, center));
+        let warehouse = b.put(b.warehouse, 0, 200.0, 0.0);
+        let dock = b.w[warehouse].m_behaviors.iter().find_map(|it| it.down::<SupplyWarehouseDockUpdate>()).unwrap();
+        let hasPlace = |b: &Base, number: u32| b.w[dock].m_approachPositionOwners.iter().any(|owner| owner.0 as u32 == number);
+        let begin = |b: &mut Base| {
+            let truck = b.put(b.truck, 1, 30.0, 30.0);
+            b.w.now(truck, |w| {
+                let ai = Object::getSupplyTruckAI(w, truck).unwrap();
+                SupplyTruckInterface::setForceWantingState(w, ai, true)
+            });
+            truck
+        };
+        let truck = begin(&mut b);
+        let number = b.w.number(truck);
+        b.until(20 * SECOND, |b| hasPlace(b, number));
+        b.w.now(truck, |w| TheGameLogic_destroyObject(w, truck));
+        b.until(3, |b| !b.w.isThere(truck));
+        assert!(!hasPlace(&b, number), "{order:?}");
+        // And so the next one gets it.
+        let next = begin(&mut b);
+        b.until(40 * SECOND, |b| b.w[dock].m_boxesStored < 10);
+        assert!(b.w.isThere(next))
+    }
+}
+
 /// A dozer that has nothing to do for a while repairs what is broken near by.
 #[test]
 fn a_dozer_repairs() {

@@ -394,14 +394,17 @@ pub fn onEnter(w: &mut W, ai: Ai) -> StateReturn {
     DOCK.setGoalObject(w, states, Some(dockWithMe));
     DOCK.initDefaultState(w, states)
 }
-/// For whatever reason, we are leaving the AI_DOCK state.
-pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
+/// AIDockMachine::halt: We need to say goodbye, or we will leave our spot taken forever. Also of somebody who goes for good: his states are deleted, and nobody exits them.
+pub fn halt(w: &mut W, ai: Ai) {
     let states = AIStateMachine::states(w, ai);
     if std::mem::take(&mut w[states].m_hasMachine) {
-        // AIDockMachine::halt: We need to say goodbye, or we will leave our spot taken forever.
         tellDock(w, states, DockInterface::cancelDock);
         DOCK.halt(w, states)
     }
+}
+/// For whatever reason, we are leaving the AI_DOCK state.
+pub fn onExit(w: &mut W, ai: Ai, _: StateExitType) {
+    halt(w, ai);
     // stop ignoring our goal object
     w[ai].m_canPathThroughUnits = false;
     w[ai].m_ignoreObstacleID = ObjectID::INVALID_ID

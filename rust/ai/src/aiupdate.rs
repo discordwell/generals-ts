@@ -60,6 +60,13 @@ impl AIUpdateInterface {
     const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| Self::constructor(w, own(this))),
         destructor: Some(|w, this| Self::destructor(w, own(this))),
+        // Of his states only this one has something outside that somebody else waits for.
+        onEnd: Some(|w, this| {
+            let Some(me) = w.owner::<_, Object>(this) else { return };
+            let mut w = w.be(me);
+            let this = w.mine(own::<Self>(this));
+            crate::aidock::halt(&mut w, this)
+        }),
         onObjectCreated: Some(|w, this| Self::onObjectCreated(w, own(this))),
         loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         update: Some(|w, this| Self::update(w, this.cast())),
