@@ -19,7 +19,8 @@
 // Translated to TypeScript and changed: VictoryConditions.h and VictoryConditions.cpp.
 
 import {
-  AudioEventRTS, VICTORY_BY_EVENTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, Relationship, SetInGameChatType, SubsystemInterface, VictoryType,
+  AudioEventRTS, VICTORY_BY_EVENTS, G, InGameChatType, KindOfType, MAKE_KINDOF_MASK, MAX_PLAYER_COUNT, MAX_SLOTS, NAMEKEY, type Player, PopulateInGameDiplomacyPopup, ROWS, Relationship, SetInGameChatType, SubsystemInterface,
+  VictoryType,
 } from './all.ts'
 
 const { VICTORY_NOBUILDINGS, VICTORY_NOUNITS } = VictoryType
@@ -53,6 +54,8 @@ export abstract class VictoryConditionsInterface extends SubsystemInterface {
 
   /** players have been created - cache the ones of interest */
   abstract cachePlayerPtrs(): void
+  /** a game is loaded: who has fallen already? */
+  abstract keepFallen(): void
 
   abstract isLocalAlliedVictory(): boolean
   abstract isLocalAlliedDefeat(): boolean
@@ -157,6 +160,15 @@ export class VictoryConditions extends VictoryConditionsInterface {
         SetInGameChatType(InGameChatType.INGAME_CHAT_EVERYONE) // can't chat to allies after death.  Only to other observers.
       }
     }
+  }
+
+  /**
+   * Not in the C++, where whoever had fallen before a game was saved is beaten once more when it is loaded, with a line of words and a sound: of eight that is at most seven, of sixty-four some fifty at once. With
+   * eight it stays so. Of who sits here the usual way goes on, which shows him the map.
+   */
+  keepFallen(): void {
+    if (this.m_players.filter(Boolean).length <= ROWS) return
+    for (const [i, player] of this.m_players.entries()) if (player && !player.isLocalPlayer() && player.m_isPlayerDead) this.m_isDefeated[i] = true
   }
 
   hasAchievedVictory(player: Player | null): boolean {

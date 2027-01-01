@@ -685,6 +685,20 @@ const balanceID = 'B'
 /** And only a game whose host lets the camera go farther out than usual */
 const reachID = 'Z'
 
+/**
+ * How many slots the settings of a game name. Not in the C++, which has eight: of those behind them only as many as are not closed. So a game of eight is the same on a page that has room for more.
+ * In a room for more than eight two may play with colors that no game of eight has: then there is a ninth slot, closed or not, by which both engines know that.
+ */
+export function slotsOf(game: GameInfo): number {
+  const hasMoreColors = Array.from({ length: ROWS }, (_, i) => game.getConstSlot(i)).some(slot => slot?.isOccupied() && slot.getColor() >= ROWS)
+  const least = Math.min(MAX_SLOTS, hasMoreColors ? ROWS + 1 : ROWS)
+  let count = MAX_SLOTS
+  while (count > least && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
+  return count
+}
+/** The number of a place as it stands behind the names of scripts and teams, with as many digits as the last slot has, as in the Rust engine (m_digits): else "A1" of place 2 would be "A" of place 12. */
+export const numberOfPlace = (place: number): string => `${place}`.padStart(G.TheGameInfo ? `${slotsOf(G.TheGameInfo) - 1}`.length : 1, '0')
+
 export function GameInfoToAsciiString(game: GameInfo | null): string {
   if (!game) return ''
 
@@ -699,12 +713,7 @@ export function GameInfoToAsciiString(game: GameInfo | null): string {
   // add player info for each slot
   optionsString += slotListID
   optionsString += '='
-  // Not in the C++, which has eight: of those behind them only as many as are not closed. So a game of eight is the same on a page that has room for more.
-  // In a room for more than eight two may play with colors that no game of eight has: then there is a ninth slot, closed or not, by which both engines know that.
-  const hasMoreColors = Array.from({ length: ROWS }, (_, i) => game.getConstSlot(i)).some(slot => slot?.isOccupied() && slot.getColor() >= ROWS)
-  const least = Math.min(MAX_SLOTS, hasMoreColors ? ROWS + 1 : ROWS)
-  let count = MAX_SLOTS
-  while (count > least && game.getConstSlot(count - 1)?.getState() === SlotState.SLOT_CLOSED) --count
+  const count = slotsOf(game)
   for (let i = 0; i < count; ++i) {
     const slot = game.getConstSlot(i)
 

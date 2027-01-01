@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, populateRandomSideAndColor, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, numberOfPlace, populateRandomSideAndColor, SightingInfo, Squad, VictoryConditions, VictoryType, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
@@ -189,6 +189,51 @@ test('the settings of a match of sixty-four can be read behind a menu for eight,
     }
   } finally {
     Object.assign(G, before)
+  }
+})
+
+test('who had fallen before a match of many was saved is not said to be beaten again when it is loaded, and who falls behind it is', () => {
+  const names = ['TheGameLogic', 'ThePartitionManager', 'TheGameClient', 'TheInGameUI', 'TheAudio', 'TheGameInfo', 'TheRecorder', 'TheNameKeyGenerator'] as const, before = Object.fromEntries(names.map(name => [name, G[name]])), said: string[] = []
+  Object.assign(G, {
+    TheGameLogic: { getFrame: () => 54000 }, ThePartitionManager: { revealMapForPlayerPermanently: () => {} }, TheGameClient: { updateFakeDrawables: () => {} }, TheAudio: { addAudioEvent: () => 0 }, TheGameInfo: null,
+    TheInGameUI: { message_AsciiString: (_label: string, name: string) => void said.push(name) }, TheRecorder: { isMultiplayer: () => true }, TheNameKeyGenerator: { nameToKey: () => -1 },
+  })
+  try {
+    for (const [count, expected] of [[64, ['42']], [8, ['2', '4', '6', '8', '5']]] as const) {
+      const standing = new Set(Array.from({ length: count }, (_, i) => i + 1).filter(i => i === 1 || i % 2 === 1 || i === 42))
+      const players = Array.from({ length: count }, (_, i) => ({
+        m_isPlayerDead: !standing.has(i + 1), isLocalPlayer: () => i === 0, hasAnyBuildings_KindOfMaskType: () => standing.has(i + 1), getPlayerIndex: () => i + 1, getPlayerDisplayName: () => `${i + 1}`,
+        getPlayerNameKey: () => 0, killPlayer: () => {}, getRelationship: () => 0, getDefaultTeam: () => null,
+      })) as unknown as Player[]
+      const victory = new VictoryConditions()
+      victory.setVictoryConditions(VictoryType.VICTORY_NOBUILDINGS)
+      players.forEach((player, i) => (victory.m_players[i] = player))
+      victory.m_localSlotNum = 0
+      victory.keepFallen()
+      said.length = 0
+      victory.update()
+      standing.delete(count === 64 ? 42 : 5)
+      victory.update()
+      assert.deepEqual(said, expected)
+    }
+  } finally {
+    Object.assign(G, before)
+  }
+})
+
+test('the names of scripts and teams have as many digits for a place as in the Rust engine, or whoever loads a match of many does not find those of its first ten places', () => {
+  const before = G.TheGameInfo
+  try {
+    for (const [players, names] of [[2, ['2', '7']], [8, ['2', '7']], [10, ['2', '9']], [11, ['02', '10']], [64, ['02', '63']]] as const) {
+      const game = new SkirmishGameInfo()
+      for (let i = 0; i < players; i++) game.getSlot(i)!.setState(SlotState.SLOT_MED_AI)
+      G.TheGameInfo = game
+      assert.deepEqual([2, Number(names[1])].map(numberOfPlace), names)
+    }
+    G.TheGameInfo = null
+    assert.equal(numberOfPlace(2), '2', 'a mission')
+  } finally {
+    G.TheGameInfo = before
   }
 })
 

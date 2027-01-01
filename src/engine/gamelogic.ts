@@ -2588,6 +2588,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   /** Load post process entry point */
   loadPostProcess(): void {
+    G.TheVictoryConditions!.keepFallen()
     //
     // the act of loading objects can (theoretically) as a side effect create other objects,
     // our m_nextObjID that we maintain to give objects unique ID is also continually

@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Player.h, Player.cpp.
 
-import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden, isNoEnemy, noteAttack, Pro, orTruce, sciencesOfOwnUnits, type SpecialPowerModuleInterface } from './all.ts'
+import { AIGroup, AIPlayer, AISkirmishPlayer, ALL_PLANS, AcademyStats, AllowPlayerRelationship, AudioEventRTS, AutoDepositUpdate, BattlePlanBonuses, BattlePlanStatus, BuildListInfo, BuildableStatus, CanEnterType, CommandSourceType, Coord3D, Dict, DisabledType, DistanceCalculationType, Energy, EvaMessage, G, GameDifficulty, GameMakeColor, GameMessage, GameMessage_Type, Handicap, IterOrderType, KEYNAME, KINDOFMASK_NONE, KindOfMaskType, KindOfType, LOGICFRAMES_PER_SECOND, MAKE_KINDOF_MASK, MAX_GENERIC_SCRIPTS, MAX_PLAYER_COUNT, MaxHealthChangeType, MissionStats, Money, NAMEKEY, NO_HOTKEY_SQUAD, NUM_HOTKEY_SQUADS, NameKeyType, Object, ObjectID, ObjectScriptStatusBit, ObjectStatusTypes, PartitionFilterAcceptByKindOf, PlayerTemplate, PlayerType, ProductionUpdate, REAL_TO_INT, REAL_TO_INT_CEIL, RGBColor, RTS, type Ref, Relationship, ResourceGatheringManager, ScienceAvailabilityNames, ScienceAvailabilityType, ScienceType, ScoreKeeper, Snapshot, SpecialPowerTemplate, SpecialPowerType, Squad, TEAM_ID_INVALID, TEST_KINDOFMASK_MULTI, Team, TeamPrototype, TeamRelationMap, TheKey_multiplayerStartIndex, TheKey_playerColor, TheKey_playerDisplayName, TheKey_playerFaction, TheKey_playerIsHuman, TheKey_playerIsPreorder, TheKey_playerIsSkirmish, TheKey_playerName, TheKey_playerNightColor, TheKey_playerStartMoney, TheKey_skirmishDifficulty, TheKey_teamAllClearScript, TheKey_teamEnemySightedScript, TheKey_teamGenericScriptHook, TheKey_teamName, TheKey_teamOnCreateScript, TheKey_teamOnDestroyedScript, TheKey_teamOnIdleScript, TheKey_teamOnUnitDestroyedScript, TheKey_teamOwner, TheKey_teamProductionCondition, ThingTemplate, TimeOfDay, TunnelTracker, Upgrade, UpgradeMaskType, UpgradeStatusType, UpgradeTemplate, ValueOrThreat, VeterancyLevel, Waypoint, WeaponBonusConditionType, Xfer, XferMode, XferType, compareNoCase, format, isNetworkGame, ref, refTo, Large, foundBuilding, hasEnough, isForbidden, isPowerForbidden, isNoEnemy, noteAttack, numberOfPlace, Pro, orTruce, sciencesOfOwnUnits, type SpecialPowerModuleInterface } from './all.ts'
 
 const fround = Math.fround
 
@@ -815,7 +815,7 @@ export class Player extends Snapshot {
       if (sides.getNumSkirmishSides() > 0) {
         // Human player gets scripts from CIVILIAN player.
         // m_mpStartIndex is still the one of the game before.
-        const mySide = 'Civilian'
+        const mySide = 'Civilian', number = numberOfPlace(this.m_mpStartIndex)
         let i: number
         let found = false
         let qualTemplatePlayerName = ''
@@ -823,15 +823,13 @@ export class Player extends Snapshot {
           const templateName = sides.getSkirmishSideInfo(i)!.getDict()!.getAsciiString(TheKey_playerFaction.key())
           pt = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY(templateName))
           if (pt && pt.getSide() === mySide) {
-            qualTemplatePlayerName = `${sides.getSkirmishSideInfo(i)!.getDict()!.getAsciiString(TheKey_playerName.key())}${this.m_mpStartIndex}`
+            qualTemplatePlayerName = `${sides.getSkirmishSideInfo(i)!.getDict()!.getAsciiString(TheKey_playerName.key())}${number}`
             found = true
             break
           }
         }
         if (found && sides.getSkirmishSideInfo(i)!.getScriptList()) {
-          const qualifier = `${this.m_mpStartIndex}`
-
-          const scripts = sides.getSkirmishSideInfo(i)!.getScriptList()!.duplicateAndQualify(qualifier, qualTemplatePlayerName, pname)
+          const scripts = sides.getSkirmishSideInfo(i)!.getScriptList()!.duplicateAndQualify(number, qualTemplatePlayerName, pname)
           sides.getSideInfo(this.getPlayerIndex())!.getScriptList()?.destroy()
           sides.getSideInfo(this.getPlayerIndex())!.setScriptList(scripts)
           sides.getSkirmishSideInfo(i)!.getScriptList()!.destroy()
@@ -847,7 +845,7 @@ export class Player extends Snapshot {
     if (skirmish && !G.TheGameLogic!.m_onlyShows) {
       // Copy and qualify scripts, and teams.
 
-      const mySide = this.getSide()
+      const mySide = this.getSide(), number = numberOfPlace(this.m_mpStartIndex)
       let skirmishNdx: number
       let found = false
       let qualTemplatePlayerName = ''
@@ -855,7 +853,7 @@ export class Player extends Snapshot {
         const templateName = sides.getSkirmishSideInfo(skirmishNdx)!.getDict()!.getAsciiString(TheKey_playerFaction.key())
         pt = G.ThePlayerTemplateStore!.findPlayerTemplate(NAMEKEY(templateName))
         if (pt && pt.getSide() === mySide) {
-          qualTemplatePlayerName = `${sides.getSkirmishSideInfo(skirmishNdx)!.getDict()!.getAsciiString(TheKey_playerName.key())}${this.m_mpStartIndex}`
+          qualTemplatePlayerName = `${sides.getSkirmishSideInfo(skirmishNdx)!.getDict()!.getAsciiString(TheKey_playerName.key())}${number}`
           found = true
           break
         }
@@ -867,8 +865,7 @@ export class Player extends Snapshot {
 
       if (found) {
         this.m_playerName = qualTemplatePlayerName
-        const qualifier = `${this.m_mpStartIndex}`
-        const scripts = sides.getSkirmishSideInfo(skirmishNdx)!.getScriptList()!.duplicateAndQualify(qualifier, qualTemplatePlayerName, pname)
+        const scripts = sides.getSkirmishSideInfo(skirmishNdx)!.getScriptList()!.duplicateAndQualify(number, qualTemplatePlayerName, pname)
         const slist = sides.getSideInfo(this.getPlayerIndex())!.getScriptList()
         if (slist) slist.destroy()
         sides.getSideInfo(this.getPlayerIndex())!.setScriptList(scripts)
@@ -885,7 +882,7 @@ export class Player extends Snapshot {
         for (let i = 0; i < sides.getNumSkirmishTeams(); i++) {
           if (sides.getSkirmishTeamInfo(i)!.getDict()!.getAsciiString(TheKey_teamOwner.key()) === originalPlayerName) {
             const teamDict = sides.getSkirmishTeamInfo(i)!.getDict()!.clone()
-            let newName = `${teamDict.getAsciiString(TheKey_teamName.key())}${this.m_mpStartIndex}`
+            let newName = `${teamDict.getAsciiString(TheKey_teamName.key())}${number}`
 
             if (sides.findTeamInfo(newName)) continue
             teamDict.setAsciiString(TheKey_teamOwner.key(), pname)
@@ -905,7 +902,7 @@ export class Player extends Snapshot {
             for (const nameKey of nameKeys) {
               const tmpStr = teamDict.getAsciiString(nameKey, exists)
               if (exists.value && tmpStr !== '') {
-                newName = `${tmpStr}${this.m_mpStartIndex}`
+                newName = `${tmpStr}${number}`
                 teamDict.setAsciiString(nameKey, newName)
               }
             }
@@ -915,7 +912,7 @@ export class Player extends Snapshot {
               const keyName = `${KEYNAME(TheKey_teamGenericScriptHook.key())}${j}`
               const tmpStr = teamDict.getAsciiString(NAMEKEY(keyName), exists)
               if (exists.value && tmpStr !== '') {
-                newName = `${tmpStr}${this.m_mpStartIndex}`
+                newName = `${tmpStr}${number}`
                 teamDict.setAsciiString(NAMEKEY(keyName), newName)
               }
             }
