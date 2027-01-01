@@ -194,6 +194,43 @@ Object Bike
   Locomotor = SET_NORMAL Feet
 End
 ";
+const OUTPOST: &str = "
+Weapon Sign
+  PrimaryDamage = 0.1
+  AttackRange = 100
+  AcceptableAimDelta = 180
+  DelayBetweenShots = 1000
+End
+Object Outpost
+  KindOf = VEHICLE TRANSPORT SELECTABLE
+  VisionRange = 200
+  Geometry = BOX
+  GeometryMajorRadius = 12
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Sign
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = TransportContain ModuleTag_03
+    PassengersAllowedToFire = Yes
+    Slots = 2
+    AllowInsideKindOf = INFANTRY
+    InitialPayload = Guard 2
+  End
+  Behavior = AssaultTransportAIUpdate ModuleTag_04
+    MembersGetHealedAtLifeRatio = 0.5
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 
 fn inside(w: &W, house: Obj) -> u32 {
@@ -412,6 +449,24 @@ fn men_in_a_house_shoot_where_the_house_is_told_to() {
         f.w.now(house, |w| AIGroup_groupAttackPosition(w, &[house], Some(Coord3D { x: 75.0, y: 75.0, z: 0.0 }), NO_MAX_SHOTS_LIMIT, PLAYER));
         logic::update(&mut f.w);
         assert_eq!(f.w[f.w[guard].m_ai.unwrap()].getCurrentStateID(), AIStateType::AI_ATTACK_POSITION.0 as u32, "{game:?}")
+    }
+}
+
+/// One that lets its soldiers out for an assault is told to attack, with a weapon that lets nobody out: those inside shoot. With 60 steps a second it called its attack off before the first shot.
+#[test]
+fn soldiers_in_a_vehicle_shoot_at_whom_it_attacks() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{GUARDS}{OUTPOST}"));
+        let players = f.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
+        // A house, which nobody attacks by himself
+        let (outpost, house) = (f.put(b"Outpost", 1, 200.0, 200.0), f.put(b"Tunnel", 0, 260.0, 200.0));
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        assert_eq!(f.inside(outpost), 2, "{game:?}");
+        f.w.now(outpost, |w| AIGroup_groupAttackObject(w, &[outpost], house, NO_MAX_SHOTS_LIMIT, PLAYER));
+        // The vehicle's own weapon does a tenth, and each of them 10.
+        f.until(1, "they shoot at the house", |w| w[Object::getActiveBody(w, house).unwrap()].m_currentHealth < 495.0)
     }
 }
 

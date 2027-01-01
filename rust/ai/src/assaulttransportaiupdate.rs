@@ -126,11 +126,14 @@ impl AssaultTransportAIUpdate {
             Self::giveFinalOrders(w, this);
             return UPDATE_SLEEP_FOREVER;
         }
-        Self::forgetWhoIsGone(w, this);
-        Self::takeWhoIsNew(w, this);
-        if Self::isAttackPointless(w, this) {
-            AIUpdateInterface::aiIdle(w, this.up(), CMD_FROM_AI);
-            return UPDATE_SLEEP_NONE;
+        // Who shoots from inside by order of the player is no longer one of its own. That is noticed of one in a frame, and with the second one it calls its attack off: with 60 steps too not before it has fired once.
+        if beginsFrame(w, w[attackOf(w, this.up())].m_beganIn) {
+            Self::forgetWhoIsGone(w, this);
+            Self::takeWhoIsNew(w, this);
+            if Self::isAttackPointless(w, this) {
+                AIUpdateInterface::aiIdle(w, this.up(), CMD_FROM_AI);
+                return UPDATE_SLEEP_NONE;
+            }
         }
         // If we're already in the process, reacquire the designated target again... see if it's still alive.
         let designatedTarget = w.findObjectByID(w[this].m_designatedTarget).filter(|it| !w[*it].isEffectivelyDead());
