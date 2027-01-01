@@ -171,6 +171,11 @@ test('a machine that nobody can call calls the relay: with its secret, for every
     for (const socket of sockets) socket.destroy()
     await until(() => machines.stateOf('abcd-1') !== null, 'it has not called again')
     await until(() => a.letters > before && line.letters().length > 0, 'no letter after the line had broken')
+    // When the program ends the line from its machine still stands. Its guests have to knock at another one at once.
+    a.die()
+    const died = Date.now()
+    await until(() => !machines.areThere, 'it still counts as there')
+    assert.ok(Date.now() - died < 1500, `it counted as there for ${Date.now() - died} ms`)
   } finally {
     clearInterval(clock)
     clearInterval(news)

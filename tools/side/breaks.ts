@@ -119,7 +119,7 @@ async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
   }
   const wasCalm = await calm(120), logged = log().length, began = Date.now()
   hurt()
-  let noticed: number | null = null, sentence = '', isHealed = false, page = ''
+  let noticed: number | null = null, sentence = '', isHealed = false, isWell = false, page = ''
   for (;; await sleep(250)) {
     const time = (Date.now() - began) / 1000, is = now()
     if (heal && !isHealed && time > heal[0]) {
@@ -129,7 +129,8 @@ async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
     if (is && is.at > began && is.troubles.length > 0) noticed ??= time
     if (is && is.at > began && is.colour !== 'well') sentence = is.text
     if (page === '' && time > 8) page = hasPage('r1') ? 'r1' : hasPage('r2') ? 'r2' : 'NOWHERE'
-    if ((!heal || isHealed) && time > (heal ? heal[0] : 0) + 15 && (isCalm() || time > 180)) break
+    isWell = isCalm()
+    if ((!heal || isHealed) && time > (heal ? heal[0] : 0) + 15 && (isWell || time > 180)) break
   }
   const lines = log().slice(logged), over = lines.findLast(line => /is back|well again|for \d/.test(line)), mended = over ? (Date.parse(over.slice(0, 20).replace(' ', 'T')) - began) / 1000 : null
   const endedAt = Date.now(), seen = beats().filter(({ at }) => at > began - 2000), players = [...new Set(seen.map(({ name }) => name))].map(name => {
@@ -148,7 +149,7 @@ async function trial({ what, hurt, heal, needs }: Break): Promise<void> {
     const edges = [...new Set(own.map(({ edge }) => edge.replace(/\d+:\d\d/g, 'M:SS')).filter(Boolean))]
     return `${name}: stood ${longest('ran')} s, heard nothing for ${longest('heard')} s${edges.length > 0 ? `, ${edges.join(' / ')}` : ''}`
   })
-  const row = [what, noticed === null ? 'not' : `${noticed.toFixed(0)} s`, isCalm() ? (mended === null ? '-' : `${mended.toFixed(0)} s`) : 'NOT', players.join('; '), sentence, lines.map(line => line.slice(11)).join('<br>'), page]
+  const row = [what, noticed === null ? 'not' : `${noticed.toFixed(0)} s`, isWell ? (mended === null ? '-' : `${mended.toFixed(0)} s`) : 'NOT', players.join('; '), sentence, lines.map(line => line.slice(11)).join('<br>'), page]
   rows.push(row)
   console.log(`\n${new Date().toISOString().slice(11, 19)} ${row.slice(0, 5).join(' | ')}${wasCalm ? '' : ' (it was not calm before)'}\n  ${lines.join('\n  ')}`)
   const text = ['| What | Noticed after | Well after | What the two players saw | The page beside the host | The log | That page by |', '|---|---|---|---|---|---|---|', ...rows.map(row => `| ${row.join(' | ')} |`)].join('\n')

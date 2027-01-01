@@ -6,8 +6,8 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import type { Socket } from 'node:net'
 import type { WebSocketLine } from './websocket.ts'
 
-/** What stands before each message on the first line: what the relay and the program that plays say to each other (src/net/machines.ts), that a guest waits under this number, and only that the relay is there. */
-export const SAID = 0, GUEST = 1, THERE = 2
+/** What stands before each message on the first line: what the relay and the program that plays say to each other (src/net/machines.ts), that a guest waits under this number, only that the relay is there, and that the program has ended, so that its guests need not wait until its last word is old. */
+export const SAID = 0, GUEST = 1, THERE = 2, GONE = 3
 /** Milliseconds: so long a guest waits for the line to the machine, and so often the machine hears that the relay is there. */
 const COMES = 5000, TELLS = 2000
 /** So much may wait for a guest whose line takes nothing. */
@@ -48,7 +48,11 @@ export class Called implements Way {
     this.line = line
     old?.close()
     line.isOurs = true
-    line.onMessage = bytes => { if (this.line === line && bytes[0] === SAID) this.hears.said(bytes.slice(1)) }
+    line.onMessage = bytes => {
+      if (this.line !== line) return
+      if (bytes[0] === SAID) this.hears.said(bytes.slice(1))
+      else if (bytes[0] === GONE) this.hears.gone()
+    }
     line.onGone = () => {
       if (this.line !== line) return
       this.line = null

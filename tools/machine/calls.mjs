@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { connect } from 'node:net'
 
-const SAID = 0, GUEST = 1
+const SAID = 0, GUEST = 1, GONE = 3
 /** Milliseconds: until it calls again, and without a word of the relay until it takes the line for dead. */
 const AGAIN = 1000, SILENT = 8000
 /** So often it asks which processes a relay has. */
@@ -80,7 +80,10 @@ function call(relay, isThere) {
     steer = open(`ws://127.0.0.1:${port}/steer`, {
       opened: line => line.send(key),
       message: bytes => far.send(Buffer.concat([Uint8Array.of(SAID), bytes])),
-      gone: () => setTimeout(steerIt, AGAIN),
+      gone() {
+        far.send(Uint8Array.of(GONE))
+        setTimeout(steerIt, AGAIN)
+      },
     })
   }
 }
