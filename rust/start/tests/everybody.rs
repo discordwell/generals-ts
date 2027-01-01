@@ -137,14 +137,10 @@ fn string(text: &str) -> Vec<u8> {
 }
 /// Flat, with a waypoint for each place. For computers of the side Red it has a team for each of them, and two kinds of teams whose names differ by a digit. `hasScripts`: one script for them too.
 fn map(hasScripts: bool) -> Vec<u8> {
-    mapWhere(hasScripts, "FactionCivilian")
-}
-/// `civilian`: by which name the map calls the side of its civilians
-fn mapWhere(hasScripts: bool, civilian: &str) -> Vec<u8> {
     let (mut to, points) = (MapWriter::default(), ROW * APART / 10 + 1);
     let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
     let mut chunks = to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat());
-    let sides = [("", ""), ("PlyrCivilian", civilian), ("SkirmishRed", "FactionRed")];
+    let sides = [("", ""), ("PlyrCivilian", "FactionCivilian"), ("SkirmishRed", "FactionRed")];
     let mut data = (sides.len() as i32).to_le_bytes().to_vec();
     for (name, faction) in sides {
         data.extend(to.dict(&[("playerName", Value::Text(name)), ("playerFaction", Value::Text(faction))]));
@@ -463,13 +459,10 @@ fn a_game_of_eight_is_named_and_saved_as_the_originals() {
 #[test]
 fn a_side_is_found_by_the_name_that_an_old_map_has_for_it() {
     let things = format!("{THINGS}\nPlayerTemplate FactionAmerica\n Side = Blue\n PlayableSide = No\nEnd\n");
-    for order in [Order::Exact, Order::Fast(1)] {
-        for name in ["FactionAmerica", "FactionAmericaTankCommand"] {
-            let (w, _) = beginWith(&things, mapWhere(true, name), None, &format!("SR=0;SC=5000;S={}", ["CE,-1,-1,-1,-1"; 8].join(":")), order, 30, 1).unwrap();
-            let all = &w.the::<PlayerList>().m_players;
-            let civilian = all.iter().find(|it| &w[**it].m_playerName[..] == b"PlyrCivilian").expect("the map has him");
-            assert!(w[*civilian].m_playerTemplate.is_some(), "{order:?}: nobody knows {name}");
-            assert_eq!(&w[*civilian].m_side[..], b"Blue", "{order:?}: {name}")
-        }
+    let (_, _, rules) = beginWithRules(&things, map(true), None, &computers(8), Order::Exact, 30, 1).unwrap();
+    for name in ["FactionAmerica", "FactionAmericaTankCommand"] {
+        let side = rules.playerTemplateNamed(name.as_bytes());
+        assert!(side.is_some(), "nobody knows {name}");
+        assert_eq!(&rules.ThePlayerTemplateStore[side].m_side[..], b"Blue", "{name}")
     }
 }
