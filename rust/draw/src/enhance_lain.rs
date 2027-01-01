@@ -23,6 +23,8 @@ const SLOWER: f32 = 2.0;
 const FALLS: f32 = 1.3;
 /// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
 const MOST: [f32; 2] = [0.5, 0.76];
+/// The same of sand, with which a unit looks like the ground on which it stands
+const MOST_SAND: [f32; 2] = [0.3, 0.9];
 /// So much is the shader told, and in the 16 bits above it a number that is its own, so that no two beside each other have the same patches.
 const WHOLE: f32 = 65535.0;
 /// So many it remembers while nobody sees them.
@@ -110,7 +112,7 @@ impl Lain {
             let most = match unit {
                 _ if unit.marks & CLEAN != 0 => 0.0,
                 _ if unit.house == 0 => 1.0,
-                _ => MOST[(unit.marks & STANDS != 0) as usize],
+                _ => [MOST, MOST_SAND][(self.what == Lying::Sand) as usize][(unit.marks & STANDS != 0) as usize],
             };
             let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * most;
             unit.controls = (much * WHOLE) as u32 | name.1.wrapping_mul(40503) << 16;
@@ -165,7 +167,7 @@ float coverAt(vec3 n, float his) {
   float wide = wildAt(lainAt * .13), wild = .45 * wide + .35 * wildAt(lainAt * .5) + .2 * wildAt(lainAt * 2.1);
   snow *= .9 + .2 * wide + .08 * wild;
   // Sand is a film that lets one see what is below, a little thicker here than there.
-  if (lying.w > 0.) return abs(lain) * .62 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * mix(1., .35, lain < 0. ? 1. : his);
+  if (lying.w > 0.) return abs(lain) * .78 * smoothstep(.35, .85, n.z) * smoothstep(.1, .75, wild) * mix(1., .35, lain < 0. ? 1. : his);
   // It lies thick where it lies, and its edge is soft.
   // From what is flat the wind takes some of it again.
   float cover = smoothstep(.0, .2, 1.15 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .3 * abs(lain) * smoothstep(.93, .99, n.z) - .95 * wild - .06);

@@ -552,8 +552,10 @@ impl Ground {
                 (0..256).filter(|&class| is(&self.own, class)).map(|class| counts[class as usize]).sum::<usize>() as f32 / self.own_cells.len() as f32
             };
             let sandy = self.sand_around(enhance_desert::BESIDE);
-            self.winter.begin(&self.head, &self.heights, sandy, part(Own::is_snow), part(Own::is_dry));
-            self.sand = self.own.sand(|class| counts[class as usize]);
+            let (snow, dry) = (part(Own::is_snow), part(Own::is_dry));
+            self.winter.begin(&self.head, &self.heights, sandy, snow, dry);
+            // Where there is more snow the wind carries that.
+            self.sand = self.own.sand(|class| counts[class as usize]).filter(|_| dry > snow);
             self.roads.look_again();
         }
     }

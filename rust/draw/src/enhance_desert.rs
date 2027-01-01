@@ -76,9 +76,10 @@ pub fn say(sand: Option<Vector>, [layer, scale]: [f32; 2], asked: u32) -> [[f32;
     sand.map_or([[0.0; 4]; 2], |[r, g, b]| [[r, g, b, strength(asked)], [layer, scale, 0.0, 0.0]])
 }
 
-/// How far the air trembles over the ground when the sun stands so high, 1 for right above, in points of a picture that is 1,080 high: at noon a little, and only where the ground is far away.
+/// How far the air trembles over the ground when the sun stands so high, 1 for right above, in points of a picture that is 1,080 high: a little when it is hot, and only where the ground is far away. On maps of the morning the sun
+/// stands at .3, at noon at .4 to .5.
 pub fn heat(high: f32, asked: u32) -> f32 {
-    [0.0, 0.55, 1.1][if asked == 0 { 1 } else { asked as usize - 1 }] * smooth(0.45, 0.75, high)
+    [0.0, 0.55, 1.1][if asked == 0 { 1 } else { asked as usize - 1 }] * smooth(0.36, 0.5, high)
 }
 
 const PIXEL: &str = "
@@ -95,6 +96,13 @@ float rippled() { return shown() * mix(1., .72, smoothstep(.1, .28, length(right
 /// Where sand meets something else it runs out in tongues that lie with the wind.
 float streaked(float ragged) { return .5 * ragged + 1.1 * (texture(wide, vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x))) * AWAY).w - .5); }
 
+/// A crack in baked earth is the darkest that there is of its picture, and hardly leans: else the sun on its one side would make a ridge of it.
+void crack(inout Soil soil, float bright) {
+  float deep = smoothstep(.3, .12, bright);
+  soil.colour *= 1. - .5 * deep;
+  soil.lean *= 1. - .6 * deep;
+}
+
 /// The ground lies as the wind has left it.
 void windOn(inout Soil soil, vec3 dry) {
   vec4 here = texture(lies, world.xy * winter[3].xy + winter[3].zw); // which way it goes up, how deep what was blown here is, how far it lies above its surroundings
@@ -104,14 +112,14 @@ void windOn(inout Soil soil, vec3 dry) {
   if (blown > 0. && desert[1].x >= 0.) {
     vec4 look; vec2 ripple;
     lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
-    Soil sand = Soil(desert[0].rgb * (1. + .1 * (look.x * 2. - 1.)), vec3(-.4 * rippled() * ripple, 0.), look.z, 0.);
+    Soil sand = Soil(desert[0].rgb * (1. + .2 * (look.x * 2. - 1.)), vec3(-.4 * rippled() * ripple, 0.), look.z, 0.);
     blown *= .9;
     soil.colour = mix(soil.colour, sand.colour, blown);
     soil.lean = mix(soil.lean, sand.lean, blown);
   }
   soil.lean.xy -= slope * max(loose, .25 * dry.y) * shown() * desert[0].w;
-  // Crests are dry and pale, in the hollows lies what is coarse and dark.
-  soil.colour *= 1. + .07 * (here.w - .5) * loose;
+  // Crests are dry and pale, in the hollows lies what is coarse and dark. What leans throws back less light on the whole: that is given back, for units are darker than the sand, and stand out by it.
+  soil.colour = mix(soil.colour * (1. + loose * (.02 + .07 * (here.w - .5))), vec3(1.), .02 * loose);
   float veil = .5 * lively[MOODS - 1].y * veilAt(2.5) * (dry.x + .7 * dry.y);
   soil.colour = mix(soil.colour, desert[0].rgb * 1.15, .3 * veil);
   soil.lean *= 1. - .5 * veil;
