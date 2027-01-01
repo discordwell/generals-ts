@@ -552,6 +552,13 @@ fn buildAPiece(w: &mut Now, dozer: Obj, goalObject: Obj, progress: Real, framesT
     if w[goalObject].isDestroyed() && w.isOptimized() || !w[goalObject].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) {
         return;
     }
+    // Here he finds out that somebody hides in this place. The site goes, and the money comes back: once, also when what is left of it lies there for a while.
+    if w[goalObject].m_constructionPercent == 0.0 && !isRebuild && BuildAssistant::isSomebodyHidden(w, goalObject) {
+        if !w[goalObject].isEffectivelyDead() {
+            BuildAssistant::cancelConstruct(w, goalObject)
+        }
+        return;
+    }
     let id = w.getID(dozer);
     let goal = &mut w[goalObject];
     goal.m_constructionPercent += progress;
@@ -715,6 +722,7 @@ pub fn constructBy<T: Dozer>(
         use BuildAssistant_LocalLegalToBuildOptions as Options;
         let options = Options::CLEAR_PATH.0 | Options::NO_OBJECT_OVERLAP.0;
         let options = if isComputer { options } else { options | Options::TERRAIN_RESTRICTIONS.0 | Options::SHROUD_REVEALED.0 };
+        let options = options | BuildAssistant::hiddenOnes(w, owningPlayer);
         if BuildAssistant::isLocationLegalToBuild(w, pos, what, angle, options, Some(dozer), None) != LegalBuildCode::LBC_OK {
             return None;
         }

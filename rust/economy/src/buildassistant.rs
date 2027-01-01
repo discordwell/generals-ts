@@ -242,6 +242,33 @@ impl BuildAssistant {
             }
         }
     }
+    /// He hides, and whoever wants to build here has not found him.
+    fn isUnknown(w: &W, them: Obj, relation: Relationship) -> bool {
+        let is = |status| w[them].testStatus(status);
+        relation != Relationship::ALLIES
+            && is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
+            && !is(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
+            && !is(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
+    }
+    /// Where a player is told only what he can see (Rules::known), a person who builds is not told at once that somebody hides in that place: whoever asked for one place after the other would find them all. The site stands there as anywhere else, and his builder finds out when he begins (`isSomebodyHidden`).
+    fn asksByWhatHeKnows(w: &W, player: Idx<Player>) -> bool {
+        rules(w).known && w[player].m_playerType == PlayerType::PLAYER_HUMAN
+    }
+    /// For a person's question whether he may build
+    pub(crate) fn hiddenOnes(w: &W, player: Idx<Player>) -> i32 {
+        if Self::asksByWhatHeKnows(w, player) { Options::IGNORE_STEALTHED.0 } else { 0 }
+    }
+    /// On this site, on which work begins now, and in its way
+    pub(crate) fn isSomebodyHidden(w: &Now, site: Obj) -> bool {
+        let Some(player) = Object::getControllingPlayer(w, site).filter(|player| Self::asksByWhatHeKnows(w, *player)) else { return false };
+        let (me, it) = (w[player].m_playerIndex, &w[site]);
+        PartitionManager_iteratePotentialCollisions(w, it.getPosition(), &it.m_geometryInfo, it.getOrientation(), false).into_iter().any(|them| {
+            let relation = Object::getPlayerIndex(w, them).map_or(Relationship::NEUTRAL, |his| w.the::<PlayerList>().getRelationship(me, his));
+            let stays = relation == Relationship::ENEMIES || w[them].isDisabled() || Object::isKindOf(w, them, KindOfType::KINDOF_IMMOBILE);
+            let ignored = [KindOfType::KINDOF_MINE, KindOfType::KINDOF_INERT];
+            them != site && stays && Self::isUnknown(w, them, relation) && !Object::isAnyKindOf(w, them, KindOfMaskType::of(ignored))
+        })
+    }
     /// moveObjects will move objects that are owned by the player. It will also return false if the association with the object is enemy. (We can move neutral things)
     fn moveObjectsForConstruction(w: &mut Now, whatToBuild: ThingTemplateRef, pos: &Coord3D, angle: Real, playerToBuild: Idx<Player>) -> bool {
         let geometry = &rules(w).TheThingFactory[whatToBuild].m_geometryInfo;
@@ -259,7 +286,11 @@ impl BuildAssistant {
             if Object::isAnyKindOf(w, them, KindOfMaskType::of(others)) || Self::isRemovableForConstruction(w, them) {
                 continue;
             }
-            let isEnemy = Object::getPlayerIndex(w, them).is_some_and(|his| w.the::<PlayerList>().getRelationship(me, his) == Relationship::ENEMIES);
+            let relation = Object::getPlayerIndex(w, them).map_or(Relationship::NEUTRAL, |his| w.the::<PlayerList>().getRelationship(me, his));
+            if Self::isUnknown(w, them, relation) && Self::asksByWhatHeKnows(w, playerToBuild) {
+                continue;
+            }
+            let isEnemy = relation == Relationship::ENEMIES;
             let (false, Some(ai)) = (isEnemy, w[them].m_ai) else {
                 anyUnmovables = true;
                 continue;
@@ -480,14 +511,7 @@ impl BuildAssistant {
         let onlyCheckEnemies = options == Options::NO_ENEMY_OBJECT_OVERLAP.0;
         let relationTo = |them: Obj| builderObject.map_or(Relationship::NEUTRAL, |builder| Object::getRelationship(w, builder, them));
         // Kris: If the object is stealthed and we can't see it, pretend we can build there.
-        let isHidden = |them: Obj, rel: Relationship| {
-            let is = |status| w[them].testStatus(status);
-            has(Options::IGNORE_STEALTHED)
-                && rel != Relationship::ALLIES
-                && is(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
-                && !is(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
-                && !is(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
-        };
+        let isHidden = |them: Obj, rel: Relationship| has(Options::IGNORE_STEALTHED) && Self::isUnknown(w, them, rel);
 
         if Self::hasJustBegun(w, worldPos, build, angle) {
             return IN_THE_WAY;
@@ -599,6 +623,7 @@ impl BuildAssistant {
         v.normalize();
         let options =
             Options::USE_QUICK_PATHFIND.0 | Options::TERRAIN_RESTRICTIONS.0 | Options::CLEAR_PATH.0 | Options::NO_OBJECT_OVERLAP.0 | Options::SHROUD_REVEALED.0;
+        let options = options | Self::hiddenOnes(w, owningPlayer);
         let mut places = vec![*start];
         for i in 1..needed.min(rules(w).TheGlobalData.m_maxLineBuildObjects) {
             let far = size * i as Real;

@@ -35,8 +35,12 @@ struct Base {
 }
 
 fn base(order: Order) -> Base {
+    baseWhere(order, false)
+}
+/// `known`: each player is told only what he can see, as where a machine plays the match for all.
+fn baseWhere(order: Order, known: bool) -> Base {
     use KindOfType as K;
-    let mut rules = Rules::default();
+    let mut rules = Rules { known, ..Rules::default() };
     let global = &mut rules.TheGlobalData;
     (global.m_gravity, global.m_groundStiffness, global.m_sellPercentage) = (-1.0, 0.5, 0.5);
     (global.m_MinLowEnergyProductionSpeed, global.m_MaxLowEnergyProductionSpeed, global.m_LowEnergyPenaltyModifier) = (0.5, 0.8, 1.0);
@@ -634,6 +638,43 @@ fn nobody_builds_in_the_dark() {
         assert!(isLegal(&mut b) == enums::LegalBuildCode::LBC_SHROUD && b.build(dozer, b.plant, 200.0, 0.0).is_none(), "{order:?}");
         b.w.now_nobody(|w| PartitionManager_doShroudReveal(w, &site, 300.0, 1 << 2));
         assert!(isLegal(&mut b) == enums::LegalBuildCode::LBC_OK && b.build(dozer, b.plant, 200.0, 0.0).is_some(), "{order:?}")
+    }
+}
+
+/// Somebody hides where another one wants to build. To be refused would tell him so, and whoever asks for one place after the other would find them all. So the site stands there as anywhere else, and only the builder who comes there finds out: then it goes, and the money comes back.
+#[test]
+fn whoever_hides_is_not_found_by_asking_for_his_place() {
+    for order in [Order::Exact, FAST] {
+        let hides = |b: &mut Base, x: Real, isFound: bool| {
+            b.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+            let spy = b.put(b.soldier, 2, x, 0.0);
+            b.w[spy].setStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED, true);
+            b.w[spy].setStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED, isFound);
+            spy
+        };
+        let mut b = baseWhere(order, true);
+        let (dozer, spy) = (b.put(b.dozer, 1, 0.0, 0.0), hides(&mut b, 200.0, false));
+        b.steps(SECOND);
+        let site = b.build(dozer, b.plant, 200.0, 0.0).unwrap();
+        assert_eq!((b.money(), b.w[site].m_constructionPercent), (3800, 0.0), "{order:?}");
+        let way = b.until(20 * SECOND, |b| b.w[site].isEffectivelyDead());
+        b.steps(SECOND);
+        assert!(way > 3 * SECOND && !b.w[spy].isEffectivelyDead(), "{order:?}: after {way} steps");
+        assert_eq!((b.money(), b.w[site].m_constructionPercent), (5000, 0.0), "{order:?}");
+        // How it falls is told by modules that it does not have here.
+        b.w.now(site, |w| TheGameLogic_destroyObject(w, site));
+        b.until(10 * SECOND, |b| !b.isAtWork(dozer));
+        // Where nobody hides he builds.
+        let site = b.build(dozer, b.plant, 400.0, 0.0).unwrap();
+        b.until(20 * SECOND, |b| b.w[site].m_constructionPercent > 0.0);
+        // Who has been found is in the way at once, and where everybody is told everything whoever hides is too.
+        for (known, isFound) in [(true, true), (false, false)] {
+            let mut b = baseWhere(order, known);
+            let dozer = b.put(b.dozer, 1, 0.0, 0.0);
+            hides(&mut b, 200.0, isFound);
+            b.steps(SECOND);
+            assert!(b.build(dozer, b.plant, 200.0, 0.0).is_none() && b.money() == 5000, "{order:?}, {known}")
+        }
     }
 }
 
