@@ -116,6 +116,7 @@ export class CratePlayer implements CrateHere {
       else if (this.better > 0 && now - this.better > COMPARES) {
         this.better = 0
         drawing.giveBack()
+        this.models.giveBack()
       }
       return drawing.openWorld(width, height)
     })

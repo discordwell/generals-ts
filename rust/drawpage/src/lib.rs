@@ -139,6 +139,12 @@ pub extern "C" fn give_back() {
     with(|scene, _| scene.give_back());
 }
 
+/// The page has put the pictures of our own models onto the card again.
+#[unsafe(no_mangle)]
+pub extern "C" fn own_back() {
+    with(|scene, _| scene.own_back());
+}
+
 /// Has the programs built that this needs, and says how many are still to come.
 #[unsafe(no_mangle)]
 pub extern "C" fn prepare(number: u32) -> u32 {

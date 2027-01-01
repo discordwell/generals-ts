@@ -477,6 +477,10 @@ impl Scene {
     pub fn give_back(&mut self) {
         self.light.give_back();
         self.shapes.give_back();
+        self.ours.is_away = true;
+    }
+    pub fn own_back(&mut self) {
+        self.ours.is_away = false;
     }
 
     /// None if the block is none of effects.rs.

@@ -215,6 +215,8 @@ pub struct Ours {
     corners: Vec<Corner>,
     indices: Vec<u32>,
     is_new: bool,
+    /// The card does not have their pictures now, so the game's own stand there.
+    pub is_away: bool,
     buffers: [Growing; 2],
     pub array: u32,
     /// For whoever has no picture: one white point, and one that is even
@@ -243,6 +245,7 @@ impl Default for Ours {
             corners: Vec::new(),
             indices: Vec::new(),
             is_new: false,
+            is_away: false,
             buffers: [gl::ARRAY_BUFFER, gl::ELEMENT_ARRAY_BUFFER].map(Growing::new),
             array: gl::create_vertex_array(),
             plain: [point([255; 4]), point([128, 128, 255, 255])],
@@ -414,7 +417,7 @@ impl Ours {
 
     /// Which of ours a unit gets, or None: then it is the game's own. `points` is how many points of the picture a step of the world is where it stands, `step` that of the shapes.
     pub fn level(&self, model: usize, points: f32, step: u32) -> Option<usize> {
-        let own = self.known.get(&model).filter(|own| step > 0 && (own.man.is_none() || own.is_moving))?;
+        let own = self.known.get(&model).filter(|own| step > 0 && !self.is_away && (own.man.is_none() || own.is_moving))?;
         let off = OFF[(step as usize).min(OFF.len()) - 1];
         Some(OURS + (0..FEWER).rev().find(|&level| own.errors[level] * points <= off).unwrap_or(0))
     }

@@ -5,6 +5,8 @@ import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
 import { fitOwnModel, MOST, readOwnModel, type Theirs } from '../src/formats/ownmodel.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
+import { CardCount } from '../tools/cardcount.ts'
+import { IdleCard } from '../tools/idlecard.ts'
 
 /** What the game would have: a root, an arm above it, a skin and a flash that hangs on the arm. */
 const theirs: Theirs = {
@@ -12,17 +14,18 @@ const theirs: Theirs = {
   parts: [{ name: 'SKIN', bone: 0, isSkin: true, isSeen: true, size: 9 }, { name: 'FLASH', bone: 1, isSkin: false, isSeen: true, size: 3 }],
 }
 /** One triangle whose last corner hangs on both bones */
-function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'] } = {}): Uint8Array {
+function file({ bone = 'arm', at = 3, corners = [0, 1, 2], names = ['body', 'flash'], hasPicture = false } = {}): Uint8Array {
   const json: Gltf = {
     asset: { version: '2.0' }, nodes: [{ name: 'root', children: [1] }, { name: bone, translation: [0, at, 0], children: [3] }, { name: names[0]!, mesh: 0, skin: 0 }, { name: names[1]!, mesh: 1 }], skins: [{ joints: [0, 1] }],
     meshes: [], materials: [{ name: 'cloth_army' }],
   }
-  const glb = new GlbWriter(json), attributes = { POSITION: glb.numbers(new Float32Array([0, 0, 0, 1, 0, 0, 0, 3, 0]), 'VEC3'), NORMAL: glb.numbers(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 'VEC3') }, indices = glb.numbers(new Uint32Array(corners), 'SCALAR')
+  const glb = new GlbWriter(json), attributes = { POSITION: glb.numbers(new Float32Array([0, 0, 0, 1, 0, 0, 0, 3, 0]), 'VEC3'), NORMAL: glb.numbers(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 'VEC3'), ...(hasPicture && { TEXCOORD_0: glb.numbers(new Float32Array(6), 'VEC2') }) }, indices = glb.numbers(new Uint32Array(corners), 'SCALAR')
   json.skins![0]!.inverseBindMatrices = glb.numbers(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -at, 0, 1]), 'MAT4')
   json.meshes!.push(
     { primitives: [{ attributes: { ...attributes, JOINTS_0: glb.numbers(new Uint8Array([0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0]), 'VEC4'), WEIGHTS_0: glb.numbers(new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 0.75, 0.25, 0, 0]), 'VEC4') }, indices, material: 0 }] },
     { primitives: [{ attributes, indices, material: 0 }] },
   )
+  if (hasPicture) Object.assign(json, { images: [{ mimeType: 'image/png', bufferView: glb.bytes(new Uint8Array(8)) }], textures: [{ source: 0 }], materials: [{ name: 'cloth_army', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }] })
   return glb.end()
 }
 
@@ -112,5 +115,41 @@ test('a model comes when a worker beside has made its simpler forms, and without
     assert.deepEqual([taken, models.waiting], [[[0, undefined], [1, 7]], 0])
   } finally {
     Object.assign(globalThis, { fetch: before[0], self: before[1] })
+  }
+})
+
+// Behind "Original" the pictures of our models stayed on the card until the page was left, and each game left those of its armies to the next.
+test('with Original our own models have no picture on the card, and they come again; a game keeps those of the one before it and no older ones', async () => {
+  const before = [globalThis.fetch, globalThis.self, globalThis.createImageBitmap] as const
+  Object.assign(globalThis, { self: { location: { href: 'http://localhost/picture.js' } }, fetch: async () => new Response(file({ hasPicture: true }) as Uint8Array<ArrayBuffer>), createImageBitmap: async () => ({ width: 64, height: 64, close() {} }) })
+  try {
+    const card = new CardCount(new IdleCard(true).gl), models = new OwnModels(card.gl, [0]), told: string[] = [], packs: { done(packed: WebGLTexture): void; isGone(): boolean }[] = []
+    const drawing = { setOwn: () => true, addTexture: (number: number) => void told.push(`picture ${number & 255}`), ownBack: () => void told.push('back') } as unknown as Drawing
+    const beside = { pack: (_from: WebGLTexture, _width: number, _height: number, _filters: number[], done: (packed: WebGLTexture) => void, isGone = (): boolean => false) => void packs.push({ done, isGone }), simplify: (_: Uint32Array, done: (less: null) => void) => done(null) }
+    const count = (): number => card.look().kinds.textures.alive, settle = async (): Promise<void> => {
+      for (let i = 0; i < 20; i++) {
+        models.look(drawing, beside)
+        await new Promise(resolve => setTimeout(resolve, 1))
+      }
+    }
+    const play = async (...names: string[]): Promise<void> => {
+      models.restart()
+      names.forEach((address, number) => models.want(number, { address, men: null, ...theirs }))
+      await settle()
+    }
+    await play('tank.glb', 'house.glb')
+    assert.deepEqual([count(), packs.map(({ isGone }) => isGone())], [2, [false, false]])
+    packs[0]!.done(card.gl.createTexture()) // It is packed, and nobody has looked since.
+    told.length = 0
+    models.giveBack()
+    assert.deepEqual([count(), packs[1]!.isGone()], [0, true])
+    await settle()
+    assert.deepEqual([count(), told.sort()], [2, ['back', 'picture 0', 'picture 1']], 'the same numbers, and the crate shows them once all are there')
+    await play('tank.glb')
+    assert.equal(count(), 2, 'the next game may have the same armies')
+    await play('tank.glb')
+    assert.equal(count(), 1)
+  } finally {
+    Object.assign(globalThis, { fetch: before[0], self: before[1], createImageBitmap: before[2] })
   }
 })

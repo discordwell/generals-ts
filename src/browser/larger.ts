@@ -245,9 +245,9 @@ export class Larger {
     })
   }
   /** Packs a picture that is on the card and no larger one of anything, as those of our own models are (ownmodels.ts): so it needs a quarter of the room there. `done` hears of the packed one. */
-  readonly pack = (from: WebGLTexture, width: number, height: number, filters: number[], done: (packed: WebGLTexture) => void): void => {
+  readonly pack = (from: WebGLTexture, width: number, height: number, filters: number[], done: (packed: WebGLTexture) => void, isGone: () => boolean = () => false): void => {
     if (Math.max(width, height) > LARGEST || width % 4 || height % 4) return
-    this.ask({ sum: [0, 0], colour: 0 }, { from, level: 0, x: 0, y: 0, width, height, layer: 0, square: null, target: { size: null, layers: 1, isFlat: true, filters, name: null, missing: 1, done, isGone: () => false } }, 1, Kind.THING)
+    this.ask({ sum: [0, 0], colour: 0 }, { from, level: 0, x: 0, y: 0, width, height, layer: 0, square: null, target: { size: null, layers: 1, isFlat: true, filters, name: null, missing: 1, done, isGone } }, 1, Kind.THING)
   }
   /** Has the simpler forms of a model of our own worked out beside: `done` gets the words that come behind those of the model, or null when nobody has done it in time. */
   readonly simplify = (words: Uint32Array, done: (less: Uint32Array | null) => void): void => {
