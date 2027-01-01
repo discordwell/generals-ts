@@ -4,6 +4,7 @@
 //!         last=900         up to this frame
 //!         dump=OUT         the judge's dump of each frame, in detail=1-2 with all fields
 //!         draws=OUT        each random number of a frame, and who has drawn it: the lines `d` of judge/rustturns.ts --log
+//!         turns=OUT        what happens in each frame, turn by turn: judge/rustturns.ts --log writes the same of the other engine
 //!         save=OUT         the game as it stands then, with the blocks that this engine knows
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
@@ -48,12 +49,17 @@ fn play(words: &[String]) -> Result<(), String> {
     let (last, every) = (numberOf("last", 1)?, numberOf("every", u32::MAX)?);
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
+    let mut turns = if word("turns").is_some() { saves::listen(&mut w, &rules, &Default::default()) } else { String::new() };
     println!("{}", standing(&mut w));
     while w.frame < last {
-        logic::update(&mut w);
+        if word("turns").is_some() {
+            turns += &saves::frame(&mut w, &rules, &Default::default(), &Default::default())
+        } else {
+            logic::update(&mut w)
+        }
         if let Some(drawn) = &mut w.drawn {
             let _ = writeln!(draws, "frame {}", w.frame);
-            drawn.drain(..).for_each(|line| draws += &format!("d {line}\n"))
+            drawn.drain(..).for_each(|line| draws += &format!("{line}\n"))
         }
         if word("dump").is_some() {
             let isDetail = detail.contains(&w.frame);
@@ -66,6 +72,9 @@ fn play(words: &[String]) -> Result<(), String> {
     if let Some(out) = word("dump") {
         let _ = writeln!(dump, "end");
         std::fs::write(out, dump).map_err(|error| error.to_string())?
+    }
+    if let Some(out) = word("turns") {
+        std::fs::write(out, turns).map_err(|error| error.to_string())?
     }
     if let Some(out) = word("draws") {
         std::fs::write(out, draws).map_err(|error| error.to_string())?
