@@ -383,7 +383,7 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
     let (id, name) = (from.id(), from.text());
     let (team, isComputers, layer) = (from.int(), from.is(), PathfindLayerEnum(from.int()));
     let (hasAI, canPathThroughUnits, ignored, isIdle, isDisabled) = (from.is(), from.is(), from.id(), from.is(), from.is());
-    let (container, goalCell) = (from.id(), from.cell());
+    let (container, slaver, goalCell) = (from.id(), from.id(), from.cell());
     let (isSite, leaves) = (from.is(), from.is());
     let (pos, angle, radius) = (from.coord(), from.real(), from.real());
     let (locomotor, weapon) = (from.text(), from.text());
@@ -413,6 +413,12 @@ fn thing(w: &mut World, from: &mut Words, teams: &mut Vec<Idx<Team>>) {
         (it.m_cachedPos, it.m_cachedAngle, it.m_geometryInfo.m_boundingCircleRadius) = (pos, angle, radius);
         it.m_constructionPercent = if isSite { 0.0 } else { object::CONSTRUCTION_COMPLETE };
         it.m_disabledMask.set(DisabledType::DISABLED_DEFAULT, isDisabled);
+        if let Some(it) = Object::findModule::<ai::SlavedUpdate>(w, object) {
+            w[it].m_slaver = slaver
+        }
+        if let Some(it) = Object::findModule::<ai::MobMemberSlavedUpdate>(w, object) {
+            w[it].m_slaver = slaver
+        }
         if let Some(weapon) = weapon.filter(|it| it.is_some()) {
             let has = |slot: &usize| w[object].m_weaponSet.m_weapons[*slot].is_some_and(|it| w[it].m_template == weapon);
             let slot = (0..3).find(has).unwrap_or_else(|| {

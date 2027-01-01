@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ai = { path = "../ai" }
 enums = { path = "../enums" }
 ground = { path = "../ground" }
 files = { path = "../files" }

@@ -150,7 +150,7 @@ function tellThings(): void {
     const id = thing.getID(), ai = thing.getAIUpdateInterface(), pos = thing.getPosition()!
     here.add(id)
     const state = [
-      teamOf(thing), isComputers(thing) ? 1 : 0, thing.getLayer(), ai ? 1 : 0, ai?.canPathThroughUnits() ? 1 : 0, ai?.getIgnoredObstacleID() ?? 0, ai?.isIdle() ? 1 : 0, thing.isDisabled() ? 1 : 0, thing.getContainedBy()?.getID() ?? 0, ai?.getPathfindGoalCell()?.x ?? 0, ai?.getPathfindGoalCell()?.y ?? 0,
+      teamOf(thing), isComputers(thing) ? 1 : 0, thing.getLayer(), ai ? 1 : 0, ai?.canPathThroughUnits() ? 1 : 0, ai?.getIgnoredObstacleID() ?? 0, ai?.isIdle() ? 1 : 0, thing.isDisabled() ? 1 : 0, thing.getContainedBy()?.getID() ?? 0, thing.m_interfaces.m_slavedUpdate?.getSlaverID() ?? 0, ai?.getPathfindGoalCell()?.x ?? 0, ai?.getPathfindGoalCell()?.y ?? 0,
       thing.getConstructionPercent() === 0 ? 1 : 0, ai?.getPath() || ai?.isWaitingForPath() ? 1 : 0,
     ]
     const places = [pos.x, pos.y, pos.z, thing.getOrientation(), thing.getGeometryInfo().getBoundingCircleRadius()]

@@ -41,7 +41,7 @@ fields! {
         m_repairing: bool, save;
     }
 }
-class!(SlavedUpdate = classes::SLAVED_UPDATE, private, is UpdateModule BehaviorModule);
+class!(SlavedUpdate = classes::SLAVED_UPDATE, shared, is UpdateModule BehaviorModule);
 
 /// How many times the guarding range a slave may be away from its master, whatever it is doing
 const STRAY_MULTIPLIER: Real = 2.0;

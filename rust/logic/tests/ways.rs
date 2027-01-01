@@ -47,9 +47,14 @@ fn field(order: Order, threads: usize) -> Field {
         let mut m_behaviorModuleInfo = vec![ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body), ..Default::default() }];
         if speed > 0.0 {
             m_behaviorModuleInfo.push(ModuleInfo { class: PhysicsBehavior::NUMBER, data: datas.add(physics), ..Default::default() });
-            m_behaviorModuleInfo.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() })
+            m_behaviorModuleInfo.push(ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() });
+            m_behaviorModuleInfo.push(ModuleInfo { class: ai::SlavedUpdate::NUMBER, data: datas.add(SlavedUpdateModuleData::default()), ..Default::default() })
         }
-        let kinds = if speed > 0.0 { KindOfMaskType::of([kind]) } else { KindOfMaskType::of([kind, KindOfType::KINDOF_IMMOBILE]) };
+        let kinds = if speed > 0.0 {
+            KindOfMaskType::of([kind, KindOfType::KINDOF_ATTACK_NEEDS_LINE_OF_SIGHT])
+        } else {
+            KindOfMaskType::of([kind, KindOfType::KINDOF_IMMOBILE])
+        };
         let template = ThingTemplate { m_kindof: kinds, m_behaviorModuleInfo, m_geometryInfo: geometry, m_crusherLevel: crusher, ..Default::default() };
         rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
     };
@@ -222,5 +227,22 @@ fn every_bridge_has_a_layer() {
             (0..40).map(|_| Pathfinder_addBridge(&mut f.w)).filter(|layer| *layer != PathfindLayerEnum::LAYER_GROUND).map(|layer| layer.0).collect();
         assert_eq!(layers.len(), count, "{order:?}");
         assert_eq!(layers.contains(&PathfindLayerEnum::LAYER_WALL.0), order == Order::Exact)
+    }
+}
+
+/// A house hides what is behind it, but not from a soldier who belongs to it, as one does who stands on his site and shoots from there.
+#[test]
+fn who_belongs_to_a_house_sees_past_it() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order, 1);
+        let man = f.put(f.man, 0, 500.0, 300.0);
+        let house = f.put(f.house, 0, 500.0, 500.0);
+        let isBlocked = |f: &mut Field| f.w.now(man, |w| Pathfinder_isAttackViewBlockedByObstacle(w, man, &at(500.0, 300.0), None, &at(500.0, 700.0)));
+        assert!(isBlocked(&mut f), "{order:?}: a stranger sees through the house");
+        f.w.now(man, |w| {
+            let slaved = Object::findModule::<ai::SlavedUpdate>(w, man).unwrap();
+            w[slaved].m_slaver = w.getID(house)
+        });
+        assert!(!isBlocked(&mut f), "{order:?}: his own house is in his way")
     }
 }

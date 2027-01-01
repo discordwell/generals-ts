@@ -72,6 +72,10 @@ pub fn fill() {
     slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);
     slots::AIUpdateInterface_executeWaypointQueue.fill(AIUpdateInterface::executeWaypointQueue);
     slots::AIGroup_groupCreateFormation.fill(columns::groupCreateFormation);
+    slots::SlavedUpdate_getSlaverID.fill(|w, obj| {
+        let slaved = object::Object::findModule::<SlavedUpdate>(w, obj).map(|it| w[it].m_slaver);
+        slaved.or_else(|| object::Object::findModule::<MobMemberSlavedUpdate>(w, obj).map(|it| w[it].m_slaver)).unwrap_or(enums::ObjectID::INVALID_ID)
+    });
     slots::AIGroup_isIdle.fill(aigroup::isIdle);
     slots::AIGroup_groupAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, false, victim, shots, source));
     slots::AIGroup_groupForceAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, true, victim, shots, source));
