@@ -1,4 +1,4 @@
-//! The rounder shapes of enhance_curves.rs on the graphics card, and which of them a unit gets: by how large it is in the picture. A model is made round when it is seen near enough for the first time, one after the other;
+//! The rounder shapes of enhance_curves.rs on the graphics card, and which of them a unit gets: by how large it is in the picture. A model is made round when somebody on the map has it, those that are seen first, one after the other;
 //! until then it is as the file has it. The plain models are not touched by any of this.
 
 use crate::enhance_curves::{Bent, Curves, FINE, RELIEF, Round, Span};
@@ -19,9 +19,7 @@ pub const OFF: [f32; 2] = [0.8, 0.5];
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.
 const AT_ONCE: u32 = 600;
-/// Bytes on the card, two thirds of them for shadows. So many are filled with models that nobody has seen yet, and then only what comes near: an evening with all armies knows some thousand models, and each takes half a
-/// megabyte. When they are full the rest stays as the file has it.
-const AHEAD: usize = 96 << 20;
+/// Bytes on the card, two thirds of them for shadows. An evening with all armies knows some thousand models, and each takes half a megabyte. When they are full the rest stays as the file has it.
 const MOST: usize = 256 << 20;
 
 struct Known {
@@ -54,7 +52,7 @@ impl<T: Copy> List<T> {
     }
     fn send(&mut self) -> bool {
         let grows = self.buffer.append(&self.new);
-        self.new.clear();
+        self.new = Vec::new();
         grows
     }
 }
@@ -63,8 +61,6 @@ pub struct Shapes {
     /// By the number of the model. None inside if nothing about it is round.
     known: Vec<Option<Option<Known>>>,
     wanted: Vec<usize>,
-    /// Up to here all are known, also those that nobody has seen yet.
-    ahead: usize,
     vertices: List<Bent>,
     indices: List<u32>,
     pub array: u32,
@@ -79,7 +75,6 @@ impl Default for Shapes {
         Shapes {
             known: Vec::new(),
             wanted: Vec::new(),
-            ahead: 0,
             vertices: List::new(gl::ARRAY_BUFFER),
             indices: List::new(gl::ELEMENT_ARRAY_BUFFER),
             array: gl::create_vertex_array(),
@@ -126,20 +121,18 @@ impl Shapes {
         self.known.get(model)?.as_ref()?.as_ref()
     }
 
-    /// Makes some of those round that the last pictures wanted, or if they wanted none, some that may come.
-    pub fn work(&mut self, models: &[Model], geometry: &Geometry, lay: impl FnOnce(&Shapes)) {
+    /// Makes some of those round that the last pictures wanted, or if they wanted none, some of `there`: those that somebody on the map has, whether he is in the picture or not. What the page has only read, whatever may be built in this game and each state of it, mostly nobody ever sees.
+    pub fn work(&mut self, models: &[Model], geometry: &Geometry, mut there: impl Iterator<Item = usize>, lay: impl FnOnce(&Shapes)) {
         self.known.resize_with(models.len(), || None);
         let mut done = 0;
         while done < AT_ONCE {
-            while self.known.get(self.ahead).is_some_and(|known| known.is_some()) {
-                self.ahead += 1;
-            }
-            let (has_wish, bytes) = (!self.wanted.is_empty(), self.bytes());
-            let model = if has_wish { self.wanted.remove(0) } else { self.ahead };
-            if model >= models.len() || !has_wish && bytes > AHEAD {
-                break;
-            }
-            if bytes > MOST {
+            let next = if self.wanted.is_empty() {
+                there.find(|model| self.known.get(*model).is_some_and(|known| known.is_none()))
+            } else {
+                Some(self.wanted.remove(0))
+            };
+            let Some(model) = next else { break };
+            if self.bytes() > MOST {
                 self.known[model] = Some(None);
                 continue;
             }
@@ -171,7 +164,6 @@ impl Shapes {
         for (known, _) in self.known.iter_mut().zip(models).filter(|(_, model)| model.batches.iter().any(|batch| batch.look.texture == skin)) {
             *known = None;
         }
-        self.ahead = 0;
     }
 
     fn bytes(&self) -> usize {

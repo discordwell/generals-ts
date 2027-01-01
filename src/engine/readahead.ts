@@ -23,7 +23,8 @@ function* workAhead(): Generator<void> { yield* largeMap().workAhead() }
 export function startReadingAhead(): void {
   isLoaded = false
   files = readFiles()
-  ways = Large.on ? workAhead() : null
+  // Where another engine has the turns nobody here looks for a way, and on the largest maps what is made for it takes 104 MB. Whoever asks all the same gets it then.
+  ways = Large.on && !G.TheGameEngine?.m_logicElsewhere ? workAhead() : null
 }
 
 /** Reads one model or texture, or works out some ways. False when all is there, the game is over, or there is no time for it. */

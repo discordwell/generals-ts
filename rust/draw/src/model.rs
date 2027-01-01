@@ -560,6 +560,7 @@ impl Model {
     pub fn add_animation(&mut self, poses: &[Pose]) -> &mut Animation {
         let frames = poses.len() / self.skeleton.parents.len();
         self.animations.push(Animation { first: self.poses.len(), frames: frames as u32, base: 0 });
+        self.poses.reserve_exact(poses.len());
         self.poses.extend_from_slice(poses);
         self.animations.last_mut().unwrap()
     }

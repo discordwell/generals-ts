@@ -449,6 +449,7 @@ impl Scene {
             self.baked.extend(model.seen.iter().map(|&bone| frame[bone as usize]));
         }
         model.poses.truncate(bones); // How it stands at first is asked for again when it becomes round.
+        model.poses.shrink_to_fit();
         self.is_new = true;
     }
 
@@ -659,6 +660,23 @@ impl Scene {
         }
     }
 
+    /// For tools: so many bytes each of the large parts has taken of this memory, and so many of them it needs.
+    pub fn weigh(&self) -> Vec<(&'static str, usize, usize)> {
+        fn of<T>(name: &'static str, all: &Vec<T>) -> (&'static str, usize, usize) {
+            (name, all.capacity() * size_of::<T>(), size_of_val(&all[..]))
+        }
+        let Geometry { vertices, indices, rims } = &self.geometry;
+        let poses = self.models.iter().map(|model| of("", &model.poses)).fold((0, 0), |sum, (_, room, size)| (sum.0 + room, sum.1 + size));
+        vec![
+            of("vertices", vertices),
+            of("corners", indices),
+            of("walls of shadows", &rims.0),
+            of("their corners", &rims.1),
+            of("movements for the card", &self.baked),
+            ("movements in models", poses.0, poses.1),
+        ]
+    }
+
     /// The card gets what has been added since the last picture.
     fn send_new(&mut self) {
         if !std::mem::take(&mut self.is_new) {
@@ -722,7 +740,7 @@ impl Scene {
         self.ours.send(lay_ours);
         self.light.set(&self.enhance);
         if self.enhance.shapes > 0 {
-            self.shapes.work(&self.models, &self.geometry, lay_round);
+            self.shapes.work(&self.models, &self.geometry, self.frames.groups.iter().map(|group| group.model), lay_round);
         }
         if let Some(ground) = &mut self.ground {
             ground.is_smooth = self.enhance.shapes > 1;

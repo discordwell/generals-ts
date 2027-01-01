@@ -32,6 +32,18 @@ pub extern "C" fn room(words: usize) -> *mut u32 {
     })
 }
 
+/// For tools/laptop.ts: says what of this memory is taken by what.
+#[unsafe(no_mangle)]
+pub extern "C" fn weigh() {
+    PAGE.with_borrow(|Page { scene, block }| {
+        let megabytes = |bytes: usize| bytes as f64 / 1e6;
+        println!("the last letter: {:.1} MB", megabytes(block.capacity() * 4));
+        for (name, room, size) in scene.weigh() {
+            println!("{name}: {:.1} MB, needed {:.1}", megabytes(room), megabytes(size))
+        }
+    });
+}
+
 fn with<T>(act: impl FnOnce(&mut Scene, &[u32]) -> T) -> T {
     PAGE.with_borrow_mut(|Page { scene, block }| act(scene, block))
 }

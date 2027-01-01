@@ -144,6 +144,20 @@ impl Cells {
     pub fn add(&mut self, count: usize, layer: u8) -> u32 {
         let first = self.m_type.len();
         let all = first + count;
+        // First comes the ground, which is nearly all, and then each bridge. A vector that grows by itself would take twice the room for them: 90 MB for nothing on the largest maps.
+        fn room<T>(each: &mut Vec<T>, all: usize) {
+            if each.capacity() < all {
+                each.reserve_exact(all + all / 16 - each.len())
+            }
+        }
+        for each in [&mut self.m_type, &mut self.m_flags, &mut self.m_layer, &mut self.m_connectsToLayer, &mut self.m_obstacleFlags] {
+            room(each, all)
+        }
+        room(&mut self.m_pinched, all);
+        room(&mut self.m_zone, all);
+        for each in [&mut self.m_obstacleID, &mut self.m_posUnit, &mut self.m_goalUnit, &mut self.m_goalAircraft] {
+            room(each, all)
+        }
         self.m_type.resize(all, CELL_CLEAR);
         self.m_flags.resize(all, NO_UNITS);
         self.m_layer.resize(all, layer);
@@ -377,6 +391,25 @@ impl Cells {
     pub fn setGoalAircraft(&mut self, cell: Cell, unit: ObjectID) {
         if self.hasRoom(cell, unit) {
             self.change(cell, |all| all.m_goalAircraft[cell.at()] = unit)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cells_take_hardly_more_room_than_they_need() {
+        let mut cells = Cells::new(false, IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 299, y: 299 } });
+        for _ in 0..12 {
+            cells.add(200, LAYER_WALL);
+        }
+        let all = cells.len();
+        assert_eq!(all, 90_000 + 12 * 200);
+        for room in [cells.m_type.capacity(), cells.m_pinched.capacity(), cells.m_zone.capacity(), cells.m_posUnit.capacity(), cells.m_goalAircraft.capacity()]
+        {
+            assert!(room < all * 9 / 8, "room for {room} and there are {all}")
         }
     }
 }

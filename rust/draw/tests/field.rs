@@ -3,7 +3,7 @@
 
 use draw::format::{self, Control, TURN, Unit};
 use draw::gl;
-use draw::model::{ModelParts, Words};
+use draw::model::{Model, ModelParts, Words};
 use draw::scene::{Scene, View};
 
 fn floats(to: &mut Vec<u32>, from: &[f32]) {
@@ -160,4 +160,75 @@ fn what_is_broken_is_refused() {
     scene.take_frame(&block).unwrap();
     scene.draw(&view(4000.0, 1.0));
     assert_eq!(scene.visible, 0);
+}
+
+/// A wheel of six sides, whose normals say that it was meant to be round
+fn wheel(texture: u32) -> Vec<u32> {
+    let mut to = vec![1, u32::MAX, 0];
+    to.extend([0; 5]);
+    floats(&mut to, &[0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+    const HIGH: f32 = 0.866_025_4;
+    let around = |i: u32| [(0.0, 1.0), (HIGH, 0.5), (HIGH, -0.5), (0.0, -1.0), (-HIGH, -0.5), (-HIGH, 0.5)][i as usize];
+    to.extend([1, 0, 4, 0, 12, 12, 1]);
+    for (i, side) in [-4.0, 4.0].into_iter().flat_map(|side| (0..6).map(move |i| (i, side))) {
+        let (sin, cos) = around(i);
+        floats(&mut to, &[cos * 8.0, sin * 8.0, side])
+    }
+    for i in 0..12 {
+        let (sin, cos) = around(i % 6);
+        floats(&mut to, &[cos, sin, 0.0])
+    }
+    to.extend((0..6).flat_map(|i| [i, (i + 1) % 6, 6 + (i + 1) % 6, i, 6 + (i + 1) % 6, 6 + i]));
+    floats(&mut to, &[0.0; 48]);
+    to.push(1);
+    floats(&mut to, &[1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+    to.extend([1, 0, 0, 0, 0, 0]);
+    floats(&mut to, &[0.0; 4]);
+    to.extend([0; 12]);
+    to.extend([u32::MAX; 12]);
+    to.extend([1, OPAQUE, texture, 0]);
+    to.extend([0; 12]);
+    to
+}
+
+/// Bytes that the card gets for the rounder shapes of 200 models, when units of so many kinds are there
+fn sent_for(kinds: u16) -> u64 {
+    let mut scene = Scene::new();
+    for kind in 0..200 {
+        assert_eq!(scene.add_model(&parts(&wheel(kind + 1)).expect("a wheel")), kind)
+    }
+    let (units, controls) = units(200, kinds, 0.0);
+    scene.take_frame(&format::write(0, &units, &controls, &[])).unwrap();
+    let mut picture = |shapes: u32| {
+        scene.enhance = draw::enhance::Enhance::of(shapes << 4, 1.0);
+        gl::counts();
+        scene.draw(&view(400.0, 1.0));
+        gl::counts().bytes
+    };
+    picture(0);
+    let usual = picture(0);
+    (0..100).map(|_| picture(2).saturating_sub(usual)).sum()
+}
+
+#[test]
+fn only_what_is_there_becomes_round() {
+    let (few, all) = (sent_for(4), sent_for(200));
+    assert!(few > 0 && few * 45 <= all && all <= few * 55, "{few} bytes for 4 kinds and {all} for 200")
+}
+
+#[test]
+fn movements_take_no_more_room_than_they_need() {
+    // What plays as its file says has its movements on the card. A turret is turned by its unit, and is worked out anew each time.
+    for (words, is_controlled) in [(wheel(1), false), (tank([1, 1, 2], false), true)] {
+        let mut scene = Scene::new();
+        let model = scene.add_model(&parts(&words).unwrap());
+        let bones = scene.models[model as usize].skeleton.parents.len();
+        for _ in 0..20 {
+            scene.add_animation(model, &vec![draw::pose::Pose::default(); 300 * bones]).unwrap();
+        }
+        let Model { poses, animations, .. } = &scene.models[model as usize];
+        let needed = if is_controlled { (20 * 300 + 1) * bones } else { bones };
+        assert!(animations.len() >= 20 && poses.len() >= needed);
+        assert!(poses.capacity() <= needed + 4 * bones, "room for {} poses where {needed} are needed", poses.capacity())
+    }
 }

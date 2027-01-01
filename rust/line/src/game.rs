@@ -6,6 +6,7 @@
 //! **Healing.** When the words of a step differ, more than half of the machines are right. Whoever is not among them, and everybody where nobody has the most, plays the last seconds again from a copy of his own: a bit that has
 //! flipped does not flip again. Where that does not help he takes the state of somebody else. Meanwhile the others play on.
 
+use crate::copies::Copies;
 use crate::rate::{MSG_STEPS, RulesByRate, goOnWith};
 use crate::{Start, recording};
 use enums::GameMessage_Type;
@@ -14,7 +15,6 @@ use files::Disk;
 use object::*;
 use orders::{Argument, Message};
 use scripts::ScriptEngine;
-use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use threads::Threads;
@@ -26,7 +26,7 @@ pub const WORDS: u32 = 20;
 /// After so many steps all of the state has been summed up once.
 const SHARES: u32 = 6 * WORDS;
 /// From one copy to the next, in steps.
-const COPIES: u32 = 300;
+const EVERY: u32 = 300;
 /// So late somebody may say that he differs: the slowest has to have sent his word.
 const LATE: u32 = 300;
 /// Bytes before the world in a state: the step, how many have gone on, what has come together for the next word, and how many steps a second the world has
@@ -64,12 +64,6 @@ impl History {
     fn orders_of(&self, step: u32) -> Option<&[u8]> {
         self.orders.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| &self.orders[at].1[..])
     }
-}
-
-/// The world behind so many steps, and what has come together for the next word.
-struct Copy {
-    step: u32,
-    state: Vec<u8>,
 }
 
 /// While the last seconds are played again.
@@ -125,7 +119,7 @@ pub struct Game {
     /// How many of them have gone on: in the others time has stood still.
     went: u32,
     sum: u64,
-    copies: VecDeque<Copy>,
+    copies: Copies,
     again: Option<Again>,
     healed: Option<(Healed, u32)>,
     /// What the others have to hear: the step and its word. Behind a healing those since the step that differed once more.
@@ -166,7 +160,7 @@ impl Game {
             step: 0,
             went: 0,
             sum: 0,
-            copies: VecDeque::new(),
+            copies: Copies::new(EVERY, SHARES + WORDS + LATE),
             again: None,
             healed: None,
             said: Vec::new(),
@@ -272,11 +266,14 @@ impl Game {
     /// The whole state behind the last step, for somebody who has the same start.
     pub fn state(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
-        ((self.step, self.went), self.sum).put(&mut bytes);
-        self.world.steps().put(&mut bytes);
-        self.world.put_state(&mut bytes);
-        self.waiting.put(&mut bytes);
+        self.write(&mut bytes);
         bytes
+    }
+    fn write(&self, bytes: &mut Vec<u8>) {
+        ((self.step, self.went), self.sum).put(bytes);
+        self.world.steps().put(bytes);
+        self.world.put_state(bytes);
+        self.waiting.put(bytes)
     }
     /// What the state of another machine behind the same step has otherwise, here first
     pub fn differences_to(&self, state: &[u8]) -> Vec<Difference> {
@@ -323,28 +320,21 @@ impl Game {
         if self.world.the::<ScriptEngine>().m_hasPage {
             return;
         }
-        if self.copies.back().is_some_and(|copy| self.step < copy.step + COPIES) {
-            return;
-        }
-        self.copies.push_back(Copy { step: self.step, state: self.state() });
-        while self.copies.get(1).is_some_and(|next| next.step + SHARES + WORDS + LATE <= self.step) {
-            self.copies.pop_front();
-        }
+        let mut copies = std::mem::replace(&mut self.copies, Copies::new(EVERY, SHARES + WORDS + LATE));
+        copies.keep(self.step, |bytes| self.write(bytes));
+        self.copies = copies
     }
     /// Behind this step the words are not the same for all: `words` has those of everybody, this machine's too. Nothing happens when the most have what this one has.
     pub fn differs(&mut self, step: u32, words: &[u32]) {
         let said = self.history.words.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| self.history.words[at].1);
         let wanted = words.iter().copied().find(|word| words.iter().filter(|it| *it == word).count() * 2 > words.len());
-        // A copy from a time in which all was well yet, as far as the words can tell
-        let copy = self.copies.iter().rposition(|copy| copy.step == 0 || copy.step + SHARES + WORDS <= step);
-        let (Some(said), Some(copy), None) = (said, copy, &self.again) else { return };
+        let (Some(said), None) = (said, &self.again) else { return };
         if wanted == Some(said) {
             return;
         }
+        let Some(state) = self.copies.take_before(step, SHARES + WORDS) else { return };
         let wrong = self.state();
         let until = self.step;
-        let state = std::mem::take(&mut self.copies[copy].state);
-        self.copies.clear();
         self.set(&state).expect("it is a copy of this very world");
         self.again = Some(Again { step, wanted, said, wrong, until, isGood: None });
         self.catch_up(ROUND)
