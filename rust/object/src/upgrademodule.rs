@@ -63,7 +63,10 @@ impl UpgradeModule {
 /// UpgradeMux::giveSelfUpgrade: what the upgrade does. Whoever has the mux notes that it is done.
 pub fn giveSelfUpgrade(w: &mut Now, this: Idx<BehaviorModule>) {
     if let Some(upgradeImplementation) = moduleClass(w, this).upgradeImplementation {
-        upgradeImplementation(w, this)
+        match w.owner::<_, Object>(this) {
+            Some(me) => upgradeImplementation(&mut w.be(me), this),
+            None => upgradeImplementation(w, this),
+        }
     }
 }
 

@@ -157,6 +157,7 @@ pub trait Turn {
 }
 impl Turn for W<'_> {
     #[inline(always)]
+    #[track_caller]
     fn me(&self) -> Mine<Object> {
         let me = self.whose::<Object>();
         // Of a player it would be whoever lies where he lies.

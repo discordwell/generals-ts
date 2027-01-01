@@ -222,8 +222,7 @@ impl<'a> W<'a> {
         if self.isExact() {
             self.step(|w| deed(&mut Now(w.be_alone(whom.bits(), false))))
         } else {
-            // An order to a player comes from his row, and there may be more players than things.
-            let (to, by) = (self.world().numbers.get(whom.place()).copied().unwrap_or(0), self.my_number());
+            let (to, by) = (self.number(whom), self.my_number());
             self.out.note(rank, true, (whom.bits(), to), by, move |w| deed(as_now(w)))
         }
         self.told(whom.bits())

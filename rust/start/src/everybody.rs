@@ -4,7 +4,8 @@ use crate::{numberIn, sumOf, wordIn};
 use computer::PlayerPlayerAI;
 use enums::KindOfType;
 use object::{Object, Player, PlayerList, Players};
-use players::VictoryConditions;
+use paths::Pathfinder;
+use players::{PlayerMembers, VictoryConditions};
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::time::Instant;
@@ -71,10 +72,15 @@ pub struct Watch {
     /// The second of the game that is running, and the one that has taken the longest: its milliseconds, when it was, and how many units there were
     second: f64,
     worst: (f64, f64, usize),
+    /// How many units have waited for a way since the last line: in all frames together, and at most
+    waiting: (usize, usize),
     things: String,
     out: Option<String>,
     isLong: bool,
-    /// In this frame one bit of one unit turns over: whoever compares two runs has to find it.
+    hasSizes: bool,
+    /// From the fourth minute on somebody is beaten each so many seconds, without a fight: for whoever looks for what goes wrong then
+    beat: u32,
+    /// In this frame one bit of the state turns over: whoever compares two runs has to find it.
     flip: u32,
     computers: Players,
     wasAlive: Players,
@@ -88,9 +94,12 @@ impl Watch {
             took: BTreeMap::new(),
             second: 0.0,
             worst: (0.0, 0.0, 0),
+            waiting: (0, 0),
             things: String::new(),
             out: wordIn(words, "things").map(Into::into),
             isLong: wordIn(words, "long").is_some(),
+            hasSizes: wordIn(words, "sizes").is_some(),
+            beat: numberIn(words, "beat", 0)?,
             flip: numberIn(words, "flip", u32::MAX)?,
             computers,
             wasAlive: computers,
@@ -108,14 +117,21 @@ impl Watch {
         self.frames.push(took);
         *self.took.entry((took * 100.0) as u32).or_default() += 1;
         self.second += took;
+        let waiting = w.the::<Pathfinder>().m_queuedPathfindRequests.len();
+        self.waiting = (self.waiting.0 + waiting, self.waiting.1.max(waiting));
         if w.frame.is_multiple_of(w.steps()) {
             if self.second > self.worst.0 {
                 self.worst = (self.second, Self::minutes(w), stands(w).iter().filter(|it| self.wasAlive.has(it.player)).map(|it| it.units).sum())
             }
             self.second = 0.0
         }
+        if self.beat > 0 && w.frame > 240 * w.steps() && w.frame.is_multiple_of(self.beat * w.steps()) {
+            let all: Vec<u8> = self.wasAlive.iter().collect();
+            let next = w.the::<PlayerList>().getNthPlayer(all[(w.frame / w.steps() / self.beat) as usize * 7 % all.len()]);
+            w.now(next, |w| Player::killPlayer(w, next))
+        }
         if w.frame == self.flip {
-            self.turnOver(w)
+            eprintln!("turned over: {}", w.spoil(self.flip as u64).unwrap_or("nothing".into()))
         }
         if w.frame.is_multiple_of(SUMS) {
             println!("sum {} {:016x}", w.frame, sumOf(w))
@@ -128,14 +144,6 @@ impl Watch {
         self.wasAlive = alive;
         w.the::<VictoryConditions>().m_singleAllianceRemaining
     }
-    fn turnOver(&self, w: &mut World) {
-        let player = w.the::<PlayerList>().getNthPlayer(self.wasAlive.0.trailing_zeros() as u8);
-        w.now(player, |w| {
-            let body = Player::objects(w, player).find_map(|it| Object::getActiveBody(w, it)).expect("somebody of his");
-            let health = &mut w[body].m_currentHealth;
-            *health = f32::from_bits(health.to_bits() ^ 1)
-        })
-    }
     /// A line for all, and with `long` one for each
     pub fn report(&mut self, w: &mut World) {
         let all = stands(w);
@@ -144,7 +152,7 @@ impl Watch {
         let at = |share: f64| self.frames.get((self.frames.len() as f64 * share) as usize).copied().unwrap_or(0.0);
         let sum = |of: fn(&Stand) -> usize| all.iter().filter(|it| alive.has(it.player)).map(of).sum::<usize>();
         println!(
-            "{:.1} min, frame {}: {} alive, {} units, {} buildings; {:.2} ms a frame, {:.2} in the middle, 1 of 100 above {:.2}, the slowest {:.2}; {} MB; {:.0} s since the beginning",
+            "{:.1} min, frame {}: {} alive, {} units, {} buildings; {:.2} ms a frame, {:.2} in the middle, 1 of 100 above {:.2}, the slowest {:.2}; {} wait for a way, at most {}; {} MB; {:.0} s since the beginning",
             Self::minutes(w),
             w.frame,
             alive.iter().count(),
@@ -154,10 +162,19 @@ impl Watch {
             at(0.5),
             at(0.99),
             self.frames.last().copied().unwrap_or(0.0),
+            self.waiting.0 / self.frames.len().max(1),
+            self.waiting.1,
             memory(),
             self.began.elapsed().as_secs_f64(),
         );
+        if self.hasSizes {
+            let mut sizes = w.weigh();
+            sizes.sort_by_key(|(_, _, bytes)| std::cmp::Reverse(*bytes));
+            let part = |(name, rows, bytes): &(&str, usize, usize)| format!("{name} {rows}: {} KB", bytes / 1024);
+            println!("    {}", sizes.iter().take(16).map(part).collect::<Vec<_>>().join(", "))
+        }
         self.frames.clear();
+        self.waiting = (0, 0);
         if self.isLong {
             for stand in all.iter().filter(|it| alive.has(it.player)) {
                 let player = w.the::<PlayerList>().getNthPlayer(stand.player);

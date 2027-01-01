@@ -14,13 +14,16 @@
 //!
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
 //!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it).
+//!                          sizes=yes says each time which parts of the state are the largest.
+//!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.
+//!                          keep=FILE writes the whole state whenever it says how they stand, and from=FILE, with the same other words, goes on from there.
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
 
 mod everybody;
 
 use everybody::Watch;
 use files::FileSystem;
-use object::{Player, PlayerList, Rules};
+use object::{Player, PlayerList, Rules, Shown};
 use std::fmt::Write;
 use std::sync::Arc;
 use std::time::Instant;
@@ -73,6 +76,10 @@ fn play(words: &[String]) -> Result<(), String> {
         None => u32::MAX..=u32::MAX,
     };
     let (last, every) = (numberOf("last", 1)?, numberOf("every", u32::MAX)?);
+    if let Some(from) = word("from") {
+        let state = std::fs::read(from).map_err(|error| error.to_string())?;
+        w.take_state(&mut &state[..]).map_err(|error| error.0.to_string())?
+    }
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
     let mut turns = if word("turns").is_some() { saves::listen(&mut w, &rules, &Default::default()) } else { String::new() };
@@ -88,11 +95,18 @@ fn play(words: &[String]) -> Result<(), String> {
         } else {
             logic::update(&mut w)
         }
+        // Nobody looks.
+        w.the_mut::<Shown>().0.clear();
         if let Some(watch) = &mut watch {
             isOver = watch.frame(&mut w, began.elapsed().as_secs_f64() * 1000.0);
             if w.frame % every == 0 || isOver {
                 watch.report(&mut w);
-                watch.note(&mut w)?
+                watch.note(&mut w)?;
+                if let Some(keep) = word("keep") {
+                    let mut state = Vec::new();
+                    w.put_state(&mut state);
+                    std::fs::write(keep, state).map_err(|error| error.to_string())?
+                }
             }
             continue;
         }

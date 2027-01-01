@@ -176,7 +176,8 @@ impl AIPlayer {
     }
     /// TeamInQueue's destructor: If we have a team, activate it.  If it is empty, Team.cpp will remove empty active teams.
     fn drop(w: &mut Now, queued: TeamInQueue) {
-        if let Some(team) = queued.m_team {
+        // Reinforcements go over to another team, and theirs is gone when it had nobody else.
+        if let Some(team) = queued.m_team.filter(|team| w.isThere(*team)) {
             Team::setActive(w, team)
         }
     }

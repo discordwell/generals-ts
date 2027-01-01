@@ -40,6 +40,9 @@ Object House
   GeometryHeight = 20
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = DestroyDie ModuleTag_02
   End
 End
 Object Tower
@@ -47,6 +50,19 @@ Object Tower
   KindOf = STRUCTURE
   BuildCost = 100
   MaxSimultaneousOfType = DeterminedBySuperweaponRestriction
+End
+Object Mine
+  KindOf = MINE IMMOBILE
+  Geometry = CYLINDER
+  GeometryMajorRadius = 5
+  GeometryHeight = 1
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = MinefieldBehavior ModuleTag_02
+    NumVirtualMines = 1
+  End
 End
 Object Dozer
   KindOf = VEHICLE
@@ -57,6 +73,9 @@ Object Dozer
   GeometryHeight = 5
   Body = ActiveBody ModuleTag_01
     MaxHealth = 10
+    InitialHealth = 10
+  End
+  Behavior = DestroyDie ModuleTag_02
   End
 End
 ";
@@ -345,4 +364,31 @@ fn the_last_of_sixty_four_wins() {
         assert_eq!(w.the::<VictoryConditions>().m_singleAllianceRemaining, i == 62)
     }
     assert!(w.ask(|w| VictoryConditions::hasAchievedVictory(w, players[0])));
+}
+
+/// A player is no thing: what goes with him asks for itself by its own row and not by whose turn it is, which is his. A mine of his took a stranger's thing along instead of itself, and two had one row from then on.
+#[test]
+fn whoever_is_beaten_takes_his_own_things_along_and_nobody_elses() {
+    for order in [Order::Exact, Order::Fast(1)] {
+        let (mut w, game) = begin(8, order, 30, 1).unwrap();
+        let players = playersOf(&w, &game);
+        let rules = w.rules::<Rules>();
+        let mine = rules.TheThingFactory.find(rules.TheNameKeyGenerator.findKey(b"Mine").unwrap());
+        for (i, player) in players.iter().enumerate() {
+            let team = w[w.the::<PlayerList>().getNthPlayer(*player)].m_defaultTeam;
+            w.now_nobody(|w| {
+                let it = TheThingFactory_newObject(w, mine, team);
+                setPosition(&mut w.be(it), &math::basetype::Coord3D { x: 20.0 * i as Real + 20.0, y: 20.0, z: 0.0 })
+            })
+        }
+        for (i, player) in players[1..].iter().enumerate() {
+            let player = w.the::<PlayerList>().getNthPlayer(*player);
+            w.now(player, |w| Player::killPlayer(w, player));
+            (0..3).for_each(|_| logic::update(&mut w));
+            // A house, a dozer and a mine for each who is left
+            let all = w.the::<GameLogic>().objects.clone();
+            assert_eq!(all.len(), 3 * (7 - i), "{order:?}");
+            assert!(all.iter().all(|it| w.isThere(*it) && w.number(*it) != 0) && w.isThere(player), "{order:?}");
+        }
+    }
 }
