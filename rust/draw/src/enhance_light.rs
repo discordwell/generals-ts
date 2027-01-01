@@ -996,8 +996,9 @@ const BENT: &str = "
 float brightOf(vec3 c) { return dot(c, vec3(.3, .59, .11)); }
 /// The level of a picture that is half as fine as what one sees, for coordinates in its points: without it each point of a packed picture would be a hill.
 float softLevel(vec2 across, vec2 up) { return .5 * log2(max(max(dot(across, across), dot(up, up)), 1.)) + 1.; }
-vec3 bent(vec3 n, vec3 world, float beside, float above, float deep) {
-  vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
+/// `across` and `up`: how far it is to the next point of the picture
+vec3 bent(vec3 n, vec3 across, vec3 up, float beside, float above, float deep) {
+  vec3 one = cross(up, n), other = cross(n, across);
   float size = dot(across, one);
   vec3 tilt = deep / size * (beside * one + above * other);
   // Small steps are paint and dirt and stay flat, large ones are seams and edges and get no steeper than that.
@@ -1037,7 +1038,7 @@ vec3 lightAt(vec3 light, vec3 n, vec3 uneven) {
 }
 vec3 onGround(vec3 light, float beside, float above) {
   vec3 n = normalize(upward);
-  return lightAt(light, n, bent(n, world, beside, above, DEEP));
+  return lightAt(light, n, bent(n, dFdx(world), dFdy(world), beside, above, DEEP));
 }
 ";
 

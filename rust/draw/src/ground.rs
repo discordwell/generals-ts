@@ -1014,9 +1014,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
     let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
     let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::vertex_head());
-    let pixel = PIXEL
-        .replace("OURS_HEAD", &enhance_ground::pixel().replace("SNOW", &enhance_snow::pixel()))
-        .replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
+    let pixel = PIXEL.replace("OURS_HEAD", &enhance_ground::pixel().replace("SNOW", &enhance_snow::pixel())).replace("OURS", enhance_ground::PIXEL_COLOUR);
     let pixel = format!("{}{pixel}", if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() });
     // The corners have the light of the map, a point has it in clear air where there is snow.
     let pixel = if is_own { pixel.replace("suns", "clearSuns") } else { pixel };

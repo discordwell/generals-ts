@@ -174,10 +174,10 @@ export class Drawing {
   }
   /** A bit for each kind of ground that the map has and that we have drawn ourselves: rust/paint */
   ownGrounds(): number { return this.crate.own_grounds() }
-  /** Two arrays with them, the layer of each kind, or -1, and how much of each has its other colour: src/browser/ownpaint.ts */
-  setOwnGrounds(looks: WebGLTexture, slopes: WebGLTexture, layers: Int32Array, shares: Float32Array): void {
+  /** Two arrays with them, and the layer of each kind, or -1: src/browser/ownpaint.ts */
+  setOwnGrounds(looks: WebGLTexture, slopes: WebGLTexture, layers: Int32Array): void {
     this.borrowed.add(looks).add(slopes)
-    this.put(new Uint32Array(layers), shares)
+    this.put(new Uint32Array(layers))
     this.crate.set_own_grounds(this.numberOf(looks), this.numberOf(slopes))
   }
   /** Puffs of our own, a layer for each variant of each kind, and the shape of each kind: src/browser/ownpaint.ts. Null: there are none any more. */

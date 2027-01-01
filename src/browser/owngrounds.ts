@@ -1,10 +1,10 @@
-// "Upscaled": which of the grounds that we have drawn ourselves (rust/paint) stands for a kind of ground of the player's game. It follows from the words by which his own rules name and class that kind, and from his picture of it
-// come only the middle colour, how far it goes from that and to which other colour. All of it is worked out here, on his machine.
+// "Upscaled": which of the grounds that we have drawn ourselves (rust/paint) lies where a kind of ground of the player's game does. It follows from the words by which his own rules name and class that kind. His picture of it says the
+// middle colour, how far it goes from that and to which other colour; and how much of that picture itself stays, with only the grain from ours. All of it is worked out here, on his machine.
 
 import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP1, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
 
 /** In the order of rust/paint/src/ground.rs */
-export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'tufts', 'snow', 'concrete', 'asphalt', 'stony'] as const
+export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'snow', 'concrete', 'asphalt'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
@@ -14,7 +14,7 @@ const BY_WORDS: [RegExp, Kind | null][] = [
   [/snow/i, 'snow'],
   [/sand.*rocky/i, 'sand'], // Smooth, with few stones
   [/rocks?|gravel|pebble|rubble/i, 'gravel'],
-  [/grassy/i, 'tufts'],
+  [/sand.*grassy/i, 'sand'],
   [/grass|lawn|meadow/i, 'grass'],
   [/concrete|cement/i, 'concrete'],
   [/asphalt|tarmac/i, 'asphalt'],
@@ -26,7 +26,12 @@ const BY_WORDS: [RegExp, Kind | null][] = [
 const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/swiss|europe|residential|field/i, 'grass'], [/urban/i, 'concrete']]
 
 /** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
-const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], dunes: [1, 0, -1] }
+const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], dunes: [1, 0, -1] }
+/**
+ * How much stays of the player's own picture of it, which the crate lays in patches, so that no tile is seen in it (rust/draw/src/enhance_tiles.rs). Bare ground looks the way its map wants it only with that. A meadow is all ours,
+ * unless something else is in it than grass.
+ */
+const KEPT: Partial<Record<Kind, number>> = { sand: 0.85, dunes: 0.7, earth: 1, gravel: 0.8 }
 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
@@ -89,58 +94,32 @@ function lookAt(points: number[], other: [number, number, number]): [middle: num
 const PATCHY = 0.12
 /** Sand of which so much is clearly greener than the rest has grass on it, whatever its name says. */
 const GREEN = 0.025
-/** What has more colours than that has flowers or shrubs in it, which ours has not. */
+/** What has more colours than that has flowers or shrubs in it. */
 const MOTLEY = 0.2, MOTLEY_GRASS = 0.3
 /** Of a meadow so much is grey and light: then stones lie in it. With more than the second one it is rather a scree, which ours is not. */
 const STONES = 0.025, SCREE = 0.12
-/** Grounds of two colours, and by what those points are known that have the other one: grass is greener than sand, stones are grey. */
-const green = (r: number, g: number, b: number): number => g - r - 0.3 * b
-const grey = (r: number, g: number, b: number): number => (Math.max(r, g, b) - Math.min(r, g, b) < 0.16 * Math.max(r, g, b) ? 1 : 0)
-const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: green, stony: grey }
-/** How many of the points of a green ground are stones */
+/** A meadow is earth or straw where it is redder than it is green by so much: some of its picture stays from the first one on, and all at the second. */
+const BROWN = [0.025, 0.08] as const
+
+const greenness = (r: number, g: number, b: number): number => g - r - 0.3 * b
+const isGrey = (r: number, g: number, b: number): boolean => Math.max(r, g, b) - Math.min(r, g, b) < 0.16 * Math.max(r, g, b)
+/** How many of the points, as a part of all, are so */
+function shareOf(points: number[], is: (r: number, g: number, b: number) => boolean): number {
+  let count = 0
+  for (let at = 0; at < points.length; at += 3) if (is(points[at]!, points[at + 1]!, points[at + 2]!)) count++
+  return 3 * count / points.length
+}
 function stonesOf(points: number[], [r, g, b]: number[]): number {
-  if (g! - r! < -0.05 * g! || grey(r!, g!, b!)) return 0
+  if (g! - r! < -0.05 * g! || isGrey(r!, g!, b!)) return 0
   const limit = 0.9 * bright(r!, g!, b!)
-  let count = 0
-  for (let at = 0; at < points.length; at += 3) if (grey(points[at]!, points[at + 1]!, points[at + 2]!) && bright(points[at]!, points[at + 1]!, points[at + 2]!) > limit) count++
-  return 3 * count / points.length
+  return shareOf(points, (r, g, b) => isGrey(r, g, b) && bright(r, g, b) > limit)
 }
-/** How many of the points are clearly greener than the middle */
 function greenOf(points: number[], [r, g, b]: number[]): number {
-  const limit = green(r!, g!, b!) + 0.2 * bright(r!, g!, b!)
-  let count = 0
-  for (let at = 0; at < points.length; at += 3) if (green(points[at]!, points[at + 1]!, points[at + 2]!) > limit) count++
-  return 3 * count / points.length
+  const limit = greenness(r!, g!, b!) + 0.2 * bright(r!, g!, b!)
+  return shareOf(points, (r, g, b) => greenness(r, g, b) > limit)
 }
 
-/** From the one colour to the other, and how far a point usually is from its own, as a part of the middle one. */
-function patchesOf(points: number[], isOther: (r: number, g: number, b: number) => number): [way: number[], contrast: number] {
-  const values = Array.from({ length: points.length / 3 }, (_, i) => isOther(points[3 * i]!, points[3 * i + 1]!, points[3 * i + 2]!))
-  // Between two heaps lies the middle of their middles.
-  let border = values.reduce((sum, k) => sum + k, 0) / values.length
-  interface Heap { count: number; sum: number[]; value: number }
-  const heaps: [Heap, Heap] = [{ count: 0, sum: [0, 0, 0], value: 0 }, { count: 0, sum: [0, 0, 0], value: 0 }]
-  for (let round = 0; round < 8; round++) {
-    for (const heap of heaps) Object.assign(heap, { count: 0, sum: [0, 0, 0], value: 0 })
-    values.forEach((value, i) => {
-      const heap = heaps[value > border ? 1 : 0]
-      heap.count++
-      heap.value += value
-      for (let k = 0; k < 3; k++) heap.sum[k]! += points[3 * i + k]!
-    })
-    if (!heaps[0].count || !heaps[1].count) return [[0, 0, 0], 0.1]
-    border = (heaps[0].value / heaps[0].count + heaps[1].value / heaps[1].count) / 2
-  }
-  const [one, other] = heaps.map(({ count, sum }) => sum.map(k => k / count)) as [number[], number[]]
-  let far = 0
-  values.forEach((value, i) => {
-    const own = value > border ? other : one, middle = bright(own[0]!, own[1]!, own[2]!)
-    far += ((bright(points[3 * i]!, points[3 * i + 1]!, points[3 * i + 2]!) - middle) / Math.max(0.01, middle)) ** 2
-  })
-  return [other.map((k, i) => k - one[i]!), Math.sqrt(far / values.length)]
-}
-
-/** What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. */
+/** What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, and above its eight bits how much of the player's own picture stays, of 255. */
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
   classes.forEach((tile, i) => {
@@ -156,21 +135,18 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
       if (isSnowed(tile, points)) words[at + 3] = SNOWED
       return
     }
-    if (motley > (KINDS[kind] === 'grass' ? MOTLEY_GRASS : MOTLEY)) return
-    if (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN) kind = KINDS.indexOf('tufts')
-    const isGrass = KINDS[kind] === 'grass', coarse = isGrass ? coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP1, 1) : points // A single grey point is no stone.
+    const isGrass = KINDS[kind] === 'grass'
+    let kept = KEPT[KINDS[kind]!] ?? 0
+    if (motley > (isGrass ? MOTLEY_GRASS : MOTLEY) || (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN)) {
+      if (!isGrass && kept === 0) return
+      kept = 1
+    }
     if (isGrass) {
-      const stones = stonesOf(coarse, middle)
+      const stones = stonesOf(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP1, 1), middle) // A single grey point is no stone.
       if (stones > SCREE) return
-      if (stones > STONES) kind = KINDS.indexOf('stony')
+      kept = stones > STONES ? 1 : Math.max(kept, Math.min(1, Math.max(0, ((middle[0]! - middle[1]!) / middle[1]! - BROWN[0]) / (BROWN[1] - BROWN[0]))))
     }
-    words[at + 3] = kind
-    const isOther = PATCHES[KINDS[kind]!]
-    if (isOther) {
-      const [way, contrast] = patchesOf(coarse, isOther)
-      numbers.set([...middle, Math.min(0.25, Math.max(0.05, 0.8 * contrast)), ...way.map(k => 0.75 * k), Math.min(0.15, 0.5 * contrast)], at + 4)
-      return
-    }
+    words[at + 3] = kind | Math.round(255 * kept) << 8
     const most = 0.12 * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
     numbers.set(middle, at + 4)
     numbers[at + 7] = Math.min(0.3, Math.max(0.05, Math.sqrt(Math.max(0, all * all - broad * broad))))
@@ -183,4 +159,4 @@ export function ownGrounds(map: WorldHeightMap): Uint32Array {
 }
 
 /** Whether there is snow among them */
-export const hasSnow = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || KINDS[kind] === 'snow'))
+export const hasSnow = (grounds: Uint32Array): boolean => grounds.some((kind, i) => i % 12 === 3 && (kind === SNOWED || KINDS[kind & 255] === 'snow'))

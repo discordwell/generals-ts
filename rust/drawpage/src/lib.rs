@@ -299,7 +299,7 @@ pub extern "C" fn own_grounds() -> u32 {
     with(|scene, _| scene.ground.as_ref().map_or(0, |ground| ground.own.wanted()))
 }
 
-/// They are on the card now, in two arrays. The block says for each kind in which layer it lies, or -1, and then for each how much of it has its other colour.
+/// They are on the card now, in two arrays. The block says for each kind in which layer it lies, or -1.
 #[unsafe(no_mangle)]
 pub extern "C" fn set_own_grounds(looks: u32, slopes: u32) {
     with(|scene, block| {
