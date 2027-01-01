@@ -29,12 +29,16 @@ pub const ARMY: u32 = 1;
 pub const TWO_SIDED: u32 = 2;
 /// The red of its third picture says where snow, dust and mud stay on it, 1 all and 0 none.
 pub const LIES: u32 = 4;
+/// Nobody sees it: it throws the shadow in place of all others. It is the last one.
+pub const SHADOW: u32 = 8;
+/// With more triangles than these the shadow is that of a simpler form, if the file brings none of its own.
+const SHADES: usize = 8000;
 
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Material {
-    /// Numbers of skins, which are flat: colour, normals, and shade, roughness and metal. 0 for none
-    pub pictures: [u32; 3],
+    /// Numbers of skins, which are flat: colour, normals, shade, roughness and metal, and what shines by night. 0 for none
+    pub pictures: [u32; 4],
     pub marks: u32,
     /// So many triangles have it, behind those of the materials before it.
     pub count: u32,
@@ -46,18 +50,21 @@ pub struct Material {
     pub bend: f32,
     /// Below this alpha is a hole. 0: there are none.
     pub holes: f32,
+    /// How bright what shines by night is
+    pub glow: Vector,
 }
 impl Plain for Material {}
 
 impl Material {
     /// `matter` of `MADE`
-    pub fn numbers(&self) -> [[f32; 4]; 3] {
-        let [r, g, b] = self.colour;
+    pub fn numbers(&self) -> [[f32; 4]; 4] {
+        let ([r, g, b], [x, y, z]) = (self.colour, self.glow);
         [
             [r, g, b, if self.marks & ARMY != 0 { 1.0 } else { 0.0 }],
             [self.metal, self.rough, self.shade, self.bend],
             // The programs of the game's units let through what has less than 96 of 255.
             [if self.holes > 0.0 { 96.0 / 255.0 / self.holes } else { 0.0 }, if self.marks & LIES != 0 { 1.0 } else { 0.0 }, 0.0, 0.0],
+            [x, y, z, 0.0],
         ]
     }
 }
@@ -108,16 +115,22 @@ impl<'a> Words<'a> {
 }
 
 impl Words<'_> {
+    /// What is seen, and behind it what only throws the shadow
+    fn split(&self) -> (&[u32], &[u32]) {
+        let seen: u32 = self.materials.iter().filter(|material| material.marks & SHADOW == 0).map(|material| material.count).sum();
+        self.corners.split_at(3 * seen as usize)
+    }
     /// Fewer and fewer faces, without the first level, which has all
     fn fewer(&self) -> Vec<Fewer> {
-        let goals = SHARES.map(|share| self.corners.len() / 3 / share);
+        let (seen, _) = self.split();
+        let goals = SHARES.map(|share| seen.len() / 3 / share);
         let apart = |a: u32, b: u32| {
             let (a, b) = (a as usize, b as usize);
             let hold = |v: usize, bone: u8| (0..4).filter(|&k| self.bones[v][k] == bone).map(|k| self.weights[v][k] as u32).sum::<u32>();
             let both: u32 = (0..4).map(|k| (self.weights[a][k] as u32).min(hold(b, self.bones[a][k]))).sum();
             1.0 - both as f32 / 255.0
         };
-        fewer(&Surface { places: self.places, apart: &apart }, self.corners, &goals[1..])
+        fewer(&Surface { places: self.places, apart: &apart }, seen, &goals[1..])
     }
     /// The same out of `less`. None if it is not there or not of this file.
     fn known(&self) -> Option<Vec<Fewer>> {
@@ -307,9 +320,13 @@ impl Ours {
         }
 
         // Fewer and fewer faces, by the materials
-        let all = Fewer { triangles: (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect(), error: 0.0 };
+        let (seen, shadow) = own.split();
+        let [all, body] = [seen, shadow].map(|corners| Fewer { triangles: (0..).zip(corners.as_chunks().0.iter().copied()).collect(), error: 0.0 });
         let less = self.fewer.entry(sum_of(&[crate::format::words(own.places), own.corners])).or_insert_with(|| own.known().unwrap_or_else(|| own.fewer()));
         let levels: Vec<&Fewer> = std::iter::once(&all).chain(&*less).collect();
+        // The last level that the shadow was made of, and its walls
+        let lean = levels.iter().position(|level| level.triangles.len() <= SHADES).unwrap_or(FEWER - 1);
+        let mut shaded: Option<(usize, Span)> = None;
         let mut made = Own {
             materials: own.materials.to_vec(),
             spans: Default::default(),
@@ -332,7 +349,7 @@ impl Ours {
             .flatten()
             .copied()
             .collect();
-        for (level, Fewer { triangles, error }) in levels.into_iter().enumerate() {
+        for (level, Fewer { triangles, error }) in levels.iter().enumerate() {
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
             for material in own.materials {
@@ -347,12 +364,19 @@ impl Ours {
             made.whole[level] = (begin, self.indices.len() as u32 - begin);
             made.errors[level] = *error;
 
-            let begin = geometry.rims.1.len() as u32;
-            geometry.rims.1.extend_from_slice(&walls);
-            if model.walls.1 > 0 {
-                own.shade(triangles, &corners, geometry);
-            }
-            made.walls[level] = (begin, geometry.rims.1.len() as u32 - begin);
+            let of = if shadow.is_empty() { level.max(lean) } else { FEWER };
+            made.walls[level] = shaded.filter(|(was, _)| *was == of).map_or_else(
+                || {
+                    let begin = geometry.rims.1.len() as u32;
+                    geometry.rims.1.extend_from_slice(&walls);
+                    if model.walls.1 > 0 {
+                        own.shade(&levels.get(of).unwrap_or(&&body).triangles, &corners, geometry);
+                    }
+                    (begin, geometry.rims.1.len() as u32 - begin)
+                },
+                |(_, span)| span,
+            );
+            shaded = Some((of, made.walls[level]));
         }
 
         // What of the game's model stays beside ours
@@ -479,7 +503,8 @@ pub const MADE: &str = "
 uniform sampler2D ownColour;
 uniform sampler2D ownTurns;
 uniform sampler2D ownMatter;
-uniform vec4 matter[3]; // `Material::numbers`
+uniform sampler2D ownGlow;
+uniform vec4 matter[4]; // `Material::numbers`
 /// Where the picture says that the surface looks, by its own directions on the screen (Schueler, 2006). Green is up, and the picture begins above.
 vec3 turnedBy(vec3 n, vec2 at) {
   vec3 across = dFdx(world), up = dFdy(world), one = cross(up, n), other = cross(n, across);
@@ -515,6 +540,8 @@ vec4 madeOf(out vec3 mirrored) {
   if (most > .8) light *= (.8 + .28 * (1. - exp((.8 - most) / .28))) / most;
   vec3 c = base * light * (1. - metal * (1. - .4 * rough)) + (back + edge) * sky * (1. - .6 * rough) * shade;
   mirrored *= shade * min(back * (sharp + 8.) / 8., 1.5);
+  // Windows and lamps, when it is night on the map
+  if (suns[int(lamps.x & 65535u) + 6].w > 0. && matter[3].rgb != vec3(0.)) c += texture(ownGlow, at).rgb * matter[3].rgb * (1. - cover);
   return vec4(c, matter[2].x > 0. ? own.a * matter[2].x : 1.);
 }
 ";
@@ -526,7 +553,7 @@ mod tests {
 
     #[test]
     fn words_that_break_off_or_name_what_is_not_there_are_none() {
-        let material = Material { pictures: [0; 3], marks: 0, count: 1, colour: [1.0; 3], metal: 0.0, rough: 1.0, shade: 0.0, bend: 1.0, holes: 0.0 };
+        let material = Material { pictures: [0; 4], count: 1, colour: [1.0; 3], rough: 1.0, bend: 1.0, ..Material::default() };
         let made = |corner: u32, count: u32| {
             let mut all = vec![3, 1, 1, 0, 0, 0, 0];
             all.extend_from_slice(words(&[Material { count, ..material }]));

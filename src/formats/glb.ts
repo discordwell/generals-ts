@@ -36,6 +36,8 @@ export interface GltfMaterial {
   pbrMetallicRoughness?: { baseColorFactor?: number[]; baseColorTexture?: GltfTexture; metallicFactor?: number; roughnessFactor?: number; metallicRoughnessTexture?: GltfTexture }
   normalTexture?: GltfTexture & { scale?: number }
   occlusionTexture?: GltfTexture & { strength?: number }
+  emissiveFactor?: number[]
+  emissiveTexture?: GltfTexture
   alphaMode?: string
   alphaCutoff?: number
   doubleSided?: boolean

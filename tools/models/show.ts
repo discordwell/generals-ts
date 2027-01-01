@@ -12,6 +12,7 @@ export interface ShowOrder {
   animations: Bytes[]
   skins: (Omit<Skin, 'bytes'> & { number: number; bytes: Bytes })[]
   weather: Bytes
+  night: Bytes
   file: Bytes
   /** The movements of our men, if it is one of them */
   men: Bytes | null
@@ -28,6 +29,7 @@ export interface ShowOrder {
 }
 export interface Cell {
   isOurs: boolean
+  isNight: boolean
   /** Frames of the logic, one after the other. The last one is shown. */
   frames: Bytes[]
   view: Bytes
@@ -87,7 +89,7 @@ function layGround(gl: WebGL2RenderingContext): (view: Float32Array | null) => v
   return view => { camera = view && view.slice(0, 16) }
 }
 
-async function show({ wasm, model, animations, skins, weather, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
+async function show({ wasm, model, animations, skins, weather, night, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
   const said: string[] = []
   console.warn = (...words: unknown[]) => said.push(words.join(' '))
   const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
@@ -118,7 +120,8 @@ async function show({ wasm, model, animations, skins, weather, file, men, wish, 
     paper.fillText(text, x, y)
   }
   heads.forEach((head, x) => write(head, x * size + 6, 17))
-  const cells = rows.map((cells, y) => cells.map(({ isOurs, frames, view }, x) => {
+  const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, frames, view }, x) => {
+    drawing.setWeather(new Float32Array(bytesOf(isNight ? night : weather).buffer))
     drawing.setEnhance(enhance)
     for (const frame of frames) drawing.takeFrame(wordsOf(frame))
     const pixels = new Uint8Array(4 * size * size)

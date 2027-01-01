@@ -14,7 +14,7 @@ import { weather } from '../../src/browser/cratelook.ts'
 import * as Engine from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import { type Men, readMen } from '../../src/formats/movements.ts'
-import { fitOwnModel, type OwnModel, plainName, readOwnModel } from '../../src/formats/ownmodel.ts'
+import { fitOwnModel, type OwnMesh, type OwnModel, plainName, readOwnModel } from '../../src/formats/ownmodel.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
@@ -59,20 +59,29 @@ function lookAtFile(): void {
 
 type Box = [least: number[], most: number[]]
 const boxOf = (places: readonly ArrayLike<number>[]): Box => [0, 1].map(end => [0, 1, 2].map(axis => places.reduce((best, place) => (end ? Math.max(best, place[axis]!) : Math.min(best, place[axis]!)), end ? -Infinity : Infinity))) as Box
-const cornersOf = ({ meshes }: OwnModel): number[][] => meshes.flatMap(({ places }) => Array.from({ length: places.length / 3 }, (_, v) => [places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!]))
+const isShadow = ({ name }: OwnMesh): boolean => plainName(name) === 'shadow'
+const cornersOf = ({ meshes }: OwnModel, isOfShadow = false): number[][] => meshes.filter(mesh => isShadow(mesh) === isOfShadow).flatMap(({ places }) => Array.from({ length: places.length / 3 }, (_, v) => [places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!]))
 
 function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): void {
   const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => name.toLowerCase())
   const isSoldier = parts.some(({ isSkin }) => isSkin), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
   /** Our own tracks stand in the place of no part (docs/vehicles.md). */
-  const strange = body.filter(({ name }) => !/^track_(left|right)$/.test(plainName(name)))
+  const strange = body.filter(({ name }) => !/^(track_(left|right)|shadow)$/.test(plainName(name)))
   /** Nothing of ours stands in its place. */
-  const kept = (part: string): boolean => !own.without.includes(part) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && name.toLowerCase() === part))
+  const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && name.toLowerCase() === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && name.toLowerCase() === part))
   try {
     fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1), men)
     good.push(`It fits on ${name}, which ${uses.units.length} kinds of units show.`)
   } catch (error) {
     bad.push(`In the place of ${name}: ${(error as Error).message}`)
+  }
+
+  // What only throws the shadow
+  const shade = cornersOf(own, true)
+  if (shade.length) {
+    const [[least, most], [from, to]] = [boxOf(cornersOf(own)), boxOf(shade)], faces = own.meshes.filter(isShadow).reduce((sum, { corners }) => sum + corners.length / 3, 0)
+    if (from.some((value, axis) => axis < 2 && value < least[axis]! - 0.1) || to.some((value, axis) => value > most[axis]! + 0.1)) bad.push('The shadow body reaches out of the model, and would lay a shadow on its walls and its roof. It has to lie a little inside them.')
+    if (faces > 1000) odd.push(`The shadow body has ${faces} triangles. 1,000 are plenty.`)
   }
 
   // Bones
@@ -90,8 +99,8 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   }
 
   // Parts
-  if (strange.length && !isSoldier) odd.push(`${[...new Set(strange.map(({ name }) => name))].join(', ')}: ${name} has no part of this name, so it stands beside the game's and not in its place. Parts: ${parts.map(({ name }) => name).join(', ')}.`)
-  for (const part of own.without) if (!partNames.includes(part)) odd.push(`'without' names ${part}, and ${name} has no such part.`)
+  if (strange.length && !isSoldier && !own.without.includes('solid')) odd.push(`${[...new Set(strange.map(({ name }) => name))].join(', ')}: ${name} has no part of this name, so it stands beside the game's and not in its place. Parts: ${parts.map(({ name }) => name).join(', ')}.`)
+  for (const part of [...own.without, ...own.keep]) if (part !== 'solid' && !partNames.includes(part)) odd.push(`'without' or 'keep' names ${part}, and ${name} has no such part.`)
   for (const part of partNames) {
     const why = isOf(uses.flashes, part) ? 'flashes when it fires' : uses.hidden.has(part) ? 'is hidden and shown by the game' : ''
     if (own.without.includes(part)) (why ? odd : good).push(`The part ${part}${why && `, which ${why},`} is not seen any more, as the file wants it.`)
@@ -212,7 +221,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     ['dies', /DYING/, 0.45, { states: STATE.DYING, seconds: 0.8 }], ['is dead', /DYING/, 1, { states: STATE.DYING, seconds: 5 }], ['falls', /FREEFALL|PARACHUTING/, 0.5, { states: STATE.FREEFALL, seconds: 1 }],
     ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5, { states: STATE.RAISING_FLAG, seconds: 1.5 }],
   ]
-  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
+  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook; own: Does; isNight?: boolean }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0), own: { states: 0, seconds: 0 } }], movements = [...uses.movements]
   for (const [what, state, at, own] of wanted) {
     const movement = movements.find(([, states]) => [...states].some(one => state.test(one))), anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
     const frame = anim ? Math.floor(at * (anim.Get_Num_Frames() - 1)) : 0
@@ -243,18 +252,24 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     })
   }
   const columns = [[0, 1, 0], [0, 1, 1], [1, 2, 0], [1, 2, 1], [2, 1, 0], [2, 1, 1], [2, 2, 0], [2, 2, 1]] as const
-  const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose))) })))
+  // What shines by night is seen by night alone.
+  if (own!.materials.some(({ glow }) => glow.some(Boolean))) poses.push({ ...poses[0]!, what: 'by night', isNight: true })
+  const rows = poses.map(pose => columns.map(([way, house, look]): Cell => ({ isOurs: look === 1, isNight: pose.isNight === true, frames: frameOf(look, house, pose), view: textOf(viewOf(pose.box[0].map((value, k) => (value + pose.box[1][k]!) / 2), shots[way]!.turn, shots[way]!.pitch, shots[way]!.points(pose))) })))
 
   // The light of an afternoon, without a map
   const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene
   ;(scene as unknown as { updateFixedLightEnvironments(): void }).updateFixedLightEnvironments()
   const terrain = G.TheTerrainRenderObject
   if (!terrain) G.TheTerrainRenderObject = { getShroud: () => null } as unknown as NonNullable<typeof terrain>
-  const light = weather(scene, intake.palette)
+  const light = weather(scene, intake.palette), night = Float32Array.from(light), data = G.TheWritableGlobalData!, hour = data.m_timeOfDay
+  data.m_timeOfDay = Engine.TimeOfDay.TIME_OF_DAY_NIGHT
+  // Its suns are a third as bright, as on most maps by night.
+  night.set(weather(scene, intake.palette).map((value, i) => (i < 84 && i % 4 < 3 && i % 28 >= 12 ? value * 0.35 : value)))
+  data.m_timeOfDay = hour
   G.TheTerrainRenderObject = terrain
 
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), file: bytes.toString('base64'), wish: { scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), night: textOf(night), file: bytes.toString('base64'), wish: { scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
     enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: poses.map(({ what }) => what), heads: ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }
@@ -269,7 +284,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
 
   // From where one plays: how much of the picture it covers, and how much of it has the colour of its army
   const apart = (a: Buffer, b: Buffer, i: number): boolean => [0, 1, 2].some(k => Math.abs(a[3 * i + k]! - b[3 * i + k]!) > 16)
-  const shares = cells.filter((_, i) => !poses[i]!.look).map(row => {
+  const shares = cells.filter((_, i) => !poses[i]!.look && !poses[i]!.isNight).map(row => {
     const [theirsOne, oursOne, theirsOther, oursOther] = row.slice(4).map(({ points }) => Buffer.from(points, 'base64')) as [Buffer, Buffer, Buffer, Buffer]
     const count = (one: Buffer, other: Buffer): number => Array.from({ length: SIZE * SIZE }, (_, i) => Number(apart(one, other, i))).reduce((sum, is) => sum + is, 0)
     return { size: row[5]!.covered / row[4]!.covered, theirs: count(theirsOne, theirsOther) / row[4]!.covered, ours: count(oursOne, oursOther) / row[5]!.covered }

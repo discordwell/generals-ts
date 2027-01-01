@@ -10,8 +10,8 @@ export interface Theirs {
   scale: number
   /** At rest. Turns as x, y, z, w */
   bones: readonly { name: string; place: readonly number[]; turn: readonly number[] }[]
-  /** `isSeen`: it is a mesh, and not a box for the pointer. `size`: how many corners it has. */
-  parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean; size: number }[]
+  /** `isSeen`: it is a mesh, and not a box for the pointer. `isSolid`: nothing is seen through it, so it is no flash, no pane and no lamp. `size`: how many corners it has. */
+  parts: readonly { name: string; bone: number; isSkin: boolean; isSeen: boolean; isSolid?: boolean; size: number }[]
 }
 
 export interface OwnMaterial {
@@ -30,8 +30,10 @@ export interface OwnMaterial {
   bend: number
   /** The red of the third picture says where snow, dust and mud stay on it, and not where it is shaded. */
   lies: boolean
-  /** In `pictures`: colour, normals, and shade, roughness and metal. -1 for none */
-  pictures: [number, number, number]
+  /** What shines of itself by night, and how much: 0 for what does not */
+  glow: number[]
+  /** In `pictures`: colour, normals, shade, roughness and metal, and what shines by night. -1 for none */
+  pictures: [number, number, number, number]
 }
 export interface OwnMesh {
   name: string
@@ -55,7 +57,9 @@ export const TREADS = ['bars', 'pads', 'chevrons', 'tyre'] as const
 export interface OwnModel {
   replaces: string[]
   tread: OwnTread | null
+  /** Parts of the game's model that are not to be seen. `solid`: all that are solid but those in `keep`, whatever they are called. */
   without: string[]
+  keep: string[]
   /** How he carries what he has, the first half of the names of his movements: then he is one of our men and moves by himself (docs/men.md). Empty: he moves as the game's model does. */
   carries: string
   /** `parent` in this list, or -1 */
@@ -106,9 +110,9 @@ export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').
 export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   if (file.length > MOST.bytes) throw new Error(`The file has ${(file.length / 1e6).toFixed(1)} MB. ${MOST.bytes >> 20} are the most.`)
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
-  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; carries?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
+  const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', tread: treadIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', tread: treadIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
@@ -146,12 +150,12 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   }
   const materials = json.materials?.length ? json.materials : [{ name: 'none' }], lies = said.some(({ lies }) => lies === 'red')
   if (materials.length > MOST.materials) throw new Error(`It has ${materials.length} materials. ${MOST.materials} are the most.`)
-  for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, alphaMode, alphaCutoff = 0.5, doubleSided = false } of materials) {
+  for (const { name = '', pbrMetallicRoughness: base = {}, normalTexture, occlusionTexture, emissiveTexture, emissiveFactor = [0, 0, 0], alphaMode, alphaCutoff = 0.5, doubleSided = false } of materials) {
     const matter = picture(base.metallicRoughnessTexture, `The metal and roughness of '${name}'`), isLaid = lies && matter >= 0
     model.materials.push({
       name, isArmy: /_army$/i.test(name.replace(/\.\d{3}$/, '')), isTwoSided: doubleSided, holes: alphaMode === 'MASK' ? alphaCutoff : 0, colour: (base.baseColorFactor ?? [1, 1, 1]).slice(0, 3),
       metal: base.metallicFactor ?? 1, rough: base.roughnessFactor ?? 1, shade: occlusionTexture && matter >= 0 && !isLaid && picture(occlusionTexture, `The shade of '${name}'`) === matter ? occlusionTexture.strength ?? 1 : 0, bend: normalTexture?.scale ?? 1, lies: isLaid,
-      pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter],
+      pictures: [picture(base.baseColorTexture, `The colour of '${name}'`), picture(normalTexture, `The normals of '${name}'`), matter, picture(emissiveTexture, `What shines of '${name}'`)], glow: emissiveFactor.slice(0, 3),
     })
   }
 
@@ -230,6 +234,9 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
 
 /** Bones that may lie elsewhere in each man than in the skeleton that they all have, as his weapon and his things want it */
 const HIS_OWN = ['muzzle', 'load', 'pack', 'bag']
+/** A mesh of this name is never seen: it throws the shadow in place of all others. */
+const isShadow = ({ name }: OwnMesh): boolean => plainName(name) === 'shadow'
+const SHADOW: OwnMaterial = { name: 'shadow', isArmy: false, isTwoSided: false, holes: 0, colour: [0, 0, 0], metal: 0, rough: 1, shade: 0, bend: 0, lies: false, glow: [0, 0, 0], pictures: [-1, -1, -1, -1] }
 /** What hangs at the end of the game's barrel hangs at the end of ours. */
 const MUZZLE = /^MUZZLE/i
 
@@ -288,32 +295,35 @@ function layOnMen({ bones }: OwnModel, { bones: men }: Men, scale: number): Laid
 
 /** Ours laid on theirs, as the crate takes it (`Words::read` of rust/draw/src/enhance_own.rs). `skins` are the numbers that the crate has for our pictures. `men`: the skeleton and the movements of our men, for one of them. */
 export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly number[], men: Men | null = null): Uint32Array {
-  const { materials, meshes, without, carries } = own, { scale, parts } = theirs
+  const { meshes, without, keep, carries } = own, { scale, parts } = theirs, materials = meshes.some(isShadow) ? [...own.materials, SHADOW] : own.materials
+  // The shadow comes behind all that is seen.
+  const materialOf = (mesh: OwnMesh): number => (isShadow(mesh) ? own.materials.length : mesh.material)
   if (carries && !men) throw new Error('The movements of our men are not there.')
   const laid = carries ? layOnMen(own, men!, scale) : layOnTheirs(own, theirs)
   const partOf = (name: string): number => parts.findIndex(part => part.name.toLowerCase() === name)
   const gone = new Uint32Array(PARTS_WITH_A_BIT / 32)
   const leave = (part: number): void => { if (part >= 0 && part < PARTS_WITH_A_BIT) gone[part >> 5]! |= 1 << (part & 31) }
   without.forEach(name => leave(partOf(name)))
+  if (without.includes('solid')) parts.forEach(({ name, isSolid }, i) => { if (isSolid && !keep.includes(name.toLowerCase())) leave(i) })
 
-  const sorted = [...meshes].sort((a, b) => a.material - b.material), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
+  const sorted = [...meshes].sort((a, b) => materialOf(a) - materialOf(b)), corners = sorted.reduce((sum, { places }) => sum + places.length / 3, 0), triangles = sorted.map(({ corners }) => corners.length / 3)
   // Some of the game's models have a knife or a case as a skin beside the man.
   const faces = triangles.reduce((sum, count) => sum + count, 0), skin = parts.reduce((best, { isSkin, isSeen, size }, i) => (isSkin && isSeen && size > (parts[best]?.size ?? 0) ? i : best), -1)
-  const HEAD = 4 + gone.length, MATERIAL = 13, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
+  const HEAD = 4 + gone.length, MATERIAL = 17, words = new Uint32Array(HEAD + MATERIAL * materials.length + corners * (3 + 3 + 2 + 1 + 1 + 1 + 1) + 3 * faces), numbers = new Float32Array(words.buffer), bytes = new Uint8Array(words.buffer)
   let at = HEAD
   const row = (count: number): number => (at += count) - count
-  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, pictures }, number) => {
+  materials.forEach(({ isArmy, isTwoSided, holes, colour, metal, rough, shade, bend, lies, glow, pictures }, number) => {
     const from = row(MATERIAL)
-    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0), sorted.reduce((sum, { material }, i) => sum + (material === number ? triangles[i]! : 0), 0)], from)
-    numbers.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes], from + 5)
+    words.set([...pictures.map(picture => skins[picture] ?? 0), (isArmy ? 1 : 0) | (isTwoSided ? 2 : 0) | (lies ? 4 : 0) | (number === own.materials.length ? 8 : 0), sorted.reduce((sum, mesh, i) => sum + (materialOf(mesh) === number ? triangles[i]! : 0), 0)], from)
+    numbers.set([colour[0]!, colour[1]!, colour[2]!, metal, rough, shade, bend, holes, glow[0]!, glow[1]!, glow[2]!], from + 6)
   })
   const [places, normals, coordinates, links, weights, mesh, choices, order] = [3, 3, 2, 1, 1, 1, 1].map(wide => row(wide * corners)).concat(row(3 * faces)) as [number, number, number, number, number, number, number, number]
   let first = 0, done = 0
   for (const own of sorted) {
     const name = plainName(own.name), part = partOf(name), count = own.places.length / 3, isPart = part >= 0 && parts[part]!.isSeen
     if (isPart) leave(part)
-    else parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
-    const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : -1
+    else if (!isShadow(own)) parts.forEach(({ isSkin, isSeen }, i) => { if (isSkin && isSeen) leave(i) })
+    const stiff = own.links ? 0 : own.bone >= 0 ? laid.bone(own.bone, own.name) : isPart && !laid.rest ? parts[part]!.bone : isShadow(own) ? 0 : -1
     if (stiff < 0) throw new Error(`'${own.name}' hangs on no bone.`)
     for (let i = 0; i < 3 * count; i++) numbers[places + 3 * first + i] = own.places[i]! * scale
     numbers.set(own.normals, normals + 3 * first)

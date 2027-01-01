@@ -94,14 +94,15 @@ export function modelOf(name: string): GameModel | null {
     const mesh = part.Class_ID() === Engine.RenderObjClass_CLASSID_MESH ? (part as Engine.MeshClass) : null
     const bone = part === robj ? 0 : (robj as Engine.HLodClass).Get_Sub_Object_Bone_Index(part)
     const isSkin = mesh !== null && mesh.Peek_Model().Get_Flag(FlagsType.SKIN) !== 0
-    parts.push({ name: own(part), bone, isSkin, isSeen: mesh !== null, size: mesh?.Peek_Model().Get_Vertex_Count() ?? 0 })
+    const isSolid = mesh !== null && !mesh.Is_Alpha() && !mesh.Is_Translucent() && !mesh.Is_Additive?.()
+    parts.push({ name: own(part), bone, isSkin, isSeen: mesh !== null, isSolid, size: mesh?.Peek_Model().Get_Vertex_Count() ?? 0 })
     if (!mesh) continue
     const model = mesh.Peek_Model(), count = model.Get_Vertex_Count(), from = model.Get_Vertex_Array(), up = model.Get_Vertex_Normal_Array(), at = model.Get_UV_Array_By_Index(0)
     const three = (list: ArrayLike<number>, v: number): Vector => [list[3 * v]!, list[3 * v + 1]!, list[3 * v + 2]!]
     const links = Array.from({ length: count }, (_, v) => (isSkin ? model.VertexBoneLink![v]! : bone))
     const texture = model.Peek_Texture(0, 0, 0)?.Get_Texture_Name() ?? ''
     meshes.push({
-      name: own(part), bone, isSkin, isSolid: !mesh.Is_Alpha() && !mesh.Is_Translucent() && !mesh.Is_Additive?.(), hasArmy: /^zhc/i.test(texture) || /^HOUSECOLOR/i.test(own(part)),
+      name: own(part), bone, isSkin, isSolid, hasArmy: /^zhc/i.test(texture) || /^HOUSECOLOR/i.test(own(part)),
       places: links.map((link, v) => add(bones[link]!.place, rotate(bones[link]!.turn, three(from, v)))), normals: links.map((link, v) => rotate(bones[link]!.turn, three(up, v))),
       coordinates: links.map((_, v) => (at ? [at[2 * v]!, at[2 * v + 1]!] : [0, 0])), bones: links, corners: Array.from(model.Get_Polygon_Array()), picture: texture,
     })

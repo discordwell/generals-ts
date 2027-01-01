@@ -168,8 +168,8 @@ export class CrateModels {
           })
         : [{ name: 'ROOTTRANSFORM', place: [0, 0, 0], turn: [0, 0, 0, 1] }],
       parts: this.partsOf(robj).map(part => {
-        const isSeen = part.Class_ID() === RenderObjClass_CLASSID_MESH, name = part.Get_Name()
-        return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen, size: isSeen ? (part as MeshClass).Peek_Model().Get_Vertex_Count() : 0 }
+        const isSeen = part.Class_ID() === RenderObjClass_CLASSID_MESH, name = part.Get_Name(), mesh = part as MeshClass
+        return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen, isSolid: isSeen && !mesh.Is_Alpha() && !mesh.Is_Translucent() && !mesh.Is_Additive(), size: isSeen ? (part as MeshClass).Peek_Model().Get_Vertex_Count() : 0 }
       }),
     }
   }

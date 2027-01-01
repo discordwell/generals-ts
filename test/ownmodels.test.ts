@@ -30,13 +30,24 @@ test('a good file is laid on the bones and the size of the game\'s model', () =>
   const own = readOwnModel(file(), 'some/Folder/THING_SKN.glb')
   assert.deepEqual([own.replaces, own.materials[0]!.isArmy, own.meshes.length], [['thing_skn'], true, 2])
   const words = fitOwnModel(own, theirs, []), numbers = new Float32Array(words.buffer)
-  const [corners, triangles, materials, gone] = words, places = 7 + 13 * materials!, links = places + 8 * corners!
+  const [corners, triangles, materials, gone] = words, places = 7 + 17 * materials!, links = places + 8 * corners!
   assert.deepEqual([corners, triangles, materials, gone], [6, 2, 1, 0b11])
   // Z is up in the game, and it is twice as large there.
   assert.deepEqual([...numbers.subarray(places + 6, places + 9)].map(Math.round), [0, -0, 6])
   assert.deepEqual([words[links + 2], words[links + 8]], [1 | (0 << 8), 191 | (64 << 8)])
   // The flash hangs on the arm with all of it, and comes and goes with the game's.
   assert.deepEqual([words[links + 3], words[links + 9], words[links + 12], words[links + 15]], [1, 255, 0, 1])
+})
+
+// A house stood twice in the snow: its walls have another name there than by day.
+test('a house takes the place of all that is solid, whatever its name, and its shadow body is no part of what is seen', () => {
+  const part = (name: string, isSolid: boolean) => ({ name, bone: 0, isSkin: false, isSeen: true, isSolid, size: 9 })
+  const house: Theirs = { ...theirs, parts: [part('MESH85', true), part('FENCE', false), part('FLAG', true)] }
+  const own = { ...readOwnModel(file({ names: ['walls', 'shadow'] })), without: ['solid'], keep: ['flag'] }
+  const [, triangles, materials, gone, ...rest] = fitOwnModel(own, house, [])
+  assert.deepEqual([triangles, materials, gone], [2, 2, 0b001])
+  // Of each material: four pictures, marks, how many triangles
+  assert.deepEqual([rest.slice(3 + 4, 3 + 6), rest.slice(3 + 17 + 4, 3 + 17 + 6)], [[1, 1], [8, 1]])
 })
 
 test('what is cut off, hangs on other bones or has too many faces is an error and nothing worse', () => {

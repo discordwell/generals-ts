@@ -1104,7 +1104,8 @@ impl Scene {
             } else {
                 gl::enable(gl::CULL_FACE)
             }
-            for (unit, (number, none)) in (shader::OWN_PICTURES..).zip(material.pictures.into_iter().zip([0, 1, 0])) {
+            let units = [shader::OWN_PICTURES, shader::OWN_PICTURES + 1, shader::OWN_PICTURES + 2, shader::OWN_GLOW];
+            for (unit, (number, none)) in units.into_iter().zip(material.pictures.into_iter().zip([0, 1, 0, 0])) {
                 gl::active_texture(gl::TEXTURE0 + unit);
                 gl::bind_texture(
                     gl::TEXTURE_2D,

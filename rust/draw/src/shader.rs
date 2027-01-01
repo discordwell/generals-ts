@@ -517,7 +517,8 @@ void main() {
 ";
 
 /// The texture units, by the names of the samplers
-const SAMPLERS: [&str; 13] = ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts", "ownColour", "ownTurns", "ownMatter", "men"];
+const SAMPLERS: [&str; 14] =
+    ["units", "bones", "poses", "skin", "detail", "shroud", "cells", "corners", "facts", "ownColour", "ownTurns", "ownMatter", "men", "ownGlow"];
 pub const UNITS: u32 = 0;
 pub const BONES: u32 = 1;
 pub const POSES: u32 = 2;
@@ -528,10 +529,12 @@ pub const CELLS: u32 = 6;
 pub const CORNERS: u32 = 7;
 /// Of `enhance_light::Plate`
 pub const FACTS: u32 = 8;
-/// The first of three: `enhance_own::Material::pictures`
+/// The first three of `enhance_own::Material::pictures`
 pub const OWN_PICTURES: u32 = 9;
 /// `enhance_men::Plays::table`
 pub const PLAYS: u32 = 12;
+/// The fourth of `enhance_own::Material::pictures`. The ground has a picture of its own there, and binds it anew whenever it is drawn.
+pub const OWN_GLOW: u32 = 13;
 
 /// These have all light for each point, `enhance_light::LIT`. Everything else keeps that of its corners.
 const EACH_POINT: u32 = OURS | MATTER;
