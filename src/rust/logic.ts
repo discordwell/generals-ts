@@ -744,6 +744,7 @@ export class RustLogic {
       if (isFrame) {
         ran++
         this.onFrame()
+        for (const msg of list.takeMessages()) waiting.push(msg) // It has let the stream flow: what is in it is none of this frame.
         if (ahead) G.TheNetwork?.hasRun(ahead)
         this.ranAt = performance.now() - (Math.floor((performance.timeOrigin + performance.now()) * 100) % TURN - due + TURN) % TURN / 100
         this.beginFrame(logic)

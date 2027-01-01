@@ -90,3 +90,20 @@ test('the game does not end beside the rules: they stand still first', () => {
   assert.equal(logic.goes(33), false)
   assert.ok(desk.heard.includes('rest') && !logic.isFree)
 })
+
+// The engine lets its stream flow before a frame that no picture was made of: an order that came out of it there was obeyed by the page alone, and the end of the game cleared the world under what was still being read.
+test('what the player orders while several frames are read counts in none of them, and is not lost', () => {
+  assert.ok(logic.goes(33))
+  order(MSG_DO_STOP)
+  logic.say()
+  let isFirst = true
+  logic.onFrame = () => {
+    if (!isFirst) return
+    isFirst = false
+    order(MSG_DO_SCATTER)
+    order(MSG_CLEAR_GAME_DATA)
+  }
+  desk.ran = [0, 1, 0]
+  assert.equal(logic.news(), 3)
+  assert.deepEqual([recorded, waiting()], [[[6, MSG_DO_STOP]], [MSG_DO_SCATTER, MSG_CLEAR_GAME_DATA]])
+})
