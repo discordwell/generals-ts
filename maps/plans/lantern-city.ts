@@ -225,7 +225,7 @@ const TOWN: Palette = { ...LAND_, ground: 'slabs', bank: 'concreteWorn', patches
 const GARDENS: Palette = { ...LAND_, patches: [{ ground: 'grass', size: 500, share: 0.4 }, { ground: 'concreteWorn', size: 300, share: 0.12 }, { ground: 'grassMown', size: 380, share: 0.16 }] }
 
 export const plan = {
-  name: 'Lantern City', players: 64, first: [4, 16, 20, 32, 36, 48, 52, 64], make,
+  name: 'Lantern City', players: 64, first: [2, 16, 18, 32, 34, 48, 50, 64], make,
   look: scene => {
     const r = scene.from([0, 0]), rag = scene.layers(55, 260, 3)
     return {

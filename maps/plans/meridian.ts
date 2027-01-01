@@ -28,10 +28,6 @@ const country = (x: number, y: number, up: number): number => {
 
 function make(): Scene {
   const make = new Scene(SEED, { across: 18200, up: 18200 }, 230, 6400)
-  const { land, dice } = make
-  const small = make.layers(1, 320, 3), wide = make.layers(2, 1300, 2), bays = make.layers(3, 1400, 3), r = make.from([0, 0])
-  const where = (x: number, y: number): number => country(x, y, make.up / 2)
-  land.field((x, y) => 3650 + 420 * wide(x, y) - r(x, y), (x, y) => 40 + 6 * wide(x, y), { blend: 100 })
   const local = (k: number) => {
     const home = turn(k * 45 + 22.5)
     return (far: number, degrees: number): Place => {
@@ -39,6 +35,11 @@ function make(): Scene {
       return home([LAND + x, y])
     }
   }
+  make.still(Array.from({ length: 64 }, (_, n) => local(n >> 3)(RING, (n % 8) * 45 + 22.5)))
+  const { land, dice } = make
+  const small = make.layers(1, 320, 3), wide = make.layers(2, 1300, 2), bays = make.layers(3, 1400, 3), r = make.from([0, 0])
+  const where = (x: number, y: number): number => country(x, y, make.up / 2)
+  land.field((x, y) => 3650 + 420 * wide(x, y) - r(x, y), (x, y) => 40 + 6 * wide(x, y), { blend: 100 })
   const gates: Place[][] = []
   for (let k = 0; k < 8; k++) {
     const at = local(k), near = make.from(at(0, 0))

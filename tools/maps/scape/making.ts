@@ -44,8 +44,8 @@ export class Making {
   readonly bridges: Bridge[] = []
   readonly things: MapThing[] = []
   readonly starts: Start[] = []
-  private readonly bendX: Noise
-  private readonly bendY: Noise
+  private bendX: Noise
+  private bendY: Noise
 
   /** `bend`: by how much places are moved, softly and everywhere otherwise, so that turned copies do not look like copies. Ways change by a few of a hundred. */
   constructor(seed: number, { across, up, border = 50 }: Size, bend = 170, wave = 4200) {
@@ -59,6 +59,20 @@ export class Making {
     const x = noise(seed + 11, wave), y = noise(seed + 23, wave)
     this.bendX = (a, b) => bend * x(a, b)
     this.bendY = (a, b) => bend * y(a, b)
+  }
+
+  /**
+   * These places of the plan, which lie more than `reach` apart, stay where the plan has them: the land is bent only between them. So neighbours on a ring are as far from each other as the plan says. Computer players go for the nearest
+   * enemy, and another one who is after him already counts as some 40 units: with more between two neighbours the same start is hunted by two in every game, and another one by nobody.
+   */
+  still(places: readonly Place[], reach = 900): void {
+    const near = (p: Place, q: Place): number => Math.exp(-(((p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2) / reach ** 2)), at = places.map(([x, y]): Place => [x + this.middle[0], y + this.middle[1]])
+    const straightened = (bend: Noise): Noise => {
+      const wanted = at.map(([x, y]) => bend(x, y)), parts = [...wanted]
+      for (let round = 0; round < 60; round++) at.forEach((p, i) => { parts[i] = wanted[i]! - at.reduce((sum, q, j) => (j === i ? sum : sum + parts[j]! * near(p, q)), 0) })
+      return (x, y) => at.reduce((sum, q, j) => (Math.abs(q[0] - x) > 3 * reach || Math.abs(q[1] - y) > 3 * reach ? sum : sum - parts[j]! * near([x, y], q)), bend(x, y))
+    }
+    ;[this.bendX, this.bendY] = [straightened(this.bendX), straightened(this.bendY)]
   }
 
   /** From the plan, whose middle is 0,0, to the map. */

@@ -21,11 +21,19 @@ function make(): Scene {
     return [A * Math.sign(c) * Math.abs(c) ** 0.86, B * Math.sign(s) * Math.abs(s) ** 0.86]
   }), 30, true)
   const all = lengthOf(round)
+  const shifts = new Array<number>(16).fill(0)
   /** A place at so many sixteenths of the valley's length, so far out from its middle. */
   const at = (part: number, out: number): Place => {
-    const { place: [x, y], angle } = along(round, ((((part % 16) + 16) % 16) / 16) * all)
+    const k = (((part - 0.5) % 16) + 16) % 16, n = Math.floor(k), shift = shifts[n]! * (1 - k + n) + shifts[(n + 1) % 16]! * (k - n)
+    const { place: [x, y], angle } = along(round, ((((part + shift) % 16 + 16) % 16) / 16) * all)
     return [x + Math.sin(angle) * out, y - Math.cos(angle) * out]
   }
+  // Every second base is as far from the next one as the crow flies, in the bends of the valley too.
+  for (let round = 0; round < 300; round++) {
+    const far = (k: number): number => { const [[x, y], [u, v]] = [at(k + 0.5, 160), at(k + 2.5, 160)]; return Math.hypot(u - x, v - y) }
+    shifts.map((_, k) => (far(k) - far(k + 14)) * 0.00015).forEach((by, k) => { shifts[k] = shifts[k]! + by })
+  }
+  make.still(Array.from({ length: 16 }, (_, k) => at(k + 0.5, 160)))
   const small = make.layers(1, 300, 3), wide = make.layers(2, 1100, 2)
   make.floor(round, { width: 900, level: 40, blend: 60 })
   for (let k = 0; k < 16; k++) make.floor([at(k + 0.5, 190)], { width: 1240, level: 46, blend: 70 })

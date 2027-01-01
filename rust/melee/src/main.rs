@@ -1,9 +1,9 @@
 //! Computer players, everybody against everybody, until one is left, and what one has to know to say whether that is a good game: who lives, who is after whom and how far away he is, who shoots at whom, money and where it comes from, who stands
 //! idle, and whose superweapons strike whom. `judge/melee.ts` starts it, and makes tables and pictures of what it says.
 //!
-//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [track=FILE] [pro=RULES] [balance=FILE]
+//!     melee OUT map=NAME [count=8] [levels=MH] [sides=2,3,4] [seed=1] [cash=10000] [minutes=60] [steps=60] [threads=1] [maps=FOLDER] [order=exact] [teams=3] [sums=yes] [deal=yes] [track=FILE] [pro=RULES] [balance=FILE]
 //!
-//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `track=FILE` writes what tools/warmap.ts draws. `pro` has the rules of docs/pro-rules.md.
+//! OUT gets a line of JSON for each minute and for each thing that happens. `teams=3` adds what the teams of player 3 are at, `sums=yes` the sum of the whole state for each minute: games of two builds are the same when it is. `deal=yes` deals the places evenly, for whoever asks who wins from where. `track=FILE` writes what tools/warmap.ts draws. `pro` has the rules of docs/pro-rules.md.
 //! `balance=FILE` is a balance set, as `judge/balance.ts --line` writes it.
 
 mod look;
@@ -54,6 +54,7 @@ fn play(words: &[String]) -> Result<(), String> {
         number("seed", 1)?,
         number("cash", 10000)?,
         word("pro").unwrap_or_default(),
+        word("deal").is_some(),
     );
     let settings = start::withBalance(&settings, word("balance"))?;
     let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
@@ -88,10 +89,18 @@ fn play(words: &[String]) -> Result<(), String> {
     println!("Not there yet: {}", world::missing().join(", "));
     Ok(())
 }
-/// So many computers, each in no team, with a colour and a place by chance. `sides` and `levels` go round.
-fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32, pro: &str) -> String {
+/// So many computers, each in no team, with a colour and a place by chance. `sides` and `levels` go round. With `deal` the first places of the map are dealt out evenly: the game puts the second player as far from the first as it can and so on,
+/// so a place has always about the same number in the row, and who is asked first takes the better enemy.
+#[allow(clippy::too_many_arguments)]
+fn settings(map: &str, count: usize, levels: &str, sides: &str, seed: u32, cash: u32, pro: &str, deal: bool) -> String {
+    let (mut places, mut chance): (Vec<i32>, u64) = ((0..count as i32).collect(), u64::from(seed) + 1);
+    for i in (1..count).rev() {
+        chance = chance.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        places.swap(i, (chance >> 33) as usize % (i + 1))
+    }
+    let place = |i: usize| if deal { places[i] } else { -1 };
     let sides: Vec<&str> = sides.split(',').collect();
-    let slot = |i: usize| if i < count { format!("C{},-1,{},-1,-1", &levels[i % levels.len()..][..1], sides[i % sides.len()]) } else { "X".into() };
+    let slot = |i: usize| if i < count { format!("C{},-1,{},{},-1", &levels[i % levels.len()..][..1], sides[i % sides.len()], place(i)) } else { "X".into() };
     let slots: Vec<String> = (0..count.max(start::MAX_SLOTS)).map(slot).collect();
     format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={}:P{pro}:;", slots.join(":"))
 }

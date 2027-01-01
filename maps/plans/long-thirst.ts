@@ -14,6 +14,11 @@ const PITCH = 1680, FRONT = 2780, BACK = 4500, HIGH = 1720, BED = 24
 
 function make(): Scene {
   const make = new Scene(23, { across: 14300, up: 11200 }, 200, 4600)
+  // Each base, its own well and its second supplies
+  make.still([-1, 1].flatMap(side => Array.from({ length: 8 }, (_, c) => {
+    const x = (c - 3.5) * PITCH, inner = c % 2 ? -1 : 1
+    return [[x, FRONT], [x + inner * 30, FRONT - 580], [x - inner * 390, FRONT + 120], [x - inner * 60, BACK], [x - inner * 60, BACK + 540], [x - inner * 390, BACK + 120]].map(([x, y]): Place => [side * x!, side * y!])
+  })).flat(), 500)
   const { land, dice } = make
   const small = make.layers(1, 280, 3), wide = make.layers(2, 1300, 2), nooks = make.layers(6, 520, 2), mid = make.place([0, 0])
   land.field((x, y) => 1130 + 380 * wide(x, y) - Math.abs(y - mid[1] - 300 * wide(x + 900, 77)), () => BED, { blend: 90 })

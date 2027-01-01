@@ -13,6 +13,8 @@ const WATER = 16, FRONT = 3450, BACK = 5180, COAST = 6420, LAKESIDE = 2350, MIDD
 
 function make(): Scene {
   const make = new Scene(32, { across: 14000, up: 14000 }, 380, 5200)
+  // Each base, its own well and its second supplies
+  make.still(Array.from({ length: 16 }, (_, k) => [[FRONT, 10.7], [2600, 12.4], [2560, 6.4], [BACK, 11], [4560, 15.8], [5820, 7]].map(([far, degrees]) => turn((k >> 1) * 45 + 22.5, k % 2 === 1)(polar(far!, degrees!)))).flat(), 600)
   const { land, dice } = make
   const r = make.from([0, 0]), bays = make.layers(3, 1300, 3), small = make.layers(1, 300, 3), hills = make.layers(4, 1000, 2), coast = make.layers(5, 2300, 4)
   land.field(() => 500, (x, y) => 31 + 8 * hills(x, y))

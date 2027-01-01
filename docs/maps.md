@@ -37,6 +37,10 @@ says how it is painted and lit. `maps/plans/whitehorn.ts` is a good one to begin
 Two things take the ruler out of it. The numbers by chance (`make.dice`) make every ridge, river and wood another one, though gates and goods stay where they are. And the whole map is bent, by 160 to 380 units over 6,000: the way
 to the nearest neighbour differs by up to a seventh between single starts and by a few of a hundred between teams, and nobody sees that one half is the other one turned. The table of `node tools/maps.ts NAME --check` says what
 became of it. Look at the map from above (`--picture`) and in the game before you believe it.
+`make.still(places)` takes the bend back around the starts, their first well and their second supplies, which so lie in every copy as the plan says: what a few dozen units decide is the same for all.
+
+Computer players go for the nearest enemy, and one whom somebody else is after already counts as only some forty units farther. So where the first eight lie on a ring, each has to be as far from the one on its left as from the one on its right: with 2,780 on one side and 2,980 on the other the same start is hunted by two in every
+game, another one by nobody, and that one wins every second match. Where they lie in pairs, as on Reedwater and in Lantern City, each pair has to be its own mirror image: what lies between the two is fought over, what lies behind is safe.
 
 ## The six
 
@@ -58,7 +62,7 @@ The first eight starts are every second base of Cinder Lake and Whitehorn, one o
 ## Is it fair?
 
 `tools/maps.ts` prints for each start how far it is to supplies, oil, tech buildings and neighbours by land, how much room it has and how high it lies, and names what differs by more than an eighth. The first eight are looked at once more without the others.
-`node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where.
+`node tools/maps/games.ts <Zero Hour> --map "Ring of Rivers"` lets computer players of one side play a hundred games on eight of the starts, dealt out anew each time, and counts who wins from where. `rust/x run melee` does the same natively in a tenth of the time, with `deal=yes`.
 
 Three things make computer players rich or poor that nobody sees from above:
 
