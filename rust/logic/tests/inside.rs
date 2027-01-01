@@ -8,6 +8,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
+use scripts::{Begin, Parameter, Script, ScriptAction, ScriptEngine, ScriptList, THIS_TEAM};
 
 const THINGS: &str = "
 GameData
@@ -415,5 +416,81 @@ fn a_dead_man_gets_no_window() {
         enter(&mut f, &[other], house);
         f.until(10, "the next one is in", |w| inside(w, house) == 1);
         (0..3 * f.steps).for_each(|_| logic::update(&mut f.w))
+    }
+}
+
+/// A script does this with the team of player 1, now.
+fn letTeam(f: &mut Field, does: ScriptAction_ScriptActionType, more: &[(Parameter_ParameterType, &str)]) {
+    let named = |(kind, name): (Parameter_ParameterType, &str)| Parameter { m_paramType: kind, m_string: name.into(), ..Default::default() };
+    let team = (Parameter_ParameterType::TEAM, THIS_TEAM);
+    let action = ScriptAction { m_actionType: does, m_parms: std::iter::once(team).chain(more.iter().copied()).map(named).collect() };
+    let script = Script { m_scriptName: "now".into(), m_isSubroutine: true, m_action: vec![action], ..Default::default() };
+    let list = ScriptList { m_firstScript: vec![script], ..Default::default() };
+    f.w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+    let team = f.w[f.w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+    f.w.now_nobody(|w| ScriptEngine::executeActionsOf(w, &"now".into(), team))
+}
+
+/// A script sends a team into the nearest houses: its own, and those of nobody that are empty. It went to the enemy's as well, as long as nobody was in there.
+#[test]
+fn a_team_goes_into_its_own_houses_and_those_of_nobody() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{HOUSE}"));
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
+        f.put(b"House", 2, 300.0, 340.0);
+        let (nobodys, own) = (f.put(b"House", 0, 300.0, 400.0), f.put(b"House", 1, 300.0, 500.0));
+        let men: Vec<Obj> = (0..7).map(|i| f.put(b"Man", 1, 270.0 + 10.0 * i as Real, 290.0)).collect();
+        logic::update(&mut f.w); // From now on one finds them.
+        letTeam(&mut f, ScriptAction_ScriptActionType::TEAM_GARRISON_NEAREST_BUILDING, &[]);
+        let goes = |to: Obj| men.iter().filter(|man| f.w[f.w[**man].m_ai.unwrap()].m_stateMachine.m_goalObjectID.0 as u32 == f.w.number(to)).count();
+        assert_eq!([goes(nobodys), goes(own)], [5, 2], "{game:?}")
+    }
+}
+
+/// With a button that a script has given them they begin to hunt at once. They only stood still, and the hunt came a second later or not at all.
+#[test]
+fn a_hunt_with_a_button_begins_at_once() {
+    const HUNTER: &str = "
+CommandButton Shoot
+  Command = FIRE_WEAPON
+  WeaponSlot = PRIMARY
+End
+CommandSet Hunters
+  1 = Shoot
+End
+Weapon Gun
+  PrimaryDamage = 10
+  AttackRange = 100
+  DelayBetweenShots = 200
+End
+Object Hunter
+  KindOf = INFANTRY SELECTABLE
+  VisionRange = 150
+  CommandSet = Hunters
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 8
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = CommandButtonHuntUpdate ModuleTag_04
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{HUNTER}"));
+        let hunter = f.put(b"Hunter", 1, 300.0, 300.0);
+        letTeam(&mut f, ScriptAction_ScriptActionType::TEAM_HUNT_WITH_COMMAND_BUTTON, &[(Parameter_ParameterType::COMMANDBUTTON_ABILITY, "Shoot")]);
+        assert_eq!(f.w[f.w[hunter].m_ai.unwrap()].getCurrentStateID(), AIStateType::AI_HUNT.0 as u32, "{game:?}")
     }
 }
