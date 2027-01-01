@@ -112,7 +112,14 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   }
 
   // Faces and matter
-  const triangles = own.meshes.reduce((sum, { corners }) => sum + corners.length / 3, 0), plenty = PLENTY[isSoldier ? 0 : 1]
+  // Of what takes turns from man to man one is seen: the largest of each letter.
+  const most = new Map<number, number>()
+  for (const { corners, choice } of own.meshes) {
+    const key = choice ? 256 * choice[0] + choice[1] : 0
+    most.set(key, (most.get(key) ?? 0) + corners.length / 3)
+  }
+  const letters = new Set([...most.keys()].map(key => key >> 8))
+  const triangles = [...letters].reduce((sum, letter) => sum + Math.max(...[...most].flatMap(([key, count]) => (key >> 8 === letter ? [count] : []))), 0), plenty = PLENTY[isSoldier ? 0 : 1]
   good.push(`${triangles} triangles, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
   if (triangles > plenty) odd.push(`${triangles} triangles are more than one sees: ${plenty} are plenty.`)
   const armies = own.materials.filter(({ isArmy }) => isArmy)
