@@ -20,6 +20,8 @@ export class DrawableTable {
   /** Whether one of its models can be marked as in sight, or as drawn by the crate */
   shown = new Uint8Array(1024)
   private holes = 0
+  /** So often the rows have got other numbers. */
+  closings = 0
 
   add(draw: Drawable): number {
     const row = this.drawables.push(draw) - 1
@@ -59,8 +61,9 @@ export class DrawableTable {
     places[at + 1] = y
     places[at + 2] = z
   }
-  getPlaceBefore(row: number, place: Coord3D): void {
-    const from = this.movedIn[row] === this.turn ? this.before : this.places
+  getPlaceBefore(row: number, place: Coord3D): void { this.read(this.movedIn[row] === this.turn ? this.before : this.places, row, place) }
+  getPlace(row: number, place: Coord3D): void { this.read(this.places, row, place) }
+  private read(from: Float32Array, row: number, place: Coord3D): void {
     place.x = from[3 * row]!
     place.y = from[3 * row + 1]!
     place.z = from[3 * row + 2]!
@@ -93,5 +96,6 @@ export class DrawableTable {
     }
     drawables.length = to
     this.holes = 0
+    this.closings++
   }
 }

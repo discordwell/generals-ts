@@ -1301,6 +1301,9 @@ export class ParticleSystem extends ParticleSystemInfo {
   /** Not in the C++: the number of the last update before it fell asleep, or 0. ParticleSystemManager.update */
   private m_asleepSince = 0
   private m_isInShroud = false
+  /** Of getRow, while it sleeps, and DrawableTable.closings at that time */
+  private m_row = -1
+  private m_rowsAreOf = 0
 
   /** Read particle system properties from given file */
   constructor(sysTemplate: ParticleSystemTemplate, id: ParticleSystemID, createSlaves: boolean) {
@@ -1451,16 +1454,20 @@ export class ParticleSystem extends ParticleSystemInfo {
     ) return 0
     return this.m_isStopped ? LONGEST_REST : this.m_isInShroud ? REST_IN_SHROUD : this.m_burstDelayLeft
   }
-  fallAsleep(now: number): void { this.m_asleepSince = now }
+  fallAsleep(now: number): void {
+    this.m_asleepSince = now
+    this.m_row = this.getRow()
+    this.m_rowsAreOf = G.TheGameClient!.m_table.closings
+  }
   /** Everything is as if it had been updated all the time. */
   wakeUp(): void {
     if (this.m_asleepSince === 0) return
+    // What it was attached to may be gone, and somebody attaches it to the wreck. The row still says where that stood last.
+    const row = this.m_rowsAreOf === G.TheGameClient!.m_table.closings ? this.m_row : this.getRow()
+    if (row >= 0) G.TheParticleSystemManager!.friend_getLastPlace(this, row, this.m_pos)
     const missed = G.TheParticleSystemManager!.friend_wake(this) - this.m_asleepSince - 1
     this.m_asleepSince = 0
-    if (missed <= 0) return
-    if (!this.m_isStopped && !this.m_isInShroud) this.m_burstDelayLeft = Math.max(0, this.m_burstDelayLeft - missed)
-    const row = this.getRow()
-    if (row >= 0) G.TheGameClient!.m_table.getPlaceBefore(row, this.m_pos)
+    if (missed > 0 && !this.m_isStopped && !this.m_isInShroud) this.m_burstDelayLeft = Math.max(0, this.m_burstDelayLeft - missed)
   }
   /** In the table of the client, of the drawable that shows to what it is attached */
   private getRow(): number {
@@ -2594,10 +2601,18 @@ export abstract class ParticleSystemManager extends SubsystemInterface implement
     list.length = to
     this.m_holes = 0
   }
+  /** Whether its turn in the update that runs now is over */
+  private hasBeen(system: ParticleSystem): boolean { return this.m_updating !== Infinity && system.m_slot < this.m_updating }
+  /** Where that stood to which it is attached when it was updated last, or would have been. */
+  friend_getLastPlace(system: ParticleSystem, row: number, place: Coord3D): void {
+    const { m_table } = G.TheGameClient!
+    if (this.hasBeen(system)) m_table.getPlace(row, place)
+    else m_table.getPlaceBefore(row, place)
+  }
   /** It is awake again. The number of the next update that it takes part in. */
   friend_wake(system: ParticleSystem): number {
     this.m_wakesAt[system.m_slot] = 0
-    return this.m_updating === Infinity || system.m_slot < this.m_updating ? this.m_updates + 1 : this.m_updates
+    return this.m_updating === Infinity || this.hasBeen(system) ? this.m_updates + 1 : this.m_updates
   }
   friend_hasParticles(system: ParticleSystem, has: boolean): void { if (system.m_slot >= 0) this.m_hasParticles[system.m_slot] = has ? 1 : 0 }
 
