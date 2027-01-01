@@ -24,6 +24,8 @@ The parts of `src` and `tools`:
 | `src/net` | Games against each other: the player's line, the relay's rooms and the list of the open ones, without Node and without a browser ([multiplayer.md](multiplayer.md)) |
 | `src/seen` | What a host tells a player who is sent only what he can see ([seen-only.md](seen-only.md)), for rooms whose matches a machine plays ([hosted.md](hosted.md)) |
 | `src/browser` | What stands in for Windows: Direct3D 8 on WebGL 2, sound, films, fonts, mouse, keyboard, files |
+| `src/editor` | What the editor knows of maps and missions, without the page: the map as plain data with undo, ground and strokes, sentences, patterns, what is missing, what differs from a map of the game ([editor.md](editor.md)). Its page is `src/browser/page/edit` |
+| `src/packs` | Packs: what their files say, and what becomes of it ([packs-inside.md](packs-inside.md), [campaigns.md](campaigns.md)) |
 | `src/browser/page` | The page: choosing the folders, starting the engine, the page's own settings, the file for a fault that a player hands over |
 | `src/rust` | Starts what is written in Rust, in the page |
 | `tools/host` | The program that a player downloads to host an evening ([hosting.md](hosting.md)) |

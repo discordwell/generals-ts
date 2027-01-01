@@ -53,7 +53,7 @@ Two of the maps for 64. Each red square is a place to start.
 
 **[Computer players fought 306 battles, in the original and here. All 306 are the same to the last frame.](docs/compared.md)**
 
-[Playing](docs/playing.md) · [Hosting](docs/hosting.md) · [When something is wrong](docs/playing.md#when-something-is-wrong) · [Compared with the original](docs/compared.md) · [Making maps](docs/maps.md) · [How the code works](docs/map.md)
+[Playing](docs/playing.md) · [Hosting](docs/hosting.md) · [When something is wrong](docs/playing.md#when-something-is-wrong) · [Compared with the original](docs/compared.md) · [Making missions](docs/five-minutes.md) · [Making maps](docs/maps.md) · [How the code works](docs/map.md)
 
 ---
 
