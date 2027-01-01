@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, numberOfPlace, populateRandomSideAndColor, SightingInfo, Squad, VictoryConditions, VictoryType, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, EnableSlotListUpdates, UpdateSlotList, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, PlayerTemplate, PlayerTemplateStore, numberOfPlace, populateRandomSideAndColor, SightingInfo, Squad, VictoryConditions, VictoryType, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
@@ -241,4 +241,16 @@ test('the name of whoever has a dark colour can be read on a dark window', () =>
   const light = (color: number): number => 0.299 * (color >> 16 & 255) + 0.587 * (color >> 8 & 255) + 0.114 * (color & 255)
   for (const color of MORE_COLOURS) assert.ok(light(onDark(color | 0xff000000)) > 120, color.toString(16))
   assert.equal(onDark(0xff_ff_e0_00 | 0) >>> 0, 0xffffe000, 'and a light one stays as it is')
+})
+
+test('the window of a room has controls for eight, and is brought up to date with more people and computers in it', () => {
+  const room = new SkirmishGameInfo(), before = { ...G }
+  Object.assign(G, { TheMapCache: { findMap: () => ({ m_isOfficial: true }) }, TheWindowManager: { winGetFocus: () => null } })
+  room.init()
+  room.enterGame()
+  room.getSlot(20)!.setState(SlotState.SLOT_PLAYER, 'Ann')
+  room.getSlot(40)!.setState(SlotState.SLOT_BRUTAL_AI)
+  EnableSlotListUpdates(true)
+  assert.doesNotThrow(() => UpdateSlotList(room, [], [], [], [], null, null, []))
+  Object.assign(G, before)
 })

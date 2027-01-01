@@ -221,9 +221,9 @@ function selectEntry(comboBox: GameWindow | null | undefined, data: number): voi
   }
 }
 
-/** The line of a box whose number is this one. Brutal stands behind Hard in it, and its number does not. */
-function lineOf(combo: GameWindow, state: number): number {
-  for (let line = 0, count = GadgetComboBoxGetLength(combo); line < count; line++) if (GadgetComboBoxGetItemData(combo, line) === state) return line
+/** The line of a box whose number is this one. Brutal stands behind Hard in it, and its number does not. The places beyond the eighth have no box in this window. */
+export function lineOf(combo: GameWindow, state: number): number {
+  if (combo) for (let line = 0, count = GadgetComboBoxGetLength(combo); line < count; line++) if (GadgetComboBoxGetItemData(combo, line) === state) return line
   return state
 }
 /** The slot list displaying function */
