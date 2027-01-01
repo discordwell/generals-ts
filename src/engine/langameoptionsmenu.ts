@@ -424,6 +424,7 @@ function InitLanGameGadgets(): void {
   file.textEntryMapDisplay = find(key('TextEntryMapDisplay'))
   file.checkboxLimitSuperweapons = find(file.checkboxLimitSuperweaponsID)
   file.comboBoxStartingCash = find(file.comboBoxStartingCashID)
+  file.comboBoxStartingCash?.winEnable(true) // It was switched off while the last match ran, and its lines would keep that dark colour.
   if (!RTS.GENERALS) PopulateStartingCashComboBox(file.comboBoxStartingCash, myGame)
   file.windowMap = find(key('MapWindow'))
   file.windowMap!.winSetTooltipFunc(MapSelectorTooltip)
