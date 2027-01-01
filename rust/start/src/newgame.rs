@@ -97,7 +97,9 @@ pub fn startNewGame(
     let mut sides = SidesList::ofMap(&ground, &bytes, names).map_err(broken)?;
     let scripts = |name: &str| files.readFile(&[b"Data\\Scripts\\", name.as_bytes()].concat()).and_then(files::decompressData);
     if mission.is_none() {
-        sides.prepareForMP_or_Skirmish(&ground, isOptimized && game.repairs() >= 4, || scripts("SkirmishScripts.scb")).map_err(|_| "the scripts of skirmishes are broken")?;
+        sides
+            .prepareForMP_or_Skirmish(&ground, isOptimized && game.repairs() >= 4, || scripts("SkirmishScripts.scb"))
+            .map_err(|_| "the scripts of skirmishes are broken")?;
     }
     sides.addPlayers(game, &rules, isSkirmish);
     sides.validateSides();
