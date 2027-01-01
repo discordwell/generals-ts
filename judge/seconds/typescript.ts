@@ -254,6 +254,9 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
   const { prototype } = WeaponTemplate, { fireWeaponTemplate } = prototype
   prototype.fireWeaponTemplate = function (...args) {
     const [source, slot, , victim, place, , isDetonation, , , , isHarmful] = args, before = G.TheGameLogic!.m_nextObjID, where = (victim?.getPosition() ?? place)?.clone()
+    // Behind a jet that is too fast to be hit
+    const offset = new Coord3D()
+    if (victim?.getAI()?.getSneakyTargetingOffset(offset)) where?.add(offset)
     const number = numberOf(source), said = answer.length, when = fireWeaponTemplate.apply(this, args)
     if (source && where && !isDetonation && (when !== 0 || !isHarmful || G.TheGameLogic!.m_nextObjID !== before)) {
       // Before whatever has come of it already.
