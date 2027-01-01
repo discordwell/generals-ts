@@ -98,19 +98,24 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
 const published = ({ source }: Origin): string => (/^https:\/\/github\.com\/.+\/tree\//.test(source) ? `${source.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/tree/', '/')}/` : '')
 
 /** The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line. */
-function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<string, Uint8Array> {
+export function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>()
   const names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []
-  const put = (path: string): { content: Buffer; address: string } => {
+  const put = (path: string): string => {
     const content = readFileSync(join(folder, path)), address = `model-${basename(path, '.glb').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
     files.set(address, content)
-    return { content, address: elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address }
+    return elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address
   }
-  const models = names.map((name): PageModels['models'][number] => {
-    const { content, address } = put(name), { replaces, carries, tread } = readOwnModel(content, name)
-    return { replaces, address, isMan: carries !== '', tread }
+  const models = names.flatMap((name): PageModels['models'] => {
+    try {
+      const { replaces, carries, tread } = readOwnModel(readFileSync(join(folder, name)), name)
+      return [{ replaces, address: put(name), isMan: carries !== '', tread }]
+    } catch (error) {
+      console.warn(`models/${name} is left out, and the game's own stays: ${(error as Error).message}`)
+      return []
+    }
   })
-  const movements = 'men/movements.glb', men = existsSync(join(folder, movements)) ? put(movements).address : null
+  const movements = 'men/movements.glb', men = existsSync(join(folder, movements)) ? put(movements) : null
   return files.set('models.json', Buffer.from(JSON.stringify({ models, men } satisfies PageModels)))
 }
 

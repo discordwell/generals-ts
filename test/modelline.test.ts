@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
+import { modelFiles } from '../tools/page.ts'
 import { Page } from '../tools/relay/server.ts'
 
 /** What the page's server answers to somebody in the house, and to a guest who comes through the tunnel. */
@@ -28,4 +29,18 @@ async function answers(context: TestContext, addresses: string): Promise<(number
 test('a guest from outside gets our models from elsewhere, and who is in the house from the host', async context => {
   assert.deepEqual(await answers(context, 'model-a-01234567.glb https://example.com/models/a.glb'), [200, 404])
   assert.deepEqual(await answers(context, 'model-a-01234567.glb'), [200, 200], 'where they lie nowhere else everybody gets them here')
+})
+
+// One file with nine materials among our models, and nobody got a page at all.
+test('a model that cannot be read is left out, and the page comes with the others', context => {
+  const folder = mkdtempSync(join(tmpdir(), 'models-')), before = console.warn, said: string[] = []
+  context.after(() => rmSync(folder, { recursive: true }))
+  writeFileSync(join(folder, 'broken.glb'), 'glTF')
+  console.warn = (text: string) => void said.push(text)
+  try {
+    assert.deepEqual(JSON.parse(new TextDecoder().decode(modelFiles(folder).get('models.json'))), { models: [], men: null })
+  } finally {
+    console.warn = before
+  }
+  assert.match(said.join(), /broken\.glb/)
 })
