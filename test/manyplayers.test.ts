@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 // As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
 Object.assign(globalThis, { isForMany: true })
-const { G, GameInfoToAsciiString, MAX_PLAYER_COUNT, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+const { G, GameInfoToAsciiString, Money, MultiplayerSettings, ParseAsciiStringToGameInfo, SkirmishGameInfo, SlotState, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
 const { MORE_COLOURS, onDark } = await import('../src/engine/manycolours.ts')
 type Player = import('../src/engine/all.ts').Player
 type Thing = import('../src/engine/all.ts').Object
@@ -41,15 +41,18 @@ test('a saved game of many players has masks of 16 bytes, and one of the origina
   })
 })
 
-/** What a map has for its cells, as PartitionManager.init makes it */
+/** Who sits at the page: only what he knows of the map is told there. */
+const sit = (seat: number): void => void (G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => seat }) } as never)
+/** What a map has for its cells, as PartitionManager.init makes it on a page for many */
 function cellsOf(count: number): InstanceType<typeof PartitionManager> {
   const manager = new PartitionManager()
-  Object.assign(manager, { m_cellSize: 40, m_totalCellCount: count, m_shroudLevels: new Int16Array(2 * count * MAX_PLAYER_COUNT).map((_, i) => 1 - (i & 1)), m_cellShrouds: new Uint8Array(count * MAX_PLAYER_COUNT).fill(2), refreshShroudForLocalPlayer() {} })
+  Object.assign(manager, { m_cellSize: 40, m_totalCellCount: count, m_shroudLevels: new Int16Array(2 * count).map((_, i) => 1 - (i & 1)), m_cellShrouds: new Uint8Array(count).fill(2), refreshShroudForLocalPlayer() {} })
   manager.m_cells = Array.from({ length: count }, (_, i) => new PartitionCell(i, manager))
   return manager
 }
 
 test('what the fortieth player knows of the map comes back with a saved game', () => {
+  sit(40)
   const map = cellsOf(1000)
   for (let cell = 200; cell < 260; cell++) map.m_cells[cell]!.setShroudLevel(40, 0, 0)
   map.m_cells[230]!.setShroudLevel(40, -2, 0)
@@ -62,6 +65,7 @@ test('what the fortieth player knows of the map comes back with a saved game', (
 })
 
 test('a saved game of eight is read by a page that has room for sixty-four', () => {
+  sit(5)
   const map = cellsOf(100), other = cellsOf(100)
   map.m_cells[50]!.setShroudLevel(5, -1, 0)
   saved(16, xfer => map.xfer(xfer))

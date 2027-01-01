@@ -157,7 +157,8 @@ what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its fil
   comes above that is counted for each of them.
 - **A saved game** of more than 16 says so in a block of its own, `CHUNK_ManyPlayers`: then sets in the other blocks have 16 bytes, lists for each player are as long as it says, and what each knows of the map is written by runs of cells. All others are the original's. The page's engine
   reads and writes the same (`Xfer.m_players`), and where more than eight play what others know of the map comes from this engine alone, since the page hears only what its own player sees.
-- **In the page's engine** a mask of players still has 16 bits, and whoever is the seventeenth has none: it asks for the player himself instead (`selectObjectFor`). Windows with a row for each player show eight at a time, and the wheel or the slider beside them goes on (`src/engine/rowslider.ts`).
+- **In the page's engine** a mask of players still has 16 bits, and whoever is the seventeenth has none: it asks for the player himself instead (`selectObjectFor`). Windows with a row for each player show eight at a time, and the wheel or the slider beside them goes on (`src/engine/rowslider.ts`). Of each
+  cell it keeps what the one sees who sits here, in one column for all.
 - No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
 
 **Who holds the memory:** `memory=yes` behind a game of `rust/x run start` says at its end who had the large blocks when most was taken, and who has them then (`rust/start/src/memory.rs`). In the page it is the peak that counts, since memory of WebAssembly grows and never gets smaller again.
@@ -166,7 +167,8 @@ what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its fil
 each: who has won and when, the worst second, and the memory at the end; `--same "native 1,native 8,page 4"` holds two machines against each other after every 1,000 frames.
 
 What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40 --blind` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --among 64 --seat 40 --side China --rust 1 --blind` plays a whole match there, and
-`node judge/rusttwins.ts <Zero Hour> --many 64 --seat 40 --save 300` saves one and loads it again without a page.
+`node judge/rusttwins.ts <Zero Hour> --many 64 --seat 40 --save 300` saves one and loads it again without a page. `node tools/together.ts <Zero Hour>` is for what people do with each
+other there, in a match that a machine plays for all ([hosted.md](hosted.md)): they talk, stop somebody's words, set beacons, give up.
 
 ### Forbidden
 

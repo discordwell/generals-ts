@@ -677,6 +677,14 @@ function rangesOfRow(heights: Uint8Array, row: number, steps: number, lowest: Ui
 
 /** Not in the C++: whose the object of a PartitionData is, the index of a player or this for what belongs to nobody. */
 const NO_PLAYER = MAX_PLAYER_COUNT
+/**
+ * Not in the C++: so many columns the lists of the cells have. On a page with room for many the engine in Rust plays, and tells it only what the one sees who sits here (src/rust/fog.ts): so all players share a column there, and the lists of a
+ * large map are not a quarter of a gigabyte.
+ */
+const COLUMNS = MAX_PLAYER_COUNT > ORIGINAL_PLAYERS ? 1 : MAX_PLAYER_COUNT
+const columnOf = (playerIndex: number): number => (COLUMNS === 1 ? 0 : playerIndex)
+/** The player who sits here, -1 before there is one */
+const seatOf = (): number => G.ThePlayerList?.getLocalPlayer()?.getPlayerIndex() ?? -1
 const PLAYERS = MAX_PLAYER_COUNT + 1
 const ALL_PLAYERS = (1 << PLAYERS) - 1
 
@@ -829,7 +837,7 @@ export class PartitionCell extends Snapshot {
   override destroy(): void {}
 
   override crc(xfer: Xfer): void {
-    for (let i = 0, at = this.levelOf(0); i < 2 * MAX_PLAYER_COUNT; ++i, ++at) shroudLevelMemory[i] = this.m_shroudLevels[at]!
+    for (let i = 0; i < 2 * MAX_PLAYER_COUNT; ++i) shroudLevelMemory[i] = this.m_shroudLevels[this.levelOf(i >> 1) + (i & 1)]!
     xfer.xferUser(shroudLevelBytes, 4 * MAX_PLAYER_COUNT)
     shortMemory[0] = this.m_cellX
     xfer.xferUser(shortBytes, 2)
@@ -844,7 +852,12 @@ export class PartitionCell extends Snapshot {
     xfer.xferVersion(version, currentVersion)
 
     // xfer shroud data
-    xfer.xferUser(this.m_shroudLevels.subarray(this.levelOf(0), this.levelOf(xfer.m_players)), 4 * xfer.m_players)
+    if (COLUMNS === 1) {
+      // A game of eight on a page for many: of the other players what the C++ begins with.
+      for (let i = 0; i < 2 * xfer.m_players; i++) shroudLevelMemory[i] = i >> 1 === seatOf() ? this.m_shroudLevels[2 * this.m_index + (i & 1)]! : 1 - (i & 1)
+      xfer.xferUser(shroudLevelBytes, 4 * xfer.m_players)
+      if (seatOf() >= 0) this.setShroudLevel(seatOf(), shroudLevelMemory[2 * seatOf()]!, shroudLevelMemory[2 * seatOf() + 1]!)
+    } else xfer.xferUser(this.m_shroudLevels.subarray(this.levelOf(0), this.levelOf(xfer.m_players)), 4 * xfer.m_players)
     this.noteShrouds()
   }
   /** Of a saved game */
@@ -852,11 +865,11 @@ export class PartitionCell extends Snapshot {
     const at = this.levelOf(playerIndex)
     this.m_shroudLevels[at] = currentShroud
     this.m_shroudLevels[at + 1] = activeShroudLevel
-    this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + playerIndex] = this.getShroudStatusForPlayer(playerIndex)
+    this.m_cellShrouds[this.m_index * COLUMNS + columnOf(playerIndex)] = this.getShroudStatusForPlayer(playerIndex)
   }
   /** Where the ShroudLevel of a player lies in m_shroudLevels */
-  levelOf(playerIndex: number): number { return 2 * (this.m_index * MAX_PLAYER_COUNT + playerIndex) }
-  private noteShrouds(): void { for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + i] = this.getShroudStatusForPlayer(i) }
+  levelOf(playerIndex: number): number { return 2 * (this.m_index * COLUMNS + columnOf(playerIndex)) }
+  private noteShrouds(): void { for (let i = 0; i < COLUMNS; ++i) this.m_cellShrouds[this.m_index * COLUMNS + i] = this.getShroudStatusForPlayer(i) }
 
   override loadPostProcess(): void {}
 
@@ -908,7 +921,7 @@ export class PartitionCell extends Snapshot {
   private shroudHasChanged(playerIndex: number, newShroud: CellShroudStatus): void {
     // On an edge trigger, tell all objects to think about their shroudedness
     this.invalidateShroudedStatusForAllCois(playerIndex)
-    this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + playerIndex] = newShroud
+    this.m_cellShrouds[this.m_index * COLUMNS + columnOf(playerIndex)] = newShroud
 
     if (playerIndex === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()) {
       // and if this is the local player, do the Client update.
@@ -931,29 +944,29 @@ export class PartitionCell extends Snapshot {
   }
 
   getThreatValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex] ?? 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_threatValues[this.m_index * COLUMNS + columnOf(playerIndex)] ?? 0
     return 0
   }
 
   addThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! += threatValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * COLUMNS + columnOf(playerIndex)]! += threatValue
   }
 
   removeThreatValue(playerIndex: number, threatValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! -= threatValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_threatValues[this.m_index * COLUMNS + columnOf(playerIndex)]! -= threatValue
   }
 
   getCashValue(playerIndex: number): number {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex] ?? 0
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) return this.m_cashValues[this.m_index * COLUMNS + columnOf(playerIndex)] ?? 0
     return 0
   }
 
   addCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! += cashValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * COLUMNS + columnOf(playerIndex)]! += cashValue
   }
 
   removeCashValue(playerIndex: number, cashValue: number): void {
-    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * MAX_PLAYER_COUNT + playerIndex]! -= cashValue
+    if (playerIndex >= 0 && playerIndex < MAX_PLAYER_COUNT) this.m_cashValues[this.m_index * COLUMNS + columnOf(playerIndex)]! -= cashValue
   }
 
   invalidateShroudedStatusForAllCois(playerIndex: number): void {
@@ -1446,7 +1459,7 @@ export class PartitionData {
     let sum = 0
     for (let x = Math.max(0, this.m_cellsFromX); x <= this.m_cellsToX && x < m_cellCountX; x++) {
       for (let y = Math.max(0, this.m_cellsFromY); y <= this.m_cellsToY && y < m_cellCountY; y++) {
-        const status = m_cellShrouds[(y * m_cellCountX + x) * MAX_PLAYER_COUNT + playerIndex]
+        const status = m_cellShrouds[(y * m_cellCountX + x) * COLUMNS + columnOf(playerIndex)]
         sum += status === CellShroudStatus.CELLSHROUD_CLEAR ? 1 : status === CellShroudStatus.CELLSHROUD_FOGGED ? 9 : 65
       }
     }
@@ -2890,7 +2903,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       this.m_cellCounts = new Uint16Array(this.m_totalCellCount * PLAYERS)
       const { lo, hi } = this.m_worldExtents
       this.m_crowd = Large.on ? new LargeCrowd(lo.x, lo.y, hi.x, hi.y) : null
-      this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * MAX_PLAYER_COUNT).fill(CellShroudStatus.CELLSHROUD_SHROUDED)
+      this.m_cellShrouds = new Uint8Array(this.m_totalCellCount * COLUMNS).fill(CellShroudStatus.CELLSHROUD_SHROUDED)
       this.m_shroudLevels = new Int16Array(2 * this.m_cellShrouds.length)
       for (let i = 0; i < this.m_shroudLevels.length; i += 2) this.m_shroudLevels[i] = 1 // Default is "passive shroud".  1,0.
       // For computer players, and there are none where another machine plays: 130 MB on a map for sixty-four.
@@ -3034,11 +3047,13 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   private xferRuns(xfer: Xfer): void {
     const levels = this.m_shroudLevels, [count, currentShroud, activeShroudLevel] = [ref(0), ref(0), ref(0)], cells = this.m_cells, isLoading = xfer.getXferMode() === XferMode.XFER_LOAD
     for (let player = 0; player < xfer.m_players; player++) {
+      // Of the others this page knows nothing.
+      const isHere = player === seatOf()
       for (let i = 0; i < cells.length; i += count.value) {
         const at = cells[i]!.levelOf(player)
-        currentShroud.value = levels[at]!
-        activeShroudLevel.value = levels[at + 1]!
-        for (count.value = 1; i + count.value < cells.length && !isLoading; count.value++) {
+        currentShroud.value = isHere ? levels[at]! : 1
+        activeShroudLevel.value = isHere ? levels[at + 1]! : 0
+        for (count.value = isHere ? 1 : cells.length; i + count.value < cells.length && !isLoading; count.value++) {
           const next = cells[i + count.value]!.levelOf(player)
           if (levels[next] !== currentShroud.value || levels[next + 1] !== activeShroudLevel.value) break
         }
@@ -3047,7 +3062,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
         xfer.xferShort(activeShroudLevel)
         if (!isLoading) continue
         if (count.value === 0 || i + count.value > cells.length) throw new Error('SC_INVALID_DATA')
-        for (const cell of cells.slice(i, i + count.value)) cell.setShroudLevel(player, currentShroud.value, activeShroudLevel.value)
+        if (isHere) for (const cell of cells.slice(i, i + count.value)) cell.setShroudLevel(player, currentShroud.value, activeShroudLevel.value)
       }
     }
   }
