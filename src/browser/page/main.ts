@@ -38,12 +38,14 @@ import type { Battle } from './verdicts.ts'
 import { matchAsked } from '../../rust/match/asked.ts'
 import { watchMatch } from '../../rust/match/list.ts'
 import { offerMatch } from '../../rust/match/offer.ts'
+import { dropped, OwnPack } from './ownpack.ts'
 import { findPack, PackPage, type PackWish, showLogo } from './brand.ts'
 import { keepPack } from './packs.ts'
 import { showSaid } from './sets.ts'
 import { packIn } from '../../packs/address.ts'
 import { chosenEngine, chooseEngine, type Which } from './which.ts'
-import type { Failure, NotKept, PackSaid, Start, Tick } from './worker.ts'
+import type { PackSaid } from './packseat.ts'
+import type { Failure, NotKept, Start, Tick } from './worker.ts'
 import { hearSound } from './packsound.ts'
 
 /** Whether tools/page.ts serves this page to somebody who works on it. */
@@ -63,12 +65,25 @@ const door = new Door(isAtStart, () => {
   write()
 })
 /** The game of a pack (docs/packs.md), when the address of the page names one */
-const pack = packIn(new URLSearchParams(location.search)) === '' ? null : new PackPage(packIn(new URLSearchParams(location.search)))
-const opening = pack?.open().then(() => {
-  pack.show(element('start'))
+let pack: PackPage | null = packOfPage()
+const opening = pack?.open().then(showPack)
+function packOfPage(): PackPage | null {
+  const words = new URLSearchParams(location.search), address = packIn(words)
+  return address !== '' ? new PackPage(address) : words.get('pack') === 'mine' ? ownPack() : null
+}
+function ownPack(): OwnPack {
+  const own = new OwnPack()
+  own.onShown = () => {
+    packFile = null
+    showPack()
+  }
+  return own
+}
+function showPack(): void {
+  pack?.show(element('start'))
   show()
   write()
-})
+}
 let said: [words: string, act: HTMLElement | ''] = ['', '']
 /** The one line of the start page. */
 const say: Say = (words, act) => {
@@ -79,7 +94,7 @@ const say: Say = (words, act) => {
 function write(): void {
   const isSilent = said[0] === '' && said[1] === ''
   if (isSilent && door.canGoBack) element('note').replaceChildren('You were in a room.', button('Go back?', goBack))
-  else element('note').replaceChildren(...(door.isShut || isSilent ? [!door.isShut && pack?.line || door.line] : said))
+  else element('note').replaceChildren(...(!door.isShut && isSilent && pack?.words.length ? pack.words : door.isShut || isSilent ? [door.line] : said))
 }
 function goBack(): void {
   takeLastRoom()
@@ -177,7 +192,13 @@ addEventListener('drop', event => {
   event.preventDefault()
   area.classList.remove('over')
   if (element('start').hidden || !canDraw) return // A game runs, or none can.
-  void finder.drop([...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file'))
+  const items = [...(event.dataTransfer?.items ?? [])].filter(({ kind }) => kind === 'file'), own = dropped(items)
+  void finder.drop(items, own?.then(source => source !== null))
+  void own?.then(source => {
+    if (!source) return
+    if (!(pack instanceof OwnPack)) pack = ownPack()
+    return (pack as OwnPack).take(source)
+  })
 })
 
 const dialog = element<HTMLDialogElement>('settings')
@@ -267,7 +288,7 @@ async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<v
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
   if (!(await getPack())) {
     toStage(false)
-    return say(pack!.why || `${pack!.shelf?.name ?? pack!.place.address} did not come. Press the button once more.`)
+    return say(pack!.why || `${pack!.shelf?.name ?? pack!.address} did not come. Press the button once more.`)
   }
   play({ isGenerals, rooms: await openRooms(fell), ...(isBlind && { isCardIdle: true }) })
 }
@@ -278,9 +299,10 @@ let undress = (): void => {}
 /** True when there is none to get, or it is here. */
 async function getPack(): Promise<boolean> {
   await opening
-  if (!pack || packFile) return true
+  if (!pack || (packFile && !(pack instanceof OwnPack))) return true
   const bytes = await pack.get(words => void (element('progress').textContent = words))
   if (bytes) packFile = new Blob([bytes])
+  else packFile = null
   return bytes !== null
 }
 
@@ -326,7 +348,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   // Tools say themselves what they want otherwise than in the original.
   const settings = more.settings ? { ...ORIGINAL, ...(more.pictures && { pictures: more.pictures }), ...more.settings } : chosen
   const isPlainRoom = withMods() && codeOfLink() !== '' && ofTab.get(PLAIN_ROOM) === codeOfLink()
-  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...(pack && packFile && { pack: { address: pack.place.address, file: packFile } }), ...more, settings }
+  const start: Start = { zeroHour: zeroHour ?? [], generals: generals!, ...sizeOfPicture(), words: [], withMods: withMods() && !isPlainRoom, isPlainRoom, unkept: unkeptFiles(), before: readLast(more.isGenerals), mapsRead: mapsRead(), armies: matchAsked(), ...(pack && packFile && { pack: { address: packIn(new URLSearchParams(location.search)), file: packFile, before: pack.before! } }), ...more, settings }
   const miles = attachMiles(link, settings.speakers)
   attachBink(link, miles)
   if (DEVELOPMENT) Object.assign(window, { miles })

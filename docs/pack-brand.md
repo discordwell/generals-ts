@@ -56,13 +56,14 @@ New things and those of the game alike, in `rules/`:
 - **Models** are made as [own-models.md](own-models.md) says: a man of one's own needs a body on our skeleton and the word how he carries what he has, and anything else has the bones of the thing that it is like. They are seen with every setting of the graphics, also with Original. One file does for all states of a thing, so a building looks the same when it is damaged.
 - **Pictures:** 5 to 4, and 640 by 512 points are enough. One does for the button and the portrait.
 - **Sounds:** 20 seconds at most, as OGG, MP3 or WAV. Of several one is heard by chance. Safari from before 2025 plays no OGG: whoever has it hears the game's own.
+- **Maps** in `maps/NAME/NAME.map`. What a map has for starts and supplies is read out of it, and a `MapCache.ini` beside it is not. One that is called like a map of the game stays out.
 - **Whatever is broken, too large or of another kind** leaves the game's own in its place, with a word to the author in the console of the browser. No state of a game goes by a picture or a sound, so somebody without them plays with everybody else.
 
 ## Where it is seen
 
 The start page; the menu of a skirmish and the room, which go by the name of the pack; the loading screen, with the title picture behind it; and the list of open rooms, where the pack's name stands first, in the colour `mark`.
 
-In a room everybody has to have the pack before he can be ready. A guest gets it from the host as he gets a map, without doing anything, up to 8 MB, and it stays in his browser. A larger one comes from its author: the page says what it weighs and asks first. Recordings and saved games hold all rules of the pack and its sum: with the same version at hand they look as they did, and without it they play the same with the looks of the game.
+In a room everybody has to have the pack before he can be ready. A guest gets it from the host as he gets a map, without doing anything, up to 8 MB, and it stays in his browser. A larger one comes from its author: the page says what it weighs and asks first. Whoever leaves the room leaves its pack behind, with its maps and its music. Recordings and saved games hold all rules of the pack and its sum: with the same version at hand they look as they did, and without it they play the same with the looks of the game.
 
 ## Where it lies
 
@@ -82,7 +83,9 @@ The examples in `packs/` come with the page: `?pack=examples/wizards`.
 
 ## While one makes it
 
-A pack need not lie anywhere to be tried: in the menu of a skirmish or as the host of a room press More, "Rule set", "Write one…" and Open, and choose the folder as a ZIP, as Windows and macOS make one with the right mouse button. The page says what is wrong, with the file and the line, and what of its pictures, models and sounds it has left out and why. In a room the guests get it from there too.
+A pack need not lie anywhere to be played. **`?pack=mine`** behind the address of the page is the door for whoever makes one: Open folder, or Open ZIP, and the page is that game. A folder or ZIP with a `pack.json5` in it can also be dropped onto any start page. It is read anew each time somebody presses Play, so after a change one goes back to the start page and presses it again. What is wrong stands there by file and line, and so does what of its pictures, models and sounds is left out and why. Nothing of it leaves the machine but to those who come into the room: they get it from there.
+
+From a menu of the game the same goes by More, "Rule set", "Write one…" and Open, with a ZIP.
 
 `map`, `players`, `allied`, `computers` and `money` of `pack.json5` stand in the menu as if the host had chosen them: [packs.md](packs.md).
 

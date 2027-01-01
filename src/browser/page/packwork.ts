@@ -1,7 +1,7 @@
 // The pack of a game in the engine's worker: its file is opened, its rules are compiled with the numbers of the player's own copy, and of its files those that somebody has in the game are made into what the engine reads (src/packs/looks.ts).
 // A file that is broken or too large is left out with a word for the author, and everybody plays with the game's own in its place.
 
-import { type Changes, MapUtilFile, mountFolder, type PackMark, readChanges } from '../../engine/all.ts'
+import { type Changes, G, MapUtilFile, mountFolder, type PackMark, readChanges, toLower } from '../../engine/all.ts'
 import { readOwnModel } from '../../formats/ownmodel.ts'
 import { type PictureSize, pictureSize } from '../../formats/picturesize.ts'
 import { mostSamples, soundSeconds } from '../../formats/soundlength.ts'
@@ -27,12 +27,15 @@ export interface PackHere {
   said: Said[]
 }
 
-/** Before the engine is there. Throws with a word for people when it cannot be played. `address`: from where it has come, or '' */
-export async function openHere(bytes: Bytes, address: string): Promise<PackHere> {
+/** What somebody has said of a pack before it was here: its author's page, or the list of a room */
+export interface SaidBefore { name: string; version: string; author?: string; sum?: string }
+/** Throws with a word for people when it cannot be played. `address`: from where it has come, or '' */
+export async function openHere(bytes: Bytes, address: string, before?: SaidBefore): Promise<PackHere> {
   const files = await unpackFile(bytes), { pack, mistakes, notes } = openPack(files)
   const told = (all: readonly Said[]): string => all.slice(0, 3).map(({ file, line, text }) => `${file}, line ${line}: ${text}`).join('. ')
   if (!pack) throw new Error(told(mistakes))
   const mark: PackMark = { address, version: pack.version, sum: sumOf(files) }
+  if (before && (before.name !== pack.name || before.version !== pack.version || (before.author ?? pack.author) !== pack.author || (before.sum ?? mark.sum) !== mark.sum)) throw new Error(`what came is another pack: ${pack.name} ${pack.version} by ${pack.author}`)
   const said = [...notes], brand = brandIn(pack.head, ({ line, message }) => void said.push({ file: 'pack.json5', line, text: message }))
   return { mark, pack, brand, said }
 }
@@ -155,19 +158,37 @@ export async function makeReady({ mark, pack, brand, said }: PackHere, list: str
   return { sum: mark.sum, pictures, sounds, theme, music, models }
 }
 
-/** The maps of the pack beside those that come with the page */
-export function mountMaps({ maps }: Pack): void {
-  const folders = new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/'))))
-  for (const name of folders) {
-    const all = new Map([...maps].filter(([path]) => path.startsWith(`${name}/`)).map(([path, bytes]) => [path.slice(name.length + 1), bytes]))
+/** Those of a pack that are there now */
+const mounted = new Set<string>()
+/** The maps of the pack beside those of the game and of the page, or with null none any more. What a map has for starts and supplies is read out of it here, and not out of a file beside it: that could hold any rules. Behind the start of the engine. */
+export function mountMaps(here: PackHere | null): void {
+  const cache = G.TheMapCache!, pathOf = (name: string): string => toLower(`${cache.getMapDir()}\\${name}\\${name}.${cache.getMapExtension()}`)
+  for (const name of mounted) {
+    cache.delete(pathOf(name))
+    mountFolder(`Maps\\${name}`, { list: () => [], read: () => 0 })
+  }
+  mounted.clear()
+  const maps = here?.pack.maps ?? new Map<string, Bytes>()
+  for (const name of new Set([...maps.keys()].map(path => path.slice(0, path.indexOf('/'))))) {
+    const path = pathOf(name), all = new Map([...maps].filter(([path]) => path.startsWith(`${name}/`)).map(([path, bytes]) => [path.slice(name.length + 1), bytes])), leave = (text: string): void => void here!.said.push({ file: `maps/${name}`, line: 1, text })
+    if (cache.findMap(path)) {
+      leave('the game has a map of this name already, and that one stays')
+      continue
+    }
     mountFolder(`Maps\\${name}`, {
-      list: () => [...all].map(([name, { length }]) => ({ name, isDirectory: false, size: length, time: 0 })),
+      list: () => [...all].filter(([name]) => !/^mapcache\.ini$/i.test(name)).map(([name, { length }]) => ({ name, isDirectory: false, size: length, time: 0 })),
       read(path, offset, buffer) {
         const part = all.get(path)!.subarray(offset, offset + buffer.length)
         buffer.set(part)
         return part.length
       },
     })
+    mounted.add(name)
+    const size = all.get([...all.keys()].find(file => file.toLowerCase() === `${name}.map`.toLowerCase()) ?? '')?.length
+    if (size === undefined) leave(`there is no ${name}.map in it`)
+    else if (!cache.addMap(cache.getMapDir(), path, { sizeHigh: 0, sizeLow: size, timestampHigh: 0, timestampLow: 0 }, true)) leave('this is no map that can be read')
+    const md = cache.findMap(path)
+    if (md) md.m_displayName = `${name}${md.m_numPlayers >= 2 ? ` (${md.m_numStarts})` : ''}`
   }
-  MapUtilFile.m_ownMaps = [...MapUtilFile.m_ownMaps.filter(name => !folders.has(name)), ...folders]
+  MapUtilFile.m_mapsOfPack = [...mounted]
 }

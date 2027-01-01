@@ -45,9 +45,8 @@ import { aside } from './lineaside.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
-import { type Heard, makeReady, mountMaps, openHere, type PackHere, rulesOf } from './packwork.ts'
-import { showTitle, wear } from '../../packs/looks.ts'
-import { playRoom, playSkirmish } from '../../packs/playas.ts'
+import { PackSeat } from './packseat.ts'
+import type { SaidBefore } from './packwork.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
 import { ManySeats } from './manyseats.ts'
@@ -108,7 +107,7 @@ export interface Start {
   /** A match that another machine plays and this page only shows: where that is, and his ticket, 32 hexadecimal digits. */
   match?: { addresses: string[]; ticket: string } | undefined
   /** The pack of this page (docs/packs.md), and where it has come from */
-  pack?: { address: string; file: Blob } | null
+  pack?: { address: string; file: Blob; before: SaidBefore } | null
   /** What the last start has read, and each of the last maps (hosted.ts). */
   before?: string[]
   mapsRead?: Record<string, Notes>
@@ -120,19 +119,6 @@ export interface NotKept {
   content: Blob | null
   hasStorage: boolean
   reason: string
-}
-
-/** Of the pack of this page: why it cannot be played, or '', and what is left out of it */
-export interface PackSaid {
-  name: string
-  why: string
-  said: { file: string; line: number; text: string }[]
-  /** Its sum, its logo, and its file when it has come over a room: the page keeps that. */
-  sum?: string
-  logo?: Uint8Array<ArrayBuffer> | undefined
-  file?: Uint8Array<ArrayBuffer>
-  /** He has opened it himself from his disk, and reads what is said of it. */
-  isOwn?: boolean
 }
 
 /** An error that has ended the game. */
@@ -273,11 +259,6 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
     setStringInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Language', language ?? 'english')
     setUnsignedIntInRegistry('HKEY_LOCAL_MACHINE', ZERO_HOUR_REGISTRY_PATH, 'Version', (1 << 16) | 4)
   }
-  if (given.pack) {
-    packFile = new Uint8Array(await given.pack.file.arrayBuffer())
-    here = await openHere(packFile, given.pack.address)
-    mountMaps(here.pack)
-  }
   await Promise.all([startGDI(isGenerals ? generals : zeroHour), readBefore([...zeroHour, ...generals], before)])
 
   canvas = new OffscreenCanvas(width, height)
@@ -400,7 +381,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
-  if (here) await wearPack(here)
+  if (given.pack) await packs.open(new Uint8Array(await given.pack.file.arrayBuffer()), given.pack.address, given.pack.before)
   focus(true)
   if (trial) skirmish = trialSkirmish()
   if (skirmish || armies) {
@@ -447,7 +428,7 @@ function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
   LANRoomFile.main = rooms.main
-  LANRoomFile.pack = packOfRoom
+  LANRoomFile.pack = packs.ofRoom
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
   if (rooms.keepsRecordings) {
@@ -486,6 +467,7 @@ function openLines(rooms: Rooms): void {
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
 const manySeats = new ManySeats(link)
+const packs = new PackSeat(link)
 let hasMachines = false
 let ways: Ways | null = null
 /** So many frames behind the others is worth a bar. */
@@ -619,10 +601,7 @@ function showRules(): void {
   const game = menu === SkirmishGameOptionsMenuUpdate ? G.TheSkirmishGameInfo : menu === LanGameOptionsMenuUpdate ? G.TheLAN?.GetMyGame() : null
   // Among many somebody takes another army all the time, and each time all of the map would be read anew.
   if (game) chooseMap(game.getMap(), G.TheLAN?.isMany() ? null : game)
-  if (game) takePack()
-  else if (!G.TheLAN) hasPack = null
-  // In a room each chooses his own team.
-  if (G.TheLAN && game && here?.pack.play.allied && readChanges(game.getBalance())?.pack?.sum === here.mark.sum) allyWithAll()
+  packs.look(game ?? null)
   const now = game ? { rules: game.getRules(), proRules: game.getProRules(), reach: game.getReach(), set: setOf(game.getBalance()), isMine: game.amIHost(), isFixed: G.TheLAN?.areRulesFixed() ?? null, isGenerals: RTS.GENERALS } : null
   if (JSON.stringify(now) === JSON.stringify(rulesNow)) return
   rulesNow = now
@@ -656,98 +635,6 @@ link.on<Pick<RulesNow, 'rules' | 'proRules' | 'reach'>>('rules', ({ rules, proRu
   pref.setReach(reach)
   pref.write()
 })
-// ---- the pack of this page, or of the room in which it is
-
-let here: PackHere | null = null
-let packFile = new Uint8Array(0)
-/** Its list, and the game or the room that has it already: whoever takes it out there again has his way. */
-let packRules = { list: '', pro: '' }
-let hasPack: unknown = null
-const listening = new Map<number, (heard: Heard | null) => void>()
-link.on<{ id: number; heard: Heard | null }>('heard', ({ id, heard }) => {
-  listening.get(id)?.(heard)
-  listening.delete(id)
-})
-let sounds = 0
-/** `list`: of a room, whose host has compiled it */
-async function wearPack(now: PackHere, list = '', isOwn = false): Promise<void> {
-  const { name, assets } = now.pack
-  try {
-    packRules = rulesOf(now)
-    const hand = await makeReady(now, list || packRules.list, sound => new Promise(resolve => {
-      listening.set(++sounds, resolve)
-      link.send('hear', { id: sounds, sound })
-    }))
-    wear(hand)
-    showTitle(hand, now.brand.title)
-    here = now
-  } catch (error) {
-    here = null
-    if (list !== '') throw error
-    return link.send('pack', { name, why: (error as Error).message, said: [], isOwn } satisfies PackSaid)
-  }
-  link.send('pack', { name, why: '', said: now.said, sum: now.mark.sum, logo: assets.get(now.brand.logo), isOwn, ...(list !== '' && { file: packFile }) } satisfies PackSaid)
-}
-const coming: ((file: Uint8Array<ArrayBuffer> | null) => void)[] = []
-link.on<Uint8Array<ArrayBuffer> | null>('pack comes', file => coming.shift()?.(file))
-/** How a room gets its pack to everybody: LANRoomFile.pack */
-const packOfRoom: NonNullable<typeof LANRoomFile.pack> = {
-  has: sum => here?.mark.sum.startsWith(sum) ?? false,
-  bytes: () => packFile,
-  word: () => ` ${here!.brand.colors.mark}`,
-  async take(bytes, list) {
-    const mark = readChanges(list)?.pack, file = new Uint8Array(bytes), now = await openHere(file, mark?.address ?? '')
-    if (now.mark.sum !== mark?.sum) throw new Error('what came is another pack')
-    packFile = file
-    mountMaps(now.pack)
-    await wearPack(now, list)
-    G.TheMapCache!.updateCache()
-  },
-  async get(list) {
-    const changes = readChanges(list), file = changes?.pack ? await new Promise<Uint8Array<ArrayBuffer> | null>(resolve => {
-      coming.push(resolve)
-      link.send('get pack', { ...changes.pack!, name: changes.name, size: Number(G.TheLAN?.m_lobby.room?.values.get('pack')?.split(' ')[1]) })
-    }) : null
-    if (file) await this.take(file, list)
-    return file !== null
-  },
-}
-function allyWithAll(): void {
-  const { room } = G.TheLAN!.m_lobby
-  if (!room || room.phase !== 'room' || room.me >= SLOTS) return
-  for (const { place, kind, values } of room.seats) if ((place === room.me || (kind === 'computer' && room.me === room.host)) && values.get('team') !== '0') G.TheLAN!.RequestChoice(place, 'team', 0)
-}
-/** One that somebody has on his own disk, as its author while he makes it. */
-link.on<Blob>('open pack', async file => {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  try {
-    const now = await openHere(bytes, '')
-    packFile = bytes
-    mountMaps(now.pack)
-    G.TheMapCache!.updateCache()
-    await wearPack(now, '', true)
-    hasPack = null
-  } catch (error) {
-    link.send('pack', { name: '', why: (error as Error).message, said: [], isOwn: true } satisfies PackSaid)
-  }
-})
-/** Whoever makes a game on the page of a pack plays that pack. */
-function takePack(): void {
-  // Each opening of the menu of a skirmish is a new beginning, and a room one until it is left.
-  const game = G.TheLAN ? G.TheLAN.AmIHost() && G.TheLAN.hasSettings() ? G.TheLAN.m_lobby.room?.code : null : G.TheSkirmishGameInfo
-  if (!here || !game || game === hasPack) return
-  hasPack = game
-  const { play, name } = here.pack, missing = G.TheLAN ? playRoom(play) : playSkirmish(play)
-  if (missing !== '') link.send('pack', { name, why: '', said: [{ file: 'pack.json5', line: 1, text: `there is no map "${missing}", neither in maps/ nor in the game` }] } satisfies PackSaid)
-  if (G.TheLAN) {
-    if (packRules.pro !== '') G.TheLAN.RequestGameSetting('pro', packRules.pro)
-    G.TheLAN.RequestBalance(packRules.list)
-  } else {
-    if (packRules.pro !== '') G.TheSkirmishGameInfo!.setProRules(packRules.pro)
-    G.TheSkirmishGameInfo!.setBalance(packRules.list)
-  }
-}
-
 /** A balance set that somebody has written here, to be looked at or to be taken. */
 link.on<{ text: string; isTaken: boolean; isTest: boolean }>('set', ({ text, isTaken, isTest }) => {
   // It is looked at by doing it and taking it back, and with it would go what the game has that began while somebody was writing.

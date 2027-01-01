@@ -116,11 +116,13 @@ export class Finder {
   }
 
   /** It is read by the older way, which is quicker and has all folders. The newer one is for the next visit: it says no to some, and the player may see that long after the games are found. */
-  async drop(items: DataTransferItem[]): Promise<void> {
+  /** `isOther`: it is something else than a game, as a pack, and somebody else takes it. */
+  async drop(items: DataTransferItem[], isOther?: Promise<boolean>): Promise<void> {
     this.say('')
     // Both have to be asked before the first wait, or the browser has forgotten what was dropped. Chromium ends a page that asks for the newer one at a plain address, as between two computers at home.
     const dropped = items.map(item => ({ entry: item.webkitGetAsEntry(), handle: isSecureContext ? item.getAsFileSystemHandle?.().catch(() => null) : null })).filter(({ entry }) => entry !== null)
     const choices = dropped.map(({ entry }): Choice => ({ entry: entryOfDropped(entry!) }))
+    if (await isOther) return
     await this.find(choices)
     for (const [i, { handle }] of dropped.entries()) {
       const given = await handle

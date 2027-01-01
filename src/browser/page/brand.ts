@@ -1,7 +1,7 @@
 // The start page as the game of a pack: its picture, logo, name, sentence and colours, what it weighs, who has made it and on what it builds. Without a pack this file does nothing, and the page is as it always was.
 // 2026-12-31: the sentence of Electronic Arts stands at the top of every page, in its words, also here. Nothing of a pack comes before it, and its colours are checked so that it can be read (src/packs/brand.ts).
 
-import { homeOf, type Shelf, type Version, weightOf } from '../../packs/address.ts'
+import { homeOf, isAddress, type Shelf, type Version, weightOf } from '../../packs/address.ts'
 import { type Colors, inkOn } from '../../packs/brand.ts'
 import { pictureSize } from '../../formats/picturesize.ts'
 import { PICTURE } from '../../packs/assets.ts'
@@ -9,6 +9,7 @@ import type { PackMark } from '../../engine/packmark.ts'
 import { MOST } from '../../net/protocol.ts'
 import { button } from './fault.ts'
 import { keptPack, PackPlace } from './packs.ts'
+import type { SaidBefore } from './packwork.ts'
 
 type Bytes = Uint8Array<ArrayBuffer>
 
@@ -66,7 +67,7 @@ export interface PackWish extends PackMark { name: string; size: number }
 export async function findPack({ address, sum, name, size }: PackWish, own: PackPage | null, ask: (words: string, act?: HTMLElement) => void): Promise<Bytes | null> {
   const kept = await keptPack(sum)
   if (kept || address === '') return kept
-  const place = own?.place.address === address ? own.place : new PackPlace(address), isOwn = place === own?.place
+  const isOwn = own?.address === address, place = isOwn ? own.place : new PackPlace(address)
   if (!isOwn && size <= MOST.file) return null
   if (!isOwn) await new Promise<void>(resolve => ask(`${name}: ${weightOf(size)}, from github.com/${address}.`, button('Get it', () => {
     ask('')
@@ -78,7 +79,9 @@ export async function findPack({ address, sum, name, size }: PackWish, own: Pack
 
 /** What the rest of the page asks of it */
 export class PackPage {
-  readonly place: PackPlace
+  readonly address: string
+  private at: PackPlace | null = null
+  get place(): PackPlace { return (this.at ??= new PackPlace(this.address)) }
   shelf: Shelf | null = null
   /** Its name could not be read, or nobody answers there: in words */
   why = ''
@@ -88,7 +91,7 @@ export class PackPage {
   isHere = false
   private title: Bytes | null = null
 
-  constructor(address: string) { this.place = new PackPlace(address) }
+  constructor(address: string) { this.address = address }
 
   async open(): Promise<void> {
     try {
@@ -100,9 +103,12 @@ export class PackPage {
     }
   }
 
+  /** What it has put onto the page, for when it is another one now */
+  private readonly added: Element[] = []
   show(start: HTMLElement): void {
-    const { shelf, version, place } = this
+    const { shelf, version, address } = this
     if (!shelf || !version) return
+    for (const element of this.added.splice(0)) element.remove()
     const style = document.createElement('style')
     style.textContent = STYLE
     document.head.append(style)
@@ -110,34 +116,44 @@ export class PackPage {
     paint(start, shelf.colors)
     const header = start.querySelector('header')!, name = start.querySelector('h1')!
     name.textContent = shelf.name
-    const words = document.createElement('div')
-    name.replaceWith(words)
-    words.append(name)
-    if (shelf.says !== '') {
-      const says = document.createElement('p')
-      says.className = 'says'
-      says.textContent = shelf.says
-      words.append(says)
+    let words = name.parentElement!
+    if (words === header) {
+      words = document.createElement('div')
+      name.replaceWith(words)
+      words.append(name)
     }
-    const made = document.createElement('span'), home = place.address.startsWith('examples/') ? document.createElement('span') : document.createElement('a')
+    const says = document.createElement('p')
+    says.className = 'says'
+    says.textContent = shelf.says
+    if (shelf.says !== '') words.append(says)
+    const made = document.createElement('span'), home = isAddress(address) && !address.startsWith('examples/') ? Object.assign(document.createElement('a'), { href: homeOf(address), target: '_blank', rel: 'noopener noreferrer' }) : document.createElement('span')
     made.className = 'made'
     home.textContent = shelf.name
-    if (home instanceof HTMLAnchorElement) Object.assign(home, { href: homeOf(place.address), target: '_blank', rel: 'noopener noreferrer' })
     made.append(home, ` ${madeBy(shelf, version.version)}.`)
     start.querySelector('footer')!.prepend(made)
     start.classList.add('brand')
+    this.added.push(style, says, made)
     // They come behind the words, and nothing waits for them.
-    if (shelf.logo) void place.file(shelf.logo).then(bytes => {
+    void this.picture('logo').then(bytes => {
       const logo = pictureFor(bytes)
-      if (logo) header.prepend(logo)
+      if (!logo) return
+      header.prepend(logo)
+      this.added.push(logo)
     })
-    if (shelf.title) void place.file(shelf.title).then(bytes => {
+    void this.picture('title').then(bytes => {
       const title = pictureFor(bytes)
+      this.title = title && bytes
       if (!title) return
-      this.title = bytes
       title.className = 'title'
       header.before(title)
+      this.added.push(title)
     })
+  }
+  /** Those that are here already */
+  protected pictures: { logo: Bytes | null; title: Bytes | null } | null = null
+  private async picture(which: 'logo' | 'title'): Promise<Bytes | null> {
+    const lying = this.shelf?.[which]
+    return this.pictures ? this.pictures[which] : lying ? this.place.file(lying) : null
   }
 
   /** Its picture stands there while the game loads, until the first one of the game comes. What this gives takes it away. */
@@ -152,13 +168,15 @@ export class PackPage {
     }
   }
 
+  /** What has been said of it, which has to be true of what comes */
+  get before(): SaidBefore | null { return this.shelf && this.version && { name: this.shelf.name, author: this.shelf.author, version: this.version.version } }
   /** Whether one plays it with this game. As long as nobody knows, with both */
   isFor(game: 'zeroHour' | 'generals'): boolean { return this.shelf === null || this.shelf.for === 'both' || (this.shelf.for === 'Generals') === (game === 'generals') }
 
   /** What stands below the button: what comes over the line when he presses it */
-  get line(): string {
-    if (this.why !== '') return this.why
-    return this.version && !this.isHere ? `${weightOf(this.version.size)}, from ${this.place.address.startsWith('examples/') ? 'this page' : `github.com/${this.place.address}`}` : ''
+  get words(): (string | HTMLElement)[] {
+    if (this.why !== '') return [this.why]
+    return this.version && !this.isHere ? [`${weightOf(this.version.size)}, from ${this.address.startsWith('examples/') ? 'this page' : `github.com/${this.address}`}`] : []
   }
   /** Null when it does not come. `tell` hears in words how far it is. */
   async get(tell: (words: string) => void): Promise<Bytes | null> {

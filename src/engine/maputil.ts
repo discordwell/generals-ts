@@ -103,11 +103,13 @@ export const MapUtilFile = {
 
   /** Not in the C++: the maps that come with this program (tools/maps.ts), by the names of their folders. Each has a MapCache.ini of its own beside it. */
   m_ownMaps: [] as string[],
+  /** And those of the pack that is played */
+  m_mapsOfPack: [] as string[],
   /** Not in the C++: somebody reads hundreds of new maps, which takes minutes, and wants to hear how far it has come. */
   onNewMap: (_read: number, _all: number): void => {},
 }
 
-export const isOwnMap = (path: string): boolean => MapUtilFile.m_ownMaps.some(name => startsWithNoCase(path, `Maps\\${name}\\`))
+export const isOwnMap = (path: string): boolean => [...MapUtilFile.m_ownMaps, ...MapUtilFile.m_mapsOfPack].some(name => startsWithNoCase(path, `Maps\\${name}\\`))
 
 /** What one machine has to have the same as another: the map, and the rules that lie beside it (GameLogic.loadMapINI). The original compares the map alone. Empty when it is not there. */
 export function sumOfMap(map: string): string {

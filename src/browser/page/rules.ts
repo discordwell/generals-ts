@@ -200,6 +200,7 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
       ...own.flatMap(({ name }, i) => (name === set?.name ? [] : [new Option(name, `${OWN}${i}`)])), ...(canChange() ? [new Option('Write one…', WRITE)] : []),
     )
     what.hidden = set === null
+    if (!set) what.replaceChildren()
     if (set && shown !== set.sign) {
       const summary = document.createElement('summary')
       summary.append(...logoOf(set.name), titleOf(set))

@@ -1,12 +1,14 @@
 // The game of a pack (docs/packs.md) as people come to it, in the page: its start page, the way of its file into the browser, its rules in the skirmish menu, its pictures, voices and models in the game, and a room of two in which the guest has
 // nothing of it before. Says yes or NO to each thing that it looks at, and leaves pictures.
 //
-//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
+//   node tools/packpages.ts FOLDER [--packs packs] [--pack wizards] [--only start,mine,skirmish,room] [--rust 1] [--browser chromium] [--enhance 000] [--out .audit/packs]        FOLDER as for tools/play.ts
 
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
+import { packFile } from '../src/packs/pack.ts'
+import { filesOf } from './pack.ts'
 import { serve } from './page.ts'
 import { type Game, openGame } from './play.ts'
 
@@ -66,6 +68,46 @@ async function start(name: string, width: number, height: number, hasGame: boole
     check(/ [KM]B, from /.test(note ?? '') && !asked.some(url => url.endsWith('.zip')), `${name}: what it weighs is said before it comes: "${note}"`)
     if (hasGame) check(await it.locator('#play').textContent() === 'Play' && !(await it.locator('#first').isVisible()), `${name}: one button, "Play"`)
     check(await it.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: nothing is wider than the window`)
+  } finally {
+    await browser.close()
+  }
+}
+
+/** The door for authors, ?pack=mine: a folder and a ZIP of his own disk, one of them broken. */
+async function mine(): Promise<void> {
+  const browser = await { chromium, firefox, webkit }[values.browser as 'chromium'].launch(), source = join(values.packs, values.pack), broken = join(values.out, 'broken'), zip = join(values.out, 'mine.zip')
+  try {
+    cpSync(source, broken, { recursive: true })
+    writeFileSync(join(broken, 'pack.json5'), readFileSync(join(source, 'pack.json5'), 'utf8').replace('says:', 'sayz:'))
+    writeFileSync(zip, packFile(filesOf(source)))
+    const it = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage(), asked: string[] = []
+    await it.addInitScript(() => delete window.showDirectoryPicker)
+    it.on('request', request => asked.push(request.url()))
+    it.on('console', message => said.push(message.text()))
+    await it.goto(`${address}?pack=mine#${ticket}`)
+    const choose = async (name: string, path: string): Promise<void> => {
+      const choosing = it.waitForEvent('filechooser')
+      await it.locator('#note button', { hasText: name }).click()
+      await (await choosing).setFiles(path)
+    }
+    await it.locator('#note button', { hasText: 'Open ZIP' }).waitFor()
+    await it.screenshot({ path: join(values.out, 'mine-empty.png') })
+    await choose('Open folder', broken)
+    await it.locator('dialog .wrong').first().waitFor()
+    check(/pack\.json5, line \d+: .*sayz.*says\?/.test(await it.locator('dialog .wrong').first().textContent() ?? ''), `a mistake is told by file and line: "${await it.locator('dialog .wrong').first().textContent()}"`)
+    await it.screenshot({ path: join(values.out, 'mine-mistake.png') })
+    await it.locator('dialog[open] .main').click()
+    await choose('Open ZIP', zip)
+    await it.locator('#start.brand img.title').waitFor()
+    await it.screenshot({ path: join(values.out, 'mine.png') })
+    check(await it.title() !== 'Generals / Zero Hour' && !(await it.locator('dialog[open]').count()), `the ZIP is a game at once: "${await it.title()}"`)
+    await choose('Open folder', source)
+    await sleep(1000)
+    check(await it.locator('header img').count() === 1 && await it.locator('.made').count() === 1 && await it.locator('.says').count() === 1, 'and chosen once more it stands there once')
+    await it.locator('#play').click()
+    await it.locator('#stage').waitFor()
+    await until('game', async () => (await it.locator('#progress').isHidden()), 120)
+    check(!asked.some(url => /githubusercontent|pack-/.test(url)), 'Play begins it, and nobody was asked for anything of it over the net')
   } finally {
     await browser.close()
   }
@@ -196,7 +238,7 @@ for (const [name, play] of Object.entries({
     await start('empty', 1440, 900, false)
     await start('phone', 390, 760, false)
   },
-  skirmish, room,
+  mine, skirmish, room,
 })) if (values.only.split(',').includes(name)) {
   console.log(`-- ${name}`)
   await play().catch((error: unknown) => {
