@@ -11,6 +11,7 @@ import { setTimeout as pause } from 'node:timers/promises'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
 import { Ways } from '../src/net/either.ts'
+import { reached } from '../src/net/reach.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Page, relayServer } from '../tools/relay/server.ts'
 import { Disk } from '../tools/relay/shelf.ts'
@@ -66,7 +67,7 @@ class Player {
   readonly sums: string[] = []
   private readonly seen = createHash('sha1')
   constructor(name: string, code: string, ...relays: Running[]) {
-    this.ways = new Ways(relays.map(({ port }) => abreast(`ws://127.0.0.1:${port}/go/line`)))
+    this.ways = new Ways(relays.map(({ port }) => `ws://127.0.0.1:${port}/go/line`).map(reached(abreast)))
     this.client = new Client({ connect: this.ways.connect, code, token: randomBytes(16), name })
   }
   step(): void {
@@ -151,6 +152,16 @@ test('a room goes over as often as the relay that has it dies, when the other on
   }
   assertSame(players)
   assert.ok(players.every(({ client }) => client.closed === null))
+})
+
+test('a hall full of people behind one address is at the second relay within seconds', async context => {
+  const relays = await startBoth(context), { players, until } = await play(context, relays, 8), { code } = players[0]!.client.room!
+  for (let i = 0; i < 22; ++i) players.push(new Player(`W${i}`, code, ...relays))
+  await until('all there', () => players.every(({ client }) => client.room !== null))
+  await pause(1500)
+  relays[0].kill()
+  const seconds = await until('all at the second one', () => relays[1].rooms.relay.here[0]?.people === players.length, 60)
+  assert.ok(seconds < 9, `${seconds} s`)
 })
 
 test('two relays that both live and have both had a room agree about who has it now', async context => {

@@ -169,8 +169,9 @@ class Pair {
     const states = this.machines.map(({ state }) => state)
     return states.some(state => state) && states.every(state => !state || state.match === '' || state.isOver)
   }
+  /** When both say so the one with the people is right: the other one has had no line, and has not heard yet that they have gone on without it. */
   leads(match: string): Machine | undefined {
-    return this.machines.find(({ state }) => state?.match === match)
+    return this.machines.filter(({ state }) => state?.match === match).sort((a, b) => b.state!.here - a.state!.here)[0]
   }
   /**
    * Where a guest of this match shall knock. As long as nobody knows who leads, at one after the other. A machine may be gone without a word, and then it takes long until a line to it is given up: whoever speaks comes first. And one that has just led it and no longer does has begun anew,

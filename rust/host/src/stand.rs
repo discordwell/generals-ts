@@ -130,8 +130,8 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
 pub fn leads(address: &str) -> bool {
     let ask = || -> std::io::Result<String> {
         let to = address.to_socket_addrs()?.next().ok_or(ErrorKind::NotFound)?;
-        let mut socket = TcpStream::connect_timeout(&to, Duration::from_millis(150))?;
-        socket.set_read_timeout(Some(Duration::from_millis(150)))?;
+        let mut socket = TcpStream::connect_timeout(&to, Duration::from_millis(600))?;
+        socket.set_read_timeout(Some(Duration::from_millis(600)))?;
         write!(socket, "GET /health HTTP/1.1\r\nHost: {address}\r\n\r\n")?;
         let mut answer = String::new();
         let _ = socket.read_to_string(&mut answer);

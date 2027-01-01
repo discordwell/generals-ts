@@ -10,7 +10,7 @@
  * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --at https://A   at the address of an evening that stands already (tools/evening-side.ts), with its relays and machines. The pages get the game as guests do, who choose its folder
  * --browser WORDS  more words for Chromium
- * --crowd N        so many more come who have no page (tools/crowd.ts), up to eight in all, on the first map with starts for eight. What they have met with is told at the end
+ * --crowd N        so many more come who have no page (tools/crowd.ts), on the first map with starts for eight. Who finds no seat watches. What they have met with is told at the end
  * --pulse FILE     five times a second a line with how far each page is, its newest letter and what stands at its upper edge, for tools/side/breaks.ts
  * --program FILE   the host, built before. Without it this builds it
  * --pictures       draws, and keeps a picture of each place in --out .audit/hostedroom. Without it nothing is drawn
@@ -78,7 +78,7 @@ class Player {
   /** From the room to the end of a match. `givesUp`: he does, after the minutes. */
   async play(match: number, army: number, givesUp: boolean, runs = (): void => {}): Promise<void> {
     const { game, robot } = this
-    await robot.sit(army, 2 + Number(values.crowd))
+    await robot.sit(army, Math.min(8, 2 + Number(values.crowd)))
     const isShown = await game.evaluate('guest !== null && guest.twins.count > 0')
     this.say(`match ${match} runs, ${isShown ? 'and a machine plays it' : 'AND NO MACHINE PLAYS IT'}`)
     if (!isShown) process.exitCode = 1
@@ -173,7 +173,7 @@ try {
   }
   if (Number(values.crowd) > 0) {
     await players[0]!.game.ask(() => Engine.G.TheLAN!.RequestMap([...Engine.G.TheMapCache!].find(([, { m_numPlayers, m_isMultiplayer }]) => m_isMultiplayer && m_numPlayers === 8)![0]))
-    const crowd = spawn(process.execPath, [join(root, 'tools/crowd.ts'), `${address}${await players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}`, '--people', values.crowd, '--within', '10', '--minutes', '0', '--matches', values.matches], { stdio: ['ignore', 'pipe', 'inherit'] })
+    const crowd = spawn(process.execPath, [join(root, 'tools/crowd.ts'), `${address}${await players[0]!.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)}`, '--people', values.crowd, '--within', '10', '--minutes', values.minutes, '--matches', values.matches], { stdio: ['ignore', 'pipe', 'inherit'] })
     createInterface(crowd.stdout!).on('line', line => console.log(`[the others] ${line}`))
     process.on('exit', () => crowd.kill())
   }

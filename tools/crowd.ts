@@ -133,6 +133,9 @@ class Visitor {
   ready: number | null = null
   begins: number[] = []
   silences: { at: number; for: number }[] = []
+  /** And without the room, as when its relay has died. */
+  lost: { at: number; for: number }[] = []
+  private lostAt: number | null = null
   letters = 0
   bytes = 0
   roomBytes = 0
@@ -168,6 +171,11 @@ class Visitor {
     const client = this.client ??= new Client({ connect: this.counted(), code: this.code, token: this.token, name: this.name })
     client.step()
     for (const _ of client.events());
+    if (client.isLost) this.lostAt ??= since
+    else if (this.lostAt !== null) {
+      this.lost.push({ at: this.lostAt / 1000, for: (since - this.lostAt) / 1000 })
+      this.lostAt = null
+    }
     if (client.closed && this.code !== code) return this.go(code) // That room is no more.
     if (client.closed) return
     const { room } = client
@@ -454,6 +462,8 @@ say(`longer than a second without one: ${silent.length} times${silent.length > 0
 // When it was, in tens of seconds of the match: what strikes all at once, such as the death of a relay, stands out there.
 const times = [...new Set(silent.map(({ at }) => Math.floor(at / 10) * 10))].sort((a, b) => a - b)
 if (silent.length > 5) say(`at second: ${times.map(from => ({ from, of: silent.filter(({ at }) => at >= from && at < from + 10) })).map(({ from, of }) => `${from} (${of.length} times, ${of[0]!.for.toFixed(1)} s at most)`).join(', ')}`)
+const lost = all.flatMap(({ name, lost }) => lost.map(it => ({ name, ...it }))).toSorted((a, b) => b.for - a.for)
+say(`without the room: ${lost.length} times${lost.length > 0 ? `, for ${spread(lost.map(it => it.for))} s, the longest: ${lost.slice(0, 5).map(it => `${it.name} ${it.for.toFixed(1)} s at ${it.at.toFixed(0)} s`).join(', ')}` : ''}`)
 const troubles = all.flatMap(({ name, trouble }) => trouble.map(what => `${name}: ${what}`))
 if (Number(values.out) > 0) say(`${numbers(({ beside }) => beside || null).length} of them have played beside it, ${all.reduce((sum, { beside }) => sum + beside, 0)} times; from the button to the room there: ${spread(all.flatMap(({ asides }) => asides))} s`)
 say(`trouble: ${troubles.length === 0 ? 'none' : `${troubles.length}, such as ${troubles.slice(0, 8).join('; ')}`}`)

@@ -148,6 +148,12 @@ test('when the program that plays has ended and is there again at once its guest
   assert.equal(knocks(), 0)
   say(a, '')
   assert.ok(knocks() >= 20, `${knocks()} of 30`)
+  // Both say that they lead it, since the first one had no line for a while. The one with the people does.
+  const claims = (machine: typeof a, here: number): void => machine!['hear'](toBytes(fromMachine, { kind: 'state', match: 'abcd-1', seconds: 0, here, isOver: false, back: 0 }))
+  claims(a, 0)
+  claims(b, 5)
+  assert.equal(knocks(), 30)
+  say(a, '')
   // And back, when that one has led it since.
   say(b, 'abcd-1')
   say(b, '')

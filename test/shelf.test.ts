@@ -28,7 +28,10 @@ test('rooms that were copied from a relay that is gone stand as those of which t
   for (const code of ['abcode', 'abother']) writeFileSync(join(folder, `${code}.room`), 'a room')
   writeFileSync(join(folder, COPIED), '')
   assert.equal(new Disk(folder).bringBack(relay, 0), 2)
-  assert.deepEqual(readdirSync(folder).sort(), ['abcode.room', 'abother.room'])
-  assert.equal(new Disk(folder).bringBack(relay, 0), 2)
+  // And as rooms that have gone over once more: the relay that had them may be there again, with what it had then.
+  assert.deepEqual(readdirSync(folder).sort(), ['abcode.room', 'abcode.turns', 'abother.room', 'abother.turns'])
+  const disk = new Disk(folder)
+  assert.equal(disk.bringBack(relay, 0), 2)
+  assert.deepEqual(['abcode', 'abother'].map(code => disk.turnsOf(code)), [1, 1])
   assert.deepEqual(told, [false, false, true, true])
 })

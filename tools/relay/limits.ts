@@ -2,10 +2,14 @@
 
 import { isIPv6, type Socket } from 'node:net'
 
-/** So many connections at once, and one more after so many milliseconds. To load the page takes five, and a school has one address. */
-const VISITS = 300
-const EACH = 300
-const LINES = 400
+/**
+ * So many connections at once, and one more after so many milliseconds. To load the page takes five, and a school has one address. When the first of two relays dies in a match that a machine plays, all its people come to the second one within
+ * seconds, each with four connections for the room, as many for the match, and some of them again and again: a hall with sixty-four of them has to get in.
+ */
+const VISITS = 1200
+const EACH = 100
+/** Six for each of them, and those that are dead and have not ended yet. */
+const LINES = 800
 /** Addresses that are remembered. */
 const ADDRESSES = 50_000
 /** So many lines may be about to say what they want, and so many from one address. */

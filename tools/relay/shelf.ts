@@ -110,6 +110,7 @@ export class Disk implements Shelf {
         else {
           if (size < bytes.length) truncateSync(path, size)
           this.files.set(code, openSync(path, 'a'))
+          if (isCopy) this.setTurns(code, this.turnsOf(code) + 1) // The relay that had it may be there again later, with what it had then.
           ++count
         }
       } catch (error) {

@@ -370,7 +370,8 @@ impl Play {
                 self.nextRate = Some(rate)
             }
             self.watch.step(counted, self.game.rate(), began, ran, &self.net);
-            if !goes && self.hasLostThem() {
+            // Also when a computer plays for each of them already, so that the clock goes again: they may all have gone on at the other machine.
+            if (!goes || self.aloneSince.is_some()) && self.hasLostThem() {
                 self.watch.say("the other machine leads now");
                 (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
                 return (self.net, self.ours, End::Led);
