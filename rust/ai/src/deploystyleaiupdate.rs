@@ -102,7 +102,15 @@ impl DeployStyleAIUpdate {
 
         match w[this].m_state {
             State::READY_TO_MOVE if isTryingToMove => w[me].m_modelCondition.set(Seen::MODELCONDITION_MOVING, true),
-            State::DEPLOY | State::UNDEPLOY | State::ALIGNING_TURRETS => {
+            state @ (State::DEPLOY | State::UNDEPLOY | State::ALIGNING_TURRETS) => {
+                let d = data::<DeployStyleAIUpdateModuleData>(w, this.idx());
+                if d.m_manualDeployAnimations && state != State::ALIGNING_TURRETS {
+                    let framesLeft = w[this].m_frameToWaitForDeploy.wrapping_sub(now);
+                    // The time to pack, although this unpacks: so in the original.
+                    let frame = if state == State::DEPLOY { d.m_packTime.saturating_sub(framesLeft) } else { framesLeft };
+                    let who = w.getID(me.idx());
+                    object::show(w, Audience::Thing, object::Seen::AnimationAt { who, frame })
+                }
                 AIStateMachine::setTemporaryState(w, ai, AIStateType::AI_BUSY, UPDATE_SLEEP_NONE);
                 w[ai].setLocomotorGoalNone()
             }

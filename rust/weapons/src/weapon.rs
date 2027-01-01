@@ -809,8 +809,7 @@ struct Launch {
 fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot: &Launch) {
     let t = &rules(w).TheWeaponStore[shot.template];
     if t.m_projectileTmpl.is_none() {
-        // A stand-in, until the things that fly are read from the files: it bursts where it was meant to go.
-        notYet("projectiles that fly");
+        // The files name a thing that they do not have: it bursts where it was meant to go.
         let (id, victimID) = (w.getID(source), shot.victim.map_or(ObjectID::INVALID_ID, |it| w.getID(it)));
         let bonus = Weapon::computeBonus(w, t, source, 0);
         seen::burst(&mut w.be(source), id, shot.template, shot.destination);

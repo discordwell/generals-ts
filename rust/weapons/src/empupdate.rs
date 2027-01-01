@@ -28,7 +28,7 @@ use xfer::{Saved, Snapshot, Xfer, xferVersion};
 
 fields! {
     #[derive(Clone)]
-    pub struct EMPUpdate : UpdateModule, version 1 {
+    pub struct EMPUpdate : UpdateModule, state {
         /// frame we die on
         m_dieFrame: u32, state;
         /// param for tint envelope
@@ -39,6 +39,12 @@ fields! {
         m_targetScale: Real, state;
         /// how big I am drawing this frame
         m_currentScale: Real, state;
+    }
+}
+impl Snapshot for EMPUpdate {
+    /// Without its base, in the C++ too, and nothing of its own: one that is loaded begins anew.
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        xferVersion(xfer, 1).map(|_| ())
     }
 }
 class!(EMPUpdate = classes::EMP_UPDATE, private, is UpdateModule BehaviorModule);
@@ -245,5 +251,22 @@ fn makeRandomOffsetWithinFootprint(w: &mut Now, shape: &GeometryInfo) -> Coord3D
         if x * x + y * y <= major * major {
             return Coord3D { x, y, z: 0.0 };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A saved game in which one of them was going off could not be loaded.
+    #[test]
+    fn they_are_saved_without_their_base() {
+        let bytes = |it: &mut dyn Snapshot| {
+            let mut to = xfer::XferSave::default();
+            it.xfer(&mut to).unwrap();
+            to.data
+        };
+        assert_eq!(bytes(&mut EMPUpdate::default()), [1]);
+        assert_eq!(bytes(&mut LeafletDropBehavior { m_startFrame: 5, ..Default::default() }), [1, 5, 0, 0, 0])
     }
 }

@@ -6,7 +6,7 @@ import {
 /** What logic.ts reads the words with */
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, FLASH = 15, UPLINK = 17, GRID = 21, RADAR = 18, STREAM = 19, HIDDEN = 50, ONCE = 51
+const FLOATING = 10, LASER = 11, PARTICLES = 12, LOOP = 13, ANIMATION = 14, ANIMATION_AT = 22, FLASH = 15, UPLINK = 17, GRID = 21, RADAR = 18, STREAM = 19, HIDDEN = 50, ONCE = 51
 const key_DynamicShroudClearingRangeUpdate = new StaticNameKey('DynamicShroudClearingRangeUpdate')
 const key_LaserUpdate = new StaticNameKey('LaserUpdate'), key_ParticleUplinkCannonUpdate = new StaticNameKey('ParticleUplinkCannonUpdate'), key_ProjectileStreamUpdate = new StaticNameKey('ProjectileStreamUpdate')
 const NOT_SHARED = 0xffffffff
@@ -94,6 +94,10 @@ export function readMore(kind: number, audience: number, player: number, words: 
       const draw = logic.findObjectByID(words.int)?.getDrawable(), frames = words.int, isLoop = words.int !== 0
       if (isLoop) draw?.setAnimationLoopDuration(frames)
       else draw?.setAnimationCompletionTime(frames)
+      return true
+    }
+    case ANIMATION_AT: {
+      logic.findObjectByID(words.int)?.getDrawable()?.setAnimationFrame(words.int)
       return true
     }
     case FLASH: {

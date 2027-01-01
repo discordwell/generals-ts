@@ -6,6 +6,7 @@ import {
   type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
+import { seeBlast } from './blast.ts'
 import { seeWhetherItSwims } from './dying.ts'
 import { readPowers, seeBridge } from './seen.ts'
 import { seeBonus, seeDisguise, seeStatus } from './small.ts'
@@ -25,6 +26,7 @@ const nothing = (): void => {}
 export function beTwin(thing: Thing): void {
   thing.setTriggerAreaFlagsForChangeInPosition = nothing
   seeWhetherItSwims(thing)
+  seeBlast(thing)
 }
 
 /** Only Rust says who goes. What a twin's own modules would take with them stays: riders, slaves, a gun on a roof. */

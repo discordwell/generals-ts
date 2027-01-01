@@ -52,6 +52,8 @@ pub enum Seen {
     Loop { name: AsciiString, who: ObjectID, isOn: bool },
     /// The animation in which it is takes so many frames: once (setAnimationCompletionTime), or each time anew (setAnimationLoopDuration).
     Animation { who: ObjectID, frames: u32, isLoop: bool },
+    /// The animation in which it is stands at this one of its pictures (setAnimationFrame).
+    AnimationAt { who: ObjectID, frame: u32 },
     /// Drawable::flashAsSelected: it shines up for a moment. In the colour of whoever this is, or white for 0.
     Flash { who: ObjectID, by: ObjectID },
     /// A particle cannon: its PUCStatus, LaserStatus, and where its beam burns now. `scorch`: it leaves a mark there.

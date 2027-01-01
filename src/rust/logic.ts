@@ -10,6 +10,7 @@ import {
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
+import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying, sway } from './dying.ts'
 import { readFog, seeThroughRust } from './fog.ts'
@@ -292,6 +293,7 @@ export class RustLogic {
       }
 
       shimmer(logic.getFrame())
+      swell(logic.getFrame())
       throb()
       sway()
       this.lookAround()

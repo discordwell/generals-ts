@@ -491,6 +491,7 @@ enum Says {
     PARTICLES = 12,
     LOOP = 13,
     ANIMATION = 14,
+    ANIMATION_AT = 22,
     FLASH = 15,
     SCRIPT = 16,
     NAMED = 20,
@@ -635,6 +636,10 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::Animation { who, frames: long, isLoop } => {
             begin(to, Says::ANIMATION);
             to.extend([who.0 as u32, frames(w, *long), *isLoop as u32])
+        }
+        Seen::AnimationAt { who, frame } => {
+            begin(to, Says::ANIMATION_AT);
+            to.extend([who.0 as u32, frames(w, *frame)])
         }
         Seen::Flash { who, by } => {
             begin(to, Says::FLASH);
