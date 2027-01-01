@@ -1,7 +1,7 @@
 //! What stands in the notes of a letter (`seen::NOTE`): of his own things what the buttons ask, of everybody's what can be seen and has no place in a row, and of the players what each of them, or all, may know.
 
 use crate::capture::{Door, halves, turretOf};
-use crate::deeds::{boxes, deeds, frames, powers, production, weapons};
+use crate::deeds::{boxes, deeds, executed, frames, more, powers, production, weapons};
 use bitflags::ObjectStatusMaskType;
 use enums::*;
 use object::*;
@@ -120,7 +120,14 @@ pub(crate) fn read(w: &mut World, door: &mut Door) {
             let things = places.iter().map(|place| door.rowOfID(ObjectID(*place as i32))).collect();
             notes.push(Note { kind: NOTE::PARKING, about, to, words, things, ..Note::default() })
         }
-        let (at, powers, queue) = w.ask(|w: &W| (deeds(w, *it, &kind), powers(w, *it), kind.production.map(|it| production(w, it)).unwrap_or_default()));
+        let executed = executed(w, &kind);
+        let (at, more, powers, queue) = w.ask(|w: &W| {
+            (deeds(w, *it, &kind), more(w, *it, &kind, executed), powers(w, *it), kind.production.map(|it| production(w, it)).unwrap_or_default())
+        });
+        if let Some((words, things)) = more {
+            let things = things.into_iter().map(|it| door.rowOfID(it)).collect();
+            notes.push(Note { kind: NOTE::MORE, about, to, words, things, ..Note::default() })
+        }
         words.push(at as i32);
         words.extend(bonus);
         words.push(most);

@@ -69,7 +69,7 @@ pub mod NOTE {
     pub const PARKING: u8 = 12;
     pub const BOXES: u8 = 13;
     pub const HOLE: u8 = 14;
-    pub const OTHER: u8 = 15;
+    pub const MORE: u8 = 15;
 }
 
 #[allow(non_snake_case)]

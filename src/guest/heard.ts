@@ -7,7 +7,7 @@ import type { Out } from './out.ts'
 
 /** `Says` in twins.rs */
 const SAY = {
-  SHOT: 1, BURST: 2, HIT: 3, EFFECT: 5, SOUND: 6, MESSAGE: 7, EVA: 8, FLOATING: 10, LASER: 11, PARTICLES: 12, LOOP: 13, ANIMATION: 14, FLASH: 15, SCRIPT: 16, UPLINK: 17, RADAR: 18, STREAM: 19, GRID: 21, ANIMATION_AT: 22, MISC_SOUND: 23, HEALED: 24, DETECTED: 25, PING: 26,
+  SHOT: 1, BURST: 2, HIT: 3, DIED: 4, EFFECT: 5, SOUND: 6, MESSAGE: 7, EVA: 8, FLOATING: 10, LASER: 11, PARTICLES: 12, LOOP: 13, ANIMATION: 14, FLASH: 15, SCRIPT: 16, UPLINK: 17, RADAR: 18, STREAM: 19, GRID: 21, ANIMATION_AT: 22, MISC_SOUND: 23, HEALED: 24, DETECTED: 25, PING: 26,
   ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DEBRIS: 36, FADE: 37, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66, ROPE: 67, ROPES_FALL: 68,
   GUNS: 29, SWAY: 38,
 } as const
@@ -76,6 +76,13 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       out.int(id(1))
       out.int(number)
       out.real(1)
+      return true
+    case KIND.DIED:
+      begins(SAY.DIED)
+      out.int(who)
+      out.int(id(1))
+      ints(0)
+      out.int(number)
       return true
     case KIND.MESSAGE:
       begins(SAY.MESSAGE)

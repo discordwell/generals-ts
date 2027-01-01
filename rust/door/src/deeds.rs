@@ -1,7 +1,8 @@
 //! What a thing is at, as the buttons and the pointer ask it: words whose meaning src/rust/twins.ts has too.
 
 use ai::AIUpdateInterfaceMembers;
-use economy::{ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
+use air::{ChinookAIUpdate, JetAIUpdate};
+use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
 use enums::*;
 use object::*;
 use powers::{BattlePlanUpdate, HackInternetAIUpdate, ObjectObjectPowers, OverchargeBehavior, SpecialAbilityUpdate};
@@ -27,9 +28,16 @@ pub struct Kind {
     warehouse: Option<Idx<SupplyWarehouseDockUpdate>>,
     truck: Option<Idx<SupplyTruckAIUpdate>>,
     worker: Option<Idx<WorkerAIUpdate>>,
+    spawner: Option<Idx<SpawnBehavior>>,
+    isSlave: bool,
+    chinook: Option<Idx<ChinookAIUpdate>>,
+    jet: Option<Idx<JetAIUpdate>>,
+    /// Modules that an upgrade sets off
+    upgrades: Vec<(IsExecuted, Idx<BehaviorModule>)>,
     /// Whether the page shows what its weapons are at
     pub hasWeapons: bool,
 }
+type IsExecuted = fn(&World, Idx<BehaviorModule>) -> bool;
 pub fn kindOf(w: &W, object: Obj) -> Kind {
     let (rules, it) = (rules(w), &w[object]);
     let template = &rules.TheThingFactory[it.m_template];
@@ -53,6 +61,11 @@ pub fn kindOf(w: &W, object: Obj) -> Kind {
         warehouse: module(it),
         truck: it.m_ai.and_then(|ai| w.down(ai)),
         worker: it.m_ai.and_then(|ai| ai.down()),
+        spawner: module(it),
+        isSlave: Object::getSlavedUpdate(w, object).is_some(),
+        chinook: it.m_ai.and_then(|ai| w.down(ai)),
+        jet: it.m_ai.and_then(|ai| ai.down()),
+        upgrades: it.m_behaviors.iter().filter_map(|module| Some((w.the::<ModuleClasses>().get(module.class()).upgradeMux?.isExecuted, *module))).collect(),
         hasPlaces: it.m_behaviors.iter().any(|module| air::hasPlaces(*module)),
         hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
             || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
@@ -95,8 +108,52 @@ pub fn boxes(w: &World, kind: &Kind) -> Option<(i32, bool)> {
     let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
     kind.warehouse.map(|it| (w[it].m_boxesStored, true)).or_else(|| carried().map(|count| (count, false)))
 }
+/// Which of its modules have had their upgrade: the first is bit 0.
+pub fn executed(w: &World, kind: &Kind) -> u32 {
+    let bit = |(at, (isExecuted, module)): (usize, &(IsExecuted, Idx<BehaviorModule>))| (isExecuted(w, *module) as u32) << at;
+    kind.upgrades.iter().take(32).enumerate().map(bit).fold(0, |all, it| all | it)
+}
+/// What only few have (NOTE::MORE): which of it, as `more` in rust/engine/src/twins.rs counts them, and then the task of a dozer, what a transport helicopter does near the ground, until when a missile is locked on to a jet, and which of its modules have
+/// had their upgrade. And the things that belong to it: what the dozer's task is about, whose it is as one of a mob or a nest, and its own people. Without these a pointer over an enemy says nothing for a mob, and the button of an upgrade that a thing has stays lit.
+pub fn more(w: &W, object: Obj, kind: &Kind, executed: u32) -> Option<(Vec<i32>, Vec<ObjectID>)> {
+    const TASK: i32 = 1;
+    const SPAWNED: i32 = 2;
+    const SLAVER: i32 = 4;
+    const EXECUTED: i32 = 16;
+    const LANDS: i32 = 32;
+    const HUNTED: i32 = 64;
+    let work = if kind.isDozer { workOf(w, object) } else { None };
+    let isNear = |flight: &ChinookFlightStatus| !matches!(*flight, ChinookFlightStatus::CHINOOK_FLYING | ChinookFlightStatus::CHINOOK_DOING_COMBAT_DROP);
+    let lands = kind.chinook.map(|it| w[it].m_flightStatus).filter(isNear);
+    let hunted = kind.jet.map(|it| w[it].m_untargetableExpireFrame).filter(|until| *until != 0);
+    let all = [
+        (TASK, work.is_some()),
+        (SPAWNED, kind.spawner.is_some()),
+        (SLAVER, kind.isSlave),
+        (EXECUTED, !kind.upgrades.is_empty()),
+        (LANDS, lands.is_some()),
+        (HUNTED, hunted.is_some()),
+    ];
+    let has = all.iter().filter(|(_, is)| *is).fold(0, |has, (bit, _)| has | bit);
+    if has == 0 {
+        return None;
+    }
+    let words = vec![
+        has,
+        work.map_or(0, |work| work.m_currentTask.0),
+        lands.map_or(0, |flight| flight.0),
+        hunted.map_or(0, |until| frames(w.steps(), until)) as i32,
+        executed as i32,
+    ];
+    let mut things = vec![
+        work.map_or(ObjectID::INVALID_ID, |work| work.getTaskTarget(work.m_currentTask)),
+        if kind.isSlave { SlavedUpdate_getSlaverID(w, object) } else { ObjectID::INVALID_ID },
+    ];
+    things.extend(kind.spawner.iter().flat_map(|it| &w[*it].m_spawnIDs));
+    Some((words, things))
+}
 /// From the lowest bit: its AI has nothing to do; a dozer waits for work; it is moving; something is to be built, repaired, fortified by it; it hacks; it is overcharged; its one command has been given; its dock is closed; 3 bits each for
-/// the battle plan that holds and the one that is wanted; and 8 for m_scriptStatus
+/// the battle plan that holds and the one that is wanted; 8 for m_scriptStatus; and whether the engines of a jet are off
 pub fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     let it = &w[object];
     let work = if kind.isDozer { workOf(w, object) } else { None };
@@ -119,7 +176,7 @@ pub fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
         let holds = if it.m_status == TransitionStatus::TRANSITIONSTATUS_ACTIVE { it.m_planAffectingArmy } else { BattlePlanStatus::PLANSTATUS_NONE };
         holds.0 as u32 | (it.m_desiredPlan.0 as u32) << 3
     });
-    bits | plans << 10 | (it.m_scriptStatus as u32) << 16
+    bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (kind.jet.is_some_and(|jet| !w[jet].m_enginesOn) as u32) << 24
 }
 /// The slot that is in hand, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
 pub fn weapons(w: &World, object: Obj) -> [u32; 16] {

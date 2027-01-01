@@ -376,6 +376,23 @@ fn who_pretends_to_be_one_of_his_own_is_told_once() {
     assert!(once.contains(&seen::NOTE::STATE) && once.len() == kinds.len(), "{kinds:?}")
 }
 
+/// The button of an upgrade goes out on a guest's page for whoever has it. It stayed lit, since nobody told him which of its modules have had theirs.
+#[test]
+fn his_own_know_which_upgrades_they_have() {
+    let (mut w, cars) = game(Order::Fast(1), &["Car", "Car"]);
+    let upgrade = w.rules::<Rules>().TheUpgradeCenter.iter().next().unwrap().0;
+    w.now(cars[0], |w| {
+        PartitionManager_revealMapForPlayerPermanently(w, 2);
+        Object::giveUpgrade(w, cars[0], upgrade)
+    });
+    logic::update(&mut w);
+    let mut door = Door::new(&mut w);
+    door.look(&mut w);
+    let more = |car: Obj, player: u8| told(&door, &w, car, player).1.into_iter().find(|(kind, _)| *kind == seen::NOTE::MORE).map(|(_, words)| words);
+    assert_eq!([more(cars[0], 1), more(cars[1], 1)], [Some(vec![16, 0, 0, 0, 1]), Some(vec![16, 0, 0, 0, 0])]);
+    assert_eq!(more(cars[0], 2), None)
+}
+
 /// The same for somebody who is on neither side, and for a house that is only a front.
 #[test]
 fn a_third_one_cannot_tell_them_apart_either() {

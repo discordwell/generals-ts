@@ -24,12 +24,16 @@ import { Out } from './out.ts'
 
 /** `has` in twins.rs */
 const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21,
-  DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, BOXES = 1 << 29, HOLE = 1 << 30
+  DISGUISE = 1 << 22, WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
+/** Bits and places in NOTE.MORE: `more` in twins.rs */
+const TASK = 1, SPAWNED = 2, SLAVER = 4, EXECUTED = 16, LANDS = 32, HUNTED = 64, AT_TASK = 1, AT_LANDS = 2, AT_HUNTED = 3, AT_EXECUTED = 4, OF_TASK = 5, OF_SLAVER = 6, OF_SPAWNED = 7
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
 const STATE = { STATUS: 0, DISABLED: 4, UPGRADES: 8, DEEDS: 12, BONUS: 13, WEAPON_SET: 14, MOST: 15, MAKER: 16, BUILDER: 17, COMMANDS: 18 } as const
 const SEEMS = { STATUS: 0, DISABLED: 4, BONUS: 8, TURRET: 9, PITCH: 10 } as const
 /** The notes of a thing that its twin is told. */
-const OF_THINGS = [NOTE.STATE, NOTE.PRODUCTION, NOTE.POWERS, NOTE.WEAPONS, NOTE.SEEMS, NOTE.DISGUISE, NOTE.PARKING, NOTE.BOXES, NOTE.HOLE]
+const OF_THINGS = [NOTE.STATE, NOTE.PRODUCTION, NOTE.POWERS, NOTE.WEAPONS, NOTE.SEEMS, NOTE.DISGUISE, NOTE.PARKING, NOTE.BOXES, NOTE.HOLE, NOTE.MORE]
+/** Those of them that name others. */
+const OF_OTHERS = [NOTE.STATE, NOTE.PARKING, NOTE.HOLE, NOTE.MORE]
 /** Steps of a turn in which the barrel of a gun goes up */
 const PITCHES = 64
 
@@ -143,6 +147,13 @@ export class LetterTwins {
 
   /** Of nobody, and of whoever is not here: 0 */
   private idOf(name: number): number { return this.byName.get(name)?.id ?? 0 }
+  /** Of somebody whom a note names: 1 + his name. Who comes with this letter too, or with one of the next frames since many come at once, is not here yet, and then the note is told once more. */
+  private whom(word: number): number {
+    const id = this.idOf(word - 1)
+    this.misses ||= id === 0 && this.letters.guest!.shown.has(word - 1)
+    return id
+  }
+  private misses = false
   nameOf(id: number): number { return this.byId.get(id)?.name ?? -1 }
   get count(): number { return this.byName.size }
 
@@ -495,7 +506,7 @@ export class LetterTwins {
       if (isNew || state || row[F.BUILT] !== before![F.BUILT]) {
         mask |= BUILT
         out.real(row[F.BUILT]! > 100 ? CONSTRUCTION_COMPLETE : row[F.BUILT]!)
-        out.int(this.idOf(this.words(known, STATE.BUILDER) - 1))
+        out.int(this.whom(this.words(known, STATE.BUILDER)))
       }
       if (state || seems || isNew || ((row[F.MARKS]! ^ before![F.MARKS]!) & M.OFF)) {
         const words = known ?? seems ?? puppet.notes[NOTE.SEEMS] ?? null // Both have it at the same place.
@@ -536,6 +547,11 @@ export class LetterTwins {
         mask |= WEAPONS
         out.all(weapons)
       }
+      const more = this.note(puppet, NOTE.MORE)
+      if (more && more.length >= OF_SPAWNED) {
+        mask |= MORE
+        this.more(more)
+      }
       const boxes = this.note(puppet, NOTE.BOXES)
       if (boxes) {
         mask |= BOXES
@@ -550,15 +566,21 @@ export class LetterTwins {
         const many = places.length >> 1
         mask |= PARKING
         out.int(many)
-        for (let n = 0; n < many; n++) out.int(places[n] ? -1 : this.idOf(places[many + n]! - 1))
+        for (let n = 0; n < many; n++) out.int(places[n] ? -1 : this.whom(places[many + n]!))
       }
       const hole = this.note(puppet, NOTE.HOLE)
       if (hole) {
         mask |= HOLE
         out.int(this.placeOf.get(this.words(hole, 0)) ?? -1)
-        out.int(this.idOf(this.words(hole, 1) - 1))
+        out.int(this.whom(this.words(hole, 1)))
       }
       for (const kind of OF_THINGS) puppet.notes[kind] = this.letters.guest!.notes.get(keyOf({ kind, about: puppet.name, isOfThing: true }))?.words ?? null
+      if (this.misses) {
+        for (const kind of OF_OTHERS) puppet.notes[kind] = null
+        puppet.isStale = true
+        this.late.push(puppet.name)
+        this.misses = false
+      }
       puppet.owner = owner
     }
     puppet.shown = shown
@@ -651,6 +673,22 @@ export class LetterTwins {
     for (let i = 0; i < 12; i++) out.real(matrix.Row[i]!)
     out.place(Math.cos(way) * speed, Math.sin(way) * speed, climb)
     return AT | SPEED
+  }
+
+  /** `more` in twins.rs. */
+  private more(words: Int32Array): void {
+    const { out } = this, has = words[0]!, who = (at: number): void => out.int(this.whom(words[at]!))
+    out.int(has)
+    if (has & TASK) {
+      out.int(words[AT_TASK]!)
+      who(OF_TASK)
+    }
+    if (has & SPAWNED) {
+      out.int(words.length - OF_SPAWNED)
+      for (let at = OF_SPAWNED; at < words.length; at++) who(at)
+    }
+    if (has & SLAVER) who(OF_SLAVER)
+    for (const [bit, at] of [[LANDS, AT_LANDS], [HUNTED, AT_HUNTED], [EXECUTED, AT_EXECUTED]] as const) if (has & bit) out.int(words[at]!)
   }
 
   /** `production` in twins.rs. */
