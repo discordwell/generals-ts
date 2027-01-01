@@ -438,8 +438,12 @@ impl Told {
         }
         // What has a number is told until it has come, also when he has gone from there meanwhile.
         for event in letter.events.iter().filter(|it| it.serial.is_none() && it.at[..2] != [0, 0]) {
-            let cell = door.world.cellOf(f64::from(event.at[0]), f64::from(event.at[1]), door.world.cellSize());
-            if cell.is_none_or(|cell| !seen::has(door.world.clear[cell as usize], player)) {
+            // A letter has whole units, and at the edge of a cell they may lie in the next one.
+            let sees = |[x, y]: [i32; 2]| {
+                let cell = door.world.cellOf(f64::from(event.at[0] + x), f64::from(event.at[1] + y), door.world.cellSize());
+                cell.is_some_and(|cell| seen::has(door.world.clear[cell as usize], player))
+            };
+            if ![[0, 0], [-1, 0], [0, -1], [-1, -1], [1, 1]].into_iter().any(sees) {
                 self.dark.entry(event.kind).or_insert_with(|| (0, format!("player {player}, frame {frame}, {event:?}"))).0 += 1
             }
         }
