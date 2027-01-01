@@ -578,7 +578,7 @@ export class RelayRoom {
         else member.watch(member.game === game ? null : this.running)
         break
       case 'pause':
-        if (isPlaying) game.askPause(member, letter.is, now)
+        if (isPlaying || isHost) game?.askPause(member, letter.is, now, isHost)
         break
       case 'without':
         if (phase !== 'room' && isPlaying) seat.without = [...seat.without.filter(slot => slot !== letter.slot), ...(letter.is ? [letter.slot] : [])]
@@ -647,8 +647,27 @@ export class RelayRoom {
         for (const other of this.members) other.knows = -1 // The code is only in a letter with all of the room.
         break
       case 'back':
-        if (this.mayRule(member, now) && letter.game === game?.number && letter.frame === this.back) this.goBack(letter.frame, now)
+        if (!this.mayRule(member, now) || letter.game !== (this.played ? this.games : game?.number) || letter.frame !== this.back) return
+        if (this.played) this.machines?.back(this.played.name, letter.frame / FRAMES_PER_SECOND)
+        else this.goBack(letter.frame, now)
         return
+      case 'end':
+        if (!this.mayRule(member, now) || phase === 'room' || letter.game !== (this.played ? this.games : game?.number)) return
+        if (this.played) this.machines?.over(this.played.name)
+        else {
+          game!.end()
+          this.seatThoseLeftOut()
+          this.changeSetup()
+        }
+        break
+      case 'host': {
+        const other = this.members.find(({ id }) => id === letter.id)
+        if (!this.mayRule(member, now) || !other || other === member || !other.connection) return
+        other.isOwner = true
+        this.host = other.seat.place
+        this.askNewHost()
+        break
+      }
       case 'start':
         if (isHost && phase === 'room') this.start(member, letter.isWithout)
         return
@@ -823,6 +842,7 @@ export class RelayRoom {
 
   /** The frame from which the last game can go on. */
   private get back(): number | null {
+    if (this.played) return (this.machines?.stateOf(this.played.name)?.back ?? 0) * FRAMES_PER_SECOND || null
     return this.game && this.game.saves.back(this.game.closed, this.game.from, this.reached)
   }
   /**

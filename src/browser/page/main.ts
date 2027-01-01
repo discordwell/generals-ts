@@ -22,7 +22,7 @@ import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchPutAway } from './putaway.ts'
-import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, wasForMany, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -51,6 +51,7 @@ const canvas = document.querySelector('canvas')!
 
 const isAtStart = (): boolean => !isCheck && !element('start').hidden && !element('start').inert
 /** Of the room of the link. */
+takeSeat() // Before the room is asked who can come in.
 const door = new Door(isAtStart, () => {
   prepareForRoom()
   show()

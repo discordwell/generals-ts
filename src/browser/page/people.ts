@@ -3,6 +3,7 @@
 import type { Link } from '../link.ts'
 import { SLOTS } from '../../net/protocol.ts'
 import { button } from './fault.ts'
+import { sureButton } from './sure.ts'
 
 /** What the worker says of them, when something of it has changed. */
 export interface People {
@@ -49,6 +50,7 @@ class Row {
   private readonly mute: ReturnType<typeof tick>
   private readonly nameless: HTMLButtonElement
   private readonly away: HTMLButtonElement[]
+  private readonly host: HTMLButtonElement
   private id = 0
   private place = -1
 
@@ -64,7 +66,9 @@ class Row {
     this.away = [false, true].map(isForGood => button(isForGood ? 'Keep out' : 'Remove', () => link.send('remove', { id: this.id, isForGood })))
     this.away[0]!.title = 'Can come back by the link'
     this.away[1]!.title = 'Cannot come back'
-    this.element.append(this.name, this.state, this.watch, this.mute.element, this.nameless, ...this.away)
+    this.host = sureButton(() => link.send('make host', this.id), 'Make host').element
+    this.host.title = 'Has all of your buttons from then on, and you stand in'
+    this.element.append(this.name, this.state, this.watch, this.mute.element, this.nameless, this.host, ...this.away)
   }
   show({ id, place, name, isGone, delay, isMuted, isHost, hasArmy }: Person, { me, mayRule, looksOn }: People): void {
     Object.assign(this, { id, place })
@@ -77,6 +81,7 @@ class Row {
     this.nameless.title = `Everybody sees "${number}"`
     this.nameless.hidden = !mayRule || id === me || name === number
     for (const away of this.away) away.hidden = !mayRule || id === me
+    this.host.hidden = !mayRule || id === me || isGone
   }
 }
 

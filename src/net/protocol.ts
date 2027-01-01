@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 19
+export const PROTOCOL = 20
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -227,6 +227,10 @@ export const upLetter = message({
   renew: {},
   /** The game goes on from an earlier moment, by the host: the one that Room.back says. */
   back: { game: uint, frame: uint },
+  /** The running game is over for all, by the host, and everybody sees the score. He can still let it go on from an earlier moment. */
+  end: { game: uint },
+  /** This one is the host from now on, as if the room were his too, by the host. Whoever had it keeps it beside him: each of them stands in for the other. */
+  host: { id: uint },
   /** He hears nothing more of what this one says, or with 0 of what anybody says. It holds for him alone. */
   mute: { id: uint, is: flag },
   /** He is out of the game, or gives it up, and sees the rest of it so many seconds later. All of it comes to him anew. */

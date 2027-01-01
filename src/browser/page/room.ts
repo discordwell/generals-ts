@@ -11,6 +11,8 @@ import { COUNTS } from './manyroom.ts'
 import type { Wish } from './manyseats.ts'
 import { watchPeople } from './people.ts'
 import type { Rules } from './rules.ts'
+import { some } from './manywords.ts'
+import { sureButton } from './sure.ts'
 import { hold, isHeld } from './held.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { wordForOthers } from './which.ts'
@@ -91,6 +93,17 @@ const seats = (): Seat[] => ofBrowser.read<Seat[]>(SEATS) ?? []
 /** Whether this browser has been in the room of the link. */
 export const hasSeat = (): boolean => seats().some(([code]) => code === codeOfLink())
 
+/** Behind the player's own link stands the word that gives him his place, for another computer of his. */
+const OWN = /^#(generals)?&?seat=([0-9a-f]{32})$/
+/** As soon as the page is there. The word goes out of the address at once: whoever has it is this player. */
+export function takeSeat(): void {
+  const [, generals, token] = OWN.exec(location.hash) ?? [], code = codeOfLink()
+  if (token === undefined || code === '') return
+  ofBrowser.set(SEATS, JSON.stringify([[code, token], ...seats().filter(([of]) => of !== code)].slice(0, KEPT)))
+  ofTab.set('seat', token)
+  setLink(code, generals ? '#generals' : '')
+}
+
 /** The token with which this browser was in the room before, unless another tab of it is there with that one. A page that is loaded again gets its own. */
 async function tokenFor(code: string): Promise<string> {
   const mine = ofTab.get('seat')
@@ -143,6 +156,10 @@ export interface InRoom {
   wait: Waiting | null
   players: number
   isHost: boolean
+  /** By these names the host waits for people before he can start. */
+  notReady: readonly string[]
+  /** He can end the match for all. */
+  canEnd: boolean
   /** Whether everybody finds the room by ONLINE. Null: there is no list. */
   isListed: boolean | null
   /** Whether a machine works the game out and tells each what he can see. Null: it does not, and there is none that could. */
@@ -249,29 +266,6 @@ export async function copyText(coming: string | Promise<string>): Promise<void> 
   field.remove()
 }
 
-/** What the second click does, since the first one may have been a slip of the hand. */
-function sureButton(act: () => void): { element: HTMLButtonElement; name(text: string): void } {
-  let text = '', isAsked: ReturnType<typeof setTimeout> | undefined
-  const show = (): void => void (element.textContent = isAsked ? 'Sure?' : text)
-  const element = button('', () => {
-    const isSure = isAsked !== undefined
-    clearTimeout(isAsked)
-    isAsked = isSure ? undefined : setTimeout(() => {
-      isAsked = undefined
-      show()
-    }, 4000)
-    show()
-    if (isSure) act()
-  })
-  return {
-    element,
-    name(now) {
-      text = now
-      show()
-    },
-  }
-}
-
 const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'is catching up', loading: 'is still loading' }
 /** More have no room there. */
 const GONE_SHOWN = 4
@@ -317,6 +311,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     setTimeout(() => (copy.textContent = 'Copy link'), 2000)
     canvas.focus()
   })
+  const own = button('Copy my own link', async () => {
+    await copyText(Promise.all([linkForOthers(), token!]).then(([address, hex]) => `${address}${address.includes('#') ? '&' : '#'}seat=${hex}`))
+    own.textContent = 'Copied'
+    setTimeout(() => (own.textContent = 'Copy my own link'), 2000)
+    canvas.focus()
+  })
+  own.title = 'Opens your own place on another computer. Give it to nobody.'
+  own.hidden = true
   const watch = document.createElement('select')
   watch.append(...[0, 60, LATE].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))), new Option('Off', OFF))
   watch.addEventListener('change', () => {
@@ -378,6 +380,12 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   }))
   const without = document.createElement('span')
   without.className = 'own'
+  const notReady = document.createElement('span')
+  notReady.className = 'slow'
+  notReady.append('', button('Start without them', () => {
+    link.send('start without')
+    canvas.focus()
+  }))
   const wait = waitChoice(chosen => {
     link.send('wait', chosen)
     canvas.focus()
@@ -415,7 +423,12 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   /** In the game they stand where the Escape menu brings them up. */
   const menu = document.createElement('span')
   menu.className = 'links'
-  menu.append(back.element)
+  const over = sureButton(() => {
+    link.send('end')
+    canvas.focus()
+  }, 'End match')
+  over.element.hidden = true
+  menu.append(back.element, over.element)
   const late = document.createElement('select')
   late.append(...[0, 60, LATE].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))))
   late.addEventListener('change', () => {
@@ -437,13 +450,13 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     canvas.focus()
   })
   hide.hidden = true
-  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = true
+  copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = notReady.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = true
   plate.prepend(tournament)
-  plate.append(counts, wait.element, watching, hide)
-  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, lookingOn)
+  plate.append(counts, wait.element, watching, hide, own)
+  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, notReady, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, notReady: [], canEnd: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -460,13 +473,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     without.hidden = said.without === ''
     without.textContent = said.without
     now = said
-    copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = now.code === '' || now.isPlaying
+    copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = own.hidden = now.code === '' || now.isPlaying
     if (now.isPlaying) menu.prepend(people.element)
     else copy.after(people.element)
     counts.hidden = !now.canHaveMany
     count.value = String(USUAL_SLOTS)
     back.element.hidden = now.back === null
     back.name(`Back to ${now.back}`)
+    over.element.hidden = !now.canEnd
     // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
     if (now.isPlaying && now.isDown) without.before(back.element)
     else (now.isPlaying ? menu : plate).append(back.element)
@@ -485,6 +499,9 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
     gone.show(now.gone, now.waits)
+    notReady.hidden = now.notReady.length === 0
+    notReady.firstChild!.nodeValue = `Not ready: ${some(now.notReady, 1)}. `
+    notReady.title = now.notReady.join(', ')
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.isMany) ofBrowser.set(MANY, now.code)

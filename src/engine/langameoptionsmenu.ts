@@ -467,12 +467,16 @@ function layOutControls(): void {
 
   EnableSlotListUpdates(false)
   for (let i = 0; i < ROWS; i++) {
-    const combo = file.comboBoxPlayer[i]!
+    const combo = file.comboBoxPlayer[i]!, editBox = GadgetComboBoxGetEditBox(combo)!, entry = editBox.winGetUserData() as _EntryData
+    const isWriting = i === localSlot && G.TheWindowManager!.winGetFocus() === editBox, written = GadgetTextEntryGetText(editBox), { isMarked } = entry
     GadgetComboBoxReset(combo)
-    const editBox = GadgetComboBoxGetEditBox(combo)!
     if (i === localSlot) {
-      ;(editBox.winGetUserData() as _EntryData).maxTextLen = MOST.player + 1 // What is longer the relay would cut off.
+      entry.maxTextLen = MOST.player + 1 // What is longer the relay would cut off.
       GadgetComboBoxAddEntry(combo, file.myName, white)
+      if (isWriting) {
+        GadgetTextEntrySetText(editBox, written)
+        entry.isMarked = isMarked
+      }
       editBox.winClearStatus(WIN_STATUS_NO_INPUT)
     } else {
       for (const label of ['GUI:Open', 'GUI:Closed', 'GUI:EasyAI', 'GUI:MediumAI', 'GUI:HardAI']) GadgetComboBoxAddEntry(combo, TheGameText.fetch(label), white)

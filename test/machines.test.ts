@@ -118,6 +118,20 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   // Who is the host of the room is the host of the match.
   assert.equal(hex(match!.host), hex(match!.seats[0]!.ticket))
 
+  // He has the match go back and ends it, and nobody else can.
+  assert.equal(host.client.room!.back, null)
+  machines.state = { seconds: 200, isOver: false, back: 120 }
+  wait(1)
+  const back = { kind: 'back', game: 1, frame: host.client.room!.back! } as const
+  guest.client.tell(back)
+  guest.client.tell({ kind: 'end', game: 1 })
+  wait(1)
+  assert.deepEqual(machines.ended, [])
+  host.client.tell(back)
+  host.client.tell({ kind: 'end', game: 1 })
+  wait(1)
+  assert.deepEqual(machines.ended.splice(0), [`${code}-1 back to 120`, `${code}-1 over`])
+
   // The first machine is dead, and the second one needs a while.
   machines.state = null
   wait(40)

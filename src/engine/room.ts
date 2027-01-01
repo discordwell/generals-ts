@@ -100,7 +100,7 @@ export const LANRoomFile = {
 }
 
 /** For what the game has no text. */
-const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked.', removed: 'The host has removed you.', elsewhere: 'You are in this room from another window now.', version: 'This page is older than the program of the host. Load it again.' }
+const OWN_REASONS: { readonly [K in Closed]?: string } = { locked: 'The room is locked. Ask the host to unlock it.', removed: 'The host has removed you.', elsewhere: 'You are in this room from another window now.', version: 'This page is older than the program of the host. Load it again.' }
 
 /** What somebody reads whose own army has gone on without him, for as long as it does, and then. His name would not tell him that he is meant. */
 export const WITHOUT = { computer: 'A computer plays your army until you have caught up.', stands: 'Your army stands still until you have caught up.', back: 'You have your army back.' } as const
@@ -397,7 +397,8 @@ export class LANRoom {
       this.m_offeredMap = name
       packMap(map).then(bytes => lobby.offer(name, bytes, old)).catch(error => {
         console.warn(error)
-        this.say(`${map.slice(map.lastIndexOf('\\') + 1)}: ${error instanceof RangeError ? 'too large' : 'not sent'}`)
+        const file = map.slice(map.lastIndexOf('\\') + 1)
+        this.say(error instanceof RangeError ? `${file} is too large to send. Choose another map.` : `${file} did not reach the others. Choose it once more.`)
       })
     } else if (name !== this.m_wantedMap) {
       this.m_wantedMap = name
@@ -559,6 +560,12 @@ export class LANRoom {
     const left = this.m_playsSince === 0 ? 0 : Math.ceil((this.m_playsSince - Clock.timeGetTime()) / 1000 + late)
     return `You see this match ${late / 60} min late. ${left > 0 ? `It begins in ${timeOfFrame(left * FRAMES_PER_SECOND)}.` : 'It begins soon.'}`
   }
+  /** For whom the host of a room for up to eight waits before he can start. */
+  getNotReady(): string[] {
+    const { seats, phase, me } = this.m_room!
+    if (!this.AmIHost() || phase !== 'room' || this.isMany()) return []
+    return seats.filter(({ place, kind, isReady, isHere }) => place < SLOTS && place !== me && kind === 'player' && !(isReady && isHere)).map(({ name }) => name)
+  }
   /** What this player's army does without him, or for how long he may still come back, or ''. */
   getWithout(): string {
     const { me } = this.m_room!
@@ -584,7 +591,10 @@ export class LANRoom {
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
     const isAsked = this.mySeat()?.asksPause ?? false
-    if (this.m_room!.me < SLOTS) this.m_lobby.tell({ kind: 'pause', is: !isAsked })
+    const { me, held } = this.m_room!, isMany = (this.m_lobby.setup?.seats ?? []).filter(({ place, kind }) => place < SLOTS && kind === 'player').length > USUAL_SLOTS
+    // Where more than eight play the host alone has a pause, also when he only watches.
+    if (isMany) return void (this.AmIHost() && this.m_lobby.tell({ kind: 'pause', is: held?.reason !== 'pause' }))
+    if (me < SLOTS) this.m_lobby.tell({ kind: 'pause', is: !isAsked })
   }
   /** It happens when more than half of the others want it. */
   RequestGoOnWithout(slot: number): void { if (!this.m_isLost) this.m_lobby.tell({ kind: 'without', slot, is: true }) }
@@ -609,6 +619,10 @@ export class LANRoom {
     const { game, back } = this.m_room!
     if (back !== null) this.m_lobby.tell({ kind: 'back', game, frame: back })
   }
+  /** All see the score. */
+  RequestEnd(): void { this.m_lobby.tell({ kind: 'end', game: this.m_room!.game }) }
+  /** Somebody else is the host from now on, and this player stands in for him. */
+  RequestHost(id: number): void { this.m_lobby.tell({ kind: 'host', id }) }
   /** This player has lost, and wants to see the rest so many seconds later than it happens. */
   RequestLookOn(seconds: number): void {
     this.m_looksOn = this.m_setup!.game
@@ -1009,7 +1023,7 @@ export class LANRoom {
   /** What has happened on the line, in the room and in the game. */
   OnEvent(event: LineEvent): void {
     if (event.kind === 'chat') this.OnChat(event.slot, event.name, event.text)
-    else if (event.kind === 'differs') this.say('Out of sync')
+    else if (event.kind === 'differs') this.say('Your game went another way than the others\'.')
     else if (event.kind === 'over') this.QuitGame()
   }
 

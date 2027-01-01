@@ -158,8 +158,8 @@ export function faultsOf(evening: Evening): Fault[] {
     }
 
     const texts = of(came, 'text')
-    const parted = texts.find(({ text }) => text.text === 'Out of sync')
-    if (parted) fault('parted', 'reads "Out of sync"')
+    const parted = texts.find(({ text }) => text.text.startsWith('Your game went another way'))
+    if (parted) fault('parted', `reads "${parted.text.text}"`)
     for (const { text } of texts) if (text.where === 'one click') fault('thrown out', `would have been out by one click: ${text.text}`)
     const stopped = texts.find(({ text }) => /stopped with an error|does not start|Cannot read/.test(text.text))
     if (stopped) fault('stopped', `reads "${stopped.text.text}"`)

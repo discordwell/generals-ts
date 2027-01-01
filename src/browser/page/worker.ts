@@ -6,7 +6,7 @@ import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MAX_SLOTS, MapUtilFile, OptionsMenuFile, PostMessage, ROWS, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
   GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
-  lookAtPlayer, timeOfFrame, signOf,
+  StartPressed, lookAtPlayer, timeOfFrame, signOf,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -447,7 +447,7 @@ function tellRoom(): void {
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const now: InRoom = {
     code: room?.code ?? '', isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
-    watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
+    watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany(),
     waits: guest?.waits(performance.now()) ?? null, gone: isPlaying && room ? G.TheLAN!.getGone() : [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
@@ -487,6 +487,9 @@ link.on<{ id: number; isForGood: boolean }>('remove', ({ id, isForGood }) => G.T
 link.on<boolean>('lock', isLocked => G.TheLAN?.RequestLock(isLocked))
 link.on('renew', () => G.TheLAN?.RequestRenewal())
 link.on('back', () => G.TheLAN?.RequestGoBack())
+link.on('end', () => G.TheLAN?.RequestEnd())
+link.on('start without', () => StartPressed(true))
+link.on<number>('make host', id => G.TheLAN?.RequestHost(id))
 link.on<number>('look on', seconds => G.TheLAN?.RequestLookOn(seconds))
 link.on<number>('look at', place => run(() => lookAtPlayer(place)))
 link.on<number>('without', slot => G.TheLAN?.RequestGoOnWithout(slot))

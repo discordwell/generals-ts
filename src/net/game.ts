@@ -6,7 +6,7 @@ import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
 import { Patience } from './patience.ts'
-import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting } from './protocol.ts'
+import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, STATES, type Waiting, USUAL_SLOTS } from './protocol.ts'
 import type { Referee } from './referee.ts'
 import { beginning, EACH, Memory, Saves } from './saves.ts'
 import type { Shelf } from './shelf.ts'
@@ -46,6 +46,8 @@ const LET_GO = 10_000
 const HALVED = 20_000
 /** So long a wish for a pause holds, and so long the others have when the first one wants to go on. */
 const PAUSE = 30_000
+/** Where more than eight play nobody gets all of them to agree, so the host alone can have a pause: so often in a game, and so long. */
+const OF_HOST = { times: 2, longest: 180_000 }
 /** Who is more frames behind is waited for. */
 const BEHIND = 4 * FRAMES_PER_SECOND
 /** So many frames behind a player has caught up while the clock stands still. While it runs it is NEAR. */
@@ -155,6 +157,8 @@ export class Game {
   isHalved = false
   /** When the pause ends, whoever still wants it. */
   private resumesAt: number = Infinity
+  /** So many pauses the host still has. */
+  private pauses: number = OF_HOST.times
   private beganAt: number | null = null
   private tickedAt: number = 0
   private open: FrameEntry[] = []
@@ -277,8 +281,21 @@ export class Game {
     this.open.push(entry)
     this.openSize += sizeOf(entry)
   }
-  askPause(player: Member, is: boolean, now: number): void {
+  /** More play than the original knows. */
+  private get isMany(): boolean {
+    return this.began.length > USUAL_SLOTS
+  }
+  /** `isHost` also when he only watches. Where many play it is he alone who counts. */
+  askPause(player: Member, is: boolean, now: number, isHost = false): void {
     if (this.phase !== 'playing') return
+    if (this.isMany) {
+      if (!isHost || is === this.isPaused || (is && this.pauses === 0)) return
+      if (is) this.pauses -= 1
+      this.isPaused = this.isChanged = true
+      this.resumesAt = is ? now + OF_HOST.longest : now
+      return
+    }
+    if (!this.players.includes(player)) return
     player.seat.asksPause = is
     player.asksPauseAt = now
     if (!this.isPaused) return
@@ -330,7 +347,8 @@ export class Game {
     this.isHalved = !this.isHalved
     this.add({ slot: (slow ?? this.players[0]!).seat.place, change: slow ? 'steps30' : 'steps60' })
   }
-  private end(): void {
+  /** Nobody plays it any more. */
+  end(): void {
     this.phase = 'over'
     this.held = null
     this.slow = []
@@ -371,6 +389,15 @@ export class Game {
     }
   }
   private pause(now: number): void {
+    if (this.isMany) {
+      // Of a relay that has started again nobody knows when it began.
+      if (this.isPaused && this.resumesAt === Infinity) this.resumesAt = now + OF_HOST.longest
+      if (!this.isPaused || now < this.resumesAt) return
+      this.isPaused = false
+      this.resumesAt = Infinity
+      this.isChanged = true
+      return
+    }
     const asking = this.players.filter(({ seat }) => seat.asksPause)
     if (!this.isPaused && asking.length > 0 && this.players.every(({ seat }) => seat.asksPause || seat.isLetGo)) {
       this.isPaused = true
@@ -490,7 +517,7 @@ export class Game {
     const gone = slotsOf(this.players.filter(player => player.isWaitedFor && !player.connection))
     const behind = slotsOf(this.players.filter(player => player.isWaitedFor && player.connection))
     const paused = this.isPaused ? slotsOf(this.players.filter(player => player.seat.asksPause)) : []
-    const reason = paused.length > 0 ? 'pause' : gone.length > 0 ? 'gone' : behind.length > 0 ? 'behind' : null
+    const reason = this.isPaused ? 'pause' : gone.length > 0 ? 'gone' : behind.length > 0 ? 'behind' : null
     const held: Held | null = reason && { reason, slots: { gone, behind, pause: paused }[reason] }
     if (held?.reason !== this.held?.reason || !isSame(held?.slots, this.held?.slots)) this.isChanged = true
     this.held = held
