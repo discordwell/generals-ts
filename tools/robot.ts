@@ -886,12 +886,13 @@ export class Robot {
           }
           return true
         }
-        this.refuse(`take ${goal.id}`, 2500)
-        if (goal.isKnown) await this.use(button) // Else he goes and looks first.
+        // What is only remembered nobody can take: first he goes there, and when he sees it he has the order.
+        this.refuse(`take ${goal.id}`, goal.isSeen ? 2500 : 600)
+        if (goal.isSeen) await this.use(button)
         const at = await this.bring(goal.x, goal.y, goal.z + 4)
         if (at) await this.click(at.x, at.y)
         await this.wait(6)
-        this.count(goal.isKnown ? 'sent to take' : 'sent to look')
+        this.count(goal.isSeen ? 'sent to take' : 'sent to look')
         this.goals.set(goal.id, goal.name)
         if ((await this.look()).pendingCommand !== '') this.count(`refused to take ${goal.name}`)
         await this.cancel()

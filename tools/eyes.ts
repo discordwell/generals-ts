@@ -502,14 +502,14 @@ export function makeEyes() {
     },
 
     /** What lies about for whoever comes first, the nearest to `x`, `y` first: crates in sight, and buildings of nobody's that one can take. */
-    treasures(x: number, y: number): { id: number; name: string; isCrate: boolean; isKnown: boolean; x: number; y: number; z: number }[] {
-      const player = me(), found: { id: number; name: string; isCrate: boolean; isKnown: boolean; x: number; y: number; z: number }[] = []
+    treasures(x: number, y: number): { id: number; name: string; isCrate: boolean; isSeen: boolean; x: number; y: number; z: number }[] {
+      const player = me(), found: { id: number; name: string; isCrate: boolean; isSeen: boolean; x: number; y: number; z: number }[] = []
       for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
         const isCrate = object.isKindOf(K.KINDOF_CRATE), at = object.getPosition()!
         if (!isCrate && !(object.isKindOf(K.KINDOF_CAPTURABLE) && object.isKindOf(K.KINDOF_STRUCTURE) && player.getRelationship(object.getTeam()!) === Relationship.NEUTRAL)) continue
         const shroud = G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(player.getPlayerIndex(), at)
         if (object.isEffectivelyDead() || (isCrate && shroud !== Engine.CellShroudStatus.CELLSHROUD_CLEAR)) continue
-        found.push({ id: object.getID(), name: object.getTemplate()!.getName(), isCrate, isKnown: shroud !== Engine.CellShroudStatus.CELLSHROUD_SHROUDED, x: at.x, y: at.y, z: at.z })
+        found.push({ id: object.getID(), name: object.getTemplate()!.getName(), isCrate, isSeen: shroud === Engine.CellShroudStatus.CELLSHROUD_CLEAR, x: at.x, y: at.y, z: at.z })
       }
       return found.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))
     },
