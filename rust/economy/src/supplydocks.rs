@@ -109,15 +109,13 @@ impl SupplyCenterDockUpdate {
         if w.isOptimized() && Object::getControllingPlayer(w, docker) != Some(player) {
             return false;
         }
-        let (mut value, mut boxes) = (0, 0);
+        let mut value = 0;
         while SupplyTruckInterface::loseOneBox(w, truck) {
             value += rules(w).TheGlobalData.m_baseValuePerSupplyBox; // getSupplyBoxValue
-            boxes += 1
         }
         // Add money boost from upgrades that give extra money
         let boost = SupplyTruckInterface::getUpgradedSupplyBoost(w, truck);
-        // A closed fault: who brings a single box, or none, gets the bonus of a full load.
-        value += if w.isOptimized() { boost * boxes / SupplyTruckInterface::getMaxBoxes(w, truck).max(1) } else { boost };
+        value += boost;
         if value > 0 {
             Money::deposit(w, player, value as u32);
             ScoreKeeper::addMoneyEarned(w, player, value);

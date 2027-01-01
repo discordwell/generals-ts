@@ -287,7 +287,7 @@ async function goFar(cut: Cut, program: string): Promise<void> {
   }
   const b = briefOf(ours), at = a.findIndex((it, i) => it.draws !== b[i]?.draws || it.sum !== b[i]?.sum), total = a.at(-1)!.frame
   rmSync(dirname(ours), { recursive: true })
-  const way: Way = { cut: cut.name, frames: total, loaded: at === 0 ? 'not all' : 'all', same: at < 0 ? total : a[Math.max(at - 1, 0)]!.frame, first: at < 0 ? '' : broken || `another ${a[at]!.draws !== b[at]?.draws ? 'random number' : 'sum'} at ${a[at]!.frame}`, missing }
+  const way: Way = { cut: cut.name, frames: total, loaded: at === 0 ? 'not all' : 'all', same: at < 0 ? total : a[Math.max(at - 1, 0)]!.frame, members: 0, teams: 0, first: at < 0 ? '' : broken || `another ${a[at]!.draws !== b[at]?.draws ? 'random number' : 'sum'} at ${a[at]!.frame}`, missing }
   ways.push(way)
   if (at < 0 || !b[at]) return
   // The sums are taken in some frames only: it began somewhere behind the last one that was the same.

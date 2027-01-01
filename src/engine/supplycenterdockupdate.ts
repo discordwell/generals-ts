@@ -69,18 +69,16 @@ export class SupplyCenterDockUpdate extends DockUpdate {
     const supplyTruckAI = docker!.getAIUpdateInterface()!.getSupplyTruckAIInterface()
     if (supplyTruckAI === null) return false
 
-    let value = 0, boxes = 0
+    let value = 0
     const ownerPlayer = this.getObject()!.getControllingPlayer()!
     if (Pro.repairs && docker!.getControllingPlayer() !== ownerPlayer) return false // A closed fault: whoever captures the centre is paid by the trucks that stand at it.
     while (supplyTruckAI.loseOneBox()) {
       value = (value + ownerPlayer.getSupplyBoxValue()) >>> 0
-      boxes++
     }
 
     // Add money boost from upgrades that give extra money
     const boost = supplyTruckAI.getUpgradedSupplyBoost()
-    // A closed fault: who brings a single box, or none, gets the bonus of a full load.
-    value = (value + (Pro.repairs ? Math.floor(boost * boxes / Math.max(supplyTruckAI.getMaxBoxes(), 1)) : boost)) >>> 0
+    value = (value + boost) >>> 0
 
     if (value > 0) {
       const ownerPlayerMoney = ownerPlayer.getMoney()!
