@@ -11,3 +11,5 @@ export const ROWS = SLOTS
 /** 64 who play. Beside them the neutral one, the civilian, the watcher, and whoever a map brings of its own. */
 export const MAX_SLOTS: number = isForMany ? 64 : SLOTS
 export const MAX_PLAYER_COUNT: number = isForMany ? 80 : PLAYERS
+/** So many counters, flags and lists of targets the scripts can have: those of each computer have names of their own. MAX_COUNTERS, MAX_FLAGS and MAX_ATTACK_PRIORITIES of ScriptEngine.h */
+export const MAX_SCRIPT_NAMES: number = isForMany ? 0xffff : 256

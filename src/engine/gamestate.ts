@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: GameState.cpp, GameState.h.
 
-import { type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, InForce, MOST, REPAIRS, readChanges, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
+import { MAX_PLAYER_COUNT, ORIGINAL_PLAYERS, type Campaign, CampaignManager_INVALID_MISSION_NUMBER, G, GAME_SINGLE_PLAYER, InForce, MOST, REPAIRS, readChanges, GadgetListBoxAddEntryText, GadgetListBoxReset, GadgetListBoxSetItemData, GadgetListBoxSetSelected, GameMakeColor, GameMessage_Type, type GameWindow, GetLocalTime, InitRandom, MapObject, MessageBoxOk, RTS, type Ref, SYSTEMTIME, SaveCode, SaveFileType, SaveLoadLayoutType, Snapshot, SnapshotType, SubsystemInterface, TheKey_mapName, type Xfer, XferDisk, XferLoad, XferMode, XferOptions, XferSave, XferType, compareNoCase, endsWithNoCase, format, isPathInDirectory, ref, refTo, startsWithNoCase, toLower, translate_AsciiString, Large, Pro, RULES_COUNT, RULES_LARGE_BATTLES, RULES_ORIGINAL, readProRules, writeProRules, TakeOverSnapshot, wasTakenOver, Comfort, PlayedBy, startSoundsAfterLoad, stepsOfFile } from './all.ts'
 
 const SAVE_FILE_EOF = 'SG_EOF'
 const SAVE_GAME_EXTENSION = '.sav'
@@ -28,6 +28,7 @@ const GAME_STATE_BLOCK_STRING = 'CHUNK_GameState' // block of save game data wit
 const CAMPAIGN_BLOCK_STRING = 'CHUNK_Campaign' // block of game data that has campaign info
 const RULES_BLOCK_STRING = 'CHUNK_Rules' // Not in the C++, which passes over a block that it does not know: only a game with other rules than the original's has it.
 const BALANCE_BLOCK_STRING = 'CHUNK_Balance' // The same for what changes.ts changes.
+const MANY_PLAYERS_BLOCK_STRING = 'CHUNK_ManyPlayers' // The same: only a game of more than 16 players has it, before all others.
 const PRO_RULES_BLOCK_STRING = 'CHUNK_ProRules' // The same for the rules and the repairs of prorules.ts.
 const TAKE_OVER_BLOCK_STRING = 'CHUNK_TakeOver' // The same: only a game in which a computer plays for somebody who has gone has it.
 
@@ -210,6 +211,22 @@ const PORTABLE_MAPS = 'Maps\\'
 const PORTABLE_USER_MAPS = 'UserData\\Maps\\'
 
 /** The block of the rules */
+/** The player is told of it. */
+class NoRoomError extends Error {}
+
+/** For how many players the other blocks have room. rust/saves/src/gamestate.rs writes and reads the same. */
+class ManyPlayersSnapshot extends Snapshot {
+  crc(_xfer: Xfer): void {}
+  xfer(xfer: Xfer): void {
+    xfer.xferVersion(ref<number>(1), 1)
+    const players = ref(xfer.m_players)
+    xfer.xferUnsignedInt(players)
+    if (players.value > MAX_PLAYER_COUNT) throw new NoRoomError('More than eight play in this game, and this page has no room for them. Open it with ?rust&armies=64&play=1 behind its address, and load the game there.')
+    xfer.m_players = Math.max(players.value, ORIGINAL_PLAYERS)
+  }
+  loadPostProcess(): void {}
+}
+
 class GameRulesSnapshot extends Snapshot {
   crc(_xfer: Xfer): void {}
   xfer(xfer: Xfer): void {
@@ -317,6 +334,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
     const { SNAPSHOT_SAVELOAD, SNAPSHOT_DEEPCRC_LOGICONLY } = SnapshotType
 
     // add all the snapshot objects to our list of data blocks for save game files
+    this.addSnapshotBlock(MANY_PLAYERS_BLOCK_STRING, new ManyPlayersSnapshot(), SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(GAME_STATE_BLOCK_STRING, G.TheGameState, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(CAMPAIGN_BLOCK_STRING, G.TheCampaignManager, SNAPSHOT_SAVELOAD)
     this.addSnapshotBlock(RULES_BLOCK_STRING, new GameRulesSnapshot(), SNAPSHOT_SAVELOAD)
@@ -513,11 +531,13 @@ export class GameState extends SubsystemInterface implements Snapshot {
     try {
       // load the save data
       let error = false
+      let reason = ''
       try {
         // load file
         this.xferSaveData(xferLoad, SnapshotType.SNAPSHOT_SAVELOAD)
       } catch (e) {
         console.error(e)
+        if (e instanceof NoRoomError) reason = e.message
         error = true
       }
 
@@ -545,7 +565,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         // print error message to the user
         const ufilepath = translate_AsciiString(filepath)
 
-        const msg = format(G.TheGameText!.fetch('GUI:ErrorLoadingGame'), ufilepath)
+        const msg = reason || format(G.TheGameText!.fetch('GUI:ErrorLoadingGame'), ufilepath)
 
         MessageBoxOk(G.TheGameText!.fetch('GUI:Error'), msg, null)
 
@@ -833,6 +853,7 @@ export class GameState extends SubsystemInterface implements Snapshot {
         if ((blockName.value === RULES_BLOCK_STRING && !Large.on) || (blockName.value === PRO_RULES_BLOCK_STRING && writeProRules(Pro) === '' && Pro.repairs === 0)) continue
         if (blockName.value === BALANCE_BLOCK_STRING && InForce.list === '') continue
         if (blockName.value === TAKE_OVER_BLOCK_STRING && !wasTakenOver()) continue
+        if (blockName.value === MANY_PLAYERS_BLOCK_STRING && xfer.m_players <= ORIGINAL_PLAYERS) continue
 
         //
         // for mission save files, we only save the game state block and campaign manager

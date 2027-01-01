@@ -3,18 +3,22 @@
  *
  *   FAST=1 rust/x wasm web && node judge/rusttwins.ts <folder of Zero Hour, with Generals in ZH_Generals> --start "skirmish US=1;M=07maps/...;S=..." [--last 9000] [--every 30] [--threads 2] [--who 8710]
  *
- * --every: in which frames they are compared. --who: says when the thing with this number comes and goes at the page, and from where.
+ * --every: in which frames they are compared. --who: says when the thing with this number comes and goes at the page, and from where. --save 1800: in that frame the game is saved, goes on for ten seconds, and is loaded again.
+ *   node judge/rusttwins.ts <folder> --many 64 [--map Meridian] [--seat 40] [--seed 1] ...      instead of --start: so many, everybody against everybody, and number 40 is the one who sits here
  */
+import './formany.ts'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { AvailableGameInfo, G, GlobalDataFile, HeadlessGameEngine, mountFolder, type Object as Thing, REPAIRS, SaveCode, SaveFileType, setStringInRegistry, Version, XferDisk } from '../src/engine/all.ts'
 import { rustLogic } from '../tools/rust/node-logic.ts'
 import { nodeFolder } from './disk.ts'
 import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' },
+  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' },
+  many: { type: 'string' }, map: { type: 'string', default: 'Meridian' }, seat: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rusttwins.ts <folder of Zero Hour> --start "skirmish ..."') })())
 
@@ -29,7 +33,8 @@ const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 const rust = await rustLogic([game, join(game, 'ZH_Generals')], Number(values.threads))
 engine.init_int_char(2, ['port', '-headless'])
-start(values.start)
+const everybody = Array.from({ length: Number(values.many ?? 0) }, (_, at) => (at + 1 === Number(values.seat) ? `HPlayer,0,0,TT,-1,-1,${at},-1,1` : `C${at % 2 ? 'M' : 'H'},-1,-1,${at},-1`))
+start(everybody.length === 0 ? values.start : `skirmish US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=10000;O=N;S=${everybody.join(':')}${':X'.repeat(64 - everybody.length)}:R1:F${REPAIRS}:;`)
 G.TheMessageStream!.propagateMessages()
 
 const logic = G.TheGameLogic!
@@ -45,12 +50,45 @@ if (values.who) {
     }
   }
 }
+/** What a loaded game has to bring back */
+const stands = (): { things: number; money: string; seen: number } => {
+  let things = 0
+  for (let it = logic.getFirstObject(); it; it = it.getNextObject()) things++
+  const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!), here = G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
+  return { things, money: players.map(player => player.getMoney().countMoney()).join(' '), seen: G.ThePartitionManager!.m_cells.filter(cell => cell.getShroudStatusForPlayer(here) === 0).length }
+}
+let saved: ReturnType<typeof stands> | null = null
+function saveOrLoad(frame: number): void {
+  const at = Number(values.save)
+  if (frame === at && !saved) {
+    saved = stands()
+    const code = G.TheGameState!.saveGame('twins.sav', 'twins', SaveFileType.SAVE_FILE_TYPE_NORMAL)
+    console.log(`frame ${frame}: saved (code ${code}), ${JSON.stringify(saved)}`)
+  }
+  if (frame !== at + 300 || !saved) return
+  const info = new AvailableGameInfo()
+  info.filename = 'twins.sav'
+  G.TheGameState!.getSaveGameInfoFromFile(G.TheGameState!.getFilePathInSaveDirectory('twins.sav'), info.saveGameInfo)
+  const code = G.TheGameState!.loadGame(info)
+  G.TheGameClient!.updateHeadless()
+  rust.UPDATE()
+  const now = stands(), isSame = code === SaveCode.SC_OK && Math.abs(now.things - saved.things) < 20 && Math.abs(now.seen - saved.seen) < 50 && logic.getFrame() < at + 10
+  console.log(`frame ${logic.getFrame()}: loaded (code ${code}), ${JSON.stringify(now)}${isSame ? '' : ': THAT IS ANOTHER GAME'}`)
+  if (!isSame) {
+    different++
+    mkdirSync('.audit', { recursive: true })
+    writeFileSync('.audit/twins.sav', XferDisk.files.get(G.TheGameState!.getFilePathInSaveDirectory('twins.sav'))!)
+  }
+  saved = null
+  values.save = 'done'
+}
 let different = 0
 const began = performance.now()
 do {
   G.TheGameClient!.updateHeadless()
   G.TheMessageStream!.propagateMessages()
   rust.UPDATE()
+  if (values.save) saveOrLoad(logic.getFrame())
   if (logic.getFrame() % Number(values.every) !== 0) continue
   const found = rust.differences()
   if (found.length > 0 && different++ < 20) console.log(`frame ${logic.getFrame()}: ${found.length} are not the same: ${found.slice(0, 5).join('; ')}`)

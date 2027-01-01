@@ -16,7 +16,7 @@ export * from './deathtypeflags.ts'
 export * from './datachunk.ts'
 export * from './dict.ts'
 export * from './enums.ts'
-export { MAX_PLAYER_COUNT, MAX_SLOTS, ROWS } from './many.ts' // and not those of the two files that are written by tools
+export { MAX_PLAYER_COUNT, MAX_SCRIPT_NAMES, MAX_SLOTS, ROWS } from './many.ts' // and not those of the two files that are written by tools
 export * from './gamecommon.ts'
 export * from './gamemath.ts'
 export * from './gametext.ts'

@@ -47,9 +47,9 @@ export class MissionStats extends Snapshot {
     const version = ref<number>(currentVersion)
     xfer.xferVersion(version, currentVersion)
 
-    xfer.xferUser(this.m_unitsKilled, 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_unitsKilled, 4 * xfer.m_players)
     xfer.xferInt(refTo(this, 'm_unitsLost'))
-    xfer.xferUser(this.m_buildingsKilled, 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_buildingsKilled, 4 * xfer.m_players)
     xfer.xferInt(refTo(this, 'm_buildingsLost'))
   }
 

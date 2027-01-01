@@ -3310,10 +3310,10 @@ export class Object extends Thing implements Snapshot {
     xfer.xferSnapshot(this.m_partitionLastShroud)
 
     // vision spied by. In Generals this belongs to the player.
-    if (!RTS.GENERALS) for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
+    if (!RTS.GENERALS) for (let i = 0; i < xfer.m_players; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
 
     // vision spied by mask
-    if (!RTS.GENERALS) xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
+    if (!RTS.GENERALS) xfer.xferPlayerMask(refTo(this, 'm_visionSpiedMask'))
 
     // vision range
     xfer.xferReal(refTo(this, 'm_visionRange'))

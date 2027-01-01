@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+// As src/browser/page/many.ts says it for a page with &armies, before the engine is loaded.
+Object.assign(globalThis, { isForMany: true })
+const { G, MAX_PLAYER_COUNT, PartitionCell, PartitionManager, PLAYERMASK_ALL, SightingInfo, Squad, StoredFiles, XferDisk, XferLoad, XferOptions, XferSave, GameLogic } = await import('../src/engine/all.ts')
+type Player = import('../src/engine/all.ts').Player
+type Thing = import('../src/engine/all.ts').Object
+type Xfer = import('../src/engine/all.ts').Xfer
+
+function saved(players: number, write: (xfer: Xfer) => void): number {
+  XferDisk.files = new StoredFiles()
+  const save = new XferSave()
+  save.open('game')
+  save.m_players = players
+  write(save)
+  const { length } = save.m_fileFP!
+  save.close()
+  return length
+}
+function loaded(players: number, read: (xfer: Xfer) => void): void {
+  const load = new XferLoad()
+  load.setOptions(XferOptions.XO_NO_POST_PROCESSING)
+  load.open('game')
+  assert.equal(load.m_players, 16, 'a file that says nothing of it is for the 16 of the original')
+  load.m_players = players
+  read(load)
+  load.close()
+}
+
+test('a saved game of many players has masks of 16 bytes, and one of the original its two', () => {
+  const info = new SightingInfo()
+  Object.assign(info, { m_howFar: 300, m_forWhom: 1 << 9, m_data: 7 })
+  const few = saved(16, xfer => info.xfer(xfer)), many = saved(67, xfer => info.xfer(xfer))
+  assert.equal(many - few, 14)
+  loaded(67, xfer => {
+    const other = new SightingInfo()
+    other.xfer(xfer)
+    assert.deepEqual([other.m_howFar, other.m_forWhom, other.m_data], [300, 1 << 9, 7])
+  })
+})
+
+/** What a map has for its cells, as PartitionManager.init makes it */
+function cellsOf(count: number): InstanceType<typeof PartitionManager> {
+  const manager = new PartitionManager()
+  Object.assign(manager, { m_cellSize: 40, m_totalCellCount: count, m_shroudLevels: new Int16Array(2 * count * MAX_PLAYER_COUNT).map((_, i) => 1 - (i & 1)), m_cellShrouds: new Uint8Array(count * MAX_PLAYER_COUNT).fill(2), refreshShroudForLocalPlayer() {} })
+  manager.m_cells = Array.from({ length: count }, (_, i) => new PartitionCell(i, manager))
+  return manager
+}
+
+test('what the fortieth player knows of the map comes back with a saved game', () => {
+  const map = cellsOf(1000)
+  for (let cell = 200; cell < 260; cell++) map.m_cells[cell]!.setShroudLevel(40, 0, 0)
+  map.m_cells[230]!.setShroudLevel(40, -2, 0)
+  const length = saved(67, xfer => map.xfer(xfer))
+  assert.ok(length < 67 * 8 + 100, `${length} bytes for 67 players who know next to nothing of 1000 cells`)
+  const other = cellsOf(1000)
+  loaded(67, xfer => other.xfer(xfer))
+  assert.deepEqual(other.m_shroudLevels, map.m_shroudLevels)
+  assert.deepEqual([199, 200, 230, 260].map(cell => other.m_cells[cell]!.getShroudStatusForPlayer(40)), [2, 1, 0, 2])
+})
+
+test('a saved game of eight is read by a page that has room for sixty-four', () => {
+  const map = cellsOf(100), other = cellsOf(100)
+  map.m_cells[50]!.setShroudLevel(5, -1, 0)
+  saved(16, xfer => map.xfer(xfer))
+  loaded(16, xfer => other.xfer(xfer))
+  assert.deepEqual(other.m_shroudLevels, map.m_shroudLevels)
+})
+
+test('the fortieth player chooses units and groups as the first does, and who falls goes out of them', () => {
+  // A mask has 16 bits, and his is 0.
+  const chosen = new Squad(), player = {
+    m_currentSelection: chosen, getPlayerMask: () => 0, addAIGroupToCurrentSelection() {},
+    setCurrentlySelectedAIGroup: (group: { m_ids: number[] } | null) => void (chosen.m_objectIDs = [...group?.m_ids ?? []] as never), getCurrentSelectionAsAIGroup: (group: { m_ids: number[] }) => void (group.m_ids = [...chosen.m_objectIDs]),
+  } as unknown as Player
+  const group = () => {
+    const it = { m_ids: [] as number[], add: (thing: Thing) => void it.m_ids.push(thing.getID()), remove: (thing: Thing) => (it.m_ids = it.m_ids.filter(id => id !== thing.getID())).length === 0 }
+    return it
+  }
+  G.TheAI = { createGroup: group, destroyGroup() {} } as never
+  G.ThePlayerList = { getPlayerCount: () => 41, getNthPlayer: (at: number) => (at === 40 ? player : { getPlayerMask: () => (1 << at) & 0xffff, m_currentSelection: new Squad(), getCurrentSelectionAsAIGroup() {}, setCurrentlySelectedAIGroup() {} }), getEachPlayerFromMask(mask: { value: number }) {
+    mask.value = 0
+    return null
+  } } as never
+  const tank = { getID: () => 77, isMassSelectable: () => true, getDrawable: () => null } as unknown as Thing
+  GameLogic.prototype.selectObjectFor(player, tank, true)
+  assert.deepEqual(chosen.m_objectIDs, [77])
+  GameLogic.prototype.deselectObject.call(GameLogic.prototype, tank, PLAYERMASK_ALL, true)
+  assert.deepEqual(chosen.m_objectIDs, [])
+})

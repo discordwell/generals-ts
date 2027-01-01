@@ -19,13 +19,14 @@
 
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
-import { Xfer, XferFile } from './xfer.ts'
+import { ORIGINAL_PLAYERS, Xfer, XferFile } from './xfer.ts'
 import { XferMode, XferOptions } from './enums.ts'
 import { G } from './globals.ts'
 
 export class XferLoad extends Xfer {
   override m_xferMode: XferMode = XferMode.XFER_LOAD
   m_fileFP: XferFile | null = null
+  override m_players = ORIGINAL_PLAYERS
 
   override destroy(): void {
     if (this.m_fileFP !== null) this.close()

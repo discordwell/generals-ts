@@ -29,6 +29,7 @@
 
 import { XferMode, XferOptions } from './enums.ts'
 import { G } from './globals.ts'
+import { MAX_PLAYER_COUNT } from './many.ts'
 import { type Ref, ref } from './ref.ts'
 import type { Snapshot } from './snapshot.ts'
 import { StoredFiles } from './storedfiles.ts'
@@ -103,11 +104,18 @@ type Matrix3D = { Row: Float32Array }
 type UpgradeMaskType = { readonly m_bits: Int32Array, testForAll(that: UpgradeMaskType): boolean, clear(): void, set_BitFlags(that: UpgradeMaskType): void }
 
 const SCIENCE_INVALID = -1
+/** MAX_PLAYER_COUNT of the C++ */
+export const ORIGINAL_PLAYERS = 16
 
 export abstract class Xfer {
   m_options: number = XferOptions.XO_NONE
   m_xferMode: XferMode = XferMode.XFER_INVALID
   m_identifier = ''
+  /**
+   * Not in the C++: for so many players the lists and the masks of this file have room. Those of the original have 16, and say nothing of it. A file for more begins with a block of its own that says how many (gamestate.ts, rust/saves), and
+   * its masks have 16 bytes.
+   */
+  m_players = MAX_PLAYER_COUNT
 
   destroy(): void {}
 
@@ -376,6 +384,13 @@ export abstract class Xfer {
   }
   xferUser_Ref<T>(data: Ref<T>, type: XferType<T>): void {
     this.xferValue(data, type)
+  }
+
+  /** A PlayerMaskType. Of more than 32 players only the engine in Rust knows the others. */
+  xferPlayerMask(mask: Ref<number>): void {
+    if (this.m_players <= ORIGINAL_PLAYERS) return this.xferValue(mask, XferType.UnsignedShort)
+    this.xferValue(mask, XferType.UnsignedInt)
+    for (let i = 0; i < 3; i++) this.xferValue(ref(0), XferType.UnsignedInt)
   }
 
   xferMatrix3D(mtx: Matrix3D): void {

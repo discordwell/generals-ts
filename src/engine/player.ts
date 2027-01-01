@@ -2528,10 +2528,10 @@ export class Player extends Snapshot {
     else this.m_listInScoreScreen = true
 
     // attacked by
-    xfer.xferUser(this.m_attackedBy, MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_attackedBy, xfer.m_players)
     if (RTS.GENERALS) {
-      for (let i = 0; i < MAX_PLAYER_COUNT; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
-      xfer.xferUser_Ref(refTo(this, 'm_visionSpiedMask'), XferType.UnsignedShort)
+      for (let i = 0; i < xfer.m_players; i++) xfer.xferInt(refTo(this.m_visionSpiedBy, i))
+      xfer.xferPlayerMask(refTo(this, 'm_visionSpiedMask'))
     }
 
     // cash bounty percent

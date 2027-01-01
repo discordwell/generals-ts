@@ -21,10 +21,10 @@
 import {
   ActionTemplate, AudioEventRTS, COMBAT_ZONE, Condition, ConditionTemplate, Condition_ConditionType, ConvertDurationFromMsecsToFrames, Coord2D, Coord3D, Cos, ENEMY_INNER_PERIMETER,
   ENEMY_OUTER_PERIMETER, type FieldParse, G, GameDifficulty, GameLogicRandomValue, GameMessage_Type, INI, INNER_PERIMETER, KindOfType, LOCAL_PLAYER, LOGICFRAMES_PER_SECOND,
-  MAX_PLAYER_COUNT, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL,
+  MAX_PLAYER_COUNT, MAX_SCRIPT_NAMES, MSEC_PER_LOGICFRAME_REAL, MY_INNER_PERIMETER, MY_OUTER_PERIMETER, NAMEKEY, OUTER_PERIMETER, Object, ObjectID, ObjectTypes, PI, Parameter_EQUAL,
   Parameter_GREATER, Parameter_GREATER_EQUAL, Parameter_LESS_EQUAL, Parameter_LESS_THAN, Parameter_NOT_EQUAL, Parameter_ParameterType, Player, PlayerType, PolygonTrigger,
-  REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType, ScriptEngine_MAX_ATTACK_PRIORITIES,
-  ScriptEngine_MAX_COUNTERS, ScriptEngine_MAX_FLAGS, ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
+  REAL_TO_INT, REAL_TO_INT_CEIL, REAL_TO_UNSIGNEDINT, RTS, ScienceType, Script, ScriptAction, ScriptAction_ScriptActionType,
+  ScriptEngine_TFade, ScriptGroup, ScriptList, SequentialScript_START_INSTRUCTION, Sin, Snapshot, SubsystemInterface,
   TEAM_ID_INVALID, TEAM_THE_PLAYER, THE_PLAYER, THIS_OBJECT, THIS_PLAYER, THIS_PLAYER_ENEMY, THIS_TEAM, Team, TeamPrototype, Template, ThingTemplate, Xfer, XferMode, XferType, ref,
   isNetworkGame, refTo, theTypeTable,
 } from './all.ts'
@@ -876,7 +876,7 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     ScriptList.reset() // Deletes scripts loaded when the map was loaded.
 
     // reset the attack priority data
-    for (let i = 0; i < ScriptEngine_MAX_ATTACK_PRIORITIES; ++i) this.m_attackPriorityInfo[i]!.reset()
+    for (const info of this.m_attackPriorityInfo) info.reset()
 
     // clear out all of our object counts.
     for (let i = 0; i < MAX_PLAYER_COUNT; ++i) this.m_objectCounts[i]!.clear()
@@ -1912,12 +1912,12 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     // counters
     const countersSize = ref(this.m_numCounters & 0xffff)
     xfer.xferUnsignedShort(countersSize)
-    if (countersSize.value > ScriptEngine_MAX_COUNTERS) {
+    if (countersSize.value > MAX_SCRIPT_NAMES) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < countersSize.value; ++i) {
       // value
-      xfer.xferInt(refTo(this.m_counters[i]!, 'value'))
+      xfer.xferInt(refTo(this.m_counters[i] ??= new TCounter(), 'value'))
 
       // name
       xfer.xferAsciiString(refTo(this.m_counters[i]!, 'name'))
@@ -1932,12 +1932,12 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     // flags
     const flagsSize = ref(this.m_numFlags & 0xffff)
     xfer.xferUnsignedShort(flagsSize)
-    if (flagsSize.value > ScriptEngine_MAX_FLAGS) {
+    if (flagsSize.value > MAX_SCRIPT_NAMES) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < flagsSize.value; ++i) {
       // value
-      xfer.xferBool(refTo(this.m_flags[i]!, 'value'))
+      xfer.xferBool(refTo(this.m_flags[i] ??= new TFlag(), 'value'))
 
       // name
       xfer.xferAsciiString(refTo(this.m_flags[i]!, 'name'))
@@ -1949,12 +1949,12 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     // attack priority info
     const attackPriorityInfoSize = ref(this.m_numAttackInfo & 0xffff)
     xfer.xferUnsignedShort(attackPriorityInfoSize)
-    if (attackPriorityInfoSize.value > ScriptEngine_MAX_ATTACK_PRIORITIES) {
+    if (attackPriorityInfoSize.value > MAX_SCRIPT_NAMES) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < attackPriorityInfoSize.value; ++i) {
       // xfer each data
-      xfer.xferSnapshot(this.m_attackPriorityInfo[i]!)
+      xfer.xferSnapshot(this.m_attackPriorityInfo[i] ??= new AttackPriorityInfo())
     }
 
     // num attack info
@@ -2046,41 +2046,41 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
     xferListAsciiString(xfer, this.m_uiInteractions)
 
     // triggered special powers
-    const triggeredSpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    const triggeredSpecialPowersSize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(triggeredSpecialPowersSize)
-    if (triggeredSpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+    if (triggeredSpecialPowersSize.value !== xfer.m_players) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < triggeredSpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_triggeredSpecialPowers[i]!)
 
     // midway special powers
-    const midwaySpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    const midwaySpecialPowersSize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(midwaySpecialPowersSize)
-    if (midwaySpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+    if (midwaySpecialPowersSize.value !== xfer.m_players) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < midwaySpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_midwaySpecialPowers[i]!)
 
     // finished special powers
-    const finishedSpecialPowersSize = ref<number>(MAX_PLAYER_COUNT)
+    const finishedSpecialPowersSize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(finishedSpecialPowersSize)
-    if (finishedSpecialPowersSize.value !== MAX_PLAYER_COUNT) {
+    if (finishedSpecialPowersSize.value !== xfer.m_players) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < finishedSpecialPowersSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_finishedSpecialPowers[i]!)
 
     // completed upgrades
-    const completedUpgradesSize = ref<number>(MAX_PLAYER_COUNT)
+    const completedUpgradesSize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(completedUpgradesSize)
-    if (completedUpgradesSize.value !== MAX_PLAYER_COUNT) {
+    if (completedUpgradesSize.value !== xfer.m_players) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < completedUpgradesSize.value; ++i) xferListAsciiStringObjectID(xfer, this.m_completedUpgrades[i]!)
 
     // acquired sciences
-    const acquiredSciencesSize = ref<number>(MAX_PLAYER_COUNT)
+    const acquiredSciencesSize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(acquiredSciencesSize)
-    if (acquiredSciencesSize.value !== MAX_PLAYER_COUNT) {
+    if (acquiredSciencesSize.value !== xfer.m_players) {
       throw new Error('SC_INVALID_DATA')
     }
     for (i = 0; i < acquiredSciencesSize.value; ++i) xfer.xferScienceVec(this.m_acquiredSciences[i]!)
@@ -2233,8 +2233,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
         return i
       }
     }
-    if (this.m_numCounters < ScriptEngine_MAX_COUNTERS) {
-      this.m_counters[this.m_numCounters]!.name = name
+    if (this.m_numCounters < MAX_SCRIPT_NAMES) {
+      ;(this.m_counters[this.m_numCounters] ??= new TCounter()).name = name
       const i = this.m_numCounters
       this.m_numCounters++
       return i
@@ -2249,8 +2249,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
         return i
       }
     }
-    if (this.m_numFlags < ScriptEngine_MAX_FLAGS) {
-      this.m_flags[this.m_numFlags]!.name = name
+    if (this.m_numFlags < MAX_SCRIPT_NAMES) {
+      ;(this.m_flags[this.m_numFlags] ??= new TFlag()).name = name
       const i = this.m_numFlags
       this.m_numFlags++
       return i
@@ -2818,8 +2818,8 @@ export class ScriptEngine extends SubsystemInterface implements Snapshot {
         return this.m_attackPriorityInfo[i]!
       }
     }
-    if (addIfNotFound && this.m_numAttackInfo < ScriptEngine_MAX_ATTACK_PRIORITIES) {
-      this.m_attackPriorityInfo[this.m_numAttackInfo]!.friend_setName(name)
+    if (addIfNotFound && this.m_numAttackInfo < MAX_SCRIPT_NAMES) {
+      ;(this.m_attackPriorityInfo[this.m_numAttackInfo] ??= new AttackPriorityInfo()).friend_setName(name)
       this.m_numAttackInfo++
       return this.m_attackPriorityInfo[this.m_numAttackInfo - 1]!
     }

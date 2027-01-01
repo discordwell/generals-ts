@@ -133,7 +133,7 @@ export class DamageInfoInput extends Snapshot {
     xfer.xferVersion(version, currentVersion)
 
     xfer.xferObjectID(refTo(this, 'm_sourceID'))
-    xfer.xferUser_Ref(refTo(this, 'm_sourcePlayerMask'), XferType.UnsignedShort)
+    xfer.xferPlayerMask(refTo(this, 'm_sourcePlayerMask'))
     xfer.xferUser_Ref(refTo(this, 'm_damageType'), XferType.Enum)
     if (version.value >= 2) xfer.xferUser_Ref(refTo(this, 'm_damageFXOverride'), XferType.Enum)
     xfer.xferUser_Ref(refTo(this, 'm_deathType'), XferType.Enum)

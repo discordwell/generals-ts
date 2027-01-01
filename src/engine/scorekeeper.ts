@@ -344,7 +344,7 @@ export class ScoreKeeper extends Snapshot {
     xfer.xferInt(refTo(this, 'm_totalMoneySpent'))
 
     // units destroyed
-    xfer.xferUser(this.m_totalUnitsDestroyed, 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_totalUnitsDestroyed, 4 * xfer.m_players)
 
     // units built
     xfer.xferInt(refTo(this, 'm_totalUnitsBuilt'))
@@ -353,7 +353,7 @@ export class ScoreKeeper extends Snapshot {
     xfer.xferInt(refTo(this, 'm_totalUnitsLost'))
 
     // buildings destroyed
-    xfer.xferUser(this.m_totalBuildingsDestroyed, 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_totalBuildingsDestroyed, 4 * xfer.m_players)
 
     // buildings built
     xfer.xferInt(refTo(this, 'm_totalBuildingsBuilt'))
@@ -377,9 +377,9 @@ export class ScoreKeeper extends Snapshot {
     this.xferObjectCountMap(xfer, this.m_objectsBuilt)
 
     // objects destroyed
-    const destroyedArraySize = ref<number>(MAX_PLAYER_COUNT)
+    const destroyedArraySize = ref<number>(xfer.m_players)
     xfer.xferUnsignedShort(destroyedArraySize)
-    if (destroyedArraySize.value !== MAX_PLAYER_COUNT) throw new Error('SC_INVALID_DATA: size of objects destroyed array has changed')
+    if (destroyedArraySize.value !== xfer.m_players) throw new Error('SC_INVALID_DATA: size of objects destroyed array has changed')
     for (let i = 0; i < destroyedArraySize.value; ++i) {
       // xfer map data
       this.xferObjectCountMap(xfer, this.m_objectsDestroyed[i]!)

@@ -260,7 +260,7 @@ export class W3DGhostObject extends GhostObject {
     const scale = ref(0)
     const color = ref(0)
     const name = ref('')
-    for (let i = 0; i < MAX_PLAYER_COUNT; ++i) {
+    for (let i = 0; i < xfer.m_players; ++i) {
       snapshotCount.value = 0
       for (let snap = this.m_parentSnapshots[i]!; snap; snap = snap.m_next!) snapshotCount.value++
       xfer.xferUnsignedByte(snapshotCount)

@@ -21,7 +21,7 @@
 import {
   ACos, AbleToAttackType, AllowPlayerRelationship, CanAttackResult, CanEnterType, CellShroudStatus, CommandButton, CommandSourceType, Coord2D, Coord3D, Cos, DisabledType,
   DiscreteCircle, DistanceCalculationType, FindPositionFlags, G, GameLogicRandomValueReal, GeometryInfo, GeometryType, GhostObject, HUGE_DIST, ICoord2D, ICoord3D, INT_TO_REAL,
-  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_PLAYER_COUNT, Object, ObjectShroudStatus, ObjectStatusMaskType,
+  type Int, IterOrderType, KINDOFMASK_NONE, KindOfMaskType, KindOfType, Large, LargeCrowd, MAKE_KINDOF_MASK, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, MAX_PLAYER_COUNT, ORIGINAL_PLAYERS, Object, ObjectShroudStatus, ObjectStatusMaskType,
   ObjectStatusTypes, PATHFIND_CELL_SIZE, PartitionData_DirtyStatus, PartitionFilterRelationship_RelationshipAllowTypes, PathfindCell_CellType, PathfindLayerEnum, Player, PlayerType, PolygonTrigger, RANDOM_START_ANGLE, REAL_TO_INT,
   REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, REAL_TO_UNSIGNEDINT, RTS, type Real, type Ref, Region3D, Relationship, STORE_DONTTOUCH, STORE_FOG, STORE_PERMANENTLY_REVEALED, 
   SimpleObjectIterator, Sin, Snapshot, Squad, SubsystemInterface, TWO_PI, ThingTemplate, type UnsignedInt, ValueOrThreat, WWMath, Xfer, XferMode, XferType, ref, refTo, sqr, realRef } from './all.ts'
@@ -778,7 +778,7 @@ export class SightingInfo extends Snapshot {
     xfer.xferReal(refTo(this, 'm_howFar'))
 
     // for whom
-    xfer.xferUser_Ref(refTo(this, 'm_forWhom'), XferType.UnsignedShort)
+    xfer.xferPlayerMask(refTo(this, 'm_forWhom'))
 
     // how much
     xfer.xferUnsignedInt(refTo(this, 'm_data'))
@@ -844,8 +844,15 @@ export class PartitionCell extends Snapshot {
     xfer.xferVersion(version, currentVersion)
 
     // xfer shroud data
-    xfer.xferUser(this.m_shroudLevels.subarray(this.levelOf(0), this.levelOf(MAX_PLAYER_COUNT)), 4 * MAX_PLAYER_COUNT)
+    xfer.xferUser(this.m_shroudLevels.subarray(this.levelOf(0), this.levelOf(xfer.m_players)), 4 * xfer.m_players)
     this.noteShrouds()
+  }
+  /** Of a saved game */
+  setShroudLevel(playerIndex: number, currentShroud: number, activeShroudLevel: number): void {
+    const at = this.levelOf(playerIndex)
+    this.m_shroudLevels[at] = currentShroud
+    this.m_shroudLevels[at + 1] = activeShroudLevel
+    this.m_cellShrouds[this.m_index * MAX_PLAYER_COUNT + playerIndex] = this.getShroudStatusForPlayer(playerIndex)
   }
   /** Where the ShroudLevel of a player lies in m_shroudLevels */
   levelOf(playerIndex: number): number { return 2 * (this.m_index * MAX_PLAYER_COUNT + playerIndex) }
@@ -2981,8 +2988,11 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
     if (totalCellCount.value !== this.m_totalCellCount) throw new Error('SC_INVALID_DATA')
 
     // xfer each cell information
-    for (let i = 0; i < totalCellCount.value; ++i) {
-      xfer.xferSnapshot(this.m_cells[i]!)
+    if (xfer.m_players > ORIGINAL_PLAYERS) this.xferRuns(xfer)
+    else {
+      for (let i = 0; i < totalCellCount.value; ++i) {
+        xfer.xferSnapshot(this.m_cells[i]!)
+      }
     }
 
     // when loading tell the partition manager to rethink and refresh all shroud information
@@ -3016,6 +3026,27 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
       }
     } else {
       // Version 1 save games will just not have any SightingInfos in the queue to be undone.
+    }
+  }
+  /** Not in the C++: of many players each knows little of a large map. So for one after the other how many cells in a row have the same, as in rust/partition/src/sight.rs. */
+  private xferRuns(xfer: Xfer): void {
+    const levels = this.m_shroudLevels, [count, currentShroud, activeShroudLevel] = [ref(0), ref(0), ref(0)], cells = this.m_cells, isLoading = xfer.getXferMode() === XferMode.XFER_LOAD
+    for (let player = 0; player < xfer.m_players; player++) {
+      for (let i = 0; i < cells.length; i += count.value) {
+        const at = cells[i]!.levelOf(player)
+        currentShroud.value = levels[at]!
+        activeShroudLevel.value = levels[at + 1]!
+        for (count.value = 1; i + count.value < cells.length && !isLoading; count.value++) {
+          const next = cells[i + count.value]!.levelOf(player)
+          if (levels[next] !== currentShroud.value || levels[next + 1] !== activeShroudLevel.value) break
+        }
+        xfer.xferUnsignedInt(count)
+        xfer.xferShort(currentShroud)
+        xfer.xferShort(activeShroudLevel)
+        if (!isLoading) continue
+        if (count.value === 0 || i + count.value > cells.length) throw new Error('SC_INVALID_DATA')
+        for (const cell of cells.slice(i, i + count.value)) cell.setShroudLevel(player, currentShroud.value, activeShroudLevel.value)
+      }
     }
   }
   loadPostProcess(): void {}

@@ -1124,7 +1124,7 @@ export class OpenContain extends UpdateModule implements ContainModuleInterface,
     }
 
     // player entered mask
-    xfer.xferUser_Ref(refTo(this, 'm_playerEnteredMask'), XferType.UnsignedShort)
+    xfer.xferPlayerMask(refTo(this, 'm_playerEnteredMask'))
 
     // last unload sound frame
     xfer.xferUnsignedInt(refTo(this, 'm_lastUnloadSoundFrame'))

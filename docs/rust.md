@@ -151,11 +151,16 @@ what it did. 16 and 8 are the original's: `MAX_PLAYER_COUNT` is how many its fil
 - **A set of players is `Players`.** Whoever asks about sight or sides gets a set and does not go over the players: who sees this cell, who knows this thing, who is an ally of this one. Who sees together counts together: for each set of players for whom somebody looks (a player and his allies, mostly) there is one
   counter for a cell, and only in the parts of the map where one of them is. So 64 players cost no more than their alliances, and a cell is two sets: `clear` for who looks at it, `explored` for who knows it. There is room for 128 sets of lookers; of those with several players, as "all but him", for 48, and what
   comes above that is counted for each of them.
-- **A saved game** of more than 16 says so in a block of its own, `CHUNK_ManyPlayers`: then sets in the other blocks have 16 bytes, lists for each player are as long as it says, and what each knows of the map is written by runs of cells. All others are the original's.
+- **A saved game** of more than 16 says so in a block of its own, `CHUNK_ManyPlayers`: then sets in the other blocks have 16 bytes, lists for each player are as long as it says, and what each knows of the map is written by runs of cells. All others are the original's. The page's engine
+  reads and writes the same (`Xfer.m_players`), and where more than eight play what others know of the map comes from this engine alone, since the page hears only what its own player sees.
+- **In the page's engine** a mask of players still has 16 bits, and whoever is the seventeenth has none: it asks for the player himself instead (`selectObjectFor`). Windows with a row for each player show eight at a time, and the wheel or the slider beside them goes on (`src/engine/rowslider.ts`).
 - No rule asks for the player at this screen: what is to be seen or heard leaves the logic as a row that says for whom it is.
 
 `FAST=1 rust/x run start everybody count=64 map=Meridian maps=maps seed=1 levels=MH threads=8 last=54000 every=1800 long=yes things=FILE` plays so many computers, everybody against everybody, until one is left, and says each minute who lives, what he has, whom he is after, and what a frame costs. `judge/above.ts` draws `FILE`. `node judge/sixtyfour.ts <Zero Hour> --seeds 1-10` plays whole matches with other seeds on both maps for 64, with a line for
 each: who has won and when, the worst second, and the memory at the end; `--same "native 1,native 8,page 4"` holds two machines against each other after every 1,000 frames.
+
+What one does in a game of eight, done by somebody who is one of 64: `node tools/thin.ts FOLDER --armies 64 --play 40 --blind` goes through it with the mouse and says yes or NO. `node tools/robot.ts FOLDER --match 64 --seat 40 --side China --rust 1 --blind` plays a whole match there, and
+`node judge/rusttwins.ts <Zero Hour> --many 64 --seat 40 --save 300` saves one and loads it again without a page.
 
 ### Forbidden
 
