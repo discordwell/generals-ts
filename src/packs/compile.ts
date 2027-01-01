@@ -74,6 +74,7 @@ class Compiler {
   private readonly bans: Change[] = []
   /** Of what a thing does only now: nobody has to hear that a number of it is the usual one. */
   private readonly fresh = new Set<Cell>()
+  private readonly changed = new Set<Cell>()
 
   /** `before` has read a part of the set already, with fewer names. */
   constructor(names: Names, before?: Compiler) {
@@ -141,8 +142,10 @@ class Compiler {
     const wanted = valueOf(value, meant[0]![1][0]!.field)
     let isSame = true
     for (const [found, cells] of meant) for (const [cell, numbers] of this.numbersFor(title, line, cells, wanted)) {
-      if (numbers.every((n, i) => n === cell.now[i])) continue
+      // An entry before this one may have said something else.
+      if (numbers.every((n, i) => n === cell.now[i]) && !this.changed.has(cell)) continue
       isSame = false
+      this.changed.add(cell)
       this.put(found, cell, numbers)
     }
     if (isSame && !this.fresh.has(meant[0]![1][0]!)) this.notes.push({ line, text: `${title}: ${name} is ${meant[0]![1][0]!.now.map(n => say(n, meant[0]![1][0]!.field.unit)).join(', ')} already` })

@@ -60,13 +60,13 @@ export class Births {
     const all = namesIn(like).flatMap(name => this.find(like.line, name)).filter(({ kind }) => kind === 'Object'), from = all.filter(({ side }, i) => all.findIndex(other => other.side === side) === i)
     if (from.length === 0) throw new Mistake(like.line, 'a new thing is like a unit or a building')
     const title = its.has('name') ? textOf(its.get('name')!, 60) : name, about = its.has('about') ? textOf(its.get('about')!, 500) : ''
-    const nameLabel = this.words(`PACK:${this.nameFor(title)}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
+    const first = this.nameFor(title), nameLabel = this.words(`PACK:${first}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
     const shoots = its.get('shoots'), size = its.get('size'), at = its.get('at'), spells = its.get('spells')
     if (!at) throw new Mistake(line, `where can one build it? As at: "Barracks"`)
     const placed = from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0)
     if (placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
-    for (const { old, bars } of placed) {
-      const own = this.nameFor(title)
+    for (const [i, { old, bars }] of placed.entries()) {
+      const own = i === 0 ? first : this.nameFor(title)
       this.changes.push({ does: '+', kind: 'Object', name: own, like: old.name })
       this.line('Object', own, 'DisplayName', nameLabel)
       if (size) this.line('Object', own, 'Scale', String(this.size(size)))

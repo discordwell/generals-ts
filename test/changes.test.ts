@@ -6,6 +6,8 @@ import {
   applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
   type ThingTemplate, UpgradeCenter, WeaponStore,
 } from '../src/engine/all.ts'
+import { whyNot } from '../src/packs/check.ts'
+import { compile } from '../src/packs/compile.ts'
 
 const RULES = `Weapon Gun
  PrimaryDamage = 10
@@ -18,8 +20,11 @@ Locomotor Feet
  Speed = 30
 End
 Object Hut
+ DisplayName = OBJECT:Hut
+ CommandSet = Bar
 End
 Object Soldier
+ DisplayName = OBJECT:Soldier
  BuildCost = 500
  Body = ActiveBody Body_1
   MaxHealth = 300
@@ -39,13 +44,21 @@ Object Soldier
 End
 ObjectReskin Guard Soldier
 End
+CommandButton Train
+ Command = UNIT_BUILD
+ Object = Soldier
+End
+CommandSet Bar
+ 1 = Train
+End
 `
+const TEXTS = [['OBJECT:Hut', 'Hut'], ['OBJECT:Soldier', 'Soldier']].map(([label, text]) => ({ label, text, speech: '' }))
 const quiet = (part: object = {}): never => new Proxy(part, { get: (target, name) => Reflect.get(target, name) ?? (() => null) }) as never
 
 before(() => {
   Object.assign(G, {
     TheNameKeyGenerator: new NameKeyGenerator(), TheThingFactory: new ThingFactory(), TheModuleFactory: new ModuleFactory(), TheWeaponStore: new WeaponStore(), TheArmorStore: new ArmorStore(), TheLocomotorStore: new LocomotorStore(),
-    TheScienceStore: new ScienceStore(), TheSpecialPowerStore: new SpecialPowerStore(), TheUpgradeCenter: new UpgradeCenter(), TheGameText: Object.assign(new GameTextManager(), { m_stringInfo: [], m_stringLUT: [] }), TheWritableGlobalData: quiet(), TheControlBar: Object.assign(Object.create(ControlBar.prototype), { m_commandButtons: null, m_commandSets: null }),
+    TheScienceStore: new ScienceStore(), TheSpecialPowerStore: new SpecialPowerStore(), TheUpgradeCenter: new UpgradeCenter(), TheGameText: Object.assign(new GameTextManager(), { m_stringInfo: TEXTS, m_stringLUT: TEXTS, m_textCount: TEXTS.length }), ThePlayerTemplateStore: { m_playerTemplates: [] }, TheWritableGlobalData: quiet(), TheControlBar: Object.assign(Object.create(ControlBar.prototype), { m_commandButtons: null, m_commandSets: null }),
     TheFileSystem: quiet({ openFile: () => ({ readEntireAndClose: () => new TextEncoder().encode(RULES) }) }),
   })
   G.TheNameKeyGenerator!.init()
@@ -100,6 +113,35 @@ test('a list that cannot be leaves nothing behind', () => {
     assert.throws(() => applyChanges(`B1*a*1|=*Object*Soldier**BuildCost*700|+*Object*Mage*Soldier|${last}`), new RegExp('INI|Unknown|none'), last)
     assert.deepEqual([look('Soldier'), counts()], [AS_MADE, before], last)
   }
+})
+
+/** What comes of a set as somebody writes it */
+function written(text: string): string {
+  const { list, mistakes } = compile(text)
+  assert.deepEqual(mistakes, [])
+  return list
+}
+
+test('a set says it in shares and new numbers, and the later of two entries counts', () => {
+  applyChanges(written('"soldier": { price: "+20%", health: 450, damage: "x2", reload: 2, speed: "-50%", armor: { flame: "10%" } }, "Soldier ": { health: 600, price: 500 }'))
+  assert.deepEqual([look('Soldier'), look('Guard')], [{ cost: 500, health: 600, damage: 20, pause: 60, flame: 10, speed: 15, modules: 2 }, AS_MADE])
+  applyChanges('')
+})
+
+test('a new thing of a set stands on the bar of its building, and the rest of the set knows it', () => {
+  const list = written('"Mage": { like: "Soldier", at: "Hut", price: 900, heals: { amount: 5 } }, "Mage ": { damage: 1 }, limit: { "Mage": 2 }')
+  applyChanges(list)
+  const [, button] = G.TheControlBar!.findCommandSet('Bar')!.m_command
+  assert.deepEqual([button!.getThingTemplate()!.getFinalOverride().getDisplayName(), look('Pack_Mage'), look('Soldier')], ['Mage', { ...AS_MADE, cost: 900, damage: 1, modules: 3 }, AS_MADE])
+  applyChanges('')
+  assert.deepEqual([G.TheControlBar!.findCommandSet('Bar')!.m_command[1], whyNot(list), whyNot(list.replace('BuildCost*900', 'BuildCost*9000000'))?.slice(0, 16)], [null, null, 'no set says this'])
+})
+
+test('all mistakes of a set are told at once, each with its line', () => {
+  const { mistakes, list } = compile('{\n Soldir: { price: 1 },\n Soldier: { prise: 1, price: -5,\n  reload: 0 },\n ban: [Hut, "Hutt"],\n}')
+  assert.deepEqual([mistakes.map(({ line }) => line), list], [[5], ''], 'a text that cannot be read has one')
+  const more = compile('{\n Soldir: { price: 1 },\n Soldier: { prise: 1, price: -5,\n  reload: 0 },\n ban: ["Hut", "Soldiers"],\n}').mistakes
+  assert.deepEqual(more.map(({ line, text }) => `${line} ${/\S+\?$|(\S+ )?\S+ is the least/.exec(text)?.[0]}`), ['2 Soldier?', '3 price?', '3 and $0 is the least', '4 0.03333 s is the least', '5 Soldier?'])
 })
 
 test('the settings of a recording are read as a whole, also when a set stands in them, and what else it says as far as the original reads it', () => {
