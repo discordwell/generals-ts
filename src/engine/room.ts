@@ -52,11 +52,11 @@ const NO_ANSWER = 15_000
 
 const chatSystemColor = GameMakeColor(255, 255, 255, 255)
 
-const levels: Record<string, SlotState> = { easy: SlotState.SLOT_EASY_AI, medium: SlotState.SLOT_MED_AI, hard: SlotState.SLOT_BRUTAL_AI }
+const levels: ReadonlyMap<string | undefined, SlotState> = new Map([['easy', SlotState.SLOT_EASY_AI], ['medium', SlotState.SLOT_MED_AI], ['hard', SlotState.SLOT_BRUTAL_AI]])
 
 function stateOf({ kind, values }: Seat): SlotState {
   if (kind === 'player') return SlotState.SLOT_PLAYER
-  if (kind === 'computer') return levels[values.get('level') ?? ''] ?? SlotState.SLOT_EASY_AI
+  if (kind === 'computer') return levels.get(values.get('level')) ?? SlotState.SLOT_EASY_AI
   return kind === 'open' ? SlotState.SLOT_OPEN : SlotState.SLOT_CLOSED
 }
 
@@ -460,7 +460,7 @@ export class LANRoom {
 
   RequestSlotState(slot: number, state: SlotState): void {
     if (this.m_room!.seats[slot]!.kind === 'player') this.RequestRemoval(this.m_room!.seats[slot]!.id, false)
-    const level = Object.keys(levels).find(name => levels[name] === state)
+    const level = [...levels].find(([, of]) => of === state)?.[0]
     // Another level leaves a computer its side, color, team and place.
     if (!level || this.m_room!.seats[slot]!.kind !== 'computer') this.m_lobby.tell({ kind: 'slot', slot, becomes: level ? 'computer' : state === SlotState.SLOT_OPEN ? 'open' : 'closed' })
     if (level) this.m_lobby.tell({ kind: 'set', place: slot, name: 'level', value: level })

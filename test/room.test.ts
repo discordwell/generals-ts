@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { Clock, G, GameSlot, LANRoom, LANRoomFile, Money, PlayedBy, SlotState, StartPressed, enterRoom, ownProgram, startWhenMapIsThere, sumOfMap, type Player, hearsOfBeacon, textOfBeacon } from '../src/engine/all.ts'
+import { settingsOf } from '../src/net/machines.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
@@ -403,4 +404,13 @@ test('beacons of somebody who is muted say nothing, nor do those of anybody who 
   assert.deepEqual([0, 1, 2].map(slot => textOfBeacon(players[slot]!, 'here\u202E a\u0301\u0301\u0301\u0301\u0301\u0301')), ['here a\u0301\u0301\u0301\u0301', 'here a\u0301\u0301\u0301\u0301', ''])
   G.TheLAN = null
   assert.ok(hearsOfBeacon(players[2]!) && textOfBeacon(players[2]!, 'x') === 'x')
+})
+
+test('a computer whose strength is no word that there is plays as an easy one', () => {
+  for (const level of ['constructor', '__proto__', 'toString', 'x;y']) {
+    const { room } = roomOf(0, player(0, 'A'), { ...player(1, ''), kind: 'computer', values: new Map([['level', level]]) }), { m_room } = room as unknown as { m_room: Room }
+    ;(room as unknown as { fillGame(room: Room): void }).fillGame(m_room)
+    assert.equal(room.GetMyGame().getSlot(1)!.getState(), SlotState.SLOT_EASY_AI)
+    assert.match(settingsOf(m_room, 5), /:CE,-1,-1,-1,-1:/)
+  }
 })

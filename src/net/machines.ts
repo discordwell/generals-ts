@@ -61,7 +61,7 @@ export const fromMachine = message({
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
 
-const LEVELS: Readonly<Record<string, string>> = { easy: 'E', medium: 'M', hard: 'H' }
+const LEVELS: ReadonlyMap<string | undefined, string> = new Map([['easy', 'E'], ['medium', 'M'], ['hard', 'H']])
 /** A list of changes as src/engine/changes.ts writes it, and nothing that could be a slot or another setting */
 const SET = /^B\d+\*[\x20-\x39\x3c-\x7e]*$/
 /** Nothing that would end a slot or the line. */
@@ -71,7 +71,7 @@ function slotOf({ kind, place, values }: Seat, deal: Deal | null): string {
   const { color, start, team } = deal?.(place) ?? { color: number(values.get('color'), -1), start: number(values.get('start'), -1), team: number(values.get('team'), -1) }
   const choices = `${color},${number(values.get('side'), -1)},${start},${team}`
   if (kind === 'player') return `HP${place + 1},0,0,TT,${choices},1:`
-  return kind === 'computer' ? `C${LEVELS[values.get('level') ?? ''] ?? 'E'},${choices}:` : 'X:'
+  return kind === 'computer' ? `C${LEVELS.get(values.get('level')) ?? 'E'},${choices}:` : 'X:'
 }
 /** A map that only the host has lies with the page under this name: src/engine/gamestate.ts. */
 export const isOwnMap = (path: string): boolean => /^userdata[\\/]/i.test(path)
