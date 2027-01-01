@@ -44,7 +44,7 @@ use crate::model::Words;
 use crate::pose::{Vector, cross, dot};
 use crate::store::{Table, round_up};
 
-const PIECE: u32 = 16;
+pub(crate) const PIECE: u32 = 16;
 /// Each way, into so many a cell is cut whose ground is smooth: far away, and near by.
 const CUTS: [u32; 2] = [2, 4];
 /// Of `Ground::programs`: not cut, and those
@@ -935,13 +935,13 @@ impl Ground {
             self.join_kinds();
             self.look_at_kinds();
         }
+        self.look(&turn.camera);
         let winter = if is_own {
             let snow = self.own.snow_layer().filter(|_| enhance.has(0, Without::Snow));
-            self.winter.say(&self.head, &turn.camera, self.sun.level(), snow, enhance.lively)
+            self.winter.say(&self.head, &turn.camera, &self.list, self.sun.level(), snow, enhance.lively)
         } else {
             [[0.0; 4]; 4]
         };
-        self.look(&turn.camera);
         let thirds = self.thirds[self.rows_seen.start as usize]..self.thirds[self.rows_seen.end as usize];
         let count = if part == Part::Thirds { thirds.len() } else { self.list.len() } as u32;
         if count == 0 {
