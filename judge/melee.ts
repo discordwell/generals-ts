@@ -31,7 +31,7 @@ type Counts = Record<string, number>
 interface Stand {
   player: number; enemy: number | null; far: number; nearer: number; money: number; earned: number; spent: number; supplies: number; power: [number, number]
   infantry: number; vehicles: number; aircraft: number; dozers: number; trucks: number; hackers: number; army: number; value: number; home: number; idle: number; inside: number; making: number; stillHome: number; stillAway: number
-  buildings: number; factories: number; defences: number; centers: number; derricks: number; markets: number; zones: number; superweapons: number; unfinished: number
+  buildings: number; factories: number; defences: number; centers: number; derricks: number; markets: number; zones: number; superweapons: number; unfinished: number; /** Dollars a minute without supplies, and how many of them no gun guards against planes */ earns: number; bare: number
   built: [number, number]; lost: [number, number]; hitBy: Counts; killedUnits: Counts; killedBuildings: Counts; /** How many, against whom (0: on the way home), and where */ armies: [number, number, number, number][]; things: number[]
 }
 interface Minute { what: 'minute'; frame: number; minute: number; took: number; players: Stand[] }

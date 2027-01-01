@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+computer = { path = "../computer" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
 files = { path = "../files" }

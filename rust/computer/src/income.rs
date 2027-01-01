@@ -140,6 +140,10 @@ fn isPupil(w: &W, thing: ThingTemplateRef) -> bool {
 fn isHacker(w: &W, it: Obj) -> bool {
     w[it].m_ai.is_some_and(|ai| ai.class() == classes::HACK_INTERNET_AI_UPDATE)
 }
+/// A building that stands and shoots at planes
+pub fn isGunAgainstPlanes(w: &W, it: Obj) -> bool {
+    isStanding(w, it) && isGun(w, w[it].m_template)
+}
 fn isStanding(w: &W, it: Obj) -> bool {
     Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) && !w[it].isEffectivelyDead()
 }
@@ -308,7 +312,7 @@ impl AIPlayer {
     }
     /// The first place where something earns and no gun reaches the planes that come for it, when all such places together earn more than the level lets stand like that
     fn barePlace(w: &Now, this: Idx<AIPlayer>, earning: &Earning) -> Option<Coord3D> {
-        let guns = Player::objects(w, w[this].m_player).filter(|it| isStanding(w, *it) && isGun(w, w[*it].m_template)).map(|it| *w[it].getPosition());
+        let guns = Player::objects(w, w[this].m_player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition());
         let planned = Self::planned(w, this, isGun);
         let guns: Vec<Coord3D> = guns.chain(planned.iter().copied()).collect();
         let bare = w[this].m_income.m_earners.iter().filter(|it| !guns.iter().any(|gun| isNear(gun, &it.m_at, GUARDED)));
@@ -329,8 +333,7 @@ impl AIPlayer {
             far.map(Sqrt)
         };
         let safety = |at: &Coord3D| nearest(&mut others.iter().copied(), at).unwrap_or(0.0);
-        let guns: Vec<Coord3D> =
-            Player::objects(w, player).filter(|it| isStanding(w, *it) && isGun(w, w[*it].m_template)).map(|it| *w[it].getPosition()).collect();
+        let guns: Vec<Coord3D> = Player::objects(w, player).filter(|it| isGunAgainstPlanes(w, *it)).map(|it| *w[it].getPosition()).collect();
         // Hackers sit close to each other and count as one. What is only planned stands there already.
         let mut earners = Self::planned(w, this, Self::isForIncome);
         earners.extend(w[this].m_income.m_earners.iter().filter(|it| w.findObjectByID(it.m_id).is_some_and(|obj| isStanding(w, obj))).map(|it| it.m_at));

@@ -12,6 +12,8 @@ use world::{Idx, W, World};
 
 /// So far from the middle of his base somebody is still at home.
 const HOME: Real = 900.0;
+/// So near to a gun something is guarded.
+const GUARDED: Real = 250.0;
 
 /// What of a player is counted
 #[derive(Default)]
@@ -45,6 +47,9 @@ struct Has {
     zones: usize,
     superweapons: usize,
     unfinished: usize,
+    /// Dollars a minute that come without supplies, and how much of it stands where no gun hits planes
+    earns: usize,
+    bare: usize,
 }
 
 pub struct Look<T: Write> {
@@ -210,7 +215,7 @@ impl<T: Write> Look<T> {
                 text,
                 "{}{{\"player\":{me},\"enemy\":{},\"far\":{:.0},\"nearer\":{nearer},\"money\":{},\"earned\":{},\"spent\":{},\"supplies\":{supplies},\"power\":[{},{}],\
                  \"infantry\":{},\"vehicles\":{},\"aircraft\":{},\"dozers\":{},\"trucks\":{},\"hackers\":{},\"army\":{},\"value\":{},\"home\":{},\"idle\":{},\"inside\":{},\"making\":{},\"stillHome\":{},\"stillAway\":{},\
-                 \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\
+                 \"buildings\":{},\"factories\":{},\"defences\":{},\"centers\":{},\"derricks\":{},\"markets\":{},\"zones\":{},\"superweapons\":{},\"unfinished\":{},\"earns\":{},\"bare\":{},\
                  \"built\":[{},{}],\"lost\":[{},{}],\"hitBy\":{hitBy},\"killedUnits\":{},\"killedBuildings\":{},\"armies\":[{}],\"centersAt\":[{}],\"things\":[{}]}}",
                 if isFirst { "" } else { "," },
                 enemy.map_or("null".into(), |enemy| enemy.to_string()),
@@ -243,6 +248,8 @@ impl<T: Write> Look<T> {
                 has.zones,
                 has.superweapons,
                 has.unfinished,
+                has.earns,
+                has.bare,
                 score.m_totalUnitsBuilt,
                 score.m_totalBuildingsBuilt,
                 score.m_totalUnitsLost,
@@ -272,8 +279,12 @@ impl<T: Write> Look<T> {
     }
     fn count(&self, w: &W, player: Idx<Player>, base: &Coord3D) -> Has {
         let mut has = Has::default();
+        let guns: Vec<Coord3D> = Player::objects(w, player).filter(|obj| computer::isGunAgainstPlanes(w, *obj)).map(|obj| *w[obj].getPosition()).collect();
         for obj in Player::objects(w, player).filter(|obj| !w[*obj].isEffectivelyDead()) {
             let is = |kind: KindOfType| Object::isKindOf(w, obj, kind);
+            let earns = computer::earns(w, w[obj].m_template) as usize;
+            has.earns += earns;
+            has.bare += if guns.iter().any(|gun| distance(gun, w[obj].getPosition()) < GUARDED) { 0 } else { earns };
             if is(KindOfType::KINDOF_STRUCTURE) {
                 has.buildings += 1;
                 has.factories += is(KindOfType::KINDOF_FS_FACTORY) as usize;
