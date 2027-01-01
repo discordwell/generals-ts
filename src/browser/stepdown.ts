@@ -1,13 +1,12 @@
 // The better graphics (src/rust/enhance.ts) take the card time. Here the dearest step goes before a picture takes the card so long that fewer than 60 come in a second, and comes back when there has been room for it for a while.
 
-/** From everything to the least, the dearest first: light down to its first step, then the shapes, then the last of the light. Larger pictures need memory and hardly any time, so they stay. */
+/** From everything to the least, the dearest first: the light, then the shapes. Larger pictures need memory and hardly any time, so they stay. */
 export function stepsOf(most: number): number[] {
   const steps = [most]
   let shapes = most >> 4 & 15, light = most & 15
   const put = (): void => void steps.push(most & 0xf00 | shapes << 4 | light)
-  while (light > 1) (light--, put())
-  while (shapes > 0) (shapes--, put())
   while (light > 0) (light--, put())
+  while (shapes > 0) (shapes--, put())
   return steps
 }
 
@@ -25,6 +24,12 @@ const GOES = 500, COMES = 1500
 const PATIENCE = 10_000, MOST_PATIENCE = 300_000, STAYED = 120_000
 /** How many times as long a picture may take with a step, as long as nobody has seen it. */
 const UNKNOWN = 1.4
+/** Pictures that come so many times later than they should for so long are late, whatever the clock of the card says: it does not know of what the processor and the browser do for a step. */
+const LATE = 1.2, LATE_FOR = 2000
+/** They come sooner without a step when they need less than this part of the time. */
+const SOONER = 0.85
+/** So long a step stays away without which they came sooner; and for so long, twice as long each time, no step is suspected any more when they came no sooner without any. */
+const FORGOTTEN = 300_000, TRUSTED = 300_000, MOST_TRUSTED = 2_400_000
 
 export class StepDown {
   private readonly steps: number[]
@@ -34,6 +39,15 @@ export class StepDown {
   private changed = -Infinity
   private isComing = false
   private readonly last: number[] = []
+  private readonly gaps: number[] = []
+  /** Since when pictures have been late */
+  private late = -1
+  /** One step after the other goes, to see whether pictures come sooner then: from which one on, and how long it was from one picture to the next. */
+  private trial: { from: number; gap: number } | null = null
+  /** Until when it is known of a step that pictures come late with it, and of all that it is none of them. */
+  private readonly slow: number[]
+  private trusted = -Infinity
+  private trust = TRUSTED
   /** When there was no room for one step more */
   private crowded = 0
   private patience = PATIENCE
@@ -48,6 +62,7 @@ export class StepDown {
     const begin = this.steps.findIndex(step => (step & 0xf0) <= (first & 0xf0) && (step & 15) <= (first & 15))
     this.at = begin < 0 ? this.steps.length - 1 : begin
     this.worth = this.steps.map(() => UNKNOWN)
+    this.slow = this.steps.map(() => -Infinity)
   }
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light, from 0 to 1. */
@@ -69,32 +84,59 @@ export class StepDown {
     this.at = to
     this.leaving = null
     this.changed = now
-    this.last.length = 0
+    this.last.length = this.gaps.length = 0
   }
 
-  /** A picture took the card so many milliseconds, and there are `between` from one to the next. */
-  took(milliseconds: number, between: number, now: number): void {
-    const { at, last, steps, worth, old } = this
+  /** A picture took the card so many milliseconds, it came `gap` after the one before, and it should be `between`. */
+  took(milliseconds: number, gap: number, between: number, now: number): void {
+    const { at, last, gaps, steps, worth, old } = this
     if (this.leaving || now - this.changed < KNOWN) return
     if (last.push(milliseconds) > SEEN) last.shift()
+    if (gaps.push(gap) > SEEN) gaps.shift()
     if (last.length < SEEN) return
     const middle = last.toSorted((a, b) => a - b)[SEEN >> 1]!
+    // The mean, since a screen shows a picture for one turn or for two; without the longest, which something else may have held up.
+    const usual = (gaps.reduce((sum, gap) => sum + gap, 0) - Math.max(...gaps)) / (SEEN - 1), isLate = usual > LATE * between
+    if (!isLate) this.late = -1
+    else if (this.late < 0) this.late = now
     if (old) {
       const each = (at > old.at ? old.took / middle : middle / old.took) ** (1 / Math.abs(at - old.at))
       for (let i = Math.min(at, old.at); i < Math.max(at, old.at); i++) worth[i] = Math.min(Math.max(each, 1.05), 3)
       this.old = null
     }
-    if (at === 0 || middle * worth[at - 1]! > ROOM * between) this.crowded = now
-    if (middle > TOO_LONG * between && at < steps.length - 1) {
+    if (at === 0 || isLate || now < this.slow[at - 1]! || middle * worth[at - 1]! > ROOM * between) this.crowded = now
+    const isLast = at === steps.length - 1
+    if (middle > TOO_LONG * between && !isLast) {
       let to = at
       for (let rest = middle; to < steps.length - 1 && rest > TOO_LONG * between; to++) rest /= worth[to]!
       if (this.isComing && now - this.changed < STAYED) this.patience = Math.min(2 * this.patience, MOST_PATIENCE)
-      this.old = { at, took: middle }
-      this.leaving = { to, since: now }
+      this.trial = null
+      return this.leaveFor(to, middle, now)
+    }
+    if (this.trial) {
+      const { from, gap } = this.trial
+      if (usual < SOONER * gap) {
+        this.slow[at - 1] = now + FORGOTTEN
+        this.trial = null
+      } else if (!isLast) return this.leaveFor(at + 1, middle, now)
+      else {
+        this.trial = null
+        this.trusted = now + this.trust
+        this.trust = Math.min(2 * this.trust, MOST_TRUSTED)
+        return this.turnTo(from, now)
+      }
+    }
+    if (isLate && now - this.late > LATE_FOR && now > this.trusted && !isLast) {
+      this.trial = { from: at, gap: usual }
+      this.leaveFor(at + 1, middle, now)
     } else if (now - Math.max(this.crowded, this.changed) > this.patience) {
       this.old = { at, took: middle }
       this.turnTo(at - 1, now)
     }
+  }
+  private leaveFor(to: number, took: number, now: number): void {
+    this.old = { at: this.at, took }
+    this.leaving = { to, since: now }
   }
 }
 

@@ -15,14 +15,12 @@ export interface Chosen {
 }
 
 const PICTURES = 0x100
-/** Cards that have too little for the better light, and those that have enough for all of it, by their names. All others lie between. */
+/** Cards that have too little for all of the better shapes, by their names */
 const WEAK = /\bIntel.*\b(HD|UHD|Iris(?! *Xe)|GMA)\b|Mali|PowerVR|VideoCore|Adreno\D*[1-6]\d\d\b|GeForce (GT |MX|[2-8]\d\dM|9[1-4]\dM)|Radeon.*\b(HD|R[2-7]|Vega (3|6|8))\b|Apple A\d+ /i
-const STRONG = /Apple M(\d+ (Pro|Max|Ultra)|[3-9]|\d\d)|\bRTX\b|GTX (9[78]0|10[78]0|16\d0)|Radeon.*\bRX ([5-9]\d00|\d{4})|\bArc.* [AB]\d/i
-/** What a card begins with that nobody has measured yet, for a picture of so many points. What it can bear shows within seconds. */
+/** What a card begins with that nobody has measured yet, for a picture of so many points. The light costs the most and is out of it: it comes by and by where there is room, and nobody begins a game with pictures that come late. */
 function guess(card: string, points: number): number {
   const isLarge = points > 3e6 // A screen with fine points has about 5 million.
-  if (STRONG.test(card)) return 0xff
-  return WEAK.test(card) ? (isLarge ? 0x00 : 0x11) : isLarge ? 0xf2 : 0xff
+  return WEAK.test(card) ? (isLarge ? 0x00 : 0x10) : 0xf0
 }
 
 /** The browser says how much memory the machine has, in gigabytes, 8 at most, or nothing. Many cards have no other than that. */
@@ -43,9 +41,11 @@ export class Graphics {
   private asked: Chosen | null = null
   private most = 0
   private steps: StepDown | null = null
-  /** Milliseconds from one picture to the next: as it should be, and as the last ones came */
+  /** Milliseconds from one picture to the next: as it should be, as the last one came, and as the last ones did */
   private between = 1000 / 60
-  private gap = 0
+  private came = 1000 / 60
+  private gap = 1000 / 60
+  /** When the last picture was drawn. 0: there was nothing to show since. */
   private drawn = 0
   private last = 0
   private since = 0
@@ -59,7 +59,7 @@ export class Graphics {
     this.time = new CardTime(gl, milliseconds => {
       hear?.(milliseconds)
       // A fence does not know of what the card did while the picture was still being said. So when pictures come late and it is busy for most of the time, it is the card that is late.
-      this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.between, performance.now())
+      this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.came, this.between, performance.now())
     })
   }
   private get points(): number { return this.gl.drawingBufferWidth * this.gl.drawingBufferHeight }
@@ -94,12 +94,15 @@ export class Graphics {
     this.remember(borne)
     this.choose({ ...this.asked!, borne })
   }
+  /** Nothing has changed since the last picture, so none is drawn, and the next one is not late. */
+  rest(): void { this.drawn = 0 }
   /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds until the next one. */
   draw(draw: () => void, between: number): void {
     if (!this.steps && !this.isHeard) return draw()
     const now = performance.now()
     this.between = Math.max(between, 1000 / 60)
-    this.gap += (Math.min(now - this.drawn, 100) - this.gap) / 15
+    this.came = this.drawn > 0 ? Math.min(now - this.drawn, 100) : this.between
+    this.gap += (this.came - this.gap) / 15
     this.drawn = now
     this.time.begin()
     draw()

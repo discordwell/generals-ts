@@ -111,7 +111,9 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
     const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(tried ?? chosen, now)
-    if (what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork) && ++ticks % every === 0) {
+    const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
+    if (!isDue) graphics.rest()
+    else if (++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
       graphics.draw(() => player.draw(turns.phase, sight), every * step)
