@@ -16,6 +16,7 @@ use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
 use crate::enhance_snow::{self, Foot};
+use crate::enhance_tracks::Tracks;
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
@@ -221,6 +222,7 @@ pub struct Scene {
     pub frames: Frames,
     pub weather: Weather,
     pub ground: Option<Ground>,
+    pub tracks: Tracks,
     pub trees: Option<Trees>,
     pub shadows: Shadows,
     pub enhance: Enhance,
@@ -322,6 +324,7 @@ impl Scene {
             frames: Frames::default(),
             weather: Weather::default(),
             ground: None,
+            tracks: Tracks::default(),
             trees: None,
             shadows: Shadows::None,
             enhance: Enhance::default(),
@@ -530,6 +533,9 @@ impl Scene {
         }
         if let Some(trees) = &mut self.trees {
             trees.prepare(is_sampled);
+        }
+        if enhance.pictures >= 2 {
+            self.tracks.prepare();
         }
         gl::programs_to_come()
     }
@@ -792,6 +798,20 @@ impl Scene {
             gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
         }
         gl::bind_vertex_array(0);
+    }
+
+    /// Before a picture begins: what vehicles have pressed into the ground that this camera sees
+    pub fn press_tracks(&mut self, view: &View) {
+        let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
+        ground.own.pressed = self.tracks.press(view, self.view.time, ground);
+    }
+
+    /// And what they leave on roads and bridges, which are drawn already. False if the ground is the game's own: then its tracks are too.
+    pub fn draw_tracks(&mut self, view: &View) -> bool {
+        let Some(ground) = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance)) else { return false };
+        self.light.shed(0);
+        self.tracks.lay_dust(view, ground);
+        true
     }
 
     /// Over the water that is drawn and marked: `Light::mirror`
@@ -1186,7 +1206,9 @@ impl Scene {
         layers(&mut self.items, &mut self.board);
         self.effects.own.is_chosen = self.enhance.pictures >= 1;
         self.effects.own.is_on = self.effects.own.is_chosen && self.effects.own.is_there();
-        self.effects.choose(view, planes, wide, &mut self.items);
+        let ground = self.ground.as_ref().filter(|ground| ground.own.is_on(self.enhance));
+        let lumps = if ground.is_some() { self.tracks.lumps(view.time) } else { Vec::new() };
+        self.effects.choose(view, planes, wide, ground, &lumps, &mut self.items);
         self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 

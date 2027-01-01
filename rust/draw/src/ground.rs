@@ -26,7 +26,7 @@
 use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
-use crate::enhance_ground::{self, Own};
+use crate::enhance_ground::{self, Dust, Own};
 use crate::enhance_holes::{Hole, Holes};
 use crate::enhance_light::{self, FINE};
 use crate::enhance_snow::{self, Winter};
@@ -49,6 +49,9 @@ const EDGED: [f32; 2] = [0.6, 1.2];
 const LOWER: f32 = 3.0;
 /// How many of them one row of their table has
 const STRETCHED_A_ROW: usize = 512;
+/// So high above the ground what flies is still its dust.
+const DUSTY: f32 = 40.0;
+const SPRAY: Vector = [0.86, 0.91, 0.93];
 /// As many as `HeightMapRenderObjClass` looks at
 const LIGHTS: usize = 20;
 
@@ -60,6 +63,7 @@ const STRETCHED: u32 = 3; // the first one, how many; four places in the texture
 const THIRDS: u32 = 4; // how many; a Third for each, by rows. The old ones are gone.
 const BURNT: u32 = 7; // how many, and whether they have just happened; a Hole of enhance_holes.rs for each
 const OWN: u32 = 5; // how many tiles the map has; a Class of enhance_ground.rs for each. Before the cells
+const WET: u32 = 6; // for each corner a byte, filled up to whole words: whether it lies below water
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -162,8 +166,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, and of `lively` in enhance_ground.rs
-    places: [i32; 7],
+    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, of `lively` in enhance_ground.rs, and of the way to the tracks in enhance_tracks.rs
+    places: [i32; 8],
 }
 
 /// What a program is told: `said` in the shader
@@ -198,6 +202,8 @@ fn add(all: &mut Vec<Rect>, new: Rect) {
 pub struct Ground {
     pub head: Head,
     heights: Vec<u8>,
+    /// Empty: nobody has asked yet.
+    wet: Vec<u8>,
     sun: Sun,
     lamps: Vec<Light>,
     /// Corners whose light the card has to get anew
@@ -275,6 +281,7 @@ impl Ground {
                         }
                     }
                 }
+                WET => ground.wet = from.words(ground.heights.len().div_ceil(4))?.iter().flat_map(|word| word.to_le_bytes()).collect(),
                 _ => return None,
             }
         }
@@ -318,6 +325,7 @@ impl Ground {
         Some(Ground {
             head,
             heights: vec![0; (columns * rows) as usize],
+            wet: Vec::new(),
             sun: Sun::default(),
             lamps: Vec::new(),
             changed: Vec::new(),
@@ -602,6 +610,26 @@ impl Ground {
         place[2] + follows[0] * (down + (off - down) * follows[1]) * step
     }
 
+    /// Of the ground below this place, if it is ours and lies no deeper than dust rises: `Own::dust`. Water sprays.
+    pub fn dust_at(&self, [x, y, z]: Vector) -> Option<Dust> {
+        let Head { columns, rows, border, cell, .. } = self.head;
+        let [column, row] = [x, y].map(|k| (k / cell + border as f32) as i32);
+        if column < 0 || row < 0 || column >= columns as i32 - 1 || row >= rows as i32 - 1 || z - self.height_at(x, y) > DUSTY {
+            return None;
+        }
+        if self.wet.get((row as u32 * columns + column as u32) as usize).is_some_and(|&wet| wet != 0) {
+            return Some(Dust { colour: SPRAY, much: Some(1.0), lumps: 1.0 });
+        }
+        let [_, _, covers, last] = self.own_cells[(row as u32 * (columns - 1) + column as u32) as usize];
+        let first = self.own.dust(last >> 8 & 255);
+        // Where two kinds meet the one that covers more counts.
+        let upper = (0..4).map(|k| covers >> (8 * k) & 255).sum::<u32>();
+        if upper > 2 * 255 { self.own.dust(last >> 16 & 255).or(first) } else { first }
+    }
+    pub(crate) fn towards_sun(&self) -> [f32; 4] {
+        self.sun.towards()
+    }
+
     /// The slope over two cells
     fn normal(&self, column: u32, row: u32) -> Vector {
         let Head { cell, step, .. } = self.head;
@@ -831,6 +859,9 @@ impl Ground {
             if program.places[6] >= 0 {
                 gl::uniform4fv(program.places[6], &enhance_ground::lively(enhance.lively));
             }
+            if program.places[7] >= 0 {
+                gl::uniform4fv(program.places[7], &self.own.pressed.way);
+            }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
                     .iter()
@@ -928,7 +959,7 @@ pub(crate) fn sides(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
 }
 
 /// Whether anything of the box lies on the inner side.
-fn touches(plane: &[f32; 4], bounds: &[Vector; 2]) -> bool {
+pub(crate) fn touches(plane: &[f32; 4], bounds: &[Vector; 2]) -> bool {
     let farthest: Vector = std::array::from_fn(|k| if plane[k] > 0.0 { bounds[1][k] } else { bounds[0][k] });
     dot([plane[0], plane[1], plane[2]], farthest) + plane[3] > 0.0
 }
@@ -987,7 +1018,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively"].map(|name| gl::uniform(number, name)) }
+    Program { number, places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay"].map(|name| gl::uniform(number, name)) }
 }
 
 const BETWEEN: &str = "

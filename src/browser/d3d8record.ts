@@ -129,6 +129,12 @@ export class Recorder {
   }
   /** What lies on the ground, in the light of the map, is drawn from here on, or until here. */
   painted(isBegin: boolean): void { this.w[this.op(OP.PAINTED, 2)] = isBegin ? 1 : 0 }
+  /** The original's tracks of vehicles are drawn from here on, or until here. */
+  tracks(isBegin: boolean, time: number): void {
+    const at = this.op(OP.TRACKS, 3)
+    this.w[at] = isBegin ? 1 : 0
+    this.f[at + 1] = time
+  }
   /** The world is drawn. */
   done(): void { this.op(OP.DONE, 1) }
   /** The other worker needs it no more. */

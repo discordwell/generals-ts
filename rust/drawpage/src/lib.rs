@@ -241,6 +241,28 @@ pub extern "C" fn draw_ground(part: usize) {
     });
 }
 
+/// What vehicles press into the ground: so many stretches, a number and a `Row` of enhance_tracks.rs for each
+#[unsafe(no_mangle)]
+pub extern "C" fn add_tracks(count: usize) -> bool {
+    with(|scene, block| scene.tracks.tell(&mut Words(block), count).is_some())
+}
+
+/// The block is the `View` of the picture that comes next. No framebuffer stays bound.
+#[unsafe(no_mangle)]
+pub extern "C" fn press_tracks() {
+    with(|scene, block| {
+        if let Some(view) = first::<View>(block) {
+            scene.press_tracks(&view);
+        }
+    });
+}
+
+/// The block is a `View`. False: the original's tracks are to be seen.
+#[unsafe(no_mangle)]
+pub extern "C" fn draw_tracks() -> bool {
+    with(|scene, block| first::<View>(block).is_some_and(|view| scene.draw_tracks(&view)))
+}
+
 /// A bit for each of the kinds of ground that this map has and that we have drawn ourselves: `Kind` of the crate paint
 #[unsafe(no_mangle)]
 pub extern "C" fn own_grounds() -> u32 {

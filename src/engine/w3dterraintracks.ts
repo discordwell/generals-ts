@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DTerrainTracks.h, W3DTerrainTracks.cpp.
 
 import {
-  AABoxClass, Coord3D, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_FVF_XYZDUV1, G, IndexBufferClass_WriteLockClass, MAP_XY_FACTOR,
+  AABoxClass, Coord3D, Crate, D3DTS_WORLD, DX8IndexBufferClass, DX8VertexBufferClass, DX8VertexBufferClass_UsageType, DX8Wrapper, DX8_FVF_XYZDUV1, G, IndexBufferClass_WriteLockClass, MAP_XY_FACTOR,
   Matrix3D, PathfindLayerEnum, RenderObjClass, RenderObjClass_CLASSID_IMAGE3D, ShaderClass, SphereClass, Vector3, VertexBufferClass_WriteLockClass, VertexMaterialClass,
   VertexMaterialClass_PresetType, WW3D, WW3DAssetManager,
   type Drawable, type RenderInfoClass, type SceneClass, type TextureClass,
@@ -408,8 +408,13 @@ export class TerrainTracksRenderObjClassSystem {
 
   /** Draw all active track marks for this frame */
   flush(): void {
-    if (!this.m_usedModules) return // nothing to render
     if (ShaderClass.Is_Backface_Culling_Inverted()) return // don't render track marks in reflections.
+    Crate.tracks?.turn(true)
+    this.drawAll()
+    Crate.tracks?.turn(false)
+  }
+  private drawAll(): void {
+    if (!this.m_usedModules) return // nothing to render
     if (this.m_edgesToFlush >= 2) {
       this.fillVertexBuffer()
 

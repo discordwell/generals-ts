@@ -26,6 +26,8 @@ Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours
   itself. `alphaMode` MASK makes holes. Not taken: BLEND, colours of corners, what shines of itself, a second unfolding.
 - **The colour of the army:** in a material whose name ends in `_army` the alpha of the colour picture says how much of a point is the army's, from 0 to 1. Such places are painted light grey, with folds and seams: the army's colour is multiplied onto
   them. Without alpha all of the material is the army's. `alphaMode` stays OPAQUE.
+- **What a vehicle presses into the ground** says `tread` in the extras, beside `replaces`: `{ "width": 3.2, "apart": 12.6, "link": 1.5, "pattern": "pads" }`. Width of a tread or tyre, how far the middles of both sides are apart (0 for a bike) and the
+  length of a link are units of the game; the pattern is `bars`, `pads`, `chevrons` or `tyre`. `treads` is a list of such, of which the widest counts. Without it the game's model is measured ([better-graphics.md](better-graphics.md)).
 - **Faces:** up to 6,000 triangles for a soldier, 10,000 for a vehicle, 20,000 for a building. What is far away gets fewer by a program when the model is loaded. Few seams and few hard edges help it.
 - **Size:** no larger than the game's in any direction, and the same outline from where one plays, since players tell units and judge distances by it.
 - **No movements, no pattern, no picture of the game's in it.**

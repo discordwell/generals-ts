@@ -13,6 +13,7 @@ import { EffectRows, pictureOf } from './effectrows.ts'
 import type { OwnWish } from './ownmodels.ts'
 import { ownPuff } from './ownpuffs.ts'
 import { CrateGround } from './ground.ts'
+import { CrateTracks } from './tracks.ts'
 import { CrateTrees } from './trees.ts'
 
 /** The number of the shroud among the pictures: SHROUD of scene.rs */
@@ -174,12 +175,13 @@ export function installRows(tape: Recorder, ours: ReadonlyMap<string, OwnAddress
   Crate.rows = new CrateRows(tape, ours)
   Crate.ground = new CrateGround(tape)
   Crate.trees = new CrateTrees(tape)
+  Crate.tracks = new CrateTracks(tape, ours)
   if (G.TheTerrainRenderObject?.getMap()) Crate.ground.tell(G.TheTerrainRenderObject)
 }
 
 /** The crate has broken. Behind it the engine has to make anew what it has on the card, as when that was lost: it has left out much of it. */
 export function removeRows(): void {
-  Crate.rows = Crate.ground = Crate.trees = Crate.renew = null
+  Crate.rows = Crate.ground = Crate.trees = Crate.tracks = Crate.renew = null
   const manager = G.TheParticleSystemManager!
   for (const system of manager.getAllParticleSystems()) system.takeBack()
   manager.m_goneAway = []

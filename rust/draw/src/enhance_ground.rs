@@ -9,9 +9,11 @@ use paint::ground::{KINDS, Kind};
 use crate::enhance::Enhance;
 use crate::enhance_grass;
 use crate::enhance_snow;
+use crate::enhance_tracks::{Pressed, READ};
 use crate::format::Plain;
 use crate::gl;
 use crate::model::Words;
+use crate::pose::Vector;
 use crate::store::Table;
 
 /// Of the texture with all tiles, in squares of 4 by 4 points: no tile begins or ends inside of one.
@@ -20,7 +22,7 @@ const SQUARE: u32 = 4;
 const CELL: u32 = 32;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
-const ROW: u32 = 4;
+const ROW: u32 = 5;
 
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
@@ -28,6 +30,8 @@ const LOOKS: u32 = 8;
 const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
 const TURF: u32 = 11;
+/// enhance_snow.rs has 13.
+const PRESSED: u32 = 14;
 
 /// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter. Measured with tools/draw/outline.ts, so that units stand out as before. What grass has says enhance_grass.rs.
 fn grain(kind: Kind) -> f32 {
@@ -53,6 +57,32 @@ pub fn lively(asked: u32) -> [[f32; 4]; MOODS] {
 }
 fn mood(kind: Kind) -> usize {
     LIVELY.iter().position(|own| own.0 == kind).map_or(0, |at| at + 1)
+}
+
+/// What flies up from a ground: its colour; how much dust there is, as a part of what sand gives, or None where enhance_snow.rs says it; and how many lumps, as a part of all
+pub struct Dust {
+    pub colour: Vector,
+    pub much: Option<f32>,
+    pub lumps: f32,
+}
+
+/// What a vehicle does to it: what is left of its colour where it is pressed down, and how deep that goes.
+fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
+    match kind {
+        Some(Kind::Sand) => [0.87, 0.85, 0.83, 0.8],
+        Some(Kind::Dunes) => [0.88, 0.86, 0.84, 0.85],
+        // Dark and wet
+        Some(Kind::Earth) => [0.7, 0.66, 0.63, 0.8],
+        Some(Kind::Gravel) => [0.84, 0.82, 0.81, 0.42],
+        // Blades lie flat, and some of the earth below is seen.
+        Some(Kind::Grass) => [0.84, 0.75, 0.66, 0.4],
+        Some(Kind::Tufts) => [0.87, 0.81, 0.75, 0.6],
+        // What is blue in it comes from how it leans: enhance_snow.rs
+        Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.8],
+        Some(Kind::Concrete | Kind::Asphalt) => [0.95, 0.94, 0.93, 0.05],
+        None if is_laid => [0.95, 0.94, 0.93, 0.05],
+        None => [0.84, 0.82, 0.8, 0.5],
+    }
 }
 
 /// One of the map's tiles, as the page has seen it
@@ -171,6 +201,8 @@ pub struct Own {
     layers: Vec<Option<u32>>,
     /// How much of each kind has its other colour
     shares: Vec<f32>,
+    /// The tracks in this picture
+    pub pressed: Pressed,
 }
 
 impl Own {
@@ -271,13 +303,14 @@ impl Own {
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
                 if class.kind == Kind::Snow as u32 || class.kind == SNOWED {
-                    return match self.layer(Kind::Snow) {
+                    let [a, b, c, d] = match self.layer(Kind::Snow) {
                         Some(layer) => enhance_snow::row(layer, number, white, class.kind == SNOWED),
                         None => [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]],
                     };
+                    return [a, b, c, d, pressed(Some(Kind::Snow), false)];
                 }
                 let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else {
-                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]];
+                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.kind == LAID)];
                 };
                 // Patches are either of the one colour or of the other. Other grounds have one colour, and go only a little way from the other one.
                 let back = match kind {
@@ -290,12 +323,28 @@ impl Own {
                     [r, g, b, class.broad],
                     [u, v, w, back],
                     [mood(kind) as f32, 0.0, 0.0, 0.0],
+                    pressed(Some(kind), false),
                 ]
             })
             .collect();
         let table = self.table.get_or_insert_with(|| Table::new(ROW, gl::RGBA32F));
         table.grow(self.classes.len() as u32);
         table.put(0, &rows);
+    }
+
+    /// None: nobody knows what flies up from this class.
+    pub fn dust(&self, number: u32) -> Option<Dust> {
+        let class = self.class(number)?;
+        let (much, lumps, pale) = match *KINDS.get(class.kind as usize)? {
+            Kind::Sand | Kind::Dunes => (1.0, 0.8, 0.3),
+            Kind::Earth => (0.75, 1.0, 0.2),
+            Kind::Tufts => (0.7, 0.8, 0.3),
+            Kind::Gravel => (0.55, 0.6, 0.3),
+            Kind::Grass => (0.35, 0.6, 0.15),
+            Kind::Concrete | Kind::Asphalt => (0.3, 0.0, 0.4),
+            Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9 }),
+        };
+        Some(Dust { colour: class.middle.map(|k| k + (1.0 - k) * pale), much: Some(much), lumps })
     }
 
     pub fn is_on(&self, enhance: Enhance) -> bool {
@@ -311,13 +360,14 @@ impl Own {
             (SLOPES, gl::TEXTURE_2D_ARRAY, slopes),
             (WIDE, gl::TEXTURE_2D, wide),
             (TURF, gl::TEXTURE_2D, turf),
+            (PRESSED, gl::TEXTURE_2D, self.pressed.texture),
         ] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(target, texture);
         }
     }
 
-    pub const UNITS: [(&str, u32); 5] = [("classes", CLASSES), ("looks", LOOKS), ("slopes", SLOPES), ("wide", WIDE), ("turf", TURF)];
+    pub const UNITS: [(&str, u32); 6] = [("classes", CLASSES), ("looks", LOOKS), ("slopes", SLOPES), ("wide", WIDE), ("turf", TURF), ("pressed", PRESSED)];
 }
 
 /// Four fields of soft hills, none like the other
@@ -362,10 +412,11 @@ pub const VERTEX: &str = "
 #endif
 ";
 
-/// A class is four rows: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for patches 2 and how much has the other one, for grass
-/// what enhance_grass.rs says; its place in `lively`.
+/// A class is five texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for patches 2 and how much has the other one, for grass
+/// what enhance_grass.rs says; its place in `lively`; `pressed`.
 const PIXEL: &str = "
 #ifdef OWN
+uniform sampler2D classes;
 uniform highp sampler2DArray looks; // grain, tone, height, worlds
 uniform highp sampler2DArray slopes;
 uniform sampler2D wide;
@@ -415,6 +466,14 @@ Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
   return snowOn(theirs, textureGrad(tiles, tile, 5. * tileRight, 5. * tileDown).rgb, ours(kind, -2. - kind[0].x));
 }
 
+/// A vehicle has driven here (enhance_tracks.rs). What lies high crumbles at the edge of its track, in the bed the grains are pressed flat, and beside it lies loose what was pushed out.
+void press(inout Soil soil, vec4 track, float whose) {
+  vec4 how = whose < 0. ? vec4(.84, .82, .8, .5) : texelFetch(classes, ivec2(4, int(whose)), 0);
+  float height = track.z + .35 * (soil.height - .5) * min(1., 4. * abs(track.z)) * how.a, bed = clamp(-height * 1.3, 0., 1.), rim = clamp(height * 1.4, 0., 1.);
+  soil.lean = soil.lean * (1. - .75 * bed * min(how.a, 1.)) + vec3(track.xy * how.a, 0.);
+  soil.colour *= mix(vec3(1.), how.rgb, bed) * (1. + .1 * rim * min(how.a, 1.));
+}
+
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
 /// the other way round.
 float edge(float share, float below, float above, float way) {
@@ -441,7 +500,7 @@ void lookAround() {
 ";
 
 pub fn pixel() -> String {
-    PIXEL.replace("GRASS", &enhance_grass::pixel()).replace("MOODS", &MOODS.to_string())
+    format!("#ifdef OWN\n{READ}#endif\n{PIXEL}").replace("GRASS", &enhance_grass::pixel()).replace("MOODS", &MOODS.to_string())
 }
 
 /// The colour of a point, in the place of what ground.rs does without this
@@ -459,10 +518,13 @@ pub const PIXEL_COLOUR: &str = "
   }
 #endif
   Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy, lean);
+  vec4 track = pressedAt(world.xy);
+  if (track.a > 0.) press(soil, track, firstClass[0].z);
   float share = 1.;
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw, lean);
+    if (track.a > 0.) press(upper, track, secondClass[0].z);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
   }

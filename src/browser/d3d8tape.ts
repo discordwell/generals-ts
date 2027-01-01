@@ -119,13 +119,15 @@ export const OP = {
   WATER: 72,
   /** 1: what is drawn from here on lies on the ground and has the light of the map in the colours of its corners. 0: until here. */
   PAINTED: 75,
+  /** 1: what is drawn from here on are the tracks of vehicles as the original has them, and the crate may have its own in their place. 0: until here. f milliseconds of the game's clock. */
+  TRACKS: 73,
   /** The world is drawn, and what comes now lies flat on the screen. */
   DONE: 71,
 } as const
 
-/** The functions of rust/drawpage by their numbers on the tape. Of the last one the crate hears only when our file is there: ownmodels.ts. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
-export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects', 'set_trees', 'tell_puff', 'set_own'] as const
-export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8, TREES: 9, PUFF: 10, OWN: 11 } as const
+/** The functions of rust/drawpage by their numbers on the tape. Of set_own the crate hears only when our file is there: ownmodels.ts. Behind the first one the crate knows nothing any more: so it begins, also after the card was lost. */
+export const TOLD = ['restart', 'add_model', 'add_animation', 'add_skin', 'set_weather', 'set_ground', 'set_shadows', 'take_frame', 'take_effects', 'set_trees', 'tell_puff', 'set_own', 'add_tracks'] as const
+export const TELL = { RESTART: 0, MODEL: 1, ANIMATION: 2, SKIN: 3, WEATHER: 4, GROUND: 5, SHADOWS: 6, FRAME: 7, EFFECTS: 8, TREES: 9, PUFF: 10, OWN: 11, TRACKS: 12 } as const
 
 /** Milliseconds, by the clock of the engine's worker. */
 type Time = number

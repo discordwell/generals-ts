@@ -5,7 +5,7 @@ import {
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
   RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
-import type { Theirs } from '../formats/ownmodel.ts'
+import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
 
 /** Flags of a mesh: rust/draw/src/model.rs */
@@ -87,8 +87,8 @@ export interface Sink {
   addOwn?(model: number, own: OwnAddress, theirs: Theirs): void
 }
 
-/** Where a model of our own lies, and the movements of our men, if it is one: docs/own-models.md */
-export interface OwnAddress { address: string; men: string | null }
+/** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md */
+export interface OwnAddress { address: string; men: string | null; tread: OwnTread | null }
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */
 export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
 

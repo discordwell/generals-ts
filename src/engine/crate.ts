@@ -2,7 +2,7 @@
 //
 // src/browser/rows.ts puts itself in when another worker draws. Without it `Crate.rows` stays null, and all is drawn here.
 
-import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, Vector3, W3DTreeBuffer } from './all.ts'
+import type { AABoxClass, BaseHeightMapRenderObjClass, Drawable, HAnimClass, Line3DClass, ParticleSystem, RenderObjClass, RTS3DScene, SegmentedLineClass, SnowManager, ThingTemplate, W3DModelDraw, Vector3, W3DTreeBuffer } from './all.ts'
 
 /** Where in the picture the crate has its turn. */
 export const Stage = {
@@ -89,12 +89,23 @@ export interface TreeRows {
   drawSpots(): void
 }
 
+/** What vehicles press into the ground with "Graphics: Upscaled". The original's tracks are recorded as ever, and the card says which of both it shows. */
+export interface TrackRows {
+  /** `whose` vehicle stands at another place, and somebody sees it. `picture`: that of its tread, by its rules. */
+  leave(whose: W3DModelDraw, picture: string): void
+  /** It goes on somewhere else, unseen or through the air. */
+  lift(whose: W3DModelDraw): void
+  /** What is drawn from here on, or until here, are the tracks of the original. */
+  turn(isBegin: boolean): void
+}
+
 export const Crate = {
   /** It forgets all that it knows. The next game has other models, and lets the textures of this one go. */
   renew: null as (() => void) | null,
   rows: null as Rows | null,
   ground: null as GroundRows | null,
   trees: null as TreeRows | null,
+  tracks: null as TrackRows | null,
   /** Whether the crate draws it in this picture. */
   has: (robj: RenderObjClass): boolean => Crate.rows !== null && robj.In_Crate,
 }

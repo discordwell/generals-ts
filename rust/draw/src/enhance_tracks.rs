@@ -1,0 +1,593 @@
+//! "Upscaled", pictures from step 2 on: the tracks of vehicles, pressed into our own ground and not laid upon it.
+//!
+//! src/browser/tracks.ts says for each vehicle the stretches that it drives or turns (`Row`). They stay for minutes, and where there are too many the oldest go first, softly. For each picture those in sight are drawn into a
+//! picture of their own: how the ground leans there, and how deep it is pressed. The pixel of the ground (enhance_ground.rs) reads it and does with it what its kind of ground does, so colour, grain and light are those of the
+//! ground that is there. Where a place of the map lies in that picture follows from its column and row alone (`Pressed::way`), as if the ground were flat: nothing can lie a little beside, and nothing shines through a hill.
+//!
+//! On roads and bridges, which the ground does not draw, a little dust is laid over them.
+
+use std::collections::{BTreeMap, VecDeque};
+
+use crate::enhance_light::Sheet;
+use crate::format::Plain;
+use crate::gl;
+use crate::ground::{Ground, sides, touches};
+use crate::model::Words;
+use crate::pose::Vector;
+use crate::scene::View;
+use crate::store::Table;
+
+/// So many there are at once, MOST in tracks.ts.
+const ROWS: usize = 1 << 16;
+/// So many lie in one row of the table, and have so many texels each.
+const ACROSS: usize = 128;
+const TEXELS: usize = 3;
+/// The map in squares of this side, and so many of them in each, the newest: the last ones of them go softly. It is what keeps a picture from costing more, however many drive.
+const SQUARE: f32 = 160.0;
+const MOST: usize = 700;
+const FADING: usize = 200;
+/// How far beside the place where it begins somebody's stretch may still reach
+const REACH: f32 = 45.0;
+/// Milliseconds for which a track is as it was, and until it is gone
+const FRESH: f32 = 150_000.0;
+const GONE: f32 = 600_000.0;
+/// Pieces into which a stretch is cut for its bend
+const CUTS: u32 = 8;
+/// The picture shows so much more than the camera does, for ground that lies higher or lower than in its middle.
+const WIDER: f32 = 1.16;
+
+/// A stretch: from where to where a vehicle has gone, or how it has turned.
+#[repr(C)]
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Row {
+    from: Vector,
+    /// Milliseconds of the game's clock, at its end
+    time: u32,
+    to: Vector,
+    /// So far the vehicle had driven before, for the links to go on
+    along: f32,
+    /// Which way it looked at the beginning, with all whole turns that it has made, and how far it has turned since
+    angle: f32,
+    turned: f32,
+    /// How far a tread lies to the side (8 to a unit of the map), half its width (32), half its length (8), and from link to link (32)
+    tread: [u8; 4],
+    /// How much of it is there at the beginning and at the end, how much it slips sideways there, 4 bits each, and then 3 bits for the pattern, 2 for `Lies`, 1 if it turned on the spot, and 1 if it had stood before
+    how: [u8; 4],
+}
+impl Plain for Row {}
+const _: () = assert!(size_of::<Row>() == TEXELS * 16);
+
+impl Row {
+    fn lies(&self) -> u8 {
+        self.how[3] >> 3 & 3
+    }
+    fn starts(&self) -> bool {
+        self.how[3] >> 6 & 1 != 0
+    }
+
+    /// Earth that the treads throw up behind them when they start: where each lump is so many seconds later, how large it is, and its number. It lies on the ground again within a second.
+    fn lumps(&self, seconds: f32) -> impl Iterator<Item = (Vector, f32, u32)> {
+        let way = [self.to[0] - self.from[0], self.to[1] - self.from[1]];
+        let far = way[0].hypot(way[1]).max(0.1);
+        let ahead = way.map(|k| k / far);
+        let [aside, wide, long, _] = self.tread;
+        let (aside, wide, long) = (aside as f32 / 8.0, wide as f32 / 32.0, long as f32 / 8.0);
+        let seed = self.time ^ self.from[0].to_bits() ^ self.from[1].to_bits().rotate_left(13);
+        let chance =
+            move |lump: u32, which: u32| ((seed ^ (lump * 16 + which).wrapping_mul(0x9e37_79b1)).wrapping_mul(0x85eb_ca77) >> 12) as f32 / (1 << 20) as f32;
+        let from = self.from;
+        (0..LUMPS).filter_map(move |lump| {
+            let age = seconds - 0.35 * chance(lump, 0);
+            let (up, back, side) = (9.0 + 13.0 * chance(lump, 1), -(5.0 + 14.0 * chance(lump, 2)), 8.0 * (chance(lump, 3) - 0.5));
+            let height = (up - 0.5 * FALLS * age) * age;
+            if age < 0.0 || height < 0.0 {
+                return None;
+            }
+            let along = -0.8 * long + back * age;
+            let across = if lump % 2 == 0 { aside } else { -aside } + wide * (2.0 * chance(lump, 4) - 1.0) + side * age;
+            let place = [from[0] + ahead[0] * along - ahead[1] * across, from[1] + ahead[1] * along + ahead[0] * across, from[2] + 0.4 + height];
+            Some((place, 0.9 + 1.5 * chance(lump, 5) + 1.2 * age, seed.wrapping_add(lump)))
+        })
+    }
+}
+/// So many lumps of earth, and how fast they fall
+const LUMPS: u32 = 16;
+const FALLS: f32 = 42.0;
+/// What lies there, by `Row::lies`: the ground, a road, a road of earth, a bridge
+const BRIDGE: u8 = 3;
+
+/// The picture of all tracks in sight, and the rows that lead from a place of the map into it: x, y and by what both are divided, for its column, its row and 1
+#[derive(Clone, Copy, Default)]
+pub struct Pressed {
+    pub texture: u32,
+    pub way: [[f32; 4]; 3],
+}
+
+struct Programs {
+    press: Program,
+    dust: Program,
+    array: u32,
+    list: u32,
+}
+struct Program {
+    number: u32,
+    said: i32,
+}
+const SAID: usize = 7;
+
+#[derive(Default)]
+pub struct Tracks {
+    rows: Vec<Row>,
+    /// Which one it is of all that there ever were
+    numbers: Vec<u32>,
+    newest: u32,
+    table: Option<Table>,
+    /// Rows of the table that the card has not got yet
+    changed: Vec<bool>,
+    squares: BTreeMap<[i16; 2], VecDeque<u32>>,
+    programs: Option<Programs>,
+    sheet: Option<Sheet>,
+    /// Who has started within the last second or so, for the earth that flies
+    starts: Vec<Row>,
+    /// Of this picture: a row's place and how much of it is still there, those on roads and bridges last
+    seen: Vec<[u32; 2]>,
+    laid: Vec<[u32; 2]>,
+    camera: [[f32; 4]; 4],
+    /// Nothing has changed since the picture was drawn with this camera, at this time.
+    drawn: Option<([[f32; 4]; 4], f32)>,
+}
+
+fn square_of(row: &Row) -> [i16; 2] {
+    [0, 1].map(|k| (row.from[k] / SQUARE).floor() as i16)
+}
+
+impl Tracks {
+    /// New stretches, and those that go on: a number and a `Row` for each
+    pub fn tell(&mut self, from: &mut Words, count: usize) -> Option<()> {
+        for _ in 0..count {
+            let number = from.word()?;
+            let row = from.rows::<Row>(1)?[0];
+            self.take(number, row);
+        }
+        self.drawn = None;
+        Some(())
+    }
+
+    fn take(&mut self, number: u32, row: Row) {
+        if self.rows.is_empty() {
+            self.rows = vec![Row::default(); ROWS];
+            self.numbers = vec![u32::MAX; ROWS];
+            self.changed = vec![false; ROWS / ACROSS];
+        }
+        if self.newest.saturating_sub(number) as usize >= ROWS {
+            return;
+        }
+        self.newest = self.newest.max(number);
+        let at = number as usize % ROWS;
+        if self.numbers[at] != number {
+            if row.starts() && self.starts.len() < 64 {
+                self.starts.push(row);
+            }
+            if self.numbers[at] != u32::MAX
+                && let Some(square) = self.squares.get_mut(&square_of(&self.rows[at]))
+            {
+                square.retain(|&other| other as usize != at);
+            }
+            self.numbers[at] = number;
+            let square = self.squares.entry(square_of(&row)).or_default();
+            square.push_back(at as u32);
+            if square.len() > MOST
+                && let Some(oldest) = square.pop_front()
+            {
+                self.numbers[oldest as usize] = u32::MAX;
+            }
+        }
+        self.rows[at] = row;
+        self.changed[at / ACROSS] = true;
+    }
+
+    pub fn prepare(&mut self) {
+        self.programs.get_or_insert_with(build);
+    }
+
+    /// Which are in sight, and how much of each is there by now
+    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32) {
+        self.seen.clear();
+        self.laid.clear();
+        let planes = sides(camera);
+        for (square, rows) in &self.squares {
+            let low = square.map(|k| k as f32 * SQUARE - REACH);
+            let bounds = [[low[0], low[1], -50.0], [low[0] + SQUARE + 2.0 * REACH, low[1] + SQUARE + 2.0 * REACH, 260.0]];
+            if !planes.iter().all(|plane| touches(plane, &bounds)) {
+                continue;
+            }
+            for (rank, &at) in rows.iter().rev().enumerate() {
+                let row = &self.rows[at as usize];
+                let age = now - row.time as f32;
+                let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
+                let left = ((GONE - age) / (GONE - FRESH)).min((MOST - rank) as f32 / FADING as f32).min((1.0 - old) * 8.0).clamp(0.0, 1.0);
+                if left <= 0.0 {
+                    continue;
+                }
+                let entry = [at, (left * 65535.0) as u32];
+                if row.lies() != BRIDGE {
+                    self.seen.push(entry);
+                }
+                if row.lies() != 0 {
+                    self.laid.push(entry);
+                }
+            }
+        }
+        // The newest lie on top.
+        for list in [&mut self.seen, &mut self.laid] {
+            list.reverse();
+        }
+    }
+
+    /// Before anything of a picture is drawn into the world: the tracks in sight, as seen by this camera. Whoever has bound a framebuffer binds it again.
+    pub fn press(&mut self, view: &View, now: f32, ground: &Ground) -> Pressed {
+        if self.rows.is_empty() {
+            return Pressed::default();
+        }
+        let way = flattened(view, ground);
+        if self.drawn.is_none_or(|(camera, time)| camera != view.camera || (now - time).abs() > 500.0) {
+            self.drawn = Some((view.camera, now));
+            self.camera = view.camera;
+            self.look(&view.camera, now);
+            self.send();
+            if !self.seen.is_empty() {
+                self.draw_pressed(way, view);
+            }
+        }
+        // Where nothing leads into it nobody looks.
+        self.sheet.as_ref().filter(|_| !self.seen.is_empty()).map_or_else(Pressed::default, |sheet| Pressed { texture: sheet.texture, way })
+    }
+
+    fn send(&mut self) {
+        gl::active_texture(gl::TEXTURE0);
+        let table = self.table.get_or_insert_with(|| Table::new((ACROSS * TEXELS) as u32, gl::RGBA32UI));
+        if table.grow((ROWS / ACROSS) as u32) {
+            self.changed.fill(true);
+        }
+        let mut at = 0;
+        while at < self.changed.len() {
+            let count = self.changed[at..].iter().take_while(|&&changed| changed).count();
+            if count > 0 {
+                table.put(at as u32, &self.rows[at * ACROSS..(at + count) * ACROSS]);
+                self.changed[at..at + count].fill(false);
+            }
+            at += count.max(1);
+        }
+    }
+
+    fn draw_pressed(&mut self, way: [[f32; 4]; 3], view: &View) {
+        let size = [view.viewport[2].max(1), view.viewport[3].max(1)];
+        if self.sheet.as_ref().is_none_or(|sheet| sheet.size != size) {
+            if let Some(old) = self.sheet.replace(Sheet::new(gl::RGBA8, gl::COLOR_ATTACHMENT0, size)) {
+                old.free();
+            }
+        }
+        let Some(sheet) = &self.sheet else { return };
+        gl::bind_framebuffer(gl::FRAMEBUFFER, sheet.frame);
+        gl::viewport(0, 0, size[0], size[1]);
+        gl::color_mask(gl::COLOUR | gl::ALPHA);
+        gl::clear_color(0.0, 0.0, 0.0, 0.0);
+        gl::clear(gl::COLOR_BUFFER_BIT);
+        gl::disable(gl::DEPTH_TEST);
+        gl::enable(gl::BLEND);
+        gl::blend_func(gl::ONE, gl::ONE_MINUS_SRC_ALPHA);
+        let said = [way[0], way[1], way[2], [0.0; 4], [0.0; 4], [0.0; 4], [0.0; 4]];
+        self.run(false, &said);
+        gl::color_mask(gl::COLOUR);
+        gl::disable(gl::BLEND);
+    }
+
+    /// What flies now, for the effects
+    pub fn lumps(&mut self, now: f32) -> Vec<(Vector, f32, u32)> {
+        self.starts.retain(|row| now - (row.time as f32) < 1500.0);
+        self.starts.iter().flat_map(|row| row.lumps((now - row.time as f32) / 1000.0)).collect()
+    }
+
+    /// Over the roads and bridges that are drawn
+    pub fn lay_dust(&mut self, view: &View, ground: &Ground) {
+        if self.laid.is_empty() || self.table.is_none() {
+            return;
+        }
+        let [x, y, width, height] = view.viewport;
+        gl::viewport(x, y, width, height);
+        gl::enable(gl::DEPTH_TEST);
+        gl::depth_func(gl::LEQUAL);
+        gl::depth_mask(0);
+        gl::enable(gl::BLEND);
+        gl::blend_func(gl::DST_COLOR, gl::SRC_COLOR);
+        gl::active_texture(gl::TEXTURE0 + 1);
+        gl::bind_texture(gl::TEXTURE_2D, ground.corners);
+        let head = ground.head;
+        let mut said = [[0.0; 4]; SAID];
+        said[..4].copy_from_slice(&view.camera);
+        said[4] = view.place;
+        said[5] = [head.border as f32, head.cell, head.step, 0.0];
+        said[6] = ground.towards_sun();
+        self.run(true, &said);
+        gl::depth_mask(1);
+        gl::disable(gl::BLEND);
+    }
+
+    fn run(&mut self, is_dust: bool, said: &[[f32; 4]; SAID]) {
+        let Some(table) = &self.table else { return };
+        let programs = self.programs.get_or_insert_with(build);
+        let (program, list) = if is_dust { (&programs.dust, &self.laid) } else { (&programs.press, &self.seen) };
+        gl::active_texture(gl::TEXTURE0);
+        gl::bind_texture(gl::TEXTURE_2D, table.texture);
+        gl::use_program(program.number);
+        gl::uniform4fv(program.said, said);
+        gl::bind_vertex_array(programs.array);
+        gl::bind_buffer(gl::ARRAY_BUFFER, programs.list);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&list[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, list);
+        gl::draw_elements_instanced(gl::TRIANGLES, 12 * CUTS, gl::UNSIGNED_SHORT, 0, list.len() as u32);
+        gl::bind_vertex_array(0);
+    }
+}
+
+/// The camera's own way of a place to the picture, for places that all lie as high as the ground in its middle
+pub(crate) fn flattened(view: &View, ground: &Ground) -> [[f32; 4]; 3] {
+    let [across, up, _, away] = view.camera;
+    let mut height = 0.0;
+    for _ in 0..3 {
+        // Where the middle of the picture meets the ground
+        let far = (height - view.eye[2]) / if away[2].abs() > 0.05 { away[2] } else { -0.05 };
+        height = ground.height_at(view.eye[0] + far * away[0], view.eye[1] + far * away[1]);
+    }
+    let flat = |row: [f32; 4], k: f32| [row[0] * k, row[1] * k, row[2] * height * k + row[3] * k, 0.0];
+    [flat(across, 1.0 / WIDER), flat(up, 1.0 / WIDER), flat(away, 1.0)]
+}
+
+fn build() -> Programs {
+    let program = |is_dust: bool| {
+        let head = format!(
+            "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n{}",
+            if is_dust { "#define DUST\n" } else { "" }
+        );
+        let vertex = VERTEX
+            .replace("SAID", &SAID.to_string())
+            .replace("CUTS", &CUTS.to_string())
+            .replace("ACROSS", &ACROSS.to_string())
+            .replace("BRIDGE", &BRIDGE.to_string());
+        let number = gl::program(&format!("{head}{vertex}"), &format!("{head}{}", PIXEL.replace("SAID", &SAID.to_string())));
+        gl::use_program(number);
+        for (name, unit) in [("rows", 0), ("corners", 1)] {
+            let place = gl::uniform(number, name);
+            if place >= 0 {
+                gl::uniform1i(place, unit);
+            }
+        }
+        Program { number, said: gl::uniform(number, "said") }
+    };
+    let array = gl::create_vertex_array();
+    gl::bind_vertex_array(array);
+    let corners: Vec<u16> = (0..2u16)
+        .flat_map(|side| (0..CUTS as u16).map(move |cut| 2 * (side * (CUTS as u16 + 1) + cut)))
+        .flat_map(|first| [0, 1, 2, 2, 1, 3].map(|corner| first + corner))
+        .collect();
+    gl::buffer(gl::ELEMENT_ARRAY_BUFFER, &corners);
+    let list = gl::create_buffer();
+    gl::bind_buffer(gl::ARRAY_BUFFER, list);
+    gl::enable_vertex_attrib_array(0);
+    gl::vertex_attrib_i_pointer(0, 2, gl::UNSIGNED_INT, 8, 0);
+    gl::vertex_attrib_divisor(0, 1);
+    gl::bind_vertex_array(0);
+    Programs { press: program(false), dust: program(true), array, list }
+}
+
+const VERTEX: &str = "
+uniform highp usampler2D rows; // Row
+uniform vec4 said[SAID]; // the way into the picture; or the camera, the place of the picture, the ground, the sun
+uniform sampler2D corners;
+layout(location=0) in uvec2 which; // its place, and how much of it is there
+out vec2 at; // across the tread, and along it, in units of the map
+out vec2 there; // how much of it is there, how much it slips
+out vec2 world;
+out vec2 ahead;
+flat out vec4 tread; // half its width, half its length, from link to link, the pattern
+flat out ivec2 how; // whether it turned on the spot, what lies there
+
+float heightAt(vec2 place) {
+  vec2 cell = clamp(place / said[5].y + said[5].x, vec2(0.), vec2(textureSize(corners, 0) - 1) - .001), part = fract(cell);
+  ivec2 corner = ivec2(cell);
+  vec4 heights = vec4(texelFetch(corners, corner, 0).a, texelFetch(corners, corner + ivec2(1, 0), 0).a, texelFetch(corners, corner + ivec2(0, 1), 0).a, texelFetch(corners, corner + ivec2(1), 0).a);
+  return 255. * said[5].z * mix(mix(heights.x, heights.y, part.x), mix(heights.z, heights.w, part.x), part.y);
+}
+
+void main() {
+  ivec2 texel = ivec2(3 * (int(which.x) % ACROSS), int(which.x) / ACROSS);
+  uvec4 a = texelFetch(rows, texel, 0), b = texelFetch(rows, texel + ivec2(1, 0), 0), c = texelFetch(rows, texel + ivec2(2, 0), 0);
+  vec3 from = uintBitsToFloat(a.xyz), to = uintBitsToFloat(b.xyz);
+  float along = uintBitsToFloat(b.w), angle = uintBitsToFloat(c.x), turned = uintBitsToFloat(c.y);
+  vec4 size = vec4(c.zzzz >> uvec4(0, 8, 16, 24) & 255u) / vec4(8., 32., 8., 32.);
+  vec2 ends = vec2(c.ww >> uvec2(0, 8) & 255u) / 255., slips = vec2(c.ww >> uvec2(16, 20) & 15u) / 15.;
+  bool isSmear = (c.w >> 29 & 1u) != 0u;
+  tread = vec4(size.yzw, float(c.w >> 24 & 7u));
+  how = ivec2(isSmear, c.w >> 27 & 3u);
+
+  // Two strips, one for each tread, along which a vertex is to the left and then to the right
+  int vertex = gl_VertexID % (2 * CUTS + 2);
+  float side = gl_VertexID < 2 * CUTS + 2 ? -1. : 1., t = float(vertex >> 1) / float(CUTS), edge = float(vertex & 1) * 2. - 1.;
+  vec2 way = to.xy - from.xy, place;
+  float far = length(way), slip = mix(slips.x, slips.y, t), much = mix(ends.x, ends.y, t) * float(which.y) / 65535.;
+  if (isSmear) {
+    // As wide as the tread is long. It is there before and behind the turn too, half as wide as it is.
+    float beyond = .7 * size.y / size.z;
+    angle += turned * t + (2. * t - 1.) * beyond * (turned < 0. ? -1. : 1.);
+    place = mix(from.xy, to.xy, t);
+    much *= smoothstep(0., .1, min(t, 1. - t)) * min(1., abs(turned) * size.z / size.y);
+  } else {
+    vec2 begins = vec2(cos(angle), sin(angle)), ends = vec2(cos(angle + turned), sin(angle + turned));
+    float s = 1. - t, back = dot(way, begins + ends) < 0. ? -far : far;
+    place = from.xy * s * s * (1. + 2. * t) + to.xy * t * t * (3. - 2. * t) + back * s * t * (s * begins - t * ends);
+    angle += turned * t;
+  }
+  ahead = vec2(cos(angle), sin(angle));
+  vec2 left = vec2(-ahead.y, ahead.x);
+  place += left * side * size.x;
+  if (isSmear) {
+    at = vec2(edge * 1.25 * size.z, angle);
+    place += ahead * at.x;
+  } else {
+    // The inner side of a bend goes less far.
+    at = vec2(edge * size.y * (1.6 + .5 * slip), along + t * far - side * size.x * angle);
+    place += left * at.x;
+  }
+  there = vec2(much, slip);
+  world = place;
+  // A single track is no two.
+  if (size.x == 0. && side > 0.) { gl_Position = vec4(0., 0., 2., 1.); return; }
+#ifdef DUST
+  float height = how.y == BRIDGE ? mix(from.z, to.z, t) + .3 : heightAt(place) + .5;
+  vec4 o = vec4(place, height, 1.), P = vec4(dot(o, said[0]), dot(o, said[1]), dot(o, said[2]), dot(o, said[3])), V = said[4];
+  P.xy = vec2(P.x + V.x * P.w, V.w * (P.y - V.y * P.w));
+  P.z = 2. * P.z - P.w - V.z * P.w - .0004 * P.w;
+  gl_Position = P;
+#else
+  vec3 o = vec3(place, 1.);
+  gl_Position = vec4(dot(o, said[0].xyz), dot(o, said[1].xyz), 0., dot(o, said[2].xyz));
+#endif
+}
+";
+
+/// Heights are in parts of how deep a tread goes: -1 is its bed.
+const PIXEL: &str = "
+uniform vec4 said[SAID];
+in vec2 at;
+in vec2 there;
+in vec2 world;
+in vec2 ahead;
+flat in vec4 tread;
+flat in ivec2 how;
+out vec4 pixel;
+
+float chance(vec2 cell) { return fract(sin(dot(cell, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 cell = floor(p), part = p - cell;
+  part *= part * (3. - 2. * part);
+  return mix(mix(chance(cell), chance(cell + vec2(1., 0.)), part.x), mix(chance(cell + vec2(0., 1.)), chance(cell + 1.), part.x), part.y);
+}
+/// From 0 to 1 and back with each link, flat above and below. `soft`: how much of one a point of the picture is
+float links(float l, float much, float soft) {
+  float k = abs(fract(l) - .5) * 2.;
+  return smoothstep(1. - much - soft, 1. - much + soft, k);
+}
+/// What a tread leaves in its bed, 1 where it goes deepest, by the numbers of PATTERNS in tracks.ts
+float pattern(vec2 p, float soft) {
+  float across = abs(p.x), l = p.y / tread.z, other = .5 * step(0., p.x), middle = smoothstep(.16, .06, across), end = smoothstep(1., .9, across);
+  if (tread.w == 0.) return max(links(l, .34, soft) * end, .5 * middle); // bars, and the teeth between them
+  if (tread.w == 1.) return links(l, .72, soft) * end * (1. - middle); // two pads on each link
+  if (tread.w == 2.) return links(l + .55 * across, .42, soft) * end;
+  if (tread.w == 5.) return links(l + other, .5, soft); // a bike
+  return links(l + .8 * across + other, .5, soft) * (1. - middle); // blocks of a tyre on both sides
+}
+
+float fine; // how much of the pattern can be seen from here
+float rough;
+/// A bed with steep walls, and beside it what was pushed out of it
+float heightAt(vec2 p, float wide, float soft, float link) {
+  float across = abs(p.x) / wide;
+  float bed = 1. - smoothstep(.8 - soft, 1.12 + soft, across), rim = smoothstep(.98, 1.18, across) * (1. - smoothstep(1.18, 1.58 + .5 * there.y, across));
+  return -bed * (.72 + .28 * mix(.4, pattern(vec2(p.x / wide, p.y), link), fine)) + rim * (.28 + .35 * there.y) * rough;
+}
+/// The same where it turned on the spot: across is along the tread here, whose ends go farthest and push the ground before them.
+float smearedAt(vec2 p, float soft) {
+  float across = p.x / tread.y, end = abs(across);
+  float bed = (1. - smoothstep(.95 - soft, 1.08 + soft, end)) * (.25 + .75 * smoothstep(.0, .7, end)), rim = smoothstep(.97, 1.08, end) * (1. - smoothstep(1.1, 1.25, end));
+  float streaks = noise(vec2(p.x * 1.9, p.y * 3.)) * .6 + .4 * noise(vec2(p.x * 4.3, p.y * 5.));
+  return -bed * (.45 + .5 * streaks) + rim * .7 * rough;
+}
+
+void main() {
+  bool isSmear = how.x != 0;
+  float wide = tread.x * (1. + .3 * there.y);
+  // No edge is drawn with a ruler, and what was pushed out lies in crumbs.
+  rough = .25 + 1.1 * noise(world * .6) * (.6 + .8 * noise(world * 2.3));
+  vec2 crumbled = at + vec2((noise(world * 1.7 + 3.) - .5) * .22 * tread.x, 0.);
+  vec2 left = vec2(-ahead.y, ahead.x), slope;
+  float height, much = there.x;
+  if (isSmear) {
+    float point = fwidth(at.x), soft = min(.3, point / tread.y), e = max(.12, .5 * point);
+    height = smearedAt(crumbled, soft);
+    // Along the sweep its height hardly changes.
+    slope = ahead * (smearedAt(crumbled + vec2(e, 0.), soft) - smearedAt(crumbled - vec2(e, 0.), soft)) / (2. * e);
+    // In its middle a tread hardly goes sideways.
+    much *= smoothstep(0., .4, abs(at.x) / tread.y) * (1. - smoothstep(1.1, 1.25, abs(at.x) / tread.y));
+  } else {
+    vec2 point = fwidth(at);
+    float soft = min(.3, .7 * point.x / wide), link = clamp(point.y / tread.z, .14, .5), e = max(.1, .5 * point.x), f = max(.08, .5 * point.y);
+    fine = (1. - smoothstep(.3, .75, point.y / tread.z)) * (1. - .8 * there.y) * (.35 + .8 * noise(world * .21 + 7.)) * much;
+    height = heightAt(crumbled, wide, soft, link);
+    slope = left * (heightAt(crumbled + vec2(e, 0.), wide, soft, link) - heightAt(crumbled - vec2(e, 0.), wide, soft, link)) / (2. * e)
+      + ahead * (heightAt(crumbled + vec2(0., f), wide, soft, link) - heightAt(crumbled - vec2(0., f), wide, soft, link)) / (2. * f);
+    much *= 1. - smoothstep(1.2, 1.58 + .5 * there.y, abs(at.x) / wide);
+  }
+#ifdef DUST
+  // A road hardly gives way: it gets a little darker, and one of earth has an edge too.
+  float deep = how.y == 2 ? 1. : .35;
+  float light = 1. - deep * dot(slope, said[6].xy) / max(.3, said[6].z) * said[6].w * .28;
+  light *= 1. + (how.y == 2 ? .16 : .12) * min(height, 0.) * (.5 + .7 * noise(world * .3));
+  pixel = vec4(mix(vec3(.5), .5 * vec3(clamp(light, .6, 1.3)), much), 0.);
+#else
+  // Both the lean and the height go from -1 to 1. Multiplied with how much there is of it, so that the newer one covers the older one.
+  pixel = vec4(vec3(clamp(-slope * .5, -1., 1.), clamp(height, -1., 1.)) * .5 + .5, 1.) * much;
+#endif
+}
+";
+
+/// For the pixel of the ground: enhance_ground.rs
+pub const READ: &str = "
+uniform sampler2D pressed; // how the ground leans, how high it is, and how much of both there is
+uniform vec4 pressedWay[3];
+/// The lean of the ground and its height, 0 where no track is, and in the last number how much of a track there is. Each times that.
+vec4 pressedAt(vec2 place) {
+  vec3 o = vec3(place, 1.), P = vec3(dot(o, pressedWay[0].xyz), dot(o, pressedWay[1].xyz), dot(o, pressedWay[2].xyz));
+  if (P.z <= 0. || max(abs(P.x), abs(P.y)) > P.z) return vec4(0.);
+  vec4 k = texture(pressed, P.xy / P.z * .5 + .5);
+  return vec4(vec2(2.) * (2. * k.xy - k.a), 2. * k.z - k.a, k.a);
+}
+";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(x: f32, time: u32) -> Row {
+        Row { from: [x, 5.0, 0.0], to: [x + 9.0, 5.0, 0.0], time, ..Row::default() }
+    }
+
+    #[test]
+    fn the_oldest_go_first_and_softly() {
+        let camera = [[0.001, 0.0, 0.0, 0.0], [0.0, 0.001, 0.0, 0.0], [0.0, 0.0, 0.0, 0.5], [0.0, 0.0, 0.0, 1.0]];
+        let mut tracks = Tracks::default();
+        // One that goes on is the same one.
+        tracks.take(0, at(10.0, 0));
+        tracks.take(0, at(10.0, 1000));
+        tracks.look(&camera, 1000.0);
+        assert_eq!(tracks.seen, [[0, 65535]]);
+        // By its age
+        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0);
+        assert!((30000..35000).contains(&tracks.seen[0][1]));
+        tracks.look(&camera, 2000.0 + GONE);
+        assert!(tracks.seen.is_empty());
+        // Where many drive
+        (1..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
+        tracks.take(2000, at(-900.0, 1000));
+        tracks.look(&camera, 1000.0);
+        assert_eq!(tracks.seen.len(), MOST + 1);
+        let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1]).collect();
+        assert!(left[0] < 1000 && left.is_sorted() && left[FADING] == 65535);
+        // And when all places are taken: the one that stands alone is the last of its time.
+        (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
+        tracks.look(&camera, 1000.0);
+        assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] < 1000));
+        (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
+        tracks.look(&camera, 1000.0);
+        assert!(tracks.seen.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
+    }
+}

@@ -1132,7 +1132,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
    * Lets somebody else draw into the same picture with WebGL itself: the crate rust/draw. He finds the target of this device and all else as at the start of a context, but that what was clockwise is not, since pictures are upside
    * down here, and that he does not write the fourth part of a colour: there stands how clear the water is. He need not put anything back. `frame` is the framebuffer of the target.
    */
-  lendCard(draw: (frame: WebGLFramebuffer) => void): void {
+  lendCard<T>(draw: (frame: WebGLFramebuffer) => T): T {
     const { gl } = this
     if (this.dirty & DIRTY_TARGET) this.bindTarget()
     this.target.drawn = true
@@ -1145,12 +1145,13 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.stencilMask(0xff)
     gl.frontFace(gl.CW)
     for (let i = 0; i < STAGES; i++) gl.bindSampler(i, null)
-    draw(this.frame!)
+    const answer = draw(this.frame!)
     gl.frontFace(gl.CCW)
     this.forgetBindings()
     this.boundSamplers.fill(null)
     this.samplersDirty = 0xff
     this.dirty = ALL_DIRTY
+    return answer
   }
   /**
    * Lets somebody else draw as this device would now, with its target, its states and the textures of its first stages: he brings only a program and vertices. `Turn` of rust/draw/src/ground.rs says what he is told, and that

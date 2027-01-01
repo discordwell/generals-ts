@@ -19,6 +19,7 @@ pub mod enhance_powder;
 pub mod enhance_relief;
 pub mod enhance_shapes;
 pub mod enhance_snow;
+pub mod enhance_tracks;
 pub mod format;
 pub mod frame;
 pub mod gl;

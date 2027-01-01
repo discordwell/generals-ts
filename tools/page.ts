@@ -106,8 +106,8 @@ function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<string, 
     return { content, address: elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address }
   }
   const models = names.map((name): PageModels['models'][number] => {
-    const { content, address } = put(name), { replaces, carries } = readOwnModel(content, name)
-    return { replaces, address, isMan: carries !== '' }
+    const { content, address } = put(name), { replaces, carries, tread } = readOwnModel(content, name)
+    return { replaces, address, isMan: carries !== '', tread }
   })
   const movements = 'men/movements.glb', men = existsSync(join(folder, movements)) ? put(movements).address : null
   return files.set('models.json', Buffer.from(JSON.stringify({ models, men } satisfies PageModels)))

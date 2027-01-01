@@ -7,7 +7,7 @@ import type { Recorder, RecordingDevice } from './d3d8record.ts'
 import { TELL } from './d3d8tape.ts'
 import { hasSnow, ownGrounds } from './owngrounds.ts'
 
-const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, BURNT = 7
+const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, BURNT = 7, WET = 6
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
 /** On a side of a square of cells that is looked at for itself when heights change */
@@ -73,6 +73,15 @@ function light(to: Words, from: LightClass): boolean {
   f32[at + 10] = colour.Z
   f32[at + 11] = 0
   return true
+}
+
+/** Which corners of the map lie below water */
+export function wetGround(): Uint32Array {
+  const map = G.TheTerrainRenderObject!.getMap()!, border = map.getBorderSizeInline(), columns = map.getXExtent(), rows = map.getYExtent()
+  const words = new Uint32Array(1 + Math.ceil((columns * rows) / 4))
+  words[0] = WET
+  new Uint8Array(words.buffer, 4).set(G.TheTerrainLogic!.areCornersUnderwater(-border, -border, columns, rows))
+  return words
 }
 
 const dynamic = new Words()

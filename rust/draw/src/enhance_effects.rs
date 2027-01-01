@@ -6,8 +6,10 @@ use std::collections::BTreeMap;
 use paint::puff::{KINDS, Kind, VARIANTS};
 
 use crate::effects::{ALPHA, ALPHA_TEST, Puff};
+use crate::enhance_ground::Dust;
 use crate::enhance_powder::PICTURE;
 use crate::gl;
+use crate::ground::Ground;
 
 /// Bits of `Quad::look`: it is one of ours, which of the variants, and by how many quarters it is turned
 pub const OWN: u32 = 1 << 26;
@@ -15,9 +17,13 @@ const VARIANT: u32 = 27;
 
 /// As many pictures as the shader has room for
 const MOST: usize = 128;
+/// The last of them is none of the game's: a lump of earth.
+pub const LUMP: u16 = MOST as u16 - 1;
 const UNIT: u32 = 9;
 /// How much of what is behind it a fold of fire hides
 const HIDES: &str = ".55";
+/// How red the dust of the game is, which has the colour of sand everywhere
+const SANDY: f32 = 225.0;
 /// Brightnesses of a point
 const STEPS: usize = 256;
 
@@ -59,12 +65,10 @@ impl Puffs {
     pub fn tell(&mut self, number: u32, block: &[u32]) -> Option<()> {
         let number = number as usize;
         let theirs = crate::format::rows::<Theirs>(block, 1)?.0[0];
-        if number >= MOST || theirs.kind as usize >= KINDS.len() {
+        if number >= LUMP as usize || theirs.kind as usize >= KINDS.len() {
             return None;
         }
-        if self.theirs.len() <= number {
-            self.theirs.resize(number + 1, None);
-        }
+        self.theirs.resize(MOST, None);
         self.theirs[number] = Some(theirs);
         self.fill_rows();
         Some(())
@@ -93,6 +97,8 @@ impl Puffs {
     }
 
     fn fill_rows(&mut self) {
+        self.theirs.resize(MOST, None);
+        self.theirs[LUMP as usize] = Some(Theirs { kind: Kind::Earth as u32, colour: [1.0; 3], cover: 0.3, radius: 0.55 });
         self.rows = vec![[-1.0, 1.0, 1.0, 0.0]; 2 * self.theirs.len()];
         for (number, (theirs, rows)) in self.theirs.iter().zip(self.rows.chunks_exact_mut(2)).enumerate() {
             let Some((theirs, shape)) = theirs.as_ref().and_then(|theirs| Some((theirs, self.shapes.get(theirs.kind as usize)?))) else { continue };
@@ -133,6 +139,25 @@ impl Puffs {
         }
         let chance = (puff.tremble as u32).wrapping_mul(0x9e37_79b1) >> 16;
         look | OWN | (chance % (4 * VARIANTS as u32)) << VARIANT
+    }
+
+    /// Dust has the colour of the ground from which it comes, and there is as much of it as that gives: none of sand flies over grass. What the rules give another colour, such as poison, keeps it.
+    pub fn dusty(&self, puff: &Puff, ground: Option<&Ground>) -> [u8; 4] {
+        let [r, g, b, alpha] = puff.colour;
+        let is_dust = |theirs: &Theirs| theirs.kind == Kind::Dust as u32 || theirs.kind == Kind::Earth as u32;
+        if puff.picture == LUMP {
+            return puff.colour;
+        }
+        let is_brown = r >= g
+            && g >= b
+            && r as u32 >= b as u32 * 6 / 5
+            && self.theirs.get(puff.picture as usize).is_some_and(|theirs| theirs.as_ref().is_some_and(is_dust));
+        let Some(Dust { colour, much: Some(much), .. }) = ground.filter(|_| is_brown).and_then(|ground| ground.dust_at(puff.place)) else {
+            return self.colour_of(puff.colour);
+        };
+        let light = r as f32 / SANDY;
+        let [r, g, b] = colour.map(|k| (k * 255.0 * light) as u8);
+        [r, g, b, (alpha as f32 * much) as u8]
     }
 
     pub fn is_there(&self) -> bool {

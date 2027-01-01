@@ -28,7 +28,7 @@
 // collision types that add up.
 
 import {
-  compareNoCase, Coord3D, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass, type HLodClass,
+  compareNoCase, Coord3D, Crate, type Drawable, DrawableStatus, DrawModule, type FieldParse, FXList, G, GameClientRandomValue, GameClientRandomValueReal, type HAnimClass, type HLodClass,
   type HTreeClass, INI, isNone, KindOfType, MAP_XY_FACTOR, type Matchable, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Module, ModuleData, MSEC_PER_LOGICFRAME_REAL,
   type MultiIniFieldParse, NAMEKEY, NameKeyType, type ObjectDrawInterface, ObjectStatusTypes, parseStaticGameLODLevel, type ParticleSystemID, type ParticleSystemTemplate, PickType,
   REAL_TO_INT, REAL_TO_INT_FLOOR, type Ref, ref, refTo, type RenderObjClass, RenderObjClass_AnimMode, RenderObjClass_CLASSID_HLOD, type Shadow, Shadow_ShadowTypeInfo, ShadowType,
@@ -1139,6 +1139,8 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
   m_terrainDecal: Shadow | null = null
   /** This is rendered under object */
   m_trackRenderObject: TerrainTracksRenderObjClass | null = null
+  /** Not in the C++: Crate.tracks hears where it goes. */
+  m_pressesTracks = false
   /** The ID numbers of the particle systems currently running. */
   m_particleSystemIDs: W3DModelDraw_ParticleSysTrackerType[] = []
   m_subObjectVec: ModelConditionInfo_HideShowSubObjInfo[] = []
@@ -1260,6 +1262,7 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
       const pos = this.getDrawable()!.getPosition()
       this.m_trackRenderObject.addCapEdgeToTrack(pos.x, pos.y)
     }
+    if (hidden && this.m_pressesTracks) Crate.tracks?.lift(this)
 
     this.doStartOrStopParticleSys()
   }
@@ -1908,6 +1911,9 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
           draw.m_leavesTracks = true
         }
       }
+      // The crate has room for the tracks of everybody.
+      if (Crate.tracks && this.m_renderObject && G.TheWritableGlobalData!.m_makeTrackMarks) this.m_pressesTracks = this.getW3DModelDrawModuleData().m_trackFile !== ''
+      if (this.m_pressesTracks) draw.m_leavesTracks = true
 
       // set up shadows
       if (this.m_renderObject && G.TheW3DShadowManager && tmplate.getShadowType() !== ShadowType.SHADOW_NONE) {
@@ -2196,15 +2202,19 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
     this.m_renderObject.Set_Transform(mtx)
   }
   override leaveTracks(): void {
-    if (!this.m_trackRenderObject) return
+    if (!this.m_trackRenderObject && !this.m_pressesTracks) return
     const obj = this.getDrawable()!.getObject()
     const pos = this.getDrawable()!.getPosition()
 
     if (this.m_fullyObscuredByShroud || obj!.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) === true) {
-      this.m_trackRenderObject.addCapEdgeToTrack(pos.x, pos.y)
+      this.m_trackRenderObject?.addCapEdgeToTrack(pos.x, pos.y)
+      Crate.tracks?.lift(this)
     } else {
-      if (obj && obj.isSignificantlyAboveTerrain()) this.m_trackRenderObject.setAirborne()
-      this.m_trackRenderObject.addEdgeToTrack(pos.x, pos.y)
+      const isAbove = obj !== null && obj.isSignificantlyAboveTerrain()
+      if (isAbove) this.m_trackRenderObject?.setAirborne()
+      this.m_trackRenderObject?.addEdgeToTrack(pos.x, pos.y)
+      if (isAbove) Crate.tracks?.lift(this)
+      else if (this.m_pressesTracks && G.TheWritableGlobalData!.m_makeTrackMarks) Crate.tracks?.leave(this, this.getW3DModelDrawModuleData().m_trackFile)
     }
   }
 

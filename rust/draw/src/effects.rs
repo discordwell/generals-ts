@@ -6,11 +6,12 @@
 
 use std::collections::BTreeMap;
 
-use crate::enhance_effects::{self, Puffs};
+use crate::enhance_effects::{self, LUMP, Puffs};
 use crate::enhance_light::{FAR_AT, Light};
 use crate::enhance_powder::Powder;
 use crate::format::{Plain, rows};
 use crate::gl;
+use crate::ground::Ground;
 use crate::particle::{Particle, Particles};
 use crate::pose::{Vector, add, cross, dot};
 use crate::scene::{Item, View, cover};
@@ -471,6 +472,8 @@ struct Sight<'a> {
     planes: &'a [[f32; 4]; 6],
     levels: &'a [u32],
     own: &'a Puffs,
+    /// That of our own, if it is seen
+    ground: Option<&'a Ground>,
     quads: &'a mut Vec<(Way, Quad)>,
     order: &'a mut Vec<u64>,
 }
@@ -536,13 +539,22 @@ impl Effects {
     }
 
     /// All that is in sight goes where it is in this picture, and into the order from the back to the front. `glass` stands in this order already; what of it has to be drawn between two runs of effects gets the number of the first one.
-    pub fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], wide: f32, glass: &mut [Item]) {
+    pub fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], wide: f32, ground: Option<&Ground>, lumps: &[(Vector, f32, u32)], glass: &mut [Item]) {
         self.quads.clear();
         self.order.clear();
-        let mut sight = Sight { view, planes, levels: &self.pictures.levels, own: &self.own, quads: &mut self.quads, order: &mut self.order };
+        let mut sight = Sight { view, planes, levels: &self.pictures.levels, own: &self.own, ground, quads: &mut self.quads, order: &mut self.order };
         let powder = if self.own.is_on { &self.powder.puffs[..] } else { &[] };
         for puff in self.puffs.iter().chain(powder) {
             if puff.way == HEAT { heat(&mut sight, puff) } else { picture(&mut sight, puff, &self.turns) }
+        }
+        for &(place, size, number) in lumps.iter().filter(|_| self.own.is_on) {
+            let Some(dust) = ground.and_then(|ground| ground.dust_at(place)) else { continue };
+            if (number >> 4 & 255) as f32 > 255.0 * dust.lumps {
+                continue;
+            }
+            let [r, g, b] = dust.colour.map(|k| (k * 170.0) as u8);
+            let puff = Puff { place, size, colour: [r, g, b, 235], picture: LUMP, way: ALPHA, tremble: (number & 0xffff) as f32, ..Puff::default() };
+            picture(&mut sight, &puff, &self.turns);
         }
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
             strip(&mut sight, band);
@@ -794,7 +806,7 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     let (way, look) = sight.look(puff.picture, puff.way);
     let look = sight.own.look(look, puff);
     let look = if is_flat { look | LIES } else { look };
-    let colour = if puff.way == ALPHA { sight.own.colour_of(puff.colour) } else { puff.colour };
+    let colour = if puff.way == ALPHA { sight.own.dusty(puff, sight.ground) } else { puff.colour };
     let quad =
         |place: Vector| Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along: [0.0, 1.0], colours: [colour; 2], look };
     if puff.marks & DEEP == 0 {
@@ -909,7 +921,7 @@ mod tests {
                 item
             })
             .collect();
-        effects.choose(&view, &planes, 0.01, &mut items);
+        effects.choose(&view, &planes, 0.01, None, &[], &mut items);
         for run in 0..effects.begin(&view, &planes) {
             effects.draw_run(run, false, &view, &Light::default());
         }

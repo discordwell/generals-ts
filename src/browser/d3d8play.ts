@@ -37,6 +37,10 @@ export interface CrateHere {
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number, enhance: number, strength: number): void
   /** Has the programs built that this needs, and says how many are still to come. */
   prepare(enhance: number): number
+  /** Before a picture begins: the tracks of vehicles, for the ground to be pressed in there. */
+  pressTracks(view: Float32Array, enhance: number, strength: number): void
+  /** What vehicles leave on roads and bridges. False: with these steps the original's tracks are to be seen. */
+  drawTracks(view: Float32Array, enhance: number): boolean
   /** The better light has the world drawn into a framebuffer of its own until it is done. Null: with these steps it does not. */
   open(width: number, height: number, enhance: number, strength: number): WebGLFramebuffer | null
   /** It darkens what lies in a shadow, `mask` of the stencil buffer, and what others stand close to. From then on the world is drawn into this framebuffer. */
@@ -97,6 +101,8 @@ class Reel {
   isPlayed = false
   /** It says when its world is done. */
   hasWorld = false
+  /** There are tracks of vehicles in it, if only the original's. */
+  hasTracks = false
   readonly freed: number[] = []
   constructor(tape: Tape) {
     this.tape = tape
@@ -334,6 +340,7 @@ export class Player {
           break
         }
         case OP.DONE: reel.hasWorld = true; break
+        case OP.TRACKS: reel.hasTracks = true; break
         case OP.PLACE: if (reel.tape.time) this.places.add(w[at]!, at + 1); break
         case OP.TRANSFORM:
           if (w[at] === D3DTS_PROJECTION) projection = at + 1
@@ -544,7 +551,10 @@ export class Player {
     }
     /** The better light has darkened this world, and leaves out the draw that would do it. */
     let isDarkened = false, isLeftOut = false
+    /** The crate has tracks of its own, and the original's are left out. */
+    let areOurs = false
     const { crate, enhance } = this, card = device as Device | null
+    if (!isUnseen && reel.hasTracks && crate && card) card.lendCard(() => crate.pressTracks(this.viewOf(isCameraMoving ? this.camera : f.subarray(reel.view, reel.view + 16), f.subarray(reel.projection, reel.projection + 16), phase, 0), enhance, this.strength))
     if (!isUnseen && reel.hasWorld && crate && card) card.instead = crate.open(card.width, card.height, enhance, this.strength)
     if (card) card.shoreBias = crate && (enhance >> 4 & 15) >= 2 ? 4 : 0 // From that step of the shapes on hills are round.
     const beforeDraw = (): boolean => {
@@ -725,9 +735,12 @@ export class Player {
           }
           break
         case OP.PAINTED: card!.air = w[at] === 1 && !(isUnseen && isScreen) ? crate?.air(enhance) ?? null : null; break
+        case OP.TRACKS:
+          areOurs = w[at] === 1 && !(isUnseen && isScreen) && crate !== null && card!.lendCard(() => crate.drawTracks(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), enhance))
+          break
         case OP.DONE: this.close(); break
         case OP.DRAW: if (beforeDraw()) device.DrawPrimitive(w[at]!, w[at + 1]!, w[at + 2]!); break
-        case OP.DRAWINDEXED: if (beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
+        case OP.DRAWINDEXED: if (!areOurs && beforeDraw()) device.DrawIndexedPrimitive(w[at]!, w[at + 1]!, w[at + 2]!, w[at + 3]!, w[at + 4]!); break
         case OP.DRAWUP: if (isLeftOut) isLeftOut = false; else if (beforeDraw()) device.DrawPrimitiveUP(w[at]!, w[at + 1]!, pointer.set(pieces[w[at + 2]!]!, w[at + 3]!), w[at + 4]!); break
       }
     }
@@ -745,9 +758,13 @@ export class Player {
   private readonly seenAt = new Int32Array(this.seen.buffer)
   /** `View` of scene.rs: the camera as the device has it now. */
   private worldView(phase: number, time: number): Float32Array {
-    const { seen, seenAt, m, m2, m3, product, viewport } = this, device = this.device!
+    const { m, m2 } = this, device = this.device!
     device.GetTransform(D3DTS_VIEW, m)
     device.GetTransform(D3DTS_PROJECTION, m2)
+    return this.viewOf(m, m2, phase, time)
+  }
+  private viewOf(m: Matrix, m2: Matrix, phase: number, time: number): Float32Array {
+    const { seen, seenAt, m3, product, viewport } = this
     multiply(m, m2, product)
     for (let k = 0; k < 4; k++) for (let row = 0; row < 4; row++) seen[4 * row + k] = product[4 * k + row]!
     inverse(m, m3)

@@ -38,6 +38,9 @@ interface Exports {
   paint_puff(kind: number, variant: number, size: number): number
   tell_puff(number: number): number
   set_own_puffs(texture: number): void
+  add_tracks(count: number): number
+  press_tracks(): void
+  draw_tracks(): number
   painted_slope(): number
 }
 
@@ -111,10 +114,10 @@ export class Drawing {
     }
   }
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
-  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief', number: number, bytes: Uint8Array): void {
+  tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief' | 'add_tracks', number: number, bytes: Uint8Array): void {
     this.put(bytes)
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
-    if (answer !== undefined && (name.startsWith('add') ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
+    if (answer !== undefined && (name.startsWith('add_') && name !== 'add_tracks' ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
   }
   /** A model of our own in the place of the one with this number, as fitOwnModel (src/formats/ownmodel.ts) has laid it. False if it does not fit: then the game's own stays. */
   setOwn(model: number, words: Uint32Array): boolean {
@@ -223,6 +226,16 @@ export class Drawing {
     turn[38] = phase
     this.put(turn, numbers)
     this.crate.draw_ground(part)
+  }
+  /** Tracks of vehicles are pressed into the ground of the picture that comes next: before anything of it is drawn, since a card that draws in tiles should not leave it again. enhance_tracks.rs */
+  pressTracks(view: Float32Array): void {
+    this.put(view)
+    this.crate.press_tracks()
+  }
+  /** What they leave on roads and bridges. False: the crate has none of its own, and the original's are to be seen. */
+  drawTracks(view: Float32Array): boolean {
+    this.put(view)
+    return this.crate.draw_tracks() !== 0
   }
   /** The better light has the world drawn into this framebuffer until it is closed: enhance_light.rs. Null: its step needs none. */
   openWorld(width: number, height: number): WebGLFramebuffer | null { return this.objects[this.crate.open_world(width, height)] as WebGLFramebuffer | null }
