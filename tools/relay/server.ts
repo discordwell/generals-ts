@@ -1,13 +1,12 @@
 // The page and the rooms of one version of the program as a web server. version.ts and tools/host start it, each in its own way.
 
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { brotliCompress, constants, gzip } from 'node:zlib'
 import { isOfRoom } from '../../src/net/words.ts'
 import { Before, household, Unread, visitor, Visitors } from './limits.ts'
+import { type Body, hasModelsElsewhere, held, OnDisk, pack, type Way, WAYS } from './packed.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
 const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm', glb: 'model/gltf-binary' }
@@ -26,10 +25,11 @@ const CONNECTIONS = 6000
 interface Content {
   type: string
   isForEver: boolean
-  plain: Buffer
-  br?: Buffer
-  gzip?: Buffer
+  plain: Body
+  br?: Body
+  gzip?: Body
 }
+const CODINGS = Object.keys(WAYS) as Way[]
 /** The files of a folder that tools/page.ts has written. */
 export class Page {
   /** All that is ever handed out, by its address. */
@@ -47,24 +47,24 @@ export class Page {
   /** `head` comes into the head of the page. `art` is one more address of enlarged pictures, before the others. `second`: another relay stands by there (twin.ts), and has the same page. */
   constructor(dist: string, sign: string, head = '', art = '', second = '') {
     const names = new Set(readdirSync(dist))
-    const read = (name: string): Buffer | undefined => (names.has(name) ? readFileSync(join(dist, name)) : undefined)
+    const find = (name: string): Body | undefined => (names.has(name) ? new OnDisk(join(dist, name), statSync(join(dist, name)).size) : undefined)
     for (const name of names) {
       if (/\.(html|br|gz)$/.test(name)) continue
       const type = TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream'
-      this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
+      this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: find(name)!, br: find(`${name}.br`), gzip: find(`${name}.gz`) })
     }
     if (second) {
       const keeper = readFileSync(new URL('keeper.js', import.meta.url), 'utf8').replace('%SECOND%', second)
-      this.contents.set(`/${sign}/keeper.js`, { type: TYPES.js!, isForEver: false, plain: Buffer.from(keeper) })
+      this.contents.set(`/${sign}/keeper.js`, { type: TYPES.js!, isForEver: false, plain: held(Buffer.from(keeper)) })
       head += `<meta name="second" content="${second}"><script>navigator.serviceWorker?.register('/${sign}/keeper.js', { scope: '/' }).catch(console.warn)</script>`
     }
     // Whoever follows the link of a room has its code for an address. The files lie below the sign.
-    const written = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
-    this.hasModelsElsewhere = read('models.json')?.includes(' https://') ?? false
+    const written = readFileSync(join(dist, 'index.html'), 'utf8').replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
+    this.hasModelsElsewhere = hasModelsElsewhere(dist)
     this.art = /<meta name="art" content="([^"]+)"/.exec(written)?.[1]!.split(' ') ?? []
     const html = art && this.art.length > 0 ? written.replace('<meta name="art" content="', `$&${art} `) : written
-    this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: Buffer.from(html) }
-    for (const content of [this.start, ...this.contents.values()]) if (!content.br && content.type !== TYPES.woff2) void this.compress(content)
+    this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: held(Buffer.from(html)) }
+    void this.pack().catch(console.error)
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
       // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts).
@@ -77,12 +77,15 @@ export class Page {
       ...(second && { 'service-worker-allowed': '/' }),
     }
   }
-  /** Until it is done the file goes out as it is. */
-  private async compress(content: Content): Promise<void> {
-    const { plain } = content
-    content.gzip = await promisify(gzip)(plain)
-    content.br = await promisify(brotliCompress)(plain, { params: { [constants.BROTLI_PARAM_QUALITY]: 9, [constants.BROTLI_PARAM_SIZE_HINT]: plain.length } })
+  /** What the builder of the page has not packed: all of it in the small program for an evening at home. Until it is done a file goes out as it is. One after the other, and it stays in memory. */
+  private async pack(): Promise<void> {
+    for (const [name, content] of [['/index.html', this.start] as const, ...this.contents]) {
+      if (content.br || content.type === TYPES.woff2 || this.isElsewhere(content)) continue
+      for (const coding of CODINGS) content[coding] = held(await pack(name, coding, await content.plain.read()))
+    }
   }
+  /** No guest from outside gets it here. */
+  private isElsewhere({ type }: Content): boolean { return this.hasModelsElsewhere && type === TYPES.glb }
   answer(request: IncomingMessage, response: ServerResponse): void {
     const { method, url = '', headers } = request
     // The next request may be for another version.
@@ -90,18 +93,21 @@ export class Page {
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
     const path = url.replace(/\?.*/, '')
     const content = isOfRoom(path) ? this.start : this.contents.get(path)
-    if (!content || this.hasModelsElsewhere && content.type === TYPES.glb && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
-    const coding = (['br', 'gzip'] as const).find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
+    if (!content || this.isElsewhere(content) && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
+    const coding = CODINGS.find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain
     const hasBeside = this.beside !== '' && isFromHere(request)
     response.writeHead(200, {
-      ...this.heads, ...(hasBeside && { [POLICY]: this.heads[POLICY]!.replace("connect-src 'self'", `$& ${this.beside}`) }), 'content-type': content.type, 'content-length': body.length, vary: 'accept-encoding', ...(coding && { 'content-encoding': coding }),
+      ...this.heads, ...(hasBeside && { [POLICY]: this.heads[POLICY]!.replace("connect-src 'self'", `$& ${this.beside}`) }), 'content-type': content.type, 'content-length': body.size, vary: 'accept-encoding', ...(coding && { 'content-encoding': coding }),
       // The next time it stands beside another one, and a script that a browser has kept would still have the old one in its head.
       'cache-control': content.isForEver && !hasBeside ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     if (method === 'HEAD') return void response.end()
-    this.sent += body.length
-    response.end(body)
+    this.sent += body.size
+    body.read().then(bytes => response.end(bytes), (error: unknown) => {
+      console.error(error)
+      response.destroy()
+    })
   }
 }
 
