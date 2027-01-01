@@ -131,6 +131,10 @@ pinggy 128 and 177, serveo 155 and 201, both with a warning before the page and 
 
 "Graphics: Upscaled" shows larger pictures of the game, which come from GitHub ([enlarged-pictures.md](enlarged-pictures.md)). A guest from outside gets them from there and not over the host's line. For those in the same house the program fetches each one once, and keeps it in the folder `pictures` beside the start files: 10 to 40 MB for a battle, up to some 700 MB for all there are. It can be deleted at any time.
 
+## Models of our own
+
+Our own soldiers and vehicles ([own-models.md](own-models.md)) go the same way: whoever is in the same house gets them from the program, and a guest from outside from GitHub, out of the commit that his page is made of. If he cannot reach it he sees the game's own.
+
 ## How it is made
 
 `node tools/host.ts build` checks the types, says which tests fail, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has

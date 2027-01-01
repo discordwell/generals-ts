@@ -1,0 +1,31 @@
+// Our own models lay beside the scripts of the page, so each guest got all of them over the line of the host's home: some 4 MB then, and more with each new one.
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer, get } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test, type TestContext } from 'node:test'
+import { Page } from '../tools/relay/server.ts'
+
+/** What the page's server answers to somebody in the house, and to a guest who comes through the tunnel. */
+async function answers(context: TestContext, addresses: string): Promise<(number | undefined)[]> {
+  const dist = mkdtempSync(join(tmpdir(), 'dist-'))
+  context.after(() => rmSync(dist, { recursive: true }))
+  writeFileSync(join(dist, 'index.html'), '<meta charset="utf-8">')
+  writeFileSync(join(dist, 'model-a-01234567.glb'), 'glTF')
+  writeFileSync(join(dist, 'models.json'), JSON.stringify({ models: [{ replaces: ['a'], address: addresses, isMan: false }], men: null }))
+  const page = new Page(dist, 'go'), server = createServer((request, response) => page.answer(request, response))
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  context.after(() => server.close())
+  const ask = (headers: { [name: string]: string }): Promise<number | undefined> => new Promise((resolve, reject) => get(`http://127.0.0.1:${(server.address() as AddressInfo).port}/go/model-a-01234567.glb`, { headers }, response => {
+    response.resume()
+    resolve(response.statusCode)
+  }).on('error', reject))
+  return [await ask({}), await ask({ 'x-forwarded-for': 'a guest' })]
+}
+
+test('a guest from outside gets our models from elsewhere, and who is in the house from the host', async context => {
+  assert.deepEqual(await answers(context, 'model-a-01234567.glb https://example.com/models/a.glb'), [200, 404])
+  assert.deepEqual(await answers(context, 'model-a-01234567.glb'), [200, 200], 'where they lie nowhere else everybody gets them here')
+})

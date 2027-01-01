@@ -6,11 +6,13 @@ import { type Men, readMen, wordsOfMen } from '../formats/movements.ts'
 import type { Drawing } from '../rust/drawing.ts'
 import type { Larger } from './larger.ts'
 
-/** What the engine says of a model of the game: the address of our file, from where the scripts of the page lie, that of the movements if it is one of our men, and on what it has to fit. */
+/** What the engine says of a model of the game: the addresses of our file, from where the scripts of the page lie, with a blank between them, that of the movements if it is one of our men, and on what it has to fit. */
 export interface OwnWish extends Theirs { address: string; men: string | null }
 
 /** The numbers that our pictures have in the crate begin here. Those of the game count from 1. */
 const SKINS = 1 << 20
+/** So many seconds before each round through the addresses of a file */
+const AGAIN = [0, 2, 15]
 
 interface Ready { model: OwnModel; pictures: ImageBitmap[]; /** Once they are on the card */ textures: WebGLTexture[]; first: number; /** Packed by now, in the place of which one: for the next picture */ packed: [number, WebGLTexture][] }
 
@@ -63,13 +65,28 @@ export class OwnModels {
     return false
   }
 
+  /** From the first address that has it. A host has none for who comes from outside (docs/hosting.md), and a line can be bad for a moment. */
+  private async get(addresses: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
+    let why = ''
+    for (const seconds of AGAIN) {
+      if (seconds > 0) await new Promise(resolve => setTimeout(resolve, 1000 * seconds))
+      for (const address of addresses) {
+        try {
+          const answer = await fetch(new URL(address, self.location.href))
+          if (answer.ok) return new Uint8Array(await answer.arrayBuffer())
+          why = `the server answers ${answer.status}`
+        } catch (error) {
+          why = (error as Error).message
+        }
+      }
+    }
+    throw new Error(why)
+  }
   /** Without them, or if they cannot be read, the game's own model stays. */
   private async bytes(address: string, read: (bytes: Uint8Array<ArrayBuffer>) => void | Promise<void>): Promise<void> {
     this.waiting++
     try {
-      const answer = await fetch(new URL(address, self.location.href))
-      if (!answer.ok) throw new Error(`the server answers ${answer.status}`)
-      await read(new Uint8Array(await answer.arrayBuffer()))
+      await read(await this.get(address.split(' ')))
     } catch (error) {
       console.warn(`${address} is not shown: ${(error as Error).message}`)
     } finally {

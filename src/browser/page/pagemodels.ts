@@ -2,7 +2,7 @@
 
 import type { OwnAddress } from '../cratemodels.ts'
 
-/** What models.json has: for each of them the models of the game in whose place it stands, its address, and whether it is one of our men; and the address of the movements that those have. */
+/** What models.json has: for each of them the models of the game in whose place it stands, its addresses with a blank between them, the next one for when the one before has it not, and whether it is one of our men; and the address of the movements that those have. */
 export interface PageModels { models: { replaces: string[]; address: string; isMan: boolean }[]; men: string | null }
 
 /** Their addresses, by the names of the game's. */

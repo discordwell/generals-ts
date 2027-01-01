@@ -37,6 +37,8 @@ export class Page {
   beside = ''
   /** The addresses of the set of enlarged pictures. */
   readonly art: string[]
+  /** Our own models lie at a second address too (tools/page.ts), so nobody from outside gets them over this line. */
+  private readonly hasModelsElsewhere: boolean
 
   /** `head` comes into the head of the page. `art` is one more address of enlarged pictures, before the others. */
   constructor(dist: string, sign: string, head = '', art = '') {
@@ -49,6 +51,7 @@ export class Page {
     }
     // Whoever follows the link of a room has its code for an address. The files lie below the sign.
     const written = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
+    this.hasModelsElsewhere = read('models.json')?.includes(' https://') ?? false
     this.art = /<meta name="art" content="([^"]+)"/.exec(written)?.[1]!.split(' ') ?? []
     const html = art && this.art.length > 0 ? written.replace('<meta name="art" content="', `$&${art} `) : written
     this.start = { type: 'text/html; charset=utf-8', isForEver: false, plain: Buffer.from(html) }
@@ -76,7 +79,7 @@ export class Page {
     if (method !== 'GET' && method !== 'HEAD') return void response.writeHead(405, { allow: 'GET, HEAD' }).end()
     const path = url.replace(/\?.*/, '')
     const content = /^\/[a-z0-9]*$/i.test(path) ? this.start : this.contents.get(path)
-    if (!content) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
+    if (!content || this.hasModelsElsewhere && content.type === TYPES.glb && !isNear(request)) return void response.writeHead(404, { 'cache-control': 'no-store' }).end()
     const coding = (['br', 'gzip'] as const).find(coding => content[coding] && new RegExp(`\\b${coding}\\b`).test(String(headers['accept-encoding'])))
     const body = coding ? content[coding]! : content.plain
     const hasBeside = this.beside !== '' && isFromHere(request)

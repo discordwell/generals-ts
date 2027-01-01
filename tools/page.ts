@@ -93,14 +93,17 @@ function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
   return files.set('maps.json', Buffer.from(JSON.stringify(maps)))
 }
 
-/** The same for our own models (docs/own-models.md), with models.json. */
-function modelFiles(folder = join(root, 'models')): Map<string, Uint8Array> {
+/** Where the files of a commit lie that everybody can have, and '' if this is none. */
+const published = ({ source }: Origin): string => (/^https:\/\/github\.com\/.+\/tree\//.test(source) ? `${source.replace('https://github.com/', 'https://raw.githubusercontent.com/').replace('/tree/', '/')}/` : '')
+
+/** The same for our own models (docs/own-models.md), with models.json. `elsewhere` is a second address of that folder: no guest from outside gets them over the host's line. */
+function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<string, Uint8Array> {
   const files = new Map<string, Uint8Array>()
   const names = existsSync(folder) ? readdirSync(folder).filter(name => name.endsWith('.glb')) : []
   const put = (path: string): { content: Buffer; address: string } => {
     const content = readFileSync(join(folder, path)), address = `model-${basename(path, '.glb').replace(/\W+/g, '-').toLowerCase()}-${hashOf(content)}.glb`
     files.set(address, content)
-    return { content, address }
+    return { content, address: elsewhere ? `${address} ${elsewhere}${encodeURI(path)}` : address }
   }
   const models = names.map((name): PageModels['models'][number] => {
     const { content, address } = put(name), { replaces, carries } = readOwnModel(content, name)
@@ -177,7 +180,8 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   names.worker = await write('worker', ENTRIES.worker, names)
   writeFileSync(join(dist, 'index.html'), html(ART, await write('page', ENTRIES.page, names), from))
   for (const text of TEXTS) cpSync(join(root, text), join(dist, text))
-  for (const [name, content] of [...mapFiles(), ...modelFiles()]) writeFileSync(join(dist, name), content)
+  const elsewhere = published(from)
+  for (const [name, content] of [...mapFiles(), ...modelFiles(undefined, elsewhere && `${elsewhere}models/`)]) writeFileSync(join(dist, name), content)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

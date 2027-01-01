@@ -9,6 +9,8 @@ Our files lie in the folder `models/`, one `.glb` for each. They are wholly ours
 
 - **One `.glb` (glTF 2.0), and its name is that of the game's model whose place it takes.** If it stands for several, `replaces` in the extras of the scene or of the asset names them: a list, or a text with commas. In Blender that is a custom property of
   the scene, and the exporter has to have "Custom Properties" on. All of them need the bones that the file uses.
+- **All looks of a unit together:** most vehicles and buildings have a second model when they are damaged, a third as a wreck or a ruin, and some change with an upgrade. `template.ts FOLDER UNIT OUT.glb` with the name of a unit says which ones it has. Each wants a file
+  of its own, and a damaged one has to look damaged, since players shoot at what is nearly done. Where none of ours names a model, the unit turns back into the game's own at that moment.
 - **Where it stands:** one unit of length is one of the game's. In Blender Z is up, the model looks along +X and stands at 0. The exporter's "+Y up" stays on, it is turned back here.
 - **Bones:** one armature with the names of the game's bones, where the game's model has them at rest. One on which nothing hangs may be missing. How a bone is turned does not matter, only its name and place. The model is made in the pose
   in which the game's lies in its file, arms and weapon out to the sides.

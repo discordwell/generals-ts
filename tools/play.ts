@@ -44,10 +44,12 @@
 //   press NAME        clicks in the middle of a window, such as MainMenu.wnd:ButtonSkirmish, or its name without the file, as soon as it is there
 //   key NAME          as Playwright names it: Escape, Control+1       type TEXT
 //   armies N          puts N units of each player into the middle of the map, who attack each other, and the camera there
+//   men N             puts N of our own men (docs/men.md) into the middle, half of them for each of two players. men run, men fight: what they do from now on
+//   sums N            the sums over all of the logic at the next N frames that are a multiple of 500: the same game with --models EMPTYFOLDER has to come to the same
 //   many SCENE N K,K  the same with orders as many units get them: tools/many.ts has the scenes. K is a kind by its number in the list that judge/many.ts --kinds prints
 //   look              what has become of them
 //   fault NAME        saves the file of a fault as NAME.fault, for tools/fault.ts
-//   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals
+//   eval CODE         in the worker, where Engine is all of src/engine/all.ts and G its globals. A promise is waited for, here and in `there`
 //   there CODE        in the worker that draws, where player is what plays the tapes
 //
 // How large battles go on a machine with a graphics card, 1,000 and 1,500 a side, seen from the thick of them:
@@ -65,9 +67,10 @@ import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { enhanceFrom, USUAL } from '../src/rust/enhance.ts'
 import { askedFor, USUAL as USUAL_ENGINE } from '../src/browser/page/which.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
+import type { PageModels } from '../src/browser/page/pagemodels.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
-import { lookAtFight, middleOfMap, placeArmies, unitsInSight } from './armies.ts'
+import { lookAtFight, middleOfMap, orderMen, placeArmies, placeMen, sumsOf, unitsInSight } from './armies.ts'
 import { kindsOf, lookAtMany, type Many, orderMany, placeMany } from './many.ts'
 import { serve } from './page.ts'
 
@@ -537,6 +540,13 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     case 'armies':
       await game.evaluate(`void (middle => ((${placeArmies})(Engine, ${x}, middle), Engine.G.TheTacticalView.lookAt(middle), globalThis.rust?.again()))((${middleOfMap})(Engine))`)
       return void (await game.evaluate(`Engine.G.ThePartitionManager.revealMapForPlayerPermanently(Engine.G.ThePlayerList.getLocalPlayer().getPlayerIndex())`))
+    case 'men': {
+      if (!x) return void (await game.evaluate(`void ((${orderMen})(Engine, ${JSON.stringify(rest)}), globalThis.rust?.again())`))
+      const { models } = (await game.page.evaluate(() => fetch('models.json').then(answer => answer.json()))) as PageModels, names = models.filter(({ isMan }) => isMan).flatMap(({ replaces }) => replaces)
+      const kinds = await game.evaluate<number>(`(made => (globalThis.rust?.again(), made))((${placeMen})(Engine, ${x}, (${middleOfMap})(Engine), ${JSON.stringify(names)}))`)
+      return console.log(`${x} men of ${kinds} kinds`)
+    }
+    case 'sums': return console.log(await game.evaluate<string>(`(${sumsOf})(Engine, ${x})`))
     case 'many': {
       const [scene, count, kinds = ''] = rest!.split(' ')
       const many = { scene: scene as Many['scene'], count: Number(count), kinds: kinds.split(',').filter(Boolean).map(Number) } satisfies Many
@@ -586,7 +596,7 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     }
     case 'resize': return void (await game.page.setViewportSize({ width: x / game.ratio, height: y / game.ratio }))
     case 'there': return console.log(await screen!.evaluate<string>(`Promise.resolve(${rest}).then(String)`))
-    case 'eval': return console.log(await game.evaluate<string>(`((G) => String(${rest}))(Engine.G)`))
+    case 'eval': return console.log(await game.evaluate<string>(`(async G => String(await (${rest})))(Engine.G)`))
   }
   throw new Error(`no such step: ${step}`)
 }

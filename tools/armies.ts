@@ -39,6 +39,56 @@ export function placeArmies(Engine: EngineType, count: number, center: { x: numb
   })
 }
 
+/** So many soldiers whose models are among these, half of them of each of two players, in two blocks that face each other across the middle. They stand. */
+export function placeMen(Engine: EngineType, count: number, center: { x: number; y: number }, models: readonly string[]): number {
+  const { Coord3D, G, KindOfType } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate
+  const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver()).slice(0, 2)
+  const kinds: ThingTemplate[] = []
+  for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
+    const draw = template.getDrawModuleInfo().getNthData(0) as { m_conditionStates?: { m_modelName: string }[] } | null
+    if (template.isKindOf(KindOfType.KINDOF_INFANTRY) && template.isBuildableItem() && models.includes(draw?.m_conditionStates?.[0]?.m_modelName.toLowerCase() ?? '')) kinds.push(template)
+  }
+  const APART = 11, wide = Math.ceil(Math.sqrt(count))
+  // Or a flash that is hidden when somebody is born stays to be seen.
+  logic.m_isInUpdate = true
+  const ids = kinds.length === 0 ? [] : players.map((player, side) => Array.from({ length: count / 2 }, (_, i) => {
+    const man = G.TheThingFactory!.newObject(kinds[i % kinds.length]!, player.getDefaultTeam()), x = Math.fround(center.x + (side ? 1 : -1) * (APART * (1 + Math.floor(i / wide)))), y = Math.fround(center.y + APART * ((i % wide) - wide / 2))
+    man.setPosition(new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y)))
+    man.setOrientation(side ? Math.fround(Math.PI) : 0)
+    return man.getID()
+  }))
+  logic.m_isInUpdate = was
+  Object.assign(globalThis, { men: { ids, center } })
+  G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+  G.TheTacticalView!.lookAt(new Coord3D(center.x, center.y, 0))
+  return kinds.length
+}
+/** What the soldiers of placeMen do from now on: all run along the front, or attack each other. */
+export function orderMen(Engine: EngineType, what: string): void {
+  const { CommandSourceType, Coord3D, G, NO_MAX_SHOTS_LIMIT } = Engine, { ids, center } = (globalThis as unknown as { men: { ids: number[][]; center: { x: number; y: number } } }).men
+  for (const side of ids) {
+    const group = G.TheAI!.createGroup()!
+    for (const id of side) { const man = G.TheGameLogic!.findObjectByID(id); if (man) group.add(man) }
+    if (what === 'fight') group.groupAttackMoveToPosition(new Coord3D(center.x, center.y, 0), NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_AI)
+    else group.groupMoveToPosition(new Coord3D(center.x, Math.fround(center.y + 400), 0), false, CommandSourceType.CMD_FROM_AI)
+  }
+}
+/** A promise of the sums over all of the logic, each 500 frames, `count` of them. */
+export function sumsOf(Engine: EngineType, count: number): Promise<string> {
+  const logic = Engine.G.TheGameLogic!, { update } = logic, rust = (globalThis as unknown as { rust?: { exports: { play_sum(): number } } }).rust, sums: string[] = []
+  return new Promise(resolve => {
+    logic.update = function () {
+      update.call(logic)
+      const frame = logic.getFrame()
+      if (frame % 500 !== 0 || sums.at(-1)?.startsWith(`${frame} `)) return
+      sums.push(`${frame} ${((rust ? rust.exports.play_sum() : logic.getCRC(Engine.CRC_RECALC)) >>> 0).toString(16)}`)
+      if (sums.length < count) return
+      logic.update = update
+      resolve(sums.join('\n'))
+    }
+  })
+}
+
 /** Puts the camera to where it shows the most units of two enemies at once. It stays where it is until another place is much better. False if nobody has an enemy near him. */
 export function lookAtFight(Engine: EngineType): boolean {
   const { Coord3D, G, ICoord2D, KindOfType, Region3D, Relationship } = Engine
