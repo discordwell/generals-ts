@@ -97,7 +97,10 @@ export class Drawing {
       if (object instanceof WebGLTexture) gl.deleteTexture(object)
       else if (object instanceof WebGLBuffer) gl.deleteBuffer(object)
       else if (object instanceof WebGLVertexArrayObject) gl.deleteVertexArray(object)
-      else if (object instanceof WebGLProgram) gl.deleteProgram(object)
+      else if (object instanceof WebGLProgram) {
+        for (const shader of gl.getAttachedShaders(object) ?? []) gl.deleteShader(shader) // Of one that nobody has drawn with yet
+        gl.deleteProgram(object)
+      }
       else if (object instanceof WebGLFramebuffer) gl.deleteFramebuffer(object)
       else if (object instanceof WebGLRenderbuffer) gl.deleteRenderbuffer(object)
     }

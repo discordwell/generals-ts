@@ -56,3 +56,15 @@ fn one_change_costs_one_row() {
     Ground::tell(&mut ground, &words).expect("one of them");
     assert_eq!(gl::counts().bytes, 512 * ONE);
 }
+
+/// A house stands on a cliff: what was there has other places now, and what is new comes at the end of the table. Between them lies all of the map.
+#[test]
+fn what_lies_between_two_changes_stays_where_it_is() {
+    let mut ground = ground(20_000);
+    gl::counts();
+    let mut words = Vec::new();
+    stretched(&mut words, 3, 1);
+    stretched(&mut words, 20_000, 1);
+    Ground::tell(&mut ground, &words).expect("one of them, and a new one");
+    assert_eq!(gl::counts().bytes, 2 * 512 * ONE);
+}

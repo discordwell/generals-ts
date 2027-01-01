@@ -61,6 +61,8 @@ export interface Source {
 /** One picture on its way. */
 interface Wanted {
   order: ToLarger['ask']
+  /** That it will have on the card, more or less */
+  bytes: number
   /** Where the game's own is. */
   from: WebGLTexture
   level: number
@@ -87,6 +89,8 @@ interface Target {
   width?: number
   /** So many pictures are to come for it. */
   missing: number
+  /** One of them has not come, so there is none at all. */
+  isLost?: boolean
   done(name: WebGLTexture): void
   isGone(): boolean
 }
@@ -104,8 +108,8 @@ const FULL = 3, FINE = 1200
 const WIDE = 1024, HIGH = 2048
 /** Points of the other side around a square: TILE_OFFSET / 2 in terraintex.ts */
 const AROUND = 4
-/** Bytes that the larger ones may have on the card together. */
-const ROOM = 8e8
+/** Bytes that the larger ones may have on the card together, also those that are still to come: a whole game keeps less than a gigabyte there. */
+const ROOM = 4e8
 /** Milliseconds in which one that has come becomes as fine as it is, from where it looks like the game's own, so that nobody sees it jump. */
 const RISE = 600
 /** Steps for each level on that way */
@@ -135,6 +139,8 @@ export class Larger {
   /** All larger ones on the card, and how many bytes each has. */
   private readonly made = new Map<WebGLTexture, number>()
   private bytes = 0
+  /** Bytes of those that were asked for and are not there yet */
+  private coming = 0
   /** Those that have just come: since when, how many levels they have more than the game's own, and where. */
   private readonly rising = new Map<WebGLTexture, { since: number; levels: number; isFlat: boolean }>()
   private now = 0
@@ -258,7 +264,7 @@ export class Larger {
   forget(): void {
     this.made.clear()
     this.rising.clear()
-    this.bytes = 0
+    this.bytes = this.coming = 0
     this.wanted.clear()
     this.toRead.length = this.reading.length = this.toSend.length = 0
     this.skins.clear()
@@ -281,11 +287,12 @@ export class Larger {
     if (pieces) for (const { sum } of pieces) this.workers.expect(sum, Large.HALF)
     else if (Math.min(width, height) >= LEAST && Math.max(width, height) < LARGEST) this.workers.expect(sum, this.large)
   }
-  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order'>, wish: number, kind: Kind): Wanted | null {
+  private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order' | 'bytes'>, wish: number, kind: Kind): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
-    if (scale < wish && scale < 2 || this.bytes > ROOM) return null
-    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order }
+    if (scale < wish && scale < 2 || this.bytes + this.coming > ROOM) return null
+    const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order, bytes: what.width * what.height * scale * scale * 4 / 3 }
     this.wanted.set(id, wanted)
+    this.coming += wanted.bytes
     this.workers.send('ask', order)
     return wanted
   }
@@ -296,14 +303,26 @@ export class Larger {
     const wanted = this.wanted.get(id)
     if (wanted) this.toRead.push(wanted)
   }
-  failed(id: number): void { this.wanted.delete(id) }
+  failed(id: number): void { this.drop(id, true) }
+  /** It is done, or nobody wants it any more, or it has failed: then those that belong to it are of no use either. */
+  private drop(id: number, hasFailed = false): void {
+    const wanted = this.wanted.get(id)
+    if (!wanted) return
+    this.wanted.delete(id)
+    this.coming -= wanted.bytes
+    if (!hasFailed) return
+    const { target } = wanted
+    target.isLost = true
+    if (target.name) this.delete(target.name)
+    target.name = null
+  }
   there({ id, picture }: FromLarger['there']): void {
     const wanted = this.wanted.get(id)
     if (!wanted) return
     const { square, target } = wanted
     // A square has to be filled, and all layers of one texture are as large as each other, or it stays as it is.
     if (square && picture.width < square.wide) this.toRead.push(wanted)
-    else if (!square && (target.width ??= picture.width) !== picture.width) this.wanted.delete(id)
+    else if (!square && (target.width ??= picture.width) !== picture.width) this.drop(id, true)
     else this.toSend.push({ wanted, picture, parts: partsOf(picture, square), row: 0 })
   }
 
@@ -336,7 +355,7 @@ export class Larger {
   private read(): void {
     const wanted = this.toRead.shift()
     if (!wanted) return
-    if (wanted.target.isGone()) return void this.wanted.delete(wanted.order.id)
+    if (wanted.target.isGone()) return this.drop(wanted.order.id)
     const { gl } = this.card, { width, height, target } = wanted
     this.programs ??= { flat: program(gl, false), layers: program(gl, true) }
     if (!this.frame || this.frame.wide < width) {
@@ -382,9 +401,9 @@ export class Larger {
   /** A piece of the next larger picture, and how many bytes it had. */
   private send(): number {
     const now = this.toSend[0]!, { wanted: { order: { id }, target, layer }, picture } = now, { gl } = this.card
-    if (target.isGone()) {
+    if (target.isGone() || target.isLost) {
       this.toSend.shift()
-      this.wanted.delete(id)
+      this.drop(id)
       if (target.name) this.delete(target.name)
       target.name = null
       return 0
@@ -417,7 +436,7 @@ export class Larger {
     now.parts.shift()
     if (now.parts.length > 0) return piece.length
     this.toSend.shift()
-    this.wanted.delete(id)
+    this.drop(id)
     if (--target.missing === 0) {
       const { width } = now.wanted
       this.rising.set(target.name, { since: performance.now(), levels: target.more ?? Math.log2(picture.width / width), isFlat: target.isFlat })

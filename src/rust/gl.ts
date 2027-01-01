@@ -16,6 +16,7 @@ export function glImports(gl: WebGL2RenderingContext, memory: () => WebAssembly.
     building.delete(now)
     program = null
     if (!gl.getProgramParameter(now, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`A program does not link: ${[gl.getProgramInfoLog(now), ...shaders.map(shader => gl.getShaderInfoLog(shader))].join('\n')}`)
+    for (const shader of shaders) gl.deleteShader(shader)
     const block = gl.getUniformBlockIndex(now, 'Picture')
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(now, block, 0)
     gl.useProgram(now)

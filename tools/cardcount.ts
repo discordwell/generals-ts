@@ -139,6 +139,7 @@ export class CardCount {
       const thing = bufferAt(target), isSize = typeof data === 'number', each = data?.BYTES_PER_ELEMENT ?? 1, bytes = isSize ? data : length ? length * each : (data?.byteLength ?? 0) - start * each
       this.now.writes++
       if (!isSize) this.now.buffers += bytes
+      if (bytes >= LARGE) this.sends(`a whole buffer: ${caller()}`, bytes)
       this.now.staged += Math.max(PAGE, bytes)
       if (thing) this.size(thing, bytes, `${target.toString(16)}`)
     })

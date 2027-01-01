@@ -23,6 +23,7 @@
 //! All of a map lies on the card once, in textures: a texel for each corner, with its height and the light on it, and one for each cell, which pictures it has. There are no vertices. A picture draws the pieces of 16 by 16
 //! cells in sight with one call, and the vertex shader finds out by numbers alone where it is. So a crater costs a few texels, and a map of 2,000 by 2,000 cells 80 MB.
 
+use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
@@ -218,7 +219,7 @@ pub struct Ground {
     apart: Vec<Rect>,
     stretched: Table,
     /// The rows of their table that the card has to get
-    stretched_new: Range<usize>,
+    stretched_new: BTreeSet<usize>,
     /// What is in it
     places: Vec<[f32; 4]>,
     /// The lowest and the highest corner of each piece, and whether the smooth surface lies anywhere else in it than the triangles do, as soon as somebody has asked
@@ -335,7 +336,7 @@ impl Ground {
             own_thirds: Vec::new(),
             apart: Vec::new(),
             stretched,
-            stretched_new: 0..0,
+            stretched_new: BTreeSet::new(),
             places: Vec::new(),
             pieces: vec![([0; 2], None); ((columns - 1).div_ceil(PIECE) * (rows - 1).div_ceil(PIECE)) as usize],
             thirds: vec![0; rows as usize],
@@ -415,25 +416,30 @@ impl Ground {
             self.places.resize(end, [0.0; 4]);
         }
         self.places[first * 2..end].copy_from_slice(new);
-        let rows = first / STRETCHED_A_ROW..(end / 2).div_ceil(STRETCHED_A_ROW);
-        let old = &self.stretched_new;
-        self.stretched_new = if old.is_empty() { rows } else { old.start.min(rows.start)..old.end.max(rows.end) };
+        self.stretched_new.extend(first / STRETCHED_A_ROW..(end / 2).div_ceil(STRETCHED_A_ROW));
         Some(())
     }
 
     /// Once for all that was said of them: when a map changes in all its corners there are tens of thousands, each in a block of its own.
     fn send_stretched(&mut self) {
-        let mut rows = std::mem::take(&mut self.stretched_new);
-        if rows.is_empty() {
+        let mut new = std::mem::take(&mut self.stretched_new);
+        if new.is_empty() {
             return;
         }
         let (count, a_row) = (self.places.len(), STRETCHED_A_ROW * 2);
         round_up(&mut self.places, a_row);
         let all = self.places.len() / a_row;
         if self.stretched.grow(all as u32) {
-            rows = 0..all;
+            new.extend(0..all);
         }
-        self.stretched.put(rows.start as u32, &self.places[rows.start * a_row..rows.end * a_row]);
+        // Rows that follow each other go at once.
+        while let Some(first) = new.pop_first() {
+            let mut end = first + 1;
+            while new.remove(&end) {
+                end += 1;
+            }
+            self.stretched.put(first as u32, &self.places[first * a_row..end * a_row]);
+        }
         self.places.truncate(count);
     }
 

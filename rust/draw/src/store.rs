@@ -10,6 +10,9 @@ pub struct Table {
     format: u32,
 }
 
+/// A table of more bytes than these grows by so many.
+const LARGE: usize = 32 << 20;
+
 impl Table {
     /// `width` texels of four numbers each: `gl::RGBA32UI` or `gl::RGBA32F`.
     pub fn new(width: u32, format: u32) -> Table {
@@ -22,7 +25,7 @@ impl Table {
             return false;
         }
         gl::delete_texture(self.texture);
-        self.height = rows.next_power_of_two();
+        self.height = rows.next_power_of_two().min(rows.next_multiple_of(LARGE.div_ceil(16 * self.width as usize) as u32));
         self.texture = gl::create_texture();
         gl::bind_texture(gl::TEXTURE_2D, self.texture);
         gl::tex_storage_2d(gl::TEXTURE_2D, 1, self.format, self.width, self.height);

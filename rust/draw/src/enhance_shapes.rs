@@ -19,6 +19,10 @@ pub const OFF: [f32; 2] = [0.8, 0.5];
 const SMALL: f32 = 6.0;
 /// So many triangles of the file are made round for one picture. One model at least.
 const AT_ONCE: u32 = 600;
+/// Bytes on the card, two thirds of them for shadows. So many are filled with models that nobody has seen yet, and then only what comes near: an evening with all armies knows some thousand models, and each takes half a
+/// megabyte. When they are full the rest stays as the file has it.
+const AHEAD: usize = 96 << 20;
+const MOST: usize = 256 << 20;
 
 struct Known {
     errors: [f32; 1 + FINE.len()],
@@ -44,6 +48,9 @@ impl<T: Copy> List<T> {
         let before = self.new.len();
         self.new.extend(all);
         self.count += (self.new.len() - before) as u32;
+    }
+    fn bytes(&self) -> usize {
+        self.count as usize * size_of::<T>()
     }
     fn send(&mut self) -> bool {
         let grows = self.buffer.append(&self.new);
@@ -127,9 +134,14 @@ impl Shapes {
             while self.known.get(self.ahead).is_some_and(|known| known.is_some()) {
                 self.ahead += 1;
             }
-            let model = if self.wanted.is_empty() { self.ahead } else { self.wanted.remove(0) };
-            if model >= models.len() {
+            let (has_wish, bytes) = (!self.wanted.is_empty(), self.bytes());
+            let model = if has_wish { self.wanted.remove(0) } else { self.ahead };
+            if model >= models.len() || !has_wish && bytes > AHEAD {
                 break;
+            }
+            if bytes > MOST {
+                self.known[model] = Some(None);
+                continue;
             }
             done += models[model].batches.iter().map(|batch| batch.count / 3).sum::<u32>();
             let (batches, curves) = (&models[model].batches, Curves::of(&models[model], geometry));
@@ -160,6 +172,10 @@ impl Shapes {
             *known = None;
         }
         self.ahead = 0;
+    }
+
+    fn bytes(&self) -> usize {
+        self.vertices.bytes() + self.indices.bytes() + self.rims.bytes() + self.rim_indices.bytes()
     }
 
     fn take(&mut self, Round { vertices, indices, mut spans, rims, mut walls, errors, is_soft }: Round, has_relief: bool) -> Known {
