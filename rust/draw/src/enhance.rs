@@ -12,6 +12,8 @@ pub struct Enhance {
     pub strength: f32,
     /// What is left out of the light: the bits of `Without`.
     pub without: u32,
+    /// How lively grass and gravel are, 1 to 3 (`LIVELY` in enhance_ground.rs), for whoever compares. 0, as players have it, is the usual way.
+    pub lively: u32,
 }
 
 /// Parts of the light that can be left out one by one, for whoever looks where its time goes: tools/draw/light.ts
@@ -38,7 +40,7 @@ pub enum Without {
 impl Enhance {
     /// The number has a hexadecimal digit for each part, in their order, and above them what is left out: src/rust/enhance.ts.
     pub fn of(number: u32, strength: f32) -> Enhance {
-        Enhance { pictures: number >> 8 & 15, shapes: number >> 4 & 15, light: number & 15, strength, without: number >> 12 }
+        Enhance { pictures: number >> 8 & 15, shapes: number >> 4 & 15, light: number & 15, strength, without: number >> 12 & 0x1ff, lively: number >> 21 & 3 }
     }
     /// Whether the light has this step, and this part of it.
     pub fn has(&self, step: u32, part: Without) -> bool {

@@ -7,6 +7,7 @@ use paint::field::Field;
 use paint::ground::{KINDS, Kind};
 
 use crate::enhance::Enhance;
+use crate::enhance_grass;
 use crate::format::Plain;
 use crate::gl;
 use crate::model::Words;
@@ -18,17 +19,36 @@ const SQUARE: u32 = 4;
 const CELL: u32 = 32;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
-const ROW: u32 = 3;
+const ROW: u32 = 4;
 
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
 const LOOKS: u32 = 8;
 const SLOPES: u32 = 9;
 const WIDE: u32 = 10;
+const TURF: u32 = 11;
 
-/// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter: blades of grass the most. Measured with tools/draw/outline.ts, so that units stand out as before.
+/// Ours has larger grains than a tile of the game, so they are seen from farther away, and have to be fainter. Measured with tools/draw/outline.ts, so that units stand out as before. What grass has says enhance_grass.rs.
 fn grain(kind: Kind) -> f32 {
-    if kind == Kind::Grass { 0.56 } else { 0.68 }
+    if kind == Kind::Grass { 1.0 } else { 0.68 }
+}
+
+/// How lively the grounds are that the eye stays on. A row for each of three ways, the first one nearly as calm as the game's own: how far a point goes from the middle in brightness and in colour, how bright the whole is, and how steep.
+const LIVELY: [(Kind, [[f32; 4]; 3]); 2] = [
+    (Kind::Grass, [[0.38, 0.6, 0.97, 0.28], [0.6, 1.0, 1.02, 0.45], [0.95, 1.5, 1.07, 0.7]]),
+    (Kind::Gravel, [[0.55, 0.3, 1.0, 0.45], [0.75, 0.55, 1.0, 0.7], [1.0, 1.0, 1.0, 1.0]]),
+];
+/// Which of them players get: 1, 2 or 3
+const USUAL: usize = 2;
+pub const MOODS: usize = LIVELY.len() + 1;
+
+/// For the shader: as they are, and then each of `LIVELY`. `asked` is `Enhance::lively`, 0 for the usual one.
+pub fn lively(asked: u32) -> [[f32; 4]; MOODS] {
+    let way = if asked == 0 { USUAL } else { asked as usize } - 1;
+    std::array::from_fn(|mood| if mood == 0 { [1.0; 4] } else { LIVELY[mood - 1].1[way] })
+}
+fn mood(kind: Kind) -> usize {
+    LIVELY.iter().position(|own| own.0 == kind).map_or(0, |at| at + 1)
 }
 
 /// One of the map's tiles, as the page has seen it
@@ -140,8 +160,8 @@ pub struct Own {
     whose: Vec<u8>,
     classes: Vec<Class>,
     table: Option<Table>,
-    /// Looks and slopes of all kinds that are there, and soft hills for what goes over a whole map
-    textures: [u32; 3],
+    /// Looks and slopes of all kinds that are there, soft hills for what goes over a whole map, and for meadows `enhance_grass::on_card`
+    textures: [u32; 4],
     /// Where in them a kind lies
     layers: Vec<Option<u32>>,
     /// How much of each kind has its other colour
@@ -193,7 +213,8 @@ impl Own {
     /// A bit for each kind that this map has
     pub fn wanted(&self) -> u32 {
         let kinds = self.classes.iter().filter_map(|class| KINDS.get(class.kind as usize));
-        kinds.fold(0, |all, &kind| all | 1 << kind as u32)
+        // Under grass there is earth.
+        kinds.fold(0, |all, &kind| all | 1 << kind as u32 | if kind == Kind::Grass { 1 << Kind::Earth as u32 } else { 0 })
     }
 
     /// The kinds have come onto the card. The block says for each where it lies, or -1, and then for each how much of it has its other colour.
@@ -203,8 +224,12 @@ impl Own {
         if self.textures[2] == 0 {
             self.textures[2] = wide();
         }
-        self.textures = [looks, slopes, self.textures[2]];
+        self.textures[0] = looks;
+        self.textures[1] = slopes;
         self.layers = layers.iter().map(|&layer| (layer < 256).then_some(layer)).collect();
+        if self.textures[3] == 0 && self.layer(Kind::Grass).is_some() {
+            self.textures[3] = enhance_grass::on_card();
+        }
         self.fill_table();
     }
 
@@ -224,14 +249,19 @@ impl Own {
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
                 let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else {
-                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4]];
+                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]];
                 };
                 // Patches are either of the one colour or of the other. Other grounds have one colour, and go only a little way from the other one.
-                let back = if is_patchy(kind) { 2.0 + self.shares.get(kind as usize).copied().unwrap_or(0.0) } else { 0.35 };
+                let back = match kind {
+                    Kind::Grass => -1.0 - self.layer(Kind::Earth).unwrap_or(layer) as f32,
+                    _ if is_patchy(kind) => 2.0 + self.shares.get(kind as usize).copied().unwrap_or(0.0),
+                    _ => 0.35,
+                };
                 [
                     [layer as f32, 1.0 / kind.extent(), number as f32, grain(kind) * class.fine],
-                    [r, g, b, if kind == Kind::Grass { 0.85 } else { 1.0 } * class.broad],
+                    [r, g, b, class.broad],
                     [u, v, w, back],
+                    [mood(kind) as f32, 0.0, 0.0, 0.0],
                 ]
             })
             .collect();
@@ -246,19 +276,20 @@ impl Own {
 
     pub fn bind(&self) {
         let Some(table) = &self.table else { return };
-        let [looks, slopes, wide] = self.textures;
+        let [looks, slopes, wide, turf] = self.textures;
         for (unit, target, texture) in [
             (CLASSES, gl::TEXTURE_2D, table.texture),
             (LOOKS, gl::TEXTURE_2D_ARRAY, looks),
             (SLOPES, gl::TEXTURE_2D_ARRAY, slopes),
             (WIDE, gl::TEXTURE_2D, wide),
+            (TURF, gl::TEXTURE_2D, turf),
         ] {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(target, texture);
         }
     }
 
-    pub const UNITS: [(&str, u32); 4] = [("classes", CLASSES), ("looks", LOOKS), ("slopes", SLOPES), ("wide", WIDE)];
+    pub const UNITS: [(&str, u32); 5] = [("classes", CLASSES), ("looks", LOOKS), ("slopes", SLOPES), ("wide", WIDE), ("turf", TURF)];
 }
 
 /// Four fields of soft hills, none like the other
@@ -266,26 +297,13 @@ fn wide() -> u32 {
     let size = 256;
     let fields = [201, 202, 203, 204].map(|seed| Field::clouds(size, 4, 5, 0.5, seed).levelled());
     let points: Vec<[u8; 4]> = (0..size * size).map(|at| std::array::from_fn(|k| (127.5 + 127.5 * (0.6 * fields[k].points[at]).tanh()) as u8)).collect();
-    let texture = gl::create_texture();
-    gl::bind_texture(gl::TEXTURE_2D, texture);
-    gl::tex_storage_2d(gl::TEXTURE_2D, 9, gl::RGBA8, size as u32, size as u32);
-    gl::fill_texture(gl::TEXTURE_2D, 0, 0, 0, 0, size as u32, size as u32, gl::RGBA, gl::UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(&points[..]));
-    gl::generate_mipmap(gl::TEXTURE_2D);
-    for (name, value) in [
-        (gl::TEXTURE_MIN_FILTER, gl::LINEAR_MIPMAP_LINEAR),
-        (gl::TEXTURE_MAG_FILTER, gl::LINEAR),
-        (gl::TEXTURE_WRAP_S, gl::REPEAT),
-        (gl::TEXTURE_WRAP_T, gl::REPEAT),
-    ] {
-        gl::tex_parameteri(gl::TEXTURE_2D, name, value);
-    }
-    texture
+    gl::fields(size, &points)
 }
 
 pub const BETWEEN: &str = "
 #ifdef OWN
-flat VARYING vec4 firstClass[3];
-flat VARYING vec4 secondClass[3];
+flat VARYING vec4 firstClass[4];
+flat VARYING vec4 secondClass[4];
 #endif
 ";
 
@@ -309,20 +327,22 @@ pub fn vertex_head() -> String {
 pub const VERTEX: &str = "
 #ifdef OWN
   int one = int(look.w >> 8 & 255u) - 1, two = int(look.w >> 16 & 255u) - 1;
-  for (int k = 0; k < 3; k++) {
+  for (int k = 0; k < 4; k++) {
     firstClass[k] = one < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, one), 0);
     secondClass[k] = two < 0 ? vec4(-1.) : texelFetch(classes, ivec2(k, two), 0);
   }
 #endif
 ";
 
-/// A class is three rows: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, or for patches 2 and how much has the other one.
-pub const PIXEL: &str = "
+/// A class is four rows: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for patches 2 and how much has the other one, for grass
+/// what enhance_grass.rs says; its place in `lively`.
+const PIXEL: &str = "
 #ifdef OWN
 uniform highp sampler2DArray looks; // grain, tone, height, worlds
 uniform highp sampler2DArray slopes;
 uniform sampler2D wide;
 uniform vec4 sun; // towards it, and how much of the light on level ground is its own
+uniform vec4 lively[MOODS]; // `LIVELY`
 
 struct Soil { vec3 colour; vec3 lean; float height; };
 vec3 up, right, down;
@@ -336,8 +356,10 @@ void lay(vec3 at, vec2 dx, vec2 dy, out vec4 look, out vec2 slope) {
 }
 vec2 shift(float k) { return fract(vec2(.754877, .569840) * k); }
 
+GRASS
+
 // `theirs` stays where there is none of ours.
-Soil soilOf(vec4 kind[3], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown, vec3 theirLean) {
+Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileDown, vec3 theirLean) {
   if (kind[0].x < 0.) return Soil(textureGrad(tiles, tile, tileRight, tileDown).rgb, theirLean, .5);
   vec4 look, other; vec2 slope, turn;
   float layer = kind[0].x, scale = kind[0].y;
@@ -348,11 +370,13 @@ Soil soilOf(vec4 kind[3], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
   float part = smoothstep(.3, .7, k - whole + .5 * (other.z - look.z));
   look = mix(look, other, part);
   slope = mix(slope, turn, part);
-  float value = 2.9 * (kind[0].w * (look.x * 2. - 1.) + kind[1].w * (look.w * 2. - 1. + .5 * (wideFar.y + wideNear.y - 1.)));
+  vec4 live = lively[int(kind[3].x)];
+  if (kind[2].w < 0.) return grassOf(kind, live, at, dx, dy, look, slope);
+  float value = 2.9 * (live.x * kind[0].w * (look.x * 2. - 1.) + kind[1].w * (look.w * 2. - 1. + .5 * (wideFar.y + wideNear.y - 1.)));
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
   tone = kind[2].w >= 2. ? smoothstep(.42, .58, look.y) - (kind[2].w - 2.) : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
-  vec3 colour = (kind[1].rgb + kind[2].rgb * tone) * max(.15, 1. + value);
-  return Soil(max(colour, 0.), vec3(-slope, 0.), look.z);
+  vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
+  return Soil(max(colour, 0.), vec3(-slope * live.w, 0.), look.z);
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
@@ -379,6 +403,10 @@ void lookAround() {
 }
 #endif
 ";
+
+pub fn pixel() -> String {
+    PIXEL.replace("GRASS", &enhance_grass::pixel()).replace("MOODS", &MOODS.to_string())
+}
 
 /// The colour of a point, in the place of what ground.rs does without this
 pub const PIXEL_COLOUR: &str = "

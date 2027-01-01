@@ -155,8 +155,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said`, of the lights, of the suns in enhance_light.rs and of the sun in enhance_ground.rs
-    places: [i32; 4],
+    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `lively` there
+    places: [i32; 5],
 }
 
 /// What a program is told: `said` in the shader
@@ -695,6 +695,9 @@ impl Ground {
             if program.places[3] >= 0 {
                 gl::uniform4fv(program.places[3], &[self.sun.towards()]);
             }
+            if program.places[4] >= 0 {
+                gl::uniform4fv(program.places[4], &enhance_ground::lively(enhance.lively));
+            }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
                     .iter()
@@ -827,7 +830,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
     let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
     let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::vertex_head());
-    let pixel = PIXEL.replace("OURS_HEAD", enhance_ground::PIXEL).replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
+    let pixel = PIXEL.replace("OURS_HEAD", &enhance_ground::pixel()).replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
     let number = gl::program(&vertex, &format!("{head}{}{}{pixel}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
     gl::use_program(number);
     let units = [
@@ -845,7 +848,16 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, places: [gl::uniform(number, "said"), gl::uniform(number, "lights"), gl::uniform(number, "suns"), gl::uniform(number, "sun")] }
+    Program {
+        number,
+        places: [
+            gl::uniform(number, "said"),
+            gl::uniform(number, "lights"),
+            gl::uniform(number, "suns"),
+            gl::uniform(number, "sun"),
+            gl::uniform(number, "lively"),
+        ],
+    }
 }
 
 const BETWEEN: &str = "

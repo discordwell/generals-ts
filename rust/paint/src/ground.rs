@@ -54,6 +54,31 @@ pub fn paint(kind: Kind, size: usize) -> Picture {
     finish(sheet, brush.unit)
 }
 
+/// Units of the map from one side of `turf` to the other
+pub const TURF: f32 = 1000.0;
+/// So many units from the middle of a trail it ends in `turf`.
+pub const TRAIL: f32 = 12.0;
+
+/// How a meadow changes from place to place, for a whole map: how near a trail is, how long the grass stands, how thin it is, and how the wind has laid it. 128 is the middle.
+pub fn turf(size: usize) -> Vec<[u8; 4]> {
+    let clouds = |across: usize, layers: u32, gain: f32, seed: u32| Field::clouds(size, across, layers, gain, seed);
+    let (ways, far) = (clouds(5, 3, 0.35, 301), clouds(4, 2, 0.5, 302).levelled());
+    let [long, thin] = [(5, 303), (11, 304)].map(|(across, seed)| clouds(across, 5, 0.55, seed).levelled());
+    let wind = clouds(9, 4, 0.5, 305).levelled();
+    let unit = TURF / size as f32;
+    let byte = |k: f32| (k.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    (0..size * size)
+        .map(|at| {
+            let (x, y) = ((at % size) as i32, (at / size) as i32);
+            // The trails are where these hills are as high as the plain: how high it is there by how steep says how far that is.
+            let slope = (ways.at(x + 1, y) - ways.at(x - 1, y)).hypot(ways.at(x, y + 1) - ways.at(x, y - 1)) / (2.0 * unit);
+            let away = ways.points[at].abs() / slope.max(1e-5) + 6.0 * smooth(0.2, 1.1, far.points[at]);
+            let soft = |k: f32| 0.5 + 0.5 * (0.6 * k).tanh();
+            [1.0 - away / TRAIL, soft(long.points[at]), soft(thin.points[at]), soft(wind.points[at])].map(byte)
+        })
+        .collect()
+}
+
 fn finish(sheet: Sheet, unit: f32) -> Picture {
     let Sheet { height, value, tone } = sheet;
     let size = height.size;
@@ -80,6 +105,9 @@ fn finish(sheet: Sheet, unit: f32) -> Picture {
 
 /// In units: what is smaller is grain. As owngrounds.ts has it
 const SPOT: f32 = 0.35;
+
+/// Where the wind blows to that grass lies with
+const WIND: f32 = 0.5;
 
 struct Brush {
     size: usize,
@@ -229,50 +257,46 @@ impl Brush {
         sheet
     }
 
-    /// A meadow from above: blades that lean in tufts, dry ones among them
+    /// A meadow from above: tufts that lie with the wind, each a fan of blades over the roots of the next ones, dry ones among them, and the earth between them
     fn grass(&self) -> Sheet {
         let mut sheet = Sheet::new(self.size);
-        let wide = self.clouds(3, 4, 0.5, 91);
-        let soil = self.clouds(30, 4, 0.6, 92);
-        let [push_x, push_y] = [93, 94].map(|seed| self.clouds(6, 4, 0.5, seed));
-        // Each bunch is a few units wide.
-        let bunches = Field::cells(self.size, 27, 27, 1.0, 98, Some((&push_x, &push_y, 0.6)));
-        let [lean_x, lean_y] = [99, 100].map(|seed| self.clouds(12, 3, 0.6, seed));
-        let (dry, lush) = (self.clouds(5, 5, 0.6, 95), self.clouds(6, 4, 0.55, 96));
-        let stands = |at: usize| (1.0 - 0.95 * bunches.near.points[at]).max(0.0) * (0.5 + 0.5 * bunches.whose.points[at]) + 0.25 * lush.points[at];
+        let (wide, crumbs, grain) = (self.clouds(3, 4, 0.5, 91), self.clouds(40, 4, 0.6, 92), self.grain(94));
         for at in 0..self.size * self.size {
-            sheet.height.points[at] = 0.5 * wide.points[at] + 0.15 * soil.points[at] + 0.6 * stands(at);
-            sheet.value.points[at] = -0.5 + 0.2 * soil.points[at];
-            sheet.tone.points[at] = 0.6 + 0.3 * soil.points[at];
+            sheet.height.points[at] = 0.3 * wide.points[at] + 0.1 * crumbs.points[at];
+            sheet.value.points[at] = -0.42 + 0.3 * crumbs.points[at] + 0.1 * grain.points[at];
+            sheet.tone.points[at] = 0.55 + 0.5 * crumbs.points[at];
         }
+        let (sway, dry, lush) = (self.clouds(5, 3, 0.5, 93), self.clouds(6, 5, 0.6, 95), self.clouds(7, 4, 0.55, 96));
         let mut dice = Dice::new(97);
-        let count = 22 * self.size * self.size / 100;
-        for number in 0..count {
+        for _ in 0..15000 {
             let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
             let at = sheet.height.place(x as i32, y as i32);
-            let stands = stands(at);
-            let late = number as f32 / count as f32;
-            if stands < 0.25 * late {
-                continue; // The later ones stand where the grass is high.
+            let stands = smooth(-0.9, 0.6, lush.points[at]);
+            if dice.part() > 0.25 + 0.75 * stands {
+                continue;
             }
-            let whose = bunches.whose.points[at];
-            let is_dry = dice.part() < 0.08 + 0.75 * smooth(0.0, 0.7, dry.points[at] + 0.8 * (whose - 0.5));
-            let turn =
-                (lean_y.points[at] + 0.5 * bunches.along.points[at]).atan2(lean_x.points[at] + 0.5 * bunches.across.points[at]) + dice.between(-1.2, 1.2);
-            let length = self.points(dice.between(0.8, 1.7) * (0.75 + 0.5 * stands));
-            let bright = dice.between(-0.22, 0.22) + 0.32 * (stands - 0.4) + 0.30 * (late - 0.5) + if is_dry { 0.22 } else { 0.0 };
-            let tone = if is_dry { dice.between(0.9, 2.0) } else { dice.between(-0.6, 0.3) - 0.5 * whose };
-            sheet.blade(
-                [x, y],
-                turn,
-                dice.between(-0.8, 0.8),
-                [length, self.points(0.19)],
-                0.25 + 0.35 * stands + 0.2 * late,
-                [bright - 0.55, bright + 0.35],
-                tone,
-            );
+            let long = dice.size(0.8, 2.4, 1.3) * (0.75 + 0.45 * stands);
+            let turn = WIND + 0.9 * sway.points[at] + dice.between(-0.45, 0.45);
+            let is_dry = dice.part() < 0.06 + 0.6 * smooth(-0.1, 0.8, dry.points[at]);
+            let (value, tone) = (dice.between(-0.16, 0.16) + 0.1 * (stands - 0.5), if is_dry { dice.between(0.5, 1.6) } else { dice.between(-0.9, 0.1) });
+            let (across, along) = (turn.sin(), turn.cos());
+            for _ in 0..(8.0 + 10.0 * long) as usize {
+                let side = dice.between(-1.0, 1.0);
+                let beside = self.points(0.30 * side + 0.1 * long * side);
+                let length = self.points(long * (1.0 - 0.3 * side * side) * dice.between(0.7, 1.1));
+                let bright = value + dice.between(-0.16, 0.16);
+                sheet.blade(
+                    [x - beside * across, y + beside * along],
+                    turn + 0.22 * side + dice.between(-0.2, 0.2),
+                    dice.between(-0.5, 0.5),
+                    [length, self.points(0.15)],
+                    0.28 * long * dice.between(0.7, 1.2),
+                    [bright - 0.24, bright + 0.16],
+                    tone,
+                );
+            }
         }
-        sheet.shade(self.points(0.8) as usize, 0.14);
+        sheet.shade(self.points(0.7) as usize, 0.06);
         sheet
     }
 

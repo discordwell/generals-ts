@@ -260,3 +260,16 @@ mod native {
 }
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::counts;
+
+/// Four fields of numbers that go on with their other side, `size` by `size`, with all smaller levels
+pub fn fields(size: usize, points: &[[u8; 4]]) -> u32 {
+    let texture = create_texture();
+    bind_texture(TEXTURE_2D, texture);
+    tex_storage_2d(TEXTURE_2D, size.ilog2() + 1, RGBA8, size as u32, size as u32);
+    fill_texture(TEXTURE_2D, 0, 0, 0, 0, size as u32, size as u32, RGBA, UNSIGNED_BYTE, points.as_ptr().cast(), size_of_val(points));
+    generate_mipmap(TEXTURE_2D);
+    for (name, value) in [(TEXTURE_MIN_FILTER, LINEAR_MIPMAP_LINEAR), (TEXTURE_MAG_FILTER, LINEAR), (TEXTURE_WRAP_S, REPEAT), (TEXTURE_WRAP_T, REPEAT)] {
+        tex_parameteri(TEXTURE_2D, name, value);
+    }
+    texture
+}
