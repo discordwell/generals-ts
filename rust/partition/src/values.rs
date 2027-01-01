@@ -207,11 +207,14 @@ pub fn setActiveBoundary(w: &mut Now, newActiveBoundary: i32) {
     w.the_mut::<TerrainLogic>().m_activeBoundary = newActiveBoundary as usize;
     let extent: Region3D = w.the::<TerrainLogic>().getExtent();
 
+    // The original takes all things there are, the newest first, and so those who sit inside of something can be found from then on.
+    let all: Option<Vec<Obj>> = w.isExact().then(|| object::allObjects(w).collect());
     let p = w.the_mut::<PartitionManager>();
     // Can't have any lingering looks persist over the resize, so flush the queue now
     p.processPendingUndoShroudRevealQueue(u32::MAX);
     let fogged = p.sight.fogged();
-    let here: Vec<(Obj, Players)> = p.registered().into_iter().map(|it| (it, *p.sight.everSeen(it))).collect();
+    let here = all.unwrap_or_else(|| p.registered());
+    let here: Vec<(Obj, Players)> = here.into_iter().map(|it| (it, if p.isRegistered(it) { *p.sight.everSeen(it) } else { Players::NONE })).collect();
     // Remove objects from partition manager so that any remaining cleared cells must be permanently revealed.
     for (it, _) in &here {
         let more = w[*it].m_more;

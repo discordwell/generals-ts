@@ -137,6 +137,33 @@ impl MapFile {
     }
 }
 
+/// In which light and weather a map lies, as far as it says so. The rules want to know it before anything stands there.
+pub fn timeAndWeather(bytes: &[u8], names: &NameKeyGenerator) -> Result<(Option<TimeOfDay>, Option<Weather>)> {
+    struct Found(NameKeyGenerator, Option<TimeOfDay>, Option<Weather>);
+    const PARSERS: &[DataChunkParser<Found>] = &[
+        DataChunkParser {
+            label: "GlobalLighting",
+            parentLabel: "",
+            parse: |file, _, to| {
+                to.1 = Some(TimeOfDay(file.readInt()));
+                Ok(true)
+            },
+        },
+        DataChunkParser {
+            label: "WorldInfo",
+            parentLabel: "",
+            parse: |file, _, to| {
+                let dict = file.readDict(&mut to.0)?;
+                to.2 = dict.getInt(to.0.nameToKey(b"weather")).map(Weather);
+                Ok(true)
+            },
+        },
+    ];
+    let mut found = Found(names.clone(), None, None);
+    DataChunkInput::new(bytes).parse(PARSERS, &mut found)?;
+    Ok((found.1, found.2))
+}
+
 /// ParseObjectData
 fn parseObject(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader) -> Result<bool> {
     let mut m_location = Coord3D { x: file.readReal(), y: file.readReal(), z: file.readReal() };

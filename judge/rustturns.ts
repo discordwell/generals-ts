@@ -18,6 +18,7 @@
  *   h Class#ID FRAME                 when a game has been loaded: who waits for his turn, as the heap lies
  * --turns, --parts and --holes leave parts of the engine out: judge/holes.ts.
  * --from 6000: what comes before that frame is played and not told. --brief OUT: nothing but a line for each frame, x FRAME DRAWS SEED, and with each 30th one sum for all objects.
+ * --view gives the game a camera, which its scripts move: judge/view.ts. --orders FILE gives the player of a mission his orders.
  * --stack 8 says of each random number who has called whom.
  * --want: a line for each frame, with the numbers of the objects that are wanted in it.
  */
@@ -31,10 +32,11 @@ import { where, XferJudge } from './dump.ts'
 import { makeHoles, PARTS } from './holes.ts'
 import { savedGame } from './saved.ts'
 import { giveOrders, start as begin } from './start.ts'
+import { giveView, updateView } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   start: { type: 'string' }, last: { type: 'string' }, log: { type: 'string' }, beside: { type: 'string' }, want: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, orders: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' }, from: { type: 'string' }, brief: { type: 'string' },
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, stack: { type: 'string' }, from: { type: 'string' }, brief: { type: 'string' }, view: { type: 'boolean' },
 } })
 const game = positionals[0]
 if (!game || !values.start) throw new Error('usage: node judge/rustturns.ts <folder of Zero Hour> --start "load FILE.sav" --last 6060 --log OUT')
@@ -48,6 +50,13 @@ const bits = (n: number): string => {
 
 /** Leaves out what no rule asks, as XferJudge in rust/xfer does: how a hidden unit glimmers, and where somebody went the last time that he was in this state. */
 function leaveOut(): void {
+  // Object::xfer sets its transform anew, and rounds its angle with that: whoever only looks at a game would change it.
+  const { xfer: xferThing } = Thing.prototype
+  Thing.prototype.xfer = function (xfer) {
+    if (xfer instanceof XferJudge) this.setTransformMatrix = () => {}
+    xferThing.call(this, xfer)
+    if (xfer instanceof XferJudge) delete (this as Partial<Thing>).setTransformMatrix
+  }
   const moving = AIInternalMoveToState.prototype, hiding = StealthUpdate.prototype, xferMoving = moving.xfer, xferHiding = hiding.xfer, nowhere = new Coord3D()
   moving.xfer = function (xfer) {
     const { m_pathGoalPosition, m_pathTimestamp, m_blockedRepathTimestamp } = this
@@ -222,6 +231,7 @@ mountFolder('ZH_Generals', nodeFolder(resolve(game, 'ZH_Generals')))
 setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
 G.TheVersion = new Version()
 G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+if (values.view) giveView()
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
 engine.init_int_char(2, ['port', '-headless'])
@@ -257,7 +267,7 @@ const from = Number(values.from ?? 0)
 function listen(old: Log | null): Log | null {
   if (!values.log || old || G.TheGameLogic!.getFrame() < from) return old
   const log = new Log(values.log, values.want)
-  if (isLoaded) log.loaded()
+  if (isLoaded || from > 0) log.loaded()
   return log
 }
 let log = listen(null)
@@ -266,6 +276,7 @@ const saves = new Set((values.save ?? '').split(',').filter(Boolean).map(Number)
 if (values.to) mkdirSync(values.to, { recursive: true })
 for (let frames = 0; (frames === 0 || G.TheGameLogic!.isInGame()) && G.TheGameLogic!.getFrame() < last && (!values.save || saves.size); frames++) {
   G.TheGameClient!.updateHeadless()
+  if (values.view && G.TheGameLogic!.isInGame() && G.TheGameLogic!.getFrame() > 0) updateView()
   if (!isReplay) G.TheMessageStream!.propagateMessages()
   log?.begin()
   G.TheGameLogic!.UPDATE()

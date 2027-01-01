@@ -309,7 +309,8 @@ impl SlavedUpdate {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         // Decide where our pinned stray point is
         let (range, direction) = (data::<SlavedUpdateModuleData>(w, this).m_guardMaxRange as Real, randomRadians(w));
-        (w[this].m_slaver, w[this].m_guardPointOffset) = (w.getID(slaver), Coord3D { x: range * Cos(direction), y: range * Sin(direction), z: 0.0 });
+        (w[this].m_slaver, w[this].m_guardPointOffset) =
+            (w.getID(slaver), Coord3D { x: 0.0 + range * Cos(direction), y: 0.0 + range * Sin(direction), z: 0.0 });
         // mark selves as not selectable
         w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, true);
         if w[slaver].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) && w[me].m_stealth.is_some() {

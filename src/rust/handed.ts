@@ -1,15 +1,15 @@
 // What Rust gets of a map that this engine has started: rust/line/src/handed.rs reads it in the same order.
 
 import {
-  G, GameInfoToAsciiString, type GameLogic, Pro, type VictoryConditions,
+  G, GameInfoToAsciiString, type GameLogic, Pro, RandomValue, type VictoryConditions,
 } from '../engine/all.ts'
 import { savedGame, savedRules } from './saved.ts'
 import { writeScripts } from './scripts.ts'
 import { Bytes } from './words.ts'
 
-/** As rust/line/src/handed.rs reads it. */
-export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array | null): Uint8Array {
-  const isNew = beginsThere(logic)
+/** As rust/line/src/handed.rs reads it. `mission`: of one that has just begun, src/rust/mission.ts. */
+export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array | null, mission: ((to: Bytes) => void) | null): Uint8Array {
+  const isSkirmish = beginsThere(logic), isNew = isSkirmish || mission !== null
   // Who goes at the end of the next frame would still be in the file.
   logic.processDestroyList()
   const to = new Bytes()
@@ -32,7 +32,7 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
   to.int(G.TheVictoryConditions!.m_victoryConditions)
   to.boolean(Pro.repairs !== 0)
   to.int(steps)
-  to.ascii(isNew ? GameInfoToAsciiString(G.TheGameInfo) : '')
+  to.ascii(isSkirmish ? GameInfoToAsciiString(G.TheGameInfo) : '')
   const leaf = folder.replace(/^.*[\\/]/, '')
   to.list(isNew ? [leaf, ...filesOf(`${leaf}.map`, 'map.ini', 'solo.ini')] : [], name => {
     to.ascii(name)
@@ -43,6 +43,9 @@ export function handedOver(logic: GameLogic, steps: number, loaded: Uint8Array |
   const scripts = isNew ? writeScripts(true) : new Uint8Array()
   to.int(scripts.length)
   to.bytes(scripts)
+  to.int(...RandomValue.theGameLogicSeed)
+  to.boolean(mission !== null)
+  mission?.(to)
   return to.done()
 }
 

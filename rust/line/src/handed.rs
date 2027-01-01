@@ -2,6 +2,8 @@
 //! goes as the crates learn to read it, and all of it when this engine starts a map by itself.
 
 use fields::fields;
+use start::Mission;
+use text::{AsciiString, UnicodeString};
 use xfer::State;
 
 fields! {
@@ -17,17 +19,59 @@ fields! {
         takesPart: Vec<bool>, state;
         /// What one has to have lost: bits of VictoryType
         victoryConditions: i32, state;
-        /// It is played with the repairs of docs/repairs.md, so the files are repaired too.
-        isRepaired: bool, state;
+        /// By which rules: Optimized, so the files are repaired too (docs/repairs.md), or Original, in the original's order of turns.
+        isOptimized: bool, state;
         /// So many steps of the game in a second: 30 or 60. The page always has 30 frames.
         steps: i32, state;
-        /// Of a skirmish that has just begun: what its slots say, as in the head of a recording. Then this engine begins it by itself, and plays as many frames as the page has.
+        /// Of a skirmish that has just begun what its slots say, as in the head of a recording. Then this engine begins it by itself, and plays as many frames as the page has.
         settings: Vec<u8>, state;
         /// The files of its map: it may be one that only the page has. First the name of its folder with nothing, then each by its name.
         mapFiles: Vec<(Vec<u8>, Vec<u8>)>, state;
         frame: u32, state;
         /// CHUNK_Scripts for it: whether the page shows what scripts do, and how long its sounds are
         scripts: Vec<u8>, state;
+        /// The random numbers of the logic as they stand: a game by the rules Original goes on with them.
+        randomWords: [u32; 6], state;
+        /// Of a mission that has just begun what its campaign says. Then this engine begins it by itself too.
+        mission: Option<NewMission>, state;
+    }
+}
+fields! {
+    pub struct NewMission, state {
+        map: AsciiString, state;
+        mission: Mission, state;
+        /// As they stood before the map was begun
+        randomWords: [u32; 6], state;
+        /// Of a challenge the general whom the player has chosen: of GameSlot
+        slot: Option<Slot>, state;
+        startingCash: u32, state;
+        superweaponRestriction: u32, state;
+    }
+}
+fields! {
+    pub struct Slot, state {
+        m_name: UnicodeString, state;
+        m_color: i32, state;
+        m_startPos: i32, state;
+        m_playerTemplate: i32, state;
+        m_teamNumber: i32, state;
+    }
+}
+impl NewMission {
+    pub fn info(self) -> start::GameInfo {
+        let mut game = start::GameInfo {
+            m_map: self.map,
+            m_startingCash: self.startingCash,
+            m_superweaponRestriction: self.superweaponRestriction as u16,
+            m_mission: Some(self.mission),
+            m_randomWords: Some(self.randomWords),
+            ..Default::default()
+        };
+        if let Some(Slot { m_name, m_color, m_startPos, m_playerTemplate, m_teamNumber }) = self.slot {
+            game.m_slot[0] = start::GameSlot { m_state: enums::SlotState::SLOT_PLAYER, m_name, m_color, m_startPos, m_playerTemplate, m_teamNumber };
+            game.m_localSlot = Some(0)
+        }
+        game
     }
 }
 impl Handed {

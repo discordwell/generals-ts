@@ -643,42 +643,49 @@ fn setStoppingDistance(w: &mut Now, obj: Obj, distance: Real) -> bool {
     }
     true
 }
+/// Object::setScriptStatus: who is switched off or has no power by a script is disabled, and sees another stretch of ground.
+pub fn setScriptStatus(w: &mut Now, obj: Obj, bit: ObjectScriptStatusBit, set: bool) {
+    let old = w[obj].m_scriptStatus;
+    let bits = bit.0 as u8;
+    w[obj].m_scriptStatus = if set { old | bits } else { old & !bits };
+    if w[obj].m_scriptStatus == old {
+        return;
+    }
+    let kind = match bit {
+        ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_DISABLED => DisabledType::DISABLED_SCRIPT_DISABLED,
+        ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_UNPOWERED => DisabledType::DISABLED_SCRIPT_UNDERPOWERED,
+        _ => return,
+    };
+    if set {
+        Object_setDisabledUntil(w, obj, kind, object::FOREVER)
+    } else {
+        Object_clearDisabled(w, obj, kind);
+    }
+    PartitionManager_makeDirty(w, obj)
+}
 fn setPanelFlag(w: &mut Now, obj: Obj, flag: &AsciiString, enable: bool) {
     use ObjectScriptStatusBit as B;
-    let mut set = |bit: B, set: bool| {
-        let bit = bit.0 as u8;
-        if set { w[obj].m_scriptStatus |= bit } else { w[obj].m_scriptStatus &= !bit }
-    };
     match TheObjectFlagsNames.iter().position(|name| *flag == **name) {
-        Some(0) => {
-            set(B::OBJECT_STATUS_SCRIPT_DISABLED, !enable);
-            setDisabledByScript(w, obj, DisabledType::DISABLED_SCRIPT_DISABLED, !enable)
-        }
-        Some(1) => {
-            set(B::OBJECT_STATUS_SCRIPT_UNPOWERED, !enable);
-            setDisabledByScript(w, obj, DisabledType::DISABLED_SCRIPT_UNDERPOWERED, !enable)
-        }
+        Some(0) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_DISABLED, !enable),
+        Some(1) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_UNPOWERED, !enable),
         Some(2) => {
             if let Some(body) = Object::getActiveBody(w, obj) {
                 w[body].m_indestructible = enable
             }
         }
-        Some(3) => set(B::OBJECT_STATUS_SCRIPT_UNSELLABLE, enable),
-        Some(4) => w[obj].setStatus(ObjectStatusTypes::OBJECT_STATUS_UNSELECTABLE, !enable),
+        Some(3) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_UNSELLABLE, enable),
+        Some(4) => {
+            if Object::isSelectable(w, obj) != enable {
+                w[obj].m_isSelectable = enable
+            }
+        }
         Some(5) => {
             if let Some(ai) = w[obj].m_ai {
                 w[ai].m_isRecruitable = enable
             }
         }
-        Some(6) => set(B::OBJECT_STATUS_SCRIPT_TARGETABLE, enable),
+        Some(6) => setScriptStatus(w, obj, B::OBJECT_STATUS_SCRIPT_TARGETABLE, enable),
         _ => {}
-    }
-}
-fn setDisabledByScript(w: &mut Now, obj: Obj, kind: DisabledType, set: bool) {
-    if set {
-        Object_setDisabledUntil(w, obj, kind, object::FOREVER)
-    } else {
-        Object_clearDisabled(w, obj, kind);
     }
 }
 pub(crate) fn doAffectObjectPanelFlagsUnit(w: &mut Now, p: &[Parameter]) {
@@ -1360,7 +1367,7 @@ pub(crate) fn doPlayerEnableUnitConstruction(w: &mut Now, p: &[Parameter]) {
 fn setObjectsEnabled(w: &mut Now, p: &[Parameter], enable: bool) {
     let (Some(player), Some(thing)) = (playerOf(w, &p[0]), findTemplate(w, p[1].getString())) else { return };
     for obj in Player::objects(w, player).filter(|obj| w[*obj].m_template == thing).collect::<Vec<_>>() {
-        setDisabledByScript(w, obj, DisabledType::DISABLED_SCRIPT_DISABLED, !enable)
+        setScriptStatus(w, obj, ObjectScriptStatusBit::OBJECT_STATUS_SCRIPT_DISABLED, !enable)
     }
 }
 pub(crate) fn doPlayerDisableFactories(w: &mut Now, p: &[Parameter]) {

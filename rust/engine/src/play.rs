@@ -50,6 +50,11 @@ impl Play {
         self.twins.look(&self.game.world, &mut self.rows)
     }
 
+    /// For a test, in the place of the rows: the six words of the random numbers in the original's order.
+    pub fn random(&mut self) {
+        self.rows = self.game.world.random.words.to_vec()
+    }
+
     pub fn sum(&self) -> u32 {
         self.game.sum()
     }

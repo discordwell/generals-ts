@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: of PartitionManager.cpp what others call.
 
 use crate::areas::reactToTransformChange;
+use crate::exact::makeDirty;
 use crate::{
     PartitionManager, Shape, findPositionAround, geomCollidesWithGeom, handlePartitionCellMaintenance, registerObject, unRegisterObject, update, updatePlayer,
     values,
@@ -34,6 +35,7 @@ pub fn fill() {
     slots::PartitionManager_registerObject.fill(registerObject);
     slots::PartitionManager_unRegisterObject.fill(unRegisterObject);
     slots::PartitionManager_updatePlayer.fill(updatePlayer);
+    slots::PartitionManager_makeDirty.fill(|w, it| if w.isExact() { makeDirty(w, it, true) } else { handlePartitionCellMaintenance(w, it) });
     slots::PartitionManager_iterate.fill(|w, around, maxDist, dc, of, each| w.the::<PartitionManager>().iterate(w, around, maxDist, dc, of, each));
     slots::PartitionManager_closest.fill(|w, around, maxDist, dc, of, allow| w.the::<PartitionManager>().closest(w, around, maxDist, dc, of, allow));
     slots::PartitionManager_objectsInRange

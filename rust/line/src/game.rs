@@ -41,10 +41,29 @@ impl History {
     }
 }
 
+/// The orders of a frame one by one, as the page writes them: each has its kind, its player, how many arguments it has, and these with four words each.
+fn eachOf(mut orders: &[u8]) -> impl Iterator<Item = &[u8]> {
+    std::iter::from_fn(move || {
+        let count = u32::from_le_bytes(*orders.get(8..)?.first_chunk()?) as usize;
+        let (one, next) = orders.split_at_checked(12 + 16 * count)?;
+        orders = next;
+        Some(one)
+    })
+}
+fn messageOf(one: &[u8]) -> Message {
+    let words: Vec<u32> = one.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+    let arguments = words[3..].as_chunks::<4>().0.iter().map(|it| Argument(*it)).collect();
+    Message { kind: GameMessage_Type(words[0] as i32), player: words[1] as u8, arguments }
+}
+
 pub struct Game {
     pub world: World,
-    rules: Arc<Rules>,
+    pub rules: Arc<Rules>,
     history: History,
+    /// So many frames of a game that begins here the page has had already, with all that is seen and heard in them.
+    first: u32,
+    /// Orders that came while a script had stopped the time, as the page writes them. They wait until it goes on.
+    waiting: Vec<u8>,
 }
 
 /// A game that stands at the page already
@@ -60,12 +79,16 @@ fn goOn(mut rules: Rules, handed: Handed, order: Order, threads: Arc<Threads>) -
     let victory = world.the_mut::<VictoryConditions>();
     victory.m_victoryConditions = handed.victoryConditions;
     victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
+    world.random.words = handed.randomWords;
     (world, rules)
 }
-/// A skirmish from its beginning
+/// A skirmish or a mission from its beginning
 fn beginHere(rules: Rules, files: &FileSystem, handed: Handed, order: Order, threads: Arc<Threads>) -> (World, Arc<Rules>) {
     let settings = text::shown(&handed.settings);
-    let mut game = start::GameInfo::parse(&settings, &rules).unwrap_or_else(|| panic!("these settings are not understood: {settings}"));
+    let mut game = match handed.mission {
+        Some(mission) => mission.info(),
+        None => start::GameInfo::parse(&settings, &rules).unwrap_or_else(|| panic!("these settings are not understood: {settings}")),
+    };
     let (mut world, rules) = start::startNewGame(rules, files, &mut game, order, handed.steps as u32, threads).unwrap_or_else(|e| panic!("{e}"));
     world.the_mut::<saves::Kept>().know(saves::SavedGame::read(&handed.game).expect("the page writes what this engine reads"));
     let mut page = Begin::default();
@@ -77,6 +100,22 @@ fn beginHere(rules: Rules, files: &FileSystem, handed: Handed, order: Order, thr
 
 impl Game {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], began: &[u8], threads: usize) -> Game {
+        let mut game = Game::beforeItsFirstFrame(folders, began, threads);
+        game.passFirstFrames();
+        game
+    }
+    pub fn passFirstFrames(&mut self) {
+        while self.first > 0 {
+            self.first -= 1;
+            (0..stepsInFrame(&self.world)).for_each(|_| logic::update(&mut self.world))
+        }
+        self.world.the_mut::<Shown>().0.clear();
+        // Whether the camera is on its way the page says before the next frame.
+        let scripts = self.world.the_mut::<ScriptEngine>();
+        scripts.m_cameraMoves = scripts.m_hasPage
+    }
+    /// A game that begins here as its map has it, in frame 0. Any other stands in the frame in which the page has handed it over.
+    pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: &[u8], threads: usize) -> Game {
         let mut handed = Handed::read(began);
         let mut files = FileSystem::default();
         files.mount(b"", folders[0].clone());
@@ -87,22 +126,20 @@ impl Game {
         files.init(b"C:\\Generals\\");
         let files = Arc::new(files);
         let mut rules = Rules::load(&files).unwrap_or_else(|e| panic!("{e}"));
-        if handed.isRepaired {
+        if handed.isOptimized {
             rules.repairFiles()
         }
         orders::fill();
-        let (order, threads) = (if handed.isRepaired { Order::Fast(1) } else { Order::Exact }, Arc::new(Threads::new(threads)));
-        let isNew = !handed.settings.is_empty();
-        let frames = handed.frame;
+        let (order, threads) = (if handed.isOptimized { Order::Fast(1) } else { Order::Exact }, Arc::new(Threads::new(threads)));
+        let isNew = !handed.settings.is_empty() || handed.mission.is_some();
+        // Also when a script has stopped the time in the first of them.
+        let first = if isNew { handed.frame.max(1) } else { 0 };
         let (mut world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) };
         world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
-        while isNew && world.frame < frames * stepsInFrame(&world) {
-            logic::update(&mut world)
-        }
-        Game { world, rules, history: History { began: began.into(), ..Default::default() } }
+        Game { world, rules, history: History { began: began.into(), ..Default::default() }, first, waiting: Vec::new() }
     }
 
-    /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each. Whether time has stood still.
+    /// Whether time has stood still. `orders`: see `eachOf`.
     pub fn frame(&mut self, orders: &[u8]) -> bool {
         let step = self.history.steps;
         if step.is_multiple_of(SUMS) {
@@ -112,19 +149,17 @@ impl Game {
             self.history.orders.push((step, orders.into()))
         }
         self.history.steps += 1;
-        let words: Vec<u32> = orders.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
-        let mut rest = &words[..];
-        while let [kind, player, count, behind @ ..] = rest {
-            let (arguments, next) = behind.split_at(*count as usize * 4);
-            let arguments = arguments.as_chunks::<4>().0.iter().map(|it| Argument(*it)).collect();
-            orders::dispatch(&mut self.world, &Message { kind: GameMessage_Type(*kind as i32), player: *player as u8, arguments });
-            rest = next
+        for one in eachOf(orders) {
+            let message = messageOf(one);
+            // What the scripts wait for they hear before their turn, also while the time stands still.
+            if orders::isAnswer(&message) { orders::dispatch(&mut self.world, &message) } else { self.waiting.extend(one) }
         }
-        let frame = self.world.frame;
+        let mut isStill = true;
         for _ in 0..stepsInFrame(&self.world) {
-            logic::update(&mut self.world)
+            let waiting = &mut self.waiting;
+            isStill &= !logic::updateWith(&mut self.world, |w| eachOf(&std::mem::take(waiting)).for_each(|one| orders::dispatch(w, &messageOf(one))))
         }
-        self.world.frame == frame
+        isStill
     }
 
     /// The whole state in one number, for whoever compares.
@@ -149,11 +184,13 @@ impl Game {
     pub fn state(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         self.world.put_state(&mut bytes);
+        self.waiting.put(&mut bytes);
         bytes
     }
     /// Goes on from the state of another machine.
     pub fn take(&mut self, mut state: &[u8]) -> Result<()> {
         self.world.take_state(&mut state)?;
+        self.waiting.take(&mut state)?;
         if state.is_empty() { Ok(()) } else { Err(Error("STATE_LONGER")) }
     }
 }

@@ -14,6 +14,7 @@ computer = { path = "../computer" }
 damage = { path = "../damage" }
 economy = { path = "../economy" }
 enums = { path = "../enums" }
+fields = { path = "../fields" }
 files = { path = "../files" }
 formats = { path = "../formats" }
 ground = { path = "../ground" }

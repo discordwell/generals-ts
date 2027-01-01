@@ -29,7 +29,7 @@ mod local;
 mod page;
 mod scripts;
 mod templates;
-pub use actions::setReceivingDifficultyBonus;
+pub use actions::{setReceivingDifficultyBonus, setScriptStatus};
 pub use engine::*;
 pub use page::{ActionRef, Answer};
 pub use scripts::*;

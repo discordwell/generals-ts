@@ -198,15 +198,20 @@ fn run(w: &mut World, (part, update): (Part, fn(&mut World))) {
 
 /// GameLogic::update, in the order of docs/fast-order.md, which is the original's. The orders of the players come before it, from whoever has them.
 pub fn update(w: &mut World) {
+    updateWith(w, |_| {});
+}
+/// The same with the orders of the players, which come behind the scripts and the ground. Whether time has gone on: while a script has stopped it, nobody asks for the orders.
+pub fn updateWith(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     w.mark("between frames");
     // HEAD. TerrainLogic update needs to happen after ScriptEngine update, but before object updates.  jba.
     let head: [(Part, fn(&mut World)); 2] = [(Part::scripts, ScriptEngine_update), (Part::terrain, TerrainLogic_update)];
     for part in head {
         run(w, part);
         if part.0 == Part::scripts && w.ask(ScriptEngine_isTimeFrozen) {
-            return;
+            return false;
         }
     }
+    orders(w);
     Large_beginFrame(w);
     w.mark("who is seen");
     w.update_modules(turn, [Sees::All, Sees::Themselves, Sees::All, Sees::All], |_, _| {});
@@ -236,7 +241,8 @@ pub fn update(w: &mut World) {
     }
     w.mark("disabled");
     w.next_frame();
-    settleTruce(w)
+    settleTruce(w);
+    true
 }
 /// GameLogic::processDestroyList: whoever is destroyed goes for good, and with him those inside: their turn comes in the same pass.
 fn processDestroyList(w: &mut World) {

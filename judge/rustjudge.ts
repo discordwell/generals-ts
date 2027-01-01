@@ -6,6 +6,9 @@
  *        [--look 146@402,146@403]   also says all that happens to the thing 146 in the frames that end as 402 and 403, in both
  *        [--far 9000]   plays each to this frame, by the sums of each 30th frame and the random numbers of each, and looks closely only where the two part: how far does it go?
  *
+ * `game:FOLDER@FRAME` is a game from its beginning, near one of its frames: FOLDER has `history`, what the Rust engine has kept of it (RustLogic.history, in a page or in Node), and `game.json`, how the other engine plays the same one:
+ * {"start": "mission usa mission01 1", "orders": "FILE"}. Of a mission it has the camera too.
+ *
  * <what> is a saved game, or a game that is cut at some frames: `recording`, `battle:12`, a number of judge/battles.ts, `skirmish:SETTINGS` or `mission:CAMPAIGN MISSION LEVEL` as judge/start.ts has them, each with its frames
  * if not the usual ones are wanted: `battle:12@300,3000,9000`. The engine in TypeScript makes the cuts once and keeps them in ~/.cache/judge-cuts.
  *
@@ -32,9 +35,11 @@ const env = { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(reso
 
 // ---- the cuts
 
-interface Cut { name: string; file: string; frame: number }
+interface Cut { name: string; file: string; frame: number; game?: { start: string; orders?: string } }
 const USUAL: Record<string, string> = { recording: '1,100,200,300,400,500,600,700', battle: '2,600,1800,3600,5400,7200,9000', skirmish: '2,600,1800,3600,5400,7200,9000', mission: '2,300,1200,3000' }
 async function cutsOf(what: string): Promise<Cut[]> {
+  const own = /^game:(.*)@(\d+)$/.exec(what)
+  if (own) return [{ name: what, file: resolve(own[1]!, 'history'), frame: Number(own[2]), game: JSON.parse(readFileSync(resolve(own[1]!, 'game.json'), 'utf8')) as { start: string; orders?: string } }]
   const at = /^(recording|battle|skirmish|mission)(?::([^@]*))?(?:@([\d,]+))?$/.exec(what)
   if (!at) return [{ name: what, file: resolve(what), frame: NaN }]
   const [, kind, which = ''] = at as unknown as [string, string, string | undefined], frames = (at[3] ?? USUAL[kind]!).split(',').map(Number)
@@ -190,15 +195,16 @@ function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
 
 /** `begin`: a later frame of the same game, up to which both play without a word, with the random numbers that it began with. */
 async function judge(cut: Cut, program: string, begin?: { from: number; last: number; seed: string }): Promise<void> {
+  const { game: own } = cut
+  if (own) begin = { from: cut.frame, last: cut.frame + span, seed: '' }
   const folder = values.keep ? resolve(values.keep, cut.name.replaceAll('/', '_')) : mkdtempSync(join(tmpdir(), 'rustjudge-'))
   mkdirSync(folder, { recursive: true })
   const path = (name: string): string => join(folder, name)
-  const start = readFileSync(cut.file)
-  const frameAt = begin?.from ?? (Number.isNaN(cut.frame) ? frameOf(start) : cut.frame)
+  const frameAt = begin?.from ?? (Number.isNaN(cut.frame) ? frameOf(readFileSync(cut.file)) : cut.frame)
   const last = begin?.last ?? frameAt + span
   const theirs = (log: string, want: string[]): Promise<unknown> =>
-    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', `load ${cut.file}`, '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...begin ? ['--from', `${begin.from}`] : [], ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
-  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...begin ? [`from=${begin.from}`, `seed=${begin.seed}`] : [], ...want], { env, maxBuffer: 1 << 28 })).stdout
+    run(process.execPath, [join(root, 'judge/rustturns.ts'), resolve(game!), '--start', own?.start ?? `load ${cut.file}`, ...own ? ['--view'] : [], ...own?.orders ? ['--orders', own.orders] : [], '--last', `${last}`, '--log', path(log), '--beside', path('beside'), ...begin ? ['--from', `${begin.from}`] : [], ...isWhole ? [] : ['--turns', values.turns, '--parts', values.parts, '--holes', values.holes], ...want], { maxBuffer: 1 << 28 })
+  const ours = async (log: string, want: string[]): Promise<string> => (await run(program, ['turns', cut.file, `beside=${path('beside')}`, `like=${path('ts.log')}`, `last=${last}`, `log=${path(log)}`, `turns=${values.turns}`, `parts=${values.parts}`, `holes=${values.holes}`, ...begin ? [`from=${begin.from}`] : [], ...begin?.seed ? [`seed=${begin.seed}`] : [], ...want], { env, maxBuffer: 1 << 28 })).stdout
   try {
     await theirs('ts.log', [])
     let missing: string[] = []
@@ -246,7 +252,7 @@ async function judge(cut: Cut, program: string, begin?: { from: number; last: nu
       else if (!isSame && offset > 0) first ||= `${wrong.length + extra.length} things at ${number}`
     }
     for (const [id, frame] of looks) if (a.has(frame)) wanted.set(frame, [...new Set([...wanted.get(frame) ?? [], id])])
-    if (!begin) ways.push({ cut: cut.name, frames: span, loaded, same, members, teams, first: broken || first, missing })
+    if (!begin || own) ways.push({ cut: cut.name, frames: span, loaded, same, members, teams, first: broken || first, missing })
     if (wanted.size) {
       writeFileSync(path('want'), [...wanted].map(([frame, ids]) => `${frame || frameAt} ${ids.join(' ')}`).join('\n'))
       await Promise.all([theirs('ts-2.log', ['--want', path('want')]), ours('rust-2.log', [`want=${path('want')}`]).catch(() => '')])
@@ -302,10 +308,11 @@ function frameOf(bytes: Buffer): number {
 
 execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { env, stdio: ['ignore', 'pipe', 'inherit'] })
 const program = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { env, encoding: 'utf8' }).trim()
+const lineProgram = whats.some(what => what.startsWith('game:')) ? execFileSync(join(root, 'rust/x'), ['run', 'line', 'where'], { env, encoding: 'utf8' }).trim() : ''
 const waiting = (await Promise.all(whats.map(cutsOf))).flat()
 const order = waiting.map(cut => cut.name)
 await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
-  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await (values.far ? goFar(cut, program) : judge(cut, program)).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, members: 0, teams: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
+  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await (values.far ? goFar(cut, program) : judge(cut, cut.game ? lineProgram : program)).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, members: 0, teams: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
 }))
 
 ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))

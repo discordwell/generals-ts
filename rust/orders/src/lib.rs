@@ -123,6 +123,11 @@ fn answerOf(msg: &Message) -> Option<scripts::Answer> {
     }
 }
 
+/// It says to the scripts what they wait for, and is no order of a player's.
+pub fn isAnswer(msg: &Message) -> bool {
+    answerOf(msg).is_some()
+}
+
 fn controllingPlayer(w: &World, object: Obj) -> Option<u8> {
     w[object].m_team.map(|team| w[team].m_player)
 }

@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, SaveCode, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, LOGICFRAMES_PER_SECOND, type Object as Thing, type ObjectID, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
 import { forgetDecals, seeAir, throb } from './air.ts'
@@ -18,6 +18,7 @@ import { handedOver, stepsOf } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { beginsNow, isOrder, isOurs, nameEngine, record } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
+import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { stepsOfFile, withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
@@ -36,6 +37,7 @@ interface Exports {
   play_look(): void
   play_counter(): number
   play_save(): number
+  play_random(): void
   play_sum(): number
   play_sums(): void
   play_history(): number
@@ -52,7 +54,7 @@ const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7
 const HERE_TOO: ReadonlySet<GameMessage_Type> = new Set([
   GameMessage_Type.MSG_NEW_GAME, GameMessage_Type.MSG_CLEAR_GAME_DATA, GameMessage_Type.MSG_CREATE_SELECTED_GROUP, GameMessage_Type.MSG_CREATE_SELECTED_GROUP_NO_SOUND, GameMessage_Type.MSG_REMOVE_FROM_SELECTED_GROUP,
   GameMessage_Type.MSG_DESTROY_SELECTED_GROUP, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_SET_BEACON_TEXT, GameMessage_Type.MSG_SET_RALLY_POINT,
-  GameMessage_Type.MSG_LOGIC_CRC,
+  GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_ENABLE_RETALIATION_MODE,
 ])
 const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
@@ -111,12 +113,13 @@ export class RustLogic {
     if (this.loaded && isOurs(logic)) this.begin(logic)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
+    const mission = newMission(logic)
     logic.UPDATE()
     if (this.frame !== -1) this.tellMissing([])
     this.frame = -1
     if (!isOurs(logic)) return
     this.steps = stepsOf(logic)
-    this.begin(logic)
+    this.begin(logic, mission)
   }
 
   /** For tests: the kinds of the last orders. */
@@ -137,6 +140,13 @@ export class RustLogic {
     }
     for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!seen.has(it.getID())) found.push(`${it.getID()}, ${it.getTemplate()!.getName()}, is only here`)
     return found
+  }
+
+  /** For tests: the random numbers of the logic as they stand, in a game by the rules Original. */
+  random(): number[] {
+    if (this.frame === -1) return [...RandomValue.theGameLogicSeed]
+    const words = this.call(() => this.exports.play_random())
+    return Array.from({ length: 6 }, () => words.int)
   }
 
   /** For tests: of each part of the state its name and its sum, in a word. Two machines in one room have the same. */
@@ -199,10 +209,10 @@ export class RustLogic {
     }
   }
 
-  private begin(logic: GameLogic): void {
+  private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     if (!this.hasHooks) this.hook()
     forgetDecals()
-    this.put(handedOver(logic, this.steps, this.loaded))
+    this.put(handedOver(logic, this.steps, this.loaded, mission))
     this.loaded = null
     this.isFirst = true
     const names = this.call(() => this.exports.play_begin(this.threads))
@@ -266,6 +276,7 @@ export class RustLogic {
       this.scriptsHere?.update()
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
+      wantRetaliation(logic.getFrame())
       logic.m_frame++
       this.frame = logic.getFrame()
     } else this.frame = -1
@@ -378,6 +389,15 @@ export class RustLogic {
       }
     }
   }
+}
+
+/** Of Player::update: once a second whether his units shall strike back, as he who sits here has it in his options, if the logic has it otherwise. */
+function wantRetaliation(frame: number): void {
+  const player = G.ThePlayerList!.getLocalPlayer()!, { m_clientRetaliationModeEnabled } = G.TheWritableGlobalData!
+  if (RTS.GENERALS || frame % LOGICFRAMES_PER_SECOND !== 0 || m_clientRetaliationModeEnabled === player.isLogicalRetaliationModeEnabled()) return
+  const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_ENABLE_RETALIATION_MODE)
+  msg.appendIntegerArgument(player.getPlayerIndex())
+  msg.appendBooleanArgument(m_clientRetaliationModeEnabled)
 }
 
 /** What WeaponTemplate::fireWeaponTemplate has for the eye and the ear. */

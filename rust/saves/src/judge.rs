@@ -140,13 +140,20 @@ fn watch(w: &mut World, frame: u32, wanted: &BTreeMap<u32, Vec<u32>>) {
 }
 /// A frame, and what has happened in it and how all stands then. Its random numbers begin as those of the other engine do.
 pub fn frame(w: &mut World, rules: &Arc<Rules>, seeds: &Seeds, wanted: &BTreeMap<u32, Vec<u32>>) -> String {
+    beginFrame(w, seeds, wanted);
+    logic::update(w);
+    endFrame(w, rules)
+}
+/// The two halves, for whoever lets the frame pass himself.
+pub fn beginFrame(w: &mut World, seeds: &Seeds, wanted: &BTreeMap<u32, Vec<u32>>) {
     let number = w.frame + 1;
     if let Some((draws, words)) = seeds.get(&number) {
         (w.random.draws, w.random.words) = (*draws, *words)
     }
     let _ = writeln!(log().text, "frame {number} {}", seed(w));
-    watch(w, number, wanted);
-    logic::update(w);
+    watch(w, number, wanted)
+}
+pub fn endFrame(w: &mut World, rules: &Arc<Rules>) -> String {
     {
         let mut log = log();
         drawn(w, &mut log);

@@ -1,12 +1,14 @@
 //! Plays a game again that a page or a robot has kept (`Game::history`), without a picture. The player's folders are ZEROHOUR and GENERALS.
 //!
 //!     line again FILE                plays it, and says whether all sums are those that stand in it
+//!     line turns FILE log=OUT [from=100] [last=130] [want=FILE] [like=LOG]    what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
 //!     line differ FILE A B           two states of this game, of two machines behind the same frame: what differs
 //!     line hand FILE [EVERY]         every so many frames a second world takes the state of the first as bytes, and both go on side by side until the next time
 //!
 //! THREADS=4 on so many threads. BACKWARDS=1: every batch from its end.
 
 use line::{Game, History};
+use std::io::Write;
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
@@ -50,6 +52,45 @@ fn again(path: &str) -> bool {
     true
 }
 
+fn turns(path: &str, words: &[&str]) -> std::io::Result<()> {
+    let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
+    let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
+    let text = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string);
+    let (seeds, wanted) = (saves::seedsOf(&text("like")?), saves::wantedOf(&text("want")?));
+    let (from, last) = (number("from", 0), number("last", u32::MAX));
+    let mut out = std::fs::File::create(word("log").unwrap_or("turns.log"))?;
+    let history = history(path);
+    let mut game = Game::beforeItsFirstFrame(&page::folders(), &history.began, 1);
+    let rules = game.rules.clone();
+    let mut listens = from == 0;
+    if listens {
+        out.write_all(saves::listen(&mut game.world, &rules, &wanted).as_bytes())?;
+        saves::beginFrame(&mut game.world, &seeds, &wanted)
+    }
+    game.passFirstFrames();
+    if listens {
+        out.write_all(saves::endFrame(&mut game.world, &rules).as_bytes())?
+    }
+    for (_, orders) in orders(&history) {
+        if !listens && game.world.frame >= from {
+            listens = true;
+            out.write_all(saves::listen(&mut game.world, &rules, &wanted).as_bytes())?
+        }
+        if game.world.frame >= last {
+            break;
+        }
+        if listens {
+            saves::beginFrame(&mut game.world, &seeds, &wanted)
+        }
+        game.frame(orders);
+        if listens {
+            out.write_all(saves::endFrame(&mut game.world, &rules).as_bytes())?
+        }
+    }
+    println!("{}", world::missing().join("\n"));
+    Ok(())
+}
+
 fn hand(path: &str, every: u32) -> bool {
     let history = history(path);
     let (mut first, mut second) = (begin(&history), begin(&history));
@@ -83,6 +124,11 @@ fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let isGood = match &words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
         ["again", file] => again(file),
+        ["where"] => {
+            println!("{}", std::env::current_exe().expect("it has a place").display());
+            true
+        }
+        ["turns", file, words @ ..] => turns(file, words).inspect_err(|error| eprintln!("{error}")).is_ok(),
         ["hand", file] => hand(file, 30),
         ["hand", file, every] => hand(file, every.parse().expect("a number of frames")),
         ["differ", file, a, b] => {

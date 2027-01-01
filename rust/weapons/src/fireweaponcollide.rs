@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: FireWeaponCollide.cpp: whoever touches it is shot at in every frame.
 
 use crate::*;
+use enums::WeaponSlotType;
 use fields::fields;
 use object::*;
 use xfer::{Saved, Snapshot, Xfer, xferVersion};
@@ -48,7 +49,11 @@ impl FireWeaponCollide {
             let data = data::<FireWeaponCollideModuleData>(w, this);
             let me = own::<Self>(this);
             let owner = w.me().idx();
-            w[me].m_collideWeapon = TheWeaponStore_newLoadedWeapon(w, data.m_collideWeaponTemplate, owner)
+            // It is loaded only when it is to fire.
+            if data.m_collideWeaponTemplate.is_some() {
+                let weapon = Weapon::new(w, data.m_collideWeaponTemplate, WeaponSlotType::PRIMARY_WEAPON);
+                w[me].m_collideWeapon = Some(w.add(weapon, owner))
+            }
         }),
         onCollide: Some(|w, this, other, _, _| Self::onCollide(w, this.cast(), other)),
         rows: Some(|w, this, isIn| {

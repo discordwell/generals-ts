@@ -76,6 +76,12 @@ extern "C" fn play_look() {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").look())
 }
 
+/// For a test: the random numbers as they stand in the original's order, in the place of the rows.
+#[unsafe(no_mangle)]
+extern "C" fn play_random() {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").random())
+}
+
 /// The whole state in one number: two machines in one room have the same.
 #[unsafe(no_mangle)]
 extern "C" fn play_sum() -> u32 {

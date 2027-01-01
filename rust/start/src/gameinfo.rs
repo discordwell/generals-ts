@@ -19,6 +19,7 @@
 //! Translated to Rust and changed: GameInfo.cpp as far as the logic asks it: who plays in which slot, on which map and with what. And of GameLogic.cpp how those get a side, a colour and a place who have left it to chance.
 
 use enums::SlotState;
+use fields::fields;
 use math::basetype::RTS;
 use math::randomvalue::RandomValue;
 use object::*;
@@ -71,7 +72,7 @@ impl GameSlot {
 
 #[derive(Clone, Default, Debug)]
 pub struct GameInfo {
-    /// The folder of the map among the game's or the player's own, as `maps/name`
+    /// The folder of the map among the game's or the player's own, as `maps/name`, or its file
     pub m_map: AsciiString,
     pub m_seed: u32,
     pub m_superweaponRestriction: u16,
@@ -84,6 +85,24 @@ pub struct GameInfo {
     pub m_isLargeBattle: bool,
     pub m_proRules: AsciiString,
     pub m_repairs: i32,
+    /// A game for one player, GAME_SINGLE_PLAYER: the map says who plays there. Only a challenge has a slot too, for the general whom the player has chosen.
+    pub m_mission: Option<Mission>,
+    /// The random numbers of the logic go on from here, and do not begin with `m_seed`.
+    pub m_randomWords: Option<[u32; 6]>,
+}
+
+fields! {
+    /// What a campaign says to its next map, and what the player's settings have to do with it
+    #[derive(Clone)]
+    pub struct Mission, state {
+        m_difficulty: i32, state;
+        /// m_rankPointsToAddAtGameStart: what the player has earned in the missions before
+        m_rankPoints: i32, state;
+        m_isChallengeCampaign: bool, state;
+        /// Of TheGlobalData and the level of detail: whether bushes are there, and whether what a building clears away is no more than seen
+        m_useTrees: bool, state;
+        m_forceFluffToProp: bool, state;
+    }
 }
 
 /// atoi, and with 16 that of hexadecimal digits: as far as it goes

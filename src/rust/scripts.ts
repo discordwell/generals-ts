@@ -86,8 +86,8 @@ export class PageOfScripts {
   /** How many times scripts want a piece of music to have been heard, for each piece: the most first */
   private music: Map<string, number[]> | null = null
   private musicTold = '0 '
-  /** An action has sent the camera somewhere, and nobody has been told yet that it is there. */
-  private isCameraOnItsWay = false
+  /** An action has sent the camera somewhere, and nobody has been told yet that it is there. In the first frame it may have been this engine that did so. */
+  private isCameraOnItsWay = true
 
   /** An action of a script: `Seen::Script`, by the script's place in `allScripts` and its own in the script, and whom it means by <This Team>, <This Object> and <This Player>. */
   do(number: number, isFalse: boolean, place: number, callingTeam: number, conditionTeam: number, object: number, player: number): void {

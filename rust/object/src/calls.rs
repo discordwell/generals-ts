@@ -80,6 +80,8 @@ calls! {
     fn PartitionManager_registerObject(w: &mut Now, object: Obj);
     /// Nobody finds it any more, and it touches nobody: whoever sits inside something, and who goes for good.
     fn PartitionManager_unRegisterObject(w: &mut Now, object: Obj);
+    /// PartitionData::makeDirty: it sees another stretch of ground than before, though it stands where it stood.
+    fn PartitionManager_makeDirty(w: &mut Now, object: Obj);
     /// It has got another team, or its team another player.
     fn PartitionManager_updatePlayer(w: &mut Now, object: Obj);
     /// Somebody has gone into an area of the map or out of one: his team hears of it (Team::setEnteredExited), and the scripts that wait for it (updateObjectsChangedTriggerAreas).

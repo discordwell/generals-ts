@@ -16,9 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
+//! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
-use crate::gameinfo::{GameInfo, MAX_SLOTS, lockedSides};
+use crate::gameinfo::{GameInfo, MAX_SLOTS, Mission, lockedSides};
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
@@ -60,24 +60,33 @@ pub fn startNewGame(
         }
     }
     let proRules = ProRules::read(&text::shown(&game.m_proRules), &rules).ok_or("rules that this program does not know")?;
-    let rules = Arc::new(rules.finish(steps));
     let bytes = files.readFile(&[&folder[..], b"\\", folder.rsplit(|c| *c == b'\\').next().unwrap_or(b""), b".map"].concat());
     let bytes = files::decompressData(bytes.ok_or("the map has no file")?).ok_or("the map is broken")?;
     let broken = |_| Error::from("the map is broken");
+    let (timeOfDay, weather) = ground::timeAndWeather(&bytes, &rules.TheNameKeyGenerator).map_err(broken)?;
+    (rules.TheGlobalData.m_timeOfDay, rules.TheGlobalData.m_weather) =
+        (timeOfDay.unwrap_or(rules.TheGlobalData.m_timeOfDay), weather.unwrap_or(rules.TheGlobalData.m_weather));
+    let rules = Arc::new(rules.finish(steps));
     let (global, names) = (&rules.TheGlobalData, &rules.TheNameKeyGenerator);
     let ground = TerrainLogic::loadMap(&bytes, names.clone(), (global.m_waterExtentX, global.m_waterExtentY), isOptimized).map_err(broken)?;
 
     let mut random = RandomValue::default();
     random.InitRandom(game.m_seed);
+    if let Some(words) = game.m_randomWords {
+        random.theGameLogicSeed.words = words
+    }
     game.checkForDuplicateColors(&rules);
     let locked = files.readFile(b"Data\\INI\\ChallengeMode.ini").map(|file| lockedSides(&file)).unwrap_or_default();
     game.populateRandomSideAndColor(&rules, &locked, &mut random);
     game.populateRandomStartPosition(&placesOf(&ground), &mut random);
     let isSkirmish = game.m_slot.iter().any(|slot| slot.isAI());
+    let mission = game.m_mission.clone();
 
     let mut sides = SidesList::ofMap(&ground, &bytes, names).map_err(broken)?;
     let scripts = |name: &str| files.readFile(&[b"Data\\Scripts\\", name.as_bytes()].concat()).and_then(files::decompressData);
-    sides.prepareForMP_or_Skirmish(&ground, || scripts("SkirmishScripts.scb")).map_err(|_| "the scripts of skirmishes are broken")?;
+    if mission.is_none() {
+        sides.prepareForMP_or_Skirmish(&ground, || scripts("SkirmishScripts.scb")).map_err(|_| "the scripts of skirmishes are broken")?;
+    }
     sides.addPlayers(game, &rules, isSkirmish);
     sides.validateSides();
 
@@ -85,10 +94,15 @@ pub fn startNewGame(
     w.frame = 0;
     w.random = random.theGameLogicSeed;
     w.the_mut::<GameLogic>().m_superweaponRestriction = game.m_superweaponRestriction;
+    if let Some(mission) = &mission {
+        w.the_mut::<ScriptEngine>().m_gameDifficulty = GameDifficulty(mission.m_difficulty);
+        w.the_mut::<GameLogic>().m_rankPointsToAddAtGameStart = mission.m_rankPoints
+    }
     newPlayers(&mut w, &mut sides, game, &rules);
     newTeams(&mut w, &sides);
     // if there are no other teams (happens for debugging) don't end the game immediately
-    if playersAgainstEachOther(game)
+    if mission.is_none()
+        && playersAgainstEachOther(game)
         && let (Some(bytes), Some(first)) = (scripts("MultiplayerScripts.scb"), sides.m_sides[0].m_scripts.as_mut())
         && let Some(list) = multiplayerScripts(&bytes, names).map_err(|_| "the scripts for several players are broken")?
     {
@@ -97,7 +111,7 @@ pub fn startNewGame(
             first.m_firstScript.insert(0, script)
         }
     }
-    newScripts(&mut w, &sides);
+    newScripts(&mut w, &sides, mission.as_ref());
     enforceProRules(&mut w, proRules);
     w.now_nobody(|w| w.the_mut::<VictoryConditions>().m_victoryConditions = VictoryType::VICTORY_NOBUILDINGS.0);
 
@@ -112,7 +126,7 @@ pub fn startNewGame(
     }
     revealForObservers(&mut w, game);
     for object in &objects {
-        w.now_nobody(|w| newMapObject(w, object))
+        w.now_nobody(|w| newMapObject(w, object, mission.as_ref()))
     }
     for i in (0..MAX_SLOTS).filter(|i| game.m_slot[*i].isOccupied() && !game.m_slot[*i].isObserver()) {
         if let Some(player) = playerOf(&w, &sides, i) {
@@ -124,16 +138,52 @@ pub fn startNewGame(
     for player in w.the::<PlayerList>().m_players.clone() {
         w.now(player, |w| Player::newMap(w, player))
     }
-    selectCommandCenters(&mut w);
+    if let Some(mission) = &mission {
+        let players = w.the::<PlayerList>().m_players.clone();
+        w.put(Selections::new(players.len()));
+        if mission.m_isChallengeCampaign {
+            challengeRelations(&mut w)
+        }
+        // reset all the skill points in a single player game
+        for player in players.into_iter().filter(|player| w[*player].m_playerType == PlayerType::PLAYER_HUMAN).collect::<Vec<_>>() {
+            w.now(player, |w| Player::addSkillPoints(w, player, mission.m_rankPoints));
+        }
+    } else {
+        selectCommandCenters(&mut w)
+    }
     logic::settle(&mut w);
     let kept = saves::Kept::ofNewGame(&w);
     w.put(kept);
     Ok((w, rules))
 }
 
+/// Establish local player relationships with other teams as they're set up for "ThePlayer" in challenge mode map. Some designers have used "ThePlayer" as an empty player for Generals' Challenge maps which they reference in script
+/// and by which they set player relationships. If there is no "ThePlayer", we have to assume that all players on the map are the local player's enemy, except neutral and civilian players.
+fn challengeRelations(w: &mut World) {
+    let Some(local) = w.the::<ScriptEngine>().m_localPlayer else { return };
+    let named = |name: &str| w.the::<PlayerList>().m_players.iter().position(|player| w[*player].m_playerName == *name).map(|at| at as u8);
+    let (thePlayer, civilian) = (named("ThePlayer"), named("PlyrCivilian"));
+    let list = w.the_mut::<PlayerList>();
+    for that in 0..list.m_players.len() as u8 {
+        let relation = match thePlayer {
+            Some(thePlayer) if list.getRelationship(thePlayer, that) != Relationship::ENEMIES => continue,
+            Some(_) => Relationship::ENEMIES,
+            None if that == local => Relationship::ALLIES,
+            None if that == 0 || Some(that) == civilian => Relationship::NEUTRAL,
+            None => Relationship::ENEMIES,
+        };
+        list.setPlayerRelationship(that, local, relation);
+        list.setPlayerRelationship(local, that, relation)
+    }
+}
+
 /// Where the files of this map lie, without the name of one: among the game's own, or the player's
 fn mapFolder(files: &FileSystem, map: &AsciiString) -> Option<Vec<u8>> {
     let name = map.rsplit(|c| b"/\\".contains(c)).find(|word| !word.is_empty())?;
+    let name = match name.len().checked_sub(4) {
+        Some(at) if name[at..].eq_ignore_ascii_case(b".map") => &name[..at],
+        _ => name,
+    };
     let folder = [b"Maps\\", name].concat();
     files.doesFileExist(&[&folder[..], b"\\", name, b".map"].concat()).then_some(folder)
 }
@@ -217,7 +267,7 @@ fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rul
         w.now(player, |w| {
             w[player].m_pBuildList = buildList;
             if w[player].m_playerType == PlayerType::PLAYER_COMPUTER {
-                let isSkirmish = w[player].m_isSkirmishAI;
+                let isSkirmish = w[player].m_isSkirmishAI || w.rules::<Rules>().TheAIData.m_forceSkirmishAI;
                 let ai = newAIPlayer(w, player, isSkirmish);
                 if let Some(difficulty) = difficulty.filter(|_| isSkirmish) {
                     w[ai].m_difficulty = difficulty
@@ -281,7 +331,7 @@ fn newTeams(w: &mut World, sides: &SidesList) {
 }
 
 /// ScriptEngine::newMap
-fn newScripts(w: &mut World, sides: &SidesList) {
+fn newScripts(w: &mut World, sides: &SidesList, mission: Option<&Mission>) {
     let mut lists: Vec<Option<ScriptList>> = sides.m_sides.iter().map(|side| side.m_scripts.clone()).collect();
     w.now_nobody(|w| {
         for list in lists.iter_mut().flatten() {
@@ -292,9 +342,15 @@ fn newScripts(w: &mut World, sides: &SidesList) {
     // By the numbers of the players
     let named = sides.m_sides.iter().map(|side| &side.playerName).filter(|name| !name.is_empty());
     let playerNames = std::iter::once(AsciiString::default()).chain(named.cloned()).collect();
-    let localPlayer = sides.m_sides.iter().filter(|side| !side.playerName.is_empty()).position(|side| side.multiplayerIsLocal).map(|at| at as u8 + 1);
-    let mut engine = ScriptEngine::new(Begin { lists, playerNames, localPlayer, ..Default::default() });
+    let mut players = sides.m_sides.iter().filter(|side| !side.playerName.is_empty());
+    let localPlayer = players.clone().position(|side| side.multiplayerIsLocal).or_else(|| mission.and_then(|_| players.position(|side| side.playerIsHuman)));
+    let begin = Begin { lists, playerNames, localPlayer: localPlayer.map(|at| at as u8 + 1), ..Default::default() };
+    let mut engine = ScriptEngine::new(match mission {
+        Some(mission) => Begin { isChallengeCampaign: mission.m_isChallengeCampaign, isSinglePlayerGame: true, ..begin },
+        None => begin,
+    });
     engine.fadeIn();
+    engine.m_gameDifficulty = w.the::<ScriptEngine>().m_gameDifficulty;
     w.put(engine)
 }
 /// Which team a script speaks of, whenever it says "this team"
@@ -389,12 +445,17 @@ fn putOnMap(w: &mut Now, obj: Obj, it: &MapObject) -> Coord3D {
     setPosition(&mut me, &pos);
     pos
 }
-fn newMapObject(w: &mut Now, it: &MapObject) {
+fn newMapObject(w: &mut Now, it: &MapObject, mission: Option<&Mission>) {
     let Some(template) = templateOf(w, &it.m_objectName).filter(|template| !isOfRoads(it) && !isBridgeLikeObject(w, *template)) else { return };
     let thing = &rules(w).TheThingFactory[template];
     // Objects that are cleared by building, but aren't fences, are fluff. jba. [7/14/2003] Trees, props and fluff are only seen, always in a game of several, so that it syncs properly.
-    let isFluff = !RTS::GENERALS() && thing.isKindOf(KindOfType::KINDOF_CLEARED_BY_BUILD) && thing.m_fenceWidth == 0.0;
-    if thing.isKindOf(KindOfType::KINDOF_OPTIMIZED_TREE) || thing.isKindOf(KindOfType::KINDOF_PROP) || isFluff {
+    // Whoever plays alone may have chosen otherwise.
+    let isFluff = !RTS::GENERALS()
+        && thing.isKindOf(KindOfType::KINDOF_CLEARED_BY_BUILD)
+        && thing.m_fenceWidth == 0.0
+        && mission.is_none_or(|mission| mission.m_forceFluffToProp);
+    let isHidden = thing.isKindOf(KindOfType::KINDOF_SHRUBBERY) && mission.is_some_and(|mission| !mission.m_useTrees);
+    if thing.isKindOf(KindOfType::KINDOF_OPTIMIZED_TREE) || thing.isKindOf(KindOfType::KINDOF_PROP) || isFluff || isHidden {
         return;
     }
     let d = propertiesOf(w, it);
@@ -437,7 +498,7 @@ impl Properties<'_> {
         self.1.m_properties.getReal(self.0.key(name.as_bytes())?)
     }
 }
-/// Object::updateObjValuesFromMapProperties. Weather, time and sounds are the page's.
+/// Object::updateObjValuesFromMapProperties. Sounds are the page's.
 fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
     let d = propertiesOf(w, it);
     let (name, most, initial, rank) = (d.text("objectName"), d.int("objectMaxHPs"), d.int("objectInitialHealth"), d.int("objectVeterancy"));
@@ -453,6 +514,12 @@ fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
     ];
     let upgrades: Vec<AsciiString> = (0..).map_while(|i| d.text(&format!("objectGrantUpgrade{i}"))).take_while(|name| !name.is_empty()).collect();
 
+    // setTimeAndWeather
+    for (key, condition) in [("objectTime", ModelConditionFlagType::MODELCONDITION_NIGHT), ("objectWeather", ModelConditionFlagType::MODELCONDITION_SNOW)] {
+        if let Some(value @ 1..=2) = propertiesOf(w, it).int(key) {
+            w[obj].m_modelCondition.set(condition, value == 2)
+        }
+    }
     if let (Some(name), Some(more)) = (name, w[obj].m_more) {
         w[more].m_name = name.clone();
         ScriptEngine_addObjectToCache(w, obj)
@@ -488,10 +555,8 @@ fn updateObjValuesFromMapProperties(w: &mut Now, obj: Obj, it: &MapObject) {
         }
     }
     for (bit, set) in bits {
-        match set {
-            Some(true) => w[obj].m_scriptStatus |= bit.0 as u8,
-            Some(false) => w[obj].m_scriptStatus &= !(bit.0 as u8),
-            None => {}
+        if let Some(set) = set {
+            scripts::setScriptStatus(w, obj, bit, set)
         }
     }
     if let Some(range) = vision {
