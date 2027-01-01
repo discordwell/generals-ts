@@ -39,6 +39,13 @@ const isThere = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address
 /** As a page finds them: at the relay, at the second one when there are two, and by way of the address of the link when that only leads there. */
 const lines = addressesIn(await fetch(address).then(answer => answer.text()), address.href)
 
+// A relay that is started with --proxy takes each of them for somebody from elsewhere, as in life. Without it all have one address, and share what one may have: when both machines that play have ended, and everybody knocks again and again, the last wait for minutes.
+let turn = 0
+const Plain = globalThis.WebSocket
+globalThis.WebSocket = class extends Plain {
+  constructor(address: string | URL) { super(address, { headers: { 'x-forwarded-for': `10.0.0.${1 + turn++ % people}` } } as unknown as string[]) }
+}
+
 const NAMES = ['Ada', 'Bruno', 'Cleo', 'Dario', 'Edda', 'Finn', 'Gustav', 'Hanna', 'Ivo', 'Jana', 'Karim', 'Lotte', 'Milan', 'Nora', 'Otto', 'Pia', 'Quirin', 'Rosa', 'Sami', 'Tilda', 'Uwe', 'Vera', 'Wanja', 'Xenia', 'Yusuf', 'Zora']
 const began = performance.now()
 const say = (text: string): void => console.log(`${((performance.now() - began) / 1000).toFixed(1).padStart(6)}  ${text}`)
