@@ -372,7 +372,9 @@ void main() {
   float start = float((chance >> 8) & 65535u) / 65536. * snow[0].y;
   float height = snow[0].w - mod(snow[0].z + start, snow[0].y);
   vec3 middle = vec3(cell * snow[0].x + snow[1].x * sin(height * snow[1].yz + cell), height);
-  float far = dot(camera[3], vec4(middle, 1.)), half_ = clamp(snow[1].w, snow[2].x * far, snow[2].y * far);
+  // A point sprite has its size by its distance and not by its depth: it is smaller at the edges of the picture. Below 0 it is one.
+  float far = dot(camera[3], vec4(middle, 1.)), size = snow[1].w < 0. ? -snow[1].w * far / max(length(middle - eye.xyz), .001) : snow[1].w;
+  float half_ = clamp(size, snow[2].x * far, snow[2].y * far);
   at = vec2(corner & 1, corner >> 1);
   bool isInside = all(lessThan(cell - snow[3].zw, vec2(snow[2].w)));
   gl_Position = !isInside ? vec4(0., 0., 2., 1.) : seen(middle + half_ * ((2. * at.x - 1.) * right.xyz + (1. - 2. * at.y) * up.xyz));
@@ -668,7 +670,7 @@ impl Effects {
         let row = view.camera[1];
         // One over how many points high something of size 1 at distance 1 is, half of it
         let point = 1.0 / (dot([row[0], row[1], row[2]], [row[0], row[1], row[2]]).sqrt() * view.viewport[3] as f32);
-        let half_size = if snow.point_size > 0.0 { snow.point_size * point * view.viewport[3] as f32 } else { 0.5 * snow.quad_size };
+        let half_size = if snow.point_size > 0.0 { -snow.point_size * point * view.viewport[3] as f32 } else { 0.5 * snow.quad_size };
         let (least, most) = if snow.point_size > 0.0 { (snow.least * point, snow.most * point) } else { (0.0, 1.0) };
         let levels = self.pictures.levels.get(snow.picture as usize).copied().unwrap_or((LEVELS - 1) * 0x11);
         let fallen = (snow.time + snow.passed * (view.phase - 1.0)) * snow.velocity;
