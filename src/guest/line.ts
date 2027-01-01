@@ -28,15 +28,18 @@ export class GuestLine implements Line {
   private readonly nameOf: (id: number) => number
   private given: Given[] = []
   private told: LineEvent[] = []
-  private readonly names: ReadonlyMap<number, string>
+  private readonly names: Map<number, string>
   private readonly seats = new Map<number, SeatNow>()
   /** What the score is in the end. */
   over: Extract<News, { kind: 'over' }> | null = null
   onLeave: () => void = () => {}
+  onName: (slot: number, name: string) => void = () => {}
+  /** Why the clock of the match stands, for whom and how many more, and until when at most: 0 when nobody knows. */
+  stands: { why: 'pause' | Exclude<Extract<News, { kind: 'waits' }>['why'], 'nobody'>; name: string; more: number; until: number } | null = null
   /** Somebody is here, gone or out, or a computer plays for him, and it was otherwise before. */
   onSeat: (slot: number, is: SeatNow, was: SeatNow) => void = () => {}
 
-  constructor(slot: number, hosted: HostedLine, letters: Letters, nameOf: (id: number) => number, names: ReadonlyMap<number, string>) {
+  constructor(slot: number, hosted: HostedLine, letters: Letters, nameOf: (id: number) => number, names: Map<number, string>) {
     this.slot = slot
     this.hosted = hosted
     this.letters = letters
@@ -48,13 +51,23 @@ export class GuestLine implements Line {
   step(now: number): void {
     this.hosted.step(now)
     // For whom the letters are comes first: whoever has lost gets those of somebody who watches.
-    for (const news of this.hosted.takeNews()) this.hear(news)
+    for (const news of this.hosted.takeNews()) this.hear(news, now)
     for (const letter of this.hosted.letters()) this.letters.read(letter, now)
   }
-  private hear(news: News): void {
+  private hear(news: News, now: number): void {
     switch (news.kind) {
-      case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: this.names.get(news.slot) ?? '', text: news.text }); break
-      case 'pause': this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' }); break
+      case 'chat': this.told.push({ kind: 'chat', slot: news.slot, name: news.name || (this.names.get(news.slot) ?? ''), text: news.text }); break
+      case 'pause':
+        this.told.push(news.is ? { kind: 'held', reason: 'pause', slots: [] } : { kind: 'goes on' })
+        this.stands = news.is ? { why: 'pause', name: news.name, more: 0, until: news.seconds > 0 ? now + 1000 * news.seconds : 0 } : null
+        break
+      case 'waits':
+        this.stands = news.why === 'nobody' ? null : { why: news.why, name: news.name, more: news.more, until: news.seconds > 0 ? now + 1000 * news.seconds : 0 }
+        break
+      case 'name':
+        this.names.set(news.slot, news.name)
+        this.onName(news.slot, news.name)
+        break
       case 'seat': {
         // At the beginning all come, and nobody comes back.
         const was = this.seats.get(news.slot) ?? 'here'

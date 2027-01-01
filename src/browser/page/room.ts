@@ -151,6 +151,8 @@ export interface InRoom {
   isMany: boolean
   /** He is the host, and only eight can play: he can have more. */
   canHaveMany: boolean
+  /** Why the clock stands in a match that a machine plays, as GuestMatch.waits says it. */
+  waits: readonly [before: string, name: string, behind: string] | null
   /** For whom the game stands still. */
   gone: readonly Gone[]
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
@@ -275,24 +277,26 @@ const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'i
 const GONE_SHOWN = 4
 
 /** At the upper edge of the picture, where it hides nothing of the fight, and only its button takes a click. */
-function goneLines(vote: (slot: number) => void): { element: HTMLElement; show(gone: readonly Gone[]): void } {
+function goneLines(vote: (slot: number) => void): { element: HTMLElement; show(gone: readonly Gone[], waits: InRoom['waits']): void } {
   const element = document.createElement('div')
   element.className = 'gone'
   element.role = 'status'
   element.hidden = true
   for (const kind of ['mousedown', 'wheel'] as const) element.addEventListener(kind, event => event.stopPropagation())
+  const waiting = Object.assign(document.createElement('div'), { innerHTML: '<span></span><bdi></bdi><span></span>' })
   let shown = ''
   return {
     element,
-    show(gone) {
-      element.hidden = gone.length === 0
+    show(gone, waits) {
+      element.hidden = gone.length === 0 && !waits
+      waits?.forEach((text, i) => (waiting.children[i]!.textContent = text))
       const texts = gone.slice(0, GONE_SHOWN).map(({ name, why, time, votes, of }) => [name, ` ${WHY[why]}. ${time}.${votes > 0 ? ` ${votes} of ${of} want to go on.` : ''}`] as const)
-      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote])])
+      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote]), waits !== null])
       if (now === shown) return
       shown = now
       // A button that somebody is about to press stays the same one while the seconds run.
       const before = new Map([...element.children].map(line => [(line as HTMLElement).dataset.slot, line as HTMLElement]))
-      element.replaceChildren(...texts.map(([name, text], i) => {
+      element.replaceChildren(...(waits ? [waiting] : []), ...texts.map(([name, text], i) => {
         const { slot, canVote } = gone[i]!
         const line = before.get(String(slot)) ?? Object.assign(document.createElement('div'), { innerHTML: '<bdi></bdi><span></span>' })
         line.dataset.slot = String(slot)
@@ -439,7 +443,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, waits: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -480,7 +484,7 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     showTournament()
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
-    gone.show(now.gone)
+    gone.show(now.gone, now.waits)
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.isMany) ofBrowser.set(MANY, now.code)

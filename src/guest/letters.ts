@@ -11,6 +11,9 @@ const ALONE = 6
 /** Before the first picture: all that he knows is here when a letter has no more new things than FEW, or than a fourth of what the fullest had, since in a battle some are new in each. And so many milliseconds it may take: what is near his view comes first. */
 const FEW = 12, LONGEST = 3000
 
+/** Frames between what is shown here and the first letter that begins anew: more is another moment of the match. */
+const ELSEWHERE = 45
+
 /** What the host is told of what is here. */
 export interface Answers {
   /** `cameAt`: the newest one */
@@ -25,6 +28,8 @@ export class Letters {
   before = 0
   /** So many frames have run here. */
   ran = 0
+  /** The host has gone back in the match to this frame, and nobody has said so yet. */
+  backTo: number | null = null
   /** Since somebody took them. */
   private events: Heard[] = []
   /** Names that have ended: who has one of them now is somebody else. */
@@ -75,8 +80,14 @@ export class Letters {
     for (const { name, kind } of letter.listed) (kind === GONE ? this.ended : this.told).add(name)
     for (const { about, isOfThing } of letter.notes) if (isOfThing) this.told.add(about)
     if (this.since === 0) this.since = now
-    // He stays at his own place in time when only the letters have begun anew.
+    // He stays at his own place in time when only the letters have begun anew. But when the host has gone back in the match, or he was away for a while, he goes on from where it is now: nobody has to see what lies between.
+    const off = letter.frame - this.before - this.ran
     if (this.ran === 0) this.before = guest.frame - 1
+    else if (isFirst && Math.abs(off) > ELSEWHERE) {
+      this.before = letter.frame - 1 - this.ran
+      this.pace = new Pace()
+      if (off < 0) this.backTo = letter.frame
+    }
     const fresh = letter.listed.filter(({ kind }) => kind === NEW).length
     this.fullest = Math.max(this.fullest, fresh)
     this.isSettled ||= fresh <= Math.max(FEW, this.fullest / 4) || now - this.since > LONGEST

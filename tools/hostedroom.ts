@@ -125,6 +125,15 @@ try {
     await game.page.mouse.move(width / 2, height / 2)
     if (!players[0]) await game.ask(() => Engine.enterRoom(''))
     await player.until('the room', () => game.ask(() => Engine.G.TheLAN!.m_lobby.room !== null && Engine.G.TheLAN!.hasSettings()), 60)
+    await game.page.evaluate(() => {
+      // All that has stood at the upper edge, without its seconds.
+      const read = new Set<string>(), look = (): void => {
+        const line = document.querySelector<HTMLElement>('.gone:not([hidden])')
+        if (line) read.add(line.innerText.replace(/\d+:\d\d/g, 'M:SS'))
+      }
+      Object.assign(window, { read })
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
+    })
     players.push(player)
   }
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
@@ -149,6 +158,7 @@ try {
     await first.until('the guest back', isThere, 120)
     console.log('the guest has loaded his page again from a dead relay, and is back in his place')
   }
+  for (const player of players) player.say(`he has read at the upper edge: ${(await player.game.page.evaluate(() => [...(window as unknown as { read: Set<string> }).read])).join(' | ') || 'nothing'}`)
   console.log('yes: all matches were played to the score, in one room')
 } catch (error) {
   console.log(`NO: ${String(error)}`)

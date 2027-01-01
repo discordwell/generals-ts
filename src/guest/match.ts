@@ -2,7 +2,7 @@
 // over the letters, and whose line is line.ts of this folder.
 
 import {
-  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS,
+  AudioEventRTS, Coord3D, G, type GameInfo, LANGameInfo, NAMEKEY, type Object as Thing, ParseAsciiStringToGameInfo, PlayedBy, type Player, RGBColor, type SpecialPowerType, startNetworkGame, type VictoryConditions, WITHOUT, OF_OTHERS, timeOfFrame,
 } from '../engine/all.ts'
 import { abreast } from '../net/abreast.ts'
 import type { Connect } from '../net/client.ts'
@@ -86,7 +86,11 @@ export class GuestMatch {
     else this.hosted.step(now)
     this.look(now)
     // Behind the menu runs a battle too.
-    const isIn = G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame()
+    const isIn = G.TheGameLogic !== null && G.TheGameLogic.isInGame() && !G.TheGameLogic.isInShellGame(), { letters } = this
+    if (letters?.backTo != null) {
+      this.say(`Back to ${timeOfFrame(letters.backTo)}`)
+      letters.backTo = null
+    }
     if (this.times.loaded === 0 && isIn && !G.TheGameLogic!.isLoadingMap()) this.times.loaded = now
     if (this.times.shown === 0 && this.letters && this.letters.ran > 0) this.times.shown = now
     if (this.isIn && !isIn) G.TheGameLogic!.m_onlyShows = false
@@ -127,6 +131,7 @@ export class GuestMatch {
     game.setEngine(this.engine)
     this.line.onLeave = () => this.room?.leave()
     this.line.onSeat = (slot, is, was) => this.seat(slot, is, was)
+    this.line.onName = (slot, name) => this.rename(slot, name, game)
     G.TheGameLogic!.m_onlyShows = true
     startNetworkGame(game, me?.slot ?? -1, this.line)
     G.TheNetwork!.onEvent = event => this.hear(event, game)
@@ -205,6 +210,25 @@ export class GuestMatch {
     else if (event.kind === 'held') this.say('Paused')
     else if (event.kind === 'goes on') this.say('Resumed')
   }
+  /** For the upper edge of the page: why the clock of the match stands, as it is said before a name, the name, and what comes behind it. */
+  waits(now: number): readonly [string, string, string] | null {
+    const stands = this.line?.stands
+    if (!stands) return null
+    const { why, name, more, until } = stands, left = Math.max(0, Math.ceil((until - now) / 1000)), time = until > 0 ? ` ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : ''
+    if (why === 'most') return ['Most players have lost their connection. Waiting.', '', time]
+    if (why === 'loading') return ['Waiting for ', name, `${more > 0 ? ` and ${more} more` : ''}.${time}`]
+    return [name === '' ? 'Paused' : 'Paused by ', name, `.${time}`]
+  }
+  /** Somebody is called otherwise from now on: in the score, in the list beside a match of many, and wherever he is named. */
+  private rename(slot: number, name: string, game: GameInfo): void {
+    const player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))
+    this.players = this.players.map(it => (it.slot === slot ? { ...it, name } : it))
+    game.getSlot(slot)?.setName(name)
+    if (player) player.m_playerDisplayName = name
+    this.onRename(slot, name)
+  }
+  onRename: (slot: number, name: string) => void = () => {}
+
   /** The words of every room. */
   private seat(slot: number, is: SeatNow, was: SeatNow): void {
     const isMine = slot === this.line!.slot, name = this.nameOf(slot)

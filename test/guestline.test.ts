@@ -85,3 +85,29 @@ test('when the match is decided no more letters come, and time goes on for the e
   const { ran } = play(20, n => (n < 300 ? 75 : null), () => false, 10_000)
   assert.ok(Math.abs(ran.at(-1)! - 20 * 30) < 8, `${ran.at(-1)} frames`)
 })
+
+test('when the host goes back in the match, or a page was away for long, it goes on from that moment at once and as evenly', () => {
+  for (const jump of [-900, 1200]) {
+    const world = small(), letters = new Letters(0, { across: 400, cells: CELLS }, { confirm: (newest, before) => viewer.confirm(newest, before), again: () => assert.fail('a letter did not fit') }), ran: number[] = []
+    let viewer = new Viewer(0, SETTINGS), isFirst = true
+    for (let n = 0; n < 900; n++) {
+      if (n === 450) {
+        world.frame += jump
+        viewer = new Viewer(0, SETTINGS)
+        isFirst = true
+      }
+      world.frame++
+      world.see()
+      viewer.look(world)
+      const time = n * PERIOD + 50
+      letters.read({ bytes: viewer.letter(world, { x: 0, y: 0, across: 300, up: 200 }), at: (world.frame - 1000) * PERIOD + 50_000, speed: 100, cameAt: time, isFirst }, time)
+      isFirst = false
+      for (let left = letters.isReady ? letters.due(time, 1000) : 0; left > 0; left--) letters.next()
+      ran.push(letters.ran)
+    }
+    const after = steps(ran.slice(30))
+    assert.ok(Math.max(...after) <= 6 && letters.ran > 870, `${Math.max(...after)} frames at once, ${letters.ran} in all`)
+    assert.ok(Math.abs(letters.before + letters.ran - world.frame) < 8, 'it shows another moment')
+    assert.equal(letters.backTo, jump < 0 ? 1000 + 451 + jump : null)
+  }
+})
