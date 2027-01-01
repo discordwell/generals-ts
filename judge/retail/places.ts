@@ -22,6 +22,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['trig.ts', /import \{ gm_acosf.*\n/, "import { acos, asin } from './x87.ts'\n"],
   ['trig.ts', /gm_(sin|cos|tan)f\(x\)/g, 'Math.$1(x)'],
   ['trig.ts', /gm_(acos|asin)f\(x\)/g, '$1(x)'],
+  // Of a mask of bits the checksum takes as many bytes as a pointer has. The reference has pointers of 64 bits.
+  ['bitflags.ts', 'xfer.xferUser(this.m_bits, 8)', 'xfer.xferUser(this.m_bits, 4)'],
+  ['wwmath.ts', /(static (Cos|Sin)f?\(val: number\): number \{ return )gm_(cos|sin)f\(val\)/g, '$1Math.$3(val)'],
   // fistp rounds halves to the even number.
   ['basetype.ts', /(export const fast_float2long_round = ).*/, '$1(f: Real): Int => { const below = Math.floor(f), rest = f - below; return toInt(rest > 0.5 || (rest === 0.5 && below % 2 !== 0) ? below + 1 : below) }'],
   // A whole number comes onto the stack as it is.
@@ -62,14 +65,37 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   // Angles that come unrounded out of fpatan, or go so into the sine.
   ['locomotor.ts', /const desiredAngle = WWMath\.Atan2\(/g, 'const desiredAngle = Math.atan2('],
   ['weapon.ts', /const angle = WWMath\.Atan2\(dir\.y, dir\.x\)/g, 'const angle = Math.atan2(dir.y, dir.x)'],
+  ['locomotor.ts', 'obj.getOrientation() : WWMath.Atan2(dy, dx)', 'obj.getOrientation() : Math.atan2(dy, dx)'],
   ['physicsupdate.ts', 'const pitchAngle = WWMath.Atan2(', 'const pitchAngle = Math.atan2('],
   ['physicsupdate.ts', 'const s = Sin(remainingAngle)', 'const s = Math.sin(remainingAngle)'],
   ['aiskirmishplayer.ts', 'const s = WWMath.Sin(angle)\n      const c = WWMath.Cos(angle)', 'const s = WWMath.Sin(angle)\n      const c = Math.cos(angle)'],
+  ['buildassistant.ts', /const c = WWMath\.Cos\(/g, 'const c = Math.cos('],
+  ['geometry.ts', 'const c = WWMath.Cos(angle)', 'const c = Math.cos(angle)'],
+  ['objectcreationlist.ts', 'let c = Cos(radians)', 'let c = Math.cos(radians)'],
+  ['objectcreationlist.ts', ' c = Cos(-radians)', ' c = Math.cos(-radians)'],
+  ['partitionmanager.ts', 'const s = Sin(-a.angle)', 'const s = Math.sin(-a.angle)'],
+  ['partitionmanager.ts', 'const s = Sin(a.angle)', 'const s = Math.sin(a.angle)'],
+  ['aipathfind.ts', 'const s = Sin(-obj.getOrientation())', 'const s = Math.sin(-obj.getOrientation())'],
+  ['aipathfind.ts', /fround\(s \* STEP_SIZE\)/g, 'fround(Math.sin(angle) * STEP_SIZE)'],
+  ['terrainlogic.ts', /const s = Sin\(angle\)(\n +const xc )/, 'const s = Math.sin(angle)$1'],
   ['quat.ts', 'const theta = WWMath.Fast_Acos(cos_t)', 'const theta = Math.abs(cos_t) > fround(0.975) ? Math.atan2(fround(Math.sqrt(fround(fround(1 + cos_t) * fround(1 - cos_t)))), cos_t) : WWMath.Fast_Acos(cos_t)'],
 
   // Turning a matrix: its sine and its cosine are unrounded, but where the machine stores them.
   ['matrix3d.ts', /^  ((?:In_Place_Pre_)?Rotate_[XYZ])\(theta: number\): void \{ this\.(\w+)\(WWMath\.Sinf\(theta\), WWMath\.Cosf\(theta\)\) \}/gm, '  $1(theta: number): void { this.$2(Math.sin(theta), Math.cos(theta)) }'],
   ['physicsupdate.ts', 'xfrm.In_Place_Pre_Rotate_Y(pitch)', 'xfrm.In_Place_Pre_Rotate_Y_float_float(fround(Math.sin(pitch)), Math.cos(pitch))'],
+  ['helicopterslowdeathupdate.ts', /xfrm\.In_Place_Pre_Rotate_Z\((.*)\)/, 'xfrm.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), fround(Math.cos($1)))'],
+  ['floatupdate.ts', /mx\.Rotate_Z\((.*)\)/, 'mx.Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
+  ['floatupdate.ts', /mx\.Rotate_([XY])\((.*)\)/g, 'mx.Rotate_$1_float_float(fround(Math.sin($2)), fround(Math.cos($2)))'],
+  ['parachutecontain.ts', /mtx\.In_Place_Pre_Rotate_([XY])\((.*)\)/g, 'mtx.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
+  ['structuretoppleupdate.ts', /xfrm\.In_Place_Pre_Rotate_([XYZ])\((.*)\)/g, 'xfrm.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
+  ['weapon.ts', /Adjustment\.In_Place_Pre_Rotate_([YZ])\((.*)\)/g, 'Adjustment.In_Place_Pre_Rotate_$1_float_float(fround(Math.sin($2)), Math.cos($2))'],
+  ['object.ts', /turnAdjustment\.In_Place_Pre_Rotate_Z\((.*)\)/, 'turnAdjustment.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), Math.cos($1))'],
+  // ApplyRandomForceNugget stores this sine, GenericObjectCreationNugget does not.
+  ['objectcreationlist.ts', 'maxPitch: Real, force: Coord3D): void {', 'maxPitch: Real, force: Coord3D, isStored = false): void {'],
+  ['objectcreationlist.ts', 'mtx.Rotate_Y(-pitch)', 'mtx.Rotate_Y_float_float(isStored ? fround(Math.sin(-pitch)) : Math.sin(-pitch), Math.cos(pitch))'],
+  ['objectcreationlist.ts', /(this\.m_maxPitch, force)(\)\n +p\.applyForce)/, '$1, true$2'],
+  ['buildassistant.ts', 'transform.Rotate_Z(buildOrientation)', 'transform.Rotate_Z_float_float(fround(Math.sin(buildOrientation)), Math.cos(buildOrientation))'],
+  ['vector3.ts', 'this.Rotate_Z_float_float(WWMath.Sinf(angle), WWMath.Cosf(angle))', 'this.Rotate_Z_float_float(WWMath.Sinf(angle), Math.cos(angle))'],
   ['toppleupdate.ts', /xfrm\.In_Place_Pre_Rotate_Z\((.*)\)/, 'xfrm.In_Place_Pre_Rotate_Z_float_float(fround(Math.sin($1)), fround(Math.cos($1)))'],
   ['toppleupdate.ts', /xfrm\.In_Place_Pre_Rotate_([XY])\((.*)\)/g, 'xfrm.In_Place_Pre_Rotate_$1_float_float(Math.sin($2), fround(Math.cos($2)))'],
   ['matrix3d.ts', `    const c = WWMath.Cosf(angle)
@@ -79,6 +105,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
     const xy = KEEP(fround(fround(t * Y) * X)), xz = KEEP(fround(fround(t * Z) * X)), yz = KEEP(fround(fround(t * Z) * Y)), xs = fround(X * s), ys = fround(Y * s), zs = fround(Z * s)
     const along = (v: number): number => fround(fround(fround(1 - fround(v * v)) * c) + fround(v * v))
     this.Set(along(X), fround(xy - zs), fround(ys + xz), 0, fround(zs + xy), along(Y), fround(yz - xs), 0, fround(xz - ys), fround(xs + yz), along(Z), 0)`],
+  // What is multiplied by a zero of the identity is zero without a sign.
+  ['railroadguideaiupdate.ts', 'tmp.In_Place_Pre_Rotate_Z(relAngle)', 'tmp.In_Place_Pre_Rotate_Z(relAngle)\n    tmp.Row[2] = tmp.Row[6] = 0'],
+  ['locomotor.ts', 'tmp.In_Place_Pre_Rotate_Z(amount)', 'tmp.In_Place_Pre_Rotate_Z(amount)\n      tmp.Row[2] = tmp.Row[6] = 0'],
 
   // Products of matrices: most numbers are added from the last, some of the first row are not.
   ['matrix3d.ts', /for \(let i = 0; i < 12; i \+= 4\) \{\n      const x = a\[i\]!, y = a\[i \+ 1\]!, z = a\[i \+ 2\]!\n[\s\S]*?\n    \}/, `for (let i = 0; i < 12; i += 4) {
@@ -96,6 +125,9 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['locomotor.ts', 'mtx.mul(tmp, obj.getTransformMatrix()!)', 'mtx.isInlined = true\n      mtx.mul(tmp, obj.getTransformMatrix()!)'],
   ['matrix3d.ts', /(  postMul\(that[\s\S]*?const tmpX = )(submul\(Row, i, B\[0\]!, B\[4\]!, B\[8\]!\))([\s\S]*?const tmpW = )(submul\(Row, i, B\[3\]!, B\[7\]!, B\[11\]!\))/,
     `$1i ? $2 : ${row('xyz', i => `Row[${i}]!`, { x: 'B[0]!', y: 'B[4]!', z: 'B[8]!' })}$3i ? $4 : ${row('xzy', i => `Row[${i}]!`, { x: 'B[3]!', y: 'B[7]!', z: 'B[11]!' })}`],
+  ['matrix3d.ts', 'for (let i = 0; i < 12; i += 4) Row[i + 3] = fround(Row[i + 3]! + submul(Row, i, x, y, z))', `Row[3] = fround(Row[3]! + submul(Row, 0, x, y, z))
+    for (let i = 4; i < 12; i += 4) Row[i + 3] = fround(Row[i + 3]! + KEEP(fround(fround(fround(Row[i]! * x) + fround(Row[i + 1]! * y)) + fround(Row[i + 2]! * z))))`],
+  ['matrix3d.ts', 'Translate_Vector3(t: Vector3): void { this.Translate(t.X, t.Y, t.Z) }', 'Translate_Vector3(t: Vector3): void { for (let i = 0; i < 12; i += 4) this.Row[i + 3] = fround(this.Row[i + 3]! + submul(this.Row, i, t.X, t.Y, t.Z)) }'],
   ['matrix3d.ts', `    out.X = submul(A.Row, 0, X, Y, Z)
     out.Y = submul(A.Row, 4, X, Y, Z)
     out.Z = submul(A.Row, 8, X, Y, Z)`, ['zyx', 'zxy', 'zxy'].map((o, i) => `    out.${'XYZ'[i]} = ${row(o, j => `A.Row[${4 * i + j}]!`, { x: 'X', y: 'Y', z: 'Z' })}`).join('\n')],
@@ -128,6 +160,22 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
     this.Set(fround(this.X * oolen), fround(this.Y * oolen), fround(this.Z * oolen))
   }
   Normalize(): void {`],
+  ['basetype.ts', '  normalize(): void {\n    const len = this.length()\n    if (len !== 0) {\n      this.x = fround(this.x / len)\n      this.y = fround(this.y / len)\n      this.z', `  lengthInOrder(): Real { return fround(Math.sqrt(KEEP(fround(fround(fround(this.x * this.x) + fround(this.y * this.y)) + fround(this.z * this.z))))) }
+  normalizeInOrder(): void {
+    const len = this.lengthInOrder()
+    if (len !== 0) this.set_Real_Real_Real(fround(this.x / len), fround(this.y / len), fround(this.z / len))
+  }
+  normalize(): void {
+    const len = this.length()
+    if (len !== 0) {
+      this.x = fround(this.x / len)
+      this.y = fround(this.y / len)
+      this.z`],
+  ['object.ts', 'in_.m_shockWaveVector.length()', 'in_.m_shockWaveVector.lengthInOrder()'],
+  ['object.ts', 'shockWaveForce.normalize()', 'shockWaveForce.normalizeInOrder()'],
+  ['toppleupdate.ts', 'this.m_toppleDirection.normalize()', 'this.m_toppleDirection.normalizeInOrder()'],
+  ['scriptengine.ts', 'direction.normalize()', 'direction.normalizeInOrder()'],
+  ['tensileformationupdate.ts', 'this.m_inertia.length()', 'this.m_inertia.lengthInOrder()'],
   ['locomotor.ts', /(vecToGoal|curVel)\.Length2\(\)/g, '$1.Length2InOrder()'],
   ['locomotor.ts', /goalDir\.Normalize\(\)(\n +foundSolution)/, 'goalDir.NormalizeInOrder()$1'],
   ['locomotor.ts', /(goalDir\.set\(vecToGoal\)\n +)goalDir\.Normalize\(\)/, '$1goalDir.NormalizeInOrder()'],

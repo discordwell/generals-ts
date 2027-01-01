@@ -233,7 +233,7 @@ export function isOrderHarmless(msg: GameMessage): boolean {
     case T.MSG_ENABLE_RETALIATION_MODE:
       return msg.getArgument(0).integer === player.getPlayerIndex()
     case T.MSG_SET_RALLY_POINT:
-      return isOwn(objectOf(0))
+      return objectOf(0) === null || isOwn(objectOf(0))
     // The building or unit that uses its power is named or, with no such object, the chosen ones do.
     case T.MSG_DO_SPECIAL_POWER:
     case T.MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION:
@@ -255,11 +255,13 @@ export function isOrderHarmless(msg: GameMessage): boolean {
     case T.MSG_DO_WEAPON_AT_OBJECT:
     case T.MSG_DO_WEAPON_AT_LOCATION:
       return !Pro.repairs || chosenBy(player).every(object => hasWeapon(object, msg.getArgument(0).integer))
-    // Whatever else is chosen would have it at once and for nothing.
+    // Whatever else is chosen would have it at once and for nothing. When the dozer has died since, the order does nothing.
     case T.MSG_DOZER_CONSTRUCT:
     case T.MSG_DOZER_CONSTRUCT_LINE: {
+      const builder = builderOf(player)
+      if (!builder) return true
       const isLine = G.TheBuildAssistant!.isLineBuildTemplate(G.TheThingFactory!.findByTemplateID(msg.getArgument(0).integer))
-      return isLine === (msg.getType() === T.MSG_DOZER_CONSTRUCT_LINE) && builderOf(player)?.isKindOf(KindOfType.KINDOF_DOZER) === true
+      return isLine === (msg.getType() === T.MSG_DOZER_CONSTRUCT_LINE) && builder.isKindOf(KindOfType.KINDOF_DOZER)
     }
     default:
       return true

@@ -166,7 +166,7 @@ function rounded(file: ts.SourceFile, isConstant: (e: ts.Expression) => boolean)
     } else if (ts.isCallExpression(node)) {
       const f = node.expression.getText(file)
       if (f === 'Math.sqrt' && !isFround(outside(node))) put(node, 'x87(')
-      if (/^(Sin|Cos|Tan|ACos|ASin)$/.test(f)) {
+      if (/^(Sin|Cos|Tan|ACos|ASin)$|^WWMath\.(Sin|Cos)f?$/.test(f)) {
         let p = outside(node)
         while (isFround(p) || ts.isPrefixUnaryExpression(p)) p = outside(p)
         if (!(ts.isBinaryExpression(p) && OPERATORS.has(p.operatorToken.kind))) put(node, 'Math.fround(')

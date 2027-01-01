@@ -29,6 +29,7 @@
 // a whole number that needs more than 32 bits loses the upper ones (the reference takes the largest), and `load` reads one file (the reference also reads a folder of the same name).
 
 import { compareNoCase } from './asciistring.ts'
+import { RTS } from './basetype.ts'
 import {
   clearVeterancyLevelFlag, ConvertAccelerationInSecsToFrames, ConvertAngularVelocityInDegreesPerSecToRadsPerFrame, ConvertDurationFromMsecsToFrames, ConvertVelocityInSecsToFrames,
   setVeterancyLevelFlag, VETERANCY_LEVEL_FLAGS_ALL, VETERANCY_LEVEL_FLAGS_NONE,
@@ -323,6 +324,7 @@ export class INI {
   /** Read a line from the already open file. Any comments will be removed and therefore ignored from any given line */
   private readLine(): void {
     let length = 0 // of the text before the comment
+    let broken = 0
     if (!this.m_endOfFile) {
       const buffer = this.m_readBuffer!
       const bytes = this.m_bufferBytes
@@ -335,7 +337,11 @@ export class INI {
           break
         }
         let c = buffer[next++]!
-        if (c === 10) break
+        if (c === 10) {
+          // In the first game the line break stays in the buffer as a space.
+          if (RTS.GENERALS && !ended) broken = 1
+          break
+        }
         if (c === 0 || c === 59 /* ; */) ended = true
         else if (c < 32) c = 32
         if (!ended) bytes[length++] = c
@@ -348,7 +354,9 @@ export class INI {
     const line = this.m_bufferBytes.subarray(0, length)
     this.m_buffer = String.fromCharCode.apply(null, line as unknown as number[])
 
-    if (INIFile.s_xfer !== null) INIFile.s_xfer.xferUser(line, length)
+    if (INIFile.s_xfer === null) return
+    if (broken) this.m_bufferBytes[length] = 32
+    INIFile.s_xfer.xferUser(this.m_bufferBytes, length + broken)
   }
 
   initFromINI<T extends object>(what: T | null, parseTable: readonly FieldParse<T>[] | null): void {
