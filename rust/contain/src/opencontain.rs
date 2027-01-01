@@ -325,6 +325,10 @@ impl OpenContain {
         if Object_checkAndDetonateBoobyTrap(w, me, Some(rider)) && (w[me].isEffectivelyDead() || w[rider].isEffectivelyDead()) {
             return;
         }
+        // In the fast order whoever asked at his door saw it standing, and it may have fallen since in the same batch: it has let all others out already.
+        if w.isOptimized() && w[me].isEffectivelyDead() {
+            return;
+        }
         // A crash in the original, repaired in the reference: a rider who was destroyed in this frame would stay in the list.
         // And this object cannot be contained by this module if it is already contained in something
         if w[rider].isDestroyed() || w[rider].m_containedBy.is_some() {

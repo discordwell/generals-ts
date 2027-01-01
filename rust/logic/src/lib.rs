@@ -303,6 +303,14 @@ fn goForGood(w: &mut World, object: Obj) {
             w.now(object, |w| onEnd(w, *module))
         }
     }
+    // Nobody goes on believing that he sits in it: the original would read freed memory.
+    if w[object].m_contain.is_some() {
+        let isLeft = |it: &Obj| w.isThere(*it) && w[*it].m_containedBy == Some(object);
+        for left in w.the::<GameLogic>().objects.iter().copied().filter(isLeft).collect::<Vec<_>>() {
+            notYet("somebody is left inside of what is gone");
+            w.now(left, |w| Object::onRemovedFrom(w, left))
+        }
+    }
     w.now(object, |w| {
         Pathfinder_removeObjectFromPathfindMap(w, object);
         tellScripts(w, object);

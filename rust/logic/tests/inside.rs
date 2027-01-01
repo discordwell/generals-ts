@@ -257,6 +257,25 @@ fn tunnels_of_a_player_are_one() {
     }
 }
 
+/// He stands at the door when it falls: he stays outside, and nobody believes that he sits in what is gone.
+#[test]
+fn nobody_gets_into_a_tunnel_that_has_just_fallen() {
+    let things = THINGS.replace("TimeForFullHeal = 2000\n  End", "TimeForFullHeal = 2000\n  End\n  Behavior = DestroyDie ModuleTag_03\n  End");
+    for game in &GAMES[1..] {
+        let mut f = field(*game, &things);
+        let (here, there) = (f.put(b"Tunnel", 1, 300.0, 300.0), f.put(b"Tunnel", 1, 900.0, 300.0));
+        let man = f.put(b"Man", 1, 340.0, 300.0);
+        logic::update(&mut f.w);
+        f.w.now(here, |w| {
+            Object_kill(w, here);
+            Object_addToContain(w, here, man)
+        });
+        (0..10).for_each(|_| logic::update(&mut f.w));
+        assert_eq!((f.w.isThere(here), f.w[man].m_containedBy, f.inside(there)), (false, None, 0), "{game:?}");
+        assert!(!world::missing().contains(&"somebody is left inside of what is gone"))
+    }
+}
+
 /// Who guards the tunnels sits in them, comes out of the one that is attacked, and goes in again when that is over.
 #[test]
 fn guards_of_the_tunnels_come_out_where_they_are_needed() {
