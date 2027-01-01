@@ -252,6 +252,7 @@ async function play(lines: string[], seconds: number): Promise<Result[]> {
       if (await game.ask(isWatching)) return
       if (!(await game.ask(chooseUnit))) throw new Error('nobody to move')
     }))
+    if (values.rust) console.log(`  ${await games[0]!.ask(() => (globalThis as unknown as { rust: { steps: number } }).rust.steps)} steps a second`)
     await sleep(1500)
     for (const game of games) {
       if (await game.ask(isWatching)) continue
