@@ -10,15 +10,17 @@ export type Which = 'rust' | 'typescript'
 export const USUAL: Which = 'typescript'
 
 /**
- * Who plays the missions and the Generals Challenge of each game where the engine in Rust is the one that plays. 'typescript' leaves them to the other one, in a game as in a saved one of either; skirmish and rooms are not touched by it, and whoever
+ * Who plays the missions of each game, and Zero Hour's Generals Challenge, where the engine in Rust is the one that plays. 'typescript' leaves them to the other one, in a game as in a saved one of either; skirmish and rooms are not touched by it, and whoever
  * asks for Rust in the address gets it in missions too.
  */
-export const MISSIONS: { zeroHour: Which; generals: Which } = { zeroHour: 'rust', generals: 'rust' }
-export const leavesMissions = (isGenerals: boolean, missions = MISSIONS): boolean => missions[isGenerals ? 'generals' : 'zeroHour'] === 'typescript'
+export const MISSIONS: { zeroHour: Which; challenge: Which; generals: Which } = { zeroHour: 'rust', challenge: 'rust', generals: 'rust' }
+/** What a page of this game leaves to the other engine, for PlayedBy. */
+export const leavesOf = (isGenerals: boolean, missions = MISSIONS): { leavesMissions: boolean; leavesChallenge: boolean } =>
+  ({ leavesMissions: missions[isGenerals ? 'generals' : 'zeroHour'] === 'typescript', leavesChallenge: !isGenerals && missions.challenge === 'typescript' })
 /** What the settings say below "Engine". */
 export function aboutMissions(missions = MISSIONS): string {
-  const [zeroHour, generals] = [leavesMissions(false, missions), leavesMissions(true, missions)]
-  return zeroHour && generals ? 'Missions play with TypeScript.' : zeroHour ? 'Missions of Zero Hour play with TypeScript.' : generals ? 'Missions of Generals play with TypeScript.' : ''
+  const left = [['Zero Hour', missions.zeroHour], ['the Challenge', missions.challenge], ['Generals', missions.generals]].filter(([, which]) => which === 'typescript').map(([name]) => name)
+  return left.length === 0 ? '' : left.length === 3 ? 'Missions play with TypeScript.' : `Missions of ${left.join(' and ')} play with TypeScript.`
 }
 
 /** A program of one function that does nothing but use SIMD. */

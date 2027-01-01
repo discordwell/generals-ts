@@ -16,8 +16,9 @@ export const RULES_NUMBERS = ['1 exact', '5 exact']
  */
 export const PlayedBy = {
   engine: '',
-  /** Missions and the battles of the Generals Challenge are left to the engine in TypeScript: MISSIONS in src/browser/page/which.ts. */
+  /** These are left to the engine in TypeScript: MISSIONS in src/browser/page/which.ts. */
   leavesMissions: false,
+  leavesChallenge: false,
 }
 /** Two builds of it may come to other states. */
 export const isSameEngine = (a: string, b: string): boolean => a.split('.')[0] === b.split('.')[0]

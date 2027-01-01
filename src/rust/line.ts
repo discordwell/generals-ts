@@ -11,7 +11,8 @@ const ENGINE = 'rust1'
 export const nameEngine = (build: string | null): void => void (PlayedBy.engine = build === null ? '' : `${ENGINE}.${build}`)
 
 /** A mission, or a battle of the Generals Challenge, that the engine in TypeScript plays although this one is there. A recording of one says for itself who has played it, and where several lead an army the room does: only this engine lets somebody come in the middle. */
-export const isLeftToTypeScript = (logic: GameLogic): boolean => PlayedBy.leavesMissions && logic.getGameMode() === GAME_SINGLE_PLAYER && !isCrew()
+export const isLeftToTypeScript = (logic: GameLogic): boolean =>
+  logic.getGameMode() === GAME_SINGLE_PLAYER && (G.TheCampaignManager?.getCurrentCampaign()?.m_isChallengeCampaign ? PlayedBy.leavesChallenge : PlayedBy.leavesMissions) && !isCrew()
 
 /** A room and a recording say who has the frames of their game. */
 export const isSaidToBeOurs = (logic: GameLogic): boolean =>

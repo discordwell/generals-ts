@@ -1,9 +1,9 @@
 // Two engines on one page: which one plays (src/browser/page/which.ts), who can play with whom, and which files of the one the other takes. docs/two-engines.md
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLogic, isSameEngine, PlayedBy } from '../src/engine/all.ts'
+import { type CampaignManager, G, GAME_SINGLE_PLAYER, GAME_SKIRMISH, type GameLogic, isSameEngine, PlayedBy } from '../src/engine/all.ts'
 import { isOurs } from '../src/rust/line.ts'
-import { aboutMissions, askedFor, chooseEngine, chosenEngine, lackingForRust, leavesMissions, USUAL, wordForOthers } from '../src/browser/page/which.ts'
+import { aboutMissions, askedFor, chooseEngine, chosenEngine, lackingForRust, leavesOf, USUAL, wordForOthers } from '../src/browser/page/which.ts'
 import { joined, Kept, type Played } from '../src/rust/history.ts'
 import { refusal } from '../tools/fallback.ts'
 import { gameOf } from '../tools/fault-rust.ts'
@@ -44,17 +44,22 @@ test('only who has chosen the other engine keeps his choice, so that all others 
   assert.equal(wordForOthers(new URLSearchParams('?pack=../wizards')), '')
 })
 
-test('missions can stay with TypeScript, for each of the two games, and nothing else goes with them', t => {
-  const only = { zeroHour: 'rust', generals: 'typescript' } as const, both = { zeroHour: 'typescript', generals: 'typescript' } as const
-  assert.deepEqual([leavesMissions(false, only), leavesMissions(true, only)], [false, true])
-  assert.equal(aboutMissions(only), 'Missions of Generals play with TypeScript.')
-  assert.equal(aboutMissions(both), 'Missions play with TypeScript.')
-  assert.equal(aboutMissions({ zeroHour: 'rust', generals: 'rust' }), '')
-  const running = (mode: number) => ({ isInGame: () => true, isInShellGame: () => false, isInReplayGame: () => false, isInMultiplayerGame: () => false, m_startNewGame: false, m_isWaitingForOthers: false, getGameMode: () => mode }) as unknown as GameLogic
-  t.after(() => void (PlayedBy.leavesMissions = false))
-  assert.deepEqual([isOurs(running(GAME_SINGLE_PLAYER)), isOurs(running(GAME_SKIRMISH))], [true, true])
-  PlayedBy.leavesMissions = true
-  assert.deepEqual([isOurs(running(GAME_SINGLE_PLAYER)), isOurs(running(GAME_SKIRMISH))], [false, true])
+test('missions can stay with TypeScript, for each of the two games and for the Challenge by itself, and nothing else goes with them', t => {
+  const rust = { zeroHour: 'rust', challenge: 'rust', generals: 'rust' } as const, first = { ...rust, generals: 'typescript' } as const, two = { ...first, challenge: 'typescript' } as const
+  assert.deepEqual([leavesOf(false, first), leavesOf(true, first)], [{ leavesMissions: false, leavesChallenge: false }, { leavesMissions: true, leavesChallenge: false }])
+  assert.deepEqual(leavesOf(false, two), { leavesMissions: false, leavesChallenge: true })
+  assert.deepEqual([rust, first, two, { ...two, zeroHour: 'typescript' } as const].map(it => aboutMissions(it)), ['', 'Missions of Generals play with TypeScript.', 'Missions of the Challenge and Generals play with TypeScript.', 'Missions play with TypeScript.'])
+  const before = G.TheCampaignManager, at = (mode: number, m_isChallengeCampaign = false): boolean => {
+    G.TheCampaignManager = { getCurrentCampaign: () => ({ m_isChallengeCampaign }) } as unknown as CampaignManager
+    return isOurs({ isInGame: () => true, isInShellGame: () => false, isInReplayGame: () => false, isInMultiplayerGame: () => false, m_startNewGame: false, m_isWaitingForOthers: false, getGameMode: () => mode } as unknown as GameLogic)
+  }
+  t.after(() => void Object.assign(PlayedBy, { leavesMissions: false, leavesChallenge: false }, void (G.TheCampaignManager = before)))
+  const all = (): boolean[] => [at(GAME_SINGLE_PLAYER), at(GAME_SINGLE_PLAYER, true), at(GAME_SKIRMISH), at(GAME_SKIRMISH, true)]
+  assert.deepEqual(all(), [true, true, true, true])
+  PlayedBy.leavesChallenge = true
+  assert.deepEqual(all(), [true, false, true, true])
+  Object.assign(PlayedBy, { leavesMissions: true, leavesChallenge: false })
+  assert.deepEqual(all(), [false, true, true, true])
 })
 
 test('two builds of the engine in Rust are one engine, and the one in TypeScript is another', () => {
