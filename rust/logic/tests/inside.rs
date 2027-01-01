@@ -355,7 +355,7 @@ fn a_vehicle_without_a_driver_is_nobodys() {
     }
 }
 
-const HOUSE: &str = "
+const ROUND_HOUSE: &str = "
 Object House
   KindOf = STRUCTURE IMMOBILE SELECTABLE
   VisionRange = 100
@@ -377,7 +377,7 @@ End
 #[test]
 fn a_dead_man_gets_no_window() {
     for game in GAMES {
-        let mut f = field(game, &format!("{THINGS}{GUARDS}{HOUSE}"));
+        let mut f = field(game, &format!("{THINGS}{GUARDS}{ROUND_HOUSE}"));
         let (house, enemy) = (f.put(b"House", 1, 300.0, 300.0), f.put(b"Guard", 2, 350.0, 300.0));
         let guard = f.put(b"Guard", 1, 300.0, 270.0);
         enter(&mut f, &[guard], house);
