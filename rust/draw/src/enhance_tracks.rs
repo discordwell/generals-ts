@@ -35,6 +35,21 @@ fn trodden(newer: usize) -> f32 {
         _ => 0.4 * (MOST - newer) as f32 / 300.0,
     }
 }
+/// In snow the wind fills them up: first quickly, and never more than what a track has lost by its age.
+fn blown(age: f32) -> f32 {
+    let [fresh, half, pale] = [20_000.0, 90_000.0, 300_000.0];
+    if age < fresh {
+        1.0
+    } else if age < half {
+        1.0 - 0.5 * (age - fresh) / (half - fresh)
+    } else {
+        (0.5 - 0.3 * (age - half) / (pale - half)).max(0.2)
+    }
+}
+/// And where many have driven over the same place there, in so many of them each way of a square, the older ones have no edges any more: it is one trodden place, and not ten lines.
+const LANES: usize = 8;
+/// How much is left of its edges, in 8 bits, beside how much of it is there
+const EDGES: u32 = 24;
 /// How far beside the place where it begins somebody's stretch may still reach
 const REACH: f32 = 45.0;
 /// Milliseconds for which a track is as it was, and until it is gone
@@ -146,9 +161,8 @@ pub struct Tracks {
     /// Of this picture: a row's place and how much of it is still there, those on roads and bridges last
     seen: Vec<[u32; 2]>,
     laid: Vec<[u32; 2]>,
-    camera: [[f32; 4]; 4],
     /// Nothing has changed since the picture was drawn with this camera, at this time.
-    drawn: Option<([[f32; 4]; 4], f32)>,
+    drawn: Option<([[f32; 4]; 4], f32, bool)>,
 }
 
 fn square_of(row: &Row) -> [i16; 2] {
@@ -205,7 +219,7 @@ impl Tracks {
     }
 
     /// Which are in sight, and how much of each is there by now
-    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32) {
+    fn look(&mut self, camera: &[[f32; 4]; 4], now: f32, is_snow: impl Fn([f32; 2]) -> bool) {
         self.seen.clear();
         self.laid.clear();
         let planes = sides(camera);
@@ -215,15 +229,24 @@ impl Tracks {
             if !planes.iter().all(|plane| touches(plane, &bounds)) {
                 continue;
             }
+            let mut newer = [0u32; LANES * LANES];
             for (rank, &at) in rows.iter().rev().enumerate() {
                 let row = &self.rows[at as usize];
                 let age = now - row.time as f32;
                 let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
-                let left = ((GONE - age) / (GONE - FRESH)).min(trodden(rank)).min((1.0 - old) * 8.0).clamp(0.0, 1.0);
+                let mut left = ((GONE - age) / (GONE - FRESH)).min(trodden(rank)).min((1.0 - old) * 8.0);
+                let mut edges = 1.0;
+                if is_snow([row.from[0], row.from[1]]) {
+                    let [column, line] = [0, 1].map(|k| ((0.5 * (row.from[k] + row.to[k])).rem_euclid(SQUARE) / SQUARE * LANES as f32) as usize % LANES);
+                    let crossed = &mut newer[line * LANES + column];
+                    edges = 1.0 - ((*crossed as f32 - 2.0) / 6.0).clamp(0.0, 1.0);
+                    *crossed += 1;
+                    left = left.min(blown(age));
+                }
                 if left <= 0.0 {
                     continue;
                 }
-                let entry = [at, (left * 65535.0) as u32];
+                let entry = [at, (left * 65535.0) as u32 | ((edges * 255.0) as u32) << EDGES];
                 // Who turns on the spot sweeps the ground with the ends of his treads, and below that their middles go on in an arc, so that what he drove before and behind it has no gap between.
                 for entry in [[at, entry[1] | ARC], entry].into_iter().skip(!row.is_smear() as usize) {
                     if row.lies() != BRIDGE {
@@ -240,15 +263,15 @@ impl Tracks {
     }
 
     /// Before anything of a picture is drawn into the world: the tracks in sight, as seen by this camera. Whoever has bound a framebuffer binds it again.
-    pub fn press(&mut self, view: &View, now: f32, ground: &Ground) -> Pressed {
+    /// `is_loud`: also in snow none fills up, for whoever compares.
+    pub fn press(&mut self, view: &View, now: f32, ground: &Ground, is_loud: bool) -> Pressed {
         if self.rows.is_empty() {
             return Pressed::default();
         }
         let way = flattened(view, ground);
-        if self.drawn.is_none_or(|(camera, time)| camera != view.camera || (now - time).abs() > 500.0) {
-            self.drawn = Some((view.camera, now));
-            self.camera = view.camera;
-            self.look(&view.camera, now);
+        if self.drawn.is_none_or(|(camera, time, was_loud)| camera != view.camera || (now - time).abs() > 500.0 || was_loud != is_loud) {
+            self.drawn = Some((view.camera, now, is_loud));
+            self.look(&view.camera, now, |place| !is_loud && ground.has_snow(place));
             self.send();
             if !self.seen.is_empty() {
                 self.draw_pressed(way, view);
@@ -414,7 +437,7 @@ uniform vec4 said[SAID]; // the way into the picture; or the camera, the place o
 uniform sampler2D corners;
 layout(location=0) in uvec2 which; // its place, and how much of it is there, with ARC
 out vec2 at; // across the tread, and along it, in units of the map
-out vec2 there; // how much of it is there, how much it slips
+out vec3 there; // how much of it is there, how much it slips, and how much is left of its edges
 out vec2 world;
 out vec2 ahead;
 flat out vec4 tread; // half its width, half its length, from link to link, the pattern
@@ -434,7 +457,7 @@ void main() {
   float along = uintBitsToFloat(b.w), angle = uintBitsToFloat(c.x), turned = uintBitsToFloat(c.y);
   vec4 size = vec4(c.zzzz >> uvec4(0, 8, 16, 24) & 255u) / vec4(8., 32., 8., 32.);
   vec2 ends = vec2(c.ww >> uvec2(0, 8) & 255u) / 255., slips = vec2(c.ww >> uvec2(16, 20) & 15u) / 15.;
-  bool isSmear = (c.w >> 29 & 1u) != 0u && which.y < 65536u;
+  bool isSmear = (c.w >> 29 & 1u) != 0u && (which.y >> 16 & 1u) == 0u;
   tread = vec4(size.yzw, float(c.w >> 24 & 7u));
   how = ivec2(isSmear, c.w >> 27 & 3u);
 
@@ -466,7 +489,7 @@ void main() {
     at = vec2(edge * size.y * (1.6 + .5 * slip), along + t * far - side * size.x * angle);
     place += left * at.x;
   }
-  there = vec2(much, slip);
+  there = vec3(much, slip, float(which.y >> 24) / 255.);
   world = place;
   // A single track is no two.
   if (size.x == 0. && side > 0.) { gl_Position = vec4(0., 0., 2., 1.); return; }
@@ -487,7 +510,7 @@ void main() {
 const PIXEL: &str = "
 uniform vec4 said[SAID];
 in vec2 at;
-in vec2 there;
+in vec3 there;
 in vec2 world;
 in vec2 ahead;
 flat in vec4 tread;
@@ -545,6 +568,7 @@ void main() {
     // Along the sweep its height hardly changes.
     slope = ahead * (smearedAt(crumbled + vec2(e, 0.), soft) - smearedAt(crumbled - vec2(e, 0.), soft)) / (2. * e);
     // In its middle a tread hardly goes sideways.
+    height = mix(-.5 * (1. - smoothstep(.7, 1.15, abs(at.x) / tread.y)), height, there.z);
     much *= smoothstep(0., .4, abs(at.x) / tread.y) * (1. - smoothstep(1.1, 1.25, abs(at.x) / tread.y));
   } else {
     vec2 point = fwidth(at);
@@ -553,10 +577,11 @@ void main() {
     height = heightAt(crumbled, wide, soft, link);
     slope = left * (heightAt(crumbled + vec2(e, 0.), wide, soft, link) - heightAt(crumbled - vec2(e, 0.), wide, soft, link)) / (2. * e)
       + ahead * (heightAt(crumbled + vec2(0., f), wide, soft, link) - heightAt(crumbled - vec2(0., f), wide, soft, link)) / (2. * f);
+    height = mix(-.6 * (1. - smoothstep(.7, 1.3, abs(at.x) / wide)), height, there.z);
     much *= 1. - smoothstep(1.2, 1.58 + .5 * there.y, abs(at.x) / wide);
   }
   // From far away all edges of a battlefield would glitter, and hide who stands there.
-  slope *= mix(1., .65, smoothstep(.08, .3, fwidth(world.x) + fwidth(world.y)));
+  slope *= there.z * mix(1., .65, smoothstep(.08, .3, fwidth(world.x) + fwidth(world.y)));
 #ifdef DUST
   if (much < .3) discard; // Who comes first has the point.
   // A road hardly gives way: it gets a little darker, and one of earth has an edge too.
@@ -599,26 +624,32 @@ mod tests {
         // One that goes on is the same one.
         tracks.take(0, at(10.0, 0));
         tracks.take(0, at(10.0, 1000));
-        tracks.look(&camera, 1000.0);
-        assert_eq!(tracks.seen, [[0, 65535]]);
+        tracks.look(&camera, 1000.0, |_| false);
+        assert_eq!(tracks.seen, [[0, 65535 | 255 << EDGES]]);
         // By its age
-        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0);
-        assert!((30000..35000).contains(&tracks.seen[0][1]));
-        tracks.look(&camera, 2000.0 + GONE);
+        tracks.look(&camera, 1000.0 + (FRESH + GONE) / 2.0, |_| false);
+        assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
+        tracks.look(&camera, 2000.0 + GONE, |_| false);
         assert!(tracks.seen.is_empty());
+        // In snow sooner, and who drives where others have driven leaves no ten lines
+        tracks.look(&camera, 91_000.0, |_| true);
+        assert!((30000..35000).contains(&(tracks.seen[0][1] & 65535)));
+        (1..10).for_each(|number| tracks.take(number, at(10.0, 1000)));
+        tracks.look(&camera, 1000.0, |_| true);
+        assert!(tracks.seen.iter().map(|seen| seen[1] >> EDGES).is_sorted() && tracks.seen[0][1] >> EDGES == 0 && tracks.seen[9][1] >> EDGES == 255);
         // Where many drive
         (1..2000).for_each(|number| tracks.take(number, at(10.0, 1000)));
         tracks.take(2000, at(-900.0, 1000));
-        tracks.look(&camera, 1000.0);
+        tracks.look(&camera, 1000.0, |_| false);
         assert_eq!(tracks.seen.len(), MOST + 1);
-        let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1]).collect();
+        let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1] & 65535).collect();
         assert!(left[0] < 1000 && left.is_sorted() && left[MOST / 2] < 40000 && left[MOST - 50] == 65535);
         // And when all places are taken: the one that stands alone is the last of its time.
         (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0);
-        assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] < 1000));
+        tracks.look(&camera, 1000.0, |_| false);
+        assert!(tracks.seen.iter().any(|seen| seen[0] == 2000 && seen[1] & 65535 < 1000));
         (0..20).for_each(|number| tracks.take(ROWS as u32 + 1990 + number, at(10.0, 1000)));
-        tracks.look(&camera, 1000.0);
+        tracks.look(&camera, 1000.0, |_| false);
         assert!(tracks.seen.len() == MOST && tracks.squares.values().map(VecDeque::len).sum::<usize>() == MOST);
     }
 }

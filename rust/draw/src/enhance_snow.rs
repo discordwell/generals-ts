@@ -20,6 +20,8 @@ const LEVEL: f32 = 0.88;
 /// Shadows are blue where snow lies, by so much, and as dark as the map says.
 const BLUE: f32 = 0.75;
 const BLUE_SHADE: Vector = [0.86, 1.0, 1.28];
+/// How loud the tracks of vehicles are in it: quiet, as players have it, and as loud as they were on the first day. For whoever compares `Enhance::lively` chooses, as for the other grounds.
+const TRACKS: [f32; 3] = [0.3, 0.5, 1.0];
 /// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
 pub const LOW: f32 = 0.8;
 /// Maps with less snow than this, of all cells, have no winter.
@@ -192,7 +194,7 @@ impl Winter {
     }
 
     /// For each picture, before the ground is drawn: what the shader is told. `level` is the light on level ground.
-    pub fn say(&mut self, head: &Head, camera: &[[f32; 4]; 4], level: Vector, layer: Option<u32>) -> [[f32; 4]; 4] {
+    pub fn say(&mut self, head: &Head, camera: &[[f32; 4]; 4], level: Vector, layer: Option<u32>, asked: u32) -> [[f32; 4]; 4] {
         if let Some(lies) = &mut self.lies {
             lies.work(head, &self.feet);
             gl::active_texture(gl::TEXTURE0 + LIES);
@@ -210,7 +212,12 @@ impl Winter {
         let across = self.lies.as_ref().map_or([1.0; 2], |lies| lies.size.map(|size| lies.fine as f32 / (size as f32 * head.cell)));
         let border = head.border as f32 * head.cell;
         [
-            [layer.map_or(-9.0, |layer| layer as f32), if self.sparks < 0.02 { 0.0 } else { self.sparks }, self.clock * 0.001 % 600.0, 0.0],
+            [
+                layer.map_or(-9.0, |layer| layer as f32),
+                if self.sparks < 0.02 { 0.0 } else { self.sparks },
+                self.clock * 0.001 % 600.0,
+                TRACKS[if asked == 0 { 1 } else { asked as usize - 1 }],
+            ],
             [eye[0], eye[1], eye[2], 0.0],
             [tint[0], tint[1], tint[2], (LEVEL / (0.92 * bright(level)).max(0.1)).clamp(0.9, BRIGHT)],
             [across[0], across[1], border * across[0], border * across[1]],
@@ -390,7 +397,7 @@ fn above(head: &Head, heights: &[u8], [columns, rows]: [usize; 2]) -> Vec<f32> {
 
 /// For enhance_ground.rs: `snowOf` makes snow of our own picture of it, `snowOn` lays it where a picture of the game's is white, and `snowLit` puts the light on both.
 pub const PIXEL: &str = "
-uniform vec4 winter[4]; // the layer of snow, sparks, seconds; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
+uniform vec4 winter[4]; // the layer of snow, sparks, seconds, how loud tracks are; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
 uniform sampler2D lies; // which way it goes up, how deep, how hard
 float packed = 0.;
 
@@ -404,14 +411,17 @@ void snowOf(inout Soil soil, float tone) {
   packed = smoothstep(.45, .8, tone) * smoothstep(.25, .7, here.w);
 }
 
-/// For `press`: a low sun does not reach the bed of a track, where the light of the sky is left, and its walls stand out by as much as a low sun makes of them.
+/// For `press`: a track is a soft shadow, a little grey, and what is blue in it comes from the side that lies away from the sun. Near by it is finer than from where one plays: there thirty tanks would else draw a net of lines, and the
+/// eye would go there and not to the tanks. A low sun does not reach the bed, and its walls stand out by as much as it makes of them.
+float loud() { return mix(min(1., 1.6 * winter[0].w), winter[0].w, smoothstep(.05, .1, length(right.xy))); }
 vec4 bedOfSnow() {
-  float low = clamp(1.25 - 1.1 * sun.z, .25, 1.);
-  return vec4(mix(vec3(.84, .88, .94), vec3(.67, .76, .91), low), 1.25 * clamp(2.4 * sun.z / max(length(sun.xy), .01), 1., 1.8));
+  float low = clamp(1.25 - 1.1 * sun.z, .25, 1.), much = loud();
+  vec3 grey = mix(vec3(.90, .91, .935), vec3(.82, .85, .895), low), deep = mix(vec3(.84, .88, .94), vec3(.67, .76, .91), low);
+  return vec4(mix(mix(vec3(1.), grey, .4 + 1.2 * min(much, .5)), deep, max(2. * much - 1., 0.)), much * 1.25 * clamp(2.4 * sun.z / max(length(sun.xy), .01), 1., 1.8));
 }
 /// Here and there the earth comes through where it is pressed the deepest.
 void earthIn(inout Soil soil, float bed) {
-  float much = .55 * soil.snow * smoothstep(.55, 1., bed) * smoothstep(-.02, .3, ragged + .5 * (wideNear.w - .5) + .3 * (fract(soil.height * 7.) - .5));
+  float much = .55 * loud() * soil.snow * smoothstep(.55, 1., bed) * smoothstep(-.02, .3, ragged + .5 * (wideNear.w - .5) + .3 * (fract(soil.height * 7.) - .5));
   soil.colour = mix(soil.colour, vec3(.33, .28, .24), much);
   soil.snow *= 1. - .6 * much;
 }

@@ -806,7 +806,8 @@ impl Ground {
             self.look_for_snow();
         }
         let winter = if is_own {
-            self.winter.say(&self.head, &turn.camera, self.sun.level(), self.own.snow_layer().filter(|_| enhance.has(0, Without::Snow)))
+            let snow = self.own.snow_layer().filter(|_| enhance.has(0, Without::Snow));
+            self.winter.say(&self.head, &turn.camera, self.sun.level(), snow, enhance.lively)
         } else {
             [[0.0; 4]; 4]
         };

@@ -836,7 +836,7 @@ impl Scene {
     /// Before a picture begins: what vehicles have pressed into the ground that this camera sees
     pub fn press_tracks(&mut self, view: &View) {
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
-        ground.own.pressed = self.tracks.press(view, self.view.time, ground);
+        ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
         ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
     }
