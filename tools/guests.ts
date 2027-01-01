@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { arch, cpus, networkInterfaces, release, totalmem } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Browser, type Kind } from './guests/browser.ts'
-import { browsersHere, desktop, doubleClick, endAt, Host, install, Opener, places, type Place, remove, sayRun, unpack, wait, windows } from './guests/machine.ts'
+import { browsersHere, buttons, chooseFolder, desktop, doubleClick, endAt, Host, install, Opener, places, type Place, pressButton, remove, sayRun, unpack, wait, windows } from './guests/machine.ts'
 
 const isOnGitHub = process.env.GITHUB_ACTIONS === 'true'
 if (!isOnGitHub && process.env.GUESTS !== 'here') throw new Error('It makes up folders of the game on this machine and deletes them. GUESTS=here allows that.')
@@ -119,12 +119,12 @@ const ticket = async (): Promise<string> => {
 }
 const house = Object.values(networkInterfaces()).flat().find(address => address?.family === 'IPv4' && !address.internal)?.address
 
-/** GitHub's Intel Macs have no graphics card that a browser could use. Chrome draws there only when it is told to take the processor. */
+/** GitHub's Intel Macs have no graphics card that a browser could use: Safari does not even open, and Chrome stands still when it shall draw. So only the page is looked at there. */
 const isBare = process.platform === 'darwin' && arch() === 'x64'
 for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwin' ? ['safari'] : [])] as Kind[]) {
   await part(`${kind}`, async say => {
-    const browser = await Browser.open(kind, isBare && kind !== 'firefox' && kind !== 'safari' ? ['--enable-unsafe-swiftshader'] : [])
-    if (!browser) return say(null, 'is not on this machine')
+    const browser = await Browser.open(kind).catch(error => { if (!isBare) throw error; return null })
+    if (!browser) return say(null, 'does not open on this machine')
     try {
       say(null, browser.name)
       await browser.go(await ticket())
@@ -137,6 +137,7 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       say(able.isAlone, `the page is alone in its process, as threads need it`)
       say(able.threads === 'yes', `WebAssembly with threads${able.threads === 'yes' ? '' : `: ${able.threads}`}`)
       say(null, `${able.cores} processors, memory ${able.memory ?? 'not said'}, WebGPU ${able.gpu ? 'yes' : 'no'}, remembers a folder ${able.picker ? 'yes' : 'no'}`)
+      if (isBare) return
       await browser.picture(join(out, `${kind}-start.png`))
       desktop(join(out, `screen-${kind}.png`))
       for (const engine of ['', '?rust']) {
@@ -168,6 +169,50 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       await browser.close()
     }
   })
+}
+
+/** As a guest who has only the link does it on Windows: by the system's own window, and where Steam has put the game, which Chrome and Edge refuse once. */
+if (process.platform === 'win32') {
+  for (const kind of ['chrome', 'edge'] as Kind[]) {
+    await part(`a guest finds his game, ${kind}`, async say => {
+      const common = 'C:\\Program Files (x86)\\Steam\\steamapps\\common', place: Place = { name: 'Steam', zeroHour: `${common}\\Command & Conquer Generals - Zero Hour`, generals: `${common}\\Command and Conquer Generals` }
+      install(place)
+      const browser = await Browser.open(kind)
+      if (!browser) return say(null, 'is not on this machine')
+      const note = (): Promise<string> => browser.run<string>(`return document.getElementById('note').innerText.trim()`)
+      /** The system takes a while for its windows. */
+      const soon = async (act: () => boolean): Promise<boolean> => {
+        for (let i = 0; i < 8; i++, await wait(2000)) if (act()) return true
+        return false
+      }
+      const seen = (): string => buttons().filter(name => !/^(Minimi|Maximi|Restore|Close|Back|Forward|Reload|Refresh)/.test(name)).join(', ').slice(0, 600)
+      const choose = async (): Promise<void> => {
+        await browser.click('#choose')
+        let title = ''
+        say(await soon(() => (title = chooseFolder(common)) !== ''), `Windows' window for a folder: ${title}`)
+        await wait(4000)
+      }
+      try {
+        await browser.go(`http://localhost:${PORT}/${code}`)
+        await browser.until(SHOWN, 30)
+        await choose()
+        say(null, `buttons then: ${seen()}`)
+        desktop(join(out, `screen-${kind}-refused.png`))
+        say(await soon(() => pressButton('Cancel')), 'Cancel')
+        await wait(1500)
+        say((await note()).includes('choose it once more'), `it says: ${await note()}`)
+        await choose()
+        say(null, `buttons then: ${seen()}`)
+        desktop(join(out, `screen-${kind}-upload.png`))
+        say(await soon(() => pressButton('Upload')), 'Upload')
+        const shown = await browser.until<Shown>(`${SHOWN.replace('shown.choose || ', '')}`, 30)
+        say(shown?.play === true, `and then: ${shown ? wordsOf(shown) : 'nothing'}`)
+      } finally {
+        await browser.close()
+        remove(place)
+      }
+    })
+  }
 }
 
 await part('the link for everybody, by T', async say => {

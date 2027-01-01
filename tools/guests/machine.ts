@@ -9,9 +9,9 @@ import { missingArchives } from '../../src/browser/page/folders.ts'
 const { platform } = process
 const isWindows = platform === 'win32', isMac = platform === 'darwin'
 export const wait = (milliseconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, milliseconds))
-const run = (program: string, words: string[]): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout: 120_000 })
+const run = (program: string, words: string[], timeout = 120_000): string => execFileSync(program, words, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 1 << 26, timeout })
 /** Windows' own, which is on every machine: a newer one need not be. */
-const shell = (text: string): string => run(join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${text}`])
+const shell = (text: string, timeout?: number): string => run(join(process.env.SystemRoot!, 'System32/WindowsPowerShell/v1.0/powershell.exe'), ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', `$ErrorActionPreference = 'Stop'; ${text}`], timeout)
 const quoted = (text: string): string => `'${text.replaceAll("'", "''")}'`
 
 /** With blanks, brackets and letters that no old program expects. */
@@ -140,6 +140,58 @@ export function doubleClick(folder: string): void {
 export function sayRun(): void {
   if (isWindows) shell("Add-Type -AssemblyName Microsoft.VisualBasic, System.Windows.Forms; [Microsoft.VisualBasic.Interaction]::AppActivate('Open File - Security Warning'); Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait('%r')")
 }
+/** What Windows tells programs that read a screen aloud: the windows of the system and of browsers, which no page and no WebDriver sees. */
+const SCREEN = "Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $ui = [System.Windows.Automation.AutomationElement]; $down = [System.Windows.Automation.TreeScope]::Descendants; function one($kind, $value) { New-Object System.Windows.Automation.PropertyCondition($kind, $value) }; "
+/** What does not answer soon is asked again. */
+const look = (text: string): string => {
+  try {
+    return shell(SCREEN + text, 25_000)
+  } catch {
+    return ''
+  }
+}
+const ofKind = (kind: 'Button' | 'Edit'): string => `(one $ui::ControlTypeProperty ([System.Windows.Automation.ControlType]::${kind}))`
+/** Names of the buttons that can be pressed, without those of Windows' own bar. */
+export function buttons(): string[] {
+  const all = [...new Set(look(`$ui::RootElement.FindAll($down, ${ofKind('Button')}) | ForEach-Object { $_.Current.Name }`).split(/\r?\n/).filter(Boolean))]
+  return all.slice(all.indexOf('Show Desktop') + 1)
+}
+/** Says whether there was one with that name. */
+export function pressButton(name: string): boolean {
+  return look(`$it = $ui::RootElement.FindFirst($down, (New-Object System.Windows.Automation.AndCondition((one $ui::NameProperty ${quoted(name)}), ${ofKind('Button')}))); if ($it) { $it.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'yes' }`).includes('yes')
+}
+/** Writes the folder into Windows' own window for choosing one and presses its button. That window speaks by messages, as in 1995. Gives its title, or '' when it is not there. */
+export function chooseFolder(path: string): string {
+  return look(`Add-Type -TypeDefinition @"
+using System; using System.Runtime.InteropServices; using System.Text; using System.Threading;
+public static class Chooser {
+  delegate bool Each(IntPtr window, IntPtr more);
+  [DllImport("user32")] static extern bool EnumWindows(Each each, IntPtr more);
+  [DllImport("user32")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32")] static extern IntPtr GetDlgItem(IntPtr window, int id);
+  [DllImport("user32")] static extern bool PostMessage(IntPtr window, int message, IntPtr a, IntPtr b);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr SendMessage(IntPtr window, int message, IntPtr a, string b);
+  public static string Choose(string path) {
+    string title = "";
+    EnumWindows((window, more) => {
+      IntPtr field = GetDlgItem(window, 1152), button = GetDlgItem(window, 1);
+      if (!IsWindowVisible(window) || field == IntPtr.Zero || button == IntPtr.Zero) return true;
+      StringBuilder text = new StringBuilder(200);
+      GetWindowText(window, text, 200);
+      title = text + ".";
+      SendMessage(field, 0x000C, IntPtr.Zero, path); // WM_SETTEXT
+      Thread.Sleep(500);
+      PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero); // BM_CLICK
+      return false;
+    }, IntPtr.Zero);
+    return title;
+  }
+}
+"@
+[Chooser]::Choose(${quoted(path)})`).trim()
+}
+
 /** Ends whoever listens there. */
 export function endAt(port: number): void {
   try {

@@ -8,7 +8,7 @@ Node.js 22 or later is missing the start file fetches it from nodejs.org into th
 - **Linux:** `sh host.sh`
 
 Each night GitHub's own machines fetch it as a stranger does and start it without Node.js, from a folder with blanks, brackets and other letters in its name: Windows 11 on ARM, Windows Server 2025, and Macs from Apple and Intel ([tools/guests.ts](../tools/guests.ts)).
-They find made-up, empty copies of the game where Steam, its console, the EA app, The First Decade and the discs put it, and CrossOver, OneDrive and iCloud. Chrome, Edge, Firefox and Safari show the page there, up to where it asks for a real file. Nothing of the game is on these machines.
+They find made-up, empty copies of the game where Steam, its console, the EA app, The First Decade and the discs put it, and CrossOver, OneDrive and iCloud. Chrome, Edge, Firefox and Safari show the page there, up to where it asks for a real file, and a double click on Windows ends in Edge with the page. A guest who has only the link chooses Steam's usual folder there in Windows' own window: Chrome and Edge refuse it once, and find the game by the older way behind that. Nothing of the game is on these machines.
 [What only a person can try](#what-nobody-has-tried) stands below.
 
 It looks for the game by itself and opens the page with "Play Zero Hour", and a small "Play Generals" below it: [The game's files](#the-games-files).
