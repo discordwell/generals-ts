@@ -4,6 +4,7 @@ import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
 import { fitOwnModel, type OwnMesh, type OwnModel, plainName } from '../../src/formats/ownmodel.ts'
+import { RIDER } from '../../src/browser/cratemodels.ts'
 import { type GameModel, isOf, modelOf, type Uses, usesOf } from './game.ts'
 
 /** What may not be, what could be better, and how it is */
@@ -126,7 +127,7 @@ export function wordsOn(own: OwnModel, bytes: Uint8Array, men: Men | null): Word
   const words: Words = { bad: [], odd: [], good: [] }
   lookAtFile(bytes, words)
   if (own.replaces.length === 0) words.bad.push("Nobody knows whose place it takes: the file has to have the name of one of the game's models, or 'replaces' in its extras.")
-  const places = own.replaces.flatMap((name): Place[] => {
+  const places = own.replaces.map(name => name.replace(RIDER, '')).flatMap((name): Place[] => {
     const theirs = modelOf(name)
     if (!theirs?.meshes.length) words.bad.push(`The game has no model ${name}.`)
     return theirs?.meshes.length ? [{ name, theirs, uses: usesOf(name) }] : []

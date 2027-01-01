@@ -105,8 +105,17 @@ export interface Sink {
 export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[]; isAlways?: boolean; pictures?: Readonly<Record<string, string>> }
 /** The models of the pack that is played, by the names of the things that have them: src/packs/looks.ts */
 export const ofPack = new Map<string, OwnAddress>()
-/** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */
+/** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he has a file of his own (`RIDER`), or stays the game's. */
 export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
+
+/** Behind the name of a model: the file that says so stands in its place where it is a part of another thing, and moves as the game's does. */
+export const RIDER = ' rider'
+/** The file of ours for a thing that shows this model of the game's. */
+export function ownFor(ours: ReadonlyMap<string, OwnAddress>, name: string, template: Pick<ThingTemplate, 'isKindOf' | 'getName'> | null): OwnAddress | undefined {
+  const named = (template && ofPack.get(template.getName())) ?? ours.get(name)
+  if (fits(named, template)) return named
+  return template && !template.isKindOf(KindOfType.KINDOF_INFANTRY) ? ours.get(name + RIDER) : undefined
+}
 
 export class CrateModels {
   private readonly known = new Map<string, Known>()
@@ -165,7 +174,7 @@ export class CrateModels {
       })
       known.others = bits.map(own => bits.reduce((all, one) => all | (one === own ? 0 : one), 0) >>> 0)
     }
-    const words = this.words.again(), named = (template && ofPack.get(template.getName())) ?? this.ours.get(robj.Get_Name().toLowerCase()), own = fits(named, template) ? named : undefined
+    const words = this.words.again(), own = ownFor(this.ours, robj.Get_Name().toLowerCase(), template)
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
     if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {

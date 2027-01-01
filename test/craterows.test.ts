@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { Animatable3DObjClass, type CameraClass, D3DTS_VIEW, DX8Wrapper, type HAnimClass, Matrix4x4, Outside, type RenderObjClass, RenderObjClass_AnimMode, Stage, W3DProjectedShadow, W3DVolumetricShadow, WW3D } from '../src/engine/all.ts'
 import type { Recorder } from '../src/browser/d3d8record.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
-import { fits } from '../src/browser/cratemodels.ts'
+import { fits, ownFor } from '../src/browser/cratemodels.ts'
 import { CrateRows, movesOn } from '../src/browser/rows.ts'
 
 test('a crate that has begun anew is told no animation of a model that it has learnt before', () => {
@@ -22,6 +22,12 @@ test('a rider is none of our men, and our vehicles ask for no soldier', () => {
   const own = { address: 'rebel.glb', men: 'men.glb', treads: [] }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
   assert.ok(fits(own, soldier) && !fits(own, bike) && !fits(own, null))
   assert.ok(fits({ address: 'tank.glb', men: null, treads: [] }, bike))
+})
+test('a rider has a file of his own, and nobody on foot gets it', () => {
+  const file = (address: string, men: string | null) => ({ address, men, treads: [] }), kind = (isSoldier: boolean) => ({ isKindOf: () => isSoldier, getName: () => '' })
+  const ours = new Map([['rebel', file('rebel.glb', 'men.glb')], ['rebel rider', file('rides.glb', null)], ['worker rider', file('worker.glb', null)]])
+  assert.deepEqual([kind(true), kind(false), null].map(one => ownFor(ours, 'rebel', one)?.address), ['rebel.glb', 'rides.glb', undefined])
+  assert.equal(ownFor(ours, 'worker', kind(true)), undefined)
 })
 
 // The crate is told of whoever stands up to 80 steps beside the picture. All of them walked on there, and asked chance for their next movement at other times than in the original: a minute later dust and smoke were others.
