@@ -146,8 +146,8 @@ export class GroundWork {
     const [low, high] = [this.heightAt(from), this.heightAt(to)], long = Math.hypot(to[0] - from[0], to[1] - from[1]) / CELL
     if (long > 0) this.level([from, to], half, by => low + (high - low) * by / long)
   }
-  /** Down to what `limit` says, and never up */
-  dig(line: readonly Spot[], reach: number, limit: (far: number, by: number) => number): void { this.note(this.near(line, reach, (k, far, by) => this.set(k, Math.min(this.heights[k]!, limit(far, by))))) }
+  /** What `to` makes of a height so many cells beside a line, and after so many of it */
+  form(line: readonly Spot[], reach: number, to: (height: number, far: number, by: number) => number): void { this.note(this.near(line, reach, (k, far, by) => this.set(k, to(this.heights[k]!, far, by)))) }
 
   // ---- Textures
 
@@ -195,6 +195,16 @@ export class GroundWork {
       this.laid.add(k)
     }
     this.painted = join(this.painted, all)
+  }
+  /** All of it anew: `of` gives each corner its texture. */
+  cover(of: (k: number) => number): void {
+    const kinds = (this.kinds = Uint8Array.from({ length: this.width * this.height }, (_, k) => of(k))), all = { left: 0, low: 0, right: this.width - 1, high: this.height - 1 }
+    this.settle(kinds, all)
+    for (let k = 0; k < kinds.length; k++) {
+      this.layCell(kinds, k % this.width, Math.floor(k / this.width))
+      this.laid.add(k)
+    }
+    this.painted = all
   }
   /** Changes single corners until every cell can be drawn: no texture has two corners that lie across, and no cell has four. */
   private settle(kinds: Uint8Array, { left, low, right, high }: Box): number[] {

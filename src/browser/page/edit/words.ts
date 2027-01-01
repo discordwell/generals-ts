@@ -1,6 +1,7 @@
 // What the page of the editor and the worker that shows its map say to each other, all of it under the one word 'edit'.
 
 import type { OfGame } from '../../../editor/blanks.ts'
+import type { CountryName } from '../../../editor/countries.ts'
 import type { Deed } from '../../../editor/doc.ts'
 import type { MapData, Props } from '../../../editor/map.ts'
 import type { Played } from '../../../editor/trace.ts'
@@ -10,7 +11,10 @@ export interface Camera { x: number; y: number; angle: number; zoom: number }
 export interface Beside { name: string; bytes: Uint8Array }
 export interface MapEntry { path: string; title: string; isOfGame: boolean; players: number }
 /** A thing of the game, for the list from which one takes them. `sort` is one of the original's (EditorSortingNames). */
-export interface Kind { name: string; title: string; side: string; sort: string }
+/** `room` is how far it reaches around its middle. */
+export interface Kind { name: string; title: string; side: string; sort: string; room: number }
+/** `width` is that of a road in the game's units. */
+export interface RoadKind { name: string; width: number; isBridge: boolean }
 /** What sentences speak of by a name of the game. `soldiers` has for each army the one in whom a new group begins. */
 export interface GameNames {
   readonly lists: Readonly<Partial<Record<OfGame, readonly string[]>>>
@@ -31,12 +35,19 @@ export type Tool =
   | { is: 'area'; isWater: boolean; level: number }
   /** Works on the ground as long as the button is down. `radius` is in cells, `strength` from 0 to 1. */
   | { is: 'brush'; does: Brush; radius: number; strength: number; texture: string }
+  /** A river or a road by the places that it goes through. `width` of a river is in cells. */
+  | { is: 'line'; draws: 'river'; width: number }
+  | { is: 'line'; draws: 'road'; kind: string; bridge: string }
+  /** Trees as long as the button is down */
+  | { is: 'wood'; radius: number; strength: number; country: CountryName }
+  /** A click is its middle, and pulling turns it. */
+  | { is: 'village'; size: number; country: CountryName }
   /** What he clicks on is the answer to a question of a panel, and nothing is done to it. */
   | { is: 'ask'; for: 'thing' | 'area' | 'way point' | 'place' }
 export type Brush = 'raise' | 'lower' | 'flatten' | 'soften' | 'ramp' | 'paint'
 /** A texture for the ground: `picture` has 32 by 32 points, four bytes each */
 export interface Swatch { name: string; title: string; sort: string; picture: Uint8ClampedArray<ArrayBuffer> | null }
-export interface Shows { steep: boolean;  names: boolean; ways: boolean; areas: boolean }
+export interface Shows { steep: boolean; names: boolean; ways: boolean; areas: boolean }
 
 export type ToStage =
   | { do: 'lists' }
@@ -61,7 +72,7 @@ export type ToStage =
   | { do: 'back' }
 
 export type FromStage =
-  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[]; names: GameNames; grounds: Swatch[] }
+  | { is: 'lists'; maps: MapEntry[]; kinds: Kind[]; sides: string[]; names: GameNames; grounds: Swatch[]; roads: RoadKind[] }
   | { is: 'swatches'; all: Swatch[] }
   | { is: 'map'; path: string; bytes: Uint8Array; beside: Beside[] }
   | { is: 'open' }

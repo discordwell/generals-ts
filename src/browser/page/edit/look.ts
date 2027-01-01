@@ -22,6 +22,8 @@ const STYLE = `
 .edit .tools button { padding: .4rem .3rem }
 .edit [aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: #1a1508 }
 .edit .kinds { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 0 .5rem; border-top: 1px solid #3b3a31 }
+.edit .strokes { display: grid; gap: .35rem }
+.edit dialog.newmap { width: 24rem; font-size: 1rem }
 .edit .tools.head { padding-bottom: .6rem; border-bottom: 1px solid #3b3a31 }
 .edit input[type=range] { padding: 0; accent-color: var(--mark) }
 .edit .swatches { flex: 1; min-height: 0; overflow: auto; margin: 0 -.7rem -.7rem; padding: 0 .7rem .7rem; border-top: 1px solid #3b3a31 }

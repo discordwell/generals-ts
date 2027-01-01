@@ -8,7 +8,10 @@ import {
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { freeName, nextArea, nextWayPoint, otherEnd, placeNames } from '../../../editor/deeds.ts'
+import { COUNTRIES } from '../../../editor/countries.ts'
 import { type Box, CELL, GroundWork, join, STEP } from '../../../editor/ground.ts'
+import { river, road, type Stroke, Taken, village, wood } from '../../../editor/strokes.ts'
+import { Chance } from '../../../../tools/maps/shape.ts'
 import { type Area, type Ground, isRoadEnd, isWayPoint, type MapData, type Props, type Spot, type Thing } from '../../../editor/map.ts'
 import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
@@ -16,7 +19,7 @@ import type { KeptFiles } from '../../stored.ts'
 import { Trace, traced } from '../../../editor/trace.ts'
 import { gameNames } from './gamenames.ts'
 import { Paint } from './paint.ts'
-import type { Beside, Camera, Chosen, FromStage, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
+import type { Beside, Camera, Chosen, FromStage, MapEntry, RoadKind, Shows, Swatch, Tool, ToStage } from './words.ts'
 
 /** The folder in which the map lies while it is edited or tried. It stays in memory, and never in the list of maps. */
 const NAME = '_editor'
@@ -53,6 +56,9 @@ type Hold =
   | { is: 'put'; thing: Thing }
   /** `level` is the height where he began. */
   | { is: 'brush'; work: GroundWork; level: number; last: Spot; from: Spot; texture: number }
+  /** Trees that have grown while the button is down */
+  | { is: 'wood'; work: GroundWork; taken: Taken; chance: Chance; grown: Change[]; last: Spot }
+  | { is: 'village'; middle: Spot; angle: number }
   | { is: 'pan'; at: Coord3D }
 
 export class Stage {
@@ -111,7 +117,7 @@ export class Stage {
       case 'wheel': return this.zoom(words.notches)
       case 'scroll': return void (this.scroll = words)
       case 'escape': return this.leave()
-      case 'finish': return this.finishArea()
+      case 'finish': return this.finish()
       case 'play': return this.play(words.map, words.isFromHere)
       case 'back': return this.end()
     }
@@ -132,11 +138,14 @@ export class Stage {
     const kinds = []
     for (let kind = G.TheThingFactory!.firstTemplate(); kind; kind = kind.friend_getNextTemplate()) {
       const sort = EditorSortingNames[kind.m_editorSorting] ?? 'NONE'
-      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort })
+      if (sort !== 'NONE' && sort !== 'SYSTEM' && sort !== 'ROAD' && sort !== 'WAYPOINT') kinds.push({ name: kind.getName(), title: kind.getDisplayName(), side: kind.getDefaultOwningSide(), sort, room: Math.max(6, kind.getTemplateGeometryInfo().getBoundingCircleRadius()) })
     }
     const grounds: Swatch[] = []
     for (let one = G.TheTerrainTypes!.m_terrainList; one; one = one.m_next) if (one.getTexture() !== '') grounds.push(swatchOf(one.m_name, false))
-    this.tell({ is: 'lists', maps, kinds, sides, names: gameNames(), grounds })
+    const roads: RoadKind[] = [], all = G.TheTerrainRoads!
+    for (let one = all.firstRoad(); one; one = all.nextRoad(one)) roads.push({ name: one.getName(), width: one.getRoadWidth(), isBridge: false })
+    for (let one = all.m_bridgeList; one; one = all.nextBridge(one)) roads.push({ name: one.getName(), width: 0, isBridge: true })
+    this.tell({ is: 'lists', maps, kinds, sides, names: gameNames(), grounds, roads })
   }
 
   private read(path: string): void {
@@ -521,7 +530,7 @@ export class Stage {
     this.pointer = pixel
     if (what === 'down' && button !== 0) return void (this.hold = { is: 'pan', at: spot })
     if (what === 'down') return this.press(pixel, at, shift || ctrl)
-    if (what === 'double') return this.tool.is === 'area' ? this.finishArea() : undefined
+    if (what === 'double') return this.finish()
     if (what === 'up') return this.release()
     if (this.hold) this.pull(pixel, at, spot)
     else if (this.ghost) this.stand(this.ghost, { x: at[0], y: at[1], z: 0, angle: this.ghost.getOrientation() })
@@ -546,6 +555,13 @@ export class Stage {
       return void (this.hold = { is: 'put', thing })
     }
     if (tool.is === 'way') return this.stepWay(pixel, at)
+    if (tool.is === 'line') {
+      const last = this.corners.at(-1)
+      if (!last || Math.hypot(at[0] - last[0], at[1] - last[1]) > CELL) this.corners.push(at) // The second click of two at one place ends it.
+      return
+    }
+    if (tool.is === 'wood') return void (this.hold = { is: 'wood', work: new GroundWork(map.ground), taken: this.taken(), chance: new Chance(performance.now()), grown: [], last: at })
+    if (tool.is === 'village') return void (this.hold = { is: 'village', middle: at, angle: 0 })
     if (tool.is === 'brush') {
       const work = new GroundWork(map.ground), swatch = tool.does === 'paint' ? widthOf(tool.texture) : 1, texture = tool.does === 'paint' ? work.texture(tool.texture, swatch) : 0
       if (texture === null || swatch === 0) return this.tell({ is: 'failed', why: 'There is no room for one more texture on this map.' })
@@ -602,6 +618,12 @@ export class Stage {
     } else if (hold.is === 'put') {
       if (isFar) hold.thing = { ...hold.thing, angle: Math.atan2(at[1] - hold.thing.y, at[0] - hold.thing.x) }
       if (this.ghost) this.stand(this.ghost, hold.thing)
+    } else if (hold.is === 'village') {
+      if (isFar) hold.angle = Math.atan2(at[1] - hold.middle[1], at[0] - hold.middle[0])
+    } else if (hold.is === 'wood') {
+      const { tool } = this
+      if (tool.is !== 'wood' || Math.hypot(at[0] - hold.last[0], at[1] - hold.last[1]) < 3 * CELL) return
+      this.plant(hold, tool, at)
     } else if (hold.is === 'box') {
       hold.to = [pixel.x, pixel.y]
       const [left, right] = [Math.min(hold.from[0], pixel.x), Math.max(hold.from[0], pixel.x)], [top, bottom] = [Math.min(hold.from[1], pixel.y), Math.max(hold.from[1], pixel.y)]
@@ -610,6 +632,28 @@ export class Stage {
       this.chosen = { things: [...new Set([...hold.with.things, ...things])], areas: hold.with.areas }
     }
   }
+  private taken(): Taken { return new Taken(this.doc!.map, thing => this.roomOf(thing)) }
+  private plant(hold: Extract<Hold, { is: 'wood' }>, { radius, strength, country }: Extract<Tool, { is: 'wood' }>, at: Spot): void {
+    const doc = this.doc!, { work, taken, chance, last } = hold
+    hold.grown.push(...wood({ map: doc.map, work, newId: () => doc.newId() }, [last, at], radius, strength * 0.5, COUNTRIES[country].trees, CIVIL, taken, chance))
+    hold.last = at
+  }
+  /** The ground first, and then what stands on it, as one step of undo */
+  private stroke(name: string, draw: (stroke: Stroke) => Change[]): void {
+    const doc = this.doc!, work = new GroundWork(doc.map.ground), all = draw({ map: doc.map, work, newId: () => doc.newId() })
+    this.do(name, [...work.changes(), ...all])
+  }
+  /** Enter, or a second click at the same place */
+  private finish(): void {
+    const { tool, corners } = this
+    if (tool.is === 'area') return this.finishArea()
+    if (tool.is !== 'line') return
+    this.corners = []
+    if (corners.length < 2) return
+    if (tool.draws === 'river') return this.stroke('River', stroke => river(stroke, corners, tool.width))
+    this.stroke('Road', stroke => road(stroke, corners, tool.kind, tool.bridge, G.TheTerrainRoads!.findRoad(tool.kind)?.getRoadWidth() ?? 40))
+  }
+
   /** The brush works as long as it is held, also where the mouse rests. `passed` is in seconds. */
   private brush(passed: number): void {
     const { hold, tool, at } = this
@@ -651,6 +695,16 @@ export class Stage {
     const doc = this.doc!
     if (hold.is === 'put') return this.do(`Put ${this.kindOf(hold.thing)?.getDisplayName() || hold.thing.name}`, [{ in: 'things', was: null, is: hold.thing }])
     if (hold.is === 'box') return this.choose(this.chosen)
+    if (hold.is === 'village') {
+      const { tool } = this
+      if (tool.is === 'village') this.stroke('Village', stroke => village(stroke, hold.middle, hold.angle, tool.size, COUNTRIES[tool.country], CIVIL, this.taken(), new Chance(performance.now())))
+      return
+    }
+    if (hold.is === 'wood') {
+      const { tool } = this
+      if (tool.is === 'wood') this.plant(hold, tool, this.at)
+      return this.do('Wood', hold.grown)
+    }
     if (hold.is === 'brush') {
       const { tool } = this, does = tool.is === 'brush' ? tool.does : 'paint'
       if (does === 'ramp' && tool.is === 'brush') hold.work.ramp(hold.from, this.at, tool.radius)
@@ -812,6 +866,8 @@ export class Stage {
   /** Where the box is that he pulls up around things */
   get mouse(): Spot { return [this.pointer.x, this.pointer.y] }
 }
+/** To whom trees and houses belong */
+const CIVIL = 'teamPlyrCivilian'
 /** What a step of undo is called */
 const BRUSHES = { raise: 'Raise', lower: 'Lower', flatten: 'Flatten', soften: 'Smooth', ramp: 'Ramp', paint: 'Paint' } as const
 

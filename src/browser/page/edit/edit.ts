@@ -1,11 +1,13 @@
 // The editor of maps and missions, on the page: what lies around the map. The document is here, with its undo (src/editor/doc.ts), and every deed goes from here to the worker that shows the map (stage.ts), or comes from there when a tool has done it.
 
+import { COUNTRIES, type CountryName, countryOf, isCountry } from '../../../editor/countries.ts'
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import type { Played } from '../../../editor/trace.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
 import { rename } from '../../../editor/names.ts'
+import { type Start, startMap } from '../../../editor/start.ts'
 import { writeZip } from '../../../formats/zip.ts'
 import { saveFile } from '../../desktop-page.ts'
 import type { Link } from '../../link.ts'
@@ -23,6 +25,9 @@ const BRUSHES: readonly (readonly [does: Brush, name: string, title: string])[] 
   ['raise', 'Raise', 'Hold the button down. 1'], ['lower', 'Lower', 'Hold the button down. 2'], ['flatten', 'Flatten', 'All becomes as high as where you begin. 3'], ['soften', 'Smooth', 'Hold the button down. 4'],
   ['ramp', 'Ramp', 'Pull from the foot to the top. 5'], ['paint', 'Paint', 'With the texture that is chosen below. 6'],
 ]
+const STROKES = [
+  ['river', 'River', 'Click where it goes, and Enter ends it. 7'], ['road', 'Road', 'Click where it goes, and Enter ends it. Over water it has a bridge. 8'], ['wood', 'Wood', 'Hold the button down. 9'], ['village', 'Village', 'Click, and pull to turn it. 0'],
+] as const
 /** Beside 'Map': whoever adds one writes it in here. */
 const PANELS: readonly PanelKind[] = [HAPPENS]
 
@@ -40,7 +45,7 @@ export class Editor implements Desk {
   private readonly kindList = make('div', { className: 'kinds' })
   private readonly ended = new AbortController()
   private shelf: Shelf | null = null
-  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} }, grounds: [] }
+  private lists: Extract<FromStage, { is: 'lists' }> = { is: 'lists', maps: [], kinds: [], sides: [], names: { lists: {}, armies: [], soldiers: {} }, grounds: [], roads: [] }
   private kindOf = new Map<string, Kind>()
   private open: MapDoc | null = null
   /** Only while a map is open */
@@ -164,7 +169,7 @@ export class Editor implements Desk {
       if (one) void one.arrayBuffer().then(bytes => this.begin({ id: crypto.randomUUID(), title: one.name.replace(/\.map$/i, ''), path: '', isOfGame: false, bytes: new Uint8Array(bytes), beside: [], at: 0, changed: Date.now() }, true))
     }
     const open = make('div', { className: 'open' },
-      make('div', { className: 'row' }, press('Open a .map file', () => file.click()), file),
+      make('div', { className: 'row' }, Object.assign(press('New map', () => this.askNew()), { className: 'main' }), press('Open a .map file', () => file.click()), file),
       list('Yours', mine.map(map => ({
         title: map.title, more: new Date(map.changed).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), open: () => void this.begin(map, false),
         remove: () => void (confirm(`Delete ${map.title} from this browser?`) && this.shelf!.remove(map.id).then(() => this.offer())),
@@ -175,6 +180,39 @@ export class Editor implements Desk {
       } })), 'No map was found.'))
     this.root.dataset.state = 'offer'
     this.root.replaceChildren(this.root.firstElementChild!, make('div', { className: 'top' }, make('b', { textContent: 'Maps' }), make('small'), this.open ? press('Back', () => this.arrange()) : null, this.note), open)
+  }
+
+  /** A new map out of a few choices. All of it can be changed by hand afterwards. */
+  private askNew(): void {
+    const wish: Start = { size: 160, country: 'green', hills: 0.5, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed: Math.floor(Math.random() * 1e6), river: true, road: true, village: 2, woods: 0.5, ambushes: 0 }, now = { ...wish }, name = text('My mission', () => {})
+    const pick = <K extends keyof Start>(title: string, key: K, all: readonly (readonly [Start[K], string])[]): HTMLElement => field(title, choice(all.map(([value, says]) => [String(value), says]), String(wish[key]), to => { now[key] = all.find(([value]) => String(value) === to)![0] }))
+    const armies = this.lists.names.armies.filter(({ isPlayed }) => isPlayed).map(({ name, title }) => [name, title] as const)
+    const dialog = make('dialog', { className: 'newmap' }, make('h2', { textContent: 'New map' }), field('Name', name),
+      pick('Size', 'size', [[100, 'Small'], [160, 'Middle'], [240, 'Large'], [340, 'Very large']]), pick('Country', 'country', Object.entries(COUNTRIES).map(([name, { title }]) => [name as CountryName, title])), pick('Ground', 'hills', [[0, 'Level'], [0.5, 'Soft hills'], [1, 'Hilly']]),
+      pick('Time', 'hour', [[1, 'Morning'], [2, 'Afternoon'], [3, 'Evening'], [4, 'Night']]), pick('You', 'you', armies), pick('Enemy', 'enemy', armies), make('h3', { textContent: 'To begin with' }),
+      pick('River', 'river', [[false, 'None'], [true, 'One']]), pick('Road', 'road', [[false, 'None'], [true, 'One, with bridges']]), pick('Village', 'village', [[0, 'None'], [2, 'Small'], [3, 'Larger'], [5, 'A town']]), pick('Woods', 'woods', [[0, 'None'], [0.5, 'Some'], [1, 'Many']]),
+      pick('Ambushes', 'ambushes', [[0, 'None'], [1, 'One'], [2, 'Two'], [3, 'Three'], [5, 'Five']]),
+      make('div', { className: 'buttons' }, press('Cancel', () => dialog.close()), Object.assign(press('Make it', () => {
+        dialog.close()
+        this.say('Making the map')
+        setTimeout(() => this.makeNew(name.value.trim() || 'My mission', now)) // First the page says so.
+      }), { className: 'main' })))
+    dialog.onclose = () => dialog.remove()
+    this.root.append(dialog)
+    dialog.showModal()
+  }
+  private makeNew(title: string, wish: Start): void {
+    try {
+      const rooms = new Map(this.lists.kinds.map(({ name, room }) => [name, room])), { armies, soldiers } = this.lists.names
+      const map = startMap(wish, {
+        roomOf: ({ name }) => rooms.get(name) ?? 10, widthOf: road => this.lists.roads.find(({ name }) => name === road)?.width ?? 40,
+        soldierOf: side => { const army = armies.find(({ name }) => name === side.props.playerFaction)?.side ?? ''; return soldiers[army] ?? Object.entries(soldiers).find(([name]) => army.startsWith(name))?.[1] ?? Object.values(soldiers)[0] ?? '' },
+      })
+      void this.begin({ id: crypto.randomUUID(), title, path: '', isOfGame: false, bytes: writeMap(map), beside: besideOf(map, []), at: 0, changed: Date.now() }, true)
+    } catch (error) {
+      console.error(error)
+      this.say(`The map could not be made: ${error instanceof Error ? error.message : error}`, true)
+    }
   }
 
   private async begin(map: OnShelf, isNew: boolean): Promise<void> {
@@ -202,6 +240,8 @@ export class Editor implements Desk {
     }
     this.stop = () => stops.forEach(stop => stop())
     this.owner = this.owners()[0]?.[0] ?? ''
+    const country = countryOf(data.ground.textures)
+    this.drawn = { country, road: COUNTRIES[country].road, bridge: COUNTRIES[country].bridge }
     this.panel?.now.end?.()
     this.panel = null
     this.arrange()
@@ -275,7 +315,7 @@ export class Editor implements Desk {
         const button = press(name, () => this.takeBrush(does), title)
         button.dataset.is = does
         return button
-      })), this.slider('Width', 'radius', 1, 40, 1), this.slider('Strength', 'strength', 0.05, 1, 0.05), show('What is too steep', 'steep'), text(this.wantedGround, () => {}, { placeholder: 'Find a texture', type: 'search', oninput: event => {
+      })), this.strokes(), this.slider('Width', 'radius', 1, 40, 1), this.slider('Strength', 'strength', 0.05, 1, 0.05), show('What is too steep', 'steep'), text(this.wantedGround, () => {}, { placeholder: 'Find a texture', type: 'search', oninput: event => {
         this.wantedGround = (event.target as HTMLInputElement).value
         this.drawSwatches()
       } }), this.swatchList)
@@ -304,12 +344,39 @@ export class Editor implements Desk {
     const input = make('input', { type: 'range', min: String(min), max: String(max), step: String(step), value: String(this.brush[key]) })
     input.oninput = () => {
       this.brush[key] = Number(input.value)
-      if (this.tool.is === 'brush') this.takeBrush(this.tool.does)
+      if (this.stroke) this.takeStroke(this.stroke)
+      else if (this.tool.is === 'brush') this.takeBrush(this.tool.does)
     }
     input.dataset.key = key
     return field(name, input)
   }
-  private takeBrush(does: Brush): void { this.take({ is: 'brush', does, ...this.brush }) }
+  private takeBrush(does: Brush): void {
+    this.stroke = null
+    this.take({ is: 'brush', does, ...this.brush })
+  }
+  /** What is drawn with one stroke, and out of which country and with which road */
+  private stroke: 'river' | 'road' | 'wood' | 'village' | null = null
+  private drawn: { country: CountryName; road: string; bridge: string } = { country: 'green', road: '', bridge: '' }
+  private takeStroke(what: NonNullable<Editor['stroke']>): void {
+    const { radius, strength } = this.brush, { country, road, bridge } = this.drawn
+    this.take(what === 'river' ? { is: 'line', draws: 'river', width: Math.max(4, radius * 2) } : what === 'road' ? { is: 'line', draws: 'road', kind: road, bridge } : what === 'wood' ? { is: 'wood', radius, strength, country } : { is: 'village', size: Math.min(6, Math.max(1, Math.round(radius / 3))), country })
+    this.stroke = what
+    for (const button of this.left.querySelectorAll<HTMLElement>('[data-is]')) if (button.dataset.is === what) button.ariaPressed = 'true'
+  }
+  private strokes(): HTMLElement {
+    const again = (): void => { if (this.stroke) this.takeStroke(this.stroke) }, names = (isBridge: boolean): [string, string][] => this.lists.roads.filter(one => one.isBridge === isBridge).map(({ name }): [string, string] => [name, name]).sort((a, b) => a[0].localeCompare(b[0]))
+    return make('div', { className: 'strokes' }, make('div', { className: 'tools' }, ...STROKES.map(([what, name, title]) => {
+      const button = press(name, () => this.takeStroke(what), title)
+      button.dataset.is = what
+      return button
+    })),
+      field('Country', choice(Object.entries(COUNTRIES).map(([name, { title }]) => [name, title]), this.drawn.country, name => {
+        if (!isCountry(name)) return
+        this.drawn = { country: name, road: COUNTRIES[name].road, bridge: COUNTRIES[name].bridge }
+        this.drawLeft()
+      })),
+      field('Road', choice(names(false), this.drawn.road, road => { this.drawn.road = road; again() })), field('Bridge', choice(names(true), this.drawn.bridge, bridge => { this.drawn.bridge = bridge; again() })))
+  }
   /** Those of this map first, then all others of the game by their sort. Their pictures come when they are needed. */
   private drawSwatches(): void {
     const own = new Set(this.doc.map.ground.textures.map(({ name }) => name)), wish = this.wantedGround.toLowerCase(), all = this.lists.grounds.filter(({ name, title }) => `${name} ${title}`.toLowerCase().includes(wish)), parts: Node[] = [], lacks: string[] = []
@@ -580,7 +647,7 @@ export class Editor implements Desk {
             Delete: () => this.remove(), Backspace: () => this.remove(), Enter: () => this.tell({ do: 'finish' }),
             Escape: () => this.escape(),
             BracketLeft: () => this.widen(-1), BracketRight: () => this.widen(1),
-            ...(this.isGround && !this.panel ? Object.fromEntries(BRUSHES.map(([does], i) => [`Digit${i + 1}`, () => this.takeBrush(does)])) : {
+            ...(this.isGround && !this.panel ? Object.fromEntries(BRUSHES.map(([does], i) => [`Digit${i + 1}`, () => this.takeBrush(does)]).concat(STROKES.map(([what], i) => [`Digit${(i + 7) % 10}`, () => this.takeStroke(what)]))) : {
             Digit1: () => this.take({ is: 'choose' }), Digit2: () => this.take({ is: 'way' }), Digit3: () => this.take({ is: 'area', isWater: false, level: 0 }), Digit4: () => this.take({ is: 'area', isWater: true, level: 7 }),
             }),
           }

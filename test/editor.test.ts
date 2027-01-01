@@ -5,7 +5,14 @@ import { test } from 'node:test'
 import { type Change, inOrder, MapDoc } from '../src/editor/doc.ts'
 import { copy, paste, remove } from '../src/editor/deeds.ts'
 import { GroundWork } from '../src/editor/ground.ts'
-import { type Ground, isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
+import { COUNTRIES } from '../src/editor/countries.ts'
+import { FLAG, type Ground, isRoadEnd, isWayPoint, type MapData, type Thing } from '../src/editor/map.ts'
+import { readMap, writeMap } from '../src/editor/mapfile.ts'
+import { missing } from '../src/editor/missing.ts'
+import { newMap } from '../src/editor/newmap.ts'
+import { type OfGame, type Start, startMap } from '../src/editor/start.ts'
+import { river, road, type Stroke, Taken, village, waterAt, wood } from '../src/editor/strokes.ts'
+import { Chance } from '../tools/maps/shape.ts'
 import { isCliff } from '../tools/maps/cliffs.ts'
 import { layTiles, settle } from '../tools/maps/tiles.ts'
 
@@ -164,4 +171,92 @@ test('whoever makes the ground steep closes it, and who makes it soft opens it a
   doc.undo()
   doc.undo()
   assert.deepEqual([...map.ground.heights], new Array(width * height).fill(40))
+})
+
+// ---- New maps (src/editor/newmap.ts) and strokes (src/editor/strokes.ts)
+
+const fresh = (hills = 0): MapDoc => new MapDoc(newMap({ size: 120, country: 'green', hills, hour: 2, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 5 }))
+/** Does a stroke as the editor does: the ground first, and what stands on it */
+function stroke(doc: MapDoc, draw: (stroke: Stroke) => Change[]): void {
+  const work = new GroundWork(doc.map.ground), all = draw({ map: doc.map, work, newId: () => doc.newId() })
+  doc.do('Stroke', [...work.changes(), ...all])
+}
+const heightAt = (doc: MapDoc, x: number, y: number): number => new GroundWork(doc.map.ground).heightAt([x, y])
+
+test('a new map is a file that comes back as it went in, with you, an enemy and civilians on it', () => {
+  const doc = fresh(0.8), bytes = writeMap(doc.map), again = readMap(bytes)
+  assert.deepEqual(writeMap(again), bytes)
+  assert.equal(again.ground.textures.length, 8)
+  assert.ok(new Set(again.ground.heights).size > 10, 'there are hills')
+  const you = inOrder(again.sides).find(({ props }) => props.playerIsHuman === true)!, enemy = inOrder(again.sides).at(-1)!
+  assert.deepEqual([you.props.playerName, you.props.playerEnemies, enemy.props.playerName, enemy.props.playerEnemies], ['You', 'Enemy', 'Enemy', 'You'])
+  assert.equal(again.lights.lights.length, 24)
+  assert.deepEqual([...new Set(newMap({ size: 60, country: 'desert', hills: 0, hour: 3, you: 'FactionGLA', enemy: 'FactionChina', seed: 1 }).ground.closed)], [0])
+})
+
+test('a start has on it what was asked for, and the same wish gives the same map', () => {
+  const wish: Start = { size: 120, country: 'desert', hills: 0.5, hour: 3, you: 'FactionAmerica', enemy: 'FactionGLA', seed: 11, river: true, road: true, village: 2, woods: 0.5, ambushes: 3 }
+  const game: OfGame = { soldierOf: () => 'Soldier', roomOf: ({ name }) => (/Tree|Bush|Shrub/.test(name) ? 5 : 22), widthOf: () => 40 }
+  for (const seed of [11, 12, 13, 14, 15, 16]) {
+    const map = startMap({ ...wish, seed }, game), things = inOrder(map.things)
+    assert.equal(things.filter(({ flags }) => flags & FLAG.bridgeFrom).length, 1, `one bridge, seed ${seed}`)
+    assert.equal(things.filter(({ props }) => props.originalOwner === 'teamYou').length, 8)
+    assert.ok(map.scripts.size >= 4, `${map.scripts.size - 2} ambushes, seed ${seed}`)
+    assert.ok(things.filter(({ name }) => /House|Shop|Garage/.test(name)).length >= 4, 'a village')
+    assert.deepEqual(writeMap(startMap({ ...wish, seed }, game)), writeMap(map))
+    assert.deepEqual(missing(map).map(({ says }) => says), [], 'nothing is missing: it can be won and lost')
+  }
+})
+
+test('a river lies below its banks, and a road goes over it on a bridge', () => {
+  const doc = fresh(0.6), before = writeMap(doc.map)
+  stroke(doc, all => river(all, [[600, -200], [560, 400], [640, 800], [600, 1400]], 12))
+  const [water] = [...doc.map.areas.values()], level = water!.points[0]!.z
+  assert.ok(water!.isWater && water!.isRiver)
+  for (const y of [100, 400, 700, 1000]) assert.ok(heightAt(doc, water!.points[0]!.x, y) >= 0)
+  const middle = new GroundWork(doc.map.ground)
+  assert.ok(waterAt(doc.map, middle, [560, 400]) !== null, 'it is wet in the middle')
+  // What the water's outline goes along is higher than the water, all the way: nobody sees it end in the air.
+  for (const { x, y } of water!.points) if (x > -250 && y > -250 && x < 1450 && y < 1450) assert.ok(middle.heightAt([x, y]) * 0.625 >= level, `at ${x}, ${y} the bank is ${middle.heightAt([x, y]) * 0.625} high and the water ${level}`)
+  stroke(doc, all => road(all, [[100, 500], [600, 560], [1100, 500]], 'Dirt', 'Bridge', 40))
+  const ends = inOrder(doc.map.things).filter(isRoadEnd), bridge = ends.filter(({ flags }) => flags & (FLAG.bridgeFrom | FLAG.bridgeTo))
+  assert.equal(bridge.length, 2)
+  const work = new GroundWork(doc.map.ground)
+  for (const { x, y } of bridge) assert.equal(waterAt(doc.map, work, [x, y]), null, 'it begins and ends on land')
+  assert.ok(Math.abs(work.heightAt([bridge[0]!.x, bridge[0]!.y]) - work.heightAt([bridge[1]!.x, bridge[1]!.y])) < 3, 'both ends are as high')
+  // Each first end has its second right behind it, and the pieces follow each other.
+  for (let i = 0; i < ends.length; i += 2) {
+    assert.ok(ends[i]!.flags & (FLAG.roadFrom | FLAG.bridgeFrom) && ends[i + 1]!.flags & (FLAG.roadTo | FLAG.bridgeTo))
+    if (i > 0) assert.deepEqual([ends[i]!.x, ends[i]!.y], [ends[i - 1]!.x, ends[i - 1]!.y])
+  }
+  // One can drive on it from end to end: no piece of the way is steeper than what is closed.
+  for (let i = 0; i < ends.length; i += 2) {
+    const [a, b] = [ends[i]!, ends[i + 1]!]
+    if (a.flags & FLAG.bridgeFrom) continue
+    for (let t = 0; t <= 1; t += 0.05) {
+      const column = Math.floor((a.x + (b.x - a.x) * t) / 10) + 30, row = Math.floor((a.y + (b.y - a.y) * t) / 10) + 30
+      assert.ok(!isCliff(doc.map.ground.heights, doc.map.ground.width, row * doc.map.ground.width + column))
+    }
+  }
+  doc.undo()
+  doc.undo()
+  assert.deepEqual(writeMap(doc.map), before, 'all of it can be taken back')
+})
+
+test('a village stands on level ground beside its streets, and a wood stands in nobody\'s way', () => {
+  const doc = fresh(0.5), room = (one: Thing): number => (/Tree|Bush/.test(one.name) ? 5 : 20)
+  stroke(doc, all => village(all, [600, 600], 0.4, 3, COUNTRIES.green, 'teamPlyrCivilian', new Taken(doc.map, room), new Chance(3)))
+  const houses = inOrder(doc.map.things).filter(one => !isRoadEnd(one) && !isWayPoint(one) && !/Tree|Bush/.test(one.name)), work = new GroundWork(doc.map.ground)
+  assert.ok(houses.length > 10, `${houses.length} houses`)
+  for (const house of houses) assert.ok(Math.abs(work.heightAt([house.x, house.y]) - work.heightAt([600, 600])) < 6, 'the ground below a house is level')
+  for (const [i, a] of houses.entries()) for (const b of houses.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) > 25, 'no house stands in another one')
+  const taken = new Taken(doc.map, room)
+  stroke(doc, all => wood(all, [[400, 400], [800, 800]], 20, 0.6, COUNTRIES.green.trees, 'teamPlyrCivilian', taken, new Chance(4)))
+  const trees = inOrder(doc.map.things).slice(-200).filter(one => /Tree|Bush/.test(one.name))
+  assert.ok(trees.length > 60, `${trees.length} trees`)
+  const streets = inOrder(doc.map.things).filter(isRoadEnd)
+  for (const tree of trees) for (let i = 0; i < streets.length; i += 2) {
+    const [a, b] = [streets[i]!, streets[i + 1]!], t = Math.min(1, Math.max(0, ((tree.x - a.x) * (b.x - a.x) + (tree.y - a.y) * (b.y - a.y)) / ((b.x - a.x) ** 2 + (b.y - a.y) ** 2)))
+    assert.ok(Math.hypot(tree.x - a.x - t * (b.x - a.x), tree.y - a.y - t * (b.y - a.y)) > 15, 'no tree stands on a street')
+  }
 })

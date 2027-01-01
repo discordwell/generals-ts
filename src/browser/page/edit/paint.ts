@@ -129,13 +129,20 @@ export class Paint {
         for (const side of [1, -1]) this.over(x + side * dx, y + side * dy, toX + side * dx, toY + side * dy, CHOSEN)
       } else this.ring(...stage.at, radius * 10, CHOSEN)
     }
+    if (stage.tool.is === 'wood') this.ring(...stage.at, stage.tool.radius * 10, CHOSEN)
+    if (stage.hold?.is === 'wood') for (const change of stage.hold.grown) if (change.in === 'things' && change.is) this.square(this.near(change.is), 3, CHOSEN)
+    if (stage.tool.is === 'village') {
+      const { size } = stage.tool, [x, y] = stage.hold?.is === 'village' ? stage.hold.middle : stage.at, angle = stage.hold?.is === 'village' ? stage.hold.angle : 0, [long, deep] = [size * 110 + 40, Math.max(0, size - 2) * 110 + 100]
+      const ends = ([[1, 1], [-1, 1], [-1, -1], [1, -1]] as const).map(([a, b]): Spot => [x + Math.cos(angle) * a * long - Math.sin(angle) * b * deep, y + Math.sin(angle) * a * long + Math.cos(angle) * b * deep])
+      ends.forEach((end, i) => this.over(...end, ...ends[(i + 1) % 4]!, CHOSEN))
+    }
     // What is half done
     const from = stage.wayFrom === null ? null : stage.pointOf(stage.wayFrom)
     if (from) this.over(from.x, from.y, ...stage.at, CHOSEN)
-    const corners = stage.corners.length > 0 ? [...stage.corners, stage.at] : []
+    const corners = stage.corners.length > 0 ? [...stage.corners, stage.at] : [], isOpen = stage.tool.is === 'line'
     corners.forEach(([x, y], i) => {
       const [toX, toY] = corners[(i + 1) % corners.length]!
-      this.over(x, y, toX, toY, CHOSEN)
+      if (!isOpen || i < corners.length - 1) this.over(x, y, toX, toY, CHOSEN)
       this.square(stage.seen(x, y, ABOVE), i === 0 ? 6 : 4, CHOSEN)
     })
     if (stage.hold?.is === 'box') {
