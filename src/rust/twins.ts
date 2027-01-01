@@ -1,7 +1,7 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player,
   ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, RebuildHoleBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -43,6 +43,13 @@ export function onlyByRust(logic: GameLogic, act: () => void): void {
   } finally {
     Reflect.deleteProperty(logic, 'destroyObject')
   }
+}
+/** Before it goes: who is inside comes out, and what becomes of him Rust says too. Whoever is in the same tunnels by another entrance stays there, and Rust has nothing to say of him. */
+export function letOut(thing: Thing): void {
+  const contain = thing.getContain()
+  if (!contain) return
+  if (!contain.isTunnelContain() && !(contain instanceof CaveContain)) return contain.removeAllContained()
+  for (const rider of [...contain.getContainedItemsList() ?? []]) if (rider?.getContainedBy() === thing) contain.removeFromContain(rider)
 }
 /** It is still found until the end of the frame, by what is seen of its end. */
 export function destroy(logic: GameLogic, thing: Thing): void {

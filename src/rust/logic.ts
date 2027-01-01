@@ -27,7 +27,7 @@ import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
 import { forgetGame } from './thisgame.ts'
-import { beTwin, destroy, type Kinds, letRustDefeat, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
+import { beTwin, destroy, type Kinds, letOut, letRustDefeat, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -401,8 +401,7 @@ export class RustLogic {
       if (!thing) continue
       silence(thing.getID())
       forgetSmokes(thing.getID())
-      // What becomes of them Rust says too.
-      thing.getContain()?.removeAllContained()
+      letOut(thing)
       destroy(logic, thing)
     }
     const all = new Set<Thing>()

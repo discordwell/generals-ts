@@ -10,7 +10,7 @@ import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/drivi
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { destroy, make, onlyByRust } from '../src/rust/twins.ts'
+import { destroy, letOut, make, onlyByRust } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -47,6 +47,15 @@ test('a twin that goes takes nobody with it', () => {
   // At the end of a game everybody goes, as without Rust.
   logic.destroyObject(rider)
   assert.ok(rider.isDestroyed())
+})
+
+test('when one of two tunnels goes, who went in by the other one stays inside', () => {
+  const [here, there] = [thing(14), thing(15)], [first, second] = [thing(16), thing(17)], inside = [first, second]
+  Object.assign(here, { getContain: () => ({ isTunnelContain: () => true, getContainedItemsList: () => inside, removeFromContain: (it: Thing) => inside.splice(inside.indexOf(it), 1) }) })
+  first.m_containedBy = here
+  second.m_containedBy = there
+  letOut(here)
+  assert.deepEqual(inside.map(it => it.getID()), [17])
 })
 
 test('whom Rust has called destroyed a frame before he has gone goes here too', () => {
