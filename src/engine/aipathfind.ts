@@ -7778,6 +7778,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
    */
   classifyObjectFootprint(obj: Object | null, insert: boolean): void {
     obj = obj!
+    if (this.m_blockOfMapCells === null) return // A building that is a ruin from the beginning is taken away before there are any cells.
     if (obj.isKindOf(KindOfType.KINDOF_MINE)) {
       return // don't pathfind around mines.
     }

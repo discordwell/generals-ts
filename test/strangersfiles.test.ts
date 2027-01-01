@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, Drawable, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, Matrix3D, MultiIniFieldParse, NameKeyGenerator, Object as Thing, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, Drawable, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, KindOfType, MapObject, Matrix3D, MultiIniFieldParse, NameKeyGenerator, Object as Thing, ParticleUplinkCannonUpdateModuleData, PartitionManager, Pathfinder, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -532,4 +532,14 @@ test('a saved game gives its things and their pictures only numbers for which th
   } finally {
     XferDisk.files = before
   }
+})
+
+test('a building of a map that is a ruin from the beginning does not keep the match from beginning', () => {
+  const pathfinder = new Pathfinder(), shape = new GeometryInfo(GeometryType.GEOMETRY_BOX, false, 20, 30, 40)
+  const ruin = standIn<Thing>({
+    isKindOf: (kind: KindOfType) => kind === KindOfType.KINDOF_STRUCTURE, isMobile: () => false, getTemplate: () => ({ getFenceWidth: () => 0 }), getGeometryInfo: () => shape,
+    getHeightAboveTerrain: () => 0, getPosition: () => new Coord3D(100, 100, 0), getOrientation: () => 0, getID: () => 1, getAI: () => null, getAIUpdateInterface: () => null,
+  } as never)
+  pathfinder.removeObjectFromPathfindMap(ruin)
+  assert.equal(pathfinder.m_blockOfMapCells, null)
 })
