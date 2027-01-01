@@ -763,10 +763,10 @@ pub mod moveTo {
                         mySpeed = least // avoid divide by 0.
                     }
                     let leadDistance = (0.5 * delta.length() as f64 * goalSpeed as f64 / mySpeed as f64) as Real;
-                    let dir = w[goal].getTransformMatrix().Get_X_Vector();
-                    goalPosition.x += dir.X * leadDistance;
-                    goalPosition.y += dir.Y * leadDistance;
-                    goalPosition.z += dir.Z * leadDistance
+                    let dir = w[goal].getUnitDirectionVector3D();
+                    goalPosition.x += dir.x * leadDistance;
+                    goalPosition.y += dir.y * leadDistance;
+                    goalPosition.z += dir.z * leadDistance
                 }
             }
             (class.memory)(w, ai).m_goalPosition = goalPosition

@@ -342,9 +342,8 @@ impl SpectreGunshipUpdate {
         const mapSize: Real = 99999.0;
         let me = w.me();
         w[this].m_status = S::GUNSHIP_STATUS_DEPARTING;
-        let mut dir = w[me].getTransformMatrix().Get_X_Vector();
-        dir.Normalize();
-        let exitPoint = Coord3D { x: dir.X * mapSize, y: dir.Y * mapSize, z: dir.Z } + *w[me].getPosition();
+        let dir = w[me].getUnitDirectionVector3D();
+        let exitPoint = Coord3D { x: dir.x * mapSize, y: dir.y * mapSize, ..dir } + *w[me].getPosition();
         if let Some(ai) = w[me].m_ai.map(|ai| w.mine(ai)) {
             AIUpdateInterface::aiMoveToPosition(w, ai, &exitPoint, AI)
         }

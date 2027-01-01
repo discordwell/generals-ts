@@ -294,4 +294,10 @@ fn whoever_trembles_has_not_moved() {
         let told = partition::touched(&mut f.w).iter().any(|it| [it.0, it.1] == [a, b] || [it.0, it.1] == [b, a]);
         assert_eq!(told, isTold, "to {x}, turned to {angle}")
     }
+    // Nor does he come into another area of the scripts by it, or by turning.
+    let place = |f: &Field| f.w[f.w[a].m_more.unwrap()].m_iPos.x;
+    for (x, angle, is) in [(-920.004, 0.0, -920), (-919.999, 0.0, -920), (-919.995, 0.05, -920), (-919.9, 0.05, -919)] {
+        f.put(a, &Coord3D { x, y: -900.0, z: 0.0 }, angle);
+        assert_eq!(place(&f), is, "to {x}")
+    }
 }

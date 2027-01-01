@@ -68,6 +68,11 @@ impl Thing {
         }
         Coord3D { x: Cos(self.m_cachedAngle), y: Sin(self.m_cachedAngle), z: 0.0 }
     }
+    pub fn getUnitDirectionVector3D(&self) -> Coord3D {
+        let mut vdir = self.m_transform.Get_X_Vector();
+        vdir.Normalize();
+        Coord3D { x: vdir.X, y: vdir.Y, z: vdir.Z }
+    }
     /// Of setTransformMatrix what the thing knows of itself. `Object::setTransformMatrix` does the rest.
     pub fn keepTransform(&mut self, mx: &Matrix3D) {
         // A 0 has a sign, which counts for the angle.

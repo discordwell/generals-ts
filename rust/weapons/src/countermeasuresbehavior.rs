@@ -154,8 +154,8 @@ impl CountermeasuresBehavior {
         let (Some(physics), true) = (w[me].m_physics, template.is_some()) else { return };
         let ratio = if volleySize != 1.0 { i as Real / (volleySize - 1.0) * 2.0 - 1.0 } else { 0.0 };
         // Calculate the angle to fire the flare by taking the facing angle and rotating it and then scaling it by it's velocity (if it's moving).
-        let dir = w[me].getTransformMatrix().Get_X_Vector();
-        let mut flareVector = Vector2::new(dir.X, dir.Y);
+        let dir = w[me].getUnitDirectionVector3D();
+        let mut flareVector = Vector2::new(dir.x, dir.y);
         flareVector.Normalize();
         flareVector.Rotate(ratio * d.m_volleyArcAngle);
         let (orientation, pos, itsVelocity) = (w[me].getOrientation(), *w[me].getPosition(), w[physics].m_vel);

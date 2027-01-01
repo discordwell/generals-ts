@@ -478,14 +478,8 @@ mod headOffMap {
         // once we get into head-off-map state, we're done... don't respond to anything else. this addresses the bug where a plane delivering team "foo" hasn't made it off the map before all of team "foo" lands, whereupon team "foo" is given a
         // script command to (say) move to a given point... and since the cargo plane might be a member of "foo" it would respond to said command, which sucks and is confusing.
         w[this].m_acceptingCommands = false;
-        machineOf(w, this).m_facingDirectionUponDelivery = facing(w, me);
+        machineOf(w, this).m_facingDirectionUponDelivery = w[me].getUnitDirectionVector3D();
         Continue
-    }
-    /// getUnitDirectionVector3D
-    fn facing(w: &W, me: Obj) -> Coord3D {
-        let mut dir = w[me].getTransformMatrix().Get_X_Vector();
-        dir.Normalize();
-        Coord3D { x: dir.X, y: dir.Y, z: dir.Z }
     }
     pub fn update(w: &mut W, this: Plane) -> StateReturn {
         let me = w.me().idx();
@@ -495,7 +489,7 @@ mod headOffMap {
         // greasy as this hack seems... if terrain or objects or whatever have turned me away from the map-edge that I had first headed for,... I blow up, rather than face eternally spinning on the point of a mineret or derrick or something
         // awful.
         if !RTS::GENERALS() && w[me].m_physics.is_some_and(|physics| w[physics].m_turning != PhysicsTurningType::TURN_NONE) {
-            let (now, then) = (facing(w, me), machineOf(w, this).m_facingDirectionUponDelivery);
+            let (now, then) = (w[me].getUnitDirectionVector3D(), machineOf(w, this).m_facingDirectionUponDelivery);
             if then.x * now.x + then.y * now.y + then.z * now.z < 0.3 {
                 w.then(rank::DAMAGE, me, move |w| Object_kill(w, me))
             }
