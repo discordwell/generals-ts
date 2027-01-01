@@ -22,7 +22,7 @@
 // Changed: the host may stand in any slot and can become somebody else, a player types his name where it stands, and after a game the menu shows the same room again.
 
 import {
-  BRUTAL, whyNoBrutal, GadgetComboBoxSetItemData, MessageBoxOk,
+  BRUTAL, Clock, whyNoBrutal, GadgetComboBoxSetItemData, MessageBoxOk,
   type _EntryData, AreSlotListUpdatesEnabled, EnableAcceptControls, EnableSlotListUpdates, G, GadgetCheckBoxIsChecked, GadgetCheckBoxSetChecked, GadgetComboBoxAddEntry, GadgetComboBoxGetEditBox,
   GadgetComboBoxGetItemData, GadgetComboBoxGetLength, GadgetComboBoxGetListBox, GadgetComboBoxGetSelectedPos, GadgetComboBoxGetText, GadgetComboBoxReset, GadgetComboBoxSetSelectedPos,
   GadgetGameMessage, GadgetListBoxReset, GadgetStaticTextSetText, GadgetTextEntryGetText, GadgetTextEntryMark, GadgetTextEntrySetText, GameMakeColor, type GameWindow, GameWindowMessage, type GameWindows, HILONGTOSHORT,
@@ -89,6 +89,10 @@ export const LANGameOptionsMenuFile = {
   localSlot: -1,
   hostSlot: -1,
   myName: '',
+  /** The others still play, and nobody can touch anything. */
+  isShut: false,
+  /** When the menu came up. 0: whoever finds it shut has been told why. */
+  cameAt: 0,
   /** Of a room for more than eight (roomForMany): what lies between the rows and the chat, whether the page has the list, and whether the chat has given it a part of its height. */
   forMany: null as { between: GameWindow[]; isOn: boolean; isTall: boolean } | null,
   /** Whether a computer can be chosen a side for in each slot, for whom there is no observer. */
@@ -324,8 +328,9 @@ function handlePlayerSelection(index: number): void {
 
 export function lanUpdateSlotList(): void {
   if (!AreSlotListUpdatesEnabled() || file.s_isIniting || !file.parentLanGameOptions) return
-  const myGame = G.TheLAN!.GetMyGame()
-  if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum() || file.myName !== G.TheLAN!.GetMyName()) layOutControls()
+  const myGame = G.TheLAN!.GetMyGame(), wasShut = file.isShut
+  file.isShut = !G.TheLAN!.isOpen()
+  if (file.localSlot !== myGame.getLocalSlotNum() || file.hostSlot !== myGame.getHostSlotNum() || file.myName !== G.TheLAN!.GetMyName() || (wasShut && !file.isShut)) layOutControls()
   for (let i = 0; i < ROWS; ++i) {
     const isAI = myGame.getSlot(i)!.isAI()
     if (isAI !== file.isAI[i]) PopulatePlayerTemplateComboBox(i, file.comboBoxPlayerTemplate, myGame, !isAI)
@@ -333,7 +338,7 @@ export function lanUpdateSlotList(): void {
   }
   UpdateSlotList(myGame, file.comboBoxPlayer, file.comboBoxColor, file.comboBoxPlayerTemplate, file.comboBoxTeam, file.buttonAccept, file.buttonStart, file.buttonMapStartPosition)
   updateMapStartSpots(myGame, file.buttonMapStartPosition)
-  if (!G.TheLAN!.isOpen()) disableControls()
+  if (file.isShut) disableControls()
   else for (let i = 0; i < ROWS; ++i) if (i === file.localSlot || (!myGame.amIHost() && myGame.getSlot(i)!.getState() === SlotState.SLOT_OPEN)) file.comboBoxPlayer[i]!.winEnable(true)
 }
 
@@ -557,6 +562,8 @@ export function LanGameOptionsMenuInit(layout: WindowLayout, userData: unknown):
   file.s_isIniting = true
   file.s_startsWithMap = ''
   file.forMany = null
+  file.isShut = false
+  file.cameAt = Clock.timeGetTime()
   file.LANbuttonPushed = false
   file.LANisShuttingDown = false
 
@@ -664,11 +671,19 @@ function followName(): void {
   else if (file.written !== null) takeName(file.written)
 }
 
+/** Not at once: whoever is the last to leave a match sees the room shut for a moment too. */
+function sayWhyShut(): void {
+  if (!file.cameAt || Clock.timeGetTime() - file.cameAt < 2000) return
+  file.cameAt = 0
+  if (file.isShut) G.TheLAN!.say('The others still play. The room opens again when they have finished.')
+}
+
 /** Lan Game Options menu update method */
 export function LanGameOptionsMenuUpdate(layout: WindowLayout, userData: unknown): void {
   if (!file.LANisShuttingDown && !file.LANbuttonPushed && G.TheLAN && file.parentLanGameOptions) {
     askForName()
     followName()
+    sayWhyShut()
   }
   if (file.LANisShuttingDown && G.TheShell!.isAnimFinished() && G.TheTransitionHandler!.isFinished()) shutdownComplete(layout)
 }
