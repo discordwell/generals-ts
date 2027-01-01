@@ -2,8 +2,9 @@
 
 import { joined, Malformed, toBytes } from './bytes.ts'
 import type { FrameChange, FrameEntry } from './line.ts'
+import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
-import { Pack } from './pack.ts'
+import { anew, isAnew, Pack } from './pack.ts'
 import { Patience } from './patience.ts'
 import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, slotsIn, type Waiting } from './protocol.ts'
 import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
@@ -42,10 +43,6 @@ const KEPT = 1 << 20
 /** The game sends a checksum each 100 frames. No more than one for so many are kept. */
 const SUMS = 20
 
-/** A block of the stream that is no frame: what comes behind it is packed as if nothing had come before. Pack never writes it, since it leaves out zeros at the end. */
-export const ANEW = Uint8Array.of(0, 0)
-export const isAnew = (block: Uint8Array): boolean => block.length === 2 && block[0] === 0 && block[1] === 0
-
 /** What a game knows beside its stream. */
 export interface Past {
   stream: Uint8Array
@@ -63,8 +60,12 @@ export class Game {
   private readonly slots: number
   /** Null when this is the game of a relay that has ended, as long as no frame has come to it here. */
   private pack: Pack | null
-  /** Where ANEW stands in the stream. */
+  /** Where the stream is packed anew. */
   private readonly anew = new Set<number>()
+  /** At this place sits somebody who shall give the state, in the next frame. */
+  private asked: number | null = null
+  /** Where that stands in the stream, and the frame behind which it is. */
+  marked: { frame: number; at: number; place: number } | null = null
   /** For each slot the last frame with something of his. */
   readonly given: number[] = []
   /** Frames that those who watch are behind. */
@@ -212,7 +213,11 @@ export class Game {
     }
     if (this.phase !== 'playing') return
     this.hold(passed)
-    if (!this.held) this.close(now, time)
+    // For a state one frame comes also while the clock stands still: mostly somebody is waited for who needs it.
+    if (!this.held || this.asked !== null) this.close(now, time)
+  }
+  ask(place: number): void {
+    this.asked = place
   }
   private end(): void {
     this.phase = 'over'
@@ -234,7 +239,7 @@ export class Game {
         this.add({ slot: seat.place, change: 'back' })
         this.isChanged = true
       }
-    } else if (connection ? behind > BEHIND : now - player.goneAt > GONE) player.isWaitedFor = true
+    } else if (connection ? behind > BEHIND && now > player.takesUpUntil : now - player.goneAt > GONE) player.isWaitedFor = true
     else if (connection && behind <= CLOSE) player.isWaitedFor = false
     // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time: it comes with the first packet of his new line.
     if ((player.isWaitedFor || wasWaitedFor) && seat.without.length > 0) {
@@ -369,10 +374,12 @@ export class Game {
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
     this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
-    if (!this.pack) {
+    if (!this.pack || this.asked !== null) {
+      if (this.asked !== null) this.marked = { frame: this.closed + 1, at: this.stream.length, place: this.asked }
       this.anew.add(this.stream.length)
-      this.stream.block(ANEW)
+      this.stream.block(anew(this.asked))
       this.pack = new Pack(this.slots)
+      this.asked = null
     }
     this.stream.block(this.pack.write(entries))
     this.closed += 1
@@ -392,20 +399,32 @@ export class Game {
     for (; shown.frames < until; ++shown.frames) shown.end = this.stream.after(this.anew.has(shown.end) ? this.stream.after(shown.end) : shown.end)
   }
 
-  /** The checksums of all when they are there and differ for the first time. */
-  compare(member: Member, frame: number, sum: number): { slot: number; sum: number }[] | null {
+  /** What he has said of the frames behind this one he has not worked out from the state that he has now. */
+  forgetSums({ seat }: Member, frame: number): void {
+    for (const [of, sums] of this.sums) if (of > frame) sums.delete(seat.place)
+  }
+  /** The checksums of all when they are there and differ. `parted` are those who get the state of the others, and nobody else has to hear of it. Without them it is for everybody, and only the first time. */
+  compare(member: Member, frame: number, sum: number): { sums: { slot: number; sum: number }[]; parted: Member[] } | null {
     if (frame > this.closed) return null
     const isPlayer = this.players.includes(member)
     const sums = this.sums.get(frame) ?? new Map<number, number>()
-    const all = [...sums].map(([slot, sum]) => ({ slot, sum }))
-    if (!isPlayer) return all.length > 0 && all.every(other => other.sum !== sum) ? all : null
+    const all = (): { slot: number; sum: number }[] => [...sums].map(([slot, sum]) => ({ slot, sum }))
+    if (!isPlayer) return !member.isParted && sums.size > 0 && all().every(other => other.sum !== sum) ? { sums: all(), parted: member.hasStates ? [member] : [] } : null
     if (sums.size === 0 && this.sums.size * SUMS > this.closed + 1000) return null
     sums.set(member.seat.place, sum)
     this.sums.set(frame, sums)
-    if (frame >= this.differsAt || new Set(sums.values()).size < 2) return null
-    if (this.players.some(player => player.connection && !player.seat.isLetGo && !sums.has(player.seat.place))) return null
+    const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
+    if (here.some(player => !player.isParted && !sums.has(player.seat.place))) return null
+    const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, sum: sums.get(player.seat.place)! }] : [])
+    const right = usual(said)
+    for (const { player, sum } of said) if (sum === right) player.isParted = false
+    if (new Set(sums.values()).size < 2) return null
+    const parted = right === null ? [] : said.flatMap(({ player, isParted, sum }) => sum === right || isParted ? [] : [player])
+    if (parted.length > 0 && parted.every(player => player.hasStates)) return { sums: all(), parted }
+    if (said.some(({ isParted }) => isParted)) return null
+    if (frame >= this.differsAt) return null
     this.differsAt = frame
-    return [...sums].map(([slot, sum]) => ({ slot, sum }))
+    return { sums: all(), parted: [] }
   }
 }
 

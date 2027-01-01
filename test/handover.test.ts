@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { line, type LineKind, Narrow, Robot, Service, World } from '../judge/lines.ts'
+import { Client } from '../src/net/client.ts'
+import { SLOTS } from '../src/net/protocol.ts'
+
+const MEGABYTE = 1 << 20
+
+/** Players whose engines can give their state, at a relay. */
+class Evening {
+  readonly world: World
+  readonly service: Service
+  readonly robots: Robot[] = []
+  readonly tokens: Uint8Array[] = []
+  private code = ''
+
+  constructor(players: number, { size = MEGABYTE, watch = 0, kind = {} }: { size?: number; watch?: number; kind?: Partial<LineKind> } = {}) {
+    this.world = new World(players)
+    this.service = new Service(this.world)
+    for (let i = 0; i < players; ++i) this.come(size, kind)
+    this.robots[0]!.client.tell({ kind: 'watch', seconds: watch })
+    this.wait(1)
+    for (const { client } of this.robots) client.ready()
+    this.wait(1)
+    this.robots[0]!.client.tell({ kind: 'start' })
+    this.wait(5)
+  }
+  page(token: Uint8Array, hasStates: boolean, kind: Partial<LineKind> = {}): Client {
+    this.code ||= this.robots[0]?.client.room?.code ?? ''
+    const { world, service } = this
+    return new Client({ connect: line(world, service, { roundTrip: 60, loss: 0, sockets: 3, ...kind }), code: this.code, token, name: `P${this.robots.length}`, now: () => world.now, life: Math.floor(world.random() * 1e9), hasStates })
+  }
+  come(size: number, kind: Partial<LineKind> = {}): Robot {
+    const token = this.world.bytes(16)
+    this.tokens.push(token)
+    const robot = new Robot(this.world, this.page(token, size > 0, kind))
+    robot.stateSize = size
+    this.robots.push(robot)
+    this.wait(2)
+    return robot
+  }
+  reload(who: number, kind: Partial<LineKind> = {}): void {
+    const robot = this.robots[who]!
+    robot.client['line']?.close()
+    robot.reload(this.page(this.tokens[who]!, robot.stateSize > 0, kind))
+  }
+  wait(seconds: number): void {
+    this.world.runTo(this.world.now + seconds * 1000)
+  }
+  /** Whether all have the same in the last frames, and how far each of them is. */
+  isSame(): boolean {
+    const frame = Math.min(...this.frames())
+    return new Set(this.robots.map(({ states }) => states[frame])).size === 1
+  }
+  frames(): number[] {
+    return this.robots.map(({ client }) => client.progress.ran)
+  }
+}
+
+test('whoever loads his page again late in a game goes on from the state of another one, and the clock has hardly stood still for him', () => {
+  const evening = new Evening(3)
+  evening.wait(600)
+  evening.reload(1)
+  evening.wait(20)
+  const { took, held } = evening.robots[1]!
+  assert.equal(took.length, 1)
+  assert.ok(took[0]!.frame > 18_000)
+  const [a, b, c] = evening.frames() as [number, number, number]
+  assert.ok(Math.abs(a - b) < 10 && Math.abs(a - c) < 10, `${[a, b, c]}`)
+  assert.ok(evening.robots[0]!.held < 12_000, `${evening.robots[0]!.held}, ${held}`)
+  assert.ok(evening.isSame())
+  // His orders come back to him.
+  evening.robots[1]!.give(Uint8Array.of(1, 2, 3))
+  evening.wait(10)
+  assert.ok(evening.isSame())
+})
+
+test('whoever comes to watch gets a state that is no later than he may see', () => {
+  const evening = new Evening(2, { watch: 60 })
+  evening.wait(600)
+  const watcher = evening.come(MEGABYTE)
+  for (let i = 0; i < 90; ++i) {
+    evening.wait(1)
+    assert.ok(watcher.states.length - 1 <= evening.frames()[0]! - 1795, `${watcher.states.length} of ${evening.frames()}`)
+  }
+  assert.ok(watcher.client.room!.me >= SLOTS && watcher.client.progress.ran > evening.frames()[0]! - 1830)
+  assert.ok(evening.isSame())
+})
+
+test('whoever has parted from the others gets their state, and only he hears of it', () => {
+  const evening = new Evening(4)
+  for (const who of [2, 0, 2]) {
+    const robot = evening.robots[who]!, before = robot.took.length
+    robot.partsAt = robot.states.length + 70
+    evening.wait(3)
+    assert.equal(evening.isSame(), false)
+    evening.wait(12)
+    assert.equal(robot.took.length, before + 1)
+    assert.ok(evening.isSame())
+  }
+  assert.deepEqual(evening.robots.map(({ events }) => events.filter(event => event.includes('differs')).length), [1, 0, 2, 0])
+  assert.ok(evening.robots.every(({ held }) => held < 1000))
+})
+
+test('of two alone nobody can say who is right, so both hear it once', () => {
+  const evening = new Evening(2)
+  evening.robots[1]!.partsAt = 400
+  evening.wait(40)
+  assert.deepEqual(evening.robots.map(({ events, took }) => [events.filter(event => event.includes('differs')).length, took.length]), [[1, 0], [1, 0]])
+})
+
+test('a state that is not right is not taken, and the next one comes from somebody else', () => {
+  const evening = new Evening(3)
+  evening.wait(300)
+  const givers: number[] = []
+  for (const [i, robot] of evening.robots.entries()) {
+    const give = robot.client.give.bind(robot.client)
+    robot.client.give = (frame, bytes) => {
+      if (givers.push(i) === 1) bytes[500]! ^= 1
+      give(frame, bytes)
+    }
+  }
+  evening.reload(2)
+  evening.wait(40)
+  assert.deepEqual([givers.length, new Set(givers).size], [2, 2])
+  assert.equal(evening.robots[2]!.took.length, 2)
+  assert.ok(Math.max(...evening.frames()) - evening.frames()[2]! < 10)
+  assert.ok(evening.isSame())
+})
+
+test('when whoever gives it is gone in the middle, another one gives it', () => {
+  const evening = new Evening(3, { kind: { up: new Narrow(4) } })
+  evening.wait(300)
+  let giver = -1
+  for (const [i, robot] of evening.robots.entries()) {
+    const give = robot.client.give.bind(robot.client)
+    robot.client.give = (frame, bytes) => {
+      if (giver < 0) evening.world.at(evening.world.now + 300, () => evening.robots[giver = i]!.client.quit())
+      give(frame, bytes)
+    }
+  }
+  evening.reload(2)
+  evening.wait(50)
+  assert.ok(giver >= 0)
+  assert.equal(evening.robots[2]!.took.length, 1)
+  const [one, other] = [2, giver === 0 ? 1 : 0].map(who => evening.robots[who]!.states)
+  assert.equal(one!.at(-20), other!.at(one!.length - other!.length - 20 || -20))
+})
+
+test('engines that cannot give their state play the whole game again, as ever', () => {
+  const evening = new Evening(3, { size: 0 })
+  evening.wait(200)
+  evening.reload(1)
+  evening.wait(60)
+  assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0, 0])
+  assert.ok(evening.isSame())
+})
+
+test('beside a state orders come as quickly as ever, also over a line that it fills', () => {
+  const home = new Narrow(5)
+  const evening = new Evening(4, { size: 2 * MEGABYTE, kind: { up: new Narrow(2), down: home } })
+  const delaysIn = (seconds: number): number => {
+    for (const { delays } of evening.robots) delays.length = 0
+    evening.wait(seconds)
+    return evening.robots.slice(0, 3).flatMap(({ delays }) => delays).sort((a, b) => a - b).at(-4)!
+  }
+  evening.wait(300)
+  const before = delaysIn(60)
+  evening.robots[3]!.partsAt = evening.robots[3]!.states.length + 10
+  evening.wait(3)
+  const meanwhile = delaysIn(20)
+  assert.equal(evening.robots[3]!.took.length, 1)
+  assert.ok(meanwhile < before + 60, `${meanwhile} ms after ${before}`)
+})
+
+test('when a second one parts while the first one waits for the state both get back to the others', () => {
+  const evening = new Evening(5)
+  evening.robots[0]!.partsAt = 290
+  evening.robots[1]!.partsAt = 303
+  evening.wait(40)
+  assert.deepEqual(evening.robots.map(({ took }) => took.length > 0), [true, true, false, false, false])
+  assert.ok(evening.isSame())
+})
+
+test('packets that were sent before somebody took the state, and come behind that, say nothing of the frames that he has now', () => {
+  const evening = new Evening(3, { kind: { jitter: 150 } })
+  for (let i = 0; i < 6; ++i) {
+    const robot = evening.robots[2]!
+    robot.partsAt = robot.states.length + 40
+    evening.wait(20)
+    assert.ok(Math.max(...evening.frames()) - robot.states.length < 60, `${evening.frames()}`)
+  }
+  assert.ok(evening.isSame())
+})

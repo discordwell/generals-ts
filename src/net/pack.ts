@@ -37,6 +37,14 @@ const LARGEST = 1 << 22
 
 const mix = (a: number, b: number): number => Math.imul(Math.imul(a, 0x2F0B4C47) + b, 0x9E3779B1) ^ a >>> 7
 
+/**
+ * A block of the stream that is no frame: what comes behind it is packed as if nothing had come before. Pack never writes one of two bytes with a zero at its end. When the first one is not zero somebody needs the state of the
+ * game (handover.ts): behind the next frame all who can say its sum, and whoever sits at the place before this number gives it.
+ */
+export const anew = (giver: number | null): Uint8Array => Uint8Array.of(giver === null ? 0 : giver + 1, 0)
+export const isAnew = (block: Uint8Array): boolean => block.length === 2 && block[1] === 0
+export const giverIn = (block: Uint8Array): number | null => block[0] === 0 ? null : block[0]! - 1
+
 /** Both ways: given entries it writes them, without any it reads. The two cannot disagree, since they are the same lines. */
 export class Pack {
   // The number between 0 and 1 that is a block. Each bit takes a part of what is left of it.

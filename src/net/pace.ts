@@ -20,7 +20,7 @@ const SHRINKS = 30
 const QUICKEST = 30_000
 
 /** The least of what came in the last while. It holds two halves, so it looks back once to twice as far as QUICKEST. */
-class Least {
+export class Least {
   private now: number = Infinity
   private before: number = Infinity
   private since: number = -Infinity

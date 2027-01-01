@@ -58,6 +58,15 @@ export class Member {
   frames: Outflow | null = null
   /** What he has of it, when that is more than the relay has. */
   lacking: NonNullable<Hello['has']> | null = null
+  /** His engine can give its state and take that of another one (handover.ts). Until then it is not asked, since it has given one that was not right, or none. */
+  hasStates = false
+  isNotAskedUntil = -Infinity
+  /** His state is another one than that of most. */
+  isParted = false
+  /** So many times he has gone on from the state of another one in this game, or has thrown one away. */
+  took = 0
+  /** He goes on from the state of another one, and until then he has time to run what has come since. */
+  takesUpUntil = -Infinity
   /** He knows that it is over. */
   isToldOver = false
   /** Frames of it that he has run, and that were on their way when he was last sent something. */
@@ -123,7 +132,9 @@ export class Member {
     this.frames = game && new Outflow(game.stream, 1, from)
     if (this.frames) this.frames.more = this.letters.more
     this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
-    this.isWaitedFor = this.isToldOver = this.hasLeft = false
+    this.isWaitedFor = this.isToldOver = this.hasLeft = this.isParted = false
+    this.takesUpUntil = -Infinity
+    this.took = 0
     this.lacking = null
   }
   /** What he says of his line. */

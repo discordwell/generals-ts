@@ -36,8 +36,12 @@ export class Store {
   private forgotten: number = 0
   length: number = 0
 
-  constructor(chunk = 0x1000) {
+  /** `from`: what comes before it is known elsewhere. */
+  constructor(chunk = 0x1000, from = 0) {
     this.chunk = chunk
+    this.length = from
+    this.forgotten = Math.floor(from / chunk)
+    for (let i = 0; i < from; i += chunk) this.chunks.push(i + chunk > from ? new Uint8Array(chunk) : null)
   }
   append(bytes: Uint8Array): void {
     for (let from = 0; from < bytes.length;) {
@@ -232,6 +236,12 @@ export class Inflow {
     this.bytes.set(fresh, this.stop)
     this.stop += fresh.length
     this.end += fresh.length
+  }
+  /** All that is here and has not been read, of a stream without blocks. */
+  take(): Uint8Array {
+    const bytes = this.bytes.slice(this.start, this.stop)
+    this.start = this.stop
+    return bytes
   }
   /** The next whole block, or null. The bytes are the caller's. */
   block(): Uint8Array | null {

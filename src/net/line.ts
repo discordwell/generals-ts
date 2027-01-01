@@ -31,6 +31,20 @@ export type LineEvent =
   | { kind: 'over' }
   | { kind: 'closed'; reason: string }
 
+/**
+ * For an engine that can give all of its state as bytes and go on from that of another one, so that nobody has to play a long game again who comes late or has parted from the others (handover.ts). A line that is opened with `hasStates`
+ * has this beside Line, and its engine asks for both behind each frame.
+ */
+export interface States {
+  /** What the others need of this machine behind this frame: a sum for Line.ran, also when it is none of those that have one anyway, or the state too. */
+  asks(frame: number): 'sum' | 'state' | null
+  /** All that another machine needs to go on exactly like this one, as small as it can be made. Nothing of this player's screen, options and sound. */
+  give(frame: number, bytes: Uint8Array): void
+  /** What this machine needs: the state behind a frame, earlier or later than its own. It says the sum that it has with it by `took`, and goes on with the next frame. When that was not right the game begins anew (Client.setup). */
+  state(): { readonly frame: number; readonly bytes: Uint8Array } | null
+  took(sum: number): void
+}
+
 /** A frame may come so many frames late, and nobody sees it: for as long the pictures show what moves on the way that it had. */
 export const BRIDGED = 1
 

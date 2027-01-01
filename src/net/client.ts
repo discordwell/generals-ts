@@ -1,13 +1,13 @@
 // A player's end of the line to the relay: the room, the frames of the game, and coming back by itself when the line has broken off. Nothing here waits, and somebody has to call `step` or `due` all the time.
 
 import { fromBytes, joined, Malformed, toBytes, withLength } from './bytes.ts'
-import { isAnew } from './game.ts'
-import type { FrameEntry, Line, LineEvent } from './line.ts'
+import { Freight } from './freight.ts'
+import type { FrameEntry, Line, LineEvent, States } from './line.ts'
 import { changed, isSame } from './news.ts'
 import { Pace } from './pace.ts'
-import { Pack } from './pack.ts'
+import { giverIn, isAnew, Pack } from './pack.ts'
 import {
-  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, type Frames, MOST, PROTOCOL, type Room, room as roomField, SLOTS, slotsIn, type UpLetter, upLetter, type UpPacket, upPacket,
+  type Closed, type DownLetter, downLetter, type DownPacket, downPacket, type Frames, type HasState, MOST, type OfState, PROTOCOL, type Room, room as roomField, SLOTS, slotsIn, type UpLetter, upLetter, type UpPacket, upPacket,
 } from './protocol.ts'
 import { HEAD, Inflow, Outflow, Store, sumOn } from './streams.ts'
 
@@ -44,6 +44,8 @@ export interface ClientOptions {
   loads?: number
   /** Calls back when frames have come that nobody has asked for yet. */
   onFrames?: () => void
+  /** The engine gives and takes states. */
+  hasStates?: boolean
 }
 
 /** Milliseconds between two packets, but orders go at once. */
@@ -83,7 +85,7 @@ const ONCE = new Set<UpLetter['kind']>(['order', 'loaded', 'want', 'file', 'piec
 /** So many orders may be on their way. Those of somebody whose army others lead now may never come back. */
 const GIVEN = 1000
 
-export class Client implements Line {
+export class Client implements Line, States {
   /** Null until the relay has answered. A new object after each change. */
   room: Room | null = null
   /** The room at the start of the game whose frames come: settings, seats and seed, the same for all. Null until there is a game. */
@@ -162,6 +164,14 @@ export class Client implements Line {
   private lastFrame: number = Infinity
   /** For whom the clock stands still, as it was last told. */
   private toldHeld: Room['held'] = null
+  /** Behind this frame the state is asked for, and of whom. */
+  private asked: { frame: number; place: number } | null = null
+  private giving: { frame: number; size: number; freight: Freight } | null = null
+  /** The state that comes, what was said of it, and the last packet of it that the relay has not been told of. */
+  private coming: { frame: number; size: number; have: number; inflow: Inflow; bytes: Uint8Array } | null = null
+  private promised: Extract<DownLetter, { kind: 'state' }> | null = null
+  private hasTaken: number = 0
+  private owesState: { stamp: number; at: number } | null = null
   /** When the orders went that have not run. */
   private orders: number[] = []
   private measured: { delay: number; at: number } = { delay: 0, at: -Infinity }
@@ -203,7 +213,7 @@ export class Client implements Line {
   offer(name: string, bytes: Uint8Array): void {
     if (bytes.length > MOST.file) throw new RangeError(`${name}: more than ${MOST.file} bytes`)
     this.offered = { name, bytes }
-    this.give()
+    this.giveFile()
   }
   /** Asks the host for a file. It comes into `file`. */
   fetch(name: string): void {
@@ -310,6 +320,38 @@ export class Client implements Line {
     this.owesConfirm = true
     if (sum !== null) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
   }
+  asks(frame: number): 'sum' | 'state' | null {
+    return this.asked?.frame !== frame ? null : this.asked.place === this.room?.me ? 'state' : 'sum'
+  }
+  give(frame: number, bytes: Uint8Array): void {
+    const store = new Store(0x10000)
+    store.append(bytes)
+    this.giving = { frame, size: bytes.length, freight: new Freight(store, bytes.length) }
+    this.flushState(this.now())
+  }
+  state(): { frame: number; bytes: Uint8Array } | null {
+    const { coming, promised } = this
+    if (!coming || coming.have < coming.size || promised?.game !== this.game || promised.frame !== coming.frame) return null
+    if (coming.frame > this.hasRun || this.differsAt < Infinity) return coming
+    this.coming = this.promised = null // He has been quicker himself.
+    return null
+  }
+  took(sum: number): void {
+    const { game, frame, sum: wanted, at, before } = this.promised!
+    const isRight = sum >>> 0 === wanted
+    ++this.hasTaken
+    this.tell({ kind: 'took', game, frame, isRight })
+    this.coming = this.promised = null
+    if (!isRight) return this.begin(game)
+    this.stream = new Inflow(at)
+    this.past = new Store(undefined, at)
+    this.sum = before
+    this.frames.clear()
+    this.have = frame - 1
+    this.hasRun = frame
+    this.differsAt = Infinity
+    this.step()
+  }
   private lookForEnd(): void {
     if (this.hasRun < this.lastFrame) return
     this.lastFrame = Infinity
@@ -356,6 +398,7 @@ export class Client implements Line {
     }
     if (this.silent > (this.isAnswered ? SILENT : LONGEST_RETRY)) return this.lost()
     if (!this.isOpen) return
+    this.flushState(now)
     this.lookForGap(now)
     if (now - this.sentAt < TICK) return
     this.feed()
@@ -369,6 +412,7 @@ export class Client implements Line {
     this.pings.clear()
     this.up.restart()
     this.pace.restart()
+    this.giving?.freight.restart()
     // What an old line still says is not heard.
     const mine = (then: () => void) => (): void => void (this.line === line && !this.closed && then())
     let isOpenAtOnce = false
@@ -415,7 +459,7 @@ export class Client implements Line {
       if (!letters && !isPing && !isConfirm && !isMissing) return
       const packet: UpPacket = { confirmed: this.down.confirmed }
       if (letters) packet.letters = letters
-      if (this.game > 0 && !this.isAsking) packet.frames = { game: this.game, confirmed: this.stream.confirmed, ran: this.hasRun, behind }
+      if (this.game > 0 && !this.isAsking) packet.frames = { game: this.game, took: this.hasTaken, confirmed: this.stream.confirmed, ran: this.hasRun, behind }
       if (more > 0) packet.loses = { more, isMissing }
       isMissing = false
       if (isPing) {
@@ -424,11 +468,43 @@ export class Client implements Line {
         if (this.pings.size > 8) this.pings.delete(this.pingId - 8)
         packet.ping = { id: this.pingId, delay: Math.round(this.delay) }
       }
-      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0, isBack: this.isKnown, has: this.isAsking ? { game: this.game, bytes: this.past.length, sum: this.sum } : null }
+      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0, isBack: this.isKnown, hasStates: this.options.hasStates ?? false, has: this.isAsking ? { game: this.game, bytes: this.past.length, sum: this.sum } : null }
       this.owesConfirm = false
       this.sentAt = this.confirmedAt = now
       line.send(toBytes(upPacket, packet))
     }
+  }
+  /** Beside all else, and only as much as the line has left over. */
+  private flushState(now: number): void {
+    const { line, coming, owesState, giving, game } = this
+    if (!line || !this.isOpen || !this.isAnswered) return
+    if (owesState && coming) line.send(toBytes(upPacket, { hasState: { game, frame: coming.frame, has: coming.have, stamp: owesState.stamp, held: Math.round(now - owesState.at) } }))
+    this.owesState = null
+    if (!giving) return
+    for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
+      const piece = giving.freight.next(now, line.most - HEAD)
+      if (!piece) return
+      line.send(toBytes(upPacket, { state: { game, frame: giving.frame, size: giving.size, stamp: Math.floor(now) % 0x100000000, ...piece } }))
+    }
+  }
+  private hearState({ game, frame, size, at, stamp, bytes }: OfState, now: number): void {
+    if (game !== this.game || at + bytes.length > size) return
+    if (this.coming?.frame !== frame) this.coming = { frame, size, have: 0, inflow: new Inflow(), bytes: new Uint8Array(size) }
+    const { coming } = this
+    coming.inflow.add({ at, bytes })
+    const fresh = coming.inflow.take()
+    if (coming.have + fresh.length > coming.size) throw new Malformed('state')
+    coming.bytes.set(fresh, coming.have)
+    coming.have += fresh.length
+    this.owesState = { stamp, at: now }
+    this.flushState(now)
+  }
+  private hearHasState({ game, frame, has, stamp, held }: HasState, now: number): void {
+    const { giving } = this
+    if (!giving || game !== this.game || frame !== giving.frame) return
+    giving.freight.confirm(has, Math.floor(now) % 0x100000000 - stamp - held, now)
+    if (giving.freight.isOver) this.giving = null
+    else this.flushState(now)
   }
   private receive(bytes: Uint8Array): void {
     const now = this.now()
@@ -437,7 +513,7 @@ export class Client implements Line {
     this.isAnswered = true
     this.retry = RETRY
     try {
-      const { closed, pong, confirmed, letters, frames } = fromBytes(downPacket, bytes)
+      const { closed, pong, confirmed, letters, frames, state, hasState } = fromBytes(downPacket, bytes)
       if (closed) return this.end(closed)
       this.isKnown = true
       if (confirmed !== undefined) {
@@ -456,6 +532,8 @@ export class Client implements Line {
         for (let block = this.down.block(); block; block = this.down.block()) this.hear(fromBytes(downLetter, block))
       }
       if (frames) this.hearFrames(frames, now)
+      if (state) this.hearState(state, now)
+      if (hasState) this.hearHasState(hasState, now)
     } catch (error) {
       if (!(error instanceof Malformed)) throw error
       this.end('malformed')
@@ -489,9 +567,10 @@ export class Client implements Line {
     this.comesAt = this.now()
     this.life = (this.life + 1) >>> 0
     this.isKnown = false
+    this.hasTaken = 0
     this.up = new Outflow(new Store(), 2)
     this.down = new Inflow()
-    this.sending = this.wanted = null
+    this.sending = this.wanted = this.giving = this.coming = this.promised = null
     this.orders = []
     if (this.isIn) {
       this.isAsking = true
@@ -538,12 +617,15 @@ export class Client implements Line {
         this.lastFrame = letter.frames
         if (this.hasRun === 0) this.setup = null // Nobody has to begin a game that is over.
         return this.lookForEnd()
+      case 'state':
+        this.promised = letter // It may be here before the first frame of its game.
+        return
       case 'stands':
         if (letter.game === this.game && this.isAsking) this.stands(letter)
         return
       case 'wanted':
         this.wanted = letter.name
-        return this.give()
+        return this.giveFile()
       case 'file':
         this.file = { name: letter.name, size: letter.size, have: 0, bytes: null }
         this.parts = []
@@ -558,7 +640,7 @@ export class Client implements Line {
     }
   }
   /** From its beginning, also in place of another one or of the same: the relay asks only when it has nothing of it. */
-  private give(): void {
+  private giveFile(): void {
     const { offered } = this
     if (!offered || offered.name !== this.wanted) return
     this.wanted = null
@@ -592,7 +674,10 @@ export class Client implements Line {
   private hearFrames({ game, closed, stamp, early, speed, piece }: Frames, now: number): void {
     if (this.isAsking && game === this.game) return void (this.hasMissed = true)
     if (game < this.game) return
-    if (game > this.game) this.begin(game)
+    if (game > this.game) {
+      this.begin(game)
+      this.hasTaken = 0
+    }
     this.owesConfirm = true
     this.stream.add(piece)
     const before = this.have
@@ -601,10 +686,15 @@ export class Client implements Line {
       this.past.append(whole)
       this.sum = sumOn(this.sum, whole)
       if (!this.setup) this.setup = fromBytes(roomField, block)
-      else if (isAnew(block)) this.isOn ||= this.have >= (this.knowsAt ?? Infinity)
-      else {
-        this.frames.set(++this.have, block.length === 0 ? NOTHING : this.pack!.read(block))
-        this.lookForOrders(this.frames.get(this.have)!)
+      else if (isAnew(block)) {
+        const place = giverIn(block)
+        if (place === null) this.isOn ||= this.have >= (this.knowsAt ?? Infinity)
+        else this.asked = { frame: this.have + 1, place }
+      } else {
+        const entries = block.length === 0 ? NOTHING : this.pack!.read(block)
+        // The one behind which the state was taken is only read, since what comes behind it is packed by it.
+        if (++this.have > this.hasRun) this.frames.set(this.have, entries)
+        this.lookForOrders(entries)
         continue
       }
       this.pack = new Pack(slotsIn(this.setup))
@@ -615,7 +705,7 @@ export class Client implements Line {
   }
   /** From its first frame on. */
   private begin(game: number): void {
-    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0 })
+    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, asked: null, giving: null, coming: null, owesState: null })
     this.frames.clear()
   }
   /** Orders come back in the order in which they went. One that does not was dropped on its way. */

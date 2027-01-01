@@ -143,6 +143,21 @@ export const headsOf = (size: number, isUp: boolean): number => 74 + (size < 126
 const CONFIRMS = 52
 const DATAGRAM = 57
 
+/** A line that carries only so much: what is too much waits before it, and all that comes behind it too. Several lines may go over the same one. */
+export class Narrow {
+  /** Bytes in a millisecond. */
+  readonly rate: number
+  private freeAt: number = 0
+
+  constructor(megabits: number) {
+    this.rate = megabits * 125
+  }
+  /** When the last of so many bytes is through. */
+  pass(size: number, now: number): number {
+    return (this.freeAt = Math.max(this.freeAt, now) + size / this.rate)
+  }
+}
+
 export interface LineKind {
   /** Milliseconds to the relay and back. */
   roundTrip: number
@@ -156,6 +171,9 @@ export interface LineKind {
   breaks?: [number, number][]
   /** Is counted up. */
   traffic?: Traffic
+  /** To the relay, and from it. */
+  up?: Narrow
+  down?: Narrow
 }
 
 /** A line to the relay. */
@@ -183,7 +201,8 @@ export function line(world: World, where: Relay | Service, kind: LineKind, addre
           kind.traffic[direction] += packet.length + (sockets > 0 ? headsOf(packet.length, direction === 'up') : DATAGRAM)
           if (sockets > 0) kind.traffic[direction === 'up' ? 'down' : 'up'] += CONFIRMS
         }
-        const time = roundTrip / 2 + world.random() ** 3 * jitter
+        const through = kind[direction]?.pass(packet.length + (sockets > 0 ? headsOf(packet.length, direction === 'up') : DATAGRAM), world.now) ?? world.now
+        const time = through - world.now + roundTrip / 2 + world.random() ** 3 * jitter
         if (sockets === 0) {
           if (brokenUntil(world.now) || world.random() < loss) return
           world.at(world.now + time, () => arrive(packet))
@@ -240,6 +259,19 @@ export const MACHINE: Machine = { picture: 1000 / 60, frame: 4, draw: 0, load: 3
 
 const sumOf = (bytes: Uint8Array): number => bytes.reduce((sum, byte) => Math.imul(sum ^ byte, 0x01000193), 0x811C9DC5)
 
+/** As many bytes as an engine would give, which say one number and have to come as they are. */
+function bytesOf(number: number, size: number): Uint8Array {
+  const random = dice(number), bytes = new Uint8Array(size)
+  new DataView(bytes.buffer).setUint32(0, number)
+  for (let i = 4; i < size; ++i) bytes[i] = random() * 256
+  return bytes
+}
+/** 0 when something of them is another one. */
+function numberIn(bytes: Uint8Array): number {
+  const number = new DataView(bytes.buffer).getUint32(0), wanted = bytesOf(number, bytes.length)
+  return bytes.every((byte, i) => byte === wanted[i]) ? number : 0
+}
+
 /** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
 export class Robot {
   client: Client
@@ -265,6 +297,12 @@ export class Robot {
   private orders: { at: number; sum: number }[] = []
   private movedAt: number = 0
   private loadedAt: number = Infinity
+  /** The state that goes from one machine to another has so many bytes, all of them made of the one number that it is here. 0: this engine cannot do that. */
+  stateSize = 0
+  /** In this frame something goes wrong in this machine. */
+  partsAt = Infinity
+  /** When he went on from the state of another one, and behind which frame. */
+  readonly took: { at: number; frame: number }[] = []
   /** The one that he plays: the same one begins again when what he had of it was wrong. */
   private setup: Client['setup'] = null
 
@@ -308,6 +346,19 @@ export class Robot {
       client.loaded(100)
       this.movedAt = now
     }
+    const state = client.state()
+    if (state) {
+      const number = numberIn(state.bytes)
+      // Of the frames before it he knows nothing any more.
+      this.states.length = 0
+      this.states.length = state.frame
+      this.states.push(number)
+      this.took.push({ at: now, frame: state.frame })
+      this.orders = []
+      this.isReloaded = true
+      client.took(number)
+      return machine.frame
+    }
     const isHeld = client.room?.held !== null
     // As GameEngine.updateLogic does it: a picture at least each 66 ms, unless he is far behind.
     const due = client.due(now, 8)
@@ -332,8 +383,14 @@ export class Robot {
           this.delays.push(now - this.orders.shift()!.at)
         }
       }
+      if (frame >= this.partsAt) {
+        this.partsAt = Infinity
+        state ^= 1 << this.world.random() * 32
+      }
       this.states.push(state >>> 0)
-      client.ran(frame, frame % 100 === 0 ? state >>> 0 : null)
+      const asked = client.asks(frame)
+      if (asked === 'state') client.give(frame, bytesOf(state >>> 0, this.stateSize))
+      client.ran(frame, asked || frame % 100 === 0 ? state >>> 0 : null)
     }
     const { ran, closed } = client.progress
     if (isHeld) this.held += machine.picture

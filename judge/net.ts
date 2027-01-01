@@ -4,6 +4,7 @@
  *   node judge/net.ts [--minutes 30] [--only TEXT] [--seed 1]     a table: from an order to its frame, how often and how long a game stood still, bytes. With --write the rows of the usual line go into docs/multiplayer.md
  *   node judge/net.ts --random 1000 [--seed 1]                    so many short games in which anything happens at any time: afterwards all have the same frames, and nobody stands still
  *                                                                 With --crashes the relay's program ends at any time and starts again, and everybody goes on in the same game
+ *   node judge/net.ts --parts 1000 [--seed 1]                     so many games of engines that can give their state: again and again a bit of one of them is another one, and it has to get the state of the others
  *   node judge/net.ts --crowd 16/10/60 [--seed 1]                 an hour with 16 players whose lines break off again and again, who wait 10 seconds each time and 60 in the whole game: how long they stand still
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
@@ -13,7 +14,7 @@ import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
-import { dice, line, type LineKind, type Machine, Robot, Service, World } from './lines.ts'
+import { dice, line, type LineKind, type Machine, Narrow, Robot, Service, World } from './lines.ts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND
@@ -22,6 +23,8 @@ interface Player {
   line: LineKind
   machine?: Partial<Machine>
   isWatching?: boolean
+  /** His engine can give its state, which has so many bytes. */
+  stateSize?: number
   /** When he opens the link. */
   comes?: number
   /** The page is loaded again at this time. */
@@ -60,8 +63,9 @@ function play(scene: Scene, time: number, seed: number): Scenery {
   const come = (index: number, code: string): void => {
     const player = scene.players[index]!
     const token = world.bytes(16)
-    const page = (): Client => new Client({ connect: line(world, service, { ...player.line, traffic: traffic[index]! }, `${index >> 3}`), code, token, name: `${index}`, now: () => world.now, life: Math.floor(world.random() * 0xFFFFFFFF) })
+    const page = (): Client => new Client({ connect: line(world, service, { ...player.line, traffic: traffic[index]! }, `${index >> 3}`), code, token, name: `${index}`, now: () => world.now, life: Math.floor(world.random() * 0xFFFFFFFF), hasStates: player.stateSize !== undefined })
     const robot = new Robot(world, page(), player.machine)
+    robot.stateSize = player.stateSize ?? 0
     robots[index] = robot
     const { reloads } = player
     if (reloads !== undefined) world.at(reloads, () => {
@@ -102,7 +106,7 @@ const part = (values: number[], of: number): number => values.toSorted((a, b) =>
 function difference(robots: Robot[]): number | null {
   const [first, ...others] = robots.toSorted((a, b) => b.states.length - a.states.length)
   for (const { states } of others) {
-    const frame = states.findIndex((state, frame) => state !== first!.states[frame])
+    const frame = states.findIndex((state, frame) => state !== undefined && first!.states[frame] !== undefined && state !== first!.states[frame])
     if (frame >= 0) return frame
   }
   return null
@@ -125,6 +129,10 @@ const scenes: Scene[] = [
     events: [[2 * MINUTE + 8 * SECOND, ({ robots }) => robots.slice(0, 2).forEach(({ client }) => client.tell({ kind: 'without', slot: robots[2]!.client.slot, is: true }))]],
   },
   { name: '2 players, one loads his page again after 3 minutes', players: [{ line: usual(50) }, { line: usual(50), reloads: 3 * MINUTE }] },
+  {
+    name: '3 players, engines that give their state (2 MB), lines of 5 Mbit, one loads his page again after 50 minutes',
+    players: [0, 1, 2].map(index => ({ line: usual(50, 0, { up: new Narrow(5), down: new Narrow(50) }), stateSize: 2 << 20, ...(index === 2 && { reloads: 50 * MINUTE }) })),
+  },
   { name: '3 players, one machine at half speed', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 66 } }] },
   { name: '3 players, one machine at nine tenths', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), machine: { frame: 37 } }] },
   { name: '2 players, one watches a minute behind and comes after 2 minutes', players: [{ line: usual(50) }, { line: usual(50) }, { line: usual(50), comes: 2 * MINUTE }], watch: 60 },
@@ -265,6 +273,43 @@ function crowd(players: number, wait: Waiting, seed: number): void {
   if (frame !== null) process.exitCode = 1
 }
 
+/** Engines that can give their state: again and again something goes wrong in one of them, pages are loaded anew, lines are bad and narrow. At the end all have the same. */
+function parts(count: number, first: number): void {
+  let faults = 0, wrong = 0, reloads = 0, took = 0
+  const waited: number[] = []
+  for (let seed = first; seed < first + count; ++seed) {
+    const random = dice(seed), from = (least: number, most: number): number => least + random() * (most - least)
+    const size = random() < 0.03 ? 64 : Math.floor(from(3, 9)), minutes = size > 9 ? 2 : 3
+    const home = new Narrow(from(Math.max(3, size / 3), 50))
+    const players = Array.from({ length: size }, (_, index): Player => ({
+      line: { roundTrip: from(5, 250), loss: [0, 0, 0, 0.01][Math.floor(from(0, 4))]!, jitter: from(0, 30), sockets: 3, up: new Narrow(from(1, 20)), down: home }, machine: { frame: from(1, 6), load: from(500, 6000) }, stateSize: Math.floor(from(2e4, 3e5)),
+      ...(index > 0 && random() < 1 / size && { reloads: from(90, 100) * SECOND }),
+    }))
+    const events: NonNullable<Scene['events']> = []
+    for (let at = 20 * SECOND; at < (minutes - 1) * MINUTE; at += from(0.1, 30) * SECOND) events.push([at, ({ robots }) => {
+      // Of more than half at once nobody could say who is right.
+      const robot = robots[Math.floor(random() * size)]!
+      if (robots.some(({ partsAt, client }) => partsAt < Infinity || client['differsAt'] < Infinity) || timeOf(robots) - lastAt < 12 * SECOND) return
+      lastAt = timeOf(robots)
+      robot.partsAt = robot.states.length + Math.floor(from(1, 100))
+      ++wrong
+    }])
+    let lastAt = -Infinity
+    const { robots } = play({ name: '', players, events }, minutes * MINUTE, seed)
+    const frame = Math.min(...robots.map(({ client }) => client.progress.ran))
+    const same = new Set(robots.map(({ states }) => states[frame])).size === 1
+    reloads += players.filter(({ reloads }) => reloads).length
+    took += robots.reduce((sum, robot) => sum + robot.took.length, 0)
+    waited.push(Math.min(...robots.map(({ held }) => held)))
+    if (same && frame > (minutes * 60 - 50) * 30) continue
+    ++faults
+    console.log(`seed ${seed}: ${size} players, ${same ? 'not all have come so far' : 'NOT THE SAME'} in frame ${frame}: ${JSON.stringify(robots.map(({ client, states, took }) => [client.progress.ran, states[frame], took.length]))}`)
+  }
+  console.log(`${count} games: something went wrong in a machine ${wrong} times, ${reloads} pages were loaded again, ${took} times somebody went on from the state of another one. ${faults} with faults`)
+  if (faults > 0) process.exitCode = 1
+}
+const timeOf = (robots: Robot[]): number => robots[0]!['world'].now
+
 /** Letters that are well formed and make no sense. */
 function nonsense(world: World, game: number): UpLetter {
   const number = (most: number): number => Math.floor(world.random() * (most + 1))
@@ -313,8 +358,8 @@ function attack(count: number, seed: number): void {
           if (++packets > 300) return
           const letters = Buffer.concat(Array.from({ length: 5 }, () => withLength(toBytes(upLetter, nonsense(world, 1)))))
           let packet = toBytes(upPacket, {
-            hello: { protocol: PROTOCOL, code: index % 8 > 3 ? '' : code, token, life: index, name: 'z', loads: 0, isBack: world.random() < 0.1, has: world.random() < 0.3 ? { game: 1, bytes: Math.floor(world.random() * 50_000), sum: 5 } : null }, ping: { id: packets, delay: Math.floor(world.random() * 0xFFFFFFFF) }, confirmed: 0,
-            frames: { game: 1, confirmed: 0, ran: Math.floor(world.random() * 20_000), behind: Math.floor(world.random() * 10_000) }, letters: { at, bytes: letters },
+            hello: { protocol: PROTOCOL, code: index % 8 > 3 ? '' : code, token, life: index, name: 'z', loads: 0, isBack: world.random() < 0.1, has: world.random() < 0.3 ? { game: 1, bytes: Math.floor(world.random() * 50_000), sum: 5 } : null, hasStates: false }, ping: { id: packets, delay: Math.floor(world.random() * 0xFFFFFFFF) }, confirmed: 0,
+            frames: { game: 1, took: 0, confirmed: 0, ran: Math.floor(world.random() * 20_000), behind: Math.floor(world.random() * 10_000) }, letters: { at, bytes: letters },
           })
           at += letters.length
           if (way === 0) packet = world.bytes(Math.floor(world.random() * 300))
@@ -336,8 +381,9 @@ function attack(count: number, seed: number): void {
 }
 const NONSENSE = ['noise', 'spoilt', 'cut off', 'nonsense']
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, crowd: { type: 'string' }, random: { type: 'string' }, crashes: { type: 'boolean', default: false }, write: { type: 'boolean', default: false } } })
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, crowd: { type: 'string' }, random: { type: 'string' }, crashes: { type: 'boolean', default: false }, parts: { type: 'string' }, write: { type: 'boolean', default: false } } })
 if (values.random) many(Number(values.random), Number(values.seed), values.crashes)
+else if (values.parts) parts(Number(values.parts), Number(values.seed))
 else if (values.attack) attack(Number(values.attack), Number(values.seed))
 else if (values.crowd) {
   const [players = 16, each = 10, inAll = 60] = values.crowd.split('/').map(Number)

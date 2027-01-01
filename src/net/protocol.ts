@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 11
+export const PROTOCOL = 12
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -33,6 +33,8 @@ export const MOST = {
   piece: 0x4000,
   /** One piece of a stream in a packet. */
   packet: 0x10000,
+  /** The state of an engine, packed as it likes. */
+  state: 32 << 20,
 } as const
 
 /** What the players have chosen, or what their machines say of themselves. The relay does not understand it, but for the two lists below. */
@@ -206,6 +208,8 @@ export const upLetter = message({
   bye: {},
   /** What the relay lacks of the stream of this game, as an answer to 'stands'. */
   rest: { game: uint, at: uint, bytes: blob(MOST.packet) },
+  /** Goes on from the state behind this frame, or cannot: it was not right. Then the game comes from its beginning. */
+  took: { game: uint, frame: uint, isRight: flag },
 })
 /** The place in `set` for the game's own values. */
 export const GAME = PLACES
@@ -229,6 +233,11 @@ export const downLetter = message({
    * The game has so many frames, and orders of his that are in none of them have been lost. `isOn`: it goes on already. Else somebody may still give more of them, and they end where the stream is packed anew.
    */
   stands: { game: uint, right: uint, frames: uint, isOn: flag },
+  /**
+   * To somebody who is far behind or has parted from the others: the state behind this frame comes (`state` of the packets), and with it he shall have this sum. The frames go on behind the place `at` of the stream, and all before
+   * that place has the sum `before` (sumOn).
+   */
+  state: { game: uint, frame: uint, sum: word, at: uint, before: word },
 })
 export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
@@ -248,6 +257,13 @@ const protocol: Field<number> = {
 /** `at` is the place of the first byte in the stream. */
 const piece = record({ at: uint, bytes: blob(MOST.packet) })
 
+/** A part of a state, and when it was sent, in milliseconds of the sender's clock. `size` is that of all of it. */
+const ofState = record({ game: uint, frame: uint, size: upTo(MOST.state), at: uint, stamp: word, bytes: blob(MOST.packet) })
+/** So many bytes of it are here. The stamp is that of the last packet, which has waited for so many milliseconds. */
+const hasState = record({ game: uint, frame: uint, has: uint, stamp: word, held: uint })
+export type OfState = ValueOf<typeof ofState>
+export type HasState = ValueOf<typeof hasState>
+
 /** Who I am. Stands in each packet until the relay has answered on this connection. */
 export const hello = record({
   protocol,
@@ -264,6 +280,8 @@ export const hello = record({
   isBack: flag,
   /** What this page has of the running game, when the letters begin anew: so many bytes of its stream, and their sum (sumOn). */
   has: orNull(record({ game: uint, bytes: uint, sum: word })),
+  /** The engine can give all of its state as bytes and go on from that of another one. */
+  hasStates: flag,
 })
 export type Hello = ValueOf<typeof hello>
 
@@ -274,11 +292,13 @@ export const upPacket = parts({
   ping: record({ id: uint, delay: uint }),
   /** So many bytes of the relay's letters are here. */
   confirmed: uint,
-  /** So many bytes of this game's frames are here, so many frames have run, and so many are here and due that have not run. */
-  frames: record({ game: uint, confirmed: uint, ran: uint, behind: uint }),
+  /** So many bytes of this game's frames are here, so many frames have run, and so many are here and due that have not run. `took`: so many times he has said that letter. What he said of the frames before counts no more, and may come later. */
+  frames: record({ game: uint, took: uint, confirmed: uint, ran: uint, behind: uint }),
   letters: piece,
   /** This line loses packets: each byte shall go so many times more. And when something is missing now everything that is not confirmed shall go again. */
   loses: record({ more: upTo(2), isMissing: flag }),
+  state: ofState,
+  hasState,
 })
 /** From the relay to a player. */
 export const downPacket = parts({
@@ -299,6 +319,8 @@ export const downPacket = parts({
     speed: upTo(100),
     piece,
   }),
+  state: ofState,
+  hasState,
 })
 export type UpPacket = ValueOf<typeof upPacket>
 export type DownPacket = ValueOf<typeof downPacket>

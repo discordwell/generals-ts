@@ -2,6 +2,7 @@
 
 import { fromBytes, Malformed, toBytes } from './bytes.ts'
 import { blocksOf, Game } from './game.ts'
+import { Handover } from './handover.ts'
 import { type Listed, SHOWN, SHOWN_OF_HOST } from './listing.ts'
 import { closeWith, type Connection, emptySeat, Member } from './member.ts'
 import { isSame, News } from './news.ts'
@@ -84,6 +85,7 @@ export class RelayRoom {
   private readonly values: Values = new Map()
   private seed: number = 0
   private game: Game | null = null
+  private handover: Handover | null = null
   /** So many games have begun here. */
   games: number
   private isChanged = false
@@ -150,7 +152,7 @@ export class RelayRoom {
   /** Bytes that it keeps. */
   get size(): number {
     const games = new Set([this.game, ...this.members.map(({ game }) => game)])
-    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), this.file?.have ?? 0)
+    return [...games].reduce((sum, game) => sum + (game?.stream.length ?? 0), (this.file?.have ?? 0) + (this.handover?.size ?? 0))
   }
 
   get now(): RoomNow {
@@ -179,7 +181,7 @@ export class RelayRoom {
   // Coming and going
 
   /** Whoever has this token, or somebody new. `address` is only compared with others. `isOwner`: he has made the room, or runs the relay. Whoever came first, the room is his. */
-  join(connection: Connection, token: string, { life, name, isBack, has }: Hello, address: string, now: number, isOwner = false): Member | 'full' | 'removed' | 'anew' {
+  join(connection: Connection, token: string, { life, name, isBack, has, hasStates }: Hello, address: string, now: number, isOwner = false): Member | 'full' | 'removed' | 'anew' {
     let member = this.members.find(member => member.token === token)
     if (isBack && !(member ? [member] : this.absent.filter(other => other.token === token)).some(other => other.life === life)) return 'anew'
     if (!member) {
@@ -208,7 +210,10 @@ export class RelayRoom {
     if (member.connection && member.life === life) member.connection.close()
     else if (member.connection) closeWith(member.connection, 'elsewhere')
     member.address = address
+    member.hasStates = hasStates
+    this.handover?.restart(member)
     if (member.connect(connection, life)) {
+      this.handover?.forget(member)
       member.watch(member.hasLeft ? null : this.running)
       if (this.phase !== 'room') member.seat.loaded = 0
       if (has) this.goOn(member, has)
@@ -306,7 +311,7 @@ export class RelayRoom {
   // What a player says
 
   receive(member: Member, packet: UpPacket, now: number): void {
-    const { confirmed, ping, frames, letters, loses } = packet
+    const { confirmed, ping, frames, letters, loses, state, hasState } = packet
     if (confirmed !== undefined) {
       member.letters.confirm(confirmed, now)
       member.letters.store.forget(member.letters.confirmed)
@@ -318,11 +323,13 @@ export class RelayRoom {
       }
       member.ping = { id: ping.id, at: now }
     }
-    if (frames && member.frames && frames.game === member.game!.number) {
+    if (frames && member.frames && frames.game === member.game!.number && frames.took === member.took) {
       member.frames.confirm(frames.confirmed, now)
       member.ran = Math.max(member.ran, Math.min(frames.ran, member.game!.closed))
       member.isBehind(frames.behind, now)
     }
+    if (state) this.handover?.take(member, state, now)
+    if (hasState) this.handover?.confirm(member, hasState, now)
     member.loses(loses?.isMissing ?? false, this.isSmall ? (loses ? 2 : 1) : loses?.more ?? 0)
     if (letters) {
       member.inflow.add(letters)
@@ -350,10 +357,18 @@ export class RelayRoom {
     switch (letter.kind) {
       case 'order': return game?.order(member, letter.bytes)
       case 'sum': {
-        const sums = letter.game === game?.number ? game.compare(member, letter.frame, letter.sum) : null
-        if (sums) for (const other of isPlaying ? this.members : [member]) if (!other.isFull) other.tell({ kind: 'differs', game: letter.game, frame: letter.frame, sums })
+        if (letter.game !== game?.number) return
+        this.handover?.hearSum(member, letter.frame, letter.sum)
+        const differs = game.compare(member, letter.frame, letter.sum)
+        if (!differs) return
+        for (const other of differs.parted) other.isParted = true
+        const hear = differs.parted.length > 0 ? differs.parted : isPlaying ? this.members : [member]
+        for (const other of hear) if (!other.isFull) other.tell({ kind: 'differs', game: letter.game, frame: letter.frame, sums: differs.sums })
         return
       }
+      case 'took':
+        this.handover?.took(member, letter, now)
+        break
       case 'loaded':
         if (phase === 'room' || letter.game !== game!.number || letter.percent <= seat.loaded) return
         seat.loaded = letter.percent
@@ -488,6 +503,7 @@ export class RelayRoom {
     this.file = null
     for (const { seat } of this.members) Object.assign(seat, { isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [] })
     for (const member of this.members) member.hasLeft = false
+    this.handover = null
     this.game = new Game({ ...this.view(0), phase: 'loading', game: ++this.games }, players)
     // Who still watches the end of the game before comes to this one when he has seen it.
     for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.game)
@@ -534,8 +550,14 @@ export class RelayRoom {
       this.read(member, now)
       this.feed(member, now)
     }
+    if (this.game?.phase === 'playing') (this.handover ??= new Handover(this.game)).step(this.members, now)
+    else this.handover = null
     this.tellNews(now)
-    for (const member of this.members) if (member.connection) this.send(member, member.connection, now)
+    for (const member of this.members) {
+      if (!member.connection) continue
+      this.send(member, member.connection, now)
+      this.handover?.send(member, now)
+    }
     if (this.file && now - this.file.usedAt > FORGOTTEN) this.file = null
   }
   /** Before anybody gets what has come to the game since the last time. */
@@ -620,7 +642,7 @@ export class RelayRoom {
     if (!this.isTime(member, connection, now)) return
     const isAnswer = this.hasAnswer(member)
     member.sentAt = now
-    member.sentFrames = this.shownTo(member)?.frames ?? 0
+    member.sentFrames = this.shownTo(member, now)?.frames ?? 0
     this.sendRound(member, connection, now)
     // His own order comes back over another line too: the packet may be lost, or the line held up by one that was.
     if (isAnswer && connection.repeats === 2 && member.frames!.more > 0) this.sendRound(member, connection, now)
@@ -649,7 +671,7 @@ export class RelayRoom {
     // What was lost comes with the next packet, so over a line that loses them that one has to be soon.
     const isLosing = this.isSmall ? letters.more > 1 : letters.more > 0
     const together = seat.place >= SLOTS ? (isLosing ? WATCHES_BADLY : WATCHES) : isLosing ? 1 : this.together
-    const shown = this.shownTo(member)
+    const shown = this.shownTo(member, now)
     if (shown && frames?.isNew(shown.end)) {
       if (shown.frames - sentFrames >= together || waited >= (together + 1) * PERIOD || this.hasAnswer(member)) return true
     }
@@ -667,12 +689,15 @@ export class RelayRoom {
   private get together(): number {
     return this.isSmall ? 1 : 2
   }
-  private shownTo({ game, seat, hasLeft }: Member): { frames: number; end: number; at: number; early: number } | null {
-    return !game || hasLeft ? null : seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt, early: game.early } : game.shown
+  private shownTo(member: Member, now: number): { frames: number; end: number; at: number; early: number } | null {
+    const { game, seat, hasLeft } = member
+    if (!game || hasLeft) return null
+    if (game === this.game && this.handover?.holds(member, now)) return { frames: 0, end: game.stream.after(0), at: game.closedAt, early: 0 }
+    return seat.place < SLOTS ? { frames: game.closed, end: game.stream.length, at: game.closedAt, early: game.early } : game.shown
   }
   private framesFor(member: Member, { repeats }: Connection, now: number, room: number, isFirst: boolean): Frames | null {
     const { game } = member
-    const shown = this.shownTo(member)
+    const shown = this.shownTo(member, now)
     if (!shown) return null
     const { frames, end, at, early } = shown
     const piece = member.frames!.next(now, room, repeats, isFirst, end)

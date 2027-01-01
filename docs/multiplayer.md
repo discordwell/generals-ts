@@ -51,16 +51,34 @@ written down before anybody gets it, which costs 6 microseconds, so no player ev
 - **When the program starts again** it reads the files, and the rooms stand as they were, with the clock still until all are there or their time is up. The pages say "Reconnecting" and try again at least every three seconds.
 - **The letters begin anew, and the game does not.** The relay knows nothing any more of the two streams of letters, tells each page so (`anew`), and hears from it how much it has of the game's stream, with a sum of all of it. When that is right the next frame is all that comes (`stands`).
   What the page has said and nobody has confirmed it says again. Orders go again only when they are in no frame, so none is lost and none counts twice.
-- **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like: else the relay would have to read each game from its first frame.
+- **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like (none ends with a zero): else the relay would have to read each game from its first frame.
 - **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). Whoever has something else than the others have gone on with gets the game from its beginning.
 - **When the disk is full** the game goes on, and its file is given up until there is room again. A room between two games is not kept.
 
 `node judge/net.ts --random 1000 --crashes` lets the relay end at any moment of short games, also with files that have lost their end.
 
+## The state of another machine
+
+To play the whole game again takes minutes at the end of a long one. An engine that can give all of its state as bytes, and go on exactly from that of another machine, needs seconds (`States` in `src/net/line.ts`). The engine in Rust can (`World::put_state`, [rust.md](rust.md)); the one in TypeScript cannot, since a saved game of the
+original does not hold everything. Each page says in `hello` whether its engine can, and the relay asks nobody else (`src/net/handover.ts`).
+
+- **Who needs it:** whoever has more than a minute of the game before him, because he comes late, has loaded his page again or watches from now on; and whoever has parted from the others, when the sums of more than half are the same. He alone hears that he was out of step, and is back within seconds. Of two alone nobody can
+  say who is right, so nothing is changed: a state from there could be one that its player has improved.
+- **Who is asked:** somebody who only watches, if he sees the game as it is, or else the player with the quickest line and machine. Not he who needs it, is behind or has given a wrong one before. After six seconds without a word it is another one's turn. Nobody waits for whoever runs the frames since his state, for ten seconds at most.
+- **At which frame:** the question is a block in the stream of the frames, so everybody meets it at the same place. It has two bytes: the place of whoever is asked plus one, and a zero. Behind the next frame all say the sum of their state, and he gives his. While the clock stands still one frame is closed for it.
+  From that block on the frames are packed anew. So whoever has the state needs nothing of the stream before it, and the frames that have come since follow at once.
+- **Beside the game:** the bytes have a stream of their own (`src/net/freight.ts`), which the relay passes on while it still comes in. When also the quickest packet of a round trip comes 25 ms later than the quickest of the last half minute something waits in front of the line, where orders would wait too, and it sends less until that is gone. So it takes what the
+  line has left over. A state of 2 MB over a line of 2 Mbit upwards is there after some nine seconds, and the orders of whoever gives it take 20 ms longer meanwhile, 80 in 5 of 100 cases.
+- **Checked:** whoever has taken it says its sum. If that is not what more than half of the others have said for this frame he throws it away, gets the game from its beginning and the next state from another one.
+- **Who watches later** gets one that is no newer than what he may see.
+- **For a program that joins in:** pack the state as small as it goes before you give it. What belongs to one player's screen is not in it. 32 MB at most.
+
+`node judge/net.ts --parts 1000` plays with engines that have a stand-in for a state: a bit of one of them is changed again and again, pages are loaded anew, lines are bad and narrow, and at the end all have the same.
+
 ## How the frames are packed
 
 `src/net/pack.ts` is the rule, both for writing and for reading. Another program that reads the stream has to do the same to the bit. What a frame holds is a row of bytes, and each bit of them is written with the chance that it has by what came before.
-A block of exactly two zeros is no frame. Behind it all of this begins as if nothing had come before.
+A block of two bytes whose second one is zero is no frame. Behind it all of this begins as if nothing had come before.
 
 - **The number.** `low` = 0 and `high` = 2^32 - 1 at the beginning of a frame. A bit that is 1 with the chance `p` of 4096 divides them at `middle = low + floor((high - low) / 4096) * p`: 1 is the part up to `middle`, 0 the part behind it. As long as
   the highest bytes of both are equal that byte is written, and both move up by 8 bits, `low` with zeros and `high` with ones behind. At the end of the frame the shortest number between the two is written, and zeros at its end are left out, but

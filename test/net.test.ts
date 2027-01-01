@@ -568,7 +568,7 @@ class Stranger {
     this.relay = relay
     this.connection = { most: 0x4000, repeats: 0, send() {}, close: () => void (this.isClosed = true) }
     relay.open(this.connection, address, 0)
-    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '', loads: 0, isBack: false, has: null } }), 0)
+    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '', loads: 0, isBack: false, has: null, hasStates: false } }), 0)
   }
   tell(now: number, ...letters: UpLetter[]): void {
     const bytes = Buffer.concat(letters.map(letter => withLength(toBytes(upLetter, letter))))
@@ -576,7 +576,7 @@ class Stranger {
     this.at += bytes.length
   }
   ran(now: number, ran: number): void {
-    this.relay.receive(this.connection, toBytes(upPacket, { frames: { game: 1, confirmed: 0, ran, behind: 0 } }), now)
+    this.relay.receive(this.connection, toBytes(upPacket, { frames: { took: 0, game: 1, confirmed: 0, ran, behind: 0 } }), now)
   }
 }
 const roomsOf = (relay: Relay) => [...relay['rooms'].values()].map(({ room }) => room)
