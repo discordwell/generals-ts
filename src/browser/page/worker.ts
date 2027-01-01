@@ -12,7 +12,7 @@ import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
 import { installRecorder } from '../d3d8record.ts'
 import { installRows, removeRows } from '../rows.ts'
-import { type Card, type PictureTime, type ToEngine, WAITING } from '../d3d8tape.ts'
+import { type Card, type PictureTime, type ToEngine, type ToPainter, WAITING } from '../d3d8tape.ts'
 import { startDesktop } from '../desktop.ts'
 import { type FilesFolder, filesFolder, type Notes, program, readBefore, readSoFar, Unreadable } from '../disk.ts'
 import { startGameLOD } from '../gamelod.ts'
@@ -24,6 +24,7 @@ import { startMiles } from '../miles.ts'
 import { JOURNAL, RunningFile } from '../storage.ts'
 import { letWait, playsNow } from '../waits.ts'
 import { KeptFiles } from '../stored.ts'
+import { Sparing } from '../sparing.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
 import { addressesOf, Ways } from '../../net/either.ts'
@@ -32,6 +33,7 @@ import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
 import { Partings } from '../../rust/line.ts'
+import { processors } from '../../rust/helper.ts'
 import { type Built, RustLogic } from '../../rust/logic.ts'
 import { GuestMatch } from '../../guest/match.ts'
 import type { Asked } from '../../rust/match/asked.ts'
@@ -309,6 +311,10 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       // Without a card there is no picture.
       return () => (drawn === before ? 1 : rehearsed)
     }
+    tellSpared = () => {
+      G.TheFramePacer!.m_isSparing = sparing.now.isFew
+      way.send('spared', sparing.now satisfies ToPainter['spared'])
+    }
     const readers: Parameters<NonNullable<typeof D3D8.ReadScreen>>[0][] = []
     D3D8.ReadScreen = hear => {
       readers.push(hear)
@@ -404,6 +410,14 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       LANRoomFile.strengths = () => (starting.m_logicElsewhere === logic ? logic.strengths() : [])
       if (hasEyes) Object.assign(self, { rust: logic })
       if (hasEyes || trial) measure(logic, 'UPDATE', times.logic)
+      const isCrowded = processors < logic.threads + 4 // The rules, this worker, the one that draws, and two halves for the page and what the browser does for it
+      logic.onTook = (ruled, told, late) => {
+        keep(times.logic, ruled + told)
+        if (isCrowded && sparing.saw(late, ruled + told, 1000 / engine!.getFramesPerSecondLimit(), performance.now())) tellSpared()
+      }
+      logic.hasMoreToSpare = () => isCrowded && !sparing.isSpent
+      logic.onNews = () => { if (isDivided) ownRound() }
+      rules = logic
     }
   }
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
@@ -757,6 +771,7 @@ function isDue(now: number, screenStep: number): boolean {
   }
   if (isDivided && !G.TheFramePacer!.isCoupled()) {
     due = now
+    if (rules?.isFree) return (rules.hasNews && now - last >= sparing.now.rounds - 1) || now - last > UNSEEN
     return G.TheNetwork?.isInGame() ? G.TheFramePacer!.isRoundDue(now - last) : now - last > G.TheFramePacer!.getWait(engine!.getFramesPerSecondLimit()) - 0.5
   }
   if (!G.TheFramePacer!.isCoupled()) {
@@ -813,6 +828,7 @@ let waits: ReturnType<typeof setTimeout> | undefined
 function runDue(): void {
   clearTimeout(waits)
   run(running => {
+    if (rules?.isFree) return rules.say() // They know when each of them is due.
     if (!G.TheNetwork?.isInGame() || G.TheNetwork.framesDue() > 2) return
     running.runDue()
     const wait = G.TheNetwork?.getWait() ?? Infinity
@@ -821,6 +837,11 @@ function runDue(): void {
   if (isDivided && G.TheFramePacer!.m_ranSince > 0) ownRound()
 }
 
+/** What gives way while the processors have not enough time for all. */
+const sparing = new Sparing()
+let tellSpared = (): void => {}
+/** The engine in Rust, whose rules may have a thread and a clock of their own. */
+let rules: RustLogic | null = null
 const again = new MessageChannel()
 again.port1.onmessage = () => ownRound()
 let nextRound: ReturnType<typeof setTimeout> | undefined
@@ -832,6 +853,10 @@ function ownRound(): void {
     const isUnseen = quiet * STEP > 2 * UNSEEN // No picture is wanted: the page is hidden or covered.
     const isStill = isUnseen || !hasCard || running.isIconic(), pacer = G.TheFramePacer!
     if (isStill) pacer.forgive() // Alone the game stands still meanwhile.
+    if (isStill) { // Alone the game stands still meanwhile.
+      rules?.rest()
+      pacer.forgive()
+    }
     if (!isStill && !frame(now, STEP)) {
       many?.step()
       running.moveCamera()
@@ -841,7 +866,7 @@ function ownRound(): void {
       mayRead += from - (from = performance.now())
     }
     garbage.look(isReading)
-    const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
+    const next = isUnlimited() ? 0 : pacer.isCoupled() ? due : rules?.isFree ? Math.min(now + STEP, last + (rules.hasNews ? sparing.now.rounds : UNSEEN)) : Math.min(now + STEP, G.TheNetwork?.isInGame() ? last + UNSEEN : last + pacer.getWait(running.getFramesPerSecondLimit()))
     const wait = !engine || isStill ? UNSEEN / 4 : next - performance.now()
     if (wait > 1) nextRound = setTimeout(ownRound, wait)
     else again.port2.postMessage(null)

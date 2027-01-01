@@ -1,6 +1,7 @@
 //! A game under the client of the engine in TypeScript: that one starts the map, then this one has every frame, and says behind each what has become of whom (twins.rs).
 
 use crate::eyes::Eyes;
+use crate::lean::Stand;
 use crate::twins::{Twins, text};
 use damage::ObjectDamage;
 use files::Disk;
@@ -56,6 +57,11 @@ impl Play {
 
     /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each. Without `isTold` the page hears the head alone: it has no time for more, and the next frame comes at once. Whatever it has missed it hears with the next one that is told.
     pub fn frame(&mut self, orders: &[u8], isTold: bool) {
+        let isStill = self.step(orders);
+        self.tell(isStill, isTold)
+    }
+    /// The rules alone. Whether time has stood still
+    pub fn step(&mut self, orders: &[u8]) -> bool {
         let world = &self.game.world;
         if self.areForMany && world.frame.is_multiple_of(FRAMES) {
             let moving = world.the::<GameLogic>().objects.iter().filter(|it| world[**it].m_ai.is_some()).count();
@@ -63,9 +69,8 @@ impl Play {
         }
         // The page has taken them. A state may have a hundred megabytes.
         self.bytes = Vec::new();
-        let isStill = self.game.frame(orders);
         self.untold += 1;
-        self.tell(isStill, isTold)
+        self.game.frame(orders)
     }
     /// The frames of which nobody was told, if there are any: no other one comes for now.
     pub fn catch_up(&mut self) {
@@ -73,7 +78,7 @@ impl Play {
     }
     /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how many steps a second it has, how
     /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, of how many frames the rest tells (none: nothing follows), and what the others have to hear: how many words, and of each behind how many steps, and the word.
-    fn tell(&mut self, isStill: bool, isTold: bool) {
+    pub fn tell(&mut self, isStill: bool, isTold: bool) {
         let begun = Instant::now();
         let isHealing = self.game.is_healing();
         let (how, step) = self.game.healed().map_or((0, 0), |(how, step)| (how as u32 + 1, step));
@@ -143,12 +148,19 @@ impl Play {
     pub fn flag(&self, name: &[u8]) -> bool {
         self.game.world.the::<scripts::ScriptEngine>().isFlagSet(name)
     }
-    /// What the page reads: see twins.rs.
-    pub fn rows(&self) -> &[u32] {
-        &self.rows
+    /// What the page reads: see twins.rs. It is the page's from now on.
+    pub fn take_rows(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.rows)
     }
-    pub fn bytes(&self) -> &[u8] {
-        &self.bytes
+    pub fn put_rows(&mut self, rows: Vec<u32>) {
+        self.rows = rows
+    }
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.bytes)
+    }
+    /// So many frames the page has not been told of.
+    pub fn untold(&self) -> u32 {
+        self.untold
     }
 
     /// Where the page looks (`Eyes::read`), before a frame or between two. Nothing: it sees all of them.
@@ -167,23 +179,17 @@ impl Play {
         self.rows.clear();
         if self.game.is_healing() { self.rows.push(0) } else { self.twins.far(&self.game.world, &mut self.rows) }
     }
-    /// For src/rust/lent.ts: the words of `Lent::lend`, whether it could be done; what is another about them (`Lent::patch`); who is the page's again, with what `Lent::back` says of him in the place of the rows; and in the place of the rows what `Lent::draw` says
-    pub fn lend(&mut self, words: &[u8]) -> bool {
-        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
-        self.twins.lend(&self.game.world, &words)
+    /// For a picture: see `Twins::stands` and `Twins::lent`. While the last seconds are played again nobody stands elsewhere for the page.
+    pub fn stands(&mut self) -> Option<Vec<Stand>> {
+        (!self.game.is_healing()).then(|| self.twins.stands(&mut self.game.world))
     }
-    pub fn patch(&mut self, words: &[u8]) {
-        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
-        self.twins.patch(&words)
+    pub fn lent(&mut self, all: &[(u32, bool)]) {
+        for (number, isLent) in all {
+            self.twins.lent(&self.game.world, *number, *isLent)
+        }
     }
-    pub fn back(&mut self, number: u32) {
-        self.rows.clear();
-        self.twins.back(&self.game.world, number, &mut self.rows)
-    }
-    pub fn draw(&mut self, now: u32) {
-        self.rows.clear();
-        let isHealing = self.game.is_healing();
-        self.twins.draw(&mut self.game.world, now, isHealing, &mut self.rows)
+    pub fn is_healing(&self) -> bool {
+        self.game.is_healing()
     }
     /// See `Twins::anew`.
     pub fn anew(&mut self, id: u32) -> Option<u32> {

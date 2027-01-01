@@ -15,5 +15,8 @@ export function helperFrom(script: string): Helper {
   }
 }
 
+/** So many threads this machine runs at once. ?cores=4 says it for whoever tries a smaller one. */
+export const processors = Number(new URLSearchParams(globalThis.location?.search ?? '').get('cores')) || navigator.hardwareConcurrency
+
 /** Whether this page may share memory between its workers. A browser allows it with HTTPS or on the machine itself, and when the server has said that nobody else has a part in the page (tools/relay/server.ts, ALONE). */
 export const mayShare = (): boolean => globalThis.crossOriginIsolated === true

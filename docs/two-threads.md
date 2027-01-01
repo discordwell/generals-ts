@@ -13,6 +13,8 @@ and a slow graphics card holds up the game as well. So the picture has a thread 
 | Its clock | 30 frames of the logic a second, by itself | The screen |
 | Waits for | Nobody | The next picture of the screen |
 
+With the engine in Rust there is a third one: its rules have a thread and a clock of their own, and what stands here as "the logic" in the engine's worker is the client that reads what they lay down ([rust.md](rust.md), "In the page").
+
 `src/browser/d3d8tape.ts` has all that the two say to each other. Everything goes over as `ArrayBuffer`s that are handed over and come back. Shared memory would need HTTPS and special headers, which a host in the same house has not.
 
 The engine ended at Direct3D 8 before, so all that it draws crosses the cut and does not know it: shadows, water, particles, texts, films, loading screens. Logic and client stay in one thread and ask each other as in the C++, in the same order.

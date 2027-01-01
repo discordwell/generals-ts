@@ -7,6 +7,7 @@
 // --set plays with a balance set (docs/balance.md). `--set rules/wizards.json5 --only wizards`: what tools/thinsets.ts has.
 // It draws nothing and goes as fast as it can, which takes a quarter of the time: but for `menu`, whose question is the picture, and all of it with --shots. --blind: that one neither.
 // --typescript: the same clicks in the other engine, to see what that one does. --keep: beside each picture NAME.game, all since Rust was handed the game last, for rust/x run line again.
+// --free: the rules have a thread and a clock of their own, as for a player (rust/engine/src/desk.rs), and the twins are looked at every second. Without it the page calls for each frame. --threads 2 at least.
 // --all: nobody sleeps who is out of sight, and the client draws everybody (src/rust/eyes.ts, src/rust/lent.ts): so one sees whether a fault is theirs.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -30,7 +31,7 @@ declare const eyes: Eyes
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
-  options: { map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, shots: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
+  options: { free: { type: 'boolean', default: false }, map: { type: 'string', default: 'Meridian' }, threads: { type: 'string', default: '1' }, draw: { type: 'string' }, out: { type: 'string', default: '.audit/thin' }, only: { type: 'string', default: '' }, original: { type: 'boolean', default: false }, set: { type: 'string' }, blind: { type: 'boolean', default: false }, shots: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, typescript: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false }, armies: { type: 'string' }, play: { type: 'string', default: '1' }, army: { type: 'string', default: 'America' }, seed: { type: 'string', default: '1' }, pro: { type: 'string', default: '' }, slots: { type: 'string' } },
 })
 if (!folder) throw new Error('usage: node tools/thin.ts FOLDER [options], see the head of this file')
 mkdirSync(options.out, { recursive: true })
@@ -167,16 +168,21 @@ if (options.all) await game.evaluate('void (rust.eyes.isOff = rust.lent.isOff = 
 await game.evaluate(`void (self.eyes = (${makeEyes})())`)
 if (options.typescript) await game.evaluate(`void (self.rust = { UPDATE() {}, again() {}, differences: () => [], sent: [] })`)
 // Every frame from here on.
-await game.ask(() => {
+await game.ask(isFree => {
   const update = rust.UPDATE
+  rust.isCalled = !isFree
   const found: string[] = ((self as unknown as { found: string[] }).found = [])
+  if (isFree) return void setInterval(() => {
+    const differences = Engine.G.TheGameLogic!.getFrame() < 3 ? [] : rust.differences()
+    if (differences.length > 0 && found.length < 50) found.push(`frame ${Engine.G.TheGameLogic!.getFrame()}: ${differences.slice(0, 5).join('; ')}`)
+  }, 1000)
   rust.UPDATE = function (this: typeof rust) {
     update.call(this)
     // In the first frame of a game nobody has been told yet where Rust has put him.
     const differences = Engine.G.TheGameLogic!.getFrame() < 3 ? [] : this.differences()
     if (differences.length > 0 && found.length < 50) found.push(`frame ${Engine.G.TheGameLogic!.getFrame()}: ${differences.slice(0, 5).join('; ')}`)
   }
-})
+}, options.free)
 
 const steps: Record<string, () => Promise<void>> = {
   async start() {

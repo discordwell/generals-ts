@@ -20,6 +20,7 @@ function wave(rounds: readonly number[]): number[] {
   let due = 0
   const pacer = new FramePacer()
   pacer.takeLogicFrames = () => due
+  pacer.isCoupled = () => false
   Object.assign(G, {
     TheWritableGlobalData: { m_gravity: -1 } as GlobalData, TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: visual,
     TheGameClient: { UPDATE: () => visual.UPDATE() },

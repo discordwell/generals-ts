@@ -14,6 +14,7 @@ export function middleOfMap(Engine: EngineType): Coord3D {
 
 /** Units that each player can build, one kind after the other, in a block near the middle of the map that faces it. They attack each other. */
 export function placeArmies(Engine: EngineType, count: number, center: { x: number; y: number }): void {
+  ;(globalThis as { rust?: { rest?(): void } }).rust?.rest?.() // What is put there goes over to the rules, and they may make nobody meanwhile.
   const { BuildableStatus, CommandSourceType, Coord3D, G, KindOfType, NO_MAX_SHOTS_LIMIT } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate
   // Or a flash that is hidden when somebody is born stays to be seen, with the engine in Rust for as long as he lives.
   logic.m_isInUpdate = true
@@ -44,6 +45,7 @@ export function placeArmies(Engine: EngineType, count: number, center: { x: numb
 
 /** So many of this player who sit in a square around this place, each alone, and earn from now on: a kind that can hack. In a game by ?rust he says `rust.again()` behind it. */
 export function placeHackers(Engine: EngineType, count: number, center: { x: number; y: number }): string {
+  ;(globalThis as { rust?: { rest?(): void } }).rust?.rest?.() // What is put there goes over to the rules, and they may make nobody meanwhile.
   const { Coord3D, CommandSourceType, G, HackInternetAIUpdateModuleData, Region3D } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate, me = G.ThePlayerList!.getLocalPlayer()!
   let kind = G.TheThingFactory!.firstTemplate()
   const earns = (it: ThingTemplate): boolean => it.isBuildableItem() && it.getBehaviorModuleInfo().m_info.some(info => info.second instanceof HackInternetAIUpdateModuleData)
@@ -65,6 +67,7 @@ export function placeHackers(Engine: EngineType, count: number, center: { x: num
 
 /** So many soldiers whose models are among these, half of them of each of two players, in two blocks that face each other across the middle. They stand. */
 export function placeMen(Engine: EngineType, count: number, center: { x: number; y: number }, models: readonly string[]): number {
+  ;(globalThis as { rust?: { rest?(): void } }).rust?.rest?.() // What is put there goes over to the rules, and they may make nobody meanwhile.
   const { Coord3D, G, KindOfType } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver()).slice(0, 2)
   const kinds: ThingTemplate[] = []
@@ -89,6 +92,7 @@ export function placeMen(Engine: EngineType, count: number, center: { x: number;
 }
 /** What the soldiers of placeMen do from now on: all run along the front, or attack each other. */
 export function orderMen(Engine: EngineType, what: string): void {
+  ;(globalThis as { rust?: { rest?(): void } }).rust?.rest?.() // What is put there goes over to the rules, and they may make nobody meanwhile.
   const { CommandSourceType, Coord3D, G, NO_MAX_SHOTS_LIMIT } = Engine, { ids, center } = (globalThis as unknown as { men: { ids: number[][]; center: { x: number; y: number } } }).men
   for (const side of ids) {
     const group = G.TheAI!.createGroup()!
@@ -99,7 +103,8 @@ export function orderMen(Engine: EngineType, what: string): void {
 }
 /** A promise of the sums over all of the logic, each 500 frames, `count` of them. */
 export function sumsOf(Engine: EngineType, count: number): Promise<string> {
-  const logic = Engine.G.TheGameLogic!, rust = (globalThis as unknown as { rust?: { UPDATE(): void; exports: { play_sum(): number } } }).rust, runs: { UPDATE(): void } = rust ?? logic, { UPDATE } = runs, sums: string[] = []
+  const logic = Engine.G.TheGameLogic!, rust = (globalThis as unknown as { rust?: { isCalled: boolean; UPDATE(): void; exports: { play_sum(): number } } }).rust, runs: { UPDATE(): void } = rust ?? logic, { UPDATE } = runs, sums: string[] = []
+  if (rust) rust.isCalled = true
   return new Promise(resolve => {
     runs.UPDATE = function () {
       UPDATE.call(runs)

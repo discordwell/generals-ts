@@ -59,6 +59,7 @@ function watch(): void {
   }
   const rust = (globalThis as unknown as { rust: Record<string, unknown> }).rust
   if (rust) {
+    rust.isCalled = true
     const exports = { ...(rust.exports as Record<string, () => number>) }
     rust.exports = exports
     wrap(exports, 'play_frame', 'logic', () => {

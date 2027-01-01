@@ -44,6 +44,7 @@ export function engineWorker(count = armiesIn(words), isForMany = false): Worker
     if (threads !== null) script.searchParams.set('threads', threads)
   }
   // It has room for 64 players (many.ts). ?many: for a match that another machine plays (src/guest), in tests.
+  if (words.has('cores')) script.searchParams.set('cores', words.get('cores')!)
   if (isForMany || words.has('many')) script.searchParams.set('many', '')
   return new Worker(script, { type: 'module' })
 }

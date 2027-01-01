@@ -7,6 +7,7 @@
 mod field;
 
 use crate::eyes::{Eyes, FORGOTTEN};
+use crate::lent::Lent;
 use crate::twins::{Twins, text};
 use ai::AIUpdateInterfaceMembers;
 use draw::format::{Unit, rows, words};
@@ -433,29 +434,38 @@ fn who_is_lent_goes_on_in_his_row() {
     let mut f = field((FAST, 60, 1), THINGS);
     let who = f.put(b"Soldier", 1, 100.0, 100.0);
     let mut twins = Twins::default();
+    let mut lent = Lent::default();
     frame(&mut f, &mut twins);
+    lent.hear(twins.stands(&mut f.w));
     let number = f.w.number(who);
     let row = Unit { look: 7, id: 5, scale: 1.0, opacity: 65535, ..Unit::default() };
     // 30 frames of a movement, 30 a second, over and over
     let motion = [0.0f32.to_bits(), 0, 31.0f32.to_bits(), 30.0f32.to_bits(), 1.0f32.to_bits(), 1.0f32.to_bits(), 1, 0];
-    assert!(twins.lend(&f.w, &[&[number, 0], words(&[row]), &motion[..]].concat()));
+    assert!(lent.lend(&[&[number, 0], words(&[row]), &motion[..]].concat()));
+    twins.lent(&f.w, number, true);
     walk(&mut f, who, 300.0, 100.0);
-    let drawn = |f: &mut Field, twins: &mut Twins, now: u32| {
+    let drawn = |lent: &mut Lent, now: u32| {
         let mut to = Vec::new();
-        twins.draw(&mut f.w, now, false, &mut to);
+        lent.draw(now, false, &mut to);
         assert_eq!(to[0], 1);
         rows::<Unit>(&to[2..], 1).unwrap().0[0]
     };
     for at in 1..30 {
         // That he walks the page hears, and where he is by the list of those who are lent.
         assert!(frame(&mut f, &mut twins).is_empty() || at < 3);
-        let unit = drawn(&mut f, &mut twins, at * 100 / 3);
+        lent.hear(twins.stands(&mut f.w));
+        let unit = drawn(&mut lent, at * 100 / 3);
         let place = *f.w[who].getPosition();
         assert_eq!((unit.place, unit.look, unit.id), ([place.x, place.y, place.z], 7, 5));
         assert!((unit.frame - at as f32).abs() < 0.1, "{} in frame {at}", unit.frame)
     }
     assert!(f.w[who].getPosition().x > 110.0 && !is_known(&f.w, &twins, who));
-    twins.back(&f.w, number, &mut Vec::new());
+    lent.back(number, &mut Vec::new());
+    // Until the rules have heard of it his place comes with those who are lent.
+    let mut to = Vec::new();
+    lent.tell(&mut to);
+    assert_eq!(to[..2], [1, number]);
+    twins.lent(&f.w, number, false);
     assert_eq!(frame(&mut f, &mut twins), [number]);
     assert!(is_known(&f.w, &twins, who))
 }
@@ -465,27 +475,27 @@ fn who_is_lent_goes_on_in_his_row() {
 fn while_the_last_seconds_are_played_again_nobody_is_drawn_elsewhere() {
     let mut f = field((FAST, 60, 1), THINGS);
     let who = f.put(b"Soldier", 1, 100.0, 100.0);
-    let mut twins = Twins::default();
+    let (mut twins, mut lent) = (Twins::default(), Lent::default());
     frame(&mut f, &mut twins);
     let mut before = Vec::new();
     f.w.put_state(&mut before);
-    let lend = |f: &mut Field, twins: &mut Twins, who: Obj, id: u32| {
-        let row = Unit { id, scale: 1.0, opacity: 65535, ..Unit::default() };
-        assert!(twins.lend(&f.w, &[&[f.w.number(who), 0], words(&[row]), &[0; 8][..]].concat()))
-    };
     walk(&mut f, who, 300.0, 100.0);
     let late = f.put(b"Soldier", 1, 500.0, 500.0);
     frame(&mut f, &mut twins);
-    lend(&mut f, &mut twins, who, 5);
-    lend(&mut f, &mut twins, late, 6);
+    lent.hear(twins.stands(&mut f.w));
+    for (who, id) in [(who, 5), (late, 6)] {
+        let row = Unit { id, scale: 1.0, opacity: 65535, ..Unit::default() };
+        assert!(lent.lend(&[&[f.w.number(who), 0], words(&[row]), &[0; 8][..]].concat()))
+    }
     (0..30).for_each(|_| drop(frame(&mut f, &mut twins)));
-    let drawn = |f: &mut Field, twins: &mut Twins, now: u32, isHealing: bool| {
+    lent.hear(twins.stands(&mut f.w));
+    let drawn = |lent: &mut Lent, now: u32, isHealing: bool| {
         let mut to = Vec::new();
-        twins.draw(&mut f.w, now, isHealing, &mut to);
+        lent.draw(now, isHealing, &mut to);
         rows::<Unit>(&to[2..], to[0] as usize).unwrap().0.iter().map(|it| it.place).collect::<Vec<_>>()
     };
-    let seen = drawn(&mut f, &mut twins, 100, false);
+    let seen = drawn(&mut lent, 100, false);
     assert!(seen[0][0] > 110.0 && seen[1][0] == 500.0);
     f.w.take_state(&mut &before[..]).unwrap();
-    assert_eq!(drawn(&mut f, &mut twins, 200, true), seen)
+    assert_eq!(drawn(&mut lent, 200, true), seen)
 }

@@ -1,6 +1,7 @@
 // The better graphics (src/rust/enhance.ts) take the card time. Here the dearest step goes before a picture takes the card so long that fewer than 60 come in a second, and comes back when there has been room for it for a while.
 
 import { WITHOUT } from '../rust/enhance.ts'
+import type { Spared } from './sparing.ts'
 
 /** From the second step of the light on a point has several samples, if they are not left out. */
 const hasSamples = (enhance: number): boolean => (enhance & 15) >= 2 && !(enhance & WITHOUT.samples)
@@ -81,8 +82,16 @@ export class StepDown {
     this.slow = this.steps.map(() => -Infinity)
   }
 
+  /** Nothing of the steps before this one comes back, since the processors have no time for it. */
+  private floor = 0
+  spare(what: Spared['graphics']): void {
+    const last = this.steps.length - 1, dark = this.steps.findIndex(step => (step & 15) === 0)
+    this.floor = what === 'all' ? 0 : what === 'least' || dark < 0 ? last : dark
+  }
+
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light, from 0 to 1. */
   next(now: number): { enhance: number; strength: number } {
+    if (this.at < this.floor && (this.leaving?.to ?? 0) < this.floor) this.leaving = { to: this.floor, since: this.leaving?.since ?? now }
     const { steps, leaving } = this
     let strength = this.isComing ? Math.min(1, (now - this.changed) / COMES) : 1
     if (leaving) {
@@ -120,7 +129,7 @@ export class StepDown {
       for (let i = Math.min(at, old.at); i < Math.max(at, old.at); i++) worth[i] = Math.min(Math.max(each, 1.05), 3)
       this.old = null
     }
-    if (at === 0 || isLate || now < this.slow[at - 1]! || middle * worth[at - 1]! > ROOM * between) this.crowded = now
+    if (at <= this.floor || isLate || now < this.slow[at - 1]! || middle * worth[at - 1]! > ROOM * between) this.crowded = now
     const isLast = at === steps.length - 1
     if (middle > TOO_LONG * between && !isLast) {
       let to = at
@@ -129,6 +138,7 @@ export class StepDown {
       this.trial = null
       return this.leaveFor(to, middle, now)
     }
+    if (this.trial && this.trial.from < this.floor) this.trial = null
     if (this.trial) {
       const { from, gap } = this.trial
       if (usual < SOONER * gap) {

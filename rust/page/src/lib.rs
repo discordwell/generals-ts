@@ -22,6 +22,21 @@ unsafe extern "C" {
     fn list_folder(folder: u32, path: *const u8, path_size: usize) -> usize;
     fn take(into: *mut u8);
     fn read_file(folder: u32, path: *const u8, path_size: usize, offset: f64, into: *mut u8, size: usize) -> usize;
+    fn clock() -> f64;
+}
+
+/// Milliseconds of a clock that is the same in all threads and in the page. Only for when something is due, and never for what comes of it.
+pub fn now() -> f64 {
+    #[cfg(target_family = "wasm")]
+    // SAFETY: it has no arguments and no memory.
+    unsafe {
+        clock()
+    }
+    #[cfg(not(target_family = "wasm"))]
+    {
+        static BEGAN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+        BEGAN.get_or_init(std::time::Instant::now).elapsed().as_secs_f64() * 1000.0
+    }
 }
 
 /// The folders of the player: of the game that is played, and of Generals beside Zero Hour. Outside of the page they are ZEROHOUR and GENERALS in the environment.

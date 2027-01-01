@@ -19,6 +19,7 @@ export function pageFunctions(disks: DiskFolder[], memory: () => WebAssembly.Mem
         return list.length
       },
       take: into => new Uint8Array(memory().buffer).set(list, into),
+      clock: () => performance.timeOrigin + performance.now(),
       read_file: (folder, path, pathSize, offset, into, size) => disks[folder!]!.read(text(path!, pathSize!), offset!, new Uint8Array(memory().buffer, into, size)),
     },
   }

@@ -43,6 +43,7 @@ export function watchTrial(link: Link, { units, seconds }: Trial, times: number[
     if (!logic.isInSkirmishGame() || logic.isLoadingMap() || logic.getFrame() < 30) return
     if (placed === 0) {
       const middle = middleOfMap(Engine)
+      G.TheGameEngine!.m_logicElsewhere?.rest?.()
       placeArmies(Engine, units, middle)
       G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
       G.TheTacticalView!.lookAt(middle)

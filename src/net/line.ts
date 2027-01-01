@@ -74,6 +74,8 @@ export interface Line {
   due(now: number, most: number): number
   /** Milliseconds until the next frame that has come is due, 0 or less when it is, and Infinity when none has come. */
   wait(now: number): number
+  /** Milliseconds until this frame is due, which has come or not. Only for rules that go by a clock of their own. */
+  until?(frame: number, now: number): number
   /** The frame whose time it is, with the part of the next one that has passed: what a picture shows. The logic may be somewhat before it, and behind it when a frame is late. */
   time(now: number): number
   /** Those that are given at the same time go together. */

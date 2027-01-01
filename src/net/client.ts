@@ -279,7 +279,7 @@ export class Client implements Line, States {
     this.hasBegun ||= frame === 1
     this.frames.delete(frame)
     if (this.orders.length > 0) {
-      const now = this.now()
+      const came = this.now(), now = came + Math.max(0, this.pace.until(frame, came)) // Rules that go by themselves take it before its time.
       for (const entry of entries) {
         if (entry.slot !== this.slot || !('bytes' in entry)) continue
         const sent = this.orders.shift()
@@ -306,6 +306,7 @@ export class Client implements Line, States {
   wait(now: number): number {
     return this.have === this.hasRun ? Infinity : this.pace.until(this.hasRun + 1, now)
   }
+  until(frame: number, now: number): number { return this.pace.until(frame, now) }
   private called(now: number): void {
     if (now - this.calledAt > STUCK) this.busy(this.calledAt)
     this.calledAt = now

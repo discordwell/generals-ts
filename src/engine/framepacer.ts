@@ -66,6 +66,8 @@ export class FramePacer {
   m_isElsewhere = false
   /** The other worker has pictures enough that nobody has seen yet: only the frames go on. */
   m_drawsNothing = false
+  /** The processors have not enough time for all: of smoke and debris only what counts is made (src/browser/sparing.ts). */
+  m_isSparing = false
   /** So many pictures a second the other worker shows. */
   m_shownFPS = 60
   /** Is the picture that is drawn now one of them? What a picture uses up is left for the next whole one then. */
@@ -235,6 +237,13 @@ export class FramePacer {
     this.m_pendingFrames += frames
     this.m_ranAt -= frames * this.m_frameLasts
     this.m_ranFrames = Math.max(1, this.m_ranFrames - frames)
+  }
+
+  /** The rules go by a clock of their own, and so many frames of theirs are new. */
+  ranByItself(frames: number, at: number): void {
+    this.m_pendingFrames = 0
+    this.m_ranFrames = frames
+    this.m_ranAt = at
   }
 
   /** So many frames of the logic ran behind the last whole picture. What goes on by one step for each picture takes that many, or it would last longer on a slow graphics card. */

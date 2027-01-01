@@ -336,6 +336,7 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheMessageStream!.propagateMessages()
     if (G.TheNetwork?.isInGame()) G.TheNetwork.liteupdate()
     else if (!isLogicFirst) this.updateLogic(frames, false)
+    this.m_logicElsewhere?.say?.()
   }
 
   /**
@@ -357,6 +358,7 @@ export abstract class GameEngine extends SubsystemInterface {
     G.TheMouse!.createStreamMessages()
     G.TheMessageStream!.propagateMessages()
     network?.liteupdate()
+    this.m_logicElsewhere?.say?.()
     G.TheAudio!.UPDATE() // The answer to it is heard at once too.
   }
 
@@ -379,6 +381,17 @@ export abstract class GameEngine extends SubsystemInterface {
     UPDATE(isFollowed?: boolean): void
     /** It does not come after all. */
     catchUp?(): void
+    /** Whether its rules go by a clock of their own from now on, or still: a frame each `period` milliseconds. Then nobody calls for one, and `news` reads what has become of them since and says how many there were. */
+    goes?(period: number): boolean
+    /** They stand still when this returns. */
+    rest?(): void
+    news?(): number
+    /** Before each of those frames */
+    onFrame?: () => void
+    /** When the last of them was due */
+    ranAt?: number
+    /** What the player has just ordered is said at once. */
+    say?(): void
     /** The picture is about to be made, and the camera stands where it will be seen from. */
     see?(): void
     /** Units that live, belong to others and are seen by nobody here: among many they are no objects of this engine. The next one is told of with the same `unit`. */
@@ -395,7 +408,33 @@ export abstract class GameEngine extends SubsystemInterface {
   /** Whether the next picture would be too late behind one more frame of the logic. Where it takes so long itself the logic has as much time again. */
   private isPictureDue(now: number): boolean { return now - this.m_pictureBegun + this.m_frameTook > Math.max(LONGEST_PICTURE, 2 * this.m_pictureTook) }
 
+  /** Whether the rules go by a clock of their own. Not where each picture has its frame, as in a film, nor in a pause. */
+  private goesByItself(isUnseen: boolean): boolean {
+    const elsewhere = this.m_logicElsewhere, pacer = G.TheFramePacer!
+    if (!elsewhere?.goes) return false
+    if ((!isUnseen || G.TheNetwork?.isInGame()) && !this.m_wait && pacer.m_isElsewhere && !pacer.isCoupled() && !G.TheGameLogic!.isGamePaused() && G.TheWritableGlobalData!.m_useFpsLimit && elsewhere.goes(1000 / this.getFramesPerSecondLimit())) return true
+    elsewhere.rest!()
+    return false
+  }
+  /** What there is to do in this engine before each frame behind which nobody has made a picture */
+  private passUndrawn(): void {
+    // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
+    G.TheParticleSystemManager!.update()
+    G.TheTerrainVisual!.UPDATE()
+    // What the logic says to itself, such as its checksum, reaches it before the next frame, however many run in a round.
+    G.TheMessageStream!.propagateMessages()
+  }
+
   private updateLogic(frames: number, isUnseen: boolean): void {
+    if (this.goesByItself(isUnseen)) {
+      const elsewhere = this.m_logicElsewhere!
+      elsewhere.onFrame = () => {
+        if (this.m_isFrameUndrawn) this.passUndrawn()
+        G.TheFramePacer!.m_ran++
+        this.m_isFrameUndrawn = true
+      }
+      return G.TheFramePacer!.ranByItself(elsewhere.news!(), elsewhere.ranAt!)
+    }
     const begun = Clock.QueryPerformanceCounter(), elsewhere = this.m_logicElsewhere
     let now = begun
     const isLong = (): boolean => (isUnseen || G.TheNetwork?.isCatchingUp() ? now - begun > LONGEST_ROUND : this.isPictureDue(now))
@@ -409,13 +448,7 @@ export abstract class GameEngine extends SubsystemInterface {
         if (!network) G.TheFramePacer!.leftOver(frames - i)
         break
       }
-      if (isBehindAnother) {
-        // Whoever draws all frames does it with each picture. The logic asks for the height of the water, so its waves must not depend on how fast pictures are.
-        G.TheParticleSystemManager!.update()
-        G.TheTerrainVisual!.UPDATE()
-        // What the logic says to itself, such as its checksum, reaches it before the next frame, however many run in a round.
-        G.TheMessageStream!.propagateMessages()
-      }
+      if (isBehindAnother) this.passUndrawn()
       if (network) {
         network.UPDATE()
         if (!network.isFrameDataReady()) break

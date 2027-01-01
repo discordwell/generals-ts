@@ -2,6 +2,7 @@
 
 import { WITHOUT } from '../../rust/enhance.ts'
 import { picturesOf } from '../larger.ts'
+import type { Spared } from '../sparing.ts'
 import { CardTime, StepDown } from '../stepdown.ts'
 
 /** What a card could bear, for the next visit. */
@@ -89,7 +90,15 @@ export class Graphics {
     this.room = isKnown ? borne.pictures ?? picturesOf(borne.enhance) : 15
     const pictures = Math.min(picturesOf(most), picturesFor, this.room)
     this.steps = new StepDown(pictures * PICTURES | most & (0xff | WITHOUT.samples), isKnown ? borne.enhance : guess(this.card.name, this.points), this.isThere)
+    this.steps.spare(this.spared)
   }
+
+  /** The processors have not enough time, and this goes, whatever the card could bear (src/browser/sparing.ts). */
+  spare(what: Spared['graphics']): void {
+    this.spared = what
+    this.steps?.spare(what)
+  }
+  private spared: Spared['graphics'] = 'all'
 
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light. */
   next(chosen: Chosen, now: number): { enhance: number; strength: number } {

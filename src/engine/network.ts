@@ -21,7 +21,7 @@
 // The original's ConnectionManager sends the orders of each player to all others, for a frame that lies ahead. Here a relay puts them into frames, and Line (src/net/line.ts) hands these over:
 // docs/multiplayer.md. What is left of the class is what the engine asks it, under the names of the C++.
 
-import { type FrameChange, type FrameEntry, isOfPlayer, type Line, type LineEvent, type PlayerChange } from '../net/line.ts'
+import { type FrameChange, type FrameEntry, isOfPlayer, type Line, type LineEvent, type PlayerChange, type States } from '../net/line.ts'
 import {
   Clock, G, GAME_LAN, GameDifficulty, type GameInfo, GameMessage, GameMessage_Type, LOGICFRAMES_PER_SECOND, MAX_SLOTS, MSG_HAND_BACK, MSG_TAKE_OVER, NAMEKEY, type Player, RandomValue, RecorderModeType, SubsystemInterface, XferCRC, orderFromBytes, orderToBytes, ref,
 } from './all.ts'
@@ -29,6 +29,9 @@ import {
 type Held = Extract<LineEvent, { kind: 'held' }>
 /** An object by its number, or what comes behind the objects by its name, and the checksum up to there. */
 export type CRCStep = [part: number | string, crc: number]
+/** A frame that has come before its time. `wait`: in so many milliseconds it is due. `asks`: what the line wants to know behind it. `standing`: what getStanding gives there. */
+export interface AheadFrame { frame: number; messages: GameMessage[]; wait: number; asks: 'sum' | 'state' | null; standing: Uint8Array }
+
 export interface Difference { frame: number; sums: { slot: number; sum: number }[]; steps: CRCStep[] }
 export const NetworkFile = {
   /** Of the last game, until the score screen has said it. */
@@ -248,16 +251,55 @@ export class Network extends SubsystemInterface {
     this.onRound?.()
   }
   /** What the frames so far have said of the players and no logic has in its state: for each slot 1 as long as his orders count, and 2 while his army stands still. */
-  getStanding(): Uint8Array { return Uint8Array.from(this.m_isConnected, (is, slot) => Number(is) + (this.m_standing.has(slot) ? 2 : 0)) }
+  getStanding(): Uint8Array { return this.m_stood ?? this.standingNow() }
+  private standingNow(): Uint8Array { return Uint8Array.from(this.m_isConnected, (is, slot) => Number(is) + (this.m_standing.has(slot) ? 2 : 0)) }
   /** The logic has taken the state that another machine had behind this frame, with its getStanding: the line goes on with the next one. */
   goOnFrom(frame: number, standing: Uint8Array): void {
-    this.m_lastFrame = frame
-    this.m_nextFrame = null
+    this.m_lastFrame = this.m_given = frame
+    this.m_nextFrame = this.m_stood = null
+    this.m_back.clear()
     for (const slot of this.m_isConnected.keys()) {
       this.m_isConnected[slot] = (standing[slot]! & 1) !== 0
       if ((standing[slot]! & 2) !== 0) this.m_standing.add(slot)
       else this.m_standing.delete(slot)
     }
+  }
+
+  // ---- for rules that go by a clock of their own (RustLogic.goes): they get each frame as soon as it has come, and the page hears later that it has run
+
+  /** The last frame that they have, and those that have come back from them unplayed */
+  private m_given = -1
+  private readonly m_back = new Map<number, AheadFrame>()
+  /** What `getStanding` was behind such a frame */
+  private m_stood: Uint8Array | null = null
+  /** What has come of the line and the rules do not have yet. */
+  ahead(): AheadFrame[] {
+    const all: AheadFrame[] = [], { m_line: line } = this, now = Clock.QueryPerformanceCounter(), list = G.TheCommandList!, waiting = list.takeMessages()
+    line.due(now, MANY) // The line has to be asked all the time.
+    for (let frame = this.m_given = Math.max(this.m_given, this.m_lastFrame); ; all.push(Object.assign(this.m_back.get(frame)!, { wait: line.until!(frame, now) }))) {
+      if (!this.m_back.has(++frame)) {
+        const entries = line.take(frame)
+        if (entries === null) break
+        this.RelayCommandsToCommandList(entries)
+        this.m_back.set(frame, { frame, messages: list.takeMessages(), wait: 0, asks: (line as Partial<States>).asks?.(frame) ?? null, standing: this.standingNow() })
+      }
+      this.m_given = frame
+    }
+    for (const { frame } of all) this.m_back.delete(frame)
+    for (const msg of waiting) list.appendMessage(msg)
+    return all
+  }
+  /** One of them has run. */
+  hasRun({ frame, standing }: AheadFrame): void {
+    this.m_lastFrame = frame
+    this.m_nextFrame = null
+    this.m_stood = standing
+    G.TheFramePacer!.m_ranSince++
+  }
+  /** These do not run there any more. */
+  takeBack(frames: readonly AheadFrame[]): void {
+    for (const it of frames) this.m_back.set(it.frame, it)
+    this.m_given = this.m_lastFrame
   }
 
   /** Before each frame of the logic: fetches the orders of the frame. */
@@ -266,12 +308,15 @@ export class Network extends SubsystemInterface {
     this.liteupdate()
     if (this.m_localStatus === 'PREGAME' && this.m_isLoaded) this.m_localStatus = 'INGAME'
     if (this.m_localStatus === 'INGAME') {
-      const entries = this.m_nextFrame ?? this.m_line.take(this.m_lastFrame + 1)
+      const back = this.m_back.get(this.m_lastFrame + 1), entries = back ? [] : this.m_nextFrame ?? this.m_line.take(this.m_lastFrame + 1)
       if (entries === null) return
       this.m_nextFrame = null
       this.m_lastFrame++
       this.restoreSeed()
       this.RelayCommandsToCommandList(entries)
+      for (const msg of back?.messages ?? []) G.TheCommandList!.appendMessage(msg)
+      this.m_back.delete(this.m_lastFrame)
+      this.m_stood = back?.standing ?? null
     }
     this.m_frameDataReady = true
   }

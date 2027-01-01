@@ -351,7 +351,8 @@ export class W3DDisplay extends Display {
     const TheTerrainRenderObject = G.TheTerrainRenderObject
 
     this.updateAverageFPS()
-    if (TheGlobalData.m_enableDynamicLOD && TheGameLogic.getShowDynamicLOD()) {
+    if (G.TheFramePacer?.m_isSparing) G.TheGameLODManager!.setDynamicLODLevel(DynamicGameLODLevel.DYNAMIC_GAME_LOD_LOW)
+    else if (TheGlobalData.m_enableDynamicLOD && TheGameLogic.getShowDynamicLOD()) {
       const lod = G.TheGameLODManager!.findDynamicLODLevel(this.m_averageFPS)
       G.TheGameLODManager!.setDynamicLODLevel(lod)
     } else {

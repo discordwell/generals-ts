@@ -6,6 +6,7 @@
  * --every: in which frames they are compared. --who: says when the thing with this number comes and goes at the page, and from where. --save 1800: in that frame the game is saved, goes on for ten seconds, and is loaded again.
  * --slow 300-1200: between these frames the machine is too slow for 60 steps a second, and the game goes on with 30 (src/rust/steps.ts)
  * --told 6: the client hears only of one in six frames at most, by chance, as on a machine that is late (GameEngine.updateLogic). --counts says how often each sound, effect, voice and line was asked for: with --told 6 and without it has to be the same.
+ * --apart 4: the rules have a thread and a clock of their own, a frame in each 4 ms, and the client hears of them when it has time, as in the page. It ends some frames behind --last and says where.
  *   node judge/rusttwins.ts <folder> --many 64 [--map Meridian] [--seat 40] [--seed 1] ...      instead of --start: so many, everybody against everybody, and number 40 is the one who sits here
  * --from FILE: goes on from a state that `rust/x run line again "SETTINGS" steps=54000 state=FILE` has written of the same settings (--many says them at its beginning): so one is in the thirtieth minute of a match without waiting for it
  */
@@ -20,7 +21,7 @@ import { mountMaps } from './maps.ts'
 import { start } from './start.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
-  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' }, from: { type: 'string' }, slow: { type: 'string', default: '' }, told: { type: 'string', default: '1' }, counts: { type: 'boolean', default: false },
+  start: { type: 'string', default: '' }, last: { type: 'string', default: '9000' }, every: { type: 'string', default: '30' }, threads: { type: 'string', default: '1' }, who: { type: 'string' }, save: { type: 'string' }, from: { type: 'string' }, slow: { type: 'string', default: '' }, told: { type: 'string', default: '1' }, counts: { type: 'boolean', default: false }, apart: { type: 'string' },
   many: { type: 'string' }, map: { type: 'string', default: 'Meridian' }, seat: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rusttwins.ts <folder of Zero Hour> --start "skirmish ..."') })())
@@ -34,7 +35,7 @@ G.TheVersion = new Version()
 G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
 const engine = new HeadlessGameEngine()
 G.TheGameEngine = engine
-const rust = await rustLogic([game, join(game, 'ZH_Generals')], Number(values.threads))
+const rust = await rustLogic([game, join(game, 'ZH_Generals')], Number(values.threads), undefined, values.apart !== undefined)
 engine.init_int_char(2, ['port', '-headless'])
 const everybody = Array.from({ length: Number(values.many ?? 0) }, (_, at) => (at + 1 === Number(values.seat) ? `HPlayer,0,0,TT,-1,-1,${at},-1,1` : `C${at % 2 ? 'M' : 'H'},-1,-1,${at},-1`))
 const settings = `US=1;M=07maps/${values.map};MC=0;MS=0;SD=${values.seed};C=100;SR=0;SC=10000;O=N;S=${everybody.join(':')}${':X'.repeat(64 - everybody.length)}:R1:F${REPAIRS}:;`
@@ -119,9 +120,22 @@ function isUntold(): boolean {
 let different = 0
 const [from, until] = values.slow.split('-').map(Number)
 const began = performance.now()
+let looked = 0
 do {
   G.TheGameClient!.updateHeadless()
   G.TheMessageStream!.propagateMessages()
+  if (values.apart && rust.goes(Number(values.apart))) {
+    // Sometimes the client is busy for longer.
+    await new Promise(done => setTimeout(done, (chance = chance * 16807 % 2147483647) % 20))
+    rust.news()
+    const frame = logic.getFrame()
+    if (values.save) saveOrLoad(Math.floor(frame / 50) * 50)
+    if (frame - looked < Number(values.every)) continue
+    looked = frame
+    const found = rust.differences()
+    if (found.length > 0 && different++ < 20) console.log(`frame ${logic.getFrame()}: ${found.length} are not the same: ${found.slice(0, 5).join('; ')}`)
+    continue
+  }
   rust.least = logic.getFrame() >= from! && logic.getFrame() < until! ? 24 : 0
   const { steps } = rust, isFollowed = isUntold()
   rust.UPDATE(isFollowed)

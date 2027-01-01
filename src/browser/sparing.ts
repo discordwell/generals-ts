@@ -1,0 +1,79 @@
+// What gives way on a machine whose processors have not enough time for the rules, the page and the picture at once, and in which order: a second of the game takes a second, so the picture goes first, then what is only to be seen, and then the
+// steps of the game (src/rust/steps.ts). docs/large-battles.md, "When it is too much for the machine". What the graphics card has no time for is not decided here but in stepdown.ts.
+
+/** What is left at a level. `pictures`: so many a second on the screen, at most. `rounds`: milliseconds from one time that the page hears of the game to the next, at least. */
+export interface Spared {
+  pictures: number
+  /** Of the better graphics: all, those without the light, or as little as there is */
+  graphics: 'all' | 'no light' | 'least'
+  rounds: number
+  /** Smoke, debris and the like: all, or only the important ones, as the original does on a slow machine */
+  isFew: boolean
+}
+/** From what one misses least to what one misses most. 20 pictures come before anything that is to be seen goes, and nothing goes below them. */
+export const LEVELS: readonly Spared[] = [
+  { pictures: Infinity, graphics: 'all', rounds: 0, isFew: false },
+  { pictures: 45, graphics: 'all', rounds: 0, isFew: false },
+  { pictures: 30, graphics: 'all', rounds: 0, isFew: false },
+  { pictures: 20, graphics: 'all', rounds: 50, isFew: false },
+  { pictures: 20, graphics: 'no light', rounds: 50, isFew: false },
+  { pictures: 20, graphics: 'least', rounds: 50, isFew: false },
+  { pictures: 20, graphics: 'least', rounds: 50, isFew: true },
+  { pictures: 20, graphics: 'least', rounds: 100, isFew: true },
+]
+/** So many milliseconds behind its time a frame of the rules may begin. */
+const LATE = 50
+/** When that is so for this long, and it does not come nearer, one thing more goes, and that has as long to show what it brings. */
+const SOON = 400
+const NEARER = 0.95
+/** It is there again when the rules have needed no more than this part of their time, and were never late, for so long; twice as long each time that it could not stay for a minute. */
+const ROOM = 0.7, PATIENCE = 8_000, MOST_PATIENCE = 240_000, STAYED = 60_000
+
+export class Sparing {
+  level = 0
+  private changed = -Infinity
+  /** Since when frames have been late, and since when there is room */
+  private late = -1
+  private roomy = -1
+  /** How late it was when somebody looked last whether it comes nearer */
+  private was = 0
+  private cameBack = -Infinity
+  private patience = PATIENCE
+
+  get now(): Spared { return LEVELS[this.level]! }
+  /** Nothing is left that could go. */
+  get isSpent(): boolean { return this.level === LEVELS.length - 1 }
+
+  /** Behind each frame of the rules: how many milliseconds late it began, how many it took, and how many there are for one. Whether the level is another one now */
+  saw(behind: number, took: number, period: number, now: number): boolean {
+    if (behind <= LATE) this.late = -1
+    else if (this.late < 0) {
+      this.late = now
+      this.was = Infinity
+    }
+    if (behind > LATE || took > ROOM * period) this.roomy = -1
+    else if (this.roomy < 0) this.roomy = now
+    if (this.late >= 0 && !this.isSpent && now - Math.max(this.late, this.changed) >= SOON) {
+      const isNearer = behind < NEARER * this.was && this.was < Infinity
+      this.was = behind
+      if (isNearer) {
+        this.changed = now
+        return false
+      }
+      if (now - this.cameBack < STAYED) this.patience = Math.min(2 * this.patience, MOST_PATIENCE)
+      this.cameBack = -Infinity
+      return this.turnTo(this.level + 1, now)
+    }
+    if (this.roomy < 0 || this.level === 0 || now - Math.max(this.roomy, this.changed) < this.patience) return false
+    this.cameBack = now
+    return this.turnTo(this.level - 1, now)
+  }
+  private turnTo(level: number, now: number): boolean {
+    this.level = level
+    this.changed = now
+    return true
+  }
+}
+
+/** Every so manieth picture of a screen that shows one each `step` milliseconds, so that all stand equally long and no more than these come in a second. A tenth less may come than asked for. */
+export const everyOf = (step: number, pictures: number, spared: number): number => Math.max(1, Math.floor(1000 / step / (pictures * 0.9)), Math.ceil(1000 / step / (spared * 1.1)))

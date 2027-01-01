@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { type FilesFolder, filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
+  type AheadFrame, type Coord3D, Crate, type DamageType, type EvaMessage, type FarUnit, FXList, G, type GameLogic, type GameMessage, GameMessage_Type, KindOfType, LOGICFRAMES_PER_SECOND, type Network, type Object as Thing, ObjectID, ObjectStatusMaskType, type Player, Pro, ObjectStatusTypes, RandomValue, RTS, SaveCode, ScriptEngine_TFade, SnapshotType,
   type ScriptAction, stepsOfFile, TCounter, type ThingTemplate, VeterancyLevel, type WeaponSlotType, type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame, messageOfSteps, RecorderModeType,
 } from '../engine/all.ts'
 import { fly, seeAir, throb } from './air.ts'
@@ -15,10 +15,10 @@ import { seeDone } from './base.ts'
 import { forgetSmokes, readDying, seeWhetherHeSinks, sway } from './dying.ts'
 import { Eyes } from './eyes.ts'
 import { readFog, seeThroughRust } from './fog.ts'
-import { pageFunctions } from './functions.ts'
+import { type Letter, pageFunctions } from './functions.ts'
 import { beginsThere, handedOver, stepsOf } from './handed.ts'
 import { Kept } from './history.ts'
-import { helperFrom, mayShare } from './helper.ts'
+import { helperFrom, mayShare, processors } from './helper.ts'
 import { beginsNow, type Healer, isSaidToBeOurs, isOrder, isOurs, nameEngine, wordsOf, Together } from './line.ts'
 import { Lent } from './lent.ts'
 import { ScriptsHere } from './localscripts.ts'
@@ -41,13 +41,20 @@ export interface Built { one: string; several: string; helper: string; build: st
 export interface Exports {
   room(size: number): number
   play_reads(): number
-  play_begin(threads: number, areForMany: boolean): void
+  play_begin(threads: number, areForMany: boolean, isApart: boolean): void
   play_sit(player: number): void
   play_frame(isTold: boolean): void
   // Not there when the words are made of letters (src/guest): a host sends nobody more than he sees, and no thing stands there whose place could be made anew.
   play_eyes?(): void
   play_near?(): void
   play_catch_up?(): void
+  play_lent?(): void
+  play_go?(period: number, long: number): number
+  play_say?(): void
+  play_ahead?(wait: number, frame: number, asks: number): void
+  play_given?(): number
+  play_news?(): number
+  play_rest?(): void
   play_far?(): void
   play_lend?(): number
   play_patch?(): void
@@ -98,13 +105,39 @@ const isHereToo = (type: GameMessage_Type): boolean =>
 const GOES_ON = 0, HEALS = 2
 
 /** On how many threads the page has the frames of large battles worked out, if its address does not say. In one of 8,000 two halved the time of one, and eight won little more. The page, the picture, its helpers and the browser need theirs. */
-const threadsForMany = (): number => Math.min(Math.max(navigator.hardwareConcurrency - 4, 1), 4)
+const threadsForMany = (): number => Math.min(Math.max(processors - 4, 1), 4)
 const countOf = (threads: number | null): number => (mayShare() ? threads ?? threadsForMany() : 1)
+/** Whether the program for several threads is taken. Also where the rules have one alone: then it is another one than this page's (rust/engine/src/desk.rs). Whoever asks for one thread in the address gets the program for one. */
+const isShared = (threads: number | null): boolean => mayShare() && threads !== 1
+/** So many milliseconds the rules go on by themselves while this page does nothing at all: a game alone stands still when nobody can play it. */
+const ALONE = 1000
+/** A word of 32 bits holds so many hundredths of a millisecond. */
+const TURN = 2 ** 32
+/** These end a game or begin one: for them the rules have to stand still. */
+const ENDS: ReadonlySet<GameMessage_Type> = new Set([GameMessage_Type.MSG_NEW_GAME, GameMessage_Type.MSG_CLEAR_GAME_DATA])
+
+type Answer = [kind: number, words: number[]]
+/** What the rules have been told and have not said yet in which frame it counted. `ahead`: in a room, where the line says that, and it is one frame. */
+interface Batch { messages: GameMessage[]; bytes: Uint8Array; answers: Answer[]; ahead: AheadFrame | null }
+const messagesIn = (list: { getFirstMessage(): GameMessage | null }): GameMessage[] => {
+  const all: GameMessage[] = []
+  for (let msg = list.getFirstMessage(); msg; msg = msg.next()) all.push(msg)
+  return all
+}
+const joined = (all: readonly Uint8Array[]): Uint8Array => {
+  const whole = new Uint8Array(all.reduce((sum, { length }) => sum + length, 0))
+  let at = 0
+  for (const bytes of all) {
+    whole.set(bytes, at)
+    at += bytes.length
+  }
+  return whole
+}
 
 export class RustLogic {
   /** The program, as soon as somebody knows that it will be needed: it has megabytes, and comes while the player still looks at the start page. */
   static compile(built: Built, threads: number | null): Promise<WebAssembly.Module> {
-    const module = WebAssembly.compileStreaming(fetch(new URL(countOf(threads) > 1 ? built.several : built.one, self.location.href)))
+    const module = WebAssembly.compileStreaming(fetch(new URL(isShared(threads) ? built.several : built.one, self.location.href)))
     module.catch(() => {}) // `load` hears of it.
     return module
   }
@@ -112,8 +145,8 @@ export class RustLogic {
   static async load(built: Built, share: GameFile[][], threads: number | null, tellMissing: (names: string[]) => void, module: Promise<WebAssembly.Module> = RustLogic.compile(built, threads)): Promise<RustLogic> {
     const count = countOf(threads)
     const logic = await module.then(module => RustLogic.start(module, built, share, count, tellMissing, threads === null)).catch(async error => {
-      if (count === 1) throw error
-      console.warn(`The engine in Rust does not start on ${count} threads, and runs on one.`, error)
+      if (!isShared(threads)) throw error
+      console.warn(`The engine in Rust does not start on ${count} threads of its own, and runs on that of the page.`, error)
       return RustLogic.start(await RustLogic.compile(built, 1), built, share, 1, tellMissing, false)
     })
     logic.readRules()
@@ -140,14 +173,14 @@ export class RustLogic {
       const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []
       try {
         return await load(module, { words: ['engine'], print }, helpers, {
-          share, functions: memory => pageFunctions(folders, memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
+          share, onSaid: letter => logic.hears(letter as Letter), onFailed: error => logic.fails(error), functions: memory => pageFunctions(folders, memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
         })
       } catch (error) {
         for (const helper of helpers) helper.end()
         throw error
       }
     }
-    const logic = new RustLogic(await make(), built.build, count, complaints, tellMissing, isAuto)
+    const logic: RustLogic = new RustLogic(await make(), built.build, count, complaints, tellMissing, isAuto, isThreaded(module))
     logic.make = make
     logic.folders = folders
     return logic
@@ -214,19 +247,22 @@ export class RustLogic {
   private loaded: Uint8Array | null = null
 
   private program: Program
-  private readonly threads: number
+  readonly threads: number
   /** Small games are worked out on one thread. */
   private readonly areForMany: boolean
+  /** The rules have a thread of their own. */
+  private readonly isApart: boolean
   private readonly complaints: string[]
   private readonly tellMissing: (names: string[]) => void
 
   /** `program` is the crate web, which has not begun yet. `complaints`: what it has said as errors. */
-  constructor(program: Program, build: string, threads: number, complaints: string[], tellMissing: (names: string[]) => void, areForMany = false) {
+  constructor(program: Program, build: string, threads: number, complaints: string[], tellMissing: (names: string[]) => void, areForMany = false, isApart = false) {
     initialize(program)
     nameEngine(build)
     this.program = program
     this.threads = threads
     this.areForMany = areForMany
+    this.isApart = isApart
     this.complaints = complaints
     this.tellMissing = tellMissing
     this.exports = program.exports as unknown as Exports
@@ -258,6 +294,7 @@ export class RustLogic {
   /** In the place of GameLogic.UPDATE. `isFollowed`: no picture is made behind this frame, since the next one comes at once. So nobody here has to hear of it, which takes half as long again as the frame itself. */
   UPDATE(isFollowed = false): void {
     const logic = G.TheGameLogic!
+    this.rest()
     if (this.hasGivenUp) return logic.UPDATE()
     if (!this.hasHooks) this.hook()
     if (beginsNow(logic, this.frame)) {
@@ -297,12 +334,21 @@ export class RustLogic {
   /** For tests: the kinds of the last orders. */
   readonly sent: GameMessage_Type[] = []
   /** For tests: what stands here has been changed around Rust, and is handed over anew. */
-  again(): void { this.isChanged = true }
+  again(): void {
+    this.rest()
+    this.isChanged = true
+  }
   private isChanged = false
 
   /** For tests: where a twin is another than the thing in Rust. */
   differences(): string[] {
+    const wasFree = this.isFree
+    this.rest()
     if (this.frame === -1) return []
+    if (wasFree && this.exports.play_eyes) { // The camera may have moved since the rules have heard of it.
+      this.tellEyes()
+      this.readNear(G.TheGameLogic!)
+    }
     const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found = this.lent.differences(), seen = new Set<number>()
     while (!all.isAtEnd) {
       const id = all.int, template = this.kinds.templates[all.int]!, isAwake = all.int, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real, turrets = Array.from({ length: 4 }, () => all.real)
@@ -323,6 +369,7 @@ export class RustLogic {
 
   /** For tests: the random numbers of the logic as they stand, in a game by the rules Original. */
   random(): number[] {
+    this.rest()
     if (this.frame === -1) return [...RandomValue.theGameLogicSeed]
     const words = this.call(() => this.exports.play_random())
     return Array.from({ length: 6 }, () => words.int)
@@ -330,6 +377,7 @@ export class RustLogic {
 
   /** For tests: of each part of the state its name and its sum, in a word. Two machines in one room have the same. */
   sums(): string[] {
+    this.rest()
     if (this.frame === -1) return []
     const words = this.call(() => this.exports.play_sums()), all: string[] = []
     while (!words.isAtEnd) all.push(`${words.text} ${(words.int >>> 0).toString(16)}${(words.int >>> 0).toString(16).padStart(8, '0')}`)
@@ -343,21 +391,37 @@ export class RustLogic {
   }
 
   /** All that is needed to play this game again without a page, for rust/line, and the whole state as it is now. */
-  history(): Uint8Array { return this.bytesOf(this.exports.play_history()) }
+  history(): Uint8Array {
+    this.rest()
+    return this.bytesOf(this.exports.play_history())
+  }
   get isPlaying(): boolean { return this.frame !== -1 }
-  state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
+  state(): Uint8Array {
+    this.rest()
+    return this.bytesOf(this.exports.play_state())
+  }
   /** For a test: a bit of Rust's state is another one. What it was. */
-  spoil(number: number): string { return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number))) }
+  spoil(number: number): string {
+    this.rest()
+    return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number)))
+  }
   /** For a test of a mission: this thing dies, and everybody hears of it as if somebody had shot it. */
-  kill(id: number): boolean { return this.frame !== -1 && this.exports.play_kill!(id) !== 0 }
+  kill(id: number): boolean {
+    this.rest()
+    return this.frame !== -1 && this.exports.play_kill!(id) !== 0
+  }
   /** For a test of a mission: what this action of a script does to the world, from outside. */
   act(action: ScriptAction): boolean {
+    this.rest()
     if (this.frame === -1) return false
     this.put(writeAction(action))
     return this.exports.play_act!() !== 0
   }
   /** Goes on from the state of another machine that plays this game, as `state` gives it: maybe an hour further on. */
-  goOn(state: Uint8Array<ArrayBuffer>): void { if (!this.healer.take(state)) throw new Error('This is no state of this game.') }
+  goOn(state: Uint8Array<ArrayBuffer>): void {
+    this.rest()
+    if (!this.healer.take(state)) throw new Error('This is no state of this game.')
+  }
   private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }
 
   private run(act: () => void): void {
@@ -407,8 +471,13 @@ export class RustLogic {
       counter.value = this.exports.play_counter()
       return counter
     }
-    const state = G.TheGameState!, { loadGame, xferSaveData } = state
+    const state = G.TheGameState!, { loadGame, saveGame, xferSaveData } = state
+    state.saveGame = (...words) => {
+      this.rest() // The file has the picture and the rules of one frame.
+      return saveGame.apply(state, words)
+    }
     state.loadGame = game => {
+      this.rest()
       this.frame = -1
       this.prepared = null
       const file = XferDisk.files.get(state.getFilePathInSaveDirectory(game.filename)), steps = file ? stepsOfFile(file) : 0
@@ -446,6 +515,7 @@ export class RustLogic {
   })
 
   private end(): void {
+    this.rest()
     this.lent.endAll()
     Crate.lender = null
     this.frame = -1
@@ -469,7 +539,7 @@ export class RustLogic {
     this.loaded = null
     this.isFirst = true
     let names!: Words
-    this.reading(() => { names = this.call(() => this.exports.play_begin(this.threads, this.areForMany)) })
+    this.reading(() => { names = this.call(() => this.exports.play_begin(this.threads, this.areForMany, this.isApart)) })
     this.numbers.clear()
     /** Names with the numbers that orders to Rust call them by. */
     const numbered = (letter: string): string[] => Array.from({ length: names.int }, () => {
@@ -505,62 +575,214 @@ export class RustLogic {
     const begun = performance.now(), { steps } = this
     this.updateNow(logic, isFollowed)
     for (const until = begun + this.least * steps / 60; performance.now() < until;);
+    this.bear(performance.now() - begun, steps)
+  }
+  private bear(took: number, steps: number, late: number | null = null): void {
     if (this.frame === -1 || this.isHealing || Pro.repairs === 0) return // By Original it has 30 and keeps them.
-    const bears = this.bearing.saw(performance.now() - begun, steps, this.together!.isLate)
-    if (bears === null) return
+    const bears = this.bearing.saw(took, steps, this.together!.isLate, late)
+    if (bears === null || (!bears && late !== null && this.hasMoreToSpare())) return
     if (G.TheNetwork) this.together!.bears(bears)
     else if (G.TheRecorder!.getMode() !== RecorderModeType.RECORDERMODETYPE_PLAYBACK) this.says = bears
   }
   /** GameLogic::update, with Rust in the place of all that has turns. */
   private updateNow(logic: GameLogic, isFollowed: boolean): void {
+    this.beginFrame(logic)
+    const isTold = !isFollowed || this.isFirst
+    this.sayBearing()
+    this.together!.record(logic)
+    const bytes = this.ordersOf(messagesIn(G.TheCommandList!), this.answers())
+    this.obey(logic)
+    if (logic.isInGame() && !logic.m_startNewGame) {
+      this.kept.step(bytes)
+      if (isTold) this.tellEyes()
+      this.put(bytes)
+      this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+      if (this.readAll(this.call(() => this.exports.play_frame(isTold), this.ofFrame), logic)) this.goOnHere(logic, isTold)
+    } else this.end()
+    this.endFrame(logic)
+  }
+  /** What a frame of this engine does before the rules have theirs */
+  private beginFrame(logic: GameLogic): void {
     logic.m_isInUpdate = true
     G.TheGameClient!.setFrame(logic.getFrame())
     this.countDown()
     G.TheTerrainLogic!.UPDATE()
-    if (this.says !== null) G.TheCommandList!.appendMessage(messageOfSteps({ change: this.says ? 'steps60' : 'steps30' }))
-    this.says = null
-    this.together!.record(logic)
-
-    const orders = this.orders.empty()
+  }
+  /** What stands in the list counts in this frame: most of it for Rust alone, and some here too. */
+  private obey(logic: GameLogic): void {
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
-      const isOver = !logic.isInGame() || logic.m_startNewGame
-      if (!isOver && msg.getType() === GameMessage_Type.MSG_SET_RALLY_POINT) G.TheAI!.pathfinder()!.processPathfindQueue() // It asks whether anybody can get there.
-      if (isOver || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
-      if (isOver) continue
+      if (!logic.isInGame() || logic.m_startNewGame || isHereToo(msg.getType())) logic.logicMessageDispatcher(msg, null)
+    }
+  }
+  /** What Rust gets of these orders, and of the answers that its scripts wait for. It is good until the next call. */
+  private ordersOf(messages: readonly GameMessage[], answers: readonly Answer[]): Uint8Array {
+    const orders = this.orders.empty()
+    for (const msg of messages) {
+      if (msg.getType() === GameMessage_Type.MSG_SET_RALLY_POINT) G.TheAI!.pathfinder()!.processPathfindQueue() // It asks whether anybody can get there.
       if (!isOrder(msg.getType())) continue
       if (this.sent.push(msg.getType()) > 20) this.sent.shift()
       for (const word of wordsOf(msg, this.numbers)) orders.int(word)
     }
-    if (logic.isInGame() && !logic.m_startNewGame) {
-      for (const [kind, words] of this.scriptsHere ? [] : this.scripts.answers()) {
-        orders.int(kind, G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), words.length / 4)
-        orders.int(...words)
-      }
-      this.kept.step(orders.done())
-      const isTold = !isFollowed || this.isFirst
-      if (isTold) this.tellEyes()
-      this.put(orders.done())
-      this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
-      if (!this.readAll(this.call(() => this.exports.play_frame(isTold), this.ofFrame), logic)) {
-        G.TheCommandList!.reset()
-        logic.m_isInUpdate = false
-        this.together!.behind()
-        return
-      }
-
-      swell(logic.getFrame())
-      throb()
-      fly()
-      sway()
-      if (isTold) this.look(logic)
-      G.TheVictoryConditions!.UPDATE()
-      this.scriptsHere?.update()
-      if (isTold) this.bringAll(logic)
-      wantRetaliation(logic.getFrame())
-    } else this.end()
+    for (const [kind, words] of answers) {
+      orders.int(kind, G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex(), words.length / 4)
+      orders.int(...words)
+    }
+    return orders.done()
+  }
+  private readonly unheard: Answer[] = []
+  private answers(): Answer[] { return this.scriptsHere ? [] : [...this.unheard.splice(0), ...this.scripts.answers()] }
+  /** Alone it is an order to oneself, by which the game has other steps from that frame on. */
+  private sayBearing(): void {
+    if (this.says !== null) G.TheCommandList!.appendMessage(messageOfSteps({ change: this.says ? 'steps60' : 'steps30' }))
+    this.says = null
+  }
+  /** What goes on by itself in this engine, behind a frame of the rules. `isTold`: and the twins stand where they have them. */
+  private goOnHere(logic: GameLogic, isTold: boolean): void {
+    swell(logic.getFrame())
+    throb()
+    fly()
+    sway()
+    if (isTold) this.look(logic)
+    G.TheVictoryConditions!.UPDATE()
+    this.scriptsHere?.update()
+    if (isTold) this.bringAll(logic)
+    wantRetaliation(logic.getFrame())
+  }
+  private endFrame(logic: GameLogic): void {
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
     this.together?.behind()
+  }
+  // ---- the rules by themselves: rust/engine/src/desk.rs
+
+  /** They go by their own clock now, and this page hears what has become of whom when it has time for it (`news`). */
+  isFree = false
+  /** Somebody has laid down something since it was read last. */
+  hasNews = false
+  /** Whoever makes the pictures wants to know at once. */
+  onNews: () => void = () => {}
+  /** Before each frame that this page hears of */
+  onFrame: () => void = () => {}
+  /** And behind it, when this page has done all of it: for tools. They may not ask the rules for anything there. */
+  onRan: () => void = () => {}
+  /** When the last of them was due, by the clock of this worker */
+  ranAt = 0
+  private readonly said: Batch[] = []
+  /** For whoever measures: milliseconds of a frame, of the rules and of telling this page */
+  onTook: (rules: number, told: number, late: number) => void = () => {}
+  /** Whether there is something left at the page that can go before the steps of the game do */
+  hasMoreToSpare: () => boolean = () => false
+  /** In a room too. Not yet for players: the first seconds on a busy machine are slower with it. */
+  isFreeInRooms = false
+  /** For tools that look at each call of UPDATE: this page calls for each frame, as where there is one thread. */
+  isCalled = false
+
+  /** A letter of a thread. */
+  hears([kind, data]: Letter): void {
+    if (kind !== 'told') return console.log(`${kind}: ${new TextDecoder().decode(data)}`)
+    this.hasNews = true
+    if (this.isFree) this.onNews()
+  }
+  /** A thread has ended with an error, and nobody waits for it. */
+  fails(error: string): void {
+    this.failure = error
+    this.hasNews = true
+    this.onNews()
+  }
+  private failure: string | null = null
+
+  /**
+   * Whether that is so from now on, or still: a frame each `period` milliseconds, and in a room when the line says so, as soon as it has come. In a recording each frame has its orders, which only the recorder knows, and a mission asks the page in each of its frames how far it is:
+   * there it is as ever.
+   */
+  goes(period: number): boolean {
+    const logic = G.TheGameLogic!, network = G.TheNetwork
+    const may = this.isApart && !this.isCalled && this.frame > 0 && !this.isFirst && !this.isChanged && !this.loaded && !this.hasGivenUp && !this.isHealing && this.least === 0 && logic.isInGame() && !logic.isInSinglePlayerGame() && !logic.m_startNewGame && logic.getFrame() === this.frame &&
+      !logic.isInReplayGame() && (network ? this.isFreeInRooms && network.isInGame() && network.m_line.until !== undefined && !network.isCatchingUp() : !isNetworkGame()) && !messagesIn(G.TheCommandList!).some(msg => ENDS.has(msg.getType()))
+    if (!may) {
+      this.rest()
+      return false
+    }
+    this.isFree = true
+    if (!network) this.run(() => this.exports.play_go!(period, ALONE))
+    this.tellEyes()
+    this.exports.play_sit(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+    this.say()
+    return true
+  }
+  /** What the player has just ordered counts from the next frame of the rules on. In a room it goes out over the line first, and what has come of it is said. */
+  say(): void {
+    if (!this.isFree) return
+    if (G.TheNetwork) {
+      for (const ahead of G.TheNetwork.ahead()) {
+        const bytes = this.ordersOf(ahead.messages, []).slice()
+        this.said.push({ messages: ahead.messages, bytes, answers: [], ahead })
+        this.put(bytes)
+        this.run(() => this.exports.play_ahead!(ahead.wait, ahead.frame, ahead.asks === null ? 0 : ahead.asks === 'sum' ? 1 : 2))
+      }
+      return
+    }
+    this.sayBearing()
+    const answers = this.answers(), list = G.TheCommandList!
+    if ((list.getFirstMessage() === null && answers.length === 0) || messagesIn(list).some(msg => ENDS.has(msg.getType()))) return
+    const messages = list.takeMessages(), bytes = this.ordersOf(messages, answers).slice()
+    this.said.push({ messages, bytes, answers, ahead: null })
+    this.put(bytes)
+    this.run(() => this.exports.play_say!())
+  }
+
+  /** Reads what the rules have laid down. How many frames they are farther */
+  news(): number {
+    if (this.failure !== null) throw new Error([...this.complaints.splice(0), this.failure].join('\n'))
+    this.hasNews = false
+    let isNew = false, ran = 0
+    this.run(() => { isNew = Boolean(this.exports.play_news!()) })
+    if (!isNew) return 0
+    const logic = G.TheGameLogic!, words = this.call(() => {}, this.ofFrame), list = G.TheCommandList!, waiting = list.takeMessages()
+    for (let left = words.int; left > 0; left--) {
+      const isFrame = words.int !== 0, batches = this.said.splice(0, words.int), rules = words.int / 1000, told = words.int / 1000, late = words.int / 1000, due = words.int >>> 0, sum = words.int >>> 0, { steps } = this, ahead = batches[0]?.ahead ?? null
+      if (isFrame) {
+        ran++
+        this.onFrame()
+        if (ahead) G.TheNetwork?.hasRun(ahead)
+        this.ranAt = performance.now() - (Math.floor((performance.timeOrigin + performance.now()) * 100) % TURN - due + TURN) % TURN / 100
+        this.beginFrame(logic)
+        for (const { messages } of batches) for (const msg of messages) list.appendMessage(msg)
+        this.together!.record(logic)
+        this.obey(logic)
+        this.kept.step(joined(batches.map(({ bytes }) => bytes)))
+      }
+      const goesOn = this.readAll(words, logic)
+      if (!isFrame) {
+        this.look(logic)
+        this.bringAll(logic)
+        continue
+      }
+      if (goesOn) this.goOnHere(logic, !this.isBehind)
+      list.reset()
+      logic.m_isInUpdate = false
+      if (ahead) this.together!.behindAhead(ahead.asks === null ? null : sum, ahead.asks === 'state' ? this.bytesOf(this.exports.play_given!()) : null)
+      this.onTook(rules, told, late)
+      this.bear(rules + told, steps, late)
+      this.onRan()
+    }
+    for (const msg of waiting) list.appendMessage(msg)
+    return ran
+  }
+  /** The rules stand still when this returns, at the frame that this page shows, and are called for each one again. */
+  rest(): void {
+    if (!this.isFree) return
+    this.isFree = false
+    this.run(() => this.exports.play_rest!())
+    while (this.news() > 0);
+    // For some orders no frame has come any more.
+    const late = this.said.splice(0), list = G.TheCommandList!, waiting = list.takeMessages()
+    G.TheNetwork?.takeBack(late.flatMap(({ ahead }) => ahead ?? []))
+    for (const { messages, answers, ahead } of late) {
+      for (const msg of ahead ? [] : messages) list.appendMessage(msg)
+      this.unheard.push(...answers)
+    }
+    for (const msg of waiting) list.appendMessage(msg)
   }
 
   /** When they stand where Rust has them */
@@ -594,7 +816,8 @@ export class RustLogic {
     const logic = G.TheGameLogic!
     if (this.frame === -1 || this.isFirst || this.isBehind || logic.getFrame() !== this.frame || !this.eyes.isBeyond) return
     this.tellEyes()
-    this.readNear(logic)
+    // By themselves the rules say with the next frame who is there now.
+    if (!this.isFree && !this.isBehind) this.readNear(logic)
   }
   private readonly ofFar = new Words(new ArrayBuffer(0), 0, 0)
   forEachFar(look: (unit: FarUnit) => void): void {
@@ -653,6 +876,7 @@ export class RustLogic {
     asks: frame => this.exports.play_asks(frame),
     state: () => this.state(),
     take: bytes => {
+      this.rest()
       this.put(bytes)
       let isRight = false
       const words = this.call(() => { isRight = Boolean(this.exports.play_take()) })
@@ -663,6 +887,7 @@ export class RustLogic {
       return isRight
     },
     differs: (frame, sums) => {
+      this.rest()
       this.put(sums)
       this.readAll(this.call(() => this.exports.play_differs(frame)), G.TheGameLogic!)
     },
@@ -729,7 +954,7 @@ export class RustLogic {
     for (let left = words.int; left > 0; left--) all.add(readThing(words, logic, this.kinds))
     putEarly(logic)
     if (this.exports.play_eyes) {
-      this.lent.read(words, logic.getFrame())
+      this.lent.read(this.call(() => this.exports.play_lent!()), logic.getFrame())
       for (let at = 0, count = words.int; at < count; at++) G.ThePlayerList!.getNthPlayer(at)!.m_unseen = words.int
       logic.setObjectIDCounter(words.int)
     }

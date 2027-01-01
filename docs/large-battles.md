@@ -166,6 +166,22 @@ By the original's rules most of the 2,000 stand and cost little. The same battle
 a picture. 250 ms behind the last picture there is one all the same (`LONGEST_PICTURE`), and where it takes most of that time itself the logic has as much time again: a machine whose logic alone takes longer than its frames last would show nothing else. Up to a second is made up for, more than that nobody sees in a hurry.
 Time in which a map was loaded or nobody saw the page is none of the game (`FramePacer.forgive`).
 
+With the engine in Rust that is for browsers that do not let a page share memory, and for missions and recordings. Else its rules have a thread and a clock of their own, and the picture costs them nothing ([rust.md](rust.md), "In the page"). What gives way then, in this order, and comes back by itself, one thing after the other, when there has been room for it for some seconds:
+
+1. **Pictures.** The page makes one tape for each time that it hears of the rules, as often as it can, and the worker that draws shows what moves on its way between two tapes, so that 15 tapes a second look like 60 pictures. Where there are fewer processors than threads that work (the rules, the page, who draws, and the browser), and the
+   rules begin late, the screen gets 45, 30 and 20 pictures a second, each of them standing equally long: on a screen with 60 that is 30 and 20.
+2. **What is only to be seen** (`src/browser/sparing.ts`): the better light, then our own ground and the rounder shapes, then smoke and debris that do not matter, which the original leaves out by the same rule. What the graphics card has no time for goes by itself, whatever the processors do (`src/browser/stepdown.ts`).
+3. **Steps of the game:** 30 a second in place of 60, for all from the same frame on (`src/rust/steps.ts`). Where there are processors enough for all threads fewer pictures would not help the rules, and this comes first.
+
+And where the clock still is slowed for want of time:
+
+| Where | When | |
+|---|---|---|
+| The page, alone | The rules are more than a second late: what is beyond that is dropped (`desk.rs`, `framepacer.ts`) | A single step that takes longer than a second |
+| The page, without shared memory, in a mission or a recording | Rules and picture together need more time than there is, with one picture in 250 ms | The picture has given way by then |
+| The relay, in a room without a machine | Somebody stays behind for seconds (`Game.hold` in `src/net/game.ts`) | [multiplayer.md](multiplayer.md) |
+| The machine that plays for a room | It is more than 250 ms late (`BEHIND` in `rust/host/src/play.rs`) | [hosting.md](hosting.md) |
+
 With 57 ms for each picture and 22 for each frame, which was half of full speed when the picture came first, it is full speed now, with 6 tapes a second. Where another worker draws, the screen still shows up to 60 pictures between them.
 
 Fast forward, and whoever is more than three seconds behind the others in a room, run as fast as they go. In a room the relay slows the clock for nobody, unless more than half of all machines cannot do more ([multiplayer.md](multiplayer.md#the-relay-sets-the-pace)).
@@ -177,6 +193,14 @@ Before the picture gave way, on an Apple M4 Max, 1440 by 900, with a later and a
 | 1,000 against 1,000, before | 64 to 99 % | 5 to 11 | 23 to 39 / 31 to 52 | 10 to 20 |
 | after | 83 to 94 % | 15 to 20 | 19 to 25 / 29 to 31 | 9 to 12 |
 | 500 against 500, after | 100 % | 28 to 30 | 9 to 12 / 13 to 18 | 5 to 10 |
+
+On rented machines with eight processors and other work on them, 4 threads, the worst ten seconds (`node tools/nightspeed.ts FOLDER`), each once:
+
+| | The page calls for each frame, pictures give way | The rules go by themselves |
+|---|--:|--:|
+| 10,000 who sit and earn, 1,000 against 1,000 beside them | 30 % | 92 % |
+| the same, since those who sit sleep | | 99 % |
+| 200 superweapons fired in one frame | | 100 % |
 
 To measure it: `node tools/play.ts <folder> --map NAME --large --settings best --pictures 60 --size 1440x900 "many armies 1000" "wait 240" "pace 10" "pace 10" "pace 10" times look`.
 

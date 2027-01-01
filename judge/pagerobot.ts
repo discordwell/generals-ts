@@ -22,7 +22,7 @@ const PERIOD = 1000 / 30
 const rust = (globalThis as unknown as { rust?: RustLogic }).rust ?? null
 const NOTICED = 100
 
-export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
+export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams, isFree = false }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
   const report: Report = { slot: -1, since: 0, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
   const draws = new Draws()
@@ -60,13 +60,22 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     person.frame(worldNow())
   }
   const who = rust ?? logic, update = who.UPDATE.bind(who)
+  // With rules that go by themselves only the sums count that the relay compares: they are some frames farther when the page hears of one.
+  if (rust && !isFree) rust.isCalled = true
+  else if (rust) {
+    rust.isFreeInRooms = true
+    rust.onRan = () => heard(performance.now())
+  }
   who.UPDATE = () => {
     const begun = performance.now(), before = logic.getFrame()
-    began ||= begun
     RandomValue.TheJudgeLogicDraws = drawn // What the picture has taken of them meanwhile is given back too: Network.restoreSeed.
     update()
     drawn = RandomValue.TheJudgeLogicDraws
-    if (!isPlaying() || logic.getFrame() === before || isDone) return
+    if (logic.getFrame() !== before) heard(begun)
+  }
+  function heard(begun: number): void {
+    began ||= begun
+    if (!isPlaying() || isDone) return
     const now = performance.now()
     times.push(now - begun)
     frame = logic.getFrame()
@@ -81,8 +90,10 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
       dump?.finish()
       dump = null
     }
-    dump ??= dumpOf(rust, piece => { text += piece }, frame === last && !rust ? `${last}-${last}` : detail, every, (...file) => void files.push(file))
-    dump.frame()
+    if (!isFree) {
+      dump ??= dumpOf(rust, piece => { text += piece }, frame === last && !rust ? `${last}-${last}` : detail, every, (...file) => void files.push(file))
+      dump.frame()
+    }
     const { closed } = client.progress
     if (!report.caughtUp && closed - frame <= 3) {
       report.caughtUp = { ms: Math.round(now - began), frames: frame }

@@ -23,13 +23,11 @@
 use draw::format::{Control, MOVE, Plain, TURN};
 use enums::{KindOfType, Locomotor_LocoFlag, ObjectID, PhysicsTurningType};
 use ground::TerrainLogic;
-use line::stepsInFrame;
 use math::basetype::Coord3D;
 use math::matrix3d::Matrix3D;
 use math::trig::{Cos, Sin, Sqrt};
 use math::wwmath::WWMath;
 use object::*;
-use world::World;
 
 const PI: f32 = std::f32::consts::PI;
 
@@ -158,21 +156,38 @@ impl Chance {
     }
 }
 
-/// What the world says to all: how many steps a frame of the page has, and which step this is; and of the thing whether it drives backwards
+/// What the picture has to know of a thing behind a frame. The rules may be at work on the next one while the page draws, on a thread of their own, so nothing of it is asked of the world later.
+#[derive(Clone, Debug)]
+pub struct Stand {
+    pub number: u32,
+    pub matrix: Matrix3D,
+    /// Nobody tells the page where it is: it was lent when the frame was told.
+    pub isLent: bool,
+    /// The angle and the pitch of its two turrets
+    turrets: [(f32, f32); 2],
+    /// Of whatever has physics
+    moves: Option<Moves>,
+}
+/// How many steps a frame of the page has, and which step this is
 #[derive(Clone, Copy)]
 pub struct Beat {
-    pub steps: f32,
+    pub steps: u32,
     pub frame: u32,
-    pub isBack: bool,
 }
-impl Beat {
-    pub fn of(w: &World, who: Obj) -> Beat {
-        let locomotor = w[who].m_ai.and_then(|ai| w[ai].m_locomotorSet.zip(w[ai].m_curLocomotor)).and_then(|(set, at)| w[set].m_locomotors.get(at as usize));
-        Beat { steps: stepsInFrame(w) as f32, frame: w.frame, isBack: locomotor.is_some_and(|it| it.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)) }
+impl Stand {
+    pub fn of(w: &Now, who: Obj, number: u32, isLent: bool, beat: Beat) -> Stand {
+        let it = &w[who];
+        let turrets = it.m_ai.map_or([None; MAX_TURRETS], |ai| w[ai].m_turretAI).map(|it| it.map_or((0.0, 0.0), |it| (w[it].m_angle, w[it].m_pitch)));
+        Stand { number, matrix: *it.getTransformMatrix(), isLent, turrets, moves: Moves::of(w, who, beat) }
+    }
+    /// So far it goes in a frame of the page.
+    pub fn speed(&self) -> f32 {
+        self.moves.as_ref().map_or(0.0, |it| it.speed)
     }
 }
 
 /// What of the thing counts, for a frame of the page
+#[derive(Clone, Default, Debug)]
 struct Moves {
     pos: Coord3D,
     dir: [f32; 2],
@@ -181,15 +196,82 @@ struct Moves {
     speed: f32,
     turning: PhysicsTurningType,
     isMotive: bool,
+    /// Whether its locomotor drives it backwards
+    isBack: bool,
+    /// The ground or the bridge below it: how high, and how it lies
+    height: f32,
+    normal: Coord3D,
+    /// The same without any bridge, for its shadow
+    ground: f32,
+    /// Object::isSignificantlyAboveTerrain
+    isAbove: bool,
+    /// How long and how wide it is
+    length: f32,
+    width: f32,
+    /// What it rolls over, and whether it did so a frame before
+    below: Option<Below>,
+    hadBelow: bool,
 }
-fn moves(w: &W, who: Obj, Beat { steps, frame, .. }: Beat) -> Option<Moves> {
-    let it = &w[who];
-    let physics = &w[it.m_physics?];
-    let (v, a, angle) = (&physics.m_vel, &physics.m_prevAccel, it.getOrientation());
-    let vel = Coord3D { x: v.x * steps, y: v.y * steps, z: v.z * steps };
-    let accel = Coord3D { x: a.x * (steps * steps), y: a.y * (steps * steps), z: a.z * (steps * steps) };
-    let speed = Sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
-    Some(Moves { pos: *it.getPosition(), dir: [Cos(angle), Sin(angle)], vel, accel, speed, turning: physics.m_turning, isMotive: physics.isMotive(frame) })
+#[derive(Clone, Copy, Debug)]
+struct Below {
+    dx: f32,
+    dy: f32,
+    /// As long as its middle is nearer than this
+    most: f32,
+    isFlat: bool,
+    height: f32,
+}
+impl Moves {
+    fn of(w: &Now, who: Obj, beat: Beat) -> Option<Moves> {
+        let it = &w[who];
+        let physics = &w[it.m_physics?];
+        let steps = beat.steps as f32;
+        let (v, a, angle, pos) = (&physics.m_vel, &physics.m_prevAccel, it.getOrientation(), *it.getPosition());
+        let vel = Coord3D { x: v.x * steps, y: v.y * steps, z: v.z * steps };
+        let accel = Coord3D { x: a.x * (steps * steps), y: a.y * (steps * steps), z: a.z * (steps * steps) };
+        let speed = Sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z);
+        let locomotor = it.m_ai.and_then(|ai| w[ai].m_locomotorSet.zip(w[ai].m_curLocomotor)).and_then(|(set, at)| w[set].m_locomotors.get(at as usize));
+        let (height, normal) = w.the::<TerrainLogic>().getLayerHeightAndNormal(w, pos.x, pos.y, it.m_layer);
+        Some(Moves {
+            pos,
+            dir: [Cos(angle), Sin(angle)],
+            vel,
+            accel,
+            speed,
+            turning: physics.m_turning,
+            isMotive: physics.isMotive(beat.frame),
+            isBack: locomotor.is_some_and(|it| it.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)),
+            height,
+            normal,
+            ground: w.the::<TerrainLogic>().m_map.getGroundHeight(pos.x, pos.y),
+            isAbove: Object::isSignificantlyAboveTerrain(w, who),
+            length: it.m_geometryInfo.getMajorRadius(),
+            width: it.m_geometryInfo.getMinorRadius(),
+            below: Below::of(w, who, &pos, physics.m_currentOverlap),
+            hadBelow: physics.m_previousOverlap != ObjectID::INVALID_ID,
+        })
+    }
+}
+impl Below {
+    fn of(w: &Now, who: Obj, pos: &Coord3D, overlap: ObjectID) -> Option<Below> {
+        const OVERLAP_SHRINK_FACTOR: f32 = 0.8;
+        let has = |thing: Obj, kind: KindOfType| w.rules::<Rules>().TheThingFactory[w[thing].m_template].m_kindof.test(kind);
+        // We just smash through shrubbery.  jba.
+        let below = w.find::<Object>(overlap.0 as u32).filter(|it| !has(*it, KindOfType::KINDOF_SHRUBBERY))?;
+        let (over, size) = (w[below].getPosition(), &w[below].m_geometryInfo);
+        let crushed =
+            w[below].m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).is_some_and(|body| w[body].m_frontCrushed && w[body].m_backCrushed);
+        // do not "go up" flattened crushed things
+        let isFlat = has(below, KindOfType::KINDOF_LOW_OVERLAPPABLE) || has(below, KindOfType::KINDOF_INFANTRY) || crushed;
+        Some(Below {
+            dx: over.x - pos.x,
+            dy: over.y - pos.y,
+            // shrink the overlap distance a bit to avoid floating
+            most: (size.getBoundingCircleRadius() + w[who].m_geometryInfo.getBoundingCircleRadius()) * OVERLAP_SHRINK_FACTOR,
+            isFlat,
+            height: size.getMaxHeightAbovePosition(),
+        })
+    }
 }
 
 /// Drawable::PhysicsXformInfo
@@ -209,22 +291,20 @@ const WINGS: u32 = 5;
 const MOTORCYCLE: u32 = 8;
 const WHEEL_SMOOTHNESS: f32 = 10.0;
 
-/// The pitch and the roll of the ground below it, and how high it is
-fn ground(w: &W, who: Obj, it: &Moves) -> (f32, f32, f32, Coord3D) {
-    let (height, normal) = w.the::<TerrainLogic>().getLayerHeightAndNormal(w, it.pos.x, it.pos.y, w[who].m_layer);
-    let [x, y] = it.dir;
-    ((normal.x * x + normal.y * y) * (PI / 2.0), (normal.x * -y + normal.y * x) * (PI / 2.0), height, normal)
+/// The pitch and the roll of ground that lies like this, for whoever looks there
+fn slope(normal: &Coord3D, [x, y]: [f32; 2]) -> (f32, f32) {
+    ((normal.x * x + normal.y * y) * (PI / 2.0), (normal.x * -y + normal.y * x) * (PI / 2.0))
 }
 
 impl Sway {
     /// Drawable::applyPhysicsXform
-    pub fn lean(&mut self, w: &W, who: Obj, beat: Beat, chance: &mut Chance, to: &mut Matrix3D) {
-        let Some(it) = moves(w, who, beat) else { return };
+    pub fn lean(&mut self, stand: &Stand, chance: &mut Chance, to: &mut Matrix3D) {
+        let Some(it) = &stand.moves else { return };
         let mut lean = match self.appearance {
-            WHEELS_FOUR => self.on_wheels(w, who, &it, chance),
-            MOTORCYCLE => self.on_two_wheels(w, who, &it, chance),
-            TREADS => self.on_treads(w, who, &it, chance),
-            HOVER | WINGS => self.in_the_air(&it),
+            WHEELS_FOUR => self.on_wheels(it, chance),
+            MOTORCYCLE => self.on_two_wheels(it, chance),
+            TREADS => self.on_treads(it, chance),
+            HOVER | WINGS => self.in_the_air(it),
             THRUST => self.by_thrust(),
             _ => Lean::default(),
         };
@@ -320,35 +400,22 @@ impl Sway {
         lean
     }
 
-    fn on_treads(&mut self, w: &W, who: Obj, it: &Moves, chance: &mut Chance) -> Lean {
-        const OVERLAP_SHRINK_FACTOR: f32 = 0.8;
+    fn on_treads(&mut self, it: &Moves, chance: &mut Chance) -> Lean {
         const FLATTENED_OBJECT_HEIGHT: f32 = 0.5;
         const LEAVE_OVERLAP_PITCH_KICK: f32 = PI / 128.0;
-        let (_, _, _, mut normal) = ground(w, who, it);
-        let physics = &w[w[who].m_physics.expect("it moves")];
+        let mut normal = it.normal;
 
         // override surface normal if we are overlapping another object - crushing it
         let mut overlapZ = 0.0;
-        let has = |thing: Obj, kind: KindOfType| w.rules::<Rules>().TheThingFactory[w[thing].m_template].m_kindof.test(kind);
-        // We just smash through shrubbery.  jba.
-        let overlapped = w.find::<Object>(physics.m_currentOverlap.0 as u32).filter(|it| !has(*it, KindOfType::KINDOF_SHRUBBERY));
-        if let Some(below) = overlapped {
-            let (over, size) = (w[below].getPosition(), &w[below].m_geometryInfo);
-            let (dx, dy) = (over.x - it.pos.x, over.y - it.pos.y);
+        if let Some(Below { dx, dy, most, isFlat, height }) = it.below {
             let far = dx * dx + dy * dy;
-            // shrink the overlap distance a bit to avoid floating
-            let most = (size.getBoundingCircleRadius() + w[who].m_geometryInfo.getBoundingCircleRadius()) * OVERLAP_SHRINK_FACTOR;
             if far < most * most {
                 let far = Sqrt(far);
                 let amount = 1.0 - far / most; // Between 0 and 1, since it is nearer
                 // rough vibrations proportional to speed when we drive over something
                 let rough = (it.vel.x * it.vel.x + it.vel.y * it.vel.y) * 5.0;
                 let rough = if rough > 0.5 { 0.5 } else { rough };
-                let crushed =
-                    w[below].m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body)).is_some_and(|body| w[body].m_frontCrushed && w[body].m_backCrushed);
-                // do not "go up" flattened crushed things
-                let isFlat = has(below, KindOfType::KINDOF_LOW_OVERLAPPABLE) || has(below, KindOfType::KINDOF_INFANTRY) || crushed;
-                let height = if isFlat { FLATTENED_OBJECT_HEIGHT } else { size.getMaxHeightAbovePosition() };
+                let height = if isFlat { FLATTENED_OBJECT_HEIGHT } else { height };
                 let mut up = Coord3D { x: chance.between(-rough, rough), y: chance.between(-rough, rough), z: 1.0 };
                 up.normalize();
                 if amount < FLATTENED_OBJECT_HEIGHT && !isFlat {
@@ -364,15 +431,14 @@ impl Sway {
                     normal = up
                 }
             }
-        } else if physics.m_previousOverlap != ObjectID::INVALID_ID && self.overlap_z > 0.0 {
+        } else if it.hadBelow && self.overlap_z > 0.0 {
             // if we had an overlap last frame, and we're now in the air, give a kick to the pitch for effect
             self.pitch_rate += LEAVE_OVERLAP_PITCH_KICK
         }
-        let [x, y] = it.dir;
-        let (groundPitch, groundRoll) = ((normal.x * x + normal.y * y) * (PI / 2.0), (normal.x * -y + normal.y * x) * (PI / 2.0));
+        let (groundPitch, groundRoll) = slope(&normal, it.dir);
 
         // the ground can only push back if we're touching it
-        if overlapped.is_some() || self.overlap_z <= 0.0 {
+        if it.below.is_some() || self.overlap_z <= 0.0 {
             self.push_back(groundPitch, groundRoll)
         }
         self.sway();
@@ -428,11 +494,11 @@ impl Sway {
         pitchHeight.abs() / divisor + rollHeight.abs() / divisor
     }
 
-    fn on_wheels(&mut self, w: &W, who: Obj, it: &Moves, chance: &mut Chance) -> Lean {
-        let (groundPitch, groundRoll, height, _) = ground(w, who, it);
-        let (length, width) = (w[who].m_geometryInfo.getMajorRadius(), w[who].m_geometryInfo.getMinorRadius());
+    fn on_wheels(&mut self, it: &Moves, chance: &mut Chance) -> Lean {
+        let (groundPitch, groundRoll) = slope(&it.normal, it.dir);
+        let (height, length, width) = (it.height, it.length, it.width);
         let extension = self.max_wheel_extension;
-        if Object::isSignificantlyAboveTerrain(w, who) {
+        if it.isAbove {
             if self.has_suspension != 0 {
                 // Wheels extend when airborne.
                 self.frames_airborne = 0;
@@ -512,10 +578,9 @@ impl Sway {
         }
     }
 
-    fn on_two_wheels(&mut self, w: &W, who: Obj, it: &Moves, chance: &mut Chance) -> Lean {
-        let (groundPitch, groundRoll, height, _) = ground(w, who, it);
-        let (length, width) = (w[who].m_geometryInfo.getMajorRadius(), w[who].m_geometryInfo.getMinorRadius());
-        let isAirborne = Object::isSignificantlyAboveTerrain(w, who);
+    fn on_two_wheels(&mut self, it: &Moves, chance: &mut Chance) -> Lean {
+        let (groundPitch, groundRoll) = slope(&it.normal, it.dir);
+        let (height, length, width, isAirborne) = (it.height, it.length, it.width, it.isAbove);
         if isAirborne {
             if self.has_suspension != 0 {
                 self.frames_airborne = 0;
@@ -559,12 +624,12 @@ impl Sway {
 
 impl Drive {
     /// What is this model's own, when it leans: its treads, its wheels, and where it sits
-    pub fn go_on(&mut self, w: &W, who: Obj, beat: Beat, to: &mut Matrix3D) {
+    pub fn go_on(&mut self, stand: &Stand, to: &mut Matrix3D) {
         let [x, y, z] = self.seat;
         to.Translate(x, y, z);
-        let Some(it) = moves(w, who, beat) else { return };
-        self.move_treads(&it);
-        self.turn_wheels(w, who, &it, beat.isBack)
+        let Some(it) = &stand.moves else { return };
+        self.move_treads(it);
+        self.turn_wheels(it)
     }
 
     /// Of W3DTankDraw::doDrawModule and W3DTankTruckDraw::doDrawModule
@@ -589,11 +654,11 @@ impl Drive {
         }
     }
     /// Of W3DTruckDraw::doDrawModule and W3DTankTruckDraw::doDrawModule
-    fn turn_wheels(&mut self, w: &W, who: Obj, it: &Moves, isBack: bool) {
+    fn turn_wheels(&mut self, it: &Moves) {
         if self.wheel_rate == 0.0 {
             return;
         }
-        let (speed, slide) = if isBack && self.turns_back != 0 { (-it.speed, -self.slide_rate) } else { (it.speed, self.slide_rate) };
+        let (speed, slide) = if it.isBack && self.turns_back != 0 { (-it.speed, -self.slide_rate) } else { (it.speed, self.slide_rate) };
         let (front, rear) = (self.wheel_rate * speed, self.wheel_rate * if self.is_sliding != 0 { speed + slide } else { speed });
         self.turned[0] += front;
         self.turned[1] += rear;
@@ -601,25 +666,28 @@ impl Drive {
             // For now, just use the same values for mid wheels. The other kind of vehicle never turns them.
             (self.turned[2], self.turned[3]) = (self.turned[0], self.turned[1])
         }
-        let canSlide = self.can_slide != 0 && it.isMotive && !Object::isSignificantlyAboveTerrain(w, who);
+        let canSlide = self.can_slide != 0 && it.isMotive && !it.isAbove;
         self.is_sliding = (canSlide && it.turning != PhysicsTurningType::TURN_NONE) as u32
     }
 
     /// W3DVolumetricShadow::getReach
-    pub fn shadow(&self, w: &World, place: &[f32; 3]) -> f32 {
+    pub fn shadow(&self, stand: &Stand, place: &[f32; 3]) -> f32 {
         const AIRBORNE_UNIT_GROUND_DELTA: f32 = 2.0;
         const SHADOW_EXTRUSION_BUFFER: f32 = 0.1;
         if self.has_volume == 0 {
             return 0.0;
         }
-        let height = w.the::<TerrainLogic>().m_map.getGroundHeight(place[0], place[1]);
+        // A model that sits beside the middle of the thing has the ground as it goes on there.
+        let height = stand.moves.as_ref().map_or(place[2], |it| {
+            let (dx, dy, n) = (place[0] - it.pos.x, place[1] - it.pos.y, &it.normal);
+            if n.z > 0.0 { it.ground - (n.x * dx + n.y * dy) / n.z } else { it.ground }
+        });
         if (place[2] - height).abs() >= AIRBORNE_UNIT_GROUND_DELTA { (place[2] - self.lowest).abs() + SHADOW_EXTRUSION_BUFFER } else { self.reach }
     }
 
     /// Where its turrets, its barrels and its wheels are beside what its movement says
-    pub fn joints(&self, w: &World, who: Obj, joints: &[Joint], to: &mut Vec<Control>) {
-        let turrets = w[who].m_ai.map(|ai| w[ai].m_turretAI);
-        let look = |at: u32| turrets.and_then(|all| all[at as usize & 1]).map_or((0.0, 0.0), |it| (w[it].m_angle, w[it].m_pitch));
+    pub fn joints(&self, stand: &Stand, joints: &[Joint], to: &mut Vec<Control>) {
+        let look = |at: u32| stand.turrets[at as usize & 1];
         for joint in joints {
             let mut put = |kind: u16, amount: f32| to.push(Control { bone: joint.bone as u16, kind, amount });
             match joint.part & 7 {
@@ -645,8 +713,7 @@ mod tests {
     use super::*;
 
     fn moves(speed: f32, turning: PhysicsTurningType, dir: [f32; 2]) -> Moves {
-        let zero = Coord3D { x: 0.0, y: 0.0, z: 0.0 };
-        Moves { pos: zero, dir, vel: Coord3D { x: speed * dir[0], y: speed * dir[1], z: 0.0 }, accel: zero, speed, turning, isMotive: speed > 0.0 }
+        Moves { dir, vel: Coord3D { x: speed * dir[0], y: speed * dir[1], z: 0.0 }, speed, turning, isMotive: speed > 0.0, ..Moves::default() }
     }
 
     #[test]

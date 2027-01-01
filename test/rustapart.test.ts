@@ -1,0 +1,92 @@
+// The rules of the engine in Rust on a thread of their own (rust/engine/src/desk.rs): the page hears of several frames at once, some time behind, and every order has to stand in its recording in the frame in which it counted.
+
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import { CommandList, G, GameMessage, GameMessage_Type, ScriptEngine_TFade } from '../src/engine/all.ts'
+import { RustLogic } from '../src/rust/logic.ts'
+
+const before = { ...G }
+afterEach(() => void Object.assign(G, before))
+
+/** In the place of the program: what was said to it, and what it has laid down. */
+class Desk {
+  readonly buffer = new ArrayBuffer(1 << 16)
+  readonly heard: string[] = []
+  private size = 0
+  private words = 0
+  /** Of frames that are over: how many orders counted in each */
+  ran: number[] = []
+  private frame = 5
+  exports = {
+    _initialize() {}, room: (size: number) => (this.size = size, 1 << 15), play_rows: () => 0, play_words: () => this.words, play_sit() {}, play_eyes() {}, play_frame() {},
+    play_go: () => 1, play_say: () => void this.heard.push(`${new Int32Array(this.buffer.slice(1 << 15, (1 << 15) + this.size))[0]}`),
+    play_rest: () => void this.heard.push('rest'),
+    play_news: () => {
+      if (this.ran.length === 0) return 0
+      const rows = this.ran.splice(0).flatMap(said => [1, said, 2000, 500, 300, 0, 0, 0, this.frame++, 60, 0, 0, 0, 0])
+      new Int32Array(this.buffer).set([rows.length / 14, ...rows])
+      this.words = rows.length + 1
+      return 1
+    },
+  }
+}
+
+const recorded: [frame: number, type: GameMessage_Type][] = []
+let desk: Desk, logic: RustLogic
+beforeEach(() => {
+  recorded.length = 0
+  desk = new Desk()
+  const game = { m_frame: 5, getFrame: () => game.m_frame, isInGame: () => true, isInSinglePlayerGame: () => false, isInReplayGame: () => false, m_startNewGame: false, isPaused: false, m_movedObjects: [], logicMessageDispatcher() {} }, quiet = { UPDATE() {}, setFrame() {} }
+  const record = (): void => {
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) recorded.push([game.m_frame, msg.getType()])
+  }
+  Object.assign(G, {
+    TheGameLogic: game, TheCommandList: new CommandList(), TheGameClient: quiet, TheTerrainLogic: quiet, TheVictoryConditions: quiet, TheNetwork: null, ThePlayerList: { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }) }, TheWritableGlobalData: { m_headless: true },
+    TheScriptEngine: { m_closeWindowTimer: 0, m_endGameTimer: 0, m_fade: ScriptEngine_TFade.FADE_NONE }, TheRecorder: { getMode: () => 0, UPDATE: record },
+  } as unknown as typeof G)
+  logic = new RustLogic({ exports: desk.exports, memory: { buffer: desk.buffer }, end() {} } as unknown as ConstructorParameters<typeof RustLogic>[0], 'TEST', 1, [], () => {}, false, true)
+  Object.assign(logic, { frame: 5, beganAt: 1, hasHooks: true, scripts: { answers: () => [] }, eyes: { tell: () => new Uint8Array(0) }, together: { record, behind() {}, hear() {}, isLate: false, isHealing: false } })
+})
+const order = (type: GameMessage_Type): void => G.TheCommandList!.appendMessage(new GameMessage(type))
+const waiting = (): GameMessage_Type[] => {
+  const all: GameMessage_Type[] = []
+  for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) all.push(msg.getType())
+  return all
+}
+const { MSG_DO_STOP, MSG_DO_SCATTER, MSG_CLEAR_GAME_DATA } = GameMessage_Type
+
+test('an order stands in the frame in which it counted, however late the page hears of that', () => {
+  const frames: number[] = []
+  logic.onFrame = () => void frames.push(G.TheGameLogic!.getFrame())
+  assert.ok(logic.goes(33))
+  order(MSG_DO_STOP)
+  logic.say()
+  order(MSG_DO_SCATTER)
+  logic.say()
+  assert.deepEqual([desk.heard, waiting()], [[`${MSG_DO_STOP}`, `${MSG_DO_SCATTER}`], []])
+  // Three frames had nothing to do, then both came, and the page was busy all the while.
+  desk.ran = [0, 0, 0, 2, 0]
+  assert.equal(logic.news(), 5)
+  assert.equal(frames.length, 5)
+  assert.deepEqual(recorded, [[8, MSG_DO_STOP], [8, MSG_DO_SCATTER]])
+  assert.equal(logic.news(), 0)
+})
+
+test('an order for which no frame has come before the rules stand still is not lost, and stays before what came behind it', () => {
+  assert.ok(logic.goes(33))
+  order(MSG_DO_STOP)
+  logic.say()
+  desk.ran = [0]
+  order(MSG_DO_SCATTER)
+  logic.rest()
+  assert.deepEqual([waiting(), recorded], [[MSG_DO_STOP, MSG_DO_SCATTER], []])
+})
+
+test('the game does not end beside the rules: they stand still first', () => {
+  assert.ok(logic.goes(33))
+  order(MSG_CLEAR_GAME_DATA)
+  logic.say()
+  assert.deepEqual(waiting(), [MSG_CLEAR_GAME_DATA])
+  assert.equal(logic.goes(33), false)
+  assert.ok(desk.heard.includes('rest') && !logic.isFree)
+})

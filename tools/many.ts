@@ -72,6 +72,7 @@ export function kindsOf(Engine: EngineType): ThingTemplate[] {
 
 /** Puts the units on the map. */
 export function placeMany(Engine: EngineType, { scene, count, kinds }: Many, all: ThingTemplate[]): Running {
+  ;(globalThis as { rust?: { rest?(): void } }).rust?.rest?.() // What is put there goes over to the rules, and they may make nobody meanwhile.
   const { Coord3D, G, KindOfType, Large, Region3D } = Engine
   const terrain = G.TheTerrainLogic!, pathfinder = G.TheAI!.pathfinder()!
   const at = (x: number, y: number): Coord3D => new Coord3D(Math.fround(x), Math.fround(y), terrain.getGroundHeight(Math.fround(x), Math.fround(y)))

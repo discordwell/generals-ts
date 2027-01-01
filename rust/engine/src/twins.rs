@@ -3,7 +3,7 @@
 
 use crate::eyes::{Eyes, FORGOTTEN, isBeam, isDue, isLeftOut, isLitter, isOfCrowd, isUnasked, sleeps};
 use crate::fog::Fog;
-use crate::lent::{Lent, STANDS};
+use crate::lean::{Beat, Stand};
 use ai::AIUpdateInterfaceMembers;
 use air::{ChinookAIUpdate, JetAIUpdate};
 use economy::{ProductionUpdate, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
@@ -162,7 +162,6 @@ pub struct Twins {
     /// Frames of the page so far, and how many of them are told of at once
     turn: u32,
     frames: u32,
-    lent: Lent,
     /// Of each player how many units the page has no twin of
     unseen: Vec<u32>,
     /// What was to be seen of things of which the page does not know yet, and lasts: it comes with them.
@@ -676,26 +675,19 @@ impl Twins {
         }
     }
 
-    /// From now on this engine draws somebody: `Lent::lend`.
-    pub fn lend(&mut self, w: &World, words: &[u32]) -> bool {
-        let who = words.first().and_then(|number| w.find::<Object>(*number));
-        let Some(who) = who.filter(|who| self.of(*who).told.id == words[0]) else { return false };
-        let isLent = self.lent.lend(w, words);
-        // A house that is moved all the same is told of, and the page takes it back.
-        self.of(who).isLent = isLent && words[1] & STANDS == 0;
-        isLent
-    }
-    pub fn patch(&mut self, words: &[u32]) {
-        self.lent.patch(words)
-    }
-    pub fn back(&mut self, w: &World, number: u32, to: &mut Vec<u32>) {
-        self.lent.back(number, to);
+    /// From now on the page hears of his place by `stands`, or no longer. A house that is moved all the same is told of, and the page takes it back.
+    pub fn lent(&mut self, w: &World, number: u32, isLent: bool) {
         if let Some(who) = w.find::<Object>(number) {
-            self.of(who).isLent = false
+            self.of(who).isLent = isLent
         }
     }
-    pub fn draw(&mut self, w: &mut World, now: u32, isHealing: bool, to: &mut Vec<u32>) {
-        self.lent.draw(w, now, isHealing, to)
+    /// What the picture has to know of all who may be lent: who is awake
+    pub fn stands(&self, w: &mut World) -> Vec<Stand> {
+        let awake = self.twins.iter().filter(|it| it.told.id != 0 && !it.isUnknown && it.told.isAwake);
+        let mut all: Vec<(u32, bool, Obj)> = awake.filter_map(|it| Some((it.told.id, it.isLent, w.find::<Object>(it.told.id)?))).collect();
+        all.sort_unstable_by_key(|(number, ..)| *number);
+        let beat = Beat { steps: stepsInFrame(w), frame: w.frame };
+        w.ask_all(|w| all.into_iter().map(|(number, isLent, who)| Stand::of(w, who, number, isLent, beat)).collect())
     }
 
     /// Of a frame of which the page is not told. Of all things it hears with the next one what has become of them; but who has shot now may be gone by then, or be seen where he is not now.
@@ -747,7 +739,6 @@ impl Twins {
             }
         }
         self.things(w, to, false);
-        self.lent.tell(w, to);
 
         let players = w.the::<PlayerList>().m_players.clone();
         // Of each player how many units that live the page does not know of: as long as he has one he has not lost.

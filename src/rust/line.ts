@@ -170,6 +170,26 @@ export class Together {
     if (how === AS_BEFORE || how === NEEDS_STATE) line.stuck?.(step)
   }
 
+  /** The same when the rules went by themselves, and have said then what the line had asked for: the sum of the whole state, or the state too. */
+  behindAhead(sum: number | null, state: Uint8Array | null): void {
+    const network = G.TheNetwork
+    if (!network) return
+    const frame = network.getLastFrame()
+    if (sum !== null) {
+      this.whole.add(frame)
+      network.keepSum(sum)
+    }
+    network.frameDone()
+    if (state) this.give(network, frame, state)
+  }
+  private give(network: Network, frame: number, state: Uint8Array): void {
+    const standing = network.getStanding(), all = new Uint8Array(1 + standing.length + state.length)
+    all[0] = standing.length
+    all.set(standing, 1)
+    all.set(state, 1 + standing.length)
+    ;(network.m_line as Partial<States>).give!(frame, all)
+  }
+
   /** Behind a frame that Rust has run: what the line asks of it. */
   behind(): void {
     const network = G.TheNetwork
@@ -181,13 +201,7 @@ export class Together {
     }
     if (asks) network.keepSum(this.rust.sum())
     network.frameDone()
-    if (asks === 'state') {
-      const standing = network.getStanding(), state = this.rust.state(), all = new Uint8Array(1 + standing.length + state.length)
-      all[0] = standing.length
-      all.set(standing, 1)
-      all.set(state, 1 + standing.length)
-      line.give!(frame, all)
-    }
+    if (asks === 'state') this.give(network, frame, this.rust.state())
   }
 
   /** In each round of the engine: the state of another machine may have come. Before it stands what only the frames say of the players, and of how many (Network.getStanding, and standing in rust/line/src/referee.rs, which writes one for each slot of the room). */

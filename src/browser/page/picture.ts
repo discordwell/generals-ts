@@ -6,10 +6,11 @@ import { D3DCAPS8 } from '../../engine/d3d8.ts'
 import { graphicsOf } from '../d3d8.ts'
 import { CratePlayer } from '../crateplay.ts'
 import { Player } from '../d3d8play.ts'
-import type { Card, Look, Tape, ToEngine } from '../d3d8tape.ts'
+import type { Card, Look, Tape, ToEngine, ToPainter } from '../d3d8tape.ts'
 import { type Order, paintHere } from '../ownpaint.ts'
 import { linkTo } from '../link.ts'
 import { Camera, Turns } from '../pictureclock.ts'
+import { everyOf, LEVELS, type Spared } from '../sparing.ts'
 import { type Chosen, Graphics, hasLittleMemory, isWeak } from './graphics.ts'
 import { largerWorkers } from './largerworkers.ts'
 import type { Tick } from './worker.ts'
@@ -83,6 +84,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */
   let engineBehind = Infinity, pageBehind = Infinity
   const turns = new Turns(), camera = new Camera()
+  let spared: Spared = LEVELS[0]!
   let isSettled = true, isNew = false, taken = 0, ticks = 0, tickedAt = 0, between = 1000 / 60
   /** Tools on a machine without a graphics card draw only the pictures that somebody asks for (tools/play.ts). All else goes on as if they were drawn. */
   let isAsked = true, drawn = 0
@@ -117,6 +119,11 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     engineBehind = Math.min(engineBehind, performance.now() - look.sent)
     camera.hear(look)
     isSettled = false
+  })
+  engine.on<ToPainter['spared']>('spared', now => {
+    spared = now
+    graphics.spare(now.graphics)
+    if (DEVELOPMENT) Object.assign(self, { spared: LEVELS.findIndex(it => JSON.stringify(it) === JSON.stringify(now)) })
   })
   engine.on('read screen', () => {
     if (!isAsked) player.draw(1)
@@ -154,7 +161,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
     }
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(tried ?? chosen, now)
+    const every = everyOf(step, pictures, spared.pictures), { enhance, strength } = graphics.next(tried ?? chosen, now)
     const isDue = what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork)
     if (!isDue || !isAsked || player.isRehearsing && now < nextLoading) {
       graphics.rest()

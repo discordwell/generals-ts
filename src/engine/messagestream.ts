@@ -291,6 +291,16 @@ export class GameMessageList extends SubsystemInterface {
     msg.friend_setList(null)
   }
 
+  /** All of them belong to the caller from now on, and the list is empty. */
+  takeMessages(): GameMessage[] {
+    const all: GameMessage[] = []
+    for (let msg = this.m_firstMessage; msg; msg = this.m_firstMessage) {
+      this.removeMessage(msg)
+      all.push(msg)
+    }
+    return all
+  }
+
   /** Return whether or not a message of the given type is in the message list. */
   containsMessageOfType(type: GameMessage_Type): boolean {
     let msg = this.getFirstMessage()

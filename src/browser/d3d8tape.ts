@@ -3,6 +3,8 @@
 // The engine draws as ever, on a Direct3D 8 that has no card (d3d8record.ts): it writes each call onto a tape. The other worker plays the newest tape on the card (d3d8play.ts), as often as the screen wants a picture, and
 // moves what is on its way between two tapes. It knows nothing of the game.
 
+import type { Spared } from './sparing.ts'
+
 /**
  * The commands of a tape. It is a row of words of 32 bits. The lowest 8 bits of a command's first word are its number, the others say how many words it has, this one included: so whoever does not know a command goes on
  * behind it. Beside each stands what is in the words that follow; f is a float, all else whole numbers. Textures and buffers go by numbers of their own, 0 is none or the screen. Bytes lie in a piece of memory beside the
@@ -195,6 +197,12 @@ export interface ToPainter {
   look: Look
   /** Wants the picture that is on the screen. */
   'read screen': undefined
+}
+
+/** Letters to the worker that draws, beside tapes and looks. */
+export interface ToPainter {
+  /** What gives way from now on, since the processors have not enough time. */
+  spared: Spared
 }
 
 /** Letters to the engine's worker. */

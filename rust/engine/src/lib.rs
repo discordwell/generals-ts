@@ -2,6 +2,7 @@
 //!
 //! The picture is drawn on the thread that calls, and the logic has one of its own beside it where there are several.
 
+mod desk;
 mod eyes;
 pub mod fog;
 mod lean;
@@ -11,7 +12,8 @@ mod show;
 #[cfg(test)]
 mod tests;
 mod twins;
-pub use play::{Play, reads};
+pub use desk::Desk;
+pub use play::reads;
 
 use files::Disk;
 use page::say;

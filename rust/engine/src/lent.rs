@@ -1,15 +1,12 @@
 //! Whom this engine draws by itself. The page has drawn him once, with all that its client says of him, and lends the rows that it has written for the crate that draws, one for each of his models. From then on only what goes on by itself is
 //! another in each picture: where he stands, how he turns, how far his movement is. As soon as anything else becomes of him the page takes him back (src/rust/lent.ts), and nothing has changed for who looks.
 //!
-//! What moves here is the client's: no rule reads it, and no state has it.
+//! What moves here is the client's: no rule reads it, and no state has it. It lives on the page's thread, and has of the world only what `Stand` says, so a picture is made while the rules are at work on the next frame.
 
-use crate::lean::{Beat, Chance, Drive, Joint, Sway};
+use crate::lean::{Chance, Drive, Joint, Stand, Sway};
 use draw::format::{Control, HIDE_MESH, Plain, Unit, rows, words};
-use line::stepsInFrame;
 use math::matrix3d::Matrix3D;
 use math::wwmath::WWMath;
-use object::{Obj, Object, W};
-use world::World;
 
 /// 30 of them are a second: what the files say of a movement is for the frames of the page
 const MSEC_PER_LOGICFRAME_REAL: f32 = 1000.0 / 30.0;
@@ -95,8 +92,9 @@ impl Motion {
 
 /// A model of somebody whom this engine draws
 struct Lease {
-    who: Obj,
     number: u32,
+    /// As it was told last
+    stand: Stand,
     unit: Unit,
     /// As they were in the last picture: the bones that are moved, and behind them the meshes that are hidden behind the first 32
     controls: Vec<Control>,
@@ -115,13 +113,15 @@ struct Lease {
 pub struct Lent {
     /// In the order of `Unit::id`
     leases: Vec<Lease>,
+    /// All who may be lent, by their numbers
+    stands: Vec<Stand>,
     chance: Chance,
     /// The moment of the last picture
     drawn: u32,
 }
 impl Default for Lent {
     fn default() -> Lent {
-        Lent { leases: Vec::new(), chance: Chance(1), drawn: 0 }
+        Lent { leases: Vec::new(), stands: Vec::new(), chance: Chance(1), drawn: 0 }
     }
 }
 
@@ -160,7 +160,7 @@ fn flat(m: &Matrix3D) -> [f32; MATRIX] {
 impl Lent {
     /// From now on this engine draws this model of him: his number and what he is, its row as the page has written it, his movement, of a vehicle how it drives, how many joints
     /// it has and these, and the controls of the row.
-    pub fn lend(&mut self, w: &World, from: &[u32]) -> bool {
+    pub fn lend(&mut self, from: &[u32]) -> bool {
         let Some((&[number, kind], from)) = from.split_first_chunk::<HEAD>() else { return false };
         let Some((unit, from)) = rows::<Unit>(from, 1) else { return false };
         let Some((motion, from)) = rows::<Motion>(from, 1) else { return false };
@@ -173,13 +173,13 @@ impl Lent {
             (Some(drive[0]), joints.to_vec(), from)
         };
         let Some((controls, _)) = rows::<Control>(from, from.len() / 2) else { return false };
-        let (Some(who), unit) = (w.find::<Object>(number), unit[0]) else { return false };
+        let (Some(stand), unit) = (self.stand_of(number).cloned(), unit[0]) else { return false };
         let at = self.leases.partition_point(|it| it.unit.id < unit.id);
         self.leases.insert(
             at,
             Lease {
-                who,
                 number,
+                stand,
                 unit,
                 controls: controls.to_vec(),
                 motion: motion[0],
@@ -225,35 +225,50 @@ impl Lent {
         }
         self.leases.retain(|it| it.number != number)
     }
-    /// Who has gone draws nobody.
-    fn let_go(&mut self, w: &World) {
-        self.leases.retain(|it| w.find::<Object>(it.number) == Some(it.who))
+    fn stand_of(&self, number: u32) -> Option<&Stand> {
+        self.stands.binary_search_by_key(&number, |it| it.number).ok().map(|at| &self.stands[at])
     }
 
-    /// Behind a frame: where each of those stands who go, for whoever asks the page. How many, and of each his number, his matrix, and for how many frames he was in the air when he came down with the last one
-    pub fn tell(&mut self, w: &World, to: &mut Vec<u32>) {
-        self.let_go(w);
+    /// Behind a frame: how all of them stand now. Who has gone stays where he was until the page says that he is none of these any more: it may still have something to show of him.
+    pub fn hear(&mut self, stands: Vec<Stand>) {
+        self.stands = stands;
+        for it in &mut self.leases {
+            if let Ok(at) = self.stands.binary_search_by_key(&it.number, |it| it.number) {
+                it.stand.clone_from(&self.stands[at])
+            }
+        }
+    }
+    /// For the page, behind what it has heard of all things: where each of those stands who go. How many, and of each his number, his matrix, and for how many frames he was in the air when he came down with the last one. Whoever was still taken for lent when
+    /// the frame was told is among them, or nobody would say where he is.
+    pub fn tell(&self, to: &mut Vec<u32>) {
         let count = to.len();
         to.push(0);
-        for it in self.leases.iter().filter(|it| !it.stands) {
+        let mut put = |number: u32, matrix: &Matrix3D, airborne: u32| {
             to[count] += 1;
-            to.push(it.number);
-            to.extend(flat(w[it.who].getTransformMatrix()).map(f32::to_bits));
-            to.push(it.drive.map_or(0, |it| it.sway.frames_airborne))
+            to.push(number);
+            to.extend(flat(matrix).map(f32::to_bits));
+            to.push(airborne)
+        };
+        for it in self.leases.iter().filter(|it| !it.stands) {
+            put(it.number, &it.stand.matrix, it.drive.map_or(0, |it| it.sway.frames_airborne))
+        }
+        let mut here: Vec<u32> = self.leases.iter().map(|it| it.number).collect();
+        here.sort_unstable();
+        for it in self.stands.iter().filter(|it| it.isLent && here.binary_search(&it.number).is_err()) {
+            put(it.number, &it.matrix, 0)
         }
     }
 
     /// For a picture at this moment of the page's clock: how many rows, and how many controls, the rows, and the controls. They go to the card as they are. As long as the clock stands still nothing goes on,
     /// and while the last seconds are played again (`isHealing`) all stand where they were: the world is one of some seconds ago, in which they are elsewhere, or not born yet.
-    pub fn draw(&mut self, w: &mut World, now: u32, isHealing: bool, to: &mut Vec<u32>) {
+    pub fn draw(&mut self, now: u32, isHealing: bool, to: &mut Vec<u32>) {
         let goesOn = !isHealing && std::mem::replace(&mut self.drawn, now) != now;
         if goesOn {
-            let beats: Vec<Beat> = self.leases.iter().map(|it| Beat::of(w, it.who)).collect();
             let (chance, leases) = (&mut self.chance, &mut self.leases);
             // Who has several models leans with all of them alike: the first one says how.
             let mut leaning: Vec<(u32, Matrix3D, Sway)> = Vec::new();
-            w.ask(|w| leases.iter_mut().zip(beats).for_each(|(it, beat)| it.lean(w, beat, chance, &mut leaning)));
-            self.leases.iter_mut().for_each(|it| it.go_on(w, now))
+            leases.iter_mut().for_each(|it| it.lean(chance, &mut leaning));
+            self.leases.iter_mut().for_each(|it| it.go_on(now))
         }
         let count = to.len() + 1;
         to.extend([self.leases.len() as u32, 0]);
@@ -269,23 +284,23 @@ impl Lent {
 }
 
 impl Lease {
-    fn lean(&mut self, w: &W, beat: Beat, chance: &mut Chance, leaning: &mut Vec<(u32, Matrix3D, Sway)>) {
+    fn lean(&mut self, chance: &mut Chance, leaning: &mut Vec<(u32, Matrix3D, Sway)>) {
         if self.stands {
             return;
         }
-        let (unit, mut stands) = (&mut self.unit, *w[self.who].getTransformMatrix());
+        let (unit, stand, mut stands) = (&mut self.unit, &self.stand, self.stand.matrix);
         if let Some(drive) = &mut self.drive {
             if self.isOneOfMany
                 && let Some((_, place, sway)) = leaning.iter().find(|(number, ..)| *number == self.number)
             {
                 (stands, drive.sway) = (*place, *sway)
             } else {
-                drive.sway.lean(w, self.who, beat, chance, &mut stands);
+                drive.sway.lean(stand, chance, &mut stands);
                 if self.isOneOfMany {
                     leaning.push((self.number, stands, drive.sway))
                 }
             }
-            drive.go_on(w, self.who, beat, &mut stands);
+            drive.go_on(stand, &mut stands);
             unit.treads = drive.tread_at.map(|at| (at as f64 * 65536.0 + 0.5) as i32 as i16)
         }
         let row = flat(&stands);
@@ -294,25 +309,20 @@ impl Lease {
         let scale = if length == 0.0 { 1.0 } else { length };
         (unit.turn, unit.scale) = (turn(&row, scale), scale as f32)
     }
-    fn go_on(&mut self, w: &World, now: u32) {
+    fn go_on(&mut self, now: u32) {
         let unit = &mut self.unit;
         if let Some(drive) = &self.drive {
             self.controls.retain(|control| control.kind == HIDE_MESH);
             let hidden = std::mem::take(&mut self.controls);
-            drive.joints(w, self.who, &self.joints, &mut self.controls);
+            drive.joints(&self.stand, &self.joints, &mut self.controls);
             self.controls.extend(hidden);
             if !self.stands {
-                unit.reach = drive.shadow(w, &unit.place)
+                unit.reach = drive.shadow(&self.stand, &unit.place)
             }
         }
         let motion = &mut self.motion;
         if motion.distance > 0.0 {
-            let speed = w[self.who].m_physics.map_or(0.0, |physics| {
-                let (vel, steps) = (&w[physics].m_vel, stepsInFrame(w) as f32);
-                let [x, y, z] = [vel.x * steps, vel.y * steps, vel.z * steps];
-                math::trig::Sqrt(x * x + y * y + z * z)
-            });
-            motion.keep_step(speed)
+            motion.keep_step(self.stand.speed())
         }
         motion.go_on(now);
         unit.frame = motion.frame;

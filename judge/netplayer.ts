@@ -78,6 +78,8 @@ export interface PlayerOptions {
   another?: number
   /** In these seconds he sends what nobody can order. */
   cheats?: { from: number; until: number }[]
+  /** On a page with ?rust: the rules go by themselves, as for a player. */
+  isFree?: boolean
   /** On the page of a laptop: what it does from this second on, for so many. */
   profile?: { from: number; seconds: number }
   /** With `rust`: in these frames a bit of his state is another one. */
