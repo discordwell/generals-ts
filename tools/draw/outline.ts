@@ -3,7 +3,7 @@
 //
 //   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--out .audit/outline]
 //
-// With --near each fills its place in the picture, eight of them in one, and --all takes everything that has a model, also buildings and what stands on maps: so one sees what the better graphics made worse. --part 0/4 is the
+// --enhance 320,324 counts one behind the other, each against the original. --near: each fills its place in the picture, eight of them in one, and --all takes everything that has a model, also buildings and what stands on maps: so one sees what the better graphics made worse. --part 0/4 is the
 // first of four parts of that, --only WORD,WORD2 those whose names have one of these words in them.
 //
 // For each unit:
@@ -14,8 +14,8 @@
 //   nearest   how far its picture lies from that of the unit that looks most like it
 //   size      points of the picture that it covers: no unit may get larger
 // and what nobody painted there, to find what looks worse than it was:
-//   rough     how much its points differ from those around them, within as much as a point of the game's own pictures takes: soft paint that became streaks has more of it
-//   sparks    the part of its points that are brighter than all of the original around them
+//   rough     how much brightness goes up and down from point to point: as much for a narrow edge as for a wide one, and more for each streak, rim and grain
+//   sparks    the part of its points that are brighter than all of the original within a point of the game's own pictures
 //   white     the part of its points that are as good as white
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -23,7 +23,7 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { readPng } from '../../judge/png.ts'
 import { BEST } from '../../src/browser/page/settings.ts'
-import { enhanceFrom, MOST } from '../../src/rust/enhance.ts'
+import { MOST } from '../../src/rust/enhance.ts'
 import { drawBeside, openGame } from '../play.ts'
 
 const { values, positionals: [folder] } = parseArgs({
@@ -35,7 +35,7 @@ const { values, positionals: [folder] } = parseArgs({
 })
 if (!folder || !values.map) throw new Error('usage: node tools/draw/outline.ts FOLDER --map NAME')
 const [width, height] = values.size.split('x').map(Number) as [number, number], ratio = Number(values.ratio)
-const enhance = values.enhance ? enhanceFrom(values.enhance) : MOST
+const enhances = values.enhance?.split(',').map(text => parseInt(text, 16)) ?? [MOST]
 mkdirSync(values.out, { recursive: true })
 
 const [COLUMNS, ROWS] = values.near ? [4, 2] : [8, 4]
@@ -46,7 +46,7 @@ interface Which { columns: number; rows: number; isNear: boolean; isAll: boolean
 /** The next units in rows on a level place, and nobody else near it, each model once. Runs in the engine's worker, which keeps them as `shown`. The number of the kind that is next, or 0 when there is none. */
 function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll, part, parts, words }: Which): number {
   const { Coord3D, G, KindOfType: K, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes, Region3D } = Engine
-  const here = globalThis as unknown as { shown?: import('../../src/engine/all.ts').Object[]; level?: { x: number; y: number }; seen?: Set<string> }
+  const here = globalThis as unknown as { shown?: import('../../src/engine/all.ts').Object[]; level?: { x: number; y: number }; seen?: Set<string>; zoom?: number }
   let kinds: import('../../src/engine/all.ts').ThingTemplate[] = []
   const radiusOf = (template: (typeof kinds)[0]): number => template.getTemplateGeometryInfo().getBoundingSphereRadius()
   for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
@@ -104,12 +104,13 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
   G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
   G.TheInGameUI!.deselectAllDrawables()
   G.TheTacticalView!.lookAt(at(x, y))
-  if (isNear) G.TheTacticalView!.setZoom(Math.fround(step * columns / 464))
+  here.zoom = isNear ? Math.fround(step * columns / 464) : 0
   return next < kinds.length ? next : 0
 }
-/** Where they stand in the picture. */
+/** Goes near, which holds only as long as the logic stands still. Where they stand in the picture */
 function look(Engine: EngineType): Spot[] {
-  const { Coord3D, G, ICoord2D } = Engine
+  const { Coord3D, G, ICoord2D } = Engine, { zoom } = globalThis as unknown as { zoom: number }
+  if (zoom) G.TheTacticalView!.setZoom(zoom)
   return (globalThis as unknown as { shown: import('../../src/engine/all.ts').Object[] }).shown.map(object => {
     const [middle, side, on, beside] = [new Coord3D(), new Coord3D(), new ICoord2D(), new ICoord2D()]
     const { x, y, z } = object.getPosition()!, radius = object.getGeometryInfo().getBoundingSphereRadius()
@@ -210,8 +211,12 @@ function measure(lab: Float32Array, owner: Uint16Array, who: number, box: Box): 
   return { outline: sum / points, within: sumWithin / points, lost: lost / points, over: sumWithin / points / (unrest + 2) }
 }
 
-/** What the better graphics have painted onto one that nobody painted there. A point of the game's own pictures takes about a third of a step of the world. */
+/**
+ * What the better graphics have painted onto one that nobody painted there. Brightness goes up and down from point to point, and the sum of these steps is the same for a wide edge and a narrow one, but more for each streak, rim and
+ * grain: rust/enlarge/src/soft.rs.
+ */
 function paintOf(rgbs: readonly { rgb: Uint8Array }[], owners: readonly Uint16Array[], who: number, [left, top, right, bottom]: Box, points: number): Pick<Numbers, 'rough' | 'sparks' | 'white'>[] {
+  // A point of the game's own pictures takes about a third of a step of the world.
   const reach = Math.min(12, Math.max(1, Math.round(0.35 * points))), isIts = (at: number): boolean => owners.every(owner => owner[at] === who)
   const light = (k: number, at: number): number => 0.3 * rgbs[k]!.rgb[3 * at]! + 0.59 * rgbs[k]!.rgb[3 * at + 1]! + 0.11 * rgbs[k]!.rgb[3 * at + 2]!
   const sums = rgbs.map(() => ({ rough: 0, sparks: 0, white: 0 }))
@@ -219,19 +224,13 @@ function paintOf(rgbs: readonly { rgb: Uint8Array }[], owners: readonly Uint16Ar
   for (let y = Math.max(reach, top); y <= Math.min(height - 1 - reach, bottom); y++) for (let x = Math.max(reach, left); x <= Math.min(width - 1 - reach, right); x++) {
     const at = y * width + x
     if (![at, at - reach, at + reach, at - reach * width, at + reach * width].every(isIts)) continue // Not at its outline
-    const means = rgbs.map(() => 0)
-    let [around, brightest] = [0, 0]
-    for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) {
-      const other = at + j * width + i
-      if (!isIts(other)) continue
-      around++
-      for (let k = 0; k < means.length; k++) means[k]! += light(k, other)
-      brightest = Math.max(brightest, light(0, other))
-    }
+    let brightest = 0
+    for (let j = -reach; j <= reach; j++) for (let i = -reach; i <= reach; i++) brightest = Math.max(brightest, light(0, at + j * width + i))
     count++
     sums.forEach((sum, k) => {
-      sum.rough += Math.abs(light(k, at) - means[k]! / around)
-      if (light(k, at) > brightest + 20) sum.sparks++
+      const here = light(k, at)
+      sum.rough += Math.abs(light(k, at + 1) - here) + Math.abs(light(k, at + width) - here)
+      if (here > brightest + 20) sum.sparks++
       if (Math.min(...rgbs[k]!.rgb.subarray(3 * at, 3 * at + 3)) >= 240) sum.white++
     })
   }
@@ -272,8 +271,8 @@ const names = ['original', 'upscaled'] as const
 interface Unit { name: string; picture: string; box: Box; numbers: [Numbers, Numbers]; nearest: [number, number]; cuts: [Cut, Cut]; sizes: [number, number] }
 
 for (const map of values.map) {
-  const game = await openGame(folder, { width, height, ratio, draw: 'new', art: values.art, enhance: enhance.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
-  const units: Unit[] = [], [part = 0, parts = 1] = values.part.split('/').map(Number)
+  const game = await openGame(folder, { width, height, ratio, draw: 'new', art: values.art, enhance: enhances[0]!.toString(16).padStart(3, '0'), settings: { ...BEST, pictures: 1 }, skirmish: { map, seed: 1, slots: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CE,-1,-1,-1,-1', cash: 0, speed: 30 } })
+  const found = enhances.map((): Unit[] => []), [part = 0, parts = 1] = values.part.split('/').map(Number)
   const which: Which = { columns: COLUMNS, rows: ROWS, isNear: values.near, isAll: values.all, part, parts, words: values.only.split(',').filter(Boolean) }
   try {
     await game.until(5)
@@ -293,49 +292,51 @@ for (const map of values.map) {
       await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(true)')
       const spots = await run(look)
       await run(show, true, false)
-      const forms = [0, enhance & 0xff0] // Without the light, which also falls on the ground beside it
-      const plain = await shoot(forms, 60)
+      const forms = [0, ...enhances.map(enhance => enhance & 0xff0)] // Without the light, which also falls on the ground beside it
+      const plain = await shoot(forms, 240)
       await run(show, false, false)
       const empty = await shoot(forms)
       await run(show, true, true)
-      const both = await shoot([0, enhance])
-      const picture = `${map}-${values.part.replace('/', 'of')}-${number}.png`
-      writeFileSync(join(values.out, picture), Buffer.from((await screen.evaluate(drawBeside, { numbers: [0, enhance], seconds: 0 })).png, 'base64'))
+      const all = await shoot([0, ...enhances]), picture = `${map}-${values.part.replace('/', 'of')}-${number}.png`
+      writeFileSync(join(values.out, picture), Buffer.from((await screen.evaluate(drawBeside, { numbers: [0, ...enhances], seconds: 0 })).png, 'base64'))
 
-      const rgbs = [partOf(both, 0), partOf(both, 1)] as const, labs = [labOf(rgbs[0]), labOf(rgbs[1])] as const
-      const masks = [maskOf(labOf(partOf(plain, 0)), labOf(partOf(empty, 0)), spots), maskOf(labOf(partOf(plain, 1)), labOf(partOf(empty, 1)), spots)] as const
-      spots.forEach(({ name, points }, i) => {
+      const [own, ...others] = [0, ...enhances].map((_, k) => ({ rgb: partOf(all, k), lab: labOf(partOf(all, k)), mask: maskOf(labOf(partOf(plain, k)), labOf(partOf(empty, k)), spots) }))
+      others.forEach((other, which) => spots.forEach(({ name, points }, i) => {
+        const rgbs = [own!.rgb, other.rgb] as const, labs = [own!.lab, other.lab] as const, masks = [own!.mask, other.mask] as const
         if (masks.some(({ sizes }) => sizes[i]! < 30 * ratio * ratio)) return console.log(`${map}: ${name} is not to be seen`)
         const of = <T>(act: (lab: Float32Array, owner: Uint16Array, box: Box) => T): [T, T] => [0, 1].map(k => act(labs[k]!, masks[k]!.owner, masks[k]!.boxes[i]!)) as [T, T]
         const box = masks[1].boxes[i]!, paint = paintOf(rgbs, masks.map(({ owner }) => owner), i + 1, box, points)
-        units.push({ name, picture, box, numbers: of((lab, owner, box) => measure(lab, owner, i + 1, box)).map((numbers, k) => ({ ...numbers, ...paint[k]! })) as [Numbers, Numbers], nearest: [NaN, NaN], cuts: of((lab, owner, box) => cut(name, lab, owner, i + 1, box)), sizes: [masks[0].sizes[i]!, masks[1].sizes[i]!] })
-      })
+        found[which]!.push({ name, picture, box, numbers: of((lab, owner, box) => measure(lab, owner, i + 1, box)).map((numbers, k) => ({ ...numbers, ...paint[k]! })) as [Numbers, Numbers], nearest: [NaN, NaN], cuts: of((lab, owner, box) => cut(name, lab, owner, i + 1, box)), sizes: [masks[0].sizes[i]!, masks[1].sizes[i]!] })
+      }))
     }
   } finally {
     await game.close()
   }
-  if (values.near) {
-    // The worst first: by how much rougher it got, and by what shines that did not
-    const worse = ({ numbers: [was, is] }: Unit): number => (is.rough + 1) / (was.rough + 1) + 5 * is.sparks + 2 * Math.max(0, is.white - was.white)
-    units.sort((a, b) => worse(b) - worse(a))
-    console.log(`${map}: ${units.length} of them. worse, rough ${names.join(' > ')}, sparks and white in hundredths, outline seen ${names.join(' > ')}`)
-    for (const unit of units) {
-      const { name, picture, numbers: [was, is] } = unit
-      console.log(`  ${worse(unit).toFixed(2)}  ${was.rough.toFixed(1)} > ${is.rough.toFixed(1)}  ${(100 * is.sparks).toFixed(1)}  ${(100 * was.white).toFixed(1)} > ${(100 * is.white).toFixed(1)}  ${(1 - was.lost).toFixed(2)} > ${(1 - is.lost).toFixed(2)}  ${name} ${picture}`)
+  found.forEach((units, number) => {
+    const beside = `${map}, ${enhances[number]!.toString(16).padStart(3, '0')}`, file = `${map}${number > 0 ? `-${number}` : ''}`
+    if (values.near) {
+      // The worst first: by how much rougher it got, and by what shines that did not
+      const worse = ({ numbers: [was, is] }: Unit): number => (is.rough + 1) / (was.rough + 1) + 5 * is.sparks + 2 * Math.max(0, is.white - was.white)
+      units.sort((a, b) => worse(b) - worse(a))
+      console.log(`${beside}: ${units.length} of them. worse, rough ${names.join(' > ')}, sparks and white in hundredths, outline seen ${names.join(' > ')}`)
+      for (const unit of units) {
+        const { name, picture, numbers: [was, is] } = unit
+        console.log(`  ${worse(unit).toFixed(2)}  ${was.rough.toFixed(1)} > ${is.rough.toFixed(1)}  ${(100 * is.sparks).toFixed(1)}  ${(100 * was.white).toFixed(1)} > ${(100 * is.white).toFixed(1)}  ${(1 - was.lost).toFixed(2)} > ${(1 - is.lost).toFixed(2)}  ${name} ${picture}`)
+      }
+      writeFileSync(join(values.out, `${file}-${part}of${parts}.json`), JSON.stringify(units.map(({ cuts, nearest, ...unit }) => unit), null, 1))
+      return
     }
-    writeFileSync(join(values.out, `${map}-${part}of${parts}.json`), JSON.stringify(units.map(({ cuts, nearest, ...unit }) => unit), null, 1))
-    continue
-  }
-  for (const unit of units) unit.nearest = [0, 1].map(k => Math.min(...units.filter(other => other !== unit && farApart(other.cuts[0], unit.cuts[0]) > 3).map(other => farApart(other.cuts[k as 0 | 1], unit.cuts[k as 0 | 1])))) as [number, number]
-  console.log(`${map}: ${units.length} units, the middle one. ${names.join(' / ')}`)
-  const rows = { outline: (unit: Unit, k: 0 | 1) => unit.numbers[k].outline, within: (unit: Unit, k: 0 | 1) => unit.numbers[k].within, over: (unit: Unit, k: 0 | 1) => unit.numbers[k].over, lost: (unit: Unit, k: 0 | 1) => 1 - unit.numbers[k].lost, nearest: (unit: Unit, k: 0 | 1) => unit.nearest[k], rough: (unit: Unit, k: 0 | 1) => unit.numbers[k].rough, size: (unit: Unit, k: 0 | 1) => unit.sizes[k] }
-  const most: { [name: string]: number } = { rough: 0.15, size: 0.02 } // Of these more is worse.
-  for (const [name, of] of Object.entries(rows)) {
-    const changes = units.map(unit => ({ name: unit.name, before: of(unit, 0), after: of(unit, 1), change: of(unit, 1) / of(unit, 0) - 1 })).sort((a, b) => a.change - b.change)
-    if (name in most) changes.reverse()
-    const worse = changes.filter(({ change }) => (name in most ? change > most[name]! : change < -0.05))
-    const label = name === 'lost' ? 'outline that is seen' : name
-    console.log(`  ${label.padEnd(21)}${middleOf(changes.map(({ before }) => before)).toFixed(2)} / ${middleOf(changes.map(({ after }) => after)).toFixed(2)}, change ${(100 * middleOf(changes.map(({ change }) => change))).toFixed(1)} %; ${name in most ? `more by over ${100 * most[name]!} %` : 'worse by more than 5 %'}: ${worse.length}${worse.length > 0 ? `, most ${worse.slice(0, 6).map(({ name, before, after }) => `${name} ${before.toFixed(2)} > ${after.toFixed(2)}`).join(', ')}` : ''}`)
-  }
-  writeFileSync(join(values.out, `${map}.json`), JSON.stringify(units.map(({ cuts, ...unit }) => unit), null, 1))
+    for (const unit of units) unit.nearest = [0, 1].map(k => Math.min(...units.filter(other => other !== unit && farApart(other.cuts[0], unit.cuts[0]) > 3).map(other => farApart(other.cuts[k as 0 | 1], unit.cuts[k as 0 | 1])))) as [number, number]
+    console.log(`${beside}: ${units.length} units, the middle one. ${names.join(' / ')}`)
+    const rows = { outline: (unit: Unit, k: 0 | 1) => unit.numbers[k].outline, within: (unit: Unit, k: 0 | 1) => unit.numbers[k].within, over: (unit: Unit, k: 0 | 1) => unit.numbers[k].over, lost: (unit: Unit, k: 0 | 1) => 1 - unit.numbers[k].lost, nearest: (unit: Unit, k: 0 | 1) => unit.nearest[k], rough: (unit: Unit, k: 0 | 1) => unit.numbers[k].rough, size: (unit: Unit, k: 0 | 1) => unit.sizes[k] }
+    const most: { [name: string]: number } = { rough: 0.15, size: 0.02 } // Of these more is worse.
+    for (const [name, of] of Object.entries(rows)) {
+      const changes = units.map(unit => ({ name: unit.name, before: of(unit, 0), after: of(unit, 1), change: of(unit, 1) / of(unit, 0) - 1 })).sort((a, b) => a.change - b.change)
+      if (name in most) changes.reverse()
+      const worse = changes.filter(({ change }) => (name in most ? change > most[name]! : change < -0.05))
+      const label = name === 'lost' ? 'outline that is seen' : name
+      console.log(`  ${label.padEnd(21)}${middleOf(changes.map(({ before }) => before)).toFixed(2)} / ${middleOf(changes.map(({ after }) => after)).toFixed(2)}, change ${(100 * middleOf(changes.map(({ change }) => change))).toFixed(1)} %; ${name in most ? `more by over ${100 * most[name]!} %` : 'worse by more than 5 %'}: ${worse.length}${worse.length > 0 ? `, most ${worse.slice(0, 6).map(({ name, before, after }) => `${name} ${before.toFixed(2)} > ${after.toFixed(2)}`).join(', ')}` : ''}`)
+    }
+    writeFileSync(join(values.out, `${file}.json`), JSON.stringify(units.map(({ cuts, ...unit }) => unit), null, 1))
+  })
 }

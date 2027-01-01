@@ -676,7 +676,8 @@ void main() {
     sum += part2 * max(0., 1. - square / (numbers.z * numbers.z));
     close += part2 * max(0., 1. - square / 25.);
   }
-  pixel.g = max(.25, (1. - min(sum / 12. * 1.2, 1.)) * (1. - min(close / 12. * 2., .4)));
+  // A dark unit on bright ground is found by its outline, so the ground beside it gets only a little darker (tools/draw/outline.ts).
+  pixel.g = max(.4, (1. - min(sum / 12. * .85, 1.)) * (1. - min(close / 12. * 1.4, .28)));
 }";
 
 const SMOOTH: &str = "void main() {
