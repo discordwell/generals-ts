@@ -27,6 +27,11 @@ export const isTread = (mesh: Pick<MeshClass, 'Get_Name' | 'Get_Material_Info'>)
   const material = /\.TREADS/i.test(mesh.Get_Name()) ? mesh.Get_Material_Info() : null
   return material !== null && Array.from({ length: material.Vertex_Material_Count() }, (_, i) => material.Peek_Vertex_Material(i).Peek_Mapper()).some(mapper => mapper?.Mapper_ID() === TextureMapperClass_MAPPER_ID_LINEAR_OFFSET)
 }
+/** Whether a module of such a thing moves the tracks of its model (updateTreadObjects). Wrecks of tanks have none, nor have the tanks of some scenes: their tracks run on by themselves, as the file of the model says. */
+export function movesTracks(template: Pick<ThingTemplate, 'getDrawModuleInfo'> | null): boolean {
+  const modules = template?.getDrawModuleInfo()
+  return !modules || Array.from({ length: modules.getCount() }, (_, i) => modules.getNthData(i) as unknown as { m_treadAnimationRate?: number }).some(({ m_treadAnimationRate = 0 }) => m_treadAnimationRate !== 0)
+}
 /** Behind the name of the model, or alone */
 const HOUSECOLOR = /^([^.]*\.)?HOUSECOLOR/i
 const ball = new SphereClass()
@@ -116,7 +121,8 @@ export class CrateModels {
     if (last && (last.isControlled || !tree?.Is_Held) && last.parts === robj.Get_Num_Sub_Objects()) return last
     // The colour of its player makes no other model, but its size does, and the engine calls all sizes by one name. A dark spot below it is a matter of what it belongs to.
     const spot = template?.getShadowType() === ShadowType.SHADOW_DECAL ? [template.getShadowTextureName(), template.getShadowSizeX(), template.getShadowSizeY(), template.getShadowOffsetX(), template.getShadowOffsetY()] : ''
-    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}`, held = `${name} held`
+    const runsOn = this.partsOf(robj).some(part => part.Class_ID() === RenderObjClass_CLASSID_MESH && isTread(part as MeshClass)) && !movesTracks(template)
+    const name = `${robj.Get_Name()} ${this.sizeOf(robj, tree)} ${robj.Get_Num_Sub_Objects()} ${spot}${runsOn ? ' runs on' : ''}`, held = `${name} held`
     // One whose bones can be held does for one that nobody holds yet.
     const isControlled = tree !== null && ((isHeld ?? tree.Is_Held) || this.known.has(held)), key = isControlled ? held : name
     let known = this.known.get(key)
@@ -253,7 +259,7 @@ export class CrateModels {
     words.words(parts.length)
     parts.forEach((part, number) => {
       if (part.Class_ID() !== RenderObjClass_CLASSID_MESH) return words.words(0, 0, 0, 0, 0, 0) // It has no triangles.
-      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads, (plainParts?.[number] ?? part) as MeshClass, template?.getShadowType() === ShadowType.SHADOW_DECAL)
+      this.writeMesh(words, part as MeshClass, part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), number, treads, (plainParts?.[number] ?? part) as MeshClass, template)
     })
     return this.isWhole
   }
@@ -268,7 +274,8 @@ export class CrateModels {
     words.numbers([template.getShadowSizeX() || 2 * box.Extent.X, template.getShadowSizeY() || 2 * box.Extent.Y, template.getShadowOffsetX(), template.getShadowOffsetY()])
   }
 
-  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number], plain: MeshClass, isSoldier: boolean): void {
+  private writeMesh(words: Words, mesh: MeshClass, bone: number, number: number, treads: [number, number], plain: MeshClass, template: ThingTemplate | null): void {
+    const isSoldier = template?.getShadowType() === ShadowType.SHADOW_DECAL
     const model = mesh.Peek_Model(), plainModel = plain.Peek_Model()
     const vertices = model.Get_Vertex_Count()
     const triangles = model.Get_Polygon_Count()
@@ -278,7 +285,7 @@ export class CrateModels {
     const own = name.slice(name.indexOf('.') + 1)
     const casts = !(mesh.Is_Alpha() || mesh.Is_Translucent()) || model.Get_Flag(FlagsType.CAST_SHADOW) !== 0
     let flags = (isSkin ? SKIN : 0) | (model.Get_Flag(FlagsType.SORT) ? SORT : 0) | (casts ? CASTS : 0) | (HOUSECOLOR.test(name) ? HOUSE_COLOUR : 0)
-    if (isTread(mesh)) {
+    if (isTread(mesh) && movesTracks(template)) {
       const side = /^TREADSR/i.test(own) ? 1 : 0
       flags |= side ? TREAD_RIGHT : TREAD_LEFT
       treads[side] = number
