@@ -86,6 +86,9 @@ pub fn startNewGame(
     game.checkForDuplicateColors(&rules);
     let locked = files.readFile(GENERALS).map(|file| lockedSides(&file)).unwrap_or_default();
     game.populateRandomSideAndColor(&rules, &locked, &mut random);
+    if !game.haveSidesAndColors(&rules) {
+        return Err("there is no side or no colour that a player can have".into());
+    }
     let places = placesOf(&ground, game.m_slot.len());
     if places.is_empty() && game.m_slot.iter().any(|slot| slot.isOccupied()) {
         return Err("the map has no place where a player begins".into());

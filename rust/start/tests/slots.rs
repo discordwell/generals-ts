@@ -120,3 +120,15 @@ fn who_watches_keeps_nobody_out() {
     places.sort();
     assert_eq!(places, [0, 1])
 }
+
+/// A mod may have none that a player can begin with.
+#[test]
+fn without_any_side_or_colour_nobody_has_one_and_the_drawing_ends() {
+    let mut game = game("CE,-1,-1,-1,0:X:X:X:X:X:X:X").unwrap();
+    let mut random = RandomValue::default();
+    random.InitRandom(5);
+    game.populateRandomSideAndColor(&Rules::default(), &[], &mut random);
+    assert!(!game.haveSidesAndColors(&Rules::default()));
+    game.populateRandomSideAndColor(&rules(), &[], &mut random);
+    assert!(game.haveSidesAndColors(&rules()))
+}

@@ -6,7 +6,7 @@ import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
   CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WaterTracksRenderSystem, Win32BIGFileSystem, WorldHeightMap,
-  XferDisk, XferLoad, aroundTrack, normalizeAngle, ref,
+  XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
 import { ChunkLoadClass, MemoryFile } from '../src/formats/chunkio.ts'
@@ -333,4 +333,23 @@ test('a packed map that has nothing but tables in it ends soon', () => {
   const start = performance.now()
   assert.equal(CompressionManager.decompressData(Buffer.concat([Buffer.from('NOX\0'), int(1000), bytes]), bytes.length + 8, new Uint8Array(1000), 1000), 0)
   assert.ok(performance.now() - start < 1000)
+})
+
+test('a mod with fewer colours than players, or without a side to begin with, does not draw for ever', () => {
+  const slots = Array.from({ length: 8 }, () => ({ color: -1, side: -1 }))
+  const game = standIn<NonNullable<Parameters<typeof populateRandomSideAndColor>[0]>>({
+    getNumPlayers: () => slots.length, oldFactionsOnly: () => false, isColorTaken: (color: number) => slots.some(slot => slot.color === color),
+    getSlot: (i: number) => slots[i] ? { isOccupied: () => true, getPlayerTemplate: () => slots[i]!.side, setPlayerTemplate: (side: number) => void (slots[i]!.side = side), getColor: () => slots[i]!.color, setColor: (color: number) => void (slots[i]!.color = color) } : null,
+  })
+  const mod = (building: string, colors = 3): void => {
+    G.TheMultiplayerSettings = standIn<typeof G.TheMultiplayerSettings>({ getNumColors: () => colors })
+    G.ThePlayerTemplateStore = standIn<typeof G.ThePlayerTemplateStore>({ getPlayerTemplateCount: () => 1, getNthPlayerTemplate: (i: number) => i === 0 ? { getStartingBuilding: () => building, isOldFaction: () => true, getName: () => 'A', getSide: () => 'A' } : null })
+  }
+  mod('')
+  assert.throws(() => populateRandomSideAndColor(game), /no side/)
+  mod('base', 0)
+  assert.throws(() => populateRandomSideAndColor(game), /no colour/)
+  mod('base')
+  populateRandomSideAndColor(game)
+  assert.deepEqual([0, 1, 2].map(color => slots.filter(slot => slot.color === color).length).sort(), [2, 3, 3])
 })

@@ -228,6 +228,7 @@ export function populateRandomSideAndColor(game: GameInfo | null): void {
     // clean up random factions
     let playerTemplateIdx = slot.getPlayerTemplate()
     while (playerTemplateIdx !== PLAYERTEMPLATE_OBSERVER && (playerTemplateIdx < 0 || playerTemplateIdx >= G.ThePlayerTemplateStore!.getPlayerTemplateCount())) {
+      if (startSlots.length === 0) throw new Error('INI_INVALID_DATA: there is no side that a player can have')
       // our RNG is basically shit -- horribly nonrandom at the start of the sequence.
       // get a few values at random to get rid of the dreck.
       // there's no mathematical basis for this, but empirically, it helps a lot.
@@ -242,9 +243,14 @@ export function populateRandomSideAndColor(game: GameInfo | null): void {
 
     let colorIdx = slot.getColor()
     if (colorIdx < 0 || colorIdx >= G.TheMultiplayerSettings!.getNumColors()) {
+      const colors = G.TheMultiplayerSettings!.getNumColors()
+      if (colors < 1) throw new Error('INI_INVALID_DATA: there is no colour that a player can have')
+      const users = (color: number): number => Array.from({ length: MAX_SLOTS }, (_, n) => game.getSlot(n)?.getColor()).filter(its => its === color).length
+      // Not in the C++: a mod can have fewer colours than there are players. Then none is taken that no other one has less often.
+      const least = Math.min(...Array.from({ length: colors }, (_, color) => users(color)))
       while (colorIdx === -1) {
-        colorIdx = GameLogicRandomValue(0, G.TheMultiplayerSettings!.getNumColors() - 1)
-        if (game.isColorTaken(colorIdx)) colorIdx = -1
+        colorIdx = GameLogicRandomValue(0, colors - 1)
+        if (users(colorIdx) > least) colorIdx = -1
       }
       slot.setColor(colorIdx)
     }

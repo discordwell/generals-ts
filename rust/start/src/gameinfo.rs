@@ -273,7 +273,7 @@ impl GameInfo {
             if !self.m_slot[i].isOccupied() {
                 continue;
             }
-            if !self.m_slot[i].isObserver() && !(0..sides.len() as i32).contains(&self.m_slot[i].m_playerTemplate) {
+            if !self.m_slot[i].isObserver() && !(0..sides.len() as i32).contains(&self.m_slot[i].m_playerTemplate) && !startSlots.is_empty() {
                 // our RNG is basically shit -- horribly nonrandom at the start of the sequence. get a few values at random to get rid of the dreck.
                 // there's no mathematical basis for this, but empirically, it helps a lot.
                 for _ in 0..random.GetGameLogicRandomSeed() % 7 {
@@ -281,7 +281,7 @@ impl GameInfo {
                 }
                 self.m_slot[i].m_playerTemplate = startSlots[random.GameLogicRandomValue(0, 1000) as usize % startSlots.len()] as i32
             }
-            if !(0..colors).contains(&self.m_slot[i].m_color) {
+            if !(0..colors).contains(&self.m_slot[i].m_color) && colors > 0 {
                 self.m_slot[i].m_color = loop {
                     let color = random.GameLogicRandomValue(0, colors - 1);
                     if !self.isColorTaken(color, colors) {
@@ -290,6 +290,12 @@ impl GameInfo {
                 }
             }
         }
+    }
+    /// Whoever plays has a side and a colour. He has none where the rules of a mod have no side to begin with, or no colours.
+    pub fn haveSidesAndColors(&self, rules: &Rules) -> bool {
+        let (sides, colors) = (rules.ThePlayerTemplateStore.iter().count() as i32, rules.TheMultiplayerSettings.colorsFor(self.m_slot.len()).len() as i32);
+        let has = |slot: &GameSlot| (0..colors).contains(&slot.m_color) && (slot.isObserver() || (0..sides).contains(&slot.m_playerTemplate));
+        self.m_slot.iter().filter(|slot| slot.isOccupied()).all(has)
     }
     /// `places`: where the map has room for a player each, as far as it says so.
     pub fn populateRandomStartPosition(&mut self, places: &[Option<(Real, Real)>], random: &mut RandomValue) {
