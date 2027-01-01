@@ -145,18 +145,20 @@ impl Puffs {
     /// than wheels make: `off_ground`.
     pub fn dusty(&self, puff: &Puff, ground: Option<&Ground>) -> [u8; 4] {
         let [r, g, b, alpha] = puff.colour;
-        let is_dust = |theirs: &Theirs| theirs.kind == Kind::Dust as u32 || theirs.kind == Kind::Earth as u32;
+        let theirs = self
+            .theirs
+            .get(puff.picture as usize)
+            .and_then(Option::as_ref)
+            .filter(|theirs| theirs.kind == Kind::Dust as u32 || theirs.kind == Kind::Earth as u32);
         if puff.picture == LUMP {
             return puff.colour;
         }
-        let is_brown = r >= g
-            && g >= b
-            && r as u32 >= b as u32 * 6 / 5
-            && self.theirs.get(puff.picture as usize).is_some_and(|theirs| theirs.as_ref().is_some_and(is_dust));
-        let Some(Dust { colour, much: Some(much), .. }) = ground.filter(|_| is_brown).and_then(|ground| ground.dust_at(puff.place)) else {
-            return self.colour_of(puff.colour);
-        };
-        off_ground([r, g, b, alpha], puff.size, colour, much)
+        let is_brown = r >= g && g >= b && r as u32 >= b as u32 * 6 / 5;
+        let (Some(theirs), Some(ground)) = (theirs.filter(|_| is_brown), ground) else { return self.colour_of(puff.colour) };
+        let Some(Dust { colour, much: Some(much), .. }) = ground.dust_at(puff.place) else { return self.colour_of(puff.colour) };
+        // Its picture has a colour too, which goes, and the light of an evening or a night colours it as it does the ground.
+        let (hue, light) = (even(theirs.colour), even(ground.light()));
+        off_ground([r, g, b, alpha], puff.size, std::array::from_fn(|k| colour[k] * light[k] / hue[k].max(0.3)), much)
     }
 
     pub fn is_there(&self) -> bool {
@@ -170,6 +172,12 @@ impl Puffs {
         gl::uniform1i(puffs, UNIT as i32);
         gl::uniform4fv(ours, &self.rows);
     }
+}
+
+/// A colour without its brightness
+fn even(colour: [f32; 3]) -> [f32; 3] {
+    let bright = (0.3 * colour[0] + 0.59 * colour[1] + 0.11 * colour[2]).max(0.01);
+    colour.map(|k| k / bright)
 }
 
 /// From this size on a cloud is no longer all of the ground on which it lies, and from that on not at all: a tank is 20 long.

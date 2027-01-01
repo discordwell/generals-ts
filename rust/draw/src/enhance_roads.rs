@@ -13,8 +13,8 @@ use crate::scene::View;
 
 /// So many cells of the map lie on a side of a square that is in sight or is not
 const SQUARE: u32 = 16;
-/// So far beside a road the ground is looked at, in cells: at each second one
-const BESIDE: i32 = 6;
+/// So far beside a road the ground is looked at, in cells
+const BESIDE: u32 = 6;
 
 /// A cell of the map with some road on it
 #[repr(C)]
@@ -77,13 +77,23 @@ impl Roads {
             (many * 255 / 16) as u8
         };
         let head = ground.head;
+        // How many cells with sand lie below and left of each corner: so a square is counted at once, however many roads there are.
+        let wide = head.columns as usize;
+        let mut sums = vec![0u32; wide * head.rows as usize];
+        for row in 1..head.rows as usize {
+            let mut line = 0;
+            for column in 1..wide {
+                let place = [column - 1, row - 1].map(|k| (k as f32 + 0.5 - head.border as f32) * head.cell);
+                line += (ground.loose(place) == Loose::Sand) as u32;
+                sums[row * wide + column] = sums[(row - 1) * wide + column] + line;
+            }
+        }
         let sandy = |corner: [u32; 2]| {
-            let place = |k: usize, by: i32| (corner[k] as i32 + by - head.border as i32) as f32 * head.cell + 0.5 * head.cell;
-            let all = BESIDE.pow(2) as u32;
-            let many = (0..all as i32)
-                .filter(|k| ground.loose([place(0, 2 * (k % BESIDE) - BESIDE), place(1, 2 * (k / BESIDE) - BESIDE)]) == Loose::Sand)
-                .count() as u32;
-            (many * 255 / all) as u8
+            let [[left, right], [low, top]] =
+                [(corner[0], head.columns), (corner[1], head.rows)].map(|(at, most)| [at.saturating_sub(BESIDE), (at + BESIDE).min(most - 1)]);
+            let sum = |column: u32, row: u32| sums[row as usize * wide + column as usize];
+            let many = sum(right, top) + sum(left, low) - sum(left, top) - sum(right, low);
+            (many * 255 / (4 * BESIDE * BESIDE)) as u8
         };
         let mut squares: BTreeMap<[u32; 2], Vec<Row>> = BTreeMap::new();
         for &cell in quarters.keys() {

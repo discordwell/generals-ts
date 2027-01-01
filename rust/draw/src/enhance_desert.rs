@@ -18,7 +18,7 @@ const SWELLS: [f32; 2] = [14.0, -17.0];
 const HIGH: f32 = 2.2;
 
 /// A slope of one is so much brighter or darker than level ground.
-const SHOWN: &str = ".75";
+const SHOWN: &str = ".7";
 
 /// How often `wide` lies on a unit with the wind and across it, where sand runs out in tongues
 pub const AWAY: &str = "vec2(.006, .031)";
@@ -52,8 +52,8 @@ uniform vec4 desert; // `say`
 /// How much sand there is, how much baked earth, and how much grass
 vec3 dryOf(vec4 kind[4]) { return vec3(kind[3].x == SAND || kind[3].x == DUNES, kind[3].x == EARTH, kind[3].x == GRASS); }
 
-/// A low sun shows each form of the sand, a high one hardly any, and between clouds and sky still less: so much steeper it is for the light.
-float shown() { return clamp(SHOWN * sun.z / max(sun.w * length(sun.xy), .05), .8, 3.5); }
+/// A low sun shows each form of the sand, a high one hardly any, and neither does one that shines along the crests: so much steeper it is for the light.
+float shown() { return clamp(SHOWN * sun.z / max(sun.w * max(abs(dot(sun.xy, WIND)), .35 * length(sun.xy)), .05), .8, 3.5); }
 
 /// Where sand meets something else it runs out in tongues that lie with the wind.
 float streaked(float ragged) { return .5 * ragged + 1.1 * (texture(wide, vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x))) * AWAY).w - .5); }
