@@ -5,6 +5,9 @@ import { Pace } from '../net/pace.ts'
 import { Guest } from '../seen/guest.ts'
 import { GONE, type Heard, NEW, Parted } from '../seen/letter.ts'
 
+/** The number of whoever only looks on: he is on every side, and nobody's owner (rust/door/src/capture.rs). */
+export const WATCHER = 127
+
 const PERIOD = 1000 / 30
 /** So many frames go on without a letter: what moves goes on as it went. Then all stands still. */
 const ALONE = 6

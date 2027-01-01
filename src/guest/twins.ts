@@ -16,7 +16,7 @@ import { ahead, DRIFT, F, PLACE, TURN } from '../seen/row.ts'
 import type { Shown } from '../seen/guest.ts'
 import { M, NOBODY } from '../seen/world.ts'
 import { type Scene, sayHeard } from './heard.ts'
-import type { Letters } from './letters.ts'
+import { type Letters, WATCHER } from './letters.ts'
 import { Lists } from './lists.ts'
 import { Out } from './out.ts'
 
@@ -30,6 +30,9 @@ const SEEMS = { STATUS: 0, DISABLED: 4, BONUS: 8, TURRET: 9, PITCH: 10 } as cons
 const OF_THINGS = [NOTE.STATE, NOTE.PRODUCTION, NOTE.POWERS, NOTE.WEAPONS, NOTE.SEEMS, NOTE.DISGUISE, NOTE.PARKING, NOTE.BOXES, NOTE.HOLE]
 /** Steps of a turn in which the barrel of a gun goes up */
 const PITCHES = 64
+
+/** What part of its health a thing has: a host tells it in finer steps to those on its side, and to whoever watches. `reader`: for whom the letters are, a player's number or WATCHER. */
+export const healthOf = (row: Int32Array, reader: number, isOnHisSide: boolean): number => row[F.HEALTH]! / (isOnHisSide || reader === WATCHER ? WHOLE : BAR)
 
 const SPEEDS = 32, CLIMBS = 8, TURNS = 2 * Math.PI
 /** The bar over somebody else's has so many steps (src/seen/row.ts). */
@@ -430,7 +433,7 @@ export class LetterTwins {
       if (isNew || row[F.HEALTH] !== before![F.HEALTH] || row[F.LEVEL] !== before![F.LEVEL] || state) {
         mask |= HEALTH
         const most = this.words(known, STATE.MOST) || this.mostOf(row[F.LOOK]!)
-        out.real(row[F.HEALTH]! / (isOwn ? WHOLE : BAR) * most)
+        out.real(healthOf(row, this.letters.player, isOwn) * most)
         out.real(most)
       }
       if (isNew || state || seems || row[F.MARKS] !== before![F.MARKS] || row[F.BUILT] !== before![F.BUILT] || row[F.HIGH] !== before![F.HIGH]) {
@@ -539,7 +542,7 @@ export class LetterTwins {
 
   private isOnHisSide(owner: number, local: Player): boolean {
     const player = this.playerOf(owner)
-    return player === local || local.isPlayerObserver() || (owner !== NOBODY && player.getRelationship(local.getDefaultTeam()) === Relationship.ALLIES)
+    return player === local || (owner !== NOBODY && player.getRelationship(local.getDefaultTeam()) === Relationship.ALLIES)
   }
 
   private mostOf(look: number): number {

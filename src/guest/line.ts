@@ -4,7 +4,7 @@ import { GameMessage_Type, GameMessageArgumentDataType, orderFromBytes, orderToB
 import type { HostedLine, HostedPlayer, News } from '../net/hosted.ts'
 import type { FrameEntry, Line, LineEvent } from '../net/line.ts'
 import { cleanLine } from '../net/words.ts'
-import type { Letters } from './letters.ts'
+import { type Letters, WATCHER } from './letters.ts'
 
 const T = GameMessage_Type
 /** What these change only this page shows: they count at once. */
@@ -12,8 +12,6 @@ const AT_ONCE: ReadonlySet<GameMessage_Type> = new Set([T.MSG_CREATE_SELECTED_GR
 /** The host says himself how his units shall answer, and hears each second of it otherwise. */
 const isAtOnce = (type: GameMessage_Type): boolean => AT_ONCE.has(type) || (type >= T.MSG_CREATE_TEAM0 && type <= T.MSG_ADD_TEAM9)
 
-/** The number of whoever only looks on: he is on every side, and nobody's owner (rust/door/src/capture.rs). */
-const WATCHER = 127
 /** Whose letters come: the player's in the engine */
 export const readerOf = ({ me, players }: Pick<Extract<News, { kind: 'setup' }>, 'me' | 'players'>): number => players.find(({ slot }) => slot === me)?.index ?? WATCHER
 

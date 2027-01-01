@@ -15,7 +15,8 @@ import { connect, createServer, type Socket } from 'node:net'
 import { createInterface } from 'node:readline'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { Clock, G, GameMessage_Type, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { Clock, Coord3D, G, GameMessage_Type, GlobalDataFile, HeadlessGameEngine, KindOfType, mountFolder, type Object as Thing, setStringInRegistry, Version } from '../src/engine/all.ts'
+import { WATCHER } from '../src/guest/letters.ts'
 import { GuestMatch } from '../src/guest/match.ts'
 import { abreast } from '../src/net/abreast.ts'
 import { HostedLine } from '../src/net/hosted.ts'
@@ -67,8 +68,9 @@ const bad = await new Promise<number>(done => proxy.listen(0, '127.0.0.1', () =>
 
 // The one who watches: he reads, and has no engine.
 const bytesOf = (ticket: string): Uint8Array => Uint8Array.from({ length: 16 }, (_, i) => parseInt(ticket.slice(2 * i, 2 * i + 2), 16))
-const WATCHER = 127, watches = new HostedLine([abreast(`ws://127.0.0.1:${port}/play`)], bytesOf([...tickets].find(([slot]) => slot !== '0')![1]))
+const watches = new HostedLine([abreast(`ws://127.0.0.1:${port}/play`)], bytesOf([...tickets].find(([slot]) => slot !== '0')![1]))
 let truth: Guest | null = null
+const countOfTruth = (): number => truth?.shown.size ?? 0
 function watch(now: number): void {
   watches.step(now)
   const { setup } = watches
@@ -98,8 +100,10 @@ Object.assign(G.TheWritableGlobalData!, { m_playIntro: false, m_afterIntro: fals
 const guest = GuestMatch.at([`ws://127.0.0.1:${bad}/play`], tickets.get('0')!, () => {}), logic = G.TheGameLogic!
 guest.twins.allAwake = true
 
-interface Counts { frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number }
-const counts: Counts = { frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0 }, times: number[] = []
+/** What he looks at comes first in the letters, and has to be right however much is told of the rest. */
+const VIEW = 500
+interface Counts { near: number; nearLost: number; ages: number[];  frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number }
+const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0 }, times: number[] = []
 /** So many distances are enough to say how far off they are, and a long match is looked at for what the page keeps. */
 const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
@@ -118,7 +122,7 @@ const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
 const looked: { frame: number; x: number; y: number; range: number }[] = []
 function witness(): void {
   const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
-  if (Math.abs(all.frame - frame) > 12 || me.isPlayerObserver() || !me.isPlayerActive()) return
+  if (Math.abs(all.frame - frame) > 12 || guest.letters!.player === WATCHER || !me.isPlayerActive()) return
   // Where somebody has looked stays open for a while after he has gone.
   while (looked.length > 0 && looked[0]!.frame < frame - G.TheWritableGlobalData!.m_unlookPersistDuration - 30) looked.shift()
   for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
@@ -153,6 +157,8 @@ function compare(): void {
   for (const shown of all.shown.values()) near.set(shown.row[F.LOOK]!, [...near.get(shown.row[F.LOOK]!) ?? [], shown])
   const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE
   const me = G.ThePlayerList!.getLocalPlayer()!
+  const middle = new Coord3D()
+  G.TheTacticalView!.getPosition(middle)
   let own = 0
   for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) {
     const name = guest.twins.nameOf(it.getID())
@@ -167,7 +173,14 @@ function compare(): void {
       const far = Math.hypot(at(shown, 0) - pos.x, at(shown, 1) - pos.y)
       if (far < best && shown.row[F.OWNER] === mine[F.OWNER]) [best, other] = [far, shown]
     }
-    if (!other || best > 40) counts.lost++
+    const isNear = Math.hypot(pos.x - middle.x, pos.y - middle.y) < VIEW
+    if (isNear) counts.near++
+    if (isNear && (!other || best > 40)) counts.nearLost++
+    if (counts.ages.length < MOST_KEPT && mine[F.SPEED]! > 0) counts.ages.push(frame - guest.letters!.guest!.shown.get(name)!.frame)
+    if (!other || best > 40) {
+      counts.lost++
+      wrong(`nowhere near one of its kind, ${it.getContainedBy() ? 'inside of somebody' : 'outside'}, ${best === Infinity ? 'and there is none' : 'the next one is far'}`, guest.letters!.guest!.shown.get(name)!, pos.x, pos.y)
+    }
     else {
       if (counts.far.length < MOST_KEPT) counts.far.push(best)
       const body = it.getBodyModule(), ratio = body && body.getMaxHealth() > 0 ? body.getHealth() / body.getMaxHealth() : 0
@@ -216,7 +229,7 @@ while (performance.now() < end) {
   if (Number(values.tell) > 0 && now - toldAt > 1000 * Number(values.tell)) {
     toldAt = now
     const { heapUsed, arrayBuffers } = process.memoryUsage()
-    console.log(`second ${((now - began) / 1000).toFixed(0)}: ${(heapUsed / 1e6).toFixed(0)} MB of objects, ${(arrayBuffers / 1e6).toFixed(0)} of buffers, ${logic.m_objVector.length} numbers of things`)
+    console.log(`second ${((now - began) / 1000).toFixed(0)}: ${(heapUsed / 1e6).toFixed(0)} MB of objects, ${(arrayBuffers / 1e6).toFixed(0)} of buffers, ${logic.m_objVector.length} numbers of things; the letters have told him of ${guest.letters?.guest?.shown.size ?? 0} and the one who watches beside him of ${countOfTruth()}`)
     tellPace()
   }
   const network = G.TheNetwork
@@ -249,10 +262,11 @@ while (performance.now() < end) {
   await new Promise(done => setTimeout(done, 4))
 }
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
+console.log(`where he looks ${counts.near} units, ${counts.nearLost} of them nowhere near one of their kind; of who moves the letters have said something ${part(counts.ages, 0.5)} frames ago, 95 of 100 ${part(counts.ages, 0.95)}`)
 console.log(`of his own ${counts.own} things ${counts.missing} are not here`)
 console.log(`of ${counts.others} units of others ${counts.hidden} are farther from all of his than these see; of ${counts.lit} where he looks ${counts.unseen} are not here`)
 for (const [name, count] of [...whom].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
 tellPace()
-const isGood = counts.frames > 50 && counts.twins > 100 && counts.lost < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.unseen <= 0.05 * counts.lit
+const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.unseen <= 0.05 * counts.lit
 console.log(isGood ? 'yes' : 'NO')
 process.exit(isGood ? 0 : 1)

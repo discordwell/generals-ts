@@ -4,10 +4,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { G, type GameLogic, type Object as Thing } from '../src/engine/all.ts'
 import { type Scene, sayHeard } from '../src/guest/heard.ts'
+import { WATCHER } from '../src/guest/letters.ts'
 import { Out } from '../src/guest/out.ts'
+import { healthOf } from '../src/guest/twins.ts'
 import { seeSmall } from '../src/rust/small.ts'
 import { Words } from '../src/rust/words.ts'
 import { KIND } from '../src/seen/kinds.ts'
+import { F, FIELDS, rowOf } from '../src/seen/row.ts'
+import { add, World } from '../src/seen/world.ts'
 
 const HOUSE = 7
 
@@ -42,4 +46,17 @@ test('the guns at the windows of a house stand where the letter says, and go whe
   assert.ok(guns[1]!.fires)
   // Of a house that nobody has told him of the host says nobody.
   assert.equal(sayHeard({ kind: KIND.GUNS, number: 0, things: [-1], x: 0, y: 0, high: 0, end: null, more: [1, 0, 0, 0, 0, 0], serial: 0 } as never, new Out(), { ...scene, placeOf: () => null }), false)
+})
+
+test('everybody reads the same health of a thing: who owns it, who does not, and who has lost and sees all from then on, though he is on nobody\'s side on his own page', () => {
+  const world = new World(), OWNER = 3, OTHER = 5, row = new Int32Array(FIELDS)
+  world.room(1, 0)
+  add(world.allies, OWNER, OWNER)
+  add(world.allies, WATCHER, OWNER)
+  world.owner[0] = world.seemsOwner[0] = OWNER
+  world.health[0] = 0.5
+  for (const [reader, isOnHisSide] of [[OWNER, true], [OTHER, false], [WATCHER, false]] as const) {
+    rowOf(world, 0, reader, 0, row)
+    assert.ok(Math.abs(healthOf(row, reader, isOnHisSide) - 0.5) < 0.02, `${reader} reads ${healthOf(row, reader, isOnHisSide)} out of ${row[F.HEALTH]}`)
+  }
 })
