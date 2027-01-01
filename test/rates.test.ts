@@ -14,7 +14,6 @@ const NONE: Record<string, string> = {
   'BridgeScaffoldBehavior.m_lateralSpeed BridgeScaffoldBehavior.m_verticalSpeed': 'nobody asks for them',
   'DeliverPayloadData.m_visibleItemsDroppedPerInterval': 'how many',
   'DynamicShroudClearingRangeUpdate.m_visionChangePerInterval': 'an interval is as long as before',
-  'HelicopterSlowDeathBehavior.m_forwardSpeed': 'for a frame of the original, as the rule asks for it',
   'InCrowd.aimSpeed': 'for a frame of the original, and so are all speeds of a crowd',
   'Handed.frame': 'of the page, at the start',
   'Locomotor.m_brakingFactor': 'a part',
@@ -66,4 +65,13 @@ test('whatever writes its state by hand hands the change on to those in it that 
     return [...holds.replace(/Idx<\w+>/g, '').matchAll(/\w+/g)].map(([word]) => word).filter(word => classes.has(word)).map(word => `${name} has ${word}`)
   }))
   assert.deepEqual(forgets, [])
+})
+
+test('a rule does not turn a number over that the tables have for a step already', () => {
+  const TURNED = /\b(?:parseDuration|parseVelocity|parseAngularVelocity|parseHeightToSpeed|parseAcceleration|parseFrictionPerSec|inFrames|perFrame)/
+  const ofStep = new Set(texts.flatMap(text => [...text.matchAll(/^ {8}(m_\w+): [^;"]*"\w+": ([^;]+);/gm)]).filter(([, , parse]) => TURNED.test(parse!)).map(([, name]) => name!))
+  assert.ok(ofStep.size > 150, `${ofStep.size} fields`)
+  // twins.rs has a `frames` that goes the other way, into those of the page.
+  const twice = texts.filter(text => !text.includes('fn frames(w: &World')).flatMap(text => [...text.matchAll(/\b(?:perStep|frames)\(w, (?:[\w.]|\[\w+\])*\b(m_\w+)\)/g)]).filter(([, name]) => ofStep.has(name!)).map(([call]) => call)
+  assert.deepEqual(twice, [])
 })

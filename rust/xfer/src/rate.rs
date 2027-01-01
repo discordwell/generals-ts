@@ -249,7 +249,7 @@ const SPEED: Table = &[
     ("DeliverPayloadData", "m_exitPitchRate"),
     ("DumbProjectileBehavior", "m_flightPathSpeed"),
     ("DynamicWaterEntry", "changePerFrame"),
-    ("HelicopterSlowDeathBehavior", "m_selfSpin"),
+    ("HelicopterSlowDeathBehavior", "m_selfSpin m_forwardSpeed"),
     ("JetSlowDeathBehavior", "m_rollRate"),
     ("JetTakeoffOrLandingState", "m_maxSpeed"),
     ("Locomotor", "m_maxSpeed m_maxTurnRate"),
