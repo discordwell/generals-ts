@@ -20,7 +20,7 @@
 
 import {
   CREDIT_SPACE_OFFSET, CREDIT_STYLE_BLANK, CREDIT_STYLE_COLUMN, CREDIT_STYLE_NORMAL, CREDIT_STYLE_POSITION, CREDIT_STYLE_TITLE, CreditStyleNames, type DisplayString, type FieldParse,
-  type FontDesc, G, GameGetColorComponents, GameMakeColor, ICoord2D, INI, INILoadType, SubsystemInterface, ref, theTypeTable, translate_AsciiString,
+  type FontDesc, G, GameGetColorComponents, GameMakeColor, ICoord2D, INI, INILoadType, SubsystemInterface, partScale, ref, theTypeTable, translate_AsciiString,
 } from './all.ts'
 
 const fround = Math.fround
@@ -140,10 +140,13 @@ export class CreditsManager extends SubsystemInterface {
     const offsetStartMultiplyer = this.m_scrollDown ? -1 : 0 // if we're scrolling from the top, we need to subtract the height
     const offsetEndMultiplyer = this.m_scrollDown ? 0 : 1
     const directionMultiplyer = this.m_scrollDown ? 1 : -1
+    // As many lines go by on a large screen as on a small one. In the original it is so many pixels on each, and they creep where the text has grown.
+    const turn = this.m_framesSinceStarted / this.m_scrollRatePerFrames, rate = this.m_scrollRate * partScale()
+    const step = Math.round(turn * rate) - Math.round((turn - 1) * rate)
     const displayed = this.m_displayedCreditLineList
     for (let drawIt = 0; drawIt < displayed.length;) {
       const cLine = displayed[drawIt]!
-      cLine.m_pos.y += this.m_scrollRate * directionMultiplyer
+      cLine.m_pos.y += step * directionMultiplyer
       yTest = cLine.m_pos.y + (cLine.m_height + CREDIT_SPACE_OFFSET) * offsetEndMultiplyer
       if ((this.m_scrollDown && yTest > end) || (!this.m_scrollDown && yTest < end)) {
         G.TheDisplayStringManager!.freeDisplayString(cLine.m_displayString)
