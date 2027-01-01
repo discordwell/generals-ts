@@ -158,6 +158,7 @@ impl<T: world::Class> Machine<T> {
         let machine = self.of(w, this);
         let before = machine.m_currentState;
         if before == INVALID_STATE_ID || before == MACHINE_DONE_STATE_ID {
+            // Whoever has no state wakes all the same.
             if now >= machine.m_sleepTill {
                 machine.m_sleepTill = 0
             }

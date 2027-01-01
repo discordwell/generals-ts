@@ -572,6 +572,7 @@ fn a_dozer_whose_site_is_gone_goes_on_at_once() {
         let dozer = b.put(b.dozer, 1, 0.0, 0.0);
         let body = b.w.down::<_, ActiveBody>(b.w[plant].m_body.unwrap()).unwrap();
         b.w[body].m_currentHealth = 400.0;
+        b.steps(1);
         b.w.now(dozer, |w| AIGroup_groupRepair(w, &[dozer], plant, CommandSourceType::CMD_FROM_PLAYER));
         b.steps(1);
         let site = b.build(dozer, b.barracks, -100.0, 0.0).unwrap();

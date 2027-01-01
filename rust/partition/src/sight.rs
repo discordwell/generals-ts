@@ -704,6 +704,10 @@ impl PartitionManager {
         if !self.isRegistered(it) || Object::isKindOf(w, it, KindOfType::KINDOF_ALWAYS_VISIBLE) {
             return ObjectShroudStatus::OBJECTSHROUD_CLEAR;
         }
+        // By the rules Original it is in its cells only after the next round of all: until then whoever has just been let out is hidden from everybody, also from his own.
+        if self.exact && w.getFrame() > 0 && self.sight.touched[it.place()].is_empty() {
+            return ObjectShroudStatus::OBJECTSHROUD_SHROUDED;
+        }
         let (all, some, known, isOnMap) = self.seenOf(it, &w[it]);
         if !isOnMap || !known.has(player) {
             ObjectShroudStatus::OBJECTSHROUD_SHROUDED

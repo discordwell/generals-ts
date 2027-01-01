@@ -462,7 +462,7 @@ fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
     let Some(&first) = group.first() else { return };
     let (id, loc) = (word(0), |i: usize| msg.getArgument(i).location());
     let angle = if RTS::GENERALS() { INVALID_ANGLE } else { msg.getArgument(2).real() };
-    w.now(first, |w| match msg.kind {
+    let order = |w: &mut Now| match msg.kind {
         Type::MSG_DO_SPECIAL_POWER => AIGroup_groupDoSpecialPower(w, group, id, word(1)),
         Type::MSG_DO_SPECIAL_POWER_AT_LOCATION => AIGroup_groupDoSpecialPowerAtLocation(w, group, id, &loc(1), angle, inWay, word(next + 1)),
         Type::MSG_DO_SPECIAL_POWER_OVERRIDE_DESTINATION => {
@@ -473,5 +473,6 @@ fn specialPower(w: &mut World, msg: &Message, group: &[Obj]) {
                 AIGroup_groupDoSpecialPowerAtObject(w, group, id, target, word(2))
             }
         }
-    })
+    };
+    w.now(first, |w| AIGroup_give(w, group, &order))
 }
