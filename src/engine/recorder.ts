@@ -18,7 +18,7 @@
 
 // Translated to TypeScript and changed: Recorder.cpp, Recorder.h.
 
-import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, MOST, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isCrew, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
+import { Clock, Coord3D, CopyFile, type File, File_access, File_seekMode, fileOfGame, G, GAME_NONE, GAME_REPLAY, GAME_SHELL, GAME_SINGLE_PLAYER, GameDifficulty, GameInfo, GameInfoToAsciiString, GameMessage, GameMessageArgumentDataType, type GameMessageArgumentType, GameMessageParser, GameMessage_Type, GameSlot, GetGameLogicRandomSeed, GetLocalTime, ICoord2D, IRegion2D, InitRandom, LANRoomFile, MAX_SLOTS, MOST, NAMEKEY, ParseAsciiStringToGameInfo, PlayedBy, isCrew, isSameEngine, RTS, RecorderModeType, SYSTEMTIME, SubsystemInterface, XferDisk, winnersOf } from './all.ts'
 
 /** Variables of Recorder.cpp. A replay sets the interval from its file. */
 export const RecorderFile = { REPLAY_CRC_INTERVAL: 100 }
@@ -662,6 +662,12 @@ export class RecorderClass extends SubsystemInterface {
     this.m_mode = RecorderModeType.RECORDERMODETYPE_PLAYBACK
 
     const file = this.m_file!
+    // Not in the C++: one of our maps may have another file by now than the one that was played on.
+    const map = fileOfGame(this.m_gameInfo.getMap(), this.m_gameInfo.getMapCRC(), header.startTime)
+    if (map !== this.m_gameInfo.getMap()) {
+      G.TheMapCache!.loadOldMap(map)
+      this.m_gameInfo.setMap(map)
+    }
     G.TheWritableGlobalData!.m_pendingFile = this.m_gameInfo.getMap()
 
     this.m_crcInfo = new CRCInfo()

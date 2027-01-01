@@ -5,6 +5,8 @@ import { MapUtilFile, mountFolder } from '../../engine/all.ts'
 /** What maps.json has for each: the folder's name, and its files with their addresses. */
 export interface PageMap {
   name: string
+  /** An earlier file of a map, for recordings that were made on it */
+  isOld: boolean
   files: { name: string; size: number; address: string }[]
 }
 
@@ -33,5 +35,6 @@ export async function mountPageMaps(beside: string = import.meta.url): Promise<v
       },
     })
   }
-  MapUtilFile.m_ownMaps = maps.map(({ name }) => name)
+  MapUtilFile.m_ownMaps = maps.filter(({ isOld }) => !isOld).map(({ name }) => name)
+  MapUtilFile.m_oldMaps = maps.filter(({ isOld }) => isOld).map(({ name }) => name)
 }

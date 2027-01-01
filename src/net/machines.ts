@@ -116,11 +116,13 @@ export const isOwnMap = (path: string): boolean => /^userdata[\\/]/i.test(path)
 /** What a room has agreed on, as GameInfoToAsciiString (src/engine/gameinfo.ts) writes it. Names of people stand beside it, in the seats. `set`: the list of its balance set (docs/balance.md), as the host has sent it. */
 export function settingsOf({ seats, values }: Pick<Room, 'seats' | 'values'>, seed: number, set = ''): string {
   const map = plain(values.get('map') ?? '').replaceAll('\\', '/').replace(/\/[^/]*\.map$/i, '')
+  // For its recording: which file of the map it was (fileOfGame in src/engine/maputil.ts).
+  const sum = Number.parseInt(values.get('mapCRC') ?? '', 10) >>> 0
   const sitting = seats.filter(({ place }) => place < SLOTS), deal = dealt(sitting.length, values)
   const slots = sitting.map(seat => slotOf(seat, deal))
   while (slots.length < 8) slots.push('X:')
   const more = [['R', values.get('rules') ?? '0'], ['P', values.get('pro') ?? ''], ['Z', values.get('reach') ?? '']].filter(([, value]) => value !== '' && value !== '0').map(([name, value]) => `${name}${plain(value!)}:`)
-  return `US=1;M=07${map};MC=0;MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')}${SET.test(set) ? `${set}:` : ''};`
+  return `US=1;M=07${map};MC=${sum.toString(16).toUpperCase()};MS=0;SD=${seed};C=100;SR=${number(values.get('limit'), 0)};SC=${number(values.get('cash'), 0)};O=N;S=${slots.join('')}${more.join('')}${SET.test(set) ? `${set}:` : ''};`
 }
 
 /** What a machine has to be there for. */

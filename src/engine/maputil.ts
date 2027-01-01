@@ -103,6 +103,8 @@ export const MapUtilFile = {
 
   /** Not in the C++: the maps that come with this program (tools/maps.ts), by the names of their folders. Each has a MapCache.ini of its own beside it. */
   m_ownMaps: [] as string[],
+  /** Earlier files of them, for recordings that were made on one: folders by the name of the map, the hour until which it was that file (UTC), and the sum that a recording has of it, as in "Meridian 2027-01-02T05 CE6AB832". No menu shows them. */
+  m_oldMaps: [] as string[],
   /** And those of the pack that is played */
   m_mapsOfPack: [] as string[],
   /** Not in the C++: somebody reads hundreds of new maps, which takes minutes, and wants to hear how far it has come. */
@@ -112,6 +114,18 @@ export const MapUtilFile = {
 const isOneOf = (names: readonly string[], path: string): boolean => names.some(name => startsWithNoCase(path, `Maps\\${name}\\`))
 export const isMapOfPack = (path: string): boolean => isOneOf(MapUtilFile.m_mapsOfPack, path)
 export const isOwnMap = (path: string): boolean => isOneOf(MapUtilFile.m_ownMaps, path) || isMapOfPack(path)
+
+/**
+ * The file that a game was played on, where the map has another one by now and the earlier one is here: else the same path. `sum` is what the recording has of it, and `began` its first second. Recordings of matches that a machine has
+ * played had no sum, 0, until that day, and no time either, which is 0 too and so before it. Others without a sum go by their time.
+ */
+export function fileOfGame(map: string, sum: number, began: number): string {
+  if (!isOneOf(MapUtilFile.m_ownMaps, map) || sum !== 0 && G.TheMapCache!.findMap(map)?.m_CRC === sum) return map
+  const earlier = MapUtilFile.m_oldMaps.map(folder => ({ folder, parts: /^(.*) (\S+) ([0-9A-F]{8})$/.exec(folder) })).filter(({ parts }) => parts && startsWithNoCase(map, `Maps\\${parts[1]!}\\`))
+    .map(({ folder, parts }) => ({ folder, until: Date.parse(`${parts![2]!}:00Z`), sum: parseInt(parts![3]!, 16) })).sort((a, b) => a.until - b.until)
+  const old = earlier.find(one => sum === 0 ? began * 1000 < one.until : one.sum === sum)
+  return old ? `Maps\\${old.folder}\\${old.folder}.map` : map
+}
 
 /** What one machine has to have the same as another: the map, and the rules that lie beside it (GameLogic.loadMapINI). The original compares the map alone. Empty when it is not there. */
 export function sumOfMap(map: string): string {
@@ -407,6 +421,9 @@ export class MapCache extends Map<string, MapMetaData> {
     }
   }
 
+  /** Not in the C++: an earlier file of one of our maps, which only a recording asks for. */
+  loadOldMap(map: string): void { new INI().load(map.slice(0, map.lastIndexOf('\\') + 1) + MapCache.m_mapCacheName, INILoadType.INI_LOAD_OVERWRITE, null) }
+
   /** returns true if we needed to (re)parse a map */
   loadUserMaps(): boolean {
     const { m_buildMapCache } = G.TheWritableGlobalData!
@@ -606,7 +623,7 @@ export function populateMapListboxNoReset(listbox: GameWindow | null, useSystemM
       //Patch 1.03 -- Purposely filter out these broken maps that exist in Generals.
       if (!RTS.GENERALS && (asciiMapName === 'maps\\armored fury\\armored fury.map' || asciiMapName === 'maps\\scorched earth\\scorched earth.map')) continue
 
-      if (startsWithNoCase(asciiMapName, mapDir) && isMultiplayer === md.m_isMultiplayer && md.m_displayName !== '') {
+      if (startsWithNoCase(asciiMapName, mapDir) && isMultiplayer === md.m_isMultiplayer && md.m_displayName !== '' && !isOneOf(MapUtilFile.m_oldMaps, asciiMapName)) {
         const mapDisplayName = md.m_displayName
         let index = -1
         let imageItemData = -1

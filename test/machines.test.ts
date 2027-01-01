@@ -54,7 +54,8 @@ test('a room becomes the line of settings, and nothing that somebody has chosen 
   const values = new Map([['map', 'Maps\\Meridian\\Meridian.map'], ['cash', '20000'], ['rules', '1'], ['pro', 'a;b:c=1']])
   assert.match(settingsOf({ seats, values }, 77, 'B1*Mine*1|=*Object*A**BuildCost*5'), /:B1\*Mine\*1\|=\*Object\*A\*\*BuildCost\*5:;$/)
   for (const wrong of ['HX,1:', 'B1*a*1:HX', 'B1*a*1;SD=1', 'B1*a\n']) assert.equal(settingsOf({ seats, values }, 77, wrong), settingsOf({ seats, values }, 77), wrong)
-  assert.equal(settingsOf({ seats, values }, 77), 'US=1;M=07Maps/Meridian;MC=0;MS=0;SD=77;C=100;SR=0;SC=20000;O=N;S=HP1,0,0,TT,-1,3,-1,1,1:CH,4,-1,-1,-1:X:HP4,0,0,TT,-1,-1,2,-1,1:X:X:X:X:R1:Pabc=1:;')
+  assert.equal(settingsOf({ seats, values }, 77), 'US=1;M=07Maps/Meridian;MC=0;MS=0;SD=77;C=100;SR=0;SC=20000;O=N;S=HP1,0,0,TT,-1,3,-1,1,1:CH,4,-1,-1,-1:X:HP4,0,0,TT,-1,-1,2,-1,1:X:X:X:X:R1:Pabc=1:;')  // Its recording says on which file of the map it was played.
+  assert.match(settingsOf({ seats, values: new Map([...values, ['mapCRC', '3463100466 0 0']]) }, 77), /;MC=CE6AB832;/)
 })
 
 /** Machines that play whatever they are told. */

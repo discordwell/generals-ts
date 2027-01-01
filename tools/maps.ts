@@ -6,15 +6,16 @@
 //   --to FOLDER       where the maps go, each into a folder of its own as the game wants them. maps if it is not said
 //   --picture FOLDER  a large picture of each as NAME.png, with the starts red, supplies yellow, oil and other tech buildings pink
 //   --check           only looks: writes no map
+//   --keep            a file that is another one than before: the one before goes to old-maps beside that folder, where recordings that were made on it find it
 //
 // What the parts of a plan are says tools/maps/maker.ts, and docs/maps.md how to write one.
 
-import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { writePng } from '../judge/png.ts'
-import { writeCache } from './maps/cache.ts'
+import { oldOne, writeCache } from './maps/cache.ts'
 import { check } from './maps/check.ts'
 import { make } from './maps/finish.ts'
 import type { MapPlan } from './maps/maker.ts'
@@ -24,7 +25,7 @@ import { makeScape } from './maps/scape/finish.ts'
 import type { Plan } from './maps/scape/making.ts'
 
 const home = fileURLToPath(new URL('..', import.meta.url))
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { to: { type: 'string', default: join(home, 'maps') }, picture: { type: 'string' }, check: { type: 'boolean' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { to: { type: 'string', default: join(home, 'maps') }, picture: { type: 'string' }, check: { type: 'boolean' }, keep: { type: 'boolean' } } })
 const plans = join(home, 'maps', 'plans')
 const names = positionals.length ? positionals : readdirSync(plans).map(name => name.replace(/\.ts$/, '')).sort()
 
@@ -41,7 +42,14 @@ for (const name of names) {
   if (!values.check) {
     const folder = join(values.to, plan.name), file = writeMap(made)
     mkdirSync(folder, { recursive: true })
-    writeFileSync(join(folder, `${plan.name}.map`), file)
+    const path = join(folder, `${plan.name}.map`), before = values.keep && existsSync(path) ? readFileSync(path) : null
+    if (before && Buffer.compare(before, file) !== 0) {
+      const old = oldOne(plan.name, before, readFileSync(join(folder, 'MapCache.ini'), 'utf8'), new Date()), to = join(values.to, '../old-maps', old.name)
+      mkdirSync(to, { recursive: true })
+      writeFileSync(join(to, `${old.name}.map`), before)
+      writeFileSync(join(to, 'MapCache.ini'), old.cache)
+    }
+    writeFileSync(path, file)
     writeFileSync(join(folder, `${plan.name}.tga`), writeTga(draw(made, 128)))
     writeFileSync(join(folder, 'MapCache.ini'), writeCache(plan.name, made, file))
     console.log(`${file.length} bytes`)

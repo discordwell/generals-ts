@@ -127,11 +127,11 @@ function enginesThatHost(): Buffer[] | null {
 
 const hashOf = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()
 
-/** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. */
+/** The maps of tools/maps.ts by the addresses that the page asks for, beside its scripts, and maps.json with the list of them. Earlier files of them, in old-maps, are only asked for by a recording that was made on one. */
 function mapFiles(folder = join(root, 'maps')): Map<string, Uint8Array> {
-  const files = new Map<string, Uint8Array>()
-  const maps = readdirSync(folder).filter(name => existsSync(join(folder, name, `${name}.map`))).map((name): PageMap => ({
-    name,
+  const files = new Map<string, Uint8Array>(), isMap = (folder: string) => (name: string): boolean => existsSync(join(folder, name, `${name}.map`)), old = join(folder, '../old-maps')
+  const maps = [...readdirSync(folder).filter(isMap(folder)).map(name => [folder, name] as const), ...(existsSync(old) ? readdirSync(old).filter(isMap(old)) : []).map(name => [old, name] as const)].map(([folder, name]): PageMap => ({
+    name, isOld: folder === old,
     files: readdirSync(join(folder, name)).map(file => {
       const content = readFileSync(join(folder, name, file)), hash = hashOf(content)
       const address = `map-${file.replace(/\.\w+$/, '').replace(/\W+/g, '-').toLowerCase()}-${hash}${extname(file)}`
