@@ -123,6 +123,25 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
     }
 
     // Parent goes first, and we use part of what he did to alter our bound particle system
+    this.widen()
+
+    // when we first start running backward ... make a scorch mark
+    if (this.m_switchedDirections === true && this.m_scorchPlaced === false) {
+      G.TheGameClient!.addScorch(this.getObject()!.getPosition(), modData.m_scorchSize, Scorches.SCORCH_1)
+      this.m_scorchPlaced = true
+    }
+
+    // scan and do some damage every once in a while
+    if (fround((G.TheGameLogic!.getFrame() - this.m_lastDamageFrame) >>> 0) >= modData.m_delayBetweenDamageFrames) {
+      this.doDamageScan()
+      this.m_lastDamageFrame = G.TheGameLogic!.getFrame()
+    }
+
+    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  }
+
+  /** The fire rises as wide as the storm is now. */
+  private widen(): void {
     for (let i = 0; i < MAX_FIRESTORM_SYSTEMS; i++) {
       if (this.m_myParticleSystemID[i]) {
         const sys = G.TheParticleSystemManager!.findParticleSystem(this.m_myParticleSystemID[i]!)
@@ -138,20 +157,18 @@ export class FirestormDynamicGeometryInfoUpdate extends DynamicGeometryInfoUpdat
         }
       }
     }
+  }
 
-    // when we first start running backward ... make a scorch mark
-    if (this.m_switchedDirections === true && this.m_scorchPlaced === false) {
-      G.TheGameClient!.addScorch(this.getObject()!.getPosition(), modData.m_scorchSize, Scorches.SCORCH_1)
-      this.m_scorchPlaced = true
-    }
-
-    // scan and do some damage every once in a while
-    if (fround((G.TheGameLogic!.getFrame() - this.m_lastDamageFrame) >>> 0) >= modData.m_delayBetweenDamageFrames) {
-      this.doDamageScan()
-      this.m_lastDamageFrame = G.TheGameLogic!.getFrame()
-    }
-
-    return UpdateSleepTime.UPDATE_SLEEP_NONE
+  /** Where the rules run elsewhere: this is one of its fires from now on. It stands for itself and burns out by itself, also when the storm is long gone. */
+  light(i: number, fire: ParticleSystemID): void {
+    if (!this.m_effectsFired) this.m_startingDelayCountdown = 1
+    this.m_effectsFired = true
+    this.m_myParticleSystemID[i] = fire
+  }
+  /** Where the rules run elsewhere, in each of their frames: its size, and the fire as wide. */
+  grow(): void {
+    super.update()
+    this.widen()
   }
 
   doDamageScan(): void {

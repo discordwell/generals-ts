@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { ActiveBody, type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, G, GameLogic, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, OpenContain, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
+import { ActiveBody, type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Drawable, Energy, ExperienceTracker, FirestormDynamicGeometryInfoUpdate, FirestormDynamicGeometryInfoUpdateModuleData, G, GameLogic, GeometryInfo, GeometryType, ICoord3D, JetAIUpdate, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, OpenContain, ParticleSystemInfo_EmissionVolumeType, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, VeterancyLevel, type WeaponTemplate } from '../src/engine/all.ts'
 import { fly, seeJet } from '../src/rust/air.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
-import { readDying } from '../src/rust/dying.ts'
+import { readDying, sway } from '../src/rust/dying.ts'
 import { findLayer } from '../src/rust/layer.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
 import { keepSounds, readMore as readSeen, seeHit } from '../src/rust/seen.ts'
@@ -211,6 +211,31 @@ test('what has burned in the last game takes no smoke away in the next one', () 
   assert.deepEqual(ended, [])
   hear(SMOKE_ENDS, 21, 0, -1)
   assert.deepEqual(ended, [1])
+})
+
+/** In a mission the fire of a great raid went out with its thing, a second and a half before the original's last flame, and was as narrow in the end as in the beginning. */
+test('a storm of fire burns where it began, rises as wide as it has grown, and outlives its thing', () => {
+  const data = Object.assign(new FirestormDynamicGeometryInfoUpdateModuleData(), { m_initialDelay: 40, m_initialMajorRadius: 10, m_finalMajorRadius: 30, m_transitionTime: 2 }), storm = thing(22)
+  const module = new FirestormDynamicGeometryInfoUpdate(storm, data)
+  Object.assign(storm, { m_geometryInfo: new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, false, 0, 0, 0), m_partitionData: null, m_drawable: null, findUpdateModule: () => module })
+  storm.getPosition = () => Object.assign(new Coord3D(), { x: 100, y: 200, z: 5 })
+  const wide: number[] = [], at: number[] = [], fire = {
+    attachToObject() { assert.fail('it would end with its thing') }, setPosition: (pos: Coord3D) => at.push(pos.x, pos.y, pos.z), getSystemID: () => 7,
+    getEmisionVolumeType: () => ParticleSystemInfo_EmissionVolumeType.CYLINDER, setEmissionVolumeCylinderRadius: (radius: number) => wide.push(radius),
+  }
+  G.TheParticleSystemManager = { findTemplate: () => ({}), createParticleSystem: () => fire, findParticleSystem: (id: number) => (id === 7 ? fire : null), destroyParticleSystemByID() { assert.fail('it burns on') } } as unknown as typeof G.TheParticleSystemManager
+  const SMOKE = 30, bytes = new Bytes()
+  bytes.int(22, 0)
+  bytes.real(0, 0, 2)
+  bytes.int(0)
+  const said = bytes.done()
+  readDying(SMOKE, new Words(said.slice().buffer, 0, said.length / 4), logic)
+  assert.deepEqual(at, [100, 200, 7])
+  for (let step = 0; step < 3; step++) sway()
+  assert.deepEqual(wide, [10, 20, 30])
+  storm.m_status.set(ObjectStatusTypes.OBJECT_STATUS_DESTROYED)
+  sway()
+  assert.equal(wide.length, 3)
 })
 
 /** The storm of rockets across the map came down without a sound: each rocket had gone when the page read of its bang. */

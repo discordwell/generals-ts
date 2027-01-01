@@ -1,5 +1,5 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, type FloatUpdate, G, type GameLogic, KindOfType, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, SlowDeathBehavior, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
+import { type Coord3D, type FirestormDynamicGeometryInfoUpdate, type FloatUpdate, G, type GameLogic, KindOfType, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, SlowDeathBehavior, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
 import { ofThisGame } from './thisgame.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
@@ -14,8 +14,16 @@ export function seeWhetherItSwims(thing: Thing): void {
   const update = thing.findUpdateModule(key_FloatUpdate.key()) as FloatUpdate | null
   if (update) swimming.add(update)
 }
+const key_Firestorm = new StaticNameKey('FirestormDynamicGeometryInfoUpdate')
+/** The storms of fire that somebody has seen begin */
+const storms = ofThisGame(new Set<FirestormDynamicGeometryInfoUpdate>())
+
 /** Once for each of the logic's steps */
 export function sway(): void {
+  for (const storm of storms) {
+    if (storm.getObject()!.isDestroyed()) storms.delete(storm)
+    else storm.grow()
+  }
   for (const update of swimming) {
     if (update.getObject()!.isDestroyed()) swimming.delete(update)
     else update.sway()
@@ -50,6 +58,15 @@ export function readDying(kind: number, words: Words, logic: GameLogic): boolean
       endSmokes(who, slot, slot + 1)
       const system = thing && template ? manager.createParticleSystem(template) : null
       if (!system) return true
+      const storm = thing!.findUpdateModule(key_Firestorm.key()) as FirestormDynamicGeometryInfoUpdate | null
+      if (storm) {
+        // Its thing is gone long before the last flame.
+        pos.add(thing!.getPosition()!)
+        system.setPosition(pos)
+        storm.light(slot, system.getSystemID())
+        storms.add(storm)
+        return true
+      }
       system.setPosition(pos)
       system.attachToObject(thing)
       if (!smokes.has(who)) smokes.set(who, new Map())
