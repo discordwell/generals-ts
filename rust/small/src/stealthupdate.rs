@@ -327,16 +327,16 @@ impl StealthUpdate {
             let enemies = (0..list.getPlayerCount() as u8).filter(|player| list.getRelationship(*player, mine) == Relationship::ENEMIES);
             let enemies = enemies.fold(Players::NONE, |all, player| all | Players::of(player));
             let to = *w[me].getPosition();
-            // A Stinger Site whose soldiers cannot hide asks for each of them in each step, so for deeds it is noted once in a frame who can see how far.
-            let all = if !w.isExact()
-                && let Some(w) = w.asDeed()
-            {
-                whoSees(w, enemies, &to)
-            } else {
-                let list = w.the::<PlayerList>();
-                enemies.iter().flat_map(|player| Player::objects(w, list.getNthPlayer(player))).filter(|it| sees(w, *it, &to)).collect()
-            };
-            for it in all {
+            if !w.isExact() {
+                match w.asDeed() {
+                    Some(w) => wakeWhoSees(w, enemies, &to),
+                    None => w.then(rank::ORDER, me, move |w| wakeWhoSees(w, enemies, &to)),
+                }
+                return;
+            }
+            let list = w.the::<PlayerList>();
+            let all = enemies.iter().flat_map(|player| Player::objects(w, list.getNthPlayer(player))).filter(|it| sees(w, *it, &to));
+            for it in all.collect::<Vec<_>>() {
                 w.tell(rank::ORDER, it, |w| {
                     if let Some(ai) = w[w.me()].m_ai.map(|ai| w.mine(ai)) {
                         wakeUpAndAttemptToTarget(w, ai)
@@ -424,6 +424,16 @@ fn stealthSound(w: &mut W, which: ThingTemplateAudioType) {
 fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
     w[ai].getCurrentStateID() == object::INVALID_STATE_ID
         || !w[ai].hidesItsAttack() && w.owner::<_, Object>(ai).is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING))
+}
+/// A Stinger Site whose soldiers cannot hide asks for each of them in each step, and a mine for each who finds it: so it is noted once in a frame who can see how far.
+fn wakeWhoSees(w: &mut Now, players: Players, to: &math::basetype::Coord3D) {
+    for it in whoSees(w, players, to) {
+        if let Some(ai) = w[it].m_ai {
+            let mut him = w.be(it);
+            let ai = him.mine(ai);
+            wakeUpAndAttemptToTarget(&mut him, ai)
+        }
+    }
 }
 /// AIUpdateInterface::wakeUpAndAttemptToTarget
 fn wakeUpAndAttemptToTarget(w: &mut W, ai: Mine<AIUpdateInterface>) {

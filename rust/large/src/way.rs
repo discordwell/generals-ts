@@ -53,7 +53,12 @@ pub enum Attack {
 }
 
 pub fn kindOf(w: &W, who: &Who) -> Kind {
-    Kind::of(who, w.the::<Large>().map.hasOutside(w.the::<Pathfinder>()))
+    Kind::of(who, hasOutside(w.the::<Pathfinder>()))
+}
+/// Has it to be told apart whether somebody may leave the part of the map where one plays? It is asked of the path finder, and not of the grounds: whoever has just taken a state has none yet, and would take every map for one with a part.
+pub fn hasOutside(pf: &Pathfinder) -> bool {
+    let (inside, all) = (&pf.m_logicalExtent, &pf.m_cells.m_extent);
+    inside.lo.x > all.lo.x || inside.lo.y > all.lo.y || inside.hi.x < all.hi.x || inside.hi.y < all.hi.y
 }
 impl Kind {
     pub fn of(who: &Who, hasOutside: bool) -> Kind {

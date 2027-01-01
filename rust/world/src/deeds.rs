@@ -1,7 +1,7 @@
 //! What is done to others: noted while a batch runs, done when it is over, in an order that depends on nobody's place and no thread.
 
 use crate::class::ClassInfo;
-use crate::turn::{Mode, W};
+use crate::turn::{Mode, Now, W};
 use crate::watch::Spent;
 use crate::world::World;
 use math::unitrandom::{UnitRandom, lots, mix};
@@ -332,6 +332,23 @@ impl World {
     }
 }
 
+impl Now<'_> {
+    /// Questions to the world as it is now that take long, one for each number below `count`, on all threads at once. The answers come in the order of the numbers, and are the same on any number of threads, since nobody changes anything meanwhile.
+    pub fn ask_each<T: Send>(&self, count: usize, ask: impl Fn(&W, usize) -> T + Sync) -> Vec<T> {
+        struct Shared(*mut World);
+        // SAFETY: as long as `self` is borrowed nobody writes to the world, and those who ask have it only to look.
+        unsafe impl Sync for Shared {}
+        let shared = &Shared(std::ptr::from_ref(self.0.world()).cast_mut());
+        let mut answers: Vec<Option<T>> = (0..count).map(|_| None).collect();
+        self.0.world().threads.each(&mut answers[..], 1, |i, answer| {
+            let mut out = Out::default();
+            // SAFETY: as above.
+            let w = unsafe { W::in_batch(shared.0, &mut out, 0, Mode::Alone) };
+            answer[0] = Some(ask(&w, i))
+        });
+        answers.into_iter().flatten().collect()
+    }
+}
 impl W<'_> {
     /// The random numbers of a module's turn: `class` is the occasion.
     #[inline(always)]

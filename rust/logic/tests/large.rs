@@ -341,17 +341,20 @@ fn who_comes_late_goes_on_as_the_others() {
         logic::update(&mut f.w);
         order(&mut f, &there, |w, all| AIGroup_groupMoveToPosition(w, all, &at(900.0, 1300.0), false, PLAYER));
         order(&mut f, &back, |w, all| AIGroup_groupMoveToPosition(w, all, &at(800.0, 500.0), false, PLAYER));
-        (f, walls)
+        (f, walls, [there, back].concat())
     };
-    let (mut first, walls) = begin(3);
+    let (mut first, walls, all) = begin(3);
     for (frames, wall) in [3, 200].into_iter().zip(walls) {
         (0..frames).for_each(|_| logic::update(&mut first.w));
         // In the frame before a wall has gone, and the ground is another one.
         first.w.now(wall, |w| TheGameLogic_destroyObject(w, wall));
+        // And not all have their ways yet: whoever comes late made other grounds for them, as if they might leave the part of the map where one plays.
+        order(&mut first, &all, |w, all| AIGroup_groupMoveToPosition(w, all, &at(700.0, 900.0), false, PLAYER));
         logic::update(&mut first.w);
+        assert!(!first.w.the::<paths::Pathfinder>().m_queuedPathfindRequests.is_empty());
         let mut bytes = Vec::new();
         first.w.put_state(&mut bytes);
-        let (mut late, _) = begin(1);
+        let (mut late, ..) = begin(1);
         late.w.take_state(&mut &bytes[..]).unwrap();
         late.w.backwards = true;
         for frame in 0..200 {

@@ -168,6 +168,8 @@ pub fn startNewGame(
     } else {
         selectCommandCenters(&mut w)
     }
+    // The grounds of a large map take most of a second. The first step would make them, and the picture would stand still.
+    Large_beforeWays(&mut w);
     logic::settle(&mut w);
     let kept = saves::Kept::ofNewGame(&w);
     w.put(kept);

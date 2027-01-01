@@ -32,6 +32,9 @@ impl Player {
             return;
         }
         for proto in w[this].m_playerTeamPrototypes.clone() {
+            if w.the::<TeamFactory>().isKnownEmpty(proto) {
+                continue;
+            }
             for team in w[proto].m_teamInstances.clone() {
                 if w[proto].m_teamInstances.contains(&team) {
                     Team::updateGenericScripts(w, team)
@@ -41,10 +44,9 @@ impl Player {
     }
     pub fn updateTeamStates(w: &mut Now, this: Idx<Player>) {
         let me = w[this].m_playerIndex;
-        // A computer player has some hundred kinds of teams, and of most of them there is none.
         for proto in w[this].m_playerTeamPrototypes.clone() {
             // A script may have given it to somebody else meanwhile.
-            if !w[proto].m_teamInstances.is_empty() && w[proto].m_owningPlayer == me {
+            if !TeamFactory::isEmpty(w, proto) && w[proto].m_owningPlayer == me {
                 TeamPrototype::updateState(w, proto)
             }
         }

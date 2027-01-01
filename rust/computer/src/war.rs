@@ -183,10 +183,11 @@ impl AISkirmishPlayer {
         w[this].m_currentEnemy = Self::bestEnemy(w, this, &base, current, &[])
     }
     /// Who is the best to fight for whoever stands `from` there: near, weak, somebody who strikes me or who has grown too large, and not one whom all the others fight already
-    fn bestEnemy(w: &W, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
+    fn bestEnemy(w: &Now, this: Idx<AISkirmishPlayer>, from: &Coord3D, current: Option<Idx<Player>>, but: &[u8]) -> Option<Idx<Player>> {
         let me = w[this].m_player;
         let all = enemies(w, me);
-        let strengths: Vec<Strength> = all.iter().map(|player| strengthOf(w, *player, from)).collect();
+        // With sixty-four who play that is to look at thousands of things.
+        let strengths = w.ask_each(all.len(), |w, i| strengthOf(w, all[i], from));
         let mine = strengthOf(w, me, from);
         let whole = strengths.iter().map(Strength::size).sum::<Real>() + mine.size();
         let mut best = None::<(Idx<Player>, Real)>;

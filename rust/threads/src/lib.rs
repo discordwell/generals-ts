@@ -5,12 +5,14 @@
 //! something else, as the logic beside the picture.
 
 mod beside;
+mod clock;
 mod columns;
 mod gather;
 #[cfg(target_family = "wasm")]
 mod memory;
 
 pub use beside::Beside;
+pub use clock::clock;
 pub use columns::Columns;
 pub use gather::Gathered;
 
@@ -19,7 +21,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering::Relaxed, Ordering::SeqCst};
 use std::thread::{Builder, JoinHandle, available_parallelism, park, yield_now};
-use std::time::Instant;
+use std::time::Duration;
 
 /// So many looks a thread takes for new work before it sleeps: some 20 microseconds, longer than from one batch of a frame to the next.
 const LOOKS: u32 = 2000;
@@ -83,6 +85,9 @@ pub struct Threads {
     /// For whoever measures: whether the time is taken in which `run` is at work, and how long that was so far, in nanoseconds
     pub watched: AtomicBool,
     pub shared_time: AtomicU64,
+    /// For a machine that has other work, where no clock says what several threads would take: one thread does it all, each part is measured, and the parts are laid on so many threads as these would take them. What that spares, in nanoseconds
+    pub laid_on: AtomicUsize,
+    pub spared_time: AtomicU64,
 }
 
 impl Threads {
@@ -113,6 +118,8 @@ impl Threads {
             is_alone: AtomicBool::new(false),
             watched: AtomicBool::new(false),
             shared_time: AtomicU64::new(0),
+            laid_on: AtomicUsize::new(1),
+            spared_time: AtomicU64::new(0),
         }
     }
 
@@ -131,9 +138,33 @@ impl Threads {
         if !self.watched.load(Relaxed) {
             return self.run_parts(parts, work);
         }
-        let begin = Instant::now();
-        self.run_parts(parts, work);
-        self.shared_time.fetch_add(begin.elapsed().as_nanos() as u64, Relaxed);
+        let isOne = self.helpers.is_empty();
+        let begin = clock(isOne);
+        let laid_on = self.laid_on.load(Relaxed);
+        if isOne && laid_on > 1 && parts > 1 && !self.is_alone.load(Relaxed) && !self.is_busy.swap(true, SeqCst) {
+            self.run_laid(laid_on, parts, work);
+            self.is_busy.store(false, SeqCst)
+        } else {
+            self.run_parts(parts, work)
+        }
+        self.shared_time.fetch_add((clock(isOne) - begin).as_nanos() as u64, Relaxed);
+    }
+    /// Each part goes to the thread that would be free first.
+    #[cold]
+    fn run_laid(&self, threads: usize, parts: usize, work: impl Fn(usize)) {
+        let mut busy = vec![Duration::ZERO; threads];
+        let begin = clock(true);
+        let mut last = begin;
+        for part in 0..parts {
+            work(part);
+            let now = clock(true);
+            if let Some(first) = busy.iter_mut().min() {
+                *first += now - last
+            }
+            last = now
+        }
+        let longest = busy.into_iter().max().unwrap_or_default();
+        self.spared_time.fetch_add((last - begin).saturating_sub(longest).as_nanos() as u64, Relaxed);
     }
     fn run_parts(&self, parts: usize, work: impl Fn(usize) + Sync) {
         if self.helpers.is_empty() || parts < 2 || self.is_alone.load(Relaxed) || self.is_busy.swap(true, SeqCst) {

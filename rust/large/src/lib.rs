@@ -84,8 +84,7 @@ impl Large {
     }
     /// The kinds of these units that have no ground yet
     fn missing(&self, w: &Now, units: impl Iterator<Item = Obj>) -> Vec<Kind> {
-        // The one thing that kindOf asks of it: whether one plays on a part of the map only
-        let hasOutside = self.map.hasOutside(w.the::<Pathfinder>());
+        let hasOutside = way::hasOutside(w.the::<Pathfinder>());
         let mut all: Vec<Kind> = Vec::new();
         for unit in units {
             let kind = Kind::of(&group::whoOf(w, unit), hasOutside);

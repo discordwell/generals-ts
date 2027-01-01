@@ -91,3 +91,24 @@ fn what_lives_beside_carries_out_its_orders_in_turn() {
         }
     }
 }
+
+/// Equal parts on four threads take a quarter of the time of one, and what one thread does alone spares nothing.
+#[test]
+fn what_more_threads_would_spare() {
+    let threads = Threads::new(1);
+    threads.watched.store(true, Relaxed);
+    threads.laid_on.store(4, Relaxed);
+    let done = AtomicU32::new(0);
+    let work = |_| {
+        let begin = threads::clock(true);
+        while threads::clock(true) - begin < std::time::Duration::from_millis(2) {
+            done.fetch_add(1, Relaxed);
+        }
+    };
+    threads.run(1, work);
+    assert_eq!(threads.spared_time.load(Relaxed), 0);
+    threads.shared_time.store(0, Relaxed);
+    threads.run(8, work);
+    let part = threads.spared_time.load(Relaxed) as f64 / threads.shared_time.load(Relaxed) as f64;
+    assert!((0.7..0.8).contains(&part), "{part}")
+}

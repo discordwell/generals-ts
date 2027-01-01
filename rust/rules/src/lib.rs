@@ -127,6 +127,8 @@ pub struct Rules {
     pub m_aiDataOfTheFiles: Option<Box<TAiData>>,
     pub TheThingFactory: ThingFactory,
     pub m_nextTemplateID: u16,
+    /// Since the rules are finished
+    pub equivalents: Equivalents,
     pub moduleDatas: ModuleDatas,
     pub theBones: Bones,
     /// Of the files of roads only the bridges

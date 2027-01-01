@@ -61,6 +61,12 @@ impl Player {
         }
         counts
     }
+    /// How many he has of the templates with a bit in `like`, out of what `countKinds` has counted: nothing that flies to hit, and nothing that is still being built.
+    pub fn countLike(w: &W, this: Idx<Player>, like: &[u64]) -> i32 {
+        let all = w.the::<GameLogic>().m_counted.get(w[this].m_playerIndex as usize).and_then(Option::as_ref);
+        let isLike = |it: ThingTemplateRef| like[it.index() >> 6] >> (it.index() & 63) & 1 != 0;
+        all.into_iter().flatten().filter(|(template, _)| isLike(*template)).fold(0, |sum, (_, count)| sum.wrapping_add(*count))
+    }
     /// Before somebody asks several times: see `GameLogic::m_counted`.
     pub fn countKinds(w: &mut Now, this: Idx<Player>) {
         let at = w[this].m_playerIndex as usize;
@@ -390,7 +396,8 @@ pub fn countAll(w: &mut World) {
     all.resize(players.len(), None);
     let world = &*w;
     world.threads.each(&mut all[..], 1, |i, kinds| {
-        let teams = world[players[i]].m_playerTeamPrototypes.iter().flat_map(|proto| &world[*proto].m_teamInstances);
+        let (ofTeams, factory) = (&world[players[i]].m_playerTeamPrototypes, world.the::<TeamFactory>());
+        let teams = ofTeams.iter().filter(|kind| !factory.isKnownEmpty(**kind)).flat_map(|kind| &world[*kind].m_teamInstances);
         let count = || kindsOf(world.rules::<Rules>(), teams.flat_map(|team| &world[*team].m_members).map(|it| &world[*it]));
         match &kinds[0] {
             // Whoever changes something of a player without `forgetCounts` is found here.

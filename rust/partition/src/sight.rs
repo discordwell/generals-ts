@@ -52,8 +52,14 @@ struct Counters {
     present: Vec<u128>,
     /// Sets for which there was no room, and how many circles there are for them: those are counted for each of their players by himself.
     apart: Vec<(Players, u32)>,
+    /// Where in `of` the last circle was: the next one mostly belongs to the same set.
+    last: usize,
 }
 impl Counters {
+    /// The set of these players, if it was the last one too and there are circles for it: then it is not `isApart`.
+    fn same(&self, players: Players) -> Option<usize> {
+        self.of.get(self.last).filter(|it| it.0 == players && it.1 > 0).map(|_| self.last)
+    }
     /// One circle more or less for these players. Is it one of those that are counted for each of them? A set stays what it is as long as it has circles, so a circle is taken away as it was put there.
     fn isApart(&mut self, players: Players, isNew: bool) -> bool {
         let isShared = |players: Players| players.0.count_ones() > 1;
@@ -105,38 +111,56 @@ impl Counters {
     /// One more at these cells. `first` hears of each where there has been none of his set.
     fn add(&mut self, set: usize, cells: Range<usize>, mut first: impl FnMut(usize)) {
         let tiles = &mut self.of[set].2;
-        for cell in cells {
-            let count = &mut tiles[cell / TILE].get_or_insert_with(|| Box::new([0; TILE]))[cell % TILE];
-            *count += 1;
-            if *count == 1 {
-                self.present[cell] |= 1 << set;
-                first(cell)
+        let mut from = cells.start;
+        while from < cells.end {
+            let end = cells.end.min((from / TILE + 1) * TILE);
+            let counts = tiles[from / TILE].get_or_insert_with(|| Box::new([0; TILE]));
+            for (count, cell) in counts[from % TILE..][..end - from].iter_mut().zip(from..) {
+                *count += 1;
+                if *count == 1 {
+                    self.present[cell] |= 1 << set;
+                    first(cell)
+                }
             }
+            from = end
         }
     }
     /// One less at these cells. `last` hears of each where there is none of his set any more.
     fn remove(&mut self, players: Players, set: usize, cells: Range<usize>, mut last: impl FnMut(usize)) {
-        for cell in cells {
-            if !self.take(set, cell, &mut last) {
-                // What a saved game has for good it has for each player by himself.
-                for player in players.iter().map(Players::of).filter(|player| *player != players) {
-                    if let Some(his) = self.of.iter().position(|it| it.0 == player) {
-                        self.take(his, cell, &mut last);
+        let mut from = cells.start;
+        while from < cells.end {
+            let end = cells.end.min((from / TILE + 1) * TILE);
+            // Not where there is none: the original would count below nothing.
+            let mut tile = self.of[set].2[from / TILE].take();
+            for cell in from..end {
+                match tile.as_mut().map(|tile| &mut tile[cell % TILE]).filter(|count| **count > 0) {
+                    Some(count) => {
+                        *count -= 1;
+                        if *count == 0 {
+                            self.present[cell] &= !(1 << set);
+                            last(cell)
+                        }
                     }
+                    None => self.removeApart(players, cell, &mut last),
+                }
+            }
+            self.of[set].2[from / TILE] = tile;
+            from = end
+        }
+    }
+    /// What a saved game has for good it has for each player by himself.
+    #[cold]
+    fn removeApart(&mut self, players: Players, cell: usize, last: &mut impl FnMut(usize)) {
+        for player in players.iter().map(Players::of).filter(|player| *player != players) {
+            let Some(his) = self.of.iter().position(|it| it.0 == player) else { continue };
+            if let Some(count) = self.of[his].2[cell / TILE].as_mut().map(|tile| &mut tile[cell % TILE]).filter(|count| **count > 0) {
+                *count -= 1;
+                if *count == 0 {
+                    self.present[cell] &= !(1 << his);
+                    last(cell)
                 }
             }
         }
-    }
-    /// Not where there is none: the original would count below nothing.
-    fn take(&mut self, set: usize, cell: usize, last: &mut impl FnMut(usize)) -> bool {
-        let count = self.of[set].2[cell / TILE].as_mut().map(|tile| &mut tile[cell % TILE]).filter(|count| **count > 0);
-        let Some(count) = count else { return false };
-        *count -= 1;
-        if *count == 0 {
-            self.present[cell] &= !(1 << set);
-            last(cell)
-        }
-        true
     }
     /// So many at this cell for a player who are no circle that somebody knows
     fn stay(&mut self, player: u8, cell: usize, count: i32, cells: usize) {
@@ -174,6 +198,8 @@ pub struct Sight {
     pub asksWhoSees: bool,
     /// Where `asksWhoSees`: what lies in the fog for somebody, as he saw it last
     pub(crate) remembered: Vec<Remembered>,
+    /// Room for `unlook`
+    left: Vec<usize>,
     /// The highest number of a thing when who sees it was worked out last
     newest: u32,
     /// By the places of things, and what it was a frame before
@@ -278,21 +304,22 @@ impl Sight {
         self.mark(cell)
     }
 
-    fn look(&mut self, players: Players, cells: Range<usize>) {
-        let set = self.lookers.setFor(players, self.clear.len());
-        let mut new = Vec::new();
-        self.lookers.add(set, cells, |cell| new.push(cell));
-        for cell in new {
-            self.clear[cell] = self.clear[cell] | players;
-            self.explored[cell] = self.explored[cell] | players;
-            self.mark(cell)
-        }
+    fn look(&mut self, players: Players, set: usize, cells: Range<usize>) {
+        let Sight { lookers, clear, explored, hasChanged, news, changed, .. } = self;
+        lookers.add(set, cells, |cell| {
+            clear[cell] = clear[cell] | players;
+            explored[cell] = explored[cell] | players;
+            *hasChanged = true;
+            news[cell / 64] |= 1 << (cell % 64);
+            if let Some(bits) = changed.get_mut(cell / 64) {
+                *bits |= 1 << (cell % 64)
+            }
+        })
     }
-    fn unlook(&mut self, players: Players, cells: Range<usize>) {
-        let set = self.lookers.setFor(players, self.clear.len());
-        let mut left = Vec::new();
+    fn unlook(&mut self, players: Players, set: usize, cells: Range<usize>) {
+        let mut left = std::mem::take(&mut self.left);
         self.lookers.remove(players, set, cells, |cell| left.push(cell));
-        for cell in left {
+        for cell in left.drain(..) {
             let clear = self.lookers.players(cell);
             let lost = Players(self.clear[cell].0 & !clear.0);
             self.clear[cell] = clear;
@@ -300,6 +327,7 @@ impl Sight {
             self.forget(cell, lost & self.shrouders.players(cell));
             self.mark(cell)
         }
+        self.left = left
     }
     fn forget(&mut self, cell: usize, players: Players) {
         let left = Players(self.explored[cell].0 & !players.0);
@@ -308,15 +336,13 @@ impl Sight {
             self.mark(cell)
         }
     }
-    fn cover(&mut self, players: Players, cells: Range<usize>) {
-        let set = self.shrouders.setFor(players, self.clear.len());
+    fn cover(&mut self, players: Players, set: usize, cells: Range<usize>) {
         for cell in cells.clone() {
             self.forget(cell, Players(players.0 & !self.clear[cell].0))
         }
         self.shrouders.add(set, cells, |_| {})
     }
-    fn uncover(&mut self, players: Players, cells: Range<usize>) {
-        let set = self.shrouders.setFor(players, self.clear.len());
+    fn uncover(&mut self, players: Players, set: usize, cells: Range<usize>) {
         self.shrouders.remove(players, set, cells, |_| {})
     }
     /// getShroudStatusForPlayer
@@ -359,17 +385,21 @@ impl PartitionManager {
             Act::Cover => (&mut sight.shrouders, true),
             Act::Uncover => (&mut sight.shrouders, false),
         };
-        if counters.isApart(players, isNew) {
-            return players.iter().for_each(|player| self.circle(act, pos, radius, Players::of(player)));
-        }
-        let set = counters.setFor(players, self.cells.count());
+        let set = match counters.same(players) {
+            Some(set) => set,
+            None if counters.isApart(players, isNew) => {
+                return players.iter().for_each(|player| self.circle(act, pos, radius, Players::of(player)));
+            }
+            None => counters.setFor(players, self.cells.count()),
+        };
+        counters.last = set;
         let count = &mut counters.of[set].1;
         *count = if isNew { *count + 1 } else { count.saturating_sub(1) };
         self.cells.circleCells(pos.x, pos.y, radius, |cells| match act {
-            Act::Look => sight.look(players, cells),
-            Act::Unlook => sight.unlook(players, cells),
-            Act::Cover => sight.cover(players, cells),
-            Act::Uncover => sight.uncover(players, cells),
+            Act::Look => sight.look(players, set, cells),
+            Act::Unlook => sight.unlook(players, set, cells),
+            Act::Cover => sight.cover(players, set, cells),
+            Act::Uncover => sight.uncover(players, set, cells),
         })
     }
     pub fn doShroudReveal(&mut self, pos: &Coord3D, radius: Real, players: Players) {
@@ -412,7 +442,7 @@ impl PartitionManager {
         let set = self.sight.lookers.setFor(players, all.len());
         let count = &mut self.sight.lookers.of[set].1;
         *count = count.saturating_add_signed(more);
-        if more > 0 { self.sight.look(players, all) } else { self.sight.unlook(players, all) }
+        if more > 0 { self.sight.look(players, set, all) } else { self.sight.unlook(players, set, all) }
     }
     /// Resets the shroud for the given player with passive shroud (can re-explore).
     pub fn shroudMapForPlayer(&mut self, player: u8) {
@@ -604,7 +634,7 @@ pub fn handlePartitionCellMaintenance(w: &mut Now, this: Obj) {
     // shroud. things under construction don't shroud. (srj), nor do dead or blind things
     let m_howFar = me.m_shroudRange;
     if !isUnderConstruction && !isDead && m_howFar > 0.0 {
-        let m_forWhom = playersWith(w, player, |r| r != Relationship::ALLIES);
+        let m_forWhom = strangersTo(w, player);
         w[more].m_partitionLastShroud = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudCover(&m_where, m_howFar, m_forWhom)
     }
@@ -619,12 +649,10 @@ pub fn handlePartitionCellMaintenance(w: &mut Now, this: Obj) {
         w[more].m_partitionLastThreat = info(template.m_threatValue as u32)
     }
 }
-/// The players of whom this one thinks so
-fn playersWith(w: &W, player: u8, isWanted: impl Fn(Relationship) -> bool) -> Players {
+/// Who is no ally of this one
+fn strangersTo(w: &W, player: u8) -> Players {
     let list = w.the::<PlayerList>();
-    let mut all = Players::NONE;
-    (0..list.getPlayerCount() as u8).filter(|that| isWanted(list.getRelationship(player, *that))).for_each(|that| all.set(that, true));
-    all
+    Players(list.everybody().0 & !list.alliesOf(player).0)
 }
 fn getShroudClearingRange(it: &Object) -> Real {
     // structures under construction have limited vision range.  For now, base it on the geometry extents so the structure can only see itself.
@@ -643,13 +671,12 @@ fn look(w: &mut Now, this: Obj, more: Idx<ObjectMore>, player: u8, m_where: Coor
     let m_howFar = getShroudClearingRange(&w[this]);
     if m_howFar > 0.0 {
         let m_forWhom = if Object::isKindOf(w, this, KindOfType::KINDOF_REVEAL_TO_ALL) {
-            let count = w.the::<PlayerList>().getPlayerCount();
-            Players((1 << count) - 1)
+            w.the::<PlayerList>().everybody()
         } else {
             // All allies who can see me, and other players who look through our eyes
             let spied =
                 if math::basetype::RTS::GENERALS() { w[w.the::<PlayerList>().getNthPlayer(player)].m_visionSpiedMask } else { w[more].m_visionSpiedMask };
-            playersWith(w, player, |r| r == Relationship::ALLIES) | spied
+            w.the::<PlayerList>().alliesOf(player) | spied
         };
         w[more].m_partitionLastLook = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudReveal(&m_where, m_howFar, m_forWhom)
@@ -662,7 +689,7 @@ fn look(w: &mut Now, this: Obj, more: Idx<ObjectMore>, player: u8, m_where: Coor
         && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
         && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED);
     if m_howFar > 0.0 && !me.testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) && !stealthedAndNotDetected {
-        let mut m_forWhom = playersWith(w, player, |r| r != Relationship::ALLIES);
+        let mut m_forWhom = strangersTo(w, player);
         m_forWhom.set(player, false);
         w[more].m_partitionRevealAllLastLook = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudReveal(&m_where, m_howFar, m_forWhom)
@@ -785,7 +812,7 @@ impl State for Sight {
             let (mut apart, mut count) = (Vec::new(), 0u32);
             apart.take(from)?;
             count.take(from)?;
-            *counters = Counters { of: Vec::new(), present: if count > 0 { vec![0; cells] } else { Vec::new() }, apart };
+            *counters = Counters { of: Vec::new(), present: if count > 0 { vec![0; cells] } else { Vec::new() }, apart, last: 0 };
             for set in 0..count as usize {
                 let (mut head, mut tiles) = ((Players::NONE, 0u32), vec![None; cells.div_ceil(TILE)]);
                 head.take(from)?;

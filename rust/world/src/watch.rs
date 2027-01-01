@@ -4,26 +4,8 @@ use crate::turn::{Now, W};
 use crate::world::World;
 use std::collections::BTreeMap;
 use std::sync::atomic::Ordering::Relaxed;
-use std::time::{Duration, Instant};
-
-/// What the clock says, from some beginning on. `isAlone`: the time that the processor has worked for this thread, where the system tells it, so what else the machine does is not in it. That is for one thread; what several do together only the wall's clock can say.
-pub fn clock(isAlone: bool) -> Duration {
-    #[cfg(target_os = "linux")]
-    if isAlone {
-        #[repr(C)]
-        struct Time(i64, i64);
-        unsafe extern "C" {
-            fn clock_gettime(clock: i32, to: *mut Time) -> i32;
-        }
-        let (mut time, CLOCK_THREAD_CPUTIME_ID) = (Time(0, 0), 3);
-        // SAFETY: it writes two numbers of 64 bits, as a timespec is on a system of 64 bits.
-        unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut time) };
-        return Duration::new(time.0 as u64, time.1 as u32);
-    }
-    static BEGIN: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
-    let _ = isAlone;
-    BEGIN.elapsed()
-}
+use std::time::Duration;
+use threads::clock;
 
 /// What the turns of a batch and the deeds behind them are called: docs/fast-order.md
 pub(crate) const TURNS: [&str; 8] = ["0 THINK", "1 MOVE", "2 REST", "3 LAST", "4 TOUCH", "5 WAYS", "6 PLAYERS", "7 between"];
@@ -37,6 +19,8 @@ pub struct Stage {
     pub time: Duration,
     /// Of it that in which all threads could help
     pub shared: Duration,
+    /// What as many threads as `Threads::laid_on` says would have spared
+    pub spared: Duration,
 }
 /// What something that is done again and again took
 #[derive(Clone, Copy, Default)]
@@ -55,6 +39,7 @@ impl Spent {
 pub struct Watch {
     last: Duration,
     shared: u64,
+    spared: u64,
     /// Also how long each turn and each deed takes, which costs two looks at the clock for each
     pub isDeep: bool,
     pub stages: Vec<Stage>,
@@ -73,6 +58,7 @@ impl World {
         self.watch = Some(Box::new(Watch {
             last: clock(self.threads.count() == 1),
             shared: self.threads.shared_time.load(Relaxed),
+            spared: self.threads.spared_time.load(Relaxed),
             isDeep,
             stages: Vec::new(),
             deeds: BTreeMap::new(),
@@ -95,15 +81,17 @@ impl World {
     #[cold]
     fn note_stage(&mut self, name: &'static str) {
         let (now, all) = (clock(self.threads.count() == 1), self.threads.shared_time.load(Relaxed));
+        let allSpared = self.threads.spared_time.load(Relaxed);
         let Some(watch) = &mut self.watch else { return };
-        let (time, shared) = (now - watch.last, Duration::from_nanos(all - watch.shared));
-        (watch.last, watch.shared) = (now, all);
+        let (time, shared, spared) = (now - watch.last, Duration::from_nanos(all - watch.shared), Duration::from_nanos(allSpared - watch.spared));
+        (watch.last, watch.shared, watch.spared) = (now, all, allSpared);
         match watch.stages.iter_mut().find(|stage| stage.name == name) {
             Some(stage) => {
                 stage.time += time;
-                stage.shared += shared
+                stage.shared += shared;
+                stage.spared += spared
             }
-            None => watch.stages.push(Stage { name, time, shared }),
+            None => watch.stages.push(Stage { name, time, shared, spared }),
         }
     }
 }

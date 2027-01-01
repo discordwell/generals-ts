@@ -11,6 +11,9 @@
 //!         beside=8 from=5000                        the same game once more on so many threads: from this frame on both are compared after each step, and it ends where they part, with the fields that differ. It measures nothing
 //!         order=exact                               by the rules Original, with no more than eight
 //!
+//!         laid=8                                    with THREADS=1: a second table of what it would take on so many threads, for a machine that has other work, where no clock says it. Each part of the shared work is measured on the one thread
+//!                                                   and goes to the thread that would be free first. What it costs to wake them, and that they share one memory, is not in it: `rust/x run threads` says the first
+//!
 //! THREADS in the environment says on how many threads. On one it is the processor's time that is measured, where the system tells it.
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
 
@@ -74,7 +77,8 @@ fn play(words: &[String]) -> Result<(), String> {
     w.watch_it(number("deep", 0)? != 0);
     let (mut turns, mut sites) = (Done::new(), Done::new());
     let isAlone = w.threads.count() == 1;
-    let sums = number("sums", 0)?;
+    let (sums, laid) = (number("sums", 0)?, number("laid", 1)?);
+    w.threads.laid_on.store(laid as usize, Relaxed);
     let (mut last, mut sofar) = (0, BTreeMap::new());
     for minute in minutes {
         let mut frames = Vec::new();
@@ -100,6 +104,11 @@ fn play(words: &[String]) -> Result<(), String> {
         println!("\nMinutes {last} to {minute}: {}", standing(&mut w));
         sayMemory(&w);
         say(&frames, slow, steps);
+        if laid > 1 && isAlone {
+            println!("  The same, laid on {laid} threads:");
+            frames.iter_mut().for_each(Frame::lay);
+            say(&frames, slow, steps)
+        }
         sayDeep(std::mem::take(&mut turns), std::mem::take(&mut sites), frames.len());
         last = minute
     }
@@ -207,8 +216,8 @@ fn memory() -> usize {
     }
 }
 
-/// Of a stage its time, and what of it was on one thread
-type Times = (Duration, Duration);
+/// Of a stage its time, what of it was on one thread, and what more threads would have spared
+type Times = (Duration, Duration, Duration);
 struct Frame {
     frame: u32,
     time: Duration,
@@ -216,13 +225,22 @@ struct Frame {
     /// With deep=1 what took most of it: turns of a class, deeds and what else has a name
     what: Vec<(&'static str, Duration)>,
 }
+impl Frame {
+    /// As it would be with more threads
+    fn lay(&mut self) {
+        for (all, _, spared) in self.stages.values_mut() {
+            *all = all.saturating_sub(*spared);
+            self.time = self.time.saturating_sub(std::mem::take(spared))
+        }
+    }
+}
 type Done = BTreeMap<&'static str, Spent>;
 fn stagesOf(w: &World, sofar: &mut BTreeMap<&'static str, Times>) -> BTreeMap<&'static str, Times> {
     let stages = w.watch.iter().flat_map(|watch| &watch.stages).filter(|stage| stage.name != "between frames");
     let since = |stage: &world::Stage| {
-        let now = (stage.time, stage.time.saturating_sub(stage.shared));
+        let now = (stage.time, stage.time.saturating_sub(stage.shared), stage.spared);
         let before = sofar.insert(stage.name, now).unwrap_or_default();
-        (stage.name, (now.0 - before.0, now.1.saturating_sub(before.1)))
+        (stage.name, (now.0 - before.0, now.1.saturating_sub(before.1), now.2 - before.2))
     };
     stages.map(since).collect()
 }
@@ -243,7 +261,7 @@ fn say(frames: &[Frame], slow: usize, steps: u32) {
     println!("  ms of a step                 mean      50%      95%      99%  longest   of it on one thread");
     println!("  {:22}{:9.3}{}", "all", frames.iter().map(|it| ms(it.time)).sum::<f64>() / count, parts(frames.iter().map(|it| ms(it.time)).collect()));
     let mut stages: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
-    for (name, (all, alone)) in frames.iter().flat_map(|it| &it.stages) {
+    for (name, (all, alone, _)) in frames.iter().flat_map(|it| &it.stages) {
         let sum = stages.entry(name).or_default();
         *sum = (sum.0 + ms(*all), sum.1 + ms(*alone))
     }

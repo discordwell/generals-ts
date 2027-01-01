@@ -9,6 +9,7 @@ impl Rules {
         assert!(self.rate == 0, "the rules of a game are finished once");
         assert!(steps == 30 || steps == 60, "a game has 30 or 60 steps a second");
         self.rate = steps;
+        self.equivalents = Equivalents::new(self.TheThingFactory.room());
         if steps == 30 {
             return self;
         }

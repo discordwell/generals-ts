@@ -25,6 +25,7 @@ use fields::fields;
 use ini::{Fields, Rated};
 use math::basetype::RTS;
 use std::any::Any;
+use std::sync::OnceLock;
 use text::shown;
 
 /// What an INI file says of one module of a template. `base` is what the class above has of it: `fields!` keeps it in the field of that name.
@@ -80,6 +81,15 @@ macro_rules! module_data {
             }
         }
     };
+}
+
+/// For each template, when somebody has asked for the first time, a bit for each of those that are like it. Each script that counts and each factory asks for many, and the answer depends on the files alone.
+#[derive(Default)]
+pub struct Equivalents(Vec<OnceLock<Box<[u64]>>>);
+impl Equivalents {
+    pub fn new(templates: usize) -> Equivalents {
+        Equivalents((0..templates).map(|_| OnceLock::new()).collect())
+    }
 }
 
 /// All data of modules, by number: a module keeps the number of its own.
@@ -639,9 +649,26 @@ impl Rules {
     }
 
     pub fn isEquivalentTo(&self, this: ThingTemplateRef, tt: ThingTemplateRef) -> bool {
-        if tt.is_none() {
-            return false;
+        // While the files are read it may still change.
+        let Some(all) = self.equivalents.0.get(tt.index()).filter(|_| this.is_some()) else { return tt.is_some() && self.areEquivalent(this, tt) };
+        let all = all.get_or_init(|| {
+            let mut all = vec![0; self.equivalents.0.len().div_ceil(64)];
+            for it in (0..self.equivalents.0.len()).filter(|it| self.areEquivalent(Ref::new(*it), tt)) {
+                all[it >> 6] |= 1 << (it & 63)
+            }
+            all.into()
+        });
+        all[this.index() >> 6] >> (this.index() & 63) & 1 != 0
+    }
+    /// A bit for each template that is like one of these
+    pub fn likeAnyOf(&self, all: &[ThingTemplateRef]) -> Box<[u64]> {
+        let mut like = vec![0; self.TheThingFactory.room().div_ceil(64)];
+        for it in (0..self.TheThingFactory.room()).filter(|it| all.iter().any(|one| self.isEquivalentTo(Ref::new(*it), *one))) {
+            like[it >> 6] |= 1 << (it & 63)
         }
+        like.into()
+    }
+    fn areEquivalent(&self, this: ThingTemplateRef, tt: ThingTemplateRef) -> bool {
         let last = |at| self.TheThingFactory.getFinalOverride(at);
         if this == tt || last(this) == last(tt) {
             return true;

@@ -427,7 +427,8 @@ impl Player {
     }
     /// All teams that he has: one kind after the other, and of each kind the newest first.
     pub fn teams<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Idx<Team>> + 'w {
-        w[this].m_playerTeamPrototypes.iter().flat_map(move |proto| w[*proto].m_teamInstances.iter().copied())
+        let factory = w.the::<TeamFactory>();
+        w[this].m_playerTeamPrototypes.iter().filter(|kind| !factory.isKnownEmpty(**kind)).flat_map(move |kind| w[*kind].m_teamInstances.iter().copied())
     }
     /// Everything that he has, team by team.
     pub fn objects<'w>(w: &'w W, this: Idx<Player>) -> impl Iterator<Item = Obj> + 'w {
@@ -467,6 +468,13 @@ impl PlayerList {
         } else {
             Relationship::NEUTRAL
         }
+    }
+    pub fn everybody(&self) -> Players {
+        Players(u128::MAX.checked_shr((MOST_PLAYERS - self.m_players.len()) as u32).unwrap_or(0))
+    }
+    /// Those whom `getRelationship` calls its allies, itself among them
+    pub fn alliesOf(&self, this: u8) -> Players {
+        Players(self.m_allies[this as usize].0 & !self.m_enemies[this as usize].0)
     }
     /// During a truce enemies are neutral to each other, so nobody aims at another by himself. Who belongs to the map may be fought.
     pub fn orTruce(&self, r: Relationship, this: u8, that: u8) -> Relationship {

@@ -808,11 +808,6 @@ impl LargeMap {
     pub fn at(&self, ground: usize) -> &Pair {
         &self.grounds[ground]
     }
-    /// Has it to be told apart whether somebody may leave the part of the map where one plays?
-    pub fn hasOutside(&self, pf: &Pathfinder) -> bool {
-        let (inside, all) = (&self.inside, &pf.m_cells.m_extent);
-        inside.lo.x > all.lo.x || inside.lo.y > all.lo.y || inside.hi.x < all.hi.x || inside.hi.y < all.hi.y
-    }
     pub fn count(&self) -> usize {
         self.grounds.len()
     }

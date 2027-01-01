@@ -102,6 +102,10 @@ impl<T> Overridables<T> {
         }
         at
     }
+    /// So many places there are, also for those who are gone.
+    pub fn room(&self) -> usize {
+        self.all.len()
+    }
     pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> {
         self.all.iter_mut().map(|entry| &mut entry.template)
     }

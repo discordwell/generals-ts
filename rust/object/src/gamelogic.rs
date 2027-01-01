@@ -71,6 +71,8 @@ pub fn sees(w: &W, it: Obj, to: &Coord3D) -> bool {
 }
 /// Who of these players sees this place, also out of a house or a transport, by the numbers of their things. It is asked many times in a frame.
 pub fn whoSees(w: &mut Now, players: Players, to: &Coord3D) -> Vec<Obj> {
+    /// Since somebody asked for the first time all may have moved, but not farther than this. Who sees it from where he is now says `sees`.
+    const MOVES: Real = 30.0;
     let now = w.getFrame();
     if w.the::<GameLogic>().m_seers.frame != Some(now) {
         let mut seers = std::mem::take(&mut w.the_mut::<GameLogic>().m_seers);
@@ -80,21 +82,27 @@ pub fn whoSees(w: &mut Now, players: Players, to: &Coord3D) -> Vec<Obj> {
         for it in w.the::<GameLogic>().objects.iter().copied().filter(|it| w[*it].m_ai.is_some()) {
             if let Some(player) = Object::getPlayerIndex(w, it) {
                 let pos = w[it].getPosition();
-                seers.at.iter_mut().zip([pos.x, pos.y, pos.z, w[it].m_visionRange]).for_each(|(all, x)| all.push(x));
+                let far = if w[it].m_visionRange > 0.0 { w[it].m_visionRange + MOVES } else { 0.0 };
+                seers.at.iter_mut().zip([pos.x, pos.y, pos.z, far]).for_each(|(all, x)| all.push(x));
                 seers.who.push((it, player))
             }
         }
+        // The last four may have places where nobody is.
+        let room = seers.who.len().next_multiple_of(4);
+        seers.at.iter_mut().for_each(|all| all.resize(room, 0.0));
         w.the_mut::<GameLogic>().m_seers = seers
     }
-    let Seers { at: [x, y, z, far], who, .. } = &w.the::<GameLogic>().m_seers;
+    let Seers { at, who, .. } = &w.the::<GameLogic>().m_seers;
+    let [x, y, z, far] = at.each_ref().map(|all| all.as_chunks::<4>().0);
+    let [toX, toY, toZ] = [to.x, to.y, to.z].map(F32x4::splat);
     let mut all = Vec::new();
-    for first in (0..who.len()).step_by(4) {
-        let span = first..who.len().min(first + 4);
-        let four = |from: &[Real]| F32x4::from_array(std::array::from_fn(|i| from.get(first + i).copied().unwrap_or(Real::INFINITY)));
-        let (dx, dy, dz, far) = (four(x) - F32x4::splat(to.x), four(y) - F32x4::splat(to.y), four(z) - F32x4::splat(to.z), four(far));
-        // A little more than there is: who it is says `sees`.
-        let near = (dx * dx + dy * dy + dz * dz).le(far * far * F32x4::splat(1.001)).bits();
-        all.extend(span.filter(|i| near >> (i - first) & 1 != 0).map(|i| who[i]))
+    for (i, (((x, y), z), far)) in x.iter().zip(y).zip(z).zip(far).enumerate() {
+        let [dx, dy, dz, far] = [F32x4::from_array(*x) - toX, F32x4::from_array(*y) - toY, F32x4::from_array(*z) - toZ, F32x4::from_array(*far)];
+        let mut near = (dx * dx + dy * dy + dz * dz).le(far * far).bits();
+        while near != 0 {
+            all.extend(who.get(4 * i + near.trailing_zeros() as usize));
+            near &= near - 1
+        }
     }
     all.into_iter().filter(|(it, player)| players.has(*player) && w.isThere(*it) && sees(w, *it, to)).map(|it| it.0).collect()
 }
