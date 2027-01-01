@@ -1563,10 +1563,16 @@ export class Robot {
     const used = new Map<string, number>()
     const where = await this.look()
     this.say(`power ${where.power}, powers at the edge: ${where.buttons.filter(({ row }) => row === 'shortcut').map(({ power, command, isEnabled, isCharged }) => `${power || command}${isEnabled ? '' : ' disabled'}${isCharged ? '' : ' not ready'}`).join(', ')}`)
-    for (let round = 0; round < 60; round++) {
-      await this.ask(() => eyes.charge(), null)
-      await this.wait(3)
-      const now = await this.look()
+    for (let round = 0, charged = 0; round < 60; round++) {
+      let now = await this.look()
+      const isAnyReady = now.buttons.some(({ row, isEnabled, isCharged, power }) => row === 'shortcut' && isEnabled && isCharged && (used.get(power) ?? 0) <= charged - 1)
+      if (!isAnyReady && charged < 2) {
+        // Seldom: with ?rust it hands all over anew, and whoever was on his way then does not know it any more.
+        charged++
+        await this.ask(() => eyes.charge(), null)
+        await this.wait(3)
+        now = await this.look()
+      }
       if (!now.isInGame || now.hasWon || now.hasLost) break
       const next = now.buttons.filter(({ row, isEnabled, isCharged, power }) => row === 'shortcut' && isEnabled && isCharged && (used.get(power) ?? 0) < 2).toSorted((a, b) => (used.get(a.power) ?? 0) - (used.get(b.power) ?? 0))[0]
       if (next) {
@@ -1574,7 +1580,7 @@ export class Robot {
         await this.aim(next, now, this.nearestFoe(now, home))
         await this.wait(150)
         await this.shot('power')
-        await this.wait(750) // Until the planes have come and gone: with ?rust the next charge() hands all over anew, and whoever was on his way then does not know it any more.
+        await this.wait(750) // Until the planes have come and gone.
         await this.checkTexts()
         continue
       }
@@ -1583,7 +1589,7 @@ export class Robot {
     this.say(`used: ${[...used].map(([power, times]) => `${times} ${power}`).join(', ')}`)
     await this.tellWhatHeHad()
     const end = await this.look()
-    const how = end.hasWon ? 'won' : end.hasLost ? 'lost' : 'left'
+    const how = end.hasWon ? 'won' : end.hasLost ? 'lost' : end.isInGame ? 'left' : 'over' // A computer that is hit by all of them may be gone by now, and the score is there.
     if (how === 'left') {
       await this.openMenu()
       await this.press('QuitMenu.wnd:ButtonExit', 10)
