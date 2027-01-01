@@ -44,6 +44,8 @@ Most of the loss is in the grain of ground and leaves. Seen half as large, as th
 node tools/art/pack.ts MASTERS LIST OUT
 ```
 
+A picture as it was made takes ten times the room of its pressed pieces, and all of them some ten gigabytes. So a machine that makes a part can press it at once (the same line without OUT, with `--pieces FOLDER`) and hand on the pieces alone: packing needs no more.
+
 **Who asks** (`src/browser/page/art.ts`, `artset.ts`) is a worker that does nothing else. It asks out of a second one without an address of its own, so that GitHub does not hear from which page it is asked: that would be the address of a friend at whose house the page comes from. It says no language, sends no cookie and sets none. What has come is kept in the browser's database, since a page without `https` has no files. Six files at once come for what is in sight. What the game has loaded and not shown yet comes one by one, with rests, so that a game over the same line does not wait for it.
 
 **When something is wrong** the game does not notice. Played with a server whose packs were broken, missing, cut off, endless or refused in turn, and with none at all, it went on at its full speed. A broken pack is asked for once more; a line on which no byte comes for 15 seconds is given up; after three failures, or when the server asks for it, nobody asks for a minute. What does not come the machine makes itself, as it does for mods. Whoever has told his browser to save data gets nothing from the net. Below 8 Mbit a second the smaller pictures come also where the large ones were wanted.

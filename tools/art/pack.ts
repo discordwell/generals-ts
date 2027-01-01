@@ -30,24 +30,34 @@ const HALF = 2
 const run = promisify(execFile)
 type Piece = ArtPicture & { sum: Sum; belongs: string }
 
-export interface Master { sum: string; file: string; width: number; height: number; belongs: string }
+/** Its file is null where only its pieces came here from the machine that made it. */
+export interface Master { sum: string; file: string | null; width: number; height: number; belongs: string }
 /** One of the set as it was made: a PNG says how large it is in its head. */
 const sizeOf = (png: Uint8Array): { width: number; height: number } => {
   const view = new DataView(png.buffer, png.byteOffset)
   return { width: view.getUint32(16), height: view.getUint32(20) }
 }
+/** What lies beside a pressed picture: whether it has a cover, and how large its master was. */
+interface Pressed { hasCover: boolean; width: number; height: number }
+let pressed: { pieces: string; of: Map<string, string> } | null = null
+/** Of which making the pieces of each picture are. Who brings new ones takes the old ones away. */
+function pressedOf(pieces: string): Map<string, string> {
+  if (pressed?.pieces !== pieces) pressed = { pieces, of: new Map((existsSync(pieces) ? readdirSync(pieces) : []).filter(name => name.endsWith('.json')).map(name => name.split('-') as [string, string])) }
+  return pressed.of
+}
 /** One picture in the form of the line, `part` as large as its master. */
 async function press({ sum, file, belongs }: Master, part: 1 | 0.5, quality: number, speed: number | null, pieces: string): Promise<Piece | null> {
-  const png = readFileSync(file), base = join(pieces, `${sum}-${createHash('sha1').update(png).digest('hex').slice(0, 8)}-${part}-${quality}`), done = `${base}.json`
-  if (!existsSync(done) && speed === null) return null
-  if (!existsSync(done)) {
+  const png = file && readFileSync(file), made = png ? createHash('sha1').update(png).digest('hex').slice(0, 8) : pressedOf(pieces).get(sum)
+  const base = join(pieces, `${sum}-${made}-${part}-${quality}`), done = `${base}.json`
+  if (!existsSync(done) && (speed === null || !file)) return null
+  if (!existsSync(done) && file) {
     const small = part === 1 ? [] : ['-filter', 'Box', '-resize', '50%'], form = ['-depth', '8', '-define', `heic:speed=${speed}`, '-quality', String(quality)]
     const { stdout } = await run('convert', [file, '-format', '%[opaque]', 'info:']), hasCover = !/true/i.test(stdout)
     await run('convert', [file, '-alpha', 'off', ...small, ...form, '-define', 'heic:chroma=444', `avif:${base}.colour`])
     if (hasCover) await run('convert', [file, '-alpha', 'extract', ...small, ...form, `avif:${base}.cover`])
-    writeFileSync(done, JSON.stringify({ hasCover }))
+    writeFileSync(done, JSON.stringify({ hasCover, ...sizeOf(png as Uint8Array) }))
   }
-  const { hasCover } = JSON.parse(readFileSync(done, 'utf8')) as { hasCover: boolean }, { width, height } = sizeOf(png)
+  const said = JSON.parse(readFileSync(done, 'utf8')) as Pressed, { hasCover } = said, { width, height } = png ? sizeOf(png) : said
   return {
     sum: [parseInt(sum.slice(8), 16), parseInt(sum.slice(0, 8), 16)], belongs, width: Math.max(1, width * part), height: Math.max(1, height * part),
     colour: new Uint8Array(readFileSync(`${base}.colour`)), cover: hasCover ? new Uint8Array(readFileSync(`${base}.cover`)) : null,
@@ -88,7 +98,12 @@ export interface Qualities { full: number; half: number; /** Null: what is not p
 /** All in the form of the line. A picture that is at most twice as large is the same one in both sets. */
 async function pressAll(masters: readonly Master[], pieces: string, quality: Qualities): Promise<{ full: Piece[]; half: Piece[]; both: Piece[] }> {
   mkdirSync(pieces, { recursive: true })
-  const isLarge = ({ file, width }: Master): boolean => sizeOf(readFileSync(file)).width > HALF * width
+  const widthOf = ({ sum, file }: Master): number => {
+    if (file) return sizeOf(readFileSync(file)).width
+    const name = [`1-${quality.full}`, `1-${quality.half}`].map(end => join(pieces, `${sum}-${pressedOf(pieces).get(sum)}-${end}.json`)).find(existsSync)
+    return name ? (JSON.parse(readFileSync(name, 'utf8')) as Pressed).width : 0
+  }
+  const isLarge = (master: Master): boolean => widthOf(master) > HALF * master.width
   const large = masters.filter(isLarge), small = masters.filter(master => !isLarge(master))
   const all = async (masters: readonly Master[], part: 1 | 0.5, near: number): Promise<Piece[]> => (await each(masters, one => press(one, part, near, quality.speed, pieces))).filter(piece => piece !== null)
   return { full: await all(large, 1, quality.full), half: await all(large, 0.5, quality.half), both: await all(small, 1, quality.half) }
@@ -127,12 +142,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   })
   if (!folder || !list) throw new Error('usage: node tools/art/pack.ts MASTERS LIST [OUT]')
   const [part, parts] = values.part.split('/').map(Number) as [number, number]
-  const masters = readFileSync(list, 'utf8').split('\n').filter(line => /^[0-9a-f]{16}\t/.test(line)).flatMap((line): Master[] => {
-    const [sum, width, height, ...words] = line.split('\t') as [string, string, string, ...string[]], file = join(folder, `${sum}.png`)
-    // Whose it is, then by name: a building and its ruins are beside each other.
-    return existsSync(file) ? [{ sum, file, width: Number(width), height: Number(height), belongs: words.slice(5, 7).join('\t') }] : []
-  }).filter((_, i) => i % parts === part - 1)
   const pieces = values.pieces ?? join(dirname(fileURLToPath(import.meta.url)), '../../build/art/pieces'), quality = { full: Number(values.quality), half: Number(values['half-quality']), speed: values.pressed ? null : Number(values.speed) }
+  const masters = readFileSync(list, 'utf8').split('\n').filter(line => /^[0-9a-f]{16}\t/.test(line)).flatMap((line): Master[] => {
+    const [sum, width, height, ...words] = line.split('\t') as [string, string, string, ...string[]], png = join(folder, `${sum}.png`), file = existsSync(png) ? png : null
+    // Whose it is, then by name: a building and its ruins are beside each other.
+    return file || (out && pressedOf(pieces).has(sum)) ? [{ sum, file, width: Number(width), height: Number(height), belongs: words.slice(5, 7).join('\t') }] : []
+  }).filter((_, i) => i % parts === part - 1)
   if (!out) {
     await pressAll(masters, pieces, quality)
     console.log(`${masters.length} pictures`)
