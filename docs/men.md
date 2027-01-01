@@ -46,6 +46,10 @@ writes the file and takes pictures of him. It takes half a minute and gives the 
 it needs some seconds and lacks the shade that Blender traces. So shapes and colours are tried that way, with `--shade FILE.npz` keeping the shade from the last time. `--moves movements.glb` shows him in our movements, `--grey` without paint, `--close` head, hands
 and feet.
 
+    python3 tools/models/men/lineup.py OUT.png defender ranger redguard rebel
+
+paints several of them at the size of the game, plain grey and in an army's colour, standing, aiming and running, and says how much of each is the army's. Who has not made them should know each one in grey.
+
 - **`kit.py`**: every part of him is a net, rows by columns of points. The net itself is the mesh. A smooth surface through the same points, read once for each point of the picture, carries folds, seams and paint. So mesh and picture fit by construction.
 - **`body.py`**: trunk, sleeves, trousers, boots, hands, head, helmet, pouches, pack: functions with numbers to turn. `Man(cloth=..., vest=...)` takes his colours.
 - **`weapons.py`**: what he holds, in the space of the bone `weapon`, and where hands, eye and load belong on it.
