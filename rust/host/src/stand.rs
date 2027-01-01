@@ -9,7 +9,7 @@ use crate::along::{Along, Files, There};
 use crate::faults;
 use crate::form::Is;
 use crate::game::Game;
-use crate::log::{Entry, Log};
+use crate::log::{Entry, Log, NOW};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{People, Person};
@@ -20,7 +20,7 @@ use crate::websocket::{self, Came, Incoming};
 use door::Door;
 use files::{Disk, FileSystem};
 use orders::{Argument, Message};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
@@ -35,6 +35,13 @@ const SILENT: Duration = Duration::from_millis(1500);
 const KNOCKS: Duration = Duration::from_secs(6);
 /// After so long one of them is enough: the others may have gone to bed.
 const LONG: Duration = Duration::from_secs(20);
+
+/// So many seconds of the match behind the first one this machine works out nothing more of what has come, but goes on from the state that the first one has now: where it is too slow it would fall behind by minutes, and everybody would wait so long when the first one ends.
+const LATE: u32 = 10;
+/// And not more often, since the clock of the first one stands still for it for some hundredths of a second.
+const AGAIN: Duration = Duration::from_secs(30);
+/// For so long at once it hears only the first one.
+const BUSY: Duration = Duration::from_millis(100);
 
 /// What comes of a match that this machine has and does not lead
 enum Followed {
@@ -55,6 +62,8 @@ pub struct Stand {
     pub save: PathBuf,
     /// For a trial: `Place::isLed`
     pub isLed: bool,
+    /// For a trial: so much longer each step of a match takes as long as this machine follows, as on a server whose processors others take
+    pub slow: Duration,
     /// So often this program has ended in the same match, one time shortly after the other: `SECONDS`
     pub tries: usize,
     /// `Play::isLasting`
@@ -64,10 +73,48 @@ pub struct Stand {
 /// What comes from the first machine, read on a thread of its own
 struct Line {
     entries: Receiver<(Vec<u8>, Instant)>,
+    /// What has been taken from `entries` already, and whether another match may begin in it
+    early: VecDeque<(Vec<u8>, Instant)>,
+    isMixed: bool,
+    /// The step of the last one that has one
+    newest: u32,
+    /// When the state of now was wanted
+    askedAt: Option<Instant>,
     /// For what goes the other way. One at a time, and each of them whole. None in a page: there the relay stands between the two, and has what both say.
     socket: Option<Arc<Mutex<TcpStream>>>,
 }
 impl Line {
+    fn next(&mut self) -> Result<(Vec<u8>, Instant), TryRecvError> {
+        if let Some(early) = self.early.pop_front() {
+            return Ok(early);
+        }
+        self.isMixed = false;
+        self.entries.try_recv()
+    }
+    /// What has come and need not be worked out any more, since the state behind it is there too. This machine is before `step`: when that is `late` steps behind what comes it asks for such a state.
+    fn jump(&mut self, step: u32, late: u32, now: Instant) -> Vec<Vec<u8>> {
+        let mut last = 0;
+        for (bytes, at) in self.entries.try_iter() {
+            if let Some(step) = Entry::stepOfState(&bytes) {
+                self.newest = step;
+                if !self.isMixed {
+                    last = self.early.len()
+                }
+            } else if let Ok(entry) = Entry::read(&bytes) {
+                self.newest = entry.step().unwrap_or(self.newest);
+                self.isMixed |= matches!(entry, Entry::Begin(_) | Entry::End)
+            }
+            self.early.push_back((bytes, at))
+        }
+        if self.newest < step.saturating_add(late) {
+            return Vec::new();
+        }
+        if self.askedAt.is_none_or(|it| now.saturating_duration_since(it) > AGAIN) {
+            self.askedAt = Some(now);
+            self.say(|| Some(Entry::Wants(NOW)))
+        }
+        self.early.drain(..last).map(|(bytes, _)| bytes).collect()
+    }
     /// Beside everything else: a state takes a while.
     fn say(&self, entry: impl FnOnce() -> Option<Entry> + Send + 'static) {
         let Some(socket) = self.socket.clone() else { return };
@@ -136,7 +183,7 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
             }
         }
     })?;
-    Ok(Line { entries, socket: Some(writes) })
+    Ok(Line { entries, early: VecDeque::new(), isMixed: false, newest: 0, askedAt: None, socket: Some(writes) })
 }
 
 /// Whether the machine at this address plays a match now
@@ -201,6 +248,16 @@ impl Beside {
             }
             _ => {}
         }
+    }
+    /// One that the next state has in it already: it is only written down.
+    fn pass(&mut self, net: &Net, bytes: &[u8]) -> Result<(), String> {
+        let entry = Entry::read(bytes).map_err(|_| "the first machine says what nobody understands")?;
+        if let Entry::Wants(_) | Entry::State { .. } = entry {
+            return Ok(());
+        }
+        self.seat(net, &entry);
+        self.log.add(bytes).map_err(|error| error.to_string())?;
+        if entry.step().is_none() { self.follower.take(entry) } else { Ok(()) }
     }
     /// An entry of the first machine
     fn take(&mut self, bytes: &[u8], entry: Entry) -> Result<(), String> {
@@ -355,7 +412,7 @@ impl Stand {
     }
     #[cfg(target_family = "wasm")]
     fn connect(&self) -> Option<Line> {
-        crate::net::entries().map(|entries| Line { entries, socket: None })
+        crate::net::entries().map(|entries| Line { entries, early: VecDeque::new(), isMixed: false, newest: 0, askedAt: None, socket: None })
     }
     /// The relay has said who leads, so nobody needs to knock first.
     fn isSure(&self) -> bool {
@@ -463,9 +520,13 @@ impl Stand {
         }
         let (mut heardAt, mut triedAt, mut knockedAt) = (Instant::now(), Instant::now(), Instant::now());
         loop {
-            let mut isSilent = true;
-            while let Some(from) = &line {
-                let (bytes, at) = match from.entries.try_recv() {
+            let (mut isSilent, began) = (true, Instant::now());
+            while let Some(from) = &mut line {
+                if began.elapsed() > BUSY {
+                    isSilent = false;
+                    break;
+                }
+                let (bytes, at) = match from.next() {
                     Ok(it) => it,
                     Err(TryRecvError::Empty) => {
                         #[cfg(target_family = "wasm")]
@@ -494,6 +555,15 @@ impl Stand {
                         beside = Some(Beside::begin(self, &setup, log)?)
                     }
                     (entry, Some(own)) => {
+                        let (step, steps) = (own.follower.step, own.follower.setup.steps);
+                        let passed = from.jump(step, LATE * steps, Instant::now());
+                        if !passed.is_empty() {
+                            println!("{} s behind the first machine, and goes on from the state that it has now", (from.newest - step) / steps);
+                            for bytes in std::iter::once(bytes).chain(passed) {
+                                own.pass(net, &bytes)?
+                            }
+                            continue;
+                        }
                         if let (Entry::State { step, bytes, .. }, Some(old)) = (&entry, parted.take()) {
                             sayWhatDiffers(old, *step, bytes)
                         }
@@ -504,7 +574,11 @@ impl Stand {
                             continue;
                         }
                         let savedAt = own.savedAt;
+                        let worksOut = !matches!(entry, Entry::State { .. });
                         own.take(&bytes, entry)?;
+                        if worksOut {
+                            std::thread::sleep(self.slow * own.follower.step.saturating_sub(step))
+                        }
                         if own.savedAt != savedAt {
                             let step = own.savedAt;
                             from.say(move || Some(Entry::Kept(step)))
@@ -578,5 +652,34 @@ impl Stand {
                 return Ok(Followed::Leads(Box::new(Leads { setup: follower.setup, game: follower.game, before, log: Some(log) })));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A second machine on a server whose processors others took was seven minutes behind at the 75th minute of a match of sixty-four, and nobody knew.
+    #[test]
+    fn a_second_machine_that_has_fallen_behind_goes_on_from_the_state_of_now() {
+        let (sender, entries) = channel();
+        let mut line = Line { entries, early: VecDeque::new(), isMixed: false, newest: 0, askedAt: None, socket: None };
+        let (came, state) = (Instant::now(), |step| Entry::State { step, rate: 60, stands: Vec::new(), bytes: vec![1, 2] }.write());
+        let say = |all: &[Vec<u8>]| all.iter().for_each(|it| sender.send((it.clone(), came)).expect("it listens"));
+        let ran = |step| Entry::Ran(step).write();
+        say(&[ran(2), ran(4), state(4), ran(6)]);
+        assert_eq!(line.next().map(|(bytes, _)| bytes), Ok(ran(2)));
+        assert!(line.jump(2, 600, came).is_empty() && line.askedAt.is_none(), "it is hardly behind");
+        say(&[ran(700)]);
+        assert!(line.jump(2, 600, came).is_empty() && line.askedAt.is_some(), "the state has not come yet");
+        say(&[ran(702), state(702), ran(704)]);
+        assert_eq!(line.jump(2, 600, came), [ran(4), state(4), ran(6), ran(700), ran(702)]);
+        assert_eq!([line.next(), line.next()].map(|it| it.map(|(bytes, _)| bytes)), [Ok(state(702)), Ok(ran(704))]);
+        // Nothing is left out of a match that ends, or the next one would begin without it.
+        say(&[ran(2000), Entry::End.write(), state(2)]);
+        line.jump(702, 600, came);
+        say(&[state(2000)]);
+        assert!(line.jump(702, 600, came).is_empty());
+        assert_eq!(line.next().map(|(bytes, _)| bytes), Ok(ran(2000)));
     }
 }

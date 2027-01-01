@@ -45,6 +45,7 @@ pub fn start(Begins { threads, tries, follows }: Begins) {
             key,
             save: folder(),
             isLed: false,
+            slow: std::time::Duration::ZERO,
             tries,
             isLasting: false,
         };

@@ -5,7 +5,7 @@ use crate::game::Game;
 use crate::hand::Hand;
 use crate::late::{Late, Turn as LateTurn};
 use crate::letters::{Becomes, Done, Letters, Made, Moment, Shared, Turn};
-use crate::log::{Entry, Log, Stand};
+use crate::log::{Entry, Log, NOW, Stand};
 use crate::net::{Event, Net, Number};
 use crate::ours::{Heard, How, Next, Ours, Record, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
@@ -503,12 +503,14 @@ impl Play {
         self.fetches = None;
         let mut all = vec![(link, Entry::Begin(self.setup.clone()).write())];
         if self.step > 0 {
-            let stands = self.told.iter().flatten().copied().collect();
-            all.push((link, Entry::State { step: self.step, rate: self.game.rate(), stands, bytes: self.game.state() }.write()));
+            all.push((link, self.now().write()));
             all.extend(self.fell.iter().map(|(slot, step)| (link, Entry::Fell { step: *step, slot: *slot }.write())))
         }
         self.net.send(all);
         self.watch.say("the second machine is here")
+    }
+    fn now(&self) -> Entry {
+        Entry::State { step: self.step, rate: self.game.rate(), stands: self.told.iter().flatten().copied().collect(), bytes: self.game.state() }
     }
     fn ofFriend(&mut self, bytes: Vec<u8>) {
         // A state is large, and is not taken apart here.
@@ -519,6 +521,9 @@ impl Play {
             } else if self.fetches.take_if(|it| *it == step).is_some() {
                 self.writes(step, bytes)
             }
+        } else if let Ok(Entry::Wants(NOW)) = Entry::read(&bytes) {
+            self.watch.say("the second machine has fallen behind, and gets the state of now");
+            self.ours.send(&self.net, &self.now().write())
         } else if let Ok(Entry::Kept(step)) = Entry::read(&bytes) {
             // It keeps four, and says of each only that it is there.
             self.friendKeeps.push(step);
@@ -956,8 +961,11 @@ impl Play {
             self.write(&Entry::Sum { step, sum })
         }
         self.seeWhatIsSaved();
-        // The second machine does it where there is one, and the clock here waits for nothing.
-        if step.is_multiple_of(SAVES_ALONE * self.setup.steps) && step > 0 && !hasFriends && self.log.is_some() {
+        // The second machine does it where there is one, as long as its states come here, and the clock here waits for nothing.
+        if step.is_multiple_of(SAVES_ALONE * self.setup.steps)
+            && step > 0
+            && self.log.as_ref().is_some_and(|log| !hasFriends || log.stateBefore(step).unwrap_or(0) + 2 * FETCHES * self.setup.steps < step)
+        {
             self.save()
         }
         // At a moment that both can count in.

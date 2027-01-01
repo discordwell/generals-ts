@@ -70,9 +70,10 @@ pub enum Entry {
     },
     /// Only between two machines: the second one has kept the state before this step
     Kept(u32),
-    /// and the first one wants it.
+    /// and the first one wants it. Or the second one has fallen behind and wants the state of `NOW`.
     Wants(u32),
 }
+pub const NOW: u32 = u32::MAX;
 impl Entry {
     /// Of one in its bytes: whether it is a state, and of which step, without reading it
     pub fn stepOfState(bytes: &[u8]) -> Option<u32> {

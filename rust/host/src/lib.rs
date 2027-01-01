@@ -217,6 +217,7 @@ fn stand(words: &Words, isFirst: bool) -> Result<(), String> {
         key: key(words)?,
         save: words.text("save").unwrap_or("build/host").into(),
         isLed: words.text("led").is_some(),
+        slow: Duration::from_millis(u64::from(words.number("slow", 0)?)),
         tries,
         // tools/machine.ts gives a machine words for its environment.
         isLasting: words.text("lasting").is_some() || std::env::var_os("LASTING").is_some(),
