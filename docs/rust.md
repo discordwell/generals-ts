@@ -329,14 +329,10 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `world` | Rows, references, turns and deeds, both orders, the heap, the whole state as bytes: what every rule stands on |
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
-<<<<<<< HEAD
 | `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
-| `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
-=======
 | `moving` | Locomotors of all kinds, physics, and a way as somebody follows it |
 | `ai` | What every unit does that thinks (AIUpdateInterface: orders, its way, driving), the machine of its states, those that wait and move, and the attack |
 | `damage`, `weapons`, `contain` | The areas, each with its first modules: bodies, death and merit; whom a shot hits; houses |
->>>>>>> 9bd578bd (Units of the Rust engine drive: the original's locomotors for wheels, treads, legs, wings and rockets, AIUpdateInterface with its machine of states (idle, move, follow a path, tighten, face, dead), its orders and its way, from which it takes the point to steer for. Until the path finder is there the way is a straight line. How long something takes is said in frames of thirty a second and turned into steps in one place)
 | `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |
 | `orders` | What an order of a player does to his units, and who of them is selected |
