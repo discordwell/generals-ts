@@ -217,6 +217,26 @@ impl Viewer {
         }
     }
 
+    /// How many of each he has here, by what they are, for whoever looks for what grows: names that are given and of these who is seen now, and who is only remembered, names whose end he has not confirmed, rows of letters, notes, rows of notes, texts, cells, events.
+    pub fn counts(&self) -> [(&'static str, usize); 11] {
+        let all = || self.known.iter().flatten();
+        let seen = all().filter(|it| it.at.is_some()).count();
+        let notes = self.memory.notes.len();
+        [
+            ("names", self.known.len()),
+            ("seen", seen),
+            ("remembered", all().count() - seen),
+            ("ending", self.ending.len()),
+            ("rows", self.memory.versions.iter().map(Vec::len).sum()),
+            ("notes", notes),
+            ("their rows", self.memory.notes.values().map(Vec::len).sum()),
+            ("texts", self.texts.len()),
+            ("cells", self.turned.len()),
+            ("events", self.waiting.len() + self.sure.len()),
+            ("letters", self.memory.guesses.len() + self.open.len() + self.confirmed.len() + self.lost.len()),
+        ]
+    }
+
     /// What his machine says it has: the newest letter, and of the WINDOW before it which ones, the one just before it as the lowest bit.
     pub fn confirm(&mut self, newest: i32, before: u64) {
         if newest < 0 || newest >= self.number {

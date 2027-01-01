@@ -49,6 +49,10 @@ impl Viewer {
     pub fn glance(&mut self, door: &Door, to: &mut Glance) {
         self.seen.glance(&door.world, to)
     }
+    /// `seen::Viewer::counts`
+    pub fn counts(&self) -> [(&'static str, usize); 11] {
+        self.seen.counts()
+    }
     /// What his machine says it has: `Guest::confirmation`
     pub fn confirm(&mut self, newest: i32, before: u64) {
         self.seen.confirm(newest, before)

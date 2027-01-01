@@ -91,6 +91,12 @@ pub fn hours(words: &Words) -> Result<(), String> {
             took.bytes += viewers.iter().map(|(.., size)| size).sum::<usize>()
         }
         if (step + 1).is_multiple_of(every) || step + 1 == last {
+            let counts: Vec<_> = viewers.iter().map(|(viewer, ..)| viewer.counts()).collect();
+            let told = (0..counts.first().map_or(0, |it| it.len())).map(|i| {
+                let (name, all) = (counts[0][i].0, counts.iter().map(|it| it[i].1));
+                format!("{name} {} ({} at most)", all.clone().sum::<usize>() / counts.len(), all.max().unwrap_or(0))
+            });
+            println!("    a viewer has {}", told.collect::<Vec<_>>().join(", "));
             said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?;
             if isWatched {
                 println!("{}", start::memory::now())
