@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -447,4 +447,14 @@ test('a rope has no more than a thousand pieces, and one whose waves have no len
     return rope.m_segments.length
   }
   assert.deepEqual([pieces(100, 10), pieces(95, 10), pieces(100, 0), pieces(100, 1e-7)], [10, 10, 0, 1000])
+})
+
+test('however thick the snow of a map is to be, a row of it has no more than a thousand flakes', () => {
+  const row = (m_snowBoxDimensions: number, m_snowBoxDensity: number): number => {
+    const snow = standIn<SnowManager>({ m_startingHeights: new Float32Array(1), m_emitterSpacing: 0 } as never)
+    G.TheWeatherSetting = standIn<typeof G.TheWeatherSetting>({ getFinalOverride: () => ({ m_snowBoxDimensions, m_snowBoxDensity }) } as never)
+    SnowManager.prototype.updateIniSettings.call(snow)
+    return Math.round(m_snowBoxDimensions / snow.m_emitterSpacing)
+  }
+  assert.deepEqual([row(200, 1), row(200, 4), row(200, 0), row(200, -1), row(200, 1e6), row(1e9, 1)], [200, 800, 0, -200, 1000, 1000])
 })

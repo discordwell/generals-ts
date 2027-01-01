@@ -140,6 +140,8 @@ export abstract class SnowManager extends SubsystemInterface {
     this.m_quadSize = setting.m_snowQuadSize
     this.m_boxDimensions = setting.m_snowBoxDimensions
     this.m_emitterSpacing = fround(1 / setting.m_snowBoxDensity)
+    // Not in the C++: no more than a thousand flakes in a row. Each picture has the square of that, and a map can say any number. The game has 800 at most.
+    if (this.m_emitterSpacing > 0) this.m_emitterSpacing = Math.max(this.m_emitterSpacing, fround(setting.m_snowBoxDimensions / 1000))
     this.m_maxPointSize = setting.m_snowMaxPointSize
     this.m_minPointSize = setting.m_snowMinPointSize
 
