@@ -852,7 +852,8 @@ void main() {
       }
       vec2 rim = min(spot - said[9].xy, said[9].xy + said[9].zw - spot) / said[9].w;
       seen = texelFetch(first, ivec2(spot), 0).rgb;
-      part = clamp(min(rim.x, rim.y) * 12., 0., 1.) * clamp(3. - gone * .012, 0., 1.);
+      // The ripples throw what is high above the water to all sides: of an aircraft only specks would be left.
+      part = clamp(min(rim.x, rim.y) * 12., 0., 1.) * clamp(1.5 - gone * .0125, 0., 1.);
       break;
     }
     step *= 1.13;
