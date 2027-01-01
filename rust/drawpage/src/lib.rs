@@ -253,7 +253,7 @@ pub extern "C" fn set_trees() -> bool {
 pub extern "C" fn draw_ground(part: usize) {
     with(|scene, block| {
         let Some((turn, rest)) = rows::<Turn>(block, 1) else { return };
-        let (turn, is_clear) = (&turn[0], scene.is_clear());
+        let (turn, is_cold, is_clear) = (&turn[0], scene.is_cold(), scene.is_clear());
         match (part, &mut scene.ground, &mut scene.trees) {
             (0..=2, Some(ground), _) => {
                 let Some((lights, _)) = rows::<Light>(rest, turn.numbers as usize / 12) else { return };
@@ -262,7 +262,7 @@ pub extern "C" fn draw_ground(part: usize) {
             (3, _, Some(trees)) => {
                 let Some((sways, _)) = rows::<f32>(rest, turn.numbers as usize) else { return };
                 trees.is_sampled = scene.light.is_sampled();
-                trees.is_clear = is_clear;
+                (trees.is_cold, trees.is_clear) = (is_cold, is_clear);
                 trees.draw(turn, sways);
             }
             (4, Some(ground), Some(trees)) => trees.draw_spots(turn, ground),

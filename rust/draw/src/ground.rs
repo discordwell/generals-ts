@@ -860,7 +860,7 @@ impl Ground {
                 };
                 gl::uniform4fv(program.places[2], &suns(&|light| light));
                 if program.places[5] >= 0 {
-                    gl::uniform4fv(program.places[5], &suns(&|light| if self.winter.is_cold() { enhance_snow::clear(light) } else { light }));
+                    gl::uniform4fv(program.places[5], &suns(&|light| self.winter.clear(light)));
                 }
             }
             if program.places[3] >= 0 {

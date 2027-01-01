@@ -125,7 +125,8 @@ pub struct Trees {
     programs: [Option<Program>; 2],
     /// How much of a point a leaf covers goes to its samples: enhance_light.rs
     pub is_sampled: bool,
-    /// The light falls through clear air: enhance_snow.rs
+    /// Snow lies on them, and the light falls through clear air: enhance_snow.rs
+    pub is_cold: bool,
     pub is_clear: bool,
     /// Those that a blast has shaken: there is no snow on them any more.
     bare: BTreeSet<u32>,
@@ -163,6 +164,7 @@ impl Default for Trees {
             runs: Vec::new(),
             programs: [None, None],
             is_sampled: false,
+            is_cold: false,
             is_clear: false,
             bare: BTreeSet::new(),
             spot_program: None,
@@ -292,7 +294,7 @@ impl Trees {
         let air = |light: Vector| if self.is_clear { enhance_snow::clear(light) } else { light };
         said.push(four(air(self.light.ambient), 0.0));
         said.extend(self.light.suns.iter().flat_map(|&[way, colour]| [four(way, 0.0), four(air(colour), 0.0)]));
-        said.push([turn.phase, self.is_clear as u32 as f32, 0.0, 0.0]);
+        said.push([turn.phase, self.is_cold as u32 as f32, 0.0, 0.0]);
         said.extend(sways[..6 * SWAYS].chunks_exact(3).map(|sway| [sway[0], sway[1], sway[2], 0.0]));
         gl::uniform4fv(program.said, &said);
         gl::bind_vertex_array(self.arrays[0]);

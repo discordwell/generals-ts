@@ -102,9 +102,13 @@ impl Lain {
     }
 }
 
-/// `lain` in the vertex shader: below 0 on what has the player's colour
+/// `lain` in the vertex shader: below 0 on what has the player's colour. Nothing lies on what shines of its own, lamps and lit panes.
 pub const VERTEX: &str = "
-  lain = isVeiled ? 0. : float(row(unit.x, 3u).z) / 65535. * (isHouse ? -1. : 1.);
+#ifdef BARE
+  lain = 0.;
+#else
+  lain = isVeiled || max(emissive.r, max(emissive.g, emissive.b)) > .5 ? 0. : float(row(unit.x, 3u).z) / 65535. * (isHouse ? -1. : 1.);
+#endif
 ";
 
 /// How much of a point that looks towards `n` is covered. `his`: how much of it is the player's colour

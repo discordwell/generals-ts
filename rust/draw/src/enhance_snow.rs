@@ -12,7 +12,8 @@ use crate::ground::Head;
 use crate::model::{Geometry, Model};
 use crate::pose::{Vector, add, cross, dot, rotate};
 
-/// How far the colour of the light on a map with snow goes from what the map says to that of clear air: 0 is the map's. Many have a violet one, which no sky has: in clear air green lies between red and blue.
+/// How far the colour of the light on a map with snow goes by day from what the map says to that of clear air: 0 is the map's. Many have a violet one, which no sky has: in clear air green lies between red and blue. By night it stays the map's,
+/// for there its maker wanted it so.
 const CLEAR: f32 = 0.8;
 /// The snow is so much brighter than the player's own tile at most, and as bright as this on level ground in the sun: what looks towards it is brighter still, and has to show it.
 const BRIGHT: f32 = 1.2;
@@ -24,6 +25,8 @@ const BLUE_SHADE: Vector = [0.86, 1.0, 1.28];
 const TRACKS: [f32; 3] = [0.3, 0.5, 1.0];
 /// The sun stands so much lower for whoever throws a shadow: they are longer than the map says by a quarter, but for those that the game keeps short itself.
 pub const LOW: f32 = 0.8;
+/// The dark spot at the feet of a soldier is darker where snow lies, which is brighter around him than it was: red by the most, so it becomes as blue as the other shadows there.
+pub const DEEPER: &str = "pixel.rgb = pow(pixel.rgb, vec3(1.9, 1.7, 1.35));";
 /// Maps with less snow than this, of all cells, have no winter.
 const LEAST: f32 = 0.15;
 
@@ -56,19 +59,6 @@ pub fn clear(light: Vector) -> Vector {
     let clear = [r, g + CLEAR * (0.5 * (r + b) - g).max(0.0), b];
     let k = bright(light) / bright(clear).max(1e-4);
     if k > 0.0 { clear.map(|colour| colour * k) } else { light }
-}
-
-/// And so much of it is left of this one
-pub fn air(light: Vector) -> Vector {
-    std::array::from_fn(|k| clear(light)[k] / light[k].max(0.05))
-}
-
-/// The colour of shadows on a map with so much snow
-pub fn shade([r, g, b]: Vector, much: f32) -> Vector {
-    let part = BLUE * smooth(LEAST, 0.5, much);
-    let k = bright([r, g, b]) / bright(BLUE_SHADE);
-    let blue = BLUE_SHADE.map(|colour| colour * k);
-    [r + (blue[0] - r) * part, g + (blue[1] - g) * part, b + (blue[2] - b) * part]
 }
 
 /// Where a house stands: its middle, the way along it, half its length and width, its height
@@ -118,6 +108,8 @@ struct Lies {
 pub struct Winter {
     /// How much of the map has snow
     pub much: f32,
+    /// It is night on the map.
+    pub is_night: bool,
     lies: Option<Lies>,
     feet: BTreeMap<(u32, u32), Foot>,
     rectangles: BTreeMap<u16, Option<[f32; 5]>>,
@@ -152,6 +144,30 @@ impl Winter {
     /// So much snow that it lies on things too
     pub fn is_cold(&self) -> bool {
         self.much > LEAST
+    }
+
+    /// The light of the map is as in clear air.
+    pub fn is_clear(&self) -> bool {
+        self.is_cold() && !self.is_night
+    }
+
+    /// A light of this map, as it falls there
+    pub fn clear(&self, light: Vector) -> Vector {
+        if self.is_clear() { clear(light) } else { light }
+    }
+
+    /// So much of a light is left.
+    pub fn air(&self, light: Vector) -> Vector {
+        let clear = self.clear(light);
+        std::array::from_fn(|k| clear[k] / light[k].max(0.05))
+    }
+
+    /// The colour of shadows
+    pub fn shade(&self, [r, g, b]: Vector) -> Vector {
+        let part = if self.is_night { 0.0 } else { BLUE * smooth(LEAST, 0.5, self.much) };
+        let k = bright([r, g, b]) / bright(BLUE_SHADE);
+        let blue = BLUE_SHADE.map(|colour| colour * k);
+        [r + (blue[0] - r) * part, g + (blue[1] - g) * part, b + (blue[2] - b) * part]
     }
 
     /// A house has come into sight, or is another one than before. None: it is gone.
@@ -208,7 +224,9 @@ impl Winter {
         (self.eye, self.before) = (eye, self.clock);
 
         // For whoever has no light for each point: there it is what the corners have.
-        let tint = air(level);
+        let tint = self.air(level);
+        // By night it is no brighter than the player's own tile.
+        let shown = if self.is_night { 1.0 } else { (LEVEL / (0.92 * bright(level)).max(0.1)).clamp(0.9, BRIGHT) };
         let across = self.lies.as_ref().map_or([1.0; 2], |lies| lies.size.map(|size| lies.fine as f32 / (size as f32 * head.cell)));
         let border = head.border as f32 * head.cell;
         [
@@ -219,7 +237,7 @@ impl Winter {
                 TRACKS[if asked == 0 { 1 } else { asked as usize - 1 }],
             ],
             [eye[0], eye[1], eye[2], 0.0],
-            [tint[0], tint[1], tint[2], (LEVEL / (0.92 * bright(level)).max(0.1)).clamp(0.9, BRIGHT)],
+            [tint[0], tint[1], tint[2], shown],
             [across[0], across[1], border * across[0], border * across[1]],
         ]
     }
@@ -455,7 +473,7 @@ vec3 snowLit(vec3 c, vec3 lean) {
   c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
   // Powder that the wind carries low over the ground, in long thin veils that come and go
   vec2 along = vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x)));
-  float gust = smoothstep(.42, .7, texture(wide, along * .0016 - vec2(winter[0].z * .019, 0.)).z);
+  float gust = smoothstep(.42, .7, texture(wide, along * .0016 - vec2(winter[0].z * .02, 0.)).z);
   float veil = texture(wide, vec2(along.x * .0035 - winter[0].z * .07, along.y * .019)).x * texture(wide, vec2(along.x * .012 - winter[0].z * .17, along.y * .052) + .4).y;
   c = mix(c, winter[2].w * clearSnow(), VEIL * gust * smoothstep(.22, .55, veil));
   if (winter[0].y > 0.) {
@@ -522,8 +540,18 @@ mod tests {
 
     #[test]
     fn shadows_stay_as_dark_as_they_were() {
-        let [r, g, b] = shade([0.627; 3], 1.0);
+        let winter = |much: f32, is_night: bool| Winter { much, is_night, ..Winter::default() };
+        let [r, g, b] = winter(1.0, false).shade([0.627; 3]);
         assert!((0.3 * r + 0.59 * g + 0.11 * b - 0.627).abs() < 0.002 && b > 1.2 * r);
-        assert_eq!(shade([0.5, 0.6, 0.7], 0.0), [0.5, 0.6, 0.7]);
+        assert_eq!(winter(0.0, false).shade([0.5, 0.6, 0.7]), [0.5, 0.6, 0.7]);
+    }
+
+    #[test]
+    fn a_violet_night_stays_violet() {
+        let violet = [0.4, 0.4, 0.9];
+        let night = Winter { much: 1.0, is_night: true, ..Winter::default() };
+        assert_eq!((night.clear(violet), night.air(violet), night.shade([0.66, 0.63, 0.75])), (violet, [1.0; 3], [0.66, 0.63, 0.75]));
+        let [r, g, _] = Winter { is_night: false, ..night }.clear(violet);
+        assert!(g > 1.2 * r);
     }
 }

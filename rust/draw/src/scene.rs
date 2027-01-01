@@ -15,7 +15,7 @@ use crate::enhance_own::{self, ALL, Corner, OURS, Ours};
 use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
-use crate::enhance_snow::{self, Foot};
+use crate::enhance_snow::{self, Foot, Winter};
 use crate::enhance_tracks::{Pressed, Tracks, flattened};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
@@ -24,7 +24,7 @@ use crate::ground::Ground;
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::shader::{
-    self, ALPHA_TEST, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS,
+    self, ALPHA_TEST, BARE, CONTROLLED, DETAIL_ADD, DETAIL_ALPHA, DETAIL_SCALE, DRIVES, FINE, GLARES, GLOWS, LIGHTS, MATTER, MEN, Picture, Program, SAMPLED, SETS,
     SHINES, SILHOUETTE, SOFT, TAKES_COLOUR, Traits, VEILED,
 };
 use crate::shadow::{self, Rim, Shadows};
@@ -93,6 +93,11 @@ pub struct Weather {
     pub shroud: [f32; 4],
 }
 impl crate::format::Plain for Weather {}
+impl Weather {
+    fn is_night(&self) -> bool {
+        self.suns[6][3] > 0.0
+    }
+}
 impl Default for Weather {
     fn default() -> Weather {
         Weather {
@@ -255,7 +260,8 @@ pub struct Scene {
     rim_programs: BTreeMap<Traits, Program>,
     shape_programs: BTreeMap<Traits, Program>,
     cover: Option<Program>,
-    spot_program: Option<Program>,
+    /// On snow it is another one.
+    spot_programs: [Option<Program>; 2],
     /// Without vertices
     spot_array: u32,
     turns: Vec<Turn>,
@@ -352,7 +358,7 @@ impl Scene {
             rim_programs: BTreeMap::new(),
             shape_programs: BTreeMap::new(),
             cover: None,
-            spot_program: None,
+            spot_programs: [None, None],
             spot_array: gl::create_vertex_array(),
             turns: Vec::new(),
             last_turns: Vec::new(),
@@ -619,7 +625,7 @@ impl Scene {
         }
         self.effects.own.set_winter(ground.winter.is_cold());
         self.effects.own.add(enhance_powder::PICTURE, Kind::Dust, [0.94, 0.96, 1.0], [0.42, 0.62]);
-        self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, enhance_snow::clear(ground.light()));
+        self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, ground.winter.clear(ground.light()));
     }
 
     /// Where the wind heaps the snow: enhance_snow.rs
@@ -648,9 +654,18 @@ impl Scene {
         winter.forget(head, &seen, |place| planes.iter().all(|plane| dot([plane[0], plane[1], plane[2]], place) + plane[3] > 60.0));
     }
 
-    /// The light of the map is as in clear air: snow lies there, and is our own.
+    /// Snow lies on the map, and is our own.
+    fn winter(&self) -> Option<&Winter> {
+        self.ground.as_ref().filter(|ground| ground.winter.is_cold() && ground.own.is_on(self.enhance)).map(|ground| &ground.winter)
+    }
+
+    pub fn is_cold(&self) -> bool {
+        self.winter().is_some()
+    }
+
+    /// The light of the map is as in clear air.
     pub fn is_clear(&self) -> bool {
-        self.ground.as_ref().is_some_and(|ground| ground.winter.is_cold() && ground.own.is_on(self.enhance))
+        self.winter().is_some_and(Winter::is_clear)
     }
 
     /// Where the sun stands that throws the shadows, and the last number of `Weather::sun`. In winter it stands lower.
@@ -662,7 +677,7 @@ impl Scene {
     /// What clear air leaves of the light on level ground, or 0 where the map's own is right
     pub fn air(&self) -> Vector {
         match &self.ground {
-            Some(ground) if self.is_clear() => enhance_snow::air(ground.light()),
+            Some(ground) if self.is_clear() => ground.winter.air(ground.light()),
             _ => [0.0; 3],
         }
     }
@@ -670,7 +685,7 @@ impl Scene {
     /// The colour of shadows: what the map says, and bluer where snow lies
     pub fn shade(&self, shade: Vector) -> Vector {
         match &self.ground {
-            Some(ground) if self.enhance.pictures >= 2 => enhance_snow::shade(shade, ground.winter.much),
+            Some(ground) if self.enhance.pictures >= 2 => ground.winter.shade(shade),
             _ => shade,
         }
     }
@@ -760,6 +775,7 @@ impl Scene {
         if let Some(ground) = &mut self.ground {
             ground.is_smooth = self.enhance.shapes > 1;
             ground.winter.clock = view.time;
+            ground.winter.is_night = self.weather.is_night();
         }
         self.view = *view;
         self.planes = planes(&view.camera);
@@ -853,8 +869,8 @@ impl Scene {
     pub fn mirror(&mut self, view: &View) {
         let Weather { suns, shroud, .. } = self.weather;
         let ice = match &self.ground {
-            Some(ground) if self.is_clear() => {
-                let [r, g, b] = enhance_snow::clear(ground.light());
+            Some(ground) if self.is_cold() => {
+                let [r, g, b] = ground.winter.clear(ground.light());
                 [r, g, b, 1.0]
             }
             _ => [0.0; 4],
@@ -926,11 +942,11 @@ impl Scene {
     /// The dark spots below soldiers. They lie on the ground and under all units.
     fn draw_spots(&mut self) {
         let Some(ground) = self.ground.as_ref().filter(|_| self.shadows != Shadows::None) else { return };
-        let mut is_ready = false;
+        let (mut is_ready, is_cold) = (false, self.is_cold());
         for (number, group) in self.frames.groups.iter().enumerate() {
             let Some(Spot { texture, size, offset }) = self.models[group.model].spot else { continue };
             self.bind_skin(shader::SKIN, texture);
-            let program = self.spot_program.get_or_insert_with(shader::spot_program);
+            let program = self.spot_programs[is_cold as usize].get_or_insert_with(|| shader::spot_program(is_cold));
             if !std::mem::replace(&mut is_ready, true) {
                 gl::use_program(program.number);
                 gl::bind_vertex_array(self.spot_array);
@@ -1464,6 +1480,7 @@ fn traits_of(look: &Look, body: u32, is_veiled: bool, Lit { is_fine, has_matter,
         (look.detail_alpha, DETAIL_ALPHA),
         (is_veiled && !look.adds, VEILED),
         (is_fine, FINE),
+        (is_fine && !look.is_solid(), BARE),
         // What takes the player's colour point by point is a soldier, in cloth.
         (has_matter && !is_veiled && body & TAKES_COLOUR == 0 && look.blend == Blend::None, MATTER),
         (is_sampled && look.alpha_test && look.blend == Blend::None && !is_veiled, SAMPLED),
@@ -1571,6 +1588,7 @@ fn planes(camera: &[[f32; 4]; 4]) -> [[f32; 4]; 6] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Motion;
 
     #[test]
     fn a_lamp_whose_middle_is_behind_the_camera_lies_over_what_is_in_front_of_it() {
@@ -1578,5 +1596,32 @@ mod tests {
         let mut items = [item([10.0, 0.0, 0.0, 40.0], 1), item([3.0, 0.5, 0.0, -1.0], 2)];
         layers(&mut items, &mut Vec::new());
         assert_eq!(items.map(|item| item.layer), [0, 1]);
+    }
+
+    #[test]
+    fn snow_lies_on_what_is_solid_and_not_on_a_flash_a_pane_or_the_light_on_a_wall() {
+        let holds_snow = |(stage, blend)| {
+            let look = Look {
+                stage,
+                level: 0,
+                blend,
+                alpha_test: stage == Stage::Edges,
+                writes_depth: stage != Stage::Sorted,
+                is_in_front: false,
+                two_sided: false,
+                detail_kind: 0,
+                detail_alpha: false,
+                texture: 1,
+                detail: 0,
+                motion: [Motion::None; 2],
+                adds: blend == Blend::Add,
+                is_shape: true,
+            };
+            let lit = Lit { is_fine: true, has_matter: false, is_sampled: true, glows: false, glares: true };
+            traits_of(&look, 0, false, lit).0 & BARE == 0
+        };
+        let (hull, fence, straw) = ((Stage::Solid, Blend::None), (Stage::Edges, Blend::None), (Stage::Edges, Blend::Alpha));
+        let (flash, pane, light) = ((Stage::Sorted, Blend::Add), (Stage::Sorted, Blend::Alpha), (Stage::Edges, Blend::Add));
+        assert_eq!([hull, fence, straw, flash, pane, light].map(holds_snow), [true, true, true, false, false, false]);
     }
 }

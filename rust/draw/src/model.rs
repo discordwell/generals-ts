@@ -113,6 +113,14 @@ pub struct Look {
     pub is_shape: bool,
 }
 
+impl Look {
+    /// What falls from the sky can lie on it. On a flash, a beam, a pane and what a lamp throws on a wall it cannot, however flat they lie. Where a roof of straw has soft edges, or something is painted over a wall, as much of it is seen as
+    /// of the picture itself.
+    pub fn is_solid(&self) -> bool {
+        self.stage != Stage::Sorted && (self.blend == Blend::None || (self.blend == Blend::Alpha && self.level == 0))
+    }
+}
+
 /// A texture that moves by itself
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Motion {

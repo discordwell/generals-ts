@@ -7,6 +7,7 @@ use crate::enhance_light;
 use crate::enhance_matter;
 use crate::enhance_men;
 use crate::enhance_own;
+use crate::enhance_snow;
 use crate::gl;
 
 /// What a program is made for. Each combination is one of its own.
@@ -48,7 +49,10 @@ pub const TAKES_COLOUR: u32 = 1 << 24;
 pub const MEN: u32 = 1 << 25;
 /// Of a vehicle of ours with tracks or tyres, whose picture goes on with the ground: enhance_drive.rs
 pub const DRIVES: u32 = 1 << 26;
-const NAMES: [(u32, &str); 19] = [
+/// It shines, or one sees through it: no snow stays on it. `Look::is_solid`
+pub const BARE: u32 = 1 << 27;
+const NAMES: [(u32, &str); 20] = [
+    (BARE, "BARE"),
     (DRIVES, "DRIVES"),
     (TAKES_COLOUR, "TAKES_COLOUR"),
     (SOFT, "SOFT"),
@@ -603,7 +607,8 @@ pub fn rim_program(traits: Traits) -> Program {
     build(traits, &vertex, "out vec4 pixel; void main() { pixel = vec4(1.); }")
 }
 
-pub fn spot_program() -> Program {
+pub fn spot_program(is_on_snow: bool) -> Program {
     let vertex = format!("{WHERE}{SPOT}").replace("NOWHERE", IN_FRONT_OF_NOTHING).replace("ACROSS", &SPOT_ACROSS.to_string());
-    build(Traits(0), &vertex, "uniform sampler2DArray skin; in vec2 at; out vec4 pixel; void main() { pixel = texture(skin, vec3(at, 0.)); }")
+    let pixel = "uniform sampler2DArray skin; in vec2 at; out vec4 pixel; void main() { pixel = texture(skin, vec3(at, 0.)); DEEPER }";
+    build(Traits(0), &vertex, &pixel.replace("DEEPER", if is_on_snow { enhance_snow::DEEPER } else { "" }))
 }
