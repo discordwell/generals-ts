@@ -259,6 +259,8 @@ interface Result {
   seconds: number
   took?: number
   minutes?: Minute[]
+  /** When this program itself stood still for half a second and more, by the clock of the machine: then it had no time or no memory for anybody. */
+  stalls?: { at: number; ms: number }[]
   players: { place: string; line: string; report: Report | null; up: number; down: number; isWatching: boolean; isClosed?: boolean }[]
   /** Frames that all have, and what differed. */
   compared: number
@@ -493,7 +495,13 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         relayPid = await startRelay()
       })
     }
-    const minutes: Minute[] = []
+    const minutes: Minute[] = [], stalls: NonNullable<Result['stalls']> = []
+    let lookedAt = Date.now()
+    const beat = setInterval(() => {
+      const now = Date.now()
+      if (now - lookedAt > 500) stalls.push({ at: lookedAt, ms: now - lookedAt })
+      lookedAt = now
+    }, 50)
     const watch = setInterval(() => {
       try {
         const now: Minute = { relay: relayCost(), memory: lines.map((_, i) => memoryOf(pids.get(i))), frames: told.map(({ frame }) => frame) }
@@ -509,6 +517,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     // Whoever stood still ends later.
     while (missing().length > 0 && missing().some(who => performance.now() - told[who]!.at < STANDS)) await sleep(500)
     clearInterval(watch)
+    clearInterval(beat)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
@@ -525,7 +534,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
     if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile())) copyFileSync(join(work, name), join(kept, name))
-    return { name, scene, seconds, took, minutes, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
+    return { name, scene, seconds, took, minutes, stalls, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
     for (const pid of pids.values()) try { process.kill(pid, 'SIGTERM') } catch {}
@@ -642,10 +651,12 @@ const NIGHT_HEAD = [
 /** What somebody has seen who was there all the time. */
 const wholeHeld = ({ players }: Result): number[] => players.map(({ report }) => report?.held.map(({ ms }) => ms / 1000).filter(s => s >= 0.5) ?? []).toSorted((a, b) => sum(b) - sum(a))[0]!
 const sum = (list: number[]): number => list.reduce((all, one) => all + one, 0)
+/** Whether the whole machine stood then, and not the game. */
+const isStall = ({ stalls = [] }: Result, at: number, ms: number): boolean => stalls.some(stall => stall.at < at + ms && stall.at + stall.ms > at)
 function nightRow(name: string, results: Result[]): string {
   const hours = sum(results.map(({ took = 0 }) => took)) / 3600, players = results.flatMap(({ players }) => players), held = results.map(wholeHeld).flat()
   const count = (of: (result: Result) => string | undefined): number => sum(results.map(result => eventsOf(of(result)).length))
-  const silent = players.flatMap(({ report }) => report?.stood.filter(({ ms, isTold }) => ms > 1000 && !isTold).map(({ ms }) => ms / 1000) ?? [])
+  const silent = results.flatMap(result => result.players.flatMap(({ report }) => report?.stood.filter(({ at, ms, isTold }) => ms > 1000 && !isTold && !isStall(result, report.since + at, ms)).map(({ ms }) => ms / 1000) ?? []))
   const third = (part: number): number => middle(players.flatMap(({ report }) => report?.delays.slice(Math.floor((report.delays.length * part) / 3), Math.floor((report.delays.length * (part + 1)) / 3)) ?? []))
   const memory = (at: (minutes: Minute[]) => Minute | undefined): string => round(middle(results.flatMap(({ minutes = [], players }) => (at(minutes)?.memory ?? []).filter((_, i) => players[i]!.place === 'node'))))
   const places = (place: string): number => players.filter(player => player.place === place && !player.isWatching).length

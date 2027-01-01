@@ -75,6 +75,8 @@ export interface Report {
   delays: number[]
   /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, how long, and whether the player was told why: for whom all wait, or that his own line is gone. */
   stood: { at: number; ms: number; isTold: boolean }[]
+  /** The clock of the machine when he was with the others, which `at` counts from. */
+  since: number
   /** For whom the relay's clock stood still, and how long. */
   held: { reason: string; slots: readonly number[]; ms: number }[]
   /** Of the frames that ran in real time: milliseconds from one to the next. */
@@ -331,7 +333,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     isDone = true
     letGo(performance.now())
     say({ kind: 'done', report: {
-      ...report, slot, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], slowest, thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
+      ...report, slot, since: performance.timeOrigin + playsSince, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], slowest, thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
     } })
   }
   for (;;) {

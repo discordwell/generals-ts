@@ -24,7 +24,7 @@ const NOTICED = 100
 
 export function begin({ last: wanted, every, detail, pace, seed, patience, leaves = Infinity, pauses = [], isTeams }: PlayerOptions): () => News {
   const client = G.TheLAN!.m_lobby as Client, logic = G.TheGameLogic!
-  const report: Report = { slot: -1, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
+  const report: Report = { slot: -1, since: 0, delays: [], stood: [], held: [], steps: { middle: 0, most95: 0, most: 0 }, logic: [], slowest: [], thought: 0, caughtUp: null, changes: [], differs: null, hasLeft: false, over: null, roundTrip: 0, orders: 0, sent: 0, got: 0 }
   const draws = new Draws()
   const files: News['files'] = []
   let drawn = RandomValue.TheJudgeLogicDraws
@@ -87,6 +87,7 @@ export function begin({ last: wanted, every, detail, pace, seed, patience, leave
     if (!report.caughtUp && closed - frame <= 3) {
       report.caughtUp = { ms: Math.round(now - began), frames: frame }
       playsSince = now
+      report.since = performance.timeOrigin + now
     } else if (report.caughtUp) {
       const step = begun - ranAt
       steps.push(step)
