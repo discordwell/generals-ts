@@ -32,7 +32,8 @@ const kindOf = (pid: number): string => /--type=([\w-]+)/.exec(text(`/proc/${pid
 function memory(): string {
   const sums = new Map<string, number>()
   for (const pid of processes()) {
-    const size = Number(/^Pss:\s+(\d+)/m.exec(text(`/proc/${pid}/smaps_rollup`))?.[1] ?? 0) / 1024
+    // Also what a full machine has put out to disk.
+    const size = [...text(`/proc/${pid}/smaps_rollup`).matchAll(/^(?:Swap)?Pss:\s+(\d+)/gm)].reduce((sum, [, size]) => sum + Number(size), 0) / 1024
     sums.set(kindOf(pid), (sums.get(kindOf(pid)) ?? 0) + size)
   }
   return `${[...sums].filter(([, size]) => size > 20).map(([kind, size]) => `${kind} ${size.toFixed(0)}`).join(', ')}, together ${[...sums.values()].reduce((a, b) => a + b, 0).toFixed(0)} MB`
