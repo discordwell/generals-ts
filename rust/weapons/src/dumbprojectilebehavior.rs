@@ -204,7 +204,7 @@ impl DumbProjectileBehavior {
                 return true;
             }
             // Of a small blast it is how deep it has gone in that decides whether it reaches the middle of somebody. With 60 steps it would burst at the edge, so it is asked as often as with 30.
-            if w[this].m_currentFlightPathStep % stepsPerFrame(w) as i32 != 0 {
+            if w[this].m_currentFlightPathStep % (stepsPerFrame(w) as i32).max(1) != 0 {
                 return true;
             }
             if !isTruce(w, projectile, other)

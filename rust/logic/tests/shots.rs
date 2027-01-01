@@ -823,26 +823,36 @@ fn a_field_clears_away_older_ones_and_not_its_twin() {
     }
 }
 
+/// Six throw stones at one enemy each for ten seconds, and how much harm that does. At several distances, since it goes by where the steps of the flight fall
+fn harmOfStones(way: (Order, u32, usize)) -> Real {
+    let mut game = field(way, GAME);
+    let players = game.w.the_mut::<PlayerList>();
+    players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
+    players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
+    let pairs = [60.0, 63.0, 66.0, 69.0, 72.0, 75.0].map(|far| {
+        let y = 100.0 + 10.0 * (far - 60.0) * 2.0;
+        (game.put(b"Boy", 1, 100.0, y), game.put(b"Boy", 0, 100.0 + far, y))
+    });
+    run(&mut game, 0.2);
+    for (boy, other) in pairs {
+        game.w.now(boy, |w| AIGroup_groupAttackObject(w, &[boy], other, i32::MAX, CommandSourceType::CMD_FROM_PLAYER))
+    }
+    run(&mut game, 10.0);
+    pairs.map(|(_, other)| 10000.0 - health(&mut game, other)).iter().sum::<Real>()
+}
+
 /// What is thrown bursts when it touches somebody, and its small blast has to reach his middle. With 60 steps it was found at his edge, and nearly all stones of a mob did nothing to soldiers.
 #[test]
 fn stones_hurt_whom_they_touch() {
-    let harm = GAMES.map(|way| {
-        let mut game = field(way, GAME);
-        let players = game.w.the_mut::<PlayerList>();
-        players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
-        players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
-        // At several distances, since it goes by where the steps of the flight fall
-        let pairs = [60.0, 63.0, 66.0, 69.0, 72.0, 75.0].map(|far| {
-            let y = 100.0 + 10.0 * (far - 60.0) * 2.0;
-            (game.put(b"Boy", 1, 100.0, y), game.put(b"Boy", 0, 100.0 + far, y))
-        });
-        run(&mut game, 0.2);
-        for (boy, other) in pairs {
-            game.w.now(boy, |w| AIGroup_groupAttackObject(w, &[boy], other, i32::MAX, CommandSourceType::CMD_FROM_PLAYER))
-        }
-        run(&mut game, 10.0);
-        pairs.map(|(_, other)| 10000.0 - health(&mut game, other)).iter().sum::<Real>()
-    });
+    let harm = GAMES.map(harmOfStones);
     // Some distances are such that it just misses, with 30 steps others than with 60.
     assert!(harm[0] > 2000.0 && harm.iter().all(|it| *it > 0.5 * harm[0]), "{harm:?}")
+}
+
+/// A match of computers alone, to try plans, has fewer steps than the original's 30: a stone that touched somebody ended the program there.
+#[test]
+fn a_stone_may_touch_somebody_with_few_steps() {
+    for steps in [15, 10, 6, 5] {
+        harmOfStones((GAMES[1].0, steps, 1));
+    }
 }
