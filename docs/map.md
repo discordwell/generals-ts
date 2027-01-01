@@ -28,6 +28,7 @@ The parts of `src` and `tools`:
 | `src/rust` | Starts what is written in Rust, in the page |
 | `tools/host` | The program that a player downloads to host an evening ([hosting.md](hosting.md)) |
 | `tools/relay` | The rooms for everybody, all year ([relay.md](relay.md)) |
+| `tools/side` | Our side of an evening for many: what makes its four machines ready, looks after them, and breaks them for a trial ([evening.md](evening.md)) |
 | `tools/maps` | What the plans of maps are made with |
 | `tools/original` | The patches with which the C++ is built for a comparison |
 

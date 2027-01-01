@@ -14,6 +14,8 @@ node tools/relay.ts 8080 --machines=ws://A:8100+ws://B:8100 --key=build/machine-
 node tools/machine.ts wipe A B           # afterwards: nothing is left there
 ```
 
+For an evening with two relays as well there is [one command](evening.md), which also looks after the four until it is over.
+
 A machine behind an address with TLS, such as rented ones have, is named with `--url A=https://...`. Where the two find each other by a tunnel of your own, `--other A=ADDRESS:PORT` says it. The program itself speaks plain WebSocket: whatever lies between two machines has to be closed to others, by TLS or a tunnel.
 
 By hand, with `ZEROHOUR` and `GENERALS` for the folders of the game:

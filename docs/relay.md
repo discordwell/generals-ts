@@ -2,7 +2,7 @@
 
 A relay hands out the page and holds the rooms in which players meet ([Playing against each other](multiplayer.md)). Each player opens the files of their own copy of the game; none of them come here.
 
-For an evening there is [something smaller](hosting.md). This one runs all year.
+For an evening at home there is [something smaller](hosting.md), and for one with sixty-four players [one command for all four machines](evening.md). This one runs all year.
 
 It needs Linux or macOS, git, and Node 24 or later. Two processors and 4 GB bear about 200 rooms of eight players. In a clone of this repository:
 

@@ -185,7 +185,7 @@ class Worker {
     mkdirSync(rooms, { recursive: true })
     // It can read its own folder and nothing else, write nothing but its rooms, and start nothing.
     this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, rooms, ...options], {
-      cwd: folder, env: { ...machinesOf(options), ...refereeOf(options) }, execArgv: [...PERMITTED, '--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
+      cwd: folder, env: { ...machinesOf(options), ...refereeOf(options), ...OWN_CERTIFICATES }, execArgv: [...PERMITTED, '--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
     this.child.on('error', () => {}) // What cannot be told to one that has just ended.
     this.child.on('message', (message: FromVersion) => {
@@ -521,6 +521,8 @@ const refereeOf = (options: readonly string[]): { REFEREE?: string } => {
   const port = options.find(option => option.startsWith('--referee='))?.slice('--referee='.length)
   return port === undefined ? {} : { REFEREE: port }
 }
+/** Whoever has made his certificates himself names their file in this, for the lines to other machines. */
+const OWN_CERTIFICATES = process.env.NODE_EXTRA_CA_CERTS === undefined ? {} : { NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS }
 /** Two relays that stand by for each other: relay/twin.ts. */
 const isOfTwins = (option: string): boolean => /^--(first|second)=/.test(option)
 /** What a version has to know of the machines that play. It cannot read the key itself. */

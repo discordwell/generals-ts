@@ -1,4 +1,4 @@
-// A machine that plays the matches of rooms with Anti-maphack (docs/hosted.md): one command puts there what it needs, and one takes all of it away again.
+// A machine that plays the matches of rooms with Anti-maphack (docs/hosted.md): one command puts there what it needs, and one takes all of it away again. With two relays beside them tools/evening-side.ts does all of this, and looks after the four.
 //
 //   node tools/machine.ts pack FOLDER                 builds the program and takes out of the game in FOLDER what the rules read, into build/machine. On a machine with cargo
 //   node tools/machine.ts up A [B]                    puts it on these, by their names for ssh, and starts it there. B stands by for A
@@ -13,103 +13,123 @@
 
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { on, send } from './side/there.ts'
 
 const root = resolve(import.meta.dirname, '..'), packed = join(root, 'build/machine'), keyFile = join(root, 'build/machine-key')
 /** In the home folder of the machine. Nothing of it lies anywhere else. */
-const PLACE = 'match-machine'
+export const PLACE = 'match-machine'
 
-const { values, positionals: [command, ...names] } = parseArgs({ allowPositionals: true, options: { url: { type: 'string', multiple: true, default: [] }, other: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8100' } } })
-const USAGE = 'usage: node tools/machine.ts pack FOLDER | up A [B] | look A [B] | wipe A [B]: see the head of tools/machine.ts'
+/** One of them. `url`: where the others reach its port, with TLS. Without it they reach its name. `other`: where it finds the other one all the same. */
+export interface Playing { name: string; url?: string; other?: string }
 
-function run(program: string, words: readonly string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): string {
-  const { status, stdout, error } = spawnSync(program, words, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: [options.input === undefined ? 'ignore' : 'pipe', 'pipe', 'inherit'], ...options })
+function run(program: string, words: readonly string[], env?: NodeJS.ProcessEnv): string {
+  const { status, stdout, error } = spawnSync(program, words, { encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'inherit'], ...(env && { env }) })
   if (error) throw error
   if (status !== 0) throw new Error(`${program} ${words.join(' ').slice(0, 200)} has ended with ${status}`)
   return stdout
 }
-const on = (name: string, script: string): string => run('ssh', [name, 'bash -s'], { input: script })
+const commit = (): string => run('git', ['-C', root, 'rev-parse', 'HEAD']).trim()
 
-function pack(folder: string): void {
+export function pack(folder: string): void {
   const generals = join(folder, 'ZH_Generals'), env = { ...process.env, FAST: '1', ZEROHOUR: resolve(folder), GENERALS: existsSync(generals) ? resolve(generals) : '' }
   rmSync(packed, { recursive: true, force: true })
   mkdirSync(packed, { recursive: true })
-  const program = run(join(root, 'rust/x'), ['run', 'host', 'where'], { env }).trim()
+  const program = run(join(root, 'rust/x'), ['run', 'host', 'where'], env).trim()
   cpSync(program, join(packed, 'host'))
   cpSync(join(root, 'tools/machine/tunnel.mjs'), join(packed, 'tunnel.mjs'))
-  process.stdout.write(run(program, ['files', `to=${join(packed, 'game')}`, `maps=${join(root, 'maps')}`], { env }))
+  process.stdout.write(run(program, ['files', `to=${join(packed, 'game')}`, `maps=${join(root, 'maps')}`], env))
+  writeFileSync(join(packed, 'commit'), commit())
 }
+/** Of which commit that is which lies here, or '': nothing does. */
+export const packedCommit = (): string => existsSync(join(packed, 'commit')) ? readFileSync(join(packed, 'commit'), 'utf8') : ''
 
-const wordFor = (name: string, words: readonly string[]): string | undefined => words.find(text => text.startsWith(`${name}=`))?.slice(name.length + 1)
-/** Where the others find this machine. */
-const urlOf = (name: string): string | undefined => wordFor(name, values.url)
+/** Where the relay finds them: ws://A:8100+ws://B:8100 */
+export const addressesOf = (all: readonly Playing[], port: number): string => all.map(({ name, url }) => (url ?? `ws://${name}:${port}`).replace(/^http/, 'ws')).join('+')
+/** At which address of its own a machine finds the other one. */
+export const otherOf = (one: Playing, other: Playing, port: number): string => one.other ?? (other.url ? `127.0.0.1:${port + 1}` : `${other.name}:${port}`)
 
-function up(all: readonly string[]): void {
-  if (!existsSync(join(packed, 'host'))) throw new Error('node tools/machine.ts pack FOLDER comes first')
-  const key = randomBytes(32).toString('hex'), { port } = values
-  writeFileSync(keyFile, key, { mode: 0o600 })
-  for (const name of all) {
-    const other = all.find(it => it !== name), own = wordFor(name, values.other), url = other && !own && urlOf(other)
-    // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
-    const tunnel = url ? `node tunnel.mjs ${Number(port) + 1} ${JSON.stringify(url)} >> log 2>&1 &\n` : ''
-    const words = [`port=${port}`, 'key=key', 'save=save', ...other ? [`other=${own ?? (url ? `127.0.0.1:${Number(port) + 1}` : `${other}:${port}`)}`] : []]
-    console.log(`${name}: puts everything there`)
-    on(name, end + `mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
-    const sent = spawnSync('bash', ['-c', 'set -o pipefail; tar -C "$1" -cz . | ssh "$2" "tar -C ' + PLACE + ' -xz"', 'send', packed, name], { stdio: 'inherit' })
-    if (sent.status !== 0) throw new Error(`${name}: not everything has come there`)
-    on(name, `set -e
+/** In the shell of the machine: the programs of ours that run there, whoever has started them. */
+const OURS = `ours() { for pid in $(pgrep -f "$1"); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}" ] && echo "$pid"; done; }
+all='host (keep|stand) |tunnel[.]|run[.]sh'
+`
+/** Ends what of ours runs there, takes it away, and puts everything there anew. It does not start it. */
+export async function put(one: Playing, other: Playing | undefined, key: string, port: number, environment: readonly string[] = []): Promise<void> {
+  if (packedCommit() === '') throw new Error('node tools/machine.ts pack FOLDER comes first')
+  const words = [`port=${port}`, 'key=key', 'save=save', ...other ? [`other=${otherOf(one, other, port)}`] : []], throughTunnel = other?.url && !one.other
+  await on(one.name, `${end}mkdir -p ${PLACE} && chmod 700 ${PLACE}`)
+  await send(packed, one.name, PLACE)
+  // The program speaks plain WebSocket. Through an address with TLS it reaches the other one by a small program beside it.
+  await on(one.name, `set -e
 cd ${PLACE}
 umask 077
 cat > key <<'END'
 ${key}
 END
+cat > tunnel.sh <<'END'
+#!/bin/bash
+while :; do node tunnel.mjs ${port + 1} ${JSON.stringify(other?.url ?? '')}; sleep 1; done
+END
 cat > run.sh <<'END'
 #!/bin/bash
 cd "$(dirname "$0")"
-${tunnel}export ZEROHOUR=$PWD/game GENERALS=
-exec ./host keep stand ${words.join(' ')}
+${environment.map(word => `export ${word}\n`).join('')}${throughTunnel ? './tunnel.sh >> log 2>&1 &\n' : ''}export ZEROHOUR=$PWD/game GENERALS=
+exec ./host keep ${['stand', ...words].join(' ')}
 END
-chmod 700 run.sh
+chmod 700 run.sh tunnel.sh`)
+}
+/** Starts it, unless it runs: a match that lies there goes on. */
+export const start = async (name: string): Promise<void> => void await on(name, `${OURS}cd ${PLACE}
+[ -n "$(ours 'host stand ')" ] && exit 0
+kill -9 $(ours "$all") 2> /dev/null
 setsid nohup ./run.sh >> log 2>&1 < /dev/null &
 sleep 2
 kill -0 $!`)
-  }
-  look(all)
-  console.log(`The relay: node tools/relay.ts PORT --machines=${all.map(name => (urlOf(name) ?? `ws://${name}:${port}`).replace(/^http/, 'ws')).join('+')} --key=${keyFile}`)
-}
+/** Ends the program, and what starts it again does so at once. For one that does not answer any more. */
+export const restart = async (name: string): Promise<void> => void await on(name, `${OURS}kill -9 $(ours 'host stand ')`)
 
-/** In the shell of the machine: the programs of ours that run there, whoever has started them. */
-const OURS = `ours() { for pid in $(pgrep -f "host (keep|stand) |tunnel.mjs "); do [ "$(readlink /proc/$pid/cwd)" = "$HOME/${PLACE}" ] && echo "$pid"; done; }
-`
-function look(all: readonly string[]): void {
-  for (const name of all) console.log(`${name}: ${on(name, `${OURS}cd ${PLACE} 2> /dev/null || { echo "nothing is there"; exit 0; }
-[ -n "$(ours)" ] && echo runs || echo "DOES NOT RUN"
+/** How it stands, for a person. */
+export const look = (name: string): Promise<string> => on(name, `${OURS}cd ${PLACE} 2> /dev/null || { echo "nothing is there"; exit 0; }
+[ -n "$(ours "$all")" ] && echo runs || echo "DOES NOT RUN"
 tail -5 log
-du -sh . | cut -f1`).trim().replaceAll('\n', '\n  ')}`)
-}
+du -sh . | cut -f1`)
 
-const end = `${OURS}kill -9 $(ours) 2> /dev/null
+const end = `${OURS}kill -9 $(ours "$all") 2> /dev/null
 sleep 0.5
 rm -rf "$HOME/${PLACE}"
 `
-function wipe(all: readonly string[]): void {
-  let isClean = true
-  for (const name of all) {
-    const left = on(name, end + `[ -e "$HOME/${PLACE}" ] && echo "the folder"
-pgrep -af "${PLACE}/host|tunnel.mjs "
+/** Ends it and takes everything away. Gives what is still there. */
+export const wipe = (name: string): Promise<string> => on(name, `${end}[ -e "$HOME/${PLACE}" ] && echo "the folder"
+ours "$all"
 find "$HOME" /tmp /var/tmp /dev/shm -xdev \\( -iname "*.w3d" -o -iname "*.map" -o -iname "state-*" \\) -path "*${PLACE}*" 2> /dev/null | head
-true`).trim()
-    isClean &&= left === ''
-    console.log(`${name}: ${left === '' ? 'nothing is left' : `STILL THERE: ${left}`}`)
-  }
-  if (isClean) rmSync(keyFile, { force: true })
-  else process.exitCode = 1
-}
+true`)
 
-if (command === 'pack' && names.length === 1) pack(names[0]!)
-else if (command === 'up' && (names.length === 1 || names.length === 2)) up(names)
-else if (command === 'look' && names.length > 0) look(names)
-else if (command === 'wipe' && names.length > 0) wipe(names)
-else throw new Error(USAGE)
+if (process.argv[1] === import.meta.filename) {
+  const { values, positionals: [command, ...names] } = parseArgs({ allowPositionals: true, options: { url: { type: 'string', multiple: true, default: [] }, other: { type: 'string', multiple: true, default: [] }, port: { type: 'string', default: '8100' } } })
+  const wordFor = (name: string, words: readonly string[]): string | undefined => words.find(text => text.startsWith(`${name}=`))?.slice(name.length + 1)
+  const all = names.map((name): Playing => {
+    const url = wordFor(name, values.url), other = wordFor(name, values.other)
+    return { name, ...(url && { url }), ...(other && { other }) }
+  }), isSome = names.length === 1 || names.length === 2, port = Number(values.port)
+  const lookAtAll = async (): Promise<void> => { for (const name of names) console.log(`${name}: ${(await look(name)).replaceAll('\n', '\n  ')}`) }
+  if (command === 'pack' && names.length === 1) pack(names[0]!)
+  else if (command === 'up' && isSome) {
+    const key = randomBytes(32).toString('hex')
+    writeFileSync(keyFile, key, { mode: 0o600 })
+    for (const one of all) {
+      console.log(`${one.name}: puts everything there`)
+      await put(one, all.find(other => other !== one), key, port)
+      await start(one.name)
+    }
+    await lookAtAll()
+    console.log(`The relay: node tools/relay.ts PORT --machines=${addressesOf(all, port)} --key=${keyFile}`)
+  } else if (command === 'look' && isSome) await lookAtAll()
+  else if (command === 'wipe' && isSome) {
+    const left = await Promise.all(names.map(wipe))
+    for (const [i, name] of names.entries()) console.log(`${name}: ${left[i] === '' ? 'nothing is left' : `STILL THERE: ${left[i]}`}`)
+    if (left.every(text => text === '')) rmSync(keyFile, { force: true })
+    else process.exitCode = 1
+  } else throw new Error('usage: node tools/machine.ts pack FOLDER | up A [B] | look A [B] | wipe A [B]: see the head of tools/machine.ts')
+}

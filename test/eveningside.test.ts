@@ -1,0 +1,219 @@
+// Our side of an evening for many (docs/evening.md): what whoever sits beside the host reads, what is mended, and that nobody is thrown out by it. Everything breaks here without a machine.
+
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { RoomSeen } from '../src/net/room.ts'
+import { lacking } from '../tools/evening-side.ts'
+import { type Beat, partOf } from '../tools/side/eye.ts'
+import { answer } from '../tools/side/page.ts'
+import { type Deed, FOUR, Watch, type Who } from '../tools/side/watch.ts'
+
+const SECOND = 1000
+
+/** Four machines that are not there, and a room in which a match runs. */
+class Trial {
+  now = 1_000_000_000
+  readonly log: string[] = []
+  readonly deeds: Deed[] = []
+  readonly watch = new Watch({ urls: { relay1: 'https://a', relay2: 'https://b' }, until: null, log: line => void this.log.push(line) }, this.now)
+  /** What is the matter with each. `dead`: no program, `loop`: what starts it again lives, `hung`: runs and says nothing, `cut`: no line. */
+  readonly is: { [who in Who]: 'well' | 'dead' | 'loop' | 'hung' | 'cut' } = { relay1: 'well', relay2: 'well', machine1: 'well', machine2: 'well' }
+  free = 50_000
+  /** The relay that has the room, and the machine that leads. */
+  roomAt: Who = 'relay1'
+  leads: Who | null = 'machine1'
+  people = 64
+  gone = new Set<number>()
+  phase: RoomSeen['phase'] = 'playing'
+  clock = 100
+  speed = 1
+  isOver = false
+
+  private beat(who: Who): Beat {
+    const is = this.is[who], isWell = is === 'well', isRelay = who.startsWith('relay'), isWatched = (which: Who): boolean => this.is[which] === 'well'
+    const states = (['machine1', 'machine2'] as const).map(which => isWatched(which) ? { match: this.leads === which && this.phase === 'playing' ? 'x-1' : '', seconds: Math.floor(this.clock), here: this.people - this.gone.size, isOver: this.isOver } : null)
+    const room: RoomSeen = {
+      code: 'gocode', phase: this.phase, game: 1, seconds: Math.floor(this.clock), isPlayed: true, places: 64, isLocked: false, held: null,
+      people: Array.from({ length: this.people }, (_, place) => ({ place, name: `P${place}`, isHost: place === 0, isHere: !this.gone.has(place), away: 0, isReady: true, loaded: 100, isOut: false, delay: 50 })),
+    }
+    return {
+      at: this.now, answers: isWell ? 3 : null, silent: 0, log: [], disk: { free: this.free, all: 100_000 }, memory: { free: 9000, all: 16_000 }, waits: 1,
+      programs: is === 'dead' ? [] : [{ pid: 1, part: 'keeper', age: 999 }, ...(is === 'loop' ? [] : [{ pid: 2, part: 'program' as const, age: 999 }])],
+      ...(isWell && isRelay && { relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen: { rooms: this.roomAt === who ? [room] : [], machines: states, hasSecond: who === 'relay1' ? isWatched('relay2') : null } }] } }),
+      ...(isWell && !isRelay && { machine: { leads: this.leads === who, hasOther: true, wrote: 1 } }),
+    }
+  }
+  /** Gives what the page shows at the end. */
+  run(seconds: number, each = (_: number): void => {}): ReturnType<Watch['look']> {
+    let said: ReturnType<Watch['look']> | null = null
+    for (let i = 0; i < seconds; ++i) {
+      each(i)
+      this.now += SECOND
+      if (this.leads) this.clock += this.speed
+      for (const who of FOUR) {
+        if (this.is[who] !== 'cut') this.watch.hear(who, this.beat(who), this.now)
+        this.watch.door(who, this.is[who] === 'well', this.now)
+      }
+      said = this.watch.look(this.now)
+      const deed = this.watch.next(this.now)
+      if (deed) this.deeds.push(deed)
+    }
+    return said!
+  }
+}
+
+test('when all is well one sentence says so, with how many are here', () => {
+  const trial = new Trial()
+  assert.deepEqual(trial.run(60), { colour: 'well', text: 'All is well. 64 of 64 are here.' })
+  trial.gone = new Set([3, 9])
+  assert.deepEqual(trial.run(30), { colour: 'well', text: 'All is well. 62 of 64 are here.' })
+  assert.deepEqual(trial.deeds, [])
+})
+
+test('a relay that is back after some seconds: the page says it once, the log has one line, and nothing was done', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.relay1 = 'loop'
+  assert.equal(trial.run(4).colour, 'wait')
+  trial.is.relay1 = 'well'
+  assert.equal(trial.run(2).text, 'The first relay was gone for 5 seconds and is back. 64 of 64 are here.')
+  assert.equal(trial.run(60).text, 'All is well. 64 of 64 are here.')
+  assert.deepEqual(trial.deeds, [])
+  assert.deepEqual(trial.log.filter(line => line.includes('relay')), ['The first relay was gone for 5 seconds and is back.'])
+})
+
+test('where nothing starts a program again this does, one after the other and less often when it does not help', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.relay2 = trial.is.machine2 = 'dead'
+  trial.run(4)
+  assert.deepEqual(trial.deeds.map(({ kind, who }) => `${kind} ${who}`), ['start relay2', 'start machine2'])
+  trial.run(300)
+  assert.ok(trial.deeds.length > 8 && trial.deeds.length < 24, `${trial.deeds.length}`)
+  assert.ok(trial.deeds.every(({ kind }) => kind === 'start'))
+})
+
+test('the first relay is gone for good: the page has the new link as a button', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.relay1 = 'cut'
+  trial.run(4, () => void (trial.roomAt = 'relay2'))
+  const { colour, text, button } = trial.run(20)
+  assert.equal(colour, 'wait')
+  assert.match(text, /64 of 64 are here/)
+  assert.deepEqual(button, { kind: 'copy', text: 'Copy the new link', link: 'https://b/gocode' })
+  assert.ok(trial.log.some(line => line.startsWith('The room has gone over to the second relay')))
+  assert.deepEqual(trial.deeds, [], 'what cannot be reached cannot be mended')
+})
+
+test('the machine that leads dies: the other one takes over, and the log says it', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.machine1 = 'dead'
+  trial.leads = 'machine2'
+  const { colour, text } = trial.run(5)
+  assert.deepEqual([colour, text], ['wait', 'The first machine is gone. The match goes on with the other one. We are starting it again.'])
+  assert.ok(trial.log.includes('The second machine has taken over the match.'))
+})
+
+test('a program that hangs is ended only when nobody can lose anything by it', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.machine1 = 'hung'
+  trial.leads = 'machine2'
+  trial.run(60)
+  assert.deepEqual(trial.deeds[0], { kind: 'restart', who: 'machine1' })
+
+  // It does not answer on its own machine, but the relays still hear that it leads.
+  const other = new Trial()
+  other.run(10)
+  const hear = other.watch.hear.bind(other.watch)
+  other.watch.hear = (who, beat, now) => hear(who, who === 'machine1' ? { ...beat, answers: null } : beat, now)
+  other.run(120)
+  assert.deepEqual(other.deeds, [])
+})
+
+test('a disk that fills is cleared, and not each second', () => {
+  const trial = new Trial()
+  trial.free = 300
+  const { colour } = trial.run(60)
+  assert.equal(colour, 'well')
+  assert.deepEqual(trial.deeds, FOUR.map(who => ({ kind: 'clean', who })))
+})
+
+test('when nobody can play the page says what to do, and behind a while it has a button', () => {
+  const trial = new Trial()
+  trial.run(10)
+  trial.is.relay1 = trial.is.relay2 = 'cut'
+  assert.equal(trial.run(30).colour, 'wait')
+  const { colour, button } = trial.run(90)
+  assert.deepEqual([colour, button?.kind], ['act', 'again'])
+
+  const machines = new Trial()
+  machines.run(10)
+  machines.is.machine1 = machines.is.machine2 = 'cut'
+  machines.leads = null
+  assert.match(machines.run(90).text, /takes the tick from Anti-maphack/)
+})
+
+test('a match whose clock stands, or goes too slowly, is seen', () => {
+  const trial = new Trial()
+  trial.run(40)
+  trial.speed = 0
+  assert.match(trial.run(14).text, /clock of the match stands still/)
+  trial.speed = 1
+  trial.run(40)
+  assert.ok(trial.log.some(line => /^The clock of the match stood still for 1\d seconds\.$/.test(line)), trial.log.join('\n'))
+  trial.speed = 0.5
+  assert.match(trial.run(60).text, /at 5\d % of its speed/)
+})
+
+test('many who are gone at once are no accident of each, and the line at the end counts them', () => {
+  const trial = new Trial()
+  trial.run(40)
+  trial.gone = new Set(Array.from({ length: 30 }, (_, i) => i))
+  assert.match(trial.run(4).text, /^30 have lost their connection at the same time/)
+  trial.gone.clear()
+  trial.run(30)
+  trial.isOver = true
+  trial.run(3)
+  assert.match(trial.log.at(-1)!, /^Match 1 is over after \d+ seconds\. 64 people were in it, 30 times somebody lost his connection, and the clock never stood still\.$/)
+})
+
+test('before the evening everything that is missing is a sentence', () => {
+  const beat: Beat = { at: 0, programs: [], answers: 1, silent: 0, log: [], disk: { free: 90_000, all: 100_000 }, memory: { free: 9000, all: 16_000 }, waits: 0 }
+  const seen = { rooms: [], machines: [{ match: '', seconds: 0, here: 0, isOver: false }, { match: '', seconds: 0, here: 0, isOver: false }], hasSecond: true }
+  const relay: Beat = { ...beat, relay: { commit: 'c', missing: 0, processes: [{ sign: 'go', commit: 'c', seen }] } }, machine: Beat = { ...beat, machine: { leads: false, hasOther: true, wrote: null } }
+  const beats = new Map<Who, Beat>([['relay1', relay], ['relay2', relay], ['machine1', machine], ['machine2', machine]]), isOpen = new Map<Who, boolean>(FOUR.map(who => [who, true])), until = 24 * 3600 * SECOND
+  assert.deepEqual(lacking({ beats, isOpen, until, now: 0 }), [])
+  assert.equal(lacking({ beats, isOpen, until: null, now: 0 }).length, 1)
+  beats.set('relay1', { ...relay, disk: { free: 900, all: 100_000 }, relay: { ...relay.relay!, warning: 'Everybody comes from one address.', processes: [{ sign: 'go', commit: 'c', seen: { ...seen, machines: [seen.machines[0]!, null], hasSecond: false } }] } })
+  beats.delete('machine2')
+  isOpen.set('relay2', false)
+  assert.deepEqual(lacking({ beats, isOpen, until, now: 0 }), [
+    'The first relay has only 0.9 GB free on its disk. 5 are needed.', 'The first relay: Everybody comes from one address.', 'The first relay does not reach the second machine.', 'The first relay does not reach the second one.',
+    'The second relay does not answer at its address: what stands before it does not lead there.', 'The second machine cannot be reached by ssh, or has no Node 24.',
+  ])
+})
+
+test('the page beside the host is there for whoever has the secret, and for nobody else', () => {
+  const pressed: string[] = [], options = { secret: 's'.repeat(32), urls: ['https://a', 'https://b'], say: () => ({ colour: 'well' as const, text: 'All is well.' }), press: (what: string) => void pressed.push(what) }
+  const ask = (path: string, method = 'GET', body = ''): ReturnType<typeof answer> => answer({ ask: 1, method, path, body }, 'https://a', options)
+  const page = ask(`/side/${options.secret}`)
+  assert.equal(page.status, 200)
+  assert.match(page.body, /name="other" content="https:\/\/b"/)
+  assert.doesNotMatch(page.body, new RegExp(options.secret))
+  assert.equal(ask(`/side/${options.secret}/now`).body, '{"colour":"well","text":"All is well."}')
+  for (const path of ['/side/', '/side/x', '/side/x/now', `/side/${options.secret}x/now`]) assert.deepEqual([ask(path).status, ask(path).body], [404, ''], path)
+  assert.equal(ask('/side/x/press', 'POST', 'again').status, 404)
+  assert.deepEqual(pressed, [])
+  ask(`/side/${options.secret}/press`, 'POST', 'again')
+  assert.deepEqual(pressed, ['again'])
+})
+
+test('a program is known by its command', () => {
+  assert.deepEqual([
+    '/bin/bash ./run.sh', './host keep stand port=8100', '/x/match-machine/host stand port=8100 tries=0', 'node tunnel.mjs 8101 https://b', '/bin/bash ./tunnel.sh', 'node tools/relay.ts 8080 --proxy', '/x/node /y/tools/relay/version.ts serve go /z',
+    'node tools/relay/version.ts build', 'node tools/relay.ts look',
+  ].map(text => partOf(text.split(' '))), ['keeper', 'keeper', 'program', 'tunnel', 'tunnel', 'program', 'child', 'other', 'other'])
+})

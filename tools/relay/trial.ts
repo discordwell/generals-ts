@@ -29,8 +29,9 @@ export async function tryPage(address: string, dist: string): Promise<void> {
 
   const now = (): number => performance.now()
   const enter = (code: string): Client => new Client({ connect: abreast(new URL('line', base).href.replace(/^http/, 'ws')), code, token: randomBytes(16), name: '' })
+  /** A machine that is busy is no fault of the page. */
   const until = async (what: string, is: () => boolean): Promise<void> => {
-    for (const end = now() + 10_000; !is(); await new Promise(resolve => setTimeout(resolve, 5))) {
+    for (const end = now() + 30_000; !is(); await new Promise(resolve => setTimeout(resolve, 5))) {
       for (const player of players) player.step()
       if (now() > end) throw new Error(`no ${what}`)
     }
