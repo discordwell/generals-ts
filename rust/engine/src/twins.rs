@@ -1,7 +1,7 @@
 //! What the page has to know behind each frame: of each thing what is another than in the last one, who has gone, and what is to be seen or heard besides. As words of 32 bits, which src/rust/logic.ts reads in the same order and gives
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
-use economy::ProductionUpdate;
+use economy::{ProductionUpdate, workOf};
 use enums::ProductionType;
 use math::basetype::Coord3D;
 use object::*;
@@ -31,6 +31,10 @@ mod has {
     pub const PRODUCTION: u32 = 1024;
     /// 4 for all bits of UpgradeMaskType: those that are the thing's own
     pub const UPGRADES: u32 = 2048;
+    /// 1 when its AI has nothing to do, and 2 more for a dozer that waits for work
+    pub const IDLE: u32 = 4096;
+    /// Inside of whom it is, or 0. These words come before those of its place.
+    pub const INSIDE: u32 = 8192;
 }
 
 /// What the page knows of a thing.
@@ -48,6 +52,8 @@ struct Told {
     disabled: u128,
     production: Vec<u32>,
     upgrades: u128,
+    idle: u32,
+    inside: u32,
 }
 
 #[derive(Default)]
@@ -105,6 +111,11 @@ fn text(to: &mut Vec<u32>, text: &[u8]) {
 fn coord(it: &Coord3D) -> [u32; 3] {
     [it.x, it.y, it.z].map(f32::to_bits)
 }
+fn idle(w: &W, object: Obj) -> u32 {
+    let isIdle = w[object].m_ai.is_some_and(|ai| AIInterface::isIdle(w, ai));
+    let waits = workOf(w, object).is_some_and(|work| work.m_dozerMachine.m_idle.m_isMarkedAsIdle);
+    isIdle as u32 | (waits as u32) << 1
+}
 fn words(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
 }
@@ -132,6 +143,8 @@ fn look(w: &World, object: Obj) -> Told {
         disabled: it.m_disabledMask.0,
         production: production(w, object),
         upgrades: it.m_objectUpgradesCompleted.0,
+        idle: 0,
+        inside: it.m_containedBy.map_or(0, |container| w.number(container)),
     }
 }
 
@@ -139,7 +152,8 @@ impl Twins {
     /// All that is there now the page knows already.
     pub fn begin(&mut self, w: &World) {
         for object in w.all::<Object>() {
-            *self.of(object) = look(w, object)
+            // Who is idle it does not know.
+            *self.of(object) = Told { idle: u32::MAX, ..look(w, object) }
         }
     }
     fn of(&mut self, object: Obj) -> &mut Told {
@@ -184,8 +198,9 @@ impl Twins {
 
         let count = to.len();
         to.push(0);
-        for object in all {
-            let (now, told) = (look(w, object), self.of(object));
+        let idle = w.ask(|w| all.iter().map(|object| idle(w, *object)).collect::<Vec<_>>());
+        for (object, idle) in all.into_iter().zip(idle) {
+            let (now, told) = (Told { idle, ..look(w, object) }, self.of(object));
             let isNew = told.id != now.id;
             if isNew {
                 *told = Told { id: now.id, ..Default::default() }
@@ -200,6 +215,7 @@ impl Twins {
                 }
             };
             put(isNew, has::NEW, &[w[object].m_template.index() as u32, now.team, w[object].m_producerID.0 as u32]);
+            put(now.inside != told.inside, has::INSIDE, &[now.inside]);
             put(now.transform != told.transform, has::PLACE, &now.transform);
             put(now.speed != told.speed, has::SPEED, &now.speed);
             // A new level gives a twin another health by itself.
@@ -213,6 +229,7 @@ impl Twins {
             put(now.disabled != told.disabled, has::DISABLED, &words(now.disabled));
             put(now.production != told.production, has::PRODUCTION, &[&[now.production.len() as u32 / 8], &now.production[..]].concat());
             put(now.upgrades != told.upgrades, has::UPGRADES, &words(now.upgrades));
+            put(now.idle != told.idle, has::IDLE, &[now.idle]);
             if mask == 0 {
                 to.truncate(at);
                 continue;

@@ -182,12 +182,17 @@ const said = (): Promise<string> => game.ask(() => {
   const names = Object.entries(Engine.GameMessage_Type)
   return `The screen says: "${eyes.message()}", waiting for a place: "${eyes.look().pendingPlace}", last orders: ${rust.sent.slice(-6).map(type => names.find(([, number]) => number === type)?.[0]).join(' ')}`
 })
+/** Somebody else may stand before him: then beside his middle. */
 const selectIt = async (id: number): Promise<void> => {
   const { x, y } = (await look(id))!
   await lookAt(x, y)
   await wait(4)
-  const { screenX, screenY } = (await look(id))!
-  await click(screenX, screenY)
+  for (const [aside, up] of [[0, 0], [12, 0], [-12, 0], [0, -10], [0, 10], [20, 8]] as const) {
+    const { screenX, screenY } = (await look(id))!
+    await click(screenX + aside, screenY + up)
+    if ((await look(id))?.isSelected) return
+  }
+  check(false, `a click selects ${(await look(id))?.name}`)
 }
 /** With the dozer that is there, near the command center. */
 async function construct(role: Role, frames: number): Promise<void> {

@@ -293,6 +293,13 @@ impl World {
     pub fn now_nobody<R>(&mut self, does: impl FnOnce(&mut Now) -> R) -> R {
         self.run_outside(0, 0, does)
     }
+    /// A question to the rules by whoever only looks: the page, a test. It changes nothing, so a world that is asked goes on like one that is not.
+    pub fn ask<R>(&mut self, question: impl FnOnce(&W) -> R) -> R {
+        let mut out = std::mem::take(&mut self.out);
+        let answer = question(&W::alone(self, &mut out, 0));
+        self.out = out;
+        answer
+    }
     fn run_outside<R>(&mut self, who: u32, number: u32, does: impl FnOnce(&mut Now) -> R) -> R {
         let mut out = std::mem::take(&mut self.out);
         if !self.isExact() {

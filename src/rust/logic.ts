@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { pageFunctions } from './functions.ts'
@@ -26,7 +26,7 @@ interface Exports {
 }
 
 /** Bits of a thing's words: `has` in twins.rs. */
-const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048
+const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, IDLE = 4096, INSIDE = 8192
 /** `kind` there. */
 const SHOT = 1, BURST = 2, HIT = 3, DIED = 4, EFFECT = 5, SOUND = 6, MESSAGE = 7, EVA = 8, MISSING = 9
 
@@ -323,6 +323,8 @@ export class RustLogic {
       const thing = logic.findObjectByID(words.int)
       if (!thing) continue
       if (thing.isEffectivelyDead()) seeDeath(thing)
+      // What becomes of them Rust says too.
+      thing.getContain()?.removeAllContained()
       logic.destroyObject(thing)
     }
     for (let left = words.int; left > 0; left--) this.readThing(words, logic)
@@ -342,6 +344,7 @@ export class RustLogic {
       for (let extra = id + 1; extra < logic.getObjectIDCounter(); extra++) logic.destroyObject(logic.findObjectByID(extra))
     }
     if (!thing) throw new Error(`Rust knows a thing ${id} that is not here.`)
+    if (mask & INSIDE) this.putInside(thing, logic.findObjectByID(words.int))
     if (mask & PLACE) {
       for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
       thing.setTransformMatrix(matrix)
@@ -372,6 +375,7 @@ export class RustLogic {
     }
     if (mask & PRODUCTION) this.readProduction(words, thing)
     if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
+    if (mask & IDLE) this.noteIdle(thing, words.int)
     // Behind the level, which gives a twin more health by itself.
     const body = thing.getBodyModule()
     if (mask & HEALTH && body instanceof ActiveBody) {
@@ -379,6 +383,25 @@ export class RustLogic {
       body.internalChangeHealth(Math.fround(health - body.m_currentHealth))
       body.m_currentHealth = health
     }
+  }
+
+  private putInside(rider: Thing, container: Thing | null): void {
+    const before = rider.getContainedBy()
+    if (before === container) return
+    before?.getContain()?.removeFromContain(rider)
+    container?.getContain()?.addToContain(rider)
+  }
+
+  /** Whose AI has nothing to do, in Rust: a twin's own machine stands still. */
+  private readonly idle = new WeakSet<Thing>()
+  private noteIdle(thing: Thing, how: number): void {
+    const ai = thing.getAI(), isWaiting = (how & 2) !== 0
+    if (how & 1) this.idle.add(thing)
+    else this.idle.delete(thing)
+    if (ai) ai.isIdle = () => this.idle.has(thing)
+    if (!thing.isKindOf(KindOfType.KINDOF_DOZER)) return
+    if (isWaiting) G.TheInGameUI!.addIdleWorker(thing)
+    else G.TheInGameUI!.removeIdleWorker(thing, thing.getControllingPlayer()!.getPlayerIndex())
   }
 
   /** `player` in twins.rs */
