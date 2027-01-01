@@ -282,12 +282,12 @@ impl Brush {
         sheet.tone = sheet.tone.map(|k| 0.15 * k - 0.6);
         let likes = self.clouds(4, 4, 0.6, 101);
         let mut dice = Dice::new(102);
-        for _ in 0..1700 {
+        for _ in 0..1500 {
             let (x, y) = (dice.part() * self.size as f32, dice.part() * self.size as f32);
-            if dice.part() > smooth(-0.45, 0.6, likes.at(x as i32, y as i32)) {
+            if dice.part() > smooth(-0.3, 1.0, likes.at(x as i32, y as i32)) {
                 continue;
             }
-            let large = dice.size(0.6, 1.8, 1.2);
+            let large = dice.size(0.4, 1.3, 1.5);
             let (fresh, count) = (dice.between(0.5, 1.6), (34.0 + 80.0 * large) as usize);
             for number in 0..count {
                 let turn = dice.between(0.0, std::f32::consts::TAU);

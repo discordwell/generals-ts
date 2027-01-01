@@ -46,8 +46,8 @@ function coloursOf(map: WorldHeightMap, { firstTile, numTiles }: TXTextureClass,
   return points
 }
 
-/** The middle colour, how far a point usually is from it as a part of it, and the colour to which it goes when its brightness is taken away. */
-function lookAt(points: number[], other: [number, number, number]): [middle: number[], contrast: number, tone: number[]] {
+/** The middle colour, how far a point usually is from it as a part of it, the colour to which it goes when its brightness is taken away, and how far its points go to other colours at all. */
+function lookAt(points: number[], other: [number, number, number]): [middle: number[], contrast: number, tone: number[], motley: number] {
   const sum = [0, 0, 0]
   for (let at = 0; at < points.length; at++) sum[at % 3]! += points[at]!
   const count = Math.max(1, points.length / 3), middle = sum.map(k => k / count), whole = Math.max(0.01, bright(middle[0]!, middle[1]!, middle[2]!))
@@ -67,13 +67,25 @@ function lookAt(points: number[], other: [number, number, number]): [middle: num
   }
   const long = Math.hypot(...way), along = way.map(k => k / long), sign = along.reduce((all, k, i) => all + k * other[i]!, 0) < 0 ? -1 : 1
   const wide = Math.sqrt(along.reduce((all, k, i) => all + k * [0, 1, 2].reduce((all, j) => all + spread[3 * i + j]! * along[j]!, 0), 0))
-  return [middle, Math.sqrt(far / count), along.map(k => sign * wide * k)]
+  return [middle, Math.sqrt(far / count), along.map(k => sign * wide * k), Math.sqrt(spread[0]! + spread[4]! + spread[8]!) / whole]
 }
 
 /** Snow whose points lie so far apart has earth or grass in it. */
 const PATCHY = 0.12
+/** Sand of which so much is clearly greener than the rest has grass on it, whatever its name says. */
+const GREEN = 0.025
+/** What has more colours than that has flowers or shrubs in it, which ours has not. */
+const MOTLEY = 0.2, MOTLEY_GRASS = 0.3
 /** Grounds of two colours, and by what those points are known that have the other one: grass is greener than sand. */
-const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: (r, g, b) => g - r - 0.3 * b }
+const green = (r: number, g: number, b: number): number => g - r - 0.3 * b
+const PATCHES: Partial<Record<Kind, (r: number, g: number, b: number) => number>> = { tufts: green }
+/** How many of the points are clearly greener than the middle */
+function greenOf(points: number[], [r, g, b]: number[]): number {
+  const limit = green(r!, g!, b!) + 0.2 * bright(r!, g!, b!)
+  let count = 0
+  for (let at = 0; at < points.length; at += 3) if (green(points[at]!, points[at + 1]!, points[at + 2]!) > limit) count++
+  return 3 * count / points.length
+}
 
 /** From the one colour to the other, and how far a point usually is from its own, as a part of the middle one. */
 function patchesOf(points: number[], isOther: (r: number, g: number, b: number) => number): [way: number[], contrast: number] {
@@ -106,18 +118,20 @@ function patchesOf(points: number[], isOther: (r: number, g: number, b: number) 
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
   classes.forEach((tile, i) => {
-    const kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff, at = 12 * i
+    let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff
+    const at = 12 * i
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, 0xff], at)
     if (kind === 0xff) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
     const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
-    const [middle, all] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
-    if (KINDS[kind] === 'snow' && all > PATCHY) return
+    const points = coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), [middle, all, , motley] = lookAt(points, other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
+    if ((KINDS[kind] === 'snow' && all > PATCHY) || motley > (KINDS[kind] === 'grass' ? MOTLEY_GRASS : MOTLEY)) return
+    if (KINDS[kind] === 'sand' && greenOf(points, middle) > GREEN) kind = KINDS.indexOf('tufts')
     words[at + 3] = kind
     const isOther = PATCHES[KINDS[kind]!]
     if (isOther) {
-      const [way, contrast] = patchesOf(coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), isOther)
-      numbers.set([...middle, Math.min(0.25, Math.max(0.05, 0.8 * contrast)), ...way, Math.min(0.15, 0.5 * contrast)], at + 4)
+      const [way, contrast] = patchesOf(points, isOther)
+      numbers.set([...middle, Math.min(0.25, Math.max(0.05, 0.8 * contrast)), ...way.map(k => 0.75 * k), Math.min(0.15, 0.5 * contrast)], at + 4)
       return
     }
     const most = 0.12 * bright(middle[0]!, middle[1]!, middle[2]!) / Math.max(1e-6, Math.hypot(...tone))
