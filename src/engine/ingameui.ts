@@ -689,50 +689,7 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
         }
 
         // If it's time to add another letter to the display string, lets do that.
-        if (subtitle.incrementOnFrame < currLogicFrame) {
-          // first grab the letter we want to add
-          const tempWChar = subtitle.subtitle.charCodeAt(subtitle.index)
-          // if that letter is a return, add a new line
-          if (tempWChar === 10) {
-            // increment the Block position's Y value to draw it on the next line
-            subtitle.displayStrings[subtitle.currentDisplayString]!.getSize(null, height)
-            subtitle.blockPos.y = subtitle.blockPos.y + height.value
-
-            // Now add a new display string
-            subtitle.currentDisplayString++
-            if (!(subtitle.currentDisplayString >= MAX_SUBTITLE_LINES)) {
-              subtitle.blockPos.x = subtitle.position.x
-              const displayString = G.TheDisplayStringManager!.newDisplayString()!
-              subtitle.displayStrings[subtitle.currentDisplayString] = displayString
-              displayString.reset()
-              displayString.setFont(getFont(this.m_militaryCaptionFont, this.m_militaryCaptionPointSize, this.m_militaryCaptionBold))
-
-              subtitle.blockDrawn = true
-              subtitle.incrementOnFrame = (currLogicFrame + captionDelay()) >>> 0
-            } else {
-              // if we've exceeded the allocated number of display strings, this will force us to essentially truncate the remaining text
-              subtitle.index = subtitle.subtitle.length
-            }
-          } else {
-            // okay, we're not a \n, lets append this character to the display string
-            subtitle.displayStrings[subtitle.currentDisplayString]!.appendChar(tempWChar)
-            // increment the draw position of the block
-            subtitle.displayStrings[subtitle.currentDisplayString]!.getSize(width, null)
-            subtitle.blockPos.x = subtitle.position.x + width.value
-
-            // lets make a sound
-            InGameUIFile.click ??= new AudioEventRTS('MilitarySubtitlesTyping')
-            G.TheAudio!.addAudioEvent(InGameUIFile.click)
-            if (G.TheGlobalLanguageData) subtitle.incrementOnFrame = (currLogicFrame + G.TheGlobalLanguageData.m_militaryCaptionSpeed) >>> 0
-            else subtitle.incrementOnFrame = (currLogicFrame + this.m_militaryCaptionSpeed) >>> 0
-          }
-          // increment the index
-          subtitle.index++
-          if (subtitle.index >= subtitle.subtitle.length) {
-            // We're at the end of the subtitle, set everything to persist till the subtitle has expired
-            subtitle.incrementOnFrame = (subtitle.lifetime + 1) >>> 0
-          }
-        }
+        this.typeSubtitle(subtitle, currLogicFrame)
       }
     }
 
@@ -959,6 +916,55 @@ export abstract class InGameUI extends SubsystemInterface implements Snapshot {
 
       // set timestamp to zero
       message.timestamp = 0
+    }
+  }
+
+  /** Not in the C++: where a machine shows fewer pictures than the logic has frames, all letters come whose time has come. One in each picture was too slow: long texts were gone before their end. */
+  typeSubtitle(subtitle: InGameUI_MilitarySubtitleData, currLogicFrame: number): void {
+    while (subtitle.index < subtitle.subtitle.length && subtitle.incrementOnFrame < currLogicFrame) this.typeLetter(subtitle, subtitle.incrementOnFrame + 1)
+  }
+  private typeLetter(subtitle: InGameUI_MilitarySubtitleData, frame: number): void {
+    // first grab the letter we want to add
+    const tempWChar = subtitle.subtitle.charCodeAt(subtitle.index)
+    // if that letter is a return, add a new line
+    if (tempWChar === 10) {
+      // increment the Block position's Y value to draw it on the next line
+      subtitle.displayStrings[subtitle.currentDisplayString]!.getSize(null, height)
+      subtitle.blockPos.y = subtitle.blockPos.y + height.value
+
+      // Now add a new display string
+      subtitle.currentDisplayString++
+      if (!(subtitle.currentDisplayString >= MAX_SUBTITLE_LINES)) {
+        subtitle.blockPos.x = subtitle.position.x
+        const displayString = G.TheDisplayStringManager!.newDisplayString()!
+        subtitle.displayStrings[subtitle.currentDisplayString] = displayString
+        displayString.reset()
+        displayString.setFont(getFont(this.m_militaryCaptionFont, this.m_militaryCaptionPointSize, this.m_militaryCaptionBold))
+
+        subtitle.blockDrawn = true
+        subtitle.incrementOnFrame = (frame + captionDelay()) >>> 0
+      } else {
+        // if we've exceeded the allocated number of display strings, this will force us to essentially truncate the remaining text
+        subtitle.index = subtitle.subtitle.length
+      }
+    } else {
+      // okay, we're not a \n, lets append this character to the display string
+      subtitle.displayStrings[subtitle.currentDisplayString]!.appendChar(tempWChar)
+      // increment the draw position of the block
+      subtitle.displayStrings[subtitle.currentDisplayString]!.getSize(width, null)
+      subtitle.blockPos.x = subtitle.position.x + width.value
+
+      // lets make a sound
+      InGameUIFile.click ??= new AudioEventRTS('MilitarySubtitlesTyping')
+      G.TheAudio!.addAudioEvent(InGameUIFile.click)
+      if (G.TheGlobalLanguageData) subtitle.incrementOnFrame = (frame + G.TheGlobalLanguageData.m_militaryCaptionSpeed) >>> 0
+      else subtitle.incrementOnFrame = (frame + this.m_militaryCaptionSpeed) >>> 0
+    }
+    // increment the index
+    subtitle.index++
+    if (subtitle.index >= subtitle.subtitle.length) {
+      // We're at the end of the subtitle, set everything to persist till the subtitle has expired
+      subtitle.incrementOnFrame = (subtitle.lifetime + 1) >>> 0
     }
   }
 
