@@ -46,6 +46,8 @@ export const Comfort = {
   m_barScale: 1,
   /** So many points has the screen from the top of the picture to its bottom, where the picture itself has fewer since the card is too slow for all. 0: as many as the picture. */
   m_screenLines: 0,
+  /** The pictures of the radar have more points than its cells, from the next map on: W3DRadar. */
+  m_fineRadar: false,
   /** Of two textures that show the same the larger one is taken, whichever archive has it. Only before the archives are opened. */
   m_sharpTextures: false,
   /** What stands in the list of CUSTOM MISSION when it is empty. In the original nothing does, and START GAME can be pressed all the same. */

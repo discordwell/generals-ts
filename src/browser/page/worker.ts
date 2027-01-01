@@ -402,6 +402,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
   applyLayout(settings)
   Comfort.m_sharpTextures = settings.textures === 'sharp'
   applyComfort(settings, isFull)
+  Comfort.m_fineRadar = settings.graphics === 'upscaled'
   const starting = new Win32GameEngine()
   G.TheGameEngine = starting
   if (match) {
@@ -669,6 +670,7 @@ let isDivided = false
 let isFull = false
 function applySettings(): void {
   applyComfort(settings, isFull)
+  Comfort.m_fineRadar = settings.graphics === 'upscaled'
   G.TheFramePacer!.m_between = settings.pictures > 30 && !isFast && !isDivided
   G.TheFramePacer!.m_isElsewhere = isDivided && !isFast
   if (settings.endFilms) G.TheWritableGlobalData!.m_allowExitOutOfMovies = true // Else only the films behind it.

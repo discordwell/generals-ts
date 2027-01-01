@@ -22,7 +22,7 @@ import {
   AudioEventRTS, BodyDamageType, CellShroudStatus, ClipLine2D, Coord3D, Cos, DX8Wrapper, G, GameGetColorComponents, GameMakeColor, ICoord2D, INT_TO_REAL, IRegion2D, Image,
   ImageStatus, LOGICFRAMES_PER_SECOND, MIP_LEVELS_1, ObjectShroudStatus, ObjectStatusTypes, PI, RADAR_CELL_HEIGHT, RADAR_CELL_WIDTH, REAL_TO_INT, REAL_TO_UNSIGNEDBYTE, RGBColor,
   Radar, RadarEventType, RadarObject, RadarPriorityType, Radar_MAX_RADAR_EVENTS, Region2D, Relationship, Sin, type SurfaceClass, TerrainLogic, TextureClass,
-  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, ref, shownColor, toInt, RTS, partWidth, partHeight,
+  TextureFilterClass_FILTER_TYPE_DEFAULT, type W3DShroud, Comfort, PixelSize, ref, shownColor, toInt, RTS, partWidth, partHeight,
 } from './all.ts'
 import { WW3DFormat } from '../formats/dds.ts'
 
@@ -37,6 +37,11 @@ const MANY = 16
 const NOBODYS = GameMakeColor(96, 96, 88, 140)
 /** and each player's thing has these points beside its four. */
 const BESIDE = [[-1, -1], [0, -1], [1, -1], [-1, 0], [-1, 1]] as const
+
+/** Not in the C++: with the better graphics so many points of the radar's pictures lie along one of its cells. On a large screen a cell covers four or five points. All that is drawn anew several times a second has fewer. */
+const FINE_GROUND = 4, FINE_THINGS = 2
+/** So many rows of the ground come with each picture, when it has changed in the middle of a game. */
+const ROWS = 12
 
 /** Static variables of functions. */
 export const W3DRadarFile = {
@@ -110,6 +115,13 @@ function drawBlip(surface: SurfaceClass, { x, y }: ICoord2D, c: number, isCrowde
   if (legalRadarPoint(x + 1, y)) surface.DrawPixel(x + 1, y, c)
 }
 
+/** The same with finer points, around the very place and not in the cell where it lies. */
+function drawFineBlip(surface: SurfaceClass, x: number, y: number, c: number, cells: number): void {
+  const half = (cells * FINE_THINGS) >> 1, last = RADAR_CELL_WIDTH * FINE_THINGS - 1, left = Math.max(0, x - half), right = Math.min(last, x - half + cells * FINE_THINGS - 1)
+  if (left > right) return
+  for (let row = Math.max(0, y - half); row <= Math.min(last, y - half + cells * FINE_THINGS - 1); row++) surface.DrawHLine(row, left, right, c)
+}
+
 /** The radar as it is drawn. */
 export class W3DRadar extends Radar {
   /** format to use for terrain texture */
@@ -135,6 +147,8 @@ export class W3DRadar extends Radar {
   m_textureWidth = RADAR_CELL_WIDTH
   /** height for all radar textures */
   m_textureHeight = RADAR_CELL_HEIGHT
+  /** Ground and things have finer pictures than these. */
+  private isFine = false
 
   //
   // we want to keep a flag that tells us when to reconstruct the view box, we want
@@ -169,9 +183,14 @@ export class W3DRadar extends Radar {
   }
 
   /** The cell of the radar for a point in the world, which may lie beyond the edge. */
-  private worldToCell(point: Coord3D, cell: ICoord2D): void {
-    cell.x = toInt(fround(point.x / fround(this.m_mapExtent.width() / RADAR_CELL_WIDTH)))
-    cell.y = toInt(fround(point.y / fround(this.m_mapExtent.height() / RADAR_CELL_HEIGHT)))
+  private worldToCell(point: Coord3D, cell: ICoord2D, fine = 1): void {
+    cell.x = toInt(fround(point.x / fround(this.m_mapExtent.width() / (RADAR_CELL_WIDTH * fine))))
+    cell.y = toInt(fround(point.y / fround(this.m_mapExtent.height() / (RADAR_CELL_HEIGHT * fine))))
+  }
+  /** At radarPoint */
+  private blip(surface: SurfaceClass, color: number, isCrowded: boolean): void {
+    if (this.isFine) drawFineBlip(surface, radarPoint.x, radarPoint.y, color, isCrowded ? 3 : 2)
+    else drawBlip(surface, radarPoint, color, isCrowded)
   }
 
   /** Reconstruct the view box given the current camera settings */
@@ -435,7 +454,7 @@ export class W3DRadar extends Radar {
       if (obj.getRadarPriority() === RadarPriorityType.RADAR_PRIORITY_LOCAL_UNIT_ONLY && obj.getControllingPlayer() !== player && player.isPlayerActive()) continue
 
       // compute object position as a radar blip
-      this.worldToCell(obj.getPosition(), radarPoint)
+      this.worldToCell(obj.getPosition(), radarPoint, this.isFine ? FINE_THINGS : 1)
 
       // get the color we're going to draw in
       let c = shownColor(rObj.getColor())
@@ -446,10 +465,11 @@ export class W3DRadar extends Radar {
         c = fading(c)
       }
       if (isCrowded && round === 0) {
-        if (legalRadarPoint(radarPoint.x, radarPoint.y)) surface.DrawPixel(radarPoint.x, radarPoint.y, NOBODYS)
+        if (this.isFine) drawFineBlip(surface, radarPoint.x, radarPoint.y, NOBODYS, 1)
+        else if (legalRadarPoint(radarPoint.x, radarPoint.y)) surface.DrawPixel(radarPoint.x, radarPoint.y, NOBODYS)
         continue
       }
-      drawBlip(surface, radarPoint, c, isCrowded)
+      this.blip(surface, c, isCrowded)
     }
     surface.Release_Ref()
   }
@@ -467,9 +487,9 @@ export class W3DRadar extends Radar {
       if (G.ThePartitionManager!.getShroudStatusForPlayer_Int_Coord3D(place, at) !== CellShroudStatus.CELLSHROUD_CLEAR) return
       const isStealthed = status.test(ObjectStatusTypes.OBJECT_STATUS_STEALTHED)
       if (isStealthed && !status.test(ObjectStatusTypes.OBJECT_STATUS_DETECTED) && player.getRelationship(owner.getDefaultTeam()) === Relationship.ENEMIES) return
-      this.worldToCell(at, radarPoint)
+      this.worldToCell(at, radarPoint, this.isFine ? FINE_THINGS : 1)
       const colour = shownColor(owner.getPlayerColor())
-      drawBlip(surface, radarPoint, isStealthed ? fading(colour) : colour, isCrowded)
+      this.blip(surface, isStealthed ? fading(colour) : colour, isCrowded)
     })
     surface.Release_Ref()
   }
@@ -520,11 +540,7 @@ export class W3DRadar extends Radar {
     // gather specific texture format information
     this.initializeTextureFormats()
 
-    // allocate our terrain texture
-    this.m_terrainTexture = new TextureClass(this.m_textureWidth, this.m_textureHeight, this.m_terrainTextureFormat, MIP_LEVELS_1)
-
-    // allocate our overlay texture
-    this.m_overlayTexture = new TextureClass(this.m_textureWidth, this.m_textureHeight, this.m_overlayTextureFormat, MIP_LEVELS_1)
+    this.makePictures()
 
     // allocate our shroud texture
     this.m_shroudTexture = new TextureClass(this.m_textureWidth, this.m_textureHeight, this.m_shroudTextureFormat, MIP_LEVELS_1)
@@ -535,9 +551,19 @@ export class W3DRadar extends Radar {
     //
     // create images used for rendering and set them up with the textures
     //
-    this.m_terrainImage = this.newImage(this.m_terrainTexture)
-    this.m_overlayImage = this.newImage(this.m_overlayTexture)
     this.m_shroudImage = this.newImage(this.m_shroudTexture)
+  }
+  /** The terrain texture, the overlay texture, and their images */
+  private makePictures(): void {
+    this.isFine = Comfort.m_fineRadar && PixelSize(this.m_terrainTextureFormat) >= 3
+    this.nextRow = Infinity
+    this.m_terrainTexture?.Release_Ref()
+    this.m_overlayTexture?.Release_Ref()
+    const [ground, things] = this.isFine ? [FINE_GROUND, FINE_THINGS] : [1, 1]
+    this.m_terrainTexture = new TextureClass(this.m_textureWidth * ground, this.m_textureHeight * ground, this.m_terrainTextureFormat, MIP_LEVELS_1)
+    this.m_overlayTexture = new TextureClass(this.m_textureWidth * things, this.m_textureHeight * things, this.m_overlayTextureFormat, MIP_LEVELS_1)
+    this.m_terrainImage = this.newImage(this.m_terrainTexture, ground)
+    this.m_overlayImage = this.newImage(this.m_overlayTexture, things)
   }
 
   /**
@@ -545,7 +571,7 @@ export class W3DRadar extends Radar {
    * to (0,0) in the lower left cause that's how we are initially oriented in the
    * world (positive X to the right and positive Y up)
    */
-  private newImage(texture: TextureClass): Image {
+  private newImage(texture: TextureClass, fine = 1): Image {
     const image = new Image()
     const uv = new Region2D()
     uv.lo.x = 0
@@ -555,9 +581,9 @@ export class W3DRadar extends Radar {
     image.setStatus(ImageStatus.IMAGE_STATUS_RAW_TEXTURE)
     image.setRawTextureData(texture)
     image.setUV(uv)
-    image.setTextureWidth(this.m_textureWidth)
-    image.setTextureHeight(this.m_textureHeight)
-    image.setImageSize(new ICoord2D(this.m_textureWidth, this.m_textureHeight))
+    image.setTextureWidth(this.m_textureWidth * fine)
+    image.setTextureHeight(this.m_textureHeight * fine)
+    image.setImageSize(new ICoord2D(this.m_textureWidth * fine, this.m_textureHeight * fine))
     return image
   }
 
@@ -585,6 +611,7 @@ export class W3DRadar extends Radar {
 
     // sanity
     if (terrain === null) return
+    if (this.isFine !== (Comfort.m_fineRadar && PixelSize(this.m_terrainTextureFormat) >= 3)) this.makePictures()
 
     // build terrain texture
     this.buildTerrainTexture(terrain)
@@ -600,6 +627,13 @@ export class W3DRadar extends Radar {
 
     // setup our water color
     const waterColor = RTS.GENERALS ? new RGBColor(fround(0.55), fround(0.55), 1) : G.TheWaterTransparency!.getFinalOverride().m_radarColor
+
+    if (this.isFine) {
+      // While the map is loaded nobody waits for one picture of many. Later, as when a dam has burst, a part of it comes with each.
+      this.nextRow = 0
+      if (G.TheGameLogic!.isLoadingMap()) this.goOnWithFineTerrain(terrain!, Infinity)
+      return
+    }
 
     // get the terrain surface to draw in
     const surface = this.m_terrainTexture!.Get_Surface_Level()!
@@ -710,6 +744,52 @@ export class W3DRadar extends Radar {
     surface.Release_Ref()
   }
 
+  /** The fine ground: what was seen of it, and the row at which it goes on. */
+  private readonly groundColors = { all: new Float32Array(0) }
+  private nextRow = Infinity
+  /** Not in the C++: by the same colors, but each point of the ground is looked at once and mixed with those beside it alone. */
+  private goOnWithFineTerrain(terrain: TerrainLogic, rows: number): void {
+    const { m_mapExtent: { lo, hi } } = this, middle = this.getTerrainAverageZ(), wide = this.m_textureWidth * FINE_GROUND, high = this.m_textureHeight * FINE_GROUND, last = Math.min(high, this.nextRow + rows)
+    const waterColor = RTS.GENERALS ? new RGBColor(fround(0.55), fround(0.55), 1) : G.TheWaterTransparency!.getFinalOverride().m_radarColor, color = new RGBColor(), waterZ = ref(0), groundZ = ref(0), point = new Coord3D()
+    if (this.groundColors.all.length === 0) this.groundColors.all = new Float32Array(3 * wide * high)
+    const { all } = this.groundColors
+    for (let y = this.nextRow, at = 3 * wide * y; y < last; y++) for (let x = 0; x < wide; x++, at += 3) {
+      point.x = fround((x * this.m_xSample) / FINE_GROUND)
+      point.y = fround((y * this.m_ySample) / FINE_GROUND)
+      const bridge = G.TheTerrainLogic!.findBridgeAt(point), info = bridge?.peekBridgeInfo(), object = info && G.TheGameLogic!.findObjectByID(info.bridgeObjectID)
+      if (object && object.getBodyModule()!.getDamageState() !== BodyDamageType.BODY_RUBBLE) {
+        const template = G.TheTerrainRoads!.findBridge(bridge!.getBridgeTemplateName())
+        if (template) color.set(template.getRadarColor())
+        else color.setFromInt(0xffffffff)
+        this.interpolateColorForHeight(color, (info.fromLeft.z + info.fromRight.z + info.toLeft.z + info.toRight.z) / 4, middle, hi.z, lo.z)
+      } else if (terrain.isUnderwater(point.x, point.y, waterZ, groundZ)) {
+        color.set(waterColor)
+        this.interpolateColorForHeight(color, groundZ.value, waterZ.value, waterZ.value, lo.z)
+      } else {
+        G.TheTerrainVisual!.getTerrainColorAt(point.x, point.y, color)
+        this.interpolateColorForHeight(color, groundZ.value, middle, hi.z, lo.z)
+      }
+      all[at] = color.red
+      all[at + 1] = color.green
+      all[at + 2] = color.blue
+    }
+    this.nextRow = last < high ? last : Infinity
+    if (last < high) return
+
+    const surface = this.m_terrainTexture!.Get_Surface_Level()!, { u8, offset, Pitch } = surface.Lock(), size = PixelSize(this.m_terrainTextureFormat), one = 3, row = 3 * wide
+    // Blue first, as Direct3D has it
+    for (let y = 0; y < high; y++) for (let x = 0; x < wide; x++) {
+      const at = y * row + 3 * x, to = offset + y * Pitch + size * x, left = x > 0 ? one : 0, right = x < wide - 1 ? one : 0, up = y > 0 ? row : 0, down = y < high - 1 ? row : 0
+      for (let part = 0; part < 3; part++) {
+        const i = at + part
+        u8[to + 2 - part] = (255 / 9) * (all[i]! + all[i - left]! + all[i + right]! + all[i - up]! + all[i - up - left]! + all[i - up + right]! + all[i + down]! + all[i + down - left]! + all[i + down + right]!)
+      }
+      if (size === 4) u8[to + 3] = 255
+    }
+    surface.Unlock()
+    surface.Release_Ref()
+  }
+
   override clearShroud(): void {
     // fill to clear, shroud will make black.  Don't want to make something black that logic can't clear
     const color = GameMakeColor(0, 0, 0, 0)
@@ -793,6 +873,7 @@ export class W3DRadar extends Radar {
     }
 
     // draw the terrain texture
+    if (this.nextRow !== Infinity) this.goOnWithFineTerrain(G.TheTerrainLogic!, ROWS)
     TheDisplay.drawImage(this.m_terrainImage, ul.x, ul.y, lr.x, lr.y)
 
     // refresh the overlay texture once every so many frames
