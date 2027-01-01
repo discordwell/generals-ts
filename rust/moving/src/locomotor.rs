@@ -919,7 +919,7 @@ impl Locomotor {
         let pos = *w[me].getPosition();
         if self.m_preferredHeight != 0.0 && !self.getFlag(LocoFlag::PRECISE_Z_POS) {
             // If we have a preferred flight height, and we haven't been told explicitly to ignore it...
-            let surfaceHt = Self::getSurfaceHtAtPt(w, pos.x, pos.y);
+            let surfaceHt = self.getSurfaceHtAtPt(w, pos.x, pos.y);
             localGoalPos.z = self.m_preferredHeight + surfaceHt;
             let mut delta = localGoalPos.z - pos.z;
             delta *= self.heightDamping(w);
@@ -968,8 +968,9 @@ impl Locomotor {
         }
     }
 
-    fn getSurfaceHtAtPt(w: &W, x: Real, y: Real) -> Real {
-        TerrainLogic_isUnderwater(w, x, y).unwrap_or_else(|| TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND))
+    fn getSurfaceHtAtPt(&self, w: &W, x: Real, y: Real) -> Real {
+        let ht = TerrainLogic_isUnderwater(w, x, y).unwrap_or_else(|| TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND));
+        if ht < self.m_leastSurface { self.m_leastSurface } else { ht }
     }
 
     pub fn calcLiftToUseAtPt(&self, w: &W, physics: Mine<PhysicsBehavior>, curZ: Real, preferredHeight: Real) -> Real {
@@ -1126,7 +1127,7 @@ impl Locomotor {
                 requiresConstantCalling = true;
                 let mut pos = *w[me].getPosition();
                 let surfaceRel = self.template(w).m_behaviorZ == LocomotorBehaviorZ::Z_FIXED_SURFACE_RELATIVE_HEIGHT;
-                let surfaceHt = if surfaceRel { Self::getSurfaceHtAtPt(w, pos.x, pos.y) } else { 0.0 };
+                let surfaceHt = if surfaceRel { self.getSurfaceHtAtPt(w, pos.x, pos.y) } else { 0.0 };
                 pos.z = self.m_preferredHeight + (if surfaceRel { surfaceHt } else { 0.0 });
                 setPosition(w, &pos)
             }
@@ -1167,7 +1168,7 @@ impl Locomotor {
                 if self.m_preferredHeight != 0.0 || self.getFlag(LocoFlag::PRECISE_Z_POS) {
                     let pos = *w[me].getPosition();
                     let surfaceRel = self.template(w).m_behaviorZ == LocomotorBehaviorZ::Z_SURFACE_RELATIVE_HEIGHT;
-                    let surfaceHt = if surfaceRel { Self::getSurfaceHtAtPt(w, pos.x, pos.y) } else { 0.0 };
+                    let surfaceHt = if surfaceRel { self.getSurfaceHtAtPt(w, pos.x, pos.y) } else { 0.0 };
                     let mut preferredHeight = self.m_preferredHeight + (if surfaceRel { surfaceHt } else { 0.0 });
                     if self.getFlag(LocoFlag::PRECISE_Z_POS) {
                         preferredHeight = goalPos.z;

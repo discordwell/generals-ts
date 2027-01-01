@@ -226,7 +226,12 @@ fn aim(w: &mut W, this: Turret) -> StateReturn {
             let ableToAttackTarget =
                 Object::isAbleToAttack(w, obj) && isPossible(Object::getAbleToAttackSpecificObject(w, obj, how, Some(enemy), w[ai].m_lastCommandSource));
             nothingInRange = !isAnyWeaponInRangeOf(w, this, enemy);
-            if !ableToAttackTarget || (!isPrimaryEnemy && nothingInRange) || w[enemy].m_team != w[this].m_victimInitialTeam {
+            // A closed fault: who attacks an aircraft out of his reach shoots at everybody on the ground meanwhile, with the weapon against aircraft and as far as that one reaches.
+            let isForOthers = w.isOptimized()
+                && !isPrimaryEnemy
+                && w[this].m_targetWasSetByIdleMood
+                && !w[obj].getCurrentWeapon().is_some_and(|it| Weapon::isMadeFor(w, it, enemy));
+            if !ableToAttackTarget || isForOthers || (!isPrimaryEnemy && nothingInRange) || w[enemy].m_team != w[this].m_victimInitialTeam {
                 if w[this].m_targetWasSetByIdleMood {
                     TurretAI::setTurretTarget(w, this, None, false)
                 }

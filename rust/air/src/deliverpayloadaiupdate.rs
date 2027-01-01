@@ -592,6 +592,12 @@ impl DeliverPayloadAIUpdate {
         }
         // Handling diving logic (regardless of state)
         Self::dive(w, this);
+        // A closed fault: a plane that comes to a hill from below drops its load into the slope, or drags it along the ground. It flies as high as it will above its target.
+        if w.isOptimized() {
+            let target = w[this].m_targetPos;
+            let ground = TerrainLogic_getLayerHeight(w, target.x, target.y, PathfindLayerEnum::LAYER_GROUND);
+            AIUpdateInterface::withCurLocomotor(w, this.up(), |loco, _| loco.m_leastSurface = ground);
+        }
         AIUpdateInterface::update(w, this.up());
         UPDATE_SLEEP_NONE
     }

@@ -300,11 +300,7 @@ fn a_soldier_takes_a_vehicle_without_a_driver() {
         let men = [0.0, 1.0].map(|y| f.put(f.man, 0.0, y * 20.0));
         logic::update(&mut f.w);
         f.w.now(truck, |w| Object_setDisabledUntil(w, truck, DisabledType::DISABLED_UNMANNED, u32::MAX));
-        let id = ObjectID(f.w.number(truck) as i32);
-        for man in men {
-            f.send(man, 60.0, 0.0);
-            f.order(man, |w, ai| w[ai].m_ignoreObstacleID = id)
-        }
+        men.iter().for_each(|man| f.order(*man, |w, ai| AIUpdateInterface::aiEnter(w, ai, truck, CommandSourceType::CMD_FROM_SCRIPT)));
         (0..200).for_each(|_| logic::update(&mut f.w));
         assert!(!f.w[truck].isDisabledByType(DisabledType::DISABLED_UNMANNED), "{order:?}");
         let player = |w: &World, it: Obj| w[w[it].m_team.unwrap()].m_player;

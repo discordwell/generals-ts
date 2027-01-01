@@ -7,6 +7,7 @@ mod field;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
+use world::Order;
 
 const THINGS: &str = "
 Weapon Bang
@@ -294,6 +295,23 @@ fn bombers_hit_the_place_and_go() {
         f.until(20, "the bombs are gone", |w| named(w, b"Bomb").is_empty());
         assert!(healthOf(&mut f, target) < 1000.0 && healthOf(&mut f, by) == 1000.0, "{game:?}");
         f.until(30, "the planes are gone", |w| named(w, b"Plane").is_empty())
+    }
+}
+
+/// A plane that comes to a hill is as high before it as it will be above its target. By Original it drops its load into the slope.
+#[test]
+fn a_plane_does_not_come_to_a_hill_from_below() {
+    for game in GAMES {
+        let mut f = field(game, THINGS);
+        let (side, hill) = (204, 92);
+        let heights = (0..side * side).map(|at| if at % side >= hill { 128 } else { 0 }).collect();
+        logic::newMap(&mut f.w, ground::TerrainLogic::new(ground::WorldHeightMap::of(side, side, 2, heights)));
+        let by = f.put(b"House", 1, 300.0, 300.0);
+        call(&mut f, b"Bombs", by, Coord3D { x: 1000.0, y: 900.0, z: 80.0 });
+        let plane = f.w.ask(|w| named(w, b"Plane")[0]);
+        f.until(20, "before the hill", |w| w[plane].getPosition().x > 800.0);
+        let height = f.w[plane].getPosition().z;
+        assert_eq!(height > 150.0, game.0 != Order::Exact, "{game:?}: {height}")
     }
 }
 

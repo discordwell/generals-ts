@@ -41,6 +41,8 @@ fields! {
         m_preferredHeightDamping: Real, save;
         m_angleOffset: Real, save;
         m_offsetIncrement: Real, save;
+        /// Not in the C++: it flies as high as above ground of this height, wherever the ground is lower. Whoever wants that says it in each step.
+        m_leastSurface: Real = Real::NEG_INFINITY, state;
         /// In a file it stands before all this, written by its set.
         m_template: LocomotorTemplateRef, state;
     }

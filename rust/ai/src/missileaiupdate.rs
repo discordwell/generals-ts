@@ -21,7 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
-use math::basetype::{Coord3D, RTS, sqr};
+use math::basetype::{Coord3D, PI, RTS, sqr};
 use math::matrix3d::Matrix3D;
 use math::real::toInt;
 use moving::{LocomotorMembers, PhysicsBehaviorMembers};
@@ -141,7 +141,13 @@ impl MissileAIUpdate {
         let zFactor = if deltaZ > 0.0 { deltaZ / xyDist } else { 0.0 };
         let mut dir = w[obj].getTransformMatrix().Get_X_Vector();
         dir.Normalize();
-        dir.Z += 2.0 * zFactor;
+        // A closed fault: the flames of a tank on a slope fly over whoever is above or below it, for they hardly steer. They fly straight at him where he would be missed by more than his size.
+        const HARDLY: Real = PI / 36.0;
+        let size = victim.map_or(2.0 * PATHFIND_CELL_SIZE_F, |victim| w[victim].m_geometryInfo.getBoundingSphereRadius());
+        let isStraight = w.isOptimized()
+            && deltaZ.abs() > size
+            && AIUpdateInterface::getCurLocomotor(&w, this.up()).is_some_and(|loco| loco.template(&w).m_maxThrustAngle < HARDLY);
+        dir.Z = if isStraight { deltaZ / xyDist * (sqr(dir.X) + sqr(dir.Y)).sqrt() } else { dir.Z + 2.0 * zFactor };
         dir.Normalize();
         if initialVelToUse > 0.0
             && let Some(physics) = w[obj].m_physics

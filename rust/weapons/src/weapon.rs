@@ -141,6 +141,10 @@ impl Weapon {
                 || !Object::isKindOf(w, target, KindOfType::KINDOF_STRUCTURE)
                 || PartitionManager_doesCollide(w, source, target))
     }
+    /// Is it made for somebody like him?
+    pub fn isMadeFor(w: &W, this: Idx<Weapon>, victim: Obj) -> bool {
+        Self::template(w, this).m_antiMask & getVictimAntiMask(w, victim) != 0
+    }
     pub fn isPosWithinAttackRange(w: &W, this: Idx<Weapon>, source: Obj, pos: &Coord3D) -> bool {
         Self::isInRange(w, this, source, getDistanceSquaredToPos(w, source, pos, ATTACK_RANGE_CALC_TYPE))
     }

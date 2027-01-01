@@ -109,8 +109,8 @@ impl TransportContain {
         if w[me].m_ai.is_some_and(|ai| AIInterface::getAiFreeToExit(w, ai, specificObject) != AIFreeToExitType::FREE_TO_EXIT) {
             return false;
         }
-        // A closed fault: nobody gets out of a car in the air, because it is a helicopter that carries it.
-        if w.isOptimized() && w[me].m_containedBy.is_some() {
+        // A closed fault: whoever sits in a car in a helicopter gets out of both at once, in the air, and lives on when both fall. Out of a bunker that stands on a tank he may get.
+        if w.isOptimized() && Object::isShutUp(w, me) {
             return false;
         }
         // I can always kick people out if I am in the air, I know what I'm doing

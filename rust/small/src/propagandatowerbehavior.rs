@@ -87,7 +87,8 @@ impl PropagandaTowerBehavior {
         }
         // We need to let go of everyone if we are EMPd or underpowered or yadda, but not if we are only held. And if our container is contained, we turn off, as isPassengersAllowedToFire does for attacking. A known fault, repaired: they worked out of a tunnel or a helicopter.
         let isOff = (0..DisabledType::DISABLED_COUNT.0).any(|kind| kind != DisabledType::DISABLED_HELD.0 && w[me].isDisabledByType(DisabledType(kind)));
-        let isInside = if w.isOptimized() { isShutUp(w, me) } else { w[me].m_containedBy.is_some_and(|container| w[container].m_containedBy.is_some()) };
+        let isInside =
+            if w.isOptimized() { Object::isShutUp(w, me) } else { w[me].m_containedBy.is_some_and(|container| w[container].m_containedBy.is_some()) };
         if isOff || isInside {
             Self::removeAllInfluence(w, this);
             return UPDATE_SLEEP_NONE;
@@ -207,10 +208,4 @@ impl PropagandaTowerBehavior {
         }
         w[this].m_insideList = newInsideList
     }
-}
-/// Is it inside of something, itself or what carries it?
-fn isShutUp(w: &W, object: Obj) -> bool {
-    let outside = |it: Obj| Some((it, w[it].m_containedBy?));
-    std::iter::successors(outside(object), |(_, container)| outside(*container))
-        .any(|(inside, container)| w[container].m_contain.is_some_and(|contain| ContainModuleInterface::isEnclosingContainerFor(w, contain, inside)))
 }

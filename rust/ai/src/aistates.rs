@@ -184,6 +184,22 @@ fn isHidden(w: &W, victim: Obj) -> bool {
         && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED)
         && !him.testStatus(ObjectStatusTypes::OBJECT_STATUS_DISGUISED)
 }
+/// Does this weapon clear such a one away, a mine or a trap?
+fn isClearing(w: &W, weapon: Idx<Weapon>, victim: Obj) -> bool {
+    use KindOfType as K;
+    let isTrap = [K::KINDOF_MINE, K::KINDOF_BOOBY_TRAP, K::KINDOF_DEMOTRAP].iter().any(|kind| Object::isKindOf(w, victim, *kind));
+    isTrap && Weapon::template(w, weapon).m_damageType == DamageType::DAMAGE_DISARM
+}
+/// A closed fault: a plane flies on to a place that was looked for as for a tank. When it is told to shoot at the ground it looks for it anew at each click, and before a large building it is too near there for more than
+/// one missile, and comes back for each of the others. Now it shoots as soon as its target is in range.
+fn shootsFromWhereItIs(w: &W, target: Target) -> bool {
+    let me = w.me().idx();
+    let isFlying = w.isOptimized() && Object::isKindOf(w, me, KindOfType::KINDOF_AIRCRAFT) && Object::isAboveTerrain(w, me);
+    let Some(weapon) = w[me].getCurrentWeapon().filter(|_| isFlying) else { return false };
+    let least = Weapon::template(w, weapon).getMinimumAttackRange();
+    let isLarge = |it: Obj| Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) && w[it].m_geometryInfo.getBoundingSphereRadius() > least;
+    target.object().is_none_or(|it| least > 0.0 && isLarge(it))
+}
 fn isPlayerType(w: &W, kind: PlayerType) -> bool {
     Object::getControllingPlayer(w, w.me().idx()).is_some_and(|player| w[player].m_playerType == kind)
 }
@@ -497,13 +513,17 @@ mod approach {
             if !RTS::GENERALS() && isPlayerType(w, PlayerType::PLAYER_COMPUTER) && isAircraftNotToChase(w, ai, victim) {
                 return Failure;
             }
-            if isHidden(w, victim) {
+            // A closed fault: nobody goes near a mine that he cannot see, although he is told to clear it.
+            if isHidden(w, victim) && !(w.isOptimized() && weapon.is_some_and(|weapon| isClearing(w, weapon, victim))) {
                 return Failure; // If obj is stealthed, can no longer approach.
             }
             AIUpdateInterface::setCurrentVictim(w, ai, Some(victim));
             if isInRange && weapon.is_some_and(|weapon| Weapon::isContactWeapon(w, weapon)) {
                 return Success;
             }
+        }
+        if isInRange && shootsFromWhereItIs(w, target) {
+            return Success;
         }
         if own(w, this).m_stopIfInRange && isInRange && !(AIUpdateInterface::isDoingGroundMovement(w, ai) && isViewBlocked(w, target)) {
             return Success;
@@ -845,6 +865,16 @@ pub(crate) mod fire {
         // rather than addressing the situation, we just punt and wait for it to clear up on its own.
         if !T::isWeaponSlotOkToFire(w, this, w[weapon].m_wslot) {
             return Failure;
+        }
+        if let Some(victim) = victim.filter(|_| isAttackingObject && w.isOptimized()) {
+            // A closed fault: see TurretAI's aim. Another weapon may have been taken since the turret has aimed at somebody of its own choice.
+            let isForOthers = AIStateMachine::getGoalObject(w, myAI(w).idx()) != Some(victim) && !Weapon::isMadeFor(w, weapon, victim);
+            // A closed fault: whoever drives away while the other one sets off is not harmed, and yet the shot is used up. A car bomb has only the one, and stands there for ever.
+            let t = Weapon::template(w, weapon);
+            let isGone = !t.getAutoReloadsClip() && !t.m_leechRangeWeapon && !Weapon::isWithinAttackRange(w, weapon, me, victim);
+            if isForOthers || isGone {
+                return Failure;
+            }
         }
         // must adjust the state BEFORE calling fireWeapon, for FX to work correctly...
         Object::setFiringConditionForCurrentWeapon(w);

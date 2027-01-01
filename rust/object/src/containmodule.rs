@@ -147,6 +147,12 @@ impl ContainModuleInterface {
 }
 
 impl Object {
+    /// Is it inside of something, itself or what carries it?
+    pub fn isShutUp(w: &W, this: Obj) -> bool {
+        let outside = |it: Obj| Some((it, w[it].m_containedBy?));
+        std::iter::successors(outside(this), |(_, container)| outside(*container))
+            .any(|(inside, container)| w[container].m_contain.is_some_and(|contain| ContainModuleInterface::isEnclosingContainerFor(w, contain, inside)))
+    }
     /// It is in there now. What it saw is no longer seen by it.
     pub fn onContainedBy(w: &mut Now, this: Obj, containedBy: Option<Obj>) {
         let isEnclosing = containedBy.and_then(|it| w[it].m_contain).is_some_and(|contain| ContainModuleInterface::isEnclosingContainerFor(w, contain, this));

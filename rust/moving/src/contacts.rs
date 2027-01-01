@@ -109,7 +109,9 @@ impl PhysicsBehavior {
         if ai.is_some_and(|ai| w[ai].m_ignoreObstacleID == hisID) {
             // Before we return, check for a very special case of an infantry colliding with an unmanned vehicle.
             // If this is the case, it'll become its new pilot!
-            if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY) && w[other].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
+            // A closed fault: a hero who has laid a charge on it touches it on his way off, gets in and is gone.
+            let wantsToGetIn = w.isExact() || ai.is_some_and(|ai| w[ai].isInState(AIStateType::AI_ENTER));
+            if wantsToGetIn && Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY) && w[other].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
                 w.then(rank::CLAIM, other, move |w| Self::takeVehicle(w, me.idx(), other))
             }
             return;

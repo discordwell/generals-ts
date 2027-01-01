@@ -69,7 +69,7 @@ fn modelConditionOf(wst: WeaponSetType) -> Option<Flag> {
 }
 
 /// What a weapon has to be made for to hit this one
-fn getVictimAntiMask(w: &W, victim: Obj) -> u32 {
+pub fn getVictimAntiMask(w: &W, victim: Obj) -> u32 {
     use WeaponAntiMaskType as M;
     let is = |kind: KindOfType| Object::isKindOf(w, victim, kind);
     let mask = if is(KindOfType::KINDOF_SMALL_MISSILE) {

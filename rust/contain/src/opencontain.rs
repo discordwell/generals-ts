@@ -543,7 +543,12 @@ impl OpenContain {
             let layer = TerrainLogic_getLayerForDestination(&w, &pos);
             Pathfinder_updateGoal(&mut w, &pos, layer)
         }
-        let rally = w[this].m_rallyPointExists.then_some(w[this].m_rallyPoint);
+        let mut rally = w[this].m_rallyPointExists.then_some(w[this].m_rallyPoint);
+        // A closed fault: who was healed stayed at the door, for only whoever is made here knew of the building's rally point.
+        if rally.is_none() && w.isOptimized() && Contain::isHealContain(w, this) {
+            let exit = Object::getObjectExitInterface(w, me).filter(|exit| *exit != this.up());
+            rally = exit.and_then(|exit| ExitInterface::getRallyPoint(w, exit))
+        }
 
         let mut w = w.be(exitObj);
         let ai = w.mine(ai);

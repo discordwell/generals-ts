@@ -593,9 +593,25 @@ impl ChinookAIUpdate {
 
         // have to ask as all others do, because our own isIdle never says so when we have a pending command...
         if let Some(contain) = w[me].m_contain {
-            if isIdleForAll(w, ai) {
-                let waitingToEnterOrExit = isWaitedFor(w, me);
-                if std::mem::take(&mut w[this].m_hasPendingCommand) {
+            let waitingToEnterOrExit = isWaitedFor(w, me);
+            let isRepaired = w.isOptimized() && waitingToEnterOrExit;
+            if isRepaired && w[this].m_flightStatus == Flight::CHINOOK_FLYING && AIStateMachine::isInGuardIdleState(w, ai) {
+                // A closed fault: nobody gets into a helicopter that is on guard. It lands for him, and guards the same again.
+                let victim = w.findObjectByID(w[ai].m_objectToGuard);
+                let isObject = victim.is_some() && w[ai].m_guardTargetType[0] == GuardTargetType::GUARDTARGET_OBJECT;
+                let guard = AICommandParms {
+                    m_obj: victim,
+                    m_pos: w[ai].m_locationToGuard,
+                    m_intValue: w[ai].m_guardMode.0,
+                    ..AICommandParms::new(if isObject { AICommandType::AICMD_GUARD_OBJECT } else { AICommandType::AICMD_GUARD_POSITION }, AI)
+                };
+                let stored = AICommandParmsStorage::store(w, &guard);
+                (w[this].m_pendingCommand, w[this].m_hasPendingCommand) = (stored, true);
+                Self::setMyState(w, ai, LANDING, None, None, AI)
+            } else if isIdleForAll(w, ai) {
+                let isForLater = isRepaired && isLanded(w) && w[this].m_pendingCommand.m_cmdSource == AI;
+                if w[this].m_hasPendingCommand && !isForLater {
+                    w[this].m_hasPendingCommand = false;
                     let parms = w[this].m_pendingCommand.reconstitute(w);
                     Self::aiDoCommand(w, ai, &parms)
                 } else if waitingToEnterOrExit && !isLanded(w) {
@@ -628,6 +644,16 @@ impl ChinookAIUpdate {
         // A closed fault: it flies off when it, or whoever is chosen with it, is told to get into something that it cannot get into.
         let mayEnter = |w: &W| parms.m_obj.is_some_and(|it| ActionManager_canEnterObject(w, me, it, parms.m_cmdSource, CanEnterType::DONT_CHECK_CAPACITY));
         if w.isOptimized() && cmd == C::AICMD_ENTER && !mayEnter(w) {
+            return;
+        }
+        // A closed fault: who is being repaired flies off unhealed when another one lands on him, or when he is told once more to do what he does.
+        let airfield = w[this].m_airfieldForHealing;
+        let isOnGround = [Flight::CHINOOK_LANDING, Flight::CHINOOK_LANDED].contains(&w[this].m_flightStatus);
+        let isTheSame = match cmd {
+            C::AICMD_GET_REPAIRED => parms.m_obj.is_some_and(|it| w.getID(it) == airfield),
+            _ => cmd == C::AICMD_MOVE_TO_POSITION && parms.m_cmdSource == AI,
+        };
+        if w.isOptimized() && airfield != NOBODY && isOnGround && isTheSame {
             return;
         }
         // this gets reset every time a command is issued. A closed fault: also by letting somebody out, and then nobody repairs it.
