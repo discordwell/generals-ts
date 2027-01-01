@@ -34,6 +34,10 @@ export interface Drawn { picture: Bytes; cells: (Shown['cells'][number][number] 
 export interface Cell {
   isOurs: boolean
   isNight: boolean
+  /** With which graphics, if not with those of the order */
+  enhance?: number
+  /** Also where his points are counted he stands on the ground, which darkens what touches it. */
+  onGround?: boolean
   /** Frames of the logic, one after the other. The last one is shown. */
   frames: Bytes[]
   view: Bytes
@@ -138,10 +142,10 @@ async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
   // Its text is in it.
   if (kept) paper.drawImage(await createImageBitmap(new Blob([bytesOf(kept)]), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), 0, 0)
   else heads.forEach((head, x) => write(head, x * size + 6, 17))
-  const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, frames, view }, x) => {
+  const cells = rows.map((cells, y) => cells.map(({ isOurs, isNight, enhance: step = enhance, onGround = false, frames, view }, x) => {
     if (kept && !isOurs) return { covered: 0, points: '' }
     drawing.setWeather(new Float32Array(bytesOf(isNight ? night : weather).buffer))
-    drawing.setEnhance(enhance)
+    drawing.setEnhance(step)
     for (const frame of frames) drawing.takeFrame(wordsOf(frame))
     const pixels = new Uint8Array(4 * size * size)
     const draw = (): void => {
@@ -156,7 +160,7 @@ async function show(order: ShowOrder): Promise<Shown & { half: Drawn | null }> {
     own.isWarm = true
     paper.drawImage(canvas, x * size, y * size + HEAD)
     // Once more for counting: the shadow on the ground is no part of the model.
-    look(null)
+    if (!onGround) look(null)
     drawing.setShadows('none')
     draw()
     drawing.setShadows('volumes')

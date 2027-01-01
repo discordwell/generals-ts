@@ -1,8 +1,8 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--size 320] [--only MODEL] [--enhance 324] [--looks] [--quick] [--words] [--men models/men/movements.glb]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--size 320] [--only MODEL] [--enhance 324] [--looks] [--quick] [--words] [--found] [--men models/men/movements.glb]
 //
-// FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. --quick: one small picture, NAME-quick.png, while one tries: near by and from where one plays, in one state and for one army. The pictures show the game's own model too, so they stay at home.
+// FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. --quick: one small picture, NAME-quick.png, while one tries: near by and from where one plays, in one state and for one army. --found: also NAME-found.json, a soldier as the real game shows him, for whoever counts how soon one finds him. The pictures show the game's own model too, so they stay at home.
 
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
@@ -22,7 +22,7 @@ import { ShowPage } from './showpage.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, type Place, wordsOn } from './words.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { quick: { type: 'boolean', default: false }, words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { quick: { type: 'boolean', default: false }, found: { type: 'boolean', default: false }, words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 const { G } = Engine
@@ -52,7 +52,7 @@ if (values.words) {
 
 const textOf = (words: ArrayBufferView): string => Buffer.from(words.buffer, words.byteOffset, words.byteLength).toString('base64')
 const ARMIES = [0x3060ff, 0xff2818] as const
-const SIZE = values.quick ? 240 : Number(values.size), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
+const SIZE = values.quick ? 240 : Number(values.size), FOUND = 64, BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 /** Points of the screen for a step of the world where one usually plays, on a screen with small points */
 const USUAL = 8
 /** `Unit::marks` of rust/draw/src/format.rs */
@@ -113,13 +113,13 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     return isNear ? near : Math.min(USUAL, near)
   } }))
   const writer = new FrameWriter()
-  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 } }: (typeof poses)[number]): string[] => {
+  const frameOf = (look: number, house: number, { what, animation, frame, look: how, own: { states, seconds, speed = 0, shot = -1 } }: (typeof poses)[number], who = 7, way = 0): string[] => {
     const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && what !== 'fires' ? 1 << i : 0), 0) >>> 0
-    const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
+    const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, Math.sin(way / 2), Math.cos(way / 2)] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
     // One of our men begins to do it while he stands, and then goes on for so long.
     const before = men ? 15 : 0, count = men ? before + Math.round(30 * seconds) + 1 : 2
     return Array.from({ length: count }, (_, number) => {
-      const left = (count - 1 - number) / 30, did = { states: number < before ? 0 : states, shots: shot >= left ? 1 : 0, lasts: 0, number: 7 }
+      const left = (count - 1 - number) / 30, did = { states: number < before ? 0 : states, shots: shot >= left ? 1 : 0, lasts: 0, number: who }
       writer.begin()
       writer.unit({ ...row, place: [-speed * left, 0, 0] }, 1, 0, { set: isSoldier ? 1 : 0, ...how, ...(men && look === 1 && { did }) })
       // The game's model stands before it, and hides half of it.
@@ -137,25 +137,49 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
     rows.splice(0, rows.length, one.slice(0, 2), one.slice(4, 6))
   }
 
-  // The light of an afternoon, without a map
-  const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene
-  ;(scene as unknown as { updateFixedLightEnvironments(): void }).updateFixedLightEnvironments()
-  const terrain = G.TheTerrainRenderObject
-  if (!terrain) G.TheTerrainRenderObject = { getShroud: () => null } as unknown as NonNullable<typeof terrain>
-  const light = weather(scene, intake.palette), night = Float32Array.from(light), data = G.TheWritableGlobalData!, hour = data.m_timeOfDay
-  data.m_timeOfDay = Engine.TimeOfDay.TIME_OF_DAY_NIGHT
-  // Its suns are a third as bright, as on most maps by night.
-  night.set(weather(scene, intake.palette).map((value, i) => (i < 84 && i % 4 < 3 && i % 28 >= 12 ? value * 0.35 : value)))
-  data.m_timeOfDay = hour
-  G.TheTerrainRenderObject = terrain
+  /** The light of an afternoon without a map, or that of a map; and that of a night, whose suns are a third as bright, as on most maps. */
+  const lightOf = (map: string | null, isNight = false): string => {
+    const data = G.TheWritableGlobalData!, hour = data.m_timeOfDay
+    if (map) {
+      const stream = new Engine.CachedFileInputStream()
+      if (!stream.open(`Maps\\${map}\\${map}.map`)) throw new Error(`There is no map ${map}.`)
+      const file = new Engine.DataChunkInput(stream)
+      file.registerParser('GlobalLighting', '', Engine.WorldHeightMap.ParseLightingDataChunk)
+      file.parse(null)
+      G.TheDisplay!.setTimeOfDay(data.m_timeOfDay)
+    }
+    const scene = Engine.W3DDisplay.m_3DScene as Engine.RTS3DScene
+    ;(scene as unknown as { updateFixedLightEnvironments(): void }).updateFixedLightEnvironments()
+    const terrain = G.TheTerrainRenderObject
+    if (!terrain) G.TheTerrainRenderObject = { getShroud: () => null } as unknown as NonNullable<typeof terrain>
+    if (isNight) data.m_timeOfDay = Engine.TimeOfDay.TIME_OF_DAY_NIGHT
+    const light = weather(scene, intake.palette)
+    data.m_timeOfDay = hour
+    G.TheTerrainRenderObject = terrain
+    return textOf(isNight ? light.map((value, i) => (i < 84 && i % 4 < 3 && i % 28 >= 12 ? value * 0.35 : value)) : light)
+  }
 
   const order: ShowOrder = {
-    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: textOf(light), night: textOf(night), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
+    wasm: Buffer.from(crate[0]!).toString('base64'), model, animations, skins, weather: lightOf(null), night: lightOf(null, true), file: bytes.toString('base64'), wish: { pictures: beside, scale: 1, bones: theirs.bones.map(({ name, place, turn }) => ({ name, place, turn })), parts: theirs.parts },
     men: men && readFileSync(values.men).toString('base64'),
     enhance: enhanceFrom(values.enhance), background: BACKGROUND, size: SIZE, rows, names: values.quick ? ['near', 'where one plays'] : poses.map(({ what }) => what), heads: values.quick ? ["the game's", 'ours'] : ["the game's, near", 'ours', "the game's, from behind", 'ours', "the game's, where one plays", 'ours', "the game's, another army", 'ours'],
   }
   const page = new ShowPage()
   const { picture, cells, said } = await page.show(order)
+  if (values.found && isSoldier && !values.quick) {
+    // As tools/draw/outline.ts has them in the real game on a screen 1,440 wide, by the light of three maps: the game's as the original draws it, ours with the better graphics. First from where that camera stands, then from all around: he turns, and the camera and the sun stay.
+    const TURNS = [-0.2, -0.45, -0.7, 0.8, 2.1, 3.4, 4.7], SOUTH = -Math.PI / 2, pose = poses[1] ?? poses[0]!, maps: Record<string, string[]> = {}
+    for (const map of ['tournament desert', 'winter wolf', 'green pastures']) {
+      const { cells } = await page.show({
+        ...order, weather: lightOf(map), size: FOUND, heads: Array<string>(6 * TURNS.length).fill(''), names: [''],
+        // The third of each: how ours covers the picture where no edge is mixed with the ground.
+        rows: [[0, 1].flatMap(look => TURNS.flatMap((turn, number) => ([[1, order.enhance], [2, order.enhance], [1, order.enhance & ~15]] as const).map(([house, enhance]): Cell => ({ isOurs: look === 1, isNight: false, enhance: look === 1 ? enhance : 0, onGround: true, frames: frameOf(look, house, pose, 7 + number, SOUTH - turn), view: textOf(viewOf([0, 0, 7.4], SOUTH, 0.565, 2.25, FOUND)) }))))],
+      })
+      maps[map] = cells[0]!.map(({ points }) => points)
+    }
+    mkdirSync(values.out, { recursive: true })
+    writeFileSync(join(values.out, `${name}-found.json`), JSON.stringify({ size: FOUND, background: BACKGROUND, armies: ARMIES, turns: TURNS, maps }))
+  }
   bad.push(...said.map(text => text.replace(/^blob:\S+/, 'The file')))
   if (values.quick) {
     mkdirSync(values.out, { recursive: true })
