@@ -1053,6 +1053,17 @@ impl AIUpdateInterface {
             C::AICMD_FACE_OBJECT => Self::privateToObject(w, this, obj, source, AIStateType::AI_FACE_OBJECT),
             C::AICMD_FACE_POSITION => Self::privateToPosition(w, this, pos, source, AIStateType::AI_FACE_POSITION),
             C::AICMD_ENTER => Self::privateEnter(w, this, obj, source),
+            // sanity, if we can't get healed or repaired from here get outta here
+            C::AICMD_GET_HEALED => {
+                if obj.is_some_and(|at| ActionManager_canGetHealedAt(w, w.me().idx(), at, source)) {
+                    Self::privateEnter(w, this, obj, source)
+                }
+            }
+            C::AICMD_GET_REPAIRED => {
+                if obj.is_some_and(|at| ActionManager_canGetRepairedAt(w, w.me().idx(), at, source)) {
+                    Self::privateToObject(w, this, obj, source, AIStateType::AI_DOCK)
+                }
+            }
             C::AICMD_EXIT => Self::privateExit(w, this, obj, source, AIStateType::AI_EXIT),
             C::AICMD_EXIT_INSTANTLY => Self::privateExit(w, this, obj, source, AIStateType::AI_EXIT_INSTANTLY),
             C::AICMD_EVACUATE => Self::privateEvacuate(w, parms.m_intValue != 0, source, false),

@@ -262,6 +262,8 @@ calls! {
     fn ActionManager_canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: CommandSourceType, mode: CanEnterType) -> bool = true;
     /// ActionManager::getCanAttackObject: possible at once or after moving
     fn ActionManager_canAttackObject(w: &W, obj: Obj, objectToAttack: Obj, commandSource: CommandSourceType, attackType: AbleToAttackType) -> bool = true;
+    fn ActionManager_canGetHealedAt(w: &W, obj: Obj, healDest: Obj, commandSource: CommandSourceType) -> bool = false;
+    fn ActionManager_canGetRepairedAt(w: &W, obj: Obj, repairDest: Obj, commandSource: CommandSourceType) -> bool = false;
     fn Object_onObjectWantsToEnterOrExit(w: &mut Now, container: Obj, who: Obj, wants: ObjectEnterExitType);
     fn Object_addToContain(w: &mut Now, container: Obj, rider: Obj);
     /// Of its ExitInterface isExitBusy, reserveDoorForExit and exitObjectViaDoor. `isInstant`: by the first door, without asking.

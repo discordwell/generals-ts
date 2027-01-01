@@ -343,7 +343,7 @@ impl OpenContain {
         }
     }
     /// Kill all contained objects in the contained list. m_stealthUnitsContained is not counted down.
-    pub(crate) fn killAllContained(w: &mut Now, this: Idx<OpenContain>) {
+    pub fn killAllContained(w: &mut Now, this: Idx<OpenContain>) {
         // The original goes on with the next rider, whom the death of this one may have taken out of the list. The reference begins again at the front.
         while !w[this].m_containList.is_empty() {
             let rider = w[this].m_containList.remove(0);

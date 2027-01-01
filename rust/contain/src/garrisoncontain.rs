@@ -587,7 +587,7 @@ impl GarrisonContain {
         Self::recalcApparentControllingPlayer(w, this)
     }
     /// Whose house it is follows from who is inside.
-    fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>) {
+    pub fn recalcApparentControllingPlayer(w: &mut Now, this: Idx<GarrisonContain>) {
         let structure = owner(w, this.up());
         // Record original team first time through. (hokey trick: if our team is null, nuke originalTeam)
         if w[this].m_originalTeam.is_none() || w[structure].m_team.is_none() {

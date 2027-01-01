@@ -53,12 +53,24 @@ pub fn fill() {
         }
     });
     slots::AIGroup_groupEvacuate.fill(groupEvacuate);
+    slots::ActionManager_canGetHealedAt.fill(canGetHealedAt);
+    slots::ActionManager_canGetRepairedAt.fill(canGetRepairedAt);
+    slots::AIGroup_groupGetHealed.fill(|w, group, healDest, source| orderAll(w, group, AICommandType::AICMD_GET_HEALED, Some(healDest), source));
+    slots::AIGroup_groupGetRepaired.fill(|w, group, repairDepot, source| orderAll(w, group, AICommandType::AICMD_GET_REPAIRED, Some(repairDepot), source));
+    slots::AIGroup_groupExecuteRailedTransport.fill(|w, group, source| orderAll(w, group, AICommandType::AICMD_EXECUTE_RAILED_TRANSPORT, None, source));
     slots::AIUpdateInterface_aiExit
         .fill(|w, object, objectToExit, source| crate::opencontain::order(w, object, |w, ai| AIUpdateInterface::aiExit(w, ai, Some(objectToExit), source)))
 }
 fn withContain(w: &mut Now, container: Obj, does: impl FnOnce(&mut Now, Idx<OpenContain>)) {
     if let Some(contain) = w[container].m_contain {
         does(w, contain)
+    }
+}
+
+/// The same order to each of them
+fn orderAll(w: &mut Now, group: &[Obj], order: AICommandType, m_obj: Option<Obj>, source: CommandSourceType) {
+    for &it in group {
+        crate::opencontain::order(w, it, |w, ai| AIInterface::aiDoCommand(w, ai, &AICommandParms { m_obj, ..AICommandParms::new(order, source) }))
     }
 }
 
@@ -118,6 +130,36 @@ pub fn canEnterObject(w: &W, obj: Obj, objectToEnter: Obj, commandSource: Comman
         }
     }
     !(checkCapacity && Object::getTransportSlotCount(w, obj) == 0) && Contain::isValidContainerFor(w, contain, obj, checkCapacity)
+}
+/// What holds for a place where people get well and for one where vehicles are repaired: a friend's that is finished, and he needs it.
+fn mayBeMended(w: &W, obj: Obj, at: Obj, commandSource: CommandSourceType, kind: KindOfType) -> bool {
+    use ObjectStatusTypes as S;
+    let body = Object::getActiveBody(w, obj);
+    Object::getRelationship(w, obj, at) == Relationship::ALLIES
+        && !w[obj].testStatus(S::OBJECT_STATUS_UNDER_CONSTRUCTION)
+        && !w[at].testStatus(S::OBJECT_STATUS_UNDER_CONSTRUCTION)
+        && !w[at].testStatus(S::OBJECT_STATUS_SOLD)
+        && Object::isKindOf(w, obj, kind)
+        && body.is_none_or(|body| w[body].m_currentHealth != w[body].m_maxHealth)
+        && !isObjectShroudedForAction(w, obj, at, commandSource)
+}
+/// ActionManager::canGetHealedAt
+pub fn canGetHealedAt(w: &W, obj: Obj, healDest: Obj, commandSource: CommandSourceType) -> bool {
+    !w[healDest].isEffectivelyDead()
+        && Object::isKindOf(w, healDest, KindOfType::KINDOF_HEAL_PAD)
+        && mayBeMended(w, obj, healDest, commandSource, KindOfType::KINDOF_INFANTRY)
+}
+/// ActionManager::canGetRepairedAt: aircraft in the air at an airfield, all others at a repair pad
+pub fn canGetRepairedAt(w: &W, obj: Obj, repairDest: Obj, commandSource: CommandSourceType) -> bool {
+    let isPlace = if Object::isKindOf(w, obj, KindOfType::KINDOF_AIRCRAFT) {
+        Object::isAboveTerrain(w, obj) && Object::isKindOf(w, repairDest, KindOfType::KINDOF_FS_AIRFIELD)
+    } else {
+        Object::isKindOf(w, repairDest, KindOfType::KINDOF_REPAIR_PAD)
+    };
+    !w[obj].isEffectivelyDead()
+        && (RTS::GENERALS() || Object::isMobile(w, obj))
+        && isPlace
+        && mayBeMended(w, obj, repairDest, commandSource, KindOfType::KINDOF_VEHICLE)
 }
 /// What a player does not see none of his goes to, not by his own decision either, but only when a script says so.
 fn isObjectShroudedForAction(w: &W, obj: Obj, target: Obj, commandSource: CommandSourceType) -> bool {

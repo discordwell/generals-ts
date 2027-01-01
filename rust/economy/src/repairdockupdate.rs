@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of RepairDockUpdate.cpp and RepairDockUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: RepairDockUpdate.cpp: a place at which a vehicle is repaired, and its drone with it.
 
+use crate::*;
+use damage::ObjectDamage;
 use enums::*;
 use fields::fields;
 use object::*;
@@ -34,5 +36,44 @@ fields! {
 class!(RepairDockUpdate = classes::REPAIR_DOCK_UPDATE, shared, is DockUpdate UpdateModule BehaviorModule);
 
 impl RepairDockUpdate {
-    pub const MODULE: ModuleClass = ModuleClass { ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, this| updateDock(w, this.cast())),
+        loadPostProcess: Some(loadPostProcessDock),
+        dock: Some(&DockInterface {
+            action: |w, this, docker, drone| Self::action(w, this.cast(), docker, drone),
+            isRallyPointAfterDockType: |_, _| true,
+            ..DOCK
+        }),
+        ..ModuleClass::of::<Self>()
+    };
+
+    /// Do the action while docked. Return true to continue the docking process, false to complete it.
+    fn action(w: &mut Now, this: Idx<RepairDockUpdate>, docker: Obj, drone: Option<Obj>) -> bool {
+        let Some(body) = Object::getActiveBody(w, docker) else { return false };
+        let (health, most) = (w[body].m_currentHealth, w[body].m_maxHealth);
+        // no matter if the object is damaged just a little bit, or on the brink of death, we will heal the object over a fixed amount of *TIME* that is specified in the INI file. Whenever we get a new docker, given its current health we
+        // figure out how much health we will add to this docked object each frame so that it is fully healed after the correct amount of time has passed.
+        // As in the original, whoever comes after a docker that left before he was whole gets the health per frame of that one.
+        if w[this].m_lastRepair == ObjectID::INVALID_ID {
+            let add = (most - health) / data::<RepairDockUpdateModuleData>(w, this).m_framesForFullHeal;
+            let id = w.getID(docker);
+            (w[this].m_lastRepair, w[this].m_healthToAddPerFrame) = (id, add)
+        }
+        // if we're at max health we're done: returning false will complete the docking process
+        if health >= most {
+            w[this].m_lastRepair = ObjectID::INVALID_ID;
+            return false;
+        }
+        // give us some health buddy
+        let (us, amount) = (buildingOf(w, this.up()), w[this].m_healthToAddPerFrame);
+        Object::attemptHealing(w, docker, amount, Some(us));
+        if let Some(drone) = drone
+            && let Some(body) = Object::getActiveBody(w, drone)
+        {
+            let most = w[body].m_maxHealth;
+            Object::attemptHealing(w, drone, most, Some(us))
+        }
+        // stay docked
+        true
+    }
 }
