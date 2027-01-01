@@ -59,7 +59,10 @@ impl Form {
             return 0.0;
         }
         let (along, aside) = (x * WIND[0] + y * WIND[1], y * WIND[0] - x * WIND[1]);
-        smooth(0.0, 1.0, 2.6 * sandy - 0.55 + 0.5 * self.strips.sample(along * 0.16, aside * 0.9))
+        // The tongues wind a little, and everywhere there are bays and islands too: else their sides would be as straight as the cells.
+        let wind = aside + 10.0 * self.strips.sample(along * 0.5 + 90.0, aside * 0.5);
+        let (tongue, island) = (self.strips.sample(along * 0.22, wind * 0.8), self.strips.sample(along * 1.1 + 50.0, aside * 1.1));
+        smooth(0.0, 1.0, 2.6 * sandy - 0.6 + 0.42 * tongue + 0.42 * island)
     }
 }
 
@@ -86,6 +89,9 @@ vec3 dryOf(vec4 kind[4]) { return vec3(kind[3].x == SAND || kind[3].x == DUNES, 
 /// A low sun shows each form of the sand, a high one hardly any, and neither does one that shines along the crests: so much steeper it is for the light.
 float shown() { return clamp(SHOWN * sun.z / max(sun.w * max(abs(dot(sun.xy, WIND)), .35 * length(sun.xy)), .05), .8, 3.5); }
 
+/// From where one plays the small forms are softer than near by, so that nobody looks at them instead of at who stands there.
+float rippled() { return shown() * mix(1., .72, smoothstep(.1, .28, length(right.xy))); }
+
 /// Where sand meets something else it runs out in tongues that lie with the wind.
 float streaked(float ragged) { return .5 * ragged + 1.1 * (texture(wide, vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x))) * AWAY).w - .5); }
 
@@ -98,7 +104,7 @@ void windOn(inout Soil soil, vec3 dry) {
   if (blown > 0. && desert[1].x >= 0.) {
     vec4 look; vec2 ripple;
     lay(vec3(world.xy * desert[1].y + shift(3.), desert[1].x), right.xy * desert[1].y, down.xy * desert[1].y, look, ripple);
-    Soil sand = Soil(desert[0].rgb * (1. + .1 * (look.x * 2. - 1.)), vec3(-.4 * shown() * ripple, 0.), look.z, 0.);
+    Soil sand = Soil(desert[0].rgb * (1. + .1 * (look.x * 2. - 1.)), vec3(-.4 * rippled() * ripple, 0.), look.z, 0.);
     blown *= .9;
     soil.colour = mix(soil.colour, sand.colour, blown);
     soil.lean = mix(soil.lean, sand.lean, blown);

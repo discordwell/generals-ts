@@ -551,7 +551,7 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   float tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (wideFar.z + wideNear.z - 1.);
   tone = (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
   vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
-  soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y * (dryOf(kind).x > 0. ? shown() : 1.), 0.), look.z, 0.);
+  soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y * (dryOf(kind).x > 0. ? rippled() : 1.), 0.), look.z, 0.);
   }
   if (kept > 0.) {
     // Its colours and spots are in the player's picture already. Ours has what that is too coarse for, and on gravel its single stones lie on it.
