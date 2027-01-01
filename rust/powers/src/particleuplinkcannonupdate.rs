@@ -192,6 +192,7 @@ impl ParticleUplinkCannonUpdate {
             w[this].m_invalidSettings = data::<ParticleUplinkCannonUpdateModuleData>(w, this).m_specialPowerTemplate.is_none();
             (w[this].m_connectorNodePosition, w[this].m_laserOriginPosition) = (pos, pos)
         }),
+        loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         specialPowerUpdate: Some(&SpecialPowerUpdateInterface {
             initiateIntentToDoSpecialPower: |w, this, power, target, commandOptions| {
                 let Some(me) = w.owner::<_, Object>(this) else { return false };
@@ -338,6 +339,20 @@ impl ParticleUplinkCannonUpdate {
         }
     }
 
+    /// How wide the beam is no file says: the original has it from the picture. It goes by when the beam came down, or began to fade.
+    fn loadPostProcess(w: &mut Now, this: Idx<Self>) {
+        let (now, data) = (w.getFrame(), data::<ParticleUplinkCannonUpdateModuleData>(w, this));
+        let it = &mut w[this];
+        if matches!(it.m_laserStatus, L::LASERSTATUS_BORN | L::LASERSTATUS_DECAYING) {
+            let since = |frame: u32| frame.wrapping_add(data.m_beamTravelFrames);
+            let mut radius = LaserRadiusUpdate::initRadius(since(it.m_startAttackFrame), data.m_widthGrowFrames);
+            if it.m_laserStatus == L::LASERSTATUS_DECAYING {
+                radius.setDecayFrames(since(it.m_startDecayFrame), data.m_widthGrowFrames)
+            }
+            radius.updateRadius(now);
+            it.m_orbitToTargetLaserRadius = radius
+        }
+    }
     /// The beam that comes down: whether it is there, grows, or fades.
     fn updateLaser(w: &mut W, this: This, orbital: &Orbital) {
         let (now, grow) = (w.getFrame(), Self::data(w, this).m_widthGrowFrames);

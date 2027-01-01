@@ -1,6 +1,6 @@
 //! Every class of modules can be made, saves itself, and is the same again when it is loaded.
 
-use enums::{AIStateType, AttackStateMachine_StateType, ModuleInterfaceType, ModuleType, ObjectID};
+use enums::{AIStateType, AttackStateMachine_StateType, LaserStatus, ModuleInterfaceType, ModuleType, ObjectID};
 use math::basetype::{Coord3D, Region3D};
 use object::*;
 use saves::{Linked, Names};
@@ -300,4 +300,31 @@ fn who_has_no_side_has_supply_centers_all_the_same() {
     w[player].m_supplyCenters.push(ObjectID(0x1234_5678));
     let file = saves::save(&mut w, rules).unwrap();
     assert!(file.windows(4).any(|it| *it == 0x1234_5678_u32.to_le_bytes()))
+}
+
+/// A beam that had just come down was as wide as it gets at once behind loading, and one that faded did not.
+#[test]
+fn a_beam_out_of_a_file_is_as_wide_as_it_was() {
+    let module = findModuleTemplate(b"ParticleUplinkCannonUpdate", ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+    let inside = "    BeamTravelTime = 1000\n    WidthGrowTime = 1000\n";
+    for (status, now, width) in
+        [(LaserStatus::LASERSTATUS_BORN, 140, 1.0 / 3.0), (LaserStatus::LASERSTATUS_BORN, 200, 1.0), (LaserStatus::LASERSTATUS_DECAYING, 440, 2.0 / 3.0)]
+    {
+        let cannon = |w: &World, object: Obj| w.down::<_, powers::ParticleUplinkCannonUpdate>(*w[object].m_behaviors.last().unwrap()).unwrap();
+        let (mut w, object, rules) = with(module, inside, Order::Exact);
+        let this = cannon(&w, object);
+        (w[this].m_startAttackFrame, w[this].m_startDecayFrame, w[this].m_laserStatus) = (100, 400, status);
+        let bytes = saved(&mut w, object, &rules);
+        let (mut w, object, rules) = with(module, inside, Order::Exact);
+        w.frame = now;
+        let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+        w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names })).unwrap();
+        let this = cannon(&w, object);
+        w.now(Obj::default(), |w| moduleClass(w, this.up()).loadPostProcess.unwrap()(w, this.up()));
+        assert!(
+            (w[this].m_orbitToTargetLaserRadius.m_currentWidthScalar - width).abs() < 1e-6,
+            "{status:?} in {now}: {}",
+            w[this].m_orbitToTargetLaserRadius.m_currentWidthScalar
+        )
+    }
 }
