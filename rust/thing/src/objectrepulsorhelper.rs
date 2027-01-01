@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ObjectRepulsorHelper.cpp and ObjectRepulsorHelper.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ObjectRepulsorHelper.cpp: a civilian who was hurt frightens others for a while (Object::setRepulsor), and then no more.
 
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,13 @@ fields! {
 class!(ObjectRepulsorHelper = classes::OBJECT_REPULSOR_HELPER, private, is ObjectHelper UpdateModule BehaviorModule);
 
 impl ObjectRepulsorHelper {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ObjectRepulsorHelper.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, _| {
+            let me = w.me();
+            w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_REPULSOR, false);
+            // then go back to sleep until we are forcibly awakened.
+            UPDATE_SLEEP_FOREVER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

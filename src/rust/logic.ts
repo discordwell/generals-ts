@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  type Coord3D, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, type ScriptActions, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
+  type Coord3D, type DamageType, type EvaMessage, FXList, G, type GameLogic, GameMessage_Type, type Object as Thing, type ObjectID, type ScriptActions, ScriptEngine_TFade, SnapshotType, type ThingTemplate, VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferMode,
 } from '../engine/all.ts'
 import { seeDone } from './base.ts'
@@ -17,7 +17,7 @@ import { handedOver } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
 import { withBlocksOf } from './saved.ts'
-import { hear, readMore, silence } from './seen.ts'
+import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
 import { beTwin, readPlayer, readThing, seeDefeat } from './twins.ts'
 import { Bytes, Words } from './words.ts'
@@ -267,7 +267,7 @@ export class RustLogic {
         break
       }
       case HIT:
-        words.int, words.int, words.int, words.real
+        seeHit(logic.findObjectByID(words.int), logic.findObjectByID(words.int), words.int as DamageType, words.real)
         break
       case DIED:
         words.int, words.int, words.int, words.int

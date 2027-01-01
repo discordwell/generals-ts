@@ -417,6 +417,8 @@ Large battles are asked the same way: a game with `R1:` in its settings, `--many
 a place to shoot from 295. With `--many gap,500 --last 60` and then `march=6000 threads=1,8 steps=30,60` behind the file the scene of `tools/many.ts` goes on in Rust, with the same columns as in `judge/many.ts`, and the state at the end has to be the same with each number of threads. The crowd is compared as a whole: of 500
 through a gap 426 are there after 6,000 frames and half of them after 1,840; in TypeScript 429 and 2,157.
 
+`node judge/rustmaps.ts <Zero Hour>` plays all 64 maps of the game natively and in the fast order, each with as many computer players as it has places, for three minutes: which one stops, how long a frame takes, and what is asked for that nobody has written yet, the most wanted first.
+
 `node judge/rustphysics.ts` lets 200 things in states by chance fly, fall and bounce in both engines and compares each bit of 200 frames. It needs no files of the game.
 
 `node judge/rustframes.ts <Zero Hour> 6000.sav --last 6030 --turns PhysicsBehavior --parts "" --holes damage,destroy,touch,make` does it with both engines at once: how many objects are the same after each frame, and of those that are not the first field that differs. In the Rust engine it is

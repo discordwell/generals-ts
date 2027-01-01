@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of ObjectSMCHelper.cpp and ObjectSMCHelper.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: ObjectSMCHelper.cpp: whoever cheers stops when it has been long enough (Object::setSpecialModelConditionState).
 
 use fields::fields;
 use object::*;
@@ -30,5 +30,13 @@ fields! {
 class!(ObjectSMCHelper = classes::OBJECT_SMC_HELPER, private, is ObjectHelper UpdateModule BehaviorModule);
 
 impl ObjectSMCHelper {
-    pub const MODULE: ModuleClass = ModuleClass { update: Some(|_, _| later("ObjectSMCHelper.update")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        update: Some(|w, _| {
+            let me = w.me().idx();
+            Object::clearSpecialModelConditionStates(w, me);
+            // then go back to sleep until we are forcibly awakened.
+            UPDATE_SLEEP_FOREVER
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

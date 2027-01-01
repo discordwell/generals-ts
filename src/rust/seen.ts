@@ -1,6 +1,6 @@
 // What the engine in Rust says of special powers and of what goes with them, for the eye and the ear (`kind` from 10 on in rust/engine/src/twins.rs): beams, flashes, sounds that go on, how long an animation takes, a number that rises.
 import {
-  AudioEventRTS, BodyDamageType, Coord3D, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
+  AudioEventRTS, BodyDamageType, Coord3D, DamageType, type DrawableID, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, StaticNameKey,
 } from '../engine/all.ts'
 
 /** What logic.ts reads the words with */
@@ -169,4 +169,11 @@ export function seeBridge(bridge: Thing): void {
     G.TheAI!.pathfinder()!.changeBridgeState(it.getLayer(), before === BodyDamageType.BODY_RUBBLE)
     G.TheRadar!.queueTerrainRefresh()
   }
+}
+
+/** Of Object::attemptDamage: the player who sits here hears that somebody else harms what is his. */
+export function seeHit(victim: Thing | null, source: Thing | null, damageType: DamageType, amount: number): void {
+  const player = victim?.getControllingPlayer()
+  if (!victim || !player || amount <= 0 || damageType === DamageType.DAMAGE_PENALTY || damageType === DamageType.DAMAGE_HEALING) return
+  if (player === G.ThePlayerList!.getLocalPlayer() && source?.getControllingPlayer() !== player && victim.friend_getRadarData() !== null) G.TheRadar!.tryUnderAttackEvent(victim)
 }

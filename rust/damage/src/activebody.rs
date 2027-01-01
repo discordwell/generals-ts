@@ -362,6 +362,11 @@ impl ActiveBody {
             }
         }
         Self::doDamageFX(w, obj, this, damageInfo);
+
+        // Damaged repulsable civilians scare (repulse) other civs.
+        if rules(w).TheAIData.m_enableRepulsors && Object::isKindOf(w, obj, KindOfType::KINDOF_CAN_BE_REPULSED) {
+            Object::setRepulsor(w, obj, true)
+        }
         // Retaliate, even if I'm dead -- we'll still get my nearby friends to get revenge!!!
         if let Some(damager) = damager {
             Self::retaliate(w, obj, damager)
