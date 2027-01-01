@@ -43,7 +43,7 @@ pub struct Rim {
     pub place: Vector,
     /// Of the side, 32767 for 1. None where nothing meets the other side of the edge, and that counts as dark.
     pub normal: [i16; 3],
-    /// Of the mesh, above the place of the unit, in 16th parts of a step: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
+    /// Of the mesh, above the place of the unit, in halves of a step, rounded up, since in scenes of missions something hangs thousands away: all of a mesh goes as far as this has to until it is on the ground (`vectorScaleMax`).
     pub top: i16,
     /// The bone in the lower half, the number of the mesh in the upper one
     pub bone: u32,
@@ -194,7 +194,7 @@ pub fn rims_of(places: &[Vector], same: &[u32], corners: &[u32], bone: u32, top:
         to.add([(a, one), (b, one), (b, other), (a, other)].map(|(place, normal)| Rim {
             place,
             normal: normal.map(|k| (k * 32767.0) as i16),
-            top: (top * 16.0).ceil() as i16,
+            top: (top * 2.0).ceil() as i16,
             bone,
         }));
     };
@@ -297,6 +297,16 @@ mod tests {
         // A single triangle has nothing on the other side of its edges.
         rims(&places, &corners[..3], 0, 1.0, &mut to);
         assert_eq!(to.rims[12 * 4..].iter().filter(|rim| rim.normal == [0; 3]).count(), 6);
+    }
+
+    /// A wall that does not know how high its mesh is ends above the ground. With a limit of 2,048 what hangs thousands away in the scene of a mission had such walls.
+    #[test]
+    fn a_wall_knows_its_mesh_however_high_it_is() {
+        for top in [0.0, -5.3, 20.1, 2100.2, 13_000.3] {
+            let mut to = Walls::default();
+            rims(&[[0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], &[0, 1, 2], 0, top, &mut to);
+            assert!(!to.rims.is_empty() && to.rims.iter().all(|rim| (0.0..=0.5).contains(&(f32::from(rim.top) / 2.0 - top))), "{top}");
+        }
     }
 
     #[test]
