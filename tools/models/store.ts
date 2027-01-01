@@ -65,7 +65,7 @@ function write(files: ReadonlyMap<string, Uint8Array>, now: number): void {
   const lineOf = new Map(before.length > 0 ? must(['ls-tree', `${tip}:${FILES}`]).split('\n').map(line => [line.split('\t')[1]!, line]) : [])
   for (const [file, content] of files) lineOf.set(file, `100644 blob ${keep(content)}\t${file}`)
   const about = 'Our own models that are not in the repository itself (docs/own-models.md). Each file of files/ has the SHA-256 of its content for a name; models/store.json on main says what it is (tools/models/store.ts).'
-  put(BRANCH, tip, tipOf('main'), about, [[FILES, folderOf(list.map(({ file }) => lineOf.get(file)!))]], list)
+  put(BRANCH, tip, tipOf('main'), about, list.length > 0 ? [[FILES, folderOf(list.map(({ file }) => lineOf.get(file)!))]] : [], list)
 }
 /** What the list says of a file, as the branch has it */
 function contentOf(one: Stored): Buffer {

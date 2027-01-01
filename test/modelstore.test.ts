@@ -55,6 +55,11 @@ test('whoever puts something there in the same minute as others loses nothing of
   assert.deepEqual(onBranch(), texts.map(text => `${sumOf(text)}.glb`).sort())
   assert.equal(git(github, 'rev-list', '--count', 'models-built'), '1', 'and it has no past')
   for (const text of texts) assert.equal(git(github, 'show', `models-built:files/${sumOf(text)}.glb`), text)
+  // Nobody names them, so two days later all are gone, and the next one finds an empty branch.
+  assert.equal(await keeping(one, '', -2), '')
+  assert.equal(git(github, 'show', 'models-built:list.json'), '[]')
+  assert.equal(await keeping(other, 'a'), '')
+  assert.deepEqual(onBranch(), [`${sumOf('a')}.glb`])
 })
 
 test('what a version names that somebody may have stays, and so does what came today; all else goes', async () => {
