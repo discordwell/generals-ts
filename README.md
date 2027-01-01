@@ -29,7 +29,7 @@ EA has not endorsed and does not support this product.
 1. One of you hosts: start the same thing. Its window shows a link for the others.
 2. Does somebody live elsewhere? Press <kbd>T</kbd> in that window first. Some seconds later it shows a link that works from everywhere.
 3. Send the link. Then press <kbd>1</kbd> in the window, and Join on the page that opens.
-4. The others open the link, press Find my game, choose the folder where theirs is ([where is it?](docs/playing.md#where-is-it)), and press Join.
+4. The others open the link on a computer, press Find my game, choose the folder where theirs is ([where is it?](docs/playing.md#where-is-it)), and press Join.
 5. Everybody chooses an army. The others press Accept, and then the host presses Play Game.
 
 <div align="center">
