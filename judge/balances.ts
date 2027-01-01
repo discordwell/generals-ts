@@ -1,6 +1,6 @@
 // Balance sets for the tools that play: docs/balance.md.
 import { readFileSync } from 'node:fs'
-import { proRulesID } from '../src/engine/all.ts'
+import { G, KINDS, proRulesID } from '../src/engine/all.ts'
 import { ARMOR, type Field } from '../src/packs/fields.ts'
 import { compile } from '../src/packs/compile.ts'
 import { cellsOfFound, Names } from '../src/packs/names.ts'
@@ -46,4 +46,34 @@ export function setByChance(dice: Dice, count: number): string {
   const things = all.filter(({ kind }) => kind === 'Object')
   lines.push(`  ban: ["${dice.one(all).name}", "${dice.one(all).name}"],`, `  limit: { "${dice.one(things).name}": ${1 + dice.below(4)} },`)
   return `{\n  name: "By chance", version: 1,\n${lines.join('\n')}\n}\n`
+}
+
+/** What somebody may put into a place of a list or of a text that is meant for something else */
+const ODD = ['', '0', '-1', '-0', '1e9', '1e-9', 'nan', 'Infinity', '99999999999999999999', '50%', '-50%', '0 0 0 0', 'No', 'None', 'constructor', 'toString', '__proto__', '<b>x</b>', 'http://x', '..\\x', '\u202e', 'End', 'Object = x']
+/** A list as nobody's set says it: `list` with some of its words changed, lines left out, twice, or in another place */
+export function brokenList(dice: Dice, list: string): string {
+  const lines = list.split('|').map(line => line.split('*')), classes = [...G.TheModuleFactory!.m_moduleTemplateMap.keys()].map(key => G.TheNameKeyGenerator!.keyToName(key).replace(/^\d+/, ''))
+  const plain = (word: string): string => encodeURIComponent(word).replaceAll(/[*'~]/g, letter => `%${letter.charCodeAt(0).toString(16).toUpperCase()}`)
+  for (let i = 1 + dice.below(4); i > 0; i--) {
+    const at = 1 + dice.below(lines.length - 1), line = lines[at]!, place = dice.below(line.length)
+    switch (dice.below(8)) {
+      case 0: lines.splice(at, 1); break
+      case 1: lines.splice(1 + dice.below(lines.length), 0, [...line]); break
+      case 2: line[place] = plain(dice.one(ODD)); break
+      case 3: line[place] = dice.one(KINDS); break
+      case 4: line[0] === '#' ? line[2] = dice.one(classes) : line.splice(place, 1); break
+      case 5: lines.splice(1 + dice.below(lines.length), 0, ['#', dice.one(lines)[2] ?? '', dice.one(classes), 'Odd']); break
+      default: line[place] = dice.one(lines)[place] ?? ''
+    }
+    if (lines.length < 3) break
+  }
+  return lines.map(words => words.join('*')).join('|')
+}
+/** The same for what somebody writes */
+export function brokenText(dice: Dice, text: string): string {
+  for (let i = 1 + dice.below(4); i > 0; i--) {
+    const at = dice.below(text.length), to = at + dice.below(12)
+    text = text.slice(0, at) + dice.one(['', '{', '}', '[', ']', ':', '"', '\\', '/*', ',', 'like: "Ranger"', 'shoots: "Ranger"', JSON.stringify(dice.one(ODD)), dice.one(ODD), text.slice(to, to + dice.below(60))]) + text.slice(dice.one([at, to]))
+  }
+  return text
 }

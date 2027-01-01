@@ -47,8 +47,9 @@ function mayBeLine({ kind, name, module, field, value }: Extract<Change, { does:
     if (SPELLS.includes(its)) return field === 'SpecialPowerTemplate' ? NAME.test(value) : field === 'StartsPaused' && value === 'No'
     return /Body$/.test(its) ? fits(BODY, field, value) : block !== undefined && (fits(block.fields, field, value) || (block.begins?.some(([ini, text]) => ini === field && text === value) ?? false))
   }
-  const word = WORDS[kind]?.[field]
-  if (word) return word.test(value)
+  if (module !== '') return false // Nobody else has any.
+  const words = WORDS[kind] ?? {}
+  if (Object.hasOwn(words, field)) return words[field]!.test(value)
   if (kind === 'Object' && field === 'Scale') return isWithin(SIZE, field, value)
   if (kind === 'Armor') return field === 'Armor' && /^[A-Z_0-9]+ /.test(value) && isWithin(ARMOR, 'Armor', value.slice(value.indexOf(' ') + 1))
   if (kind === 'Weapon' && field === 'DelayBetweenShots') {

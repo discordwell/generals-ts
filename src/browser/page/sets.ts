@@ -59,6 +59,12 @@ export function listOf(what: readonly Difference[]): HTMLElement {
 }
 export const titleOf = ({ name, version, sign }: SetNow): string => `${name} ${version} · ${sign}`
 
+/** One that somebody has written here before is taken. It may be for the other game, or for another language: then `refused` hears it, and nothing has changed. */
+export function takeSet(link: Link, text: string, refused: () => void): void {
+  link.on<SetSaid>('set', ({ mistakes }) => { if (mistakes.length > 0) refused() })
+  link.send('set', { text, isTaken: true, isTest: false })
+}
+
 /** The dialog in which one writes. `done` has the text when it is taken. `canTest`: a game can begin at once, as nobody has to agree. */
 export function writeSet(link: Link, text: string | null, canTest: boolean, done: (taken: Own | null) => void): HTMLDialogElement {
   const dialog = made('dialog', '', 'write')
@@ -94,7 +100,7 @@ export function writeSet(link: Link, text: string | null, canTest: boolean, done
     said.replaceChildren(lines, ...(set ? [listOf(set.what)] : []))
     use.disabled = test.disabled = mistakes.length > 0
     if (!isTaken || mistakes.length > 0) return
-    taken = { name: set?.name ?? (pro === '' ? '' : 'Own'), text: set?.text ?? area.value } // It may be one that was chosen from the list when this dialog was long closed.
+    taken = { name: set?.name ?? (pro === '' ? '' : 'Own'), text: set?.text ?? area.value }
     if (set) keepOwn(taken)
     dialog.close()
   })

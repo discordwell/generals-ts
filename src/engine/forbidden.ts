@@ -42,7 +42,9 @@ function kindOfPower(power: SpecialPowerTemplate): number {
   }
 }
 
-const known = new WeakMap<ThingTemplate, number>()
+let known = new WeakMap<ThingTemplate, number>()
+/** A balance set gives things other modules, and takes them back: what they were called in the game before says nothing any more, and somebody else in the room may not have played that one. */
+export const forgetKinds = (): void => void (known = new WeakMap())
 /** 0 for a thing that no rule speaks of */
 export function kindsOf(thing: ThingTemplate): number {
   const template = thing.getFinalOverride() as ThingTemplate

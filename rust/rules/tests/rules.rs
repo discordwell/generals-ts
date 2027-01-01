@@ -181,6 +181,9 @@ fn a_list_that_is_broken_is_refused_and_stops_nothing() {
         "-*Weapon*Gun",
         "-*Object*Nobody",
         "#*Tank*NoSuchClass*a",
+        // One that the engine has and that no set gives anybody
+        "#*Tank*ActiveBody*a",
+        "#*Tank*AutoHealBehavior*a*Tank*b",
         ">*Weapon*Tank*Gun*Nobody",
         ">*Locomotor*Tank*Gun*Gun",
         "=*Object*Tank**Prerequisites*Object = Tank,End,End,Object X",

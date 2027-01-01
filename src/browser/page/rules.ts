@@ -8,7 +8,7 @@ import { hasReach, REACHES, USUAL_REACH } from '../../engine/reach.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import type { More } from './more.ts'
-import { listOf, type Own, ownSets, type SetNow, titleOf, writeSet } from './sets.ts'
+import { listOf, type Own, ownSets, type SetNow, takeSet, titleOf, writeSet } from './sets.ts'
 
 /** What the worker says of the menu that is open: the rules of its game, and whether this player may choose them. */
 export interface RulesNow {
@@ -170,7 +170,8 @@ export function watchRules(link: Link, canvas: HTMLElement, corner: HTMLElement,
     const { value } = sets
     if (value === WRITE) return write(null)
     if (value.startsWith(OWN)) {
-      link.send('set', { text: own[Number(value.slice(OWN.length))]!.text, isTaken: true, isTest: false })
+      const { text } = own[Number(value.slice(OWN.length))]!
+      takeSet(link, text, () => { if (canChange()) write(text) })
     } else if (value !== THIS) {
       if (now!.set) link.send('no set')
       send(value)

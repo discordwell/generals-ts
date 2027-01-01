@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { before, test } from 'node:test'
 import {
-  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
+  applyChanges, ArmorStore, ControlBar, DamageType, G, GameTextManager, INI, INILoadType, isForbidden, kindsOf, LocomotorSetType, LocomotorStore, ModuleFactory, MOST, NameKeyGenerator, type Player, RecorderClass, ScienceStore, SpecialPowerStore, ThingFactory,
   type ThingTemplate, UpgradeCenter, WeaponStore,
 } from '../src/engine/all.ts'
 import { whyNot } from '../src/packs/check.ts'
@@ -54,6 +54,9 @@ Object Archer
   Conditions = None
   Weapon = PRIMARY Bow
  End
+End
+Object Market
+ KindOf = FS_TECHNOLOGY
 End
 ObjectReskin Guard Soldier
 End
@@ -157,6 +160,20 @@ test('a new thing of a set stands on the bar of its building, and the rest of th
   assert.deepEqual([button!.getThingTemplate()!.getFinalOverride().getDisplayName(), look('Pack_Mage'), look('Soldier')], ['Mage', { ...AS_MADE, cost: 900, damage: 1, modules: 3 }, AS_MADE])
   applyChanges('')
   assert.deepEqual([G.TheControlBar!.findCommandSet('Bar')!.m_command[1], whyNot(list), whyNot(list.replace('BuildCost*900', 'BuildCost*9000000'))?.slice(0, 16)], [null, null, 'no set says this'])
+})
+
+test('a list from somebody who means ill is refused with a word, whatever it calls its fields', () => {
+  for (const line of ['=*Object*Soldier**constructor*1', '=*Science*Soldier**toString*1', '=*CommandSet*Bar**__proto__*Train', '#*Soldier*ActiveBody*x', '=*Object*Soldier**BuildCost*nan', '=*Weapon*Gun**constructor*1', '=*Weapon*Gun*Body_1*PrimaryDamage*5']) assert.match(whyNot(`B1*a*1|${line}`) ?? 'taken', /^no set says this/, line)
+})
+
+test('what the pro rules call a thing goes by what the set of this game makes of it, whatever was played before', () => {
+  applyChanges('')
+  const market = thing('Market'), isMarket = (): boolean => kindsOf(market) !== 0
+  assert.equal(isMarket(), false)
+  applyChanges('B1*a*1|#*Market*AutoDepositUpdate*Money')
+  assert.equal(isMarket(), true)
+  applyChanges('')
+  assert.equal(isMarket(), false)
 })
 
 test('a new thing can have the pictures of another one', () => {

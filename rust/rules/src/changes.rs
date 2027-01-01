@@ -434,6 +434,12 @@ impl Rules {
         }
     }
     fn addModule(&mut self, thing: &[u8], class: &[u8], tag: &[u8], like: Option<&(AsciiString, AsciiString)>) -> Result<()> {
+        // Another one may need what this thing does not have.
+        let isOne = |name: &str| name.as_bytes() == class;
+        let mayBe = if like.is_some() { SPELLS.iter().any(|name| isOne(name)) } else { BEGINS.iter().any(|(of, ..)| isOne(of)) };
+        if !mayBe {
+            return error("INI_INVALID_DATA", "no set gives anybody such a module");
+        }
         let at = last(self, THINGS, thing)?;
         let Some(module) = findModuleTemplate(class, enums::ModuleType::MODULETYPE_BEHAVIOR) else {
             return error("INI_INVALID_DATA", "there is no such class");

@@ -137,6 +137,18 @@ test('a room with Anti-maphack has its matches played by a machine, one after th
   machines.state = { seconds: 0, isOver: false }
   start()
   assert.equal(hex(machines.begun[3]!.map), hex(own), 'it is here already')
+
+  // His balance set is waited for as well: without it the machine would play another game than the one that everybody has agreed to.
+  machines.state = { seconds: 0, isOver: true }
+  wait(1)
+  const list = `B1*Mine*1${'|-*Object*Hut'.repeat(3000)}`
+  set('balance', '0123456789abcdef Mine')
+  wait(1)
+  start()
+  assert.equal(machines.begun.length, 4, 'without its balance set it does not begin')
+  host.client.offer('balance 0123456789abcdef', new TextEncoder().encode(list))
+  wait(5)
+  assert.ok(machines.begun[4]!.settings.endsWith(`:${list}:;`))
 })
 
 test('whoever is sent away has no ticket for the match any more, nor has who watched and left, and one who played comes back to his army', () => {

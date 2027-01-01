@@ -163,8 +163,8 @@ export class RelayRoom {
   private list: Listed | null = null
   private listedAt: number = -1
   private readonly files = new Map<string, File>()
-  /** The host has begun a match, and the map that the machine needs for it is on its way. */
-  private startsWithMap: { isWithout: boolean } | null = null
+  /** The host has begun a match, and the map or the balance set that the machine needs for it is on its way. */
+  private startsWithFiles: { isWithout: boolean } | null = null
   /** The one of which the host sends pieces now */
   private sent: File | null = null
   /** Where this room is kept while a game runs, so that it stands again when this program has ended. */
@@ -642,7 +642,7 @@ export class RelayRoom {
         this.sent.have += letter.bytes.length
         this.sent.pieces.push(letter.bytes)
         this.sent.usedAt = now
-        if (this.startsWithMap && this.hasMap) this.start(member, this.startsWithMap.isWithout)
+        if (this.startsWithFiles && this.lacking.length === 0) this.start(member, this.startsWithFiles.isWithout)
         return
       case 'rest':
         if (letter.game === member.game?.number) this.takeRest(member, letter.at, letter.bytes)
@@ -725,7 +725,7 @@ export class RelayRoom {
   /** Something has changed that concerns everybody, such as the map or a rule: all have to look again whether they are ready. Who else comes, goes or chooses an army is no reason for that: among many somebody always does. */
   private changeSetup(): void {
     ++this.changes
-    this.startsWithMap = null
+    this.startsWithFiles = null
     if (this.phase === 'room') for (const { seat } of this.members) seat.isReady = false
     this.isChanged = true
   }
@@ -738,9 +738,13 @@ export class RelayRoom {
   private nameOfMap(): string {
     return this.values.get(ANTI_MAPHACK) === '1' && isOwnMap(this.values.get('map') ?? '') ? this.values.get('mapCRC') ?? '' : ''
   }
-  private get hasMap(): boolean {
-    const file = this.files.get(this.nameOfMap())
-    return this.nameOfMap() === '' || (file !== undefined && file.have === file.size)
+  /** What the machine that plays the next match has to have of the host and has not yet */
+  private get lacking(): string[] {
+    if (this.values.get(ANTI_MAPHACK) !== '1') return []
+    return [this.nameOfSet(), this.nameOfMap()].filter(name => {
+      const file = this.files.get(name)
+      return name !== '' && !(file && file.have === file.size)
+    })
   }
   /** The map that is chosen now, or the balance set. What else somebody asks for the host does not hear of. */
   private isOfRoom(name: string): boolean { return name === this.values.get('mapCRC') || name === this.nameOfSet() }
@@ -758,9 +762,10 @@ export class RelayRoom {
     const sitting = this.members.filter(({ seat }) => seat.place < SLOTS)
     const late = sitting.filter(player => player !== host && !(player.seat.isReady && player.connection))
     if (sitting.length === 0 || (late.length > 0 && !isWithout)) return
-    // It begins as soon as the machine can have the map.
-    this.startsWithMap = this.hasMap ? null : { isWithout }
-    if (this.startsWithMap) return this.need(this.nameOfMap())
+    // It begins as soon as the machine can have the map and the balance set.
+    const { lacking } = this
+    this.startsWithFiles = lacking.length === 0 ? null : { isWithout }
+    if (this.startsWithFiles) return lacking.forEach(name => this.need(name))
     for (const member of late) {
       const { place } = member.seat
       this.reseat(member, this.emptyPlace(PLACES)!)

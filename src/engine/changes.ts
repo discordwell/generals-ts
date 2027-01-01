@@ -2,7 +2,7 @@
 // here. Names, languages and shares are settled by then, so this engine and the one in Rust (rust/rules/src/changes.rs) only do what it says, one line after the other. All of it is taken back when the game is over.
 
 import {
-  ArmorTemplate, G, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse,
+  ArmorTemplate, G, INI, INILoadType, LocomotorTemplate, ModuleType, type ModuleData, type MultiIniFieldParse, NAMEKEY, type NameKeyType, type ScienceType, SpecialPowerTemplate, type ThingTemplate, type UpgradeTemplate, scienceFieldParse, armorFieldParse, forgetKinds,
 } from './all.ts'
 
 export const KINDS = ['Object', 'Weapon', 'Armor', 'Locomotor', 'SpecialPower', 'Upgrade', 'Science', 'CommandButton', 'CommandSet'] as const
@@ -360,6 +360,7 @@ export function applyChanges(list: string): void {
   undo = []
   own = new Set()
   noBans()
+  forgetKinds()
   InForce.list = ''
   if (list === '') return
   const changes = readChanges(list)

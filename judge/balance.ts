@@ -6,8 +6,9 @@
  *   node judge/balance.ts <folder of Zero Hour> --sheet ChinaTankGeneral      the file to begin with that the page writes: all that a side has, with the game's own numbers. It is nobody's but the player's
  *   node judge/balance.ts <folder of Zero Hour> --chance 1-20 [--things 30] [--last 18000]      sets by chance, with numbers at their ends: computers play each of them in the Rust engine, by the rules Optimized with 60 steps a
  *                                                                                             second, on one thread and on three. None may stop, and both have to come to the same
+ *   node judge/balance.ts <folder of Zero Hour> --broken 1-2000 FILE      the same set with letters changed by chance, and its list, as somebody may send it who means ill: each is played or refused, by both engines, and nothing stops
  */
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,11 +18,11 @@ import { whyNot } from '../src/packs/check.ts'
 import { compile } from '../src/packs/compile.ts'
 import { differences } from '../src/packs/differences.ts'
 import { sheetOf } from '../src/packs/sheet.ts'
-import { setByChance } from './balances.ts'
+import { brokenList, brokenText, setByChance } from './balances.ts'
 import { rulesOf } from './battles-rules.ts'
 import { Dice } from './dice.ts'
 
-const { values, positionals: [folder, file] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, line: { type: 'boolean', default: false }, sheet: { type: 'string' }, chance: { type: 'string' }, things: { type: 'string', default: '30' }, last: { type: 'string', default: '18000' } } })
+const { values, positionals: [folder, file] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, line: { type: 'boolean', default: false }, sheet: { type: 'string' }, chance: { type: 'string' }, broken: { type: 'string' }, things: { type: 'string', default: '30' }, last: { type: 'string', default: '18000' } } })
 if (!folder || (!file && !values.sheet && !values.chance)) throw new Error('usage: node judge/balance.ts [--generals] <folder of the game> FILE [--line]')
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
 const { maps, sides } = rulesOf(folder, values.generals)
@@ -66,6 +67,42 @@ if (values.chance) {
   }
   rmSync(to_, { recursive: true })
   console.log(failed === 0 ? 'all of them played' : `${failed} did not`)
+  process.exit(failed === 0 ? 0 : 1)
+}
+if (values.broken) {
+  const [from, to = from] = values.broken.split('-').map(Number) as [number, number?], text = readFileSync(file!, 'utf8'), { list } = compile(text), at = join(mkdtempSync(join(tmpdir(), 'balance-')), 'line')
+  const counts = new Map<string, number>(), count = (what: string): void => void counts.set(what, (counts.get(what) ?? 0) + 1)
+  let failed = 0
+  const wrong = (seed: number, what: string): void => void (failed++, console.log(`${seed}: ${what}`))
+  const settings = `US=1;SR=0;SC=50000;O=N;M=07maps/${maps.find(({ players }) => players === 2)!.name};MC=0;MS=0;SD=1;C=100;S=CH,-1,2,-1,-1:CH,-1,3,-1,-1:X:X:X:X:X:X:;`
+  for (let seed = from; seed <= to!; seed++) {
+    const dice = new Dice(seed), other = brokenText(dice, text)
+    try {
+      const set = compile(other), why = set.mistakes.length > 0 || set.list === '' ? null : whyNot(set.list)
+      count(set.mistakes.length > 0 ? 'texts with mistakes' : 'texts that can be played')
+      if (why !== null) wrong(seed, `a text without a mistake makes a list that is refused: ${why}`)
+      else if (set.mistakes.length === 0 && set.list !== '') differences(set.list)
+    } catch (error) {
+      wrong(seed, `a text stops the reader: ${(error as Error).stack!.split('\n').slice(0, 4).join(' ')}`)
+    }
+    const line = brokenList(dice, list)
+    let why: string | null
+    try {
+      why = whyNot(line)
+      if (why === null) differences(line)
+    } catch (error) {
+      wrong(seed, `a list stops the page: ${(error as Error).stack!.split('\n').slice(0, 4).join(' ')}`)
+      continue
+    }
+    // What the page refuses comes to the other engine only from a machine that lies. It may be less exact, but it has to stand.
+    writeFileSync(at, line)
+    const { status, stderr } = spawnSync(join(import.meta.dirname, '../rust/x'), ['run', 'start', settings, `balance=${at}`, 'order=fast', 'steps=60', `last=${why === null ? 1800 : 600}`], { env: { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals'), FAST: '1' }, encoding: 'utf8', maxBuffer: 1 << 26 })
+    if (/panicked/.test(stderr)) wrong(seed, `a list that the page ${why === null ? 'takes' : `refuses (${why})`} stops the Rust engine: ${stderr.split('\n').filter(line => !line.includes('rust/x')).slice(0, 3).join(' ')}`)
+    else if (why === null && status !== 0) wrong(seed, `a list that the page takes is refused by the Rust engine: ${stderr.slice(0, 600)}`)
+    count(`lists that ${why === null ? 'both play' : status === 0 ? 'only the Rust engine plays' : 'both refuse'}`)
+    if (why !== null && status === 0) console.log(`${seed}: only the Rust engine plays: ${why}`)
+  }
+  console.log([...counts].map(([what, count]) => `${count} ${what}`).join(', '), failed === 0 ? '' : `, ${failed} WRONG`)
   process.exit(failed === 0 ? 0 : 1)
 }
 const set = compile(readFileSync(file!, 'utf8'))

@@ -62,9 +62,15 @@ async function write(game: Game, name: string): Promise<void> {
 /** Takes it out, and then in again out of those that this player has written. Everybody in `all` has to see it. */
 async function outAndIn(host: Game, all: readonly Game[]): Promise<void> {
   await openMore(host)
+  await host.page.evaluate(() => localStorage.setItem('sets', JSON.stringify([...JSON.parse(localStorage.getItem('sets') ?? '[]') as object[], { name: 'Elsewhere', text: '{ name: "Elsewhere", for: "another game" }' }])))
   await host.page.locator(SETS).selectOption('')
   for (const game of all) await until('end of the set', async () => !(await shown(game)).isVisible)
   check((await Promise.all(all.map(game => game.ask(() => (Engine.G.TheLAN?.GetMyGame() ?? Engine.G.TheSkirmishGameInfo)!.getBalance())))).every(list => list === ''), 'with "None" it is out again')
+  await host.page.locator(SETS).selectOption({ label: 'Elsewhere' })
+  await until('word about a set that cannot be played here', async () => (await host.page.locator('.write .wrong').count()) > 0)
+  const why = await host.page.locator('.write .wrong').first().textContent()
+  await host.page.locator('.write button', { hasText: 'Cancel' }).click()
+  check(/another game/.test(why ?? '') && await host.page.locator(SETS).inputValue() === '', `one that was written for another game says why it cannot be: ${why}`)
   await host.page.locator(SETS).selectOption({ label: /name: "([^"]+)"/.exec(text)![1]! })
   for (const game of all) await until('set', async () => (await shown(game)).isVisible && (await shown(game)).lines.length > 0)
   check(true, 'and in again by its name')
