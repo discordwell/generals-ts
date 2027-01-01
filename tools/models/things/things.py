@@ -10,9 +10,9 @@ WOOD, PALE_WOOD, DARK_WOOD, TAN = rgb(138, 108, 66), rgb(182, 156, 108), rgb(110
 
 
 class Thing(Vehicle):
-    """A Vehicle that stands still. size: points of its picture. holes: where `c.team` is painted one sees through it. loose: the game takes its parts away one by one, so no face is left out because another part hides it, and no part is darker because of its neighbours. snow: how much of what looks up is covered by the snow or sand of the map (`lying`): all of it, or a part where people look for its colour; `drift` chooses where. `v.replaces`: the game's models in whose place it stands, if there are several; `v.without`: their parts that go; `v.keep`: those that stay all the same. army: `c.team` is the army's colour, as on a vehicle. moving: parts that the game turns, so no face of them goes because nobody sees it just now, and no snow stays on them."""
+    """A Vehicle that stands still. size: points of its picture. holes: where `c.team` is painted one sees through it. loose: the game takes its parts away one by one, so no face is left out because another part hides it, and no part is darker because of its neighbours. snow: how much of what looks up is covered by the snow or sand of the map (`lying`): all of it, or a part where people look for its colour; `drift` chooses where. `v.replaces`: the game's models in whose place it stands, if there are several; `v.without`: their parts that go; `v.keep`: those that stay all the same. army: `c.team` is the army's colour, as on a vehicle. moving: parts that the game turns, so no face of them goes because nobody sees it just now, and no snow stays on them. `v.whole`: parts that turn over when it moves or dies, so that nothing of them is left out because one cannot see it from above."""
     def __init__(v, coat=None, size=256, holes=False, loose=False, snow=1., drift=0, army=False, moving=(), **look):
-        super().__init__(coat if callable(coat) else kit.men.plain(rgb(150, 145, 130) if coat is None else coat)); v.size, v.holes, v.loose, v.snow, v.drift, v.army, v.moving, v.replaces, v.keep = size, holes, loose, snow, drift, army, moving, None, []; v.on('ROOTTRANSFORM')
+        super().__init__(coat if callable(coat) else kit.men.plain(rgb(150, 145, 130) if coat is None else coat)); v.size, v.holes, v.loose, v.snow, v.drift, v.army, v.moving, v.replaces, v.keep, v.whole = size, holes, loose, snow, drift, army, moving, None, [], (); v.on('ROOTTRANSFORM')
         v.look.update(dict(side=.74, deep=.36, rim=.14, dusty=.14, bright=1.)); v.look.update(look)
     def rods(v, ways, r, paint=None, cols=4, fine=.5):
         """Struts, rails and cables, each from one place to another: [(a, b), ..]. All share one piece of the picture."""
@@ -64,7 +64,9 @@ def halved(v):
 TOOLBOX = kit.SIZE, kit.Sky, kit.drop_hidden, kit.lying
 def finish(v, path, name, replaces, grey=False):
     """Paints it and writes the file. Out: how many triangles it has, and its size."""
-    at = np.concatenate([sh.at @ M[:3, :3].T + M[:3, 3] for p in v.pieces for sh in p.sheets for M in p.places]); kit.SIZE = v.size; kit.Sky = Alone if v.loose else TOOLBOX[1]; kit.drop_hidden = lambda v, sky: ((undersides if v.loose else hidden)(v, sky), halved(v))
+    at = np.concatenate([sh.at @ M[:3, :3].T + M[:3, 3] for p in v.pieces for sh in p.sheets for M in p.places]); kit.SIZE = v.size; kit.Sky = Alone if v.loose else TOOLBOX[1]
+    def dropped(v, sky): kept = [p for p in v.pieces if p.part in v.whole]; v.pieces = [p for p in v.pieces if p.part not in v.whole]; (undersides if v.loose else hidden)(v, sky); v.pieces += kept; halved(v)
+    kit.drop_hidden = dropped
     kit.lying = lambda c, a: lying(c, a, v.snow, v.drift); TOOLBOX[1].SCALE = min(20., .94 * TOOLBOX[1].ROOM / np.linalg.norm(np.ptp(at, axis=0)))
     for p in v.pieces:
         if p.part in v.moving: p.paint = swept(p.paint)
@@ -72,7 +74,7 @@ def finish(v, path, name, replaces, grey=False):
     v.pieces = [q for p in v.pieces for q in ([p] if isinstance(p.part, str) else [kit.Piece(part, p.turns, p.sheets, [M], p.paint, p.fine) for part, M in zip(p.part, p.places, strict=True)])]
     parts = kit.meshes(v)
     if v.holes: picture = np.dstack([picture[..., :3], 1 - picture[..., 3]])
-    kit.write(path, parts, picture, facts, name, kit.extras(v, v.replaces or replaces) | ({'keep': v.keep} if v.keep else {})); recast(path, v.holes, v.army); kit.SIZE, kit.Sky, kit.drop_hidden, kit.lying = TOOLBOX
+    kit.write(path, parts, picture, facts, name, kit.extras(v, v.replaces or replaces) | ({'keep': v.keep} if v.keep else {})); recast(path, v.holes, v.army); getattr(v, 'after', lambda path: None)(path); kit.SIZE, kit.Sky, kit.drop_hidden, kit.lying = TOOLBOX
     return sum(len(q[3]) for q in parts.values()), np.ptp(at, axis=0).round(1)
 
 def recast(path, holes, army=False):
