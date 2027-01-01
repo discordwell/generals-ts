@@ -28,8 +28,13 @@ pub struct XferSave {
     pub data: Vec<u8>,
     position: usize,
     m_blockStack: Vec<usize>,
+    /// For how many players, if they are more than the original has room for
+    players: usize,
 }
 impl XferSave {
+    pub fn forPlayers(players: usize) -> Self {
+        XferSave { players, ..Default::default() }
+    }
     fn write(&mut self, bytes: &[u8]) {
         let end = self.position + bytes.len();
         if end > self.data.len() {
@@ -42,6 +47,9 @@ impl XferSave {
 impl Xfer for XferSave {
     fn getXferMode(&self) -> XferMode {
         XferMode::XFER_SAVE
+    }
+    fn getPlayerCount(&self) -> usize {
+        self.players.max(ORIGINAL_PLAYERS)
     }
     /// No bytes at all are an error here, as in the C++.
     fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
@@ -100,10 +108,14 @@ pub struct XferLoad<'a> {
     position: usize,
     /// Where the blocks end in which it is
     m_blockStack: Vec<usize>,
+    players: usize,
 }
 impl<'a> XferLoad<'a> {
     pub fn new(data: &'a [u8]) -> Self {
-        XferLoad { data, position: 0, m_blockStack: Vec::new() }
+        XferLoad { data, position: 0, m_blockStack: Vec::new(), players: 0 }
+    }
+    pub fn forPlayers(self, players: usize) -> Self {
+        XferLoad { players, ..self }
     }
     pub fn position(&self) -> usize {
         self.position
@@ -125,6 +137,9 @@ impl<'a> XferLoad<'a> {
 impl Xfer for XferLoad<'_> {
     fn getXferMode(&self) -> XferMode {
         XferMode::XFER_LOAD
+    }
+    fn getPlayerCount(&self) -> usize {
+        self.players.max(ORIGINAL_PLAYERS)
     }
     fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
         let end = self.position + data.len();

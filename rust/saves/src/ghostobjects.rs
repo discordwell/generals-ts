@@ -25,13 +25,12 @@ use text::AsciiString;
 use world::World;
 use xfer::{Error, Result, Saved, Xfer, XferLoad, xferVersion};
 
-const PLAYERS: usize = enums::MAX_PLAYER_COUNT as usize;
 /// Of a Matrix3D
 const TRANSFORM: i32 = 48;
 
 /// W3DGhostObjectManager::xfer: who remembers what
-pub(crate) fn loadGhostObjects(w: &mut World, bytes: &[u8]) -> Result<()> {
-    let xfer = &mut XferLoad::new(bytes);
+pub(crate) fn loadGhostObjects(w: &mut World, bytes: &[u8], players: usize) -> Result<()> {
+    let xfer = &mut XferLoad::new(bytes).forPlayers(players);
     xferVersion(xfer, 1)?;
     xferVersion(xfer, 1)?;
     0i32.xfer(xfer)?; // the local player
@@ -56,7 +55,7 @@ fn ghostObject(xfer: &mut XferLoad) -> Result<Players> {
     xfer.skip(4 + 4 + 1 + 4 + 4 + 4 + 12)?;
     // the drawable: m_shroudStatusObjectID, m_flags, its number
     xfer.skip(4 + 4 + 4)?;
-    for _ in 0..PLAYERS {
+    for _ in 0..xfer.getPlayerCount() {
         let mut snapshotCount = 0u8;
         snapshotCount.xfer(xfer)?;
         for _ in 0..snapshotCount {
@@ -80,7 +79,7 @@ fn ghostObject(xfer: &mut XferLoad) -> Result<Players> {
         player.xfer(xfer)?;
         status.xfer(xfer)?;
         // if our status is anything but shrouded, we have seen it.
-        seen.set(player % PLAYERS as u8, status != ObjectShroudStatus::OBJECTSHROUD_SHROUDED)
+        seen.set(player % xfer.getPlayerCount() as u8, status != ObjectShroudStatus::OBJECTSHROUD_SHROUDED)
     }
     Ok(seen)
 }

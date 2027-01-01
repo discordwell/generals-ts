@@ -34,7 +34,7 @@ fields! {
         /// the list of contained objects. Its length is the C++'s m_containListSize.
         m_containList: Vec<Obj>, save(with xfer::counted::<u32, _>);
         /// Mask of player that entered last, if any.
-        m_playerEnteredMask: u16, save;
+        m_playerEnteredMask: Players, save;
         /// last frame we did an un-loading sound
         m_lastUnloadSoundFrame: u32, save;
         m_lastLoadSoundFrame: u32, save;

@@ -52,6 +52,9 @@ pub fn startNewGame(
     threads: Arc<Threads>,
 ) -> std::result::Result<(World, Arc<Rules>), Error> {
     let isOptimized = order != Order::Exact;
+    if !isOptimized && game.m_slot.len() > MAX_SLOTS {
+        return Err("more than eight play by the rules Optimized alone".into());
+    }
     // before loading the map, load the map.ini file in the same directory.
     let folder = mapFolder(files, &game.m_map).ok_or_else(|| format!("there is no map {}", text::shown(&game.m_map)))?;
     for name in ["map.ini", "solo.ini"] {
@@ -72,7 +75,7 @@ pub fn startNewGame(
     game.checkForDuplicateColors(&rules);
     let locked = files.readFile(b"Data\\INI\\ChallengeMode.ini").map(|file| lockedSides(&file)).unwrap_or_default();
     game.populateRandomSideAndColor(&rules, &locked, &mut random);
-    game.populateRandomStartPosition(&placesOf(&ground), &mut random);
+    game.populateRandomStartPosition(&placesOf(&ground, game.m_slot.len()), &mut random);
     let isSkirmish = game.m_slot.iter().any(|slot| slot.isAI());
 
     let mut sides = SidesList::ofMap(&ground, &bytes, names).map_err(broken)?;
@@ -114,7 +117,7 @@ pub fn startNewGame(
     for object in &objects {
         w.now_nobody(|w| newMapObject(w, object))
     }
-    for i in (0..MAX_SLOTS).filter(|i| game.m_slot[*i].isOccupied() && !game.m_slot[*i].isObserver()) {
+    for i in (0..game.m_slot.len()).filter(|i| game.m_slot[*i].isOccupied() && !game.m_slot[*i].isObserver()) {
         if let Some(player) = playerOf(&w, &sides, i) {
             placeNetworkBuildingsForPlayer(&mut w, game.m_slot[i].m_startPos, player)
         }
@@ -138,9 +141,9 @@ fn mapFolder(files: &FileSystem, map: &AsciiString) -> Option<Vec<u8>> {
     files.doesFileExist(&[&folder[..], b"\\", name, b".map"].concat()).then_some(folder)
 }
 /// Player_1_Start and so on, as far as the map has one after the other
-fn placesOf(ground: &TerrainLogic) -> Vec<Option<(Real, Real)>> {
+fn placesOf(ground: &TerrainLogic, most: usize) -> Vec<Option<(Real, Real)>> {
     let place = |i: usize| startOf(ground, i as i32).map(|at| Some((at.x, at.y)));
-    (0..MAX_SLOTS).map_while(place).collect()
+    (0..most).map_while(place).collect()
 }
 fn waypoint(ground: &TerrainLogic, name: String) -> Option<Coord3D> {
     ground.m_waypoints.getWaypointByName(name.as_bytes()).map(|at| ground.m_waypoints.0[at].m_location)

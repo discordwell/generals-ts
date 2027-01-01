@@ -8,11 +8,19 @@
 //!         order=fast       as Optimized, and not as the original: threads=4, on so many
 //!         steps=60         so many in a second
 //!         every=300        says how everybody stands, each so many frames
+//!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
+//!
+//!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
+//!                          so many computers on one map, everybody against everybody, until one is left: how they stand, what a frame costs, and in OUT where everything is (judge/above.ts draws it)
 
+mod everybody;
+
+use everybody::Watch;
 use files::FileSystem;
 use object::{Player, PlayerList, Rules};
 use std::fmt::Write;
 use std::sync::Arc;
+use std::time::Instant;
 use threads::Threads;
 use world::{Order, World};
 
@@ -23,21 +31,36 @@ fn main() {
         std::process::exit(1)
     }
 }
+pub(crate) fn wordIn<'a>(words: &'a [String], name: &str) -> Option<&'a str> {
+    words[1..].iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+}
+fn number(text: &str) -> Result<u32, String> {
+    text.parse::<u32>().map_err(|_| format!("{text} is no number"))
+}
+pub(crate) fn numberIn(words: &[String], name: &str, other: u32) -> Result<u32, String> {
+    wordIn(words, name).map_or(Ok(other), number)
+}
 fn play(words: &[String]) -> Result<(), String> {
-    let settings = words.first().ok_or("usage: start SETTINGS [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300]")?;
-    let word = |name: &str| words[1..].iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
-    let number = |text: &str| text.parse::<u32>().map_err(|_| format!("{text} is no number"));
-    let numberOf = |name: &str, other: u32| word(name).map_or(Ok(other), number);
-    let order = if word("order") == Some("fast") { Order::Fast(1) } else { Order::Exact };
+    let settings = words.first().ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300]")?;
+    let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
+    let isEverybody = settings == "everybody";
+    let settings = if isEverybody { everybody::settings(words)? } else { settings.clone() };
+    let order = if word("order").unwrap_or(if isEverybody { "fast" } else { "" }) == "fast" { Order::Fast(1) } else { Order::Exact };
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }
+    for map in word("maps").into_iter().flat_map(|folder| std::fs::read_dir(folder).into_iter().flatten().flatten()) {
+        files.mount(format!("Maps\\{}", map.file_name().to_string_lossy()).as_bytes(), files::Folder::new(map.path()))
+    }
     files.init(first);
     let files = Arc::new(files);
-    let rules = Rules::load(&files).map_err(|error| error.to_string())?;
-    let mut game = start::GameInfo::parse(settings, &rules).ok_or("these settings are not understood")?;
+    let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+    if order != Order::Exact {
+        rules.repairFiles()
+    }
+    let mut game = start::GameInfo::parse(&settings, &rules).ok_or("these settings are not understood")?;
     let threads = Arc::new(Threads::new(numberOf("threads", 1)? as usize));
     let (mut w, rules) = start::startNewGame(rules, &files, &mut game, order, numberOf("steps", 30)?, threads)?;
 
@@ -48,9 +71,22 @@ fn play(words: &[String]) -> Result<(), String> {
     let (last, every) = (numberOf("last", 1)?, numberOf("every", u32::MAX)?);
     let (mut dump, mut draws) = (String::new(), String::new());
     w.drawn = word("draws").map(|_| Vec::new());
-    println!("{}", standing(&mut w));
-    while w.frame < last {
+    let mut watch = isEverybody.then(|| Watch::new(words, &mut w));
+    if watch.is_none() {
+        println!("{}", standing(&mut w))
+    }
+    let mut isOver = false;
+    while w.frame < last && !isOver {
+        let began = Instant::now();
         logic::update(&mut w);
+        if let Some(watch) = &mut watch {
+            isOver = watch.frame(&mut w, began.elapsed().as_secs_f64() * 1000.0);
+            if w.frame % every == 0 || isOver {
+                watch.report(&mut w);
+                watch.note(&mut w)
+            }
+            continue;
+        }
         if let Some(drawn) = &mut w.drawn {
             let _ = writeln!(draws, "frame {}", w.frame);
             drawn.drain(..).for_each(|line| draws += &format!("d {line}\n"))
@@ -74,7 +110,13 @@ fn play(words: &[String]) -> Result<(), String> {
         let bytes = saves::save(&mut w, rules).map_err(|error| error.0.to_string())?;
         std::fs::write(out, bytes).map_err(|error| error.to_string())?
     }
-    println!("{}\nNot there yet: {}", standing(&mut w), world::missing().join(", "));
+    if let (Some(out), Some(watch)) = (word("things"), &watch) {
+        std::fs::write(out, &watch.things).map_err(|error| error.to_string())?
+    }
+    if watch.is_none() {
+        println!("{}", standing(&mut w))
+    }
+    println!("Not there yet: {}", world::missing().join(", "));
     Ok(())
 }
 /// What each player has

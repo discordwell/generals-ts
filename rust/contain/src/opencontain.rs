@@ -161,8 +161,8 @@ impl OpenContain {
     /// called once per frame. What it changes of itself it does at once, and whoever sits inside is moved by a deed.
     pub fn update(w: &mut W, this: Mine<OpenContain>) -> SleepTime {
         // Whoever writes here has a copy of the whole row made, and there are thousands of houses in which nothing happens.
-        if w[this].m_playerEnteredMask != 0 {
-            w[this].m_playerEnteredMask = 0
+        if !w[this].m_playerEnteredMask.isEmpty() {
+            w[this].m_playerEnteredMask = Players::NONE
         }
         // we need to monitor changes in the art and position
         Self::monitorConditionChanges(w, this);
@@ -333,7 +333,7 @@ impl OpenContain {
         // Which list to physically add to needs to be overridable
         Contain::addToContainList(w, this, rider);
         Self::weighContained(w, this);
-        w[this].m_playerEnteredMask = Object::getPlayerIndex(w, rider).map_or(0, |player| 1u32.wrapping_shl(player as u32) as u16);
+        w[this].m_playerEnteredMask = Object::getPlayerIndex(w, rider).map_or(Players::NONE, Players::of);
         if Contain::isEnclosingContainerFor(w, this, rider) {
             Self::addOrRemoveObjFromWorld(w, rider, false)
         }

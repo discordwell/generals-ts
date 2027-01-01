@@ -69,7 +69,7 @@ impl Object {
             w[more].m_partitionRevealAllLastLook.xfer(xfer)?
         }
         w[more].m_partitionLastShroud.xfer(xfer)?;
-        each(&mut w[more].m_visionSpiedBy, xfer)?;
+        w[more].m_visionSpiedBy.xfer(xfer)?;
         w[more].m_visionSpiedMask.xfer(xfer)?;
         w[this].m_visionRange.xfer(xfer)?;
         w[this].m_shroudClearingRange.xfer(xfer)?;

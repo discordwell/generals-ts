@@ -28,10 +28,12 @@ use fields::fields;
 use std::collections::BTreeMap;
 use text::{AsciiString, NameKeyType, UnicodeString};
 use world::{Idx, W};
-use xfer::State;
+use xfer::{Saved, State, Xfer, XferMode};
 
 /// Nobody's side: what stands on the map for whoever takes it
 pub const NEUTRAL_PLAYER: u8 = 0;
+/// As many players as a game can have here, all together
+pub const MOST_PLAYERS: usize = u128::BITS as usize;
 /// A set of players. The original has 16 bits for it, here there is room for 128: 64 who play, the neutral one, the civilians, and who watches.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct Players(pub u128);
@@ -60,7 +62,7 @@ impl Players {
             next
         })
     }
-    /// PlayerMaskType, for a saved game and the judge's dump
+    /// PlayerMaskType, for the original's files and the judge's dump
     pub const fn mask(self) -> u16 {
         self.0 as u16
     }
@@ -89,6 +91,55 @@ impl State for Players {
         low.take(from)?;
         high.take(from)?;
         self.0 = low as u128 | (high as u128) << 64;
+        Ok(())
+    }
+}
+
+impl Saved for Players {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        if xfer.getPlayerCount() > MAX_PLAYER_COUNT as usize {
+            let (mut low, mut high) = (self.0 as u64, (self.0 >> 64) as u64);
+            low.xfer(xfer)?;
+            high.xfer(xfer)?;
+            self.0 = low as u128 | (high as u128) << 64;
+            return Ok(());
+        }
+        let mut mask = self.mask();
+        mask.xfer(xfer)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            self.0 = mask as u128
+        }
+        Ok(())
+    }
+}
+
+/// A count for each player, as long as somebody has one
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct PerPlayer(Vec<i32>);
+impl PerPlayer {
+    pub fn of(&mut self, player: u8) -> &mut i32 {
+        if self.0.len() <= player as usize {
+            self.0.resize(player as usize + 1, 0)
+        }
+        &mut self.0[player as usize]
+    }
+}
+impl State for PerPlayer {
+    fn put(&self, to: &mut Vec<u8>) {
+        self.0.put(to)
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        self.0.take(from)
+    }
+}
+impl Saved for PerPlayer {
+    fn xfer(&mut self, xfer: &mut dyn Xfer) -> xfer::Result<()> {
+        let mut all = std::mem::take(&mut self.0);
+        all.resize(xfer.getPlayerCount(), 0);
+        all.iter_mut().try_for_each(|count| count.xfer(xfer))?;
+        if all.iter().any(|count| *count != 0) {
+            self.0 = all
+        }
         Ok(())
     }
 }

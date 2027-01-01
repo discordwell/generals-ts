@@ -51,6 +51,8 @@ pub struct Names {
     pub areas: Vec<AsciiString>,
     pub unknown: Unknown,
     pub isLargeBattle: bool,
+    /// For how many players the file has room, if the original's 16 do not do
+    pub players: usize,
     /// Class and field that come next, for whoever asks why it failed
     at: (&'static str, &'static str),
     /// m_attackPriorityInfo of the script engine: an AI points to one of them.
@@ -65,6 +67,7 @@ impl Names {
             areas: Vec::new(),
             unknown: Unknown::default(),
             isLargeBattle: false,
+            players: 0,
             at: ("", ""),
             attackInfos: Vec::new(),
         }
@@ -196,6 +199,9 @@ impl Xfer for Linked<'_> {
     }
     fn isLargeBattle(&self) -> bool {
         self.names.isLargeBattle
+    }
+    fn getPlayerCount(&self) -> usize {
+        self.names.players.max(self.xfer.getPlayerCount())
     }
     fn xferPointer(&mut self, to: Pointed, at: &mut Option<u32>) -> Result<()> {
         let from = self.names.at;

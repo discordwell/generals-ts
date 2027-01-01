@@ -319,6 +319,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     let mut names = Names::new(rules);
     names.unknown = kept.unknown.clone();
     names.isLargeBattle = kept.game.isLargeBattle();
+    names.players = w.the::<PlayerList>().getPlayerCount();
     names.areas = areasOf(w);
     w.the::<GameLogic>().objects.iter().for_each(|object| names.addObject(*object, ObjectID(w.number(*object) as i32)));
     w.all::<Team>().for_each(|team| names.addTeam(team, w[team].m_id));

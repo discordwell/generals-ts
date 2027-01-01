@@ -84,6 +84,19 @@ impl SavedGame {
         xfer.xferAsciiString(&mut name)?;
         Ok(Some(name))
     }
+    /// For how many players its blocks have room
+    pub fn players(&self) -> usize {
+        let count = self.block(MANY_PLAYERS).and_then(|data| data.get(1..5)?.try_into().ok()).map_or(0, u32::from_le_bytes);
+        (count as usize).clamp(xfer::ORIGINAL_PLAYERS, object::MOST_PLAYERS)
+    }
+    /// It says so itself, where that is more than the original's have.
+    fn setPlayers(&mut self, players: usize) {
+        self.blocks.retain(|(name, _)| !equalNoCase(name, MANY_PLAYERS));
+        if players > xfer::ORIGINAL_PLAYERS {
+            let data = [&[1][..], &(players as u32).to_le_bytes()].concat();
+            self.blocks.insert(0, (MANY_PLAYERS.into(), data))
+        }
+    }
     /// The ground of the game: the map's file lies in the block of GameStateMap. What the game has dug lies with the picture of the terrain, which a game without one does not save.
     pub fn ground(&self, rules: &Rules, isExact: bool) -> Result<Option<TerrainLogic>> {
         let Some(block) = self.block(b"CHUNK_GameStateMap") else { return Ok(None) };
@@ -163,6 +176,8 @@ impl State for Kept {
 
 const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
 const PARTITION: &[u8] = b"CHUNK_Partition";
+/// Not the original's: only a game of more than 16 players has it. For how many of them the other blocks have room.
+const MANY_PLAYERS: &[u8] = b"CHUNK_ManyPlayers";
 /// Not the original's: only a game with pro rules or repairs has it.
 const PRO_RULES: &[u8] = b"CHUNK_ProRules";
 fn proRulesOf(block: &[u8], rules: &Rules) -> Result<ProRules> {
@@ -182,8 +197,9 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
     let mut w = read(bytes, rules, order, seed, threads, prepare)?;
     loadPostProcess(&mut w);
     // What each player sees, since those who have just come onto the map have looked around
+    let players = w.the::<Kept>().game.players();
     if let Some(block) = w.the::<Kept>().game.block(PARTITION).map(<[u8]>::to_vec) {
-        partition::xferPartition(&mut w, &mut XferLoad::new(&block))?
+        partition::xferPartition(&mut w, &mut XferLoad::new(&block).forPlayers(players))?
     }
     if w.isExact() {
         // evil... must ensure this is updated prior to the script engine running the first time.
@@ -197,7 +213,7 @@ pub fn loadOn(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads:
 /// Everything as it stands in the file. Only good to be written again: units have to find their cells, and who is near.
 pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>, prepare: impl FnOnce(&mut World)) -> Result<World> {
     let mut game = SavedGame::read(bytes)?;
-    let mut w = logic::begin(order, seed, rules.clone(), enums::MAX_PLAYER_COUNT as usize, threads);
+    let mut w = logic::begin(order, seed, rules.clone(), game.players(), threads);
     if let Some(ground) = game.ground(&rules, order == Order::Exact)? {
         logic::newMap(&mut w, ground);
         ground::loadBridges(&mut w)
@@ -205,6 +221,7 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
     prepare(&mut w);
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
+    names.players = game.players();
     names.areas = areasOf(&w);
     loadSides(&mut w, &names.rules.clone(), &game)?;
     loadTeams(&mut w, &mut names, &game)?;
@@ -216,10 +233,10 @@ pub fn read(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: A
         gameclient::loadConditions(&mut w, client)?
     }
     if let Some(block) = game.block(PARTITION) {
-        partition::xferPartition(&mut w, &mut XferLoad::new(block))?
+        partition::xferPartition(&mut w, &mut XferLoad::new(block).forPlayers(names.players))?
     }
     if let Some(block) = game.block(b"CHUNK_GhostObject") {
-        crate::ghostobjects::loadGhostObjects(&mut w, block)?
+        crate::ghostobjects::loadGhostObjects(&mut w, block, names.players)?
     }
     logic::settle(&mut w);
     w.the_mut::<object::GameLogic>().isInLoadGame = false;
@@ -237,6 +254,7 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
     let kept = w.the::<Kept>().clone();
     let mut names = namesOf(w, rules);
     let mut game = kept.game;
+    game.setPlayers(names.players);
     let logic = saveGameLogic(w, &mut names, &game, kept.areas)?;
     game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, GAME_LOGIC)).for_each(|(_, data)| *data = logic.clone());
     if game.block(b"CHUNK_Sides").is_some() {
@@ -248,7 +266,7 @@ pub fn save(w: &mut World, rules: Arc<Rules>) -> Result<Vec<u8>> {
         game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, TEAM_FACTORY)).for_each(|(_, data)| *data = teams.clone())
     }
     if w.frame != kept.frame && game.block(PARTITION).is_some() {
-        let mut sight = XferSave::default();
+        let mut sight = XferSave::forPlayers(names.players);
         partition::xferPartition(w, &mut sight)?;
         game.blocks.iter_mut().filter(|(name, _)| equalNoCase(name, PARTITION)).for_each(|(_, data)| *data = sight.data.clone())
     }

@@ -141,13 +141,11 @@ impl SpyVisionUpdate {
 /// Object::setVisionSpied: what it sees that player sees too, as long as anybody does this for him.
 pub fn setVisionSpied(w: &mut Now, this: Obj, setting: bool, byWhom: u8) {
     let Some(more) = w[this].m_more else { return };
-    let Some(count) = w[more].m_visionSpiedBy.get_mut(byWhom as usize) else { return notYet("spies among more than 16 players") };
+    let count = w[more].m_visionSpiedBy.of(byWhom);
     *count += if setting { 1 } else { -1 };
     // If this setting is an edge trigger on the reference count, I need to refresh
     if *count == setting as i32 {
-        let bit = 1 << byWhom;
-        let mask = &mut w[more].m_visionSpiedMask;
-        *mask = if setting { *mask | bit } else { *mask & !bit };
+        w[more].m_visionSpiedMask.set(byWhom, setting);
         Object_handlePartitionCellMaintenance(w, this)
     }
 }

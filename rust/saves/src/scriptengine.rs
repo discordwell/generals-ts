@@ -139,11 +139,12 @@ fn pair<A: Saved, B: Saved>(it: &mut (A, B), xfer: &mut Linked) -> Done {
     it.0.xfer(xfer)?;
     it.1.xfer(xfer)
 }
-/// A list for each player, of whom a saved game has sixteen
+/// A list for each player for whom the file has room
 fn players<T: Default + Clone>(all: &mut Vec<Vec<T>>, xfer: &mut Linked, mut each: impl FnMut(&mut Vec<T>, &mut Linked) -> Done) -> Done {
-    let mut count = MAX_PLAYER_COUNT as u16;
+    let most = xfer.getPlayerCount() as u16;
+    let mut count = most;
     count.xfer(xfer)?;
-    if count != MAX_PLAYER_COUNT as u16 {
+    if count != most {
         return Err(Error("SC_INVALID_DATA"));
     }
     all.resize(all.len().max(count as usize), Vec::new());

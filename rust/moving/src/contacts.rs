@@ -151,7 +151,7 @@ impl PhysicsBehavior {
             m_damageType: weapon.m_damageType,
             m_deathType: weapon.m_deathType,
             m_sourceID: w.getID(me),
-            m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(0, |player| 1 << player),
+            m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(Players::NONE, Players::of),
             m_amount: weapon.m_primaryDamage,
             ..Default::default()
         };

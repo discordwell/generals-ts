@@ -588,7 +588,7 @@ pub(crate) fn evaluateUnitHealth(w: &mut Now, _: &Condition, p: &[Parameter]) ->
 fn lastAttack(w: &W, obj: Obj) -> Option<(ObjectID, ThingTemplateRef, Players)> {
     let body = Object::getActiveBody(w, obj)?;
     let hit = &w[body].m_lastDamageInfo.in_;
-    Some((hit.m_sourceID, hit.m_sourceTemplate, Players(hit.m_sourcePlayerMask as u128)))
+    Some((hit.m_sourceID, hit.m_sourceTemplate, hit.m_sourcePlayerMask))
 }
 fn isAttackedByType(w: &W, obj: Obj, types: &[AsciiString]) -> bool {
     let Some((id, template, _)) = lastAttack(w, obj) else { return false };
@@ -666,7 +666,7 @@ pub(crate) fn evaluateIsBuildingEmpty(w: &mut Now, _: &Condition, p: &[Parameter
 pub(crate) fn evaluateBuildingEntered(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let Some(contain) = unitOf(w, &p[1]).and_then(|unit| w[unit].m_contain) else { return false };
     let Some(player) = playerOf(w, &p[0]) else { return false };
-    w[contain].m_playerEnteredMask == Players::of(w[player].m_playerIndex).mask()
+    w[contain].m_playerEnteredMask == Players::of(w[player].m_playerIndex)
 }
 pub(crate) fn evaluateNamedHasFreeContainerSlots(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let Some(contain) = unitOf(w, &p[0]).and_then(|unit| w[unit].m_contain) else { return false };

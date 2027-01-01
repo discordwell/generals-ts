@@ -24,7 +24,10 @@ use math::randomvalue::RandomValue;
 use object::*;
 use text::{AsciiString, UnicodeString, equalNoCase};
 
+/// As many places as a game of the original has
 pub const MAX_SLOTS: usize = 8;
+/// And as many as one can have here that is Optimized
+pub const MOST_SLOTS: usize = 64;
 pub const PLAYERTEMPLATE_RANDOM: i32 = -1;
 pub const PLAYERTEMPLATE_OBSERVER: i32 = -2;
 
@@ -69,7 +72,7 @@ impl GameSlot {
     }
 }
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Debug)]
 pub struct GameInfo {
     /// The folder of the map among the game's or the player's own, as `maps/name`
     pub m_map: AsciiString,
@@ -77,13 +80,31 @@ pub struct GameInfo {
     pub m_superweaponRestriction: u16,
     pub m_startingCash: u32,
     pub m_oldFactionsOnly: bool,
-    pub m_slot: [GameSlot; MAX_SLOTS],
+    /// Eight at least, and as many as the line has
+    pub m_slot: Vec<GameSlot>,
     /// Who sits here, if one of them does
     pub m_localSlot: Option<usize>,
     /// Of ours, behind the eighth slot: a large battle, the rules that the players have agreed on, and whether known faults are repaired
     pub m_isLargeBattle: bool,
     pub m_proRules: AsciiString,
     pub m_repairs: i32,
+}
+
+impl Default for GameInfo {
+    fn default() -> Self {
+        GameInfo {
+            m_map: AsciiString::new(),
+            m_seed: 0,
+            m_superweaponRestriction: 0,
+            m_startingCash: 0,
+            m_oldFactionsOnly: false,
+            m_slot: vec![GameSlot::default(); MAX_SLOTS],
+            m_localSlot: None,
+            m_isLargeBattle: false,
+            m_proRules: AsciiString::new(),
+            m_repairs: 0,
+        }
+    }
 }
 
 /// atoi, and with 16 that of hexadecimal digits: as far as it goes
@@ -118,11 +139,17 @@ impl GameInfo {
         needed.into_iter().all(|key| seen.contains(key)).then_some(game)
     }
     fn parseSlots(&mut self, list: &str, rules: &Rules) -> Option<()> {
-        let mut slots = list.split(':').filter(|slot| !slot.is_empty());
+        let all: Vec<&str> = list.split(':').filter(|slot| !slot.is_empty()).collect();
+        // Behind the eighth may stand more of them, and then what begins with another letter.
+        let count = all.iter().take_while(|slot| b"HCOX".contains(&slot.as_bytes()[0])).count();
+        if !(MAX_SLOTS..=MOST_SLOTS).contains(&count) {
+            return None;
+        }
+        let (slots, behind) = all.split_at(count);
+        self.m_slot = vec![GameSlot::default(); count];
         let (colors, sides) = (rules.TheMultiplayerSettings.m_colorList.len() as i32, rules.ThePlayerTemplateStore.iter().count() as i32);
         let within = |value: &str, most: i32| Some(number(value, 10)).filter(|it| (-1..most).contains(it));
-        for i in 0..MAX_SLOTS {
-            let slot = slots.next()?;
+        for (i, slot) in slots.iter().enumerate() {
             let mut words = slot.split(',').filter(|word| !word.is_empty());
             let first = words.next()?;
             self.m_slot[i].m_state = match first.as_bytes() {
@@ -146,10 +173,10 @@ impl GameInfo {
             let slot = &mut self.m_slot[i];
             slot.m_color = within(words.next()?, colors)?;
             slot.m_playerTemplate = Some(number(words.next()?, 10)).filter(|it| (PLAYERTEMPLATE_OBSERVER..sides).contains(it))?;
-            slot.m_startPos = within(words.next()?, MAX_SLOTS as i32)?;
-            slot.m_teamNumber = within(words.next()?, MAX_SLOTS as i32 / 2)?;
+            slot.m_startPos = within(words.next()?, count as i32)?;
+            slot.m_teamNumber = within(words.next()?, count as i32 / 2)?;
         }
-        for behind in slots {
+        for behind in behind {
             let value = &behind[1..];
             match behind.as_bytes()[0] {
                 b'R' => self.m_isLargeBattle = number(value, 10) == 1,
@@ -161,8 +188,10 @@ impl GameInfo {
         Some(())
     }
 
-    fn isColorTaken(&self, color: i32) -> bool {
-        self.m_slot.iter().any(|slot| slot.m_color == color)
+    /// Where more play than there are colors nobody has one alone: taken is then whichever more of them have than another.
+    fn isColorTaken(&self, color: i32, colors: i32) -> bool {
+        let users = |color: i32| self.m_slot.iter().filter(|slot| slot.m_color == color).count();
+        users(color) > (0..colors).map(users).min().unwrap_or(0)
     }
     fn isStartPositionTaken(&self, pos: i32) -> bool {
         self.m_slot.iter().any(|slot| slot.m_startPos == pos)
@@ -170,12 +199,13 @@ impl GameInfo {
 
     /// In QuickMatch, people can possibly set preferred color and house. If there is a collision, the first player will get the color, and the other(s) will map to random.
     pub fn checkForDuplicateColors(&mut self, rules: &Rules) {
-        for i in (0..MAX_SLOTS).rev().filter(|i| self.m_slot[*i].isOccupied()).collect::<Vec<_>>() {
+        let colors = rules.TheMultiplayerSettings.m_colorList.len() as i32;
+        for i in (0..self.m_slot.len()).rev().filter(|i| self.m_slot[*i].isOccupied()).collect::<Vec<_>>() {
             let color = self.m_slot[i].m_color;
-            if (0..rules.TheMultiplayerSettings.m_colorList.len() as i32).contains(&color) {
+            if (0..colors).contains(&color) {
                 self.m_slot[i].m_color = -1;
                 // we were the only one using the color.  it is safe to keep using it.
-                if !self.isColorTaken(color) {
+                if !self.isColorTaken(color, colors) {
                     self.m_slot[i].m_color = color
                 }
             }
@@ -189,7 +219,7 @@ impl GameInfo {
         let canStart = |side: &&PlayerTemplate| !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(side);
         let startSlots: Vec<usize> = (0..sides.len()).filter(|i| canStart(&sides[*i])).collect();
         let colors = rules.TheMultiplayerSettings.m_colorList.len() as i32;
-        for i in 0..MAX_SLOTS {
+        for i in 0..self.m_slot.len() {
             if !self.m_slot[i].isOccupied() {
                 continue;
             }
@@ -204,7 +234,7 @@ impl GameInfo {
             if !(0..colors).contains(&self.m_slot[i].m_color) {
                 self.m_slot[i].m_color = loop {
                     let color = random.GameLogicRandomValue(0, colors - 1);
-                    if !self.isColorTaken(color) {
+                    if !self.isColorTaken(color, colors) {
                         break color;
                     }
                 }
@@ -221,14 +251,14 @@ impl GameInfo {
             _ => 1000000.0,
         };
         // see if a start spot has been chosen at all yet
-        let mut taken: Vec<bool> = (0..MAX_SLOTS).map(|i| i >= count).collect();
+        let mut taken: Vec<bool> = (0..self.m_slot.len()).map(|i| i >= count).collect();
         let mut hasStartSpotBeenPicked = false;
         for slot in self.m_slot.iter().filter(|slot| slot.plays() && slot.m_startPos >= 0) {
             (hasStartSpotBeenPicked, taken[slot.m_startPos as usize]) = (true, true)
         }
         // puts teammates next to each other: where the first of each team stands.
-        let mut teamPosIdx = [None; MAX_SLOTS];
-        for i in 0..MAX_SLOTS {
+        let mut teamPosIdx = vec![None; self.m_slot.len()];
+        for i in 0..self.m_slot.len() {
             let slot = &self.m_slot[i];
             if !slot.plays() || (0..count as i32).contains(&slot.m_startPos) {
                 continue;
@@ -262,7 +292,7 @@ impl GameInfo {
         }
         // now go back & assign observer spots
         let nobodyPlays = !self.m_slot.iter().any(GameSlot::plays);
-        for i in (0..MAX_SLOTS).filter(|i| self.m_slot[*i].isOccupied() && self.m_slot[*i].isObserver()).collect::<Vec<_>>() {
+        for i in (0..self.m_slot.len()).filter(|i| self.m_slot[*i].isOccupied() && self.m_slot[*i].isObserver()).collect::<Vec<_>>() {
             self.m_slot[i].m_startPos = loop {
                 if nobodyPlays {
                     break 0;

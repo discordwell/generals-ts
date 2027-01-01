@@ -583,7 +583,7 @@ fn look(w: &mut Now, this: Obj, more: Idx<ObjectMore>, player: u8, m_where: Coor
             Players((1 << count) - 1)
         } else {
             // All allies who can see me, and other players who look through our eyes
-            playersWith(w, player, |r| r == Relationship::ALLIES) | Players(w[more].m_visionSpiedMask as u128)
+            playersWith(w, player, |r| r == Relationship::ALLIES) | w[more].m_visionSpiedMask
         };
         w[more].m_partitionLastLook = SightingInfo { m_where, m_howFar, m_forWhom, m_data: 0 };
         w.the_mut::<PartitionManager>().doShroudReveal(&m_where, m_howFar, m_forWhom)
@@ -614,15 +614,20 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     if cellSize != w.the::<PartitionManager>().cells.m_cellSize || totalCellCount as usize != w.the::<PartitionManager>().cells.count() {
         return Err(Error("SC_INVALID_DATA"));
     }
-    const PLAYERS: usize = MAX_PLAYER_COUNT as usize;
-    let mut levels = vec![[[0i16; 2]; PLAYERS]; totalCellCount as usize];
-    for (cell, levels) in levels.iter_mut().enumerate() {
-        xfer::xferVersion(xfer, 1)?;
-        for (player, level) in levels.iter_mut().enumerate() {
-            *level = w.the::<PartitionManager>().sight.levels(player as u8, cell);
-            level[0].xfer(xfer)?;
-            level[1].xfer(xfer)?
+    let (players, cells) = (xfer.getPlayerCount(), totalCellCount as usize);
+    let sight = &w.the::<PartitionManager>().sight;
+    // Of each player all cells
+    let mut levels: Vec<Vec<[i16; 2]>> = (0..players as u8).map(|player| (0..cells).map(|cell| sight.levels(player, cell)).collect()).collect();
+    if players == MAX_PLAYER_COUNT as usize {
+        for cell in 0..cells {
+            xfer::xferVersion(xfer, 1)?;
+            for levels in &mut levels {
+                levels[cell][0].xfer(xfer)?;
+                levels[cell][1].xfer(xfer)?
+            }
         }
+    } else {
+        levels.iter_mut().try_for_each(|levels| xferRuns(levels, xfer))?
     }
     let queue = &mut w.the_mut::<PartitionManager>().sight.m_pendingUndoShroudReveals;
     let mut queueSize = queue.len() as i32;
@@ -634,8 +639,23 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     }
     Ok(())
 }
+/// The same with many players, of whom each knows little of a large map: how many cells one after the other have the same
+fn xferRuns(levels: &mut [[i16; 2]], xfer: &mut dyn Xfer) -> xfer::Result<()> {
+    let mut at = 0;
+    while at < levels.len() {
+        let mut level = levels[at];
+        let mut count = levels[at..].iter().take_while(|it| **it == level).count() as u32;
+        count.xfer(xfer)?;
+        level[0].xfer(xfer)?;
+        level[1].xfer(xfer)?;
+        let run = levels[at..].get_mut(..count as usize).filter(|run| !run.is_empty()).ok_or(Error("SC_INVALID_DATA"))?;
+        run.fill(level);
+        at += count as usize
+    }
+    Ok(())
+}
 /// What stands in the file is the sum of what all do. Who does what stands with the things, and what is left over somebody sees for good: the whole map, or places that a script has shown him.
-fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
+fn adopt(w: &mut World, levels: &[Vec<[i16; 2]>]) {
     let more: Vec<Idx<ObjectMore>> = w.all().collect();
     let looks: Vec<SightingInfo> = more.iter().flat_map(|it| [w[*it].m_partitionLastLook, w[*it].m_partitionRevealAllLastLook]).collect();
     let shrouds: Vec<SightingInfo> = more.iter().map(|it| w[*it].m_partitionLastShroud).collect();
@@ -651,8 +671,8 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
         p.doShroudCover(&shroud.m_where, shroud.m_howFar, shroud.m_forWhom)
     }
     p.sight.m_pendingUndoShroudReveals = pending;
-    for (cell, levels) in levels.iter().enumerate() {
-        for (player, [current, active]) in levels.iter().enumerate() {
+    for (player, levels) in levels.iter().enumerate() {
+        for (cell, [current, active]) in levels.iter().enumerate() {
             let (player, sight) = (player as u8, &mut p.sight);
             let more = -(*current as i32) - sight.lookers.countFor(player, cell);
             if more > 0 {

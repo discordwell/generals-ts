@@ -200,15 +200,6 @@ pub const DISABLED_COUNT: usize = DisabledType::DISABLED_COUNT.0 as usize;
 pub const CONSTRUCTION_COMPLETE: Real = -1.0;
 pub const MAX_TRIGGER_AREA_INFOS: usize = Object_MAX_TRIGGER_AREA_INFOS as usize;
 
-/// PlayerMaskType: a saved game has room for 16 players.
-fn xferPlayerMask(players: &mut Players, xfer: &mut dyn xfer::Xfer) -> xfer::Result<()> {
-    let mut mask = players.mask();
-    xfer::Saved::xfer(&mut mask, xfer)?;
-    if xfer.getXferMode() == xfer::XferMode::XFER_LOAD {
-        *players = Players(mask as u128)
-    }
-    Ok(())
-}
 fields! {
     /// What the partition manager has done for somebody, so that it can be undone
     #[derive(Clone, Copy)]
@@ -216,7 +207,7 @@ fields! {
         m_where: Coord3D, save;
         m_howFar: Real, save;
         /// ask not for whom the sighting is; it sights for thee
-        m_forWhom: Players, save(with xferPlayerMask);
+        m_forWhom: Players, save;
         /// An amount. of threat or value, or a frame
         m_data: u32, save;
     }
@@ -249,8 +240,8 @@ fields! {
         m_partitionLastThreat: SightingInfo, state;
         m_partitionLastValue: SightingInfo, state;
         /// How often each player spies on it, and who does
-        m_visionSpiedBy: [i32; MAX_PLAYER_COUNT as usize], state;
-        m_visionSpiedMask: u16, state;
+        m_visionSpiedBy: PerPlayer, state;
+        m_visionSpiedMask: Players, state;
         m_healthBoxOffset: Coord3D, state;
         m_numTriggerAreasActive: i8, state;
         m_triggerInfo: [TTriggerInfo; MAX_TRIGGER_AREA_INFOS], state;
