@@ -41,6 +41,8 @@ struct Last {
 #[derive(Default)]
 pub struct Door {
     pub world: seen::World,
+    /// Whether somebody reads notes. Whoever asks for arrays alone does not, and they cost the most.
+    pub needsNotes: bool,
     /// By the places of the engine's rows
     pub(crate) twins: Vec<Twin>,
     /// By the numbers of things: 1 + the place of its row, or 0
@@ -74,7 +76,7 @@ fn middle(a: f32, b: f32, c: f32) -> f32 {
 impl Door {
     /// Call it before the first frame that somebody is to see. In the first one everybody is told the houses of the map, which are in its file.
     pub fn new(w: &mut World) -> Door {
-        let mut door = Door { fronts: frontsOf(w.rules::<Rules>()), ..Door::default() };
+        let mut door = Door { fronts: frontsOf(w.rules::<Rules>()), needsNotes: true, ..Door::default() };
         // What has been seen until now nobody has asked for.
         w.the_mut::<Shown>().0.clear();
         door.world.frame = frameOf(w) - 1;
@@ -91,7 +93,9 @@ impl Door {
         w.ask(|w| self.things(w, passed));
         self.turrets(w);
         self.hear(w, shown);
-        notes::read(w, self);
+        if self.needsNotes {
+            notes::read(w, self)
+        }
         self.world.see();
         if !self.isBegun {
             self.isBegun = true;

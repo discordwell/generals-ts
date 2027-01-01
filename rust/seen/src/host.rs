@@ -50,22 +50,22 @@ const SETTLED: i32 = -2;
 /// Bits that an event takes, about
 const EVENT_BITS: f64 = 30.0;
 
-struct Known {
+pub(crate) struct Known {
     id: u32,
-    name: u16,
+    pub(crate) name: u16,
     /// Row in the World of this frame
-    at: Option<u32>,
+    pub(crate) at: Option<u32>,
     /// The last row that was sent, and when.
-    sent: Option<Row>,
+    pub(crate) sent: Option<Row>,
     sentFrame: i32,
     sentLetter: i32,
     /// Letter of the row with which it got its name
-    since: i32,
+    pub(crate) since: i32,
     /// What he was told last of a building that he does not see now, for whoever comes back
-    memory: Option<Row>,
+    pub(crate) memory: Option<Row>,
     /// For a building: the cells on which it stood when he saw it last
     cells: Vec<u32>,
-    isBuilding: bool,
+    pub(crate) isBuilding: bool,
 }
 impl Known {
     fn new(id: u32, name: u16) -> Known {
@@ -73,8 +73,8 @@ impl Known {
     }
 }
 /// An event that must not get lost, until he has it.
-struct Sure {
-    heard: Heard,
+pub(crate) struct Sure {
+    pub(crate) heard: Heard,
     /// The numbers of its things: until it is told again one of them may have left his sight.
     ids: Vec<u32>,
     /// The letter that said it
@@ -92,24 +92,24 @@ pub struct Viewer {
     pub settings: Settings,
     memory: Memory,
     /// By name, and the names by the numbers of the things
-    known: Vec<Option<Known>>,
-    byId: BTreeMap<u32, u16>,
+    pub(crate) known: Vec<Option<Known>>,
+    pub(crate) byId: BTreeMap<u32, u16>,
     /// Names whose end he has not confirmed, each with the letter that said it.
-    ending: BTreeMap<u16, i32>,
+    pub(crate) ending: BTreeMap<u16, i32>,
     number: i32,
     base: i32,
     confirmed: BTreeSet<i32>,
     /// Letters from which nothing has come back, with their frames. When one is given up it stays lost, also when its confirmation comes after all: what was in it has been told again.
     open: BTreeMap<i32, i32>,
     lost: BTreeSet<i32>,
-    cells: Vec<u8>,
+    pub(crate) cells: Vec<u8>,
     /// Cells whose turn he has not confirmed, each with the letter that said it.
-    turned: BTreeMap<u32, i32>,
+    pub(crate) turned: BTreeMap<u32, i32>,
     /// Bits that a row and a note have taken lately, to know how many have room
     rowBits: f64,
     noteBits: f64,
-    waiting: Vec<Heard>,
-    sure: Vec<Sure>,
+    pub(crate) waiting: Vec<Heard>,
+    pub(crate) sure: Vec<Sure>,
     serial: u16,
     /// With the names of things
     notes: BTreeMap<Key, Kept>,
@@ -176,6 +176,9 @@ impl Viewer {
         self.memory.guesses = self.memory.guesses.split_off(&self.base);
         let confirmed = &self.confirmed;
         self.sure.retain(|it| !confirmed.contains(&it.letter))
+    }
+    pub(crate) fn stateOf(&self, world: &World, cell: u32) -> u8 {
+        stateOf(world, cell, self.player)
     }
     fn giveUp(&mut self, now: i32) {
         let (base, lost) = (self.base, &mut self.lost);

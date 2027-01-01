@@ -4,7 +4,7 @@ use crate::capture::{Door, WATCHER};
 use crate::orders::{Desk, Limit, Refused};
 use object::Rules;
 use orders::Message;
-use seen::{Settings, View};
+use seen::{Glance, Settings, View};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Who {
@@ -43,6 +43,10 @@ impl Viewer {
     pub fn letter(&mut self, door: &Door, view: &View, most: usize) -> Vec<u8> {
         self.seen.settings.most = most;
         self.seen.letter(&door.world, view)
+    }
+    /// In the place of letters, for a program in this process: what he knows as plain arrays (`seen::Glance`). Always the same ones for the same viewer
+    pub fn glance(&mut self, door: &Door, to: &mut Glance) {
+        self.seen.glance(&door.world, to)
     }
     /// What his machine says it has: `Guest::confirmation`
     pub fn confirm(&mut self, newest: i32, before: u64) {

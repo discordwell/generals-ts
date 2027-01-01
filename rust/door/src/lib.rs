@@ -5,13 +5,18 @@
 //!
 //! docs/seen-only.md says what may go out, docs/players.md how somebody writes a player.
 
+mod book;
 mod capture;
 mod deeds;
 mod heard;
+mod legal;
+mod matches;
 mod notes;
 mod orders;
 mod viewer;
+pub use book::{bookOf, groundOf};
 pub use capture::{Door, WATCHER};
 pub use deeds::*;
+pub use matches::*;
 pub use orders::{Limit, Refused};
 pub use viewer::{Viewer, Who};

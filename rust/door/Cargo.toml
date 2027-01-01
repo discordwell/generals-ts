@@ -23,6 +23,7 @@ object = { path = "../object" }
 orders = { path = "../orders" }
 page = { path = "../page" }
 partition = { path = "../partition" }
+player = { path = "../player" }
 players = { path = "../players" }
 powers = { path = "../powers" }
 seen = { path = "../seen" }
@@ -30,3 +31,4 @@ start = { path = "../start" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }
+xfer = { path = "../xfer" }

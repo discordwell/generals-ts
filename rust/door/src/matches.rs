@@ -1,0 +1,222 @@
+//! Whole matches without a picture: a world, and a seat behind the door for each who plays. As quickly as the machine can, and as many side by side as there are processors: one match is one thread's.
+
+use crate::book::{bookOf, groundOf};
+use crate::{Door, Limit, Viewer, Who};
+use files::FileSystem;
+use line::{History, Start};
+use object::*;
+use orders::Message;
+use player::{Begin, Glance, Orders, Player as Plays};
+use players::VictoryConditions;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+
+/// What is played. The line of settings is that of a recording; whoever plays behind the door has a slot of a person there.
+#[derive(Clone)]
+pub struct Rule {
+    pub settings: String,
+    /// By the rules Optimized, or Original
+    pub isOptimized: bool,
+    /// 30 or 60 steps a second
+    pub steps: u32,
+    pub limit: Limit,
+}
+
+/// How it has ended
+#[derive(Clone, Debug, PartialEq)]
+pub struct Outcome {
+    /// Who is left, by their numbers in the list of players. Nobody, when the time was over
+    pub winners: Vec<u8>,
+    /// Seconds of the game
+    pub seconds: u32,
+    pub why: &'static str,
+}
+
+struct Seat {
+    player: u8,
+    viewer: Viewer,
+    glance: Glance,
+    orders: Orders,
+}
+/// One match, from its beginning to its end
+pub struct Match {
+    pub world: World,
+    pub rules: Arc<Rules>,
+    door: Door,
+    seats: Vec<Seat>,
+    history: History,
+    given: usize,
+    /// Buildings that nobody may put there
+    illegal: u32,
+}
+
+/// An order in the form in which a recording keeps it: its kind, its player, how many arguments it has, and these with four words each.
+pub fn bytesOf(message: &Message) -> Vec<u8> {
+    let head = [message.kind.0 as u32, message.player as u32, message.arguments.len() as u32];
+    head.into_iter().chain(message.arguments.iter().flat_map(|it| it.0)).flat_map(u32::to_le_bytes).collect()
+}
+
+impl Match {
+    /// Everybody who has a person's slot sits behind the door, in the order of the slots.
+    pub fn begin(files: &Arc<FileSystem>, rule: &Rule) -> std::result::Result<Match, String> {
+        orders::fill();
+        let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
+        let mut game = start::GameInfo::parse(&rule.settings, &rules).ok_or("these settings are not understood")?;
+        if rule.isOptimized {
+            rules.repairFiles(game.repairs())
+        }
+        let order = if rule.isOptimized { Order::Fast(1) } else { Order::Exact };
+        let (mut world, rules) = start::startNewGame(rules, files, &mut game, order, rule.steps, Arc::new(Threads::new(1)))?;
+        let mut door = Door::new(&mut world);
+        door.needsNotes = false;
+        let mut matchOfIt = Match {
+            door,
+            seats: Vec::new(),
+            history: History {
+                began: Start::Settings { text: rule.settings.clone(), units: 0, steps: rule.steps, isOptimized: rule.isOptimized, isAmongOthers: true },
+                ..Default::default()
+            },
+            world,
+            rules,
+            given: 0,
+            illegal: 0,
+        };
+        let w = &matchOfIt.world;
+        let people = w
+            .the::<VictoryConditions>()
+            .m_players
+            .iter()
+            .filter(|player| w[w.the::<PlayerList>().getNthPlayer(*player)].m_playerType == enums::PlayerType::PLAYER_HUMAN);
+        // Two that look the same are told apart by a lot, and the same match has the same lots.
+        let secret = game.m_seed.wrapping_mul(0x9e37_79b9) ^ 0x5bd1_e995;
+        matchOfIt.seats = people
+            .map(|player| Seat { player, viewer: Viewer::new(Who::Player(player), secret, rule.limit), glance: Glance::default(), orders: Orders::default() })
+            .collect();
+        matchOfIt.look();
+        Ok(matchOfIt)
+    }
+    fn look(&mut self) {
+        self.door.look(&mut self.world);
+        for seat in &mut self.seats {
+            seat.viewer.look(&self.door)
+        }
+    }
+
+    /// How many sit behind the door
+    pub fn seats(&self) -> usize {
+        self.seats.len()
+    }
+    /// What the one in this seat has to know before he begins
+    pub fn begins(&self, every: u32) -> Vec<Begin> {
+        let (book, ground) = (Arc::new(bookOf(&self.world)), Arc::new(groundOf(&self.world)));
+        let all = self.world.the::<VictoryConditions>().m_players;
+        let list = self.world.the::<PlayerList>();
+        let enemies = |player: u8| all.iter().filter(|other| *other != player && !list.m_allies[player as usize].has(*other)).collect();
+        self.seats.iter().map(|seat| Begin { player: seat.player, enemies: enemies(seat.player), every, book: book.clone(), ground: ground.clone() }).collect()
+    }
+    /// What he sees now, as arrays
+    pub fn glance(&mut self, seat: usize) -> &Glance {
+        let seat = &mut self.seats[seat];
+        seat.viewer.glance(&self.door, &mut seat.glance);
+        &seat.glance
+    }
+    /// His orders. They count with the next step, or later where a limit says so.
+    pub fn order(&mut self, seat: usize, orders: &Orders) {
+        for bytes in orders.iter() {
+            self.seats[seat].viewer.order(&self.door, &self.rules, i32::MAX, bytes)
+        }
+    }
+    /// Somebody of this crate or from outside looks and orders.
+    pub fn ask(&mut self, seat: usize, player: &mut dyn Plays) {
+        let at = &mut self.seats[seat];
+        at.viewer.glance(&self.door, &mut at.glance);
+        at.orders.clear();
+        player.look(&at.glance, &mut at.orders);
+        for bytes in at.orders.iter() {
+            at.viewer.order(&self.door, &self.rules, i32::MAX, bytes)
+        }
+    }
+
+    /// A 30th of a second passes. What all order counts in the order of their seats.
+    pub fn step(&mut self) {
+        let due: Vec<Message> = self.seats.iter_mut().flat_map(|seat| seat.viewer.due(&self.door)).collect();
+        let (mut due, mut given) = (due.into_iter(), Vec::new());
+        for _ in 0..self.world.steps() / 30 {
+            logic::updateWith(&mut self.world, |w| {
+                for message in due.by_ref() {
+                    // One that is refused is not in the recording either.
+                    if crate::legal::isLegal(w, &message) {
+                        given.extend(bytesOf(&message));
+                        self.given += 1;
+                        orders::dispatch(w, &message)
+                    } else {
+                        self.illegal += 1
+                    }
+                }
+            });
+        }
+        if !given.is_empty() {
+            self.history.orders.push((self.history.steps, given))
+        }
+        self.history.steps += 1;
+        self.look()
+    }
+    /// So many 30ths of a second have passed.
+    pub fn frame(&self) -> u32 {
+        self.history.steps
+    }
+    /// So many orders have been carried out, and so many were refused.
+    pub fn orders(&self) -> usize {
+        self.given
+    }
+    pub fn refused(&self) -> u32 {
+        let all = self.seats.iter().map(|seat| seat.viewer.refused());
+        all.map(|it| it.unknown + it.tooMany + it.tooLarge).sum::<u32>() + self.illegal
+    }
+    pub fn seconds(&self) -> u32 {
+        self.history.steps / 30
+    }
+
+    /// None as long as it goes on. Whoever has lost all his buildings is out.
+    pub fn outcome(&self) -> Option<Outcome> {
+        let victory = self.world.the::<VictoryConditions>();
+        let winners = || victory.m_players.iter().filter(|player| !victory.m_isDefeated.has(*player)).collect();
+        victory.m_singleAllianceRemaining.then(|| Outcome { winners: winners(), seconds: self.seconds(), why: "the others have nothing left" })
+    }
+    /// What is his is worth so much, in dollars: for a match that nobody has won in time.
+    pub fn worth(&self, player: u8) -> i64 {
+        let w = &self.world;
+        let his =
+            w.the::<GameLogic>().objects.iter().filter(|it| w[**it].m_team.is_some_and(|team| w[team].m_player == player) && !w[**it].isEffectivelyDead());
+        his.map(|it| self.rules.thing(w[*it].m_template).m_buildCost as i64).sum()
+    }
+    /// In words: his money, his buildings by name, and how many of each of his units there are
+    pub fn standing(&self, player: u8) -> String {
+        let w = &self.world;
+        let mut all = std::collections::BTreeMap::new();
+        for it in w.the::<GameLogic>().objects.iter().filter(|it| w[**it].m_team.is_some_and(|team| w[team].m_player == player) && !w[**it].isEffectivelyDead())
+        {
+            let isBuilt = !w[*it].testStatus(enums::ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION);
+            *all.entry((text::shown(&self.rules.thing(w[*it].m_template).m_nameString), isBuilt)).or_insert(0) += 1
+        }
+        let all: Vec<String> =
+            all.into_iter().map(|((name, isBuilt), count)| format!("{count} {name}{}", if isBuilt { "" } else { " (not finished)" })).collect();
+        let money = w[w.the::<PlayerList>().getNthPlayer(player)].m_money.countMoney();
+        format!("{money} dollars, {}", all.join(", "))
+    }
+    pub fn players(&self) -> Vec<u8> {
+        self.world.the::<VictoryConditions>().m_players.iter().collect()
+    }
+    /// The whole match, to be played again: `rust/x run line again FILE`
+    pub fn recording(&self) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        xfer::State::put(&self.history, &mut bytes);
+        bytes
+    }
+    /// The whole state in one number
+    pub fn sum(&self) -> u32 {
+        let all = self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
+        (all ^ all >> 32) as u32
+    }
+}

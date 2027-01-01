@@ -10,7 +10,21 @@
 //!         words=FILE       the worlds and the letters, for judge/seenrust.ts, from=0 on; seats=2,3 only of these players
 //!         again=3000       in this 30th of a second the host's machine dies, and another one goes on
 //!         maps=FOLDER      maps of one's own
+//!
+//!     door play map=NAME [NAME=VALUE...]   whole matches, as many side by side as there are processors, and a line for each: who won, when and why, and what it took
+//!         players=example,easy   who plays: example, net, idle behind the door; easy, medium, hard are the game's own computers
+//!         sides=2,3        their armies, as numbers of the rules: 2 America, 3 China, 4 the GLA
+//!         seed=1 matches=8 each match has the next seed, and the players change places with every second one
+//!         jobs=8           so many at a time
+//!         minutes=30       when nobody has won by then, whoever has more
+//!         steps=60         a second; 30 is quicker. rules=original: by the rules Original, 30
+//!         cash=10000       in the beginning
+//!         every=8          a player is asked each so many 30ths of a second
+//!         limit=90,10,6,24 so many orders a minute, so many in one go, 30ths of a second until one counts, and how large a group without a number may be
+//!         long=yes         what each of them has after every minute
+//!         keep=FOLDER      a recording of each match: rust/x run line again FILE
 
+mod play;
 mod watch;
 
 use files::FileSystem;
@@ -33,6 +47,7 @@ fn main() {
     let words = Words(std::env::args().skip(1).collect());
     let done = match words.0.first().map(|word| &word[..]) {
         Some("watch") => watch::watch(&words),
+        Some("play") => play::play(&words),
         _ => Err("usage: door watch SETTINGS [NAME=VALUE...]: see the head of rust/door/src/main.rs".into()),
     };
     if let Err(error) = done {
