@@ -27,6 +27,28 @@ bones of ours find their way from the shoulder to the hand and from the hip to t
 
 Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 
+## How one is made
+
+    blender -b --factory-startup -P tools/models/men/make.py -- defender OUT.glb --look FOLDER
+
+writes the file and takes pictures of him. It takes half a minute and gives the same bytes each time on one machine. Without Blender the same program runs with any Python that has numpy (`python3 tools/models/men/make.py defender OUT.glb --look FOLDER`): then
+it needs some seconds and lacks the shade that Blender traces. So shapes and colours are tried that way, with `--shade FILE.npz` keeping the shade from the last time. `--moves movements.glb` shows him in our movements, `--grey` without paint, `--close` head, hands
+and feet, and `--theirs FILE.json` beside the game's man, whose numbers come from the player's own files and stay at home.
+
+- **`kit.py`**: every part of him is a net, rows by columns of points. The net itself is the mesh. A smooth surface through the same points, read once for each point of the picture, carries folds, seams and paint. So mesh and picture fit by construction.
+- **`body.py`**: trunk, sleeves, trousers, boots, hands, head, helmet, pouches, pack: functions with numbers to turn. `Man(cloth=..., vest=...)` takes his colours.
+- **`weapons.py`**: what he holds, in the space of the bone `weapon`, and where hands, eye and load belong on it.
+- **`stage.py`**: how he stands for a picture, and the pictures.
+- **`defender.py`** and its like: one man each, a list of calls. `REPLACES` names the game's models in whose place he stands, `CARRIES` the movements that are his.
+
+What a man must have:
+
+- **Something that is his alone in the outline,** to be known by from above at 70 points high, and what people have known him by for twenty years.
+- **As much of the army's colour as the game's has,** on large calm fields that one sees from above (`team=True` in the paint: light grey, onto which the colour is multiplied).
+- **Soft, not harsh:** form comes from shape and soft shade. No black lines, no scratches, no shine but on lenses, no grain that flickers when he walks.
+- **Differences between men of one kind:** what is made while `man.only` is `'a:1'` is one choice of the letter a, `'a:2'` the next. Of each letter one is shown, by the number of the thing, in the picture alone. Outline and size stay the same.
+- **Some 6,500 triangles at most** with one choice of each. From farther away the game takes fewer by itself.
+
 ## How they move
 
 All movements are ours, made by programs out of poses, arcs and numbers. Nothing of them is recorded from a person, and nothing is taken out of the game's.
