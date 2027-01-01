@@ -19,8 +19,15 @@ jobs:
       - run: npx playwright install chromium
       - run: ioreg -r -d 1 -c IOAccelerator | grep -i -E 'memory|class|model' | head -40; sysctl hw.memsize machdep.cpu.brand_string
       - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
-      # The answers are notes of the run, which one reads without an account.
+      # The answers are notes of the run, which one reads without an account. Ten of a step are kept, so each trial has one for itself.
       - run: |
+          say() { "$@" 2>&1 | tee said || true; echo "::notice title=card::$(sed 's/%/%25/g' said | head -c 30000 | awk '{ printf "%s%%0A", $0 }')"; }
           # The first one wants more than 5 GB, and the guard has to end it.
-          { node tools/cardtrial.ts --seconds 20 --limit 4 --only 'as it was'; echo "$(ps -axo command | grep -c '[t]ype=gpu-process') processes that draw are left"; node tools/cardtrial.ts --net; node tools/cardtrial.ts --battle 64 --seconds 40; } 2>&1 | tee said
-          while IFS= read -r line; do echo "::notice title=card::$line"; done < said
+          say node tools/cardtrial.ts --seconds 20 --limit 4 --only 'as it was'
+          echo "::notice title=card::$(ps -axo command | grep -c '[t]ype=gpu-process') processes that draw are left"
+          say node tools/cardtrial.ts --net
+          say node tools/cardtrial.ts --battle 64 --seconds 20 --programs 80
+          # A note holds four thousand letters.
+          say node tools/cardtrial.ts --seconds 10 --only 'nothing but,buffer'
+          say node tools/cardtrial.ts --seconds 10 --only 'kept: the same,kept: a table'
+          say node tools/cardtrial.ts --seconds 10 --only 'pictures of'

@@ -107,7 +107,7 @@ On a Mac with an M4 Max, from the first word of a picture until the card has dra
 On 1 January 2027 a page with 64 armies took 51 GB of a Mac's graphics memory. Nothing had been made and forgotten: each house that flattened the ground sent a table of the ground once for every cliff on the map, 97 GB in one picture, and the
 browser keeps each of these writes until the card is through with the picture, without a limit. So three numbers count, and not only the first:
 
-- **What is kept**, with all of the better graphics, at 1440 by 900: 0.6 GB with 2 players, 0.8 with 8 and 1.1 with 64 armies after twenty minutes of the game. Rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400
+- **What is kept**, with all of the better graphics, at 1440 by 900: 0.6 GB with 2 players, 0.9 with 8 and 1.3 with 64 armies after twenty minutes of the game. Rounder shapes take 256 MB at most (`enhance_shapes.rs`), larger pictures 400
   (`larger.ts`). Ten seconds after a player has gone back to the original's picture both are gone, and so is what the better light is drawn into, and our own grounds and puffs.
 - **What goes there in one picture**, in parts of textures and buffers. Chromium on Metal makes a new piece of memory for each of them.
 - **Parts of a buffer that the card still uses.** There Chromium on Metal makes a whole new buffer for each (`putDataInNewBufferAndStartUsingNewBuffer` in ANGLE's `BufferMtl.mm`). What is added at the end goes through `Growing` of `store.rs`, which
@@ -123,6 +123,11 @@ and up to twice as long (`rust/enlarge/src/pieces.rs`; `tools/cardtrial.ts --net
 says for each of these minutes what is kept and what was sent, by who made it. `--card` takes the card of this machine, and then `tools/cardguard.ts` ends the browser before it has more than `--limit` gigabytes. On a Mac it adds up what
 `top` says of its own browser's processes, which has in it what the card holds for them. `ps` and the browser leave that out, and `ioreg` says it for all programs together, and has shown 0.03 GB where the page held 4.4.
 `tools/longevening.ts --idle-card` says what each of several games in one page leaves there. A branch pushed as `card` tries the battle of boxes on a Mac of GitHub's (`.github/workflows/card.yml`).
+
+The process that draws has more than the page counts. On GitHub's Mac (Chromium 161, `tools/cardtrial.ts --only kept` and `--battle 64 --programs 80`): 70 MB before anything is drawn; what is kept takes as much as the page says, packed pictures too, but
+a thousand small ones with all their levels twice as much; the largest buffer lies once more in ordinary memory, and only that one; a program takes an eighth of a megabyte. Besides, ANGLE lets go of old buffers only after 64 MB of new ones
+(`mtl_buffer_manager.h`). Where the processor draws it is another sum: SwiftShader keeps a packed picture that has been drawn with as it is and unpacked beside it, five times as much, or nine for DXT1. `tools/cardmemory.ts --inside` says with each minute what
+Chromium itself counts there.
 
 ## What goes on from here as it is
 

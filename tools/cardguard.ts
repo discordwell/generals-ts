@@ -42,7 +42,8 @@ export async function taken(): Promise<Taken> {
     const [{ stdout: top }, { stdout: card }] = await Promise.all([run('top', ['-l', '1', '-stats', 'pid,mem'], LARGE), run('ioreg', ['-r', '-d', '1', '-c', 'IOAccelerator'], LARGE)])
     for (const [, pid, size, unit] of top.matchAll(/^\s*(\d+)\*?\s+([\d.]+)([BKMGT])[+-]?\s*$/gm)) sizes.set(Number(pid), Number(size) * UNITS[unit!]!)
     system = Math.max(0, ...[...card.matchAll(/"In use system memory"\s*=\s*(\d+)/g)].map(([, bytes]) => Number(bytes)))
-    if (browsers.length > 0 && !browsers.some(({ pid }) => sizes.has(pid))) throw new Error('top knows none of the processes of the browser')
+    // One that ends between the two questions is no longer there to be asked.
+    if (browsers.length > 0 && !browsers.some(({ pid }) => sizes.has(pid)) && (await family()).some(isBrowser)) throw new Error('top knows none of the processes of the browser')
   } else for (const { pid } of browsers) sizes.set(pid, await readFile(`/proc/${pid}/status`, 'utf8').then(text => 1024 * Number(/^VmRSS:\s+(\d+)/m.exec(text)?.[1] ?? 0), () => 0))
   const sum = (some: { pid: number }[]): number => some.reduce((sum, { pid }) => sum + (sizes.get(pid) ?? 0), 0)
   return { all: sum(browsers), graphics: sum(browsers.filter(isGraphics)), system }
@@ -71,6 +72,7 @@ export class CardGuard {
   private readonly ended: (said: string) => void
   private readonly timer: ReturnType<typeof setInterval>
   private isAsking = false
+  private isDone = false
   isOver = false
   now: Taken = { all: 0, graphics: 0, system: null }
   /** Of each the most that it has been */
@@ -86,11 +88,13 @@ export class CardGuard {
     if (this.isAsking) return
     this.isAsking = true
     try {
-      const { now, most } = { now: (this.now = await taken()), most: this.most }
+      const now = await taken(), { most } = this
+      if (this.isDone) return
+      this.now = now
       this.most = { all: Math.max(most.all, now.all), graphics: Math.max(most.graphics, now.graphics), system: now.system === null ? null : Math.max(most.system ?? 0, now.system) }
       if (now.all > this.limit) await this.kill(`the browser had ${gb(now.all)} GB, more than ${gb(this.limit)}: ${this.text}`)
     } catch (error) {
-      await this.kill(`what the browser has cannot be read: ${(error as Error).message}`)
+      if (!this.isDone) await this.kill(`what the browser has cannot be read: ${(error as Error).message}`)
     } finally {
       this.isAsking = false
     }
@@ -110,6 +114,10 @@ export class CardGuard {
     const { now, most } = this
     return `all processes of the browser ${gb(now.all)} GB (at most ${gb(most.all)}), the one that draws ${gb(now.graphics)} (${gb(most.graphics)})${now.system === null ? '' : `, the card by all programs ${gb(now.system)} (${gb(most.system!)})`}`
   }
-  end(): void { clearInterval(this.timer) }
+  /** From now on nobody is ended any more, and what was asked last does not count. */
+  end(): void {
+    this.isDone = true
+    clearInterval(this.timer)
+  }
 }
 const gb = (bytes: number): string => (bytes / 1e9).toFixed(2)

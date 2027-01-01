@@ -2,7 +2,7 @@
 //
 //   node tools/cardmemory.ts FOLDER [--armies 64 | --map NAME --slots LIST] [--rust 4] [--enhance 324] [--at 0,1,2,4,6,10,20] [--idle | --card] [--fast] [--limit 4] [--size 1440x900]      FOLDER as for tools/play.ts
 //
-// --at: minutes of the game at which it says what is there. --idle: nothing is drawn (tools/idlecard.ts), with all that a good card has. --card: this machine's own card. Without both the processor draws, and keeps everything in the
+// --inside: with each minute also what Chromium's own count says of the process that draws, and on Linux its maps (laptop/inside.ts). --at: minutes of the game at which it says what is there. --idle: nothing is drawn (tools/idlecard.ts), with all that a good card has. --card: this machine's own card. Without both the processor draws, and keeps everything in the
 // memory of the browser's graphics process. --limit: gigabytes of all processes of the browser together; above it they are ended.
 
 import { parseArgs } from 'node:util'
@@ -12,6 +12,7 @@ import { lookAtFight } from './armies.ts'
 import { CardGuard, inside } from './cardguard.ts'
 import type { CardCount, CardLook } from './cardcount.ts'
 import { describeLook } from './cardcount.ts'
+import { mapsOf, partsOf, treeOf } from './laptop/inside.ts'
 import { openGame } from './play.ts'
 
 type EngineType = typeof import('../src/engine/all.ts')
@@ -23,7 +24,7 @@ const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string' }, play: { type: 'string' }, map: { type: 'string' }, seed: { type: 'string', default: '1' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,2,0,-1,1:CH,-1,3,1,-1' }, rust: { type: 'string', default: '4' }, enhance: { type: 'string' }, at: { type: 'string', default: '0,1,2,4,6,10,20' },
-    idle: { type: 'boolean', default: false }, card: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, limit: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, original: { type: 'boolean', default: false },
+    idle: { type: 'boolean', default: false }, card: { type: 'boolean', default: false }, fast: { type: 'boolean', default: false }, limit: { type: 'string', default: '4' }, size: { type: 'string', default: '1440x900' }, original: { type: 'boolean', default: false }, inside: { type: 'boolean', default: false },
   },
 })
 if (!folder) throw new Error('usage: node tools/cardmemory.ts FOLDER [options], see the head of this file')
@@ -64,6 +65,11 @@ const tell = async (when: string): Promise<void> => {
   console.log(`${when}, ${since()}, ${guard.text}\n${said}\n  ${await game.ask(copies)}`)
   const parts = await inside()
   if (parts) console.log(`  ${parts}`)
+  if (!options.inside) return
+  const [pid, one] = [...await partsOf(game.page.context().browser()!, false)].find(([, { kind }]) => /gpu/i.test(kind)) ?? [], mb = (bytes: number): string => `${(bytes / 1e6).toFixed()} MB`
+  if (!pid || !one) return
+  console.log(`  the process that draws, by Chromium's own count: ${treeOf(one.parts, 5, 4e6).filter(([way]) => !way.startsWith('shared_memory/') && !way.startsWith('malloc/')).map(([way, bytes]) => `${way} ${mb(bytes)}`).join(', ')}`)
+  if (process.platform === 'linux') console.log(`  and by its maps: ${mapsOf(pid).slice(0, 8).map(map => `${map.name} ${mb(map.private + map.shared + map.swapped)} in ${map.count}`).join(', ')}`)
 }
 // While it loads: each two seconds a line, since all of it may come there.
 let isLoading = true

@@ -5,22 +5,24 @@
 //   node tools/cardtrial.ts --net      the net that makes pictures larger, by WebGPU: with the largest picture of the game at once, and with a piece as the page gives it one
 //   node tools/cardtrial.ts --table    whether the card brings a table of whole numbers over into a larger one, as `Table::grow_on` of rust/draw/src/store.rs asks it to
 //   node tools/cardtrial.ts --battle 64 [--seconds 120]      the battle of tools/cardbattle.ts through the crate that draws, whose build has to be there: what is kept by the count of the page, and by the system
+//   --programs 80      with --battle: after ten seconds the programs of the crate once more, so many of them, each a little different, and what the process that draws has more then
 
 import { parseArgs } from 'node:util'
 import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
-import { chromium } from 'playwright'
+import { type Browser, chromium } from 'playwright'
 import { CardGuard, inside } from './cardguard.ts'
+import { partsOf, treeOf } from './laptop/inside.ts'
 import { built } from './rust/built.ts'
 
-const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, net: { type: 'boolean', default: false }, table: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
+const { values: options } = parseArgs({ options: { seconds: { type: 'string', default: '15' }, only: { type: 'string', default: '' }, battle: { type: 'string' }, programs: { type: 'string', default: '0' }, net: { type: 'boolean', default: false }, table: { type: 'boolean', default: false }, limit: { type: 'string', default: '6' } } })
 
 /** Runs in the page. Each gives back what is to be done in a picture. */
 const TRIALS = `
 const MB = 1 << 20
-const program = gl => {
+const program = (gl, hasLayers = false) => {
   const made = gl.createProgram()
-  for (const [type, source] of [[gl.VERTEX_SHADER, '#version 300 es\\nlayout(location=0) in vec4 at; void main() { gl_Position = vec4(at.xy * 0.001, 0.0, 1.0); gl_PointSize = 1.0; }'], [gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; uniform sampler2D all; out vec4 colour; void main() { colour = texture(all, gl_FragCoord.xy / 500.0) + 0.1; }']]) {
+  for (const [type, source] of [[gl.VERTEX_SHADER, '#version 300 es\\nlayout(location=0) in vec4 at; void main() { gl_Position = vec4(at.xy * 0.001, 0.0, 1.0); gl_PointSize = 1.0; }'], [gl.FRAGMENT_SHADER, '#version 300 es\\nprecision highp float; uniform sampler2D all; out vec4 colour; void main() { colour = texture(all, gl_FragCoord.xy / 500.0) + 0.1; }'.replace('sampler2D', hasLayers ? 'highp sampler2DArray' : 'sampler2D').replace('gl_FragCoord.xy / 500.0', hasLayers ? 'vec3(gl_FragCoord.xy / 500.0, 0.0)' : 'gl_FragCoord.xy / 500.0')]]) {
     const shader = gl.createShader(type)
     gl.shaderSource(shader, source)
     gl.compileShader(shader)
@@ -104,6 +106,118 @@ window.trials = {
     const part = random(4096)
     return () => { for (let i = 0; i < 200; i++) gl.texSubImage2D(gl.TEXTURE_2D, 0, 32 * (i % 64), 32 * (i >> 6), 32, 32, gl.RGBA, gl.UNSIGNED_BYTE, part); drawn(gl) }
   },
+  'kept: 24 pictures of 1024 by 1024, four bytes a point, 101 MB by count': gl => {
+    large(gl, MB)
+    const points = random(1 << 16)
+    for (let i = 0; i < 24; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1024, 1024)
+      for (let row = 0; row < 1024; row += 16) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, 1024, 16, gl.RGBA, gl.UNSIGNED_BYTE, points)
+      drawn(gl) // The card has it only then.
+    }
+    return () => drawn(gl)
+  },
+  'kept: 96 packed pictures of 1024 by 1024, BC7 or ASTC, 101 MB by count': gl => {
+    large(gl, MB)
+    const format = gl.getExtension('EXT_texture_compression_bptc')?.COMPRESSED_RGBA_BPTC_UNORM_EXT ?? gl.getExtension('WEBGL_compressed_texture_astc').COMPRESSED_RGBA_ASTC_4x4_KHR, points = random(1 << 16)
+    for (let i = 0; i < 96; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, 1024, 1024)
+      for (let row = 0; row < 1024; row += 64) gl.compressedTexSubImage2D(gl.TEXTURE_2D, 0, 0, row, 1024, 64, format, points)
+      drawn(gl)
+    }
+    return () => drawn(gl)
+  },
+  'kept: a buffer of corners of 101 MB, filled in pieces': gl => {
+    large(gl, 101e6 & ~15)
+    const points = random(1 << 16)
+    for (let at = 0; at + points.length <= (101e6 & ~15); at += points.length) gl.bufferSubData(gl.ARRAY_BUFFER, at, points)
+    return () => drawn(gl)
+  },
+  'kept: the same, filled by copies out of a small one': gl => {
+    const all = large(gl, 101e6 & ~15), stage = gl.createBuffer(), points = random(1 << 16)
+    for (let at = 0; at + points.length <= (101e6 & ~15); at += points.length) {
+      gl.bindBuffer(gl.COPY_READ_BUFFER, stage)
+      gl.bufferData(gl.COPY_READ_BUFFER, points, gl.STREAM_DRAW)
+      gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, at, points.length)
+    }
+    return () => drawn(gl)
+  },
+  'kept: the same, a piece of 1 MB for each picture': gl => {
+    const all = large(gl, 101e6 & ~15), stage = gl.createBuffer(), points = new Uint8Array(1 << 20)
+    let at = 0
+    return () => {
+      if (at + points.length <= (101e6 & ~15)) {
+        gl.bindBuffer(gl.COPY_READ_BUFFER, stage)
+        gl.bufferData(gl.COPY_READ_BUFFER, points, gl.STREAM_DRAW)
+        gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, at, points.length)
+        at += points.length
+      }
+      drawn(gl)
+    }
+  },
+  'kept: six buffers of 16 MB': gl => {
+    for (let i = 0; i < 6; i++) {
+      large(gl, 16 * MB)
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Uint8Array(16 * MB))
+      drawn(gl)
+    }
+    return () => drawn(gl)
+  },
+  'kept: a buffer of indices of 101 MB': gl => {
+    large(gl, MB)
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer())
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(101e6 >> 2), gl.STATIC_DRAW)
+    return () => gl.drawElements(gl.POINTS, 20000, gl.UNSIGNED_INT, 0)
+  },
+  'kept: a table of 2048 by 3072 times four numbers, 101 MB': gl => {
+    large(gl, MB)
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 2048, 3072)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    const rows = new Float32Array(2048 * 4 * 64)
+    for (let row = 0; row < 3072; row += 64) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, 2048, 64, gl.RGBA, gl.FLOAT, rows)
+    return () => drawn(gl)
+  },
+  'kept: 200 packed pictures of 512 by 512 with their levels, DXT5, 70 MB by count': gl => {
+    large(gl, MB)
+    const format = gl.getExtension('WEBGL_compressed_texture_s3tc').COMPRESSED_RGBA_S3TC_DXT5_EXT, points = random(1 << 16)
+    for (let i = 0; i < 200; i++) {
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.texStorage2D(gl.TEXTURE_2D, 10, format, 512, 512)
+      for (let level = 0, size = 512; size > 0; level++, size >>= 1) for (let row = 0; row < size; row += 128) {
+        const high = Math.min(128, size)
+        gl.compressedTexSubImage2D(gl.TEXTURE_2D, level, 0, row, size, high, format, points.subarray(0, 16 * Math.ceil(size / 4) * Math.ceil(high / 4)))
+      }
+      drawn(gl)
+    }
+    return () => drawn(gl)
+  },
+  'kept: 1,000 pictures of 64 by 64, three layers and seven levels, 66 MB by count': gl => {
+    program(gl, true)
+    large(gl, MB)
+    const points = random(3 * 4 * 64 * 64)
+    for (let i = 0; i < 1000; i++) {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture())
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 7, gl.RGBA8, 64, 64, 3)
+      for (let level = 0; level < 7; level++) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, 0, 64 >> level, 64 >> level, 3, gl.RGBA, gl.UNSIGNED_BYTE, points)
+      drawn(gl)
+    }
+    return () => drawn(gl)
+  },
+  'kept: 1,000 packed pictures of 256 by 256, one layer and nine levels, DXT1, 44 MB by count': gl => {
+    program(gl, true)
+    large(gl, MB)
+    const format = gl.getExtension('WEBGL_compressed_texture_s3tc').COMPRESSED_RGBA_S3TC_DXT1_EXT, points = random(1 << 15)
+    for (let i = 0; i < 1000; i++) {
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture())
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 9, format, 256, 256, 1)
+      for (let level = 0, size = 256; size > 0; level++, size >>= 1) gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, 0, size, size, 1, format, points.subarray(0, 8 * Math.ceil(size / 4) ** 2))
+      drawn(gl)
+    }
+    return () => drawn(gl)
+  },
   'five times as many pictures as the screen shows': (gl, show) => { large(gl, MB); return () => { for (let i = 0; i < 4; i++) { drawn(gl); show() } drawn(gl) } },
 }
 window.begin = async (name, seconds) => {
@@ -124,6 +238,9 @@ window.begin = async (name, seconds) => {
 `
 const CARD = { darwin: ['--use-angle=metal'], linux: ['--enable-unsafe-swiftshader'] } as Partial<Record<NodeJS.Platform, string[]>>
 const seconds = Number(options.seconds)
+/** Chromium's own count of the process that draws, in megabytes */
+const counted = async (browser: Browser): Promise<string> =>
+  treeOf([...await partsOf(browser, false)].find(([, { kind }]) => /gpu/i.test(kind))?.[1].parts ?? new Map(), 4, 2e6).filter(([way]) => !/^(shared_memory|malloc)\/|^gpu\/\w+\/|^cc\/\w+\//.test(way)).map(([way, bytes]) => `${way} ${(bytes / 1e6).toFixed()}`).join(', ')
 /** A script for the page out of our own sources. */
 const scriptOf = async (contents: string): Promise<string> => (await build({ stdin: { contents, resolveDir: import.meta.dirname, loader: 'ts' }, bundle: true, format: 'iife', target: 'es2023', write: false, logLevel: 'error' })).outputFiles[0]!.text
 const open = async () => {
@@ -207,7 +324,16 @@ if (options.table) {
     const { Battle, CardCount } = window as unknown as { Battle: typeof import('./cardbattle.ts').Battle; CardCount: typeof import('./cardcount.ts').CardCount }
     const canvas = Object.assign(document.createElement('canvas'), { width: 1440, height: 900 })
     document.body.replaceChildren(canvas)
-    const count = new CardCount(canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, stencil: true })!), module = await WebAssembly.compile(Uint8Array.from(atob(bytes), letter => letter.charCodeAt(0)))
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: true, stencil: true })!, { shaderSource, attachShader } = gl, sources = new Map<WebGLShader, string>(), pairs = new Map<WebGLProgram, string[]>()
+    gl.shaderSource = (shader, source) => {
+      sources.set(shader, source)
+      shaderSource.call(gl, shader, source)
+    }
+    gl.attachShader = (program, shader) => {
+      pairs.set(program, [...pairs.get(program) ?? [], sources.get(shader)!])
+      attachShader.call(gl, program, shader)
+    }
+    const count = new CardCount(gl), module = await WebAssembly.compile(Uint8Array.from(atob(bytes), letter => letter.charCodeAt(0)))
     const battle = new Battle(count.gl, module, { armies, cells: armies > 16 ? 1900 : 700, things: 40, width: 1440, height: 900, enhance: 0x324 })
     const step = (): void => {
       battle.step()
@@ -215,10 +341,47 @@ if (options.table) {
       requestAnimationFrame(step)
     }
     step()
-    Object.assign(window, { count })
+    /** Each of the crate's again and again, with a line of its own, or the browser would know it. Every one draws something, since the card's own form of it is made only then. */
+    const more = (all: number): string => {
+      const own = [...pairs.values()]
+      for (let i = 0; i < all; i++) {
+        const program = gl.createProgram()
+        own[i % own.length]!.forEach((source, k) => {
+          const shader = gl.createShader(k === 0 ? gl.VERTEX_SHADER : gl.FRAGMENT_SHADER)!
+          shaderSource.call(gl, shader, k === 0 ? source : source.replace(/void main\(\)\s*\{/, `void main() { if (gl_FragCoord.x < -${i + 1}.0) discard;`))
+          gl.compileShader(shader)
+          attachShader.call(gl, program, shader)
+        })
+        gl.linkProgram(program)
+        if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return `program ${i} does not link: ${gl.getProgramInfoLog(program)}`
+        gl.useProgram(program)
+        for (let k = 0, unit = 0; k < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); k++) {
+          const { name, type } = gl.getActiveUniform(program, k)!, place = gl.getUniformLocation(program, name)
+          if (place && (type >= gl.SAMPLER_2D && type <= gl.SAMPLER_CUBE || type >= gl.SAMPLER_3D && type <= gl.SAMPLER_2D_SHADOW || type >= gl.SAMPLER_2D_ARRAY && type <= gl.UNSIGNED_INT_SAMPLER_2D_ARRAY)) gl.uniform1i(place, unit++)
+        }
+        gl.bindVertexArray(null)
+        for (let k = 0; k < gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES); k++) {
+          const { name, type } = gl.getActiveAttrib(program, k)!, place = gl.getAttribLocation(program, name)
+          if (place < 0) continue // One of WebGL's own, such as the number of the corner
+          if (type === gl.UNSIGNED_INT || type >= gl.UNSIGNED_INT_VEC2 && type <= gl.UNSIGNED_INT_VEC4) gl.vertexAttribI4ui(place, 0, 0, 0, 0)
+          else if (type === gl.INT || type >= gl.INT_VEC2 && type <= gl.INT_VEC4) gl.vertexAttribI4i(place, 0, 0, 0, 0)
+          else gl.vertexAttrib4f(place, 0, 0, 0, 1)
+        }
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+        gl.drawArrays(gl.TRIANGLES, 0, 3)
+      }
+      return `${own.length} programs of the crate, ${all} more, error ${gl.getError()}`
+    }
+    Object.assign(window, { count, more })
   }, { bytes: Buffer.from(program[0]!).toString('base64'), armies })
   for (let at = 0; at < seconds; at += 10) {
     await new Promise(done => setTimeout(done, 10_000))
+    if (at === 10 && options.programs !== '0') {
+      console.log(`before: ${guard.text}; Chromium's own count of the one that draws, MB: ${await counted(browser)}`)
+      console.log(await page.evaluate(all => (window as unknown as { more(all: number): string }).more(all), Number(options.programs)))
+      await new Promise(done => setTimeout(done, 5000))
+      console.log(`behind: ${guard.text}; ${await counted(browser)}`)
+    }
     const text = await page.evaluate(() => { const { count, describeLook } = window as unknown as { count: import('./cardcount.ts').CardCount; describeLook: typeof import('./cardcount.ts').describeLook }; return describeLook(count.look(), false) })
     console.log(`${armies} armies, ${((performance.now() - begun) / 1000).toFixed()} s: ${guard.text}; ${text.replaceAll('\n', ' ')}`)
   }
@@ -238,15 +401,19 @@ if (options.table) {
       told()
     })
     const { browser, page } = await open(), seen: string[] = []
-    const watch = setInterval(() => seen.push(((guard.now.system ?? guard.now.graphics) / 1e6).toFixed(0)), 1000)
+    const watch = setInterval(() => seen.push((guard.now.graphics / 1e6).toFixed(0)), 1000)
+    let parts = ''
+    // While it still draws, since behind that the page has given all back.
+    const asks = setTimeout(() => void counted(browser).then(told => void (parts = told), () => {}), 600 * seconds)
     try {
       const { pictures, error } = await page.evaluate(([name, seconds]) => (window as unknown as { begin(name: string, seconds: number): Promise<{ pictures: number; error: number }> }).begin(name as string, seconds as number), [name, seconds] as const)
-      console.log(`${name}: ${guard.text}; each second, MB, ${seen.join(' ')}; ${(pictures / seconds).toFixed(1)} pictures a second${error ? `, error ${error}` : ''}`)
+      console.log(`${name}: ${guard.text}; each second, MB, ${seen.join(' ')}; ${(pictures / seconds).toFixed(1)} pictures a second${error ? `, error ${error}` : ''}; ${parts}`)
     } catch (error) {
       console.log(`${name}: ${guard.text}; each second, MB, ${seen.join(' ')}; ${guard.isOver ? 'ended by the guard' : String(error).slice(0, 300)}`)
       if (guard.isOver) await isTold
     }
     clearInterval(watch)
+    clearTimeout(asks)
     guard.end()
     await browser.close().catch(() => {})
   }
