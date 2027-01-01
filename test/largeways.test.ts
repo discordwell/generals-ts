@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { AICommandType, AIUpdateInterface, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
+import { AICommandType, AIUpdateInterface, type Bridge, ClosestPointOnPathInfo, CommandSourceType, Coord3D, G, Large, LargeMap, LargeOrder, LocomotorSurfaceType, type Object, type LocomotorSet, PathfindCell_CellType, Pathfinder, PathfindLayerEnum, type Weapon, largeFindAttackPath, largeFindPath, largeGroupPlaces, largePointOnPath } from '../src/engine/all.ts'
 import { Flow, findTrace, trace } from '../src/engine/largetrace.ts'
 
 const SIZE = 100
@@ -221,5 +221,21 @@ test('a player who clicks twice in a row does not make his units wait', () => {
     ai.aiDoCommand({ m_cmd: AICommandType.AICMD_MOVE_TO_POSITION, m_cmdSource: CommandSourceType.CMD_FROM_PLAYER, m_pos: new Coord3D(2, 2, 0) } as unknown as Parameters<typeof ai.aiDoCommand>[0])
     assert.equal(queued.at(-1), 7)
     assert.equal(ai.m_queueForPathFrame, 0)
+  } finally { Large.on = false }
+})
+
+test('every bridge of a map can be driven over in a large battle, not only the first thirteen', () => {
+  const { pathfinder } = walled()
+  const bridges = Array.from({ length: 40 }, () => ({}) as unknown as Bridge)
+  Large.on = true
+  try {
+    const layers = bridges.map(bridge => pathfinder.addBridge(bridge))
+    assert.equal(new Set(layers).size, 40)
+    for (const [i, layer] of layers.entries()) {
+      assert.ok(layer > PathfindLayerEnum.LAYER_GROUND && layer !== PathfindLayerEnum.LAYER_WALL)
+      assert.equal(pathfinder.m_layers[layer]!.m_bridge, bridges[i])
+    }
+    pathfinder.reset()
+    assert.equal(pathfinder.addBridge(bridges[0]!), layers[0], 'the next map begins anew')
   } finally { Large.on = false }
 })

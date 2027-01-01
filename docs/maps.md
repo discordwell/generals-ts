@@ -72,7 +72,7 @@ Three things make computer players rich or poor that nobody sees from above:
 |---|---|
 | `Player_1_Start` and so on, one for each player. The original reads eight | `ways.ts` |
 | `InnerPerimeter1`, `OuterPerimeter1`: areas around the base of start 1. The scripts for computer players look there for supplies, guard and defend | `ways.ts` |
-| `Center1`, `Flank1`, `Backdoor1`: three lines of way points into that base, each linked towards it. Attackers follow them, and the base puts its guns and mines there | `ways.ts` |
+| `Center1`, `Flank1`, `Backdoor1`: three lines of way points into that base, each linked towards it. Attackers follow them, and the base puts its guns and mines there. A point in water, on a slope, in a house or off the map is moved to the next open ground or left out | `ways.ts` |
 | A side for each general, `SkirmishAmerica` and so on, without scripts. Then the game loads `SkirmishScripts.scb` of its own | `mapfile.ts` |
 | Whether a cell is a cliff: more than 9.8 units between its corners, 16 steps | `mapfile.ts` |
 | Which tile lies on a cell, and what fades in over it | `tiles.ts` |
@@ -84,4 +84,5 @@ A computer player turns its base by the third of the map in which it stands, not
 - Heights are bytes, 0 to 255 steps of 0.625 units: a cell is 10 wide, so the highest mountain is 16 cells.
 - 32,767 soft edges between textures, 15 bits of the file: each texture that is 4 tiles wide and lies over others takes up to 768 (`tiles.ts`). The original has room for 16,192.
 - 32,000 trees, 4,000 props, 200 bridges. The original has room for 4,000 trees and for 4,000 pieces of road with their corners.
+- By the original's rules units drive over 13 bridges of a map and no more. So nobody gets to the islands of Reedwater there, and some ways in Lantern City are longer.
 - 4,096 by 4,096 cells with the border. In the original the path finder numbers its zones with 14 bits, and each block of 10 by 10 cells has at least one: beyond some 1,150 by 1,150 cells computer players and tanks lose their way there.

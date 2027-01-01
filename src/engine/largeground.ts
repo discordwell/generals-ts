@@ -91,9 +91,9 @@ export class LargeMap {
     this.pathfinder = pathfinder
     const { lo, hi } = pathfinder.m_extent
     this.add(PathfindLayerEnum.LAYER_GROUND, pathfinder.m_blockOfMapCells!, lo.x, lo.y, hi.x - lo.x + 1, hi.y - lo.y + 1)
-    for (let layer = PathfindLayerEnum.LAYER_GROUND + 1; layer < PathfindLayerEnum.LAYER_LAST; layer++) {
+    for (let layer = PathfindLayerEnum.LAYER_GROUND + 1; layer < pathfinder.m_layers.length; layer++) {
       const bridge = pathfinder.m_layers[layer]!
-      if (!bridge.isUnused() && bridge.m_blockOfMapCells?.count) this.add(layer, bridge.m_blockOfMapCells, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
+      if (layer !== PathfindLayerEnum.LAYER_WALL && !bridge.isUnused() && bridge.m_blockOfMapCells?.count) this.add(layer, bridge.m_blockOfMapCells, bridge.m_xOrigin, bridge.m_yOrigin, bridge.m_width, bridge.m_height)
     }
     this.clear = new Uint8Array(this.tileCount)
   }

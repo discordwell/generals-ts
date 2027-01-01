@@ -89,6 +89,17 @@ export class Grid {
     }
     return taut
   }
+  /** The nearest square to a place, up to five away, that is free with all its neighbours, where one gets to and where nothing stands. */
+  clearing(place: Point, far: Float32Array, isBuilt: Uint8Array): Point | null {
+    const { across, up } = this, i = Math.floor(place[0] / LONG), j = Math.floor(place[1] / LONG)
+    let best: Point | null = null
+    for (let y = Math.max(1, j - 5); y <= Math.min(up - 2, j + 5); y++) for (let x = Math.max(1, i - 5); x <= Math.min(across - 2, i + 5); x++) {
+      const square = y * across + x, p = this.point(square)
+      if (isBuilt[square] || far[square] === Infinity || (best && distance(p, place) >= distance(best, place))) continue
+      if ([-across - 1, -across, -across + 1, -1, 0, 1, across - 1, across, across + 1].every(by => this.isFree[square + by])) best = p
+    }
+    return best
+  }
   private isOpen(p: Point, q: Point): boolean {
     const steps = Math.ceil(distance(p, q) / (LONG / 3))
     for (let s = 0; s <= steps; s++) if (!this.isFree[this.square(between(p, q, s / steps))]) return false
@@ -102,13 +113,16 @@ function stops(route: readonly Point[], at: readonly number[]): Point[] {
   return at.map(far => fine.find(p => distance(p, from) >= far)).filter(p => p !== undefined)
 }
 
+/** What stands in nobody's way. */
+const GROWS = /^(\*|Tree|Bush|Hedge|Amb|Scorch|DesertShrub|Grass|Cactus)/
+
 const BASE = { objectInitialHealth: 100, objectEnabled: true, objectIndestructible: false, objectUnsellable: false, objectPowered: true, objectRecruitableAI: true, objectTargetable: false }
 
 export interface Ways { things: MapThing[]; areas: MapArea[]; links: [from: number, to: number][] }
 
 /**
- * All that a map needs so that computer players can play on it, for any map: it only asks for its ground, its water, and its starts. `own` gives a start its ways into the base, each from its inner end
- * to its outer one. Without it they are looked for: to the front, and to the two nearest neighbours who are reached by other sides.
+ * All that a map needs so that computer players can play on it, for any map: it only asks for its ground, its water, its things and its starts. `own` gives a start its ways into the base, each from its inner
+ * end to its outer one. Without it, and where a way of its own leads through water, mountains or off the map, they are looked for: to the front, and to the two nearest neighbours who are reached by other sides.
  */
 export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: MapStart) => readonly (readonly Point[])[] | null = () => null): Ways {
   const { starts } = file, grid = new Grid(file), ways: Ways = { things: [], areas: [], links: [] }
@@ -122,8 +136,14 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
     })
     return id
   }
-  const find = (start: MapStart): Point[][] => {
-    const { before, far } = grid.distances(start.at), far1 = (p: Point): number => far[grid.square(p)]!
+  const isBuilt = new Uint8Array(grid.isFree.length)
+  for (const { name, x, y, flags } of file.things) {
+    if (flags || GROWS.test(name)) continue
+    const reach = /^(Supply|Tech)/.test(name) ? 90 : 45
+    for (let dy = -reach; dy <= reach; dy += reach / 3) for (let dx = -reach; dx <= reach; dx += reach / 3) isBuilt[grid.square([x + dx, y + dy])] = 1
+  }
+  const find = (start: MapStart, { before, far }: ReturnType<Grid['distances']>): Point[][] => {
+    const far1 = (p: Point): number => far[grid.square(p)]!
     const others = starts.filter(other => other !== start && far1(other.at) < Infinity).sort((p, q) => far1(p.at) - far1(q.at))
     const routes: Point[][] = []
     for (const place of [start.front, ...others.map(({ at }) => at)]) {
@@ -136,10 +156,14 @@ export function waysFor(file: Ground & Pick<MapFile, 'starts'>, own: (start: Map
   }
   const ring = (at: Point, radius: number): MapArea['points'] => Array.from({ length: 8 }, (_, n) => [...ahead(at, ((n + 0.5) / 4) * Math.PI, radius), 0] as const)
   for (const start of starts) {
-    const lines = own(start) ?? find(start)
+    const reached = grid.distances(start.at)
+    // Nobody finds his way to a point in a lake or in a house.
+    const cleared = (line: readonly Point[]): Point[] => line.map(p => grid.clearing(p, reached.far, isBuilt)).filter((p, i, all): p is Point => p !== null && !all.slice(0, i).some(q => q && distance(p, q) < LONG))
+    const planned = (own(start) ?? []).map(cleared), found = planned.length === 3 && planned.every(line => line.length > 1) ? [] : find(start, reached).map(cleared)
     ;['Center', 'Flank', 'Backdoor'].forEach((name, n) => {
+      const line = (planned[n]?.length ?? 0) > 1 ? planned[n]! : found[n]
       // Who can be reached by one side only has all three ways there.
-      const ids = (lines[n] ?? lines[0] ?? []).map((p, i) => waypoint(`${name}${start.number}_${i + 1}`, p, `${name}${start.number}`))
+      const ids = (line ?? found[0] ?? planned[0] ?? []).map((p, i) => waypoint(`${name}${start.number}_${i + 1}`, p, `${name}${start.number}`))
       for (let i = ids.length - 1; i > 0; i--) ways.links.push([ids[i]!, ids[i - 1]!])
     })
     ways.areas.push({ name: `InnerPerimeter${start.number}`, isWater: false, points: ring(start.at, 500) }, { name: `OuterPerimeter${start.number}`, isWater: false, points: ring(start.at, 800) })

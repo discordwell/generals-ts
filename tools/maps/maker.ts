@@ -179,7 +179,7 @@ export class Maker {
   /** A place in the game's own units, from the lower left corner of what is played on. */
   units([x, y]: Point): Point { return [(x + this.plan.size / 2) * CELL, (y + this.plan.size / 2) * CELL] }
 
-  supply(at: Point): void { this.tech('SupplyDock', at, angleTo(at, [0, 0]), 6) }
+  supply(at: Point): void { this.tech('SupplyDock', at, angleTo(at, [0, 0]), 10) }
   /** A few small heaps of supplies. */
   piles(at: Point, count = 4): void {
     for (let n = 0; n < count; n++) this.put('SupplyPileSmall', ahead(at, (n / count) * 2 * Math.PI, 3.2), 0, { room: 3 })
@@ -326,7 +326,7 @@ export class Maker {
       const wide = (house.long * 2) / CELL, deep = (house.deep * 2) / CELL
       if (by + wide > length - 3.5) break
       const p = ahead(from, way, by + wide / 2, side * (3 + deep / 2))
-      if (this.chance.next() >= empty) this.put(house.name, p, way + (side > 0 ? Math.PI : 0), { room: Math.max(wide, deep) / 2 + 0.5 })
+      if (this.chance.next() >= empty && !(this.taken[this.land.index(p)]! & Taken.House)) this.put(house.name, p, way + (side > 0 ? Math.PI : 0), { room: Math.max(wide, deep) / 2 + 0.5 })
       by += wide + this.chance.from(0.8, 2.5)
     }
   }

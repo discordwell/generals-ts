@@ -189,6 +189,8 @@ What stands in the way of thousands, what happens when it is reached, and what a
 Beside these numbers one fault: the radius of an area grows with its distance from the southern edge of the map (`PolygonTrigger.updateBounds` adds where it should subtract). Computer players in the north guard and look for supplies as far as
 the whole map is wide. In a large battle it is the area's own.
 
+And one number that is no limit for thousands but for large maps: the path finder has layers for 13 bridges (`Pathfinder.addBridge`). All others are drawn, and nobody finds a way over them. In a large battle each bridge has one.
+
 These are far enough away, or change only what is seen, and stay in a large battle too:
 
 - What a click, a box, a double click or a key may choose: as many as there are, unless the game's files set a limit (`MaxSelectionSize`). A squad holds any number.

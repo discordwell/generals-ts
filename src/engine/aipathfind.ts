@@ -2719,7 +2719,7 @@ export class PathfindZoneManager {
     let zoneEquivalency = scratchZoneEquivalency
     let i, j
     zoneEquivalency[0] = 0 // the others when they are given out
-    for (i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
+    for (i = 0; i < layers.length; i++) {
       layers[i]!.setZone(0)
     }
 
@@ -2814,7 +2814,7 @@ export class PathfindZoneManager {
     }
 
     i = 0
-    while (i <= PathfindLayerEnum.LAYER_LAST) {
+    while (i < layers.length) {
       const r_thisLayer = layers[i]!
 
       let zone = collapsedZones[r_thisLayer.getZone()]!
@@ -3337,6 +3337,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   debugPath: Path | null = null
   m_ignoreObstacleID: ObjectID = 0
   m_zoneManager: PathfindZoneManager = new PathfindZoneManager()
+  /** In a large battle a map with many bridges has more of them: see addBridge. */
   m_layers: PathfindLayer[] = Array.from({ length: PathfindLayerEnum.LAYER_LAST + 1 }, () => new PathfindLayer())
   m_wallPieces: ObjectID[] = Array.from({ length: MAX_WALL_PIECES }, () => 0)
   m_numWallPieces: number = 0
@@ -4082,9 +4083,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_blockOfMapCells = null
     }
 
-    for (let i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
-      this.m_layers[i].reset()
-    }
+    for (const layer of this.m_layers) layer.reset()
+    this.m_layers.length = PathfindLayerEnum.LAYER_LAST + 1
 
     // reset the pathfind grid
     this.m_extent.zero()
@@ -5085,7 +5085,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     }
 
     // Check broken bridges.
-    for (let i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
+    for (let i = 0; i < this.m_layers.length; i++) {
       if (this.m_layers[i]!.isDestroyed()) {
         if (this.m_layers[i]!.connectsZones(this.m_zoneManager, locoSet, zone1, zone2)) {
           bridgeID.value = this.m_layers[i]!.getBridgeID()
@@ -5121,8 +5121,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_zoneManager.allocateBlocks(this.m_extent)
       // Allocate cells.
       this.m_blockOfMapCells = new PathfindCellBlock(bounds.hi.x + 1, bounds.hi.y + 1)
-      for (let i = 0; i < PathfindLayerEnum.LAYER_LAST; i++) {
-        if (!this.m_layers[i].isUnused()) {
+      for (let i = 0; i < this.m_layers.length; i++) {
+        if (i !== PathfindLayerEnum.LAYER_WALL && !this.m_layers[i].isUnused()) {
           this.m_layers[i].allocateCells(this.m_extent)
         }
       }
@@ -5143,7 +5143,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
   getCell(layer: PathfindLayerEnum, x: number, y: number): PathfindCell | null {
     if (x >= this.m_extent.lo.x && x <= this.m_extent.hi.x && y >= this.m_extent.lo.y && y <= this.m_extent.hi.y) {
       let cell: PathfindCell | null = null
-      if (layer > PathfindLayerEnum.LAYER_GROUND && layer <= PathfindLayerEnum.LAYER_LAST) {
+      if (layer > PathfindLayerEnum.LAYER_GROUND && layer < this.m_layers.length) {
         cell = this.m_layers[layer]!.getCell(x, y)
         if (cell) return cell
       }
@@ -5775,8 +5775,17 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     this.adjustCoordToCell(cell.x, cell.y, center, pos!, PathfindLayerEnum.LAYER_GROUND)
     return true
   }
-  /** Adds a bridge & returns the layer. */
+  /**
+   * Adds a bridge & returns the layer. The C++ has layers for 13 bridges, and for one more in place of the wall. All others are only seen: nobody finds a way over them. In a large battle each bridge has a layer, and
+   * those after the 13th have numbers behind the wall's.
+   */
   addBridge(theBridge: Bridge | null): PathfindLayerEnum {
+    if (Large.on) {
+      let number: number = PathfindLayerEnum.LAYER_GROUND + 1
+      while (number === PathfindLayerEnum.LAYER_WALL || this.m_layers[number]?.isUnused() === false) number++
+      ;(this.m_layers[number] ??= new PathfindLayer()).init(theBridge, number as PathfindLayerEnum)
+      return number as PathfindLayerEnum
+    }
     let layer = PathfindLayerEnum.LAYER_GROUND + 1
     while (layer <= PathfindLayerEnum.LAYER_WALL) {
       if (this.m_layers[layer].isUnused()) {
@@ -6254,7 +6263,7 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
       this.m_zoneManager.getExtent(zoneBlockExtent)
 
       if (!reachedGoal && this.m_zoneManager.interactsWithBridge(parentCell.getXIndex(), parentCell.getYIndex())) {
-        for (let i = 0; i <= PathfindLayerEnum.LAYER_LAST; i++) {
+        for (let i = 0; i < this.m_layers.length; i++) {
           const layer = this.m_layers[i]!
           if (layer.isUnused() || layer.isDestroyed()) {
             continue
@@ -7683,8 +7692,8 @@ export class Pathfinder extends PathfindServicesInterface implements Snapshot {
     // Add a border of pinched cells to cliffs.
     this.pinchBesideCliffs(block)
     block.typesChanged()
-    for (let i = 0; i < PathfindLayerEnum.LAYER_LAST; i++) {
-      if (!this.m_layers[i].isUnused()) {
+    for (let i = 0; i < this.m_layers.length; i++) {
+      if (i !== PathfindLayerEnum.LAYER_WALL && !this.m_layers[i].isUnused()) {
         this.m_layers[i].classifyCells()
       }
     }
