@@ -839,6 +839,10 @@ pub fn relationTo(w: &W, player: Idx<Player>, that: Obj) -> Relationship {
     let said = list.m_teamRelations[me as usize].get(&w[team].m_id);
     said.copied().unwrap_or_else(|| list.getRelationship(me, w[team].m_player))
 }
+/// PartitionFilterPlayerAffiliation: does he see it as one of these? What is his own always counts: a computer looks for the nearest enemy or nobody's tank of a kind, and means its own, which its Frenzy is for.
+pub fn isOfThese(w: &W, player: Idx<Player>, that: Obj, these: &[Relationship]) -> bool {
+    these.contains(&relationTo(w, player, that)) || Object::getControllingPlayer(w, that) == Some(player)
+}
 pub fn isOffMap(w: &W, obj: Obj) -> bool {
     w[obj].m_privateStatus as i32 & Object_ObjectPrivateStatusBits::OFF_MAP.0 != 0
 }

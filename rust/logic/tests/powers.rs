@@ -396,33 +396,33 @@ fn a_bought_power_is_ready() {
     }
 }
 
-/// A script gives him the order of a button against some kind of thing, and does not ask whether the power has loaded: in the original too. Another skin of that kind counts as it.
+/// A script gives him the order of a button against some kind of thing, and does not ask whether the power has loaded: in the original too. Another skin of that kind counts as it, and one of his own as well as an enemy's: a computer's Frenzy is for its own tanks.
 #[test]
 fn a_script_does_not_wait_for_a_power() {
     use Parameter_ParameterType as P;
     use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
-    for way in WAYS {
+    for (way, whose) in WAYS.into_iter().flat_map(|way| [(way, 2), (way, 1)]) {
         let mut m = Maker::new();
-        let power = m.power("stop", SpecialPowerType::SPECIAL_HACKER_DISABLE_BUILDING, 3000, false);
-        let stops = m.ability(power, SpecialAbilityUpdateModuleData { m_effectDuration: 300, ..Default::default() });
-        m.thing("soldier", &SOLDIER, stops);
+        let power = m.power("blast", SpecialPowerType::SPECIAL_TANKHUNTER_TNT_ATTACK, 3000, false);
+        let blasts = m.ability(power, SpecialAbilityUpdateModuleData::default());
+        m.thing("soldier", &SOLDIER, blasts);
         m.thing("house", &HOUSE, vec![]);
         m.thing("cottage", &HOUSE, vec![]);
         let [house, cottage] = [&b"house"[..], b"cottage"].map(|name| m.rules.TheThingFactory.find(m.rules.TheNameKeyGenerator.findKey(name).unwrap()));
         m.rules.TheThingFactory[cottage].m_reskinnedFrom = house;
         let m_options = CommandOption::NEED_TARGET_ENEMY_OBJECT.0 as u32 | CommandOption::NEED_TARGET_NEUTRAL_OBJECT.0 as u32;
         let button = CommandButton { m_command: GUICommandType::GUI_COMMAND_SPECIAL_POWER, m_specialPower: power, m_options, ..Default::default() };
-        m.rules.TheControlBar.m_commandButtons.put(m.rules.TheNameKeyGenerator.nameToKey(b"Stop"), button, false);
+        m.rules.TheControlBar.m_commandButtons.put(m.rules.TheNameKeyGenerator.nameToKey(b"Blast"), button, false);
         let mut g = m.begin(way);
         g.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
         let player = g.w.the::<PlayerList>().getNthPlayer(1);
         g.w[player].m_defaultTeam = Some(g.w.now_nobody(|w| players::addTeam(w, None, "his".into(), 1)));
-        let (house, soldier) = (g.put("cottage", 2, 0.0, 0.0), g.put("soldier", 1, -60.0, 0.0));
-        let words = [(P::TEAM, "his".into()), (P::COMMANDBUTTON_ALL_ABILITIES, "Stop".into()), (P::OBJECT_TYPE, "house".into())];
+        let (house, soldier) = (g.put("cottage", whose, 0.0, 0.0), g.put("soldier", 1, -60.0, 0.0));
+        let words = [(P::TEAM, "his".into()), (P::COMMANDBUTTON_ALL_ABILITIES, "Blast".into()), (P::OBJECT_TYPE, "house".into())];
         let m_parms = words.into_iter().map(|(kind, word)| Parameter { m_string: word, ..Parameter::new(kind, 0) }).collect();
         let order = ScriptAction { m_actionType: ScriptAction_ScriptActionType::TEAM_ALL_USE_COMMANDBUTTON_ON_NEAREST_OBJECTTYPE, m_parms };
         let always = Condition { m_conditionType: Condition_ConditionType::CONDITION_TRUE, ..Default::default() };
-        let script = Script { m_scriptName: "stop it".into(), m_condition: vec![vec![always]], m_action: vec![order], ..Default::default() };
+        let script = Script { m_scriptName: "blast it".into(), m_condition: vec![vec![always]], m_action: vec![order], ..Default::default() };
         let list = ScriptList { m_firstScript: vec![script], m_firstGroup: vec![] };
         g.seconds(0.1);
         g.w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));

@@ -1757,7 +1757,8 @@ pub(crate) fn doTeamCaptureNearestUnownedFactionUnit(w: &mut Now, p: &[Parameter
     let group = groupOf(w, team);
     let Some(pos) = centerOf(w, &group) else { return };
     let player = Team::getControllingPlayer(w, team);
-    let may = |it: Obj| w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && relationTo(w, player, it) != Relationship::ALLIES && !isOffMap(w, it);
+    let notAllied = [Relationship::ENEMIES, Relationship::NEUTRAL];
+    let may = |it: Obj| w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && isOfThese(w, player, it, &notAllied) && !isOffMap(w, it);
     if let Some((it, _)) = getClosestObject(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, may) {
         AIGroup_groupEnter(w, &group, it, SCRIPT)
     }
@@ -1809,16 +1810,14 @@ pub(crate) fn doTeamUseCommandButtonAbilityAtWaypoint(w: &mut Now, p: &[Paramete
         groupOf(w, team).into_iter().for_each(|obj| doCommandButtonAtPosition(w, obj, button, &pos))
     }
 }
-/// Of his enemies, or also of who is nobody's, the nearest on whom the team can use it
+/// Of his enemies, or also of who is nobody's, and of his own the nearest on whom the team can use it
 fn useOnNearest(w: &mut Now, p: &[Parameter], alsoNeutral: bool, is: impl Fn(&W, Obj) -> bool) {
     let (Some(team), Some(button)) = (teamOf(w, &p[0]), findCommandButton(w, p[1].getString())) else { return };
     let group = groupOf(w, team);
     let (Some(source), Some(pos)) = (sourceOf(w, &group, button), centerOf(w, &group)) else { return };
     let player = Team::getControllingPlayer(w, team);
-    let may = |it: &Obj| {
-        let r = relationTo(w, player, *it);
-        (r == Relationship::ENEMIES || alsoNeutral && r == Relationship::NEUTRAL) && isOffMap(w, *it) == isOffMap(w, source) && is(w, *it)
-    };
+    let these = [Relationship::ENEMIES, if alsoNeutral { Relationship::NEUTRAL } else { Relationship::ENEMIES }];
+    let may = |it: &Obj| isOfThese(w, player, *it, &these) && isOffMap(w, *it) == isOffMap(w, source) && is(w, *it);
     // From the nearest on: whether he can use it there is a long question.
     let near = iterateObjectsNearToFar(w, Around::Pos(pos), REALLY_FAR, DistanceCalculationType::FROM_CENTER_2D, |it| may(&it));
     if let Some((target, _)) = near.into_iter().find(|(it, _)| isValidToUseOn(w, button, source, Some(*it))) {
@@ -1852,8 +1851,12 @@ pub(crate) fn doSkirmishCommandButtonOnMostValuable(w: &mut Now, p: &[Parameter]
     let group = groupOf(w, team);
     let (Some(source), Some(pos)) = (sourceOf(w, &group, button), centerOf(w, &group)) else { return };
     let player = Team::getControllingPlayer(w, team);
-    let may = |it: Obj| relationTo(w, player, it) == Relationship::ENEMIES && isOffMap(w, it) == isOffMap(w, source);
-    let mut near = iterateObjectsNearToFar(w, Around::Pos(pos), p[2].getReal(), DistanceCalculationType::FROM_CENTER_2D, may);
+    let may = |it: Obj| isOfThese(w, player, it, &[Relationship::ENEMIES]) && isOffMap(w, it) == isOffMap(w, source);
+    let mut near = iterateObjectsInRange(w, Around::Pos(pos), p[2].getReal(), DistanceCalculationType::FROM_CENTER_2D, may);
+    // Of equally dear ones the original does not care who is nearer.
+    if !w.isExact() {
+        near.sort_by(|a, b| a.1.total_cmp(&b.1))
+    }
     near.sort_by_key(|(it, _)| std::cmp::Reverse(Object::getTemplate(w, *it).m_buildCost));
     if let Some((target, _)) = near.into_iter().find(|(it, _)| isValidToUseOn(w, button, source, Some(*it))) {
         group.into_iter().for_each(|obj| doCommandButtonAtObject(w, obj, button, target))

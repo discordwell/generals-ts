@@ -436,10 +436,8 @@ pub(crate) fn evaluateSkirmishSupplySourceAttacked(w: &mut Now, _: &Condition, p
 pub(crate) fn evaluateSkirmishSuppliesWithinDistancePerimeter(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
     let (Some(player), Some(area)) = (playerOf(w, &p[0]), areaOf(w, &p[2])) else { return false };
     let (center, radius) = areaAround(w, area);
-    let isNeutral = |obj: Obj| {
-        let r = relationTo(w, player, obj);
-        Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) && (r == Relationship::NEUTRAL || w[obj].m_team.is_none()) && !isOffMap(w, obj)
-    };
+    let isNeutral =
+        |obj: Obj| Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE) && isOfThese(w, player, obj, &[Relationship::NEUTRAL]) && !isOffMap(w, obj);
     let near = iterateObjectsInRange(w, Around::Pos(center), radius + p[1].getReal(), DistanceCalculationType::FROM_CENTER_2D, isNeutral);
     let each = rules(w).TheGlobalData.m_baseValuePerSupplyBox;
     let boxes = near.iter().filter_map(|(obj, _)| Object::findModule::<SupplyWarehouseDockUpdate>(w, *obj)).map(|warehouse| w[warehouse].m_boxesStored);
