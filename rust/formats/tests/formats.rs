@@ -357,6 +357,17 @@ fn a_picture_of_a_few_bytes_does_not_get_room_for_one_of_gigabytes() {
 }
 
 #[test]
+fn a_text_that_breaks_off_ends_as_in_the_original() {
+    let words = |all: &[i32]| all.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
+    let units = |text: &str| text.encode_utf16().flat_map(|c| (!c).to_le_bytes()).collect::<Vec<u8>>();
+    let label = || [b" LBL\x01\0\0\0\x01\0\0\0A RTS", &words(&[5])[..]].concat();
+    // Of the second text one letter and half of the next are there. Behind them lies the first one, and every bit of it is turned over once more.
+    let file = [words(&[0x43534620, 3, 2, 2, 0, 0]), label(), units("hello"), label(), units("ab")[..3].to_vec()].concat();
+    let texts: Vec<Vec<u16>> = parseCSF(&file).unwrap().iter().map(|info| info.text.to_string().encode_utf16().collect()).collect();
+    assert_eq!(texts, ["hello".encode_utf16().collect::<Vec<_>>(), vec![b'a' as u16, 0xff00 | b'b' as u16, !(b'l' as u16), !(b'l' as u16), !(b'o' as u16)]])
+}
+
+#[test]
 fn a_table_of_texts_ends_with_its_file() {
     let words = |all: &[i32]| all.iter().flat_map(|word| word.to_le_bytes()).collect::<Vec<u8>>();
     let (ID, LABEL, STRING) = (0x43534620, 0x4c424c20, 0x53545220);

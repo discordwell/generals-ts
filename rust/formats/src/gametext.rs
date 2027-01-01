@@ -269,13 +269,15 @@ pub fn parseCSF(file: &[u8]) -> Option<Vec<StringInfo>> {
             }
             len = file.readInt(len);
             let length = within(len)?;
-            text.resize(length * 2, 0);
+            // Where the file breaks off the text before this one stays, also half a letter of it.
+            text.clear();
+            text.extend(buffers.m_tbuffer[..length].iter().flat_map(|c| c.to_le_bytes()));
             file.read(&mut text);
+            buffers.m_tbuffer.iter_mut().zip(text.as_chunks().0).for_each(|(c, &unit)| *c = u16::from_le_bytes(unit));
             if num == 0 {
                 // Every bit is turned over, and the first zero in the file is the end.
-                let units = text.as_chunks().0.iter().map(|&unit| u16::from_le_bytes(unit)).take_while(|&unit| unit != 0);
-                let count = buffers.m_tbuffer.iter_mut().zip(units).map(|(c, unit)| *c = !unit).count();
-                buffers.m_tbuffer[count] = 0;
+                buffers.m_tbuffer[length] = 0;
+                buffers.m_tbuffer.iter_mut().take_while(|c| **c != 0).for_each(|c| *c = !*c);
                 buffers.stripSpaces();
                 info.text = buffers.unicodeString();
             }
