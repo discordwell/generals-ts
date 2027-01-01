@@ -169,8 +169,15 @@ try {
   for (let n = after.at; n-- > 0;) await page.keyboard.press('Control+z')
   assert.deepEqual(await said(), before, 'and every step back')
 
-  // A new map out of a few choices, and on it a stroke of each kind
+  // Another name, kept like all else
+  await page.locator('.edit .map').focus()
+  await page.keyboard.press('Escape')
+  await page.locator('.edit .right label.field:has(> span:text-is("Name")) input').fill('Called otherwise')
+  await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Maps', exact: true }).click()
+  await page.locator('.edit .open').getByText('Called otherwise').first().waitFor()
+
+  // A new map out of a few choices, and on it a stroke of each kind
   await page.getByRole('button', { name: 'New map' }).click()
   await page.locator('dialog.newmap').getByLabel('Ambushes').selectOption('3')
   await page.locator('dialog.newmap').getByLabel('Name').fill('Three ambushes')

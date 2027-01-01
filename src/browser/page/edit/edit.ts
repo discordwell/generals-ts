@@ -538,8 +538,18 @@ export class Editor implements Desk {
   private ofMap(): Node[] {
     const { map } = this.doc, things = [...map.things.values()], { ground } = map, count = (all: number, one: string, more: string): string => `${all} ${all === 1 ? one : more}`
     return [make('h2', { textContent: this.opened?.title ?? '' }), make('small', { textContent: this.opened?.isOfGame ? 'A map of the game. Yours is a copy.' : '' }),
+      field('Name', text(this.opened?.title ?? '', name => this.rename(name.trim()))),
       ...[`${ground.width - 2 * ground.border - 1} by ${ground.height - 2 * ground.border - 1} cells`, count(things.filter(thing => !isWayPoint(thing) && !isRoadEnd(thing)).length, 'thing', 'things'), count(things.filter(isWayPoint).length, 'way point', 'way points'),
         count(map.areas.size, 'area', 'areas'), count(map.teams.size, 'group', 'groups'), count(map.scripts.size, 'script', 'scripts')].map(line => make('div', { textContent: line }))]
+  }
+  /** The name of the map, by which its file is called too. It is no step that one takes back. */
+  private rename(title: string): void {
+    const { opened } = this
+    if (!opened || title === '' || title === opened.title) return this.drawRight()
+    Object.assign(opened, { title })
+    this.shelf?.put({ ...opened }).catch(error => this.say(`The name could not be kept: ${error}`, true))
+    this.drawTop()
+    this.drawRight()
   }
   private ofThings(things: readonly Thing[]): Node[] {
     /** What all of them say, or null where they differ */
