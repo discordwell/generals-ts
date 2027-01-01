@@ -1,5 +1,5 @@
 /** The state of a game against others, as far as it has to be the same on every machine. */
-import { G, Object as GameObject, refTo, type Script, Snapshot, TeamFactory, type Xfer } from '../src/engine/all.ts'
+import { G, Object as GameObject, refTo, type Script, Snapshot, Squad, TeamFactory, type Xfer } from '../src/engine/all.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
 import { withoutLooks } from '../src/rust/looks.ts'
 import { XferJudge } from './dump.ts'
@@ -37,6 +37,12 @@ export class XferNetwork extends XferJudge {
       snapshot.m_prototypes = new Map([...kept].sort(([, a], [, b]) => a.getID() - b.getID()))
       super.xferSnapshot(snapshot)
       snapshot.m_prototypes = kept
+    } else if (snapshot instanceof Squad) {
+      // The numbers of the dead go out of it when somebody asks for the others, as a number key does. Everybody who reads it leaves them out.
+      const kept = snapshot.m_objectIDs
+      snapshot.m_objectIDs = kept.filter(id => G.TheGameLogic!.findObjectByID(id) !== null)
+      super.xferSnapshot(snapshot)
+      snapshot.m_objectIDs = kept
     } else if (snapshot instanceof GameObject) withoutLooks([snapshot], () => super.xferSnapshot(snapshot))
     else super.xferSnapshot(snapshot)
   }

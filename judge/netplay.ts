@@ -353,6 +353,8 @@ class Hands {
     const { all, extent } = worldNow()
     // A picture asks those whom it shows how they roll and lean.
     if (dice.chance(0.5)) for (const object of dice.some(all, 40)) object.getDrawable()?.applyPhysicsXform(new Matrix3D())
+    // A number key asks for the living ones of its squad.
+    if (dice.chance(0.05)) G.ThePlayerList!.getLocalPlayer()!.getHotkeySquad(dice.below(10))?.getLiveObjects()
     const own = all.filter(o => o.isLocallyControlled() && o.isSelectable() && o.getDrawable())
     if (dice.chance(0.05)) {
       G.TheInGameUI!.deselectAllDrawables()
