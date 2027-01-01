@@ -84,7 +84,7 @@ fn war(apart: i32) -> [Tally; 2] {
         logic::update(&mut f.w);
         losses.frame(&mut f.w)
     }
-    [1, 2].map(|player| losses.count.tallies.get(&player).cloned().unwrap_or_default())
+    [1, 2].map(|player| losses.count.total(player))
 }
 #[test]
 fn one_by_one_they_fall_alone_and_take_nobody_with_them() {

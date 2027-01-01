@@ -16,29 +16,30 @@ fn war(leaves: impl Fn(u32) -> f32, lives: impl Fn(u32) -> f32) -> Count {
             owner: 0,
             kind: Kind::Soldier,
             cost: 100.0,
+            range: 150.0,
             x: placeAt(i, time),
             y: 0.0,
             isHome: false,
         });
-        let his = (20..40).map(|id| Stand { id, owner: 1, kind: Kind::Soldier, cost: 100.0, x: 3000.0, y: 0.0, isHome: true });
+        let his = (20..40).map(|id| Stand { id, owner: 1, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: 3000.0, y: 0.0, isHome: true });
         count.second(time, &falls, mine.chain(his))
     }
-    assert_eq!(count.tallies[&0].lost[0], 2000.0);
-    assert_eq!(count.tallies[&1].taken[0], 2000.0);
+    assert_eq!(count.total(0).lost[0], 2000.0);
+    assert_eq!(count.total(1).taken[0], 2000.0);
     count
 }
 
 #[test]
 fn who_goes_man_by_man_falls_alone() {
     // One each twenty seconds, and each is dead when the next one comes.
-    let it = war(|i| 20.0 * i as f32, |_| 10.0).tallies[&0].clone();
+    let it = war(|i| 20.0 * i as f32, |_| 10.0).total(0);
     assert!(it.strays() > 0.9, "{it:?}");
     assert!(it.leftOver <= 100.0 && it.outmatched > 1900.0, "{it:?}")
 }
 #[test]
 fn who_goes_together_does_not() {
     // They fall one each two seconds.
-    let it = war(|_| 60.0, |i| 2.0 * i as f32).tallies[&0].clone();
+    let it = war(|_| 60.0, |i| 2.0 * i as f32).total(0);
     assert!(it.strays() < 0.1, "{it:?}");
     // The first ones are not outmatched, and the last ones are.
     assert!(it.outmatched > 0.0 && it.outmatched < 1500.0, "{it:?}")
@@ -46,7 +47,7 @@ fn who_goes_together_does_not() {
 /// The same army in a fight of six minutes: the last ones have not come alone, they have not gone home.
 #[test]
 fn who_stays_when_most_have_fallen_is_left_over() {
-    let it = war(|_| 60.0, |i| 18.0 * i as f32).tallies[&0].clone();
+    let it = war(|_| 60.0, |i| 18.0 * i as f32).total(0);
     assert!(it.alone == 0.0 && it.leftOver > 0.0, "{it:?}");
 }
 /// Man by man out of a factory, and there is never an army at home
@@ -58,16 +59,50 @@ fn an_army_that_is_never_there_is_no_excuse() {
         // Each comes out at 0, walks for eighty seconds and falls.
         let living = (0..60).filter(|i| i * every <= second && second < i * every + 80);
         let falls: Vec<(u32, By)> = (0..60).filter(|i| i * every + 80 == second).map(|i| (i, By::Player(1))).collect();
-        let stands: Vec<Stand> =
-            living.map(|id| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, x: (second - id * every) as f32 * 30.0, y: 0.0, isHome: false }).collect();
+        let stands: Vec<Stand> = living
+            .map(|id| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x: (second - id * every) as f32 * 30.0, y: 0.0, isHome: false })
+            .collect();
         count.second(time, &falls, stands)
     }
-    let it = &count.tallies[&0];
+    let it = count.total(0);
     assert!(it.strays() > 0.9, "{it:?}")
 }
 /// Half of them stand at home: then it is half an army that goes, and it goes together.
 #[test]
 fn guards_at_home_do_not_make_strays_of_an_army() {
-    let it = war(|i| if i < 10 { 60.0 } else { 1000.0 + 60.0 }, |i| 3.0 * (i % 10) as f32).tallies[&0].clone();
+    let it = war(|i| if i < 10 { 60.0 } else { 1000.0 + 60.0 }, |i| 3.0 * (i % 10) as f32).total(0);
     assert!(it.strays() < 0.1, "{it:?}")
+}
+/// A gun that reaches 300 and stands 420 behind the others is with them. One who shoots no farther than they is not.
+#[test]
+fn who_fires_from_behind_is_not_alone() {
+    for (range, strays) in [(300.0, 0.0), (150.0, 1.0)] {
+        let mut count = Count::default();
+        let stand = |id, x, range| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range, x, y: 0.0, isHome: false };
+        let all: Vec<Stand> = (1..10).map(|id| stand(id, 1000.0, 150.0)).chain([stand(0, 580.0, range)]).collect();
+        count.second(0.0, &[], all.iter().copied());
+        count.second(1.0, &[(0, By::Player(1))], all[..9].iter().copied());
+        assert!((count.total(0).strays() - strays).abs() < 0.02, "{range}: {:?}", count.total(0))
+    }
+}
+/// Four hold a place that was won while the army grows at home: who falls there has not been left. When the other three have gone he has.
+#[test]
+fn who_holds_ground_with_his_company_is_no_stray() {
+    for (stay, leftOver) in [(4, 0.0), (1, 100.0)] {
+        let mut count = Count::default();
+        let stand = |id: u32, x| Stand { id, owner: 0, kind: Kind::Soldier, cost: 100.0, range: 150.0, x, y: 0.0, isHome: false };
+        count.second(0.0, &[], (0..4).map(|id| stand(id, 3000.0)));
+        let later = |from: u32| (from..stay).map(move |id| stand(id, 3000.0)).chain((10..50).map(move |id| stand(id, 0.0)));
+        count.second(30.0, &[], later(0));
+        count.second(31.0, &[(0, By::Player(1))], later(1));
+        let it = count.total(0);
+        assert_eq!((it.alone, it.leftOver), (0.0, leftOver), "{it:?}")
+    }
+}
+/// What falls before the tenth minute stands apart from what falls later.
+#[test]
+fn the_first_ten_minutes_stand_apart() {
+    let it = war(|_| 530.0, |i| 2.0 * i as f32);
+    let [early, late] = [false, true].map(|late| it.tallies.get(&(0, late)).map_or(0.0, |it| it.lost[0]));
+    assert!(early == 0.0 && late == 2000.0, "{early} {late}")
 }

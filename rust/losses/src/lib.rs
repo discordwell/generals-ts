@@ -2,14 +2,17 @@
 //!
 //! All is in money, by what a thing costs. **His army** are his soldiers on the ground: who can fight and goes where he is told. Buildings, guns and who sits in them, who gathers, builds or hacks, and whatever flies are counted apart.
 //!
-//! - **The fight** is where and when a soldier falls, and **within reach** of it is who stands no farther than `REACH` from there: about as far as a gun shoots and a soldier then goes in some seconds.
+//! - **The fight** is where and when a soldier falls, and **within reach** of it is who stands no farther than `REACH` from there: about as far as a gun shoots and a soldier then goes in some seconds. Whose weapon reaches so far that it and a half are
+//!   more than that is within reach from there, and so are the others from his place: he who fires from behind is not alone.
 //! - **His company** are those of his army who stand within reach, he too, and those who have fallen there in the last `JUST` seconds: or the last ones of every army would fall alone.
 //! - **His army** is what he has anywhere, and who has fallen anywhere in the last `LATELY` seconds: or an army that goes man by man would be one man large each time, and always complete.
-//! - He falls **together** with the others when his company is a fifth of his army. If not, he is **left over** when he has been in such a company not long ago and not far from there, and else he has come **alone**. The share that fell while less than a
-//!   fifth of the army stood within reach is the sum of these two.
+//! - He falls **together** with the others when his company is a fifth of his army. If not, he has come **alone**; but he is **left over** when he has been in such a company not long ago and not far from there, and less than half of it is still
+//!   there: it was beaten, or has gone without him. If more of it is there he holds ground with them, and is no stray. The share of **strays** is who came alone and who was left over.
 //! - He is **outmatched** when the others' soldiers and guns within reach, with those who have just fallen, cost twice as much as his company.
 //! - Who dies of his own shot is neither: he is **spent**, as a shell is.
 //! - **Taken** is what has gone by a shot of his.
+//!
+//! Each number stands for the minutes before the tenth and for those from then on: at first everybody is few.
 
 mod look;
 
@@ -25,6 +28,10 @@ pub const SHARE: f32 = 0.2;
 const NOT_LONG_AGO: f32 = 120.0;
 const NOT_FAR: f32 = 1.5;
 const OUTMATCHED: f32 = 2.0;
+/// Less than this share of his company still there: it was beaten, or has gone.
+const GONE: f32 = 0.5;
+/// Seconds of the match from which on it is late
+pub const LATE: f32 = 600.0;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Kind {
@@ -48,6 +55,8 @@ pub struct Stand {
     pub cost: f32,
     pub x: f32,
     pub y: f32,
+    /// How far his farthest weapon reaches
+    pub range: f32,
     /// In the base of its owner
     pub isHome: bool,
 }
@@ -75,6 +84,15 @@ pub struct Tally {
     pub strayAtHome: f32,
 }
 impl Tally {
+    fn add(&mut self, other: &Tally) {
+        for (sum, it) in self.lost.iter_mut().chain(&mut self.taken).zip(other.lost.iter().chain(&other.taken)) {
+            *sum += it
+        }
+        let sums = [&mut self.spent, &mut self.alone, &mut self.leftOver, &mut self.outmatched, &mut self.atHome, &mut self.strayAtHome];
+        for (sum, it) in sums.into_iter().zip([other.spent, other.alone, other.leftOver, other.outmatched, other.atHome, other.strayAtHome]) {
+            *sum += it
+        }
+    }
     /// The share of his soldiers that fell while less than a fifth of his army stood within reach
     pub fn strays(&self) -> f32 {
         (self.alone + self.leftOver) / (self.lost[Kind::Soldier as usize] + 1.0)
@@ -90,6 +108,14 @@ struct Fallen {
     x: f32,
     y: f32,
     cost: f32,
+    range: f32,
+}
+/// When and where a soldier was last in company, and how large that was
+struct Met {
+    time: f32,
+    x: f32,
+    y: f32,
+    company: f32,
 }
 
 /// Goes by what it is told once a second. It knows no world, so a test can tell it of an army that never was.
@@ -99,9 +125,9 @@ pub struct Count {
     lately: f32,
     stands: BTreeMap<u32, Stand>,
     fallen: Vec<Fallen>,
-    /// When and where each soldier was last in company
-    met: BTreeMap<u32, (f32, f32, f32)>,
-    pub tallies: BTreeMap<u8, Tally>,
+    met: BTreeMap<u32, Met>,
+    /// Of each player before `LATE` and from then on
+    pub tallies: BTreeMap<(u8, bool), Tally>,
 }
 impl Default for Count {
     fn default() -> Self {
@@ -115,11 +141,32 @@ impl Count {
     pub fn with(reach: f32, just: f32, lately: f32) -> Self {
         Count { reach, just, lately, stands: BTreeMap::new(), fallen: Vec::new(), met: BTreeMap::new(), tallies: BTreeMap::new() }
     }
-    /// Who stands within reach of this place, of the army of `owner` or of all the others with their guns, and who has just fallen there
-    fn within(&self, time: f32, x: f32, y: f32, isOne: impl Fn(u8, Kind) -> bool) -> f32 {
-        let standing = self.stands.values().filter(|it| isOne(it.owner, it.kind) && isNear(it.x, it.y, x, y, self.reach)).map(|it| it.cost).sum::<f32>();
-        let fallen = self.fallen.iter().filter(|it| it.time + self.just >= time && isOne(it.owner, Kind::Soldier) && isNear(it.x, it.y, x, y, self.reach));
-        standing + fallen.map(|it| it.cost).sum::<f32>()
+    /// So far the two of them count as in the same fight.
+    fn reach(&self, one: f32, other: f32) -> f32 {
+        let range = 1.5 * if one > other { one } else { other };
+        if range > self.reach { range } else { self.reach }
+    }
+    /// Who of his army stands within reach of him, he too
+    fn standing(&self, him: &Stand, isOne: impl Fn(u8, Kind) -> bool) -> f32 {
+        let isHere = |it: &&Stand| isOne(it.owner, it.kind) && isNear(it.x, it.y, him.x, him.y, self.reach(it.range, him.range));
+        self.stands.values().filter(isHere).map(|it| it.cost).sum::<f32>()
+    }
+    /// And who has just fallen there
+    fn within(&self, time: f32, him: &Stand, isOne: impl Fn(u8, Kind) -> bool) -> f32 {
+        let isHere =
+            |it: &&Fallen| it.time + self.just >= time && isOne(it.owner, Kind::Soldier) && isNear(it.x, it.y, him.x, him.y, self.reach(it.range, him.range));
+        self.standing(him, &isOne) + self.fallen.iter().filter(isHere).map(|it| it.cost).sum::<f32>()
+    }
+    fn tally(&mut self, player: u8, time: f32) -> &mut Tally {
+        self.tallies.entry((player, time >= LATE)).or_default()
+    }
+    /// Of the whole match
+    pub fn total(&self, player: u8) -> Tally {
+        let mut all = self.tallies.get(&(player, false)).cloned().unwrap_or_default();
+        if let Some(late) = self.tallies.get(&(player, true)) {
+            all.add(late)
+        }
+        all
     }
     fn armies(&self) -> BTreeMap<u8, f32> {
         let mut armies = BTreeMap::new();
@@ -140,40 +187,44 @@ impl Count {
             if let By::Player(by) = *by
                 && by != it.owner
             {
-                self.tallies.entry(by).or_default().taken[is] += it.cost
+                self.tally(by, time).taken[is] += it.cost
             }
             if *by == By::Himself {
-                self.tallies.entry(it.owner).or_default().spent += it.cost;
+                self.tally(it.owner, time).spent += it.cost;
                 continue;
             }
             if it.kind != Kind::Soldier {
-                self.tallies.entry(it.owner).or_default().lost[is] += it.cost;
+                self.tally(it.owner, time).lost[is] += it.cost;
                 continue;
             }
-            let company = self.within(time, it.x, it.y, |owner, kind| owner == it.owner && kind == Kind::Soldier);
-            let others = self.within(time, it.x, it.y, |owner, kind| owner != it.owner && matches!(kind, Kind::Soldier | Kind::Gun));
+            let isComrade = |owner, kind| owner == it.owner && kind == Kind::Soldier;
+            let company = self.within(time, &it, isComrade);
+            let others = self.within(time, &it, |owner, kind| owner != it.owner && matches!(kind, Kind::Soldier | Kind::Gun));
+            let isHere = |met: &&Met| met.time + NOT_LONG_AGO >= time && isNear(met.x, met.y, it.x, it.y, self.reach * NOT_FAR);
+            let met = self.met.get(id).filter(isHere).map(|met| met.company);
             let isTogether = company >= SHARE * armies[&it.owner];
-            let isLeft = self.met.get(id).is_some_and(|(when, x, y)| when + NOT_LONG_AGO >= time && isNear(*x, *y, it.x, it.y, self.reach * NOT_FAR));
-            let tally = self.tallies.entry(it.owner).or_default();
+            let isLeft = !isTogether && met.is_some_and(|before| self.standing(&it, isComrade) < GONE * before);
+            let isAlone = !isTogether && met.is_none();
+            let tally = self.tally(it.owner, time);
             tally.lost[is] += it.cost;
-            if !isTogether {
-                *if isLeft { &mut tally.leftOver } else { &mut tally.alone } += it.cost
-            }
+            tally.alone += if isAlone { it.cost } else { 0.0 };
+            tally.leftOver += if isLeft { it.cost } else { 0.0 };
             if others > OUTMATCHED * company {
                 tally.outmatched += it.cost
             }
             if it.isHome {
                 tally.atHome += it.cost;
-                tally.strayAtHome += if isTogether { 0.0 } else { it.cost }
+                tally.strayAtHome += if isAlone || isLeft { it.cost } else { 0.0 }
             }
-            fallen.push(Fallen { owner: it.owner, time, x: it.x, y: it.y, cost: it.cost })
+            fallen.push(Fallen { owner: it.owner, time, x: it.x, y: it.y, cost: it.cost, range: it.range })
         }
         self.fallen.append(&mut fallen);
         self.stands = now.into_iter().map(|it| (it.id, it)).collect();
         let armies = self.armies();
         for it in self.stands.values().filter(|it| it.kind == Kind::Soldier) {
-            if self.within(time, it.x, it.y, |owner, kind| owner == it.owner && kind == Kind::Soldier) >= SHARE * armies[&it.owner] {
-                self.met.insert(it.id, (time, it.x, it.y));
+            let company = self.within(time, it, |owner, kind| owner == it.owner && kind == Kind::Soldier);
+            if company >= SHARE * armies[&it.owner] {
+                self.met.insert(it.id, Met { time, x: it.x, y: it.y, company });
             }
         }
         self.met.retain(|id, _| self.stands.contains_key(id))

@@ -1,10 +1,9 @@
 //! What `Count` has to be told of a running game
 
-use crate::{By, Count, KINDS, Kind, Stand};
+use crate::{By, Count, KINDS, Kind, Stand, Tally};
 use enums::*;
 use object::*;
 use std::collections::BTreeMap;
-use std::fmt::Write;
 use world::{W, World};
 
 /// So far from the middle of his base somebody is still at home.
@@ -54,26 +53,27 @@ impl Losses {
             self.all = stands.iter().map(|it| ObjectID(it.id as i32)).map(|id| (id, before.get(&id).copied().unwrap_or((0, By::Nobody)))).collect()
         }
     }
-    /// A line of JSON for each player
+    /// A line of JSON for each player: what it was in the whole match, and in `late` the part from the tenth minute on
     pub fn lines(&self) -> Vec<String> {
         let line = |player: u8| {
-            let it = self.count.tallies.get(&player).cloned().unwrap_or_default();
-            let all = |of: &[f32]| KINDS.iter().zip(of).map(|((_, name), sum)| format!("\"{name}\":{sum:.0}")).collect::<Vec<_>>().join(",");
-            let mut text = format!("{{\"player\":{player},\"lost\":{{{}}},\"taken\":{{{}}}", all(&it.lost), all(&it.taken));
-            for (name, sum) in [
-                ("spent", it.spent),
-                ("alone", it.alone),
-                ("leftOver", it.leftOver),
-                ("outmatched", it.outmatched),
-                ("atHome", it.atHome),
-                ("strayAtHome", it.strayAtHome),
-            ] {
-                let _ = write!(text, ",\"{name}\":{sum:.0}");
-            }
-            text + "}"
+            let late = self.count.tallies.get(&(player, true)).cloned().unwrap_or_default();
+            format!("{{\"player\":{player},{},\"late\":{{{}}}}}", said(&self.count.total(player)), said(&late))
         };
         self.players.iter().map(line).collect()
     }
+}
+fn said(it: &Tally) -> String {
+    let all = |of: &[f32]| KINDS.iter().zip(of).map(|((_, name), sum)| format!("\"{name}\":{sum:.0}")).collect::<Vec<_>>().join(",");
+    let sums = [
+        ("spent", it.spent),
+        ("alone", it.alone),
+        ("leftOver", it.leftOver),
+        ("outmatched", it.outmatched),
+        ("atHome", it.atHome),
+        ("strayAtHome", it.strayAtHome),
+    ];
+    let sums: String = sums.iter().map(|(name, sum)| format!(",\"{name}\":{sum:.0}")).collect();
+    format!("\"lost\":{{{}}},\"taken\":{{{}}}{sums}", all(&it.lost), all(&it.taken))
 }
 /// When somebody was hurt last, and by whom
 fn lastHurt(w: &W, obj: Obj) -> Option<(u32, By)> {
@@ -98,10 +98,17 @@ fn standsOf(w: &W, players: Players) -> Vec<Stand> {
             let at = w[obj].getPosition();
             let isHome = base.is_some_and(|base| (at.x - base.x) * (at.x - base.x) + (at.y - base.y) * (at.y - base.y) < HOME * HOME);
             let cost = Object::getTemplate(w, obj).m_buildCost as f32;
-            stands.push(Stand { id: w.getID(obj).0 as u32, owner: index, kind, cost, x: at.x, y: at.y, isHome })
+            stands.push(Stand { id: w.getID(obj).0 as u32, owner: index, kind, cost, x: at.x, y: at.y, range: rangeOf(w, obj), isHome })
         }
     }
     stands
+}
+/// Of what he has in hand or could take into it
+fn rangeOf(w: &W, obj: Obj) -> f32 {
+    let weapons = [WeaponSlotType::PRIMARY_WEAPON, WeaponSlotType::SECONDARY_WEAPON, WeaponSlotType::TERTIARY_WEAPON].into_iter();
+    let ranges =
+        weapons.filter_map(|slot| w[obj].m_weaponSet.getWeaponInWeaponSlot(slot)).map(|weapon| rules(w).TheWeaponStore[w[weapon].m_template].m_attackRange);
+    ranges.fold(0.0, |most: f32, it| if it > most { it } else { most })
 }
 /// None: what costs nobody anything, as shells, mines, and those who belong to a building or a mob
 fn kindOf(w: &W, obj: Obj) -> Option<Kind> {
