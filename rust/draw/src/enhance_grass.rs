@@ -32,6 +32,10 @@ Soil grassOf(vec4 kind[4], vec4 live, vec2 at, vec2 dx, vec2 dy, vec4 look, vec2
   vec3 colour = kind[1].rgb + live.y * dry * (dry > 0. ? kind[2].rgb : kind[2].rgb * vec3(.7, 0., -.25));
   colour = mix(vec3(dot(colour, vec3(.3, .59, .11))), colour, .82 + .22 * live.y) * max(.15, 1. + value) * live.z;
   slope *= live.w * kind[3].y * (1. + .3 * tall);
+  // Blades that the wind bows show more of their light side.
+  float bow = lively[MOODS - 1].y * bowAt() * (.5 + .5 * look.z) * (.7 + .5 * tall);
+  colour *= 1. + .05 * bow;
+  slope -= .05 * bow * vec2(.894, .447);
 
   // The thinner it is, the higher have tufts to be that still stand.
   float earth = smoothstep(0., .22, 1.05 * bare - look.z - .1);

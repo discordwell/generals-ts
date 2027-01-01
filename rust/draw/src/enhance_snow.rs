@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use paint::field::{Field, smooth};
 
 use crate::enhance_holes;
+use crate::enhance_wind;
 use crate::gl;
 use crate::ground::Head;
 use crate::model::{Geometry, Model};
@@ -35,7 +36,7 @@ pub const LIES: u32 = 13;
 /// How much of the ground the powder hides that the wind carries over it, where it is thickest
 const VEIL: f32 = 0.34;
 /// Towards where the wind blows: so the drifts behind houses lie where the usual camera sees them.
-const WIND: [f32; 2] = [0.64, -0.77];
+const WIND: [f32; 2] = enhance_wind::OVER_SAND;
 /// A tile of the map of what lies, in texels: that much is worked out at once.
 const TILE: usize = 64;
 const TILES_A_PICTURE: usize = 24;
@@ -418,7 +419,6 @@ fn above(head: &Head, heights: &[u8], [columns, rows]: [usize; 2]) -> Vec<f32> {
 
 /// For enhance_ground.rs: `snowOf` makes snow of our own picture of it, `snowOn` lays it where a picture of the game's is white, and `snowLit` puts the light on both.
 pub const PIXEL: &str = "
-uniform vec4 winter[4]; // the layer of snow, sparks, seconds, how loud tracks are; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
 uniform sampler2D lies; // which way it goes up, how deep, how hard
 float packed = 0.;
 
@@ -484,11 +484,7 @@ vec3 snowLit(vec3 c, vec3 lean) {
   c *= lightOf(up);
   vec3 sight = normalize(winter[1].xyz - world), hue = suns[2].rgb;
   c += max(1. - c, 0.) * hue * pow(max(dot(n, normalize(sight + sun.xyz)), 0.), 40.) * (.05 + .22 * packed);
-  // Powder that the wind carries low over the ground, in long thin veils that come and go
-  vec2 along = vec2(dot(world.xy, WIND), dot(world.xy, vec2(-WIND.y, WIND.x)));
-  float gust = smoothstep(.42, .7, texture(wide, along * .0016 - vec2(winter[0].z * .02, 0.)).z);
-  float veil = texture(wide, vec2(along.x * .0035 - winter[0].z * .07, along.y * .019)).x * texture(wide, vec2(along.x * .012 - winter[0].z * .17, along.y * .052) + .4).y;
-  c = mix(c, winter[2].w * clearSnow(), VEIL * gust * smoothstep(.22, .55, veil));
+  c = mix(c, winter[2].w * clearSnow(), VEIL * veilAt(0.)); // Powder that the wind carries
   if (winter[0].y > 0.) {
     // Single flakes that lie so that they throw the sun to the eye, for as long as that is so. A mesh is three to six points of the picture wide, whatever the distance.
     float point = max(length(right.xy), length(down.xy)), mesh = 3. * exp2(ceil(log2(point)));
@@ -535,10 +531,7 @@ vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
 ";
 
 pub fn pixel() -> String {
-    format!("{PIXEL}{}", enhance_holes::READ)
-        .replace("STEEPEST", &format!("{STEEPEST:.2}"))
-        .replace("WIND", &format!("vec2({:.3}, {:.3})", WIND[0], WIND[1]))
-        .replace("VEIL", &format!("{VEIL:.2}"))
+    format!("{PIXEL}{}", enhance_holes::READ).replace("STEEPEST", &format!("{STEEPEST:.2}")).replace("VEIL", &format!("{VEIL:.2}"))
 }
 
 #[cfg(test)]

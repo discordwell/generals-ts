@@ -12,6 +12,7 @@ use crate::enhance_shore;
 use crate::enhance_snow;
 use crate::enhance_tiles;
 use crate::enhance_tracks::{Pressed, READ};
+use crate::enhance_wind;
 use crate::format::Plain;
 use crate::gl;
 use crate::model::Words;
@@ -53,14 +54,16 @@ const LIVELY: [(Kind, [[f32; 4]; 3]); 6] = [
 const USUAL: usize = 2;
 /// Of the player's own picture so much stays in each way, as a part of what owngrounds.ts says.
 const KEPT: [f32; 3] = [1.0, 1.0, 0.35];
+/// How strong the wind is over sand and grass.
+const WIND: [f32; 3] = [0.0, 1.0, 1.8];
 pub const MOODS: usize = LIVELY.len() + 2;
 
-/// For the shader: as they are, each of `LIVELY`, and the one of `KEPT`. `asked` is `Enhance::lively`, 0 for the usual one.
+/// For the shader: as they are, each of `LIVELY`, and then that of `KEPT` and `WIND`. `asked` is `Enhance::lively`, 0 for the usual one.
 pub fn lively(asked: u32) -> [[f32; 4]; MOODS] {
     let way = if asked == 0 { USUAL } else { asked as usize } - 1;
     std::array::from_fn(|mood| match mood {
         0 => [1.0; 4],
-        mood if mood == MOODS - 1 => [KEPT[way]; 4],
+        mood if mood == MOODS - 1 => [KEPT[way], WIND[way], 0.0, 0.0],
         mood => LIVELY[mood - 1].1[way],
     })
 }
@@ -330,7 +333,16 @@ impl Own {
                     [layer as f32, 1.0 / kind.extent(), number as f32, grain(kind) * class.fine],
                     [r, g, b, class.broad],
                     [u, v, w, back],
-                    [mood(kind) as f32, uneven(class.fine), (class.kind >> 8 & 255) as f32 / 255.0, (kind == Kind::Gravel) as u32 as f32],
+                    [
+                        mood(kind) as f32,
+                        uneven(class.fine),
+                        (class.kind >> 8 & 255) as f32 / 255.0,
+                        match kind {
+                            Kind::Gravel => 1.0,
+                            Kind::Sand | Kind::Dunes => 2.0,
+                            _ => 0.0,
+                        },
+                    ],
                     pressed(Some(kind), false),
                     place,
                 ]
@@ -428,7 +440,7 @@ pub const VERTEX: &str = "
 
 /// A class is six texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
 /// enhance_grass.rs says; its place in `lively`, `uneven`, how much of the player's own picture stays, and whether that is
-/// uneven itself; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it.
+/// uneven itself and single stones of ours lie on it, 1, or the wind carries it, 2; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it.
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
@@ -437,6 +449,7 @@ uniform highp sampler2DArray slopes;
 uniform sampler2D wide;
 uniform vec4 sun; // towards it, and how much of the light on level ground is its own
 uniform vec4 lively[MOODS]; // `LIVELY`
+uniform vec4 winter[4]; // the layer of snow, sparks, seconds, how loud tracks are; the eye; what clear air makes of the light, and how bright snow is; one over the size of `lies` and its border
 
 struct Soil { vec3 colour; vec3 lean; float height; float snow; };
 vec3 up, right, down;
@@ -456,6 +469,7 @@ vec2 anywhere(vec2 patch2) {
 }
 vec2 shift(float k) { return anywhere(vec2(k, 7.)); }
 
+WIND
 GRASS
 
 SNOW
@@ -481,7 +495,7 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   }
   if (kept > 0.) {
     // Its colours and spots are in the player's picture already. Ours has what that is too coarse for, and on gravel its single stones lie on it.
-    float stone = kind[3].w * smoothstep(.74, .8, look.z);
+    float stone = kind[3].w == 1. ? smoothstep(.74, .8, look.z) : 0.;
     soil.colour = mix(soil.colour, kind[1].rgb * clamp(1. + 1.5 * (look.x * 2. - 1.) * kind[0].w, .8, 1.12), stone);
     kept *= 1. - .75 * stone;
     vec3 colour = theirs.colour * max(.15, 1. + 1.7 * live.x * kind[0].w * (look.x * 2. - 1.)) * live.z;
@@ -489,6 +503,11 @@ Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
     soil.lean = soil.lean * (1. + stone) + kept * theirs.lean;
   }
   if (layer == winter[0].x) snowOf(soil, look.y);
+  if (kind[3].w == 2.) {
+    float veil = .5 * lively[MOODS - 1].y * veilAt(2.5);
+    soil.colour += veil * .16 * (soil.colour + .1);
+    soil.lean *= 1. - .6 * veil;
+  }
   return soil;
 }
 TILES
@@ -497,7 +516,7 @@ Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
   float kept = kind[3].z * lively[MOODS - 1].x;
   vec3 around;
   Soil theirs;
-  if (kind[0].x < 0. || kept > 0.) theirs = theirsAt(tiles, tile, tileRight, tileDown, kind[0].z < 0. ? vec4(0.) : texelFetch(classes, ivec2(5, int(kind[0].z)), 0), kind[0].x < 0. || kind[3].w > 0., around);
+  if (kind[0].x < 0. || kept > 0.) theirs = theirsAt(tiles, tile, tileRight, tileDown, kind[0].z < 0. ? vec4(0.) : texelFetch(classes, ivec2(5, int(kind[0].z)), 0), kind[0].x < 0. || kind[3].w == 1., around);
   if (kind[0].x >= 0.) return ours(kind, kind[0].x, theirs, kept);
   if (kind[0].x > -2.) return theirs;
   return snowOn(theirs, around, ours(kind, -2. - kind[0].x, theirs, 0.));
@@ -544,6 +563,7 @@ pub fn pixel() -> String {
         .replace("GRASS", &enhance_grass::pixel())
         .replace("TILES", &enhance_tiles::pixel())
         .replace("SHORE", enhance_shore::PIXEL)
+        .replace("WIND\n", &enhance_wind::pixel())
         .replace("MOODS", &MOODS.to_string())
 }
 
