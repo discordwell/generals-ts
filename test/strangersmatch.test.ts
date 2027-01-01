@@ -116,6 +116,17 @@ test('what others write in a match of the machine is as clean as in a room', () 
   assert.deepEqual(line.events(), ['well played', 'a b'].map(text => ({ kind: 'chat', slot: 1, name: 'Fred', text })))
 })
 
+test('when the machine has died in a pause, or the match has gone back out of one, the page no longer says that it is paused', () => {
+  const { hosted, say } = page(), letters = new Letters(0, { across: 400, cells: 100 }, hosted), line = new GuestLine(0, hosted, letters, () => -1, new Map())
+  say({ news: { first: 0, list: [toBytes(newsBlock, setup), toBytes(newsBlock, { kind: 'pause', is: true, name: 'Fred', seconds: 180 })] } })
+  line.step(2)
+  assert.equal(line.stands?.why, 'pause')
+  say({ news: { first: 2, list: [toBytes(newsBlock, setup)] } })
+  line.step(3)
+  assert.equal(line.stands, null)
+  assert.deepEqual(line.events().map(({ kind }) => kind), ['held', 'goes on'])
+})
+
 test('news from far ahead are not kept', () => {
   const { hosted, say } = page(), list = Array.from({ length: 64 }, () => new Uint8Array(1000))
   for (let n = 1; n < 1000; n++) say({ news: { first: 64 * n, list } })

@@ -107,6 +107,11 @@ impl Setup {
         self.seats[who].name = name.into();
         Some(who)
     }
+    /// Whether the other one is a later match of the same room, which the relay names CODE-1, CODE-2 and so on. When the room wants that one nobody is left in this one.
+    pub fn isBefore(&self, other: &Setup) -> bool {
+        let parts = |name: &str| name.rsplit_once('-').and_then(|(room, number)| Some((room.to_string(), number.parse::<u32>().ok()?)));
+        parts(&self.name).zip(parts(&other.name)).is_some_and(|((room, number), (other, next))| room == other && next > number)
+    }
     /// The settings as every page may know them: without the seed, from which all that is left to chance could be worked out.
     pub fn openSettings(&self) -> String {
         self.settings.split_inclusive(';').map(|pair| if pair.starts_with("SD=") { "SD=0;" } else { pair }).collect()
@@ -130,6 +135,14 @@ mod tests {
             setup.unseat(&[ticket; 16]);
         }
         assert_eq!(setup.seats.len(), 5)
+    }
+    #[test]
+    fn only_a_later_match_of_the_same_room_ends_one() {
+        let of = |name: &str| Setup { name: name.into(), ..Default::default() };
+        assert!(of("abcd-1").isBefore(&of("abcd-2")) && of("ab-cd-9").isBefore(&of("ab-cd-12")));
+        for (old, next) in [("abcd-2", "abcd-2"), ("abcd-3", "abcd-2"), ("abcd-1", "efgh-2"), ("own", "own-2")] {
+            assert!(!of(old).isBefore(&of(next)), "{old} {next}")
+        }
     }
     #[test]
     fn whoever_has_another_ticket_keeps_his_place_and_is_the_host_if_he_was() {

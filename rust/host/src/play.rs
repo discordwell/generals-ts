@@ -42,7 +42,7 @@ const WAITS_AGAIN: Duration = Duration::from_secs(10);
 /// For so long the match is still there when it is over, for those whose line has just broken off.
 const LINGERS: Duration = Duration::from_secs(60);
 /// With nobody there it ends after so long: a house may have no line for a while, or no power.
-const ALONE: Duration = Duration::from_secs(1800);
+pub const ALONE: Duration = Duration::from_secs(1800);
 /// Lines of chat at once, and seconds until there is one more
 const LINES: f64 = 5.0;
 const LINE: f64 = 2.0;
@@ -134,6 +134,8 @@ struct Later {
     /// So far it shall come, and so far it has
     target: u32,
     step: u32,
+    /// Since when they have seen the end
+    overAt: Option<Instant>,
     /// What is told to all of them when it has come to this step
     news: VecDeque<(u32, Vec<u8>)>,
 }
@@ -291,7 +293,7 @@ impl Play {
             // They are few, and a moment later is no matter to them.
             let threads = (game.world.threads.count() / 4).max(1);
             let before = (!isNew).then(|| (place.folder.into(), target));
-            Later { late: Late::begin(place.files.clone(), setup.clone(), threads, before), delay, target, step: target, news: VecDeque::new() }
+            Later { late: Late::begin(place.files.clone(), setup.clone(), threads, before), delay, target, step: target, overAt: None, news: VecDeque::new() }
         });
         if later.is_some() {
             seats.iter_mut().filter(|it| it.player.is_none()).for_each(|it| it.isLate = true)
@@ -387,10 +389,9 @@ impl Play {
             }
             if let Phase::Over { since } = self.phase
                 && since.elapsed() > LINGERS
-                && self
-                    .later
-                    .as_ref()
-                    .is_none_or(|it| it.step >= self.step || since.elapsed() > LINGERS * 2 + Duration::from_secs(u64::from(self.setup.watchDelay)))
+                && self.later.as_ref().is_none_or(|it| {
+                    it.overAt.is_some_and(|at| at.elapsed() > LINGERS) || since.elapsed() > LINGERS * 3 + Duration::from_secs(u64::from(self.setup.watchDelay))
+                })
             {
                 break;
             }
@@ -526,8 +527,8 @@ impl Play {
                 }
                 self.write(&Entry::Name(seat))
             }
-            // Who still looks at the end of this one is told that it is over, and comes to the next.
-            Wish::Begin(next) if matches!(self.phase, Phase::Over { .. }) => (self.isEnded, self.next) = (true, Some(next)),
+            // Who still looks at the end of this one is told that it is over, and comes to the next. A program that has ended meanwhile may not know that it was over.
+            Wish::Begin(next) if matches!(self.phase, Phase::Over { .. }) || self.setup.isBefore(&next.setup) => (self.isEnded, self.next) = (true, Some(next)),
             Wish::Order { of, slot, bytes } if of == self.setup.name => {
                 let order = self.game.players.get(usize::from(slot)).copied().flatten().and_then(|player| orders::fromBytes(&self.game.rules, player, &bytes));
                 self.orders.extend(order)
@@ -636,10 +637,16 @@ impl Play {
             person.tell(&News::Score(score))
         }
         if isLate {
+            // What is told at a step that they have all passed nobody tells once more.
+            if self.later.as_ref().is_some_and(|it| it.overAt.is_some()) {
+                self.tellScore(who)
+            }
             return;
         }
+        // A page that has been here before knows who was gone then, and has to hear that he is back.
+        let knows = person.hasHeard();
         for (seat, other) in self.seats.iter().zip(&self.setup.seats) {
-            if other.slot != WATCHER && seat.is != Is::Here {
+            if other.slot != WATCHER && (knows || seat.is != Is::Here) {
                 person.tell(&News::Seat { slot: other.slot, is: seat.is })
             }
         }
@@ -652,9 +659,12 @@ impl Play {
             self.people.all[who].tell(&News::Waits(&self.waits))
         }
         if let Phase::Over { .. } = self.phase {
-            let news = News::Over { seconds: self.step / self.setup.steps, scores: &self.game.scores(&self.outAt) };
-            self.people.all[who].tell(&news)
+            self.tellScore(who)
         }
+    }
+    fn tellScore(&mut self, who: usize) {
+        let news = News::Over { seconds: self.step / self.setup.steps, scores: &self.game.scores(&self.outAt) };
+        self.people.all[who].tell(&news)
     }
     fn ground(&self) -> Ground {
         let door = self.door.read().expect("nobody breaks off while he changes it");
@@ -1099,13 +1109,16 @@ impl Play {
         let isOver = matches!(self.phase, Phase::Over { .. });
         let Some(later) = &mut self.later else { return };
         let end = if isOver { self.step } else { self.step.saturating_sub(later.delay) };
-        // Behind by more than that, after the other machine has gone on with the match, it catches up.
+        // Behind by more than that it catches up: after the other machine has gone on with the match, and when it is over, since then there is nobody left whom they could tell anything and all others wait for them.
         let goes = if end > later.target + 2 * steps { 2 } else { 1 };
         let stands = later.target >= end;
         later.target = end.min(later.target + goes * self.setup.steps / self.game.rate());
         let mut packets = Vec::new();
         if let Some(done) = later.late.take() {
             later.step = done.step;
+            if isOver && later.step >= self.step {
+                later.overAt.get_or_insert(now);
+            }
             while later.news.front().is_some_and(|(step, _)| *step <= done.step) {
                 let Some((_, news)) = later.news.pop_front() else { break };
                 let all = self.people.all.iter_mut().zip(&self.seats).filter(|(person, seat)| seat.isLate && person.life.is_some());

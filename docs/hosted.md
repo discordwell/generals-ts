@@ -123,7 +123,7 @@ Nothing else gives way. When thirty are too many as well the clock falls behind,
 ## Who watches
 
 Who watches the match as it is has letters of his own and sees everything. When the room says that they see it later, so that nobody can tell a player anything of use, the same match runs a second time in the program (`late.rs`), so many seconds behind, out of the same orders and on threads of its own. So they look where they
-like and come and go, and the match that is played never waits for theirs. What is told beside the letters, who is out and who has won, comes to them as late.
+like and come and go, and the match that is played never waits for theirs. What is told beside the letters, who is out and who has won, comes to them as late. When the match is over they see the rest of it twice as fast, and have a minute for the score behind it.
 
 ## Nobody takes more than his part
 
@@ -134,7 +134,8 @@ Whatever a guest sends is read as bytes that may be anything. What is no packet 
 - What his units may cost (`hand.rs`): to send 1,000 units somewhere takes the machine nearly three times as long as to send 15, and whoever does either at the speed of a hand never notices a limit. Whoever gives sixty such orders a second waits, and of those that wait only the newest counts. Without that one of them alone would hold up the clock of all.
 - Everything anew, by another page or because he asks for it: eight times at once, and then once in two seconds.
 - What he does not confirm is kept up to a thousand pieces. Behind that he is told the match anew when he comes.
-- At the door 400 may stand who have not said yet who they are, five seconds at most. One more, and the one goes who has stood there the longest, of those from where the most come.
+- At the door 400 may stand who have not said yet who they are, five seconds at most. One more, and the one goes who has stood there the longest, of those from where the most come. From where somebody comes who was led on by the relay that one says: whoever has said the key is believed.
+- Who says that he is the relay or the second machine may send as much as he likes when he has said the key. Before that not more than 8 KB are read of him.
 - A fault in his letters is his alone: they begin anew. For that the program is built so that it can catch one (`unwinds` in its `Cargo.toml`).
 
 ## Two machines
@@ -143,12 +144,13 @@ The second machine follows the first one (`stand.rs`). It gets the orders of eac
 sums of their states.
 
 When the first one dies, the pages hear nothing for two seconds and knock at the next address. **They decide who leads:** the second one goes on when it hears nothing of the first one itself and more than half of those who were there have knocked. It has every step but perhaps the last, knows of everybody how many of his orders have counted,
-and so none is lost and none counts twice.
+and so none is lost and none counts twice. Where the first one had confirmed more to a page than the second one has heard of, as in a pause, the second one waits three seconds for what is missing and then goes on with what is there.
 
 - A first machine that lives and has only lost its line stands still without its guests, asks the other one whether it leads, and follows it then. So there are never two matches.
 - **A program that has ended in the middle** starts again, finds the match on its disk (the orders of all steps, and the last states), runs it to the last step that was written down and waits for the guests like the second machine.
 - **A fault that comes again:** the two do the same, so a fault of the program ends both at the same step, and again after each start. What is known of it is written down beside the match (`faults.rs`). Was it an order, the same step is played again without it, and nobody loses anything. Else the last two seconds go on with other random numbers and without orders, and when it stops soon after that ten seconds, then a minute and more.
 - **Who stops the engine by an order again and again** is not heard any more: the second time if it was surely his, the third time if others had given orders in the same step. A computer plays for him to the end, and the others see that as of anybody who is gone. A stop in a step without orders counts for nobody.
+- **A match to which nobody comes back** is over after half an hour, and at once when its room wants the next one: the relay may have ended it while the machine was not there to hear it.
 - Without a second machine the one keeps the state itself, each minute.
 - `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
 

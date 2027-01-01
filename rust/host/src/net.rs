@@ -3,7 +3,7 @@
 //! It stands in the open net. A stranger gets a short answer or none, has five seconds to say who he is, and takes no more than his few connections. There are no files here, and nothing that could hand one out.
 
 use crate::websocket::{self, Came, Incoming};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::os::fd::{AsRawFd, RawFd};
@@ -45,7 +45,7 @@ enum Job {
 
 #[derive(Clone, Default)]
 pub struct Options {
-    /// Whoever comes from these machines, or from this one, is a proxy and says who has come to it.
+    /// Whoever comes from these machines, from this one, or from one from which a relay with the key has come, says who has come to it.
     pub proxies: Vec<IpAddr>,
     /// The longest message of a guest, and of whoever comes at a path of ours
     pub most: usize,
@@ -153,6 +153,8 @@ struct Connection {
     heardAt: Instant,
     isAsked: bool,
     isOurs: bool,
+    /// The relay, if he knows the key
+    isRelay: bool,
     /// The head of his request as far as it is here. None: he is a WebSocket.
     head: Option<Vec<u8>>,
     incoming: Incoming,
@@ -163,6 +165,12 @@ struct Connection {
     ends: Option<Instant>,
     budget: f64,
     budgetAt: Instant,
+}
+impl Connection {
+    /// Nothing more is read of him now. Whoever says that he is one of ours may send much, but not before he has said the key: until then it stays with him.
+    fn waits(&self) -> bool {
+        self.budget < 0.0 || self.isOurs && !self.link.isKnown.load(Relaxed) && self.incoming.len() > HEAD
+    }
 }
 struct All {
     listener: TcpListener,
@@ -182,7 +190,7 @@ impl All {
         loop {
             let (mut fds, mut whose) = (vec![row(self.woken.as_raw_fd(), IN), row(self.listener.as_raw_fd(), IN)], Vec::with_capacity(self.links.len()));
             for (number, it) in &self.links {
-                let reads = if it.budget >= 0.0 { IN } else { 0 };
+                let reads = if it.waits() { 0 } else { IN };
                 fds.push(row(it.socket.as_raw_fd(), reads | if it.out.is_empty() { 0 } else { OUT }));
                 whose.push(*number)
             }
@@ -254,6 +262,7 @@ impl All {
                 heardAt: now,
                 isAsked: false,
                 isOurs: false,
+                isRelay: false,
                 head: Some(Vec::new()),
                 incoming: Incoming::default(),
                 out: Default::default(),
@@ -298,7 +307,7 @@ impl All {
     fn read(&mut self, number: Number, now: Instant) {
         let mut piece = [0; 0x4000];
         loop {
-            let Some(it) = self.links.get_mut(&number).filter(|it| it.budget >= 0.0) else { return };
+            let Some(it) = self.links.get_mut(&number).filter(|it| !it.waits()) else { return };
             match it.socket.read(&mut piece) {
                 Ok(0) => return self.end(number),
                 Ok(count) => {
@@ -327,7 +336,7 @@ impl All {
         let Some(it) = self.links.get_mut(&number) else { return };
         let most = if it.isOurs { WAITING_OF_OURS } else { self.options.most };
         let all = it.incoming.take(piece, most, false);
-        it.budget = if it.isOurs { BURST } else { it.budget - COST * all.len() as f64 };
+        it.budget = if it.isOurs && it.link.isKnown.load(Relaxed) { BURST } else { it.budget - COST * all.len() as f64 };
         let isOver = it.ends.is_some();
         for came in all {
             match came {
@@ -343,6 +352,7 @@ impl All {
     }
     /// Reads the request with which he comes.
     fn greet(&mut self, number: Number, now: Instant) {
+        let relays: BTreeSet<String> = self.links.values().filter(|it| it.isRelay && it.link.isKnown.load(Relaxed)).map(|it| it.address.clone()).collect();
         let Some(it) = self.links.get_mut(&number) else { return };
         let Some(head) = &it.head else { return };
         let Some(end) = head.windows(4).position(|four| four == b"\r\n\r\n") else {
@@ -359,11 +369,15 @@ impl All {
         let headers: Vec<(String, &str)> =
             lines.filter_map(|line| line.split_once(':')).map(|(name, value)| (name.to_ascii_lowercase(), value.trim())).collect();
         let header = |name: &str| headers.iter().find(|(it, _)| it == name).map_or("", |(_, value)| *value);
-        if self.options.proxies.iter().any(|proxy| proxy.to_string() == it.address) || it.address == "127.0.0.1" || it.address == "::1" {
-            // What stands in front anybody can have written, so the last entry counts.
-            let said = header("x-forwarded-for").split(',').map(str::trim).rfind(|it| it.parse::<IpAddr>().is_ok_and(|it| !it.is_loopback()));
-            it.address = said.unwrap_or(&it.address).into()
+        // Whoever stands between says at the end of the line who has come to him. What stands in front of a stranger's address anybody can have written.
+        let mut before = header("x-forwarded-for").split(',').map(str::trim).filter(|it| it.parse::<IpAddr>().is_ok()).rev();
+        let mut address = it.address.as_str();
+        while (self.options.proxies.iter().any(|proxy| proxy.to_string() == address) || relays.contains(address) || address == "127.0.0.1" || address == "::1")
+            && let Some(other) = before.next()
+        {
+            address = other
         }
+        it.address = address.into();
         let isOpen = self.isOpen.load(Relaxed);
         let isUpgrade = method == "GET" && header("upgrade").eq_ignore_ascii_case("websocket") && header("sec-websocket-version") == "13";
         let key = header("sec-websocket-key");
@@ -393,7 +407,7 @@ impl All {
             it.ends = Some(now + ENDS);
             return self.write(number);
         }
-        it.isOurs = isOurs;
+        (it.isOurs, it.isRelay) = (isOurs, isOurs && path != self.options.ofLeader);
         let accepted = websocket::acceptance(key);
         let hello = format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accepted}\r\n\r\n");
         it.link.waiting.fetch_add(hello.len(), Relaxed);

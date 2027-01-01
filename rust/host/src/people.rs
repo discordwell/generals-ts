@@ -27,6 +27,9 @@ const ANEWS: f64 = 0.5;
 const KEPT: usize = 1000;
 /// Confirmations that nobody has taken yet. Each names the 64 letters before it, so the last of them say it all.
 const CONFIRMED: usize = 64;
+/// A block that does not come although later ones do, for so long and in so many packets: his page no longer sends it, since the machine that has led before had it and could not tell this one any more. Else he would never be heard again.
+const MISSING: Duration = Duration::from_secs(3);
+const MISSED: u32 = 4;
 /// Milliseconds after which a page that has not said of a letter that it came counts as one that hears nothing.
 const SILENT: f64 = 5000.0;
 
@@ -59,6 +62,8 @@ pub struct Person {
     pub slot: u8,
     /// The page that he has open. None: he has never been here.
     pub life: Option<u32>,
+    /// This program has told that page what match this is.
+    isMet: bool,
     lines: BTreeMap<u8, Link>,
     turn: u8,
     /// When he was here last, with letters that came
@@ -92,6 +97,8 @@ pub struct Person {
     /// So many of his blocks are here, and those that came too early
     pub heard: u32,
     early: BTreeMap<u32, UpBlock>,
+    /// Since when one is missing, and in how many packets there were later ones
+    gap: Option<(Instant, u32)>,
     talk: Measure,
     owes: Option<Instant>,
     ping: Option<(u32, Instant)>,
@@ -102,6 +109,7 @@ impl Person {
             ticket,
             slot,
             life: None,
+            isMet: false,
             lines: BTreeMap::new(),
             turn: 0,
             goneAt: now,
@@ -122,6 +130,7 @@ impl Person {
             isForgotten: false,
             heard: 0,
             early: BTreeMap::new(),
+            gap: None,
             talk: Measure::new(TALK, TALKS, now),
             owes: None,
             ping: None,
@@ -144,6 +153,10 @@ impl Person {
         let knowsWhom = self.setupAt.is_none_or(|at| self.newsFirst > at);
         self.isHere() && self.isHeard && knowsWhom
     }
+    /// His page has had news of this match already, from this program or from another one.
+    pub fn hasHeard(&self) -> bool {
+        self.newsFirst > 0
+    }
     pub fn tellSetup(&mut self, setup: &News) {
         self.tell(setup);
         self.setupAt = Some(self.newsFirst + self.news.len() as u32 - 1)
@@ -155,6 +168,7 @@ impl Person {
         if self.news.len() >= KEPT {
             self.news.clear();
             self.newsFirst = 0;
+            self.isMet = false;
             self.isForgotten = true
         }
         if !self.isForgotten {
@@ -250,6 +264,9 @@ impl Person {
             self.isReady = true
         }
         if let Some((first, blocks)) = up.blocks {
+            if !blocks.is_empty() {
+                self.seeWhatIsMissing(first, at)
+            }
             for (number, block) in (first..).zip(blocks) {
                 if number >= self.heard && number - self.heard < EARLY {
                     self.early.insert(number, block);
@@ -265,6 +282,18 @@ impl Person {
             self.heard += 1
         }
         said
+    }
+    /// `first`: the first block of a packet. What a page has not been told to be here it sends again and again, the oldest first.
+    fn seeWhatIsMissing(&mut self, first: u32, at: Instant) {
+        let next = self.early.first_key_value().map_or(first, |(early, _)| first.min(*early));
+        if next <= self.heard {
+            return self.gap = None;
+        }
+        let (since, count) = self.gap.unwrap_or((at, 0));
+        self.gap = Some((since, count + 1));
+        if count + 1 >= MISSED && at.saturating_duration_since(since) > MISSING {
+            (self.heard, self.gap) = (next, None)
+        }
     }
 }
 
@@ -437,14 +466,16 @@ impl People {
             link.know();
             person.lines.insert(*number, link.clone());
         }
-        // Of a page that this program has never seen, `heard` is what the log says when it is of another program: see play.rs.
-        let isNew = person.life != Some(hello.life) || person.news.is_empty() && person.newsFirst == 0;
+        // Of a page that this program has never seen, `heard` is what the log says when it is of another program: see play.rs. What others have been told before he came is not news for him: all of it is told him now.
+        let isNew = person.life != Some(hello.life) || !person.isMet;
         if isNew {
             if person.life != Some(hello.life) {
                 person.heard = 0
             }
             person.life = Some(hello.life);
+            person.isMet = true;
             person.early.clear();
+            person.gap = None;
             person.news.clear();
             person.newsFirst = hello.news;
             person.isForgotten = false;

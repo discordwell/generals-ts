@@ -6,10 +6,11 @@ use crate::ill::{Dice, spoil};
 use crate::log::Entry;
 use crate::net::{Event, Net, Options};
 use crate::robots::{Single, open};
-use crate::tests::{Table, hello, ticket};
+use crate::tests::{KEY, Table, hello, ticket};
 use crate::{GUESTS, SPARE, STEER};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::net::TcpStream;
+use std::sync::Mutex;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
@@ -154,22 +155,74 @@ fn a_line_that_is_over_is_closed_also_when_he_does_not_read() {
     panic!("it is still open")
 }
 
+/// One after the other, or the system has no lines left for this program.
+static CROWDS: Mutex<()> = Mutex::new(());
+fn house(number: usize) -> String {
+    format!("192.0.2.{number}")
+}
+/// Opens a line at this path for somebody from this address.
+fn asks(table: &Table, path: &str, from: &str) -> TcpStream {
+    let mut socket = TcpStream::connect(table.address()).expect("it listens");
+    let asked = "Upgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==";
+    write!(socket, "GET {path} HTTP/1.1\r\nX-Forwarded-For: {from}\r\n{asked}\r\n\r\n").expect("it takes it");
+    socket
+}
 #[test]
 fn a_crowd_of_strangers_shuts_nobody_out() {
+    let _one = CROWDS.lock();
     let mut table = Table::new();
-    let stranger = |number: usize| {
-        let mut socket = TcpStream::connect(table.address()).expect("it listens");
-        let from = 1 + number % 5;
-        write!(
-            socket,
-            "GET {GUESTS}{number:032x}0 HTTP/1.1\r\nX-Forwarded-For: 192.0.2.{from}\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
-        )
-        .expect("it takes it");
-        socket
-    };
+    let stranger = |number: usize| asks(&table, &format!("{GUESTS}{number:032x}0"), &house(1 + number % 5));
     let crowd: Vec<TcpStream> = (0..400).map(stranger).collect();
     table.run(100);
     let _page = table.page('a', 0, 1, (0, Vec::new()));
     assert_eq!(table.said, ["0 comes"]);
+    drop(crowd)
+}
+
+/// Who says that he is the relay or the second machine may send whole states, but not before he has said the key.
+#[test]
+fn who_has_no_key_cannot_fill_the_memory() {
+    let mut table = Table::new();
+    let large = crate::websocket::masked(&vec![0; 20 << 20], [1, 2, 3, 4]);
+    let taken = [None, Some(KEY)].map(|key| {
+        let before = table.net.up.load(Relaxed);
+        let (mut socket, large) = (asks(&table, STEER, ""), large.clone());
+        let writes = std::thread::spawn(move || {
+            let _ = key.map(|key| socket.write_all(&crate::websocket::masked(key.as_bytes(), [0; 4])));
+            let _ = socket.set_write_timeout(Some(Duration::from_secs(1)));
+            let _ = socket.write_all(&large);
+            std::thread::sleep(Duration::from_secs(1))
+        });
+        table.run(1500);
+        writes.join().expect("it ends");
+        table.net.up.load(Relaxed) - before
+    });
+    assert!(taken[0] < 100_000 && taken[1] > 20 << 20, "{taken:?}")
+}
+
+/// All guests come over the relay. One who opens line after line there must not use up the places of the others.
+#[test]
+fn the_relay_says_who_comes_over_it_and_one_of_them_shuts_nobody_out() {
+    let _one = CROWDS.lock();
+    // Of those that are for examples
+    let (one, two, other, relayed) = (house(1), house(2), house(9), house(7));
+    let mut table = Table::new();
+    let mut relay = asks(&table, STEER, &relayed);
+    relay.write_all(&crate::websocket::masked(KEY.as_bytes(), [0; 4])).expect("it takes it");
+    table.run(60);
+    let guest = |table: &Table, number: usize, from: &str| asks(table, &format!("{GUESTS}{number:032x}0"), from);
+    let crowd: Vec<TcpStream> = (0..130).map(|number| guest(&table, number, &format!("{one}, {relayed}"))).collect();
+    table.run(60);
+    let mut answer = |from: &str| {
+        let (mut socket, mut piece) = (guest(&table, 999, from), [0; 12]);
+        table.run(60);
+        let _ = socket.set_read_timeout(Some(Duration::from_secs(1)));
+        let _ = socket.read_exact(&mut piece);
+        String::from_utf8_lossy(&piece).into_owned()
+    };
+    assert_eq!(answer(&format!("{one}, {relayed}")), "HTTP/1.1 429");
+    assert_eq!(answer(&format!("{two}, {relayed}")), "HTTP/1.1 101");
+    // Anybody can write such a line, but not that he comes from the relay.
+    assert_eq!(answer(&format!("{other}, {one}")), "HTTP/1.1 429");
     drop(crowd)
 }

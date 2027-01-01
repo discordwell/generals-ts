@@ -88,6 +88,8 @@ pub struct Told {
     pub now: u32,
     /// Milliseconds from an order to the letter that says it has counted
     pub orders: Vec<f64>,
+    /// Orders that nobody has confirmed in the end
+    pub waiting: usize,
     /// Milliseconds between two letters, the longest of them, and how often more than 250
     pub longest: f64,
     pub stood: u32,
@@ -430,6 +432,7 @@ impl Guest {
         }
         self.told.things = self.eyes.as_ref().map_or(0, |eyes| eyes.shown.len());
         self.told.own = self.army().len();
+        self.told.waiting = self.blocks.len();
         self.told
     }
 }
@@ -501,7 +504,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
     all.sort_by_key(|(i, _)| *i);
     for (i, told) in &mut all {
         println!(
-            "guest {i}: as far as {:.1} s; {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100; stood still {} times, {:.0} ms at most; came back {:?}; heard {:?}{}{}{}",
+            "guest {i}: as far as {:.1} s; {} letters, {} bytes each, {} rows, {:.2} ms to read one, {} spoilt; {} things, {} units of his own; an order counts after {:.0} ms, {:.0} in 95 of 100, {} not yet; stood still {} times, {:.0} ms at most; came back {:?}; heard {:?}{}{}{}",
             f64::from(told.at) / 1000.0,
             told.letters,
             told.bytes / u64::from(told.letters.max(1)),
@@ -512,6 +515,7 @@ pub fn guests(words: &Words) -> Result<(), String> {
             told.own,
             middle(&mut told.orders, 0.5),
             middle(&mut told.orders, 0.95),
+            told.waiting,
             told.stood,
             told.longest,
             told.back.iter().map(|it| *it as u32).collect::<Vec<_>>(),

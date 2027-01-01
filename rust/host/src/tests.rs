@@ -12,7 +12,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::time::{Duration, Instant};
 
-const KEY: &str = "0123456789abcdef0123456789abcdef";
+pub const KEY: &str = "0123456789abcdef0123456789abcdef";
 
 pub struct Table {
     pub net: Net,
@@ -276,4 +276,36 @@ fn who_says_too_much_is_heard_slowly_and_nobody_else_waits() {
     let count = |table: &Table| table.said.iter().filter(|it| *it == "0: x").count();
     assert!(table.said.contains(&"1: me too".into()));
     assert!((300..=500).contains(&count(&table)), "{}", count(&table))
+}
+
+/// What others were told before he came stood in his way: he was not told what match it is, and heard nothing of it until as much had been said as he knew already. So he never saw the score.
+#[test]
+fn who_comes_last_to_the_second_machine_is_told_everything_like_the_first() {
+    let mut second = Table::new();
+    let person = &mut second.people.all[2];
+    (person.life, person.heard) = (Some(5), 0);
+    (0..3).for_each(|_| person.tell(&News::Seat { slot: 1, is: Is::Gone }));
+    let mut line = open(&second.address(), &"a".repeat(32), 0).expect("it listens");
+    line.send(&Up { hello: Some(Hello { ticket: ticket(2), life: 5, series: 0, news: 57 }), ..Default::default() }.write());
+    second.run(60);
+    assert_eq!(second.said, ["2 comes"]);
+    let first = line.take().0.iter().filter_map(|bytes| Down::read(bytes).ok()?.news.map(|(first, _)| first)).next();
+    assert_eq!(first, Some(57))
+}
+
+/// The machine that has led before had told him of more blocks than the second one has heard of: in a pause nothing is written down, and the line between the two may be longer than his. He was not heard any more until the match was over.
+#[test]
+fn whoever_has_been_told_more_than_the_second_machine_knows_is_heard_there_all_the_same() {
+    for first in [3, 200] {
+        let mut second = Table::new();
+        (second.people.all[2].life, second.people.all[2].heard) = (Some(5), 1);
+        let mut line = second.page('b', 2, 5, (first, vec![chat("go"), chat("on")]));
+        let began = Instant::now();
+        while second.said.len() < 3 && began.elapsed() < Duration::from_secs(6) {
+            line.send(&Up { blocks: Some((first, vec![chat("go"), chat("on")])), ..Default::default() }.write());
+            second.run(300)
+        }
+        assert_eq!(second.said, ["2 comes", "2: go", "2: on"]);
+        assert!(began.elapsed() > Duration::from_secs(2), "one that is only late is waited for")
+    }
 }

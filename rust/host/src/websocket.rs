@@ -109,6 +109,10 @@ pub struct Incoming {
     parts: Option<Vec<u8>>,
 }
 impl Incoming {
+    /// Bytes of a message that is not whole yet
+    pub fn len(&self) -> usize {
+        self.bytes.len() + self.parts.as_ref().map_or(0, Vec::len)
+    }
     /// `isClient`: what comes here is what a server sends, without masks. No message may be longer than `most`.
     pub fn take(&mut self, piece: &[u8], most: usize, isClient: bool) -> Vec<Came> {
         self.bytes.extend_from_slice(piece);

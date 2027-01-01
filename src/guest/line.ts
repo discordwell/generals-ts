@@ -91,6 +91,9 @@ export class GuestLine implements Line {
         this.letters.isOver = true
         break
       case 'setup':
+        // Whether the clock stands comes behind it once more. Another machine that goes on with the match knows of no pause, and what has gone back has none.
+        if (this.stands?.why === 'pause') this.told.push({ kind: 'goes on' })
+        this.stands = null
         this.letters.player = readerOf(news)
         this.onPlayers(news.players)
         break

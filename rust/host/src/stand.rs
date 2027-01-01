@@ -13,7 +13,7 @@ use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
+use crate::play::{ALONE, Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
@@ -34,6 +34,14 @@ const SILENT: Duration = Duration::from_millis(1500);
 const KNOCKS: Duration = Duration::from_secs(6);
 /// After so long one of them is enough: the others may have gone to bed.
 const LONG: Duration = Duration::from_secs(20);
+
+/// What comes of a match that this machine has and does not lead
+enum Followed {
+    /// It goes on here.
+    Leads(Box<Leads>),
+    /// It is over, and perhaps the next one of its room has to begin.
+    Over(Option<Next>),
+}
 
 pub struct Stand {
     pub files: Arc<FileSystem>,
@@ -251,11 +259,13 @@ impl Stand {
                     Play::new(net, ours, setup, game, before, Some(log), self.place())
                 }
                 (line, found, _) => {
-                    let Some(Leads { setup, game, before, log }) = self.follow(&net, &mut ours, line, found)? else {
-                        if isOnce {
-                            return Ok(());
+                    let Leads { setup, game, before, log } = match self.follow(&net, &mut ours, line, found)? {
+                        Followed::Leads(leads) => *leads,
+                        Followed::Over(_) if isOnce => return Ok(()),
+                        Followed::Over(next) => {
+                            first = next;
+                            continue;
                         }
-                        continue;
                     };
                     Play::new(net, ours, setup, game, Some(before), log, self.place())
                 }
@@ -393,8 +403,8 @@ impl Stand {
         (self.tries > 0).then(|| Entry::Step { step, stands: Vec::new(), orders: vec![chance] })
     }
 
-    /// Plays along until the match is over (None) or this machine's turn.
-    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>)>) -> Result<Option<Leads>, String> {
+    /// Plays along until the match is over or this machine's turn.
+    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>)>) -> Result<Followed, String> {
         let mut beside: Option<Beside> = None;
         // What this machine has had when it came out otherwise than the first one
         let mut parted: Option<Follower> = None;
@@ -423,7 +433,7 @@ impl Stand {
             own.savedAt = own.follower.step;
             beside = Some(own)
         }
-        let (mut heardAt, mut triedAt) = (Instant::now(), Instant::now());
+        let (mut heardAt, mut triedAt, mut knockedAt) = (Instant::now(), Instant::now(), Instant::now());
         loop {
             let mut isSilent = true;
             while let Some(from) = &line {
@@ -445,7 +455,7 @@ impl Stand {
                     (Entry::End, _) => {
                         println!("the match is over");
                         Log::shelve(&self.save).map_err(|error| error.to_string())?;
-                        return Ok(None);
+                        return Ok(Followed::Over(None));
                     }
                     (Entry::Begin(setup), _) => {
                         println!("follows match {}", setup.number);
@@ -484,7 +494,7 @@ impl Stand {
             }
             let Some(own) = &mut beside else {
                 if line.is_none() {
-                    return Ok(None);
+                    return Ok(Followed::Over(None));
                 }
                 std::thread::sleep(Duration::from_millis(2));
                 continue;
@@ -497,7 +507,13 @@ impl Stand {
                     Heard::Friend(_) => ours.sendAway(net),
                     Heard::Wish(Wish::End { of }) if of == own.follower.setup.name => {
                         Log::remove(&self.save).map_err(|error| error.to_string())?;
-                        return Ok(None);
+                        return Ok(Followed::Over(None));
+                    }
+                    // The relay may have said that it is over while this program was not there to hear it.
+                    Heard::Wish(Wish::Begin(next)) if line.is_none() && own.follower.setup.isBefore(&next.setup) => {
+                        println!("the room of the match that lies here wants its next one");
+                        Log::shelve(&self.save).map_err(|error| error.to_string())?;
+                        return Ok(Followed::Over(Some(next)));
                     }
                     _ => {}
                 }
@@ -515,11 +531,20 @@ impl Stand {
                 }
             }
             let (knocks, here, isAny) = own.knocks(Instant::now());
+            // As of a match that is played and where nobody is. Else this machine would stand by for it for ever, and play no other one.
+            if isAny {
+                knockedAt = Instant::now()
+            }
+            if !cfg!(target_family = "wasm") && line.is_none() && knockedAt.max(heardAt).elapsed() > ALONE {
+                println!("nobody has come to the match that lies here");
+                Log::shelve(&self.save).map_err(|error| error.to_string())?;
+                return Ok(Followed::Over(None));
+            }
             if self.isSure() || knocks * 2 > here || isAny && (here == 0 || heardAt.elapsed() > LONG) {
                 println!("goes on with the match at step {}: {knocks} of {here} have come here", own.follower.step);
                 let Some(Beside { follower, log, .. }) = beside.take() else { continue };
                 let before = follower.before();
-                return Ok(Some(Leads { setup: follower.setup, game: follower.game, before, log: Some(log) }));
+                return Ok(Followed::Leads(Box::new(Leads { setup: follower.setup, game: follower.game, before, log: Some(log) })));
             }
         }
     }
