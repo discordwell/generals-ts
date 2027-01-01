@@ -685,7 +685,7 @@ export class Robot {
     await this.use(button)
     const pressed = await this.look()
     if (pressed.pendingPlace !== button.thing) {
-      if (pressed.mine.some(({ id }) => id === builder.id)) this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}`)
+      if (pressed.mine.some(({ id }) => id === builder.id)) this.fault('a button to build does nothing', `${button.thing} of ${who(builder)}, money ${pressed.money}, now ${pressed.mine.filter(({ isSelected }) => isSelected).map(who).join(', ')}; the button ${JSON.stringify(pressed.buttons.find(({ thing }) => thing === button.thing) ?? 'is gone')}, before ${button.x},${button.y} for ${button.cost}; waits for a place: ${pressed.pendingPlace || 'nothing'}, command: ${pressed.pendingCommand || 'none'}; chosen anew at ${await this.ask(() => Engine.G.TheInGameUI!.m_frameSelectionChanged, null)}, now ${pressed.frame}`)
       this.refuse(button.thing, 2000)
       return false
     }
