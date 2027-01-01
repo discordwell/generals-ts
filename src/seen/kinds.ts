@@ -81,6 +81,10 @@ export const KIND = {
   WAVE: 40,
   /** [who] (picture): its animation stands at this one of its pictures */
   ANIMATION_AT: 41,
+  /** [who] (in the colour of his side, shadow, and the names of its model, of three animations and of an effect): what a piece of debris looks like */
+  DEBRIS: 42,
+  /** [who] (frames, does it come) */
+  FADE: 43,
 } as const
 /** Their number is for a text. */
 export const NAMED: ReadonlySet<number> = new Set([

@@ -21,7 +21,7 @@ const NEW = 1, AT = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM 
 /** `Says` there */
 const SAY = {
   SHOT: 1, BURST: 2, HIT: 3, EFFECT: 5, SOUND: 6, MESSAGE: 7, EVA: 8, FLOATING: 10, LASER: 11, PARTICLES: 12, LOOP: 13, ANIMATION: 14, FLASH: 15, SCRIPT: 16, UPLINK: 17, RADAR: 18, STREAM: 19, GRID: 21, ANIMATION_AT: 22, MISC_SOUND: 23, HEALED: 24, DETECTED: 25, PING: 26,
-  ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66,
+  ICON: 27, SUB_OBJECTS: 28, SMOKE: 30, SMOKE_ENDS: 31, SCORCH: 32, TINT: 33, OFFSET: 34, DESELECTED: 35, DEBRIS: 36, FADE: 37, DONE: 40, HIDDEN: 50, ONCE: 51, DECAL: 60, DECAL_ENDS: 61, DECAL_MOVES: 62, SELECTED: 63, STRAFED: 64, PARTICLES_AT: 65, WAVE: 66,
 } as const
 /** Places in NOTE.STATE, NOTE.SEEMS and NOTE.DISGUISE */
 const STATE = { STATUS: 0, DISABLED: 4, UPGRADES: 8, DEEDS: 12, BONUS: 13, WEAPON_SET: 14, MOST: 15, MAKER: 16, BUILDER: 17, COMMANDS: 18 } as const
@@ -618,6 +618,17 @@ export class LetterTwins {
         }
         return true
       }
+      case KIND.DEBRIS:
+        this.begins(SAY.DEBRIS)
+        out.int(who)
+        ints(0, 1)
+        for (let at = 2; at < more.length; at += 1 + Math.ceil(more[at]! / 4)) out.text(textOf(more, at))
+        return true
+      case KIND.FADE:
+        this.begins(SAY.FADE)
+        out.int(who)
+        ints(0, 1)
+        return true
       case KIND.SCRIPT:
         this.begins(SAY.SCRIPT)
         out.int(number)

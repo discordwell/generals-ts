@@ -44,6 +44,8 @@ pub mod KIND {
     pub const SCRIPT: u8 = 39;
     pub const WAVE: u8 = 40;
     pub const ANIMATION_AT: u8 = 41;
+    pub const DEBRIS: u8 = 42;
+    pub const FADE: u8 = 43;
 }
 
 #[allow(non_snake_case)]

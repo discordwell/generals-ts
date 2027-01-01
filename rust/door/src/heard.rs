@@ -173,8 +173,15 @@ impl Door {
                 lasts = Some((who, (KIND::ANIMATION_AT, 0), false));
                 sure(event(KIND::ANIMATION_AT, 0, &[who], &[frame as i32]))
             }
-            // The letter has no words for them yet.
-            Seen::Debris { .. } | Seen::Fade { .. } => return,
+            Seen::Debris { who, look } => {
+                lasts = Some((who, (KIND::DEBRIS, 0), false));
+                let effect = key(look.fxFinal);
+                let [first, flying, last] = &look.animations;
+                let names = [&look.model[..], &first[..], &flying[..], &last[..], &effect[..]];
+                let words = [look.isColored as i32, look.shadowType as i32].into_iter().chain(names.into_iter().flat_map(wordsOf));
+                sure(event(KIND::DEBRIS, 0, &[who], &words.collect::<Vec<_>>()))
+            }
+            Seen::Fade { who, frames: long, isIn } => event(KIND::FADE, 0, &[who], &[frames(steps, long) as i32, isIn as i32]),
             Seen::Flash { who, by } => event(KIND::FLASH, 0, &[who, by], &[]),
             Seen::Uplink { who, status, laser, at, scorch } => {
                 end = Some(at);
