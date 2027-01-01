@@ -5,7 +5,7 @@ import { toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import type { Connection } from '../src/net/member.ts'
 import { Pace } from '../src/net/pace.ts'
-import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
+import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
 import { awakeClock } from '../tools/relay/awake.ts'
@@ -562,7 +562,7 @@ test('from five players on nobody stands still for longer than two seconds when 
       table.wait(0.1)
       if (table.frame() === before) stood += 0.1
     }
-    return [stood > 2.5, changesOf(table.robots[0]!)]
+    return [stood > 2, changesOf(table.robots[0]!)]
   })
   assert.deepEqual(standing, [[true, []], [false, ['4 computer', '4 back']]])
 })
@@ -575,6 +575,21 @@ test('a machine far below half speed is borne with for half a minute also where 
   assert.ok(table.frame() - table.frame(4) < 60)
   table.wait(60)
   assert.deepEqual(changesOf(table.robots[0]!), ['4 computer'])
+})
+
+test('nobody loses his army or the game before he has played its first ten seconds, however slow his machine is at the start', () => {
+  const played = [usualWaiting(5), { each: 5, inAll: 20, then: 'lost' } as const].map(wait => {
+    const table = new Table(5)
+    table.robots[0]!.client.tell({ kind: 'wait', wait })
+    table.wait(1)
+    table.robots[4]!['machine'].frame = 165
+    table.start()
+    table.wait(30)
+    table.robots[4]!['machine'].frame = 4
+    table.wait(40)
+    return [changesOf(table.robots[0]!), table.frame() - table.frame(4) < 30]
+  })
+  assert.deepEqual(played, [[[], true], [[], true]])
 })
 
 test('whoever has used up his time and stumbles again and again keeps his army, and a computer has it only when he is far behind', () => {

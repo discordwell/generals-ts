@@ -6,7 +6,8 @@
  *                                                                 With --crashes the relay's program ends at any time and starts again, and everybody goes on in the same game
  *   node judge/net.ts --parts 1000 [--seed 1]                     so many games of engines that can give their state: again and again a bit of one of them is another one, and it has to get the state of the others
  *   node judge/net.ts --disasters 200 [--seed 1]                  so many games in which the relay, the host's page and others end again and again, one by one and at once, and the host goes back: at the end everybody is in the same game
- *   node judge/net.ts --crowd 16/10/60 [--seed 1]                 an hour with 16 players whose lines break off again and again, who wait 10 seconds each time and 60 in the whole game: how long they stand still
+ *   node judge/net.ts --crowd 16/10/60/3/120 [--seed 1]           an hour with 16 players whose lines break off 3 times each, for 1 to 120 seconds, who wait 10 seconds each time and 60 in the whole game: how long they stand still, and how often a
+ *                                                                 computer has somebody's army, also for less than 5 seconds
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -15,7 +16,7 @@ import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import { isOfPlayer } from '../src/net/line.ts'
-import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
+import { downPacket, FRAMES_PER_SECOND, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
 import { Company } from './company.ts'
 import { dice, line, type LineKind, type Machine, Narrow, Robot, Service, World } from './lines.ts'
 
@@ -257,13 +258,13 @@ function many(count: number, first: number, hasCrashes: boolean): void {
 }
 
 /** Each line breaks off three times an hour, for 1 to 120 seconds. */
-function crowd(players: number, wait: Waiting, seed: number): void {
+function crowd(players: number, wait: Waiting, times: number, longest: number, seed: number): void {
   const world = new World(seed), random = dice(seed + 7), service = new Service(world)
   const minutes = 60, end = minutes * MINUTE, robots: Robot[] = []
-  const pause = (): number => -Math.log(1 - random()) * 20 * MINUTE
+  const pause = (): number => -Math.log(1 - random()) * (60 / times) * MINUTE
   for (let index = 0, code = ''; index < players; ++index) {
     const breaks: [number, number][] = []
-    for (let at = MINUTE + pause(); at < end - MINUTE; at += pause()) breaks.push([at, at += SECOND * 120 ** random()])
+    for (let at = MINUTE + pause(); at < end - MINUTE; at += pause()) breaks.push([at, at += SECOND * longest ** random()])
     const kind = { roundTrip: 30 + random() * 150, loss: 0.005, jitter: 10, sockets: 3, breaks }
     const client = new Client({ connect: line(world, service, kind, `${index >> 3}`), code, token: world.bytes(16), name: `${index}`, now: () => world.now, life: index })
     robots.push(new Robot(world, client, { picture: 33, frame: 6 }, 60))
@@ -281,7 +282,14 @@ function crowd(players: number, wait: Waiting, seed: number): void {
   world.runTo(end)
   const taken = Math.max(...robots.map(({ changes }) => changes.filter(({ change }) => change === 'computer').length))
   const frame = difference(robots)
-  console.log(`| ${players} | ${wait.each}, ${wait.inAll} | ${Math.round(part(robots.map(({ held }) => held), 0.5) / SECOND)} | ${(taken / players).toFixed(1)} |${frame === null ? '' : ` DIFFERENT in frame ${frame}`}`)
+  // Whoever has all frames has seen all that happened to everybody.
+  const seen = robots.reduce((one, other) => (other.changes.length > one.changes.length ? other : one)).changes
+  const brief = robots.map((_, slot) => seen.filter(change => change.slot === slot).flatMap(({ frame, change }, i, own) => {
+    const end = own[i + 1]?.frame ?? Infinity
+    return change === 'computer' && end - frame < 5 * FRAMES_PER_SECOND ? [frame] : []
+  }))
+  const most = Math.max(...brief.flatMap(frames => frames.map(from => frames.filter(frame => frame >= from && frame < from + 600 * FRAMES_PER_SECOND).length)), 0)
+  console.log(`| ${players} | ${wait.each}, ${wait.inAll} | ${times}, 1 to ${longest} | ${Math.round(part(robots.map(({ held }) => held), 0.5) / SECOND)} | ${(taken / players).toFixed(1)} | ${(brief.flat().length / players).toFixed(1)}, ${most} |${frame === null ? '' : ` DIFFERENT in frame ${frame}`}`)
   if (frame !== null) process.exitCode = 1
 }
 
@@ -448,8 +456,8 @@ else if (values.parts) parts(Number(values.parts), Number(values.seed))
 else if (values.disasters) disasters(Number(values.disasters), Number(values.seed))
 else if (values.attack) attack(Number(values.attack), Number(values.seed))
 else if (values.crowd) {
-  const [players = 16, each = 10, inAll = 60] = values.crowd.split('/').map(Number)
-  crowd(players, { each, inAll, then: 'computer' }, Number(values.seed))
+  const [players = 16, each = 10, inAll = 60, times = 3, longest = 120] = values.crowd.split('/').map(Number)
+  crowd(players, { each, inAll, then: 'computer' }, times, longest, Number(values.seed))
 }
 else {
   const rows = ['| Lines | Order to frame, ms: middle, 95 of 100 | Stood still in an hour: times, longest ms | Waited, s | KB a second for a player: up, down | The same |', '|---|---|---|---|---|---|']

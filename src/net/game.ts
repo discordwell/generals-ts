@@ -27,6 +27,10 @@ const SLOWED = { each: 30_000, inAll: 180_000 }
 const RETURNS = 60_000
 /** When all has been well for so many milliseconds the votes against somebody are forgotten. */
 const FORGIVEN = 10_000
+/** Milliseconds from the moment in which his time is up to the one in which everybody sees that the clock goes on. Nobody shall stand for longer than the room says. */
+const PROMPT = 300
+/** At the start all machines have much to do at once. Whoever is here keeps his army until he has played so many frames himself, or is so many behind, and where he would lose for good his time does not run for so many milliseconds. */
+const FIRST = { frames: 10 * FRAMES_PER_SECOND, behind: 60 * FRAMES_PER_SECOND, spared: 30_000 }
 /** Whoever is not waited for any more still has his army until he is so many frames behind, or gone for so many milliseconds, but for the time that the others have waited. Mostly he is back before. */
 const FAR = 15 * FRAMES_PER_SECOND
 const FAR_GONE = 5000
@@ -147,7 +151,7 @@ export class Game {
   constructor(setup: Room, players: Member[], past: Past | null = null, shelf: Shelf = new Memory()) {
     this.number = setup.game
     this.late = (setup.watch ?? 0) * FRAMES_PER_SECOND
-    this.wait = { ...setup.wait, each: setup.wait.each * 1000, inAll: setup.wait.inAll * 1000 }
+    this.wait = { ...setup.wait, each: Math.max(0, setup.wait.each * 1000 - PROMPT), inAll: setup.wait.inAll * 1000 }
     this.players = players
     this.patience = new Patience(setup)
     this.hasStates = setup.values.get(STATES) === '1'
@@ -165,10 +169,11 @@ export class Game {
       this.append(past.stream)
       this.closed -= 1 // The first block is the room.
       this.isPaused = past.isPaused
+      for (const player of players) player.hasBegun = this.closed - this.from >= FIRST.frames
       this.isHalved = past.isHalved
       for (const change of past.pending) this.add(change)
     } else {
-      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, bearsFull: true, slowAt: -Infinity })
+      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false, hasBegun: false, bearsFull: true, slowAt: -Infinity })
       this.pack = new Pack(this.slots)
       this.stream.block(toBytes(room, setup))
     }
@@ -314,6 +319,7 @@ export class Game {
   private look(player: Member, now: number): void {
     const { seat, connection, isWaitedFor: wasWaitedFor } = player
     const behind = this.closed - player.ran
+    if (player.ran - this.from >= FIRST.frames) player.hasBegun = true
     if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && !this.isLoaded(player)
     else if (this.isWithout(player)) {
       player.isWaitedFor = false
@@ -384,7 +390,8 @@ export class Game {
     const isAlone = this.isPaused || this.othersOf(player).length === 0
     const isStanding = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player))
     const lost = isStanding ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
-    const own = (isStanding || !this.patience.isBearable) && !this.isNeeded(player) ? lost : 0
+    const isSpared = this.isFinal && connection !== null && !isLoading && !player.hasBegun && player.lost.inAll < FIRST.spared
+    const own = (isStanding || !this.patience.isBearable) && !this.isNeeded(player) && !isSpared ? lost : 0
     const isSlowed = !isStanding && this.patience.isLong
     if (lost === 0 && !seat.isLetGo) player.lost.once = 0
     if (own === 0 && !seat.isLetGo) player.waited.once = player.slowed.once = 0
@@ -429,7 +436,7 @@ export class Game {
     else this.replaceIfFar(player, now)
   }
   private replaceIfFar(player: Member, now: number): void {
-    const isFar = player.connection ? this.closed - player.ran > FAR : now - player.goneAt > GONE + Math.min(this.wait.each, FAR_GONE)
+    const isFar = player.connection ? this.closed - player.ran > (player.hasBegun ? FAR : FIRST.behind) : now - player.goneAt > GONE + Math.min(this.wait.each, FAR_GONE)
     if (isFar) this.replace(player)
   }
   /** His army is in other hands until he has caught up. */

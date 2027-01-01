@@ -119,6 +119,8 @@ export class Member {
   sentAt: number = -Infinity
   /** The clock stands still for him. */
   isWaitedFor = false
+  /** Has played the first seconds of this game. */
+  hasBegun = false
   /** The clock no longer waits for him, but his army is his: he is somewhat late, and may be back at once. */
   isLeftBehind = false
   /** Has left the game by himself, and wants nothing more of it. */
