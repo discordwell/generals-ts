@@ -57,7 +57,8 @@ impl Game {
     fn beginWith(files: &Arc<FileSystem>, setup: &Setup, threads: Arc<Threads>) -> Result<Game, String> {
         let mut rules = Rules::load(files).map_err(|error| error.to_string())?;
         orders::fill();
-        let mut info = start::GameInfo::parse(&setup.settings, &rules).ok_or("these settings are not understood")?;
+        let locked = files.readFile(start::GENERALS).map(|file| start::lockedSides(&file)).unwrap_or_default();
+        let mut info = start::GameInfo::parseOfRoom(&setup.settings, &rules, &locked).ok_or("these settings are not understood")?;
         info.m_isPlayedElsewhere = true;
         let order = if info.m_isLargeBattle { Order::Fast(1) } else { Order::Exact };
         if info.m_isLargeBattle {

@@ -50,6 +50,19 @@ fn a_line_with_a_mistake_is_none() {
     assert!(GameInfo::parse("US=1;M=07maps/a;S=X:X:X:X:X:X:X:X;", &rules()).is_none(), "no seed, no money")
 }
 
+/// In a room each says for himself what he has chosen.
+#[test]
+fn what_nobody_can_choose_in_a_room_is_left_to_chance_and_ends_nobodys_game() {
+    let locked = lockedSides(b"GeneralPersona0\n  PlayerTemplate = Grey\n  StartsEnabled = No\nEnd\n");
+    let slots = "HAda,0,0,TT,2,1,3,0,1:HBen,0,0,TT,999,-2,77,9,1:HCal,0,0,TT,-1,3,-1,-1,1:HDan,0,0,TT,-1,4,-1,-1,1:HEve,0,0,TT,3,5,8,4,1:X:X:X";
+    assert!(game(slots).is_none());
+    let game = GameInfo::parseOfRoom(&format!("{LINE}S={slots};"), &rules(), &locked).expect("they can play");
+    let all: Vec<[i32; 4]> = game.m_slot.iter().map(|it| [it.m_color, it.m_playerTemplate, it.m_startPos, it.m_teamNumber]).collect();
+    // The general of whom it is said there that nobody begins as he, whoever only watches, and no number that there is
+    assert_eq!(all, [vec![[2, 1, 3, 0]], vec![[-1; 4]; 7]].concat());
+    assert!(GameInfo::parseOfRoom(&format!("{LINE}S=Q:X:X:X:X:X:X:X;"), &rules(), &locked).is_none(), "but a line has to be one")
+}
+
 /// With more than eight slots there are more colours than in the files, so that each has his own. With eight there are not.
 #[test]
 fn nobody_of_sixteen_has_the_colour_of_another() {

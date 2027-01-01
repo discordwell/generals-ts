@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: GameLogic::startNewGame for a game in slots: a skirmish, a room, a recording, and for the missions of a campaign. What only the one who sits there sees of it (the loading screen, the camera, trees and props) is the page's.
 
-use crate::gameinfo::{GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
+use crate::gameinfo::{GENERALS, GameInfo, GameSlot, MAX_SLOTS, Mission, isLocked, lockedSides};
 use crate::sideslist::{SidesInfo, SidesList, multiplayerScripts};
 use ai::AIUpdateInterfaceMembers;
 use computer::{PlayerPlayerAI, newAIPlayer};
@@ -84,7 +84,7 @@ pub fn startNewGame(
         random.theGameLogicSeed.words = words
     }
     game.checkForDuplicateColors(&rules);
-    let locked = files.readFile(b"Data\\INI\\ChallengeMode.ini").map(|file| lockedSides(&file)).unwrap_or_default();
+    let locked = files.readFile(GENERALS).map(|file| lockedSides(&file)).unwrap_or_default();
     game.populateRandomSideAndColor(&rules, &locked, &mut random);
     let places = placesOf(&ground, game.m_slot.len());
     if places.is_empty() && game.m_slot.iter().any(|slot| slot.isOccupied()) {

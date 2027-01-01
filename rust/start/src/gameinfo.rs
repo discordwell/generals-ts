@@ -141,6 +141,22 @@ fn number(text: &str, radix: u32) -> i32 {
 impl GameInfo {
     /// ParseAsciiStringToGameInfo: the settings as they stand in the head of a recording. None for a line that is none.
     pub fn parse(options: &str, rules: &Rules) -> Option<GameInfo> {
+        GameInfo::read(options, rules, false)
+    }
+    /// The settings of a room, where each has chosen for himself, perhaps with a page of his own making. What nobody can choose is left to chance, as src/engine/room.ts has it (fillGame): it ends the game of nobody, and nobody begins as who he may not be or
+    /// sees the map as one who only watches. `locked`: see `lockedSides`.
+    pub fn parseOfRoom(options: &str, rules: &Rules, locked: &[AsciiString]) -> Option<GameInfo> {
+        let mut game = GameInfo::read(options, rules, true)?;
+        let canStart: Vec<bool> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| game.canStart(rules, locked, side)).collect();
+        for slot in game.m_slot.iter_mut().filter(|slot| !canStart.get(slot.m_playerTemplate as usize).is_some_and(|it| *it)) {
+            slot.m_playerTemplate = PLAYERTEMPLATE_RANDOM
+        }
+        Some(game)
+    }
+    fn canStart(&self, rules: &Rules, locked: &[AsciiString], side: &PlayerTemplate) -> bool {
+        !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(rules, locked, side)
+    }
+    fn read(options: &str, rules: &Rules, isOfRoom: bool) -> Option<GameInfo> {
         let mut game = GameInfo { m_startingCash: rules.TheGlobalData.m_defaultStartingCash, ..Default::default() };
         let mut seen = Vec::new();
         for pair in options.split(';').filter(|pair| !pair.is_empty()) {
@@ -154,7 +170,7 @@ impl GameInfo {
                 "SR" => game.m_superweaponRestriction = number(value, 10) as u16,
                 "SC" => game.m_startingCash = number(value, 10) as u32,
                 "O" => game.m_oldFactionsOnly = value.eq_ignore_ascii_case("y"),
-                "S" => game.parseSlots(value, rules)?,
+                "S" => game.parseSlots(value, rules, isOfRoom)?,
                 "US" | "MC" | "MS" | "C" => {}
                 _ => return None,
             }
@@ -163,7 +179,7 @@ impl GameInfo {
         let needed = ["M", "MC", "MS", "SD", "S", "C"].iter().chain(["US", "SR", "SC", "O"].iter().filter(|_| !isGenerals));
         needed.into_iter().all(|key| seen.contains(key)).then_some(game)
     }
-    fn parseSlots(&mut self, list: &str, rules: &Rules) -> Option<()> {
+    fn parseSlots(&mut self, list: &str, rules: &Rules, isOfRoom: bool) -> Option<()> {
         let all: Vec<&str> = list.split(':').filter(|slot| !slot.is_empty()).collect();
         // Behind the eighth may stand more of them, and then what begins with another letter.
         let count = all.iter().take_while(|slot| b"HCOX".contains(&slot.as_bytes()[0])).count();
@@ -173,7 +189,8 @@ impl GameInfo {
         let (slots, behind) = all.split_at(count);
         self.m_slot = Slots(vec![GameSlot::default(); count]);
         let (colors, sides) = (rules.TheMultiplayerSettings.colorsFor(count).len() as i32, rules.ThePlayerTemplateStore.iter().count() as i32);
-        let within = |value: &str, most: i32| Some(number(value, 10)).filter(|it| (-1..most).contains(it));
+        let byChance = isOfRoom.then_some(-1);
+        let within = |value: &str, most: i32| Some(number(value, 10)).filter(|it| (-1..most).contains(it)).or(byChance);
         for (i, slot) in slots.iter().enumerate() {
             let mut words = slot.split(',').filter(|word| !word.is_empty());
             let first = words.next()?;
@@ -197,7 +214,7 @@ impl GameInfo {
             }
             let slot = &mut self.m_slot[i];
             slot.m_color = within(words.next()?, colors)?;
-            slot.m_playerTemplate = Some(number(words.next()?, 10)).filter(|it| (PLAYERTEMPLATE_OBSERVER..sides).contains(it))?;
+            slot.m_playerTemplate = Some(number(words.next()?, 10)).filter(|it| (PLAYERTEMPLATE_OBSERVER..sides).contains(it)).or(byChance)?;
             slot.m_startPos = within(words.next()?, count as i32)?;
             slot.m_teamNumber = within(words.next()?, count as i32 / 2)?;
         }
@@ -250,9 +267,7 @@ impl GameInfo {
     /// `locked`: see `lockedSides`.
     pub fn populateRandomSideAndColor(&mut self, rules: &Rules, locked: &[AsciiString], random: &mut RandomValue) {
         let sides: Vec<&PlayerTemplate> = rules.ThePlayerTemplateStore.iter().map(|(_, side)| side).collect();
-        let canStart =
-            |side: &&PlayerTemplate| !side.m_startingBuilding.is_empty() && !(self.m_oldFactionsOnly && !side.m_oldFaction) && !isLocked(rules, locked, side);
-        let startSlots: Vec<usize> = (0..sides.len()).filter(|i| canStart(&sides[*i])).collect();
+        let startSlots: Vec<usize> = (0..sides.len()).filter(|i| self.canStart(rules, locked, sides[*i])).collect();
         let colors = rules.TheMultiplayerSettings.colorsFor(self.m_slot.len()).len() as i32;
         for i in 0..self.m_slot.len() {
             if !self.m_slot[i].isOccupied() {
@@ -354,6 +369,8 @@ pub fn isLocked(rules: &Rules, locked: &[AsciiString], side: &PlayerTemplate) ->
     let name = rules.TheNameKeyGenerator.keyToName(side.m_nameKey);
     locked.iter().any(|it| equalNoCase(it, name))
 }
+/// What `lockedSides` reads
+pub const GENERALS: &[u8] = b"Data\\INI\\ChallengeMode.ini";
 /// ChallengeMode.ini has a page for each general, and there stands too whether anybody may begin as he. Who may not is no side by chance either. Of all else in it the page is in need alone.
 pub fn lockedSides(file: &[u8]) -> Vec<AsciiString> {
     let text = String::from_utf8_lossy(file);
