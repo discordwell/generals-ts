@@ -153,8 +153,8 @@ export function keepFaultLog(link: Link, times: number[], graphics: () => string
       kept = G.TheCommandList!.m_lastMessage
       frame = logic.getFrame()
       if (rounds < 0) return
-      if (G.TheNetwork?.m_waits !== waits) {
-        seed = seedSum() // Nobody waits when the file is played: all this is one round.
+      if (G.TheNetwork?.m_waits !== waits || logic.m_isWaitingForOthers) {
+        seed = seedSum() // Nobody waits for the others or for the card when the file is played: all this is one round.
         return
       }
       if (frame !== before && before % RecorderFile.REPLAY_CRC_INTERVAL === 0 && logic.getGameMode() !== GAME_SHELL && logic.getGameMode() !== GAME_NONE) sums.push([rounds, before, logic.m_CRC >>> 0, toBase64(trail.bytes)])

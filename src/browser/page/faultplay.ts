@@ -213,6 +213,7 @@ export class Replay {
       this.#isInRound = false
     }
     this.#kept = G.TheCommandList!.m_lastMessage
+    if (G.TheGameLogic!.m_isWaitingForOthers) return // The page waits for its card, and the log has one round for all of it.
     if (this.rounds >= this.#watched[0] && this.rounds <= this.#watched[1]) this.states.take(this.rounds, this.#watched[0] === this.#watched[1])
     const sum = this.#sums.get(this.rounds)
     if (sum && sum[2] !== G.TheGameLogic!.m_CRC >>> 0) this.#part(frame, `the checksum is another one, first by ${this.#trail.firstOther(fromBase64(sum[3]))}`)
