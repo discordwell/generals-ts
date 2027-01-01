@@ -37,6 +37,11 @@ fn main() {
                     let answer = catch_unwind(AssertUnwindSafe(|| play(scene, how, missing))).unwrap_or_else(|error| {
                         stopped(error.downcast_ref::<String>().map(String::as_str).or(error.downcast_ref::<&str>().copied()).unwrap_or("?"))
                     });
+                    if let Some((since, _)) = work.lock().unwrap()[thread]
+                        && since.elapsed() > LONGEST / 10
+                    {
+                        eprintln!("scene {} took {:.1} s", scene.split(' ').next().unwrap_or(""), since.elapsed().as_secs_f32())
+                    }
                     say(scene, &answer)
                 }
                 work.lock().unwrap()[thread] = None;
@@ -58,7 +63,7 @@ fn main() {
     }
 }
 
-const LONGEST: Duration = Duration::from_secs(180);
+const LONGEST: Duration = Duration::from_secs(40);
 
 fn stopped(why: &str) -> String {
     format!("0 stopped {}\n", why.replace('\n', " "))

@@ -159,8 +159,9 @@ if (values.rust) {
   Object.assign(process.env, { FAST: '1', CARGO_PROFILE_FAST_PANIC: 'unwind', CARGO_PROFILE_FAST_LTO: 'off', CARGO_PROFILE_FAST_CODEGEN_UNITS: '16' })
   engine = RUST
 }
-// A program is asked for all at once, this engine for one after the other, so that what is done stands in the file.
-for (const scenes of engine ? [packed] : packed.map(scene => [scene])) {
+// This engine is asked for one after the other, a program for many at once: to begin takes it longer than a scene. What is done stands in the file.
+const atOneTime = engine ? 40 : 1
+for (const scenes of Array.from({ length: Math.ceil(packed.length / atOneTime) }, (_, i) => packed.slice(i * atOneTime, (i + 1) * atOneTime))) {
   play(scenes)
   if (values.to) appendFileSync(values.to, scenes.flatMap(({ cells }) => cells.map(({ cell }) => `${JSON.stringify({ about: cell.about, kind: cell.kind.name, how: cell.how, values: alike(measured.get(cell)!) })}\n`)).join(''))
 }
