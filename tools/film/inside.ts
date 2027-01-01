@@ -167,7 +167,10 @@ export function beginPictures({ enhance }: { enhance: number }): void {
       },
       /** `phase` of the way from the tape before the last one. Every texture that the better graphics want is there before: a film waits for it, for so many seconds at most. Says which are missing: the checksum of the file, and how large it is. */
       async draw(phase: number, address: string, patience: number) {
-        const waiting = (): number => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0)
+        // Our own pictures are only packed there, and look the same before.
+        type Wanted = { width: number; height: number; square: object | null; order: { sum: readonly [number, number]; scale: number; kind: number } }
+        const wanted = (): Wanted[] => [...(player.larger as unknown as { wanted: Map<number, Wanted> } | null)?.wanted.values() ?? []].filter(({ square, order }) => square !== null || order.scale > 1)
+        const waiting = (): number => wanted().length + (player.crate?.waiting ?? 0)
         const show = (): void => {
           OffscreenCanvas.prototype.transferToImageBitmap = function () {
             const picture = own.call(this)
@@ -188,12 +191,11 @@ export function beginPictures({ enhance }: { enhance: number }): void {
           do {
             if (larger()) work()
             await sleep(5)
-          } while (((player.larger?.waiting ?? 0) > 0 || larger()) && performance.now() < end)
+          } while ((wanted().length > 0 || larger()) && performance.now() < end)
         }
         const answer = await fetch(address, { method: 'POST', body: bytes! })
         if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
-        const { wanted } = player.larger as unknown as { wanted: Map<number, { width: number; height: number; order: { sum: readonly [number, number]; scale: number; kind: number } }> } ?? { wanted: new Map() }
-        const missing = [...wanted.values()].map(({ width, height, order: { sum: [low, high], scale, kind } }) => `${(high >>> 0).toString(16).padStart(8, '0')}${(low >>> 0).toString(16).padStart(8, '0')} ${width}x${height} times ${scale}, kind ${kind}`)
+        const missing = wanted().map(({ width, height, order: { sum: [low, high], scale, kind } }) => `${(high >>> 0).toString(16).padStart(8, '0')}${(low >>> 0).toString(16).padStart(8, '0')} ${width}x${height} times ${scale}, kind ${kind}`)
         return [...missing, ...Array.from({ length: player.crate?.waiting ?? 0 }, () => 'of the crate')]
       },
     },

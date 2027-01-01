@@ -6,7 +6,7 @@
 //   node tools/film.ts shoot GAME FILM.json CUT [--part 1/4] [--stills 10] [--size 1920x1080] [--enhance 324] [--card] [--threads 4]    the pictures of a cut, or a part of them, as FOLDER/CUT-1of4.mp4, and what is heard as FOLDER/CUT.heard.json
 //                                                    --patience 900: so many seconds the first picture waits for larger textures that the machine has to make itself
 //                                                    --stills: only so many, from its beginning to its end, as FOLDER/CUT-0007.jpg, for whoever looks for a good moment
-//   node tools/film.ts join GAME FILM.json [--megabytes 24] [--still 12] [--out FILM.mp4]    all parts and the sound one behind the other, as large as it may be, and beside it the picture at second 12, FILM.jpg, for where the film stands still
+//   node tools/film.ts join GAME FILM.json [--megabytes 24] [--still 12] [--size 1280x720] [--rate 30] [--out FILM.mp4]    all parts and the sound one behind the other, as large as it may be, and beside it the picture at second 12, FILM.jpg, for where the film stands still
 //   node tools/film.ts all GAME FILM.json               one after the other, for a machine that is quick enough: with --card on a Mac
 //
 // GAME holds Zero Hour, with Generals in it. FOLDER is that of FILM.json. Nothing of it goes into the repository: pictures of the game are the game's.
@@ -54,7 +54,7 @@ const own = process.argv.indexOf('--'), passed = own < 0 ? [] : process.argv.sli
 const { values: options, positionals: [what, folder, script, name] } = parseArgs({
   args: process.argv.slice(2, own < 0 ? undefined : own), allowPositionals: true, options: {
     part: { type: 'string', default: '1/1' }, stills: { type: 'string' }, size: { type: 'string', default: '1920x1080' }, enhance: { type: 'string', default: '324' }, card: { type: 'boolean', default: false }, threads: { type: 'string', default: '4' },
-    art: { type: 'string' }, patience: { type: 'string', default: '900' }, megabytes: { type: 'string', default: '24' }, still: { type: 'string', default: '2' }, only: { type: 'string', default: '' }, out: { type: 'string' },
+    art: { type: 'string' }, patience: { type: 'string', default: '900' }, megabytes: { type: 'string', default: '24' }, still: { type: 'string', default: '2' }, rate: { type: 'string', default: '60' }, only: { type: 'string', default: '' }, out: { type: 'string' },
   },
 })
 if (!what || !folder || !script) throw new Error('usage: node tools/film.ts moments | scout | states | shoot | join | all GAME FILM.json, see the head of this file')
@@ -64,11 +64,15 @@ const FRAMES = 30, PICTURES = 60, WARM = 8
 const warmOf = ({ warm = WARM }: Cut): number => Math.round(warm * FRAMES)
 /** A state belongs to the very engine that has written it: the number of its source, without the program that only looks for moments. */
 const engine = createHash('sha256').update(readdirSync(join(root, 'rust'), { recursive: true, encoding: 'utf8' }).filter(path => /(^|\/)(Cargo\.toml|src\/.+\.rs)$/.test(path) && !path.startsWith('film/')).sort().map(path => path + readFileSync(join(root, 'rust', path), 'utf8')).join('\n')).digest('hex').slice(0, 12)
-/** The page's engine has to be of the same source, and not one that fits what the page says to it. */
+/**
+ * The page's engine has to be of the same source, and not one that fits what the page says to it. And the crate that draws: a page without it draws by the old code, and says so in a line.
+ * On the commit `built` both lie ready (tools/rust/built.ts), and nothing has to be built.
+ */
 function build(): void {
   const made = join(root, 'build/rust/web.film')
   if (existsSync(made) && readFileSync(made, 'utf8') === engine) return
-  if (spawnSync(join(root, 'rust/x'), ['wasm', 'web'], { env: { ...process.env, FAST: '1' }, stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error('the engine for the page cannot be built')
+  if (spawnSync('git', ['-C', root, 'diff', '--quiet', 'origin/built', '--', 'rust', ':!rust/film']).status === 0) return
+  for (const crate of ['web', 'drawpage']) if (spawnSync(join(root, 'rust/x'), ['wasm', crate], { env: { ...process.env, FAST: '1' }, stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error(`${crate} cannot be built for the page`)
   writeFileSync(made, engine)
 }
 const stateOf = (cut: Cut): string => join(home, 'states', engine, cut.match, `${String(cut.from - warmOf(cut)).padStart(6, '0')}.state`)
@@ -347,8 +351,8 @@ async function joined(): Promise<void> {
   await wave.take(new Uint8Array(samples.buffer))
   await wave.end()
   // H.264 with one layer of chroma for two by two points is what every browser plays. Twice over, so that the size is as said.
-  const SOUND = 160, kilobits = Math.floor((Number(options.megabytes) * 8000) / long - SOUND - 10)
-  const picture = ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound, '-vf', `fade=in:st=0:d=0.5,fade=out:st=${long - DARK}:d=${DARK},format=yuv420p`, '-af', `afade=in:st=0:d=0.5,afade=out:st=${long - DARK}:d=${DARK}`,
+  const isSmall = Number(options.megabytes) < 15, SOUND = isSmall ? 96 : 160, kilobits = Math.floor((Number(options.megabytes) * 8000) / long - SOUND - 10)
+  const picture = ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound, '-vf', `fps=${options.rate},scale=${width}:${height}:flags=lanczos,fade=in:st=0:d=0.5,fade=out:st=${long - DARK}:d=${DARK},format=yuv420p`, '-af', `afade=in:st=0:d=0.5,afade=out:st=${long - DARK}:d=${DARK}`,
     '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryslow', '-b:v', `${kilobits}k`, '-maxrate', `${2 * kilobits}k`, '-bufsize', `${4 * kilobits}k`, '-passlogfile', join(home, 'pass')]
   for (const words of [['-pass', '1', '-an', '-f', 'null', '/dev/null'], ['-pass', '2', '-c:a', 'aac', '-b:a', `${SOUND}k`, '-movflags', '+faststart', out]]) {
     if (spawnSync('ffmpeg', [...picture, ...words], { stdio: 'inherit' }).status !== 0) throw new Error('ffmpeg has failed')
