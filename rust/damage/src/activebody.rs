@@ -335,7 +335,7 @@ impl ActiveBody {
             // then copy the whole DamageInfo struct for easy lookup
             // m_lastDamageTimestamp is initialized to FFFFFFFFFF, so doing a < compare is problematic.
             let (now, last) = (w.getFrame(), w[this].m_lastDamageTimestamp);
-            let isBetter = last != now && last != now.wrapping_sub(1) || {
+            let isBetter = now.wrapping_sub(last) > frames(w, 1) || {
                 // Multiple damages applied in one/next frame. We prefer the one that tells who the attacker is.
                 let srcObj1 = w.findObjectByID(w[this].m_lastDamageInfo.in_.m_sourceID);
                 match (srcObj1, damager) {

@@ -1,13 +1,13 @@
 /** What there is to be measured, read from the player's own files by the engine in TypeScript: every thing that can fight, move, be built or be bought, in both games. It only says what is worth a scene; all numbers come from playing. */
 import {
-  ArmorSetType, type ArmorTemplate, type CommandButton, G, KEYNAME, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, type UpgradeMuxData, type UpgradeTemplate,
+  ArmorSetType, type ArmorTemplate, type CommandButton, type DamageType, G, KEYNAME, KindOfType as K, LocomotorSetType, type ModuleData, type PlayerTemplate, SpawnBehaviorModuleData, type SpecialPowerTemplate, SpecialPowerModuleData, type ThingTemplate, type UpgradeMuxData, type UpgradeTemplate,
   UpgradeType, WeaponSetType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import { buttonsOf } from '../people.ts'
 
 const LOGIC = 30
 
-export interface WeaponKind { name: string; slot: number; range: number; least: number; anti: number; /** Seconds until it has fired twice and loaded once. */ cycle: number; radius: number; projectile: ThingTemplate | null }
+export interface WeaponKind { name: string; slot: number; range: number; least: number; anti: number; /** Seconds until it has fired twice and loaded once. */ cycle: number; radius: number; projectile: ThingTemplate | null; damage: DamageType }
 export interface Kind {
   /** Ours: the place in the list. */
   number: number
@@ -45,7 +45,7 @@ export function* allUpgrades(): Generator<UpgradeTemplate> { for (let u = G.TheU
 
 const weaponOf = (weapon: WeaponTemplate, slot: number): WeaponKind => ({
   name: weapon.getName(), slot, range: weapon.getUnmodifiedAttackRange(), least: weapon.m_minimumAttackRange, anti: weapon.getAntiMask(), projectile: weapon.getProjectileTemplate(), radius: Math.max(weapon.m_primaryDamageRadius, weapon.m_secondaryDamageRadius),
-  cycle: (2 * weapon.m_maxDelayBetweenShots + Math.max(0, Math.min(weapon.getClipSize(), 60) - 1) * weapon.m_maxDelayBetweenShots + weapon.m_clipReloadTime + weapon.m_preAttackDelay) / LOGIC,
+  damage: weapon.m_damageType, cycle: (2 * weapon.m_maxDelayBetweenShots + Math.max(0, Math.min(weapon.getClipSize(), 60) - 1) * weapon.m_maxDelayBetweenShots + weapon.m_clipReloadTime + weapon.m_preAttackDelay) / LOGIC,
 })
 
 /** Names of the sets of flags, for `when`. */
@@ -93,6 +93,8 @@ export function kindOf(template: ThingTemplate, number: number, makers: string[]
   const weapons = template.m_weaponTemplateSets.map(set => ({ when: SETS.filter(([, bit]) => set.m_types.test(bit)).map(([name]) => name).join(' '), weapons: set.m_template.flatMap((weapon, slot) => (weapon ? [weaponOf(weapon, slot)] : [])) })).filter(set => set.weapons.length > 0)
   const upgrades = new Map<string, string[]>()
   for (const { data } of modules) for (const list of upgradesOf(data)) upgrades.set(list.join(), list)
+  // And those that change whoever belongs to it, as the men of a mob, when its player has them.
+  for (const { data } of modules) if (data instanceof SpawnBehaviorModuleData) for (const name of data.m_spawnTemplateNameData) for (const { second } of G.TheThingFactory!.findTemplate(name)?.getBehaviorModuleInfo().m_info ?? []) for (const list of upgradesOf(second)) if (list.every(isPlayers)) upgrades.set(list.join(), list)
   const locomotors = template.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_NORMAL) ?? []
   return {
     number, name: template.getName(), side: template.getDefaultOwningSide(), template, is, radius: template.getTemplateGeometryInfo().getBoundingCircleRadius(), weapons, range: Math.max(0, ...weapons.flatMap(set => set.weapons.map(weapon => weapon.range))),

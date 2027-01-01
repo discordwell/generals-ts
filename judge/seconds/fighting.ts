@@ -6,7 +6,7 @@ import { drive, fate, harm, named, newcomers, only, ranks, shots, subdual, throw
 import type { Line } from './scene.ts'
 
 /** Shoots at somebody who stands still and does nothing. */
-function fire(kind: Kind, target: Kind, how: string, what: With = {}, { about = 'fire', angle = 0, far = 0, health = HEALTH } = {}): Cell[] {
+export function fire(kind: Kind, target: Kind, how: string, what: With = {}, { about = 'fire', angle = 0, far = 0, health = HEALTH } = {}): Cell[] {
   const found = distanceTo(kind, target)
   if (!found) return []
   const { weapons } = found, distance = far || found.distance
@@ -21,15 +21,21 @@ function fire(kind: Kind, target: Kind, how: string, what: With = {}, { about = 
   }]
 }
 
+/** At each rank, with each upgrade, with all of them, and with scrap */
+export function withsOf(kind: Kind): With[] {
+  const withs: With[] = [0, 1, 2, 3].map(rank => ({ rank })), salvages = kind.weapons.some(({ when }) => /CRATEUPGRADE_TWO/.test(when)) ? [1, 2] : kind.weapons.some(({ when }) => /CRATEUPGRADE_ONE/.test(when)) ? [1] : []
+  const all = [...new Set(kind.upgrades.flat())].sort()
+  for (const upgrades of kind.upgrades) withs.push({ upgrades }, { upgrades, rank: 3 })
+  if (kind.upgrades.length > 1) withs.push({ upgrades: all, rank: 3 })
+  for (const salvage of salvages) withs.push({ salvage }, { salvage, rank: 3 }, ...(all.length ? [{ salvage, upgrades: all, rank: 3 }] : []))
+  return withs
+}
+
 export const fighting: Record<string, Experiment> = {
   /** Rate of fire, time of the first shot, flight and harm, at each rank and with each upgrade. */
   fire(kind, { targets }) {
     if (!kind.weapons.length) return []
-    const withs: With[] = [0, 1, 2, 3].map(rank => ({ rank })), salvages = kind.weapons.some(({ when }) => /CRATEUPGRADE_TWO/.test(when)) ? [1, 2] : kind.weapons.some(({ when }) => /CRATEUPGRADE_ONE/.test(when)) ? [1] : []
-    for (const upgrades of kind.upgrades) withs.push({ upgrades }, { upgrades, rank: 3 })
-    if (kind.upgrades.length > 1) withs.push({ upgrades: [...new Set(kind.upgrades.flat())].sort(), rank: 3 })
-    for (const salvage of salvages) withs.push({ salvage }, { salvage, rank: 3 })
-    return withs.flatMap(what => Object.entries(targets).flatMap(([name, target]) => fire(kind, target, `at a ${name}`, what)))
+    return withsOf(kind).flatMap(what => Object.entries(targets).flatMap(([name, target]) => fire(kind, target, `at a ${name}`, what)))
   },
   /** The first shot at somebody behind it, beside it and out of reach. */
   aim(kind, { targets }) {

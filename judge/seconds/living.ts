@@ -88,7 +88,7 @@ export const lasting: Record<string, (world: { targets: Record<string, Kind> }) 
 
 let found: Kind[] | undefined
 /** Also what is no unit and cannot be bought. */
-function everything(is: (kind: Kind) => boolean): Kind[] {
+export function everything(is: (kind: Kind) => boolean): Kind[] {
   found ??= [...allThings()]
   return found.filter(is)
 }

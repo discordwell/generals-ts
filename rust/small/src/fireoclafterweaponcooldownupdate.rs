@@ -60,8 +60,8 @@ impl FireOCLAfterWeaponCooldownUpdate {
                 if w[this].m_consecutiveShots == 1 {
                     w[this].m_startFrame = now
                 }
-            } else if w[weapon].m_whenWeCanFireAgain < now && hasShotEnough {
-                // Means we could have shot but didn't!
+            } else if andOneFrame(w, w[weapon].m_whenWeCanFireAgain) < now && hasShotEnough {
+                // Means we could have shot but didn't! Whoever shoots does so by frames of the original, so with 60 steps his next shot may come a step after he could.
                 Self::fireOCL(w, this, d)
             }
         } else if weapon.is_none() && w[me].m_weaponSet.getWeaponInWeaponSlot(d.m_weaponSlot).is_some() && hasShotEnough {

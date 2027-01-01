@@ -48,6 +48,8 @@ test('what goes by chance may differ by as much as so few games leave open, and 
   assert.ok(differs([1, 1.2, 0.9, 1.1], [1.05, 1.25, 0.95, 1.15]), 'the same way off on each spot')
   assert.ok(!differs([1, 1.2, 0.9, 1.1], [1.15, 0.95, 1.25, 1.05]))
   assert.ok(compare(cell(1), [{ about: 'fire', kind: 'a', how: '', values: [{}] }]).differences.length === 1, 'what does not happen at all is a difference')
+  const never = (times: number[]): number => compare(cell(...times), [{ about: 'fire', kind: 'a', how: '', values: [{}, {}, {}, {}] }]).differences.length
+  assert.equal(never([1, 1.2, 0.9, 1.1]), 1, 'also what happens at another time in each game')
 })
 test('with 60 steps an order is taken up sooner, and nothing else is', () => {
   const cell = (what: string, time: number) => [{ about: 'fire', kind: 'a', how: '', values: [{ [what]: [time, 's'] as const }] }]

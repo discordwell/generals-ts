@@ -52,7 +52,8 @@ export function compare(here: readonly Measured[], there: readonly Measured[], i
     for (const what of new Set([...cell.values, ...match.values].flatMap(Object.keys))) {
       const [a, b] = [cell, match].map(({ values }) => values.flatMap(one => (one[what] ? [one[what][0]] : []))) as [number[], number[]], unit = [...cell.values, ...match.values].find(one => one[what])![what]![1]
       const base = allowedFor(what, unit, a.length ? mean(a) : 0), isChance = [a, b].some(list => Math.max(...list) - Math.min(...list) > base) || (a.length > 0 && a.length < cell.values.length) || (b.length > 0 && b.length < match.values.length)
-      const allowed = base + doubt(a, b, a.length === b.length && a.length === cell.values.length && b.length === match.values.length), worth = a.length && b.length ? Math.abs(mean(a) - mean(b)) / allowed : a.length + b.length > 0 && !isChance ? Infinity : 0
+      const allowed = base + doubt(a, b, a.length === b.length && a.length === cell.values.length && b.length === match.values.length), isWhole = a.length === cell.values.length || b.length === match.values.length // What one does in each game and the other in none is no chance, however much it differs from game to game.
+      const worth = a.length && b.length ? Math.abs(mean(a) - mean(b)) / allowed : a.length + b.length > 0 && (isWhole || !isChance) ? Infinity : 0
       const isSooner = isFiner && worth > 1 && Number.isFinite(worth) && unit === 's' && !LASTS.test(what) && mean(a) > mean(b) && mean(a) - mean(b) <= SOONER
       count.all++
       if (isSooner) result.sooner++

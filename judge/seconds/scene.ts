@@ -29,7 +29,7 @@
  *
  * and orders, as a player gives them, to one or to several together, 5+6+7:
  *
- *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | guard 5 X Y | stop 5 | weapon 5 SLOT
+ *   1 attack 5 6 | force 5 6 | ground 5 X Y | move 5 X Y | march 5 X Y (attacks on the way) | disarm 5 X Y (clears mines there) | guard 5 X Y | stop 5 | weapon 5 SLOT
  *   1 then 5 X Y (behind the way that it has) | scatter 5 | form 5 (a formation, or none any more)
  *   1 build 5 KIND X Y ANGLE | make 5 KIND | research 5 UPGRADE | sell 5 | repair 5 6 (who repairs whom) | mend 5 6 (goes there to be repaired) | heal 5 6 | dock 5 6
  *   1 enter 5 6 | leave 6 (all go out) | out 5 6 (only he leaves) | fire 5 SLOT [6 | X Y] (the button of a weapon) | drop 5 6, drop 5 X Y (down the ropes, into a building or to the ground) | power 5 POWER [6 | X Y [OPTION] | option OPTION] | overcharge 5 | gather 5 X Y | hackmoney 5 | capture 5 6

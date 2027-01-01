@@ -334,6 +334,10 @@ impl Scene<'_> {
             ["scatter", who] => self.order(Type::MSG_DO_SCATTER, who, &[]),
             ["form", who] => self.order(Type::MSG_CREATE_FORMATION, who, &[]),
             ["march", who, x, y] => self.order(Type::MSG_DO_ATTACKMOVETO, who, &[at(self, x, y)]),
+            ["disarm", who, x, y] => {
+                self.order(Type::MSG_SET_MINE_CLEARING_DETAIL, who, &[]);
+                self.order(Type::MSG_DO_WEAPON_AT_LOCATION, who, &[int(0), at(self, x, y), int(i32::MAX)])
+            }
             ["guard", who, x, y] => self.order(Type::MSG_DO_GUARD_POSITION, who, &[at(self, x, y), int(0)]),
             ["stop", who] => self.order(Type::MSG_DO_STOP, who, &[]),
             ["weapon", who, slot] => self.order(Type::MSG_SWITCH_WEAPONS, who, &[int(slot.parse().unwrap())]),

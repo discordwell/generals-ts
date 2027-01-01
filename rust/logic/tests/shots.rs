@@ -43,6 +43,12 @@ Weapon GunAgainstAircraft
   AntiAirborneVehicle = Yes
   AntiGround = No
 End
+Weapon Spray
+  PrimaryDamage = 1
+  AttackRange = 300
+  DelayBetweenShots = 200
+  WeaponBonus = ENTHUSIASTIC RATE_OF_FIRE 160%
+End
 Weapon Knife
   PrimaryDamage = 20
   AttackRange = 300
@@ -129,6 +135,37 @@ Object Nest
     UnitCreatePoint = X:0 Y:0 Z:0
     NaturalRallyPoint = X:30 Y:0 Z:0
   End
+End
+Object Spot
+  KindOf = IMMOBILE INERT NO_COLLIDE
+End
+ObjectCreationList Spots
+  CreateObject
+    ObjectNames = Spot
+    Count = 1
+  End
+End
+Object Sprayer
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Spray
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Behavior = FireOCLAfterWeaponCooldownUpdate Tag_4
+    WeaponSlot = PRIMARY
+    OCL = Spots
+    MinShotsToCreateOCL = 4
+  End
+  Locomotor = SET_NORMAL Legs
 End
 Object Truck
   KindOf = VEHICLE SELECTABLE
@@ -854,5 +891,26 @@ fn stones_hurt_whom_they_touch() {
 fn a_stone_may_touch_somebody_with_few_steps() {
     for steps in [15, 10, 6, 5] {
         harmOfStones((GAMES[1].0, steps, 1));
+    }
+}
+
+/// What stays behind when somebody has sprayed comes when he stops. With 60 steps it came all the time while he sprayed, since he may shoot in one step and does so in the next.
+#[test]
+fn a_puddle_comes_when_the_spraying_is_over() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let truck = game.put(b"Sprayer", 1, 300.0, 300.0);
+        run(&mut game, 0.2);
+        // So that he may shoot after an odd number of steps
+        game.w.now(truck, |w| Object_setWeaponBonusCondition(w, truck, WeaponBonusConditionType::WEAPONBONUSCONDITION_ENTHUSIASTIC, true));
+        let there = game.w.all::<Object>().count();
+        let more = |game: &Field| game.w.all::<Object>().count() - there;
+        let at = Some(Coord3D { x: 400.0, y: 300.0, z: 0.0 });
+        game.w.now(truck, |w| AIGroup_groupAttackPosition(w, &[truck], at, i32::MAX, CommandSourceType::CMD_FROM_PLAYER));
+        run(&mut game, 3.0);
+        let sprayed = more(&game);
+        game.w.now(truck, |w| AIGroup_groupIdle(w, &[truck], CommandSourceType::CMD_FROM_PLAYER));
+        run(&mut game, 0.5);
+        assert!(sprayed == 0 && more(&game) > 0, "{way:?}: {sprayed} while he sprays, {} then", more(&game))
     }
 }

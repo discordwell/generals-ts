@@ -223,6 +223,10 @@ export function playInTypeScript({ name, width, factions, seed, end, lines }: Sc
     scatter: who => order(T.MSG_DO_SCATTER, who),
     form: who => order(T.MSG_CREATE_FORMATION, who),
     march: (who, x, y) => order(T.MSG_DO_ATTACKMOVETO, who, at(spot(x!, y!))),
+    disarm: (who, x, y) => {
+      order(T.MSG_SET_MINE_CLEARING_DETAIL, who)
+      order(T.MSG_DO_WEAPON_AT_LOCATION, who, int(0), at(spot(x!, y!)), int(0x7fffffff))
+    },
     guard: (who, x, y) => order(T.MSG_DO_GUARD_POSITION, who, at(spot(x!, y!)), int(GuardMode.GUARDMODE_NORMAL)),
     stop: who => order(T.MSG_DO_STOP, who),
     weapon: (who, slot) => order(T.MSG_SWITCH_WEAPONS, who, int(slot as number)),
