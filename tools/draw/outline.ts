@@ -3,6 +3,8 @@
 //
 //   node tools/draw/outline.ts FOLDER --map NAME [--map NAME ...] [--enhance 213] [--size 1440x900] [--ratio 1] [--art FOLDER] [--models FOLDER] [--out .audit/outline]
 //
+// --keep leaves two more pictures beside each, without light: NAME-plain.png with the units and NAME-empty.png without them. What differs between the two is a unit, so from all three one can count again and see where an outline is lost.
+//
 // With --grounds in place of --map the units stand on each of the grounds that we have drawn ourselves, one after the other, on a level map that is made for it (grounds.ts), or on those that --grounds sand,snow says, and --time day,evening,night
 // says by which light. --colours gives them the colours of all eight armies by turns, others on each ground. Behind the units stands what the ground itself is like.
 //
@@ -37,7 +39,7 @@ const { values, positionals: [folder] } = parseArgs({
   options: {
     map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, art: { type: 'string' }, models: { type: 'string' }, out: { type: 'string', default: '.audit/outline' },
     grounds: { type: 'string' }, time: { type: 'string', default: 'day' }, colours: { type: 'boolean', default: false }, driven: { type: 'boolean', default: false },
-    near: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, only: { type: 'string', default: '' },
+    near: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, only: { type: 'string', default: '' }, keep: { type: 'boolean', default: false },
   },
 })
 if (!folder || (!values.map && values.grounds === undefined)) throw new Error('usage: node tools/draw/outline.ts FOLDER --map NAME, or --grounds all')
@@ -76,6 +78,7 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
     terrain.getExtent(extent)
     const others: { x: number; y: number }[] = []
     for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) others.push({ x: object.getPosition()!.x, y: object.getPosition()!.y })
+    const { m_trees = [], m_numTrees = 0 } = G.TheTerrainRenderObject!.m_treeBuffer ?? {}, trees = m_trees.slice(0, m_numTrees)
     let best = Infinity
     for (let x = extent.lo.x + 350; x < extent.hi.x - 350; x += 50) for (let y = extent.lo.y + 350; y < extent.hi.y - 350; y += 50) {
       let [low, high, wet] = [Infinity, -Infinity, 0]
@@ -84,7 +87,9 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
         ;[low, high] = [Math.min(low, ground), Math.max(high, ground)]
         if (terrain.isUnderwater(x + i, y + j)) wet++
       }
-      const worse = high - low + 100 * wet + 15 * others.filter(other => Math.abs(other.x - x) < 270 && Math.abs(other.y - y) < 220).length
+      // A man behind a tree is half a man, on a ground of leaves. So none among the rows, and none just before them.
+      const hides = trees.filter(({ location }) => Math.abs(location.X - x) < 240 && location.Y > y - 140 && location.Y < y + 110).length
+      const worse = high - low + 100 * wet + 15 * (hides + others.filter(other => Math.abs(other.x - x) < 270 && Math.abs(other.y - y) < 220).length)
       if (worse < best) [best, here.level] = [worse, { x, y }]
     }
   }
@@ -423,12 +428,13 @@ for (const { map, maps, time, fields } of places) {
         await run(show, true, false)
         // Whose each point is the shapes alone say, our own models among them, when they have come: the first screen once took the outline of the game's man for that of ours. Ground of ours has powder in the wind, breath before mouths and marks of tracks, and light falls on the ground beside a unit too.
         const forms = [0, ...enhances.map(enhance => enhance & 0xf0)]
-        const plain = readPng(await shoot(forms, 240))
+        const withUnits = await shoot(forms, 240), plain = readPng(withUnits)
         await run(show, false, false)
-        const empty = readPng(await shoot([...forms, ...enhances], 240))
+        const without = await shoot([...forms, ...enhances], 240), empty = readPng(without)
         await run(show, true, true)
         const file = await shoot([0, ...enhances], 240), all = readPng(file), picture = `${title}-${values.part.replace('/', 'of')}-${number}.png`
         writeFileSync(join(values.out, picture), file)
+        if (values.keep) for (const [name, png] of [['plain', withUnits], ['empty', without]] as const) writeFileSync(join(values.out, picture.replace(/\.png$/, `-${name}.png`)), png)
 
         const bare = groundOf(labOf(partOf(empty, 0)))
         const [own, ...others] = forms.map((_, k) => ({ rgb: partOf(all, k), lab: labOf(partOf(all, k)), mask: maskOf(labOf(partOf(plain, k)), labOf(partOf(empty, k)), spots) }))
