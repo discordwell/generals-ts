@@ -140,15 +140,15 @@ for (const kind of ['chrome', 'edge', 'firefox', ...(process.platform === 'darwi
       if (isBare) return
       await browser.picture(join(out, `${kind}-start.png`))
       desktop(join(out, `screen-${kind}.png`))
-      for (const engine of ['', '?rust']) {
+      for (const engine of ['?engine=ts', '?engine=rust']) {
         await browser.go((await ticket()).replace('#~', `${engine}#~`))
         await browser.until(SHOWN, 30)
         await browser.click('#play')
         // The files are empty, so it has to end here and to say why.
         await wait(500)
         const after = await browser.until<Shown>(SHOWN, 60)
-        say(after !== null && after.note !== '', `Play${engine && ' with ?rust'}, with files that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
-        await browser.picture(join(out, `${kind}-empty${engine && '-rust'}.png`))
+        say(after !== null && after.note !== '', `Play with ${engine}, with files that are empty: ${after ? wordsOf(after) : 'nothing comes back'}`)
+        await browser.picture(join(out, `${kind}-empty-${engine.slice(8)}.png`))
       }
 
       await browser.go(await ticket('y'))

@@ -22,6 +22,11 @@ pub struct Play {
     bytes: Vec<u8>,
 }
 
+/// Whether the rules in the player's files can be read, and else why not: a mod may have what nobody has seen yet. The page asks before it says in a room that it has this engine.
+pub fn reads(folders: &[Arc<dyn Disk>; 2]) -> Result<(), String> {
+    line::rulesOf(folders).map(|_| ())
+}
+
 impl Play {
     /// `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
     pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool) -> Play {

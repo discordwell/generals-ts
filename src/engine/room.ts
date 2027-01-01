@@ -641,11 +641,11 @@ export class LANRoom {
     return his.number !== hosts.number || (his.rust !== '' && hosts.rust !== '' && his.rust !== hosts.rust) ? 'version' : values.get('files') !== other.get('files') ? 'files' : ''
   }
 
-  /** Before the game: who has not the engine in Rust, as in an old browser, and what comes of it for the others. Nothing where nobody has it. */
+  /** Before the game: who has not the engine in Rust, as in an old browser, and what comes of it for the others. Nothing where nobody has it, or where another machine plays for all. */
   private sayEngines(): void {
     const room = this.m_room!, isRust = rustOf(room) !== ''
     const programs = room.seats.filter(({ kind, values }) => kind === 'player' && values.has('program')).map(seat => ({ seat, ...programOf(seat, rulesOf(room)) }))
-    const host = programs.find(({ seat }) => seat.place === room.host), hasAny = programs.some(({ rust }) => rust !== '')
+    const host = programs.find(({ seat }) => seat.place === room.host), hasAny = !this.isHosted() && programs.some(({ rust }) => rust !== '')
     const lacking = new Map(programs.filter(({ seat, number, rust }) => hasAny && rust === '' && number === host?.number && (isPlayer(seat) || isRust)).map(({ seat }) => [seat.place, seat.name]))
     for (const [place, name] of lacking) {
       if (this.m_lacking.get(place) === name) continue

@@ -59,7 +59,7 @@ fn every_class_of_modules_is_the_same_after_loading() {
     }
 }
 
-/// The files of the game give two modules of a soldier the same tag. The original reads the blocks of both into the first of them, and nobody could load a game with such a soldier in it.
+/// A repair once gave men a second module with the tag of another one, and a mod may do so. Both blocks were read into the first of them, and nobody could load a game with such a man in it.
 #[test]
 fn two_modules_with_one_tag_are_both_read() {
     let module = TheModuleFactory.iter().find(|it| it.name == "VeterancyGainCreate").unwrap();

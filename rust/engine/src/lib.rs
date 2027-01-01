@@ -5,7 +5,7 @@
 mod play;
 mod show;
 mod twins;
-pub use play::Play;
+pub use play::{Play, reads};
 
 use files::Disk;
 use page::say;

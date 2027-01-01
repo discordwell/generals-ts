@@ -3474,8 +3474,8 @@ export class Object extends Thing implements Snapshot {
         xfer.xferAsciiString(moduleIdentifier)
         const moduleIdentifierKey = G.TheNameKeyGenerator!.nameToKey(moduleIdentifier.value)
 
-        // find the module with this identifier in the module list. The files of the game give two modules of some things the same one. The C++ reads both blocks into the first of them, which takes another number of bytes
-        // than the second, and the saved game does not load.
+        // find the module with this identifier in the module list. Games saved before 2027-01-01 have men with two modules of one name, by a fault of filerepairs.ts, and a mod may give somebody such. The C++ reads both blocks into
+        // the first of them, which may take another number of bytes, and then nothing behind it is read right.
         const place = unread.findIndex(b => moduleIdentifierKey === b.getModuleTagNameKey())
         const module = place < 0 ? null : unread.splice(place, 1)[0]!
 

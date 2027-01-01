@@ -157,6 +157,7 @@ export class Together {
     const parting = { frame: this.differsAt, how, differences: this.rust.parted() }
     this.differsAt = 0
     Partings.all.push(parting)
+    console.warn(`This machine had parted at frame ${parting.frame} and is back ${how}: ${parting.differences}`)
     Partings.onParting?.(parting)
   }
 }

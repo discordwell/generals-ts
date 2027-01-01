@@ -153,7 +153,7 @@ impl Object {
             let mut moduleIdentifier = module.map_or_else(AsciiString::default, |module| Self::moduleTag(w, module));
             moduleIdentifier.xfer(xfer)?;
             if isLoading {
-                // The files of the game give two modules of some things the same tag. The original reads both blocks into the first of them, and then such a saved game does not load.
+                // Games saved before 2027-01-01 have men with two modules of one tag, by a fault of filerepairs.rs, and a mod may give somebody such. The original reads both blocks into the first of them, and then nothing behind it is read right.
                 module = unread.iter().position(|module| Self::moduleTag(w, *module) == moduleIdentifier).map(|place| unread.remove(place))
             }
             let dataSize = xfer.beginBlock()?;

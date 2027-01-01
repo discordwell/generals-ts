@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { G, LANRoom, LANRoomFile, Money, PlayedBy, enterRoom, ownProgram, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
-import { type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
+import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
 /** What the room asks of the engine when no menu is open and no game's files are there. */
 const files = new Map<string, Uint8Array>()
@@ -113,6 +113,11 @@ test('a room plays the engine that all its players have, and says before the gam
   seats[2] = { ...player(SLOTS, 'W'), values: new Map([['program', old], ['files', '1 2']]) }
   assert.deepEqual(look(), { engine: 'rust1.AAAAAAAA', said: ['W has only the older engine, and cannot watch the games of this room.'] }, 'who only watches takes it from nobody')
   assert.ok(room.isSame())
+
+  seats[2] = player(2, 'C')
+  seats[2].values.set('program', old).set('files', '1 2')
+  ;(room as unknown as { m_room: Room }).m_room.values.set(ANTI_MAPHACK, '1')
+  assert.deepEqual(look().said, [], 'where another machine plays for all nobody needs an engine')
 
   const other = enter(both, newer)
   other.look()

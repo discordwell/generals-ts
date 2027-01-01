@@ -16,7 +16,8 @@ The page has both: the one in Rust (`rust/`, [rust.md](rust.md)) and the one in 
 |---|---|
 | The browser has no WebAssembly, as with "strict" security in Edge and in Apple's lockdown mode, or none of its SIMD: Chrome before 91, Firefox before 89, Safari before 16.4, and processors from before 2008 | asked before anything is fetched |
 | Its program does not come, does not compile, or gets no memory | the error, before the game's own start |
-| It cannot begin a game, as with a mod whose rules it does not read | the error, behind the first frame. The engine in TypeScript has that frame already and goes on with it. Not in a room |
+| It does not understand the rules in the player's files, as of a mod | asked before the menu, and so before any room (`play_reads`) |
+| It cannot begin a game all the same | the error, behind the first frame. The engine in TypeScript has that frame already and goes on with it. Not in a room |
 | The page was built without it | `tools/page.ts` |
 
 A tool that has asked for it in the address gets the error instead. **Threads are no condition:** where a page may not share memory, or gets too little for several threads, the engine in Rust runs on one and comes to the same states. **WebGL 2 in a worker is a condition for both,** so a Safari from before macOS 14 and iOS 17 plays neither, and the start page says so.
@@ -30,6 +31,7 @@ Each page tells its room what it has: the number of its rules in TypeScript, whi
 - **All who play have the same engine in Rust:** it plays.
 - **Somebody has it not:** the whole room plays the one in TypeScript, and everybody reads so before the game, with his name. So nobody is left out for his browser.
 - **Somebody only watches and has it not:** he cannot see the games of this room, and everybody reads that. The others play on as they are.
+- **With Anti-maphack** a machine plays for all ([hosted.md](hosted.md)), and the pages only show: whoever has the older engine plays like the others.
 - **Two builds of the engine in Rust:** one of them has an old page open. The game does not start until he has loaded it again.
 
 States that go from one machine to another ([multiplayer.md](multiplayer.md)) are only there when all who play have the engine in Rust. The relay says so in the game's values, `STATES`.

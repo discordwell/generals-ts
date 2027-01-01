@@ -49,6 +49,12 @@ extern "C" fn picture(now: f64, step: f64) -> bool {
     with(|engine, _, _| engine.picture(now, step), 0)
 }
 
+/// What is wrong with the rules stands among the errors.
+#[unsafe(no_mangle)]
+extern "C" fn play_reads() -> bool {
+    engine::reads(&page::folders()).map_err(|error| eprintln!("{error}")).is_ok()
+}
+
 /// In the room: what the page hands over of the map that it has started. Afterwards the names of the weapons are in the rows.
 #[unsafe(no_mangle)]
 extern "C" fn play_begin(threads: usize, areForMany: bool) {

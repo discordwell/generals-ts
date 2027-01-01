@@ -29,7 +29,7 @@ test('a loaded game goes over to Rust with the campaign that stands in its file,
   assert.deepEqual(written, [4, 5])
 })
 
-test('two modules of a thing with one name, as the files of the game have them, each read the block of their own', t => {
+test('two modules of a thing with one name, as older saved games have them, each read the block of their own', t => {
   const { TheNameKeyGenerator } = G
   t.after(() => void Object.assign(G, { TheNameKeyGenerator }))
   Object.assign(G, { TheNameKeyGenerator: { nameToKey: (name: string) => name } })

@@ -37,6 +37,7 @@ export interface Built { one: string; several: string; helper: string; build: st
 /** Whoever stands in the place of the program has them too: src/guest/twins.ts. */
 export interface Exports {
   room(size: number): number
+  play_reads(): number
   play_begin(threads: number, areForMany: boolean): void
   play_sit(player: number): void
   play_frame(): void
@@ -89,13 +90,23 @@ export class RustLogic {
   /** Begins the program, before the engine does: from then on it is called without a wait. On one thread where the browser does not give what more of them need. */
   static async load(built: Built, share: GameFile[][], threads: number | null, tellMissing: (names: string[]) => void, module: Promise<WebAssembly.Module> = RustLogic.compile(built, threads)): Promise<RustLogic> {
     const count = countOf(threads)
-    try {
-      return await RustLogic.start(await module, built, share, count, tellMissing, threads === null)
-    } catch (error) {
+    const logic = await module.then(module => RustLogic.start(module, built, share, count, tellMissing, threads === null)).catch(async error => {
       if (count === 1) throw error
       console.warn(`The engine in Rust does not start on ${count} threads, and runs on one.`, error)
       return RustLogic.start(await RustLogic.compile(built, 1), built, share, 1, tellMissing, false)
+    })
+    logic.readRules()
+    return logic
+  }
+  /** Before anybody hears that this engine is here: with a mod whose rules it does not understand it would be of no use in a room. */
+  private readRules(): void {
+    let isRead = 0
+    try {
+      this.call(() => { isRead = this.exports.play_reads() })
+    } finally {
+      if (!isRead) nameEngine(null)
     }
+    if (!isRead) throw new Error(this.complaints.splice(0).join('\n'))
   }
   private static async start(module: WebAssembly.Module, built: Built, share: GameFile[][], count: number, tellMissing: (names: string[]) => void, isAuto: boolean): Promise<RustLogic> {
     const helpers = isThreaded(module) ? Array.from({ length: count }, () => helperFrom(new URL(built.helper, self.location.href).href)) : []

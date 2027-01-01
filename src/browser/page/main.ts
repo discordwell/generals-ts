@@ -328,16 +328,19 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     rememberRead(read, start.isGenerals)
     input?.refit()
   })
-  // With ?rust: what this game has asked for and nobody has written yet.
+  // What this game has asked the engine in Rust for and nobody has written yet. It stands in the corner for whoever works on it, and for a player in the file of a fault alone.
   const missing = document.createElement('p')
   missing.id = 'missing'
   element('stage').append(missing)
   ended.signal.addEventListener('abort', () => missing.remove())
   let known: string[] = []
   link.on<string[]>('missing', names => {
+    const isNew = names.some(name => !known.includes(name))
     known = [...names.filter(name => !known.includes(name)), ...known.filter(name => names.includes(name))] // The newest first
     const SHOWN = 5
-    missing.textContent = known.length === 0 ? '' : `Not there yet: ${known.slice(0, SHOWN).join(', ')}${known.length > SHOWN ? ` and ${known.length - SHOWN} more` : ''}`
+    const words = known.length === 0 ? '' : `Not there yet: ${known.slice(0, SHOWN).join(', ')}${known.length > SHOWN ? ` and ${known.length - SHOWN} more` : ''}`
+    if (EYES) missing.textContent = words
+    else if (isNew) console.warn(words)
     missing.dataset.all = known.join(', ')
   })
   link.on('quit', () => end(null))
