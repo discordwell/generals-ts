@@ -158,10 +158,11 @@ impl World {
             .flatten()
             .map(|pool| self.sum_of_rows(pool, (share..pool.owners.len()).step_by(of), &mut bytes))
             .fold(0, |sum: u64, it| sum.rotate_left(5) ^ it);
-        let ones = self.ones.iter().enumerate().skip(share).step_by(of).filter_map(|(_, entry)| entry.as_ref());
-        ones.fold(rows ^ self.sum_of_numbers(), |sum, entry| {
+        // Of what is there once each begins with another share, since most of them have all that they say in their first.
+        let ones = self.ones.iter().enumerate().filter_map(|(at, entry)| Some((at, entry.as_ref()?)));
+        ones.fold(rows ^ self.sum_of_numbers(), |sum, (at, entry)| {
             bytes.clear();
-            (entry.put)(&*entry.one, &mut bytes);
+            (entry.put_share)(&*entry.one, (share + at) % of, of, &mut bytes);
             sum.rotate_left(5) ^ xfer::sum(&bytes)
         })
     }

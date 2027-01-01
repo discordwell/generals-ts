@@ -249,6 +249,10 @@ macro_rules! state {
                 $( <$base as $crate::xfer::State>::put(&self.base, to); )?
                 $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::put(&self.$field, to)); )*
             }
+            fn put_share(&self, share: usize, of: usize, to: &mut Vec<u8>) {
+                $( <$base as $crate::xfer::State>::put_share(&self.base, share, of, to); )?
+                $( $crate::one!([$($word)*] $class $field, $crate::xfer::State::put_share(&self.$field, share, of, to)); )*
+            }
             fn show(&self, to: &mut Vec<u8>, names: &mut $crate::xfer::Names) {
                 $( <$base as $crate::xfer::State>::show(&self.base, to, names); )?
                 $( $crate::one!([$($word)*] $class $field, names.field(stringify!($field), &self.$field, to)); )*

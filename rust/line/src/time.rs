@@ -1,7 +1,7 @@
 //! How long the frames of a kept game take: what counts is its worst second.
 
 use crate::{Words, begin, orders};
-use line::History;
+use line::{Game, History};
 use std::collections::BTreeMap;
 use world::{World, clock};
 
@@ -42,16 +42,17 @@ fn most(what: &str, before: &Spent, now: &Spent, frames: f64) -> String {
 }
 
 /// It is played twice: first without a watch, and then again with one, which costs some time itself and says what the worst second and the slowest frame are made of. On one thread it is the processor's time, where the system tells it.
-pub fn time(history: &History, words: &Words) -> bool {
-    let from = words.number("from", 0);
+/// `orders` is asked before each step for what the players want in it, and may look at the game and change it. Gives back the game as it stands at the end.
+pub fn measure(steps: u32, from: u32, begin: &dyn Fn() -> Game, orders: &mut dyn FnMut(&mut Game, u32) -> Vec<u8>) -> Game {
     let (mut worst, mut slowest) = ((0.0, 0), (0.0, 0));
     println!("second | ms of a frame of the line, middle | 95 of 100 | slowest | things");
-    let mut game = begin(history, words);
+    let mut game = begin();
     let isAlone = game.world.threads.count() == 1;
     let mut times = Vec::new();
-    for (step, orders) in orders(history) {
+    for step in 0..steps {
+        let given = orders(&mut game, step);
         let begins = clock(isAlone);
-        game.frame(orders);
+        game.frame(&given);
         if step < from {
             continue;
         }
@@ -62,47 +63,53 @@ pub fn time(history: &History, words: &Words) -> bool {
             let (second, sum) = ((step + 1 - from) / 30, times.iter().sum::<f64>());
             times.sort_by(f64::total_cmp);
             worst = if sum > worst.0 { (sum, second) } else { worst };
-            println!("{second} | {:.2} | {:.2} | {:.2} | {}", times[15], times[28], times[29], game.world.the::<object::GameLogic>().objects.len());
+            println!("{second} | {:.2} | {:.2} | {:.2} | {}", times[15], times[28], times[29], crate::units(&game));
             times.clear()
         }
     }
-    let (threads, steps) = (game.world.threads.count(), game.world.steps());
     println!(
-        "{threads} threads, {steps} steps a second: the worst second is {}, with {:.2} ms a frame; the slowest frame is {}, with {:.2}; state {:08x}",
+        "{} threads, {} steps a second: the worst second is {}, with {:.2} ms a frame; the slowest frame is {}, with {:.2}; state {:08x}",
+        game.world.threads.count(),
+        game.world.steps(),
         worst.1,
         worst.0 / 30.0,
         slowest.1,
         slowest.0,
         game.sum()
     );
+    if worst.1 == 0 {
+        return game;
+    }
 
-    let (first, mut game) = (from + (worst.1 - 1) * 30, begin(history, words));
-    game.world.watch_it(true);
+    let (first, mut again) = (from + (worst.1 - 1) * 30, begin());
+    again.world.watch_it(true);
     let (mut before, mut last) = (Spent::new(), Spent::new());
-    for (step, orders) in orders(history) {
+    for step in 0..steps.min(slowest.1.max(first + 29) + 1) {
+        let given = orders(&mut again, step);
         if step == first {
-            before = spent(&game.world)
+            before = spent(&again.world)
         }
         if step == slowest.1 {
-            last = spent(&game.world)
+            last = spent(&again.world)
         }
-        game.frame(orders);
+        again.frame(&given);
         if step == slowest.1 {
-            println!(
-                "Milliseconds of the slowest frame, {step}:\n  {}\n  {}",
-                most("stages", &last, &spent(&game.world), 1.0),
-                most("deeds", &last, &spent(&game.world), 1.0)
-            )
+            let now = spent(&again.world);
+            println!("Milliseconds of the slowest frame, {step}:\n  {}\n  {}", most("stages", &last, &now, 1.0), most("deeds", &last, &now, 1.0))
         }
         if step == first + 29 {
             println!("Milliseconds of a frame in second {}, and how many:", worst.1);
             for what in ["stages", "alone", "turns", "deeds"] {
-                println!("  {}", most(what, &before, &spent(&game.world), 30.0))
+                println!("  {}", most(what, &before, &spent(&again.world), 30.0))
             }
         }
-        if step >= slowest.1 && step >= first + 29 {
-            break;
-        }
     }
+    game
+}
+
+/// A game that somebody has kept
+pub fn time(history: &History, words: &Words) -> bool {
+    let all: Vec<&[u8]> = orders(history).map(|(_, orders)| orders).collect();
+    measure(history.steps, words.number("from", 0), &|| begin(history, words), &mut |_, step| all[step as usize].to_vec());
     true
 }

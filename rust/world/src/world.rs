@@ -12,7 +12,7 @@ use std::any::{Any, TypeId};
 use std::ops::{Index, IndexMut};
 use std::sync::Arc;
 use threads::Threads;
-use xfer::{Names, State};
+use xfer::{Names, Runs, State};
 
 /// In which order those have their effect who have it in one frame.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -42,6 +42,7 @@ pub(crate) struct Entry {
     pub one: Box<dyn Any + Send + Sync>,
     pub name: &'static str,
     pub put: fn(&(dyn Any + Send + Sync), &mut Vec<u8>),
+    pub put_share: fn(&(dyn Any + Send + Sync), usize, usize, &mut Vec<u8>),
     pub show: fn(&(dyn Any + Send + Sync), &mut Vec<u8>, &mut Names),
     pub take: fn(&mut (dyn Any + Send + Sync), &mut &[u8]) -> xfer::Result<()>,
 }
@@ -64,7 +65,7 @@ pub struct World {
     /// By place of who has turns: his number, the original's ObjectID.
     pub(crate) numbers: Vec<u32>,
     /// By number: he, as a reference, or 0. No number is given twice.
-    pub(crate) byNumber: Vec<u32>,
+    pub(crate) byNumber: Runs<u32>,
     /// Who goes when the frame is over.
     pub gone: Vec<u32>,
     /// For what runs alone.
@@ -108,7 +109,7 @@ impl World {
             updates: Updates::new(order == Order::Exact),
             who: 0,
             numbers: Vec::new(),
-            byNumber: vec![0],
+            byNumber: Runs(vec![0]),
             gone: Vec::new(),
             out: Out::default(),
             outs: Vec::new(),
@@ -185,7 +186,8 @@ impl World {
     }
     /// The next one who comes gets this number, if it is a higher one: a saved game or a map says it.
     pub fn nextNumber(&mut self, number: u32) {
-        self.byNumber.resize(self.byNumber.len().max(number as usize), 0)
+        let count = self.byNumber.len().max(number as usize);
+        self.byNumber.resize(count, 0)
     }
     pub fn give_back<T>(&mut self, at: Idx<T>) {
         if let Some(pool) = &mut self.pools[at.class() as usize] {
@@ -301,6 +303,7 @@ impl World {
             one,
             name,
             put: |one, to| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).put(to),
+            put_share: |one, share, of, to| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).put_share(share, of, to),
             show: |one, to, names| one.downcast_ref::<T>().unwrap_or_else(|| nobody::<T>()).show(to, names),
             take: |one, from| one.downcast_mut::<T>().unwrap_or_else(|| nobody::<T>()).take(from),
         })

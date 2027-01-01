@@ -11,6 +11,8 @@
 //!     line time GAME [from=0]             how long the frames of each second take, from this step on, and of the worst second and the slowest frame what for
 //!     line trucks GAME [every=600] [player=N]
 //!                                         every so many steps what this player has earned (without a number the first person), and where each of those is who bring his supplies
+//!     line hundred GAME [count=99] [army=300] [seconds=36]
+//!                                         in this battle so many superweapons, a third of each kind, stand around two armies and are fired in one frame by orders of their players: how many struck, and the same as `time`
 //!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
 //!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
 //!     line flip GAME [players=2] [flips=100] [seed=1]
@@ -30,6 +32,7 @@
 //!     keep=FILE                           what is needed to play it again
 
 mod flip;
+mod hundred;
 mod time;
 mod trucks;
 mod wild;
@@ -328,6 +331,7 @@ fn main() {
         ["look", _, ..] => look(&history(&words), &words),
         ["time", _, ..] => time::time(&history(&words), &words),
         ["trucks", _, ..] => trucks::trucks(&history(&words), &words),
+        ["hundred", _, ..] => hundred::hundred(&history(&words), &words),
         ["weigh", _, ..] => weigh(&history(&words), &words),
         ["differ", _, a, b] => {
             let history = history(&words);
@@ -337,7 +341,7 @@ fn main() {
             true
         }
         _ => {
-            println!("line again | hand | save | time | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
+            println!("line again | hand | save | time | hundred | weigh | flip GAME [NAME=VALUE...] | line wild NUMBERS | line differ GAME A B");
             false
         }
     };

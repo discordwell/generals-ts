@@ -20,6 +20,7 @@ object = { path = "../object" }
 orders = { path = "../orders" }
 page = { path = "../page" }
 players = { path = "../players" }
+powers = { path = "../powers" }
 rules = { path = "../rules" }
 saves = { path = "../saves" }
 scripts = { path = "../scripts" }

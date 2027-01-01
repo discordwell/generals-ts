@@ -68,6 +68,13 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
     for (let i = 0; i < 18; i++) if (set?.getCommandButton(i)?.getSpecialPowerTemplate()) return set.getCommandButton(i)!.getOptions()
     return 0
   }
+  // First the power for all of them, and one plant more for what stands there already: whoever has too little of it for a moment stops loading.
+  let plants = 0
+  for (const [at, player] of players.entries()) {
+    let wanted = 0
+    for (let i = at; i < count; i += players.length) wanted -= found[i % 3]!.template.getEnergyProduction()
+    for (let i = wanted > 0 ? -2 : Infinity; i * plant.getEnergyProduction() < wanted; i++, plants++) put(plant, player, plants * 0.05, 2150 + Math.floor(plants / 126) * 150)
+  }
   const weapons: Weapon[] = []
   for (let i = 0; i < count; i++) {
     const { template, power, kind } = found[i % 3]!, player = players[i % players.length]!, thing = put(template, player, (i / count) * 2 * Math.PI, 1300 + (i % 4) * 190)
@@ -76,8 +83,6 @@ function placeWeapons(Engine: EngineType, count: number, middle: Coord3D, readyI
     const turn = i * 2.399, out = 22 * Math.sqrt(i)
     weapons.push({ id: thing.getID(), player: player.getPlayerIndex(), kind, power: power.getID(), options: optionsOf(template), x: middle.x + out * Math.cos(turn), y: middle.y + out * Math.sin(turn), isReady: false, fired: 0, shots: 0, struck: 0 })
   }
-  let plants = 0
-  for (const player of players) for (let i = 0; player.getEnergy().getProduction() < player.getEnergy().getConsumption() && i < count; i++, plants++) put(plant, player, plants * 0.05, 2150 + (plants % 126 === plants ? 0 : 150))
   Object.assign(globalThis, { strike: { weapons, missiles: new Map(), known: new Set(), seconds: [], began: 0 } satisfies Omit<Strike, 'now'> })
   G.ThePartitionManager!.revealMapForPlayerPermanently(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
   rust.again()
@@ -256,7 +261,8 @@ try {
   await game.evaluate(`void ((${placeArmies})(Engine, ${Number(options.army)}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), rust.again())`)
   if (options.far !== '1') await game.evaluate(`void ((view, height) => (view.m_maxHeightAboveGround = height, view.setHeightAboveGround(height)))(Engine.G.TheTacticalView, Engine.G.TheTacticalView.m_maxHeightAboveGround * ${options.far})`)
   await game.evaluate(`void (${watch})(Engine)`)
-  await game.until(ready + 5)
+  // Not much later, or a computer player has used some of his.
+  await game.until(ready + 2)
   await game.screen()?.evaluate(watchPictures)
   const shots = options.shots === '' ? [] : options.shots.split(',').map(Number)
   if (shots.includes(0)) await game.shot(join(options.out, '00.png'))

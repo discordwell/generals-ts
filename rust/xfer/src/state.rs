@@ -75,12 +75,31 @@ impl Names {
 
 pub trait State {
     fn put(&self, to: &mut Vec<u8>);
+    /// One of so many shares of it, for a sum that takes its time: all of them together say as much as `put`. What is large cuts itself, or the frame in which its turn comes takes as long as all the others.
+    fn put_share(&self, share: usize, _of: usize, to: &mut Vec<u8>) {
+        if share == 0 {
+            self.put(to)
+        }
+    }
     /// The same bytes, and the names of what lies in them.
     fn show(&self, to: &mut Vec<u8>, _: &mut Names) {
         self.put(to)
     }
     /// Takes its bytes off the front. What is worked out again stays as it is.
     fn take(&mut self, from: &mut &[u8]) -> Result<()>;
+    /// Many of them, one behind the other: numbers go faster so, and the heights of a large map are four million.
+    fn put_all(all: &[Self], to: &mut Vec<u8>)
+    where
+        Self: Sized,
+    {
+        all.iter().for_each(|it| it.put(to))
+    }
+    fn take_all(all: &mut [Self], from: &mut &[u8]) -> Result<()>
+    where
+        Self: Sized,
+    {
+        all.iter_mut().try_for_each(|it| it.take(from))
+    }
 }
 
 /// A sum of bytes. That of a part of the state is the sum of those of its things, each with its number among its bytes, added up with `wrapping_add`: then it does not matter who comes first.
@@ -123,6 +142,17 @@ macro_rules! state_as_number {
                 *self = $crate::Plain::ofBytes(taken);
                 Ok(())
             }
+            fn put_all(all: &[$t], to: &mut Vec<u8>) {
+                let start = to.len();
+                to.resize(start + all.len() * <$t as $crate::Plain>::SIZE, 0);
+                to[start..].chunks_exact_mut(<$t as $crate::Plain>::SIZE).zip(all).for_each(|(bytes, it)| $crate::Plain::toBytes(*it, bytes))
+            }
+            fn take_all(all: &mut [$t], from: &mut &[u8]) -> $crate::Result<()> {
+                let (taken, rest) = from.split_at_checked(all.len() * <$t as $crate::Plain>::SIZE).ok_or($crate::Error("STATE_ENDS"))?;
+                *from = rest;
+                all.iter_mut().zip(taken.chunks_exact(<$t as $crate::Plain>::SIZE)).for_each(|(it, bytes)| *it = $crate::Plain::ofBytes(bytes));
+                Ok(())
+            }
         }
     )*};
 }
@@ -158,10 +188,18 @@ impl<T: State, const N: usize> State for [T; N] {
         self.iter_mut().try_for_each(|it| it.take(from))
     }
 }
+/// Which elements of so many are in a share
+fn places(length: usize, share: usize, of: usize) -> std::ops::Range<usize> {
+    length * share / of..length * (share + 1) / of
+}
 impl<T: State + Default> State for Vec<T> {
     fn put(&self, to: &mut Vec<u8>) {
         (self.len() as u32).put(to);
-        self.iter().for_each(|it| it.put(to))
+        T::put_all(self, to)
+    }
+    fn put_share(&self, share: usize, of: usize, to: &mut Vec<u8>) {
+        (self.len() as u32).put(to);
+        T::put_all(&self[places(self.len(), share, of)], to)
     }
     fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
         (self.len() as u32).put(to);
@@ -171,7 +209,87 @@ impl<T: State + Default> State for Vec<T> {
         let length = length(from)?;
         self.clear();
         self.resize_with(length, T::default);
-        self.iter_mut().try_for_each(|it| it.take(from))
+        T::take_all(self, from)
+    }
+}
+/// A long list in which neighbours are mostly the same, such as what stands on each cell of a map. Its bytes say each value once, and how many have it: a large map has some hundred megabytes of cells, and they become one or two.
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Runs<T>(pub Vec<T>);
+impl<T> std::ops::Deref for Runs<T> {
+    type Target = Vec<T>;
+    #[inline(always)]
+    fn deref(&self) -> &Vec<T> {
+        &self.0
+    }
+}
+impl<T> std::ops::DerefMut for Runs<T> {
+    #[inline(always)]
+    fn deref_mut(&mut self) -> &mut Vec<T> {
+        &mut self.0
+    }
+}
+/// The largest map has 4 million cells.
+const MOST_IN_RUNS: u32 = 1 << 26;
+/// Each value with how many have it, one after the other
+fn runs<T: Copy + PartialEq>(all: &[T]) -> impl Iterator<Item = (T, usize)> {
+    let mut rest = all;
+    std::iter::from_fn(move || {
+        let value = *rest.first()?;
+        // Sixteen at a time, which takes a processor a few instructions.
+        let whole = rest.as_chunks::<16>().0.iter().take_while(|chunk| chunk.iter().fold(true, |same, it| same & (*it == value))).count() * 16;
+        let count = whole + rest[whole..].iter().take_while(|it| **it == value).count();
+        rest = &rest[count..];
+        Some((value, count))
+    })
+}
+impl<T: State + Default + Copy + PartialEq> Runs<T> {
+    fn put_runs(all: &[T], to: &mut Vec<u8>) {
+        runs(all).for_each(|(value, count)| {
+            (count as u32).put(to);
+            value.put(to)
+        })
+    }
+}
+impl<T: State + Default + Copy + PartialEq> State for Runs<T> {
+    fn put(&self, to: &mut Vec<u8>) {
+        (self.len() as u32).put(to);
+        Self::put_runs(self, to)
+    }
+    fn put_share(&self, share: usize, of: usize, to: &mut Vec<u8>) {
+        (self.len() as u32).put(to);
+        Self::put_runs(&self[places(self.len(), share, of)], to)
+    }
+    /// The name of a run is its first place.
+    fn show(&self, to: &mut Vec<u8>, names: &mut Names) {
+        (self.len() as u32).put(to);
+        let mut first = 0;
+        for (value, count) in runs(self) {
+            names.inside(to.len(), Name::At(first), |names| {
+                (count as u32).put(to);
+                value.show(to, names)
+            });
+            first += count
+        }
+    }
+    fn take(&mut self, from: &mut &[u8]) -> Result<()> {
+        let mut length = 0u32;
+        length.take(from)?;
+        // A few bytes may say a long list, and they come from others.
+        if length > MOST_IN_RUNS {
+            return Err(Error("STATE_RUN"));
+        }
+        self.clear();
+        while self.len() < length as usize {
+            let (mut count, mut value) = (0u32, T::default());
+            count.take(from)?;
+            value.take(from)?;
+            if count == 0 || count > length - self.len() as u32 {
+                return Err(Error("STATE_RUN"));
+            }
+            let until = self.len() + count as usize;
+            self.resize(until, value)
+        }
+        Ok(())
     }
 }
 impl<T: State + Default> State for VecDeque<T> {

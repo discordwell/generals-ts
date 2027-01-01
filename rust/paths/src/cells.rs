@@ -24,6 +24,7 @@ use crate::seeker::Room;
 use enums::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D};
+use xfer::Runs;
 
 pub const CELL_CLEAR: u8 = PathfindCell_CellType::CELL_CLEAR.0 as u8;
 pub const CELL_WATER: u8 = PathfindCell_CellType::CELL_WATER.0 as u8;
@@ -70,25 +71,25 @@ impl Cell {
 fields! {
     #[derive(Clone)]
     pub struct Cells, state {
-        m_type: Vec<u8>, state;
+        m_type: Runs<u8>, state;
         /// CellFlags: what kind of unit is here
-        m_flags: Vec<u8>, state;
-        m_layer: Vec<u8>, state;
+        m_flags: Runs<u8>, state;
+        m_layer: Runs<u8>, state;
         /// Where one can change to another layer
-        m_connectsToLayer: Vec<u8>, state;
+        m_connectsToLayer: Runs<u8>, state;
         /// This cell is surrounded by obstacle cells.
-        m_pinched: Vec<bool>, state;
+        m_pinched: Runs<bool>, state;
         /// Zone. Each zone is a set of adjacent terrain type.  If from & to in the same zone, you can successfully pathfind.
-        m_zone: Vec<u32>, state;
-        m_obstacleID: Vec<ObjectID>, state;
-        m_obstacleFlags: Vec<u8>, state;
-        m_posUnit: Vec<ObjectID>, state;
-        m_goalUnit: Vec<ObjectID>, state;
-        m_goalAircraft: Vec<ObjectID>, state;
+        m_zone: Runs<u32>, state;
+        m_obstacleID: Runs<ObjectID>, state;
+        m_obstacleFlags: Runs<u8>, state;
+        m_posUnit: Runs<ObjectID>, state;
+        m_goalUnit: Runs<ObjectID>, state;
+        m_goalAircraft: Runs<ObjectID>, state;
         /// One bit for each cell: is somebody there, is it impassable, is it anything but clear? They are written with m_flags and m_type.
-        m_occupied: Vec<u32>, state;
-        m_impassable: Vec<u32>, state;
-        m_notClear: Vec<u32>, state;
+        m_occupied: Runs<u32>, state;
+        m_impassable: Runs<u32>, state;
+        m_notClear: Runs<u32>, state;
         /// Of how many cells the original has an info because something stands there. With its rules there are CELL_INFOS of them for these and for a search together.
         m_infos: u32, state;
         m_hasLimits: bool, state;
