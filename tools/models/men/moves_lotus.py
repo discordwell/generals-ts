@@ -153,7 +153,7 @@ def further_out(f, by):
     """The same, and the large case further from her leg: the hold that counts, moved in the space of her chest."""
     def made(c): m = f(c); first, then = m.holds['weapon']; m.hold('weapon', *((moved(first, by), *then) if not then else (first, (*then[0][:2], moved(then[0][2], by), *then[0][3:]), *then[1:]))); return m
     return made
-GRIPS = ('walk', 'run', 'limp', 'wounded', 'hurt', 'cheer', 'hang', 'chute_opens', 'free_fall', 'touch_down')          # where the case is in her hand from beginning to end
+GRIPS = ('walk', 'run', 'limp', 'wounded', 'hurt', 'cheer', 'hang', 'hang_dead', 'chute_opens', 'free_fall', 'touch_down')          # where the case is in her hand from beginning to end
 def gripped(f):
     """All her fingers go round the handle: as men carry it the forefinger points down beside it."""
     return lambda c: f(c).set('fist_r', 1.1).set('index_r', 1.1).solve()

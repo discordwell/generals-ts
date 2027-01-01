@@ -6,6 +6,9 @@ from weapons import gunmetal
 import stage
 
 # ---------------------------------------------------------------- clothes
+def leaner(m, k, *names):
+    """These lie closer round him, by so much."""
+    for p in map(m.part, names): p.net[..., :2] *= k
 def breeches(m, colour, loose=.96):
     """Trousers of another colour than the jacket."""
     m.trousers(loose=loose); old = m.leg.paint

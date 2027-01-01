@@ -13,9 +13,9 @@ def cuffs(m):
     sleeve.paint = arm; leg.paint = shin
 def make():
     m = Man(cloth=(rgb(12, 80, 116), rgb(40, 112, 146), rgb(6, 62, 94)), cover=(rgb(180, 180, 170), rgb(202, 201, 190), rgb(142, 145, 138)), vest=rgb(50, 48, 52), web=rgb(40, 38, 42), canvas=rgb(46, 42, 42), strap=rgb(52, 50, 50), gun=rgb(34, 37, 42), leather=rgb(100, 40, 28), lace=rgb(208, 196, 164), sole=rgb(58, 40, 34))
-    m.trunk(army=True); m.braces(army=True); m.trousers(); m.boots(); m.cargo(); m.neck(); m.sleeves(until=3.75); m.hands(); cuffs(m); L = m.look; brown = rgb(58, 38, 32)
+    m.trunk(army=True, girth=.95); m.braces(army=True); m.trousers(loose=.93); m.boots(length=.93, wide=.92); m.cargo(); m.neck(); m.sleeves(until=3.75, loose=.90); m.hands(); cuffs(m); L = m.look; brown = rgb(58, 38, 32)
     m.pouch('mag', (1, 0, 9.40), .56, .74, .34, colour=brown); m.pouch('mags', (1, .64, 9.38), .56, .74, .34, both=True, colour=brown); m.pouch('side', (-.05, 2, 9.40), .80, .72, .34, both=True, colour=brown)          # low, so that his chest is one field of the army's colour; m.pouch('belt', (-.5, 1.6, 8.6), .72, .80, .34, flap=.45); m.pouch('canteen', (-.9, -1.3, 8.5), .8, 1.0, .42, flap=.3)
-    m.helmet(); dark = rgb(128, 86, 62)
+    m.helmet(wide=1.12, front=1.21, back=1.33, top=14.56); dark = rgb(128, 86, 62)
     m.only = 'a:1'; m.head('head1', eyes=False, beard=.4); m.goggles('goggles1'); m.night_vision('nv1', 2); m.forearms(3.4, 'forearm1')
     m.only = 'a:2'; m.head('head2', beard=.3, jaw=1.08, mood=-.3); m.night_vision('nv2', 0); m.forearms(3.4, 'forearm2')
     m.only = 'a:3'; m.head('head3', beard=.15, jaw=1.02, skin=dark); m.night_vision('nv3', 1); m.forearms(3.4, 'forearm3', dark)

@@ -1,6 +1,7 @@
 # moves_china.py: what China's men do in a way of their own. moves.py brings these movements in among the others (SETS), as it does those of moves_tube.py.
 #   hip: the barrels turn on the bone `spin`, the gun fires a stream and does not kick, and the belt of cartridges hangs on `sway`, `sway2`, `sway3` between the drum and the gun.
-#   case: the aerial of who has one swings on `sway` and `sway2`, and a lamp at its tip blinks on `sway3`; a dish stands beside him (`other`) while he is at the keys.
+#   case: the aerial of who has one swings on `sway` and `sway2`, and a lamp at its tip blinks on `sway3`; a dish stands beside him (`other`) while he is at the keys. Shot there he falls over the open case (die_at_work).
+#   police: as case, but no keys: now and then he holds it far out before him and turns with it.
 #   pistol: the two tails of a long coat hang on `sway` (left) and `sway2` (right); now and then he gives those around him a sign.
 from moves import *
 
@@ -105,6 +106,28 @@ def dish_up(carry='case', seconds=4.):
 def at_the_keys(carry='case', seconds=4.8):
     m = hack(carry, seconds); w = 2 * np.pi * m.t / seconds; return m.hold('other', moved(DISH, turn_=turn(9 * np.sin(w) + 3 * np.sin(2 * w + 1), 0, 0))).set('other.size', 1.)
 
+def falls_over_the_keys(carry='case', seconds=3.3):
+    """Shot at the keys: it throws his trunk back from them and both arms up, and the right one strikes the dish over. So he sits on his heels for a moment, swaying, a hand at his breast; then he tips ahead, his hand comes down on the keys and slides off, and he falls with his breast on the open case. His head knocks the lid back."""
+    m = Move(seconds, False, {**CARRY[carry]['base'], **TYPING}, CARRY[carry]['lie'], carry=carry).feet((TYPING_FEET[0],), (TYPING_FEET[1],), dict(l=[(0, 72)], r=[(0, 72)])); t = m.t; k = m.key; L = lambda *a: Loose('chest', a); end = seconds; o = (0, 0, 0)
+    k('hips.place', (0, None), (.05, (-1.0, -.1, 2.95)), (.2, (-1.55, -.2, 3.0)), (.46, (-1.6, -.25, 2.8)), (.8, (-1.3, .1, 2.75)), (1.2, (-1.0, .15, 2.85)), (1.56, (-.4, .05, 3.15)), (1.76, (.05, 0, 3.55)), (1.86, (.05, 0, 3.72)), (1.98, (.08, 0, 3.55)), (end, (.08, 0, 3.5)))
+    k('hips.turn', (0, None), (.05, (-10, 2, -2)), (.2, (-20, -18, -6)), (.46, (-16, -22, -8)), (.8, (2, -6, 5)), (1.2, (8, 10, 6)), (1.56, (4, 38, 2)), (1.76, (2, 63, 0)), (1.86, (2, 58, 0)), (1.98, (2, 64, 0)), (end, (2, 65, 0)))
+    k('back.turn', (0, None), (.05, (-14, 4, 4)), (.18, (-24, -26, 8)), (.46, (-16, -20, 8)), (.8, (8, 12, -4)), (1.2, (10, 34, -7)), (1.56, (-2, 36, -2)), (1.76, (-6, 34, 0)), (1.86, (-6, 26, 0)), (2.0, (-6, 34, 0)), (end, (-6, 36, 0)))
+    k('look.own', (0, 1), (.05, .6), (.16, 0)); k('neck.turn', (0, (0, -12, 0)), (.06, (0, 24, 0)), (.2, (4, -30, -4)), (.5, (8, -32, -8)), (.85, (-6, 14, 8)), (1.25, (-4, 22, 4)), (1.56, (0, -10, 0)), (1.76, (-8, 20, 0)), (1.88, (-16, -20, 0)), (2.1, (-36, -4, 0)), (end, (-42, -2, 0)))
+    down = lambda y, *at: Hold('ground', rows(4.0 + 0 * t, y, 1.36), (.96, -.1, -.05), (.05, -1, .3)); m.hold('weapon', ON_GROUND).hold('load', lid(1 + curve([(0, 0), (1.70, 0), (1.84, .52), (1.96, .44), (2.1, .5), (end, .5)], t)[:, 0]))
+    a = np.radians(80 * np.clip((t - .04) / .42, 0, 1) ** 2.2 - 7 * np.maximum(knock(t, .46, 3.2, .4), 0) * (t > .46)); x, z = DISH.x, V(0, 0, 1); off = np.cross(x, z) * 1.; m.set('other.size', 1.).hold('other', Hold('ground', V(*SPOT) + rows(0 * t, 0 * t, .12 * np.sin(a)), np.repeat(x[None], m.n, 0), off * np.sin(a)[:, None] + z * np.cos(a)[:, None]))
+    m.hold('hand_l', keys(0 * t, 1), (0, .12, L(2.0, 3.0, 3.6)), (.18, .46, L(.4, 4.1, 2.0)), (.62, .95, L(1.5, .5, -.5)), (1.5, 1.74, Loose('ground', (4.3, 3.6, 1.2))), (1.76, 1.96, Loose('ground', (4.9, 4.1, .5)))).hold('hand_r', keys(0 * t, -1), (0, .11, L(1.2, -3.9, 3.0)), (.16, .42, L(-.3, -4.4, .8)), (.7, 1.1, L(2.4, -2.6, -.6)), (1.24, 1.54, down(-.7)), (1.66, 1.86, Loose('ground', (5.0, -3.7, .9))), (1.86, 1.98, Loose('ground', (5.1, -3.9, .5))))
+    for h in 'lr': k(f'fist_{h}', (0, None), (.14, .15), (.5, .3), (.95, .55 if h == 'l' else .2), (1.6, .2), (end, .35)); k(f'index_{h}', (0, None), (.14, .1), (.9, .25), (end, .3)); k(f'knee_{h}.out', (0, None), (1.5, None), (1.8, 24), (end, 24))
+    return m.settle()
+
+# ---------------------------------------------------------------- the secret policeman
+OUT_THERE = Hold('chest', (3.75, -.45, 1.55), (-.10, .97, .12), (.12, -.10, 1)); OVERHAND = Hold('weapon', (0, 0, 0), (0, -1, -.25), (1, 0, 0)); BELOW_IT = Hold('weapon', (1.35, .1, -3.25), (.25, -1, .1), (.95, .2, .2))
+def listens_round(carry, seconds=6.6):
+    """He has the hacker's case and nothing that he could do at its keys. In the quiet he takes it in both hands and holds it far out before him, its broad side to whom he suspects, leans back against its weight and turns with it from the left to the right; there he stops, goes back a little, and has heard somebody."""
+    m = waiting(carry, seconds); c = CARRY[carry]; r = lambda *q: row(m, *q); o = (0, 0, 0); way = r((0, o), (.9, o), (1.9, (38, 0, 0)), (2.5, (40, 0, 0)), (4.0, (-34, 0, 0)), (4.35, (-36, 0, 0)), (4.6, (-25, 0, 0)), (5.1, (-24, 0, 0)), (6.0, o), (seconds, o)); out = r((0, 0), (.45, 0), (1.15, 1), (5.1, 1), (5.9, 0), (seconds, 0))
+    m.add('hips.turn', .35 * way + rows(0, -4 * out[:, 0], 0)).add('back.turn', .65 * way + rows(0, -5 * out[:, 0], 0)).add('look.turn', .9 * way + rows(0, 5 * out[:, 0], 6 * soft((m.t - 4.5) / .2) * (1 - soft((m.t - 5.1) / .4)))).add('hips.place', rows(-.22 * out[:, 0], 0, -.12 * out[:, 0]))
+    m.hold('weapon', c['weapon'], (.45, 1.15, OUT_THERE, (.5, -.8, 0)), (5.1, 5.85, c['weapon'], (.5, -.8, 0))).hold('hand_r', c['right'], (.5, 1.05, OVERHAND), (5.15, 5.8, c['right'])).hold('hand_l', c['left'], (.55, 1.2, BELOW_IT, (.8, 1.2, 0)), (5.05, 5.75, c['left'], (.8, 1.2, 0)))
+    return m.key('fist_l', (0, None), (.6, None), (1.0, .2), (5.1, .2), (5.6, None), (seconds, None)).key('index_l', (0, None), (.6, None), (1.0, .15), (5.1, .15), (5.6, None), (seconds, None))
+
 # ---------------------------------------------------------------- the tails of a long coat
 TAIL, LONG, MOST = V(-1.0, .8, 8.2), 4.6, 74                                                                         # where the left one hangs on his belt, in a man at rest, how long it is, and how high heavy cloth flies, in degrees
 def tails(m):
@@ -152,5 +175,6 @@ def with_(f, *then):
 def mended(sets):
     """The movements of moves.py with those of China's men in their place."""
     shouldered(); hip, case = dict(sets['hip']), dict(sets['case']); slow = lambda f, a, b: with_(f, lambda m: spins(m, a + (b - a) * soft(m.t / m.seconds)))
-    flag = with_(hip['unpack'], laid_down); hip |= dict(unpack=flag, pack=backwards(flag), fire=stream, walk=with_(hip['walk'], from_above()), run=with_(hip['run'], from_above()), limp=with_(hip['limp'], farther(.5, -1., .8), from_above(hands='r')), cheer=with_(hip['cheer'], from_above(.14, .48, 2.45, 3.1)), aim=slow(hip['aim'], IDLE_TURN, IDLE_TURN), **{n: slow(hip[n], a, b) for n, a, b in (('raise', 20., IDLE_TURN), ('take_aim', 20., IDLE_TURN), ('lower', IDLE_TURN, 10.)) if n in hip}); case |= dict(unpack=dish_up, busy=at_the_keys, pack=backwards(dish_up))
-    return sets | {'hip': {n: with_(f, belt) for n, f in hip.items()}, 'case': {n: with_(f, lambda m, n=n: whips(m, 1.3 * (n == 'busy'))) for n, f in case.items()}, 'pistol': {n: with_(f, tails) for n, f in (sets['pistol'] | {'look_about': sign}).items()}}
+    flag = with_(hip['unpack'], laid_down); hip |= dict(unpack=flag, pack=backwards(flag), fire=stream, walk=with_(hip['walk'], from_above()), run=with_(hip['run'], from_above()), limp=with_(hip['limp'], farther(.5, -1., .8), from_above(hands='r')), cheer=with_(hip['cheer'], from_above(.14, .48, 2.45, 3.1)), aim=slow(hip['aim'], IDLE_TURN, IDLE_TURN), **{n: slow(hip[n], a, b) for n, a, b in (('raise', 20., IDLE_TURN), ('take_aim', 20., IDLE_TURN), ('lower', IDLE_TURN, 10.)) if n in hip}); case |= dict(unpack=dish_up, busy=at_the_keys, pack=backwards(dish_up), die_at_work=falls_over_the_keys)
+    CARRY['police'] = CARRY['case']; as_case = lambda f: lambda c: f('case'); police = {n: as_case(f) for n, f in case.items() if n not in ('unpack', 'busy', 'pack', 'die_at_work')} | {'shift_weight': listens_round}
+    return sets | {'police': {n: with_(f, whips) for n, f in police.items()}, 'hip': {n: with_(f, belt) for n, f in hip.items()}, 'case': {n: with_(f, lambda m, n=n: whips(m, 1.3 * (n == 'busy'))) for n, f in case.items()}, 'pistol': {n: with_(f, tails) for n, f in (sets['pistol'] | {'look_about': sign}).items()}}

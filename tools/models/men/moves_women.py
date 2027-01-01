@@ -4,7 +4,7 @@
 from rig import *
 
 G, STEPS = 73.6, 32
-NO_SKY = ('free_fall', 'chute_opens', 'hang', 'touch_down')          # who lives on a map has no parachute
+NO_SKY = ('free_fall', 'chute_opens', 'hang', 'hang_dead', 'die_landed', 'touch_down')          # who lives on a map has no parachute
 def hangs(m, P0, heavy, strings, thick, body, held=(), pulls=None, slide=18., air=1.2, low=0.):
     """Points with weight that hang on strings, for the whole movement: (pictures, points, 3). P0: where they are in the first picture; heavy: how heavy each is; strings: (i, j, shortest, longest); thick: how thick it is round each point.
     body: (a, b, thick): rows of places between which a limb lies. held: (i, row of places, until when) what somebody or something holds. pulls: (i, row of places, how strongly, until when) something soft that wants it there. low: how high the ground is for each."""

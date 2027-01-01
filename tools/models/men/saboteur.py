@@ -10,7 +10,7 @@ def make():
     m.trunk(vest=False, girth=.94, over=lambda c: (c.lay(1 - step(8.60, 8.64, c.z), grey[0]), c.lay((c.u > c.row(14)) * 1., black))); m.hands()
     with_look(m, m.trousers(loose=.89, seed=13), cloth=grey); net = m.leg.net; low = step(4.05, 3.65, net[..., 2])[..., None]; net[..., :2] = V(0, .8) + (net[..., :2] - V(0, .8)) * (1 - .17 * low)
     def high(c): on = 1 - step(3.72, 3.76, c.z); c.H *= 1 - .6 * on; c.lay(on, ARMY, .8, .03, team=True); c.lay(band(3.50, 3.74, c.z, .015), ARMY * .86, .8, .03, team=True); folds(c, c.p.lu - 1.0, .5, 4, .04, .12, .9, (-.3, .3), seed=21)
-    repaint(m.leg, high); m.boots(laced=False, wide=.90); repaint(m.part('shaft'), lambda c: c.lay(c.all, ARMY * .96, .8, team=True)); repaint(m.part('foot'), lambda c: (c.lay(step(.34, .38, c.z), ARMY * .92, .8, team=True), c.lay(step(.34, .38, c.z) * step(1.30, 1.33, c.x - .25 * (c.z - .6)), ARMY * .78, .8, .03, team=True)))
+    repaint(m.leg, high); m.boots(laced=False, length=.91, wide=.85); repaint(m.part('shaft'), lambda c: c.lay(c.all, ARMY * .96, .8, team=True)); repaint(m.part('foot'), lambda c: (c.lay(step(.34, .38, c.z), ARMY * .92, .8, team=True), c.lay(step(.34, .38, c.z) * step(1.30, 1.33, c.x - .25 * (c.z - .6)), ARMY * .78, .8, .03, team=True)))
     thin_sleeves(m, short=2.65, lean=.90, cuff=ochre * .9); hood_neck(m, black)
     def yoke(c): d = np.where(c.x > -.1, c.z - 11.0 - .16 - .12 * np.abs(c.y) - .5 * step(.95, 1.25, np.abs(c.y)), c.z - 11.45); c.lay(step(-.02, .02, d) * (c.u < c.row(14)) * (1 - step(.92, .96, np.abs(c.y) * (c.x < -.1))), ARMY, .9, .03, team=True)
     repaint(m.body, yoke)

@@ -222,7 +222,7 @@ def bare_trunk(m, trousers, over=None, lean=.93):
         c.H = H + (c.H - H) * low; c.col = mix(col, c.col, low); c.team = c.team * (low > .5); c.open = open_
         if over: over(c)
     body.paint = paint; return body
-def bare_feet(m):
+def bare_feet(m, size=1.):
     """Bare shins and feet; the toes are one piece for the bone and five for the eye."""
     shin = limb([((.05, .8, 3.75), .40, .48, .42, .40, 2.), ((.04, .8, 3.10), .46, .60, .49, .46, 2.), ((.01, .8, 2.45), .42, .58, .47, .45, 2.), ((-.04, .8, 1.80), .34, .42, .36, .35, 2.), ((-.05, .8, 1.25), .31, .37, .33, .32, 2.), ((-.05, .8, .80), .34, .40, .36, .34, 2.)], round_(10), ((1, 0, 0), (0, 1, 0)))
     def leg(c): skin_of(m, c); c.H += .05 * np.exp(-((c.v - .5) / .07) ** 2); c.H += .05 * np.exp(-(((np.abs(c.y - .8)) - .30) / .12) ** 2 - ((c.z - 1.02) / .14) ** 2); c.col = c.col * mix(np.ones(3), V(1.08, 1.04, .94), step(2.6, 1.0, c.z))
@@ -230,7 +230,7 @@ def bare_feet(m):
     for x, w, h, s in [(-.82, 0, .30, 0), (-.76, .28, .66, .16), (-.58, .42, 1.00, .16), (-.22, .46, 1.22, .16), (.14, .46, 1.14, .16), (.52, .50, .84, .16), (.94, .58, .58, .15), (1.28, .62, .46, .14), (1.56, .59, .39, .13), (1.76, .44, .32, .12), (1.84, 0, .16, 0)]:
         if not w: R.append([(x, 0, h)] * 10); continue
         R.append([(x, y, z) for y, z in [(-w * .86, 0), (-w, s), (-w * .97, h * .48), (-w * .78, h * .80), (-w * .36, h * .99), (w * .36, h), (w * .78, h * .86), (w * .97, h * .52), (w, s), (w * .86, 0)]])
-    P = np.array(R); outer_ = step(.9, 1.8, P[..., 0]) * np.clip(P[..., 1], 0, 1); P[..., 0] -= outer_ * .42; P = P @ about('z', 5).T + V(.16, .78, 0)          # the small toes lie farther back
+    P = np.array(R); outer_ = step(.9, 1.8, P[..., 0]) * np.clip(P[..., 1], 0, 1); P[..., 0] -= outer_ * .42; P = P * V(size, size, 1) @ about('z', 5).T + V(.16, .78, 0)          # the small toes lie farther back
     def foot(c):
         skin_of(m, c); w = c.y - .78 - np.maximum(c.x - .16, 0) * .087; top = step(.15, .5, c.N[..., 2]); tip = 1.84 - .42 * np.clip(w, 0, 1); toe = step(tip - .62, tip - .50, c.x - .16)
         for q in (-.22, .03, .23, .41): d = np.exp(-((w - q) / .028) ** 2) * toe; c.H -= .07 * d; c.col = c.col * (1 - .30 * d)[..., None]

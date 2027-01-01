@@ -2,7 +2,7 @@
 # Each is a function that takes the man, as those of body.py do. His colours: `cloth` the jacket, `slacks` the trousers, `shirt`, `tie`, `shoe`, `metal`.
 from body import *
 
-# A suit is nearly black, and a soft light lies on its shoulders, down the arms and down the crease: so one finds him on any ground. `gleam`, `shine`: that light on jacket and trousers.
+# A suit is nearly black, and a soft light lies on its shoulders, down the arms and down the crease: so one finds him on any ground. `gleam`, `shine`: that light on jacket and trousers; `sheen`: how strong it is on shoulders, back and arms. By night it is all that stands out of a dark street.
 SUIT = dict(cloth=(rgb(3, 11, 33), rgb(5, 14, 39), rgb(2, 8, 28)), skin=rgb(217, 147, 98), gleam=rgb(90, 102, 138), slacks=(rgb(17, 21, 33), rgb(20, 24, 37), rgb(15, 18, 29)), shine=rgb(160, 163, 170), shirt=rgb(237, 237, 233), tie=rgb(47, 47, 58), shoe=rgb(20, 20, 27), sole=rgb(18, 18, 22), metal=rgb(224, 188, 104), gun=rgb(76, 79, 89))
 
 
@@ -36,7 +36,7 @@ def jacket(m, closed=False, hem=6.78, over=None, handkerchief=None, open_=0.):
     dip = lambda low: np.array([low * abs(math.sin(math.radians(a))) ** 3 for a in cols]); net = np.array([ring((cx, 0, z), f, k, w, w, n, cols, dip(d)) for z, cx, f, k, w, n, d in R])
     def paint(c):
         y, z, front = np.abs(c.y), c.z, c.x > 0; m.cloth(c); drape(c, .03, .8); up = step(.15, .9, c.N[..., 2])
-        gleam(c, L['gleam'], .46 * up * step(10.6, 11.5, z) * step(1.95, 1.5, y) + .42 * soft(y - .74, .44) * soft(z - 10.75, .66) * ~front + .24 * soft(y - .78, .36) * soft(z - 10.7, .55) * front + .24 * soft(y - .62, .34) * soft(z - 7.6, .60) + .16 * soft(y - .55, .30) * soft(z - 9.1, .8) * ~front); at = lambda i: c.p.lu * c.row(i)
+        gleam(c, L['gleam'], L.get('sheen', 1.) * .46 * up * step(10.6, 11.5, z) * step(1.95, 1.5, y) + .42 * soft(y - .74, .44) * soft(z - 10.75, .66) * L.get('sheen', 1.) * ~front + .24 * soft(y - .78, .36) * soft(z - 10.7, .55) * front + .24 * soft(y - .62, .34) * soft(z - 7.6, .60) + .16 * soft(y - .55, .30) * soft(z - 9.1, .8) * ~front); at = lambda i: c.p.lu * c.row(i)
         folds(c, at(4), .55, 6, .035, .16, .9, (-.4, .4), seed=2); folds(c, at(8), .4, 6, .035, .15, .7, (-.5, .5), seed=6); seam(c, np.where(~front & (z < 11.8), c.y, 9), .03); seam(c, np.where(z < 10.6, y - 1.15 + .1 * (z - 9) * (z < 9), 9), .03, .012, .06)
         if not closed:
             slit = np.abs(c.y + .02 - .16 * step(8.6, 6.6, z) * np.sign(c.y + .02)); on = front * (z < 9.9); c.lay(on * (1 - step(.012, .045, slit)), L['cloth'][2] * .62, rise=-.04)
@@ -91,7 +91,7 @@ def arms(m, cuff=None, over=None):
     R = [(1.00, .10, .40, .30, .34), (1.42, .24, .58, .46, .50), (1.80, .42, .74, .67, .66), (2.40, .55, .67, .69, .69), (3.05, .59, .60, .62, .63), (3.60, .56, .56, .57, .60), (4.10, .56, .53, .53, .62), (4.55, .55, .53, .55, .59), (5.10, .52, .51, .53, .53), (5.62, .51, .50, .52, .51), (5.78, .51, .50, .52, .51), (5.79, .43, .43, .46, .46), (6.03, .42, .42, .45, .45)]
     z = lambda y: 11.45 + .05 * step(2.4, 1.4, y); net = crumple(limb([((-.05, y, z(y)), p, q, l, r, 2.5 if y > 5.7 else 2.) for y, p, q, l, r in R], round_(11), ((0, 0, 1), (1, 0, 0))), 1, [(3.3, 5.1, .035)], 2)
     def paint(c):
-        m.cloth(c, 5); drape(c, .025, .9, (1, .45, 1)); gleam(c, L['gleam'], step(.1, 1., c.N[..., 2]) * (.34 * step(2.6, 1.5, c.y) + .12 * soft(c.y - 4.6, .8)) + .26 * soft(c.y - 2.5, 1.0) * soft(c.LN[..., 2] - .45, .42) + .16 * soft(c.y - 4.7, .7) * soft(c.LN[..., 2] - .45, .42)); el = np.interp(4.12, c.P[:, 0, 1], c.s[:, 0]); folds(c, el, .6, 5, .045, .16, .75, (-.5, .5), (.45, 1.), 2); folds(c, el - 1.5, .6, 3, .03, .18, .9, (-.8, .8), seed=9); folds(c, .5, .4, 3, .03, .15, .8, (-.5, .5), seed=8)
+        m.cloth(c, 5); drape(c, .025, .9, (1, .45, 1)); gleam(c, L['gleam'], L.get('sheen', 1.) * (step(.1, 1., c.N[..., 2]) * (.34 * step(2.6, 1.5, c.y) + .12 * soft(c.y - 4.6, .8)) + .26 * soft(c.y - 2.5, 1.0) * soft(c.LN[..., 2] - .45, .42) + .16 * soft(c.y - 4.7, .7) * soft(c.LN[..., 2] - .45, .42))); el = np.interp(4.12, c.P[:, 0, 1], c.s[:, 0]); folds(c, el, .6, 5, .045, .16, .75, (-.5, .5), (.45, 1.), 2); folds(c, el - 1.5, .6, 3, .03, .18, .9, (-.8, .8), seed=9); folds(c, .5, .4, 3, .03, .15, .8, (-.5, .5), seed=8)
         if over: over(c)
         seam(c, np.where(c.u < c.row(10), c.y - 5.72, 9), .025, .012, .06); on = step(c.row(10) + .002, c.row(11), c.u); c.H *= 1 - on; c.lay(on, cuff)
     return m.add('sleeve', net, W_ARM, paint, both=True)

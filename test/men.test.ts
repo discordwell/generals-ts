@@ -98,7 +98,7 @@ test('who falls with an empty launcher has no rocket in it, and else falls as he
 
 test('who falls on his back comes to lie in three ways: of hands, feet and head at least three lie elsewhere', () => {
   const falls = men.movements.filter(({ name }) => /\/(die_back|crash)$/.test(name) && !IN_NO_ARMY.test(name)), hasOne = falls.filter(({ name }) => !men.movements.some(movement => movement.name === `${name}_2`))
-  assert.deepEqual(hasOne.map(({ name }) => name).sort(), ['sneak/die_back', 'thief/die_back'])          // these two fall on their faces, each in his own way
+  assert.deepEqual(hasOne.map(({ name }) => name).sort(), ['bomber/die_back', 'sneak/die_back', 'thief/die_back'])          // these three fall on their faces, each in his own way
   for (const { name } of falls.filter(fall => !hasOne.includes(fall))) {
     const ends = ['', '_2', '_3'].map(ending => at(name + ending)).map(movement => ['hand_l', 'hand_r', 'foot_l', 'foot_r', 'head'].map(bone => pose(movement, numberOf(bone), movement.seconds).place))
     for (const [a, b] of [[0, 1], [0, 2], [1, 2]] as const) assert.ok(ends[a]!.filter((place, i) => apart(place, ends[b]![i]!) > 1.5).length >= 3, `${name}: the endings ${a + 1} and ${b + 1}`)
@@ -203,6 +203,40 @@ test('who dies of poison begs with a hand high above his head, and it trembles a
   const begs = pictures(dies).filter(second => second > 2 && high(second) > 1.5)          // before that he still stands and is thrown about
   assert.ok(begs.length >= 18 && begs.at(-1)! - begs[0]! < 1.5, `${begs.length} pictures, from ${begs[0]} s to ${begs.at(-1)} s`)
   assert.ok(high(dies.seconds) < 1)
+})
+
+test('the terrorist runs at his victim with both hands above his head all the way, and on every other way he does not', () => {
+  // As in 2003: one knows from across the map that he is no longer on his way to somewhere but at somebody.
+  const charge = at('bomber/charge'), run = at('bomber/run'), above = (movement: Movement, second: number): number[] => ['hand_l', 'hand_r'].map(hand => pose(movement, numberOf(hand), second).place[2]! - pose(movement, numberOf('head'), second).place[2]!)
+  assert.ok(charge.way > 0)
+  for (const second of pictures(charge)) assert.ok(above(charge, second).every(high => high > 1), `at ${second.toFixed(2)} s: ${above(charge, second).map(high => high.toFixed(1)).join(' ')}`)
+  for (const second of pictures(run)) assert.ok(above(run, second).every(high => high < 0))
+  assert.deepEqual(men.movements.filter(({ name }) => name.endsWith('/charge')).map(({ name }) => name), ['bomber/charge'])
+})
+
+test('whoever has empty hands holds both lines of his parachute, and who is shot there lets both arms hang and lies where it sets him down', () => {
+  for (const way of ['bare', 'bomber', 'pilot', 'sneak', 'thief', 'thrower', 'worker']) {
+    const high = (movement: Movement, hand: string, second: number): number => pose(movement, numberOf(hand), second).place[2]! - pose(movement, numberOf('chest'), second).place[2]!
+    for (const second of pictures(at(`${way}/hang`))) for (const hand of ['hand_l', 'hand_r']) assert.ok(high(at(`${way}/hang`), hand, second) > 4, `${way}: ${hand} at ${second.toFixed(2)} s`)
+    for (const second of pictures(at(`${way}/hang_dead`))) for (const hand of ['hand_l', 'hand_r']) assert.ok(high(at(`${way}/hang_dead`), hand, second) < 0, `${way}: ${hand} at ${second.toFixed(2)} s`)
+  }
+  const landed = men.movements.filter(({ name }) => name.endsWith('/die_landed'))
+  assert.ok(landed.length > 15)
+  for (const movement of landed) for (const bone of ['hips', 'head', 'foot_l', 'foot_r']) assert.ok(pose(movement, numberOf(bone), movement.seconds).place[2]! < 1.9, `${movement.name}: ${bone}`)
+})
+
+test('the secret policeman holds his case far out before him and turns with it to both sides', () => {
+  const listens = at('police/shift_weight'), held = pictures(listens).filter(second => second > 1.4 && second < 4.9).map(second => [pose(listens, numberOf('weapon'), second).place, pose(listens, numberOf('chest'), second).place] as const)
+  for (const [box, chest] of held) assert.ok(Math.hypot(box[0]! - chest[0]!, box[1]! - chest[1]!) > 3)
+  assert.ok(Math.max(...held.map(([box]) => box[1]!)) > 1 && Math.min(...held.map(([box]) => box[1]!)) < -2)
+})
+
+test('who is shot at the keys of his case falls over it', () => {
+  for (const way of ['case', 'lotus']) {
+    const dies = at(`${way}/die_at_work`), chest = pose(dies, numberOf('chest'), dies.seconds), box = pose(dies, numberOf('weapon'), dies.seconds).place
+    assert.ok(apart(box, pose(dies, numberOf('weapon'), 0).place) < 0.1, `${way}: the case stays where it was`)
+    assert.ok(Math.hypot(chest.place[0]! - box[0]!, chest.place[1]! - box[1]!) < 2.5 && turned(chest.turn, [1, 0, 0])[2]! < -0.8, `${way}: breast down, ${chest.place.map(k => k.toFixed(1)).join(' ')}`)
+  }
 })
 
 test('everybody has a shade that was traced from outside his clothes', () => {

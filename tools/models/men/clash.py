@@ -214,7 +214,7 @@ def seen(man, X, at, a, b, hidden, floor, joint=None):
 SEEN, LONG, DEEP, LINE = .25, .2, .5, .6    # from this depth on, and this length of the line where two things meet, an eye sees it; longer than this, or deeper, is among the worst
 SOFT, PRESSED = .35, .75                    # cloth gives way, and a hand to what it holds; more so the shoulder on which a weapon rests, in a ball round its joint, and a hand that lies on the body
 GROUND, FLOATS, OFF = .7, .25, .3           # a hand's breadth in the ground; a dead man above it (his trunk may lie on his arms, but not higher than 1.2); a hand away from what it holds
-IN_THE_AIR = ('free_fall', 'chute_opens', 'hang', 'flail', 'blown_up', 'climb', 'slide_down')
+IN_THE_AIR = ('free_fall', 'chute_opens', 'hang', 'hang_dead', 'flail', 'blown_up', 'climb', 'slide_down')
 WORDS = {'trunk': 'trunk', 'head': 'head', 'arm_l': 'left arm', 'arm_r': 'right arm', 'hand_l': 'left hand', 'hand_r': 'right hand', 'leg_l': 'left leg', 'leg_r': 'right leg', 'weapon': 'weapon', 'load': 'load', 'other': 'other hand\'s', 'pack': 'pack', 'bag': 'bag'}
 def called(p): w = WORDS.get(p.limb, p.limb); n = p.part.name; return w if n == w else f'{w} ({n})'
 class Fault:

@@ -2,7 +2,7 @@
 import hacker
 from hacker import *
 
-REPLACES, WITHOUT = 'nihacker', 'hacker, suitcase, suitcase lid, antenna 1, antenna 2, mesh02'          # the game's man is put together of parts: all of them go
+REPLACES, CARRIES, WITHOUT = 'nihacker', 'police', 'hacker, suitcase, suitcase lid, antenna 1, antenna 2, mesh02'          # the game's man is put together of parts: all of them go
 
 def make():
     m = hacker.make(army=True); lamp(m); return m
