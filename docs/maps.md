@@ -34,7 +34,7 @@ says how it is painted and lit. `maps/plans/whitehorn.ts` is a good one to begin
 5. **What only looks**: `make.houses(street, kinds)`, `build`, `plant`, `row`, and `dress.ts` with cars, fields, yards and sounds. They ask what is free.
 6. **Paint** (`paint.ts`): a palette for each kind of country says which textures lie on open ground, at the foot of rocks, on cliffs, at the shore.
 
-Two things take the ruler out of it. The numbers by chance (`make.dice`) make every ridge, river and wood another one, though gates and goods stay where they are. And the whole map is bent, by up to 400 units over 6,000: the way
+Two things take the ruler out of it. The numbers by chance (`make.dice`) make every ridge, river and wood another one, though gates and goods stay where they are. And the whole map is bent, by 160 to 380 units over 6,000: the way
 to the nearest neighbour differs by up to a seventh between single starts and by a few of a hundred between teams, and nobody sees that one half is the other one turned. The table of `node tools/maps.ts NAME --check` says what
 became of it. Look at the map from above (`--picture`) and in the game before you believe it.
 
