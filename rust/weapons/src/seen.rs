@@ -13,3 +13,4 @@ pub fn shot(w: &mut W, who: ObjectID, weapon: WeaponTemplateRef, slot: WeaponSlo
 pub fn burst(w: &mut W, who: ObjectID, weapon: WeaponTemplateRef, pos: Coord3D) {
     show(w, Audience::Place, Seen::Burst { who, weapon, pos })
 }
+pub use damage::seen::effect;

@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of FXListDie.cpp and FXListDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: FXListDie.cpp: what is seen when somebody dies.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -39,7 +40,16 @@ impl FXListDie {
                 w[me].m_upgradeMux.m_upgradeExecuted = true
             }
         }),
-        onDie: Some(|_, _, _| notYet("FXListDie.onDie")),
+        onDie: Some(Self::onDie),
         ..ModuleClass::of::<Self>()
     };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        let Some(obj) = whoDies(w, this, damageInfo) else { return };
+        let d = data::<FXListDieModuleData>(w, this);
+        // Those that an upgrade turns on or off wait for the upgrades.
+        if d.m_initiallyActive {
+            seen::effect(&mut w.be(obj), obj, d.m_defaultDeathFX)
+        }
+    }
 }

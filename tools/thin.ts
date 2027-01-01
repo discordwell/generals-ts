@@ -122,7 +122,8 @@ const steps: Record<string, () => Promise<void>> = {
     const [dozer] = await things('KINDOF_DOZER', true)
     const at = (await look(dozer!))!
     // As if they had been built: they are put there in TypeScript, and Rust gets all anew.
-    await game.ask(putTanks, { count: 3, x: at.x - 60, y: at.y - 160 })
+    // Whoever is shot at shoots back, so the other side has only one.
+    await game.ask(putTanks, { count: 4, theirs: 1, x: at.x - 60, y: at.y - 160 })
     await wait(4)
     const mine = (await things('KINDOF_CAN_ATTACK', true)).filter(id => id > dozer!), theirs = (await things('KINDOF_CAN_ATTACK', false)).filter(id => id > dozer!)
     const victim = (await look(theirs[0]!))!
@@ -151,7 +152,7 @@ const steps: Record<string, () => Promise<void>> = {
       if (!building) break
       const at = (await look(building))!
       const known = new Set(await things('KINDOF_CAN_ATTACK', true))
-      await game.ask(putTanks, { count: 5, x: at.x + 190, y: at.y, isAlone: true })
+      await game.ask(putTanks, { count: 5, x: at.x + 190, y: at.y, theirs: 0 })
       await wait(4)
       await lookAt(at.x + 60, at.y)
       await wait(10)
@@ -233,11 +234,11 @@ async function produce(role: Role, isWanted: (button: { role: Role; cost: number
 }
 
 /** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */
-function putTanks({ count, x, y, isAlone = false }: { count: number; x: number; y: number; isAlone?: boolean }): void {
+function putTanks({ count, theirs = count, x, y }: { count: number; theirs?: number; x: number; y: number }): void {
   const { BuildableStatus, Coord3D, DamageType, G, KindOfType, WeaponSetFlags } = Engine
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
   players.forEach((player, side) => {
-    if (isAlone && player !== G.ThePlayerList!.getLocalPlayer()) return
+    const many = player === G.ThePlayerList!.getLocalPlayer() ? count : theirs
     let tank = null, most = 0
     for (let template = G.TheThingFactory!.firstTemplate(); template; template = template.friend_getNextTemplate()) {
       const isBuilt = template.isBuildableItem() && template.getBuildable() === BuildableStatus.BSTATUS_YES && template.getDefaultOwningSide() === player.getSide()
@@ -245,8 +246,8 @@ function putTanks({ count, x, y, isAlone = false }: { count: number; x: number; 
       const weapon = template.findWeaponTemplateSet(new WeaponSetFlags())?.m_template[0]
       if (isBuilt && isTank && weapon && weapon.m_damageType === DamageType.DAMAGE_ARMOR_PIERCING && weapon.m_primaryDamage > most) [tank, most] = [template, weapon.m_primaryDamage]
     }
-    for (let i = 0; i < count; i++) {
-      const it = G.TheThingFactory!.newObject(tank, player.getDefaultTeam()), at = [x + (side * 2 - 1) * 90, y + (i - count / 2) * 35] as const
+    for (let i = 0; i < many; i++) {
+      const it = G.TheThingFactory!.newObject(tank, player.getDefaultTeam()), at = [x + (side * 2 - 1) * 90, y + (i - many / 2) * 35] as const
       it.setPosition(new Coord3D(...at, G.TheTerrainLogic!.getGroundHeight(...at)))
       it.setOrientation(side * Math.PI)
     }

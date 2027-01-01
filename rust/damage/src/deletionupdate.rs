@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DeletionUpdate.cpp and DeletionUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DeletionUpdate.cpp: it lives for so long, and then it is gone, without dying.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -39,7 +40,10 @@ impl DeletionUpdate {
             w[me].m_dieFrame = w.getFrame() + delay;
             constructAsleep(w, this, delay)
         }),
-        update: Some(|_, _| later("DeletionUpdate.update")),
+        update: Some(|w, _| {
+            destroyMyself(w);
+            UPDATE_SLEEP_FOREVER
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

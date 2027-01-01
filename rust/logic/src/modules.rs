@@ -2,7 +2,7 @@
 
 use object::*;
 
-use ai::{AIUpdateInterfaceMembers, AssaultTransportAIUpdate, DeployStyleAIUpdate, HordeUpdate, MobMemberSlavedUpdate, SlavedUpdate};
+use ai::{AIUpdateInterfaceMembers, AssaultTransportAIUpdate, DeployStyleAIUpdate, HordeUpdate, MissileAIUpdate, MobMemberSlavedUpdate, SlavedUpdate};
 use air::{
     ChinookAIUpdate, DeliverPayloadAIUpdate, FlightDeckBehavior, FloatUpdate, JetAIUpdate, ParkingPlaceBehavior, SpectreGunshipDeploymentUpdate,
     SpectreGunshipUpdate, WaveGuideUpdate,
@@ -48,8 +48,7 @@ use small::{
 use thing::{ObjectRepulsorHelper, ObjectSMCHelper, ObjectWeaponStatusHelper};
 use weapons::{
     AssistedTargetingUpdate, BunkerBusterBehavior, CountermeasuresBehavior, DemoTrapUpdate, DumbProjectileBehavior, EMPUpdate, FiringTracker,
-    LeafletDropBehavior, MissileAIUpdate, MissileLauncherBuildingUpdate, NeutronMissileUpdate, PointDefenseLaserUpdate, ProjectileStreamUpdate,
-    SmartBombTargetHomingUpdate,
+    LeafletDropBehavior, MissileLauncherBuildingUpdate, NeutronMissileUpdate, PointDefenseLaserUpdate, ProjectileStreamUpdate, SmartBombTargetHomingUpdate,
 };
 
 pub const MODULES: &[ModuleClass] = &[

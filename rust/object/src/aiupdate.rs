@@ -125,6 +125,8 @@ fields! {
         m_locomotorGoalType: AIUpdateInterface_LocoGoalType, state;
         m_locomotorGoalData: Coord3D, state;
         m_turretAI: [Option<Idx<TurretAI>>; MAX_TURRETS], state;
+        /// What others may know of a turret: its own row only the unit sees.
+        m_isTurretEnabled: [bool; MAX_TURRETS], state;
         /// Only saved: turrets that take turns are compiled out of the original (INTER_TURRET_DELAY).
         m_turretSyncFlag: WhichTurretType = WhichTurretType::TURRET_INVALID, state;
         m_attitude: AttitudeType = AttitudeType::AI_NORMAL, state;
@@ -166,7 +168,10 @@ impl AIUpdateInterface {
         for (at, row) in turrets.into_iter().zip(&mut rows.turrets) {
             at.into_iter().for_each(|at| std::mem::swap(&mut w[at], row.get_or_insert_default()))
         }
-        w[this].m_rows = isIn.then_some(rows)
+        w[this].m_rows = isIn.then_some(rows);
+        if !isIn {
+            w[this].m_isTurretEnabled = turrets.map(|turret| turret.is_some_and(|turret| w[turret].m_enabled))
+        }
     }
 }
 impl Snapshot for AIUpdateInterface {
@@ -336,6 +341,10 @@ virtuals! {
     fn countsTargeters(w: &W, this: Idx<AIUpdateInterface>) -> bool;
     fn addTargeter(w: &mut W, this: Mine<AIUpdateInterface>, id: ObjectID, add: bool);
     fn getAiFreeToExit(w: &W, this: Idx<AIUpdateInterface>, exiter: Obj) -> AIFreeToExitType;
+    /// A jet that has just rolled: who aims at it does not get to shoot yet.
+    fn isTemporarilyPreventingAimSuccess(w: &W, this: Idx<AIUpdateInterface>) -> bool;
+    /// Where a shot goes that is meant for it while it rolls
+    fn getSneakyTargetingOffset(w: &W, this: Idx<AIUpdateInterface>) -> Option<Coord3D>;
 }
 
 fields! {
@@ -360,6 +369,8 @@ fields! {
         /// What both have
         m_moveTo: AIInternalMoveToState, state;
         m_approach: AIAttackApproachTargetState, state;
+        /// CHASE_TARGET's
+        m_pursue: AIAttackApproachTargetState, state;
     }
 }
 fields! {

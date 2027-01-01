@@ -36,7 +36,7 @@ use players::{Side, VictoryConditions, updatePlayers};
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
-use weapons::{ObjectWeapons, WeaponStoreState};
+use weapons::WeaponStoreState;
 use world::{Class, One, Order, Sees, World};
 use xfer::State;
 
@@ -155,11 +155,6 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     }
     w.next_frame();
     w
-}
-
-/// WeaponSet::updateWeaponSet, for one weapon
-pub fn giveWeapon(w: &mut Now, object: Obj, template: WeaponTemplateRef) {
-    Object::makeWeapons(w, object, &[template, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE])
 }
 
 fn destroyObject(w: &mut Now, object: Obj) {

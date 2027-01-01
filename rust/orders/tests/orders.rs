@@ -27,7 +27,7 @@ fn x(w: &World, who: Obj) -> Real {
 }
 
 /// Two tanks of player 0 and one of player 1, 200 apart in y.
-fn scene(threads: usize) -> (World, Vec<Obj>) {
+fn scene(threads: usize, turret: Option<TurretAIData>) -> (World, Vec<Obj>) {
     let mut rules = Rules::default();
     let text = "Locomotor Treads\n Surfaces = GROUND\n Speed = 60\n TurnRate = 720\n Acceleration = 600\n Braking = 600\n Appearance = TREADS\n StickToGround = Yes\nEnd\nWeapon Gun\n PrimaryDamage = 60\n AttackRange = 150\n AcceptableAimDelta = 5\n DelayBetweenShots = 100\nEnd\n";
     let mut bytes = text.as_bytes().to_vec();
@@ -36,19 +36,20 @@ fn scene(threads: usize) -> (World, Vec<Obj>) {
     let key = |rules: &mut Rules, name: &[u8]| rules.TheNameKeyGenerator.nameToKey(name);
     let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
     let treads = key(&mut rules, b"Treads");
-    let treads = rules.TheLocomotorStore.find(treads);
-    let ai = AIUpdateModuleData { m_locomotorTemplates: vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![treads])], ..Default::default() };
-    let ai = rules.moduleDatas.add(ai);
-    let gun = [rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
+    let locomotors = vec![(LocomotorSetType::LOCOMOTORSET_NORMAL, vec![rules.TheLocomotorStore.find(treads)])];
+    let ai = rules.moduleDatas.add(AIUpdateModuleData { m_locomotorTemplates: locomotors, m_turretData: [turret.map(Box::new), None], ..Default::default() });
+    let die = rules.moduleDatas.add(DieModuleData::default());
     let physics = rules.moduleDatas.add(PhysicsBehaviorModuleData::default());
+    let guns = [rules.findWeaponTemplate(b"Gun"), WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
     let template = ThingTemplate {
+        m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: guns, ..Default::default() }],
         m_kindof: KindOfMaskType::of([KindOfType::KINDOF_SELECTABLE, KindOfType::KINDOF_VEHICLE]),
         m_behaviorModuleInfo: vec![
             ModuleInfo { class: ActiveBody::NUMBER, data: body, ..Default::default() },
             ModuleInfo { class: AIUpdateInterface::NUMBER, data: ai, ..Default::default() },
             ModuleInfo { class: PhysicsBehavior::NUMBER, data: physics, ..Default::default() },
+            ModuleInfo { class: classes::DESTROY_DIE, data: die, ..Default::default() },
         ],
-        m_weaponTemplateSets: vec![WeaponTemplateSet { m_template: gun, ..Default::default() }],
         ..Default::default()
     };
     let tank = key(&mut rules, b"Tank");
@@ -67,7 +68,7 @@ fn scene(threads: usize) -> (World, Vec<Obj>) {
 
 #[test]
 fn who_is_selected_and_is_ones_own_drives_there() {
-    let (mut w, tanks) = scene(1);
+    let (mut w, tanks) = scene(1, None);
     select(&mut w, 0, &[tanks[0], tanks[2]]);
     order(&mut w, 0, GameMessage_Type::MSG_DO_MOVETO, &[location(100.0, 0.0)]);
     (0..100).for_each(|_| logic::update(&mut w));
@@ -84,18 +85,23 @@ fn who_is_selected_and_is_ones_own_drives_there() {
 
 #[test]
 fn he_comes_near_and_shoots_until_the_other_is_gone_with_any_number_of_threads() {
-    let games = [1, 3].map(|threads| {
-        let (mut w, tanks) = scene(threads);
-        select(&mut w, 0, &tanks[..2]);
-        let victim = word(w.number(tanks[2]));
-        order(&mut w, 0, GameMessage_Type::MSG_DO_ATTACK_OBJECT, &[victim]);
-        let mut shots = 0;
-        for _ in 0..300 {
-            logic::update(&mut w);
-            shots += std::mem::take(&mut w.the_mut::<Shown>().0).iter().filter(|(_, seen)| matches!(seen, Seen::Shot { .. })).count()
-        }
-        assert!(!w.isThere(tanks[2]) && w.isThere(tanks[0]) && shots >= 2, "{shots}");
-        w.sums()
-    });
-    assert_eq!(games[0], games[1])
+    // without a turret he turns himself
+    for hasTurret in [false, true] {
+        let games = [1, 3].map(|threads| shootDown(threads, hasTurret));
+        assert_eq!(games[0], games[1])
+    }
+}
+fn shootDown(threads: usize, hasTurret: bool) -> Vec<(&'static str, u64)> {
+    let turret = TurretAIData { m_turretWeaponSlots: 1, m_turnRate: 0.2, ..Default::default() };
+    let (mut w, tanks) = scene(threads, hasTurret.then_some(turret));
+    select(&mut w, 0, &tanks[..2]);
+    let victim = word(w.number(tanks[2]));
+    order(&mut w, 0, GameMessage_Type::MSG_DO_ATTACK_OBJECT, &[victim]);
+    let mut shots = 0;
+    for _ in 0..300 {
+        logic::update(&mut w);
+        shots += std::mem::take(&mut w.the_mut::<Shown>().0).iter().filter(|(_, seen)| matches!(seen, Seen::Shot { .. })).count()
+    }
+    assert!(!w.isThere(tanks[2]) && w.isThere(tanks[0]) && shots >= 2, "{hasTurret}: {shots}");
+    w.sums()
 }

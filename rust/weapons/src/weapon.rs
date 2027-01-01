@@ -716,9 +716,12 @@ fn fireWeaponTemplate(w: &mut W, template: WeaponTemplateRef, gun: &Gun, target:
     } else if now >= gun.get(w).m_suspendFXFrame {
         seen::shot(w, id, template, gun.get(w).m_wslot, victimObj, victimPos)
     }
-    let names = if how.isProjectileDetonation { &t.m_projectileDetonationOCLNames } else { &t.m_fireOCLNames };
-    if !names[w[me].m_experienceTracker.m_currentLevel.0 as usize].is_empty() {
-        notYet("ObjectCreationList.create")
+    let ocls = if how.isProjectileDetonation { &t.m_projectileDetonationOCLs } else { &t.m_fireOCLs };
+    let ocl = ocls[w[me].m_experienceTracker.m_currentLevel.0 as usize];
+    if ocl.is_some() {
+        w.then(rank::MAKE, me, move |w| {
+            damage::createForObject(w, ocl, me, None, 0);
+        })
     }
 
     let sourcePos = *w[me].getPosition();
@@ -791,7 +794,7 @@ pub(crate) fn getSneakyTargetingOffset(w: &W, victim: Obj) -> Option<Coord3D> {
     if !Object::isKindOf(w, victim, KindOfType::KINDOF_AIRCRAFT) {
         return None;
     }
-    w[victim].m_ai.and_then(|ai| AIUpdateInterface_getSneakyTargetingOffset(w, ai))
+    w[victim].m_ai.and_then(|ai| AIInterface::getSneakyTargetingOffset(w, ai))
 }
 
 /// A projectile on its way to the muzzle
@@ -815,7 +818,7 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
         return dealDamageInternal(w, shot.template, id, victimID, &shot.destination, &bonus, true);
     }
     // Need to know so missiles don't collide with firer
-    let team = Object::getPlayerIndex(w, source).and_then(|player| Player_getDefaultTeam(w, player)).or(w[source].m_team);
+    let team = Object::getControllingPlayer(w, source).and_then(|player| w[player].m_defaultTeam).or(w[source].m_team);
     let projectile = TheThingFactory_newObject(w, t.m_projectileTmpl, team);
     w[projectile].m_producerID = w.getID(source);
 

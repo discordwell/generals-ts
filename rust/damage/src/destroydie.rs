@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of DestroyDie.cpp and DestroyDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: DestroyDie.cpp: whoever dies is gone at once.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +31,12 @@ fields! {
 class!(DestroyDie = classes::DESTROY_DIE, private, is DieModule BehaviorModule);
 
 impl DestroyDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("DestroyDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass {
+        onDie: Some(|w, this, damageInfo| {
+            if let Some(obj) = whoDies(w, this, damageInfo) {
+                TheGameLogic_destroyObject(w, obj)
+            }
+        }),
+        ..ModuleClass::of::<Self>()
+    };
 }

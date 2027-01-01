@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of LifetimeUpdate.cpp and LifetimeUpdate.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: LifetimeUpdate.cpp: it lives for so long, and then it dies.
 
+use crate::*;
 use fields::fields;
 use object::*;
 
@@ -30,6 +31,15 @@ fields! {
 class!(LifetimeUpdate = classes::LIFETIME_UPDATE, private, is UpdateModule BehaviorModule);
 
 impl LifetimeUpdate {
+    /// Of an object that has one: so long from now on
+    pub fn setLifetimeRange(w: &mut Now, obj: Obj, minFrames: u32, maxFrames: u32) {
+        let Some(this) = w[obj].m_behaviors.iter().find_map(|module| w.down::<_, LifetimeUpdate>(*module)) else { return };
+        let when = w.getFrame() + w.int(minFrames as i32, maxFrames as i32).max(1) as u32;
+        w[this].m_dieFrame = when;
+        let mut him = w.be(obj);
+        let this = him.mine(this);
+        him.awaken(this, when)
+    }
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| {
             let data = data::<LifetimeUpdateModuleData>(w, this);
@@ -38,7 +48,11 @@ impl LifetimeUpdate {
             w[me].m_dieFrame = w.getFrame() + delay;
             constructAsleep(w, this, delay)
         }),
-        update: Some(|_, _| later("LifetimeUpdate.update")),
+        update: Some(|w, _| {
+            let me = w.me().idx();
+            w.then(rank::DAMAGE, me, move |w| Object::kill(w, me));
+            UPDATE_SLEEP_FOREVER
+        }),
         ..ModuleClass::of::<Self>()
     };
 }

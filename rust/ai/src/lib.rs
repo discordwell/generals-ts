@@ -10,8 +10,11 @@ mod aiwander;
 mod assaulttransportaiupdate;
 mod deploystyleaiupdate;
 mod hordeupdate;
+mod missileaiupdate;
 mod mobmemberslavedupdate;
+mod mood;
 mod slavedupdate;
+mod turretai;
 pub use aienter::*;
 pub use aistatemachine::*;
 pub use aistates::*;
@@ -20,15 +23,23 @@ pub use aiwander::*;
 pub use assaulttransportaiupdate::*;
 pub use deploystyleaiupdate::*;
 pub use hordeupdate::*;
+pub use missileaiupdate::*;
 pub use mobmemberslavedupdate::*;
+pub use mood::*;
 pub use slavedupdate::*;
+pub use turretai::*;
 
 /// Puts the functions that other areas call into their slots.
 pub fn fill() {
-    use object::{AIUpdateInterface, slots};
+    use object::{AIUpdateInterface, TurretAI, slots};
     slots::AIUpdateInterface_markAsDead.fill(AIUpdateInterface::markAsDead);
     slots::AIUpdateInterface_doPathfind.fill(AIUpdateInterface::doPathfind);
     slots::AIUpdateInterface_processCollision.fill(AIUpdateInterface::processCollision);
+    slots::AIUpdateInterface_getNextMoodTarget.fill(AIUpdateInterface::getNextMoodTarget);
+    slots::AIUpdateInterface_getMoodMatrixActionAdjustment.fill(AIUpdateInterface::getMoodMatrixActionAdjustment);
+    slots::AIUpdateInterface_getMoodMatrixValue.fill(AIUpdateInterface::getMoodMatrixValue);
+    slots::AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget.fill(AIUpdateInterface::isWeaponSlotOnTurretAndAimingAtTarget);
+    slots::TurretAI_updateTurretAI.fill(TurretAI::updateTurretAI);
     slots::AIGroup_groupMoveToPosition.fill(aigroup::groupMoveToPosition);
     slots::AIGroup_groupIdle.fill(aigroup::groupIdle);
     slots::AIGroup_groupScatter.fill(aigroup::groupScatter);

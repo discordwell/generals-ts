@@ -70,6 +70,8 @@ impl AIUpdateInterface {
         countsTargeters: |_, _| false,
         addTargeter: |_, _, _, _| {},
         getAiFreeToExit: |_, _, _| AIFreeToExitType::FREE_TO_EXIT,
+        isTemporarilyPreventingAimSuccess: |_, _| false,
+        getSneakyTargetingOffset: |_, _| None,
     };
 
     // ---- it comes and goes
@@ -89,12 +91,7 @@ impl AIUpdateInterface {
         let ai = &mut w[this];
         ai.m_stateMachine.m_defaultStateID = AIStateType::AI_IDLE.0 as u32;
         (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet) = (Some(attack), Some(states), Some(path), Some(set));
-        for (at, turret) in data::<AIUpdateModuleData>(w, this).m_turretData.iter().enumerate() {
-            if let Some(turret) = turret {
-                let row = w.add(TurretAI::new(WhichTurretType(at as i32), turret), me);
-                w[this].m_turretAI[at] = Some(row)
-            }
-        }
+        TurretAI::makeAll(w, me, this);
         // A constructor of the C++ calls its own class's virtual functions, not those of the classes that inherit from it.
         let mut w = w.be(me);
         let this = w.mine(this);

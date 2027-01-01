@@ -16,7 +16,7 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of KeepObjectDie.cpp and KeepObjectDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: KeepObjectDie.cpp: what is left of who dies stays.
 
 use fields::fields;
 use object::*;
@@ -30,5 +30,6 @@ fields! {
 class!(KeepObjectDie = classes::KEEP_OBJECT_DIE, private, is DieModule BehaviorModule);
 
 impl KeepObjectDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("KeepObjectDie.onDie")), ..ModuleClass::of::<Self>() };
+    /// It has this module only so that no other one takes it away.
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| {}), ..ModuleClass::of::<Self>() };
 }

@@ -126,15 +126,28 @@ calls! {
     /// Of a bomb truck: whose it seems to be
     fn StealthUpdate_getDisguisedPlayerIndex(w: &W, this: Obj) -> Option<u8> = None;
     // ai
-    /// Of jets: where a shot goes that is meant for one that rolls
-    fn AIUpdateInterface_getSneakyTargetingOffset(w: &W, this: Idx<AIUpdateInterface>) -> Option<Coord3D> = None;
     /// Whether the turret that has this slot is still turning to him
     fn AIUpdateInterface_isWeaponSlotOnTurretAndAimingAtTarget(w: &W, this: Mine<AIUpdateInterface>, wslot: WeaponSlotType, victim: Obj) -> bool = false;
     fn TurretAI_updateTurretAI(w: &mut W, this: Mine<TurretAI>) -> SleepTime = UPDATE_SLEEP_FOREVER;
     /// Whom an idle unit takes by itself
     fn AIUpdateInterface_getNextMoodTarget(w: &mut W, this: Mine<AIUpdateInterface>, calledByAI: bool, calledDuringIdle: bool) -> Option<Obj> = None;
-    /// The team that has what belongs to a player and to no team of its own
-    fn Player_getDefaultTeam(w: &W, player: u8) -> Option<Idx<Team>> = None;
+    /// AttackPriorityInfo of a script: more than 0 if one of this kind may be attacked, the higher the sooner
+    fn AttackPriorityInfo_getPriority(w: &W, info: AttackPriorityInfoRef, victim: Obj) -> i32 = 1;
+    /// A team that attacks one goal together
+    fn Team_attacksCommonTarget(w: &W, team: Idx<Team>) -> bool = false;
+    fn StealthUpdate_isGrantedBySpecialPower(w: &W, this: Obj) -> bool = false;
+    // what a death leaves behind
+    /// Whoever attacks the one attacks the other from now on.
+    fn AIUpdateInterface_transferAttack(w: &mut Now, from: Obj, to: Obj);
+    fn SlavedUpdate_onEnslave(w: &mut Now, this: Obj, slaver: Obj);
+    fn ScriptEngine_transferObjectName(w: &mut Now, from: Obj, to: Obj);
+    /// For so many frames nobody can attack it.
+    fn ObjectDefectionHelper_startDefectionTimer(w: &mut Now, this: Obj, numFrames: u32);
+    fn OpenContain_addToContain(w: &mut Now, container: Idx<OpenContain>, rider: Obj);
+    /// Nobody has it selected any more.
+    fn GameLogic_deselectObject(w: &mut Now, this: Obj);
+    /// How long wrecks stay, if a script says so
+    fn TheGameLogic_getHulkMaxLifetimeOverride(w: &W) -> Option<u32> = None;
     // air
     /// ParkingPlaceBehavior: whether this one has a place here, also if he is elsewhere
     fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
@@ -142,6 +155,8 @@ calls! {
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
     /// If the ground there is under water: how high the water stands.
     fn TerrainLogic_isUnderwater(w: &W, x: Real, y: Real) -> Option<Real> = None;
+    /// The highest point of the ground under a straight line, if it lies on the map
+    fn PartitionManager_highestTerrainAlongLine(w: &W, from: &Coord3D, to: &Coord3D) -> Option<Real> = Some(-1e6);
     fn TerrainLogic_getHighestLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
     fn TerrainLogic_getLayerForDestination(w: &W, pos: &Coord3D) -> PathfindLayerEnum = PathfindLayerEnum::LAYER_GROUND;
     fn TerrainLogic_isCliffCell(w: &W, x: Real, y: Real) -> bool = false;

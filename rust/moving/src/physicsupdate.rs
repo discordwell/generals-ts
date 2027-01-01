@@ -64,6 +64,12 @@ impl PhysicsBehavior {
             let data = data(w, this);
             w[own::<PhysicsBehavior>(this)].construct(data)
         }),
+        // getPui
+        onObjectCreated: Some(|w, this| {
+            let me = w.owner::<_, Object>(this);
+            let isShot = me.is_some_and(|me| Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE) && Object::getProjectileUpdateInterface(w, me).is_some());
+            w[own::<PhysicsBehavior>(this)].m_isProjectile = isShot
+        }),
         update: Some(|w, this| PhysicsBehavior::update(w, this.cast())),
         phase: Some(PHASE_PHYSICS),
         onCollide: Some(|w, this, other, loc, normal| PhysicsBehavior::onCollide(w, this.cast(), other, loc, normal)),
@@ -455,7 +461,11 @@ impl PhysicsBehavior {
 
     /// How fast it goes the way that it looks: less than 0 when it goes backwards.
     pub fn getForwardSpeed2D(w: &W, this: Mine<PhysicsBehavior>) -> Real {
-        let (dir, vel) = (w[w.me()].getUnitDirectionVector2D(), w[this].m_vel);
+        Self::getForwardSpeed2DOf(w, w.me().idx(), this.idx())
+    }
+    /// The same of somebody else
+    pub fn getForwardSpeed2DOf(w: &W, obj: Obj, physics: Idx<PhysicsBehavior>) -> Real {
+        let (dir, vel) = (w[obj].getUnitDirectionVector2D(), w[physics].m_vel);
         let (vx, vy) = (vel.x * dir.x, vel.y * dir.y);
         let speed = Sqrt(vx * vx + vy * vy);
         if vx + vy >= 0.0 { speed } else { -speed }

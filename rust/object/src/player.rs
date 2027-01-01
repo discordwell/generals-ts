@@ -357,6 +357,10 @@ impl PlayerList {
             Relationship::NEUTRAL
         }
     }
+    /// A bit for each player who has things that one of this player's holds for an enemy's: for searches. Where scripts have said of a team what others think of it, that is anybody.
+    pub fn enemiesOf(&self, this: u8) -> u128 {
+        if self.m_hasTeamRelations { crate::ANYBODY } else { self.m_enemies[this as usize].0 }
+    }
     pub fn setPlayerRelationship(&mut self, this: u8, that: u8, r: Relationship) {
         self.m_allies[this as usize].set(that, r == Relationship::ALLIES);
         self.m_enemies[this as usize].set(that, r == Relationship::ENEMIES)

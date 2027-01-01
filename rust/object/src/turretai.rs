@@ -76,11 +76,28 @@ impl Snapshot for TurretAI {
 
 /// What others ask of the turrets of an AI
 impl AIUpdateInterface {
-    pub fn getWhichTurretForWeaponSlot(_: &W, _: Idx<AIUpdateInterface>, _: WeaponSlotType) -> Option<WhichTurretType> {
-        None
+    /// Whose turret this slot is on, and how fast it turns
+    fn findTurret<'a>(w: &W<'a>, this: Idx<AIUpdateInterface>, wslot: WeaponSlotType) -> Option<(WhichTurretType, &'a TurretAIData)> {
+        let all = &data::<AIUpdateModuleData>(w, this).m_turretData;
+        let found = all.iter().position(|it| it.as_ref().is_some_and(|d| d.m_turretWeaponSlots & 1 << wslot.0 != 0))?;
+        Some((WhichTurretType(found as i32), all[found].as_deref()?))
     }
-    pub fn isTurretEnabled(_: &W, _: Idx<AIUpdateInterface>, _: WhichTurretType) -> bool {
-        true
+    pub fn getWhichTurretForWeaponSlot(w: &W, this: Idx<AIUpdateInterface>, wslot: WeaponSlotType) -> Option<WhichTurretType> {
+        Self::findTurret(w, this, wslot).map(|(tur, _)| tur)
+    }
+    pub fn getWhichTurretForCurWeapon(w: &W, this: Idx<AIUpdateInterface>) -> Option<WhichTurretType> {
+        let me: Obj = w.owner(this)?;
+        w[me].getCurrentWeapon()?;
+        Self::getWhichTurretForWeaponSlot(w, this, w[me].m_weaponSet.m_curWeapon)
+    }
+    pub fn areTurretsLinked(w: &W, this: Idx<AIUpdateInterface>) -> bool {
+        data::<AIUpdateModuleData>(w, this).m_turretsLinked
+    }
+    pub fn getTurretTurnRate(w: &W, this: Idx<AIUpdateInterface>, tur: WhichTurretType) -> Real {
+        data::<AIUpdateModuleData>(w, this).m_turretData[tur.0 as usize].as_ref().map_or(0.0, |d| d.m_turnRate)
+    }
+    pub fn isTurretEnabled(w: &W, this: Idx<AIUpdateInterface>, tur: WhichTurretType) -> bool {
+        w[this].m_isTurretEnabled.get(tur.0 as usize).is_some_and(|it| *it)
     }
 }
 impl TurretAI {

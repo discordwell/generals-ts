@@ -355,7 +355,7 @@ pub mod internalMoveTo {
     use super::*;
 
     /// Compare two positions to see if they are logically equal
-    fn isSamePosition(ourPos: &Coord3D, prevTargetPos: &Coord3D, curTargetPos: &Coord3D) -> bool {
+    pub fn isSamePosition(ourPos: &Coord3D, prevTargetPos: &Coord3D, curTargetPos: &Coord3D) -> bool {
         // for pathfinding purposes, only care about 2d pos. (srj)
         let diff = Coord2D { x: curTargetPos.x - prevTargetPos.x, y: curTargetPos.y - prevTargetPos.y };
         let toTarget = Coord2D { x: curTargetPos.x - ourPos.x, y: curTargetPos.y - ourPos.y };

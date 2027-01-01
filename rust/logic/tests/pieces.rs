@@ -17,7 +17,6 @@ struct Scene {
     w: World,
     soldier: ThingTemplateRef,
     house: ThingTemplateRef,
-    gun: WeaponTemplateRef,
     teams: Vec<Idx<Team>>,
 }
 fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
@@ -86,9 +85,11 @@ fn scene(order: Order, change: impl FnOnce(&mut Rules)) -> Scene {
         ..Default::default()
     };
     let gun = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"gun"), gun, false);
+    let guns = [gun, WeaponTemplateRef::NONE, WeaponTemplateRef::NONE];
+    rules.TheThingFactory[soldier].m_weaponTemplateSets = vec![WeaponTemplateSet { m_template: guns, ..Default::default() }];
     let w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     let teams = w.the::<PlayerList>().m_players.iter().filter_map(|player| w[*player].m_defaultTeam).collect();
-    Scene { w, soldier, house, gun, teams }
+    Scene { w, soldier, house, teams }
 }
 impl Scene {
     fn thing(&mut self, template: ThingTemplateRef, side: usize, x: Real, y: Real, z: Real) -> Obj {
@@ -100,9 +101,7 @@ impl Scene {
         })
     }
     fn soldier(&mut self, side: usize, x: Real, y: Real) -> Obj {
-        let (it, gun) = (self.thing(self.soldier, side, x, y, 0.0), self.gun);
-        self.w.now(it, |w| logic::giveWeapon(w, it, gun));
-        it
+        self.thing(self.soldier, side, x, y, 0.0)
     }
     fn house(&mut self) -> (Obj, Idx<contain::GarrisonContain>) {
         let house = self.thing(self.house, 2, 0.0, 0.0, 0.0);

@@ -16,8 +16,10 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of CreateObjectDie.cpp and CreateObjectDie.h what a module has and what the original saves of it.
+//! Translated to Rust and changed: CreateObjectDie.cpp: whoever dies leaves something behind.
 
+use crate::*;
+use enums::*;
 use fields::fields;
 use object::*;
 
@@ -30,5 +32,34 @@ fields! {
 class!(CreateObjectDie = classes::CREATE_OBJECT_DIE, private, is DieModule BehaviorModule);
 
 impl CreateObjectDie {
-    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(|_, _, _| notYet("CreateObjectDie.onDie")), ..ModuleClass::of::<Self>() };
+    pub const MODULE: ModuleClass = ModuleClass { onDie: Some(Self::onDie), ..ModuleClass::of::<Self>() };
+
+    fn onDie(w: &mut Now, this: Idx<BehaviorModule>, damageInfo: &DamageInfo) {
+        let Some(obj) = whoDies(w, this, damageInfo) else { return };
+        let d = data::<CreateObjectDieModuleData>(w, this);
+        let damageDealer = w.findObjectByID(damageInfo.in_.m_sourceID);
+        let newObject = createForObject(w, d.m_ocl, obj, damageDealer, 0);
+        // If we're transferring previous health, we're transferring the last known health before we died. In the case of the sneak attack tunnel network, it is killed after the lifetime update expires.
+        if let Some(newObject) = newObject.filter(|_| d.m_transferPreviousHealth) {
+            Self::transferPreviousHealth(w, obj, newObject)
+        }
+    }
+    /// Convert old health to new health.
+    fn transferPreviousHealth(w: &mut Now, oldObject: Obj, newObject: Obj) {
+        if let (Some(oldBody), Some(_)) = (Object::getActiveBody(w, oldObject), Object::getActiveBody(w, newObject)) {
+            let old = &w[oldBody];
+            let (subdual, lost, source) = (old.m_currentSubdualDamage, old.m_maxHealth - old.m_prevHealth, old.m_lastDamageInfo.in_.m_sourceID);
+            // First transfer subdual damage. Now transfer the previous health from the old object to the new.
+            for (m_damageType, m_amount, m_sourceID) in
+                [(DamageType::DAMAGE_SUBDUAL_UNRESISTABLE, subdual, ObjectID::INVALID_ID), (DamageType::DAMAGE_UNRESISTABLE, lost, source)]
+            {
+                if m_amount > 0.0 {
+                    let in_ = DamageInfoInput { m_damageType, m_amount, m_sourceID, ..Default::default() };
+                    Object::attemptDamage(w, newObject, &mut DamageInfo { in_, ..Default::default() })
+                }
+            }
+        }
+        // Transfer attackers.
+        AIUpdateInterface_transferAttack(w, oldObject, newObject)
+    }
 }
