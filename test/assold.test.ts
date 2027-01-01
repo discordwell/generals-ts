@@ -11,7 +11,7 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
   const folder = mkdtempSync(join(tmpdir(), 'as-sold-'))
   try {
     copyEngine(join(folder, 'engine'))
-    const { cosine, sine, x87less, x87real, x87stored, x87turn } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as Record<'cosine' | 'sine' | 'x87less' | 'x87real' | 'x87stored' | 'x87turn', (x: number, y?: number) => number>
+    const { arctan, cosine, sine, x87less, x87real, x87stored, x87turn } = await import(pathToFileURL(join(folder, 'engine/src/engine/x87.ts')).href) as Record<'arctan' | 'cosine' | 'sine' | 'x87less' | 'x87real' | 'x87stored' | 'x87turn', (x: number, y?: number) => number>
     const a = 1 + 2 ** -23, small = a * 2 ** -130
     assert.notEqual(Math.fround(small), small)
     assert.equal(x87real(small), small)
@@ -36,6 +36,11 @@ test('the engine can be copied as Visual C++ made it, and a register keeps what 
     for (const angle of [-7, -3.5, -1, -0.5, 0.25, 1, 2, 4, 6, 100].map(Math.fround)) {
       assert.equal(x87turn(sine(angle), 0.7), x87real(Math.sin(angle) * 0.7))
       assert.equal(x87turn(cosine(angle), 0.7), x87real(Math.cos(angle) * 0.7))
+    }
+    for (const [y, x, angle, is] of [[73.25774383544922, -121.56690979003906, 2.599252462387085, 0.0000019222886749048484], [2.846605062484741, -70.01029205322266, 3.1009552478790283, -1.8374803900655934e-8], [-54.86936569213867, 128.09664916992188, -0.4046991765499115, -2.4584759117374233e-8]] as const) {
+      assert.notEqual(Math.fround(Math.atan2(y, x) - angle), is)
+      assert.equal(x87less(arctan(y, x), angle), is)
+      assert.equal(x87less(angle, arctan(y, x)), -is)
     }
   } finally { rmSync(folder, { recursive: true, force: true }) }
 })

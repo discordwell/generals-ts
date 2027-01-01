@@ -69,6 +69,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['weapon.ts', /const angle = WWMath\.Atan2\(dir\.y, dir\.x\)/g, 'const angle = Math.atan2(dir.y, dir.x)'],
   ['locomotor.ts', 'obj.getOrientation() : WWMath.Atan2(dy, dx)', 'obj.getOrientation() : Math.atan2(dy, dx)'],
   ['physicsupdate.ts', 'const pitchAngle = WWMath.Atan2(', 'const pitchAngle = Math.atan2('],
+  ['physicsupdate.ts', 'fround(fround(PI / 2) - pitchAngle) : fround(-fround(PI / 2) + pitchAngle)', 'x87less(fround(PI / 2), pitchAngle) : x87less(pitchAngle, fround(PI / 2))'],
   ['physicsupdate.ts', 'const s = Sin(remainingAngle)', 'const s = Math.sin(remainingAngle)'],
   ['aiskirmishplayer.ts', 'const s = WWMath.Sin(angle)\n      const c = WWMath.Cos(angle)', 'const s = WWMath.Sin(angle)\n      const c = Math.cos(angle)'],
   ['buildassistant.ts', /const c = WWMath\.Cos\(/g, 'const c = Math.cos('],
@@ -113,7 +114,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['matrix3d.ts', `    const c = WWMath.Cosf(angle)
     const s = WWMath.Sinf(angle)
 
-    this.Set_Vector3_float_float(axis, s, c)`, `    const c = Math.cos(angle), s = Math.sin(angle), { X, Y, Z } = axis, t = fround(1 - c)
+    this.Set_Vector3_float_float(axis, s, c)`, `    const c = Math.cos(angle), s = Math.sin(angle), { X, Y, Z } = axis, t = x87less(1, c)
     const xy = KEEP(fround(fround(t * Y) * X)), xz = KEEP(fround(fround(t * Z) * X)), yz = KEEP(fround(fround(t * Z) * Y)), xs = fround(X * s), ys = fround(Y * s), zs = fround(Z * s)
     const along = (v: number): number => fround(fround(fround(1 - fround(v * v)) * c) + fround(v * v))
     this.Set(along(X), fround(xy - zs), fround(ys + xz), 0, fround(zs + xy), along(Y), fround(yz - xs), 0, fround(xz - ys), fround(xs + yz), along(Z), 0)`],
@@ -185,7 +186,7 @@ export const places: readonly (readonly [file: string, was: string | RegExp, is:
   ['neutronmissileupdate.ts', 'Vector3.Dot_Product(objDir, otherDir)', 'KEEP(fround(fround(fround(objDir.X * otherDir.X) + fround(objDir.Z * otherDir.Z)) + fround(objDir.Y * otherDir.Y)))'],
   ['neutronmissileupdate.ts', 'Vector3.Normalized_Cross_Product(objDir, otherDir, objCrossOther)', 'Vector3.Cross_Product(objDir, otherDir, objCrossOther)\n    objCrossOther.NormalizeInOrder()'],
   ['neutronmissileupdate.ts', 'rotMtx.Set_Vector3_float(objCrossOther, angle)', `rotMtx.Set_Vector3_float(objCrossOther, angle)
-    const xy = KEEP(fround(fround(objCrossOther.Y * objCrossOther.X) * fround(1 - Math.cos(angle)))), zs = fround(objCrossOther.Z * Math.sin(angle))
+    const xy = KEEP(fround(fround(objCrossOther.Y * objCrossOther.X) * x87less(1, Math.cos(angle)))), zs = fround(objCrossOther.Z * Math.sin(angle))
     rotMtx.Row[1] = fround(xy - zs)
     rotMtx.Row[4] = fround(zs + xy)`],
   ['aigroup.ts', /fround\(fround\(offset \* (\w+Delta)\) \* (\w+)\.([xy])\)/g, 'KEEP(fround(fround(offset * $1) * $2.$3))'],
