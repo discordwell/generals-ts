@@ -173,4 +173,7 @@ Our own soldiers and vehicles ([own-models.md](own-models.md)) go the same way: 
 `node tools/host.ts build` checks the types, says which tests fail, writes `build/host`, starts it as a player does and lets two invented players give orders in a room for five seconds. `node tools/host.ts publish` puts that onto the branch `download` when its commit is on main. The branch has
 one commit without a past, so the repository does not grow. Page and rooms are always of the same download, and nobody has to get a newer one. Node.js and `cloudflared` are not in it. Their versions and checksums stand in `tools/host/host.cmd`, `host.sh` and `tunnel.ts`.
 
+It is built from the branch `stable`: the newest commit of `main` that was played whole before it went there. That is an evening of two with each of seven troubles (`node tools/evening.ts`, [multiplayer.md](multiplayer.md)), two matches each, and whole games from the first click in the built download, saved and loaded on the way.
+Before `node tools/host.ts build` the engine in Rust is built from the same commit (`FAST=1 rust/x wasm web && FAST=1 rust/x wasm drawpage`). The one that the branch `engine-built` has for it may have newer rules, and two downloads of one commit would then not play together.
+
 The rooms run in a thread of their own, since whoever marks a text in a window of Windows halts the thread that writes there. So does the search, which then hands out the game's files. The rooms know nothing of these.
