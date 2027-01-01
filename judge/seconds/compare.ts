@@ -19,8 +19,11 @@ export interface Difference { title: string; about: string; kind: string; what: 
 export interface Comparison { same: number; byChance: number; differences: Difference[]; about: Map<string, { same: number; all: number }>; missing: string[] }
 
 const mean = (list: readonly number[]): number => list.reduce((a, b) => a + b, 0) / list.length
-/** How far the mean of a few may lie from the truth: two standard errors. */
-const doubt = (list: readonly number[]): number => (list.length < 2 ? 0 : 2 * Math.sqrt(list.reduce((sum, n) => sum + (n - mean(list)) ** 2, 0) / (list.length - 1) / list.length))
+/** How far the means of two lists may lie apart by chance: two standard errors, by how much the numbers of both spread. */
+function doubt(a: readonly number[], b: readonly number[]): number {
+  const squares = (list: readonly number[]): number => list.reduce((sum, n) => sum + (n - mean(list)) ** 2, 0), freedom = Math.max(0, a.length - 1) + Math.max(0, b.length - 1)
+  return freedom === 0 || a.length === 0 || b.length === 0 ? 0 : 2 * Math.sqrt((squares(a) + squares(b)) / freedom * (1 / a.length + 1 / b.length))
+}
 
 /** With `here` the one that counts as right. */
 export function compare(here: readonly Measured[], there: readonly Measured[]): Comparison {
@@ -34,7 +37,7 @@ export function compare(here: readonly Measured[], there: readonly Measured[]): 
     for (const what of new Set([...cell.values, ...match.values].flatMap(Object.keys))) {
       const [a, b] = [cell, match].map(({ values }) => values.flatMap(one => (one[what] ? [one[what][0]] : []))) as [number[], number[]], unit = [...cell.values, ...match.values].find(one => one[what])![what]![1]
       const isChance = new Set(a).size > 1 || new Set(b).size > 1 || (a.length > 0 && a.length < cell.values.length) || (b.length > 0 && b.length < match.values.length)
-      const allowed = (unit === 's' ? STEP : unit === 'x' ? Math.max(SHARE * Math.abs(a.length ? mean(a) : 0), 0.005) : 0.001) + doubt(a) + doubt(b), worth = a.length && b.length ? Math.abs(mean(a) - mean(b)) / allowed : a.length + b.length > 0 && !isChance ? Infinity : 0
+      const allowed = (unit === 's' ? STEP : unit === 'x' ? Math.max(SHARE * Math.abs(a.length ? mean(a) : 0), 0.005) : 0.001) + doubt(a, b), worth = a.length && b.length ? Math.abs(mean(a) - mean(b)) / allowed : a.length + b.length > 0 && !isChance ? Infinity : 0
       count.all++
       if (worth <= 1) {
         count.same++

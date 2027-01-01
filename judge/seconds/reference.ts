@@ -41,13 +41,13 @@ for (const { scene, cells } of scenes) {
     })
     const last = String(frame + Math.round((until - AT) * 30)), isGenerals = values.generals ? ['--generals'] : []
     execFileSync(process.execPath, [join(root, 'judge/port.ts'), ...isGenerals, game, '--start', `load ${join(folder, name)}`, '--last', last, '--dump', join(folder, 'port')], { stdio: 'ignore' })
-    execFileSync(join(root, 'tools/original/play.sh'), [values.program, values.libraries, game], { env: { ...process.env, LIMIT: '300', GENERALS_JUDGE: join(folder, 'reference'), GENERALS_JUDGE_LAST: last, GENERALS_JUDGE_PLAY: `load /out/${name}` }, stdio: 'pipe', maxBuffer: 2 ** 28 })
+    execFileSync(join(root, 'tools/original/play.sh'), [values.program, values.libraries, game], { env: { ...process.env, LIMIT: '100', GENERALS_JUDGE: join(folder, 'reference'), GENERALS_JUDGE_LAST: last, GENERALS_JUDGE_PLAY: `load /out/${name}` }, stdio: 'pipe', maxBuffer: 2 ** 28 })
     const says = execFileSync(process.execPath, [join(root, 'judge/compare.ts'), join(folder, 'reference'), join(folder, 'port')], { encoding: 'utf8' }).trim().split('\n')
     const isSame = says.some(line => /same/i.test(line)) && !says.some(line => /differ|FAILED/i.test(line))
     if (isSame) same++
     console.log(`${isSame ? 'the same' : 'DIFFERENT'}: ${what}: ${says.slice(-1)[0]!.slice(0, 300)}`)
   } catch (error) {
-    console.log(`FAILED: ${what}: ${String((error as { stdout?: string; message?: string }).stdout || (error as Error).message).split('\n').slice(0, 3).join(' | ').slice(0, 400)}`)
+    console.log(`FAILED: ${what}: ${String((error as { stdout?: string; message?: string }).stdout || (error as Error).message).split('\n').slice(-12).join(' | ').slice(-800)}`)
   } finally {
     rmSync(folder, { recursive: true })
   }

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { compare } from '../judge/seconds/compare.ts'
 import { harm, Log, shots } from '../judge/seconds/reading.ts'
-import type { Line } from '../judge/seconds/scene.ts'
+import { type Line, readScenes, writeScene } from '../judge/seconds/scene.ts'
 
 const gun = (...times: number[]): Line[] => times.map(time => [time, 'shot', 1, 'Gun', 0, 0, 0, 0])
 const round = (values: Record<string, readonly [number, string]>): Record<string, number> => Object.fromEntries(Object.entries(values).map(([name, [value]]) => [name.replace('Gun: ', ''), Number(value.toFixed(3))]))
@@ -21,4 +22,17 @@ test('one that has to get going does not load', () => {
 test('it does not matter how fine the steps are', () => {
   const at = (rate: number): Record<string, number> => round(shots(new Log(gun(...Array.from({ length: 60 }, (_, i) => Math.ceil((1 + i / 5) * rate) / rate)), 14), 1))
   assert.deepEqual(at(30), at(60))
+})
+test('what goes by chance may differ by as much as so few games leave open, and nothing else', () => {
+  const cell = (...times: number[]) => [{ about: 'fire', kind: 'a', how: '', values: times.map(time => ({ 'first shot': [time, 's'] as const })) }]
+  const differs = (a: number[], b: number[]): boolean => compare(cell(...a), cell(...b)).differences.length > 0
+  assert.ok(!differs([1], [1.016]))
+  assert.ok(differs([1], [1.034]))
+  assert.ok(!differs([1, 1.2, 0.9, 1.1], [1.15]))
+  assert.ok(differs([1, 1.2, 0.9, 1.1], [1.6]))
+  assert.ok(compare(cell(1), [{ about: 'fire', kind: 'a', how: '', values: [{}] }]).differences.length === 1, 'what does not happen at all is a difference')
+})
+test('a scene says the same as text', () => {
+  const scene = { name: '7', width: 2000, factions: ['One', 'Two'] as const, seed: 3, end: 12.5, lines: [[0, 'put', 101, 'Tank', 1, 10.5, 20, 0], [1, 'attack', 101, 102]] as Line[] }
+  assert.deepEqual(readScenes(writeScene(scene) + writeScene({ ...scene, name: '8' })), [scene, { ...scene, name: '8' }])
 })

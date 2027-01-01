@@ -229,8 +229,17 @@ impl Scene<'_> {
             }
             ["salvage", who, count] => {
                 let it = self.thing(who)?;
-                let flag = if count == "1" { WeaponSetType::WEAPONSET_CRATEUPGRADE_ONE } else { WeaponSetType::WEAPONSET_CRATEUPGRADE_TWO };
-                self.w.now(it, |w| Object_setWeaponSetFlag(w, it, flag, true))
+                let (weapon, armor) = match count {
+                    "1" => (WeaponSetType::WEAPONSET_CRATEUPGRADE_ONE, ArmorSetType::ARMORSET_CRATE_UPGRADE_ONE),
+                    _ => (WeaponSetType::WEAPONSET_CRATEUPGRADE_TWO, ArmorSetType::ARMORSET_CRATE_UPGRADE_TWO),
+                };
+                let body = bodyOf(&self.w, it);
+                self.w.now(it, |w| {
+                    Object_setWeaponSetFlag(w, it, weapon, true);
+                    if let Some(body) = body {
+                        ActiveBody::setArmorSetFlag(w, it, body, armor, true)
+                    }
+                })
             }
             ["bonus", who, name] => {
                 let it = self.thing(who)?;
