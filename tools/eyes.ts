@@ -674,6 +674,9 @@ export function makeEyes() {
     },
     hold(): void {
       isHeld = true
+      // One frame of the game for each picture, and the camera goes as far in it, however long engine and machine take for them. Else an engine whose frames take longer than 33 ms has more of the game go by between two orders, and
+      // one whose frames take 3 ms scrolls for ten times as many of them: two engines that are held beside each other would not have met the same player.
+      G.TheFramePacer!.isCoupled = () => true
     },
     /** How many pictures the robot has waited for, and how many there were. */
     waited: () => waited,
