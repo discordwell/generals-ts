@@ -40,7 +40,7 @@ impl Player for Mine {
 - **`begin.ground`** is the map as its file has it: good ground, water, cliffs, heights, and the places where somebody can begin. Who begins where nobody says.
 - **Orders** are for whoever is chosen, as with the mouse: `orders.choose(&[name, ...])`, then `goTo`, `attackTowards`, `attack`, `build`, `train`, `dock`. One can build only where one sees, on flat ground, with the dozer chosen. What nobody may do is refused, and the line of the match counts how often.
 
-`rust/player/src/example.rs` is a whole player to begin from: it builds a base, sends trucks for supplies, trains whoever can shoot and attacks in waves. It wins some half of its matches against the easy computer.
+`rust/player/src/example.rs` is a whole player to begin from: it builds a base, sends trucks for supplies, trains whoever can shoot and attacks in waves. How it fares against the easy computer depends on the armies: of 16 matches each it has won all as China against America, and none as GLA against China.
 
 **A small net** can be the player: the arrays have a fixed form. `rust/player/src/net.rs` shows how they go in and orders come out, with 1.2 million numbers by chance.
 
