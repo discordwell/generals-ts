@@ -29,6 +29,7 @@ test('the page may share memory between its workers, from pnpm start and from a 
   context.after(() => rmSync(dist, { recursive: true }))
   writeFileSync(join(dist, 'index.html'), '<meta charset="utf-8">')
   writeFileSync(join(dist, 'engine-01234567.wasm'), '')
+  writeFileSync(join(dist, 'textures-01234567.net'), 'net')
   const files = new Page(dist, 'a')
   const relay = createServer((request, response) => files.answer(request, response))
   await new Promise<void>(resolve => relay.listen(0, '127.0.0.1', resolve))
@@ -39,4 +40,5 @@ test('the page may share memory between its workers, from pnpm start and from a 
   assertAlone(program)
   assert.equal(program['content-type'], 'application/wasm', 'else the browser compiles it only when it is whole')
   assert.match(String(program['content-security-policy']), /'wasm-unsafe-eval'/)
+  assert.equal((await headersOf(`http://127.0.0.1:${port}/a/textures-01234567.net`))['content-length'], '3', 'whatever the page was built with is handed out')
 })

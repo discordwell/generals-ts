@@ -35,7 +35,7 @@ const ROOM = 1e9
 
 const link = linkTo(self as unknown as Worker)
 const send = <K extends keyof FromLarger>(kind: K, data: FromLarger[K], transfer?: Transferable[]): void => link.send(kind, data, transfer)
-let started: ReturnType<typeof start> | null = null
+let program: Promise<Exports> | null = null, learned: Promise<GpuNet | null> | null = null
 let folder: Promise<FileSystemDirectoryHandle | null> | null = null
 const failed = (id: number) => (error: unknown): void => {
   console.warn('No larger picture:', error)
@@ -77,7 +77,7 @@ function waysTo(port: MessagePort): typeof askSet {
 let lastUnpacked: Promise<unknown> = Promise.resolve()
 function unpack(picture: ArtPicture, { colour, format }: ToLarger['ask']): Promise<Kept | null> {
   const next = lastUnpacked.then(async () => {
-    const { crate } = await (started ??= start()), { width, height } = picture, points = await pointsOf(picture)
+    const crate = await (program ??= start()), { width, height } = picture, points = await pointsOf(picture)
     if (colour) withColour(points, colour)
     put(crate, new Uint8Array(points.buffer))
     return { width, height, format, bytes: taken(crate, crate.pack_picture(width, height, formOf(format))) }
@@ -92,7 +92,7 @@ const taken = ({ memory, room }: Exports, words: number): Uint8Array<ArrayBuffer
 }
 
 async function make({ order, width, height, points }: ToLarger['make']): Promise<void> {
-  const { crate, card } = await (started ??= start()), form = formOf(order.format)
+  const crate = await (program ??= start()), card = await (learned ??= learn(crate)), form = formOf(order.format)
   if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))
   // It may have been made since it was asked for, by another one or before the card was lost.
   const kept = order.scale > 1 ? await read(order) : null
@@ -134,17 +134,26 @@ function put({ memory, room }: Exports, ...parts: Uint8Array[]): void {
   }
 }
 
-async function start(): Promise<{ crate: Exports; card: GpuNet | null }> {
-  const [program, net] = await Promise.all([tools.crate, tools.net].map(address => fetch(address).then(answer => answer.arrayBuffer()))) as [ArrayBuffer, ArrayBuffer]
-  const module = await WebAssembly.compile(program)
+const fetched = async (address: string): Promise<ArrayBuffer> => {
+  const answer = await fetch(address)
+  if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
+  return answer.arrayBuffer()
+}
+async function start(): Promise<Exports> {
+  const module = await WebAssembly.compile(await fetched(tools.crate))
   // It draws nothing here, and asks for nothing of the system.
   const imports: Record<string, Record<string, () => number>> = {}
   for (const { module: from, name, kind } of WebAssembly.Module.imports(module)) if (kind === 'function') (imports[from] ??= {})[name] = () => 0
   const made = (await WebAssembly.instantiate(module, imports)).exports as unknown as Exports
   made._initialize?.()
-  put(made, new Uint8Array(net))
-  if (!made.set_net()) throw new Error('This is no net.')
-  return { crate: made, card: await GpuNet.open(net) }
+  return made
+}
+/** Only whoever makes one needs the net. On the graphics card, or null: then the crate has it. */
+async function learn(crate: Exports): Promise<GpuNet | null> {
+  const net = await fetched(tools.net)
+  put(crate, new Uint8Array(net))
+  if (!crate.set_net()) throw new Error('This is no net.')
+  return GpuNet.open(net)
 }
 
 // ---- The storage. Without one they are made anew each time.

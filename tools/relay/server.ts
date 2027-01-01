@@ -9,7 +9,7 @@ import { brotliCompress, constants, gzip } from 'node:zlib'
 import { household, visitor, Visitors } from './limits.ts'
 import { Rooms, type RoomsOptions } from './rooms.ts'
 
-const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', map: 'application/octet-stream', tga: 'application/octet-stream', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm' }
+const TYPES: { [ending: string]: string } = { js: 'text/javascript', md: 'text/plain; charset=utf-8', woff2: 'font/woff2', json: 'application/json', ini: 'text/plain; charset=utf-8', wasm: 'application/wasm' }
 
 /** With them a page may share memory between its workers, which the engine in Rust needs for its threads: nobody else has a part in it. */
 export const ALONE = { 'cross-origin-opener-policy': 'same-origin', 'cross-origin-embedder-policy': 'require-corp', 'cross-origin-resource-policy': 'same-origin' }
@@ -43,8 +43,9 @@ export class Page {
     const names = new Set(readdirSync(dist))
     const read = (name: string): Buffer | undefined => (names.has(name) ? readFileSync(join(dist, name)) : undefined)
     for (const name of names) {
-      const type = TYPES[name.split('.').at(-1)!]
-      if (type) this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
+      if (/\.(html|br|gz)$/.test(name)) continue
+      const type = TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream'
+      this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
     }
     // Whoever follows the link of a room has its code for an address. The files lie below the sign.
     const written = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)

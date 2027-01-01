@@ -42,10 +42,12 @@ export function largerWorkers(player: () => Player, addresses: () => string[]): 
   void adapterForNet().catch(() => null).then(adapter => (hasCard = adapter !== null))
   // A few processors stay for the game.
   const count = Math.max(1, Math.min(6, navigator.hardwareConcurrency - 4))
-  let last = 0
+  /** So many unpack what is there already. Without the graphics card one picture that is made takes seconds of a worker, and nobody shall wait behind it for one that is ready. */
+  const unpack = Math.min(2, Math.max(1, count - 1))
+  let asked = 0, made = 0
+  const makes = (): number => (count === 1 ? 0 : hasCard ? unpack : unpack + made++ % (count - unpack))
   return {
-    // What one worker with the graphics card makes, or all without it. Whatever is there already, each of them can unpack.
-    send: (kind, data, transfer) => (hands[kind === 'make' && hasCard ? 0 : ++last % count] ??= start()).send(kind, data, transfer),
+    send: (kind, data, transfer) => (hands[kind === 'make' ? makes() : asked++ % unpack] ??= start()).send(kind, data, transfer),
     expect: (sum, large) => art?.send('expect', { sum, large } satisfies ToArt['expect']),
   }
 }

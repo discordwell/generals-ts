@@ -23,6 +23,7 @@ export class Pictures {
 
   async answer(path: string, isNear: boolean, response: ServerResponse): Promise<void> {
     const bytes = isNear && /^(index|[0-9a-f]{2}\/[0-9a-f]{14})$/.test(path) ? await this.get(path) : null
+    response.shouldKeepAlive = false // As for the files of the page: the relay counts who is connected.
     // The worker that asks has no address of its own.
     response.writeHead(bytes ? 200 : 404, { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin', 'cache-control': 'no-store', 'content-type': 'application/octet-stream', 'content-length': bytes?.length ?? 0 })
     response.end(bytes ?? undefined)
