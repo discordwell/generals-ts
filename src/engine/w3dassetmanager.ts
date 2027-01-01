@@ -27,6 +27,7 @@ import {
   SurfaceClass, SurfaceClass_SurfaceDescription, TEX_REGULAR, TextureClass, TextureLoader, Vector3, WW3DAssetManager, WWMath, format, startsWithNoCase, toLower,
   type RenderObjClass, type VertexMaterialClass,
 } from './all.ts'
+import { Crate } from './crate.ts'
 import { D3D8 } from './d3d8.ts'
 import { G } from './globals.ts'
 
@@ -270,6 +271,16 @@ export class W3DAssetManager extends WW3DAssetManager {
 
     // base case, no scale or color
     if (!reallyscale && !reallycolor && !reallytexture) return super.Create_Render_Obj(name)
+
+    // Not in the C++: with the crate that draws only the object knows its color.
+    if (reallycolor && !reallytexture && Crate.rows) {
+      const plain = this.Create_Render_Obj_char_float_int_char_char(name, scale, 0)
+      if (!plain) return null
+      if (Crate.rows.putsColorIn(plain)) {
+        plain.Set_ObjectColor(color)
+        return plain
+      }
+    }
 
     // see if we got a cached version
     const newname = Munge_Render_Obj_Name(name, scale, color, newTexture)

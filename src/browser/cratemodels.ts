@@ -146,6 +146,7 @@ export class CrateModels {
     }
     const words = new Words(), own = this.ours.get(robj.Get_Name().toLowerCase())
     if (this.writeModel(words, robj, tree, isControlled, template, known.treads, own !== undefined)) known.look = this.sink.addModel(words.take())
+    if (known.look === null) this.drawn.set(robj.Get_Name(), false)
     if (own !== undefined && known.look !== null) {
       known.isMan = own.men !== null
       this.sink.addOwn?.(known.look, own, this.theirs(robj, tree))
@@ -169,6 +170,14 @@ export class CrateModels {
         return { name: name.slice(name.indexOf('.') + 1), bone: part === robj ? 0 : (robj as HLodClass).Get_Sub_Object_Bone_Index(part), isSkin: isSeen && (part as MeshClass).Peek_Model().Get_Flag(FlagsType.SKIN) !== 0, isSeen, size: isSeen ? (part as MeshClass).Peek_Model().Get_Vertex_Count() : 0 }
       }),
     }
+  }
+  private readonly drawn = new Map<string, boolean>()
+  /** Whether it can be drawn, before the crate has heard of it. */
+  canDraw(robj: RenderObjClass): boolean {
+    const name = robj.Get_Name()
+    let can = this.drawn.get(name)
+    if (can === undefined) this.drawn.set(name, (can = this.whyNot(robj) === null))
+    return can
   }
   /** For whoever looks what is missing: how many models the crate does not draw, by the reason. */
   readonly unknown = new Map<string, number>()

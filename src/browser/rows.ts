@@ -75,6 +75,7 @@ export class CrateRows implements Rows {
   }
 
   learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean { return this.models.know(robj, thing, isHeld).look !== null }
+  putsColorIn(robj: RenderObjClass): boolean { return this.models.canDraw(robj) }
   learnAnimation(robj: RenderObjClass, anim: HAnimClass): void {
     const known = robj.Crate_Model as Known | null
     if (known?.by === this.models) this.models.animation(known, anim) // Else the crate has begun anew since it has learnt the model, and learns both when somebody sees it.
@@ -181,4 +182,10 @@ export function removeRows(): void {
   const manager = G.TheParticleSystemManager!
   for (const system of manager.getAllParticleSystems()) system.takeBack()
   manager.m_goneAway = []
+  // The crate has put the colors of the players in. Now each needs models in his own.
+  for (let drawable = G.TheGameClient!.firstDrawable(); drawable; drawable = drawable.getNextDrawable()) {
+    if (!drawable.getObject()) continue
+    drawable.setIndicatorColor(0)
+    drawable.changedTeam()
+  }
 }
