@@ -40,6 +40,10 @@ const PATIENCE = 1500
 const LOADING = 20_000
 /** The same after this player's own line has been gone: often the others had the same trouble, and are on their way back too. */
 const RETURNING = 8000
+/** Lines about what the others do: so many of one sort in so many milliseconds, and the same one not sooner than after so many. Any of them may do it as often as he likes. */
+const SAID = 10
+const SAID_IN = 60_000
+const SAID_AGAIN = 20_000
 /** So long the relay may take for its first answer. */
 const NO_ANSWER = 15_000
 
@@ -127,10 +131,10 @@ const rulesOf = ({ values }: Room): number => Math.max(RULES_ORIGINAL, numberOf(
 /** Whether this page has the engine of that game. Whoever comes to watch may lack it. */
 const canPlay = (setup: Room): boolean => ['', PlayedBy.engine].includes(rustOf(setup))
 const isPlayer = ({ kind, place }: Seat): boolean => kind === 'player' && place < SLOTS
-/** The name of the one in Rust when it has the frames of a game in this room: when all who play have it. Else '', and this engine has them, which is on every page. So whoever has an old browser plays with the others. */
+/** The name of the one in Rust when it has the frames of a game in this room: when all who play have the same. Else '', and this engine has them, which is on every page. So whoever has an old browser plays with the others. */
 function rustOf(room: Room): string {
-  const all = room.seats.filter(isPlayer).map(seat => programOf(seat, rulesOf(room)).rust)
-  return all.includes('') ? '' : all[0] ?? ''
+  const [first = '', ...others] = room.seats.filter(isPlayer).map(seat => programOf(seat, rulesOf(room)).rust)
+  return others.every(engine => engine === first) ? first : ''
 }
 /** Whether somebody who watches could play the next game. Nothing in the window of the original says how. */
 const hasPlaceFor = ({ phase, me, seats }: Room): boolean => phase === 'room' && me >= SLOTS && seats.some(({ kind, place }) => kind === 'open' && place < SLOTS)
@@ -198,6 +202,8 @@ export class LANRoom {
   /** Those of whom it was said that they have not the engine in Rust, by their places. */
   private m_lacking = new Map<number, string>()
   private m_hasEnginesToSay = false
+  /** When what was said of the others. */
+  private readonly m_said = new Map<string, { at: number; message: string }[]>()
   /** The number of the game in this room that this machine has begun, and the room as it was at its start. */
   private m_begun = 0
   private m_setup: Room | null = null
@@ -340,8 +346,8 @@ export class LANRoom {
 
   /** Those who play shall know it. */
   private sayWhoWatches(old: Room | null): void {
-    const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ name }) => name))
-    for (const { place, name } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(name)) this.say(`${name}: ${G.TheGameText!.fetch('GUI:Observer')}`)
+    const before = new Set(old?.seats.filter(({ place }) => place >= SLOTS).map(({ id }) => id))
+    for (const { place, name, id } of this.m_room!.seats) if (place >= SLOTS && place !== this.m_room!.me && !before.has(id)) this.sayOf('watches', `${name}: ${G.TheGameText!.fetch('GUI:Observer')}`)
   }
 
   private lookAtLine(): void {
@@ -705,7 +711,7 @@ export class LANRoom {
     const lacking = new Map(programs.filter(({ seat, number, rust }) => hasAny && rust === '' && number === host?.number && (isPlayer(seat) || isRust)).map(({ seat }) => [seat.place, seat.name]))
     for (const [place, name] of lacking) {
       if (this.m_lacking.get(place) === name) continue
-      this.say(`${name} has only the older engine, ${place < SLOTS ? 'so this room plays with it. It is slower in large battles.' : 'and cannot watch the games of this room.'}`)
+      this.sayOf('engine', `${name} has only the older engine, ${place < SLOTS ? 'so this room plays with it. It is slower in large battles.' : 'and cannot watch the games of this room.'}`)
     }
     this.m_lacking = lacking
   }
@@ -715,7 +721,7 @@ export class LANRoom {
   /** Until it is put right the host cannot start, so the line says what it is and not only that there is something. */
   private sayDifference(seat: Seat): void {
     const difference = this.differenceOf(seat)
-    if (difference !== '') this.say(difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
+    if (difference !== '') this.sayOf('difference', difference === 'files' ? `${seat.name} has a mod or an old version. Everybody needs the plain ${RTS.GENERALS ? 'Generals 1.08' : 'Zero Hour 1.04'}.` : `${seat.name} has another version of this page. It has to be loaded again there.`)
   }
   sayDifferences(): void {
     for (const seat of this.m_room!.seats) this.sayDifference(seat)
@@ -753,7 +759,7 @@ export class LANRoom {
         const before = old.seats.find(({ place }) => place === seat.place)
         if (seat.values.has('files') && !before?.values.has('files')) this.sayDifference(seat)
       }
-      if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.say(G.TheGameText!.fetch('GUI:HostWantsToStart'))
+      if (values.get('asked') !== old.values.get('asked') && !this.AmIHost()) this.sayOf('asked', G.TheGameText!.fetch('GUI:HostWantsToStart'))
       if (values.get('timer') && values.get('timer') !== old.values.get('timer')) this.OnGameStartTimer(atoi(values.get('timer')!))
     }
 
@@ -849,9 +855,9 @@ export class LANRoom {
 
     // Who sees the game later is told by the game itself what happens.
     if (!old || old === this.m_room || (me >= SLOTS && this.m_room!.watch)) return
-    if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.say(held?.reason === 'pause' ? 'Paused' : 'Resumed')
-    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.say(`${name}: Pause?`)
-    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.say(`${name}: Resume?`)
+    if ((held?.reason === 'pause') !== (old.held?.reason === 'pause')) this.sayOf('pause', held?.reason === 'pause' ? 'Paused' : 'Resumed')
+    else for (const { place, name, asksPause } of seats) if (asksPause && held === null && !old.seats.find(seat => seat.place === place)?.asksPause) this.sayOf('pause', `${name}: Pause?`)
+    if (held?.reason === 'pause' && old.held?.reason === 'pause') for (const { place, name, asksPause } of seats) if (!asksPause && old.seats[place]?.asksPause) this.sayOf('pause', `${name}: Resume?`)
   }
 
   /** The menu is shown again after a game. */
@@ -862,6 +868,14 @@ export class LANRoom {
 
   /** A line of the game itself. */
   say(message: string): void { this.add(message, chatSystemColor) }
+  /** One about the others. */
+  private sayOf(sort: string, message: string): void {
+    const now = Clock.timeGetTime(), said = (this.m_said.get(sort) ?? []).filter(({ at }) => now - at < SAID_IN)
+    this.m_said.set(sort, said)
+    if (said.length >= SAID || said.some(({ at, message: other }) => other === message && now - at < SAID_AGAIN)) return
+    said.push({ at: now, message })
+    this.say(message)
+  }
 
   private add(message: string, color: number): void {
     const isInGame = this.m_currentGame.isGameInProgress()

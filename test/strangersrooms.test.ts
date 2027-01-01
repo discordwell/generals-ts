@@ -302,3 +302,29 @@ test('a state that hardly comes is given up, and another one gives his', () => {
   assert.ok(isHealed(company, 2))
   assert.ok(asked > 0)
 })
+
+test('nobody looks like the host or anybody else by his name', () => {
+  const company = new Company(1)
+  company.tell({ kind: 'rename', name: 'Bob' })
+  company.wait(1)
+  const names = ['\u0412ob', 'B0B', 'Bob.', '', ';', 'Rob'].map(name => {
+    const { client } = company.come({ name })
+    return client.room!.seats.find(({ place }) => place === client.room!.me)!.name
+  })
+  assert.deepEqual(names, ['\u0412ob 2', 'B0B 3', 'Bob. 4', 'Player', 'Player 2', 'Rob'])
+})
+
+test('the host is asked only for what belongs to his room, however many names somebody asks for', () => {
+  const company = new Company(2)
+  for (let times = 0; times < 100; ++times) company.tell({ kind: 'want', name: `x${times}` }, 1)
+  company.wait(20)
+  assert.equal(company.host['wanted'].size, 0)
+  company.tell({ kind: 'set', place: GAME, name: 'mapCRC', value: '77' })
+  company.wait(1)
+  company.robots[1]!.client.fetch('77')
+  company.wait(1)
+  assert.deepEqual([...company.host['wanted']], ['77'])
+  company.host.offer('77', new Uint8Array(1000))
+  company.wait(2)
+  assert.equal(company.robots[1]!.client.file?.bytes?.length, 1000)
+})

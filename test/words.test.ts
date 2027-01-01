@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { dice } from '../judge/lines.ts'
-import { cleanLine, cleanName, codeIn, cut, isOfRoom } from '../src/net/words.ts'
+import { cleanLine, cleanName, codeIn, cut, isOfRoom, looks } from '../src/net/words.ts'
 
 test('what people write in their own letters stays as it is', () => {
   for (const text of ['Jägermeister', 'Łukasz', 'Дмитрий', 'محمد', 'שלום', '将軍', '장군', 'สวัสดี', 'नमस्ते', 'می‌خواهم', '👍🏽', '👨‍👩‍👧', '❤️', '<b>&amp;', '%s %d {0}', 'C:\\x\\y']) {
@@ -22,6 +22,16 @@ test('nothing that turns the line around, hides, piles up or is cut in halves', 
   assert.equal(cleanName('a:b;c,d', 12), 'abcd')
   assert.equal(cleanName('ａｄｍｉｎ', 12), 'admin')
   assert.equal(cleanName(':\u202E;', 12), '')
+})
+
+test('a name cannot end sooner than it does in front of a line, where it stands in brackets', () => {
+  for (const [written, name] of [['[ABC]Bob', '[ABC]Bob'], ['Bob] hi [x', 'Bob hi x'], ['Bob］ hi', 'Bob hi'], ['[[a]', '[a]'], ['a]b[c]', 'ab[c]'], ['[1234567890123]', '12345678901']]) assert.equal(cleanName(written!, 12), name)
+})
+
+test('names that one cannot tell apart on a screen count as the same, and names in any letters stay different', () => {
+  for (const [a, b] of [['Bob', 'Воb'], ['Illia', 'lIIia'], ['O0O', 'ooo'], ['José', 'Jose'], ['Bob', 'B.o.b.'], ['HOST', 'ΗΟЅТ'], ['Łukas', 'Lukas']]) assert.equal(looks(a!), looks(b!), a)
+  const all = ['Дмитрий', 'محمد', 'שלום', '将軍', '장군', 'สวัสดี', '👍🏽', '👍', '...', 'Bob', 'Rob', 'Bob 2', 'P1', 'P2', 'P11']
+  assert.equal(new Set(all.map(looks)).size, all.length)
 })
 
 test('ten thousand names out of everything that Unicode has are short, clean, and stay the same when they are cleaned once more', () => {

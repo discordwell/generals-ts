@@ -19,11 +19,21 @@ export function cut(text: string, most: number): string {
 }
 /** One line of a chat. What is cut off may leave something behind that had joined two letters, so it is cleaned once more. */
 export const cleanLine = (text: string, most: number): string => clean(cut(clean(text), most))
+/** Without brackets that have no other half: in a chat each name stands in some, and would end sooner than it does. */
+function paired(text: string): string {
+  const letters = [...text], open: number[] = [], alone = new Set<number>()
+  for (const [i, letter] of letters.entries()) {
+    if (letter === '[') open.push(i)
+    else if (letter === ']' && open.pop() === undefined) alone.add(i)
+  }
+  for (const i of open) alone.add(i)
+  return letters.filter((_, i) => !alone.has(i)).join('')
+}
 /** Without the signs that stand between the names in a recording. '' when nothing is left. */
 export function cleanName(text: string, most: number): string {
   // What is taken out may bring two signs together that are one then.
   for (let name = text; ;) {
-    const next = cleanLine(clean(name).normalize('NFKC').replace(/[,:;]/g, ''), most)
+    const next = cleanLine(paired(clean(name).normalize('NFKC').replace(/[,:;]/g, '')), most)
     if (next === name) return name
     name = next
   }
@@ -37,3 +47,12 @@ export function codeIn(path: string): string {
 const SIGN = 2
 /** Whether a path is that of a room, or of none, and not that of a file. */
 export const isOfRoom = (path: string): boolean => /^\/[a-z0-9]*(?:%[0-9a-f]{2}|[^a-z0-9/%])*$/i.test(path)
+
+/** Small letters of other alphabets, and numbers, that look like one of ours, in small or as a capital: the ones of a row stand for the first. */
+const ALIKE = ['aаα', 'bвьβ', 'cсϲ', 'dԁđ', 'eеε', 'hнһηħ', 'iіιıl1ӏł|', 'jј', 'kкκ', 'mмμ', 'nпν', 'oо0οø', 'pрρ', 'qԛ', 'rг', 'sѕ', 'tтτ', 'uυ', 'wԝω', 'xхχ', 'yу', 'zζ']
+const FIRST_OF = new Map(ALIKE.flatMap(row => [...row].map(letter => [letter, row[0]!] as const)))
+/** What one sees of a name at a glance: two with the same one could be taken for each other. */
+export function looks(name: string): string {
+  const letters = [...name.normalize('NFKD').toLowerCase()].map(letter => FIRST_OF.get(letter) ?? letter).join('')
+  return letters.replace(/[^\p{L}\p{N}]/gu, '') || name
+}

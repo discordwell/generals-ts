@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
-import { G, LANRoom, LANRoomFile, Money, PlayedBy, enterRoom, ownProgram, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, LANRoom, LANRoomFile, Money, PlayedBy, enterRoom, ownProgram, sumOfMap } from '../src/engine/all.ts'
 import { emptySeat } from '../src/net/member.ts'
 import { ANTI_MAPHACK, type Room, type Seat, SLOTS, type UpLetter, usualWaiting } from '../src/net/protocol.ts'
 
@@ -243,4 +243,66 @@ test('whoever still has the page of an older program is told to load it again, a
   room.OnClosed()
   assert.match(LANRoomFile.reason, /Load it again/)
   LANRoomFile.reason = ''
+})
+
+test('what one of the others does again and again is said once in a while, and not each time', t => {
+  const { room } = roomOf(0, player(0, 'A'), player(1, 'B'), player(2, 'C'))
+  const inner = room as unknown as { m_room: Room; sayWhoWatches(old: Room | null): void; sayEngines(): void; OnGameState(old: Room | null): void }
+  const clock = t.mock.method(Clock, 'timeGetTime', () => now), said: string[] = []
+  let now = 1000
+  Object.assign(G, { TheGameLogic: { isInMultiplayerGame: () => false } })
+  Object.assign(room, { say: (line: string) => void said.push(line), countDown() {} })
+  /** The room is another one, and what the page says of it. */
+  const becomes = (then: () => void, change: (seats: Seat[]) => Seat[]): number => {
+    const old = inner.m_room
+    inner.m_room = { ...old, seats: change(old.seats) }
+    said.length = 0
+    then.call(null)
+    now += 200
+    return said.length
+  }
+  const often = (say: (old: Room) => void, change: (seats: Seat[], round: number) => Seat[]): number => {
+    let count = 0
+    for (let round = 0; round < 300; ++round) {
+      const old = inner.m_room
+      count += becomes(() => say(old), seats => change(seats, round))
+    }
+    return count
+  }
+  const change = (place: number, what: Partial<Seat>) => (seats: Seat[]): Seat[] => seats.map(seat => (seat.place === place ? { ...seat, ...what } : seat))
+  // For a minute he asks for a pause and takes it back.
+  const pauses = often(old => inner.OnGameState(old), (seats, round) => change(1, { asksPause: round % 2 === 0 })(seats))
+  assert.ok(pauses >= 2 && pauses <= 7, `${pauses} times`)
+  // Somebody who watches takes another name each time, or leaves and comes again.
+  const watcher = (round: number, id: number): Seat => ({ ...player(SLOTS, `N${round}`), id })
+  const renamed = often(old => inner.sayWhoWatches(old), (seats, round) => [...seats.slice(0, 8), watcher(round, 9)])
+  assert.equal(renamed, 1)
+  const come = often(old => inner.sayWhoWatches(old), (seats, round) => [...seats.slice(0, 8), watcher(round, 10 + round)])
+  assert.ok(come >= 5 && come <= 20, `${come} times`)
+  const before = PlayedBy.engine
+  t.after(() => void (PlayedBy.engine = before))
+  PlayedBy.engine = 'rust'
+  const withRust = ownProgram()
+  PlayedBy.engine = ''
+  const without = ownProgram()
+  const engines = often(() => inner.sayEngines(), (seats, round) => seats.slice(0, 8).map(seat => (seat.kind === 'player' ? { ...seat, name: seat.place === 1 ? `N${round}` : seat.name, values: new Map([['program', seat.place === 1 && round % 2 === 0 ? without : withRust]]) } : seat)))
+  assert.ok(engines >= 1 && engines <= 20, `${engines} times`)
+  assert.ok(clock.mock.callCount() > 0)
+})
+
+test('a room whose players say different engines in Rust plays with the one that everybody has', () => {
+  const before = PlayedBy.engine
+  const programs = ['one', 'another'].map(engine => {
+    PlayedBy.engine = engine
+    return ownProgram()
+  })
+  PlayedBy.engine = before
+  const engineOf = (...of: number[]): string => {
+    const { room } = roomOf(0, ...of.map((program, place) => ({ ...player(place, `${place}`), values: new Map([['program', programs[program]!]]) })))
+    let engine = '?'
+    Object.assign(room.m_currentGame, { setEngine: (name: string) => void (engine = name) })
+    ;(room as unknown as { fillGame(room: Room): void; m_room: Room }).fillGame((room as unknown as { m_room: Room }).m_room)
+    return engine
+  }
+  assert.deepEqual([engineOf(0, 0), engineOf(0, 1), engineOf(1, 0, 0)], ['one', '', ''])
 })

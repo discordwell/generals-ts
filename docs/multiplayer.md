@@ -107,7 +107,10 @@ When something has gone wrong with a game all the same, the host lets it go on f
   of open rooms. The room stays his who has made it until he leaves it by the button: he is the host again whenever he comes back.
 - **Each for himself** can stop hearing one of the others, or all. The relay does it, so it holds for that person at whatever place and under whatever name, also when he leaves and comes again.
 - **Lines of a chat:** five at once, and then one in two seconds. Those who come from one address have twenty first ones together, so nobody has more of them by leaving and coming again. What is said faster waits, his own lines only, and what is far too much is lost. His orders do not wait for them. What others have to be ready for anew can be changed twice a second.
-- **Names and lines** are cleaned by the relay (`src/net/words.ts`), since a page can be changed: nothing that hides, turns the line around or piles up over it, no halves of letters, and in names nothing that stands between them in a recording.
+- **Names and lines** are cleaned by the relay (`src/net/words.ts`), since a page can be changed: nothing that hides, turns the line around or piles up over it, no halves of letters, and in names nothing that stands between them in a recording. A bracket without its
+  other half goes too, since a name stands in brackets before a line. No two look the same: `looks` knows the letters of other alphabets that are like ours, and the second one gets a number.
+- **What one of the others does** again and again, as asking for a pause or coming to watch, is said ten times a minute at most, and the same line once in twenty seconds.
+- **Files:** the host is asked for the map and the balance set that the room has now, and for nothing else.
 
 ## Looking on after a defeat
 

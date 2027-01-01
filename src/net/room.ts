@@ -12,7 +12,7 @@ import type { Referees } from './referee.ts'
 import { isOwnMap, type Machines, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
 import { ANTI_MAPHACK, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Hello, isSameWaiting, LISTED, MOST, PLACES, type Room, room as roomField, roomFor, type Seat, SLOTS, slotsIn, SOLE, STATES, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS } from './protocol.ts'
 import { Saves } from './saves.ts'
-import { cleanLine, cleanName } from './words.ts'
+import { cleanLine, cleanName, looks } from './words.ts'
 import { HEAD } from './streams.ts'
 
 const PERIOD = 1000 / FRAMES_PER_SECOND
@@ -289,7 +289,7 @@ export class RelayRoom {
       if (place === null) return 'full'
       member = this.absent.find(member => member.token === token && member.life === life)
       this.absent = this.absent.filter(other => other !== member)
-      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(member?.seat.name ?? name, null) || 'Player' }
+      const seat: Seat = { ...emptySeat(place), kind: 'player', id: member?.id ?? ++this.people, name: this.nameFor(member?.seat.name ?? name, null) || this.nameFor('Player', null) }
       if (member) {
         for (const [name, value] of member.seat.values) if (!SOLE.has(name)) seat.values.set(name, value)
         member.seat = seat
@@ -374,11 +374,11 @@ export class RelayRoom {
     firstLines.set(address, { may: all - may, at: now })
     return may
   }
-  /** No two are the same. '' when nothing is left of it. */
+  /** No two look the same. '' when nothing is left of it. */
   private nameFor(wanted: string, member: Member | null): string {
-    const others = new Set(this.members.filter(other => other !== member).map(({ seat }) => seat.name.toLowerCase()))
+    const others = new Set(this.members.filter(other => other !== member).map(({ seat }) => looks(seat.name)))
     let own = cleanName(wanted, MOST.player)
-    for (let count = 2; own !== '' && others.has(own.toLowerCase()); ++count) own = `${cleanName(wanted, MOST.player - 3)} ${count}`
+    for (let count = 2; own !== '' && others.has(looks(own)); ++count) own = `${cleanName(wanted, MOST.player - 3)} ${count}`
     return own
   }
   disconnect(member: Member, now: number): void {
@@ -619,7 +619,7 @@ export class RelayRoom {
         return
       case 'want':
         member.wants = { name: letter.name, next: -1 }
-        if (!this.files.has(letter.name)) this.askFor(letter.name)
+        if (!this.files.has(letter.name) && this.isOfRoom(letter.name)) this.askFor(letter.name)
         return
       case 'file':
         if (!isHost) return
@@ -711,6 +711,8 @@ export class RelayRoom {
     const file = this.files.get(this.nameOfMap())
     return this.nameOfMap() === '' || (file !== undefined && file.have === file.size)
   }
+  /** The map that is chosen now, or the balance set. What else somebody asks for the host does not hear of. */
+  private isOfRoom(name: string): boolean { return name === this.values.get('mapCRC') || name === this.nameOfSet() }
   private isNeeded(name: string): boolean { return name === this.nameOfSet() || name === this.nameOfMap() }
   private need(name: string): void {
     if (name !== '' && !this.files.has(name)) this.askFor(name)
@@ -880,7 +882,7 @@ export class RelayRoom {
   private askNewHost(): void {
     for (const [name, file] of this.files) if (file.have < file.size) this.files.delete(name)
     this.sent = null
-    for (const name of new Set(this.members.flatMap(({ wants }) => wants ? [wants.name] : []))) if (!this.files.has(name)) this.askFor(name)
+    for (const name of new Set(this.members.flatMap(({ wants }) => wants ? [wants.name] : []))) if (!this.files.has(name) && this.isOfRoom(name)) this.askFor(name)
   }
   private feed(member: Member, now: number): void {
     const { wants } = member
