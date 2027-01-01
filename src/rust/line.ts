@@ -1,6 +1,6 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, type GameLogic, type GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, type GameLogic, GameMessage, GameMessage_Type, isSameEngine, type Network, namedArgument, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
 import type { LineEvent, States } from '../net/line.ts'
 import { Bytes, type Head } from './words.ts'
 
@@ -66,11 +66,14 @@ export const Partings = {
   onParting: null as ((parting: { frame: number; how: string; differences: string }) => void) | null,
 }
 
+/** For tests: so many sums of the recording that is played were compared. */
+export const Watched = { sums: 0 }
+
 /** One game: what Rust says of its state to the others and to the recording, and what comes back. */
 export class Together {
   private readonly rust: Healer
-  /** The last one that there was. */
-  private sum = 0
+  /** The last one that there was. Null: Rust has said none yet, of this game or of the state of another machine. */
+  private sum: number | null = null
   /** The last seconds are played again, and the state is none of this frame. */
   isHealing = false
   private differsAt = 0
@@ -81,25 +84,43 @@ export class Together {
   constructor(rust: Healer, beganAt: number) {
     this.rust = rust
     this.beganAt = beganAt
+    Watched.sums = 0
     const network = G.TheNetwork
     if (!network) return
     network.onDiffers = event => this.differs(event)
     network.onRound = () => this.look()
   }
 
-  /** Before the orders of a frame: every hundredth has the last sum in the recording, and then the recorder writes the orders down or brings them. */
+  /** Before the orders of a frame: the recorder writes them down or brings them. In a recording every hundredth frame has the last sum, and where it is played the same has to come out there. */
   record(logic: GameLogic): void {
-    if (logic.getFrame() % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
-      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)
-      msg.appendIntegerArgument(this.sum | 0)
-      msg.appendBooleanArgument(G.TheRecorder!.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK)
+    const network = G.TheNetwork, recorder = G.TheRecorder!, frame = logic.getFrame()
+    if (recorder.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK) {
+      recorder.UPDATE()
+      return this.compare()
     }
     // The line says which frame it is. The game here may be behind it, while it plays the last seconds again or goes on from a state that was older: what came then stands in the recording already.
-    const network = G.TheNetwork, recorder = G.TheRecorder!, frame = logic.getFrame()
     if (network) logic.m_frame = this.beganAt + network.getLastFrame() - 1
-    if (logic.m_frame > this.recordedTo || isOverNow()) recorder.UPDATE()
+    if (logic.m_frame > this.recordedTo || isOverNow()) {
+      if (this.sum !== null && !this.isHealing && logic.m_frame % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
+        const msg = new GameMessage(GameMessage_Type.MSG_LOGIC_CRC)
+        msg.friend_setPlayerIndex(G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex())
+        msg.appendIntegerArgument(this.sum | 0)
+        msg.appendBooleanArgument(false)
+        G.TheCommandList!.appendMessage(msg)
+      }
+      recorder.UPDATE()
+    }
     this.recordedTo = Math.max(this.recordedTo, logic.m_frame)
     logic.m_frame = frame
+  }
+  /** By the frame and not by how many there were: a machine that was healed just then has written none. The one in the first frame is the client's own, of the world before Rust had it. */
+  private compare(): void {
+    if (this.sum === null) return
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
+      if (msg.getType() !== GameMessage_Type.MSG_LOGIC_CRC) continue
+      Watched.sums++
+      if (msg.getArgument(0)!.integer !== (this.sum | 0)) G.TheRecorder!.m_crcInfo!.setSawCRCMismatch()
+    }
   }
 
   /** The others are some frames farther, and the relay's clock may go slower for it (SLOW in src/net/game.ts). Not that of whoever comes back and has far to go. */
@@ -150,6 +171,7 @@ export class Together {
       if (this.beganAt + coming.frame - 1 > this.recordedTo) G.TheRecorder!.m_lacks = true
       network.goOnFrom(coming.frame, coming.bytes.subarray(0, slots))
       this.rust.asks(coming.frame)
+      this.sum = null
     }
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')

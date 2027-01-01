@@ -7,7 +7,7 @@ import { Client, type Connect } from '../src/net/client.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
-import { Partings } from '../src/rust/line.ts'
+import { Partings, Watched } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
 import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ownProgram, ParseAsciiStringToGameInfo, PlayedBy, RecorderModeType, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap, XferDisk } from '../src/engine/all.ts'
 import { cheat } from './cheater.ts'
@@ -513,12 +513,8 @@ export function playRecording(recording: Uint8Array): string {
   XferDisk.files.set(`${recorder.getReplayDir()}${file}`, recording)
   if (!recorder.playbackFile(file)) throw new Error('the recording cannot be opened')
   G.TheMessageStream!.propagateMessages()
-  const info = recorder.m_crcInfo!, { readCRC } = info, frames = new DataView(recording.buffer, recording.byteOffset).getUint32(14, true)
-  let sums = 0, parts = 0, frame = 0
-  info.readCRC = function () {
-    sums++
-    return readCRC.call(this)
-  }
+  const info = recorder.m_crcInfo!, frames = new DataView(recording.buffer, recording.byteOffset).getUint32(14, true)
+  let parts = 0, frame = 0
   while (recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && frame < frames) {
     G.TheGameClient!.updateHeadless()
     G.TheMessageStream!.propagateMessages()
@@ -526,5 +522,5 @@ export function playRecording(recording: Uint8Array): string {
     if (logic.isInGame()) frame = logic.getFrame()
     if (parts === 0 && info.sawCRCMismatch()) parts = frame
   }
-  return `${frame} of ${frames} frames, ${sums} sums ${parts ? `DIFFER from frame ${parts} on` : 'are the same'}`
+  return `${frame} of ${frames} frames, ${Watched.sums} sums ${parts ? `DIFFER from frame ${parts} on` : 'are the same'}`
 }

@@ -2,9 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { CommandList, G, type GameInfo, GameMessage, GameMessage_Type, Network, type Player, orderToBytes } from '../src/engine/all.ts'
+import { CommandList, G, type GameInfo, GameMessage, GameMessage_Type, Network, type Player, orderToBytes, RecorderModeType } from '../src/engine/all.ts'
 import type { FrameEntry, Line, States } from '../src/net/line.ts'
-import { type Healer, Together } from '../src/rust/line.ts'
+import { type Healer, Together, Watched } from '../src/rust/line.ts'
 
 const { TheCommandList, ThePlayerList, TheNameKeyGenerator, TheNetwork, TheRecorder } = G
 afterEach(() => void Object.assign(G, { TheCommandList, ThePlayerList, TheNameKeyGenerator, TheNetwork, TheRecorder }))
@@ -52,34 +52,69 @@ test('whoever goes on from the state of another machine knows whose army stands 
   assert.deepEqual(heard, [2])
 })
 
-test('a recording has the orders of each frame once and in their order, also when this machine goes back to play some of them again', () => {
-  const written: number[] = []
+test('a recording has the orders of each frame once and in their order, also when this machine goes back to play some of them again, and no sum of its own that is not the one of this frame', () => {
+  const written: [frame: number, sums: number[]][] = []
   let line = 0
   const logic = { m_frame: 1, getFrame: () => logic.m_frame }
-  G.TheNetwork = { m_line: {}, getLastFrame: () => line, getStanding: () => [], goOnFrom: (frame: number) => { line = frame } } as unknown as typeof G.TheNetwork
-  G.TheRecorder = { UPDATE: () => void written.push(logic.m_frame), m_lacks: false } as unknown as typeof G.TheRecorder
-  G.TheCommandList = { getFirstMessage: () => null } as unknown as typeof G.TheCommandList
-  const room = new Together({ take: () => true, sum: () => 1, asks: () => {} } as unknown as Healer, 1)
+  const sumsNow = (): number[] => {
+    const sums: number[] = []
+    for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) sums.push(msg.getArgument(0)!.integer)
+    return sums
+  }
+  G.TheNetwork = { m_line: {}, getLastFrame: () => line, getStanding: () => [], goOnFrom: (frame: number) => { line = frame }, keepSum() {} } as unknown as typeof G.TheNetwork
+  G.TheRecorder = { UPDATE: () => void written.push([logic.m_frame, sumsNow()]), m_lacks: false, getMode: () => RecorderModeType.RECORDERMODETYPE_RECORD } as unknown as typeof G.TheRecorder
+  G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }) } as unknown as typeof G.ThePlayerList
+  const room = new Together({ take: () => true, sum: () => 1, asks: () => {}, says: () => {} } as unknown as Healer, 1)
   const run = (frame: number, here: number): void => {
     line = frame
     logic.m_frame = here
+    G.TheCommandList = new CommandList()
     room.record(logic as unknown as Parameters<Together['record']>[0])
   }
   const takeStateOf = (frame: number): void => {
     Object.assign(G.TheNetwork!.m_line, { state: () => ({ frame, bytes: new Uint8Array() }), took: () => {} })
     G.TheNetwork!.onRound!()
   }
-  for (let frame = 1; frame <= 5; frame++) run(frame, frame)
+  const says = (sum: number): void => room.hear({ healing: 0, healedFrom: 0, sums: [{ frame: line, sum }] } as unknown as Parameters<Together['hear']>[0])
+  says(7)
+  for (let frame = 97; frame <= 100; frame++) run(frame, frame)
   // The last seconds again: the game here is behind the line.
-  run(6, 3)
-  run(7, 7)
-  // The state of another machine, from before.
-  takeStateOf(5)
-  run(6, 6)
-  run(7, 7)
-  run(8, 8)
-  assert.deepEqual(written, [1, 2, 3, 4, 5, 6, 7, 8])
+  room.isHealing = true
+  run(200, 103)
+  room.isHealing = false
+  run(201, 201)
+  // The state of another machine, from before. Until it has said something itself it has no sum.
+  takeStateOf(199)
+  for (const frame of [200, 201, 202, 300]) run(frame, frame)
+  says(9)
+  run(400, 400)
+  assert.deepEqual(written, [[97, []], [98, []], [99, []], [100, [7]], [200, []], [201, []], [202, []], [300, []], [400, [9]]])
   assert.equal(G.TheRecorder!.m_lacks, false)
-  takeStateOf(20)
+  takeStateOf(420)
   assert.equal(G.TheRecorder!.m_lacks, true)
+})
+
+test('a recording that is played is compared with the sum of the same frame, and the first frame, before Rust has said any, with none', () => {
+  let differs = false
+  G.TheNetwork = null
+  G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }) } as unknown as typeof G.ThePlayerList
+  G.TheRecorder = { UPDATE() {}, getMode: () => RecorderModeType.RECORDERMODETYPE_PLAYBACK, m_crcInfo: { setSawCRCMismatch: () => { differs = true } } } as unknown as typeof G.TheRecorder
+  const room = new Together({ says: () => {} } as unknown as Healer, 1)
+  const plays = (frame: number, recorded: number): void => {
+    G.TheCommandList = new CommandList()
+    const msg = new GameMessage(GameMessage_Type.MSG_LOGIC_CRC)
+    msg.appendIntegerArgument(recorded | 0)
+    G.TheCommandList.appendMessage(msg)
+    room.record({ m_frame: frame, getFrame: () => frame } as unknown as Parameters<Together['record']>[0])
+  }
+  const says = (frame: number, sum: number): void => room.hear({ healing: 0, healedFrom: 0, sums: [{ frame, sum }] } as unknown as Parameters<Together['hear']>[0])
+  plays(1, 5)
+  assert.deepEqual([differs, Watched.sums], [false, 0])
+  // As large as a sum of 32 bits can be
+  says(80, 0xfffffff0)
+  plays(100, 0xfffffff0)
+  assert.deepEqual([differs, Watched.sums], [false, 1])
+  says(180, 6)
+  plays(200, 7)
+  assert.deepEqual([differs, Watched.sums], [true, 2])
 })
