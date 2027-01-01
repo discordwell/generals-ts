@@ -16,6 +16,8 @@ export type Deed =
   | { kind: 'tab'; at: number; seconds: number }
   /** He brings up the Escape menu and presses the button of the host that begins with these words, twice, since it asks "Sure?". */
   | { kind: 'press'; at: number; words: string }
+  /** He gives up, sees the score, leaves the room by its button and is gone for good. Who is the host then begins the next match. */
+  | { kind: 'leave'; at: number }
 
 export interface Guest {
   name: string

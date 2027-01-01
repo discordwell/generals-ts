@@ -143,7 +143,7 @@ export function faultsOf(evening: Evening): Fault[] {
   const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
   for (const came of all) {
     const { guest: { name, deeds } } = came, away = absences(came)
-    const isGone = deeds.some(deed => deed.kind === 'close' && deed.seconds === null)
+    const isGone = deeds.some(deed => deed.kind === 'leave' || deed.kind === 'close' && deed.seconds === null)
     const fault = (kind: Fault['kind'], what: string): void => void faults.push({ kind, who: name, what })
 
     // He does not come back, or stands before something that goes no further.

@@ -19,6 +19,7 @@
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90'. More than once for several
+//   --leave 90        so many seconds after it he goes for good, and somebody else is the host
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
 //   --judge           only judges what lies in that folder
 // Of several machines each has a part of the guests, and part 0 has the host:
@@ -47,7 +48,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -74,7 +75,7 @@ const map = values.map || (Number(values.size) > 8 ? 'Meridian' : 'Twilight Flam
 const HOSTS_DEEDS: Deed[] = [...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
   const [words = '', at = '60'] = pressed.split('@')
   return { kind: 'press', words, at: Number(at) }
-})]
+}), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
 const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: HOSTS_DEEDS }
 const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest)]
 

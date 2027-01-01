@@ -139,7 +139,7 @@ class Visitor {
     this.deeds = [...options.deeds]
   }
 
-  private get isHost(): boolean { return this.options.number === 0 }
+  private get isHost(): boolean { return this.news?.isHost || this.options.number === 0 }
 
   async open(): Promise<void> {
     const { profile, door, draws, link } = this.options
@@ -340,7 +340,7 @@ class Visitor {
     }, null))
     // Before the room has a map of its own nobody can choose another one.
     if (!news.hasMap) return
-    if (this.isHost && this.startedFor < 0) await this.settle()
+    if (this.options.number === 0 && this.startedFor < 0) await this.settle()
     if (this.armyFor !== next) {
       this.armyFor = next
       const army = await new Robot(this.seat()).choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${news.me}`, 1 + ((number + next) % 12))
@@ -417,19 +417,38 @@ class Visitor {
     if (isWatching || closed - frame > 90) return
     const length = (matches[game - 1] ?? 3) * 60
     // One after the other gives up, and the host is left.
-    if (!this.isHost && second >= length + 3 * number && this.gaveUp < game && news.end === '') {
-      await this.hands(async robot => {
-        await robot.openMenu()
-        await robot.press(`${(await robot.shows('QuitNoSave.wnd:ButtonRestart')) ? 'QuitNoSave' : 'QuitMenu'}.wnd:ButtonRestart`, 10) // A match has nothing to save.
-        await robot.press('MessageBox.wnd:ButtonYes', 10)
-      })
+    if (this.options.number > 0 && second >= length + 3 * number && this.gaveUp < game && news.end === '') {
+      await this.giveUp()
       this.gaveUp = game
       return say({ kind: 'did', what: 'gives up' })
     }
     if (frame > 60 && news.end === '' && this.gaveUp < game && !this.robot) this.play()
   }
 
+  private async giveUp(): Promise<void> {
+    await this.hands(async robot => {
+      await robot.openMenu()
+      await robot.press(`${(await robot.shows('QuitNoSave.wnd:ButtonRestart')) ? 'QuitNoSave' : 'QuitMenu'}.wnd:ButtonRestart`, 10) // A match has nothing to save.
+      await robot.press('MessageBox.wnd:ButtonYes', 10)
+    })
+  }
   private async suffer(deed: Deed): Promise<void> {
+    if (deed.kind === 'leave') {
+      await this.hands(async robot => {
+        const pressWhenThere = async (name: string): Promise<void> => {
+          for (let tries = 0; tries < 60 && !(await robot.shows(name)); tries++) await sleep(500)
+          await robot.press(name, 10)
+        }
+        await robot.openMenu()
+        await robot.press(`${(await robot.shows('QuitNoSave.wnd:ButtonExit')) ? 'QuitNoSave' : 'QuitMenu'}.wnd:ButtonExit`, 10)
+        await robot.press('QuitMessageBox.wnd:ButtonYes', 10)
+        await pressWhenThere('ScoreScreen.wnd:ButtonOk')
+        await pressWhenThere('LanGameOptionsMenu.wnd:ButtonBack')
+      })
+      await sleep(2000)
+      say({ kind: 'did', what: 'has gone for good, by the menus' })
+      return this.leave()
+    }
     if (deed.kind === 'press') {
       await this.hands(robot => robot.openMenu())
       const button = this.page!.getByRole('button', { name: new RegExp(`^(${deed.words}|Sure\\?)`) }), text = await button.textContent({ timeout: 10_000 })
