@@ -1685,25 +1685,39 @@ fn nearestOfType(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: Poly
     let ground = w.the::<TerrainLogic>();
     nearest(w, pos, like, |it| isNamed(w, it, &types) && ground.pointInTrigger(area, w[it].getPosition()))
 }
+/// Whom they go to, or None for nowhere. Where there is none of a whole list of types the original sends them all the same, to nobody: they walk to 0, 0, the corner of the map. The first game has no lists.
+fn nearestToGoTo(w: &W, pos: Coord3D, like: Obj, types: &AsciiString, area: PolygonTriggerRef) -> Option<Option<Obj>> {
+    let found = nearestOfType(w, pos, like, types, area);
+    let isList = !RTS::GENERALS() && findTemplate(w, types).is_none();
+    (found.is_some() || isList).then_some(found)
+}
 pub(crate) fn doMoveUnitTowardsNearest(w: &mut Now, p: &[Parameter]) {
     let (Some(unit), Some(area)) = (unitOf(w, &p[0]), areaOf(w, &p[2])) else { return };
     let pos = *w[unit].getPosition();
-    if let Some(it) = nearestOfType(w, pos, unit, p[1].getString(), area) {
-        orderNormal(w, unit, to(AICommandType::AICMD_MOVE_TO_OBJECT, it))
+    if let Some(m_obj) = nearestToGoTo(w, pos, unit, p[1].getString(), area) {
+        orderNormal(w, unit, AICommandParms { m_obj, ..command(AICommandType::AICMD_MOVE_TO_OBJECT) })
     }
 }
 pub(crate) fn doMoveTeamTowardsNearest(w: &mut Now, p: &[Parameter]) {
     let (Some(team), Some(area)) = (teamOf(w, &p[0]), areaOf(w, &p[2])) else { return };
-    let members = all(w, team);
+    let (members, types) = (all(w, team), p[1].getString());
+    if RTS::GENERALS() {
+        // Each one to who is nearest to himself
+        for obj in members.into_iter().filter(|obj| w[*obj].m_ai.is_some()).collect::<Vec<_>>() {
+            let Some(it) = nearestOfType(w, *w[obj].getPosition(), obj, types, area) else { return };
+            orderNormal(w, obj, to(AICommandType::AICMD_MOVE_TO_OBJECT, it))
+        }
+        return;
+    }
     let Some(like) = members.iter().copied().find(|obj| w[*obj].m_ai.is_some()).or(members.last().copied()) else { return };
     let Some(pos) = Team::getEstimateTeamPosition(w, team) else { return };
-    let Some(it) = nearestOfType(w, pos, like, p[1].getString(), area) else { return };
+    let Some(m_obj) = nearestToGoTo(w, pos, like, types, area) else { return };
     for obj in members {
         // the first member without an AI ends it for those behind it too
         if w[obj].m_ai.is_none() {
             return;
         }
-        orderNormal(w, obj, to(AICommandType::AICMD_MOVE_TO_OBJECT, it))
+        orderNormal(w, obj, AICommandParms { m_obj, ..command(AICommandType::AICMD_MOVE_TO_OBJECT) })
     }
 }
 pub(crate) fn doTeamCaptureNearestUnownedFactionUnit(w: &mut Now, p: &[Parameter]) {

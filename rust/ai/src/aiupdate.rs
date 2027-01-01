@@ -486,7 +486,8 @@ impl AIUpdateInterface {
         if w[this].m_isApproachPath {
             Self::destroyPath(w, this);
             let (mut goal, blocked) = (w[this].m_requestedDestination, w[this].m_isBlockedAndStuck);
-            let path = Pathfinder_findClosestPath(w, set, &from, &mut goal, blocked, 0.2, false, ObjectID::INVALID_ID);
+            let ignore = Pathfinder_ignoredObstacleID(w);
+            let path = Pathfinder_findClosestPath(w, set, &from, &mut goal, blocked, 0.2, false, ignore);
             w[this].m_requestedDestination = goal;
             Self::friend_setPath(w, this, path);
             return Self::updateGoalToEnd(w, this);
@@ -549,6 +550,7 @@ impl AIUpdateInterface {
         }
 
         let (ignore, layer) = (w[this].m_ignoreObstacleID, w[me].m_layer);
+        Pathfinder_setIgnoreObstacleID(w, ignore);
         // sanity check - if destination cell is invalid, don't bother pathing
         let surfaces = w[set].m_validLocomotorSurfaces as u32;
         if w.isExact() && !w[this].m_isFinalGoal && Pathfinder_isLinePassable(w, me.idx(), surfaces, layer, &pos, destination, false, true, ignore) {
@@ -570,6 +572,7 @@ impl AIUpdateInterface {
             theNewPath = Pathfinder_findClosestPath(w, set, &pos, &mut closest, isStuck, 0.0, false, ignore);
             w[this].m_requestedDestination = closest
         }
+        Pathfinder_setIgnoreObstacleID(w, ObjectID::INVALID_ID);
         if let Some(theNewPath) = theNewPath {
             Self::friend_setPath(w, this, Some(theNewPath));
             if Self::getCurLocomotor(w, this).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE)) {
@@ -667,6 +670,8 @@ impl AIUpdateInterface {
             path.setNextOptimized(0, Some(1));
             Self::friend_setPath(w, this, Some(path))
         } else {
+            let ignore = w[this].m_ignoreObstacleID;
+            Pathfinder_setIgnoreObstacleID(w, ignore);
             // compute a ground-based path
             let way = if w.isOptimized() { Large_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon) } else { None };
             let path = match way {
@@ -679,17 +684,14 @@ impl AIUpdateInterface {
                     w[this].setUnblocked();
                     return true;
                 }
-                None => {
-                    let ignore = w[this].m_ignoreObstacleID;
-                    Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon, ignore)
-                }
+                None => Pathfinder_findAttackPath(w, set, &pos, victim, &localVictimPos, weapon, ignore),
             };
             Self::friend_setPath(w, this, path);
             if let Some((mut goal, _)) = Self::endOfPath(w, this) {
                 if !RTS::GENERALS() && !Weapon::isGoalPosWithinAttackRange(w, weapon, source, &goal, target) {
                     // We didn't actually find a path we can attack from. If the move is a short distance, just do a find closest path to our current position.  This will unstack us if we are on top of another unit. jba.
                     if (goal - pos).length() < 3.0 * PATHFIND_CELL_SIZE_F {
-                        let (mut to, ignore) = (pos, w[this].m_ignoreObstacleID);
+                        let mut to = pos;
                         Self::destroyPath(w, this);
                         Pathfinder_adjustDestination(w, set, &mut to, None);
                         let path = Pathfinder_findClosestPath(w, set, &pos, &mut to, false, 0.2, true, ignore);
@@ -707,6 +709,7 @@ impl AIUpdateInterface {
                     Pathfinder_moveAllies(w, 1)
                 }
             }
+            Pathfinder_setIgnoreObstacleID(w, ObjectID::INVALID_ID)
         }
         // timestamp when the path was created
         w[this].m_pathTimestamp = w.getFrame();

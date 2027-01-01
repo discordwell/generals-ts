@@ -695,10 +695,6 @@ pub fn constructBy<T: Dozer>(
         }
     }
     let wayOut = if w.isOptimized() { wayOutOfSite(w, dozer, pos, &rules(w).TheThingFactory[what].m_geometryInfo, angle) } else { WayOut::StandsElsewhere };
-    // leave the supply truck state and now behave like a dozer.
-    let mut he = w.be(dozer);
-    let mine = he.mine(this);
-    T::exitingSupplyTruckState(&mut he, mine);
     if !isRebuild {
         let cost = ThingTemplate::calcCostToBuild(w, what, Some(owningPlayer));
         Money::withdraw(w, owningPlayer, cost as u32);
@@ -711,6 +707,10 @@ pub fn constructBy<T: Dozer>(
     // even though we haven't actually built anything yet, this keeps things tidy
     let id = w.getID(dozer);
     (w[obj].m_producerID, w[obj].m_builderID) = (id, id);
+    // leave the supply truck state and now behave like a dozer.
+    let mut he = w.be(dozer);
+    let mine = he.mine(this);
+    T::exitingSupplyTruckState(&mut he, mine);
     // Flatten the terrain underneath the object, then adjust to the flattened height. jba.
     let mut it = w.be(obj);
     setPosition(&mut it, pos);

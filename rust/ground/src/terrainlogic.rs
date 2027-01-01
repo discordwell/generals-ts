@@ -77,6 +77,7 @@ pub struct TerrainLogic {
     /// What else the file has: where the things of the map stand, its sides and teams
     pub objects: Vec<MapObject>,
     pub worldDict: formats::datachunk::Dict,
+    timeOfDay: Option<i32>,
     pub sides: Vec<SidesInfo>,
     pub teams: Vec<formats::datachunk::Dict>,
     names: NameKeyGenerator,
@@ -121,6 +122,11 @@ impl TerrainLogic {
         it.findExtremes();
         it
     }
+    /// m_timeOfDay and m_weather of the global data, which a map changes
+    pub fn timeAndWeather(&self, d: &rules::GlobalData) -> (TimeOfDay, Weather) {
+        let weather = self.key(b"weather").and_then(|key| self.worldDict.getInt(key));
+        (self.timeOfDay.map_or(d.m_timeOfDay, TimeOfDay), weather.map_or(d.m_weather, Weather))
+    }
     pub fn field(extent: Region3D) -> TerrainLogic {
         TerrainLogic { field: Some(extent), ..Self::new(WorldHeightMap::flat(1, 1, 0)) }
     }
@@ -128,8 +134,15 @@ impl TerrainLogic {
     /// `names` begins with those of the rules, and the ground keeps it: the keys of its dictionaries are those of `key`.
     pub fn loadMap(bytes: &[u8], mut names: NameKeyGenerator, waterExtent: (Real, Real), isOptimized: bool) -> formats::datachunk::Result<TerrainLogic> {
         let map = MapFile::read(bytes, &mut names, waterExtent, isOptimized)?;
-        let mut it =
-            TerrainLogic { m_map: map.heights, m_triggers: map.triggers, worldDict: map.worldDict, sides: map.sides, teams: map.teams, ..Default::default() };
+        let mut it = TerrainLogic {
+            m_map: map.heights,
+            m_triggers: map.triggers,
+            worldDict: map.worldDict,
+            timeOfDay: map.timeOfDay,
+            sides: map.sides,
+            teams: map.teams,
+            ..Default::default()
+        };
         it.findExtremes();
         it.index();
         let mut key = |name: &[u8]| names.nameToKey(name);

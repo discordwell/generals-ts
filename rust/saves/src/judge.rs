@@ -54,6 +54,13 @@ pub fn wantedOf(text: &str) -> BTreeMap<u32, Vec<u32>> {
 }
 
 fn sumOf(w: &mut World, names: &mut Names, object: Obj, detail: bool) -> Result<XferJudge> {
+    // Whoever asks a weapon for its status lets it note that it has loaded, and in the original many ask only for the picture.
+    for weapon in w[object].m_weaponSet.m_weapons.into_iter().flatten() {
+        let status = w[weapon].statusAt(w.frame);
+        if status != enums::WeaponStatus::PRE_ATTACK {
+            w[weapon].m_status = status
+        }
+    }
     let mut judge = XferJudge::new(detail);
     judge.leavesOut = true;
     w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut judge, names }))?;

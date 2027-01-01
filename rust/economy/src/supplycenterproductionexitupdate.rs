@@ -72,7 +72,7 @@ impl SupplyCenterProductionExitUpdate {
             SupplyTruckInterface::setForceWantingState(w, truck, true)
         }
         if md.m_grantTemporaryStealthFrames != 0 && w[building].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED) {
-            StealthUpdate_receiveGrant(w, newObj, true, md.m_grantTemporaryStealthFrames)
+            hideForAWhile(w, newObj, md.m_grantTemporaryStealthFrames)
         }
     }
 }

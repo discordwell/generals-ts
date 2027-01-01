@@ -59,7 +59,11 @@ fn me(w: &W) -> Who {
     Who::of(w, w.me().idx())
 }
 fn with<R>(w: &W, who: &Who, does: impl FnOnce(Seeker) -> R) -> R {
-    does(Seeker { w, pf: w.the::<Pathfinder>(), who, ignore: ObjectID::INVALID_ID })
+    does(Seeker { w, pf: w.the::<Pathfinder>(), who, ignore: ignored(w) })
+}
+/// What is in nobody's way: see `m_ignoreObstacleID`
+fn ignored(w: &W) -> ObjectID {
+    w.the::<Pathfinder>().m_ignoreObstacleID
 }
 fn isReady(w: &W) -> bool {
     w.the::<Pathfinder>().m_isMapReady
@@ -141,11 +145,10 @@ pub fn fill() {
         let pf = w.the::<Pathfinder>();
         pf.getCellAt(layer, pos).is_some_and(|cell| pf.m_cells.getPinched(cell))
     });
-    Pathfinder_clientSafeQuickDoesPathExist.fill(|w, set, from, to| {
-        !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ObjectID::INVALID_ID)
-    });
+    Pathfinder_clientSafeQuickDoesPathExist
+        .fill(|w, set, from, to| !isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, w[set].m_validLocomotorSurfaces as u32, from, to, ignored(w)));
     Pathfinder_canReach.fill(|w, who, from, to| {
-        w[who].m_ai.is_some() && (!isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfacesOf(w, who), from, to, ObjectID::INVALID_ID))
+        w[who].m_ai.is_some() && (!isReady(w) || w.the::<Pathfinder>().quickDoesPathExist(w, surfacesOf(w, who), from, to, ignored(w)))
     });
     Pathfinder_knownGround.fill(knownGround);
     Pathfinder_isCutOff.fill(|w, who, place| {
@@ -162,6 +165,13 @@ pub fn fill() {
     });
 
     // ---- ways
+    Pathfinder_ignoredObstacleID.fill(ignored);
+    Pathfinder_setIgnoreObstacleID.fill(|w, id| {
+        if w.isExact() && ignored(w) != id {
+            let me = w.me().idx();
+            w.then(rank::PLACE, me, move |w| w.the_mut::<Pathfinder>().m_ignoreObstacleID = id)
+        }
+    });
     Pathfinder_queueForPath.fill(queue::queueForPath);
     Pathfinder_sortQueue.fill(queue::sortQueue);
     Pathfinder_processPathfindQueue.fill(queue::processPathfindQueue);
@@ -224,7 +234,7 @@ pub fn fill() {
         if !isReady(w) {
             return None;
         }
-        find::search(w, &me(w).with(&w[set]), ObjectID::INVALID_ID, |search| search.findSafePath(repulsorPos1, repulsorPos2, repulsorRadius))
+        find::search(w, &me(w).with(&w[set]), ignored(w), |search| search.findSafePath(repulsorPos1, repulsorPos2, repulsorRadius))
     });
     Pathfinder_getAircraftPath.fill(|w, to| if isReady(w) { Some(aircraft::getAircraftPath(w, to)) } else { straight(w, to) });
     Pathfinder_getMoveAwayFromPath.fill(|w, other, pathToAvoid, _, pathToAvoid2| {
@@ -234,11 +244,11 @@ pub fn fill() {
         }
         let who = me(w).with(&w[set]);
         let room = Room::of(w[other].m_geometryInfo.m_boundingCircleRadius);
-        find::search(w, &who, ObjectID::INVALID_ID, |search| search.getMoveAwayFromPath(room, &w[pathToAvoid], pathToAvoid2.map(|path| &w[path])))
+        find::search(w, &who, ignored(w), |search| search.getMoveAwayFromPath(room, &w[pathToAvoid], pathToAvoid2.map(|path| &w[path])))
     });
     Pathfinder_findGroundPath.fill(|w, from, to, diameter, crusher| {
         let who = Who::nobody().on(LocomotorSurfaceType::LOCOMOTORSURFACE_GROUND.0 as u32);
-        find::search(w, &who, ObjectID::INVALID_ID, |search| search.findGroundPath(from, to, Width { diameter, crusher }))
+        find::search(w, &who, ignored(w), |search| search.findGroundPath(from, to, Width { diameter, crusher }))
     });
 
     // ---- places

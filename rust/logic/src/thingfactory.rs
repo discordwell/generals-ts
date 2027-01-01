@@ -126,11 +126,10 @@ pub fn construct(w: &mut Now, template: ThingTemplateRef, team: Option<Idx<Team>
     object.m_shroudClearingRange = if template.m_shroudClearingRange == -1.0 { template.m_visionRange } else { template.m_shroudClearingRange };
     // friend_bindToDrawable: by night and in the snow it looks otherwise, and its bones may lie elsewhere.
     let d = &rules(w).TheGlobalData;
-    let object = &mut w[me];
-    object
-        .m_modelCondition
-        .set(ModelConditionFlagType::MODELCONDITION_NIGHT, d.m_forceModelsToFollowTimeOfDay && d.m_timeOfDay == TimeOfDay::TIME_OF_DAY_NIGHT);
-    object.m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_SNOW, d.m_forceModelsToFollowWeather && d.m_weather == Weather::WEATHER_SNOWY);
+    let (time, weather) = w.the::<ground::TerrainLogic>().timeAndWeather(d);
+    let shown = &mut w[me].m_modelCondition;
+    shown.set(ModelConditionFlagType::MODELCONDITION_NIGHT, d.m_forceModelsToFollowTimeOfDay && time == TimeOfDay::TIME_OF_DAY_NIGHT);
+    shown.set(ModelConditionFlagType::MODELCONDITION_SNOW, d.m_forceModelsToFollowWeather && weather == Weather::WEATHER_SNOWY);
     let more = w.add(ObjectMore::default(), me);
     w[me].m_more = Some(more);
     // If no team is specified in the constructor, then assign the object to the neutral team.

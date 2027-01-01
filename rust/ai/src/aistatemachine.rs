@@ -194,7 +194,7 @@ impl AIStateMachine {
         }
         let states = &mut w[states];
         states.m_goalPath.clear();
-        states.m_goalWaypoint = Default::default();
+        states.m_goalWaypointID = WaypointID::INVALID_WAYPOINT_ID;
         states.m_goalSquad = None;
         AIUpdateInterface::wakeUpNow(w, ai)
     }

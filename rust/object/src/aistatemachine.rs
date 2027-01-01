@@ -28,7 +28,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::{Coord2D, Coord3D};
 use math::matrix3d::Matrix3D;
-use xfer::{Saved, Snapshot, Xfer, counted, saved_fields, xferVersion};
+use xfer::{Pointed, Saved, Snapshot, Xfer, counted, saved_fields, xferVersion};
 
 /// Which class of machine an AI has: the states from 1000 on are its own.
 pub mod aiMachine {
@@ -240,9 +240,7 @@ fields! {
         /// One of `aiMachine`
         m_class: u8, state;
         m_goalPath: Vec<Coord3D>, state;
-        /// By its name, as a saved game has it
-        m_goalWaypoint: WaypointRef, state;
-        /// The same by its number, when somebody is told to go there: it is read when that state begins.
+        /// Where somebody is told to go: it is read when that state begins. A saved game has its name.
         m_goalWaypointID: WaypointID = WaypointID::INVALID_WAYPOINT_ID, state;
         m_goalSquad: Option<Vec<ObjectID>>, state;
         /// A temporary state to run for a while (usually AI_MOVE_OUT_OF_THE_WAY). It doesn't clear or reset the state machine, so that goes back to what it was doing.
@@ -322,7 +320,9 @@ impl AIStates {
         xferVersion(xfer, 1)?;
         machine.xferWith(xfer, |state, xfer| self.xferState(state, attack, xfer))?;
         counted::<i32, _>(&mut self.m_goalPath, xfer)?;
-        self.m_goalWaypoint.xfer(xfer)?;
+        let mut goal = Some(self.m_goalWaypointID).filter(|id| *id != WaypointID::INVALID_WAYPOINT_ID).map(|id| id.0 as u32);
+        xfer.xferPointer(Pointed::Waypoint, &mut goal)?;
+        self.m_goalWaypointID = goal.map_or(WaypointID::INVALID_WAYPOINT_ID, |id| WaypointID(id as _));
         let mut hasSquad = self.m_goalSquad.is_some();
         hasSquad.xfer(xfer)?;
         if hasSquad {

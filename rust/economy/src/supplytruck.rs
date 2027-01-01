@@ -204,12 +204,6 @@ pub fn remember<T: Truck>(w: &mut W, this: Mine<T>, parms: &AICommandParms) {
     }
 }
 
-/// Of W3DModelDraw::updateDrawModuleSupplyStatus: with boxes it is another model.
-fn showLoad(w: &mut Now, this: Idx<AIUpdateInterface>, isLoaded: bool) {
-    let me = buildingOf(w, this.up());
-    w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_CARRYING, isLoaded)
-}
-
 /// SupplyTruckAIInterface, the same for all who are a `Truck`
 pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
     SupplyTruckInterface {
@@ -219,7 +213,7 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             let has = *boxes > 0;
             *boxes -= has as i32;
             let isLoaded = *boxes > 0;
-            showLoad(w, this, isLoaded);
+            showLoad(w, buildingOf(w, this.up()), isLoaded);
             has
         },
         gainOneBox: |w, this, remainingStock| {
@@ -228,7 +222,7 @@ pub const fn truckInterface<T: Truck>() -> SupplyTruckInterface {
             let hasRoom = *boxes < most;
             *boxes += hasRoom as i32;
             let isLoaded = *boxes > 0;
-            showLoad(w, this, isLoaded);
+            showLoad(w, buildingOf(w, this.up()), isLoaded);
             // if I just took the last box, i will announce that this supply source is now empty, unless the best one is not considerably far from it
             if hasRoom && remainingStock == 0 {
                 let me = buildingOf(w, this.up());

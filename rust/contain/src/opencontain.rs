@@ -626,9 +626,13 @@ impl OpenContain {
         // first, if we need to load the 3D point data from the art do so, if we've already determined there is no firepoints in the current art we will avoid searching for it all the time
         if w[this].m_firePointSize == 0 && !w[this].m_noFirePointsInArt {
             let bones = Object::getMultiLogicalBonePosition(w, me, b"FIREPOINT", MAX_FIRE_POINTS, true);
+            let own = *w[me].getTransformMatrix();
             let it = &mut w[this];
             it.m_firePointSize = bones.len() as i32;
             it.m_firePoints[..bones.len()].copy_from_slice(&bones);
+            if let Some(behind) = it.m_firePoints.get_mut(bones.len()) {
+                *behind = own // as the original leaves it: where its search for bones stops it writes the thing's own place
+            }
             it.m_noFirePointsInArt = bones.is_empty()
         }
         // if there are no fire points in the art we just put the object at the center of the object

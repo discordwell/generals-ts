@@ -322,6 +322,7 @@ pub(crate) fn namesOf(w: &World, rules: Arc<Rules>) -> Names {
     names.isLargeBattle = kept.game.isLargeBattle();
     names.players = w.the::<PlayerList>().getPlayerCount();
     names.areas = areasOf(w);
+    names.waypoints = w.the::<TerrainLogic>().m_waypoints.0.iter().map(|way| (way.m_id, way.m_name.clone())).collect();
     w.the::<GameLogic>().objects.iter().for_each(|object| names.addObject(*object, ObjectID(w.number(*object) as i32)));
     w.all::<Team>().for_each(|team| names.addTeam(team, w[team].m_id));
     names.attackInfos = crate::scriptengine::attackInfos(w);
@@ -357,6 +358,11 @@ pub(crate) fn saveGameLogic(w: &mut World, names: &mut Names, game: &SavedGame, 
         tocID.xfer(&mut xfer)?;
         xfer.beginBlock()?;
         w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut xfer, names })).map_err(|error| whose(w, object, error))?;
+        if w.isExact() {
+            // The original's Object::xfer sets the transform also when it saves, and from then on the angle is the one of the matrix and no longer the one that somebody has set: a game that is saved goes on a little differently.
+            let mtx = *w[object].getTransformMatrix();
+            w.now(object, |w| setTransformMatrix(w, &mtx))
+        }
         xfer.endBlock()?
     }
     xferBehindObjects(w, campaign(game), &mut areas, &mut Linked { xfer: &mut xfer, names })?;

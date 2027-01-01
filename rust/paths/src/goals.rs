@@ -399,7 +399,10 @@ pub fn moveAllies(w: &mut W, depth: i32) {
             let Some(other) = allyAt(w, w.the::<Pathfinder>().getCell(layer, i, j), &asked, false) else { continue };
             // Infantry can walk through other infantry, so just let them, and if this is a general clear operation, don't let infantry push vehicles.
             if !isInfantry || blockedByAlly && !Object::isKindOf(w, other, KindOfType::KINDOF_INFANTRY) {
-                asked.push(other);
+                // One order each. The original says it anew at each cell, and the second time ends what the first has begun.
+                if !w.isExact() {
+                    asked.push(other)
+                }
                 askToMoveAway(w, other, depth)
             }
         }
@@ -422,7 +425,9 @@ pub fn moveAlliesAwayFromDestination(w: &mut W, destination: &Coord3D) {
     let mut asked = Vec::new();
     for cell in cells {
         if let Some(other) = allyAt(w, Some(cell), &asked, true) {
-            asked.push(other);
+            if !w.isExact() {
+                asked.push(other)
+            }
             askToMoveAway(w, other, 0)
         }
     }

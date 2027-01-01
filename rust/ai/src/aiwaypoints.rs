@@ -185,13 +185,29 @@ pub(crate) mod followWaypoints {
                 let cmd = if asTeam { AICommandType::AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM } else { AICommandType::AICMD_ATTACKFOLLOW_WAYPOINT_PATH };
                 let m_waypoint = w[this].m_followWaypointPath.m_currentWaypoint;
                 let order = AICommandParms { m_waypoint, m_intValue: NO_MAX_SHOTS_LIMIT, ..AICommandParms::new(cmd, CommandSourceType::CMD_FROM_AI) };
+                let mut mine = (memory(w, ai).clone(), w[this].m_followWaypointPath.clone());
                 AIInterface::aiDoCommand(w, ai, &order);
-                // In the C++ this state goes on to the end of its turn, although another one has taken its place, and both write to the same way.
                 if !w[ai].isInState(if asTeam { AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_TEAM } else { AIStateType::AI_FOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS }) {
+                    // In the C++ this state goes on to the end of its turn, although another one has taken its place, and each has a memory of its own.
+                    if w.isExact() {
+                        exchange(w, ai, &mut mine);
+                        goOnWalking(w, ai, asTeam);
+                        exchange(w, ai, &mut mine)
+                    }
                     return Continue;
                 }
             }
         }
+        goOnWalking(w, ai, asTeam)
+    }
+    fn exchange(w: &mut W, ai: Ai, other: &mut (AIInternalMoveToState, AIFollowWaypointPathState)) {
+        std::mem::swap(memory(w, ai), &mut other.0);
+        let this = AIStateMachine::states(w, ai);
+        std::mem::swap(&mut w[this].m_followWaypointPath, &mut other.1)
+    }
+    /// What is left of `update` when the mood has been asked
+    fn goOnWalking(w: &mut W, ai: Ai, asTeam: bool) -> StateReturn {
+        let this = AIStateMachine::states(w, ai);
         if w[this].m_followWaypointPath.m_appendGoalPosition && !w[ai].m_waitingForPath && w[ai].m_hasPath {
             // waypoints are always on the ground.
             let goal = memory(w, ai).m_goalPosition;

@@ -180,10 +180,20 @@ function eventsOf(cut: string, offset: number, one: Frame, two: Frame): void {
     else if (b.get(who) !== sleep) put(`SLEEP of ${classOf(who)}`, `${who} at ${one.number}: ${sleep} | ${b.get(who)}`)
   }
   for (const who of b.keys()) if (!a.has(who)) put(`TURN only in Rust: ${classOf(who)}`, `${who} at ${one.number}`)
+  if (a.size === b.size && [...a.keys()].every(who => b.has(who))) {
+    const [these, those] = [[...a.keys()], [...b.keys()]], at = these.findIndex((who, i) => who !== those[i])
+    if (at >= 0) put('ORDER of turns', `turn ${at + 1} of ${these.length} at ${one.number}: ${these.slice(Math.max(0, at - 1), at + 3).join(', ')} | ${those.slice(Math.max(0, at - 1), at + 3).join(', ')}`)
+  }
   const touches = (frame: Frame): Set<string> => new Set(frame.events.filter(line => line.startsWith('c ')).map(line => line.split(' ').slice(1).map(Number).sort((a, b) => a - b).join(' ')))
   const [these, those] = [touches(one), touches(two)], kindOf = (pair: string): string => pair.split(' ').map(id => one.things.get(id)?.template ?? two.things.get(id)?.template ?? 'somebody who has gone').join(' and ')
   for (const pair of these) if (!those.has(pair)) put('CONTACT only in TypeScript', `${pair} at ${one.number}: ${kindOf(pair)}`)
   for (const pair of those) if (!these.has(pair)) put('CONTACT only in Rust', `${pair} at ${one.number}: ${kindOf(pair)}`)
+  const inOrder = (frame: Frame): string[] => frame.events.filter(line => line.startsWith('c ')).map(line => line.slice(2))
+  const [ones, twos] = [inOrder(one), inOrder(two)]
+  if (these.size === those.size && [...these].every(pair => those.has(pair))) {
+    const at = ones.findIndex((pair, i) => pair !== twos[i])
+    if (at >= 0) put('ORDER of contacts', `contact ${at + 1} of ${ones.length} at ${one.number}: ${ones.slice(Math.max(0, at - 1), at + 3).join(', ')} | ${twos.slice(Math.max(0, at - 1), at + 3).join(', ')}`)
+  }
   // In whose turn a number was drawn says the next line that is none.
   const numbers = (frame: Frame): string[] => frame.events.flatMap((line, i) => line.startsWith('d ') ? [`${line} in ${frame.events.slice(i).find(other => !/^[dc] /.test(other))?.split(' ')[1]}`] : [])
   const [x, y] = [numbers(one), numbers(two)]

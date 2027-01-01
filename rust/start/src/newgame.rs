@@ -66,9 +66,6 @@ pub fn startNewGame(
     let bytes = files.readFile(&[&folder[..], b"\\", folder.rsplit(|c| *c == b'\\').next().unwrap_or(b""), b".map"].concat());
     let bytes = files::decompressData(bytes.ok_or("the map has no file")?).ok_or("the map is broken")?;
     let broken = |_| Error::from("the map is broken");
-    let (timeOfDay, weather) = ground::timeAndWeather(&bytes, &rules.TheNameKeyGenerator).map_err(broken)?;
-    (rules.TheGlobalData.m_timeOfDay, rules.TheGlobalData.m_weather) =
-        (timeOfDay.unwrap_or(rules.TheGlobalData.m_timeOfDay), weather.unwrap_or(rules.TheGlobalData.m_weather));
     let rules = Arc::new(rules.finish(steps));
     let (global, names) = (&rules.TheGlobalData, &rules.TheNameKeyGenerator);
     let ground = TerrainLogic::loadMap(&bytes, names.clone(), (global.m_waterExtentX, global.m_waterExtentY), isOptimized).map_err(broken)?;

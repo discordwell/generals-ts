@@ -55,6 +55,8 @@ fields! {
         m_largeCells: u32, state;
         /// Number of pathfind cells examined. in this frame
         m_cumulativeCellsAllocated: u32, state;
+        /// In the exact order: the obstacle that was not in the way of who has asked last. The original does not take it back when his way was a straight line, and then it is in nobody's way until somebody else asks for one.
+        m_ignoreObstacleID: ObjectID, state;
     }
 }
 impl One for Pathfinder {

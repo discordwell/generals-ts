@@ -49,6 +49,8 @@ pub struct Names {
     teams: (BTreeMap<u32, u32>, BTreeMap<u32, u32>),
     /// The areas of the map, whose places are those in TerrainLogic::m_triggers
     pub areas: Vec<AsciiString>,
+    /// Its waypoints: a pointer to one is its number.
+    pub waypoints: Vec<(i32, AsciiString)>,
     pub unknown: Unknown,
     pub isLargeBattle: bool,
     /// For how many players the file has room, if the original's 16 do not do
@@ -65,6 +67,7 @@ impl Names {
             objects: Default::default(),
             teams: Default::default(),
             areas: Vec::new(),
+            waypoints: Vec::new(),
             unknown: Unknown::default(),
             isLargeBattle: false,
             players: 0,
@@ -101,6 +104,7 @@ impl Names {
             Pointed::CommandButton => rules.TheControlBar.m_commandButtons[Ref::new(i)].m_name.clone(),
             Pointed::PolygonTrigger => self.areas.get(i).cloned().ok_or(Error("XFER_POINTER"))?,
             Pointed::AttackPriorityInfo => self.attackInfos.get(i).cloned().unwrap_or_default(),
+            Pointed::Waypoint => self.waypoints.iter().find(|(id, _)| *id == at as i32).map(|(_, name)| name.clone()).unwrap_or_default(),
             _ => return Err(Error("XFER_POINTER")),
         })
     }
@@ -119,6 +123,9 @@ impl Names {
             Pointed::PolygonTrigger if self.areas.contains(&name) => self.areas.iter().position(|it| *it == name),
             // The default one for a name that there is not
             Pointed::AttackPriorityInfo if !self.attackInfos.is_empty() => Some(self.attackInfos.iter().position(|it| *it == name).unwrap_or(0)),
+            Pointed::Waypoint if self.waypoints.iter().any(|(_, it)| *it == name) => {
+                self.waypoints.iter().find(|(_, it)| *it == name).map(|(id, _)| *id as usize)
+            }
             _ => {
                 let known = self.unknown.0.iter().position(|it| *it == name);
                 let place = known.unwrap_or_else(|| {

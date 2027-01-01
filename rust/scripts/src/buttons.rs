@@ -228,11 +228,6 @@ pub(crate) fn doCommandButtonUsingWaypoints(w: &mut Now, obj: Obj, button: &Comm
 pub(crate) fn huntWithCommandButton(w: &mut Now, obj: Obj, button: &CommandButton) {
     let hunts = Object::findModule::<powers::CommandButtonHuntUpdate>(w, obj);
     if let Some(hunt) = hunts.filter(|_| !getCommandSetString(w, obj).is_empty() && hisButton(w, obj, &button.m_name).is_some()) {
-        w[hunt].m_commandButtonName = button.m_name.clone();
-        // Stop whatever we're doing.
-        order(w, obj, AICommandParms::new(AICommandType::AICMD_IDLE, CommandSourceType::CMD_FROM_AI));
-        let mut him = w.be(obj);
-        let hunt = him.mine(hunt);
-        setWakeFrame(&mut him, hunt, UPDATE_SLEEP_NONE)
+        powers::CommandButtonHuntUpdate::setCommandButton(w, hunt, &button.m_name)
     }
 }

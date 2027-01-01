@@ -279,10 +279,10 @@ impl XferJudge {
     }
 }
 impl XferJudge {
-    /// How a hidden unit glimmers: that is drawn by chance of the picture's own. And where somebody went the last time that he was in this state: as soon as he has his way it is where he goes now.
+    /// How a hidden unit glimmers: that is drawn by chance of the picture's own. How fast somebody is, which is reckoned anew when it is not known. And where somebody went the last time that he was in this state: as soon as he has his way it is where he goes now.
     fn asksNobody(&mut self, data: &[u8]) -> bool {
         match self.place {
-            ("StealthUpdate", "m_pulsePhase") | ("AIInternalMoveToState", "m_blockedRepathTimestamp") => true,
+            ("StealthUpdate", "m_pulsePhase") | ("PhysicsBehavior", "m_velMag") | ("AIInternalMoveToState", "m_blockedRepathTimestamp") => true,
             ("AIInternalMoveToState", "m_pathGoalPosition" | "m_pathTimestamp") => self.isWaitingForPath,
             ("AIInternalMoveToState", "m_waitingForPath") => {
                 self.isWaitingForPath = data != [0];

@@ -31,8 +31,12 @@ impl SupplyWarehouseDockUpdate {
             let boxes = data::<SupplyWarehouseDockUpdateModuleData>(w, this).m_startingBoxesData;
             w[own::<Self>(this)].m_boxesStored = boxes
         }),
+        onObjectCreated: Some(|w, this| Self::show(w, own(this))),
         update: Some(|w, this| updateDock(w, this.cast())),
-        loadPostProcess: Some(loadPostProcessDock),
+        loadPostProcess: Some(|w, this| {
+            loadPostProcessDock(w, this);
+            Self::show(w, own(this))
+        }),
         dock: Some(&DockInterface { action: |w, this, docker, _| Self::action(w, this.cast(), docker), setDockCrippled: Self::setDockCrippled, ..DOCK }),
         ..ModuleClass::of::<Self>()
     };
@@ -66,7 +70,12 @@ impl SupplyWarehouseDockUpdate {
             TheGameLogic_destroyObject(w, us);
             return false; // Yer done.  And so am I.
         }
+        Self::show(w, this);
         true
+    }
+    fn show(w: &mut Now, this: Idx<Self>) {
+        let (us, boxes) = (buildingOf(w, this.up()), w[this].m_boxesStored);
+        showLoad(w, us, boxes > 0)
     }
     fn setDockCrippled(w: &mut Now, this: Idx<DockUpdate>, setting: bool) {
         // At this level, Crippling means I kill any activeDocker between enter and exit.
@@ -86,7 +95,8 @@ impl SupplyWarehouseDockUpdate {
     /// A script can tell us our set value, and we need to figure out the boxes needed to provide that.
     pub fn setCashValue(w: &mut Now, this: Idx<SupplyWarehouseDockUpdate>, cashValue: i32) {
         let each = rules(w).TheGlobalData.m_baseValuePerSupplyBox;
-        w[this].m_boxesStored = math::basetype::REAL_TO_INT_CEIL(cashValue as Real / each as Real)
+        w[this].m_boxesStored = math::basetype::REAL_TO_INT_CEIL(cashValue as Real / each as Real);
+        Self::show(w, this)
     }
 }
 
@@ -123,14 +133,8 @@ impl SupplyCenterDockUpdate {
             if data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames > 0
                 && w[us].testStatus(ObjectStatusTypes::OBJECT_STATUS_STEALTHED)
             {
-                // Only grant temporary stealth to the default stealth update. It's possible that another type of stealth was granted... like the GPS scrambler. We want that to take precendence.
-                let (frames, can) = (
-                    data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames,
-                    w[docker].testStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH),
-                );
-                if w[docker].m_stealth.is_some_and(|stealth| w[stealth].m_framesGranted > 0) || !can {
-                    StealthUpdate_receiveGrant(w, docker, true, frames)
-                }
+                let frames = data::<SupplyCenterDockUpdateModuleData>(w, this).m_grantTemporaryStealthFrames;
+                hideForAWhile(w, docker, frames)
             }
         }
         false
@@ -194,4 +198,18 @@ pub fn addSupplyDock(w: &mut Now, dock: Obj, isWarehouse: bool) {
         let player = &mut w[player];
         if isWarehouse { player.m_supplyWarehouses.push(id) } else { player.m_supplyCenters.push(id) }
     }
+}
+
+/// Whoever leaves a hidden supply center is hidden for a while too. Only grant temporary stealth to the default stealth update. It's possible that another type of stealth was granted... like the GPS scrambler. We want that to take precedence.
+pub(crate) fn hideForAWhile(w: &mut Now, it: Obj, frames: u32) {
+    if let Some(stealth) = w[it].m_stealth
+        && (w[stealth].m_framesGranted > 0 || !w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_CAN_STEALTH))
+    {
+        StealthUpdate_receiveGrant(w, it, true, frames)
+    }
+}
+
+/// Of W3DModelDraw::updateDrawModuleSupplyStatus: with boxes it is another model. How many of a pile are seen is the picture's.
+pub(crate) fn showLoad(w: &mut Now, it: Obj, isLoaded: bool) {
+    w[it].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_CARRYING, isLoaded)
 }

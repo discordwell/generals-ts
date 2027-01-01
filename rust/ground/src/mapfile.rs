@@ -78,6 +78,8 @@ pub struct MapFile {
     /// In the order of the file
     pub objects: Vec<MapObject>,
     pub worldDict: Dict,
+    /// The light has a whole chunk of its own, and only whether it is night is the logic's.
+    pub timeOfDay: Option<i32>,
     pub sides: Vec<SidesInfo>,
     pub teams: Vec<Dict>,
     /// From which waypoint to which, by their IDs
@@ -98,6 +100,14 @@ const PARSERS: &[DataChunkParser<Reader>] = &[
         parentLabel: "",
         parse: |file, _, to| {
             to.map.worldDict = file.readDict(&mut to.names)?;
+            Ok(true)
+        },
+    },
+    DataChunkParser {
+        label: "GlobalLighting",
+        parentLabel: "",
+        parse: |file, _, to| {
+            to.map.timeOfDay = Some(file.readInt());
             Ok(true)
         },
     },
@@ -135,33 +145,6 @@ impl MapFile {
         *names = reader.names;
         if isWhole? && !reader.map.heights.m_data.is_empty() { Ok(reader.map) } else { Err(CorruptFile) }
     }
-}
-
-/// In which light and weather a map lies, as far as it says so. The rules want to know it before anything stands there.
-pub fn timeAndWeather(bytes: &[u8], names: &NameKeyGenerator) -> Result<(Option<TimeOfDay>, Option<Weather>)> {
-    struct Found(NameKeyGenerator, Option<TimeOfDay>, Option<Weather>);
-    const PARSERS: &[DataChunkParser<Found>] = &[
-        DataChunkParser {
-            label: "GlobalLighting",
-            parentLabel: "",
-            parse: |file, _, to| {
-                to.1 = Some(TimeOfDay(file.readInt()));
-                Ok(true)
-            },
-        },
-        DataChunkParser {
-            label: "WorldInfo",
-            parentLabel: "",
-            parse: |file, _, to| {
-                let dict = file.readDict(&mut to.0)?;
-                to.2 = dict.getInt(to.0.nameToKey(b"weather")).map(Weather);
-                Ok(true)
-            },
-        },
-    ];
-    let mut found = Found(names.clone(), None, None);
-    DataChunkInput::new(bytes).parse(PARSERS, &mut found)?;
-    Ok((found.1, found.2))
 }
 
 /// ParseObjectData

@@ -63,6 +63,7 @@ impl CommandButtonHuntUpdate {
             // Stop whatever we're doing.
             let ai = w.mine(ai);
             AIUpdateInterface::aiIdle(&mut w, ai, CommandSourceType::CMD_FROM_AI);
+            Self::update(&mut w, this);
             setWakeFrame(&mut w, this, UPDATE_SLEEP_NONE)
         }
     }

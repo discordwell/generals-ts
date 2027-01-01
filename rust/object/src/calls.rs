@@ -242,6 +242,9 @@ calls! {
     fn Pathfinder_clientSafeQuickDoesPathExist(w: &W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D) -> bool = true;
     /// He waits for a way, and `AIUpdateInterface_doPathfind` is called when it is his turn: after all modules have had theirs.
     fn Pathfinder_queueForPath(w: &mut W);
+    /// In the exact order: what is in nobody's way until it is taken back. The original forgets that now and then.
+    fn Pathfinder_setIgnoreObstacleID(w: &mut W, id: ObjectID);
+    fn Pathfinder_ignoredObstacleID(w: &W) -> ObjectID = ObjectID::INVALID_ID;
     /// Those who have just got an order together get their ways in this order.
     fn Pathfinder_sortQueue(w: &mut Now, units: Vec<Obj>);
     // `ignore`: a building that is not in the way, m_ignoreObstacleID.
