@@ -21,8 +21,15 @@ const SOONER = { each: 1 / 2, inAll: 1 / 3 }
 const LOADING = { gone: 20_000, here: 120_000, sooner: 60_000 }
 /** The same when a game goes on from an earlier moment, since something has gone wrong: many have to open their browsers again. */
 const GONE_TOO = 60_000
+/** Nobody stands still while the clock only goes slower for a machine. Where the others bear with it (Patience) it may cost them so much at least, in milliseconds: each time, and in the whole game. */
+const SLOWED = { each: 30_000, inAll: 180_000 }
+/** When the relay has started again all are gone at once, and it is nobody's fault: they have so many milliseconds at least to come back, which cost them nothing. */
+const RETURNS = 30_000
 /** When all has been well for so many milliseconds the votes against somebody are forgotten. */
 const FORGIVEN = 10_000
+/** Whoever is not waited for any more still has his army until he is so many frames behind, or gone for so many milliseconds, but for the time that the others have waited. Mostly he is back before. */
+const FAR = 15 * FRAMES_PER_SECOND
+const FAR_GONE = 5000
 /** Whoever was too slow is not waited for again before so many milliseconds have passed, and so is he who has used up all of his time. */
 const LET_GO = 10_000
 /** So long a wish for a pause holds, and so long the others have when the first one wants to go on. */
@@ -126,6 +133,8 @@ export class Game {
   private openSize: number = 0
   private readonly sums = new Map<number, Map<number, number>>()
   private differsAt: number = Infinity
+  /** Who was in the game when the relay ended, and has not come back yet. */
+  private readonly returning = new Set<Member>()
   /** Who has worked that frame out again, and came to the same as before. */
   private readonly stuckAt = new Set<Member>()
 
@@ -143,14 +152,17 @@ export class Game {
     this.from = past?.from ?? 0
     if (past) {
       // Not a single frame is closed before they are back.
-      for (const player of players) player.isWaitedFor = !player.seat.isLetGo
+      for (const player of players) {
+        Object.assign(player, { isWaitedFor: !player.seat.isLetGo, isLeftBehind: false })
+        if (player.isWaitedFor) this.returning.add(player)
+      }
       this.pack = null
       this.append(past.stream)
       this.closed -= 1 // The first block is the room.
       this.isPaused = past.isPaused
       for (const change of past.pending) this.add(change)
     } else {
-      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll() })
+      for (const player of players) Object.assign(player, { lost: new Toll(), waited: new Toll(), slowed: new Toll(), isLeftBehind: false })
       this.pack = new Pack(this.slots)
       this.stream.block(toBytes(room, setup))
     }
@@ -281,17 +293,20 @@ export class Game {
     const { seat, connection, isWaitedFor: wasWaitedFor } = player
     const behind = this.closed - player.ran
     if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && !this.isLoaded(player)
-    else if (seat.isLetGo) {
+    else if (this.isWithout(player)) {
       player.isWaitedFor = false
       // Whoever was too slow is not back while the clock is still slow because of him: any machine keeps up with that. When others hold it up it does not get quicker.
       const isSettled = this.speed === 100 || this.isHeldUp || player.letGoAt === -Infinity
       if (this.keepsUp(player) && now - player.letGoAt > LET_GO && isSettled) {
-        seat.isLetGo = false
-        this.add({ slot: seat.place, change: 'back' })
+        if (seat.isLetGo) this.add({ slot: seat.place, change: 'back' })
+        seat.isLetGo = player.isLeftBehind = false
         this.isChanged = true
       }
     } else if (connection ? behind > BEHIND && now > player.takesUpUntil : now - player.goneAt > GONE) player.isWaitedFor = true
-    else if (connection && behind <= CLOSE) player.isWaitedFor = false
+    else if (connection && behind <= CLOSE) {
+      player.isWaitedFor = false
+      this.returning.delete(player)
+    }
     // Whoever is missing himself does not know who else is, and what he has said may have been on its way all the time: it comes with the first packet of his new line.
     if ((player.isWaitedFor || wasWaitedFor) && seat.without.length > 0) {
       seat.without = []
@@ -307,6 +322,10 @@ export class Game {
     else if (this.isPaused || !asking.some(player => now - player.asksPauseAt > PAUSE)) return
     if (!this.isPaused) for (const { seat } of asking) seat.asksPause = false
     this.isChanged = true
+  }
+  /** The clock goes on without him. */
+  private isWithout({ seat, isLeftBehind }: Member): boolean {
+    return seat.isLetGo || isLeftBehind
   }
   private isSlow({ seat }: Member): boolean {
     return this.slow.includes(seat.place)
@@ -325,7 +344,7 @@ export class Game {
   /** When most of those who are here would be let go for their machines it is the game that is too much: his time does not run, and the clock goes on waiting. The others can still want to go on without him. */
   private isNeeded(player: Member): boolean {
     const here = this.players.filter(({ connection }) => connection)
-    return this.phase === 'playing' && player.connection !== null && here.filter(other => other !== player && !other.seat.isLetGo).length * 2 < here.length
+    return this.phase === 'playing' && player.connection !== null && here.filter(other => other !== player && !this.isWithout(other)).length * 2 < here.length
   }
   /** When more machines are too slow than are not, the battle is too large and it is nobody's fault. */
   private isAtFault(player: Member): boolean {
@@ -339,18 +358,19 @@ export class Game {
   private count(player: Member, passed: number, now: number): void {
     const { seat, connection } = player
     const { each, inAll } = this.wait
-    const isLoading = this.phase === 'loading'
+    const isLoading = this.phase === 'loading', isReturning = this.returning.has(player)
     const isAlone = this.isPaused || this.othersOf(player).length === 0
     const isStanding = player.isWaitedFor || (seat.isLetGo && this.isFinal && !this.keepsUp(player))
     const lost = isStanding ? passed : this.isAtFault(player) ? passed * (1 - this.speed / 100) : 0
     const own = (isStanding || !this.patience.isBearable) && !this.isNeeded(player) ? lost : 0
+    const isSlowed = !isStanding && this.patience.isLong
     if (lost === 0 && !seat.isLetGo) player.lost.once = 0
-    if (own === 0 && !seat.isLetGo) player.waited.once = 0
+    if (own === 0 && !seat.isLetGo) player.waited.once = player.slowed.once = 0
     if (!isAlone) {
-      player.lost.add(lost, isLoading)
-      player.waited.add(own, isLoading)
+      player.lost.add(lost, isLoading || isReturning)
+      ;(isSlowed ? player.slowed : player.waited).add(own, isLoading || isReturning)
     }
-    let left = Math.min(each - player.waited.once, inAll - player.waited.inAll)
+    let left = isReturning ? Math.max(each, RETURNS) - player.waited.once : Math.min(each - player.waited.once, inAll - player.waited.inAll, Math.max(each, SLOWED.each) - player.slowed.once, Math.max(inAll, SLOWED.inAll) - player.slowed.inAll)
     if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited.once
     if (isLoading && !connection) left = Math.min(left, Math.max(this.from > 0 ? GONE_TOO : LOADING.gone, each) - (now - player.goneAt))
     seat.left = Math.max(isAlone || this.isNeeded(player) ? 1 : 0, Math.ceil(left))
@@ -362,6 +382,7 @@ export class Game {
       if (this.isFinal && seat.left === 0) this.leave(player, this.wait.then)
       return
     }
+    if (player.isLeftBehind) return this.replaceIfFar(player, now)
     const isSlow = this.isSlow(player)
     const isAgainst = (other: Member): boolean => other.seat.without.includes(seat.place)
     if (player.isWaitedFor || isSlow) player.troubledAt = now
@@ -374,15 +395,27 @@ export class Game {
     if (!isUp) {
       const { each, inAll } = this.wait
       if (this.phase === 'loading' ? now - this.beganAt! < LOADING.sooner : player.lost.once < each * SOONER.each && player.lost.inAll < inAll * SOONER.inAll) return
-      const others = this.othersOf(player).filter(other => !other.seat.isLetGo)
+      const others = this.othersOf(player).filter(other => !this.isWithout(other))
       if (others.filter(isAgainst).length * 2 <= others.length) return
     }
-    seat.isLetGo = true
     player.letGoAt = !player.isWaitedFor || player.waited.inAll >= this.wait.inAll ? now : -Infinity
     player.isHelpedBack = this.patience.isLong && player.connection !== null
-    seat.asksPause = player.isWaitedFor = false
-    this.add({ slot: seat.place, change: this.isFinal ? 'stands' : this.wait.then })
+    player.isWaitedFor = false
+    player.isLeftBehind = true
     this.forgetVotes(player)
+    if (this.isFinal || this.phase === 'loading') this.replace(player)
+    else this.replaceIfFar(player, now)
+  }
+  private replaceIfFar(player: Member, now: number): void {
+    const isFar = player.connection ? this.closed - player.ran > FAR : now - player.goneAt > GONE + Math.min(this.wait.each, FAR_GONE)
+    if (isFar) this.replace(player)
+  }
+  /** His army is in other hands until he has caught up. */
+  private replace(player: Member): void {
+    const { seat } = player
+    player.isLeftBehind = seat.asksPause = false
+    seat.isLetGo = this.isChanged = true
+    this.add({ slot: seat.place, change: this.isFinal ? 'stands' : this.wait.then })
   }
   private forgetVotes({ seat }: Member): void {
     for (const other of this.players) other.seat.without = other.seat.without.filter(slot => slot !== seat.place)
@@ -396,13 +429,13 @@ export class Game {
     const held: Held | null = reason && { reason, slots: { gone, behind, pause: paused }[reason] }
     if (held?.reason !== this.held?.reason || !isSame(held?.slots, this.held?.slots)) this.isChanged = true
     this.held = held
-    const isFree = this.players.every(player => player.behind === 0 || !player.connection || player.seat.isLetGo)
+    const isFree = this.players.every(player => player.behind === 0 || !player.connection || this.isWithout(player))
     let speed = Math.min(100, this.speed + (isFree ? RECOVERS_FREELY : RECOVERS) / FRAMES_PER_SECOND)
     const slow: number[] = [], free = speed
     for (const player of this.players) {
       if (!player.connection || player.behind <= SLOW) continue
       const rate = player.rate * 100 / FRAMES_PER_SECOND
-      if (player.seat.isLetGo) {
+      if (this.isWithout(player)) {
         if (player.isHelpedBack && rate - CATCHES_UP >= FELT) speed = Math.min(speed, rate - CATCHES_UP)
         continue
       }
@@ -415,7 +448,7 @@ export class Game {
     this.patience.see(this.speed, passed)
     if (this.patience.isBearable !== isBearable) this.isChanged = true
     // As long as the clock is slow it is slow for those who have made it so.
-    if (this.speed < FELT) for (const player of this.players) if (this.isSlow(player) && !player.seat.isLetGo && !slow.includes(player.seat.place)) slow.push(player.seat.place)
+    if (this.speed < FELT) for (const player of this.players) if (this.isSlow(player) && !this.isWithout(player) && !slow.includes(player.seat.place)) slow.push(player.seat.place)
     slow.sort((a, b) => a - b)
     if (!isSame(slow, this.slow)) this.isChanged = true
     this.slow = slow

@@ -113,11 +113,15 @@ export class Member {
   sentAt: number = -Infinity
   /** The clock stands still for him. */
   isWaitedFor = false
+  /** The clock no longer waits for him, but his army is his: he is somewhat late, and may be back at once. */
+  isLeftBehind = false
   /** Has left the game by himself, and wants nothing more of it. */
   hasLeft = false
   /** What the others have lost by him since the clock stands still or is slow for him, and what of it has cost him of his own time. */
   lost = new Toll()
   waited = new Toll()
+  /** The part of that in which the clock only went slower, where few play. */
+  slowed = new Toll()
   troubledAt: number = -Infinity
   asksPauseAt: number = 0
   /** When the others last went on without him. */

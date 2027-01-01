@@ -11,11 +11,13 @@ wait for the slowest. Here a relay stands in the middle.
 - A player never waits for another one. The delay of his orders is his own way to the relay and back, and hardly more. A cushion against uneven lines holds up the pictures, and an order only where a line needs more than a frame and a
   half of it. It is what the line has needed in the last half minute, but for one bad moment. What the player's own machine takes does not count.
 - Who is behind runs frames faster than real time, without drawing each. When a player falls far behind, or is gone, the relay's clock stands still, and the others see for whom.
-- How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: as usual 30 seconds and 3 minutes, and then a computer plays for him until he is back. Among 16 players and more it is 10
-  seconds and a minute, from 32 on 5 seconds and half a minute (see the table below). In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
+- How long they wait for him, each time and in the whole game, and what happens then, the host says before the start and all see: from five players on 2 seconds and half a minute, and then a computer leads his army until he is back: nobody stands still for another's trouble.
+  Two to four players wait 30 seconds and 3 minutes, since between few people that is fairer than a computer. In a tournament it is 60 seconds and 5 minutes, and then he has lost. Two more ways: his allies get what he has, or his army stands still until he is back. Nobody's time runs while no other player is there.
+- When his time is up the clock goes on without him, but that alone does not take his army away. Whoever is only behind keeps it, and gives his orders a little late, until he is 15 seconds behind; mostly he has caught up before. Whoever is gone has it for five seconds more at most. After a start
+  of the relay's program all were gone at once, so everybody has 30 seconds to come back, which cost him nothing.
 - A slow machine is not a lost player (`src/net/patience.ts`). Where up to eight people play it costs its player nothing of his time as long as the game goes on at half of full speed. The others see who it is and can go on without him. The line is drawn at 45
   percent, in the mean of some seconds, since the clock of a machine at just half speed swings around 50. Below that, among more people, and where he would have lost at the end, whoever is too slow uses up the same time, as much of it as the others
-  lose by him, but not when most machines are too slow. And the clock never leaves more than half of those who are here behind for that, unless the others want it: then it is the game that is too much, and not one machine.
+  lose by him, but not when most machines are too slow. Where few play that is 30 seconds each time and 3 minutes in the game at least, since a clock that goes slower is no clock that stands. And the clock never leaves more than half of those who are here behind for that, unless the others want it: then it is the game that is too much, and not one machine.
 - The others can go on sooner when more than half of them want it, after half of the time for once or a third of that for the whole game: so a line that stumbles is no reason. They cannot make anybody lose before his time is up: until then his army
   stands still, and his time runs only as long as he is gone or behind.
 - What happens to a player stands in the stream (`FrameChange` in `src/net/line.ts`), so it happens in one frame for all, and for recordings and whoever comes later too. When he has caught up it says that he is back. Whoever has lost sees the rest when he comes back.
@@ -328,10 +330,13 @@ How long the others wait depends on how many there are. `node judge/net.ts --cro
 | Players | Each time, in all, s | The game stands still in an hour, s | A computer takes over from a player in an hour, times |
 |---|---|---|---|
 | 2 | 30, 180 | 49 | 0.5 |
-| 8 | 30, 180 | 391 | 1.4 |
+| 5 | 2, 30 | 19 | 2.2 |
+| 8 | 30, 180 | 364 | 1.4 |
+| 8 | 2, 30 | 41 | 2.6 |
 | 16 | 30, 180 | 685 | 1.1 |
 | 16 | 10, 60 | 327 | 1.7 |
 | 16 | 5, 30 | 188 | 2.3 |
+| 16 | 2, 30 | 79 | 2.4 |
 | 32 | 30, 180 | 1156 | 0.8 |
 | 32 | 10, 60 | 567 | 1.6 |
 | 32 | 5, 30 | 321 | 1.9 |
@@ -399,7 +404,7 @@ Somebody is gone, or his machine is slow for a while, and the others wait as the
 | 3; 1 is gone for 80 s | 60/300/lost | 1 stands at 24 s, 1 lost at 38 s | 46 | 3599, no difference |
 | 4 in two teams; 1 is gone for 40 s | 30/180/allies | 1 allies at 34 s | 30 | 3599, no difference |
 | 2; 1 is gone for 40 s | 30/180/stands | 1 stands at 34 s, 1 back at 41 s | 30 | 3599, no difference |
-| 8 in two teams; 1 is gone for 45 s; 2 is gone for 20 s; 3 is gone for 45 s | as usual | 1 computer at 34 s, 1 back at 50 s, 3 computer at 64 s, 3 back at 77 s | 76 | 5999, no difference |
+| 8 in two teams; 1 is gone for 45 s; 2 is gone for 20 s; 3 is gone for 45 s | as usual | 1 computer at 42 s, 3 computer at 98 s, 3 back at 113 s, 2 computer at 130 s | 6 | 5999, no difference |
 
 <!-- who was gone to here -->
 

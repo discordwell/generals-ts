@@ -127,7 +127,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
   }
   const spans = (...seconds: number[]): Option[] => seconds.map(count => [spanOf(count), String(count)])
   const sets = choice('Waiting', ['Usual', 'usual'], ['Own', 'own'])
-  const each = choice('Each time', ...spans(5, 10, 30, 60, 120, 300))
+  const each = choice('Each time', ...spans(2, 5, 10, 30, 60, 120, 300))
   const inAll = choice('In all', ...spans(30, 60, 180, 300, 600, 1800))
   const then = choice('Then', ...THEN.map((name): Option => [THEN_WORDS[name], name]))
   sets.lastElementChild!.toggleAttribute('hidden', true)

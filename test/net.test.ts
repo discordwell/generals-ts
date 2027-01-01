@@ -234,6 +234,8 @@ test('orders during a pause, however many, are all kept and do not keep the game
 test('thousands of orders without a byte, kept while somebody is waited for, do not end the game', () => {
   const table = new Table(7)
   table.join({ breaks: [[30_000, 60_000]] })
+  table.robots[0]!.client.tell({ kind: 'wait', wait: { each: 30, inAll: 180, then: 'computer' } })
+  table.wait(1)
   table.start()
   for (const robot of table.robots) robot.ordersInMinute = 0
   table.wait(36 - table.world.now / 1000)
@@ -478,9 +480,56 @@ test('the clock waits for the last half of the players also when the time of two
     for (const index of robots) table.robots[index]!['machine'].frame = 80
     table.wait(100)
   }
-  // The clock goes as slow as the one who is needed, so the other one keeps up again.
-  assert.deepEqual(changesOf(table.robots[0]!), ['5 computer', '4 computer', '1 computer', '1 back'])
+  // The clock goes as slow as the one who is needed, so the other one keeps up again before he is far behind.
+  assert.deepEqual(changesOf(table.robots[0]!), ['5 computer', '4 computer'])
   assert.ok(table.frame() - table.frame(2) < 150)
+})
+
+test('from five players on nobody stands still for longer than two seconds when one is gone, and he has his army back when he is there again', () => {
+  const standing = [4, 5].map(count => {
+    const table = new Table(count - 1)
+    table.join({ breaks: [[30_000, 50_000]] })
+    table.start()
+    table.wait(28 - table.world.now / 1000)
+    let stood = 0
+    for (let tenth = 0; tenth < 400; tenth++) {
+      const before = table.frame()
+      table.wait(0.1)
+      if (table.frame() === before) stood += 0.1
+    }
+    return [stood > 2.5, changesOf(table.robots[0]!)]
+  })
+  assert.deepEqual(standing, [[true, []], [false, ['4 computer', '4 back']]])
+})
+
+test('a machine far below half speed is borne with for half a minute also where nobody stands still for longer than two seconds', () => {
+  const table = new Table(5)
+  table.start()
+  table.robots[4]!['machine'].frame = 80
+  table.wait(40)
+  assert.ok(table.frame() - table.frame(4) < 60)
+  table.wait(60)
+  assert.deepEqual(changesOf(table.robots[0]!), ['4 computer'])
+})
+
+test('whoever has used up his time and stumbles again and again keeps his army, and a computer has it only when he is far behind', () => {
+  const table = new Table(5)
+  table.start()
+  const stumble = (seconds: number, count: number): void => {
+    for (let round = 0; round < count; round++) {
+      table.robots[4]!['machine'].frame = seconds * 1000
+      table.wait(1)
+      table.robots[4]!['machine'].frame = 4
+      table.wait(seconds + 14)
+    }
+  }
+  stumble(8, 30)
+  const before = table.frame()
+  stumble(8, 5)
+  assert.deepEqual(changesOf(table.robots[0]!), [])
+  assert.ok(table.frame() - before > 5 * 23 * 30 * 0.97, 'nobody waits for him any more')
+  stumble(19, 1)
+  assert.deepEqual(changesOf(table.robots[0]!), ['4 computer', '4 back'])
 })
 
 test('where few play a machine at more than half speed costs its player nothing, but the others can go on without him, and he is back when it does nearly full speed', () => {

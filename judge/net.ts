@@ -216,7 +216,8 @@ function wrongWaits(robots: Robot[], gone: Set<number>, { players, crashes = [],
   const others = players.filter(({ isWatching }) => !isWatching).length - 1
   // Nobody's time runs while there is no relay, and when it is there again each has the whole time for once.
   const more = crashes.reduce((sum, [end, start]) => sum + start - end + 5 * SECOND, 0)
-  return longest > others * wait.each * SECOND * (crashes.length + 1) + 2 * SECOND + more || all > others * (wait.inAll + 4) * SECOND + more ? `waited ${longest} at once, ${all} in all, ${JSON.stringify(wait)}` : ''
+  const returns = crashes.length * Math.max(wait.each, 30) // RETURNS in src/net/game.ts
+  return longest > others * (wait.each + returns) * SECOND + 2 * SECOND + more || all > others * (wait.inAll + 4 + returns) * SECOND + more ? `waited ${longest} at once, ${all} in all, ${JSON.stringify(wait)}` : ''
 }
 function many(count: number, first: number, hasCrashes: boolean): void {
   let faults = 0, frames = 0, crashes = 0, rooms = 0

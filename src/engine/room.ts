@@ -775,7 +775,9 @@ export class LANRoom {
       const since = (this.m_missingSince[seat.place] = this.m_returnedAt !== now && isMissing(seat) ? this.m_missingSince[seat.place] || now : 0)
       return since !== 0 && now - since > patience
     })
-    if (missing.length === 0 || !G.TheGameLogic!.isInMultiplayerGame()) menu.hideScreen()
+    // Where all wait two seconds only, the window would come and go at once. A line says what happens then.
+    const isBrief = !isLoading && (this.m_lobby.setup?.wait.each ?? 0) * 1000 < 2 * PATIENCE
+    if (missing.length === 0 || isBrief || !G.TheGameLogic!.isInMultiplayerGame()) menu.hideScreen()
     else {
       if (!menu.isScreenVisible()) menu.showScreen()
       menu.setPlayers(missing.map(({ place: slot, name }) => ({
