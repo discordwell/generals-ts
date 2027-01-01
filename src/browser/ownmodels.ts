@@ -176,14 +176,14 @@ export class OwnModels {
     return true
   }
 
-  /** From the first address that has it. A host has none for who comes from outside (docs/hosting.md), and a line can be bad for a moment. */
+  /** From the first address that has it. What has its sum for a name never changes, so the browser asks nobody again for what it has kept, unless that was wrong. A host has none for who comes from outside (docs/hosting.md), and a line can be bad for a moment. */
   private async get(addresses: readonly string[]): Promise<Uint8Array<ArrayBuffer>> {
     let why = ''
     for (const seconds of this.again) {
       if (seconds > 0) await new Promise(resolve => setTimeout(resolve, 1000 * seconds))
       for (const address of addresses) {
         try {
-          const sum = sumIn(address), answer = await fetch(new URL(address, self.location.href), sum === null ? {} : { priority: 'low' })
+          const sum = sumIn(address), answer = await fetch(new URL(address, self.location.href), sum === null ? {} : { priority: 'low', cache: seconds > 0 ? 'reload' : 'force-cache' })
           if (answer.ok) {
             const bytes = new Uint8Array(await answer.arrayBuffer())
             if (sum === null || await sumOf(bytes) === sum) return bytes
@@ -222,6 +222,7 @@ export class OwnModels {
       const pictures = await Promise.all(model.pictures.map(one => ('beside' in one ? this.share(one.beside, lying[one.beside]) : new Picture(one.bytes, one.type).unpack())))
       // One that others have too went while the last of them was on its way: with the end of a game, with "Original", or with the card.
       for (let gone; (gone = pictures.find(({ bitmap, texture }) => !bitmap && !texture));) await gone.unpack()
+      model.pictures.length = 0 // Each has its own by now, and nobody reads them in the file once more.
       this.files.set(address, { model, pictures, isAlways: false })
     })
   }

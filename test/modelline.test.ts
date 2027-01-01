@@ -32,6 +32,21 @@ test('a guest from outside gets our models from elsewhere, and who is in the hou
   assert.deepEqual(await answers(context, 'model-a-01234567.glb'), [200, 200], 'where they lie nowhere else everybody gets them here')
 })
 
+test('the page may fetch from where its list says that models lie', async context => {
+  const dist = mkdtempSync(join(tmpdir(), 'dist-'))
+  context.after(() => rmSync(dist, { recursive: true }))
+  writeFileSync(join(dist, 'index.html'), '<meta charset="utf-8">')
+  writeFileSync(join(dist, 'models.json'), JSON.stringify({ models: [{ replaces: ['a'], address: `https://models.example.com/files/${'0'.repeat(64)}.glb`, isMan: false }], men: null, pictures: [] }))
+  const page = new Page(dist, 'go'), server = createServer((request, response) => page.answer(request, response))
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  context.after(() => server.close())
+  const policy = await new Promise<string>((resolve, reject) => get(`http://127.0.0.1:${(server.address() as AddressInfo).port}/`, response => {
+    response.resume()
+    resolve(String(response.headers['content-security-policy']))
+  }).on('error', reject))
+  assert.match(policy, /connect-src [^;]*https:\/\/models\.example\.com/)
+})
+
 // One file with nine materials among our models, and nobody got a page at all.
 test('a model that cannot be read is left out, and the page comes with the others', context => {
   const folder = mkdtempSync(join(tmpdir(), 'models-')), before = console.warn, said: string[] = []
