@@ -234,6 +234,39 @@ fn no_more_get_in_than_there_are_places() {
     }
 }
 
+/// What it is made with is there before its picture: such a tank does not look loaded, and a truck into which somebody has got does.
+#[test]
+fn a_gun_on_top_does_not_look_like_a_load() {
+    const FORT: &str = "
+Object Gun
+  KindOf = PORTABLE_STRUCTURE
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+End
+Object Fort
+  KindOf = VEHICLE SELECTABLE
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+  End
+  Behavior = OverlordContain ModuleTag_02
+    Slots = 1
+    PayloadTemplateName = Gun
+    AllowInsideKindOf = PORTABLE_STRUCTURE
+  End
+End
+";
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{FORT}"));
+        let (fort, truck, man) = (f.put(b"Fort", 1, 600.0, 300.0), f.put(b"Truck", 1, 300.0, 300.0), f.put(b"Man", 1, 340.0, 300.0));
+        enter(&mut f, &[man], truck);
+        f.until(10, "he is in", |w| inside(w, truck) == 1);
+        assert_eq!(f.inside(fort), 1, "{game:?}");
+        let looksLoaded = [fort, truck].map(|it| f.w[it].m_modelCondition.test(ModelConditionFlagType::MODELCONDITION_LOADED));
+        assert_eq!(looksLoaded, [false, true], "{game:?}")
+    }
+}
+
 /// All tunnels of a player are one: who goes in here gets well and comes out there, and when one of them falls nobody inside is harmed.
 #[test]
 fn tunnels_of_a_player_are_one() {

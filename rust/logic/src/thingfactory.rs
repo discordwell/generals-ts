@@ -46,12 +46,15 @@ pub fn newObjectWithStatus(w: &mut Now, template: ThingTemplateRef, team: Option
         }
     }
     let modules = w[me].m_behaviors.clone();
+    let looks = w[me].m_modelCondition;
     // allow for inter-Module resolution
     for module in modules.iter() {
         if let Some(onObjectCreated) = moduleClass(w, *module).onObjectCreated {
             onObjectCreated(&mut w.be(me), *module)
         }
     }
+    // In the original its picture comes only now, so nothing of what it has been through shows: a tank that is made with a gun on top does not look loaded, and has had no places for it.
+    w[me].m_modelCondition = looks;
     w[me].m_isSelectable = Object::isKindOf(w, me, KindOfType::KINDOF_SELECTABLE);
     // Modules have now been completely created! Only now it can be seen: what they have said of its looks before is lost in the original, as that an Avenger is loaded with its laser.
     w[me].m_modulesReady = true;
