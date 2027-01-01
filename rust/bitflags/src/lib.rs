@@ -23,7 +23,7 @@
 use ini::{INI, Result};
 use std::fmt;
 use std::marker::PhantomData;
-use text::{AsciiString, equalNoCase};
+use text::AsciiString;
 use xfer::{Error, Saved, State, Xfer, XferMode, xferVersion};
 
 /// What tells one kind of set from another.
@@ -121,7 +121,7 @@ impl<T: Names> BitFlags<T> {
         T::s_bitNameList
     }
     pub fn getSingleBitFromName(token: &[u8]) -> Option<i32> {
-        T::s_bitNameList.iter().position(|name| equalNoCase(name.as_bytes(), token)).map(|i| i as i32)
+        INI::scanIndexList(token, T::s_bitNameList).ok()
     }
 
     // For an INI file. Those with a list of names go into fields!, as "KindOf": KindOfMaskType::parseFromINI.

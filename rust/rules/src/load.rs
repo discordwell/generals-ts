@@ -39,7 +39,7 @@ pub fn theTypeTable(token: &[u8]) -> Option<INIBlockParse<Rules>> {
         b"CommandButton" => unless!(Rules::parseCommandButtonDefinition),
         b"CommandSet" => unless!(Rules::parseCommandSetDefinition),
         b"CrateData" => unless!(Rules::parseCrateTemplateDefinition),
-        b"DamageFX" => unless!(Overridables::<DamageFX>::nameOf),
+        b"DamageFX" => unless!(DamageFXStore::parseDamageFXDefinition),
         b"FXList" => unless!(Overridables::<FXList>::nameOf),
         b"GameData" => unless!(Rules::parseGameDataDefinition),
         b"Locomotor" => unless!(LocomotorStore::parseLocomotorTemplateDefinition),

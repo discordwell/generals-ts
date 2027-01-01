@@ -2,6 +2,7 @@
  * Holds the rules that the engine in Rust reads from the player's INI files against those of this one: every field of every template by its name, and the tables of tokens.
  *
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
+ *   node judge/rustrules.ts --generals <folder of Generals>
  *
  * Things come with the data of all their modules, and each token that a module knows here has to be known there.
  * It goes on with what each map.ini changes, one map after the other as in one evening: overrides, what they leave behind, and what is there again after a game.
@@ -11,15 +12,17 @@
  */
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
+import { parseArgs } from 'node:util'
 import {
-  type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
+  type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
-const folder = process.argv[2]
-if (!folder) throw new Error('usage: node judge/rustrules.ts <folder of Zero Hour>')
+const { values: { generals }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false } } })
+if (!folder) throw new Error('usage: node judge/rustrules.ts [--generals] <folder of the game>')
+if (generals) playGenerals()
 
 let reading = 0
 let filesRead = 0
@@ -32,11 +35,13 @@ INI.prototype.load = function (...words) {
 }
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
 mountFolder('', nodeFolder(resolve(folder)))
-mountFolder('ZH_Generals', nodeFolder(resolve(folder, 'ZH_Generals')))
-setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+if (!generals) {
+  mountFolder('ZH_Generals', nodeFolder(resolve(folder, 'ZH_Generals')))
+  setStringInRegistry('HKEY_LOCAL_MACHINE', 'SOFTWARE\\Electronic Arts\\EA Games\\Generals', 'InstallPath', 'ZH_Generals\\')
+}
 WeaponTemplate.prototype.postProcessLoad = () => {} // It looks up what other files have, and forgets the names.
 G.TheVersion = new Version()
-G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
+G.TheVersion.setVersion(1, generals ? 8 : 4, 0, 0, '', '', '', '')
 G.TheGameEngine = new HeadlessGameEngine()
 G.TheGameEngine.init_int_char(2, ['port', '-headless'])
 console.log(`TypeScript: ${filesRead} INI files with all of their templates in ${reading.toFixed(0)} ms`)
@@ -59,6 +64,7 @@ function putAll(before: string): void {
   for (const [key, it] of G.TheArmorStore!.m_armorTemplates) put('ArmorTemplate', before + KEYNAME(key), copy(it))
   for (let it = G.TheUpgradeCenter!.firstUpgradeTemplate(); it; it = it.friend_getNext()) put('UpgradeTemplate', before + it.m_name, copy(it))
   for (const it of G.TheSpecialPowerStore!.m_specialPowerTemplates) put('SpecialPowerTemplate', before + it.m_name, copy(last(it)))
+  for (const [key, it] of G.TheDamageFXStore!.m_dfxmap) put('DamageFX', before + KEYNAME(key), { m_dfx: it.m_dfx.map(levels => levels.map(dfx => ({ ...dfx }))) })
   for (const [key, it] of G.TheObjectCreationListStore!.m_ocls) put('ObjectCreationList', before + KEYNAME(key), { m_name: KEYNAME(key), m_nuggets: [...it.m_nuggets] })
   for (const it of G.ThePlayerTemplateStore!.m_playerTemplates) put('PlayerTemplate', before + it.getName(), { ...copy(it), m_money: it.m_money.countMoney() })
   for (const it of G.TheCrateSystem!.m_crateTemplateVector) put('CrateTemplate', before + it!.m_name, copy(last(it!)))
@@ -195,7 +201,7 @@ function difference(theirs: Value, our: unknown, path: string): string {
   return Object.is(our, /[.e]/.test(theirs) ? Math.fround(number) : number) ? '' : no()
 }
 
-const lines = execFileSync('rust/x', ['run', 'judge-files', 'rules', folder], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
+const lines = execFileSync('rust/x', ['run', 'judge-files', 'rules', folder, ...(generals ? ['--generals'] : [])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
 const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
 /** Only a few of each kind */

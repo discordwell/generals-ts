@@ -26,6 +26,7 @@ use formats::w3d::W3dPrototype;
 use formats::w3d_file::*;
 use formats::{cursor, dds, gametext, sound};
 use ini::{INI, INIBlockParse, INILoadType};
+use math::basetype::RTS;
 use math::quat::Quaternion;
 use math::vector3::Vector3;
 use std::collections::BTreeMap;
@@ -56,7 +57,8 @@ fn open(folders: &[String]) -> Arc<FileSystem> {
 type Trees = BTreeMap<AsciiString, usize>;
 
 fn main() {
-    let words: Vec<String> = std::env::args().skip(1).collect();
+    let (games, words): (Vec<String>, Vec<String>) = std::env::args().skip(1).partition(|word| word == "--generals");
+    RTS::setGenerals(!games.is_empty());
     match words.first().map(String::as_str) {
         Some("list") => list(&open(&words[1..])),
         Some("show") => {

@@ -11,6 +11,13 @@ pub fn hit(w: &mut Now, victim: Obj, damageInfo: &DamageInfo) {
         Seen::Hit { victim: id, source: hit.m_sourceID, damageType: hit.m_damageType, amount: damageInfo.out.m_actualDamageDealt },
     )
 }
+/// An effect of the files on him
+pub fn effect(w: &mut Now, who: Obj, fx: FXListRef) {
+    if fx.is_some() {
+        let (id, pos, fx) = (w.getID(who), *w[who].getPosition(), rules(w).TheFXListStore.keyOf(fx));
+        show(&mut w.be(who), Audience::Thing, Seen::Effect { fx, who: id, pos })
+    }
+}
 /// He has just died. What is left of him goes later, or at once.
 pub fn died(w: &mut Now, who: Obj, damageInfo: &DamageInfo) {
     let (id, hit) = (w.getID(who), damageInfo.in_);

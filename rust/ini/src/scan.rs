@@ -19,6 +19,7 @@
 //! INI.cpp: from a token to a number.
 
 use crate::{INI, Result, error};
+use math::basetype::RTS;
 use text::{equalNoCase, shown};
 
 pub const RADS_PER_DEGREE: f32 = 3.14159265359 / 180.0;
@@ -106,7 +107,8 @@ impl INI<'_> {
     }
 
     pub fn scanIndexList(token: &[u8], nameList: &[&str]) -> Result<i32> {
-        match nameList.iter().position(|name| equalNoCase(name.as_bytes(), token)) {
+        let find = |token: &[u8]| nameList.iter().position(|name| equalNoCase(name.as_bytes(), token));
+        match find(token).or_else(|| find(nameInZeroHour(token)?)) {
             Some(index) => Ok(index as i32),
             None => error("INI_INVALID_DATA", format!("token {} is not a valid member of the index list", shown(token))),
         }
@@ -118,4 +120,12 @@ impl INI<'_> {
             None => error("INI_INVALID_DATA", format!("token {} is not a valid member of the lookup list", shown(token))),
         }
     }
+}
+
+/// What the headers of Generals name otherwise than those of Zero Hour (KindOf.h, Damage.h, ControlBar.h). The numbers are the same.
+fn nameInZeroHour(token: &[u8]) -> Option<&'static [u8]> {
+    const NAMES: [(&[u8], &[u8]); 3] =
+        [(b"AIRFIELD", b"FS_AIRFIELD"), (b"FLESHY_SNIPER", b"SUBDUAL_MISSILE"), (b"SPECIAL_POWER_FROM_COMMAND_CENTER", b"SPECIAL_POWER_FROM_SHORTCUT")];
+    let found = NAMES.iter().find(|(name, _)| RTS::GENERALS() && equalNoCase(name, token));
+    found.map(|(_, name)| *name)
 }

@@ -408,6 +408,7 @@ pub(crate) use bitflags::*;
 pub(crate) use enums::*;
 pub(crate) use fields::fields;
 pub(crate) use ini::{LOGICFRAMES_PER_SECOND, Rated, Seps, inFrames, perFrame};
+use math::basetype::RTS;
 pub(crate) use math::basetype::{Coord3D, RGBColor};
 pub(crate) use math::randomvalue::{DistributionType, RandomVariable};
 
@@ -420,9 +421,16 @@ pub struct ModuleTemplate {
     /// The class of its rows. 0 for what only the picture has.
     pub class: u16,
     /// ModuleInterfaceType
-    pub interfaces: i32,
+    interfaces: i32,
     /// m_createDataProc: reads the block.
     pub newModuleData: fn(&mut INI, &mut Rules) -> Result<Box<dyn ModuleData>>,
+}
+impl ModuleTemplate {
+    /// getInterfaceMask. The mines of Generals do not get a turn.
+    pub fn interfaces(&self) -> i32 {
+        let none = if RTS::GENERALS() && self.class == classes::GENERATE_MINEFIELD_BEHAVIOR { ModuleInterfaceType::MODULEINTERFACE_UPDATE.0 } else { 0 };
+        self.interfaces & !none
+    }
 }
 const fn module<D: ModuleData>(name: &'static str, moduleType: ModuleType, class: u16, interfaces: i32) -> ModuleTemplate {
     fn read<D: ModuleData>(ini: &mut INI, rules: &mut Rules) -> Result<Box<dyn ModuleData>> {

@@ -114,6 +114,7 @@ fn show(rules: &Rules, before: &str) {
     all(rules, "PlayerTemplate", before, &rules.ThePlayerTemplateStore);
     all(rules, "CrateTemplate", before, &rules.TheCrateSystem);
     all(rules, "CommandButton", before, &rules.TheControlBar.m_commandButtons);
+    all(rules, "DamageFX", before, &rules.TheDamageFXStore);
     all(rules, "CommandSet", before, &rules.TheControlBar.m_commandSets);
     let names = &rules.TheNameKeyGenerator;
     let keys = (1..).map(NameKeyType).take_while(|&key| !names.keyToName(key).is_empty());

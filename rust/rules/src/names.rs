@@ -39,7 +39,6 @@ macro_rules! later {
 later! {
     FXList FXListRef findFXList parseFXList TheFXListStore;
     ParticleSystemTemplate ParticleSystemTemplateRef findParticleSystemTemplate parseParticleSystemTemplate TheParticleSystemManager;
-    DamageFX DamageFXRef findDamageFX parseDamageFX TheDamageFXStore;
 }
 /// Those of a map, which have no block in an INI file.
 #[derive(Clone, Default, Debug)]

@@ -27,6 +27,7 @@ mod bones;
 pub mod classes;
 mod controlbar;
 mod cratesystem;
+mod damagefx;
 mod finish;
 mod geometry;
 mod globaldata;
@@ -53,6 +54,7 @@ pub use armorset::*;
 pub use bones::*;
 pub use controlbar::*;
 pub use cratesystem::*;
+pub use damagefx::*;
 pub use finish::*;
 pub use geometry::*;
 pub use globaldata::*;
@@ -119,7 +121,7 @@ pub struct Rules {
     // These have only their names yet.
     pub TheFXListStore: Overridables<FXList>,
     pub TheParticleSystemManager: Overridables<ParticleSystemTemplate>,
-    pub TheDamageFXStore: Overridables<DamageFX>,
+    pub TheDamageFXStore: DamageFXStore,
 }
 
 // The parse functions of INI.cpp that look something up.

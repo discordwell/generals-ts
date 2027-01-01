@@ -315,3 +315,34 @@ fn a_frame_with_holes_leaves_out_what_it_is_told_to() {
     assert_eq!(words[..3], [&*format!("AIUpdateInterface#{}", s.w.number(a)), "Object.attemptDamage", &*format!("#{victim}")]);
     assert!(Holes::new(s.w.the::<ModuleClasses>(), "Nobody", "", "").is_err())
 }
+
+/// How a hit is seen goes by how much it hurt, and the same kind of damage is not seen again before its time.
+#[test]
+fn a_hit_is_seen_once_in_a_while() {
+    let (mut fx, mut keys) = (DamageFXRef::NONE, [NameKeyType::NAMEKEY_INVALID; 2]);
+    let mut s = scene(Order::Exact, |rules| {
+        keys = [&b"major"[..], b"minor"].map(|name| rules.TheNameKeyGenerator.nameToKey(name));
+        let [m_majorDamageFXList, m_minorDamageFXList] = keys.map(|key| rules.TheFXListStore.put(key, FXList::default(), false));
+        let mut template = DamageFX::default();
+        template.m_dfx.as_flattened_mut().fill(DamageFX_DFX { m_amountForMajorFX: 20.0, m_majorDamageFXList, m_minorDamageFXList, m_damageFXThrottleTime: 5 });
+        fx = rules.TheDamageFXStore.put(rules.TheNameKeyGenerator.nameToKey(b"steel"), template, false)
+    });
+    let [major, minor] = keys;
+    let it = s.soldier(0, 0.0, 0.0);
+    let body = s.w.down::<_, ActiveBody>(s.w[it].m_body.unwrap()).unwrap();
+    s.w[body].m_curDamageFX = fx;
+    let mut hit = |m_damageType, m_amount| {
+        let mut blow = DamageInfo { in_: DamageInfoInput { m_damageType, m_amount, ..Default::default() }, ..Default::default() };
+        s.w.now(it, |w| Object::attemptDamage(w, it, &mut blow));
+        logic::update(&mut s.w);
+        let all = std::mem::take(&mut s.w.the_mut::<Shown>().0);
+        all.iter().filter_map(|(_, it)| if let Seen::Effect { fx, .. } = it { Some(*fx) } else { None }).collect::<Vec<_>>()
+    };
+    let (fire, bullet) = (DamageType::DAMAGE_FLAME, DamageType::DAMAGE_SMALL_ARMS);
+    assert_eq!(hit(bullet, 1.0), [minor]);
+    assert!(hit(bullet, 30.0).is_empty());
+    assert_eq!(hit(fire, 30.0), [major]);
+    assert_eq!(hit(bullet, 1.0), [minor]);
+    (0..4).for_each(|_| assert!(hit(bullet, 1.0).is_empty()));
+    assert_eq!(hit(bullet, 1.0), [minor])
+}

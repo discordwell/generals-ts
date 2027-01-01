@@ -12,7 +12,7 @@ use xfer::{XferLoad, XferSave};
 /// An object with one module of this class, out of an INI file that says nothing else of it
 fn with(module: &ModuleTemplate, inside: &str, order: Order) -> (World, Obj, Arc<Rules>) {
     let mut rules = Rules::default();
-    let word = if module.interfaces & ModuleInterfaceType::MODULEINTERFACE_BODY.0 != 0 { "Body" } else { "Behavior" };
+    let word = if module.interfaces() & ModuleInterfaceType::MODULEINTERFACE_BODY.0 != 0 { "Body" } else { "Behavior" };
     let text = format!("Object Thing\n  {word} = {} ModuleTag_01\n{inside}  End\nEnd\n", module.name);
     INI::new(text.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();

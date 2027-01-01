@@ -9,4 +9,5 @@ workspace = true
 
 [dependencies]
 enums = { path = "../enums" }
+math = { path = "../math" }
 text = { path = "../text" }

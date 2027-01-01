@@ -359,14 +359,33 @@ impl ActiveBody {
                 Object::onDie(w, obj, damageInfo)
             }
         }
-        // doDamageFX
-        if damageInfo.out.m_actualDamageDealt > 0.0 {
-            seen::hit(w, obj, damageInfo)
-        }
+        Self::doDamageFX(w, obj, this, damageInfo);
         // Retaliate, even if I'm dead -- we'll still get my nearby friends to get revenge!!!
         if let Some(damager) = damager {
             Self::retaliate(w, obj, damager)
         }
+    }
+
+    fn doDamageFX(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &DamageInfo) {
+        if damageInfo.out.m_actualDamageDealt > 0.0 {
+            seen::hit(w, obj, damageInfo)
+        }
+        if w[this].m_curDamageFX.is_none() {
+            return;
+        }
+        // Just the visual aspect of damage can be overridden in some cases. Unresistable is the default to mean no override, as we are out of bits.
+        let (kind, other) = (damageInfo.in_.m_damageType, damageInfo.in_.m_damageFXOverride);
+        let kind = if other == DamageType::DAMAGE_UNRESISTABLE { kind } else { other };
+        let now = w.getFrame();
+        if kind == w[this].m_lastDamageFXDone && w[this].m_nextDamageFXTime > now {
+            return;
+        }
+        let source = w.findObjectByID(damageInfo.in_.m_sourceID);
+        let level = source.map_or(VeterancyLevel::LEVEL_REGULAR, |it| w[it].m_experienceTracker.m_currentLevel);
+        let fx = &rules(w).TheDamageFXStore[w[this].m_curDamageFX];
+        w[this].m_lastDamageFXDone = kind;
+        w[this].m_nextDamageFXTime = now + fx.getDamageFXThrottleTime(kind, level);
+        seen::effect(w, obj, fx.getDamageFXList(kind, damageInfo.out.m_actualDamageDealt, level))
     }
 
     /// Of attemptDamage the end: friends of who is hit go after who has done it, if their player wants that.

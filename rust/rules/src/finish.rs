@@ -108,6 +108,9 @@ impl Rules {
                 *frames = framesToSteps(*frames as u32, steps) as i32
             }
         }
+        for dfx in self.TheDamageFXStore.iter_mut().flat_map(|it| it.m_dfx.iter_mut().flatten()) {
+            dfx.m_damageFXThrottleTime = framesToSteps(dfx.m_damageFXThrottleTime, steps)
+        }
         all(&mut self.TheLocomotorStore, steps);
         all(&mut self.TheSpecialPowerStore, steps);
         all(&mut self.TheUpgradeCenter, steps);

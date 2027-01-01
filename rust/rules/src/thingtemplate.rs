@@ -23,6 +23,7 @@ use bitflags::*;
 use enums::*;
 use fields::fields;
 use ini::{Fields, Rated};
+use math::basetype::RTS;
 use std::any::Any;
 use text::shown;
 
@@ -396,7 +397,7 @@ impl ThingTemplate {
         let isBody = TYPE == 999;
         let moduleType = if isBody { ModuleType::MODULETYPE_BEHAVIOR } else { ModuleType(TYPE) };
         let Some(module) = findModuleTemplate(tokenStr, moduleType) else { return bad(format!("no module {}", shown(tokenStr))) };
-        if (module.interfaces & ModuleInterfaceType::MODULEINTERFACE_BODY.0 != 0) != isBody {
+        if (module.interfaces() & ModuleInterfaceType::MODULEINTERFACE_BODY.0 != 0) != isBody {
             return bad(if isBody { "Only Body allowed here" } else { "No Body allowed here" }.into());
         }
 
@@ -441,7 +442,7 @@ impl ThingTemplate {
             m_moduleTag: moduleTagStr.into(),
             class: module.class,
             data,
-            interfaceMask: module.interfaces,
+            interfaceMask: module.interfaces(),
             copiedFromDefault: false,
             inheritable: mode == ModuleParseMode::MODULEPARSE_INHERITABLE,
             overrideableByLikeKind: mode == ModuleParseMode::MODULEPARSE_OVERRIDEABLE_BY_LIKE_KIND,
@@ -454,11 +455,11 @@ impl ThingTemplate {
         let candidate = self.m_kindof.testForAny(KindOfMaskType::of(CANDIDATE_FOR_GPS_SCRAMBLER));
         let isTrainable = self.m_isTrainable;
         let stays = |it: &ModuleInfo| {
-            if it.interfaceMask & new.interfaces == 0 || !it.copiedFromDefault {
+            if it.interfaceMask & new.interfaces() == 0 || !it.copiedFromDefault {
                 true
             } else if it.inheritable {
                 // Don't inherit this module if it is entirely useless to us.
-                it.m_moduleTag.as_bytes() != b"ModuleTag_DefaultAutoHealBehavior" || isTrainable
+                RTS::GENERALS() || isTrainable || it.m_moduleTag.as_bytes() != b"ModuleTag_DefaultAutoHealBehavior"
             } else {
                 // we will dump this instance, since the INI author requested a specific one of the same class, or we just do not Add these special overrideables to these kinds of templates;
                 // or since one of the same interface mask has been added by caller
