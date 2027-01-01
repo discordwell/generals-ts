@@ -1,10 +1,10 @@
 // Many games of invented players over a relay, to see what they cost it and how even its line is.
 //
 //   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd] [--single]
-//   node tools/relay/load.ts ADDRESS --players 64 --states 4 [--back]
+//   node tools/relay/load.ts ADDRESS --players 64 --states 4 [--back] [--end]
 //   node tools/relay/load.ts ADDRESS --lookers 1000 [--rooms 200] [--seconds 60] [--changes 10]
 //
-// The second line: each engine has a state of so many MB, of which the relay asks one for each minute, and with --back the host goes back in the middle of the time: how long it takes until all play again.
+// The second line: each engine has a state of so many MB, of which the relay asks one for each minute, and with --back the host goes back in the middle of the time: how long it takes until all play again. With --end the host ends the match, and they play a second one.
 // The third line is for the list of open rooms: so many look at it, the rooms are in it, and nobody plays in them. So many times in a second somebody comes into one of them or goes.
 // ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it. --single: over one WebSocket and not over several side by side.
 
@@ -21,7 +21,7 @@ import { webSocket } from '../../src/net/websocket.ts'
 const { positionals: [page], values } = parseArgs({
   allowPositionals: true, options: {
     rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
-    lookers: { type: 'string', default: '0' }, changes: { type: 'string', default: '10' }, crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, states: { type: 'string', default: '0' }, back: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
+    lookers: { type: 'string', default: '0' }, changes: { type: 'string', default: '10' }, crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, states: { type: 'string', default: '0' }, back: { type: 'boolean', default: false }, end: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
   },
 })
 if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
@@ -40,6 +40,8 @@ interface Report {
   broken: number
   /** Seconds from the host's click until all were in the game that goes on, and how many have taken the state for it. */
   back: { seconds: number; took: number } | null
+  /** So many seconds from the host's word until all were in the room again, and from his next start until all played. */
+  end: { room: number; next: number } | null
 }
 
 /** The address of the line of a room, as the page would open it. Each connection may come from another address. */
@@ -120,7 +122,7 @@ function order(): Uint8Array {
 
 async function play(): Promise<Report> {
   const line = await findLine()
-  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0, back: null }
+  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0, back: null, end: null }
   const state = randomBytes(Number(values.states) * 2 ** 20)
   let took = 0
   let isMeasuring = false
@@ -200,14 +202,7 @@ async function play(): Promise<Report> {
   const until = async (what: string, is: () => boolean): Promise<void> => {
     for (const end = now() + 60_000; !is(); await pause(20)) if (now() > end) throw new Error(`no ${what}: ${clients.map(client => client.closed).filter(Boolean).join()}`)
   }
-  await Promise.all(Array.from({ length: rooms }, async (_, number) => {
-    await pause(number * 50)
-    const host = enter('')
-    await until('room', () => host.room !== null)
-    if (players > USUAL_SLOTS) host.tell({ kind: 'slots', count: players })
-    await until('slots', () => players <= USUAL_SLOTS || host.room!.seats.length >= players)
-    const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
-    await until('players', () => guests.every(guest => guest.room !== null))
+  const start = async (host: Client, guests: Client[]): Promise<void> => {
     // Who has not heard yet that somebody else has come is ready for a room that is no more, and has to say it again.
     let said = 0
     await until('readiness', () => {
@@ -217,8 +212,19 @@ async function play(): Promise<Report> {
       }
       return host.room!.seats.filter(seat => seat.isReady).length === guests.length
     })
+    const { game } = host.room!
     host.tell({ kind: 'start', isWithout: false })
-    await until('game', () => [host, ...guests].every(client => client.setup !== null))
+    await until('game', () => [host, ...guests].every(client => client.setup !== null && client.setup.game > game))
+  }
+  await Promise.all(Array.from({ length: rooms }, async (_, number) => {
+    await pause(number * 50)
+    const host = enter('')
+    await until('room', () => host.room !== null)
+    if (players > USUAL_SLOTS) host.tell({ kind: 'slots', count: players })
+    await until('slots', () => players <= USUAL_SLOTS || host.room!.seats.length >= players)
+    const guests = Array.from({ length: players - 1 }, () => enter(host.room!.code))
+    await until('players', () => guests.every(guest => guest.room !== null))
+    await start(host, guests)
   }))
   await pause(3000)
   isMeasuring = true
@@ -234,6 +240,17 @@ async function play(): Promise<Report> {
     await pause(seconds * 500)
   }
   isMeasuring = false
+  if (values.end) {
+    const [host, ...guests] = clients as [Client, ...Client[]], from = now()
+    host.tell({ kind: 'end', game: host.room!.game })
+    await until('room behind the match', () => clients.every(({ room }) => room!.phase === 'room'))
+    const room = (now() - from) / 1000
+    await pause(3000)
+    const again = now()
+    await start(host, guests)
+    await until('second match', () => clients.every(({ room, progress }) => room!.phase === 'playing' && room!.held === null && progress.ran > 30))
+    report.end = { room, next: (now() - again) / 1000 }
+  }
   return report
 }
 
@@ -250,7 +267,7 @@ else {
   }
   const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
   const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
-    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : []), '--states', values.states, ...(values.back ? ['--back'] : [])], { serialization: 'advanced' })
+    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : []), '--states', values.states, ...(values.back ? ['--back'] : []), ...(values.end ? ['--end'] : [])], { serialization: 'advanced' })
       .once('message', resolve as (message: unknown) => void).once('exit', code => code !== 0 && reject(new Error('a part has failed')))
   })))
   const all = (what: 'delays' | 'gaps'): number[] => reports.flatMap(report => report[what]).sort((a, b) => a - b)
@@ -268,5 +285,6 @@ else {
   console.log(`a player up:   ${each('up')}`)
   console.log(`a player down: ${each('down')}`)
   for (const { back } of reports) if (back) console.log(`the host went back: all played again after ${back.seconds.toFixed(1)} s, ${back.took} of them from the state`)
+  for (const { end } of reports) if (end) console.log(`the host ended the match: all were in the room after ${end.room.toFixed(1)} s, and played the next one ${end.next.toFixed(1)} s after they were ready`)
   console.log(`lines broken off: ${reports.reduce((sum, { broken }) => sum + broken, 0)}`)
 }

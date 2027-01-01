@@ -339,7 +339,7 @@ export class Game {
     }
     if (this.phase !== 'playing') return
     this.choose(now)
-    this.hold(passed)
+    this.hold(passed, now)
     // For a state one frame comes also while the clock stands still: mostly somebody is waited for who needs it.
     if (!this.held || this.asked !== null) this.close(now, time)
   }
@@ -522,12 +522,12 @@ export class Game {
     for (const other of this.players) other.seat.without = other.seat.without.filter(slot => slot !== seat.place)
     this.isChanged = true
   }
-  private hold(passed: number): void {
+  private hold(passed: number, now: number): void {
     const gone = slotsOf(this.players.filter(player => player.isWaitedFor && !player.connection))
     const behind = slotsOf(this.players.filter(player => player.isWaitedFor && player.connection))
     const paused = this.isPaused ? slotsOf(this.players.filter(player => player.seat.asksPause)) : []
     const reason = this.isPaused ? 'pause' : gone.length > 0 ? 'gone' : behind.length > 0 ? 'behind' : null
-    const held: Held | null = reason && { reason, slots: { gone, behind, pause: paused }[reason] }
+    const held: Held | null = reason && { reason, slots: { gone, behind, pause: paused }[reason], left: this.isPaused && this.resumesAt !== Infinity ? Math.ceil(Math.max(0, this.resumesAt - now)) : 0 }
     if (held?.reason !== this.held?.reason || !isSame(held?.slots, this.held?.slots)) this.isChanged = true
     this.held = held
     const isFree = this.players.every(player => player.behind === 0 || !player.connection || this.isWithout(player))
@@ -556,17 +556,18 @@ export class Game {
   }
   private close(now: number, time: number): void {
     const isSaved = (this.closed + 1) % EACH === 0
-    if (isSaved) this.asked ??= this.giver(now)
+    // Behind the end of a relay the first place is for nobody: by it those who have stayed on their pages know that the game goes on, and give their orders. Who needs a state has it one frame later.
+    const isFirst = this.pack === null, asked = isFirst ? null : this.asked ?? (isSaved ? this.giver(now) : null)
     let count = 0
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
     this.openSize = this.open.reduce((sum, entry) => sum + sizeOf(entry), 0)
-    if (!this.pack || this.asked !== null) {
-      if (this.asked !== null) this.marked = { frame: this.closed + 1, at: this.stream.length, place: this.asked }
+    if (!this.pack || asked !== null) {
+      if (asked !== null) this.marked = { frame: this.closed + 1, at: this.stream.length, place: asked }
       this.anew.add(this.stream.length)
-      this.stream.block(anew(this.asked))
+      this.stream.block(anew(asked))
       this.pack = new Pack(this.slots)
-      this.asked = null
+      if (!isFirst) this.asked = null
     }
     this.stream.block(this.pack.write(entries))
     this.closed += 1

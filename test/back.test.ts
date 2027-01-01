@@ -269,3 +269,22 @@ test('a state is for the engine that has begun this game, and not for the one th
   assert.notEqual(client.take(1), null)
   assert.equal(client.state()!.frame, 3 * MINUTE)
 })
+
+test('whoever stays on his page while the relay ends is heard again behind it, also when those who come back need a state at once', () => {
+  const company = new Company(3, { size: 1 << 20 })
+  company.begin()
+  company.wait(100)
+  const { code } = company.room, stays = company.robots[1]!
+  company.service.end()
+  company.kill(0)
+  company.kill(2)
+  company.wait(3)
+  company.service.start()
+  company.wait(5)
+  company.reload(0, { code })
+  company.reload(2, { code })
+  company.wait(20)
+  const before = stays.delays.length
+  company.wait(40) // The invented players say it when something that they order does not count.
+  assert.ok(company.isSame() && stays.delays.length > before + 30)
+})

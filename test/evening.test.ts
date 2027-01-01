@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Saying } from '../tools/evening/guest.ts'
-import { type Came, type Evening, faultsOf, partings, PLANTS, speedOf, takeOvers, textsOf } from '../tools/evening/judge.ts'
+import { type Came, type Evening, fallOf, faultsOf, partings, PLANTS, speedOf, takeOvers, textsOf } from '../tools/evening/judge.ts'
 import { type Deed, type Guest, guestsOf } from '../tools/evening/plan.ts'
 
 type Without<T> = T extends unknown ? Omit<T, 'at'> : never
@@ -132,6 +132,21 @@ test('one who is healed within seconds is no fault, and is found', () => {
   assert.deepEqual(faultsOf(healed), [])
   assert.ok(PLANTS.bit(healed))
   assert.deepEqual(partings(healed).map(({ who, from, until }) => [who, from, until]), [['Guest 2', 150, 150]])
+})
+test('when all has gone down everybody has to play again within a minute, also who was not touched himself', () => {
+  /** Plays at full speed, but not from `from` to `until`. */
+  const one = (number: number, from: number, until: number): Came => {
+    const some = came(number)
+    for (const saying of some.sayings) if (saying.kind === 'now') {
+      const played = saying.at / 1000 < from ? saying.at / 1000 : Math.max(from, saying.at / 1000 - until + from)
+      Object.assign(saying, { frame: played * 30, closed: played * 30 })
+    }
+    if (number === 0) some.sayings.push({ at: from * 1000, kind: 'away', why: 'close', seconds: 8 })
+    return some
+  }
+  const good = evening(one(0, 100, 130), one(1, 100, 135), one(2, 100, 130)), bad = evening(one(0, 100, 130), one(1, 100, 170), one(2, 100, 130))
+  assert.ok(fallOf(good)!.back.length === 3 && fallOf(good)!.back.every(({ seconds }) => seconds >= 30 && seconds < 45))
+  assert.deepEqual([kinds(good), kinds(bad), fallOf(evening(came(0)))], [[], ['not back: Guest 1'], null])
 })
 test('a start that lets everybody wait is found', () => {
   const host = came(0)

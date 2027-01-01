@@ -5,6 +5,7 @@
 
 import { mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createInterface } from 'node:readline'
 import { type BrowserContext, chromium, type Page, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../../src/engine/large.ts'
 import { SLOTS } from '../../src/net/protocol.ts'
@@ -507,7 +508,10 @@ class Visitor {
     }, 5000)
     await this.open()
     let failures = 0, isDone = false
-    process.stdin.on('data', () => void (isDone = true)) // The evening is over.
+    createInterface(process.stdin).on('line', line => {
+      if (line === 'over') isDone = true
+      else this.options.link = line // The program of the host has started again and opens the page by another address.
+    })
     while (!isDone) {
       try {
         await this.tend()

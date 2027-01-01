@@ -24,7 +24,7 @@ export interface Evening {
   machines: { name: string; guests: number[]; waits: [at: number, percent: number][] }[]
 }
 export interface Fault {
-  kind: 'thrown out' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine'
+  kind: 'thrown out' | 'not back' | 'parted' | 'standstill' | 'waited' | 'stopped' | 'no end' | 'taken over' | 'other engine'
   who: string
   what: string
 }
@@ -41,6 +41,8 @@ const HEALED = 300
 /** A computer takes nobody's army in his first ten seconds, and for less than five seconds once in ten minutes at most: the lead's word of 1 January 2027. */
 const FIRST = 300
 const SHORT = 150
+/** Seconds after all has gone down until everybody plays again. */
+const ALL_BACK = 60
 const TEN_MINUTES = 18_000
 /** So long after somebody is back his own standstills are those of his return. */
 const RETURNS = 20
@@ -137,12 +139,26 @@ export function loadOf({ all }: Evening, { waits }: Evening['machines'][number])
   return { middle: Math.round(middle(during)), worst: Math.round(Math.max(0, ...during)) }
 }
 
+/** When the host's computer has gone down with all that was on it (--fall), and how long it took from then until each of the others, and he, played again. Null: it has not. */
+export function fallOf({ all }: Evening): { at: number; back: { who: string; seconds: number }[] } | null {
+  const fall = of(all[0]!, 'away').find(({ why }) => why === 'close')
+  if (!fall) return null
+  const { at } = fall, reached = Math.max(...all.flatMap(came => of(came, 'now')).filter(now => now.at <= at && now.place === 'match').map(({ closed }) => closed))
+  return { at, back: all.filter(came => of(came, 'now').some(now => now.at < at && now.place === 'match')).map(came => {
+    const again = of(came, 'now').find(now => now.at > at && now.place === 'match' && now.frame > reached + 30 && now.closed - now.frame < 90)
+    return { who: came.guest.name, seconds: again ? (again.at - at) / 1000 : Infinity }
+  }) }
+}
+
 export function faultsOf(evening: Evening): Fault[] {
   const { all, matches } = evening, faults: Fault[] = partings(evening).filter(({ isHealed }) => !isHealed).map(({ who, game, from }): Fault => ({ kind: 'parted', who, what: `has another game than the others from match ${game}, frame ${from} on` }))
   const standing: { game: number; frame: number; ms: number; from: number; who: string[]; reasons: string }[] = []
+  const fall = fallOf(evening)
+  for (const { who, seconds } of fall?.back ?? []) if (seconds > ALL_BACK) faults.push({ kind: 'not back', who, what: seconds === Infinity ? 'does not play again after all has gone down' : `plays again ${seconds.toFixed(0)} s after all has gone down` })
   const end = Math.max(...of(all[0]!, 'over').map(({ at }) => at), ...of(all[0]!, 'now').map(({ at }) => at), 0)
   for (const came of all) {
     const { guest: { name, deeds } } = came, away = absences(came)
+    if (fall) away.push([fall.at - 1000, fall.at + (ALL_BACK + RETURNS) * 1000])
     const isGone = deeds.some(deed => deed.kind === 'leave' || deed.kind === 'close' && deed.seconds === null)
     const fault = (kind: Fault['kind'], what: string): void => void faults.push({ kind, who: name, what })
 

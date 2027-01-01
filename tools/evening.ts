@@ -16,6 +16,7 @@
 //   --rooms server    the rooms are on a machine of their own, the host comes over a line like the others, and a program there plays the match for all (docs/hosted.md, Anti-maphack). The map is one of ours or of the game
 //   --original        by the original's rules
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
+//   --fall SECOND     at this second of the first match all goes down at once: the host's program, his page and those of every other guest. He starts the program again, and all open the link again
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
 //   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90'. More than once for several
@@ -38,7 +39,7 @@ import { readBigEntries } from '../src/formats/big.ts'
 import { writeZip } from '../src/formats/zip.ts'
 import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
-import { type Came, enginesOf, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
+import { type Came, enginesOf, type Evening, fallOf, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
 import { type Deed, type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
@@ -48,7 +49,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: '' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, fall: { type: 'string' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, leave: { type: 'string', default: '' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -72,12 +73,14 @@ const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const isServer = values.rooms === 'server'
 const map = values.map || (Number(values.size) > 8 ? 'Meridian' : 'Twilight Flame')
-const HOSTS_DEEDS: Deed[] = [...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
+/** When all goes down: the host's page and every other guest's. */
+const falls: Deed[] = values.fall === undefined ? [] : [{ kind: 'close', at: Number(values.fall), seconds: 8 }]
+const HOSTS_DEEDS: Deed[] = [...falls, ...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
   const [words = '', at = '60'] = pressed.split('@')
   return { kind: 'press', words, at: Number(at) }
 }), ...(values.leave === '' ? [] : [{ kind: 'leave', at: Number(values.leave) } as const])]
 const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: HOSTS_DEEDS }
-const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest)]
+const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest).map((guest, i) => i % 2 === 0 ? { ...guest, deeds: [...falls, ...guest.deeds] } : guest)]
 
 // What came of it
 
@@ -90,7 +93,7 @@ function judge(): boolean {
   const measured = new Map(readdirSync(out).filter(name => /^lines-\d+\.json$/.test(name)).flatMap(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as [number, Measured][]))
   const all = plan.map((guest, number): Came => ({ number, guest, measured: measured.get(number) ?? null, sayings: readLines<Saying>(fileOf(number)) }))
   const evening: Evening = { matches, engine: engine as Evening['engine'] & string, all, machines: readdirSync(out).filter(name => /^machine-\d+\.json$/.test(name)).map(name => JSON.parse(readFileSync(join(out, name), 'utf8')) as Evening['machines'][number]) }
-  const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null
+  const faults = faultsOf(evening), texts = textsOf(evening), isFound = plant ? PLANTS[plant as keyof typeof PLANTS](evening) : null, fall = fallOf(evening)
   const lines = [
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
     ...speedOf(evening).map(({ match, middle, most }) => `Match ${match} went at ${middle} % of full speed in the middle, and at ${most} % or more for nine tenths of the time`),
@@ -98,6 +101,7 @@ function judge(): boolean {
       const { middle, worst } = loadOf(evening, machine)
       return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
     }), '',
+    ...(fall ? [`All went down at once. Until they played again it took ${fall.back.map(({ who, seconds }) => `${who} ${seconds.toFixed(0)} s`).join(', ')}`] : []),
     ...takeOvers(evening).map(({ who, game, from, until }) => `A computer led the army of ${who} in match ${game} from frame ${from} ${until === null ? 'to the end' : `for ${((until - from) / 30).toFixed(1)} s`}`),
     ...partings(evening).filter(({ isHealed }) => isHealed).map(({ who, game, from, until }) => `${who} was out of step in match ${game} from frame ${from} to ${until}, and was healed`),
     ...(faults.length === 0 ? ['PASSED'] : [`NOT PASSED: ${faults.length} faults`, ...faults.map(({ kind, who, what }) => `- ${kind}: ${who} ${what}`)]),
@@ -210,6 +214,10 @@ async function run(): Promise<void> {
         if (saying.kind === 'match') {
           tell({ link, match: saying.game })
           if (plant === 'stop' && saying.game === 1) setTimeout(() => stop(program!), 50_000)
+        } else if (saying.kind === 'away' && saying.why === 'close') {
+          say('the host\'s program is killed, and started again after three seconds')
+          for (const pid of [...below(program!.pid!).reverse(), program!.pid!]) spawnSync('sudo', ['-n', 'kill', '-KILL', String(pid)])
+          setTimeout(() => void (program = startHost(work, enter, values.way === 'tunnel' ? `https://${NAME}` : '', address => child.stdin!.write(`${address}\n`))), 3000)
         } else if (saying.kind === 'over' && saying.game === matches.length) overAt = Date.now() + 30_000
         else if (saying.kind === 'text' && saying.text.where === 'page, note' && /^Damaged|does not start/.test(saying.text.text)) {
           say(`THERE IS NO EVENING WITHOUT A HOST: his page says "${saying.text.text}"`)
@@ -257,6 +265,21 @@ async function run(): Promise<void> {
   }
 }
 
+/** `reopens`: it has been killed, and is started once more. Then he presses 1 until it has opened the page of the room that was there. */
+function startHost(work: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string, reopens?: (link: string) => void): ChildProcess {
+  const program = enter('relay', ['sh', join(work, 'download/host.sh'), ...(address ? [address] : []), '--port', String(ROOMS_PORT)], { PATH: `${join(work, 'bin')}:${process.env.PATH}` }), before = openedBy(work).length
+  if (!reopens) return program
+  const pressing = setInterval(() => {
+    const link = openedBy(work).slice(before).find(link => roomIn(link) !== null)
+    if (!link) return void program.stdin!.write('1')
+    clearInterval(pressing)
+    reopens(link.replace(/(?=[#~]|$)/, asked()))
+  }, 1000)
+  return program
+}
+/** What the host's program has opened in his browser. */
+const openedBy = (work: string): string[] => existsSync(join(work, 'opened')) ? readFileSync(join(work, 'opened'), 'utf8').trim().split('\n') : []
+const roomIn = (link: string): string | null => /\/(\w+)[#~]/.exec(new URL(link).href.replace(/^http:\/\/[^/]+/, ''))?.[1] ?? null
 /** Starts the download as a player does and goes into the first room. Gives the address that it opens in his browser for that, and the link for the others. */
 async function host(work: string, folder: string, enter: (who: 'relay', words: string[], env: NodeJS.ProcessEnv) => ChildProcess, address: string): Promise<{ program: ChildProcess; hostsLink: string; link: string }> {
   // Where he found the games the last time. A machine on which tests run may have folders with the right names and nothing in them.
@@ -265,12 +288,12 @@ async function host(work: string, folder: string, enter: (who: 'relay', words: s
   mkdirSync(bin)
   writeFileSync(join(bin, 'xdg-open'), `#!/bin/sh\necho "$1" >> ${opened}\n`)
   chmodSync(join(bin, 'xdg-open'), 0o755)
-  const program = enter('relay', ['sh', join(work, 'download/host.sh'), ...(address ? [address] : []), '--port', String(ROOMS_PORT)], { PATH: `${bin}:${process.env.PATH}` })
+  const program = startHost(work, enter, address)
   let window = ''
   program.stdout!.on('data', (piece: Buffer) => (window = String(piece)))
   const pages = async (count: number): Promise<string> => {
     for (const end = Date.now() + 120_000; ; await sleep(200)) {
-      const all = existsSync(opened) ? readFileSync(opened, 'utf8').trim().split('\n') : []
+      const all = openedBy(work)
       if (all.length >= count) return all.at(-1)!
       if (Date.now() > end) throw new Error(`the host's program does not open the page: ${window}`)
     }
@@ -278,7 +301,7 @@ async function host(work: string, folder: string, enter: (who: 'relay', words: s
   await pages(1) // Both games, without a room. The key 1 goes into the one that stands there.
   say(`the host's program says:\n${window}`)
   program.stdin!.write('1')
-  const hostsLink = await pages(2), [, code] = /\/(\w+)[#~]/.exec(new URL(hostsLink).href.replace(/^http:\/\/[^/]+/, '')) ?? []
+  const hostsLink = await pages(2), code = roomIn(hostsLink)
   if (!code) throw new Error(`no room in ${hostsLink}`)
   return { program, hostsLink: hostsLink.replace(/(?=[#~]|$)/, asked()), link: `${address || 'http://ROUTER'}/${code}${asked()}` }
 }

@@ -340,6 +340,9 @@ export class Seeing implements Referee {
   }
 }
 
+/** So many milliseconds after an order one of his has to have come back to whoever gave it. */
+const UNHEARD = 15_000
+
 /** Somebody who plays: runs the frames when they are due, gives orders, and keeps what came of it. */
 export class Robot {
   client: Client
@@ -363,6 +366,8 @@ export class Robot {
   private readonly machine: Machine
   /** On their way: when they went, and what is in them. */
   private orders: { at: number; sum: number }[] = []
+  /** Since then the clock has run for him, his army has been his, and nothing that he has ordered has come. */
+  private heardSince = 0
   private movedAt: number = 0
   private loadedAt: number = Infinity
   /** The state that goes from one machine to another has so many bytes, all of them made of the one number that it is here. 0: this engine cannot do that. */
@@ -447,6 +452,7 @@ export class Robot {
           if (place < 0 && this.isReloaded) continue // From the page before.
           if (place !== 0) throw new Error(`frame ${frame}: an order is lost, changed or out of its place`)
           this.delays.push(now - this.orders.shift()!.at)
+          this.heardSince = now
         }
       }
       if (frame >= this.partsAt) {
@@ -458,7 +464,9 @@ export class Robot {
       if (asked === 'state') client.give(frame, bytesOf(state >>> 0, this.stateSize))
       client.ran(frame, asked ? state >>> 0 : frame % 100 === 0 ? wordOf(state) : null)
     }
-    const { ran, closed } = client.progress
+    const { ran, closed } = client.progress, { room, slot } = client, seat = room?.seats.find(({ place }) => place === slot)
+    if (room?.phase !== 'playing' || isHeld || client.isLost || !seat?.isHere || seat.isLetGo || seat.isOut || closed - ran >= 60) this.heardSince = now
+    else if (this.orders.length > 0 && now - Math.max(this.heardSince, this.orders[0]!.at) > UNHEARD) throw new Error(`frame ${ran}: what he has ordered does not count, ${this.orders.length} times`)
     if (isHeld) this.held += machine.picture
     if (isHeld || frames > 0 || client.time(now) < ran + 1 + BRIDGED) {
       if (!isHeld && now - this.movedAt > 84 / client.speed && this.states.length > 30) this.stalls.push(now - this.movedAt)

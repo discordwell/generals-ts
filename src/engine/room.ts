@@ -234,6 +234,9 @@ export class LANRoom {
   private readonly m_missingSince = new Array<number>(SLOTS).fill(0)
   /** For how many milliseconds the others still wait for a slot: what the relay has said last, and since then the time runs here. */
   private readonly m_left = new Array<number>(SLOTS).fill(0)
+  /** And for how many a pause lasts that ends by itself. */
+  private m_pauseLeft = 0
+  private m_heldBefore: Room['held'] = null
   private m_countedAt = 0
   /** When this machine has seen that all have the map and the clock goes, or 0. */
   private m_playsSince = 0
@@ -349,6 +352,9 @@ export class LANRoom {
     else if (isNews && this.m_wasLoading) this.m_playsSince = now
     this.m_wasLoading = this.m_room!.phase === 'loading'
     this.m_patience?.see(this.m_lobby.speed * 100, passed)
+    const { held } = this.m_room!
+    this.m_pauseLeft = held === this.m_heldBefore ? Math.max(0, this.m_pauseLeft - passed) : held?.left ?? 0
+    this.m_heldBefore = held
     for (const { place, left } of this.m_room!.seats) if (place < SLOTS) this.m_left[place] = isNews ? left : this.m_left[place]! - passed * this.lossBy(place)
   }
   /** The part of the time that a slot loses of its own, as the relay counts it (Game.count in src/net/game.ts). When most machines are too slow it is nobody's fault. */
@@ -589,7 +595,7 @@ export class LANRoom {
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
     if (this.m_isLost) return 'Reconnecting'
     const { held, game } = this.m_room!, late = this.beginsLate()
-    if (held?.reason === 'pause' && game === this.m_lobby.setup?.game) return 'Paused. Shift P to go on.'
+    if (held?.reason === 'pause' && game === this.m_lobby.setup?.game) return this.sayPause()
     if (late !== '') return late
     if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
     return this.m_without ? WITHOUT[this.m_without] : ''
@@ -605,12 +611,23 @@ export class LANRoom {
       slot: place, name, time: this.lossBy(place) > 0 ? this.timeOf(place) : '', isMine: place === me, canVote: place !== me && !mine.without.includes(place),
     }))
   }
+  /** For as long as it lasts, for all who are there and for whoever looks at somebody's screen. */
+  private sayPause(): string {
+    const { seats, host, me } = this.m_room!, seconds = Math.ceil(this.m_pauseLeft / 1000), isMany = this.isMatchOfMany()
+    return [
+      isMany ? `Paused by ${seats.find(({ place }) => place === host)?.name}.` : 'Paused.', seconds > 0 && timeOfFrame(seconds * FRAMES_PER_SECOND), (isMany ? me === host : me < SLOTS) && 'Shift P to go on.',
+    ].filter(Boolean).join(' ')
+  }
+  /** More play in it than the original knows. */
+  private isMatchOfMany(): boolean {
+    return (this.m_lobby.setup?.seats ?? []).filter(({ place, kind }) => place < SLOTS && kind === 'player').length > USUAL_SLOTS
+  }
   /** The clock stands still when all have asked for it, and goes on when all have taken it back. */
   TogglePause(): void {
     const isAsked = this.mySeat()?.asksPause ?? false
-    const { me, held } = this.m_room!, isMany = (this.m_lobby.setup?.seats ?? []).filter(({ place, kind }) => place < SLOTS && kind === 'player').length > USUAL_SLOTS
+    const { me, host, held } = this.m_room!
     // Where more than eight play the host alone has a pause, also when he only watches.
-    if (isMany) return void (this.AmIHost() && this.m_lobby.tell({ kind: 'pause', is: held?.reason !== 'pause' }))
+    if (this.isMatchOfMany()) return void (me === host && this.m_lobby.tell({ kind: 'pause', is: held?.reason !== 'pause' }))
     if (me < SLOTS) this.m_lobby.tell({ kind: 'pause', is: !isAsked })
   }
   /** It happens when more than half of the others want it. */

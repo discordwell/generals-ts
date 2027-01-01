@@ -28,7 +28,7 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   }
   // Another one is missing: as always.
   pass(1)
-  lobby.room = { ...roomWith({ reason: 'gone', slots: [1] }), slow: [2] }
+  lobby.room = { ...roomWith({ reason: 'gone', slots: [1], left: 0 }), slow: [2] }
   pass(1)
   assert.deepEqual(shown(), [])
   pass(2)
@@ -43,10 +43,10 @@ test('whoever is gone himself is told that, and hears nothing of the others unti
   assert.deepEqual([shown(), words], [[], ['Reconnecting']])
   // He is back, and has to catch up first.
   lobby.isLost = false
-  lobby.room = roomWith({ reason: 'gone', slots: [0, 1] })
+  lobby.room = roomWith({ reason: 'gone', slots: [0, 1], left: 0 })
   pass(10)
   assert.deepEqual([shown(), words, room.getWithout()], [[], ['Reconnecting', 'Connected'], ''])
-  lobby.room = roomWith({ reason: 'gone', slots: [1] })
+  lobby.room = roomWith({ reason: 'gone', slots: [1], left: 0 })
   pass(5)
   assert.deepEqual(shown(), [])
   pass(5)
@@ -87,10 +87,25 @@ test('whoever sees a match three minutes late is told why it has not begun yet',
 })
 
 test('as long as all have paused it says so, and how it goes on', () => {
-  const held: Held = { reason: 'pause', slots: [0, 1] }, lobby = { room: null, isLost: false, setup: { game: 1 }, closed: null, progress: { ran: 9, closed: 9 }, step() {}, events: () => [], tell() {} }
+  const held: Held = { reason: 'pause', slots: [0, 1], left: 0 }, lobby = { room: null, isLost: false, setup: { game: 1 }, closed: null, progress: { ran: 9, closed: 9 }, step() {}, events: () => [], tell() {} }
   const room = new LANRoom(lobby as unknown as Lobby), now = { me: 0, seats: [], phase: 'playing', game: 1, watch: 0, held, values: new Map() }
   Object.assign(room, { m_room: now })
   assert.equal(room.getWithout(), 'Paused. Shift P to go on.')
   Object.assign(room, { m_room: { ...now, held: null, seats: [{ isLetGo: false, isOut: false }], wait: usualWaiting(2) } })
   assert.equal(room.getWithout(), '')
+})
+
+test('in a match of many all read who has paused and how long it still lasts, also between two letters of the relay', () => {
+  let now = 1_000_000
+  Clock.timeGetTime = () => now
+  const seats = Array.from({ length: 9 }, (_, place) => ({ place, kind: 'player', name: `P${place}`, left: 0, loaded: 100, isHere: true, isOut: false, isLetGo: false })), room = { me: 3, host: 1, seats, phase: 'playing', game: 1, watch: 0, slow: [], held: { reason: 'pause', slots: [], left: 165_000 }, values: new Map() }
+  const lobby = { room: null, isLost: false, setup: { game: 1, seats }, closed: null, speed: 1, progress: { ran: 9, closed: 9 }, step() {}, events: () => [], tell() {} }
+  const engine = new LANRoom(lobby as unknown as Lobby), inner = engine as unknown as { m_room: unknown; countDown(isNews: boolean): void }
+  const says = (me: number, seconds: number, isNews = false): string => {
+    now += seconds * 1000
+    inner.m_room = { ...room, me }
+    inner.countDown(isNews)
+    return engine.getWithout()
+  }
+  assert.deepEqual([says(3, 0, true), says(3, 20), says(1, 40, true)], ['Paused by P1. 2:45', 'Paused by P1. 2:25', 'Paused by P1. 1:45 Shift P to go on.'])
 })

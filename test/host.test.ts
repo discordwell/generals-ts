@@ -296,7 +296,7 @@ test('among more than eight the host alone has a pause, twice and no longer than
   assert.equal(isPaused(), false)
   company.tell({ kind: 'pause', is: true })
   company.wait(2)
-  assert.equal(isPaused(), true)
+  assert.ok(isPaused() && company.room.held!.left > 175_000 && company.room.held!.left <= 180_000)
   company.wait(100)
   company.tell({ kind: 'pause', is: false })
   company.wait(2)

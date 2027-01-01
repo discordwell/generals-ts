@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 21
+export const PROTOCOL = 22
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -108,6 +108,8 @@ export interface Held {
   reason: 'behind' | 'gone' | 'pause'
   /** The slots for whom the clock stands still. With a pause those who have not asked to go on. */
   slots: readonly number[]
+  /** Of a pause: so many milliseconds later it ends by itself. 0: when those who play want it. */
+  left: number
 }
 /** What those who play beside a room know of it. */
 export interface Main {
@@ -190,7 +192,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 const head = {
-  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value })), back: orNull(uint), changes: uint, values,
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots, left: uint })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, beside: orNull(uint), main: orNull(record({ code: name, isPlaying: flag, isMany: flag, starts: value })), back: orNull(uint), changes: uint, values,
 }
 export const roomHead = record(head)
 export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me })
