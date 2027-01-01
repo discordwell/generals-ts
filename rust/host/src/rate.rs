@@ -1,5 +1,5 @@
-//! How many steps the engine makes in a second of a match. The clock is never slowed: when this machine cannot make sixty steps in a second of them all go on with thirty from the same step on, which costs half and lasts as long and is as fast (xfer/src/rate.rs), and with sixty again
-//! when there is room for them.
+//! How many steps the engine makes in a second of a match. When this machine cannot make sixty, all go on with thirty from the same step on, which costs less, lasts as long and is as fast (xfer/src/rate.rs), and with sixty again when there is room for them. When thirty are too many as
+//! well nothing else gives way, and the clock falls behind.
 
 use std::collections::VecDeque;
 use std::time::Duration;

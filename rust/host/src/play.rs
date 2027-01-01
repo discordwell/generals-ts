@@ -941,7 +941,7 @@ impl Play {
             self.ends()
         }
     }
-    /// The clock is never slowed. When this machine cannot make all steps they are half as many for everybody, and on the second machine from the same one on. A match of the past has its own.
+    /// When this machine cannot make all steps they are half as many for everybody, and on the second machine from the same one on. A match of the past has its own.
     fn changeRate(&mut self, rate: u32) {
         if self.script.is_some() {
             return;
