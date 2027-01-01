@@ -91,7 +91,6 @@ All of it is for the eye: nobody sees more or less of the enemy by it. It comes 
 - **In the air** (`enhance_powder.rs`). Who drives over snow draws powder behind him, a large gun blows it off the ground before its mouth, a blast throws it up and leaves steam, a tree near by loses what it carried, and soldiers near the camera have breath before their mouths. There are 1,400 puffs at most, and in a crowd each vehicle throws up fewer.
 - **Blasts** leave holes (`enhance_holes.rs`) wherever the original lays a scorch mark: melted down to the black earth, with a rim and rays of soot. They are drawn into a picture of their own first, as the tracks of vehicles are, and the ground reads it. In the bed of a track the light is blue, since a low sun does not get there, and here and there the earth comes through.
 - **Ice** lies at the shores (`ICE`), with step 4 of the light, where water mirrors.
-
 - **Soldiers** have a darker spot at their feet than in the original (`DEEPER`), since the snow around them is brighter than it was.
 
 `?enhance=800324` is without what it does to form, things and air, for whoever measures. `CLEAR`, `BRIGHT`, `BLUE` and `VEIL` in `enhance_snow.rs` say how far each goes.

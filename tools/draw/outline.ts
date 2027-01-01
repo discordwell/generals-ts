@@ -6,6 +6,7 @@
 // With --grounds in place of --map the units stand on each of the grounds that we have drawn ourselves, one after the other, on a level map that is made for it (grounds.ts), or on those that --grounds sand,snow says, and --time day,evening,night
 // says by which light. --colours gives them the colours of all eight armies by turns, others on each ground. Behind the units stands what the ground itself is like.
 //
+// --driven: thirty tanks have driven to and fro over the place before, so the units stand between their tracks, as in a battle.
 // --models with an empty folder leaves our own models out, so that the same units stand on both sides.
 // --enhance 320,324 counts one behind the other, each against the original. --near: each fills its place in the picture, eight of them in one, and --all takes everything that has a model, also buildings and what stands on maps: so one sees what the better graphics made worse. --part 0/4 is the
 // first of four parts of that, --only WORD,WORD2 those whose names have one of these words in them.
@@ -35,7 +36,7 @@ const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     map: { type: 'string', multiple: true }, enhance: { type: 'string' }, size: { type: 'string', default: '1440x900' }, ratio: { type: 'string', default: '1' }, art: { type: 'string' }, models: { type: 'string' }, out: { type: 'string', default: '.audit/outline' },
-    grounds: { type: 'string' }, time: { type: 'string', default: 'day' }, colours: { type: 'boolean', default: false },
+    grounds: { type: 'string' }, time: { type: 'string', default: 'day' }, colours: { type: 'boolean', default: false }, driven: { type: 'boolean', default: false },
     near: { type: 'boolean', default: false }, all: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, only: { type: 'string', default: '' },
   },
 })
@@ -122,6 +123,32 @@ function place(Engine: EngineType, first: number, { columns, rows, isNear, isAll
   G.TheTacticalView!.lookAt(at(x, y))
   here.zoom = isNear ? Math.fround(step * columns / 464) : 0
   return next < kinds.length ? next : 0
+}
+/** Tanks around the place where the units are going to stand, each across its middle to the other side and back by another way */
+function drive(Engine: EngineType, isBack: boolean): void {
+  const { CommandSourceType, Coord3D, G, KindOfType: K, MAKE_OBJECT_STATUS_MASK, ObjectStatusTypes } = Engine, here = globalThis as unknown as { shown: import('../../src/engine/all.ts').Object[]; level: { x: number; y: number }; seen?: Set<string> }
+  const { x, y } = here.level, logic = G.TheGameLogic as unknown as { m_isInUpdate: boolean }, COUNT = 30
+  const at = (k: number): import('../../src/engine/all.ts').Coord3D => {
+    const turn = (2 * Math.PI * k) / COUNT, place = [x + 270 * Math.cos(turn), y + 170 * Math.sin(turn)].map(Math.fround) as [number, number]
+    return new Coord3D(...place, G.TheTerrainLogic!.getGroundHeight(...place))
+  }
+  if (!isBack) {
+    for (const object of here.shown) G.TheGameLogic!.destroyObject(object)
+    here.seen = undefined
+    Object.assign(G.TheVictoryConditions!, { UPDATE() {} }) // It takes longer than one of the players lives.
+    G.TheWritableGlobalData!.m_makeTrackMarks = true
+    let tank = G.TheThingFactory!.firstTemplate()
+    while (tank && !(tank.isKindOf(K.KINDOF_VEHICLE) && tank.isBuildableItem() && tank.getCrusherLevel() > 0 && tank.isKindOf(K.KINDOF_CAN_ATTACK) && !tank.isKindOf(K.KINDOF_AIRCRAFT))) tank = tank.friend_getNextTemplate()
+    logic.m_isInUpdate = true
+    here.shown = Array.from({ length: COUNT }, () => G.TheThingFactory!.newObject(tank!, G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam())!)
+    here.shown.forEach((object, k) => {
+      object.setStatus(MAKE_OBJECT_STATUS_MASK(ObjectStatusTypes.OBJECT_STATUS_NO_ATTACK))
+      object.setPosition(at(k))
+      object.setOrientation(Math.fround((2 * Math.PI * k) / COUNT - Math.PI))
+    })
+    logic.m_isInUpdate = false
+  }
+  here.shown.forEach((object, k) => object.getAIUpdateInterface()?.aiMoveToPosition(at(isBack ? k + 4 : k + 13), CommandSourceType.CMD_FROM_AI))
 }
 /** Goes near, which holds only as long as the logic stands still. Where they stand in the picture */
 function look(Engine: EngineType): Spot[] {
@@ -372,6 +399,14 @@ for (const { map, maps, time, fields } of places) {
     for (const field of fields) {
       const title = field ? `${field} by ${time}` : map, found = enhances.map(enhance => ({ enhance, units: [] as Unit[], grounds: [] as [Ground, Ground][] }))
       const which: Which = { columns: COLUMNS, rows: ROWS, isNear: values.near, isAll: values.all, part, parts, words: values.only.split(',').filter(Boolean), level: field ? middleOfField(field) : null, colours: values.colours ? (field ? FIELDS.indexOf(field) : 0) : -1 }
+      if (values.driven) {
+        await run(place, 0, which)
+        for (const isBack of [false, true]) {
+          await run(drive, isBack)
+          // Only what somebody sees leaves a track.
+          for (let i = 0; i < 40; i++) await game.until((await game.frame()) + 10)
+        }
+      }
       for (let first = 0, number = 0; number === 0 || first > 0; number++) {
         await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)') // No longer than that, or one of the players loses meanwhile.
         first = await run(place, first, which)
