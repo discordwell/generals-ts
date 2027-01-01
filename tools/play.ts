@@ -79,6 +79,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   browser?: 'chromium' | 'firefox' | 'webkit'
   /** Chromium alone: the graphics card of this machine draws. */
   hasCard?: boolean
+  /** With a window, which needs a screen, or xvfb-run: only there a tab behind another one is hidden. */
+  hasWindow?: boolean
   /** Chromium alone: more pictures than the screen shows. With `fast` the game then goes as fast as the machine. */
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
@@ -147,8 +149,8 @@ export interface Game {
   state(): Promise<string>
   windows(): Promise<WindowPlace[]>
   times(): Promise<string>
-  /** Megabytes behind a garbage collection: objects of the worker, the buffers of its typed arrays, and both of the page. Chromium alone. */
-  memory(): Promise<{ objects: number; buffers: number; page: number } | null>
+  /** Megabytes behind a garbage collection: objects of the worker, or of the one that draws, the buffers of its typed arrays, and both of the page. Chromium alone. */
+  memory(isScreen?: boolean): Promise<{ objects: number; buffers: number; page: number } | null>
   /** Of the worker, or of the one that draws, for so many seconds or as long as this work takes. Only from Chromium. */
   profile(time: number | (() => Promise<unknown>), isScreen?: boolean): Promise<Profile | null>
   shot(file: string): Promise<void>
@@ -321,7 +323,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -333,13 +335,13 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   }
   if (enhance) address.searchParams.set('enhance', enhance)
   if (hasCard && browser !== 'chromium') throw new Error('Only Chromium is known to take the graphics card without a window.')
-  const launched = await { chromium, firefox, webkit }[browser].launch({
+  const launched = await { chromium, firefox, webkit }[browser].launch({ headless: !hasWindow, ...{
     // Without `channel` it is a smaller Chromium, which never asks for a card.
     chromium: { ...(hasCard && { channel: 'chromium' }), args: [...(hasCard ? CARD_WAYS[process.platform] ?? [] : ['--enable-unsafe-swiftshader']), '--autoplay-policy=no-user-gesture-required', ...(isUnlimited ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : [])] },
     // Firefox gives no WebGL 2 on a machine without a graphics card, unless it is told to.
     firefox: { firefoxUserPrefs: { 'webgl.force-enabled': true }, env: { ...process.env, LIBGL_ALWAYS_SOFTWARE: '1' } as Record<string, string> },
     webkit: {},
-  }[browser])
+  }[browser] })
   const context = await launched.newContext({ viewport: { width: width / ratio, height: height / ratio }, deviceScaleFactor: ratio })
   const page = await context.newPage()
   page.on('console', message => onMessage(message.text()))
@@ -418,14 +420,14 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
     await session.detach()
     return result
   }
-  const memory = (): Promise<{ objects: number; buffers: number; page: number } | null> => debug(async (letter, session) => {
+  const memory = (isScreen = false): Promise<{ objects: number; buffers: number; page: number } | null> => debug(async (letter, session) => {
     await letter('HeapProfiler.collectGarbage')
     const { usedSize = 0, backingStorageSize = 0 } = await letter('Runtime.getHeapUsage')
     await session.send('HeapProfiler.collectGarbage')
     const own = (await session.send('Runtime.getHeapUsage')) as { usedSize: number; backingStorageSize?: number }
     const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
     return { objects: megabytes(usedSize), buffers: megabytes(backingStorageSize), page: megabytes(own.usedSize + (own.backingStorageSize ?? 0)) }
-  })
+  }, isScreen)
   const profile = (time: number | (() => Promise<unknown>), isScreen = false): Promise<Profile | null> => debug(async letter => {
     await letter('Profiler.enable')
     await letter('Profiler.setSamplingInterval', { interval: 200 })

@@ -7,6 +7,7 @@ import type { Connection } from '../src/net/member.ts'
 import { GAME, PROTOCOL, SLOTS, TOURNAMENT, type UpLetter, upLetter, upPacket, USUAL_SLOTS } from '../src/net/protocol.ts'
 import { Relay } from '../src/net/relay.ts'
 import { Inflow } from '../src/net/streams.ts'
+import { awakeClock } from '../tools/relay/awake.ts'
 
 /** A room with so many players over lines that lose packets, or none. */
 class Table {
@@ -357,6 +358,35 @@ test('whoever has used up his time in the whole game is no longer waited for', (
   const frame = table.frame()
   away(table, 1, 10)
   assert.ok(table.frame() - frame > 260, `${table.frame() - frame} frames`)
+})
+
+test('when the machine of the relay has slept the game goes on, and nobody has lost his time or his place by that', () => {
+  const table = new Table(3), { world, relay } = table, awake = awakeClock(() => world.now), { step, open, receive, closed } = relay
+  let wakes = 0
+  const sleeps = (): boolean => world.now < wakes
+  // As tools/relay/rooms.ts has it. What comes while the machine sleeps nobody hears.
+  relay.step = now => {
+    if (sleeps()) return wakes
+    const at = awake()
+    return step.call(relay, at) - at + now
+  }
+  relay.open = (connection, address) => void (sleeps() || open.call(relay, connection, address, awake()))
+  relay.receive = (connection, packet) => void (sleeps() || receive.call(relay, connection, packet, awake()))
+  relay.closed = connection => void (sleeps() || closed.call(relay, connection, awake()))
+  table.robots[0]!.client.tell({ kind: 'wait', wait: TOURNAMENT })
+  table.wait(1)
+  table.start()
+  table.robots[2]!.isStopped = true
+  table.robots[2]!.client['line']!.close()
+  table.wait(5)
+  wakes = world.now + 20 * 60_000
+  table.wait(20 * 60 + 1)
+  table.robots[2] = new Robot(world, table.page(table.tokens[2]!), {}, 0)
+  const frame = table.frame()
+  table.wait(40)
+  assert.deepEqual(table.robots.map(({ client }) => client.closed), [null, null, null])
+  assert.deepEqual(changesOf(table.robots[0]!), [])
+  assert.ok(table.frame() - frame > 500, `${table.frame() - frame} frames`)
 })
 
 test('in a tournament whoever is gone for too long has lost, but not sooner because the others want it, and he can see the rest', () => {

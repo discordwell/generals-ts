@@ -10,6 +10,7 @@ import { closeWith } from '../../src/net/member.ts'
 import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
+import { awakeClock } from './awake.ts'
 import type { Disk } from './shelf.ts'
 import { isUpgrade, WebSocketLine } from './websocket.ts'
 
@@ -45,6 +46,8 @@ export class Rooms {
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
+  /** Of the relay. The lines have that of the machine: after a sleep those are dead on which nothing has come. */
+  private readonly now = awakeClock()
 
   constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, tell = null }: RoomsOptions = {}) {
     const relay = this.relay = new Relay(randomBytes, {}, sign)
@@ -65,14 +68,14 @@ export class Rooms {
     setInterval(() => this.listing?.step(performance.now()), 200).unref()
   }
   private step(): void {
-    const now = performance.now()
-    setTimeout(() => this.step(), Math.max(1, this.relay.step(now) - performance.now())).unref()
+    const now = this.now()
+    setTimeout(() => this.step(), Math.max(1, this.relay.step(now) - this.now())).unref()
   }
 
   /** There running games are kept from now on, and those that are there already stand again: so many. Nobody may have come yet. */
   keepIn(disk: Disk): number {
     this.relay.shelf = disk
-    return disk.bringBack(this.relay, performance.now())
+    return disk.bringBack(this.relay, this.now())
   }
   /** They play the matches of rooms with Anti-maphack, and the lines of guests are led on to them. */
   letPlay(machines: PlayingMachines): void {
@@ -103,9 +106,8 @@ export class Rooms {
     listing.open(line, this.addressOf(request))
   }
   private open(request: IncomingMessage, socket: Socket, head: Buffer): void {
-    const { relay, lines } = this
-    const now = (): number => performance.now()
-    const line = new WebSocketLine(request, socket, head, LARGEST_MESSAGE + 1000, now())
+    const { relay, lines, now } = this
+    const line = new WebSocketLine(request, socket, head, LARGEST_MESSAGE + 1000, performance.now())
     const { connection, isFirst } = this.bundles.join(line, request.url!)
     lines.add(line)
     line.onGone = () => {

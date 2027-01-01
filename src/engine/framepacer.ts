@@ -165,7 +165,8 @@ export class FramePacer {
     }
     if (this.m_isElsewhere) {
       const due = Math.max(1, Math.floor(this.m_pendingFrames + 0.05))
-      this.m_pendingFrames -= due
+      // Rounds without a limit run frames that are not due yet. When the clock counts again it does not wait until their time has come.
+      this.m_pendingFrames = Math.max(-1, this.m_pendingFrames - due)
       this.m_ranAt = this.m_now - this.m_pendingFrames * this.m_frameLasts
       this.m_phase = 1
       this.m_ranFrames = due
