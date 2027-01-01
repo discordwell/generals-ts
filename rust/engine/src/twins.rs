@@ -491,7 +491,7 @@ mod kind {
     pub const SCRIPT: u32 = 16;
     pub const NAMED: u32 = 20;
     pub const UPLINK: u32 = 17;
-    pub const GRID: u32 = 20;
+    pub const GRID: u32 = 21;
     pub const RADAR: u32 = 18;
     // src/rust/dying.ts
     pub const SMOKE: u32 = 30;
