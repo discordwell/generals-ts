@@ -51,13 +51,13 @@ pub struct Stand {
 /// What comes from the first machine, read on a thread of its own
 struct Line {
     entries: Receiver<(Vec<u8>, Instant)>,
-    /// For what goes the other way. One at a time, and each of them whole
-    socket: Arc<Mutex<TcpStream>>,
+    /// For what goes the other way. One at a time, and each of them whole. None in a page: there the relay stands between the two, and has what both say.
+    socket: Option<Arc<Mutex<TcpStream>>>,
 }
 impl Line {
     /// Beside everything else: a state takes a while.
     fn say(&self, entry: impl FnOnce() -> Option<Entry> + Send + 'static) {
-        let socket = self.socket.clone();
+        let Some(socket) = self.socket.clone() else { return };
         std::thread::spawn(move || {
             if let Some(entry) = entry()
                 && let Ok(mut socket) = socket.lock()
@@ -123,7 +123,7 @@ fn connect(address: &str, key: &str) -> std::io::Result<Line> {
             }
         }
     })?;
-    Ok(Line { entries, socket: writes })
+    Ok(Line { entries, socket: Some(writes) })
 }
 
 /// Whether the machine at this address plays a match now
@@ -220,7 +220,12 @@ impl Stand {
             net.leads(false);
             ours.sendAway(&net);
             let line = self.connect();
-            let found = if line.is_none() && first.is_none() { Log::again(&self.save).map_err(|error| error.to_string())? } else { None };
+            // In a page the match lies here in any case, as far as the relay has it.
+            let found = if (line.is_none() || cfg!(target_family = "wasm")) && first.is_none() {
+                Log::again(&self.save).map_err(|error| error.to_string())?
+            } else {
+                None
+            };
             let leads = match (line, found, first.take()) {
                 (None, None, None) => {
                     first = self.wait(&net, &mut ours);
@@ -286,8 +291,20 @@ impl Stand {
     fn place(&self) -> Place<'_> {
         Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
     }
+    #[cfg(not(target_family = "wasm"))]
     fn connect(&self) -> Option<Line> {
         connect(self.other.as_ref()?, &self.key).ok()
+    }
+    #[cfg(target_family = "wasm")]
+    fn connect(&self) -> Option<Line> {
+        crate::net::entries().map(|entries| Line { entries, socket: None })
+    }
+    /// The relay has said who leads, so nobody needs to knock first.
+    fn isSure(&self) -> bool {
+        #[cfg(target_family = "wasm")]
+        return crate::net::leads();
+        #[cfg(not(target_family = "wasm"))]
+        false
     }
     /// Nobody plays: whoever comes meanwhile hears that it is too early. Gives the match that the relay wants.
     fn wait(&self, net: &Net, ours: &mut Ours) -> Option<Next> {
@@ -401,6 +418,9 @@ impl Stand {
                         if own.follower.hasParted {
                             // One of the two has a fault, and nobody knows which. The one that plays is right.
                             println!("the sums differ before step {}: takes the whole match anew", own.follower.step);
+                            if cfg!(target_family = "wasm") {
+                                return Err("this page has come to another state than the one that leads".into());
+                            }
                             line = self.connect();
                             break;
                         }
@@ -441,7 +461,7 @@ impl Stand {
                 }
             }
             let (knocks, here, isAny) = own.knocks(Instant::now());
-            if knocks * 2 > here || isAny && (here == 0 || heardAt.elapsed() > LONG) {
+            if self.isSure() || knocks * 2 > here || isAny && (here == 0 || heardAt.elapsed() > LONG) {
                 println!("goes on with the match at step {}: {knocks} of {here} have come here", own.follower.step);
                 let Some(Beside { follower, log, .. }) = beside.take() else { continue };
                 let before = follower.before();

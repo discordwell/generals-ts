@@ -55,6 +55,10 @@ const STREAMS: Duration = Duration::from_secs(10);
 /// So many steps lie between two sums that the second machine compares, and seconds between two states that are kept.
 const SUMS: u32 = 600;
 pub const SAVES: u32 = 60;
+/// A page that plays and has none beside it: each goes to the relay, and who goes on from there has to play everything behind the last one again.
+const SAVES_ALONE: u32 = if cfg!(target_family = "wasm") { 30 } else { SAVES };
+/// So often in a second it is written down how far the match has come when nobody has ordered anything. The second machine takes the first one for dead when it hears nothing. Of a page the relay knows that without it, and keeps what is written.
+const RAN: u32 = if cfg!(target_family = "wasm") { 5 } else { 30 };
 
 /// Nobody looks at less than some of the map.
 pub fn viewOf(View { x, y, across, up }: View) -> seen::View {
@@ -885,7 +889,7 @@ impl Play {
         }
         self.seeWhatIsSaved();
         // The second machine does it where there is one, and the clock here waits for nothing.
-        if step.is_multiple_of(SAVES * self.setup.steps) && step > 0 && !hasFriends && self.log.is_some() {
+        if step.is_multiple_of(SAVES_ALONE * self.setup.steps) && step > 0 && !hasFriends && self.log.is_some() {
             self.save()
         }
         // At a moment that both can count in.
@@ -922,7 +926,7 @@ impl Play {
         let stands = self.changed();
         if !orders.is_empty() || !stands.is_empty() {
             self.write(&Entry::Step { step, stands, orders: orders.clone() })
-        } else if step.is_multiple_of(self.setup.steps / 30) {
+        } else if step.is_multiple_of(self.setup.steps / RAN) {
             self.write(&Entry::Ran(step))
         }
         crate::faults::step(&mut self.game, self.log.as_ref().map(Log::folder), step, &orders);

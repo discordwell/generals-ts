@@ -1,0 +1,348 @@
+// Pages that work a match out for their room (src/host/machine.ts), as the relay sees them. For a room such a page is a machine like any other: machines.ts says to it what to play and hears how it stands. What differs is that the page calls, that the lines of the guests end
+// here and go on over its own, and that it may be gone at any moment: a player closes his tab. So the relay keeps what the page writes down of the match, without reading it, and when the page is gone another one of the room goes on from there.
+
+import type { IncomingMessage } from 'node:http'
+import type { Socket } from 'node:net'
+import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
+import { toMachine } from '../../src/net/machines.ts'
+import { type FromPage, fromPage, LANES, LARGE_PIECE, MOST_SAID, PAGE_HOST, type ToPage, toPage } from '../../src/net/pagehost.ts'
+import type { Hears, Way } from './called.ts'
+import { WebSocketLine } from './websocket.ts'
+
+/** Milliseconds: so long a line that has broken off may take to come back, so long a page may say nothing, until another one goes on with the match, and between two looks. */
+const BACK = 700, SILENT = 3500, LOOKS = 100
+/** The same where another page has played along: to change costs less than to wait then. */
+const BACK_TO_SECOND = 250
+/** So long after one page has begun another one begins to play along. */
+const FOLLOWS = 5000
+/** A page whose program has run for so long without a fault begins to count anew. */
+const STEADY = 90_000
+/** So many states of a match stay: the newest one may be spoilt. */
+const STATES = 2
+/** So much may lie here of one match. */
+const MOST_OF_MATCH = 1 << 26
+/** The longest message of a guest: LARGEST_UP in rust/host/src/form.rs */
+const OF_GUEST = 0x8000
+export const MOST_OF_PAGE = MOST_SAID + 1000
+
+interface Kept { isPacked: boolean; pieces: Uint8Array[]; size: number }
+
+/** One page that can play. */
+class Page {
+  readonly code: string
+  readonly token: string
+  readonly life: number
+  readonly threads: number
+  readonly lanes: (WebSocketLine | null)[] = Array.from({ length: LANES }, () => null)
+  heardAt: number
+  goneAt: number | null = null
+  match: PageMatch | null = null
+  private readonly now: () => number
+
+  constructor(code: string, token: string, life: number, threads: number, now: () => number) {
+    this.now = now
+    this.heardAt = now()
+    this.code = code
+    this.token = token
+    this.life = life
+    this.threads = threads
+  }
+  get isHere(): boolean { return this.lanes.some(line => line) && this.now() - this.heardAt < SILENT }
+  say(what: ToPage, lane = 0): void { (this.lanes[lane] ?? this.lanes.find(line => line))?.send(toBytes(toPage, what)) }
+  file(name: string, { isPacked, pieces, size }: Kept): void {
+    const bytes = joined(pieces)
+    for (let at = 0; at === 0 || at < size; at += LARGE_PIECE) this.say({ kind: 'file', name, isPacked, size, at, bytes: bytes.subarray(at, at + LARGE_PIECE) })
+  }
+}
+
+/** A match that a page plays, whichever it is now. */
+export class PageMatch implements Way {
+  readonly isHere = false
+  readonly code: string
+  private readonly pages: Pages
+  private readonly hears: Hears
+  /** Who shall play it if he can, the first one first. */
+  private readonly wanted: readonly string[]
+  page: Page | null = null
+  /** It plays the match along and goes on at once when the first one is gone. It gives the states meanwhile, so the first one loses no moment for them. */
+  second: Page | null = null
+  private name = ''
+  private map = ''
+  /** What was said to the first page. As long as it has written nothing down the next one hears the same. */
+  private opening: Uint8Array[] = []
+  private missed: Uint8Array[] = []
+  private readonly files = new Map<string, Kept>()
+  private coming: { name: string; size: number; have: number; pieces: Uint8Array[] } | null = null
+  /** Who cannot, will not or is too slow. */
+  private readonly out = new Set<Page>()
+  private readonly guests = new Map<number, { line: WebSocketLine; name: string }>()
+  private count = 1
+  private tries = 0
+  private beganAt = 0
+  /** Since when nobody plays it */
+  private since: number
+  isOver = false
+
+  constructor(code: string, wanted: readonly string[], pages: Pages, hears: Hears) {
+    this.code = code
+    this.wanted = wanted
+    this.pages = pages
+    this.hears = hears
+    this.since = pages.now()
+  }
+
+  say(bytes: Uint8Array): void {
+    const what = fromBytes(toMachine, bytes)
+    if (what.kind === 'begin' || what.kind === 'saved') {
+      this.opening.push(bytes)
+      if (what.kind === 'saved') return
+      this.name = what.setup.name
+      this.map = /;M=\d\d([^;]*)/.exec(what.setup.settings)?.[1] ?? ''
+      return this.next()
+    }
+    if (what.kind === 'end') return this.close()
+    if (this.page) this.page.say({ kind: 'said', bytes })
+    else this.missed.push(bytes)
+  }
+  close(): void {
+    this.isOver = true
+    this.release(this.page)
+    this.release(this.second)
+    this.page = this.second = null
+    for (const { line } of this.guests.values()) line.close()
+    this.guests.clear()
+    this.files.clear()
+    this.pages.forget(this)
+  }
+  /** Bytes that lie here of it */
+  get size(): number { return [...this.files.values()].reduce((sum, { size }) => sum + size, 0) }
+
+  /** The line of a guest, which ends here. */
+  lead(socket: Socket, _first: unknown, request?: IncomingMessage, head: Buffer = Buffer.alloc(0), name = ''): void {
+    if (!request || this.isOver) return void socket.destroy()
+    const line = new WebSocketLine(request, socket, head, OF_GUEST, performance.now()), own = Number.parseInt(name.slice(-1), 16) % LANES
+    const number = this.count++ * LANES + own
+    this.pages.looksAfter(line, () => { if (this.guests.delete(number)) this.page?.say({ kind: 'closed', line: number }, own) })
+    this.guests.set(number, { line, name })
+    line.onMessage = bytes => this.page?.say({ kind: 'message', line: number, bytes }, own)
+    this.page?.say({ kind: 'opened', line: number, name }, own)
+  }
+
+  private release(page: Page | null): void {
+    if (!page) return
+    page.say({ kind: 'ends' })
+    page.match = null
+  }
+  /** The first one of those who can. */
+  private best(): Page | undefined {
+    const order = ({ token, threads }: Page): number => (this.wanted.includes(token) ? 1000 - this.wanted.indexOf(token) : threads)
+    return this.pages.of(this.code).filter(page => page.isHere && !page.match && !this.out.has(page)).sort((a, b) => order(b) - order(a))[0]
+  }
+  private begin(page: Page, follows: boolean): void {
+    page.match = this
+    page.goneAt = null
+    page.say({ kind: 'begins', match: this.name, map: this.map, tries: this.tries, follows })
+    for (const [name, file] of this.files) page.file(name, file)
+    page.say({ kind: 'starts' })
+  }
+  private next(): void {
+    const { second } = this, page = second ?? this.best()
+    if (!page) return
+    console.log(`a page plays match ${this.name}${this.files.size > 0 ? `, ${Math.round(this.pages.now() - this.since)} ms after the last one, ${second ? 'which it has played along' : `with ${Math.round(this.size / 1000)} kB of it`}` : ''}`)
+    this.page = page
+    this.second = null
+    this.beganAt = this.pages.now()
+    if (second) page.say({ kind: 'leads' })
+    else {
+      this.begin(page, false)
+      if (!this.files.has('match')) for (const bytes of this.opening) page.say({ kind: 'said', bytes })
+    }
+    for (const bytes of this.missed.splice(0)) page.say({ kind: 'said', bytes })
+    for (const [number, { name }] of this.guests) page.say({ kind: 'opened', line: number, name }, number % LANES)
+  }
+  /** Whoever has played it does so no more. All come anew, and say then how much they have. */
+  private loses(why: string): void {
+    console.log(`match ${this.name} has no page any more: ${why}`)
+    this.release(this.page)
+    this.page = null
+    this.coming = null
+    this.since = this.pages.now()
+    this.hears.gone()
+    for (const { line } of this.guests.values()) line.close()
+    this.guests.clear()
+    this.next()
+  }
+  private losesSecond(why: string): void {
+    console.log(`nobody plays match ${this.name} along any more: ${why}`)
+    this.release(this.second)
+    this.second = this.coming = null
+    this.page?.say({ kind: 'followed', is: false })
+  }
+  look(now: number): void {
+    if (this.name === '') return
+    const gone = ({ goneAt, heardAt }: Page): string | null => (goneAt !== null && now - goneAt > (this.second ? BACK_TO_SECOND : BACK) ? 'its line is gone' : now - heardAt > SILENT ? 'it says nothing' : null)
+    const second = this.second && gone(this.second), first = this.page && gone(this.page)
+    if (second) this.losesSecond(second)
+    if (first) this.loses(first)
+    if (!this.page) return this.next()
+    // With a state it has not to play everything from the first step on.
+    if (this.second || now - this.beganAt < FOLLOWS || !this.states[0]) return
+    this.second = this.best() ?? null
+    if (!this.second) return
+    this.begin(this.second, true)
+    this.page.say({ kind: 'followed', is: true })
+  }
+  /** The names of the states that are here, the newest first */
+  private get states(): string[] {
+    const stepOf = (name: string): number => Number(name.split('-')[1])
+    return [...this.files.keys()].filter(name => name.startsWith('state-')).sort((a, b) => stepOf(b) - stepOf(a))
+  }
+
+  hear(page: Page, what: FromPage): void {
+    if (page === this.second) {
+      if (what.kind === 'piece') this.take(page, what)
+      else if (what.kind === 'ends') {
+        this.out.add(page)
+        this.losesSecond(what.why)
+      }
+      return
+    }
+    if (page !== this.page) return
+    switch (what.kind) {
+      case 'said': return this.hears.said(what.bytes.slice())
+      case 'send': return this.guests.get(what.line)?.line.send(what.bytes)
+      case 'close': {
+        const guest = this.guests.get(what.line)
+        this.guests.delete(what.line)
+        return guest?.line.close()
+      }
+      case 'disk': return this.write(what.does, what.name, what.bytes.slice())
+      case 'piece': return this.take(page, what)
+      case 'ends':
+        if (what.why === 'fault') {
+          this.tries = this.pages.now() - this.beganAt > STEADY ? 1 : this.tries + 1
+        } else this.out.add(page)
+        return this.loses(what.why)
+    }
+  }
+  private write(does: Extract<FromPage, { kind: 'disk' }>['does'], name: string, bytes: Uint8Array): void {
+    const file = this.files.get(name)
+    if (does === 'all') this.files.clear()
+    else if (does === 'remove') this.files.delete(name)
+    else if (does === 'add' && file && !file.isPacked) {
+      if (name === 'match') this.second?.say({ kind: 'entries', bytes })
+      file.pieces.push(bytes)
+      file.size += bytes.length
+      if (file.pieces.length > 1000) file.pieces = [joined(file.pieces)]
+    } else if (does === 'cut' && file) {
+      const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true)
+      file.pieces = [joined(file.pieces).subarray(0, size)]
+      file.size = Math.min(file.size, size)
+    } else if (does === 'write' || does === 'add') this.files.set(name, { isPacked: false, pieces: [bytes], size: bytes.length })
+    if (this.size > MOST_OF_MATCH) this.close()
+  }
+  private take(page: Page, { name, size, at, bytes }: Extract<FromPage, { kind: 'piece' }>): void {
+    if (at === 0) this.coming = { name, size, have: 0, pieces: [] }
+    page.say({ kind: 'has', at })
+    const { coming } = this
+    if (!coming || coming.name !== name || coming.have !== at) return
+    coming.pieces.push(bytes.slice())
+    coming.have += bytes.length
+    if (coming.have < coming.size) return
+    this.coming = null
+    this.files.set(name, { isPacked: true, pieces: coming.pieces, size })
+    for (const old of this.states.slice(STATES)) this.files.delete(old)
+  }
+}
+
+export class Pages {
+  private readonly all = new Set<Page>()
+  private readonly matches = new Set<PageMatch>()
+  private readonly lines = new Set<WebSocketLine>()
+  /** Whether whoever has this token is in the room of this code. */
+  private readonly isIn: (code: string, token: string) => boolean
+  private readonly clock: NodeJS.Timeout
+
+  readonly now: () => number
+
+  /** `now`: milliseconds by any clock that never turns back */
+  constructor(isIn: (code: string, token: string) => boolean, now = (): number => performance.now()) {
+    this.isIn = isIn
+    this.now = now
+    this.clock = setInterval(() => this.look(), LOOKS).unref()
+  }
+  of(code: string): Page[] { return [...this.all].filter(page => page.code === code) }
+  /** Whether somebody of this room could play its next match, and who of them would: his token. */
+  freeFor(code: string, wanted: readonly string[] = []): string | null {
+    const free = this.of(code).filter(page => page.isHere && !page.match)
+    return (free.find(({ token }) => wanted.includes(token)) ?? free.sort((a, b) => b.threads - a.threads)[0])?.token ?? null
+  }
+  match(code: string, wanted: readonly string[], hears: Hears): PageMatch {
+    const match = new PageMatch(code, wanted, this, hears)
+    this.matches.add(match)
+    return match
+  }
+  forget(match: PageMatch): void { this.matches.delete(match) }
+  get size(): number { return [...this.matches].reduce((sum, { size }) => sum + size, 0) }
+  close(): void {
+    clearInterval(this.clock)
+    for (const match of [...this.matches]) match.close()
+    for (const line of this.lines) line.close()
+  }
+  /** Now and then it is asked whether anybody is at its other end, until `gone`. */
+  looksAfter(line: WebSocketLine, gone: () => void): void {
+    this.lines.add(line)
+    line.onGone = () => {
+      this.lines.delete(line)
+      gone()
+    }
+  }
+  look(): void {
+    const now = this.now()
+    for (const line of this.lines) line.look(performance.now())
+    for (const match of this.matches) match.look(now)
+    for (const page of this.all) if (!page.match && page.lanes.every(line => !line) && page.goneAt !== null && now - page.goneAt > BACK) this.all.delete(page)
+  }
+
+  /** A page has opened one of its lines. Nothing that it says counts before it has said who it is. */
+  comes(line: WebSocketLine): void {
+    let page: Page | null = null, own = 0
+    this.looksAfter(line, () => {
+      if (!page || page.lanes[own] !== line) return
+      page.lanes[own] = null
+      if (page.lanes.every(line => !line)) page.goneAt = this.now()
+    })
+    line.onMessage = bytes => {
+      try {
+        const what = fromBytes(fromPage, bytes)
+        if (!page) {
+          page = this.greet(what)
+          if (!page || what.kind !== 'hello') return line.close()
+          own = what.lane
+          const old = page.lanes[own]
+          page.lanes[own] = line
+          old?.close()
+          page.goneAt = null
+          line.isOurs = true
+          line.waiting = MOST_OF_MATCH
+        }
+        page.heardAt = this.now()
+        if (what.kind === 'here') page.say({ kind: 'here' }, own)
+        else page.match?.hear(page, what)
+      } catch (error) {
+        if (!(error instanceof Malformed)) throw error
+        line.close()
+      }
+    }
+  }
+  private greet(what: FromPage): Page | null {
+    if (what.kind !== 'hello' || what.protocol !== PAGE_HOST) return null
+    const token = Buffer.from(what.token).toString('hex')
+    if (!this.isIn(what.code, token)) return null
+    const known = [...this.all].find(page => page.code === what.code && page.token === token && page.life === what.life)
+    if (known) return known
+    const page = new Page(what.code, token, what.life, what.threads, this.now)
+    this.all.add(page)
+    return page
+  }
+}

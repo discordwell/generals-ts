@@ -1,0 +1,301 @@
+// The computer of a player works the match of his room out for all: the program of rust/host as WebAssembly, whose lines and whose disk are the relay's (rust/host/src/{pagenet,disk}.rs). It runs in a worker of his page, or in the program of whoever hosts at home: what differs there is given to it.
+
+import { fromBytes, toBytes } from '../net/bytes.ts'
+import { DISK, type FromPage, fromPage, LANES, PAGE_HOST, PIECE, type ToPage, toPage } from '../net/pagehost.ts'
+import type { Letter } from '../rust/functions.ts'
+import { initialize, type Program } from '../rust/program.ts'
+
+/** What rust/hostpage gives. */
+interface Exports {
+  room(size: number): number
+  host_chance(): void
+  host_keep(name: number): void
+  host_start(threads: number, tries: number, follows: number): void
+  host_hear(word: number, line: number): void
+}
+/** Words of rust/host/src/pagenet.rs, to the program and from it */
+const OPENED = 0, MESSAGE = 1, CLOSED = 2, WAITS = 3, FOLLOWED = 4, ENTRIES = 5, LEADS = 6
+const SEND = 0
+/** The number of the line that is the relay itself */
+const RELAY = 0
+/** More random bytes than a match asks for. */
+const CHANCE = 1 << 16
+/** Milliseconds: until a line that has broken off is opened again, without a word of the relay until it is taken for dead, and between two looks. */
+const AGAIN = 300, SILENT = 6000, LOOKS = 1000
+/** So often it is looked what the lines have not taken yet, and so much of it is no reason to wait: a browser hands over what it has in its own time. */
+const DRAINS = 15, FREE = 1 << 15
+/** A state goes to the relay beside the letters, and nothing may wait behind it. So much more than at best a piece may take, in milliseconds, before there are fewer of them on the way. */
+const LATE = 30, MOST_AHEAD = 64
+
+/** So many workers the program needs beside the one that loads it: the match itself, what helps it with the rules, the letters with their helpers, and who writes a state down. */
+export const helpersFor = (threads: number): number => 1 + (threads - 1) + 1 + (Math.ceil(threads / 2) - 1) + 1
+
+export interface WhoPlays { code: string; token: Uint8Array; threads: number }
+/** What a browser and Node have each in its own way. */
+export interface Around {
+  /** A WebSocket to the relay's /host/NAME. */
+  connect(name: string): WebSocket
+  /** The program, loaded and not begun, with what it needs of this map. `said` hears what it says from any of its threads, and `failed` that it has ended. */
+  load(map: string, said: (letter: Letter) => void, failed: (error: string) => void): Promise<Program>
+  pack(bytes: Uint8Array): Promise<Uint8Array>
+  unpack(bytes: Uint8Array): Promise<Uint8Array>
+  say(what: string): void
+}
+type Begins = Extract<ToPage, { kind: 'begins' }>
+interface File { bytes: Uint8Array; isPacked: boolean }
+
+/** A program with one match in it. */
+class Running {
+  isOver = false
+  private program: Program | null = null
+  private waiting: [word: number, line: number, bytes: Uint8Array][] = []
+
+  constructor(around: Around, files: ReadonlyMap<string, File>, threads: number, { map, tries, follows }: Begins, hear: (letter: Letter) => void, failed: (error: string) => void) {
+    const fails = (error: unknown): void => {
+      if (this.isOver) return
+      this.end()
+      failed(String((error as Error).stack ?? error))
+    }
+    const begin = async (): Promise<void> => {
+      const began = performance.now()
+      const [program, all] = await Promise.all([
+        around.load(map, letter => { if (!this.isOver) hear(letter) }, fails),
+        Promise.all([...files].map(async ([name, { bytes, isPacked }]) => [name, isPacked ? await around.unpack(bytes) : bytes] as const)),
+      ])
+      if (this.isOver) return program.end()
+      this.program = program
+      initialize(program)
+      const exports = program.exports as unknown as Exports
+      const random = new Uint8Array(CHANCE)
+      for (let at = 0; at < CHANCE; at += 1 << 14) crypto.getRandomValues(random.subarray(at, at + (1 << 14)))
+      this.put(random)
+      exports.host_chance()
+      for (const [name, bytes] of all) {
+        const called = new TextEncoder().encode(name)
+        this.put(called, bytes)
+        exports.host_keep(called.length)
+      }
+      exports.host_start(threads, tries, Number(follows))
+      around.say(`the program has begun after ${Math.round(performance.now() - began)} ms, with ${all.length} files of the match`)
+      for (const [word, line, bytes] of this.waiting.splice(0)) this.tell(word, line, bytes)
+    }
+    begin().catch(fails)
+  }
+  private put(...parts: Uint8Array[]): void {
+    const { exports, memory } = this.program!
+    let at = (exports as unknown as Exports).room(parts.reduce((sum, part) => sum + part.length, 0))
+    const all = new Uint8Array(memory.buffer)
+    for (const part of parts) {
+      all.set(part, at)
+      at += part.length
+    }
+  }
+  tell(word: number, line: number, bytes: Uint8Array): void {
+    if (this.isOver) return
+    if (!this.program) return void this.waiting.push([word, line, bytes.slice()])
+    this.put(bytes)
+    ;(this.program.exports as unknown as Exports).host_hear(word, line)
+  }
+  end(): void {
+    this.isOver = true
+    this.program?.end()
+  }
+}
+
+/** The states on their way to the relay, in small pieces, and only so many at once that the letters beside them do not come later for it. */
+class Freight {
+  private readonly send: (piece: Extract<FromPage, { kind: 'piece' }>) => void
+  private file: { name: string; bytes: Uint8Array } | null = null
+  /** It waits until that one is there. A newer one takes its place. */
+  private next: { name: string; bytes: Uint8Array } | null = null
+  private sent = 0
+  private has = 0
+  private ahead = 2
+  private best = Infinity
+  private times: number[] = []
+
+  constructor(send: (piece: Extract<FromPage, { kind: 'piece' }>) => void) { this.send = send }
+  take(name: string, bytes: Uint8Array): void {
+    if (this.file) return void (this.next = { name, bytes })
+    this.file = { name, bytes }
+    this.sent = this.has = 0
+    this.times = []
+    this.go()
+  }
+  arrived(now: number): void {
+    if (!this.file || this.has >= this.sent) return
+    const took = now - this.times.shift()!
+    this.best = Math.min(this.best, took)
+    this.ahead = took > this.best + LATE ? Math.max(1, this.ahead / 2) : Math.min(MOST_AHEAD, this.ahead + 1 / this.ahead)
+    if (++this.has * PIECE < this.file.bytes.length) return this.go()
+    const { next } = this
+    this.file = this.next = null
+    if (next) this.take(next.name, next.bytes)
+  }
+  private go(): void {
+    const { name, bytes } = this.file!
+    while (this.sent - this.has < Math.floor(this.ahead) && this.sent * PIECE < bytes.length) {
+      const at = this.sent++ * PIECE
+      this.times.push(performance.now())
+      this.send({ kind: 'piece', name, size: bytes.length, at, bytes: bytes.subarray(at, at + PIECE) })
+    }
+  }
+  /** What was on its way over a line that is gone goes again. */
+  again(): void {
+    const { file, next } = this
+    this.file = null
+    this.best = Infinity
+    if (next ?? file) this.take((next ?? file)!.name, (next ?? file)!.bytes)
+    this.next = null
+  }
+}
+
+export class HostMachine {
+  private readonly around: Around
+  private readonly who: WhoPlays
+  private readonly life = crypto.getRandomValues(new Uint32Array(1))[0]!
+  private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+  private readonly lanes: (WebSocket | null)[] = Array.from({ length: LANES }, () => null)
+  private readonly told = Array.from({ length: LANES }, () => 0)
+  private readonly clocks: ReturnType<typeof setInterval>[] = []
+  private heardAt = performance.now()
+  private files = new Map<string, File>()
+  private begins: Begins | null = null
+  /** Another page leads the match that this one plays along. */
+  private follows = false
+  private running: Running | null = null
+  private isClosed = false
+  private readonly freight = new Freight(piece => this.say(piece))
+  /** It plays this match, or '' */
+  match = ''
+  onMatch: (match: string) => void = () => {}
+
+  constructor(around: Around, who: WhoPlays) {
+    this.around = around
+    this.who = who
+    for (let lane = 0; lane < LANES; ++lane) this.open(lane)
+    this.clocks.push(setInterval(() => this.look(), LOOKS), setInterval(() => this.drain(), DRAINS))
+  }
+  /** Its player goes: somebody else has to go on with the match. */
+  close(): void {
+    this.say({ kind: 'ends', why: 'goes' })
+    this.isClosed = true
+    this.stop()
+    for (const clock of this.clocks) clearInterval(clock)
+    for (const line of this.lanes) line?.close()
+  }
+
+  private open(lane: number): void {
+    if (this.isClosed) return
+    const line = this.lanes[lane] = this.around.connect(`${this.name}${lane}`), { code, token, threads } = this.who
+    line.binaryType = 'arraybuffer'
+    line.onopen = () => {
+      line.send(toBytes(fromPage, { kind: 'hello', protocol: PAGE_HOST, lane, code, token, life: this.life, threads }) as Uint8Array<ArrayBuffer>)
+      if (lane === 0) this.freight.again()
+    }
+    line.onmessage = ({ data }) => {
+      this.heardAt = performance.now()
+      this.hear(fromBytes(toPage, new Uint8Array(data as ArrayBuffer)), lane)
+    }
+    line.onclose = line.onerror = () => {
+      if (this.lanes[lane] !== line) return
+      this.lanes[lane] = null
+      line.close()
+      setTimeout(() => this.open(lane), AGAIN)
+    }
+  }
+  private say(what: FromPage, lane = 0): void {
+    const line = [this.lanes[lane], ...this.lanes].find(line => line?.readyState === WebSocket.OPEN)
+    line?.send(toBytes(fromPage, what) as Uint8Array<ArrayBuffer>)
+  }
+  private look(): void {
+    this.say({ kind: 'here' })
+    if (performance.now() - this.heardAt < SILENT) return
+    this.heardAt = performance.now()
+    for (const line of this.lanes) line?.close()
+  }
+  /** What a line has not taken yet the program has to know: it writes no letters for whoever is behind it meanwhile. */
+  private drain(): void {
+    if (!this.running) return
+    this.lanes.forEach((line, lane) => {
+      const waits = line && line.bufferedAmount > FREE ? line.bufferedAmount : 0
+      if (waits === this.told[lane]) return
+      this.told[lane] = waits
+      this.running!.tell(WAITS, lane, new Uint8Array(Uint32Array.of(waits).buffer))
+    })
+  }
+
+  private hear(what: ToPage, lane: number): void {
+    switch (what.kind) {
+      case 'begins':
+        this.stop()
+        this.begins = what
+        return
+      case 'file': {
+        const { name, isPacked, size, at, bytes } = what
+        if (at === 0) this.files.set(name, { bytes: new Uint8Array(size), isPacked })
+        this.files.get(name)?.bytes.set(bytes, at)
+        return
+      }
+      case 'starts': {
+        if (!this.begins) return
+        const { match, follows } = this.begins, running: Running = new Running(this.around, this.files, this.who.threads, this.begins, letter => this.takes(letter), error => {
+          this.around.say(`the program has ended: ${error}`)
+          if (this.running !== running) return
+          this.stop()
+          this.say({ kind: 'ends', why: 'fault' })
+        })
+        this.running = running
+        this.follows = follows
+        this.files = new Map()
+        this.onMatch(this.match = match)
+        return
+      }
+      case 'entries': return this.running?.tell(ENTRIES, RELAY, what.bytes)
+      case 'leads':
+        this.follows = false
+        return this.running?.tell(LEADS, RELAY, new Uint8Array())
+      case 'followed': return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())
+      case 'ends': return this.stop()
+      case 'said': return this.running?.tell(MESSAGE, RELAY, what.bytes)
+      case 'opened': return this.running?.tell(OPENED, what.line, new TextEncoder().encode(what.name))
+      case 'message': return this.running?.tell(MESSAGE, what.line, what.bytes)
+      case 'closed': return this.running?.tell(CLOSED, what.line, new Uint8Array())
+      case 'has': return this.freight.arrived(performance.now())
+      case 'here': return
+    }
+    void lane
+  }
+  private stop(): void {
+    this.running?.end()
+    this.running = null
+    this.files = new Map()
+    if (this.match !== '') this.onMatch(this.match = '')
+  }
+
+  /** What the program says, from any of its threads */
+  private takes([kind, data]: Letter): void {
+    if (kind === 'lines') this.leadOn(data)
+    else if (kind === 'disk') this.writeDown(data)
+  }
+  private leadOn(data: Uint8Array): void {
+    const view = new DataView(data.buffer, data.byteOffset, data.length)
+    for (let at = 0; at < data.length;) {
+      const word = data[at]!, line = view.getUint32(at + 1, true), size = view.getUint32(at + 5, true), bytes = data.subarray(at + 9, at + 9 + size)
+      at += 9 + size
+      if (line === RELAY) this.say({ kind: 'said', bytes })
+      else this.say(word === SEND ? { kind: 'send', line, bytes } : { kind: 'close', line }, line % LANES)
+    }
+  }
+  private writeDown(data: Uint8Array): void {
+    const does = DISK[data[0]!]!, end = 2 + data[1]!, name = new TextDecoder().decode(data.subarray(2, end)), bytes = data.subarray(end)
+    // Which states stay the relay decides, since it has them only when they are whole there.
+    if (!name.startsWith('state-')) {
+      // What both pages write down the relay has from the one that leads.
+      if (!this.follows) this.say({ kind: 'disk', does, name, bytes })
+      return
+    }
+    const { running } = this
+    if (does === 'write') void this.around.pack(bytes).then(packed => { if (this.running === running) this.freight.take(name, packed) })
+  }
+}

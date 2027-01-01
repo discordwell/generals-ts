@@ -41,6 +41,8 @@ pub struct Game {
     pub second: Option<Vec<u8>>,
     /// The order that is being carried out, by its place among those of this step, or none of them: faults.rs asks for it when a step breaks off.
     pub at: Cell<usize>,
+    /// It has made no step yet.
+    isNew: bool,
 }
 /// The player's folders, as rust/page says where they are, and maps of one's own beside them
 pub fn files(maps: Option<&Path>) -> Arc<FileSystem> {
@@ -114,6 +116,7 @@ impl Game {
             players,
             info,
             at: Cell::new(usize::MAX),
+            isNew: true,
         })
     }
     /// How many steps make a second now
@@ -154,6 +157,9 @@ impl Game {
         self.war.heard(self.world.the::<Shown>().0.iter().skip(before));
         if self.world.frame.is_multiple_of(self.world.steps()) {
             self.second = Some(self.war.second(&mut self.world))
+        }
+        if std::mem::take(&mut self.isNew) {
+            crate::disk::begins(|| self.state())
         }
     }
     /// What those who watch are told of each player, for the door

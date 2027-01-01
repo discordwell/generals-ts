@@ -36,37 +36,7 @@ const ROUND: Duration = Duration::from_millis(3);
 const WAITING: usize = 1 << 20;
 const WAITING_OF_OURS: usize = 1 << 30;
 
-pub type Number = u64;
-/// An open connection, for whoever sends
-#[derive(Clone)]
-pub struct Link {
-    pub number: Number,
-    /// Bytes that the line has not taken yet
-    pub waiting: Arc<AtomicUsize>,
-    isKnown: Arc<AtomicBool>,
-}
-impl Link {
-    /// He has shown that he belongs here. `isOurs`: the second machine or the relay, whom nothing holds back.
-    pub fn know(&self) {
-        self.isKnown.store(true, Relaxed)
-    }
-}
-pub enum Event {
-    Opened {
-        link: Link,
-        path: String,
-    },
-    Message {
-        link: Number,
-        bytes: Vec<u8>,
-        at: Instant,
-    },
-    Closed {
-        link: Number,
-    },
-    /// Nothing has come: somebody in this program has something ready, and says so here.
-    Woken,
-}
+pub use crate::link::{Event, Link, Number};
 enum Job {
     Send(Number, Vec<u8>),
     Close(Number),

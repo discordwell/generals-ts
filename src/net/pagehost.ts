@@ -1,0 +1,69 @@
+// What a page that works a match out for its room (src/host/machine.ts) and the relay (tools/relay/pages.ts) say to each other. docs/hosted.md, "The computer of a player".
+//
+// The page calls, over three WebSockets side by side as every page has them. What a guest sends ends at the relay and goes on over one of the three with the number of his line, and back in the same way. What the program writes down of the match goes to the relay too, which keeps
+// it without reading it: with that another page goes on when this one is gone.
+
+import { blob, exactly, flag, message, oneOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import { MOST_SETTINGS } from './machines.ts'
+import { MOST } from './protocol.ts'
+
+/** Both sides have to have the same. It goes up with each change of a form in this file. */
+export const PAGE_HOST = 1
+/** WebSockets side by side. What comes over the one goes back over the same. */
+export const LANES = 3
+/** Bytes of a kept state that go at once. */
+export const PIECE = 1 << 12
+/** Bytes of something that goes to a page which begins: nothing else is on its way then. */
+export const LARGE_PIECE = 1 << 16
+/** The longest message: a match that begins, with the map of its host. */
+export const MOST_SAID = MOST.file + MOST_SETTINGS + (1 << 16)
+/** A file of a match, packed: its state with sixty-four armies has some MB. */
+export const MOST_KEPT = 1 << 26
+
+const name = text(24)
+/** Why a page plays no more: it has made a fault, it cannot keep up, its player goes, or it cannot even begin. */
+export const PAGE_ENDS = ['fault', 'slow', 'goes', 'cannot'] as const
+/** What the program does with a file of the match: rust/host/src/disk.rs. */
+export const DISK = ['write', 'add', 'cut', 'remove', 'all'] as const
+
+export const fromPage = message({
+  /** The first word over each of the three. `life` is another number each time the page is loaded. `threads`: what it has for the rules. */
+  hello: { protocol: uint, lane: upTo(LANES - 1), code: text(40), token: exactly(16), life: word, threads: upTo(64) },
+  /** What the program says to the relay: fromMachine of machines.ts */
+  said: { bytes: blob(MOST_SAID) },
+  send: { line: uint, bytes: blob(0x10000) },
+  close: { line: uint },
+  disk: { does: oneOf(...DISK), name, bytes: blob(MOST_SAID) },
+  /** A piece of a file that is too large for that, packed, and how large all of it is. */
+  piece: { name, size: upTo(MOST_KEPT), at: uint, bytes: blob(PIECE) },
+  ends: { why: oneOf(...PAGE_ENDS) },
+  here: {},
+})
+export const toPage = message({
+  /**
+   * It plays this match from now on, or with `follows` plays it along beside another page until it hears 'leads'. What is kept of it comes first, then `starts`. `tries`: so often it has ended by a fault, one time shortly after the other. `map`: as the settings name it, since a page
+   * may have to get its files first.
+   */
+  begins: { match: text(40), map: text(200), tries: upTo(99), follows: flag },
+  /** A piece of what is kept, or has come of the program's words for the relay before. */
+  file: { name, isPacked: flag, size: upTo(MOST_KEPT), at: uint, bytes: blob(LARGE_PIECE) },
+  starts: {},
+  /** What the page that leads has written down since, for the one that plays along. */
+  entries: { bytes: blob(MOST_SAID) },
+  /** That one is gone. */
+  leads: {},
+  /** To the page that leads: another one plays along, and gives the states. */
+  followed: { is: flag },
+  /** The match is over, or somebody else has it. */
+  ends: {},
+  /** What the relay says to the program: toMachine of machines.ts */
+  said: { bytes: blob(MOST_SAID) },
+  opened: { line: uint, name: text(40) },
+  message: { line: uint, bytes: blob(0x10000) },
+  closed: { line: uint },
+  /** So many pieces of the newest file have come. */
+  has: { at: uint },
+  here: {},
+})
+export type FromPage = ValueOf<typeof fromPage>
+export type ToPage = ValueOf<typeof toPage>

@@ -51,6 +51,8 @@ export class WebSocketLine {
   onGone: () => void = () => {}
   /** The other end is a program of ours, and may say as much as it likes. */
   isOurs = false
+  /** So much may wait for a line that takes nothing. */
+  waiting = WAITING
   private readonly socket: Socket
   private readonly most: number
   private isOpen = true
@@ -121,7 +123,7 @@ export class WebSocketLine {
     const whole = frame(kind, bytes)
     WebSocketLine.traffic.down += whole.length
     this.socket.write(whole)
-    if (this.socket.writableLength > WAITING) this.socket.destroy()
+    if (this.socket.writableLength > this.waiting) this.socket.destroy()
   }
   private take(piece: Buffer): void {
     if (!this.isOpen) return

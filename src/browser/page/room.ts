@@ -44,6 +44,8 @@ export interface Rooms {
   hasMachines: boolean
   /** And only a room whose host has the word for it gets one (pass.ts). */
   asksPass: boolean
+  /** The page of a player may work the match of its room out for all. */
+  canHost: boolean
   /** Kilobits a second in which the page came. */
   loads: number
   /** The last engine of this page has ended with an error, in this game of the room and behind this frame. */
@@ -166,7 +168,7 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   const hex = await ownWord()
   ofTab.set('seat', hex)
   const line = new URL('line', import.meta.url)
-  return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, asksPass: told('machines') === 'pass', loads: speedOfPage(), fell }
+  return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, asksPass: told('machines') === 'pass', canHost: document.querySelector('meta[name=pages-play]') !== null, loads: speedOfPage(), fell }
 }
 
 /** So many who have not come to a saved battle are called by their names. */

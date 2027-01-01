@@ -280,7 +280,12 @@ impl Ours {
     fn known(&self, kind: Kind) -> impl Iterator<Item = Number> {
         self.all.iter().filter(move |(_, it)| it.isKnown && it.kind == kind).map(|(link, _)| *link)
     }
+    /// Somebody plays the match along, keeps its states and compares the sums.
     pub fn hasFriends(&self) -> bool {
+        #[cfg(target_family = "wasm")]
+        if crate::net::isFollowed() {
+            return true;
+        }
         self.known(Kind::Friend).next().is_some()
     }
     /// For the second machine

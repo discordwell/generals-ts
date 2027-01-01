@@ -1,11 +1,10 @@
 //! A match as it is written down: how it began, the orders of each step, and now and then its whole state. Whoever has it can go on with the match, this program when it has ended in the middle, or another machine, which gets the same entries over a line.
 
 use crate::bytes::*;
+use crate::disk::{self, File};
 use crate::form::{Is, NOBODY, Ticket};
 use crate::setup::{Seat, Setup};
 use orders::{Argument, Message};
-use std::fs::{File, OpenOptions};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// The longest entry: a state
@@ -228,18 +227,13 @@ impl Log {
     /// Of a match that begins
     pub fn begin(folder: &Path, setup: &Setup) -> std::io::Result<Log> {
         Log::remove(folder)?;
-        std::fs::create_dir_all(folder)?;
-        let mut log = Log {
-            folder: folder.into(),
-            file: OpenOptions::new().create(true).append(true).open(folder.join("match"))?,
-            states: Vec::new(),
-            kept: keptOf(setup),
-        };
+        disk::create_dir_all(folder)?;
+        let mut log = Log { folder: folder.into(), file: File::open(&folder.join("match"))?, states: Vec::new(), kept: keptOf(setup) };
         log.add(&Entry::Begin(setup.clone()).write())?;
         Ok(log)
     }
     pub fn add(&mut self, entry: &[u8]) -> std::io::Result<()> {
-        self.file.write_all(&framed(entry))
+        self.file.add(&framed(entry))
     }
     /// Is whole on the disk before the oldest one goes.
     pub fn keep(&mut self, step: u32, entry: &[u8]) -> std::io::Result<()> {
@@ -249,8 +243,8 @@ impl Log {
     /// The longer part of `keep`, for a thread of its own. When it is done the log has to hear it: `isKept`.
     pub fn writeState(folder: &Path, step: u32, entry: &[u8]) -> std::io::Result<()> {
         let to = folder.join("new");
-        std::fs::write(&to, framed(entry))?;
-        std::fs::rename(to, folder.join(format!("state-{step}")))
+        disk::write(&to, framed(entry))?;
+        disk::rename(to, folder.join(format!("state-{step}")))
     }
     pub fn folder(&self) -> &Path {
         &self.folder
@@ -268,7 +262,7 @@ impl Log {
     /// What has been from this step on goes on otherwise.
     pub fn forget(&mut self, step: u32) -> std::io::Result<()> {
         for later in self.states.iter().filter(|it| **it > step) {
-            std::fs::remove_file(self.folder.join(format!("state-{later}")))?
+            disk::remove_file(self.folder.join(format!("state-{later}")))?
         }
         self.states.retain(|it| *it <= step);
         self.add(&Entry::Back(step).write())
@@ -281,19 +275,20 @@ impl Log {
         self.states.retain(|it| *it != step);
         self.states.push(step);
         while self.states.len() > self.kept {
-            std::fs::remove_file(self.folder.join(format!("state-{}", self.states.remove(0))))?
+            disk::remove_file(self.folder.join(format!("state-{}", self.states.remove(0))))?
         }
         Ok(())
     }
     pub fn remove(folder: &Path) -> std::io::Result<()> {
-        match std::fs::remove_dir_all(folder) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-            _ => Ok(()),
-        }
+        disk::remove(folder)
     }
     /// The match is over. It stays beside the folder, among the last ten, for whoever wants to see it again (`host again`): without the names of people, their tickets and that of their room. Nothing but the orders has to lie there, unless this machine has come to
     /// the match in its middle: then also the first state that it has.
     pub fn shelve(folder: &Path) -> std::io::Result<()> {
+        // A page has no disk on which it could stay.
+        if cfg!(target_family = "wasm") {
+            return Log::remove(folder);
+        }
         let past = past(folder);
         if let Ok((mut entries, _, states)) = Log::found(folder)
             && let Some(Entry::Begin(setup)) = entries.first_mut()
@@ -305,21 +300,22 @@ impl Log {
             if last > 60 * steps {
                 let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |it| it.as_secs());
                 let to = past.join(time.to_string());
-                std::fs::create_dir_all(&to)?;
+                disk::create_dir_all(&to)?;
                 entries.iter_mut().for_each(|it| match it {
                     Entry::Seat(seat) | Entry::Name(seat) => hide(seat),
                     Entry::Unseat(ticket) => *ticket = NOBODY,
                     Entry::Again { was, ticket } => (*was, *ticket) = (NOBODY, NOBODY),
                     _ => {}
                 });
-                std::fs::write(to.join("match"), entries.iter().flat_map(|it| framed(&it.write())).collect::<Vec<_>>())?;
+                disk::write(to.join("match"), entries.iter().flat_map(|it| framed(&it.write())).collect::<Vec<_>>())?;
                 if let Some(step) = states.first().filter(|_| first > 2 * steps) {
-                    std::fs::copy(folder.join(format!("state-{step}")), to.join(format!("state-{step}")))?;
+                    let name = format!("state-{step}");
+                    disk::write(to.join(&name), disk::read(folder.join(&name))?)?
                 }
-                let mut all: Vec<PathBuf> = std::fs::read_dir(&past)?.flatten().map(|it| it.path()).collect();
+                let mut all: Vec<PathBuf> = disk::names(&past)?.into_iter().map(|it| past.join(it)).collect();
                 all.sort();
                 for old in all.iter().rev().skip(PAST) {
-                    std::fs::remove_dir_all(old)?
+                    disk::remove(old)?
                 }
             }
         }
@@ -327,18 +323,17 @@ impl Log {
     }
     /// The entries that lie here as far as they are whole, so many bytes, and the steps of the states, the oldest first
     fn found(folder: &Path) -> std::io::Result<(Vec<Entry>, u64, Vec<u32>)> {
-        let bytes = std::fs::read(folder.join("match"))?;
+        let bytes = disk::read(folder.join("match"))?;
         let (mut entries, mut from) = (Vec::new(), &bytes[..]);
         while let Some(entry) = unframed(&mut from).and_then(|it| Entry::read(it).ok()) {
             if let Entry::Back(step) = entry { entries.retain(|it: &Entry| it.step().is_none_or(|it| it < step)) } else { entries.push(entry) }
         }
-        let names = std::fs::read_dir(folder)?.flatten().filter_map(|it| it.file_name().to_str()?.strip_prefix("state-")?.parse::<u32>().ok());
-        let mut states: Vec<u32> = names.collect();
+        let mut states: Vec<u32> = disk::names(folder)?.iter().filter_map(|it| it.strip_prefix("state-")?.parse().ok()).collect();
         states.sort();
         Ok((entries, (bytes.len() - from.len()) as u64, states))
     }
     pub fn state(folder: &Path, step: u32) -> Option<Entry> {
-        Log::stateIn(&std::fs::read(folder.join(format!("state-{step}"))).ok()?)
+        Log::stateIn(&disk::read(folder.join(format!("state-{step}"))).ok()?)
     }
     /// In the bytes of such a file
     pub fn stateIn(mut bytes: &[u8]) -> Option<Entry> {
@@ -346,14 +341,14 @@ impl Log {
     }
     /// The match that lies here, and whoever goes on writing it: its entries. None: there is none, or it was over.
     pub fn again(folder: &Path) -> std::io::Result<Option<(Log, Vec<Entry>)>> {
-        if !folder.join("match").exists() {
+        if !disk::exists(&folder.join("match")) {
             return Ok(None);
         }
         let (entries, size, states) = Log::found(folder)?;
         let Some(Entry::Begin(setup)) = entries.first().filter(|_| !entries.contains(&Entry::End)) else { return Ok(None) };
-        let file = OpenOptions::new().append(true).open(folder.join("match"))?;
+        let mut file = File::open(&folder.join("match"))?;
         // What was written by half goes, or nobody could read what comes behind it.
-        file.set_len(size)?;
+        file.cut(size)?;
         Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries)))
     }
     /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step. What is written down of one that goes on since another day begins with a state, and then that one is the earliest moment of it that there is.
@@ -395,7 +390,7 @@ fn hide(seat: &mut Seat) {
 fn framed(entry: &[u8]) -> Vec<u8> {
     [&(entry.len() as u32).to_le_bytes(), &(xfer::sum(entry) as u32).to_le_bytes(), entry].concat()
 }
-fn unframed<'a>(from: &mut &'a [u8]) -> Option<&'a [u8]> {
+pub fn unframed<'a>(from: &mut &'a [u8]) -> Option<&'a [u8]> {
     let mut rest = *from;
     let (size, sum) = (word(&mut rest).ok()?, word(&mut rest).ok()?);
     let entry = take(&mut rest, size as usize).ok().filter(|entry| size < MOST && xfer::sum(entry) as u32 == sum)?;

@@ -45,6 +45,7 @@ import { IdleCard } from '../../../tools/idlecard.ts'
 import { Replay } from './faultplay.ts'
 import { type GameFile, inShort } from './folders.ts'
 import { nameOfMod, opened } from './mods.ts'
+import { HostSeat } from './hostseat.ts'
 import { aside } from './lineaside.ts'
 import { packMap, unpackMap } from './ownmap.ts'
 import { mountPageMaps } from './pagemaps.ts'
@@ -420,6 +421,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
       rules = logic
     }
   }
+  hosts.share = isGenerals ? [generals, []] : [zeroHour, generals]
   const argv = ['generals', '-xres', String(width), '-yres', String(height), ...(skirmish || trial || armies ? ['-noshellmap', '-quickstart'] : []), ...words]
   starting.init_int_char(argv.length, argv)
   faults.watch()
@@ -489,6 +491,7 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
+  if (rooms.canHost) hosts.offer = code => ({ address: lineOf(code).replace(/\/line$/, ''), token })
   const waysTo = (code: string): string[] => addressesOf(lineOf(code), rooms.second, rooms.detour)
   LANRoomFile.enter = (code, name) => new Client({ connect: (ways = new Ways(waysTo(code).map(reached(abreast)))).connect, code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
@@ -512,6 +515,7 @@ function openLines(rooms: Rooms): void {
 }
 const manySeats = new ManySeats(link)
 const packs = new PackSeat(link)
+const hosts = new HostSeat()
 let hasMachines = false
 let asksPass = false
 let hasSecond = false
@@ -537,6 +541,7 @@ function tellRoom(): void {
     back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
+  hosts.look(room && !isBeside ? room.code : '')
   tellBeside(isPlaying)
   tellStream()
   const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())

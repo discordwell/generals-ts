@@ -69,6 +69,8 @@ pub fn hours(words: &Words) -> Result<(), String> {
         },
         None => 0,
     };
+    let firstState = game.state();
+    let mut lastState = firstState.clone();
     let mut door = Door::new(&mut game.world);
     door.look(&mut game.world);
     let players: Vec<u8> = game.players.iter().flatten().copied().cycle().take(words.number("viewers", 64)? as usize).collect();
@@ -112,6 +114,16 @@ pub fn hours(words: &Words) -> Result<(), String> {
             most.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
             println!("    of {whole} the one with the most events that must not get lost has, by their kinds: {:?}", most.iter().take(8).collect::<Vec<_>>());
             said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?;
+            let state = game.state();
+            let (less, shrinks) = milliseconds(|| crate::shrink::shrink(&firstState, &state));
+            let (again, stretches) = milliseconds(|| crate::shrink::unshrink(&firstState, &less));
+            let isSame = if again.as_ref() == Some(&state) { "" } else { ", AND IT IS NOT THE SAME AGAIN" };
+            println!("    without what the first state has: {} kB, {shrinks:.0} ms to shrink it and {stretches:.0} ms back{isSame}", less.len() / 1000);
+            std::fs::write(folder.join(format!("less-{}", step + 1)), less).map_err(error)?;
+            let less = crate::shrink::shrink(&lastState, &state);
+            println!("    without what the one before has: {} kB", less.len() / 1000);
+            std::fs::write(folder.join(format!("lesser-{}", step + 1)), less).map_err(error)?;
+            lastState = state;
             if isWatched {
                 println!("{}", start::memory::now())
             }

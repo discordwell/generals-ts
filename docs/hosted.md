@@ -130,6 +130,20 @@ and so none is lost and none counts twice.
 - Without a second machine the one keeps the state itself, each minute.
 - `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
 
+## The computer of a player
+
+Where nobody has a machine the page of a player can be it: the same program as WebAssembly (`rust/hostpage`), in a worker of his page or in a program in Node, and its lines go through the relay. It is being tried, and no page that is handed out has it yet: it stands behind `ONE_RUNS`, and only a page that was built after `rust/x wasm hostpage` has the program.
+
+- **The page calls** (`src/host/machine.ts`), over three WebSockets at `/host/...`, and says by its token who it is. The relay lets in who sits in the room, and chooses: the host first, then whoever has the most threads (`tools/relay/pages.ts`). To everything else such a page is a machine like any other (`src/net/machines.ts`).
+- **The lines of the guests end at the relay.** What they say goes on over the three with a number before it, and back in the same way. His own page is a guest too and gets letters like all others. But the whole match is in his computer, so he could see everything.
+- **The relay is its disk.** What the program writes down of the match, the orders and each half a minute the whole state, goes there (`rust/host/src/disk.rs`), and the relay keeps it without reading it. A state of two to eight armies has 23 MB, of which nine tenths are the map. Every page that knows how the match began can work the first state out by itself, so only what differs from it is sent (`shrink.rs`): 0.6 to 1 MB packed, in small pieces, and no more of them at once than the letters beside them allow.
+- **Another page plays along** as soon as there is a state, as the second machine does: it gets what the first one writes, keeps the states in its place and compares the sums. Nothing waits for it. When the first one closes his tab it leads after a third of a second, and the guests come anew. Without one the next page begins with what the relay has, which takes some seconds.
+- **The relay alone says who leads.** So there are never two, and nobody has to knock first. Whoever was away and comes back hears that it is over for him.
+- **A fault in the letters of one guest** ends the program here, since WebAssembly has nothing to catch it with. It begins again from the last state, like after any other fault.
+- A tab in the background is no slower: the clock of the program waits inside of WebAssembly and not by the timers of the page, which a browser slows down.
+
+`node judge/pagehost.ts FOLDER --pages 3 --kill 45 --goes 70` plays such a match with guests, kills the one that plays, and has the next one say goodbye.
+
 ## The last ten matches
 
 What was ordered in a match stays when it is over, for the last ten: in `save-past` beside the folder of `save=`, without the names of people, their tickets and the name of their room. That is all it takes to see one again, from wherever one likes, as often as one likes:

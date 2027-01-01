@@ -1,10 +1,10 @@
 //! What has stopped the engine, and whose order it was. An order that finds a fault of the rules ends the match, and the program goes on from the same step without it; but whoever knows such an order can give it again. So it is written down beside the match, and who has done it twice
 //! is not heard any more: a computer plays for him, and the others play on.
 
+use crate::disk;
 use crate::game::Game;
 use orders::Message;
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 
@@ -30,7 +30,7 @@ fn note(folder: &Path, step: u32, orders: &[Message], at: usize) -> std::io::Res
         None => (AMONG, orders.iter().map(|it| it.player).collect()),
     };
     let words: Vec<String> = [step, points].into_iter().chain(whose.into_iter().map(u32::from)).map(|it| it.to_string()).collect();
-    writeln!(std::fs::OpenOptions::new().create(true).append(true).open(file(folder))?, "{}", words.join(" "))
+    disk::File::open(&file(folder))?.add(format!("{}\n", words.join(" ")).as_bytes())
 }
 #[derive(Debug, PartialEq)]
 pub struct Fault {
@@ -39,7 +39,7 @@ pub struct Fault {
     pub players: Vec<u8>,
 }
 fn all(folder: &Path) -> Vec<Fault> {
-    let text = std::fs::read_to_string(file(folder)).unwrap_or_default();
+    let text = String::from_utf8(disk::read(file(folder)).unwrap_or_default()).unwrap_or_default();
     let fault = |line: &str| {
         let numbers: Vec<u32> = line.split(' ').filter_map(|it| it.parse().ok()).collect();
         let [step, points, ref whose @ ..] = numbers[..] else { return None };
