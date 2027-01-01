@@ -99,6 +99,8 @@ impl Flow {
         }
         self.saved += self.rate / lettersPerSecond;
         if self.saved < ENOUGH {
+            // Small letters never fill a line that bears little, and it would bear as little for ever.
+            self.isFull = true;
             return None;
         }
         Some((std::mem::take(&mut self.saved) as usize).saturating_sub(HEADS))
@@ -192,6 +194,27 @@ mod tests {
             }
         }
         (took / count, bytes / 60.0)
+    }
+    /// What happened in a match of sixty-four when its battle was saved: for the rest of it everybody had half as many letters.
+    #[test]
+    fn small_letters_go_at_each_beat_again_after_the_line_was_held_up_once() {
+        let began = Instant::now();
+        let at = |time: f64| began + Duration::from_secs_f64(time / 1000.0);
+        let (mut flow, mut answers, beat) = (Flow::new(began, 36_000.0), VecDeque::new(), 1000.0 / 15.0);
+        let mut gone = [0; 30];
+        for number in 0..450u32 {
+            let now = f64::from(number) * beat;
+            while let Some((number, _)) = answers.pop_front_if(|(_, time)| *time <= now) {
+                flow.arrived(number, 0, at(now))
+            }
+            if flow.room(at(now), 15.0).is_none() {
+                continue;
+            }
+            flow.isSent(number, 120, 2400, at(now));
+            gone[(now / 1000.0) as usize] += 1;
+            answers.push_back((number, now + if (5000.0..8000.0).contains(&now) { 300.0 } else { 30.0 }))
+        }
+        assert!(gone[..4].iter().chain(&gone[12..]).all(|it| *it >= 14), "{gone:?}");
     }
     #[test]
     fn a_thin_line_is_full_and_nothing_waits_long_in_front_of_it() {
