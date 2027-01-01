@@ -53,7 +53,7 @@ Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 pack
 ## A relay that ends
 
 The relay keeps each room in a file (`src/net/shelf.ts`, `tools/relay/shelf.ts`): the stream of the last game's frames, and the room, which is who is there and the token that gives him his place, what has been agreed on, how long each has been waited for, and who is paused or let go. No address is in it. Each frame is
-written down before anybody gets it, which costs 6 microseconds, so no player ever has a frame that the file lacks. An hour of eight players is some 2 MB. The file is deleted with the end of the room. Between two games it stands again too, for an hour.
+written down before anybody gets it, which costs 6 microseconds, so no player ever has a frame that the file lacks. An hour of eight players is some 2 MB. What somebody does in a match that is written down too, such as muting or asking for a pause, counts four times a second at most. The file is deleted with the end of the room. Between two games it stands again too, for an hour.
 
 - **When the program starts again** it reads the files, and the rooms stand as they were, with the clock still until all are there or their time is up. The pages say "Reconnecting" and try again at least every three seconds.
 - **The letters begin anew, and the game does not.** The relay knows nothing any more of the two streams of letters, tells each page so (`anew`), and hears from it how much it has of the game's stream, with a sum of all of it. When that is right the next frame is all that comes (`stands`).

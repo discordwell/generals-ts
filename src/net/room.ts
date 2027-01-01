@@ -39,12 +39,12 @@ const AWAY = 10_000
 /** All names and values of a seat and of the game, in bytes. All seats together have to fit into one letter. */
 const SEAT_VALUES = 1000
 const GAME_VALUES = 16000
-/** What a letter costs beside its bytes: more, when all others get something for it. So nobody can give more than 60 orders a second for long. */
-const COSTS: { readonly [K in UpLetter['kind']]?: number } = { chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, fill: 16_000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, want: 4000, order: 700 }
+/** What somebody who is not the host chooses, and whether he is ready, goes to all: some at once, and then four a second. So does what is written down at once while a match runs. */
+const CHOICE = 12_000
+/** What a letter costs beside its bytes: more, when all others get something for it, or he himself the whole game anew. So nobody can give more than 60 orders a second for long. */
+const COSTS: { readonly [K in UpLetter['kind']]?: number } = { mute: CHOICE, pause: CHOICE, late: 24_000, chat: 2000, rename: 16_000, move: 16_000, slots: 4000, slot: 4000, fill: 16_000, watch: 4000, wait: 4000, lock: 4000, renew: 48_000, want: 4000, order: 700 }
 /** Each byte of an order goes to everybody. Where more than so many are in the room it costs so many times more, so that one who gives as much as he can never takes more than some 3 Mbit a second of a host's line. People give less than a kilobyte. */
 const HEARERS = 8
-/** What somebody who is not the host chooses, and whether he is ready, goes to all: some at once, and then four a second. */
-const CHOICE = 12_000
 const CHEAP = 100
 /** What changes all the time and is kept too, such as how long somebody has been gone, is kept again after so many milliseconds. */
 const KEEPS = 5000
@@ -495,7 +495,7 @@ export class RelayRoom {
       if (!block) return
       const letter = fromBytes(upLetter, block)
       member.owesConfirm = true
-      const isChoice = member.seat.place !== this.host && ((letter.kind === 'set' && !FACTS.has(letter.name)) || letter.kind === 'ready')
+      const isChoice = member.seat.place !== this.host && ((letter.kind === 'set' && (this.phase !== 'room' || !FACTS.has(letter.name))) || letter.kind === 'ready')
       member.pay(block.length * (letter.kind === 'piece' ? 1 / 16 : letter.kind === 'order' ? Math.max(1, this.members.length / HEARERS) : 1) + (isChoice ? CHOICE : COSTS[letter.kind] ?? CHEAP))
       this.hear(member, letter, now)
     }
@@ -1003,10 +1003,11 @@ export class RelayRoom {
   private keep(now: number): void {
     const { shelf, game, code: name } = this
     if (!shelf || (!this.kept && now < this.keepsAt)) return
-    // Another game, another code, or many small changes: then all of it is written anew.
-    const isOther = this.kept !== null && (this.kept.game !== (game?.number ?? 0) || this.kept.name !== name || this.kept.changes > KEPT_CHANGES)
+    const length = game?.stream.length ?? 0
+    // Another game, another code, or so many small changes that they are more than the game: then all of it is written anew.
+    const isOther = this.kept !== null && (this.kept.game !== (game?.number ?? 0) || this.kept.name !== name || this.kept.changes > Math.max(KEPT_CHANGES, length))
     const kept = isOther ? null : this.kept
-    const length = game?.stream.length ?? 0, isRoom = this.phase === 'room'
+    const isRoom = this.phase === 'room'
     const isTime = !kept || (isRoom ? now - kept.at > KEEPS_ROOM : this.isChanged || (game?.held && now - kept.at > KEEPS))
     const room = isTime ? this.asKept() : null
     const bytes = room && toBytes(keptRoom, room)

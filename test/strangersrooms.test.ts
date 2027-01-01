@@ -328,3 +328,32 @@ test('the host is asked only for what belongs to his room, however many names so
   company.wait(2)
   assert.equal(company.robots[1]!.client.file?.bytes?.length, 1000)
 })
+
+test('nobody makes the relay write to its disk all the time', () => {
+  const written = (isFlooded: boolean): number => {
+    const company = new Company(8), { service } = company
+    let bytes = 0
+    for (const way of ['begin', 'add'] as const) {
+      const write = service[way].bind(service)
+      service[way] = (name, piece) => {
+        bytes += piece.length
+        return write(name, piece)
+      }
+    }
+    company.begin(20)
+    bytes = 0
+    if (isFlooded) {
+      often(company, 30, round => {
+        for (let times = 0; times < 20; ++times) {
+          const is = (round + times) % 2 === 0
+          company.tell({ kind: 'mute', id: 0, is }, 7)
+          company.tell({ kind: 'pause', is }, 7)
+          company.tell({ kind: 'set', place: 7, name: 'has', value: `${round} ${times} ${'x'.repeat(200)}` }, 7)
+        }
+      })
+    } else company.wait(30)
+    return bytes
+  }
+  const usual = written(false), most = written(true)
+  assert.ok(most < usual + 30 * 6 * 3000, `${usual} bytes in half a minute, and ${most}`)
+})
