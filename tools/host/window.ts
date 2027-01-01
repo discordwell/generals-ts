@@ -69,6 +69,8 @@ export async function showWindow(program: URL): Promise<void> {
   let isBusy = false
   /** What the router is asked for. */
   let asked: Promise<unknown> | null = null
+  /** Whoever films his screen shows nobody the way in. */
+  let isHidden = false
   let isEnding = false
   let word = ''
   let shown = ''
@@ -99,6 +101,7 @@ export async function showWindow(program: URL): Promise<void> {
   const copy = async (code: string): Promise<string> => (await copyText(`${best()}/${code}${game}`) ? 'The link is copied.' : 'Mark the link with the mouse.')
 
   function lines(): string[] {
+    const shown = (address: string, code: string): string => isHidden ? '  hidden, [C] copies it' : `  ${address}/${code}${game}`
     const [first, ...others] = inHouse()
     const anywhere = fromAnywhere()
     const size = missing(folder)
@@ -107,21 +110,21 @@ export async function showWindow(program: URL): Promise<void> {
     return [
       `${game ? 'Generals' : 'Zero Hour'}   ${COMMIT.slice(0, 8)}`, '',
       ...(looked === null ? [] : [`Looking for the game  [${'#'.repeat(looked * WIDTH).padEnd(WIDTH, '.')}]  any key ends it`, '']),
-      ...(anywhere ? ['Link for everybody:', '', `  ${anywhere}/${code}${game}`, ''] : []),
-      'Link in this house:', '', `  ${first}/${code}${game}`, '',
-      ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', `  ${address}/${code}${game}`, '']),
+      ...(anywhere ? ['Link for everybody:', '', shown(anywhere, code), ''] : []),
+      'Link in this house:', '', shown(first!, code), '',
+      ...others.flatMap((address, i) => [`Link in ${house[i + 1]!.name}:`, '', shown(address, code), '']),
       // The question of Windows comes once, and whoever says no is not asked again.
       ...(process.platform === 'win32' && !isVisited ? ['When Windows asks about Node.js: allow.', ''] : []),
       ...all.flatMap(({ code, now }, i) => [
         `[${i + 1}] ${!now ? 'empty' : now.phase === 'room' ? 'waiting' : clock(now.seconds)}  ${now?.players.join(', ') ?? ''}${now?.watchers.length ? `  watching: ${now.watchers.join(', ')}` : ''}`,
-        ...(i > 0 ? [`    ${best()}/${code}${game}`] : []),
+        ...(i > 0 ? [`  ${shown(best(), code)}`] : []),
       ]), '',
       ...(thin ? [thin.enough > 1 ? `Your line is too thin for ${thin.people} players: ${thin.enough} at most.` : 'Your line is too thin for so many rooms.', ''] : []),
       ...(recordings > 0 ? [`Recordings: ${recordings}, in the folder "recordings"`, ''] : []),
       `[R] ${door ? 'close the port again' : 'link for everybody: open a port in your router'}`,
       ...(size === null ? [] : [`[T] ${tunnel ? 'end the tunnel' : `link for everybody: through Cloudflare${size > 0 ? `, fetches ${size} MB` : ''} (cloudflare.com/website-terms)`}`]),
       '[Y] are you ready? Checks this computer, and gives a link with which your guests check theirs',
-      `[C] copy link   [P] play   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
+      `[C] copy link   [H] ${isHidden ? 'show' : 'hide'} the links   [P] play   [N] new room   [G] ${game ? 'Zero Hour' : 'Generals'}   [Q] end`,
       ...(word === '' ? [] : ['', word]),
     ]
   }
@@ -209,6 +212,9 @@ export async function showWindow(program: URL): Promise<void> {
     else if (key === 'n') tell({ kind: 'stand' })
     else if (key === 'g') {
       game = game ? '' : '#generals'
+      say('')
+    } else if (key === 'h') {
+      isHidden = !isHidden
       say('')
     } else if (key === 'p') openHere()
     else if (key === 'y') openHere(codes[0], '#ready')

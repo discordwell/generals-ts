@@ -23,8 +23,8 @@ const LOADING = { gone: 20_000, here: 120_000, sooner: 60_000 }
 const GONE_TOO = 60_000
 /** Nobody stands still while the clock only goes slower for a machine. Where the others bear with it (Patience) it may cost them so much at least, in milliseconds: each time, and in the whole game. */
 const SLOWED = { each: 30_000, inAll: 180_000 }
-/** When the relay has started again all are gone at once, and it is nobody's fault: they have so many milliseconds at least to come back, which cost them nothing. */
-const RETURNS = 30_000
+/** When the relay has started again all are gone at once, and it is nobody's fault: they have so many milliseconds at least to come back, which cost them nothing. Whoever has to open his page again, too, needs some forty seconds for that and the map. */
+const RETURNS = 60_000
 /** When all has been well for so many milliseconds the votes against somebody are forgotten. */
 const FORGIVEN = 10_000
 /** Whoever is not waited for any more still has his army until he is so many frames behind, or gone for so many milliseconds, but for the time that the others have waited. Mostly he is back before. */

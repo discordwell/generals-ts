@@ -44,10 +44,10 @@ export class Company {
   tell(letter: UpLetter, who = 0): void {
     this.robots[who]!.client.tell(letter)
   }
-  page(token: Uint8Array, { code = this.robots[0]?.client.room?.code ?? '', name = `P${this.robots.length}`, kind = {}, address = `address ${this.tokens.indexOf(token)}` }: { code?: string; name?: string; kind?: Partial<LineKind>; address?: string } = {}): Client {
+  page(token: Uint8Array, { code = this.robots[0]?.client.room?.code ?? '', name = `P${this.robots.length}`, kind = {}, address = `address ${this.tokens.indexOf(token)}`, fell }: { code?: string; name?: string; kind?: Partial<LineKind>; address?: string; fell?: { game: number; frame: number } } = {}): Client {
     const { world, service, options } = this
     return new Client({
-      connect: line(world, service, { roundTrip: 60, loss: 0, sockets: 3, ...options.kind, ...kind }, address), code, token, name, now: () => world.now, life: Math.floor(world.random() * 1e9), hasStates: (options.size ?? 0) > 0,
+      connect: line(world, service, { roundTrip: 60, loss: 0, sockets: 3, ...options.kind, ...kind }, address), code, token, name, now: () => world.now, life: Math.floor(world.random() * 1e9), hasStates: (options.size ?? 0) > 0, ...(fell && { fell }),
     })
   }
   come(more: { code?: string; name?: string; kind?: Partial<LineKind>; address?: string } = {}, token = this.world.bytes(16)): Robot {
@@ -65,7 +65,7 @@ export class Company {
     robot.reload(new Client({ connect: () => ({ most: 0, repeats: 0, send() {}, close() {} }), code: '', token: this.tokens[who]!, name: '', now: () => world.now, life: 0 }))
   }
   /** His page is opened, again or for the first time since it was gone. */
-  reload(who: number, more: { code?: string } = {}): void {
+  reload(who: number, more: { code?: string; fell?: { game: number; frame: number } } = {}): void {
     const robot = this.robots[who]!
     robot.client['line']?.close()
     robot.reload(this.page(this.tokens[who]!, { name: `P${who}`, ...more }))

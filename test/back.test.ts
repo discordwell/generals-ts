@@ -176,3 +176,64 @@ test('a room between two games stands again when the program of the relay has en
   company.begin(10)
   assert.ok(company.isSame() && company.frames().every(ran => ran > 100))
 })
+
+/** The engine of everybody in the list ends with an error in this frame, and his page comes back into the room by itself. */
+function fallAt(company: Company, frame: number, who: readonly number[], seconds: number): void {
+  const { code } = company.room
+  const waiting = new Set(who)
+  for (let i = 0; i < seconds * 10; ++i) {
+    company.wait(0.1)
+    for (const one of who) {
+      const { client } = company.robots[one]!
+      if (waiting.has(one) && client.progress.ran >= frame) {
+        const fell = { game: client.room!.game, frame: client.progress.ran }
+        waiting.delete(one)
+        company.kill(one)
+        company.world.at(company.world.now + 5000, () => company.reload(one, { code, fell }))
+      }
+    }
+  }
+}
+
+test('when a fault ends the engines of most in the same frame the game goes back by itself, and farther the next time', () => {
+  const company = new Company(5, { size: MEGABYTE })
+  company.begin()
+  company.wait(265)
+  const at = company.frames()[0]! + 300
+  fallAt(company, at, [0, 1, 2, 4], 40)
+  assert.deepEqual([company.room.game, company.room.phase], [2, 'playing'])
+  assert.ok(company.isSame() && company.robots.every(({ took }) => took.at(-1)!.frame === 4 * MINUTE))
+  // The same fault once more.
+  fallAt(company, at, [0, 1, 2, 3, 4], 60)
+  assert.equal(company.room.game, 3)
+  assert.ok(company.isSame() && company.robots.every(({ took }) => took.at(-1)!.frame === 3 * MINUTE))
+})
+
+test('a machine that falls by itself changes nothing for the others', () => {
+  const company = new Company(4, { size: MEGABYTE })
+  company.begin()
+  company.wait(100)
+  fallAt(company, company.frames()[0]! + 100, [1], 30)
+  fallAt(company, company.frames()[0]! + 100, [2], 30)
+  assert.ok(company.room.game === 1 && company.room.phase === 'playing' && company.isSame())
+})
+
+test('when the relay itself has ended whoever has to open his page again and load the map has a minute for it, however short the others wait else', () => {
+  const company = new Company(4, { size: MEGABYTE, wait: { each: 5, inAll: 30, then: 'computer' }, machine: { load: 40_000 } })
+  company.begin(50)
+  company.wait(130)
+  const { code } = company.room
+  company.service.end()
+  for (const who of [0, 1]) company.kill(who)
+  company.wait(3)
+  company.service.start()
+  company.wait(5)
+  for (const who of [0, 1]) company.reload(who, { code })
+  company.wait(60)
+  assert.deepEqual([company.room.phase, company.room.held, company.robots.flatMap(({ changes }) => changes)], ['playing', null, []])
+  assert.ok(company.isSame())
+  // From then on it is as the room says.
+  company.kill(1)
+  company.wait(10)
+  assert.equal(company.room.seats[1]!.isLetGo, true)
+})

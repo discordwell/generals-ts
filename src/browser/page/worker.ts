@@ -5,7 +5,8 @@ import * as Engine from '../../engine/all.ts'
 import {
   Clock, Comfort, D3D8, D3DLOCKED_RECT, D3DERR_DEVICELOST, D3DERR_DEVICENOTRESET, FARTHEST, G, GENERALS_REGISTRY_PATH, GlobalDataFile, LANPreferences, LANRoomFile, LanGameOptionsMenuUpdate, MapUtilFile, OptionsMenuFile, PostMessage, RTS, SaveFileType, SkirmishGameOptionsMenuUpdate, SkirmishPreferences, Version, WA_ACTIVE,
   WA_INACTIVE, WM_ACTIVATE, WM_ACTIVATEAPP, WM_KILLFOCUS, WM_SETFOCUS, Win32GameEngine, WinMainFile, XferDisk, ZERO_HOUR_REGISTRY_PATH, chooseMap, enterRoom, mountFolder, playGenerals, readAhead,
-  GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry, signOf,
+  GadgetGameMessage, readChanges, SkirmishGameOptionsMenuFile, setStringInRegistry, setUnsignedIntInRegistry,
+  lookAtPlayer, timeOfFrame, signOf,
 } from '../../engine/all.ts'
 import { startBink } from '../bink.ts'
 import { graphicsOf, installDirect3D } from '../d3d8.ts'
@@ -42,6 +43,7 @@ import { mountPageMaps } from './pagemaps.ts'
 import { pageModels } from './pagemodels.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
 import { SLOTS, type Waiting } from '../../net/protocol.ts'
+import type { People } from './people.ts'
 import type { InRoom, Rooms } from './room.ts'
 import type { RulesNow } from './rules.ts'
 import type { SetNow, SetSaid } from './sets.ts'
@@ -109,6 +111,8 @@ export interface Failure {
   stack: string
   /** The player's file that could not be read, if it was that. */
   file: string | null
+  /** Of a game against others: its number in the room, and how far it had come. */
+  at: { game: number; frame: number } | null
 }
 
 export interface Times {
@@ -360,7 +364,7 @@ async function start({ isGenerals = false, withMods = false, isPlainRoom = false
 
 /** The line of a room runs from here to the relay. */
 function openLines(rooms: Rooms): void {
-  const { address, token, hasList, loads } = rooms
+  const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
   LANRoomFile.packMap = map => packMap(kept, map)
   LANRoomFile.unpackMap = (map, bytes) => unpackMap(kept, map, bytes)
@@ -378,7 +382,7 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
-  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '' })
+  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
     const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere
     guest?.end()
@@ -410,7 +414,8 @@ function tellRoom(): void {
     code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
     isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
-    slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
+    gone: isPlaying && room ? G.TheLAN!.getGone() : [], slow: isPlaying && room ? G.TheLAN!.getSlow() : [], without: isPlaying ? G.TheLAN!.getWithout() : '',
+    back: room?.back == null || !G.TheLAN!.mayRule() ? null : timeOfFrame(room.back), isDown: isPlaying && G.TheLAN!.isDown(), canLookOn: isPlaying && G.TheLAN!.canLookOn(), isLate: isPlaying ? G.TheLAN!.getLate() : 0,
     behind: isBehind ? { have: progress!.ran, all: progress!.closed } : file && !file.bytes ? { have: file.have, all: file.size } : null,
   }
   const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())
@@ -418,12 +423,34 @@ function tellRoom(): void {
   wasDecided = isDecided
   if (!hasToldDifference && G.TheNetwork?.sawCRCMismatch()) link.send('differs')
   hasToldDifference = G.TheNetwork?.sawCRCMismatch() ?? false
+  tellPeople()
   const text = JSON.stringify(now)
   if (text === told) return
   told = text
   link.send('room', now)
 }
 
+let toldPeople: [room: unknown, muted: unknown, looksOn: boolean] = [null, null, false]
+/** With 64 they are some thousand bytes, so they go over only when the relay has said something new. */
+function tellPeople(): void {
+  const { room = null, muted = null } = G.TheLAN?.m_lobby ?? {}, looksOn = G.TheLAN?.looksOn() ?? false
+  if (room === toldPeople[0] && muted === toldPeople[1] && looksOn === toldPeople[2]) return
+  toldPeople = [room, muted, looksOn]
+  link.send('people', room && muted && {
+    me: room.seats.find(({ place }) => place === room.me)?.id ?? 0, mayRule: G.TheLAN!.mayRule(), isLocked: room.isLocked, hearsNobody: muted.isAll, looksOn,
+    all: room.seats.filter(({ kind }) => kind === 'player').map(({ id, place, name, isHere, delay, isOut }) => ({
+      id, place, name, isGone: !isHere, delay: Math.round(delay / 10) * 10, isMuted: muted.ids.includes(id), isHost: place === room.host, hasArmy: room.phase !== 'room' && place < SLOTS && !isOut,
+    })),
+  } satisfies People)
+}
+
+link.on<{ id: number; is: boolean }>('mute', ({ id, is }) => G.TheLAN?.RequestMute(id, is))
+link.on<{ id: number; isForGood: boolean }>('remove', ({ id, isForGood }) => G.TheLAN?.RequestRemoval(id, isForGood))
+link.on<boolean>('lock', isLocked => G.TheLAN?.RequestLock(isLocked))
+link.on('renew', () => G.TheLAN?.RequestRenewal())
+link.on('back', () => G.TheLAN?.RequestGoBack())
+link.on<number>('look on', seconds => G.TheLAN?.RequestLookOn(seconds))
+link.on<number>('look at', place => run(() => lookAtPlayer(place)))
 link.on<number>('without', slot => G.TheLAN?.RequestGoOnWithout(slot))
 link.on<number | null>('watch', seconds => G.TheLAN?.RequestWatchDelay(seconds))
 link.on<Waiting | null>('wait', wait => G.TheLAN?.RequestWaiting(wait))
@@ -698,8 +725,10 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   faults.failed()
+  const game = G.TheNetwork?.isInGame() ? G.TheLAN?.m_lobby.setup?.game : undefined
+  const at = game === undefined ? null : { game, frame: G.TheNetwork!.getLastFrame() }
   const [message, stack] = error instanceof Error ? [error.message, error.stack ?? ''] : [String(error), '']
-  void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null } satisfies Failure))
+  void settled().then(() => link.send('failed', { message, stack, file: error instanceof Unreadable ? error.file : null, at } satisfies Failure))
 }
 
 void drawsHere().then(is => is || link.send('unable'))

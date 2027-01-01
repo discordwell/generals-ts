@@ -74,7 +74,7 @@ function failed(error: unknown): void {
   engine = null
   console.error(error)
   const [message, stack] = error instanceof Error ? [error.message, error.stack ?? ''] : [String(error), '']
-  link.send('failed', { message: complaints.join('\n') || message, stack, file: null } satisfies Failure)
+  link.send('failed', { message: complaints.join('\n') || message, stack, file: null, at: null } satisfies Failure)
 }
 /** With each call into Rust: when it fails the engine is of no use any more. */
 const guarded = <T>(act: (data: T) => void) => (data: T): void => {

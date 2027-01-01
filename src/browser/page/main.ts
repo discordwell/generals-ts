@@ -20,7 +20,7 @@ import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberM
 import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
-import { codeOfLink, isLinkToGenerals, openRooms, wasInRoom, watchRoom } from './room.ts'
+import { codeOfLink, hideLink, isLinkToGenerals, openRooms, type Rooms, wasInRoom, watchRoom } from './room.ts'
 import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
@@ -185,13 +185,27 @@ function toStage(is: boolean): void {
   if (!is && document.fullscreenElement) void document.exitFullscreen()
 }
 
-async function begin(isGenerals: boolean): Promise<void> {
+async function begin(isGenerals: boolean, fell: Rooms['fell'] = null): Promise<void> {
   say('')
   if (!(await finder.isReady(isGenerals ? 'generals' : 'zeroHour'))) return // Before the full screen, which the browser leaves for its question.
   toStage(true)
   // A browser that wants another click for it gets the first one in the game.
   if (full.checked) await fillScreen().catch(() => canvas.addEventListener('click', () => void fillScreen().catch(console.warn), { once: true }))
-  play({ isGenerals, rooms: await openRooms(), ...(EYES && 'isBlind' in window && { isCardIdle: true }) })
+  play({ isGenerals, rooms: await openRooms(fell), ...(EYES && 'isBlind' in window && { isCardIdle: true }) })
+}
+
+/** When an error has ended his game in a room he goes back there by himself, but not for ever: so many times in so many minutes. */
+const FALLS = 3
+const FALLS_IN = 10 * 60_000
+const AGAIN = 5000
+const falls: number[] = []
+/** What is said of it beside the error. */
+function beginAgain(isGenerals: boolean, fell: Rooms['fell']): string {
+  const now = Date.now()
+  falls.push(now)
+  if (falls.filter(at => now - at < FALLS_IN).length > FALLS) return ''
+  setTimeout(() => element('start').hidden || void begin(isGenerals, fell), AGAIN)
+  return ` Back in ${AGAIN / 1000} s.`
 }
 
 /** Plays the battle of trial.ts, and gives null when the game ends by itself before. */
@@ -248,12 +262,14 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   canvas.after(corner)
   const fold = foldAway(corner)
   const room = watchRoom(link, canvas, corner, fold, watchRules(link, canvas, corner, fold), start.isGenerals ?? false)
+  links.prepend(room.menu)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null
+  let hasBegun = false
   let hasEnded = false
   /** `isAgain`: another game begins at once in its place. */
-  const end = (error: { message: string; details: string } | null, isAgain = false): void => {
+  const end = (error: { message: string; details: string; at?: Failure['at'] } | null, isAgain = false): void => {
     hasEnded = true
     applySettings = () => {}
     ended.abort()
@@ -264,15 +280,19 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     prepared = prepare()
     miles.close()
     if (!isAgain) toStage(false)
-    room.end()
+    const wasInside = room.end(error !== null)
     show()
+    const more = wasInside ? beginAgain(start.isGenerals ?? false, error?.at ?? null) : ''
     // A game that does not get beyond its files says more by them than by its error.
     if (error === null) faults.end(null, say)
-    else void damageLine({ zeroHour, generals }).then(line => faults.end(line ? { ...error, message: line } : error, say))
+    else void damageLine({ zeroHour, generals }).then(line => {
+      const message = line || error.message
+      faults.end({ ...error, message }, (words, act) => say(words === message ? words + more : words, act))
+    })
     if (DEVELOPMENT) Object.assign(window, { failure: error?.details })
     tried(null) // Unless it has heard of the whole battle already.
   }
-  void error.then(event => hasEnded || end({ message: 'The game does not start.', details: event.message ?? '' }))
+  void error.then(event => hasEnded || end({ message: hasBegun ? 'The game stopped with an error.' : 'The game does not start.', details: event.message ?? '' }))
   const painter = pictureWorker(graphicsOf(settings).most > 0)
   const brush = painter && linkTo(painter)
   let isPainted = true
@@ -325,6 +345,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   })
   link.on<{ game: string; notes: Notes }>('read map', ({ game, notes }) => rememberMaps(game, notes))
   link.on<{ read: string[] }>('ready', ({ read }) => {
+    hasBegun = true
     rememberRead(read, start.isGenerals)
     input?.refit()
   })
@@ -349,7 +370,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
     end(null, true)
     play({ ...more, withMods: false, isPlainRoom: true, rooms: { ...more.rooms!, code } })
   })
-  link.on<Failure>('failed', ({ message, stack, file }) => end({ message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
+  link.on<Failure>('failed', ({ message, stack, file, at }) => end({ at, message: file === null ? 'The game stopped with an error.' : `Cannot read ${file}.`, details: `${message}\n\n${stack}` }))
 
   if (DEVELOPMENT) {
     const waiting = new Map<number, (answer: { value?: unknown; error?: string }) => void>()
@@ -479,6 +500,7 @@ async function takeFromHost(): Promise<boolean> {
   return playable(games).length > 0
 }
 
+hideLink()
 Object.assign(window, { isStarted: true })
 // Tools begin with it when they have chosen a folder in the way of a player.
 if (DEVELOPMENT) Object.assign(window, { play: playAsTold })

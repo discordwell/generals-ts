@@ -139,8 +139,6 @@ export function ShowDiplomacy(immediate = true): void {
 
   if (G.TheInGameUI!.isQuitMenuVisible()) return
 
-  if (G.TheDisconnectMenu?.isScreenVisible()) return
-
   if (file.theWindow) {
     file.theWindow.winHide(false)
     file.theWindow.winEnable(true)

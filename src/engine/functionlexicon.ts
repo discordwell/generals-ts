@@ -22,7 +22,7 @@
 import {
   BeaconWindowInput, ChallengeMenuInit, ChallengeMenuInput, ChallengeMenuShutdown, ChallengeMenuSystem, ChallengeMenuUpdate, ControlBarInput, ControlBarObserverSystem,
   ControlBarSystem, CreditsMenuInit, CreditsMenuInput, CreditsMenuShutdown, CreditsMenuSystem, CreditsMenuUpdate, DifficultySelectInit, DifficultySelectInput,
-  DifficultySelectSystem, DiplomacyInput, DiplomacySystem, DisconnectControlInput, DisconnectControlSystem, ExtendedMessageBoxSystem, FunctionLexicon_TableIndex,
+  DifficultySelectSystem, DiplomacyInput, DiplomacySystem, ExtendedMessageBoxSystem, FunctionLexicon_TableIndex,
   GadgetCheckBoxInput, GadgetCheckBoxSystem, GadgetComboBoxInput, GadgetComboBoxSystem, GadgetHorizontalSliderInput, GadgetHorizontalSliderSystem, GadgetListBoxInput,
   GadgetListBoxMultiInput, GadgetListBoxSystem, GadgetProgressBarSystem, GadgetPushButtonInput, GadgetPushButtonSystem, GadgetRadioButtonInput, GadgetRadioButtonSystem,
   GadgetStaticTextInput, GadgetStaticTextSystem, GadgetTabControlInput, GadgetTabControlSystem, GadgetTextEntryInput, GadgetTextEntrySystem, GadgetVerticalSliderInput,
@@ -69,7 +69,7 @@ const gameWinSystemTable = functionTable({
   GameSpyPlayerInfoOverlaySystem: null, WOLMessageWindowSystem: null, WOLQuickMatchMenuSystem: null, WOLWelcomeMenuSystem: null, WOLStatusMenuSystem: null,
   WOLQMScoreScreenSystem: null, WOLCustomScoreScreenSystem: null, NetworkDirectConnectSystem: null, PopupHostGameSystem: null, PopupJoinGameSystem: null,
   PopupLadderSelectSystem: null, InGamePopupMessageSystem, ControlBarSystem, ControlBarObserverSystem, IMECandidateWindowSystem: null, ReplayControlSystem, InGameChatSystem,
-  DisconnectControlSystem, DiplomacySystem, GeneralsExpPointsSystem, DifficultySelectSystem, IdleWorkerSystem, EstablishConnectionsControlSystem: null,
+  DisconnectControlSystem: null, DiplomacySystem, GeneralsExpPointsSystem, DifficultySelectSystem, IdleWorkerSystem, EstablishConnectionsControlSystem: null,
   GameInfoWindowSystem: null, ScoreScreenSystem, DownloadMenuSystem: null,
 })
 
@@ -81,7 +81,7 @@ const gameWinInputTable = functionTable({
   WOLLoginMenuInput: null, WOLLocaleSelectInput: null, WOLLobbyMenuInput, WOLGameSetupMenuInput: null, WOLMapSelectMenuInput: null, WOLBuddyOverlayInput: null,
   GameSpyPlayerInfoOverlayInput: null, WOLMessageWindowInput: null, WOLQuickMatchMenuInput: null, WOLWelcomeMenuInput: null, WOLStatusMenuInput: null,
   WOLQMScoreScreenInput: null, WOLCustomScoreScreenInput: null, NetworkDirectConnectInput: null, PopupHostGameInput: null, PopupJoinGameInput: null,
-  PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput, DisconnectControlInput, DiplomacyInput,
+  PopupLadderSelectInput: null, InGamePopupMessageInput, ControlBarInput, ReplayControlInput, InGameChatInput, DisconnectControlInput: null, DiplomacyInput,
   EstablishConnectionsControlInput: null, LeftHUDInput, ScoreScreenInput, SaveLoadMenuInput, BeaconWindowInput, DifficultySelectInput, PopupReplayInput, GeneralsExpPointsInput,
   DownloadMenuInput: null, IMECandidateWindowInput: null,
 })

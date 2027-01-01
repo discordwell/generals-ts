@@ -216,7 +216,7 @@ function wrongWaits(robots: Robot[], gone: Set<number>, { players, crashes = [],
   const others = players.filter(({ isWatching }) => !isWatching).length - 1
   // Nobody's time runs while there is no relay, and when it is there again each has the whole time for once.
   const more = crashes.reduce((sum, [end, start]) => sum + start - end + 5 * SECOND, 0)
-  const returns = crashes.length * Math.max(wait.each, 30) // RETURNS in src/net/game.ts
+  const returns = crashes.length * Math.max(wait.each, 60) // RETURNS in src/net/game.ts
   return longest > others * (wait.each + returns) * SECOND + 2 * SECOND + more || all > others * (wait.inAll + 4 + returns) * SECOND + more ? `waited ${longest} at once, ${all} in all, ${JSON.stringify(wait)}` : ''
 }
 function many(count: number, first: number, hasCrashes: boolean): void {
@@ -410,7 +410,7 @@ function attack(count: number, seed: number): void {
           if (++packets > 300) return
           const letters = Buffer.concat(Array.from({ length: 5 }, () => withLength(toBytes(upLetter, nonsense(world, 1)))))
           let packet = toBytes(upPacket, {
-            hello: { protocol: PROTOCOL, code: index % 8 > 3 ? '' : code, token, life: index, name: 'z', loads: 0, isBack: world.random() < 0.1, has: world.random() < 0.3 ? { game: 1, bytes: Math.floor(world.random() * 50_000), sum: 5 } : null, hasStates: false }, ping: { id: packets, delay: Math.floor(world.random() * 0xFFFFFFFF) }, confirmed: 0,
+            hello: { protocol: PROTOCOL, code: index % 8 > 3 ? '' : code, token, life: index, name: 'z', loads: 0, isBack: world.random() < 0.1, has: world.random() < 0.3 ? { game: 1, bytes: Math.floor(world.random() * 50_000), sum: 5 } : null, hasStates: false, fell: null }, ping: { id: packets, delay: Math.floor(world.random() * 0xFFFFFFFF) }, confirmed: 0,
             frames: { game: 1, took: 0, confirmed: 0, ran: Math.floor(world.random() * 20_000), behind: Math.floor(world.random() * 10_000) }, letters: { at, bytes: letters },
           })
           at += letters.length

@@ -46,8 +46,6 @@ const file = InGameChatFile
 export function ShowInGameChat(_immediate = true): void {
   if (G.TheGameLogic!.isInReplayGame()) return
   if (G.TheInGameUI!.isQuitMenuVisible()) return
-  if (G.TheDisconnectMenu?.isScreenVisible()) return
-
   if (file.chatWindow) {
     file.chatWindow.winHide(false)
     file.chatWindow.winEnable(true)

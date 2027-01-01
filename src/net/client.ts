@@ -46,6 +46,8 @@ export interface ClientOptions {
   onFrames?: () => void
   /** The engine gives and takes states. */
   hasStates?: boolean
+  /** The engine that this page had before has ended with an error, in this game of the room and behind this frame. */
+  fell?: { game: number; frame: number } | null
 }
 
 /** Milliseconds between two packets, but orders go at once. */
@@ -494,7 +496,7 @@ export class Client implements Line, States {
         if (this.pings.size > 8) this.pings.delete(this.pingId - 8)
         packet.ping = { id: this.pingId, delay: Math.round(this.delay) }
       }
-      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0, isBack: this.isKnown, hasStates: this.options.hasStates ?? false, has: this.isAsking ? { game: this.game, bytes: this.past.length, sum: this.sum } : null }
+      if (!this.isAnswered) packet.hello = { protocol: PROTOCOL, code: this.room?.code ?? this.options.code, token: this.options.token, life: this.life, name: this.options.name, loads: this.options.loads ?? 0, isBack: this.isKnown, hasStates: this.options.hasStates ?? false, fell: this.options.fell ?? null, has: this.isAsking ? { game: this.game, bytes: this.past.length, sum: this.sum } : null }
       this.owesConfirm = false
       this.sentAt = this.confirmedAt = now
       line.send(toBytes(upPacket, packet))

@@ -122,14 +122,15 @@ test('whoever says a thousand lines in a minute is slowed down, he alone, and hi
   assert.ok(company.isSame() && company.robots.every(({ held }) => held === 0))
 })
 
-test('whoever changes his army all the time does not keep the others from being ready for long', () => {
+test('whoever changes his army all the time keeps nobody else from being ready', () => {
   const company = new Company(4)
-  const changes = company.room.changes
+  const { changes } = company.room
+  for (const who of [1, 2]) company.robots[who]!.client.ready()
   for (let i = 0; i < 60; ++i) {
     for (let side = 0; side < 20; ++side) company.tell({ kind: 'set', place: 3, name: 'side', value: String(side) }, 3)
     company.wait(1)
   }
-  assert.ok(company.room.changes - changes < 150, `${company.room.changes - changes}`)
+  assert.deepEqual([company.room.changes, company.room.seats.slice(0, 4).map(({ isReady }) => isReady)], [changes, [false, true, true, false]])
   company.tell({ kind: 'remove', id: company.robots[0]!.client.room!.seats[3]!.id, isForGood: true })
   company.wait(1)
   company.robots.pop()
@@ -206,4 +207,21 @@ test('whoever has lost sees the rest so much later, and nobody waits for him', (
     company.begin()
     assert.ok(company.frames().every(ran => ran > 30) && Math.max(...company.frames()) - Math.min(...company.frames()) < 10, `${company.frames()}`)
   }
+})
+
+test('whoever gives orders as large and as many as he can does not fill the line of a host with many guests, and only his own orders wait', () => {
+  const company = new Company(24, { machine: { picture: 33 } })
+  company.begin(8)
+  const traffic = { up: 0, down: 0 }
+  company.come({ kind: { traffic } })
+  company.wait(5)
+  const before = traffic.down
+  for (let i = 0; i < 200; ++i) {
+    for (let count = 0; count < 4; ++count) company.robots[1]!.give(company.world.bytes(4000))
+    company.wait(0.1)
+  }
+  const all = (traffic.down - before) / 20 * 25 * 8 / 1e6
+  assert.ok(all < 6, `${all} Mbit a second`)
+  const delays = company.robots.slice(2, 24).flatMap(({ delays }) => delays.slice(-5))
+  assert.ok(delays.length > 50 && Math.max(...delays) < 300, `${delays}`)
 })

@@ -208,9 +208,6 @@ export function ToggleQuitMenu(): void {
 
   if (TheGameLogic.isIntroMoviePlaying() || TheGameLogic.isLoadingMap() || G.TheScriptEngine!.isGameEnding()) return
 
-  // BGC- If we are currently in the disconnect screen, don't let the quit menu come up.
-  if (G.TheDisconnectMenu?.isScreenVisible()) return
-
   // BGC- this is kind of hackish, but its the safest way to do it I think.
   // Basically we're seeing if either the save/load window or the options window is up
   // and if one of them is, we quit out of them rather than toggle the quit menu.

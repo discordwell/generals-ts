@@ -20,7 +20,7 @@
 
 import type {
   AI, ActionManager, Anim2DCollection, ArchiveFileSystem, ArmorStore, AudioManager, BuildAssistant, CampaignManager, CaveSystem, ChallengeGenerals, CommandList, ControlBar,
-  CrateSystem, CreditsManager, DamageFXStore, DisconnectMenu, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon,
+  CrateSystem, CreditsManager, DamageFXStore, Display, DisplayStringManager, DrawGroupInfo, DynamicAudioEventRTS, Eva, FXListStore, FileSystem, FontLibrary, FunctionLexicon,
   GameClient, GameEngine, GameInfo, GameLODManager, GameLogic, GameState, GameStateMap, GameWindowManager, GameWindowTransitionsHandler, GhostObjectManager, GlobalData,
   GlobalLanguage, HeaderTemplateManager, HotKeyManager, IMEManagerInterface, ImageCollection, InGameUI, Keyboard, LANRoom, LanguageFilter, LocalFileSystem, LocomotorStore, LookAtTranslator,
   MapCache, MessageStream, MetaMap, ModuleFactory, Mouse, MultiplayerSettings, ObjectCreationListStore, ParticleSystemManager, PartitionManager, PlayerList, PlayerTemplateStore,
@@ -144,7 +144,6 @@ export const G = {
   TheSkirmishGameInfo: null as SkirmishGameInfo | null,
   /** The room at the relay. LANAPI in the original. */
   TheLAN: null as LANRoom | null,
-  TheDisconnectMenu: null as DisconnectMenu | null,
   TheChallengeGameInfo: null as SkirmishGameInfo | null,
   TheFramePacer: null as FramePacer | null,
   /** Only during a game over a network. */

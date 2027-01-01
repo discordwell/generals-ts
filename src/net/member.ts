@@ -107,6 +107,8 @@ export class Member {
   muted = new Set<Member>()
   hearsNobody = false
   toldMuted = ''
+  /** Behind this frame of the game his engine has ended with an error. */
+  fell: number | null = null
   /** His page was in the middle of the game when this relay began, and has not said yet how far it is. */
   isUnheard = false
   sentFrames: number = 0
@@ -183,6 +185,7 @@ export class Member {
     this.takesUpUntil = -Infinity
     this.took = 0
     this.lacking = null
+    this.fell = null
     this.isUnheard = from > 0
   }
   /** What he says of his line. */

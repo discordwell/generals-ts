@@ -89,7 +89,7 @@ export class Saves {
   }
   /** Where the host's button leads to: a little back, and each time farther as long as the game has not come beyond the moment at which it went wrong. `from`: this game has gone on from there, and `reached` is how far the ones before it have come. */
   back(closed: number, from: number, reached: number): number {
-    return this.marks.findLast(({ frame }) => (closed > reached ? frame <= closed - LEAST : frame < from))?.frame ?? 0
+    return this.marks.findLast(({ frame }) => (closed > reached + LEAST ? frame <= closed - LEAST : frame < from))?.frame ?? 0
   }
 
   // States of engines. They come in pieces, and go to the shelf as they come, so that a large one holds nobody up.

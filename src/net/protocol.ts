@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 15
+export const PROTOCOL = 16
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -41,7 +41,7 @@ export const MOST = {
 export type Values = Map<string, string>
 /** Of these only one slot may have the same. */
 export const SOLE: ReadonlySet<string> = new Set(['color', 'start'])
-/** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of them changes, everybody has to say again that he is ready. */
+/** What a machine says of itself, and what the host tells the others. All others are agreed on: when one of the game's changes, everybody has to say again that he is ready, and when one of his own does, he himself. */
 export const FACTS: ReadonlySet<string> = new Set(['program', 'files', 'has', 'asked', 'timer', 'fixed', 'online'])
 /** The game's value with this name puts the room into the list of listing.ts, and says for which of the two games it is. */
 export const LISTED = 'online'
@@ -65,6 +65,8 @@ export const TOURNAMENT: Waiting = { each: 60, inAll: 300, then: 'lost' }
 export const usualWaiting = (players: number): Waiting => ({ ...(players < 5 ? { each: 30, inAll: 180 } : { each: 2, inAll: 30 }), then: 'computer' })
 /** How a player reads them. */
 export const THEN_WORDS: Readonly<Record<Waiting['then'], string>> = { computer: 'Computer', lost: 'Defeat', allies: 'Allies', stands: 'Stand still' }
+/** The same as a sentence that somebody can read who sees it for the first time: behind the time that is left. */
+export const THEN_SAYS: Readonly<Record<Waiting['then'], (name: string) => string>> = { computer: () => 'then a computer plays', lost: name => `then ${name} has lost`, allies: () => 'then the allies get the army', stands: () => 'then the army stands still' }
 export const isSameWaiting = (a: Waiting, b: Waiting): boolean => a.each === b.each && a.inAll === b.inAll && a.then === b.then
 
 export interface Seat {
@@ -115,7 +117,7 @@ export interface Room {
   isLocked: boolean
   /** Behind this frame of the last game the host can let it go on, when something has gone wrong with it. Null: there has been none yet. In the room as it was at the start of a game: that one goes on from there. */
   back: number | null
-  /** Is counted up with each change of what the players agree on. */
+  /** Is counted up with each change of what all players agree on: the map and the rules. */
   changes: number
   /** The game's. */
   values: Values
@@ -306,6 +308,8 @@ export const hello = record({
   has: orNull(record({ game: uint, bytes: uint, sum: word })),
   /** The engine can give all of its state as bytes and go on from that of another one. */
   hasStates: flag,
+  /** The engine of this player has just ended with an error, behind this frame. */
+  fell: orNull(record({ game: uint, frame: uint })),
 })
 export type Hello = ValueOf<typeof hello>
 

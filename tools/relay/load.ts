@@ -1,9 +1,11 @@
 // Many games of invented players over a relay, to see what they cost it and how even its line is.
 //
 //   node tools/relay/load.ts ADDRESS [--rooms 1] [--players 8] [--seconds 60] [--orders 2] [--processes 1] [--crowd] [--single]
+//   node tools/relay/load.ts ADDRESS --players 64 --states 4 [--back]
 //   node tools/relay/load.ts ADDRESS --lookers 1000 [--rooms 200] [--seconds 60] [--changes 10]
 //
-// The second line is for the list of open rooms: so many look at it, the rooms are in it, and nobody plays in them. So many times in a second somebody comes into one of them or goes.
+// The second line: each engine has a state of so many MB, of which the relay asks one for each minute, and with --back the host goes back in the middle of the time: how long it takes until all play again.
+// The third line is for the list of open rooms: so many look at it, the rooms are in it, and nobody plays in them. So many times in a second somebody comes into one of them or goes.
 // ADDRESS is that of the page, --orders is for each player in a second. A door that wants a cookie gets the one in COOKIE. --crowd: each player comes from an address of their own, as a relay with --proxy believes it. --single: over one WebSocket and not over several side by side.
 
 import { fork, spawnSync } from 'node:child_process'
@@ -19,7 +21,7 @@ import { webSocket } from '../../src/net/websocket.ts'
 const { positionals: [page], values } = parseArgs({
   allowPositionals: true, options: {
     rooms: { type: 'string', default: '1' }, players: { type: 'string', default: '8' }, seconds: { type: 'string', default: '60' }, orders: { type: 'string', default: '2' }, processes: { type: 'string', default: '1' },
-    lookers: { type: 'string', default: '0' }, changes: { type: 'string', default: '10' }, crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
+    lookers: { type: 'string', default: '0' }, changes: { type: 'string', default: '10' }, crowd: { type: 'boolean', default: false }, single: { type: 'boolean', default: false }, states: { type: 'string', default: '0' }, back: { type: 'boolean', default: false }, part: { type: 'boolean', default: false },
   },
 })
 if (!page) throw new Error('usage: node tools/relay/load.ts ADDRESS [--rooms N] [--players N] [--seconds N] [--orders N] [--processes N]')
@@ -36,6 +38,8 @@ interface Report {
   up: { bytes: number; packets: number }
   down: { bytes: number; packets: number }
   broken: number
+  /** Seconds from the host's click until all were in the game that goes on, and how many have taken the state for it. */
+  back: { seconds: number; took: number } | null
 }
 
 /** The address of the line of a room, as the page would open it. Each connection may come from another address. */
@@ -116,7 +120,9 @@ function order(): Uint8Array {
 
 async function play(): Promise<Report> {
   const line = await findLine()
-  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0 }
+  const report: Report = { delays: [], gaps: [], up: { bytes: 0, packets: 0 }, down: { bytes: 0, packets: 0 }, broken: 0, back: null }
+  const state = randomBytes(Number(values.states) * 2 ** 20)
+  let took = 0
   let isMeasuring = false
 
   const counted: Connect = events => {
@@ -152,8 +158,9 @@ async function play(): Promise<Report> {
 
   const clients: Client[] = []
   const sent = new Map<Client, number[]>()
+  const setups = new Map<Client, Client['setup']>()
   const enter = (code: string): Client => {
-    const client = new Client({ connect: counted, code, token: randomBytes(16), name: 'x' })
+    const client = new Client({ connect: counted, code, token: randomBytes(16), name: 'x', hasStates: state.length > 0 })
     clients.push(client)
     sent.set(client, [])
     return client
@@ -164,6 +171,16 @@ async function play(): Promise<Report> {
     const share = Math.min(1, (time - at) / 1000 * orders)
     at = time
     for (const client of clients) {
+      if (client.setup && setups.get(client) !== client.setup) {
+        setups.set(client, client.setup)
+        sent.set(client, [])
+        client.loaded(100)
+      }
+      const coming = client.state()
+      if (coming) {
+        ++took
+        client.took(coming.frame) // All states are the same here, and the number of the frame is their sum.
+      }
       for (let frames = client.due(time, 10); frames > 0; --frames) {
         const frame = client.progress.ran + 1
         for (const entry of client.take(frame) ?? []) {
@@ -171,7 +188,9 @@ async function play(): Promise<Report> {
           const from = sent.get(client)!.shift()
           if (from !== undefined && isMeasuring) report.delays.push(time - from)
         }
-        client.ran(frame, frame % 100 === 0 ? frame : null)
+        const asked = client.asks(frame)
+        if (asked === 'state') client.give(frame, state)
+        client.ran(frame, asked || frame % 100 === 0 ? frame : null)
       }
       if (client.progress.ran === 0 || Math.random() >= share) continue
       sent.get(client)!.push(time)
@@ -200,11 +219,20 @@ async function play(): Promise<Report> {
     })
     host.tell({ kind: 'start' })
     await until('game', () => [host, ...guests].every(client => client.setup !== null))
-    for (const client of [host, ...guests]) client.loaded(100)
   }))
   await pause(3000)
   isMeasuring = true
-  await pause(seconds * 1000)
+  await pause(seconds * 1000 / (values.back ? 2 : 1))
+  if (values.back) {
+    isMeasuring = false
+    const { game, back } = clients[0]!.room!, from = now()
+    took = 0
+    clients[0]!.tell({ kind: 'back', game, frame: back! })
+    await until('game that goes on', () => clients.every(({ room, progress }) => room!.game > game && room!.phase === 'playing' && room!.held === null && progress.ran > back!))
+    report.back = { seconds: (now() - from) / 1000, took }
+    isMeasuring = true
+    await pause(seconds * 500)
+  }
   isMeasuring = false
   return report
 }
@@ -222,7 +250,7 @@ else {
   }
   const share = (part: number): number => Math.floor(rooms / processes) + (part < rooms % processes ? 1 : 0)
   const reports = await Promise.all(Array.from({ length: Math.min(processes, rooms) }, (_, part) => new Promise<Report>((resolve, reject) => {
-    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : [])], { serialization: 'advanced' })
+    fork(import.meta.filename, [page, '--part', '--rooms', String(share(part)), '--players', String(players), '--seconds', String(seconds), '--orders', String(orders), ...(values.crowd ? ['--crowd'] : []), ...(values.single ? ['--single'] : []), '--states', values.states, ...(values.back ? ['--back'] : [])], { serialization: 'advanced' })
       .once('message', resolve as (message: unknown) => void).once('exit', code => code !== 0 && reject(new Error('a part has failed')))
   })))
   const all = (what: 'delays' | 'gaps'): number[] => reports.flatMap(report => report[what]).sort((a, b) => a - b)
@@ -239,5 +267,6 @@ else {
   console.log(`from packet to packet:      ${parts(gaps)}, over 100 ms ${(gaps.filter(gap => gap > 100).length / (rooms * players * seconds / 60)).toFixed(2)} times a minute for a player`)
   console.log(`a player up:   ${each('up')}`)
   console.log(`a player down: ${each('down')}`)
+  for (const { back } of reports) if (back) console.log(`the host went back: all played again after ${back.seconds.toFixed(1)} s, ${back.took} of them from the state`)
   console.log(`lines broken off: ${reports.reduce((sum, { broken }) => sum + broken, 0)}`)
 }

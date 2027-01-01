@@ -20,6 +20,7 @@ The first room is there from the start. It is the host's as soon as he comes, wh
 | R | asks the router to open the port (UPnP, else NAT-PMP), and gives the link with the address from outside. The port closes at the end. After a crash it closes within an hour, but in routers that open ports only for ever it stays open until somebody closes it there. It says so when the router does not do it, or when the provider gives one address to several customers, so that nobody can be found by it |
 | T | fetches Cloudflare's program `cloudflared` (20 to 56 MB, once) and lets it make a tunnel, with an `https` address. It asks nothing of the router |
 | C | copies the link that is good for most |
+| H | hides the links in this window, for whoever films his screen, or shows them again |
 | P | opens the page, without a room |
 | Y | opens [the check](#are-you-ready) of this computer, which gives a link with which your guests check theirs |
 | N | one more room, and copies its link |
@@ -33,6 +34,15 @@ Whoever has a tunnel or a web server of his own already gives its address behind
 program and ends with Q; after a restart of the machine T makes another one, with another address. An open port in the router is asked for again. The host's own page reads the game's files on from the same place. Until the game is over it is kept in `program/rooms`, with the names of the players and no address.
 
 The rooms that players make by ONLINE in the game's menu are found there by everybody who has this page open. The links above lead to rooms that are not in that list, unless their host ticks "Online". With `--no-list` behind the start file there is no list. With `--no-page` it opens no page, and looks for the game only when you press P.
+
+## What the host can do while it runs
+
+- **Players**, beside the link in the room, and with the Escape menu in the game: who is there and how far his line is. Each can mute one of the others there, or all. The host can remove somebody, also out of a running game, keep him out for good, lock the room, and give it a new link: with the old one nobody new comes in.
+- **Back to 21:00**, with the Escape menu in the game and under More in the room: when something has gone wrong with a match it goes on from a full minute before, with everybody at his old place. Once more, and it is a minute earlier. When the engines of most have ended with an error at the same moment it happens by itself.
+- **Hide link**, under More, for whoever films his screen: the address of the page no longer shows the room, and Copy link works as ever. The key H does the same in the window of this program.
+- **Watching**, under More: how many minutes later those who watch see the match. Whoever has lost can choose it for himself in the corner, when the engine is the one in Rust.
+
+What is behind it says [Playing against each other](multiplayer.md#going-back).
 
 ## The game's files
 

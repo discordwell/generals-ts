@@ -51,7 +51,7 @@ class Table {
   }
 }
 
-test('a colour that must be the only one goes to whoever asked first, and a choice takes the ready marks back', () => {
+test('a colour that must be the only one goes to whoever asked first, and nobody chooses for somebody else', () => {
   const table = new Table(3)
   const [host, b, c] = table.robots.map(robot => robot.client)
   b!.ready()
@@ -66,7 +66,31 @@ test('a colour that must be the only one goes to whoever asked first, and a choi
   host!.tell({ kind: 'set', place: 4, name: 'side', value: 'x' })
   table.wait(1)
   const { seats } = table.room()
-  assert.deepEqual(seats.map(seat => [seat.kind, seat.isReady, Object.fromEntries(seat.values)]).slice(1, 6), [['player', false, {}], ['player', false, { color: '4' }], ['open', false, {}], ['computer', false, { side: 'x' }], ['open', false, {}]])
+  assert.deepEqual(seats.map(seat => [seat.kind, seat.isReady, Object.fromEntries(seat.values)]).slice(1, 6), [['player', true, {}], ['player', false, { color: '4' }], ['open', false, {}], ['computer', false, { side: 'x' }], ['open', false, {}]])
+})
+
+test('ready stays ready when somebody else comes, goes or chooses, and falls when the map, a rule, or his own place or army changes', () => {
+  const table = new Table(3)
+  const [host, guest, other] = table.robots.map(robot => robot.client)
+  const isReady = (): boolean => table.room().seats.find(({ name }) => name === 'P1')!.isReady
+  const after = (...letters: [who: Client | undefined, letter: UpLetter][]): boolean => {
+    guest!.ready()
+    table.wait(1)
+    assert.ok(isReady())
+    for (const [who, letter] of letters) who!.tell(letter)
+    table.wait(1)
+    return isReady()
+  }
+  assert.ok(after([other, { kind: 'set', place: 2, name: 'side', value: '3' }], [other, { kind: 'move', from: 2, to: 6 }], [other, { kind: 'rename', name: 'Somebody' }]))
+  assert.ok(after([host, { kind: 'slot', slot: 4, becomes: 'computer' }], [host, { kind: 'set', place: 4, name: 'team', value: '1' }], [host, { kind: 'slots', count: 12 }], [host, { kind: 'set', place: 0, name: 'color', value: '2' }]))
+  table.join()
+  assert.ok(isReady())
+  table.robots[3]!.client.quit()
+  other!.quit()
+  table.wait(1)
+  assert.ok(isReady())
+  for (const letter of [{ kind: 'set', place: GAME, name: 'map', value: 'another' }, { kind: 'set', place: GAME, name: 'rules', value: '1' }, { kind: 'wait', wait: TOURNAMENT }] as const) assert.ok(!after([host, letter]), letter.kind)
+  for (const letter of [{ kind: 'set', place: 1, name: 'side', value: '2' }, { kind: 'set', place: 1, name: 'team', value: '2' }, { kind: 'move', from: 1, to: 5 }] as const) assert.ok(!after([guest, letter]), letter.kind)
 })
 
 test('nobody starts before all are ready, and all begin the same game', () => {
@@ -678,7 +702,7 @@ class Stranger {
     this.relay = relay
     this.connection = { most: 0x4000, repeats: 0, send() {}, close: () => void (this.isClosed = true) }
     relay.open(this.connection, address, 0)
-    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '', loads: 0, isBack: false, has: null, hasStates: false } }), 0)
+    relay.receive(this.connection, toBytes(upPacket, { hello: { protocol: PROTOCOL, code, token: new Uint8Array(16).fill(player), life, name: '', loads: 0, isBack: false, has: null, hasStates: false, fell: null } }), 0)
   }
   tell(now: number, ...letters: UpLetter[]): void {
     const bytes = Buffer.concat(letters.map(letter => withLength(toBytes(upLetter, letter))))

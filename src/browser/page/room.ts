@@ -3,8 +3,10 @@
 import { proSetsOf } from '../../packs/pro.ts'
 import { isSameWaiting, THEN, THEN_WORDS, TOURNAMENT, usualWaiting, type Waiting } from '../../net/protocol.ts'
 import type { More } from './more.ts'
+import type { Gone } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
+import { watchPeople } from './people.ts'
 import type { Rules } from './rules.ts'
 import { ofBrowser, ofTab } from './kept.ts'
 import { wordForOthers } from './which.ts'
@@ -27,10 +29,25 @@ export interface Rooms {
   hasMachines: boolean
   /** Kilobits a second in which the page came. */
   loads: number
+  /** The last engine of this page has ended with an error, in this game of the room and behind this frame. */
+  fell: { game: number; frame: number } | null
 }
 
+/** In ofBrowser: whoever films his screen keeps the code out of the address. In ofTab it stands then for as long as the tab is there. */
+const HIDES = 'hide link'
+const HIDDEN = 'link'
+const isHiding = (): boolean => ofBrowser.get(HIDES) !== null
 /** The link of a room is the address of the page with the code of the room behind it, and #generals for one of the first game. */
-export const codeOfLink = (): string => (RELAY ? location.pathname.slice(1) : '')
+export const codeOfLink = (): string => (RELAY ? location.pathname.slice(1) || (isHiding() ? ofTab.get(HIDDEN) ?? '' : '') : '')
+/** The address of the page is the link of this room from now on, or nobody who sees the screen can read it there. */
+function setLink(code: string, hash = location.hash): void {
+  ofTab.set(HIDDEN, isHiding() && code !== '' ? code : null)
+  history.replaceState(null, '', `/${isHiding() ? '' : code}${location.search}${hash}`)
+}
+/** As soon as the page is there, when it was opened by a link. */
+export function hideLink(): void {
+  if (RELAY && isHiding() && location.pathname !== '/') setLink(location.pathname.slice(1))
+}
 export const isLinkToGenerals = (): boolean => location.hash === '#generals'
 
 /** Whether this tab was in the room of the link when it was last here. */
@@ -71,12 +88,12 @@ function speedOfPage(): number {
 
 let token: Promise<string> | null = null
 /** Null on a page without a relay. */
-export async function openRooms(): Promise<Rooms | null> {
+export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | null> {
   if (!RELAY) return null
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   ofTab.set('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage() }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
 /** What the worker says of the room. The code is '' outside. */
@@ -97,10 +114,28 @@ export interface InRoom {
   isListed: boolean | null
   /** Whether a machine works the game out and tells each what he can see. Null: it does not, and there is none that could. */
   isHosted: boolean | null
+  /** For whom the game stands still. */
+  gone: readonly Gone[]
   /** Whose machines hold up the game, how long the others still wait for them and what happens then. */
   slow: { slot: number; name: string; time: string; canVote: boolean }[]
   /** What this player's army does while he is not back yet. */
   without: string
+  /** The time of the game from which the host can let it go on. Null: there is none, or he is not the host. */
+  back: string | null
+  /** Most of those who play have fallen out at once. */
+  isDown: boolean
+  /** He has lost or only watches, and can see the game so many seconds later than it happens. */
+  canLookOn: boolean
+  isLate: number
+}
+
+/** What the rest of the page needs of it. */
+export interface Room {
+  readonly delay: number | null
+  /** For where the settings are in a running game. */
+  readonly menu: HTMLElement
+  /** `isFault`: the link of the room stays. Says whether the player was in it already. */
+  end(isFault: boolean): boolean
 }
 
 const OFF = 'off'
@@ -158,9 +193,9 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 
 /** Whoever hosts plays at an address of his own machine, which is good for nobody else, and the server knows the right one (tools/host/server.ts). */
 export async function linkForOthers(): Promise<string> {
-  const { origin, hostname, pathname, search, hash } = location
+  const { origin, hostname, search, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
-  return (answer && answer.ok ? await answer.text() : origin) + pathname + wordForOthers(new URLSearchParams(search)) + hash
+  return `${answer && answer.ok ? await answer.text() : origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
 }
 
 /** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */
@@ -175,8 +210,66 @@ export async function copyText(coming: string | Promise<string>): Promise<void> 
   field.remove()
 }
 
+/** What the second click does, since the first one may have been a slip of the hand. */
+function sureButton(act: () => void): { element: HTMLButtonElement; name(text: string): void } {
+  let text = '', isAsked: ReturnType<typeof setTimeout> | undefined
+  const show = (): void => void (element.textContent = isAsked ? 'Sure?' : text)
+  const element = button('', () => {
+    const isSure = isAsked !== undefined
+    clearTimeout(isAsked)
+    isAsked = isSure ? undefined : setTimeout(() => {
+      isAsked = undefined
+      show()
+    }, 4000)
+    show()
+    if (isSure) act()
+  })
+  return {
+    element,
+    name(now) {
+      text = now
+      show()
+    },
+  }
+}
+
+const WHY: Readonly<Record<Gone['why'], string>> = { gone: 'is gone', behind: 'is catching up', loading: 'is still loading' }
+/** More have no room there. */
+const GONE_SHOWN = 4
+
+/** At the upper edge of the picture, where it hides nothing of the fight, and only its button takes a click. */
+function goneLines(vote: (slot: number) => void): { element: HTMLElement; show(gone: readonly Gone[]): void } {
+  const element = document.createElement('div')
+  element.className = 'gone'
+  element.role = 'status'
+  element.hidden = true
+  for (const kind of ['mousedown', 'wheel'] as const) element.addEventListener(kind, event => event.stopPropagation())
+  let shown = ''
+  return {
+    element,
+    show(gone) {
+      element.hidden = gone.length === 0
+      const texts = gone.slice(0, GONE_SHOWN).map(({ name, why, time, votes, of }) => [name, ` ${WHY[why]}. ${time}.${votes > 0 ? ` ${votes} of ${of} want to go on.` : ''}`] as const)
+      const now = JSON.stringify([texts, gone.map(({ slot, canVote }) => [slot, canVote])])
+      if (now === shown) return
+      shown = now
+      // A button that somebody is about to press stays the same one while the seconds run.
+      const before = new Map([...element.children].map(line => [(line as HTMLElement).dataset.slot, line as HTMLElement]))
+      element.replaceChildren(...texts.map(([name, text], i) => {
+        const { slot, canVote } = gone[i]!
+        const line = before.get(String(slot)) ?? Object.assign(document.createElement('div'), { innerHTML: '<bdi></bdi><span></span>' })
+        line.dataset.slot = String(slot)
+        line.children[0]!.textContent = name
+        line.children[1]!.textContent = text
+        if (canVote !== line.children.length > 2) canVote ? line.append(button(`Go on without ${name}`, () => vote(slot))) : line.children[2]!.remove()
+        return line
+      }), ...(gone.length > GONE_SHOWN ? [`and ${gone.length - GONE_SHOWN} more`] : []))
+    },
+  }
+}
+
 /** Beside the window: the link of the room, which is the address of this page as long as the player is in it, and how far his line is. Below the picture a bar as long as he has to catch up. */
-export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean): { readonly delay: number | null; end(): void } {
+export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, { plate, say }: More, rules: Rules, isGenerals: boolean): Room {
   const copy = button('Copy link', async () => {
     await copyText(linkForOthers())
     copy.textContent = 'Copied'
@@ -231,13 +324,49 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     link.send('watch', cup.checked ? LATE : 0)
     canvas.focus()
   })
+  const people = watchPeople(link, canvas)
+  const back = sureButton(() => {
+    link.send('back')
+    canvas.focus()
+  })
+  back.element.hidden = true
+  const gone = goneLines(slot => {
+    link.send('without', slot)
+    canvas.focus()
+  })
+  canvas.after(gone.element)
+  /** In the game they stand where the Escape menu brings them up. */
+  const menu = document.createElement('span')
+  menu.className = 'links'
+  menu.append(back.element)
+  const late = document.createElement('select')
+  late.append(...[0, 60, LATE].map(seconds => new Option(seconds === 0 ? 'Live' : `${seconds / 60} min late`, String(seconds))))
+  late.addEventListener('change', () => {
+    link.send('look on', Number(late.value))
+    canvas.focus()
+  })
+  const lookingOn = document.createElement('label')
+  lookingOn.append('Watching', late)
+  lookingOn.hidden = true
+  const hides = document.createElement('input')
+  hides.type = 'checkbox'
+  hides.checked = isHiding()
+  const hide = document.createElement('label')
+  hide.append(hides, 'Hide link')
+  hides.addEventListener('change', () => {
+    const code = codeOfLink()
+    ofBrowser.set(HIDES, hides.checked ? 'yes' : null)
+    setLink(code)
+    canvas.focus()
+  })
+  hide.hidden = true
   copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = true
   plate.prepend(tournament)
-  plate.append(wait.element, watching)
-  corner.lastElementChild!.before(hosted, online, distance, copy, slow, without)
+  plate.append(wait.element, watching, hide)
+  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, slow, without, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, slow: [], without: '' }
+  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -262,7 +391,16 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     without.hidden = said.without === ''
     without.textContent = said.without
     now = said
-    copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = now.code === '' || now.isPlaying
+    copy.hidden = distance.hidden = watching.hidden = wait.element.hidden = hide.hidden = now.code === '' || now.isPlaying
+    if (now.isPlaying) menu.prepend(people.element)
+    else copy.after(people.element)
+    back.element.hidden = now.back === null
+    back.name(`Back to ${now.back}`)
+    // After a game it is rarely needed, and when everything has fallen down nobody looks for a menu.
+    if (now.isPlaying && now.isDown) without.before(back.element)
+    else (now.isPlaying ? menu : plate).append(back.element)
+    lookingOn.hidden = !now.canLookOn
+    late.value = String(now.isLate)
     online.hidden = copy.hidden || now.isListed === null
     hosted.hidden = copy.hidden || now.isHosted === null
     line.hidden = !now.isHosted
@@ -275,10 +413,11 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     showTournament()
     watch.disabled = !now.isHost
     distance.textContent = `${now.delay} ms`
+    gone.show(now.gone)
     bar.hidden = now.behind === null
     if (now.behind) Object.assign(bar, { max: now.behind.all, value: now.behind.have })
     if (now.code === code) return
-    history.replaceState(null, '', `/${now.code}${location.search}${now.code !== '' && isGenerals ? '#generals' : ''}`)
+    setLink(now.code, now.code !== '' && isGenerals ? '#generals' : '')
     ofTab.set('room', now.code)
     if (now.code === '') return
     const seat: Seat = [now.code, await token!]
@@ -288,10 +427,16 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     get delay() {
       return now.isPlaying ? now.delay : null
     },
-    end() {
+    menu,
+    end(isFault) {
       bar.remove()
+      gone.element.remove()
+      people.end()
+      // Whoever goes back, or tries once more when the game has not even begun, needs the link.
+      if (isFault && codeOfLink() !== '') return now.code !== ''
       ofTab.set('room', null)
-      if (RELAY) history.replaceState(null, '', `/${location.search}`)
+      if (RELAY) setLink('', '')
+      return false
     },
   }
 }

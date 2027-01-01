@@ -145,12 +145,14 @@ test('whoever has more than all others have gone on with begins the game again, 
   const evening = new Evening(3, { wait: { each: 5, inAll: 20, then: 'computer' } })
   evening.wait(20)
   const setup = evening.robots[2]!.client.setup
-  // Only he has what the file has lost, and nobody waits for him for as long as his line is gone.
+  // Only he has what the file has lost, and the others do not want to wait until his line is there again.
   for (const who of [0, 1]) evening.reload(who)
   evening.service.end(1500)
   evening.breakLine(2, 45)
   evening.service.start()
-  evening.wait(70)
+  evening.wait(8)
+  for (const who of [0, 1]) evening.robots[who]!.client.tell({ kind: 'without', slot: 2, is: true })
+  evening.wait(62)
   const { client } = evening.robots[2]!
   assert.notEqual(client.setup, setup)
   assert.ok(Math.min(...evening.frames()) > 1000 && Math.max(...evening.frames()) - client.progress.ran < 30, `${evening.frames()}`)
@@ -246,7 +248,7 @@ test('what somebody gives back of a game counts only when all of it is frames', 
     adds(evening.robots[1]!, bad)
     for (const who of [0, 2]) evening.breakLine(who, 4)
     evening.service.start()
-    evening.wait(65)
+    evening.wait(95) // The others wait a minute for him.
     assert.equal(evening.robots[1]!.client.closed, 'malformed')
     const [a, , c] = evening.frames() as [number, number, number]
     assert.ok(a > 1500 && Math.abs(a - c) < 10, `${evening.frames()}`)
