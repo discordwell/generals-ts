@@ -3,8 +3,9 @@
 # glTF has Y up and a man has Z up: `root` is turned for that, as in the files of the men, and below it all is as in the model.
 # A turn is what the bone does against its parent, a place where it lies on it. What a movement does not name lies as at rest. Of each row only the points are kept that one cannot guess from their neighbours.
 import json, os, struct, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.dirname(HERE)]
 import numpy as np
+import smaller
 from rig import *
 from moves import MOVES
 
@@ -61,4 +62,4 @@ def write(path, moves):
         else: same[what] = dict(name=name, channels=ch, samplers=sa, extras=more); anims.append(same[what])
     J = dict(asset=dict(version='2.0', generator='tools/models/men/write.py'), scene=0, scenes=[dict(name='men', nodes=[0])], nodes=nodes, skins=[dict(joints=list(range(1, 1 + len(K.names))), skeleton=1)], animations=anims, accessors=acc, bufferViews=[dict(buffer=0, byteOffset=0, byteLength=len(out))], buffers=[dict(byteLength=len(out))])
     j = json.dumps(J, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); open(path, 'wb').write(struct.pack('<4sII', b'glTF', 2, len(j) + len(out) + 28) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out)); return len(j) + len(out) + 28
-if __name__ == '__main__': n = write(sys.argv[-1], MOVES); print(len(MOVES), 'movements,', n, 'bytes')
+if __name__ == '__main__': write(sys.argv[-1], MOVES); print(len(MOVES), 'movements, %d bytes, now %d' % smaller.file(sys.argv[-1]))

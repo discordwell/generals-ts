@@ -1,5 +1,4 @@
 # What the larger vehicles of the GLA share: tyres, thick old paint that has lain in the sun, boxes with lids, lorry cabs. All of them are old and have been mended many times.
-import os
 from vehicles import quad_parts
 from vehicles.quad_parts import *
 
@@ -137,25 +136,3 @@ def wedge(v, ends, tip, low, high, back, paint, M=None, both=True):
     v.add(solid([[(x - q - (back if top else 0), y, z) for q, z, top in ((.35, low, 0), (0, low, 0), (0, high, 1), (.35, high, 1))] for x, y in (ends, (tip, 0))], .08), paint, M, both=both)
 
 
-# ---------------------------------------------------------------- the file
-heavy = kit.write
-def write(path, *a):
-    """As before, and then smaller: where a corner looks is three numbers of 8 bits, which is half a degree; and its picture as fine as fits into `MOST` bytes."""
-    plain = kit.men.webp
-    for fine in (88, 85, 82, 79, 76):
-        kit.men.webp = lambda im, quality: plain(im, min(quality, fine)); heavy(path, *a); kit.men.webp = plain; short(path)
-        if os.path.getsize(path) <= MOST: break
-    print(f'its picture is written at {fine} of 100')
-MOST = 396_000
-def short(path):
-    with open(path, 'rb') as f: b = f.read()
-    n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n]); rest, views, out = b[28 + n:], J['bufferViews'], bytearray(); looks = {J['accessors'][p['attributes']['NORMAL']]['bufferView'] for m in J['meshes'] for p in m['primitives']}
-    for i, q in enumerate(views):
-        d = rest[q['byteOffset']:q['byteOffset'] + q['byteLength']]
-        if i in looks: t = np.frombuffer(d, '<f4').reshape(-1, 3); d = np.pad(np.round(t * 127), ((0, 0), (0, 1))).astype('i1').tobytes(); q['byteStride'] = 4
-        q.update(byteOffset=len(out), byteLength=len(d)); out.extend(d); out.extend(bytes(-len(out) % 4))
-    for q in J['accessors']:
-        if q['bufferView'] in looks: q.update(componentType=5120, normalized=True)
-    J['buffers'] = [dict(byteLength=len(out))]; t = json.dumps(J, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(t) + len(out) + 28) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
-kit.write = write

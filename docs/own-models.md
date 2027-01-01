@@ -96,6 +96,23 @@ A file whose scene says `carries` in its extras (`tube`, `rifle`, ...: the first
 - The flash at the game's muzzle hangs at the end of his barrel, the bone `muzzle`, whose X points where the barrel does.
 - All movements lie in one file, `models/men/movements.glb`, which is fetched with the first of them.
 
+## How large a file is
+
+A player fetches each file whole, as it is, while his match has begun. So
+
+    python3 tools/models/smaller.py FILE.glb ...
+
+writes finished files anew in their place, a fifth smaller, and nobody sees a difference. The `make.py` of each kit does it at its end, and so does `men/write.py`; for a file out of Blender or somebody else's program one calls it. Twice is the same as once. It needs numpy, and Pillow for the pictures: Blender's own Python
+has none, so there the pictures wait until it runs once more outside.
+
+- **Places keep every bit.** Normals are bytes and point a third of a degree beside where they did, at most; places in the picture are numbers of two bytes, a hundredth of a point of it, and stay long numbers where the picture goes on past its border, as on a track; weights are bytes that come to what the reader made of the
+  long ones. Corners, rows of numbers and pictures that are there twice are there once.
+- **Of a colour picture the colour is packed harder** (WebP of quality 80, `QUALITY`), and the army's share in its alpha is not touched. From where one plays a point gets lighter or darker by 2 of 255 in the mean. `quality` in the extras of the picture says that this has been done, since each time takes something away. The pictures that hold facts, as
+  roughness and where snow lies, keep every point.
+- **The movements of our men** are no animations of glTF any more but five long rows of numbers ([men.md](men.md)): 24,000 tracks took more room for their description than for what they say.
+
+`smaller.Glb` reads a file in Python, in whatever form its numbers are.
+
 ## In a pack
 
 [pack-brand.md](pack-brand.md) says how an author uses this way for what he has modelled: `model: "wizard.glb"` with a thing of `rules/`, new or old.

@@ -4,9 +4,10 @@ import importlib, os, sys, time
 sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:1] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), 'men')]           # so `kit` is that of the men, and ours is `buildings.kit`
 import numpy as np
 from buildings import kit
+import smaller
 
 words = sys.argv[1:]; name, out = words[:2]; start = time.time(); who = importlib.import_module(f'buildings.{name}'); state = words[words.index('--state') + 1] if '--state' in words else 'whole'
-b = who.make(state); made = kit.finish(b, '--grey' in words); extras = kit.extras(b, who.REPLACES[state]); kit.write(out, b, made, name, extras)
+b = who.make(state); made = kit.finish(b, '--grey' in words); extras = kit.extras(b, who.REPLACES[state]); kit.write(out, b, made, name, extras); smaller.file(out)
 at = np.concatenate([q[0] for parts, _ in made for q in parts.values()]); count = {}; [count.__setitem__(k, count.get(k, 0) + len(q[3])) for parts, _ in made for k, q in parts.items()]
 print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(count.values()), count, 'shadow', sum(len(s.tri) for q in b.cast for s in q)); print('extras', extras); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
 

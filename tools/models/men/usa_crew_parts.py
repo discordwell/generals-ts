@@ -1,9 +1,10 @@
 # What the pilot and the man who cleans poison away need beyond body.py: each a function that takes the man, as those of body.py do.
 from body import *
+from smaller import Glb
 
 def carries(own, other):
     """His own way to stand, go and fall, as soon as the movements have it (moves_usa_crew.py)."""
-    b = open(os.path.join(HERE, '../../../models/men/movements.glb'), 'rb').read(); J = json.loads(b[20:20 + struct.unpack('<I', b[12:16])[0]]); return own if any(a['name'] == own + '/stand' for a in J['animations']) else other
+    return own if any(name == own + '/stand' for name, *_ in Glb(os.path.join(HERE, '../../../models/men/movements.glb')).movements()) else other
 
 def right(f): return lambda P: {k.replace('_l', '_r'): x for k, x in f(P * V(1, -1, 1)).items()}          # weights of the left side for a thing that he has on his right alone
 

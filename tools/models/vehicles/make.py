@@ -4,9 +4,10 @@ import importlib, os, sys, time
 sys.dont_write_bytecode = True; HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:1] = [os.path.dirname(HERE), os.path.join(os.path.dirname(HERE), 'men')]           # so `kit` is that of the men, and ours is `vehicles.kit`
 import numpy as np
 from vehicles import kit
+import smaller
 
 words = sys.argv[1:]; name, out = words[:2]; start = time.time(); who = importlib.import_module(f'vehicles.{name}'); damaged = '--damaged' in words
-v = who.make(damaged); picture, facts = kit.finish(v, '--grey' in words); parts = kit.meshes(v); extras = kit.extras(v, who.DAMAGED if damaged else who.REPLACES); kit.write(out, parts, picture, facts, name, extras)
+v = who.make(damaged); picture, facts = kit.finish(v, '--grey' in words); parts = kit.meshes(v); extras = kit.extras(v, who.DAMAGED if damaged else who.REPLACES); kit.write(out, parts, picture, facts, name, extras); smaller.file(out)
 at = np.concatenate([q[0] for q in parts.values()]); print('size', *(f'{a:.1f} to {b:.1f}' for a, b in zip(at.min(0), at.max(0)))); print('triangles', sum(len(q[3]) for q in parts.values()), {k: len(q[3]) for k, q in parts.items()}); print('extras', extras); print('file', out, os.path.getsize(out), 'bytes,', round(time.time() - start, 1), 's')
 
 if '--look' in words:

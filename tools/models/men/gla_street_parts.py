@@ -1,9 +1,10 @@
 # What the GLA's men from the street wear and carry beyond the library: an open coat, a flat cap, a shawl, a satchel, an iron bar. Each takes the man `m`, as the functions of body.py do.
 from body import *
+from smaller import Glb
 
 def movements():
     """What is in our movements: {name: the bones of which it says whether what hangs on them is seen}."""
-    b = open(os.path.join(HERE, '../../../models/men/movements.glb'), 'rb').read(); J = json.loads(b[20:20 + struct.unpack('<I', b[12:16])[0]]); return {a['name']: {J['nodes'][c['target']['node']]['name'] for c in a['channels'] if c['target']['path'] == 'scale'} for a in J['animations']}
+    return {name: {bone for bone, what, *_ in rows if what == 'scale'} for name, _, rows in Glb(os.path.join(HERE, '../../../models/men/movements.glb')).movements()}
 def carries(own, other='bare'):
     """His own way to stand and go, as soon as the movements have it."""
     return own if own + '/stand' in movements() else other

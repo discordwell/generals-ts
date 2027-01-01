@@ -138,8 +138,8 @@ All movements are ours, made by programs out of poses, arcs and numbers. Nothing
 
 Both need Python with numpy, which Blender brings along: `blender -b --factory-startup -P tools/models/men/write.py -- OUT.glb`.
 
-**The file**, `models/men/movements.glb`, is glTF 2.0: the skeleton, and each movement as an animation. Its name is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
-man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. In the `extras` of an animation: `seconds`; `also`, the names under which other ways to carry do the very same; `round`, if its end goes over into its beginning; of walking and running `way`, how
+**The file**, `models/men/movements.glb`, is glTF 2.0: the skeleton, and all movements. `write.py` makes an animation of each, and at its end `tools/models/smaller.py` lays them into five long rows, a third as large: in the extras of the scene `movements` names the rows, and `all` has what is said of each movement. `readMen` in `src/formats/movements.ts` and `stage.Moves` read both forms. The name of a movement is the way to carry something and what he does: `tube/run`, `rifle/hang`. Turns are against the parent, places lie on it, and what a movement does not name lies as at rest in the
+man's own file. `load`, `other` and the strap also have a size: 0 is not there. What hangs on `other` is seen only in movements that name it. Of each it says `seconds`; `also`, the names under which other ways to carry do the very same; `round`, if its end goes over into its beginning; of walking and running `way`, how
 far one round carries him, so that his feet do not slide at any speed, and `steps`, when the left and the right foot come down.
 
 ### How large

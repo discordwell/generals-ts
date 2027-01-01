@@ -1,16 +1,16 @@
 # Where one sees through a vehicle of ours: python3 tools/models/vehicles/holes.py FILE.glb [..]. The drawing leaves out a face that looks away, so a wheel, lid or housing without its inner side shows the ground behind it.
 # It looks from 16 sides and two heights, and names each part of which an opening wider than a tenth of an unit, and larger than about 8 hundredths of a square one, shows the ground, or something more than one unit further behind. Parts that are never seen together are looked at together.
-import json, math, os, struct, sys
+import math, os, sys
 sys.dont_write_bytecode = True; here = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(here, '..', 'men'), os.path.join(here, '..')]
 import numpy as np
 from vehicles.kit import draw, unit
+from smaller import Glb
 SCALE, ROOM, FEW = 10, 420, 6
 
 def load(path):
     """Corners of all triangles, and the part of each."""
-    b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; J, B = json.loads(b[20:20 + n]), b[28 + n:]; T, parts = [], []
-    def read(i, kind, width): a = J['accessors'][i]; return np.frombuffer(B, kind, a['count'] * width, J['bufferViews'][a['bufferView']]['byteOffset']).reshape(-1, width)
-    for mesh in J['meshes']: p = mesh['primitives'][0]; at = read(p['attributes']['POSITION'], '<f4', 3).astype(float); t = at[read(p['indices'], '<u2', 1).astype(int).reshape(-1, 3)]; T.append(np.stack([t[..., 0], -t[..., 2], t[..., 1]], -1)); parts += [mesh['name']] * len(t)
+    glb = Glb(path); T, parts = [], []
+    for mesh in glb.J['meshes']: p = mesh['primitives'][0]; at = glb.numbers(p['attributes']['POSITION']); t = at[glb.raw(p['indices']).astype(int).reshape(-1, 3)]; T.append(np.stack([t[..., 0], -t[..., 2], t[..., 1]], -1)); parts += [mesh['name']] * len(t)
     return np.concatenate(T), np.array(parts)
 
 def holes(T, parts):

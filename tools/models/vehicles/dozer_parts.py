@@ -73,22 +73,15 @@ plain_links = kit.links
 kit.links = lambda h, v: cleats(h, v) if 'steel' in v.look else plain_links(h, v)
 
 def write(path, *a):
-    """As the kit's, and then smaller by a tenth: places in the picture as whole numbers of 16 bits, but for the tracks. What is a `leaf` gets a material with two sides."""
+    """As the kit's. What is a `leaf` gets a material with two sides."""
     plain_write(path, *a)
     with open(path, 'rb') as f: b = f.read()
-    n = struct.unpack('<I', b[12:16])[0]; J, rest, out = json.loads(b[20:20 + n]), b[28 + n:], bytearray(); flat = {q['bufferView']: q for q in J['accessors'] if q['type'] == 'VEC2'}
-    for i, w in enumerate(J['bufferViews']):
-        d = rest[w['byteOffset']:w['byteOffset'] + w['byteLength']]
-        if i in flat:
-            uv = np.frombuffer(d, '<f4')
-            if uv.min() >= 0 and uv.max() <= 1: d = np.round(uv * 65535).astype('<u2').tobytes(); flat[i].update(componentType=5123, normalized=True)          # a track's picture goes on past 1
-        w.update(byteOffset=len(out), byteLength=len(d)); out.extend(d); out.extend(bytes(-len(out) % 4))
-    leaves = [m for m in J['meshes'] if m['name'].endswith(LEAF)]
-    if leaves:
-        J['materials'].append({**J['materials'][0], 'doubleSided': True})
-        for m in leaves: m['primitives'][0]['material'] = 1
-    J['buffers'] = [dict(byteLength=len(out))]; t = json.dumps(J, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(t) + len(out) + 28) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
+    n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n]); leaves = [m for m in J['meshes'] if m['name'].endswith(LEAF)]
+    if not leaves: return
+    J['materials'].append({**J['materials'][0], 'doubleSided': True})
+    for m in leaves: m['primitives'][0]['material'] = 1
+    t = json.dumps(J, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
+    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(t) + len(b) - n) + struct.pack('<I4s', len(t), b'JSON') + t + b[20 + n:])
 plain_write, kit.write = kit.write, write
 
 

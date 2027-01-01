@@ -4,6 +4,7 @@ import json, struct
 from itertools import combinations
 import numpy as np
 from vehicles import kit
+import smaller
 from vehicles.kit import (LEFT, RUST, UP, V, Sheet, Vehicle, about, along, band, cloud, face, gaps, grid, lathe, mix, put, rgb, soft, solid, step, turned, unit)
 
 WOOD, PALE_WOOD, DARK_WOOD, TAN = rgb(138, 108, 66), rgb(182, 156, 108), rgb(110, 84, 54), rgb(196, 164, 104)
@@ -75,7 +76,7 @@ def finish(v, path, name, replaces, grey=False):
     v.pieces = [q for p in v.pieces for q in ([p] if isinstance(p.part, str) else [kit.Piece(part, p.turns, p.sheets, [M], p.paint, p.fine) for part, M in zip(p.part, p.places, strict=True)])]
     parts = kit.meshes(v)
     if v.holes: picture = np.dstack([picture[..., :3], 1 - picture[..., 3]])
-    kit.write(path, parts, picture, facts, name, kit.extras(v, v.replaces or replaces) | ({'keep': v.keep} if v.keep else {})); recast(path, v.holes, v.army); getattr(v, 'after', lambda path: None)(path); kit.SIZE, kit.Sky, kit.drop_hidden, kit.lying = TOOLBOX
+    kit.write(path, parts, picture, facts, name, kit.extras(v, v.replaces or replaces) | ({'keep': v.keep} if v.keep else {})); recast(path, v.holes, v.army); getattr(v, 'after', lambda path: None)(path); smaller.file(path); kit.SIZE, kit.Sky, kit.drop_hidden, kit.lying = TOOLBOX
     return sum(len(q[3]) for q in parts.values()), np.ptp(at, axis=0).round(1)
 
 def recast(path, holes, army=False):

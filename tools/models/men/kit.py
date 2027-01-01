@@ -2,12 +2,13 @@
 #
 # Every part is a NET, rows by columns of points. The net itself is the mesh of the game. A smooth surface through the same points, sampled once for each point of the picture, carries folds, seams and paint. So mesh and picture fit by
 # construction and nothing is projected.
-import importlib.util, json, math, os, struct, zlib
+import importlib.util, json, math, os, struct, sys, zlib
 import numpy as np
 
 np.seterr(all='ignore')
 BLENDER = importlib.util.find_spec('bpy') is not None
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.append(os.path.dirname(HERE))
+from smaller import QUALITY
 V = lambda *a: np.array(a, float)
 unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 step = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))       # soft step from 0 at a to 1 at b
@@ -289,7 +290,7 @@ def png(a):
     a = np.rint(np.clip(a, 0, 1) * 255).astype(np.uint8)[::-1]; h, w = a.shape[:2]; k = 0 if a.ndim == 2 else {3: 2, 4: 6}[a.shape[2]]; raw = np.concatenate([np.zeros((h, 1), np.uint8), a.reshape(h, -1)], 1).tobytes()
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); return b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, k, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(raw, 9)) + chunk(b'IEND', b'')
 
-def webp(a, quality=90):
+def webp(a, quality=QUALITY):
     """The same as WebP, a sixth as large; (type, bytes). Who is wholly transparent there loses his colour, so the army's share begins at 1 of 255."""
     a = np.dstack([a[..., :3], np.maximum(a[..., 3:], 1 / 255)])
     if not BLENDER:
@@ -387,7 +388,7 @@ def write_glb(path, meshes, colour, rough, material, extras=None):
         order = np.argsort(-m.weight, 1, kind='stable')[:, :4]; w = np.take_along_axis(m.weight, order, 1); b = np.floor(w * 255 + .5).astype(int); b[:, 0] += 255 - b.sum(1)
         prim = dict(attributes=dict(POSITION=put(lay(m.co), 'VEC3', '<f4', True), NORMAL=put(lay(m.normal), 'VEC3', '<f4'), TEXCOORD_0=put(np.c_[m.uv[:, 0], 1 - m.uv[:, 1]], 'VEC2', '<f4'), JOINTS_0=put(np.where(b > 0, order, 0), 'VEC4', 'u1'), WEIGHTS_0=put(b, 'VEC4', 'u1', normalized=True)), indices=put(m.tri.ravel(), 'SCALAR', '<u2'), material=0)
         made.append(dict(name=name, primitives=[prim])); nodes.append(dict(name=name, mesh=len(made) - 1, skin=0))
-    kind, paint = webp(colour); images = [dict(name=f'{material}-colour', mimeType=kind, bufferView=store(paint)), dict(name=f'{material}-rough', mimeType='image/png', bufferView=store(png(rough)))]
+    kind, paint = webp(colour); images = [dict(name=f'{material}-colour', mimeType=kind, bufferView=store(paint), extras=dict(quality=QUALITY)), dict(name=f'{material}-rough', mimeType='image/png', bufferView=store(png(rough)))]
     json_ = dict(asset=dict(version='2.0', generator='tools/models/men'), scene=0, scenes=[dict(nodes=[0] + list(range(len(NAMES), len(nodes))), **(dict(extras=extras) if extras else {}))], nodes=nodes, skins=[skin], meshes=made, materials=[dict(name=f'{material}_army', doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0))],
                  textures=[dict(source=0) if kind == 'image/png' else dict(extensions=dict(EXT_texture_webp=dict(source=0))), dict(source=1)], **(dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if kind == 'image/webp' else {}), images=images, accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))])
     j = json.dumps(json_, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)

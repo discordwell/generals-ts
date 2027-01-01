@@ -1,7 +1,6 @@
 # What America's helpers have in common: the Ambulance, the Microwave tank, the Sentry drone, the truck for prisoners. Wheels, front and glass are the Humvee's (humvee_parts.py); here are the sign of those who heal, canvas over hoops, rust, and dishes that shine.
 from vehicles.humvee_parts import *
 from vehicles.crusader_parts import badge
-import json, struct
 
 CLOTH, RED = rgb(162, 150, 106), rgb(232, 10, 10)                                           # canvas over hoops; the red of a sign
 def healing(c, on, a, b, r, field, frame=.45, k=1., ring=True):
@@ -31,20 +30,6 @@ def aside(v):
     for q in out.values(): q[0] = q[0] + V(0, getattr(v, 'shift', 0), 0)
     return out
 kit.meshes = aside
-def write(path, *a):
-    """As the kit's, and then smaller by a tenth, which six tyres need: places in the picture as whole numbers of 16 bits, but for the tracks, whose picture goes on past 1 (as in dozer_parts.py)."""
-    plain_write(path, *a)
-    with open(path, 'rb') as f: b = f.read()
-    n = struct.unpack('<I', b[12:16])[0]; J, rest, out = json.loads(b[20:20 + n]), b[28 + n:], bytearray(); flat = {q['bufferView']: q for q in J['accessors'] if q['type'] == 'VEC2'}
-    for i, w in enumerate(J['bufferViews']):
-        d = rest[w['byteOffset']:w['byteOffset'] + w['byteLength']]
-        if i in flat:
-            uv = np.frombuffer(d, '<f4')
-            if uv.min() >= 0 and uv.max() <= 1: d = np.round(uv * 65535).astype('<u2').tobytes(); flat[i].update(componentType=5123, normalized=True)
-        w.update(byteOffset=len(out), byteLength=len(d)); out.extend(d); out.extend(bytes(-len(out) % 4))
-    J['buffers'] = [dict(byteLength=len(out))]; t = json.dumps(J, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(t) + len(out) + 28) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
-plain_write, kit.write = kit.write, write
 def rusty(c, seams=(), much=.6, seed=7, colour=rgb(132, 98, 58)):
     """Brown that has run out of the seams of pale plates and lies soft along their edges, here more and there less. seams: how far each place is from a seam."""
     near = np.min([c.edge] + [np.abs(d) for d in seams], 0); k = np.exp(-(near / 1.1) ** 2) * step(.44, .64, cloud(c.P * V(.8, .8, .5), .4, seed + 60, 3)); c.lay(much * k, mix(c.col, colour, .8)); c.lay(.35 * step(.56, .72, cloud(c.P, .3, seed + 61, 2)), mix(c.col, colour, .5))

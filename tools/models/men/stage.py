@@ -3,6 +3,7 @@
 # A pose is {bone: matrix in the model}; `Moves` takes it out of our movements.
 import ctypes, subprocess, tempfile
 from kit import *
+from smaller import Glb
 
 _drawer = None
 def drawer():
@@ -74,9 +75,7 @@ def quick(things, middle, turn, far, pitch=37.5, size=(480, 480), samples=0, flo
 class Moves:
     """The movements of our men (write.py), as poses of the man who is being made."""
     def __init__(s, path):
-        b = open(path, 'rb').read(); n = struct.unpack('<I', b[12:16])[0]; s.J = J = json.loads(b[20:20 + n]); B = b[28 + n:]
-        def get(i): a = J['accessors'][i]; v = J['bufferViews'][a['bufferView']]; t = {5126: '<f4', 5122: '<i2'}[a['componentType']]; k = {'SCALAR': 1, 'VEC3': 3, 'VEC4': 4}[a['type']]; r = np.frombuffer(B, t, a['count'] * k, v.get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, k).astype(float); return r / 32767 if a.get('normalized') else r
-        s.all = {n: dict(a['extras'], rows=[(J['nodes'][c['target']['node']]['name'], c['target']['path'], get(a['samplers'][c['sampler']]['input'])[:, 0], get(a['samplers'][c['sampler']]['output'])) for c in a['channels']]) for a in J['animations'] for n in [a['name'], *a['extras'].get('also', [])]}
+        s.all = {n: dict(about, rows=rows) for name, about, rows in Glb(path).movements() for n in [name, *about.get('also', [])]}
     def pose(s, name, t):
         m = s.all[name]; local = {n: at_rest(PARENT[n], n) if PARENT[n] else place((0, 0, 0), about('x', -90)) for n in NAMES}; size = {'other': 0.}
         for bone, what, k, y in m['rows']:

@@ -1,5 +1,5 @@
 # What the Quad cannon and the Technical need beyond the toolbox: guns of which one sees one kind at a time and which rise against aircraft, wheels that are parts of their own and roll, and the paint of old trucks.
-import copy, json, struct
+import copy
 import numpy as np
 from vehicles import kit
 from vehicles.kit import *
@@ -82,25 +82,6 @@ def extras(v, replaces):
     treads = [out.pop('tread')] if 'tread' in out else out.pop('treads', []); treads.append(dict(width=near(wide[0]), apart=near(2 * y[0]), link=near(r[0] * np.pi / 12), pattern='tyre', axles=sorted(map(near, x), reverse=True)))
     return {**out, **({'tread': treads[0]} if len(treads) == 1 else {'treads': treads})}
 
-def write(path, parts, *a):
-    """As the kit's, and then smaller by a seventh: parts that share a piece lie in the file once, and places in the picture are whole numbers of 16 bits."""
-    plain_write(path, parts, *a)
-    with open(path, 'rb') as f: b = f.read()
-    n = struct.unpack('<I', b[12:16])[0]; J = json.loads(b[20:20 + n]); rest, views, of, out = b[28 + n:], J['bufferViews'], {}, bytearray(); new = []
-    def keep(data):
-        if data not in of: of[data] = len(new); new.append(dict(buffer=0, byteOffset=len(out), byteLength=len(data))); out.extend(data); out.extend(bytes(-len(out) % 4))
-        return of[data]
-    data = lambda i: rest[views[i]['byteOffset']:views[i]['byteOffset'] + views[i]['byteLength']]
-    for q in J['accessors']:
-        d = data(q['bufferView'])
-        if q['type'] == 'VEC2':
-            uv = np.frombuffer(d, '<f4')
-            if uv.min() >= 0 and uv.max() <= 1: d = np.round(uv * 65535).astype('<u2').tobytes(); q.update(componentType=5123, normalized=True)
-        q['bufferView'] = keep(d)
-    for q in J['images']: q['bufferView'] = keep(data(q['bufferView']))
-    J['bufferViews'], J['buffers'] = new, [dict(byteLength=len(out))]; t = json.dumps(J, separators=(',', ':')).encode(); t += b' ' * (-len(t) % 4)
-    with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(t) + len(out) + 28) + struct.pack('<I4s', len(t), b'JSON') + t + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))
-plain_write, kit.write = kit.write, write
 
 Links = kit.links
 def bars(h, v):

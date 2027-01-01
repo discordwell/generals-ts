@@ -6,7 +6,7 @@ import ctypes, json, math, os, struct
 import numpy as np
 import kit as men           # tools/models/men/kit.py: make.py sees to it that `kit` is that one
 import stage
-from kit import ARMY, V, about, band, camo, cloud, mix, rgb, step, unit
+from kit import ARMY, QUALITY, V, about, band, camo, cloud, mix, rgb, step, unit
 
 SIZE, PAD, STRIP = 1024, 3, 64       # points of the picture, around each piece in it, and how high the strip of the tracks is
 EDGE = .16                           # how wide edges are cut off
@@ -346,11 +346,11 @@ def write(path, parts, picture, facts, name, extras):
     made = []
     for part, (at, normal, uv, tri) in parts.items():
         P = lay(at).astype('<f4'); made.append(dict(name=part, primitives=[dict(attributes=dict(POSITION=put_(P, 'VEC3', '<f4', min=P.min(0).tolist(), max=P.max(0).tolist()), NORMAL=put_(lay(normal), 'VEC3', '<f4'), TEXCOORD_0=put_(np.c_[uv[:, 0], 1 - uv[:, 1]], 'VEC2', '<f4')), indices=put_(tri.ravel(), 'SCALAR', '<u2'), material=0)]))
-    kind, paint = men.webp(picture, 88); _, other = men.webp(facts, 80); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
+    kind, paint = men.webp(picture, QUALITY); _, other = men.webp(facts, 80); is_webp = kind == 'image/webp'; webp = dict(extensionsUsed=['EXT_texture_webp'], extensionsRequired=['EXT_texture_webp']) if is_webp else {}
     free = [i for i, m in enumerate(made) if m['name'].startswith('track_')]; foot = len(made)
     nodes = [dict(name=m['name'], mesh=i) for i, m in enumerate(made)] + ([dict(name='ROOTTRANSFORM', children=free)] if free else []); skins = dict(skins=[dict(joints=[foot])]) if free else {}
     text = json.dumps(dict(asset=dict(version='2.0', generator='tools/models/vehicles'), scene=0, scenes=[dict(nodes=[i for i in range(len(nodes)) if i not in free], extras=extras)], nodes=nodes, meshes=made, **skins,
                            materials=[dict(name=f'{name}_army', pbrMetallicRoughness=dict(baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=1), metallicFactor=0, roughnessFactor=1))], textures=[dict(extensions=dict(EXT_texture_webp=dict(source=i))) if is_webp else dict(source=i) for i in (0, 1)], **webp,
-                           images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint)), dict(name=f'{name}-facts', mimeType=kind, bufferView=store(other))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
+                           images=[dict(name=f'{name}-colour', mimeType=kind, bufferView=store(paint), extras=dict(quality=QUALITY)), dict(name=f'{name}-facts', mimeType=kind, bufferView=store(other))], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(out))]), separators=(',', ':')).encode()
     text += b' ' * (-len(text) % 4)
     with open(path, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, len(text) + len(out) + 28) + struct.pack('<I4s', len(text), b'JSON') + text + struct.pack('<I4s', len(out), b'BIN\0') + bytes(out))

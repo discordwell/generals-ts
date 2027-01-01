@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { OwnModels } from '../src/browser/ownmodels.ts'
 import { type Gltf, GlbWriter } from '../src/formats/glb.ts'
+import { PLACE, readMen, SIZE, TURN } from '../src/formats/movements.ts'
 import { fitOwnModel, MOST, readOwnModel, type Theirs } from '../src/formats/ownmodel.ts'
 import type { Drawing } from '../src/rust/drawing.ts'
 import { CardCount } from '../tools/cardcount.ts'
@@ -271,4 +272,51 @@ test('a file that names its parts over and over is refused before anything is wo
   assert.throws(() => readOwnModel(changed(json => void json.nodes!.forEach((node, i) => void (node.children = [(i + 1) % json.nodes!.length])))), /ring/)
   for (const translation of [[1e30, 0, 0], [0, 'x', 0]]) assert.throws(() => readOwnModel(changed(json => void (json.nodes![0]!.translation = translation as number[]))), /outside of the world/, String(translation))
   assert.ok(performance.now() - began < 2000)
+})
+
+// tools/models/smaller.py writes our files so: normals and weights as bytes, places in the picture as numbers of two bytes, and rows that are equally wide in one piece, each corner of it four bytes.
+test('a file whose corners take a few bytes says the same as one with long numbers', () => {
+  const plain = readOwnModel(file({ hasPicture: true })), glb = new GlbWriter({ asset: { version: '2.0' }, nodes: [{ name: 'root', children: [1] }, { name: 'arm', translation: [0, 3, 0] }, { name: 'body', mesh: 0, skin: 0 }], skins: [{ joints: [0, 1] }], meshes: [], materials: [{ name: 'cloth_army', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }], textures: [{ source: 0 }] })
+  glb.json.images = [{ mimeType: 'image/png', bufferView: glb.bytes(new Uint8Array(8)) }]
+  glb.json.skins![0]!.inverseBindMatrices = glb.numbers(new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -3, 0, 1]), 'MAT4')
+  // Normals of which the longest number is 120 and not 127, then the picture, the bones and the weights
+  const rows = new Uint8Array([0, 0, 120, 0, 0, 0, 120, 0, 0, 0, 120, 0, ...new Uint8Array(new Uint16Array([0, 0, 65535, 0, 0, 65535]).buffer), 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0, 191, 64, 0, 0]), piece = glb.bytes(rows)
+  Object.assign(glb.json.bufferViews![piece]!, { byteStride: 4 })
+  const row = (number: number, componentType: number, type: string, normalized: boolean): number => glb.json.accessors!.push({ bufferView: piece, ...(number && { byteOffset: 12 * number }), componentType, count: 3, type, normalized }) - 1
+  const attributes = { POSITION: glb.numbers(new Float32Array([0, 0, 0, 1, 0, 0, 0, 3, 0]), 'VEC3'), NORMAL: row(0, 5120, 'VEC3', true), TEXCOORD_0: row(1, 5123, 'VEC2', true), JOINTS_0: row(2, 5121, 'VEC4', false), WEIGHTS_0: row(3, 5121, 'VEC4', true) }
+  glb.json.meshes!.push({ primitives: [{ attributes, indices: glb.numbers(new Uint8Array([0, 1, 2]), 'SCALAR'), material: 0 }] })
+  const [body] = readOwnModel(glb.end()).meshes, [was] = plain.meshes
+  assert.deepEqual([body!.places, body!.normals, body!.links, body!.weights, body!.corners], [was!.places, was!.normals, was!.links, was!.weights, was!.corners])
+  assert.deepEqual([...body!.coordinates], [0, 0, 1, 0, 0, 1])
+})
+
+test('the movements of our men are the same as animations of glTF and in the long rows of tools/models/smaller.py', () => {
+  const nodes = [{ name: 'root', children: [1] }, { name: 'hips', translation: [0, 0, 8] }], scene = { scene: 0, skins: [{ joints: [0, 1] }] }, times = [0, 0.5, 1]
+  const turns = [0, 0, 0, 1, 0.6, 0, 0, -0.8, 0.5, -0.5, 0.5, -0.5], places = [0, 0, 8, 0.5, 0, 7.5, -1, 0, 8], sizes = [1, 1, 1, 0, 0, 0]
+  const plain = new GlbWriter({ asset: { version: '2.0' }, nodes, ...scene, scenes: [{ nodes: [0] }] })
+  const long = new GlbWriter({ asset: { version: '2.0' }, nodes, ...scene, scenes: [{ nodes: [0] }] }), put = (glb: GlbWriter, numbers: number[], type: string): number => glb.numbers(new Float32Array(numbers), type)
+  const all = put(plain, times, 'SCALAR'), ends = put(plain, [0, 1], 'SCALAR')
+  const samplers = [{ input: all, output: put(plain, turns, 'VEC4') }, { input: all, output: put(plain, places, 'VEC3') }, { input: ends, output: put(plain, sizes, 'VEC3') }], channel = (sampler: number, path: string) => ({ sampler, target: { node: 1, path } })
+  plain.json.animations = [
+    { name: 'tube/run', samplers, channels: [channel(0, 'rotation'), channel(1, 'translation')], ...{ extras: { seconds: 1, round: true, way: 9, also: ['rpg/run'] } } },
+    { name: 'tube/load', samplers, channels: [channel(0, 'rotation'), channel(2, 'scale')], ...{ extras: { seconds: 1 } } },
+  ]
+  // Three numbers of each turn, twice 16383 for the root of a half, with which one is left out in the lowest bits of the first two, and whether it is below 0 in that of the third
+  const part = (value: number, bit: number): number => 2 * Math.round(value * 16383 * Math.SQRT2) + bit
+  const short = [part(0, 1), part(0, 1), part(0, 0), part(0.6, 1), part(0, 1), part(0, 1), part(-0.5, 0), part(0.5, 0), part(-0.5, 0)], head = (what: number, count: number): number => 1 | (what << 8) | (count << 16)
+  const movements = (of: number[]) => ({
+    rows: long.numbers(new Uint32Array([head(TURN, 3), 0, 0, head(PLACE, 3), 0, 0, head(SIZE, 2), 3, 3]), 'SCALAR'), of: long.numbers(new Uint32Array(of), 'SCALAR'), times: put(long, [0, 15, 30, 0, 30], 'SCALAR'), turns: put(long, short, 'VEC3'), places: put(long, [...places, ...sizes].map(value => 8 * value), 'VEC3'), step: 1 / 8,
+    all: [{ name: 'tube/run', seconds: 1, round: true, way: 9, also: ['rpg/run'], rows: [0, 2] }, { name: 'tube/load', seconds: 1, rows: [2, 2] }],
+  })
+  const read = (of: number[]) => { long.json.scenes![0]!.extras = { movements: movements(of) }; return readMen(long.end()) }
+  const was = readMen(plain.end()), is = read([0, 1, 0, 2])
+  assert.deepEqual(is.bones, was.bones)
+  assert.deepEqual(is.movements.map(({ tracks, ...about }) => ({ ...about, tracks: tracks.map(({ bone, what, times }) => [bone, what, ...times]) })), was.movements.map(({ tracks, ...about }) => ({ ...about, tracks: tracks.map(({ bone, what, times }) => [bone, what, ...times]) })))
+  // A turn and the same one below 0 in all four are one.
+  is.movements.forEach(({ tracks }, i) => tracks.forEach(({ what, values }, k) => { const before = was.movements[i]!.tracks[k]!.values; values.forEach((value, n) => {
+    const four = 4 * Math.floor(n / 4), sign = what === TURN && values[four]! * before[four]! + values[four + 1]! * before[four + 1]! + values[four + 2]! * before[four + 2]! + values[four + 3]! * before[four + 3]! < 0 ? -1 : 1
+    assert.ok(Math.abs(sign * value - before[n]!) < 1e-4, `${i} ${k} ${n}: ${value} and ${before[n]}`)
+  }) }))
+  assert.equal(is.movements[0]!.tracks[0], is.movements[2]!.tracks[0], 'what two movements have in common is there once')
+  assert.throws(() => read([0, 1, 0, 7]), /track that is not there/)
 })
