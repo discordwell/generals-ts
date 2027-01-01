@@ -252,3 +252,20 @@ test('whoever goes on from a kept state is there as soon as that is, and does no
   assert.ok(company.room.held === null && company.frames().every(ran => ran > before), `${JSON.stringify(company.room.held)} ${company.frames()} after ${before}`)
   assert.deepEqual(company.robots.map(({ took }) => took.length), [1, 1])
 })
+
+test('a state is for the engine that has begun this game, and not for the one that still has the game before', () => {
+  const company = new Company(2, { size: 1000 })
+  company.begin()
+  company.wait(200)
+  const robot = company.robots[1]!, { client } = robot
+  robot.isStopped = true // Its engine is busy with something else while all of it comes.
+  back(company)
+  for (let i = 0; i < 100; ++i) {
+    client.step()
+    company.wait(0.02)
+  }
+  assert.equal(client.setup!.game, 2)
+  assert.equal(client.state(), null)
+  assert.notEqual(client.take(1), null)
+  assert.equal(client.state()!.frame, 3 * MINUTE)
+})

@@ -178,6 +178,8 @@ export class Client implements Line, States {
   private giving: { frame: number; size: number; freight: Freight } | null = null
   /** The state that comes, what was said of it, and the last packet of it that the relay has not been told of. */
   private coming: { frame: number; size: number; have: number; inflow: Inflow; bytes: Uint8Array } | null = null
+  /** The engine has had the first frame of this very game. */
+  private hasBegun = false
   private promised: Extract<DownLetter, { kind: 'state' }> | null = null
   private hasTaken: number = 0
   private owesState: { stamp: number; at: number } | null = null
@@ -263,6 +265,7 @@ export class Client implements Line, States {
   take(frame: number): readonly FrameEntry[] | null {
     const entries = this.frames.get(frame)
     if (!entries) return null
+    this.hasBegun ||= frame === 1
     this.frames.delete(frame)
     if (this.orders.length > 0) {
       const now = this.now()
@@ -345,7 +348,8 @@ export class Client implements Line, States {
   }
   state(): { frame: number; bytes: Uint8Array } | null {
     const { coming, promised } = this
-    if (!coming || coming.have < coming.size || promised?.game !== this.game || promised.frame !== coming.frame) return null
+    // When all go on from an earlier moment the engine still has the game before for a while, and would take the state for that one.
+    if (!this.hasBegun || !coming || coming.have < coming.size || promised?.game !== this.game || promised.frame !== coming.frame) return null
     if (coming.frame > this.hasRun || this.differsAt < Infinity || this.isStuck) return coming
     this.coming = this.promised = null // He has been quicker himself.
     return null
@@ -748,7 +752,7 @@ export class Client implements Line, States {
   }
   /** From its first frame on. */
   private begin(game: number): void {
-    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, giving: null, coming: null, owesState: null })
+    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, hasBegun: false, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, giving: null, coming: null, owesState: null })
     this.frames.clear()
     this.asked.clear()
   }
