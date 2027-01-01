@@ -49,4 +49,4 @@ A dump changes the game a little, in the reference and in the port alike, so lea
 
 The reference above has the rules of Electronic Arts' release and not its last bits: it calculates in doubles. TheSuperHackers publish a build made with Visual C++ 6 that is in step with the program that was sold. `visualc/play.sh` plays a recording of Zero Hour in it, in a container with Wine and without a
 network, and says the first frame whose checksum is not the recording's. `visualc/patch.ts` changes two things in the program first (`visualc/record.S`): the arc cosine, the arc sine, the power and the remainder are calculated as in Microsoft's library, since Wine's have other last bits and lose the step after some thousand frames; and
-on demand every word of the checksums goes into a file, which `judge/retail/words.ts` compares with the port's.
+on demand every word of the checksums goes into a file, which `judge/retail/words.ts` compares with the port's. The recording may come from anybody, also from `judge/orders.ts`, with people who press every button by chance: nothing of it is believed but the orders.

@@ -101,7 +101,7 @@ With rule 4 all of these are 0 on both sides.
 | Core/GameLogic/AI/Pathfinder/PathfindLayer.cpp:242 | AIPathfind.cpp:3414 | `bridgeBounds` | no piece of a wall is left | yes: the cells of the wall |
 | ZH/GameLogic/AI/AISkirmishPlayer.cpp:1011 | :994 | `buildPos` | the computer's list of buildings has no command centre | yes: where it builds |
 | Core/GameLogic/Map/TerrainLogic.cpp:2547 | :2498 | `p[i].z` | always, for the water grid | no, unless the water is tilted |
-| ZH/GameLogic/ScriptEngine/ScriptActions.cpp:3051 | :2995 | `mask` in `getHumanPlayerMask` | always. The players come in with `&=`, so from 0 it stays 0 | yes: a script that reveals or shrouds the map around a waypoint and names no player does nothing. What the original's build had there is not known |
+| ZH/GameLogic/ScriptEngine/ScriptActions.cpp:3051 | :2995 | `mask` in `getHumanPlayerMask` | always. The players come in with `&=`, so from 0 it stays 0 | yes: a script that reveals or shrouds the map around a waypoint and names no player does nothing. In Visual C++'s machine code the address of the waypoint's name lies there, so with one person it hangs on the memory whether he sees it, and with two nobody does. Of the games' own maps only one has such scripts, and they are switched off |
 | ZH/GameLogic/Object/Update/ParticleUplinkCannonUpdate.cpp:332 | :333 | `pos` | the cannon is fired without a place, an object or a waypoint | yes: where the beam goes |
 | ZH/GameLogic/Object/Body/ActiveBody.cpp:1027 | :1015 | `pos` | fewer bones than expected | no: particles |
 

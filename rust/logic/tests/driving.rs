@@ -343,16 +343,16 @@ fn who_stood_exactly_on_his_goal_slows_down() {
             let set = w[w[tank].m_ai.unwrap()].m_locomotorSet.unwrap();
             let physics = w[tank].m_physics.unwrap();
             let mut tread = w[set].m_locomotors[0].clone();
-            tread.setFlag(Locomotor_LocoFlag::IS_BRAKING, true);
-            let mut go = |w: &mut Now, speed: Real, x: Real, wanted: Real| {
+            let mut go = |w: &mut Now, brakes: bool, speed: Real, x: Real, wanted: Real| {
+                tread.setFlag(Locomotor_LocoFlag::IS_BRAKING, brakes);
                 w[physics].m_vel = at(speed, 0.0);
                 w[physics].m_accel = at(0.0, 0.0);
                 tread.locoUpdate_moveTowardsPosition(w, &at(x, 0.0), x, wanted, &mut false);
                 w[physics].m_accel.x
             };
-            go(w, 0.0, 0.0, 1.0);
-            let slower = go(w, 1.0, 9.0, 0.5);
-            assert!(slower < 0.0 && slower >= -0.5, "{order:?}: {slower}")
+            go(w, true, 0.0, 0.0, 1.0);
+            let slower = go(w, false, 0.5, 9.0, 0.25);
+            assert!((slower + 0.25).abs() < 0.001, "{order:?}: {slower}")
         })
     }
 }
