@@ -79,7 +79,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle, isCardCounted, car
   }
   const card = describe(player, canvas)
   isLittle = isWeak(card.name) || hasLittleMemory
-  const graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), enhance => player.prepare(enhance), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
+  const graphics = new Graphics(player.d3d.gl, card, borne => link.send('borne', borne), enhance => player.prepare(enhance), () => link.send('too many points', null), DEVELOPMENT ? milliseconds => keep(times.card, milliseconds) : null)
 
   /** What the clocks of the engine's worker and of the page are behind the one here: the letter that came the soonest says it best. */
   let engineBehind = Infinity, pageBehind = Infinity

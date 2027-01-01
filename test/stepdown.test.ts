@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { StepDown } from '../src/browser/stepdown.ts'
+import { Crowd, StepDown } from '../src/browser/stepdown.ts'
 import { WITHOUT } from '../src/rust/enhance.ts'
 
 /** So many seconds of pictures, as `card` says for what is on: how long one takes the card, and how long it is to the next. What was on in each of them. */
@@ -51,4 +51,27 @@ test('our own ground goes in two steps when a card is too slow for it, and the r
   const quick = play(new StepDown(0x324, 0x110), 120, () => ({ took: 2, gap: 1000 / 60 }))
   assert.equal(quick[0], 0x110)
   assert.ok(quick.includes(0x320), 'it comes by and by')
+})
+
+test('a picture has fewer points only when its card is too slow for 30 pictures a second with nothing else on, and no fewer than it needs to', () => {
+  /** How many times it has too many, where each has half as many points as before, and which pictures of a minute they are. */
+  const shrinks = (first: number): number[] => {
+    const crowd = new Crowd(), at: number[] = []
+    let took = first
+    for (let now = 0; now < 60_000; now += Math.max(took, 1000 / 60)) if (crowd.hear(took, now)) (at.push(now), (took /= 2))
+    return at
+  }
+  assert.deepEqual(shrinks(20), [])
+  const [once, ...more] = shrinks(50)
+  assert.ok(once! > 2000 && once! < 6000 && more.length === 0, `${once} ${more.join()}`)
+  assert.equal(shrinks(110).length, 2)
+  assert.ok(shrinks(2500)[0]! < 15_000, 'also where hardly any come')
+
+  // One that took long, and what was seen with something else on, do not count.
+  const crowd = new Crowd()
+  for (let i = 0; i < 1000; i++) assert.ok(!crowd.hear(i % 9 === 0 ? 400 : 12, i * 17))
+  for (let i = 0; i < 1000; i++) {
+    if (i % 100 === 0) crowd.forget()
+    assert.ok(!crowd.hear(40, 17_000 + i * 17))
+  }
 })

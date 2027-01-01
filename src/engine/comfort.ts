@@ -44,6 +44,8 @@ export const Comfort = {
   m_centerWindows: false,
   /** How large the control bar is: 1 as in the original, which makes it as wide as the screen. 0: by itself, as barScale says. */
   m_barScale: 1,
+  /** So many points has the screen from the top of the picture to its bottom, where the picture itself has fewer since the card is too slow for all. 0: as many as the picture. */
+  m_screenLines: 0,
   /** Of two textures that show the same the larger one is taken, whichever archive has it. Only before the archives are opened. */
   m_sharpTextures: false,
   /** What stands in the list of CUSTOM MISSION when it is empty. In the original nothing does, and START GAME can be pressed all the same. */
@@ -77,7 +79,7 @@ const BARS = [[1439, 1], [1440, 0.9], [2160, 0.8]] as const
  */
 export function barScale(): number {
   if (Comfort.m_barScale > 0) return Comfort.m_barScale
-  const height = G.TheDisplay!.getHeight(), above = BARS.findIndex(([lines]) => height <= lines)
+  const height = Math.max(Comfort.m_screenLines, G.TheDisplay!.getHeight()), above = BARS.findIndex(([lines]) => height <= lines)
   if (above <= 0) return above === 0 ? 1 : BARS.at(-1)![1]
   const [from, large] = BARS[above - 1]!, [to, small] = BARS[above]!
   return fround(large + ((small - large) * (height - from)) / (to - from))

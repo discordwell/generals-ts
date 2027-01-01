@@ -93,6 +93,9 @@ export class StepDown {
     this.floor = what === 'all' ? 0 : what === 'least' || dark < 0 ? last : dark
   }
 
+  /** Nothing is left that could go. */
+  get isLeast(): boolean { return this.at === this.steps.length - 1 && !this.leaving }
+
   /** What the next picture has: a number of enhance.ts, and how much of the highest step of its light, from 0 to 1. */
   next(now: number): { enhance: number; strength: number } {
     if (this.at < this.floor && (this.leaving?.to ?? 0) < this.floor) this.leaving = { to: this.floor, since: this.leaving?.since ?? now }
@@ -167,6 +170,36 @@ export class StepDown {
   private leaveFor(to: number, took: number, now: number): void {
     this.old = { at: this.at, took }
     this.leaving = { to, since: now }
+  }
+}
+
+/** A picture for which the card takes so many milliseconds, when all is left out that can be: fewer than 30 come in a second then. */
+const CROWDED = 28
+/** It is so for the middle one of at least so many pictures, or of at least a few where hardly any come, and over so many milliseconds. */
+const CROWD = 60, FEW = 4, CROWDED_FOR = 4000, FEW_FOR = 8000
+/** So long it takes until pictures of another size come. */
+const SETTLES = 3000
+
+/** Tells when a picture has too many points for its card, whatever else is left out of it: a small card before a screen of 3840 by 2160 has eight million to fill. */
+export class Crowd {
+  private readonly last: number[] = []
+  private since = -Infinity
+  /** Milliseconds that the card took for a picture, and now. */
+  hear(milliseconds: number, now: number): boolean {
+    if (this.since === -Infinity) this.since = now
+    if (now < this.since) return false
+    this.last.push(milliseconds)
+    const long = now - this.since
+    if (!(long >= CROWDED_FOR && this.last.length >= CROWD) && !(long >= FEW_FOR && this.last.length >= FEW)) return false
+    const isCrowded = this.last.sort((a, b) => a - b)[this.last.length >> 1]! > CROWDED
+    this.last.length = 0
+    this.since = isCrowded ? now + SETTLES : now
+    return isCrowded
+  }
+  /** Something was given back or left out: what was seen before says nothing any more. */
+  forget(): void {
+    this.last.length = 0
+    this.since = -Infinity
   }
 }
 

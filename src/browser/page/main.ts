@@ -251,12 +251,27 @@ bindBox(full)
 full.parentElement!.hidden = !document.fullscreenEnabled // As on an iPhone.
 const fillScreen = (): Promise<void> => element('stage').requestFullscreen({ navigationUI: 'hide' })
 
+/** So many points a picture keeps: 1440 by 900. */
+const LEAST_POINTS = 1440 * 900
+/**
+ * Along each side the picture has this part of the points of the screen. A card that is too slow for them, with all else left out, gets half as many, and as few as on a small screen in the end: the browser draws the picture as large as the
+ * window, and the game lays out its letters and windows as large as before. Until the page is opened anew.
+ */
+let partOfPoints = 1
+/** Whether there were any to spare. */
+function takePoints(): boolean {
+  const { width, height } = sizeOfPicture()
+  if (width * height <= LEAST_POINTS * 1.1) return false
+  partOfPoints *= Math.max(Math.SQRT1_2, Math.sqrt(LEAST_POINTS / (width * height)))
+  return true
+}
+
 /** The original draws no smaller picture than 800 by 600. In one that is higher than 5:4 it would squeeze its windows, so a screen that stands on end has bars above and below. */
-function sizeOfPicture(): { width: number; height: number } {
+function sizeOfPicture(): { width: number; height: number; lines: number } {
   const { width, height: whole } = element('stage').getBoundingClientRect()
   const height = Math.min(whole, width * 0.8)
-  const scale = Math.max(devicePixelRatio, 800 / width, 600 / height)
-  return { width: Math.round(width * scale), height: Math.round(height * scale) }
+  const scale = Math.max(devicePixelRatio * partOfPoints, 800 / width, 600 / height)
+  return { width: Math.round(width * scale), height: Math.round(height * scale), lines: Math.round(height * devicePixelRatio) }
 }
 
 /** The program of the game has megabytes. So it is read while the player still looks at this page. */
@@ -450,6 +465,8 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   brush?.on<string>('failed', message => hasEnded || end({ message: 'The game stopped with an error.', details: message }))
   brush?.on('ticked', () => void (isPainted = true))
   brush?.on('borne', rememberBorne)
+  // A tool wants the size that it has asked for. ?spare: for whoever looks at this.
+  if (!DEVELOPMENT || new URLSearchParams(location.search).has('spare')) brush?.on('too many points', () => void (!hasEnded && takePoints() && link.send('size', sizeOfPicture())))
   painter?.addEventListener('error', () => link.send('no painter')) // Then the engine draws by itself.
   ended.signal.addEventListener('abort', () => painter?.terminate())
   /** The engine loads something behind the picture that stands there. */

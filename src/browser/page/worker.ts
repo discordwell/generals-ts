@@ -1001,9 +1001,11 @@ link.on<Tick>('tick', ({ time, step }) => {
 link.on<boolean>('focus', isActive => focus(isActive))
 /** The size that the picture shall have, until it has it and all is laid out as the settings say. */
 let wanted: { width: number; height: number } | null = null
-link.on<{ width: number; height: number }>('size', size => {
+link.on<{ width: number; height: number; lines: number }>('size', size => {
   OptionsMenuFile.windowSize = size
-  if (chosenResolution(XferDisk.files, RTS.GENERALS) === null) wanted = size
+  if (chosenResolution(XferDisk.files, RTS.GENERALS) !== null) return
+  Engine.Comfort.m_screenLines = size.lines
+  wanted = size
 })
 link.on<boolean>('hidden', isHidden => {
   if (isHidden && engine) {

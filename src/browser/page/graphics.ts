@@ -3,7 +3,7 @@
 import { WITHOUT } from '../../rust/enhance.ts'
 import { picturesOf } from '../larger.ts'
 import type { Spared } from '../sparing.ts'
-import { CardTime, StepDown } from '../stepdown.ts'
+import { CardTime, Crowd, StepDown } from '../stepdown.ts'
 
 /** What a card could bear, for the next visit. */
 export interface Borne {
@@ -50,7 +50,7 @@ export class Graphics {
   private readonly remember: (borne: Borne) => void
   private readonly isThere: (enhance: number) => boolean
   private readonly time: CardTime
-  private readonly isHeard: boolean
+  private readonly crowd = new Crowd()
   private asked: Chosen | null = null
   private most = 0
   /** So many steps of the pictures the memory of the card can bear, as far as one knows. */
@@ -65,15 +65,18 @@ export class Graphics {
   private last = 0
   private since = 0
 
-  /** `isThere` makes what a step needs, and says whether it is ready. `hear` is told how long each picture took the card, by whoever measures. */
-  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void, isThere: (enhance: number) => boolean, hear: ((milliseconds: number) => void) | null) {
+  /**
+   * `isThere` makes what a step needs, and says whether it is ready. `tooMany` hears that the card cannot bear so many points, whatever else is left out. `hear` is told how long each picture took the card, by whoever measures.
+   */
+  constructor(gl: WebGL2RenderingContext, card: { name: string; isProcessor: boolean }, remember: (borne: Borne) => void, isThere: (enhance: number) => boolean, tooMany: () => void, hear: ((milliseconds: number) => void) | null) {
     this.gl = gl
     this.card = card
     this.remember = remember
     this.isThere = isThere
-    this.isHeard = hear !== null
     this.time = new CardTime(gl, milliseconds => {
       hear?.(milliseconds)
+      if (this.steps && !this.steps.isLeast) this.crowd.forget()
+      else if (!this.asked?.isFixed && this.crowd.hear(milliseconds, performance.now())) tooMany()
       // A fence does not know of what the card did while the picture was still being said. So when pictures come late and it is busy for most of the time, it is the card that is late.
       this.steps?.took(this.gap > LATE * this.between && milliseconds > BUSY * this.between ? this.gap : milliseconds, this.came, this.between, performance.now())
     })
@@ -125,7 +128,6 @@ export class Graphics {
   rest(): void { this.drawn = 0 }
   /** Draws a picture and has an eye on how long the card takes. `between` are the milliseconds until the next one. */
   draw(draw: () => void, between: number): void {
-    if (!this.steps && !this.isHeard) return draw()
     const now = performance.now()
     this.between = Math.max(between, 1000 / 60)
     this.came = this.drawn > 0 ? Math.min(now - this.drawn, 100) : this.between

@@ -37,7 +37,7 @@ test('which cards are weak is known by the names that browsers give them', () =>
 })
 
 test('a card that was lost gets smaller pictures afterwards, and on the next visit too', () => {
-  const { gl, lose } = card(), told: Borne[] = [], graphics = new Graphics(gl, name, borne => told.push(borne), () => true, null)
+  const { gl, lose } = card(), told: Borne[] = [], graphics = new Graphics(gl, name, borne => told.push(borne), () => true, () => {}, null)
   const before = graphics.next(chosen, 0).enhance
   lose()
   graphics.lost()
@@ -46,7 +46,7 @@ test('a card that was lost gets smaller pictures afterwards, and on the next vis
 })
 
 test('the time of a picture is known again when a lost card is back', () => {
-  const { gl, lose, giveBack } = card(), heard: number[] = [], graphics = new Graphics(gl, name, () => {}, () => true, milliseconds => heard.push(milliseconds))
+  const { gl, lose, giveBack } = card(), heard: number[] = [], graphics = new Graphics(gl, name, () => {}, () => true, () => {}, milliseconds => heard.push(milliseconds))
   const draw = (pictures: number): void => { for (let i = 0; i < pictures; i++) graphics.draw(() => {}, 1000 / 60) }
   draw(3)
   lose()

@@ -54,6 +54,10 @@ On a screen of 3840 by 2160, 5120 by 2880 or a very wide one everything has the 
 
 **Its frame is our own drawing** (`src/browser/page/bars`), for each of the three sides: blue painted steel and chrome, grey green steel with horns and red pipes, rust with cables and brass. The game's is a picture 800 points wide, of which each point covers four or five on such a screen, and it lay soft under sharp buttons. Ours has the same form to the point, so nothing that lies upon it moves. It is a rule and no picture: shapes, grain, dents and lines of light (`pen.ts`), drawn in a tenth of a second by the worker that makes larger pictures, four times as fine as the game's. It takes the place of a picture only where that looks like it, by the mean colour and the outline of each square of 8 by 8 points (`sideOf`): the bar of a mod stays what it is, and is made larger as all windows are. With Graphics: Original the game's own is there. `node tools/draw/bars.ts` draws all three without a game.
 
+**When a card is too slow for so many points** everything goes first that can be left out (below). If fewer than 30 pictures a second come even then, the picture gets half as many points, and as few as 1,440 by 900 in the end (`Crowd` in `src/browser/stepdown.ts`, `takePoints` in `page/main.ts`). The browser shows it as large as the window; letters, windows and the bar are laid out anew and keep their size. It happens in the menu already, and the next visit begins with all points again. `?spare` behind the address lets it happen where somebody works on the page.
+
+**F12** saves a picture with all points of the screen: 3840 by 2160 as PNG have some 15 MB and take half a second, in which the game goes on.
+
 `node tools/finescreens.ts FOLDER` plays the same moments on two screens or more, writes down everything that the engine draws upon the picture and every letter of the page, and lists what has become smaller than its share. `--sizes`, `--ratios` and `--shots` say what to look at.
 
 ## Which picture is bound, and what a machine makes itself
