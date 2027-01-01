@@ -425,6 +425,24 @@ fn goOnBack(w: &mut W, this: States, kind: Kind) -> StateReturn {
     internalMoveTo::update(w, ai, &MOVE)
 }
 
+/// Behind loading: a saved game has not what a guard's attack is at, so those at his place and on who shot at him begin anew. That of a pursuit does not, a fault of the C++ (`AIGuardOuterState onEnter();` only declares something): he gives it up.
+pub(crate) fn loadPostProcess(w: &mut W, ai: Ai) {
+    let this = AIStateMachine::states(w, ai);
+    let kind = match AIStateType(w[ai].getCurrentStateID() as i32) {
+        AIStateType::AI_GUARD => Guard,
+        AIStateType::AI_GUARD_RETALIATE => Retaliate,
+        _ => return,
+    };
+    let cleared = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].m_lastDamageCleared);
+    match w[this].m_machine.m_currentState as i32 {
+        AI_GUARD_INNER => attackInner(w, this, kind),
+        AI_GUARD_ATTACK_AGGRESSOR => attackAggressor(w, this, kind),
+        _ => return,
+    };
+    // Who has shot at him while he is at it is not forgotten.
+    setLastDamageCleared(w, cleared)
+}
+
 // ---- the two states of the AI itself
 
 /// AIGuardState

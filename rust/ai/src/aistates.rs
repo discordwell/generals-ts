@@ -934,6 +934,17 @@ fn forgetGoal(w: &mut W, ai: Ai) {
 
 #[members]
 impl AIAttackState {
+    /// What a saved game does not say of an attack
+    pub fn loadPostProcess(w: &mut W, this: Attack) {
+        if !w[this].m_isActive {
+            return;
+        }
+        let (me, ai) = (w.me().idx(), myAI(w));
+        if let Some(victim) = w.findObjectByID(outerGoal(w, ai).0) {
+            w[this].m_victimTeam = w[victim].m_team
+        }
+        w[this].m_lockedWeaponOnEnter = w[me].getCurrentWeapon().filter(|_| w[me].m_weaponSet.isCurWeaponLocked())
+    }
     /// Begin an attack on the machine's goal object. To do this complex behavior, instantiate another state machine as a "sub-machine" of the attack state.
     pub fn onEnter(w: &mut W, this: Attack) -> StateReturn {
         let (source, ai) = (w.me(), myAI(w));

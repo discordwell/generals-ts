@@ -156,6 +156,11 @@ impl AIUpdateInterface {
         if w[this].m_waitingForPath && w[this].m_queueForPathFrame == 0 {
             Pathfinder_queueForPath(&mut w)
         }
+        if let Some(attack) = w[this].m_attackState {
+            let attack = w.mine(attack);
+            AIAttackState::loadPostProcess(&mut w, attack)
+        }
+        crate::aiguard::loadPostProcess(&mut w, this)
     }
 
     // ---- its locomotors
