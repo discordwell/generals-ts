@@ -42,6 +42,36 @@ test('logic and picture take turns also when a script begins to fly the camera a
   assert.deepEqual(order, Array.from({ length: 20 }, () => ['logic', 'picture']).flat())
 })
 
+test('whoever is a second behind in a room, on a machine that is quick enough, is back within a second', t => {
+  const quiet = { UPDATE() {}, update() {}, propagateMessages() {} }, usual = { ...G }, clock = Clock.QueryPerformanceCounter, began = 1000
+  t.after(() => {
+    Object.assign(G, usual)
+    Clock.QueryPerformanceCounter = clock
+  })
+  let time = began, ran = 0, pictures = 0
+  Clock.QueryPerformanceCounter = () => time
+  const pacer = new FramePacer(), due = (): number => 30 + Math.floor((time - began) * 30 / 1000) - ran
+  pacer.m_isElsewhere = true
+  Object.assign(G, {
+    TheFramePacer: pacer, TheRadar: quiet, TheAudio: quiet, TheMessageStream: quiet, TheParticleSystemManager: quiet, TheTerrainVisual: quiet,
+    TheNetwork: { ...quiet, isInGame: () => true, isCatchingUp: () => false, getLocalPlayerID: () => 0, getNumPlayers: () => 2, getWait: () => (due() > 0 ? 0 : 10), framesDue: due, isFrameDataReady: () => due() > 0, liteupdate() {}, getTime: () => 30 + (time - began) * 30 / 1000, getLastFrame: () => ran },
+    TheTacticalView: { getTimeMultiplier: () => 1, isTimeFrozen: () => false, isCameraMovementFinished: () => true, getViewFilterType: () => FilterTypes.FT_VIEW_DEFAULT, getCameraLock: () => 0 },
+    TheGameLogic: { isGamePaused: () => false, isInReplayGame: () => false, getFrame: () => ran, UPDATE: () => { ran++; time += 8 } },
+    TheGameClient: { UPDATE: () => { pictures++; time += 10 }, updateBetween() {}, moveCamera() {} },
+  })
+  const engine = new (GameEngine as unknown as new () => GameEngine)()
+  // As ownRound and isDue in src/browser/page/worker.ts.
+  for (let last = began; time < began + 1000; time += 1000 / 60) {
+    if (!pacer.isRoundDue(time - last)) continue
+    pacer.update((time - last) / 1000, 30)
+    last = time
+    engine.update()
+  }
+  const behind = due()
+  assert.ok(behind <= 2, `${behind} frames behind`)
+  assert.ok(pictures >= 10, `${pictures} pictures`)
+})
+
 test('what moves takes even steps from picture to picture, however many pictures the screen shows', () => {
   for (const pictures of [30, 40, 50, 60, 72, 75, 90, 100, 120, 144, 165, 240]) {
     for (const wobble of [0, 1e-3]) {

@@ -711,7 +711,7 @@ function isDue(now: number, screenStep: number): boolean {
   }
   if (isDivided && !G.TheFramePacer!.isCoupled()) {
     due = now
-    return G.TheNetwork?.isInGame() ? G.TheFramePacer!.m_ranSince > 0 || now - last > 100 : now - last > G.TheFramePacer!.getWait(engine!.getFramesPerSecondLimit()) - 0.5
+    return G.TheNetwork?.isInGame() ? G.TheFramePacer!.isRoundDue(now - last) : now - last > G.TheFramePacer!.getWait(engine!.getFramesPerSecondLimit()) - 0.5
   }
   if (!G.TheFramePacer!.isCoupled()) {
     // Every picture of the screen, or every second, third, so that all stand equally long. So there may be a tenth less than the player has chosen, or up to twice as many.

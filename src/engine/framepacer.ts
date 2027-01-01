@@ -119,6 +119,12 @@ export class FramePacer {
    */
   isLogicFirst(): boolean { return this.m_isElsewhere && !G.TheNetwork?.isInGame() }
 
+  /**
+   * In a game over a network where another worker draws: does a round begin, so many milliseconds behind the last one? For a frame that has run and that nobody has seen, and for one that is due: when several are, they wait for a round
+   * (runDue in src/browser/page/worker.ts). Without that whoever was three frames behind ran ten a second from then on, and did nothing between them.
+   */
+  isRoundDue(since: number): boolean { return this.m_ranSince > 0 || since > 100 || G.TheNetwork!.framesDue() > 0 }
+
   /** Where another worker draws: does the camera go on by itself between two pictures, as the player moves it? Not while it follows somebody or a script: then it has to keep step with what it looks at. */
   movesCamera(): boolean { return this.m_isElsewhere && !this.isCoupled() && G.TheTacticalView!.getCameraLock() === ObjectID.INVALID_ID && !G.TheInGameUI!.isCameraTrackingDrawable() }
   private m_cameraAt = 0
