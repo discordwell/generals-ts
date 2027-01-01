@@ -126,6 +126,23 @@ test('each copy that is not whole, in each way in which the page can come to it'
   deepEqual(await scripts(phone), [])
   notDeepEqual(await scripts(played), [])
 
+  // A laptop whose browser shows all at 150 %: what one has to press is in sight, on the page and in its windows.
+  const low = await (await browser.newContext({ viewport: { width: 911, height: 440 } })).newPage()
+  const isInSight = (css: string): Promise<boolean> => low.locator(css).evaluate(button => {
+    const { top, bottom } = button.getBoundingClientRect()
+    return top >= 0 && bottom <= innerHeight
+  })
+  await low.goto(address)
+  await low.locator('#choose').waitFor()
+  equal(await isInSight('#choose'), true)
+  await low.locator('#folder').setInputFiles(join(root, 'only Generals'))
+  await low.locator('#choices').click()
+  equal(await isInSight('#settings .main'), true)
+  // The list of the extra keys is there as long as they are.
+  await low.locator('#keys').waitFor()
+  await low.locator('[name=moreKeys]').uncheck()
+  equal(await low.locator('#keys').isVisible(), false)
+
   // Somebody has opened the page in the unpacked folder by a double click.
   const file = join(root, 'index.html')
   writeFileSync(file, await (await fetch(address)).text())
