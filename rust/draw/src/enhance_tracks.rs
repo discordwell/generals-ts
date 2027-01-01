@@ -33,6 +33,8 @@ const FRESH: f32 = 150_000.0;
 const GONE: f32 = 600_000.0;
 /// Pieces into which a stretch is cut for its bend
 const CUTS: u32 = 8;
+/// A bit of the stencil buffer for whoever lays dust, which is empty before and behind that
+const ONCE: u32 = 0x10;
 /// The picture shows so much more than the camera does, for ground that lies higher or lower than in its middle.
 const WIDER: f32 = 1.16;
 
@@ -218,10 +220,8 @@ impl Tracks {
                 }
             }
         }
-        // The newest lie on top.
-        for list in [&mut self.seen, &mut self.laid] {
-            list.reverse();
-        }
+        // The newest lie on top. Of dust the first one counts.
+        self.seen.reverse();
     }
 
     /// Before anything of a picture is drawn into the world: the tracks in sight, as seen by this camera. Whoever has bound a framebuffer binds it again.
@@ -300,6 +300,11 @@ impl Tracks {
         gl::depth_mask(0);
         gl::enable(gl::BLEND);
         gl::blend_func(gl::DST_COLOR, gl::SRC_COLOR);
+        // Each point once, by the newest track there: a road over which a thousand have driven would else become black.
+        gl::enable(gl::STENCIL_TEST);
+        gl::stencil_mask(ONCE);
+        gl::stencil_func(gl::NOTEQUAL, ONCE as i32, ONCE);
+        gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, gl::REPLACE);
         gl::active_texture(gl::TEXTURE0 + 1);
         gl::bind_texture(gl::TEXTURE_2D, ground.corners);
         let head = ground.head;
@@ -309,6 +314,14 @@ impl Tracks {
         said[5] = [head.border as f32, head.cell, head.step, 0.0];
         said[6] = ground.towards_sun();
         self.run(true, &said);
+        // The marks go as they have come.
+        gl::color_mask(0);
+        gl::stencil_func(gl::ALWAYS, 0, ONCE);
+        self.run(true, &said);
+        gl::color_mask(gl::COLOUR);
+        gl::stencil_op_separate(gl::FRONT_AND_BACK, gl::KEEP, gl::KEEP, gl::KEEP);
+        gl::stencil_mask(255);
+        gl::disable(gl::STENCIL_TEST);
         gl::depth_mask(1);
         gl::disable(gl::BLEND);
     }
@@ -530,10 +543,11 @@ void main() {
   // From far away all edges of a battlefield would glitter, and hide who stands there.
   slope *= mix(1., .65, smoothstep(.08, .3, fwidth(world.x) + fwidth(world.y)));
 #ifdef DUST
+  if (much < .3) discard; // Who comes first has the point.
   // A road hardly gives way: it gets a little darker, and one of earth has an edge too.
   float deep = how.y == 2 ? 1. : .35;
   float light = 1. - deep * dot(slope, said[6].xy) / max(.3, said[6].z) * said[6].w * .28;
-  light *= 1. + .22 * min(height, 0.) * (.45 + .8 * noise(world * .3));
+  light *= 1. + .15 * min(height, 0.) * (.45 + .8 * noise(world * .3));
   pixel = vec4(mix(vec3(.5), .5 * vec3(clamp(light, .6, 1.3)), much), 0.);
 #else
   // Both the lean and the height go from -1 to 1. Multiplied with how much there is of it, so that the newer one covers the older one.
