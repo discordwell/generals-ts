@@ -203,8 +203,11 @@ export class Game {
     if (this.players.length === 0 || (isSomebodyHere && this.players.every(player => !player.connection && now - player.goneAt > ABANDONED))) return this.end()
     for (const player of this.players) this.look(player, now)
     this.pause(now)
-    for (const player of this.players) this.count(player, passed, now)
-    for (const player of this.players) this.vote(player, now)
+    // One after the other: when the time of several runs out at once, the last of them may be needed.
+    for (const player of this.players) {
+      this.count(player, passed, now)
+      this.vote(player, now)
+    }
     if (this.phase === 'loading' && this.players.every(player => player.seat.loaded === 100 || player.seat.isLetGo)) {
       this.phase = 'playing'
       for (const { lost, waited } of this.players) lost.once = waited.once = 0
@@ -302,7 +305,7 @@ export class Game {
     let left = Math.min(each - player.waited.once, inAll - player.waited.inAll)
     if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited.once
     if (isLoading && !connection) left = Math.min(left, Math.max(LOADING.gone, each) - (now - player.goneAt))
-    seat.left = Math.max(isAlone ? 1 : 0, Math.ceil(left))
+    seat.left = Math.max(isAlone || this.isNeeded(player) ? 1 : 0, Math.ceil(left))
   }
   /** Goes on without him when his time is up, or when the others want it. */
   private vote(player: Member, now: number): void {

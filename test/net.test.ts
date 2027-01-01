@@ -440,6 +440,18 @@ test('the clock waits for the last half of the players, however slow their machi
   assert.deepEqual(changesOf(table.robots[0]!), ['3 computer', '2 computer', '1 computer'])
 })
 
+test('the clock waits for the last half of the players also when the time of two runs out at once', () => {
+  const table = new Table(6)
+  table.start()
+  for (const robots of [[5], [4], [1, 2]]) {
+    for (const index of robots) table.robots[index]!['machine'].frame = 80
+    table.wait(100)
+  }
+  // The clock goes as slow as the one who is needed, so the other one keeps up again.
+  assert.deepEqual(changesOf(table.robots[0]!), ['5 computer', '4 computer', '1 computer', '1 back'])
+  assert.ok(table.frame() - table.frame(2) < 150)
+})
+
 test('where few play a machine at more than half speed costs its player nothing, but the others can go on without him, and he is back when it does nearly full speed', () => {
   const table = new Table(3)
   table.robots[2]!['machine'].frame = 55
