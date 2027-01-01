@@ -4,7 +4,10 @@ A relay hands out the page and holds the rooms in which players meet ([Playing a
 
 For an evening at home there is [something smaller](hosting.md), and for one with sixty-four players [one command for all four machines](evening.md). This one runs all year.
 
-It needs Linux or macOS, git, and Node 24 or later. In a clone of this repository:
+It needs Linux or macOS, git, and Node 24 or later. **One processor, 1 GB of memory and 2 GB of the disk** are enough for sixty-four people in one room and eight rooms of eight beside it. An hour of that with an update in the middle, all of it held to these limits, took 10 to 30 % of the processor (4.3 GHz) and 310 MB,
+500 while the update ran and 385 after it. Nobody's line broke, and the longest wait for a packet in the minute of the update was 116 ms, as in the minutes before and after. An empty house takes 100 MB, each version that still has rooms about as much more, and 230 MB of the disk. Two processors and 4 GB bear about 200 rooms of eight.
+
+In a clone of this repository:
 
 ```
 node tools/relay.ts 8080              hands out the page with the rooms on port 8080. Until it is ready it answers "Starting"

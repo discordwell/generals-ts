@@ -107,7 +107,8 @@ function log(line: string): void {
 const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 function git(...words: string[]): string {
-  const { status, stdout, stderr } = spawnSync('git', ['-C', root, ...words], { encoding: 'utf8' })
+  // Now and then git tidies up behind a fetch. By itself it would do so behind the back of a program that ends meanwhile, and systemd then ends it in the middle each time.
+  const { status, stdout, stderr } = spawnSync('git', ['-C', root, '-c', 'gc.autoDetach=false', ...words], { encoding: 'utf8' })
   if (status !== 0) throw new Error(`git ${words[0]}: ${stderr.trim()}`)
   return stdout.trim()
 }
@@ -181,6 +182,15 @@ function drop(commit: string): void {
 
 // Versions at work
 
+/** The bytes that a process has for itself alone. What it says of itself has the program in it too, 50 MB that all of them share. Null where the system does not say it. */
+function ownMemory(process: number | 'self'): number | null {
+  try {
+    return Number(/^RssAnon:\s*(\d+) kB/m.exec(readFileSync(`/proc/${process}/status`, 'utf8'))![1]) * 1024
+  } catch {
+    return null
+  }
+}
+
 /** One process of a version. */
 class Worker {
   readonly commit: string
@@ -202,14 +212,15 @@ class Worker {
     const rooms = roomsOf(folder, sign)
     mkdirSync(rooms, { recursive: true })
     // It can read its own folder and nothing else, write nothing but its rooms, and start nothing.
+    // With little room for what is new its heap stays at 30 MB in a full house in place of 115, for the same work (64 people and eight rooms of eight).
     this.child = fork(join(folder, 'tools/relay/version.ts'), ['serve', sign, rooms, ...options], {
-      cwd: folder, env: { ...machinesOf(options), ...refereeOf(options), ...OWN_CERTIFICATES }, execArgv: [...PERMITTED, '--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
+      cwd: folder, env: { ...machinesOf(options), ...refereeOf(options), ...OWN_CERTIFICATES }, execArgv: [...PERMITTED, '--max-semi-space-size=4', '--permission', `--allow-fs-read=${folder}`, `--allow-fs-write=${rooms}`, `--max-old-space-size=${Math.round(memory / 2 / 2 ** 20)}`],
     })
     this.child.on('error', () => {}) // What cannot be told to one that has just ended.
     this.child.on('message', (message: FromVersion) => {
       this.heardAt = Date.now()
       if (message.kind !== 'count') return
-      this.count = message.count
+      this.count = { ...message.count, memory: ownMemory(this.child.pid!) ?? message.count.memory }
       this.visits = 0
     })
   }
@@ -483,7 +494,7 @@ export class Front {
     const since = (what: 'processor' | 'up' | 'down'): number => [...this.workers.values()].reduce((sum, worker) => sum + worker.count[what] - (before.get(worker)?.[what] ?? 0), gone[what])
     const mega = (bytes: number): number => Math.round(bytes / 1e5) / 10
     return {
-      rooms: this.sum('rooms'), players: this.sum('players'), watchers: this.sum('watchers'), memory: Math.round(mega(this.sum('memory') + process.memoryUsage.rss())),
+      rooms: this.sum('rooms'), players: this.sum('players'), watchers: this.sum('watchers'), memory: Math.round(mega(this.sum('memory') + (ownMemory('self') ?? process.memoryUsage.rss()))),
       processor: Math.round(since('processor') / Math.max(1, Date.now() - at) * 1000) / 10, up: mega(since('up')), down: mega(since('down')),
     }
   }
