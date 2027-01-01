@@ -5,7 +5,6 @@ import type { Beside, Offer, Out, Spare } from '../../engine/room.ts'
 import type { Link } from '../link.ts'
 import { button } from './fault.ts'
 import { askClock, secondsUntil } from './relayclock.ts'
-import { codeOfLink } from './room.ts'
 import { firstWords, nextWords, offerWords, playWords, scoreLine, sideWords, titleOf } from './outwords.ts'
 
 /** What the worker says, when something of it has changed. Null: in no room. */
@@ -148,7 +147,7 @@ export function watchOut(link: Link, canvas: HTMLElement, before: Element, plate
   }
   link.on<BesideNow | null>('beside', said => {
     now = said
-    if (now?.beside || now?.starts) askClock(codeOfLink())
+    if (now?.beside || now?.starts) askClock()
     show()
   })
   show()

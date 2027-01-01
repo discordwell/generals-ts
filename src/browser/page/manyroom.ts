@@ -8,7 +8,6 @@ import { button } from './fault.ts'
 import { columnsFor, some, untilStart, waitedFor } from './manywords.ts'
 import type { Armies, Box, Row, Seats, ToManyRoom, Wish } from './manyseats.ts'
 import { askClock, relayNow } from './relayclock.ts'
-import { codeOfLink } from './room.ts'
 
 const STYLE = `
   .many { position: absolute; box-sizing: border-box; display: grid; grid-template-rows: auto 1fr; gap: .5em; padding: .5em .6em; background: #0c0c12f2; border: 1px solid #6a6ad0; font-size: clamp(.68rem, 1.5vh, 1rem); line-height: 1.25; user-select: none }
@@ -227,7 +226,7 @@ export function watchManyRoom(link: Link, canvas: HTMLCanvasElement, signal: Abo
   })
   link.on<ToManyRoom>('many seats', now => {
     const isFirst = seats === null && now !== null
-    if (isFirst) askClock(codeOfLink())
+    if (isFirst) askClock()
     seats = now
     show()
     lay()

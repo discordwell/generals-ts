@@ -3,9 +3,9 @@
 let ahead = 0
 let asked: Promise<void> | null = null
 
-/** Each answer of a web server says what time it is there. `room`: the code of one. */
-export function askClock(room: string): void { asked ??= ask(`/${room.slice(0, 2)}/room/${room}`) }
-async function ask(path: string): Promise<void> {
+/** Each answer of a web server says what time it is there, also the one about a room that is none. With the code of a true one this would ask elsewhere for as long as the page does not know it. */
+export function askClock(): void { asked ??= ask(new URL('room/clock', document.baseURI)) }
+async function ask(path: URL): Promise<void> {
   const begun = Date.now(), answer = await fetch(path, { cache: 'no-store' }).catch(() => null), date = Date.parse(answer?.headers.get('date') ?? '')
   if (!Number.isNaN(date)) ahead = date + 500 - (begun + Date.now()) / 2
 }
