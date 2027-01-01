@@ -13,6 +13,7 @@ So they say what this match took there, and not how much better one way is than 
 - **As a program of its own the engine plays 64 armies at full speed.** In half an hour of the match no second took longer than 0.93 s. With 3,800 units and 1,500 buildings a step takes 9 ms in the middle.
 - **In the page it nearly does.** In the minutes with the most units a step takes 12 ms in the middle there, one in six takes longer than 16, and the worst second took 1.3 s.
 - **With 32 armies and fewer** a step takes less than 5 ms in the middle, in the page too.
+- **On a slow server there is nothing to spare:** the program just holds full speed there, and the page comes to two thirds of it in its worst ten seconds.
 
 ## By number of players
 
@@ -38,14 +39,28 @@ Minutes 5 to 10 of the match, milliseconds for a step: in the middle, for 99 of 
 
 A page with 64 armies holds 1.1 GB for the engine after half an hour. What the picture holds comes on top.
 
+### On a slow server, with nothing taken away
+
+The same settings in the evening of that day, at `1b8ee3bcc`, when it had been found out how much of a rented processor can be missing: a server of the slowest kind that we had (8 processors at 2.55 GHz), nothing else of ours on it, 0.1 % taken away during the program's run and 0.6 % during the page's. One run each, and another match than above, since the computers had learned something meanwhile.
+What counts for somebody who plays is the last column: a step has 16.7 ms.
+
+| Minutes | Armies left | Units | Buildings | A program: middle | 99 of 100 | worst ten seconds, a step | The page: middle | 99 of 100 | worst ten seconds, a step |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0 to 5 | 64 | 2,635 | 1,205 | 4.1 | 10.9 | 8.3 | 8.0 | 17.5 | 12.6 |
+| 5 to 10 | 51 | 3,569 | 1,535 | 10.0 | 20.3 | 13.6 | 15.4 | 32 | 25.1 |
+| 10 to 20 | 31 | 3,598 | 1,462 | 10.3 | 19.3 | 13.5 | 15.8 | 29 | 21.1 |
+| 20 to 30 | 19 | 4,439 | 1,228 | 11.8 | 21.3 | 16.4 | 16.1 | 28 | 23.3 |
+
 ## What it was meant to be, and is not
 
 The aim was 5 ms in the middle and 16 at most, in the page, with no step that stands out by more than 30.
 
 - With 32 armies that is so but for single steps. With 64 it is not: 12 in the middle, 24 for 99 of 100, and 44 of 108,000 steps took longer than 30.
 - **Half of a step is done by one thread alone:** the scripts of the computer players, what they decide, and what units do to each other. To get much further these have to be divided too.
+  Counted for 64 hard computers in minutes 14 to 19, when 4,200 units and 1,700 buildings stood: 18.0 ms on one thread, 5.2 laid on eight, and 2.4 of these are one thread's. The largest of it is what units do to each other behind their turns (0.87), then the plans of the computers (0.59) and the scripts (0.30).
 - **Single long steps:** in the first two of a match all armies begin to build at once (128 ms in the page). Three others were as long in the program as in the page (29 to 67 ms): in them the engine looked through all that it remembers of the ground, to throw away what is old. Since then it does that a little at a time, and in a match played twice without that change and twice with it such a step is gone.
-  The tables are from before, and also from before two other changes: computers whose scripts take turns (counted, the scripts cost 37 to 40 % less and a step 2 to 6 %, in two matches; the worst ten seconds did not get shorter in all of them), and searches for ways that stop after so many cells. What else took more than 40 ms in the page took less than 33 at the same step of the program, so it is not the match's own work. What held the page up there is not known.
+  The first two tables are from before, and also from before two other changes: computers whose scripts take turns (counted, the scripts cost 37 to 40 % less and a step 2 to 6 %, in two matches; the worst ten seconds did not get shorter in all of them), and searches for ways that stop after so many cells.
+- **Steps that stand still:** now and then the page takes 100 to 400 ms for a step that takes the program a few, and not the same one in the next run. On rented servers the program itself stood for seconds too, so some of that is the machine. How much is the browser's nobody has found out.
 
 ## By the rules Original
 
