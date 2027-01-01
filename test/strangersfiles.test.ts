@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, CountermeasuresBehaviorModuleData, DataChunkInput, DataChunkOutput, Dict, FindPositionOptions, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, MultiIniFieldParse, NameKeyGenerator, ParticleUplinkCannonUpdateModuleData, PartitionManager, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, SnowManager, StructureCollapseUpdate, TerrainLogic, W3DLaserDrawModuleData, W3DMainMenuButtonDropShadowDraw, W3DRopeDraw, W3DSupplyDraw, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, WIN_STATUS_ENABLED, type GameWindow, type WinInstanceData, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -471,4 +471,20 @@ test('a supply pile that never had a box shows none', () => {
     return pile.m_lastNumberShown
   }
   assert.deepEqual([shown(100, 100), shown(100, 50), shown(100, 0), shown(0, 0), shown(-5, 0)], [8, 4, 0, 0, 0])
+})
+
+test('a button of the main menu is drawn also where a mod gives its middle a picture without a width', () => {
+  const drawn = (middle: number): number => {
+    let pictures = 0
+    const image = (width: number): { getImageWidth: () => number } => ({ getImageWidth: () => width }), images = [image(10), image(middle), image(10)]
+    G.TheDisplay = standIn<typeof G.TheDisplay>({ setClipRegion: () => {}, enableClipping: () => {} } as never)
+    G.TheWindowManager = standIn<typeof G.TheWindowManager>({ winDrawImage: () => void pictures++ } as never)
+    const window = standIn<GameWindow>({
+      winGetScreenPosition: (x: { value: number }, y: { value: number }) => { x.value = y.value = 0 }, winGetSize: (x: { value: number }, y: { value: number }) => { x.value = 100; y.value = 20 },
+      winGetStatus: () => WIN_STATUS_ENABLED, winGetUserData: () => null, winGetEnabledImage: (i: number) => images[i === 0 ? 0 : i === 5 ? 1 : 2],
+    } as never)
+    W3DMainMenuButtonDropShadowDraw(window, standIn<WinInstanceData>({ m_imageOffset: { x: 0, y: 0 }, getState: () => 0, getTextLength: () => 0, m_videoBuffer: null } as never))
+    return pictures
+  }
+  assert.deepEqual([drawn(20), drawn(30), drawn(0)], [6, 5, 3])
 })

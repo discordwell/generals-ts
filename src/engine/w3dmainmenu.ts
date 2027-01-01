@@ -292,7 +292,7 @@ export function W3DMainMenuButtonDropShadowDraw(window: GameWindow, instData: Wi
     TheWindowManager.winDrawImage(rightImage, middle, rightStartY, originX + width, rightStartY + height)
   } else {
     // how many whole repeating pieces will fit in that width
-    const pieces = Math.trunc(centerWidth / centerImage.getImageWidth())
+    const pieces = (centerWidth / centerImage.getImageWidth()) | 0 // An Int, as in the other windows: for a picture of a mod without a width 0, and not for ever.
 
     // draw the pieces
     let startX = leftEndX
