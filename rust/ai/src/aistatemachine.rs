@@ -1036,6 +1036,8 @@ mod dead {
         ]);
         let me = w.me();
         w[me].m_modelCondition.clearAndSet(nonDyingStuff, ModelConditionFlags::bit(M::MODELCONDITION_DYING.0));
+        // Scripts that count a player's units do not count him any more.
+        w.then(rank::COUNT, me.idx(), ScriptEngine_notifyOfObjectCreationOrDestruction);
         Continue
     }
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {

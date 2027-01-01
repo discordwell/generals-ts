@@ -258,6 +258,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **Saved games:** the block of what each player has seen goes on as it was read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
   before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
 - **Bridges** break as in the original. Nobody can order one to be repaired there either (`ActionManager::canRepairObject` refuses every bridge, in both games), so the scaffolds for it are left out. Different: a loaded game knows at once which bridges are broken, in the original it learns that when the next one breaks, and until then units drive over them.
+- **Height above the ground:** the original keeps it and adds each change of height to it, so after many steps it is another one in its last digits. Here the ground is asked each time. A piece of debris that comes to rest exactly at the limit then turns one step longer or shorter: in a won game of the GLA's second mission that is the first difference, after 13,790 frames.
 - **Trains** have their turn as a whole, in one deed, since each car moves the next one. Left out: how loud a joint of the track and an impact are, which goes by speed and mass.
 
 ## Building

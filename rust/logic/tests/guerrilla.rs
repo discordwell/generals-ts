@@ -48,6 +48,7 @@ Object Man
   End
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
   End
   Behavior = PhysicsBehavior ModuleTag_02
     Mass = 5
@@ -70,6 +71,7 @@ Object Rebel
   End
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
   End
   Behavior = PhysicsBehavior ModuleTag_02
     Mass = 5
@@ -94,6 +96,7 @@ Object Target
   GeometryHeight = 10
   Body = ActiveBody ModuleTag_01
     MaxHealth = 5000
+    InitialHealth = 5000
   End
 End
 Object Tunnel
@@ -104,6 +107,7 @@ Object Tunnel
   GeometryHeight = 20
   Body = StructureBody ModuleTag_01
     MaxHealth = 500
+    InitialHealth = 500
   End
   Behavior = TunnelContain ModuleTag_02
     TimeForFullHeal = 5000
@@ -190,7 +194,12 @@ fn who_strikes_back_does_not_count_as_attacking() {
     for (game, command, counts) in
         GAMES.into_iter().flat_map(|game| [(game, AICommandType::AICMD_GUARD_RETALIATE, false), (game, AICommandType::AICMD_ATTACK_OBJECT, true)])
     {
-        let mut f = field(game, THINGS);
+        let mut f = field(
+            game,
+            &format!(
+                "{THINGS}\nAIData\n  GuardChaseUnitsDuration = 10000\n  GuardInnerModifierAI = 1\n  GuardOuterModifierAI = 1\n  GuardInnerModifierHuman = 1\n  GuardOuterModifierHuman = 1\nEnd\n"
+            ),
+        );
         f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 2, Relationship::ENEMIES);
         let man = f.put(b"Man", 1, 600.0, 600.0);
         let target = f.put(b"Target", 2, 700.0, 600.0);
@@ -204,6 +213,40 @@ fn who_strikes_back_does_not_count_as_attacking() {
         });
         f.until(5, "he shoots", |w| w[Object::getActiveBody(w, target).unwrap()].m_currentHealth < 5000.0);
         let says = f.w.now(man, |w| AIUpdateInterface::isAttacking(w, w.mine(w[man].m_ai.unwrap())));
-        assert_eq!(says, counts, "{game:?}")
+        assert_eq!(says, counts, "{game:?} {}", command.0)
+    }
+}
+
+/// Who has been shot does not count among his player's units, though he still lies there: scripts that ask how many there are look again at once, and not when he has sunk into the ground.
+#[test]
+fn scripts_count_anew_when_somebody_falls() {
+    let mortal = "
+Object Mortal
+  KindOf = INFANTRY SELECTABLE
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = SlowDeathBehavior ModuleTag_04
+    ProbabilityModifier = 10
+    DestructionDelay = 9000
+  End
+  Locomotor = SET_NORMAL Feet
+End
+";
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{mortal}"));
+        let man = f.put(b"Mortal", 1, 600.0, 600.0);
+        (0..f.steps).for_each(|_| logic::update(&mut f.w));
+        let changed = |w: &W| w.the::<scripts::ScriptEngine>().m_frameObjectCountChanged;
+        let (before, number) = (f.w.ask(|w| changed(w)), f.w.number(man));
+        f.w.now(man, |w| Object_kill(w, man));
+        f.until(1, "the scripts know it", |w| changed(w) > before);
+        assert!(f.w.find::<Object>(number).is_some(), "{game:?}: he still lies there")
     }
 }
