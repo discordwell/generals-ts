@@ -89,6 +89,8 @@ impl INI<'_> {
         }
         // Rust's own reading gives the float next to the decimal number, by definition and on every machine.
         let value: f32 = std::str::from_utf8(&rest[..end]).unwrap().parse().unwrap();
+        // No number without end: whoever counts up to it never comes there.
+        let value = if value > f32::MAX { f32::MAX } else { value };
         Ok(if minus { -value } else { value })
     }
 

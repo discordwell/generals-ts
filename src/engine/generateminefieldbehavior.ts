@@ -29,6 +29,12 @@ const fround = Math.fround
 
 const nk = new StaticNameKey('GenerateMinefieldBehavior')
 
+/** Not in the C++, where a mine of no size goes on for ever. In a row, or in a footprint; those of the game have some tens. */
+const MOST_MINES = 1000
+/** Of a smart border. Those of the game have two or three. */
+const MOST_RINGS = 100
+const atMost = (numMines: number): number => Math.max(1, Math.min(numMines, MOST_MINES))
+
 const dataFieldParse: readonly FieldParse<GenerateMinefieldBehaviorModuleData>[] = [
   ['MineName', INI.parseAsciiString, null, 'm_mineName'],
   ['UpgradedMineName', INI.parseAsciiString, null, 'm_mineNameUpgraded'],
@@ -213,8 +219,8 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
     const mineRadius = mineTemplate.getTemplateGeometryInfo().getBoundingCircleRadius()
     const mineDiameter = fround(mineRadius * 2)
     const mineJitter = fround(mineRadius * d.m_randomJitter)
-    let numMines = REAL_TO_INT_CEIL(fround(len / mineDiameter))
-    if (numMines < 1) numMines = 1
+    if (!(len > 0)) return
+    const numMines = atMost(REAL_TO_INT_CEIL(fround(len / mineDiameter)))
     const inc = fround(len / fround(numMines))
     for (let place = skipOneAtStart ? inc : 0; place <= len; place = fround(place + inc)) {
       const pt = new Coord3D()
@@ -251,8 +257,7 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
     const mineRadius = mineTemplate.getTemplateGeometryInfo().getBoundingCircleRadius()
     const mineDiameter = fround(mineRadius * 2)
     const mineJitter = fround(mineRadius * d.m_randomJitter)
-    let numMines = REAL_TO_INT_CEIL(fround(circum / mineDiameter))
-    if (numMines < 1) numMines = 1
+    const numMines = atMost(REAL_TO_INT_CEIL(fround(circum / mineDiameter)))
     const angleInc = fround(fround(2 * PI) / fround(numMines))
     const angleLim = fround(fround(2 * PI) - fround(angleInc * 0.5))
     for (let angle = 0; angle < angleLim; angle = fround(angle + angleInc)) {
@@ -271,8 +276,7 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
     const team = obj.getControllingPlayer()!.getDefaultTeam()
 
     const area = geom.getFootprintArea()
-    let numMines = REAL_TO_INT_CEIL(fround(d.m_minesPerSquareFoot * area))
-    if (numMines < 1) numMines = 1
+    const numMines = atMost(REAL_TO_INT_CEIL(fround(d.m_minesPerSquareFoot * area)))
 
     const target = this.getMinefieldTarget()
     const minesCreatedSoFar: Object[] = []
@@ -323,11 +327,12 @@ export class GenerateMinefieldBehavior extends UpdateModule implements DieModule
       const mineRadius = mineTemplate.getTemplateGeometryInfo().getBoundingCircleRadius()
       const mineDiameter = fround(mineRadius * 2)
       geom.expandFootprint(mineRadius)
+      let rings = 0
       do {
         if (geom.getGeomType() === GeometryType.GEOMETRY_BOX && !d.m_alwaysCircular) this.placeMinesAroundRect(target, geom.getMajorRadius(), geom.getMinorRadius(), mineTemplate)
         else this.placeMinesAroundCircle(target, geom.getMajorRadius(), mineTemplate)
         geom.expandFootprint(mineDiameter)
-      } while (geom.getBoundingCircleRadius() < d.m_distanceAroundObject)
+      } while (geom.getBoundingCircleRadius() < d.m_distanceAroundObject && ++rings < MOST_RINGS)
     } else if (d.m_borderOnly) {
       const geom = obj.getGeometryInfo().clone()
       geom.expandFootprint(d.m_distanceAroundObject)

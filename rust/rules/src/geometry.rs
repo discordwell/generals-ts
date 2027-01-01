@@ -42,6 +42,19 @@ fields! {
         m_boundingSphereRadius: Real, save;
     }
 }
+/// Not in the C++. The largest thing of the game has 1,117, and the rules go over the ground below a thing step by step.
+const LARGEST_EXTENT: Real = 10_000.0;
+fn scanExtent(ini: &mut INI) -> Result<Real> {
+    let extent = INI::scanReal(ini.getNextToken()?)?;
+    Ok(if extent > LARGEST_EXTENT {
+        LARGEST_EXTENT
+    } else if extent < -LARGEST_EXTENT {
+        -LARGEST_EXTENT
+    } else {
+        extent
+    })
+}
+
 impl GeometryInfo {
     pub fn new(geometryType: GeometryType, isSmall: bool, height: Real, majorRadius: Real, minorRadius: Real) -> Self {
         let mut it = Self::default();
@@ -86,17 +99,17 @@ impl GeometryInfo {
         Ok(())
     }
     pub fn parseGeometryHeight(ini: &mut INI, it: &mut GeometryInfo) -> Result<()> {
-        it.m_height = INI::scanReal(ini.getNextToken()?)?;
+        it.m_height = scanExtent(ini)?;
         it.calcBoundingStuff();
         Ok(())
     }
     pub fn parseGeometryMajorRadius(ini: &mut INI, it: &mut GeometryInfo) -> Result<()> {
-        it.m_majorRadius = INI::scanReal(ini.getNextToken()?)?;
+        it.m_majorRadius = scanExtent(ini)?;
         it.calcBoundingStuff();
         Ok(())
     }
     pub fn parseGeometryMinorRadius(ini: &mut INI, it: &mut GeometryInfo) -> Result<()> {
-        it.m_minorRadius = INI::scanReal(ini.getNextToken()?)?;
+        it.m_minorRadius = scanExtent(ini)?;
         it.calcBoundingStuff();
         Ok(())
     }

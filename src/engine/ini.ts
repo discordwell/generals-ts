@@ -520,7 +520,7 @@ export class INI {
   static scanReal(token: string): number {
     const number = /^([+-]?)((?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:e[+-]?[0-9]+)?)/i.exec(token)
     if (number === null) throw error('INI_INVALID_DATA', `${token} is not a number`)
-    const value = strtof(number[2]!)
+    const value = Math.min(strtof(number[2]!), FLT_MAX) // No number without end: whoever counts up to it never comes there.
     return number[1] === '-' ? -value : value
   }
 

@@ -25,6 +25,8 @@ const { INVALID_ID } = ObjectID
 const { CMD_FROM_AI } = CommandSourceType
 const { TERRAIN_RESTRICTIONS, NO_OBJECT_OVERLAP } = BuildAssistant_LocalLegalToBuildOptions
 
+/** So much at least lies between two defences of a base, or there is room for one alone. */
+const LEAST_ANGLE = 0.001
 const HUGE_DIST_SQR = fround(HUGE_DIST * HUGE_DIST)
 
 /**
@@ -497,6 +499,7 @@ export class AISkirmishPlayer extends AIPlayer {
         this.m_player.addToPriorityBuildList(thingName, buildPos, placeAngle)
         break
       }
+      if (!(angleOffset > LEAST_ANGLE)) break // Not in the C++: the next place would be the same again, for ever.
     } while (true)
   }
 

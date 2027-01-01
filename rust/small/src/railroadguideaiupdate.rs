@@ -38,6 +38,27 @@ use RailroadBehavior_ConductorState as Conductor;
 
 const FRAMES_UNPULLED_LONG_ENOUGH_TO_UNHITCH: i32 = 2;
 
+/// A place on a round track, which goes on behind its end. Not in the C++, which goes round for ever: one of no length, or a train that is farther than it gets in a step, is at the beginning.
+fn aroundTrack(mut distance: Real, length: Real) -> Real {
+    if distance.is_nan() || distance.abs() >= 1000.0 * length {
+        return 0.0;
+    }
+    while distance > length {
+        distance -= length
+    }
+    while distance < 0.0 {
+        distance += length
+    }
+    distance
+}
+#[test]
+fn a_train_goes_round_a_track_and_is_somewhere_on_one_of_no_length() {
+    assert_eq!((aroundTrack(250.0, 100.0), aroundTrack(-30.0, 100.0), aroundTrack(100.0, 100.0)), (50.0, 70.0, 100.0));
+    for (distance, length) in [(5.0, 0.0), (-5.0, 0.0), (0.0, 0.0), (1e30, 100.0), (f32::INFINITY, 100.0), (f32::NAN, 100.0)] {
+        assert_eq!(aroundTrack(distance, length), 0.0)
+    }
+}
+
 fields! {
     #[derive(Clone)]
     pub struct RailroadBehavior_PullInfo, version 1 {
@@ -306,11 +327,8 @@ impl RailroadBehavior {
             let conductor = &mut w[this].conductorPullInfo;
             conductor.trackDistance += conductor.speed;
             // only normalize track position for a looping track, otherwise, let train exit by exceeding tracklength
-            while track.m_isLooping && conductor.trackDistance > track.m_length {
-                conductor.trackDistance -= track.m_length
-            }
-            while track.m_isLooping && conductor.trackDistance < 0.0 {
-                conductor.trackDistance += track.m_length
+            if track.m_isLooping {
+                conductor.trackDistance = aroundTrack(conductor.trackDistance, track.m_length)
             }
             let distance = conductor.trackDistance;
             w[this].conductorPullInfo.towHitchPosition = Self::FindPosByPathDistance(w, this, me, &track, distance, false);
@@ -476,12 +494,7 @@ impl RailroadBehavior {
         w[this].m_waitingInWings = false;
         let (mut actualDistance, length) = (dist, track.m_length);
         if track.m_isLooping {
-            while actualDistance < 0.0 {
-                actualDistance += length
-            }
-            while actualDistance > length {
-                actualDistance -= length
-            }
+            actualDistance = aroundTrack(actualDistance, length)
         } else {
             if dist < 0.0 {
                 w[this].m_waitingInWings = true

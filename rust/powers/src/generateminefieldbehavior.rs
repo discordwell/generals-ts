@@ -130,7 +130,7 @@ impl GenerateMinefieldBehavior {
                 geom = circle(&geom)
             }
             geom.expandFootprint(lay.radius);
-            loop {
+            for _ in 0..MOST_RINGS {
                 lay.around(w, &geom);
                 geom.expandFootprint(lay.radius * 2.0);
                 if geom.getBoundingCircleRadius() >= data.m_distanceAroundObject {
@@ -151,6 +151,11 @@ impl GenerateMinefieldBehavior {
         effectOn(&mut w.be(me), data.m_genFX, me)
     }
 }
+
+/// Not in the C++, where a mine of no size goes on for ever. In a row, or in a footprint; those of the game have some tens.
+const MOST_MINES: i32 = 1000;
+/// Of a smart border. Those of the game have two or three.
+const MOST_RINGS: i32 = 100;
 
 /// Who lays which mines where
 struct Layer<'a> {
@@ -222,7 +227,10 @@ impl Layer<'_> {
     fn line(&mut self, w: &mut Now, from: Coord3D, to: Coord3D) {
         let (dx, dy) = (to.x - from.x, to.y - from.y);
         let len = WWMath::Sqrt(dx * dx + dy * dy);
-        let numMines = REAL_TO_INT_CEIL(len / (self.radius * 2.0)).max(1);
+        if len.is_nan() || len <= 0.0 {
+            return;
+        }
+        let numMines = REAL_TO_INT_CEIL(len / (self.radius * 2.0)).clamp(1, MOST_MINES);
         let inc = len / numMines as Real;
         let mut place = inc;
         while place <= len {
@@ -233,7 +241,7 @@ impl Layer<'_> {
     }
     fn circle(&mut self, w: &mut Now, radius: Real) {
         let circum = 2.0 * PI * radius;
-        let numMines = REAL_TO_INT_CEIL(circum / (self.radius * 2.0)).max(1);
+        let numMines = REAL_TO_INT_CEIL(circum / (self.radius * 2.0)).clamp(1, MOST_MINES);
         let angleInc = 2.0 * PI / numMines as Real;
         let angleLim = 2.0 * PI - angleInc * 0.5;
         let mut angle = 0.0;
@@ -244,7 +252,7 @@ impl Layer<'_> {
         }
     }
     fn inFootprint(&mut self, w: &mut Now, geom: &GeometryInfo) {
-        let numMines = REAL_TO_INT_CEIL(self.data.m_minesPerSquareFoot * geom.getFootprintArea()).max(1);
+        let numMines = REAL_TO_INT_CEIL(self.data.m_minesPerSquareFoot * geom.getFootprintArea()).clamp(1, MOST_MINES);
         let near = (self.radius * 2.0) * (self.radius * 2.0);
         let mut soFar: Vec<Coord3D> = Vec::new();
         for _ in 0..numMines {

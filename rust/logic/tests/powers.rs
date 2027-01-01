@@ -482,3 +482,33 @@ fn mines_take_nobody_with_them() {
         assert!(numbers.iter().all(|it| g.w.find::<Object>(*it).is_none()), "{way:?}")
     }
 }
+
+/// A map can say so, and in the original they never end.
+#[test]
+fn mines_of_no_size_are_laid_in_a_moment() {
+    for (m_smartBorder, m_borderOnly) in [(true, true), (false, true), (false, false)] {
+        let mut m = Maker::new();
+        m.thing("mine", &[KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_MINE], vec![]);
+        let mine = m.rules.TheNameKeyGenerator.nameToKey(b"mine");
+        let it = m.rules.TheThingFactory[m.rules.TheThingFactory.find(mine)].clone();
+        let m_geometryInfo = GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 0.0, 0.0, 0.0);
+        m.rules.TheThingFactory.put(mine, ThingTemplate { m_geometryInfo, ..it }, false);
+        let field = GenerateMinefieldBehaviorModuleData {
+            m_mineName: b"mine"[..].into(),
+            m_distanceAroundObject: 50.0,
+            m_minesPerSquareFoot: 1e9,
+            m_onDeath: true,
+            m_smartBorder,
+            m_borderOnly,
+            ..Default::default()
+        };
+        let (lays, goes) = (m.module::<GenerateMinefieldBehavior>(field), m.module::<InstantDeathBehavior>(InstantDeathBehaviorModuleData::default()));
+        m.thing("house", &HOUSE, vec![lays, goes]);
+        let mut g = m.begin((FAST, 30, 1));
+        let house = g.put("house", 1, 0.0, 0.0);
+        g.w.now(house, |w| Object_kill(w, house));
+        g.seconds(0.2);
+        let count = g.w.all::<Object>().count();
+        assert!(count > 0 && count <= 2000, "{count}")
+    }
+}

@@ -26,6 +26,10 @@ const fround = Math.fround
 
 const thisCenter = new Coord3D()
 
+/** Not in the C++. The largest thing of the game has 1,117, and the rules go over the ground below a thing step by step. */
+const LARGEST_EXTENT = 10_000
+const scanExtent = (ini: INI): Real => Math.max(-LARGEST_EXTENT, Math.min(LARGEST_EXTENT, INI.scanReal(ini.getNextToken())))
+
 const sqr_double = (x: number): number => x * x
 
 const isWithin = (a: Real, b: Real, c: Real): boolean => a <= b && b <= c
@@ -71,17 +75,17 @@ export class GeometryInfo extends Snapshot {
   }
 
   static parseGeometryHeight(ini: INI, _instance: unknown, store: Ref<GeometryInfo>, _userData: unknown): void {
-    store.value.m_height = INI.scanReal(ini.getNextToken())
+    store.value.m_height = scanExtent(ini)
     store.value.calcBoundingStuff()
   }
 
   static parseGeometryMajorRadius(ini: INI, _instance: unknown, store: Ref<GeometryInfo>, _userData: unknown): void {
-    store.value.m_majorRadius = INI.scanReal(ini.getNextToken())
+    store.value.m_majorRadius = scanExtent(ini)
     store.value.calcBoundingStuff()
   }
 
   static parseGeometryMinorRadius(ini: INI, _instance: unknown, store: Ref<GeometryInfo>, _userData: unknown): void {
-    store.value.m_minorRadius = INI.scanReal(ini.getNextToken())
+    store.value.m_minorRadius = scanExtent(ini)
     store.value.calcBoundingStuff()
   }
 

@@ -26,6 +26,8 @@ use math::wwmath::WWMath;
 use members::members;
 use text::AsciiString;
 
+/// So much at least lies between two defences of a base, or there is room for one alone.
+const LEAST_ANGLE: Real = 0.001;
 const HUGE_DIST_SQR: Real = 1000000.0 * 1000000.0;
 
 /// Of which approach to the base a waypoint path tells: "Center1" is the way to the base of the first starting place.
@@ -302,6 +304,10 @@ impl AISkirmishPlayer {
             }
             if canBuild {
                 return AIPlayer::addToPriorityBuildList(w, ai, thingName, &buildPos, placeAngle);
+            }
+            // Not in the C++: the next place would be the same again, for ever.
+            if angleOffset.is_nan() || angleOffset <= LEAST_ANGLE {
+                return;
             }
         }
     }

@@ -97,7 +97,7 @@ export class Glb {
     if (!accessor || !kind || accessor.type !== type || accessor.sparse !== undefined) throw new Error(`The numbers ${number} are not as they should be (${type}).`)
     const piece = this.piece(accessor.bufferView), { count, normalized } = accessor, wide = COUNT[type]!
     const stride = this.json.bufferViews![accessor.bufferView!]!.byteStride || wide * kind.size, from = accessor.byteOffset ?? 0
-    if (!(Number.isInteger(count) && count >= 0 && from >= 0 && from + (count ? (count - 1) * stride + wide * kind.size : 0) <= piece.length)) throw new Error('The file is cut off.')
+    if (!(Number.isInteger(count) && count >= 0 && Number.isInteger(stride) && stride >= wide * kind.size && from >= 0 && from + (count ? (count - 1) * stride + wide * kind.size : 0) <= piece.length)) throw new Error('The file is cut off.')
     const view = new DataView(piece.buffer, piece.byteOffset, piece.byteLength), values = new Float64Array(count * wide)
     for (let i = 0; i < count; i++) {
       for (let k = 0; k < wide; k++) {

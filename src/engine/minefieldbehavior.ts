@@ -21,7 +21,7 @@
 import {
   type AutoHealBehavior, type BodyDamageType, type CollideModuleInterface, Coord3D, DamageInfo, type DamageModuleInterface, DamageType, DeathType, type DieModuleInterface, FOREVER, type FieldParse, G, INI, KindOfType,
   LOGICFRAMES_PER_SECOND, type LandMineInterface, MAKE_OBJECT_STATUS_MASK, ModelConditionFlagType, type Module, type ModuleData, ModuleInterfaceType, type MultiIniFieldParse, type NameKeyType, type Object,
-  ObjectCreationList, ObjectID, ObjectStatusTypes, PathfindLayerEnum, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, Relationship, StaticNameKey, TheRelationshipNames, type Thing, UPDATE_SLEEP, UpdateModule, UpdateModuleData,
+  ObjectCreationList, ObjectID, ObjectStatusTypes, PathfindLayerEnum, REAL_TO_INT_CEIL, REAL_TO_INT_FLOOR, type Ref, Relationship, StaticNameKey, TheRelationshipNames, type Thing, UPDATE_SLEEP, UpdateModule, UpdateModuleData,
   UpdateSleepTime, type WeaponTemplate, type Xfer, XferMode, ref, refTo, sqr,
 } from './all.ts'
 
@@ -44,6 +44,12 @@ const pt = new Coord3D()
 const tmp = new Coord3D()
 const damageInfo = new DamageInfo()
 
+/** They go off one after the other in one step. The game has 8 at most. */
+const MOST_VIRTUAL_MINES = 1000
+function parseVirtualMines(ini: INI, _instance: unknown, store: Ref<number>, _userData: unknown): void {
+  store.value = Math.min(INI.scanUnsignedInt(ini.getNextToken()), MOST_VIRTUAL_MINES)
+}
+
 const dataFieldParse: readonly FieldParse<MinefieldBehaviorModuleData>[] = [
   ['DetonationWeapon', INI.parseWeaponTemplate, null, 'm_detonationWeapon'],
   ['DetonatedBy', INI.parseBitString32, TheRelationshipNames, 'm_detonatedBy'],
@@ -52,7 +58,7 @@ const dataFieldParse: readonly FieldParse<MinefieldBehaviorModuleData>[] = [
   ['WorkersDetonate', INI.parseBool, null, 'm_workersDetonate'],
   ['CreatorDeathCheckRate', INI.parseDurationUnsignedInt, null, 'm_creatorDeathCheckRate'],
   ['ScootFromStartingPointTime', INI.parseDurationUnsignedInt, null, 'm_scootFromStartingPointTime'],
-  ['NumVirtualMines', INI.parseUnsignedInt, null, 'm_numVirtualMines'],
+  ['NumVirtualMines', parseVirtualMines, null, 'm_numVirtualMines'],
   ['RepeatDetonateMoveThresh', INI.parseReal, null, 'm_repeatDetonateMoveThresh'],
   ['DegenPercentPerSecondAfterCreatorDies', INI.parsePercentToReal, null, 'm_healthPercentToDrainPerSecond'],
   ['CreationList', INI.parseObjectCreationList, null, 'm_ocl'],

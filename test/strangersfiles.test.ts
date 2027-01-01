@@ -5,8 +5,8 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WorldHeightMap,
-  XferDisk, XferLoad, normalizeAngle,
+  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, TerrainLogic, WorldHeightMap,
+  XferDisk, XferLoad, aroundTrack, normalizeAngle, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
 import { crc32, readZip } from '../src/formats/zip.ts'
@@ -194,4 +194,37 @@ test('files of an archive that lie at one and the same place count each time', a
   end.writeUInt32LE(head.length + name.length + content.length, 16)
   const archive = new Blob([head, name, content, ...Array.from({ length: COUNT }, () => [entry, name]).flat(), end])
   await assert.rejects(readZip(archive, 8 << 20), /too large/)
+})
+
+test('a number of the rules has an end, and so has the size of a thing', () => {
+  assert.ok(Number.isFinite(INI.scanReal('1e99')))
+  assert.ok(Number.isFinite(INI.scanReal(`-${'9'.repeat(60)}`)))
+  const shape = ref(new GeometryInfo(GeometryType.GEOMETRY_CYLINDER, false, 1, 1, 1))
+  for (const [text, is] of [['1e99', 10_000], ['-5e7', -10_000], ['1117', 1117]] as const) {
+    GeometryInfo.parseGeometryMajorRadius(standIn<INI>({ getNextToken: () => text }), null, shape, null)
+    assert.equal(shape.value.getMajorRadius(), is)
+  }
+})
+
+test('a train goes round a track, and is somewhere on one of no length', () => {
+  assert.deepEqual([aroundTrack(250, 100), aroundTrack(-30, 100), aroundTrack(100, 100)], [50, 70, 100])
+  for (const [distance, length] of [[5, 0], [-5, 0], [0, 0], [1e30, 100], [Infinity, 100], [NaN, 100]] as const) assert.equal(aroundTrack(distance, length), 0)
+})
+
+test('mines of no size, or along a wall of none, are laid in a moment', () => {
+  G.TheTerrainLogic = standIn<typeof G.TheTerrainLogic>({ getGroundHeight: () => 0 })
+  let mines = 0
+  const field = standIn<GenerateMinefieldBehavior>({
+    getObject: () => ({ getControllingPlayer: () => ({ getDefaultTeam: () => null }) }), getGenerateMinefieldBehaviorModuleData: () => ({ m_randomJitter: 0 }), placeMineAt: () => (mines++, null),
+  })
+  const mine = (size: number) => standIn<Parameters<GenerateMinefieldBehavior['placeMinesAroundCircle']>[2]>({ getTemplateGeometryInfo: () => ({ getBoundingCircleRadius: () => size }) })
+  const { placeMinesAlongLine, placeMinesAroundCircle } = GenerateMinefieldBehavior.prototype
+  const from = new Coord3D(), to = new Coord3D(100, 0, 0)
+  const laid = (lay: () => void): number => { mines = 0; lay(); return mines }
+  assert.equal(laid(() => placeMinesAlongLine.call(field, from, to, mine(5), true)), 10)
+  assert.equal(laid(() => placeMinesAlongLine.call(field, from, from, mine(5), true)), 0)
+  for (const size of [0, 1e-9, 5]) {
+    assert.ok(laid(() => placeMinesAlongLine.call(field, from, to, mine(size), true)) <= 1001)
+    assert.ok(laid(() => placeMinesAroundCircle.call(field, from, 100, mine(size))) <= 1001)
+  }
 })

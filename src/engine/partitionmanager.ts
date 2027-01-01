@@ -53,6 +53,8 @@ export class CollideLocAndNormal {
 }
 
 const fround = Math.fround
+/** 1 in the C++, and a map may say it. The game has 40, and each cell has room for what each player sees there. */
+const LEAST_CELL_SIZE = 10
 
 const HUGE_DIST_SQR = fround(HUGE_DIST * HUGE_DIST)
 
@@ -2885,7 +2887,7 @@ export class PartitionManager extends SubsystemInterface implements Snapshot {
   }
   override init(): void {
     this.m_cellSize = G.TheWritableGlobalData!.m_partitionCellSize
-    if (this.m_cellSize < 1) this.m_cellSize = 1
+    if (!(this.m_cellSize >= LEAST_CELL_SIZE)) this.m_cellSize = LEAST_CELL_SIZE
 
     this.m_cellSizeInv = fround(1 / this.m_cellSize)
 

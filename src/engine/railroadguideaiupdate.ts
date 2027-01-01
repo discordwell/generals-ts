@@ -27,6 +27,14 @@ import {
 
 const fround = Math.fround
 
+/** A place on a round track, which goes on behind its end. Not in the C++, which goes round for ever: one of no length, or a train that is farther than it gets in a step, is at the beginning. */
+export function aroundTrack(distance: number, length: number): number {
+  if (!(Math.abs(distance) < fround(1000 * length))) return 0
+  while (distance > length) distance = fround(distance - length)
+  while (distance < 0) distance = fround(distance + length)
+  return distance
+}
+
 const NORMAL_VEL_Z = 0.25
 const NORMAL_MASS = 50
 
@@ -754,8 +762,7 @@ export class RailroadBehavior extends PhysicsBehavior {
 
       conductor.trackDistance = fround(conductor.trackDistance + conductor.speed)
       // only normalize track position for a looping track, otherwise, let train exit by exceeding tracklength
-      while (conductor.trackDistance > this.m_track.m_length && this.m_track.m_isLooping) conductor.trackDistance = fround(conductor.trackDistance - this.m_track.m_length)
-      while (conductor.trackDistance < 0 && this.m_track.m_isLooping) conductor.trackDistance = fround(conductor.trackDistance + this.m_track.m_length)
+      if (this.m_track.m_isLooping) conductor.trackDistance = aroundTrack(conductor.trackDistance, this.m_track.m_length)
 
       this.FindPosByPathDistance(conductor.towHitchPosition, conductor.trackDistance, this.m_track.m_length)
 
@@ -1012,8 +1019,7 @@ export class RailroadBehavior extends PhysicsBehavior {
     let actualDistance = dist // wrap to normalize
 
     if (this.m_track.m_isLooping) {
-      while (actualDistance < 0) actualDistance = fround(actualDistance + length)
-      while (actualDistance > length) actualDistance = fround(actualDistance - length)
+      actualDistance = aroundTrack(actualDistance, length)
     } else {
       if (dist < 0) {
         this.m_waitingInWings = true
