@@ -33,7 +33,7 @@ Parts that stay the game's, such as the flash at the muzzle, hang on `muzzle`.
 
 writes the file and takes pictures of him. It takes half a minute and gives the same bytes each time on one machine. Without Blender the same program runs with any Python that has numpy (`python3 tools/models/men/make.py defender OUT.glb --look FOLDER`): then
 it needs some seconds and lacks the shade that Blender traces. So shapes and colours are tried that way, with `--shade FILE.npz` keeping the shade from the last time. `--moves movements.glb` shows him in our movements, `--grey` without paint, `--close` head, hands
-and feet, and `--theirs FILE.json` beside the game's man, whose numbers come from the player's own files and stay at home.
+and feet.
 
 - **`kit.py`**: every part of him is a net, rows by columns of points. The net itself is the mesh. A smooth surface through the same points, read once for each point of the picture, carries folds, seams and paint. So mesh and picture fit by construction.
 - **`body.py`**: trunk, sleeves, trousers, boots, hands, head, helmet, pouches, pack: functions with numbers to turn. `Man(cloth=..., vest=...)` takes his colours.

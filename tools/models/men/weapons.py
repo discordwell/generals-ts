@@ -48,3 +48,34 @@ class Javelin:
         for n, y in (('gripR', 0), ('gripL', j.LEFT[1])):
             def rubber(c): c.lay(c.all, RUBBER, .9); c.H += .015 * np.sin(c.s * 42)
             on(n, pipe([(-.03, y, .62), (0, y, .34), (0, y, 0), (-.03, y, -.34), (-.08, y, -.56)], [.21, .165, .165, .17, .19], 8, up=(0, 1, 0)), rubber, fine=.6)
+
+def gunmetal(m, k=1.): return lambda c: (c.lay(c.all, m.look['gun'] * k, .6), light(c, .16))
+def grip_and_magazine(m, metal, grip, curve_, height=1.15):
+    """What all rifles have alike: the pistol grip at 0, the guard, and the magazine on `load` at x 1, z .2."""
+    on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); at = V(1.0, 0, .2); seat('load', 'weapon', at)
+    on('grip', pipe([(.10, 0, .46), (.03, 0, .14), (-.05, 0, -.22), (-.14, 0, -.56)], [(.13, .20), (.12, .17), (.12, .17), (.13, .18)], 8, up=(0, 1, 0)), grip, fine=.8)
+    on('guard', pipe([(.16, 0, .30), (.22, 0, -.02), (.50, 0, -.06), (.66, 0, .30)], [.045] * 4, 4, up=(0, 1, 0), close=(False, False)), metal, fine=.4)
+    q = np.linspace(0, 1, 5); m.add('magazine', pipe([(curve_ * t * t, 0, .15 - height * t) for t in q], [(.11, .25)] * 5, 6, up=(0, 1, 0), turn=30), solid('load'), metal if m.look.get('magazine') is None else plain(m.look['magazine'], .7), space='load', fine=.9)
+def carbine(m):
+    """The American one: short barrel with a ribbed hand guard, a sight on the rail, a stock that slides."""
+    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k); grip_and_magazine(m, metal, plain(L['gun'] * .8, .8), .16, 1.05); seat('muzzle', 'weapon', (6., 0, .55))
+    on('receiver', block([-.62, .5, 1.95], -.17, .17, .24, .84, .07), metal, flat=3)
+    def guard(c): c.lay(c.all, L['gun'] * .92, .75); light(c, .14); c.H += .014 * np.sin(c.a * 13) * band(2.05, 4.3, c.a, .02); c.col = c.col * (1 - .05 * step(.1, -.3, np.sin(c.a * 13)) * band(2.05, 4.3, c.a, .02))[..., None]
+    on('handguard', turned([(1.93, .20), (1.97, .29), (4.34, .26), (4.40, .15)], 8, (0, 0, .55), start=-67.5), guard, flat=3)
+    on('barrel', turned([(4.3, .085), (5.5, .085), (5.52, .13), (5.98, .13), (6.0, .07), (5.9, 0)], 8, (0, 0, .55)), metal, flat=2, fine=.8)
+    on('frontsight', block([4.48, 4.72], -.05, .05, .60, 1.10, .02), metal, flat=3, fine=.7)
+    def sight(c): c.lay(c.all, L['gun'] * .86, .7); light(c, .12); c.lay(step(.9, .99, np.abs(c.LN[..., 0])) * (np.hypot(c.b, c.c - 1.13) < .11), rgb(66, 96, 104), .2)
+    on('optic', block([-.05, .85], -.14, .14, .96, 1.30, .05), sight, flat=3); on('rail', block([-.45, 1.9], -.09, .09, .80, .96, .03), metal, flat=3, fine=.7)
+    on('stocktube', turned([(-1.9, .11), (-.58, .13)], 8, (0, 0, .58)), metal, fine=.6)
+    S = block([-2.6, -1.55], -.11, .11, .16, .78, .05); S[..., 2] += np.where(S[..., 2] < .4, .34 * step(-2.5, -1.5, S[..., 0]), 0) ; S[..., 2] -= np.where(S[..., 2] < .4, .22 * step(-1.9, -2.6, S[..., 0]), 0); on('stock', S, plain(L['gun'] * .88, .8), flat=3)
+def kalashnikov(m, bayonet=False, folding=False):
+    """The Russian one, and China's after it: wooden furniture and a long curved magazine."""
+    metal, L = gunmetal(m), m.look; on = lambda name, net, paint, **k: m.add(name, net, solid('weapon'), paint, space='weapon', **k)
+    def wood(c): c.lay(c.all, L['wood'], .75); n = noise(c.L * V(1.2, 5, 5), 1.6, 3); c.col = c.col * (.90 + .18 * n)[..., None]; light(c, .12)
+    grip_and_magazine(m, metal, wood, .62, 1.30); seat('muzzle', 'weapon', (6., 0, .55))
+    on('receiver', block([-.72, .4, 1.75], -.16, .16, .24, .80, .08), metal, flat=2); on('handguard', turned([(1.72, .18), (1.80, .27), (3.35, .24), (3.45, .15)], 8, (0, 0, .50)), wood, flat=2); on('gastube', turned([(1.75, .12), (4.05, .12), (4.10, .07)], 6, (0, 0, .80)), wood, fine=.8)
+    on('barrel', turned([(3.4, .085), (5.66, .085), (5.68, .12), (6.0, .12), (5.95, 0)], 8, (0, 0, .55)), metal, flat=2, fine=.8); on('frontsight', block([5.18, 5.40], -.05, .05, .58, 1.10, .02), metal, flat=3, fine=.7); on('rearsight', block([1.55, 1.95], -.07, .07, .82, 1.05, .03), metal, flat=3, fine=.7)
+    S = block([-2.65, -1.6, -.70], -.13, .13, .22, .74, .06); k = step(-.75, -2.6, S[..., 0]); S[..., 2] -= k * np.where(S[..., 2] < .45, .46, .12); on('stock', S, wood, flat=2)
+    if bayonet:
+        def blade(c): c.lay(c.all, rgb(176, 178, 176), .35); c.H -= .01 * np.exp(-(c.c - .32) ** 2 / .002)
+        on('bayonet', np.array([[(x, .035 * math.sin(a), .33 + h * math.cos(a)) for a in np.radians([0, 90, 180, 270])] for x, h in [(5.3, .10), (5.9, .11), (7.5, .09), (7.95, .01)]]), blade, flat=2, fine=.8)

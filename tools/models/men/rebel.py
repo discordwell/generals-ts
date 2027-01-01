@@ -1,0 +1,29 @@
+# The GLA's rebel: a cloth in the army's colour wound round his head, a dark waistcoat over a long shirt, a belt of cartridges across his chest, an old rifle. Nothing of it matches.
+from body import *
+from weapons import kalashnikov
+
+REPLACES, CARRIES = 'uirgrd_skn, uirgrd_f_skn', 'rifle'
+CHOICES = {'a': ('head', 'a full beard', 'the scarf over his face', 'young, a short beard'), 'b': ('shirt', 'sleeves down', 'sleeves rolled up')}
+
+def make():
+    m = Man(cloth=(rgb(168, 152, 112), rgb(188, 174, 136), rgb(146, 128, 92)), web=rgb(104, 74, 48), vest=rgb(122, 92, 62), canvas=rgb(140, 120, 84), leather=rgb(112, 82, 56), lace=rgb(90, 72, 54), sole=rgb(58, 48, 40), skin=rgb(190, 138, 98), hair=rgb(66, 52, 42), wood=rgb(152, 100, 58), scarf=(rgb(178, 168, 142), rgb(200, 192, 168), rgb(96, 88, 78)))
+    L = m.look; dark = (rgb(84, 82, 88), rgb(100, 97, 100), rgb(68, 66, 74))
+    def waistcoat(c):
+        on = c.rows(7, 15, .004) * (1 - (c.x > 0) * step(-.03, .03, .34 + (c.z - 9.1) * .10 - np.abs(c.y))); c.H *= 1 - .3 * on; c.lay(on, camo(c, *dark, seed=9), .9, .05); drape(c, .03, 1.0, (1, 1, .5), 31); folds(c, c.p.lu * c.row(10), .8, 7, .05, .15, .9, (-.6, .6), seed=14)
+    m.trunk(vest=False, over=waistcoat); m.skirt(to=6.15, flare=1.16); m.neck(); m.hands(glove=False)
+    trousers = L['cloth']; L['cloth'] = (rgb(112, 112, 84), rgb(132, 130, 100), rgb(92, 92, 68)); m.trousers(loose=1.08, seed=13, bloused=False); leg = m.leg.paint; L_ = L['cloth']
+    def other(c): keep, L['cloth'] = L['cloth'], L_; leg(c); L['cloth'] = keep
+    m.leg.paint = other; L['cloth'] = trousers; m.boots(length=.94, wide=.94, laced=False)
+    def rounds(c):          # cartridges side by side on leather
+        c.lay(c.all, L['web'], .8); d = c.s % .21 - .105; on = (1 - step(.060, .080, np.abs(d))) * band(.16, .84, c.v, .03); c.lay(on, rgb(196, 158, 84), .45, .05); c.lay(on * step(.70, .74, c.v), rgb(150, 104, 66), .5)
+    m.over_chest('rounds', [(-1.35, 9.0), (-.7, 9.7), (.05, 10.45), (.7, 11.2), (.95, 11.85)], .52, rounds, back_=[(-1.35, 9.0), (-.7, 9.7), (.05, 10.45), (.7, 11.2), (.95, 11.85)])
+    def sash(c): c.lay(c.all, ARMY, .9, team=True); folds(c, c.p.lu * .5, .3, 5, .05, .08, 1.2, (-.2, .2), seed=3)
+    a = np.array(round_(16)); m.add('sash', np.array([ring((-.03, 0, z), f, b, w, w, 2.3, a) for z, f, b, w in [(8.40, 1.06, 1.14, 1.60), (8.46, 1.20, 1.28, 1.74), (8.80, 1.22, 1.27, 1.72), (9.14, 1.12, 1.15, 1.60), (9.20, .94, .96, 1.42)]]), W_TRUNK, sash); m.add('sash-end', np.array([[(1.26 + .05 * i - .04 * abs(x), -.62 + x * (.16 + .03 * i), 8.9 - .46 * i) for x in (-1, 0, 1)] for i in range(4)]), chain(('hips',), ('leg_r', lambda P: -Z(P), -8.6, -7.0)), sash, loop=False, inside=(0, 0, 8))
+    m.pouch('side', (-.05, 2, 9.0), .8, .9, .34, colour=L['canvas']); m.wrap(army=True)
+    m.only = 'a:1'; m.scarf('scarf1'); m.head('head1', skull=True, full=1., mood=-.2)
+    m.only = 'a:2'; m.scarf('scarf2', face=True); m.head('head2', skull=True, beard=.3)
+    m.only = 'a:3'; m.scarf('scarf3'); m.head('head3', skull=True, beard=.95, jaw=.94)
+    m.only = 'b:1'; m.sleeves(army=False, loose=1.12, name='sleeve1')
+    m.only = 'b:2'; m.sleeves(until=3.95, army=False, loose=1.12, name='sleeve2'); m.forearms(3.6)
+    m.only = None; kalashnikov(m); return m
+MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.2, 30), ('look_about', 1, 200)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]

@@ -1,7 +1,6 @@
 # The American missile defender.
 from body import *
 from weapons import Javelin
-import stage
 
 REPLACES, CARRIES = 'nithnt_skn', 'tube'          # the game's model in whose place he stands; which movements are his
 CHOICES = {'a': ('head', 'dark glasses and two tubes of night vision', 'an open face and the bracket alone', 'dark glasses and one tube')}
@@ -17,11 +16,4 @@ def make():
     m.only = 'a:3'; m.head('head3', eyes=False, beard=.75, jaw=.94); m.goggles('goggles3'); m.night_vision('nv3', 1)
     m.only = None; Javelin(m); return m
 
-# He aims: the tube on his right shoulder, the eye at the eyepiece
-WEAPON = place((2.45, -.95, 11.55), about('y', -1))
-LEFT = Javelin.LEFT
-def standing(): return stage.stand(WEAPON, LEFT, chest=-14, lean=3)
-# Where the launcher lies in the space of the game's own, so that both tubes have one axis
-THEIRS = place((5.5, .95, -1.1))
-VIEWS = [('sta', 0, 20), ('sta', 0, 200), ('sta', 0, 110), ('ata', 50, 110), ('rna', 8, 60), ('rna', 16, 60), ('ida', 150, 20), ('dta', 100, 20)]
-MOVES = [[('tube/stand', 0, 30), ('tube/walk', .3, 60), ('tube/run', .1, 20), ('tube/run', .3, -60)], [('tube/aim', 0, 30), ('tube/fire', .1, -40), ('tube/load', 1.5, 30), ('tube/load', 3, 30)], [('tube/die_back', 9, 30), ('tube/die_front', 9, 60), ('tube/hang', 0, 30), ('tube/free_fall', 0, 30)]]
+MOVES = [[('stand', 0, 30), ('walk', .3, 60), ('run', .1, 20), ('run', .3, -60)], [('aim', 0, 30), ('fire', .1, -40), ('load', 1.5, 30), ('load', 3, 30)], [('die_back', 9, 30), ('die_front', 9, 60), ('hang', 0, 30), ('free_fall', 0, 30)]]
