@@ -178,10 +178,17 @@ With `?rust` in the address of all pages of a room the logic of the game is [the
 name of the engine and the build of its program, so pages that differ do not start a game. A recording says in its head which engine has made it, and the other one does not play it.
 
 - Each page starts the map with the engine in TypeScript, and hands the same start over to the one in Rust (`src/rust/line.ts` has what is different from a skirmish). What a machine keeps for its own picture, such as numbers of particles, is left out of it (`src/rust/looks.ts`). From then on only the orders of the frames go over, and nothing that a machine says to itself.
-- The checksum is that of the whole state (`World::sums`), each part by itself.
+- One frame of the line is two steps of a game with 60 in a second (Optimized), and one of a game with 30. So the line carries as many packets as before, and an order waits 8 ms longer in the middle than with 60.
+- **Sums.** Behind each frame one share of the state is summed up, a 120th, and behind every 20th what has come together goes to the relay as one word, with the places and the health of all things and everybody's money as they stand then. So a unit that stands elsewhere is noticed within two thirds of a second, and a bit of anything else
+  within four and a half. In a battle with 10,000 units that is 0.4 ms of a frame, where all of the state at once would be 30 to 40.
+- **Healing.** When the sums of a frame differ, whoever is not with the most, and both of two, plays the last seconds again from a copy that he makes every ten seconds (`Game::differs` in `rust/line/src/game.rs`): a bit that has flipped in a memory does not flip again. Mostly he is back after one to seven frames, before anybody sees it, and
+  the others play on. Then he says his sums anew (`States.again` in `src/net/line.ts`). Where nothing else comes out (`stuck`), he gets the state of another machine: of one of the most, or of whoever sits in the first slot when there is no most. What differed is kept with its class, its thing and its field (`Partings`).
+- **The state** is that of `World::put_state`, with what has been said before it taken out (`rust/line/src/pack.rs`): 2 to 5 MB at the beginning of a game become some hundred KB.
 - **A game is its start and its orders.** `rust/line` keeps both, and plays them again without a picture: `rust/x run line again FILE` says whether all checksums come out again, natively, on so many threads as `THREADS` says. `line hand FILE` gives the whole state as bytes to a second world every second, and both have to go on
-  the same. `line differ FILE A B` names the first field that differs in each part of two states.
-- `node tools/netrobot.ts FOLDER --in node,page --rust 1,2 --lines 50/0,50/1 --keep` plays rooms of robots in Node and on whole pages with it, and compares each part of the state in each frame.
+  the same. `line differ FILE A B` names the first field that differs in each part of two states. In place of a file the settings of a battle may stand, as in the head of a recording: then computers play it from the beginning.
+- `line flip` plays such a battle on two machines or more, and a bit flips in one after the other, anywhere in the state: it has to be noticed and healed, and at the end all have the state of a machine in which nothing flipped.
+- `node tools/netrobot.ts FOLDER --in node,page --rust 1,2 --lines 50/0,50/1 --keep` plays rooms of robots in Node and on whole pages with it, and compares each part of the state in each frame. With `--flip 1:20` a bit of the state of player 1 is another one after 20 seconds.
+- **Orders** are looked at in Rust as well, since the other machines are not trusted: `rust/orders/src/harmless.rs` is `isOrderHarmless`.
 
 ## A computer in somebody's place
 

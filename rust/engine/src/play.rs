@@ -2,7 +2,7 @@
 
 use crate::twins::{Twins, text};
 use files::Disk;
-use line::Game;
+use line::{Game, Start};
 use std::sync::Arc;
 
 pub struct Play {
@@ -16,7 +16,7 @@ pub struct Play {
 
 impl Play {
     pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: &[u8], threads: usize) -> Play {
-        let game = Game::begin(folders, handed, threads);
+        let game = Game::begin(folders, Start::Handed(handed.into()), threads).unwrap_or_else(|error| panic!("{error}"));
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
@@ -26,10 +26,51 @@ impl Play {
     /// `orders`: for each its kind, its player, how many arguments it has, and these with four words each.
     pub fn frame(&mut self, orders: &[u8]) {
         let isStill = self.game.frame(orders);
+        self.tell(isStill)
+    }
+    /// First what has become of the game: 1 when time has stood still, so that the page's frame is the same once more, and 2 while the last seconds are played again, when nothing follows but the head. Then how many frames it is farther than at the start, how
+    /// the last healing has ended (1 back, 2 as before, 3 needs a state) and of which step it was, and what the others have to hear: how many words, and of each behind how many steps, and the word.
+    fn tell(&mut self, isStill: bool) {
+        let isHealing = self.game.is_healing();
+        let (how, step) = self.game.healed().map_or((0, 0), |(how, step)| (how as u32 + 1, step));
+        let said = self.game.said();
         self.rows.clear();
-        // Then the page's frame is the same once more.
-        self.rows.push(isStill as u32);
-        self.twins.write(&mut self.game.world, &mut self.rows)
+        self.rows.extend([if isHealing { 2 } else { isStill as u32 }, self.game.went(), how, step, said.len() as u32]);
+        self.rows.extend(said.into_iter().flat_map(|(step, word)| [step, word]));
+        if !isHealing {
+            self.twins.write(&mut self.game.world, &mut self.rows)
+        }
+    }
+
+    // ---- what has to do with the others
+
+    /// The words of everybody behind this step are not the same.
+    pub fn differs(&mut self, step: u32, words: &[u8]) {
+        let words: Vec<u32> = words.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect();
+        self.game.differs(step, &words);
+        self.tell(false)
+    }
+    /// The state of another machine, as `state` gives it. Whether it could be read.
+    pub fn take(&mut self, packed: &[u8]) -> bool {
+        // Never so much as there is memory, whoever has sent it
+        const MOST: usize = 1 << 29;
+        let done = line::unpack(packed, MOST).and_then(|state| self.game.take(&state));
+        if let Err(error) = &done {
+            eprintln!("the state of another machine: {}", error.0)
+        }
+        self.tell(false);
+        done.is_ok()
+    }
+    /// For a test: a bit of the state is another one from now on. What it was, as text
+    pub fn spoil(&mut self, number: u32) -> usize {
+        self.bytes = (0..100).find_map(|at| self.game.world.spoil((number as u64) << 8 | at)).unwrap_or_default().into_bytes();
+        self.bytes.len()
+    }
+    /// What differed when this machine was last healed, a line each: for the file of a fault
+    pub fn parted(&mut self) -> usize {
+        let line = |it: &world::Difference| format!("{} {}: {}: {} here, {} there\n", it.part, it.whose, it.field, it.its, it.mine);
+        self.bytes = self.game.differences.iter().map(line).collect::<String>().into_bytes();
+        self.bytes.len()
     }
 
     /// How a counter of the scripts stands
@@ -85,9 +126,9 @@ impl Play {
         self.bytes = self.game.history();
         self.bytes.len()
     }
-    /// The whole state as it is now.
+    /// The whole state as it is now, packed.
     pub fn state(&mut self) -> usize {
-        self.bytes = self.game.state();
+        self.bytes = line::pack(&self.game.state());
         self.bytes.len()
     }
 }

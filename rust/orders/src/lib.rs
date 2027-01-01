@@ -18,11 +18,15 @@
 
 //! Translated to Rust and changed: GameLogicDispatch.cpp: what an order of a player does to his units, and who of them is selected. What an order does then stands with whoever does it: `object/src/calls.rs` has their names.
 
+mod harmless;
+mod networkorders;
+pub use networkorders::*;
+
 use bitflags::ObjectStatusMaskType;
 use enums::*;
 use math::basetype::{Coord3D, RTS};
 use object::*;
-use world::{One, World};
+use world::{One, Order, World};
 use xfer::State;
 
 type Type = GameMessage_Type;
@@ -152,6 +156,11 @@ pub fn dispatch(w: &mut World, msg: &Message) {
         group.retain(|it| w[*it].m_status.testForNone(underConstruction))
     }
     let group = &group[..];
+    // By the rules Original only among others, where not every machine is honest.
+    let isChecked = w.order() != Order::Exact || w.the::<scripts::ScriptEngine>().m_localPlayer.is_none();
+    if isChecked && !w.now_nobody(|w| harmless::isHarmless(w, msg, group)) {
+        return;
+    }
     let single = group.first().copied();
     let toGroup = |w: &mut World, does: &dyn Fn(&mut Now)| {
         if let Some(first) = single {

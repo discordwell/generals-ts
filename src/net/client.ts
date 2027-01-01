@@ -160,6 +160,8 @@ export class Client implements Line, States {
   private have: number = 0
   private hasRun: number = 0
   private differsAt: number = Infinity
+  /** What has parted here does not come right by itself. */
+  private isStuck = false
   /** The last frame of the game, when it is known. */
   private lastFrame: number = Infinity
   /** For whom the clock stands still, as it was last told. */
@@ -332,7 +334,7 @@ export class Client implements Line, States {
   state(): { frame: number; bytes: Uint8Array } | null {
     const { coming, promised } = this
     if (!coming || coming.have < coming.size || promised?.game !== this.game || promised.frame !== coming.frame) return null
-    if (coming.frame > this.hasRun || this.differsAt < Infinity) return coming
+    if (coming.frame > this.hasRun || this.differsAt < Infinity || this.isStuck) return coming
     this.coming = this.promised = null // He has been quicker himself.
     return null
   }
@@ -351,7 +353,17 @@ export class Client implements Line, States {
     this.have = frame - 1
     this.hasRun = frame
     this.differsAt = Infinity
+    this.isStuck = false
     this.step()
+  }
+  again(sums: readonly { frame: number; sum: number }[]): void {
+    for (const { frame, sum } of sums) this.tell({ kind: 'sum', game: this.game, frame, sum: sum >>> 0 })
+    this.differsAt = Infinity
+    this.isStuck = false
+  }
+  stuck(frame: number): void {
+    this.isStuck = true
+    this.tell({ kind: 'stuck', game: this.game, frame })
   }
   private lookForEnd(): void {
     if (this.hasRun < this.lastFrame) return
@@ -706,7 +718,7 @@ export class Client implements Line, States {
   }
   /** From its first frame on. */
   private begin(game: number): void {
-    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, asked: null, giving: null, coming: null, owesState: null })
+    Object.assign(this, { game, stream: new Inflow(), past: new Store(), sum: 0, pace: new Pace(), setup: null, have: 0, hasRun: 0, differsAt: Infinity, isStuck: false, lastFrame: Infinity, orders: [], given: [], knowsAt: null, isAsking: false, isIn: true, percent: 0, asked: null, giving: null, coming: null, owesState: null })
     this.frames.clear()
   }
   /** Orders come back in the order in which they went. One that does not was dropped on its way. */

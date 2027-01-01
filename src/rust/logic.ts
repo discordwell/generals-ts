@@ -16,7 +16,7 @@ import { readFog, seeThroughRust } from './fog.ts'
 import { pageFunctions } from './functions.ts'
 import { handedOver, stepsOf } from './handed.ts'
 import { helperFrom, mayShare } from './helper.ts'
-import { beginsNow, isOrder, isOurs, nameEngine, record } from './line.ts'
+import { beginsNow, type Healer, isOrder, isOurs, nameEngine, Together } from './line.ts'
 import { ScriptsHere } from './localscripts.ts'
 import { newMission } from './mission.ts'
 import { initialize, isThreaded, load, type Program } from './program.ts'
@@ -40,6 +40,10 @@ interface Exports {
   play_save(): number
   play_random(): void
   play_sum(): number
+  play_differs(step: number): void
+  play_take(): number
+  play_parted(): number
+  play_spoil(number: number): number
   play_sums(): void
   play_history(): number
   play_state(): number
@@ -61,6 +65,9 @@ const isHereToo = (type: GameMessage_Type): boolean =>
   HERE_TOO.has(type) || (type >= GameMessage_Type.MSG_CREATE_TEAM0 && type <= GameMessage_Type.MSG_CREATE_TEAM9) || (type >= GameMessage_Type.MSG_SELECT_TEAM0 && type <= GameMessage_Type.MSG_SELECT_TEAM9) ||
   (type >= GameMessage_Type.MSG_ADD_TEAM0 && type <= GameMessage_Type.MSG_ADD_TEAM9)
 
+/** What the first word behind a frame says. */
+const GOES_ON = 0, HEALS = 2
+
 export class RustLogic {
   /** Begins the program, before the engine does: from then on it is called without a wait. */
   static async load(built: Built, share: GameFile[][], threads: number, tellMissing: (names: string[]) => void): Promise<RustLogic> {
@@ -78,11 +85,16 @@ export class RustLogic {
     return new RustLogic(program, built.build, count, complaints, tellMissing)
   }
 
+  /** For tests: the last seconds are played again, and what there is of the state is older. */
+  get isHealing(): boolean { return this.together?.isHealing ?? false }
+
   private readonly exports: Exports
+  private beganAt = 0
   /** The frame that comes next, as Rust has left it. */
   private frame = -1
   private scripts = new PageOfScripts()
   private scriptsHere: ScriptsHere | null = null
+  private together: Together | null = null
   /** As Rust numbers them. */
   private kinds: Kinds = { templates: [], weapons: [], upgrades: [], ofLost: () => null }
 
@@ -161,6 +173,8 @@ export class RustLogic {
   /** All that is needed to play this game again without a page, for rust/line, and the whole state as it is now. */
   history(): Uint8Array { return this.bytesOf(this.exports.play_history()) }
   state(): Uint8Array { return this.bytesOf(this.exports.play_state()) }
+  /** For a test: a bit of Rust's state is another one. What it was. */
+  spoil(number: number): string { return new TextDecoder().decode(this.bytesOf(this.exports.play_spoil(number))) }
   private bytesOf(size: number): Uint8Array<ArrayBuffer> { return new Uint8Array(this.program.memory.buffer, this.exports.play_bytes(), size).slice() }
 
   private call(act: () => void): Words {
@@ -228,6 +242,8 @@ export class RustLogic {
     seeThroughRust(true)
     this.scripts = new PageOfScripts()
     this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
+    this.together = new Together(this.healer)
+    this.beganAt = logic.getFrame()
     for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
     this.tellMissing([])
@@ -239,7 +255,7 @@ export class RustLogic {
     G.TheGameClient!.setFrame(logic.getFrame())
     this.countDown()
     G.TheTerrainLogic!.UPDATE()
-    record(logic, () => this.exports.play_sum())
+    this.together!.record(logic)
 
     const orders = new Bytes()
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
@@ -258,15 +274,10 @@ export class RustLogic {
         orders.int(...words)
       }
       this.put(orders.done())
-      const words = this.call(() => this.exports.play_frame()), standsStill = words.int !== 0
-      onlyByRust(logic, () => {
-        this.read(words, logic)
-        logic.processDestroyList()
-      })
-      if (standsStill) {
+      if (!this.readAll(this.call(() => this.exports.play_frame()), logic)) {
         G.TheCommandList!.reset()
         logic.m_isInUpdate = false
-        G.TheNetwork?.frameDone()
+        this.together!.behind()
         return
       }
 
@@ -281,12 +292,40 @@ export class RustLogic {
       for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
       wantRetaliation(logic.getFrame())
-      logic.m_frame++
-      this.frame = logic.getFrame()
     } else this.frame = -1
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
-    G.TheNetwork?.frameDone()
+    this.together?.behind()
+  }
+
+  /** The head of the rows and what follows (`Play::tell` in rust/engine/src/play.rs). Whether the game is a frame farther: time may stand still, and nothing is told while Rust plays the last seconds again. */
+  private readAll(words: Words, logic: GameLogic): boolean {
+    const how = words.int
+    logic.m_frame = this.frame = this.beganAt + words.int
+    this.together!.isHealing = how === HEALS
+    this.together!.hear(words)
+    if (how !== HEALS) onlyByRust(logic, () => {
+      this.read(words, logic)
+      logic.processDestroyList()
+    })
+    return how === GOES_ON
+  }
+  /** Rust as the others see it. */
+  private readonly healer: Healer = {
+    sum: () => this.exports.play_sum() >>> 0,
+    state: () => this.state(),
+    take: bytes => {
+      this.put(bytes)
+      let isRight = false
+      const words = this.call(() => { isRight = Boolean(this.exports.play_take()) })
+      this.readAll(words, G.TheGameLogic!)
+      return isRight
+    },
+    differs: (frame, sums) => {
+      this.put(sums)
+      this.readAll(this.call(() => this.exports.play_differs(frame)), G.TheGameLogic!)
+    },
+    parted: () => new TextDecoder().decode(this.bytesOf(this.exports.play_parted())),
   }
 
   /** Of ScriptEngine::update what is no script: the picture comes out of the dark, and a game that is decided ends. */
@@ -326,7 +365,7 @@ export class RustLogic {
     if (this.isFirst) for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!all.has(it)) remove(logic, it)
     this.isFirst = false
     for (let at = 0, count = words.int; at < count; at++) readPlayer(words, G.ThePlayerList!.getNthPlayer(at)!)
-    for (let left = words.int; left > 0; left--) this.readSeen(words, logic)
+    for (let left = words.int; left > 0; left--) words.part(words.int, () => this.readSeen(words, logic))
     readFog(words)
   }
 

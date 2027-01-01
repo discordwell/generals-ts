@@ -4,7 +4,7 @@
  *
  *   node judge/travel.ts <folder of Zero Hour, with Generals in ZH_Generals> [--maps "NAME,NAME"] [--part 1/4] [--jobs 4] [--engines rust,ts] [--seconds 300] [--from 1] [--original] [--generals] [--ours maps] [--all]
  *
- * --keep FOLDER: each game of Rust, for `rust/x run line look FILE OBJECT`, which says what a unit does; the numbers of the units stand in what this prints.
+ * --keep FOLDER: each game of Rust, for `rust/x run line look FILE object=NUMBER`, which says what a unit does; the numbers of the units stand in what this prints.
  *
  * For Rust: `FAST=1 rust/x wasm web` before it. --from: the start from which they go. --all also names those who stand elsewhere in both engines. --log NUMBER: each second of the unit with this number in the list.
  */

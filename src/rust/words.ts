@@ -65,6 +65,12 @@ export class Words {
   get int(): number { return this.ints[this.at++]! }
   get real(): number { return this.reals[this.at++]! }
   ints5(): [number, number, number, number, number] { return [this.int, this.int, this.int, this.int, this.int] }
+  /** So many words belong together, and whoever reads them may leave some out. */
+  part(count: number, read: () => void): void {
+    const end = this.at + count
+    read()
+    this.at = end
+  }
   get isAtEnd(): boolean { return this.at >= this.ints.length }
   get text(): string {
     const length = this.int, bytes = new Uint8Array(this.ints.buffer, this.at * 4, length)

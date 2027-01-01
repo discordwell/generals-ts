@@ -99,7 +99,29 @@ extern "C" fn play_sums() {
     CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").sums())
 }
 
+/// The words of all behind this step are in the room, and not the same. The rows are as behind a frame.
+#[unsafe(no_mangle)]
+extern "C" fn play_differs(step: u32) {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").differs(step, room))
+}
+/// The state of another machine is in the room. Whether the game goes on from it: then the rows are as behind a frame.
+#[unsafe(no_mangle)]
+extern "C" fn play_take() -> bool {
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").take(room))
+}
+
 // How many bytes it is, and where they are until the next one:
+
+/// For a test: some bit of the state is another one. What it was, as text
+#[unsafe(no_mangle)]
+extern "C" fn play_spoil(number: u32) -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").spoil(number))
+}
+/// What differed when this machine was last healed, as text
+#[unsafe(no_mangle)]
+extern "C" fn play_parted() -> usize {
+    CALLED.with_borrow_mut(|Called { play, .. }| play.as_mut().expect("the game was begun").parted())
+}
 
 /// A saved game of this moment
 #[unsafe(no_mangle)]

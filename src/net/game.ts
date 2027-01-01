@@ -101,6 +101,8 @@ export class Game {
   private openSize: number = 0
   private readonly sums = new Map<number, Map<number, number>>()
   private differsAt: number = Infinity
+  /** Who has worked that frame out again, and came to the same as before. */
+  private readonly stuckAt = new Set<Member>()
 
   /** `past`: of a game that goes on here. */
   constructor(setup: Room, players: Member[], past: Past | null = null) {
@@ -430,13 +432,28 @@ export class Game {
     const said = here.flatMap(player => sums.has(player.seat.place) ? [{ player, isParted: player.isParted, sum: sums.get(player.seat.place)! }] : [])
     const right = usual(said)
     for (const { player, sum } of said) if (sum === right) player.isParted = false
-    if (new Set(sums.values()).size < 2) return null
+    if (new Set(sums.values()).size < 2) {
+      if (frame >= this.differsAt) this.differsAt = Infinity // They have worked it out again, and are together once more.
+      return null
+    }
     const parted = right === null ? [] : said.flatMap(({ player, isParted, sum }) => sum === right || isParted ? [] : [player])
     if (parted.length > 0 && parted.every(player => player.hasStates)) return { sums: all(), parted }
     if (said.some(({ isParted }) => isParted)) return null
     if (frame >= this.differsAt) return null
     this.differsAt = frame
+    this.stuckAt.clear()
     return { sums: all(), parted: [] }
+  }
+  /** Behind a frame for which nobody has the sum of the most. When all have tried in vain the one in the first slot is right, and the others get his state. */
+  stuck(member: Member, frame: number): void {
+    if (frame !== this.differsAt || !this.players.includes(member)) return
+    this.stuckAt.add(member)
+    const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
+    if (!here.every(player => this.stuckAt.has(player) && player.hasStates)) return
+    const sums = this.sums.get(frame), [first, ...others] = here.sort((a, b) => a.seat.place - b.seat.place)
+    for (const other of others) if (sums?.get(other.seat.place) !== sums?.get(first!.seat.place)) other.isParted = true
+    this.differsAt = Infinity
+    this.stuckAt.clear()
   }
 }
 

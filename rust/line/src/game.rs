@@ -1,22 +1,39 @@
-use crate::Handed;
-use crate::shelf::Shelf;
+//! A game with what the others have to know of it, and what it needs to come back to them when its machine has gone another way.
+//!
+//! **Sums.** Behind each step one share of the state is summed up, and behind every 20th what has come together goes to the others as one word, with the places and the health of all things as they stand then. So whatever is seen on the map differs in the next word, and
+//! whatever else after SHARES steps.
+//!
+//! **Healing.** When the words of a step differ, more than half of the machines are right. Whoever is not among them, and everybody where nobody has the most, plays the last seconds again from a copy of his own: a bit that has
+//! flipped does not flip again. Where that does not help he takes the state of somebody else. Meanwhile the others play on.
+
+use crate::Start;
 use enums::GameMessage_Type;
 use fields::fields;
-use files::{Disk, FileSystem};
-use ground::TerrainLogic;
-use math::basetype::RTS;
+use files::Disk;
 use object::*;
-use orders::{Argument, Message, Selections};
-use players::VictoryConditions;
-use scripts::{Begin, ScriptEngine};
+use orders::{Argument, Message};
+use scripts::ScriptEngine;
+use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use threads::Threads;
-use world::{Order, World};
+use world::{Difference, World};
 use xfer::{Error, Result, State};
 
-/// So many steps lie between two sums that are kept.
-const SUMS: u32 = 100;
-/// The page has 30 frames a second, and its clocks count them. A game with 60 steps has two in each.
+/// So many steps lie between two words.
+pub const WORDS: u32 = 20;
+/// After so many steps all of the state has been summed up once.
+const SHARES: u32 = 6 * WORDS;
+/// From one copy to the next, in steps.
+const COPIES: u32 = 300;
+/// So late somebody may say that he differs: the slowest has to have sent his word.
+const LATE: u32 = 300;
+/// Bytes before the world in a state: the step, how many have gone on, and what has come together for the next word
+const HEAD: usize = 16;
+/// So long a step may take longer while the last seconds are played again.
+const ROUND: Duration = Duration::from_millis(50);
+
+/// The page and the line to the others have 30 steps a second, and their clocks count them. A game with 60 frames of its own has two in each.
 pub fn stepsInFrame(w: &World) -> u32 {
     w.steps() / 30
 }
@@ -25,12 +42,11 @@ fields! {
     /// What is needed to play a game again.
     #[derive(Clone)]
     pub struct History, state {
-        /// As it was handed over at the start: `Handed`
-        began: Vec<u8>, state;
+        began: Start, state;
         /// The steps that had some, from 0 on, and the orders as the page writes them. A step is a frame, but for those in which a script lets time stand still: the line brings its frames all the same.
         orders: Vec<(u32, Vec<u8>)>, state;
-        /// Before every hundredth step: `Game::sum`
-        sums: Vec<(u32, u32)>, state;
+        /// What was said behind so many steps
+        words: Vec<(u32, u32)>, state;
         steps: u32, state;
     }
 }
@@ -40,6 +56,38 @@ impl History {
         history.take(&mut bytes)?;
         Ok(history)
     }
+    fn orders_of(&self, step: u32) -> Option<&[u8]> {
+        self.orders.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| &self.orders[at].1[..])
+    }
+}
+
+/// The world behind so many steps, and what has come together for the next word.
+struct Copy {
+    step: u32,
+    state: Vec<u8>,
+}
+
+/// While the last seconds are played again.
+struct Again {
+    /// Behind how many steps the words differ, and the word of the most, if there is one
+    step: u32,
+    wanted: Option<u32>,
+    /// What this machine has said then
+    said: u32,
+    /// The state from which it turns back, behind `until` steps
+    wrong: Vec<u8>,
+    until: u32,
+    isGood: Option<bool>,
+}
+/// How it ended.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Healed {
+    /// This machine had gone another way, and is back.
+    Back,
+    /// The same has come out as before: this machine makes no mistake that it can find by itself.
+    AsBefore,
+    /// The most have something else, and it does not come out here: it needs the state of somebody.
+    NeedsState,
 }
 
 /// The orders of a frame one by one, as the page writes them: each has its kind, its player, how many arguments it has, and these with four words each.
@@ -65,45 +113,27 @@ pub struct Game {
     first: u32,
     /// Orders that came while a script had stopped the time, as the page writes them. They wait until it goes on.
     waiting: Vec<u8>,
-}
-
-/// A game that stands at the page already
-fn goOn(mut rules: Rules, handed: Handed, order: Order, threads: Arc<Threads>) -> (World, Arc<Rules>) {
-    for text in handed.rulesOfMap {
-        rules.loadMapText(b"map.ini", text).unwrap_or_else(|e| panic!("{e}"))
-    }
-    let rules = Arc::new(rules.finish(handed.steps as u32));
-    let prepare = |w: &mut World| w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
-    let mut world = saves::loadOn(&handed.game, rules.clone(), order, handed.seed, threads, prepare)
-        .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
-    let isPlaying = |(at, takesPart): (usize, &bool)| if *takesPart { Players::of(at as u8) } else { Players::NONE };
-    let victory = world.the_mut::<VictoryConditions>();
-    victory.m_victoryConditions = handed.victoryConditions;
-    victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
-    world.random.words = handed.randomWords;
-    (world, rules)
-}
-/// A skirmish or a mission from its beginning
-fn beginHere(rules: Rules, files: &FileSystem, handed: Handed, order: Order, threads: Arc<Threads>) -> (World, Arc<Rules>) {
-    let settings = text::shown(&handed.settings);
-    let mut game = match handed.mission {
-        Some(mission) => mission.info(),
-        None => start::GameInfo::parse(&settings, &rules).unwrap_or_else(|| panic!("these settings are not understood: {settings}")),
-    };
-    let (mut world, rules) = start::startNewGame(rules, files, &mut game, order, handed.steps as u32, threads).unwrap_or_else(|e| panic!("{e}"));
-    world.the_mut::<saves::Kept>().know(saves::SavedGame::read(&handed.game).expect("the page writes what this engine reads"));
-    let mut page = Begin::default();
-    page.take(&mut &handed.scripts[..]).expect("the page writes what this engine reads");
-    let scripts = world.the_mut::<ScriptEngine>();
-    (scripts.m_hasPage, scripts.m_audioLengths, scripts.m_localPlayer) = (page.hasPage, page.audioLengths, page.localPlayer);
-    (world, rules)
+    /// The step that the world is at: that of `history`, but while the last seconds are played again
+    step: u32,
+    /// How many of them have gone on: in the others time has stood still.
+    went: u32,
+    sum: u64,
+    copies: VecDeque<Copy>,
+    again: Option<Again>,
+    healed: Option<(Healed, u32)>,
+    /// What the others have to hear: the step and its word. Behind a healing those since the step that differed once more.
+    said: Vec<(u32, u32)>,
+    /// Time has stood still in the last step.
+    stood: bool,
+    /// What differed when this machine was last healed
+    pub differences: Vec<Difference>,
 }
 
 impl Game {
-    pub fn begin(folders: &[Arc<dyn Disk>; 2], began: &[u8], threads: usize) -> Game {
-        let mut game = Game::beforeItsFirstFrame(folders, began, threads);
+    pub fn begin(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
+        let mut game = Game::beforeItsFirstFrame(folders, began, threads)?;
         game.passFirstFrames();
-        game
+        Ok(game)
     }
     pub fn passFirstFrames(&mut self) {
         while self.first > 0 {
@@ -116,42 +146,52 @@ impl Game {
         scripts.m_cameraMoves = scripts.m_hasPage
     }
     /// A game that begins here as its map has it, in frame 0. Any other stands in the frame in which the page has handed it over.
-    pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: &[u8], threads: usize) -> Game {
-        // The first game has no other one beside it.
-        RTS::setGenerals(folders[1].list("").is_empty());
-        let mut handed = Handed::read(began);
-        let mut files = FileSystem::default();
-        files.mount(b"", folders[0].clone());
-        files.mount(b"C:\\Generals\\", folders[1].clone());
-        if !handed.mapFiles.is_empty() {
-            files.mount(&[b"Maps\\", &handed.mapFiles[0].0[..]].concat(), Arc::new(Shelf(handed.mapFiles.split_off(1))))
-        }
-        files.init(b"C:\\Generals\\");
-        let files = Arc::new(files);
-        let mut rules = Rules::load(&files).unwrap_or_else(|e| panic!("{e}"));
-        if handed.isOptimized {
-            rules.repairFiles()
-        }
-        orders::fill();
-        let (order, threads) = (if handed.isOptimized { Order::Fast(1) } else { Order::Exact }, Arc::new(Threads::new(threads)));
-        let isNew = !handed.settings.is_empty() || handed.mission.is_some();
-        // Also when a script has stopped the time in the first of them.
-        let first = if isNew { handed.frame.max(1) } else { 0 };
-        let (mut world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) };
-        world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
-        Game { world, rules, history: History { began: began.into(), ..Default::default() }, first, waiting: Vec::new() }
+    pub fn beforeItsFirstFrame(folders: &[Arc<dyn Disk>; 2], began: Start, threads: usize) -> std::result::Result<Game, String> {
+        let (world, rules, first) = began.world(folders, Arc::new(Threads::new(threads)))?;
+        let history = History { began, ..Default::default() };
+        Ok(Game {
+            world,
+            rules,
+            history,
+            first,
+            waiting: Vec::new(),
+            step: 0,
+            went: 0,
+            sum: 0,
+            copies: VecDeque::new(),
+            again: None,
+            healed: None,
+            said: Vec::new(),
+            stood: false,
+            differences: Vec::new(),
+        })
     }
 
-    /// Whether time has stood still. `orders`: see `eachOf`.
+    /// A step of the game with the orders that came for it: see `eachOf`. Whether time has stood still.
     pub fn frame(&mut self, orders: &[u8]) -> bool {
         let step = self.history.steps;
-        if step.is_multiple_of(SUMS) {
-            self.history.sums.push((step, self.sum()))
-        }
         if !orders.is_empty() {
             self.history.orders.push((step, orders.into()))
         }
         self.history.steps += 1;
+        if self.again.is_some() {
+            self.catch_up(ROUND);
+            return false;
+        }
+        self.keep_copy();
+        if let Some(word) = self.play(orders) {
+            self.history.words.push((self.step, word));
+            self.said.push((self.step, word))
+        }
+        self.stood
+    }
+    /// What the others have to hear since the last call: behind how many steps, and the word.
+    pub fn said(&mut self) -> Vec<(u32, u32)> {
+        std::mem::take(&mut self.said)
+    }
+
+    /// The world goes a step on. What it says behind it, if it is time for a word.
+    fn play(&mut self, orders: &[u8]) -> Option<u32> {
         for one in eachOf(orders) {
             let message = messageOf(one);
             // What the scripts wait for they hear before their turn, also while the time stands still.
@@ -162,10 +202,30 @@ impl Game {
             let waiting = &mut self.waiting;
             isStill &= !logic::updateWith(&mut self.world, |w| eachOf(&std::mem::take(waiting)).for_each(|one| orders::dispatch(w, &messageOf(one))))
         }
-        isStill
+        self.stood = isStill;
+        self.step += 1;
+        self.went += !isStill as u32;
+        self.sum = self.sum.rotate_left(7) ^ self.world.sum_of_share((self.step % SHARES) as usize, SHARES as usize);
+        self.step.is_multiple_of(WORDS).then(|| {
+            let sum = std::mem::take(&mut self.sum).rotate_left(7) ^ self.sum_of_what_is_seen();
+            (sum ^ sum >> 32) as u32
+        })
     }
-
-    /// The whole state in one number, for whoever compares.
+    /// Places, health and money
+    fn sum_of_what_is_seen(&self) -> u64 {
+        let w = &self.world;
+        let mut bytes = Vec::with_capacity(64);
+        let things = w.the::<GameLogic>().objects.iter().fold(0u64, |sum, object| {
+            bytes.clear();
+            (w.number(*object), *w[*object].getTransformMatrix()).put(&mut bytes);
+            let body = w[*object].m_body.and_then(|body| w.down::<BodyModule, ActiveBody>(body));
+            body.map_or(0.0, |body| w[body].m_currentHealth).put(&mut bytes);
+            sum.wrapping_add(xfer::sum(&bytes))
+        });
+        let things = things ^ xfer::sum(&self.waiting);
+        w.the::<PlayerList>().m_players.iter().fold(things, |sum, player| sum.rotate_left(7) ^ w[*player].m_money.m_money as u64)
+    }
+    /// The whole state in one number: what whoever gives a state and whoever takes it compare.
     pub fn sum(&self) -> u32 {
         let all = self.world.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
         (all ^ all >> 32) as u32
@@ -177,23 +237,118 @@ impl Game {
         self.history.put(&mut bytes);
         bytes
     }
-
     /// A saved game of the original's form
     pub fn save(&mut self) -> Result<Vec<u8>> {
         saves::save(&mut self.world, self.rules.clone())
     }
 
-    /// The whole state behind the last frame, for somebody who has the same start.
+    /// The whole state behind the last step, for somebody who has the same start.
     pub fn state(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
+        ((self.step, self.went), self.sum).put(&mut bytes);
         self.world.put_state(&mut bytes);
         self.waiting.put(&mut bytes);
         bytes
     }
-    /// Goes on from the state of another machine.
-    pub fn take(&mut self, mut state: &[u8]) -> Result<()> {
+    /// What the state of another machine behind the same step has otherwise, here first
+    pub fn differences_to(&self, state: &[u8]) -> Vec<Difference> {
+        state.get(HEAD..).and_then(|state| self.world.differences(state, 3).ok()).unwrap_or_default()
+    }
+    fn set(&mut self, mut state: &[u8]) -> Result<()> {
+        self.step.take(&mut state)?;
+        self.went.take(&mut state)?;
+        self.sum.take(&mut state)?;
         self.world.take_state(&mut state)?;
         self.waiting.take(&mut state)?;
         if state.is_empty() { Ok(()) } else { Err(Error("STATE_LONGER")) }
+    }
+    /// Goes on from the state of another machine, which may be from before or from later. The orders behind it come once more.
+    pub fn take(&mut self, state: &[u8]) -> Result<()> {
+        (self.again, self.healed) = (None, None);
+        self.differences.clear();
+        self.copies.clear();
+        self.said.clear();
+        self.set(state)?;
+        self.history.steps = self.step;
+        self.history.orders.retain(|(step, _)| *step < self.step);
+        self.history.words.retain(|(step, _)| *step <= self.step);
+        Ok(())
+    }
+    /// How many frames the page has to be farther than at the start.
+    pub fn went(&self) -> u32 {
+        self.went
+    }
+
+    // ---- to play the last seconds again
+
+    fn keep_copy(&mut self) {
+        if self.copies.back().is_some_and(|copy| self.step < copy.step + COPIES) {
+            return;
+        }
+        self.copies.push_back(Copy { step: self.step, state: self.state() });
+        while self.copies.get(1).is_some_and(|next| next.step + SHARES + WORDS + LATE <= self.step) {
+            self.copies.pop_front();
+        }
+    }
+    /// Behind this step the words are not the same for all: `words` has those of everybody, this machine's too. Nothing happens when the most have what this one has.
+    pub fn differs(&mut self, step: u32, words: &[u32]) {
+        let said = self.history.words.binary_search_by_key(&step, |(at, _)| *at).ok().map(|at| self.history.words[at].1);
+        let wanted = words.iter().copied().find(|word| words.iter().filter(|it| *it == word).count() * 2 > words.len());
+        // A copy from a time in which all was well yet, as far as the words can tell
+        let copy = self.copies.iter().rposition(|copy| copy.step == 0 || copy.step + SHARES + WORDS <= step);
+        let (Some(said), Some(copy), None) = (said, copy, &self.again) else { return };
+        if wanted == Some(said) {
+            return;
+        }
+        let wrong = self.state();
+        let until = self.step;
+        let state = std::mem::take(&mut self.copies[copy].state);
+        self.copies.clear();
+        self.set(&state).expect("it is a copy of this very world");
+        self.again = Some(Again { step, wanted, said, wrong, until, isGood: None });
+        self.catch_up(ROUND)
+    }
+    pub fn is_healing(&self) -> bool {
+        self.again.is_some()
+    }
+    /// How the last healing has ended, and of which step it was: once.
+    pub fn healed(&mut self) -> Option<(Healed, u32)> {
+        self.healed.take()
+    }
+    fn catch_up(&mut self, time: Duration) {
+        let begins = Instant::now();
+        while self.step < self.history.steps {
+            let orders = self.history.orders_of(self.step).unwrap_or_default().to_vec();
+            self.keep_copy();
+            if let Some(word) = self.play(&orders) {
+                let step = self.step;
+                match self.history.words.binary_search_by_key(&step, |(at, _)| *at) {
+                    Ok(at) => self.history.words[at].1 = word,
+                    Err(at) => self.history.words.insert(at, (step, word)),
+                }
+                if let Some(again) = self.again.as_mut().filter(|again| again.step == step && again.isGood.is_none()) {
+                    again.isGood = Some(again.wanted.map_or(word != again.said, |wanted| word == wanted))
+                }
+            }
+            if self.again.as_ref().is_some_and(|again| again.until == self.step && !again.wrong.is_empty()) {
+                let wrong = self.again.as_mut().map(|again| std::mem::take(&mut again.wrong)).unwrap_or_default();
+                self.differences = self.differences_to(&wrong)
+            }
+            if begins.elapsed() > time {
+                break;
+            }
+        }
+        if self.step == self.history.steps
+            && let Some(again) = self.again.take()
+        {
+            let how = match (again.isGood, again.wanted) {
+                (Some(true), _) => Healed::Back,
+                (_, Some(_)) => Healed::NeedsState,
+                (_, None) => Healed::AsBefore,
+            };
+            self.healed = Some((how, again.step));
+            let first = self.history.words.partition_point(|(step, _)| *step < again.step);
+            self.said = self.history.words[first..].to_vec()
+        }
     }
 }

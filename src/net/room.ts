@@ -367,6 +367,9 @@ export class RelayRoom {
         for (const other of hear) if (!other.isFull) other.tell({ kind: 'differs', game: letter.game, frame: letter.frame, sums: differs.sums })
         return
       }
+      case 'stuck':
+        if (letter.game === game?.number) game.stuck(member, letter.frame)
+        return
       case 'took':
         if (letter.game !== member.game?.number || this.handover?.took(member, letter, now)) break
         // It was taken back while it was on its way, and he may be at a place of the stream that nobody here knows: he says anew what he has.

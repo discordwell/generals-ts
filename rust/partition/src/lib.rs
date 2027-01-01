@@ -409,7 +409,9 @@ fields! {
 impl State for PartitionManager {
     fn put(&self, to: &mut Vec<u8>) {
         self.sight.put(to);
-        self.looksFrom.put(to);
+        // Two machines may have made room for more or for fewer.
+        let count = self.looksFrom.iter().rposition(|cell| *cell != NONE).map_or(0, |last| last + 1);
+        self.looksFrom[..count].to_vec().put(to);
         if self.exact {
             self.home.put(to);
             self.standing.put(to);
@@ -433,14 +435,23 @@ impl State for PartitionManager {
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.sight.take(from)?;
-        self.looksFrom.take(from)?;
-        self.room(self.looksFrom.len().max(1) - 1);
+        let mut looksFrom = Vec::<u32>::new();
+        looksFrom.take(from)?;
+        self.room(looksFrom.len().max(1) - 1);
+        self.sight.room(self.home.len());
+        self.looksFrom.fill(NONE);
+        self.looksFrom[..looksFrom.len()].copy_from_slice(&looksFrom);
         self.isSorted = [true; SETS];
         self.home.fill(NONE);
         if self.exact {
+            let room = self.home.len();
             self.home.take(from)?;
             self.standing.take(from)?;
+            // What has room for more keeps it.
+            self.home.resize(room.max(self.home.len()), NONE);
+            self.standing.resize(self.home.len(), Standing::default());
             self.lists.take(from)?;
+            self.lists.room(self.home.len());
             for it in &self.lists.all {
                 self.sight.touch(*it, self.lists.cellsOf(*it))
             }

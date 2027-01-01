@@ -43,6 +43,10 @@ export interface States {
   /** What this machine needs: the state behind a frame, earlier or later than its own. It says the sum that it has with it by `took`, and goes on with the next frame. When that was not right the game begins anew (Client.setup). */
   state(): { readonly frame: number; readonly bytes: Uint8Array } | null
   took(sum: number): void
+  /** After 'differs': this machine has worked out the last seconds again, and these are its sums behind those frames now. So whoever had a fault is back, and nobody needs a state. */
+  again(sums: readonly { frame: number; sum: number }[]): void
+  /** It has done so, and it is still out of step: it needs the state of another one. When nobody is in the majority, and all say so, the others get that of whoever sits in the first slot. */
+  stuck(frame: number): void
 }
 
 /** A frame may come so many frames late, and nobody sees it: for as long the pictures show what moves on the way that it had. */

@@ -4,6 +4,7 @@ use crate::class::ClassInfo;
 use crate::pools::Pool;
 use crate::updates::Updates;
 use crate::world::World;
+use std::sync::Mutex;
 use xfer::{Error, Names, Result, State};
 
 impl State for Updates {
@@ -23,6 +24,9 @@ impl State for Updates {
     }
 }
 
+/// So many rows are written and summed in one piece of work.
+const PIECE: usize = 256;
+
 impl World {
     /// Everything that a machine with the same rules needs to go on exactly as this one: who there is and where his rows lie, the order of the heap, sleeping modules, random numbers.
     /// References are numbers, so nothing has to be looked up when it comes in again.
@@ -33,20 +37,34 @@ impl World {
         self.numbers.put(to);
         self.byNumber.put(to);
         self.updates.put(to);
+        self.gone.put(to);
         for (class, pool) in self.pools.iter().enumerate() {
             let Some(pool) = pool else { continue };
             (class as u16).put(to);
             pool.owners.put(to);
             pool.free.put(to);
-            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+            self.in_pieces(pool.owners.len(), |piece, bytes: &mut Vec<u8>| {
                 // SAFETY: a row of the class is there.
-                unsafe { (pool.info.put)(pool.at(place), to) }
-            }
+                piece.filter(|place| pool.owners[*place] != 0).for_each(|place| unsafe { (pool.info.put)(pool.at(place), bytes) })
+            })
+            .iter()
+            .for_each(|bytes| to.extend_from_slice(bytes))
         }
         0u16.put(to);
-        self.ones.iter().flatten().for_each(|entry| (entry.put)(&*entry.one, to))
+        for entry in self.ones.iter().flatten() {
+            let length = to.len();
+            0u32.put(to);
+            (entry.put)(&*entry.one, to);
+            let size = (to.len() - length - 4) as u32;
+            to[length..length + 4].copy_from_slice(&size.to_le_bytes())
+        }
     }
-    /// Into a world that was made by the same rules and has had a row of each class that comes.
+    fn in_pieces<T: Default + Send>(&self, count: usize, work: impl Fn(std::ops::Range<usize>, &mut T) + Sync) -> Vec<T> {
+        let pieces: Vec<Mutex<T>> = (0..count.div_ceil(PIECE)).map(|_| Mutex::default()).collect();
+        self.threads.run(pieces.len(), |at| work(at * PIECE..count.min((at + 1) * PIECE), &mut pieces[at].lock().unwrap()));
+        pieces.into_iter().map(|piece| piece.into_inner().unwrap()).collect()
+    }
+    /// Into a world that was made by the same rules and has had a row of each class that comes. Behind an error the world is of no use.
     pub fn take_state(&mut self, from: &mut &[u8]) -> Result<()> {
         let mut head = (0u32, 0u32);
         head.take(from)?;
@@ -56,7 +74,7 @@ impl World {
         self.numbers.take(from)?;
         self.byNumber.take(from)?;
         self.updates.take(from)?;
-        self.gone.clear();
+        self.gone.take(from)?;
         for pool in self.pools.iter_mut().flatten() {
             (0..pool.owners.len()).for_each(|place| pool.renew(place));
             pool.owners.clear();
@@ -79,7 +97,7 @@ impl World {
                 unsafe { (pool.info.take)(pool.at(place), from) }?
             }
         }
-        self.ones.iter_mut().flatten().try_for_each(|entry| (entry.take)(&mut *entry.one, from))
+        self.ones.iter_mut().flatten().try_for_each(|entry| (entry.take)(&mut *entry.one, &mut part(from)?))
     }
     /// A world that is to take a state has to know its classes.
     pub fn knows(&mut self, classes: &[&'static ClassInfo]) {
@@ -87,94 +105,174 @@ impl World {
             self.pools[info.number as usize].get_or_insert_with(|| Pool::new(info));
         }
     }
-    /// A sum for each class and for each thing that is there once, and one for who there is and the random numbers. Each row is summed with the number of its owner, and the sums are added: no order is in it, of rows or of threads.
-    /// So the first look says in which part two machines have parted.
-    pub fn sums(&self) -> Vec<(&'static str, u64)> {
+
+    fn sum_of_numbers(&self) -> u64 {
         let mut bytes = Vec::new();
         (self.frame, self.seed).put(&mut bytes);
         self.random.put(&mut bytes);
-        self.byNumber.iter().map(|who| *who != 0).for_each(|there| bytes.push(there as u8));
-        let mut sums = vec![("World", xfer::sum(&bytes))];
+        self.gone.put(&mut bytes);
+        self.nextObjectID().put(&mut bytes);
+        xfer::sum(&bytes)
+    }
+    /// Each row is summed with the number of its owner, and the sums are added: no order is in it, of rows or of threads.
+    fn sum_of_rows(&self, pool: &Pool, places: impl Iterator<Item = usize>, bytes: &mut Vec<u8>) -> u64 {
+        places.filter(|place| pool.owners[*place] != 0).fold(0, |sum, place| {
+            bytes.clear();
+            self.number_at(pool, place).put(bytes);
+            // SAFETY: a row of the class is there.
+            unsafe { (pool.info.put)(pool.at(place), bytes) };
+            sum.wrapping_add(xfer::sum(bytes))
+        })
+    }
+    /// Of the owner of a row. What belongs to nobody says itself which one it is.
+    fn number_at(&self, pool: &Pool, place: usize) -> u32 {
+        let owner = pool.owners.get(place).copied().and_then(crate::Idx::<()>::of_bits);
+        owner.filter(|owner| owner.class() == self.who).map_or(0, |owner| self.number(owner))
+    }
+    /// A sum for each class and for each thing that is there once, and one for who there is and the random numbers. So the first look says in which part two machines have parted.
+    pub fn sums(&self) -> Vec<(&'static str, u64)> {
+        let mut sums = vec![("World", self.sum_of_numbers())];
         for pool in self.pools.iter().flatten() {
-            const PIECE: usize = 256;
-            let parts: Vec<std::sync::atomic::AtomicU64> = (0..pool.owners.len().div_ceil(PIECE)).map(|_| Default::default()).collect();
-            self.threads.run(parts.len(), |part| {
-                let (mut bytes, mut sum) = (Vec::new(), 0u64);
-                for place in part * PIECE..pool.owners.len().min((part + 1) * PIECE) {
-                    if pool.owners[place] != 0 {
-                        bytes.clear();
-                        // What belongs to nobody says itself which one it is.
-                        let owner = crate::Idx::<()>::of_bits(pool.owners[place]).filter(|owner| owner.class() == self.who);
-                        owner.map_or(0, |owner| self.number(owner)).put(&mut bytes);
-                        // SAFETY: a row of the class is there.
-                        unsafe { (pool.info.put)(pool.at(place), &mut bytes) };
-                        sum = sum.wrapping_add(xfer::sum(&bytes))
-                    }
-                }
-                parts[part].store(sum, std::sync::atomic::Ordering::Relaxed)
-            });
-            sums.push((pool.info.name, parts.into_iter().fold(0, |sum, part| sum.wrapping_add(part.into_inner()))))
+            let parts = self.in_pieces(pool.owners.len(), |piece, sum: &mut u64| *sum = self.sum_of_rows(pool, piece, &mut Vec::new()));
+            sums.push((pool.info.name, parts.into_iter().fold(0, u64::wrapping_add)))
         }
         for entry in self.ones.iter().flatten() {
-            bytes.clear();
+            let mut bytes = Vec::new();
             (entry.put)(&*entry.one, &mut bytes);
             sums.push((entry.name, xfer::sum(&bytes)))
         }
         sums
     }
-    /// Of each row that is another in the other world, and of each thing that is there once, the first field that differs. Of each part at most so many rows.
-    pub fn differences(&self, other: &World, most: usize) -> Vec<Difference> {
+    /// The sum of one share of the state: who asks for one after the other, from 0 to `of`, has asked for all of it. So it costs next to nothing in each frame.
+    pub fn sum_of_share(&self, share: usize, of: usize) -> u64 {
+        let mut bytes = Vec::new();
+        let rows = self
+            .pools
+            .iter()
+            .flatten()
+            .map(|pool| self.sum_of_rows(pool, (share..pool.owners.len()).step_by(of), &mut bytes))
+            .fold(0, |sum: u64, it| sum.rotate_left(5) ^ it);
+        let ones = self.ones.iter().enumerate().skip(share).step_by(of).filter_map(|(_, entry)| entry.as_ref());
+        ones.fold(rows ^ self.sum_of_numbers(), |sum, entry| {
+            bytes.clear();
+            (entry.put)(&*entry.one, &mut bytes);
+            sum.rotate_left(5) ^ xfer::sum(&bytes)
+        })
+    }
+    /// For whoever measures: of each part how many rows it has, and how many bytes they are in the state.
+    pub fn weigh(&self) -> Vec<(&'static str, usize, usize)> {
         let mut all = Vec::new();
-        let mut look = |part: &str, whose: String, [mine, its]: [(Vec<u8>, Names); 2]| {
-            if mine.0 == its.0 {
-                return false;
+        for pool in self.pools.iter().flatten() {
+            let (mut bytes, mut rows) = (Vec::new(), 0);
+            for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {
+                rows += 1;
+                // SAFETY: a row of the class is there.
+                unsafe { (pool.info.put)(pool.at(place), &mut bytes) }
             }
-            let at = mine.0.iter().zip(&its.0).position(|(a, b)| a != b).unwrap_or(mine.0.len().min(its.0.len()));
-            let (field, begins) = mine.1.of(at);
-            let text = |bytes: &[u8]| bytes[begins.min(bytes.len())..bytes.len().min(begins + 16)].iter().map(|byte| format!("{byte:02x}")).collect();
-            all.push(Difference { part: part.into(), whose, field, mine: text(&mine.0), its: text(&its.0) });
-            true
-        };
-        for (mine, its) in self.pools.iter().zip(&other.pools) {
-            let (Some(mine), Some(its)) = (mine, its) else { continue };
-            let (name, mut count) = (mine.info.name, 0);
-            for place in 0..mine.owners.len().max(its.owners.len()) {
-                let row = |w: &World, pool: &Pool| {
-                    let owner = pool.owners.get(place).copied().unwrap_or(0);
-                    let (mut bytes, mut names) = (Vec::new(), Names::default());
-                    let whose = crate::Idx::<()>::of_bits(owner).filter(|owner| owner.class() == w.who).map_or(0, |owner| w.number(owner));
-                    names.field("whose it is", &whose, &mut bytes);
-                    if owner != 0 {
-                        // SAFETY: a row of the class is there.
-                        unsafe { (pool.info.show)(pool.at(place), &mut bytes, &mut names) }
-                    }
-                    (whose, (bytes, names))
-                };
-                let (mine, its) = (row(self, mine), row(other, its));
-                let whose = if mine.0 != 0 { format!("of {}", mine.0) } else { format!("at {place}") };
-                count += look(name, whose, [mine.1, its.1]) as usize;
-                if count >= most {
-                    break;
-                }
-            }
+            all.push((pool.info.name, rows, bytes.len()))
         }
-        for (mine, its) in self.ones.iter().flatten().zip(other.ones.iter().flatten()) {
-            let show = |entry: &crate::world::Entry| {
-                let (mut bytes, mut names) = (Vec::new(), Names::default());
-                (entry.show)(&*entry.one, &mut bytes, &mut names);
-                (bytes, names)
-            };
-            look(mine.name, String::new(), [show(mine), show(its)]);
+        for entry in self.ones.iter().flatten() {
+            let mut bytes = Vec::new();
+            (entry.put)(&*entry.one, &mut bytes);
+            all.push((entry.name, 1, bytes.len()))
         }
         all
     }
+
+    /// For a test: some bit of the state is another from now on, as if the memory of this machine had a fault. Which one follows from the number. What it was, or nothing where it could not be.
+    pub fn spoil(&mut self, number: u64) -> Option<String> {
+        let mut rest = number;
+        let mut chosen = |count: usize| {
+            rest = xfer::sum(&rest.to_le_bytes());
+            (rest % count.max(1) as u64) as usize
+        };
+        let (w, all) = (&*self, self.pools.iter().flatten().map(|pool| pool.owners.iter().filter(|owner| **owner != 0).count()).sum());
+        let mut left = chosen(all);
+        let (class, place) = w.pools.iter().enumerate().find_map(|(class, pool)| {
+            let places = pool.as_ref()?.owners.iter().enumerate().filter(|(_, owner)| **owner != 0);
+            places.map(|(place, _)| place).nth(left).map(|place| (class, place)).or_else(|| {
+                left -= pool.as_ref()?.owners.iter().filter(|owner| **owner != 0).count();
+                None
+            })
+        })?;
+        let pool = self.pools[class].as_ref()?;
+        let (mut bytes, mut names) = (Vec::new(), Names::default());
+        // SAFETY: a row of the class is there.
+        unsafe { (pool.info.show)(pool.at(place), &mut bytes, &mut names) };
+        let bit = chosen(bytes.len() * 8);
+        let was = bytes.clone();
+        *bytes.get_mut(bit / 8)? ^= 1 << (bit % 8);
+        let mut from = &bytes[..];
+        // SAFETY: a row of the class is there, and nobody else has a reference to it.
+        if unsafe { (pool.info.take)(pool.at(place), &mut from) }.is_err() || !from.is_empty() {
+            // SAFETY: as above.
+            unsafe { (pool.info.take)(pool.at(place), &mut &was[..]) }.ok()?;
+            return None;
+        }
+        Some(format!("{} of {}: {}, bit {bit} of {}", pool.info.name, self.number_at(pool, place), names.of(bit / 8).0, bytes.len() * 8))
+    }
+
+    /// Against the state of another machine behind the same frame: of each row, and of each thing that is there once, the first field that differs. Of each part at most so many rows.
+    pub fn differences(&self, state: &[u8], most: usize) -> Result<Vec<Difference>> {
+        // What its rows look like needs a row of each class, and nothing else of a world.
+        let mut its = World::new(self.order, 0, self.rules.clone(), self.threads.clone());
+        its.knows(&self.pools.iter().flatten().map(|pool| pool.info).collect::<Vec<_>>());
+        let mut from = state;
+        its.take_state(&mut from)?;
+        let mut all = Vec::new();
+        for (mine, its_) in self.pools.iter().flatten().zip(its.pools.iter().flatten()) {
+            let row = |w: &World, pool: &Pool, place: usize| {
+                let (mut bytes, mut names) = (Vec::new(), Names::default());
+                let isThere = pool.owners.get(place).is_some_and(|owner| *owner != 0);
+                names.field("is there", &isThere, &mut bytes);
+                names.field("whose it is", &w.number_at(pool, place), &mut bytes);
+                if isThere {
+                    // SAFETY: a row of the class is there.
+                    unsafe { (pool.info.show)(pool.at(place), &mut bytes, &mut names) }
+                }
+                (bytes, names)
+            };
+            let rows = (0..mine.owners.len().max(its_.owners.len())).filter_map(|place| {
+                let whose = [(self, mine), (&its, its_)].map(|(w, pool)| w.number_at(pool, place)).into_iter().find(|number| *number != 0);
+                let whose = whose.map_or(format!("at {place}"), |number| format!("of {number}"));
+                difference(mine.info.name, whose, &row(self, mine, place), &row(&its, its_, place).0)
+            });
+            all.extend(rows.take(most))
+        }
+        for entry in self.ones.iter().flatten() {
+            let (mut bytes, mut names) = (Vec::new(), Names::default());
+            (entry.show)(&*entry.one, &mut bytes, &mut names);
+            all.extend(difference(entry.name, String::new(), &(bytes, names), part(&mut from)?))
+        }
+        Ok(all)
+    }
+}
+/// What comes next with its length before it
+fn part<'a>(from: &mut &'a [u8]) -> Result<&'a [u8]> {
+    let mut length = 0u32;
+    length.take(from)?;
+    let (part, rest) = from.split_at_checked(length as usize).ok_or(Error("STATE_ENDS"))?;
+    *from = rest;
+    Ok(part)
 }
 
 /// What differs between two worlds: the class, whose row (by his number, or by its place), the field, and its first bytes here and there.
+#[derive(Clone, Debug)]
 pub struct Difference {
-    pub part: String,
+    pub part: &'static str,
     pub whose: String,
     pub field: String,
     pub mine: String,
     pub its: String,
+}
+fn difference(part: &'static str, whose: String, (mine, names): &(Vec<u8>, Names), its: &[u8]) -> Option<Difference> {
+    if mine == its {
+        return None;
+    }
+    let at = mine.iter().zip(its).position(|(a, b)| a != b).unwrap_or(mine.len().min(its.len()));
+    let (field, begins) = names.of(at);
+    // Of a long field that has no names inside the place at which it differs.
+    let from = if at - begins < 16 { begins } else { at };
+    let text = |bytes: &[u8]| bytes[from.min(bytes.len())..bytes.len().min(from + 16)].iter().map(|byte| format!("{byte:02x}")).collect();
+    Some(Difference { part, whose, field: if from == begins { field } else { format!("{field} + {}", at - begins) }, mine: text(mine), its: text(its) })
 }

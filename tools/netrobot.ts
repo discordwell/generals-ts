@@ -14,6 +14,7 @@
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
 //   --generals        the first game
+//   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
 //   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. Of each frame all parts of the state are compared
 //   --watch 30        somebody comes after so many seconds of the game and watches
@@ -43,7 +44,7 @@
 
 import { build, type Plugin } from 'esbuild'
 import { spawn, type ChildProcess } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -76,7 +77,7 @@ const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
-  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, night: { type: 'string' }, minutes: { type: 'string' },
+  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -417,7 +418,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? last),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, flips: eventsFor(who, values.flip).map(({ at }) => at * 30), rust: values.rust && (values.rust.split(',')[who] ?? values.rust.split(',').at(-1)!), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -434,6 +435,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         const saying = JSON.parse(text) as Saying | { pid: number }
         if ('pid' in saying) return void pids.set(who, saying.pid)
         if (saying.kind === 'dump') write(saying.text)
+        else if (saying.kind === 'flipped') console.log(`${name}: in frame ${saying.frame} a bit of ${who} is another one: ${saying.what}`)
+        else if (saying.kind === 'parted') console.log(`${name}: ${who} had parted from frame ${saying.parting.frame} on, and is back ${saying.parting.how}, now in frame ${told[who]!.frame} or later. What differed:\n${saying.parting.differences}`)
         else if (saying.kind === 'file') writeFileSync(join(work, `${who}.${saying.name}`), Buffer.from(saying.data, 'base64'))
         else if (saying.kind === 'draws') writeFileSync(join(work, `${who}-draws.txt`), saying.text)
         else if (saying.kind === 'code') code = saying.code
@@ -521,7 +524,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     isOver = true
     const took = (performance.now() - playsAt) / 1000
     const players = lines.map((line, i) => ({ place: places[i]!, line, report: reports[i]!, isClosed: hasClosed.has(i), up: (used[i]!.up - traffic[i]!.up) / span, down: (used[i]!.down - traffic[i]!.down) / span, isWatching: i >= people }))
-    const { compared, different } = await compare(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
+    const { compared, different } = await (values.flip ? compareBehindFlips : compare)(lines.flatMap((_, i) => (places[i] === 'light' || !existsSync(file(i)) ? [] : [i])), file, i => hasClosed.has(i) || died.has(i) || (reports[i]?.hasLeft ?? false))
     for (const [i, { report }] of players.entries()) if (report && report.differs !== null) different.push(`the relay has told ${i} of a difference in frame ${report.differs}`)
     const changesOf = (i: number): string => JSON.stringify(reports[i]?.changes.filter(({ frame }) => frame < Math.min(last, ...reports.map(report => report?.over ?? last)) - 60))
     for (const i of lines.keys()) if (reports[i] && !reports[i].hasLeft && changesOf(i) !== changesOf(0)) different.push(`${i} has other changes than 0: ${changesOf(i)}`)
@@ -576,6 +579,25 @@ async function compare(players: number[], file: (player: number) => string, hasG
     }
     if (first) different.push(`${i} from ${players[0]} ${first}${wrong === first ? '' : ` ... ${wrong}`}`)
     if (!hasGone(i)) compared = Math.min(compared, same)
+  }
+  return { compared, different }
+}
+
+/** With bits that flip they may differ for a while, and have to be the same long before the end. Whoever got a state has run some frames twice: then the last time counts. */
+async function compareBehindFlips(players: number[], file: (player: number) => string, _hasGone: (player: number) => boolean): Promise<{ compared: number; different: string[] }> {
+  const all = new Map<number, Map<number, string>>(), different: string[] = []
+  for (const i of players) {
+    const frames = new Map<number, string>()
+    for await (const text of frameTexts(createReadStream(file(i)))) frames.set(Number(text.split(' ')[1]), createHash('sha1').update(text).digest('hex'))
+    all.set(i, frames)
+  }
+  const first = all.get(players[0]!)!, last = Math.min(...[...all.values()].map(frames => Math.max(...frames.keys())))
+  let compared = 0
+  for (const i of players.slice(1)) {
+    const wrong = [...all.get(i)!].filter(([frame, sum]) => first.has(frame) && first.get(frame) !== sum).map(([frame]) => frame)
+    console.log(`${i} from ${players[0]}: other in ${wrong.length} frames: ${wrong.join(' ').slice(0, 300)}`)
+    if (wrong.some(frame => frame > last - 100)) different.push(`${i} from ${players[0]} at the end`)
+    compared = last - wrong.length
   }
   return { compared, different }
 }

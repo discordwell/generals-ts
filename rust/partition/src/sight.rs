@@ -754,7 +754,9 @@ impl State for Sight {
         let runs: Vec<(u32, Players)> = self.explored.chunk_by(|a, b| a == b).map(|run| (run.len() as u32, run[0])).collect();
         runs.put(to);
         self.m_pendingUndoShroudReveals.put(to);
-        self.everSeen.put(to);
+        // Two machines may have made room for more or for fewer.
+        let count = self.everSeen.iter().rposition(|it| *it != Players::NONE).map_or(0, |last| last + 1);
+        self.everSeen[..count].to_vec().put(to);
         (self.remembered.clone(), self.newest).put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
@@ -794,7 +796,9 @@ impl State for Sight {
         }
         self.explored.resize(cells, Players::NONE);
         self.m_pendingUndoShroudReveals.take(from)?;
+        let room = self.everSeen.len();
         self.everSeen.take(from)?;
+        self.everSeen.resize(room.max(self.everSeen.len()), Players::NONE);
         self.remembered.take(from)?;
         self.newest.take(from)?;
         for cell in 0..cells {

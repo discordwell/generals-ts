@@ -7,6 +7,7 @@ import { Client, type Connect } from '../src/net/client.ts'
 import { BRIDGED, type FrameChange, type FrameEntry, type LineEvent } from '../src/net/line.ts'
 import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
 import { webSocket } from '../src/net/websocket.ts'
+import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
 import { Clock, G, NAMEKEY, orderToBytes, ParseAsciiStringToGameInfo, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
 import { Dice } from './dice.ts'
@@ -67,6 +68,8 @@ export interface PlayerOptions {
   pauses?: { from: number; seconds: number }[]
   /** He says all orders of the game, so that it can be played again. */
   keeps: boolean
+  /** With `rust`: in these frames a bit of his state is another one. */
+  flips?: number[]
 }
 
 export interface Report {
@@ -105,7 +108,7 @@ export interface Report {
 }
 
 /** What a player says while he plays. */
-export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'settings'; text: string }
+export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
   | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
@@ -181,7 +184,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     const line = connect({ ...events, packet(bytes) { got += bytes.length; events.packet(bytes) } })
     return { ...line, send(bytes) { sent += bytes.length; line.send(bytes) } }
   }
-  const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name })
+  const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name, hasStates: Boolean(options.rust) })
   // A worker's own timers wait four milliseconds, and in a page behind others a second.
   const { port1, port2 } = new MessageChannel()
   let wake = (): void => {}
@@ -266,6 +269,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     else if (event.kind === 'closed') say({ kind: 'closed', reason: event.reason })
   }
   if (network) network.onEvent = hear
+  Partings.onParting = parting => say({ kind: 'parted', parting })
   const hand: { at: number; bytes: Uint8Array }[] = []
   const dice = new Dice(seed + slot)
   let phase = 0
@@ -365,6 +369,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         }
         isTold = false
         ranAt = movedAt = now
+        if (elsewhere && options.flips?.includes(frame)) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
         speak()
         if (frame >= leaves) {
           hasLeft = true

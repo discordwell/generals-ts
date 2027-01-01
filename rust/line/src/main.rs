@@ -1,27 +1,63 @@
-//! Plays a game again that a page or a robot has kept (`Game::history`), without a picture. The player's folders are ZEROHOUR and GENERALS.
+//! Plays games without a picture: those that a page or a robot has kept (`Game::history`), and battles that begin here. The player's folders are ZEROHOUR and GENERALS.
 //!
-//!     line again FILE                plays it, and says whether all sums are those that stand in it
-//!     line turns FILE log=OUT [from=100] [last=130] [want=FILE] [like=LOG]    what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
-//!     line differ FILE A B           two states of this game, of two machines behind the same frame: what differs
-//!     line look FILE OBJECT [FROM]   where this thing stands and what its AI does, in each of 30 steps from FROM on, and in between whenever its state changes
-//!     line hand FILE [EVERY]         every so many frames a second world takes the state of the first as bytes, and both go on side by side until the next time
+//!     line again GAME [NAME=VALUE...]     plays it, and says whether all sums are those that stand in it
+//!     line hand GAME [every=30]           every so many steps a second world takes the state of the first as bytes, and both go on side by side until the next time
+//!     line turns GAME log=OUT [from=100] [last=130] [want=FILE] [like=LOG]
+//!                                         what happens in the frames between these two, turn by turn, as judge/rustturns.ts writes it of the other engine, and with its random numbers
+//!     line look GAME object=ID [from=0]   where this thing stands and what its AI does, in each of 30 steps from there on, and in between whenever its state changes
+//!     line weigh GAME                     plays it, and says what its state weighs at the end, and how long it takes to sum it up, to write it and to take it
+//!     line differ GAME A B                two states of this game, of two machines behind the same step: what differs
+//!     line flip GAME [players=2] [flips=100] [seed=1]
+//!                                         so many machines play it in a room, and again and again a bit flips in one of them: is it noticed and healed, and are all the same at the end? To see what stops a game at once:
+//!                                         CARGO_PROFILE_FAST_PANIC=unwind, and then such a machine comes back with a state from another one
+//!     line where                          where this program lies
 //!
-//! THREADS=4 on so many threads. BACKWARDS=1: every batch from its end.
+//! GAME is a file, or the settings of a battle as they stand in the head of a recording: "US=1;M=07maps/NAME;MC=0;MS=0;SD=1;C=100;SR=0;SC=10000;O=N;S=CE,-1,-1,-1,-1:CE,-1,-1,-1,-1:X:X:X:X:X:X:;". With each of them:
+//!
+//!     threads=4  backwards=1              on so many threads, every batch from its end
+//!     steps=900                           not further than this. A battle has 9000 without it
+//!     rate=30                             of a battle: frames a second, 60 without it. A step is what the line to others has 30 times a second, so one or two of them
+//!     units=1000                          of a battle: so many units beside what the map has
+//!     keep=FILE                           what is needed to play it again
 
-use line::{Game, History};
+mod flip;
+
+use line::{Game, History, Start};
 use object::Object;
 use std::io::Write;
+use std::time::Instant;
+
+struct Words(Vec<String>);
+impl Words {
+    fn get(&self, name: &str) -> Option<&str> {
+        self.0.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+    }
+    fn number(&self, name: &str, other: u32) -> u32 {
+        self.get(name).map_or(other, |text| text.parse().unwrap_or_else(|_| panic!("{name}={text} is no number")))
+    }
+}
 
 fn read(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|error| panic!("{path}: {error}"))
 }
-fn history(path: &str) -> History {
-    History::read(&read(path)).unwrap_or_else(|error| panic!("{path}: {}", error.0))
+/// What the first word says, and how many steps of it are to be played
+fn history(words: &Words) -> History {
+    let game = &words.0[1];
+    let mut history = if game.contains("M=") {
+        History {
+            began: Start::Settings { text: game.clone(), units: words.number("units", 0), steps: words.number("rate", 60) },
+            steps: 9000,
+            ..Default::default()
+        }
+    } else {
+        History::read(&read(game)).unwrap_or_else(|error| panic!("{game}: {}", error.0))
+    };
+    history.steps = words.get("steps").map_or(history.steps, |_| words.number("steps", 0));
+    history
 }
-fn begin(history: &History) -> Game {
-    let threads = std::env::var("THREADS").ok().and_then(|it| it.parse().ok()).unwrap_or(1);
-    let mut game = Game::begin(&page::folders(), &history.began, threads);
-    game.world.backwards = std::env::var_os("BACKWARDS").is_some();
+fn begin(history: &History, words: &Words) -> Game {
+    let mut game = Game::begin(&page::folders(), history.began.clone(), words.number("threads", 1) as usize).unwrap_or_else(|error| panic!("{error}"));
+    game.world.backwards = words.get("backwards").is_some();
     game
 }
 /// The orders of each step
@@ -29,40 +65,52 @@ fn orders(history: &History) -> impl Iterator<Item = (u32, &[u8])> {
     let mut all = history.orders.iter().peekable();
     (0..history.steps).map(move |step| (step, all.next_if(|(at, _)| *at == step).map_or(&[][..], |(_, orders)| &orders[..])))
 }
-fn show(a: &Game, b: &Game) {
-    for it in a.world.differences(&b.world, 3) {
+fn show(a: &Game, state: &[u8]) {
+    for it in a.differences_to(state) {
         println!("  {} {}: {}: {}  |  {}", it.part, it.whose, it.field, it.mine, it.its)
     }
 }
-
-fn again(path: &str) -> bool {
-    let history = history(path);
-    let mut game = begin(&history);
-    let begins = std::time::Instant::now();
-    let mut sums = history.sums.iter().peekable();
-    for (step, orders) in orders(&history) {
-        if let Some((_, sum)) = sums.next_if(|(at, _)| *at == step)
-            && *sum != game.sum()
-        {
-            println!("{path}: another game somewhere in the 100 steps before step {step}, frame {}", game.world.frame);
-            return false;
-        }
-        game.frame(orders);
-    }
-    let time = begins.elapsed().as_secs_f64() * 1000.0 / history.steps.max(1) as f64;
-    println!("{:08x} behind frame {}, {} sums on the way are the same, {time:.2} ms a frame", game.sum(), game.world.frame, history.sums.len());
-    true
+fn milliseconds(since: Instant) -> f64 {
+    since.elapsed().as_secs_f64() * 1000.0
+}
+fn units(game: &Game) -> usize {
+    game.world.all::<object::Object>().count()
 }
 
-fn turns(path: &str, words: &[&str]) -> std::io::Result<()> {
-    let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
-    let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
-    let text = |name: &str| word(name).map_or(Ok(String::new()), std::fs::read_to_string);
+fn play(history: &History, words: &Words) -> Option<Game> {
+    let mut game = begin(history, words);
+    let begins = Instant::now();
+    let mut words_said = history.words.iter().peekable();
+    for (_, orders) in orders(history) {
+        game.frame(orders);
+        for (step, word) in game.said() {
+            if words_said.next_if(|(at, _)| *at == step).is_some_and(|(_, other)| *other != word) {
+                println!("another game within the last steps before step {step}, frame {}", game.world.frame);
+                return None;
+            }
+        }
+    }
+    let time = milliseconds(begins) / history.steps.max(1) as f64;
+    println!(
+        "{:08x} behind frame {}, {} things, {} words on the way are the same, {time:.2} ms a frame. Not there yet: {}",
+        game.sum(),
+        game.world.frame,
+        units(&game),
+        history.words.len(),
+        world::missing().join(", ")
+    );
+    if let Some(file) = words.get("keep") {
+        std::fs::write(file, game.history()).unwrap_or_else(|error| panic!("{file}: {error}"))
+    }
+    Some(game)
+}
+
+fn turns(history: &History, words: &Words) -> std::io::Result<()> {
+    let text = |name: &str| words.get(name).map_or(Ok(String::new()), std::fs::read_to_string);
     let (seeds, wanted) = (saves::seedsOf(&text("like")?), saves::wantedOf(&text("want")?));
-    let (from, last) = (number("from", 0), number("last", u32::MAX));
-    let mut out = std::fs::File::create(word("log").unwrap_or("turns.log"))?;
-    let history = history(path);
-    let mut game = Game::beforeItsFirstFrame(&page::folders(), &history.began, 1);
+    let (from, last) = (words.number("from", 0), words.number("last", u32::MAX));
+    let mut out = std::fs::File::create(words.get("log").unwrap_or("turns.log"))?;
+    let mut game = Game::beforeItsFirstFrame(&page::folders(), history.began.clone(), 1).unwrap_or_else(|error| panic!("{error}"));
     let rules = game.rules.clone();
     let mut listens = from == 0;
     if listens {
@@ -73,7 +121,7 @@ fn turns(path: &str, words: &[&str]) -> std::io::Result<()> {
     if listens {
         out.write_all(saves::endFrame(&mut game.world, &rules).as_bytes())?
     }
-    for (_, orders) in orders(&history) {
+    for (_, orders) in orders(history) {
         if !listens && game.world.frame >= from {
             listens = true;
             out.write_all(saves::listen(&mut game.world, &rules, &wanted).as_bytes())?
@@ -93,11 +141,11 @@ fn turns(path: &str, words: &[&str]) -> std::io::Result<()> {
     Ok(())
 }
 
-fn look(path: &str, object: u32, from: u32) -> bool {
-    let history = history(path);
-    let mut game = begin(&history);
+fn look(history: &History, words: &Words) -> bool {
+    let (object, from) = (words.number("object", 1), words.number("from", 0));
+    let mut game = begin(history, words);
     let mut last = None;
-    for (step, orders) in orders(&history) {
+    for (step, orders) in orders(history) {
         game.frame(orders);
         let w = &game.world;
         let Some(it) = w.find::<Object>(object).filter(|_| step >= from) else { continue };
@@ -128,11 +176,11 @@ fn look(path: &str, object: u32, from: u32) -> bool {
     true
 }
 
-fn hand(path: &str, every: u32) -> bool {
-    let history = history(path);
-    let (mut first, mut second) = (begin(&history), begin(&history));
+fn hand(history: &History, words: &Words) -> bool {
+    let every = words.number("every", 30);
+    let (mut first, mut second) = (begin(history, words), begin(history, words));
     let (mut bytes, mut wrong) = (0, 0);
-    for (step, orders) in orders(&history) {
+    for (step, orders) in orders(history) {
         if step % every == 0 {
             let state = first.state();
             bytes = state.len();
@@ -145,44 +193,70 @@ fn hand(path: &str, every: u32) -> bool {
         second.frame(orders);
         if first.sum() != second.sum() {
             println!("frame {}, {} steps after the state was taken:", first.world.frame, step % every + 1);
-            show(&first, &second);
+            show(&first, &second.state());
             wrong += 1;
-            if wrong == 3 {
+            if wrong == 5 {
                 return false;
             }
             second.take(&first.state()).unwrap_or_else(|error| panic!("{}", error.0))
         }
     }
-    println!("behind frame {} both are the same; the last state had {bytes} bytes", first.world.frame);
+    println!("behind frame {} both are the same, {} things; the last state had {bytes} bytes", first.world.frame, units(&first));
     wrong == 0
 }
 
+fn weigh(history: &History, words: &Words) -> bool {
+    let Some(mut game) = play(history, words) else { return false };
+    let mut parts = game.world.weigh();
+    parts.sort_by_key(|part| std::cmp::Reverse(part.2));
+    println!("{} bytes of {} things:", parts.iter().map(|part| part.2).sum::<usize>(), units(&game));
+    for (name, rows, bytes) in parts.iter().take(25) {
+        println!("  {name}: {bytes} in {rows}")
+    }
+    let least = |does: &mut dyn FnMut()| {
+        let round = |_| {
+            let begins = Instant::now();
+            does();
+            milliseconds(begins)
+        };
+        (0..20).map(round).fold(f64::INFINITY, |a, b| if b < a { b } else { a })
+    };
+    println!("milliseconds, the least of 20 times: the sums {:.2}", least(&mut || drop(std::hint::black_box(game.world.sums()))));
+    println!(
+        "  a share of them in each step {:.3}",
+        least(&mut || {
+            std::hint::black_box((0..120).fold(0, |all, share| all ^ game.world.sum_of_share(share, 120)));
+        }) / 120.0
+    );
+    println!("  the state written {:.2}", least(&mut || drop(std::hint::black_box(game.state()))));
+    let state = game.state();
+    println!("  and packed {:.2}: {} bytes become {}", least(&mut || drop(std::hint::black_box(line::pack(&state)))), state.len(), line::pack(&state).len());
+    println!("  and taken {:.2}", least(&mut || game.take(&state).unwrap_or_else(|error| panic!("{}", error.0))));
+    true
+}
+
 fn main() {
-    let words: Vec<String> = std::env::args().skip(1).collect();
-    let isGood = match &words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["again", file] => again(file),
+    let words = Words(std::env::args().skip(1).collect());
+    let isGood = match &words.0.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["again", _, ..] => play(&history(&words), &words).is_some(),
+        ["hand", _, ..] => hand(&history(&words), &words),
+        ["turns", _, ..] => turns(&history(&words), &words).inspect_err(|error| eprintln!("{error}")).is_ok(),
         ["where"] => {
             println!("{}", std::env::current_exe().expect("it has a place").display());
             true
         }
-        ["turns", file, words @ ..] => turns(file, words).inspect_err(|error| eprintln!("{error}")).is_ok(),
-        ["look", file, object, from @ ..] => {
-            look(file, object.parse().expect("the number of an object"), from.first().map_or(0, |from| from.parse().expect("a frame")))
-        }
-        ["hand", file] => hand(file, 30),
-        ["hand", file, every] => hand(file, every.parse().expect("a number of frames")),
-        ["differ", file, a, b] => {
-            let history = history(file);
-            let [a, b] = [a, b].map(|path| {
-                let mut game = begin(&history);
-                game.take(&read(path)).unwrap_or_else(|error| panic!("{path}: {}", error.0));
-                game
-            });
-            show(&a, &b);
+        ["flip", _, ..] => flip::flip(&history(&words), &words),
+        ["look", _, ..] => look(&history(&words), &words),
+        ["weigh", _, ..] => weigh(&history(&words), &words),
+        ["differ", _, a, b] => {
+            let history = history(&words);
+            let mut game = begin(&history, &words);
+            game.take(&line::unpack(&read(a), usize::MAX).unwrap_or_default()).unwrap_or_else(|error| panic!("{a}: {}", error.0));
+            show(&game, &line::unpack(&read(b), usize::MAX).unwrap_or_default());
             true
         }
         _ => {
-            println!("line again FILE | line look FILE OBJECT [FROM] | line hand FILE [EVERY] | line differ FILE A B");
+            println!("line again | hand | weigh | flip GAME [NAME=VALUE...] | line differ GAME A B");
             false
         }
     };

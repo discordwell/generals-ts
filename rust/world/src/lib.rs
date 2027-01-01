@@ -91,6 +91,7 @@ pub use class::{Class, ClassInfo, Is, Shared};
 pub use deeds::{Rank, readAgain};
 pub use handles::{Idx, Mine, Pointed};
 pub use slots::{Slot, missing, missingTimes, notYet};
+pub use state::Difference;
 pub use turn::{Now, W};
 pub use updates::*;
 pub use watch::{Spent, Stage, Watch, clock};

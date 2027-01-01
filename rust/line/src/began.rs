@@ -1,0 +1,203 @@
+//! How a game begins: from what a page hands over, or from its settings alone.
+
+use crate::Handed;
+use crate::shelf::Shelf;
+use enums::*;
+use files::{Disk, FileSystem};
+use ground::TerrainLogic;
+use math::basetype::{Coord3D, RTS};
+use object::*;
+use orders::{Message, Selections};
+use players::VictoryConditions;
+use scripts::{Begin, ScriptEngine};
+use start::{GameInfo, startNewGame};
+use std::result::Result;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+use xfer::State;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Start {
+    /// The bytes of `Handed`
+    Handed(Vec<u8>),
+    /// The settings as they stand in the head of a recording, and 30 or 60 frames a second. For whoever measures: so many units beside what the map has, half of them on their way to the others.
+    Settings { text: String, units: u32, steps: u32 },
+}
+impl Default for Start {
+    fn default() -> Start {
+        Start::Handed(Vec::new())
+    }
+}
+impl State for Start {
+    fn put(&self, to: &mut Vec<u8>) {
+        match self {
+            Start::Handed(bytes) => {
+                0u8.put(to);
+                bytes.put(to)
+            }
+            Start::Settings { text, units, steps } => {
+                1u8.put(to);
+                text.as_bytes().to_vec().put(to);
+                (*units, *steps).put(to)
+            }
+        }
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        let (mut kind, mut bytes, mut numbers) = (0u8, Vec::new(), (0u32, 0u32));
+        kind.take(from)?;
+        bytes.take(from)?;
+        *self = if kind == 0 {
+            Start::Handed(bytes)
+        } else {
+            numbers.take(from)?;
+            Start::Settings { text: String::from_utf8(bytes).map_err(|_| xfer::Error("STATE_TEXT"))?, units: numbers.0, steps: numbers.1 }
+        };
+        Ok(())
+    }
+}
+
+/// The player's folders, and in memory the map of a game if only the page has it
+fn filesOf(folders: &[Arc<dyn Disk>; 2], map: Option<(&[u8], Shelf)>) -> Arc<FileSystem> {
+    let mut files = FileSystem::default();
+    files.mount(b"", folders[0].clone());
+    files.mount(b"C:\\Generals\\", folders[1].clone());
+    if let Some((name, shelf)) = map {
+        files.mount(&[b"Maps\\", name].concat(), Arc::new(shelf))
+    }
+    files.init(b"C:\\Generals\\");
+    Arc::new(files)
+}
+
+impl Start {
+    /// The world, its rules, and how many frames of a game that begins here the page has had already
+    pub(crate) fn world(&self, folders: &[Arc<dyn Disk>; 2], threads: Arc<Threads>) -> Result<(World, Arc<Rules>, u32), String> {
+        orders::fill();
+        // The first game has no other one beside it.
+        RTS::setGenerals(folders[1].list("").is_empty());
+        match self {
+            Start::Handed(bytes) => {
+                let mut handed = Handed::read(bytes);
+                let map = (!handed.mapFiles.is_empty()).then(|| handed.mapFiles.split_off(1));
+                let files = filesOf(folders, map.map(|files| (&handed.mapFiles[0].0[..], Shelf(files))));
+                let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+                if handed.isOptimized {
+                    rules.repairFiles()
+                }
+                let order = if handed.isOptimized { Order::Fast(1) } else { Order::Exact };
+                let isNew = !handed.settings.is_empty() || handed.mission.is_some();
+                // Also when a script has stopped the time in the first of them.
+                let first = if isNew { handed.frame.max(1) } else { 0 };
+                let (mut world, rules) = if isNew { beginHere(rules, &files, handed, order, threads) } else { goOn(rules, handed, order, threads) }?;
+                world.put(Selections::new(world.the::<PlayerList>().getPlayerCount()));
+                Ok((world, rules, first))
+            }
+            Start::Settings { text, units, steps } => {
+                let files = filesOf(folders, None);
+                let mut rules = Rules::load(&files).map_err(|error| error.to_string())?;
+                rules.repairFiles();
+                let mut game = GameInfo::parse(text, &rules).ok_or("these settings are not understood")?;
+                let (mut world, rules) = startNewGame(rules, &files, &mut game, Order::Fast(1), *steps, threads)?;
+                crowd(&mut world, *units);
+                Ok((world, rules, 0))
+            }
+        }
+    }
+}
+
+/// A game that stands at the page already
+fn goOn(mut rules: Rules, handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
+    for text in handed.rulesOfMap {
+        rules.loadMapText(b"map.ini", text).map_err(|error| error.to_string())?
+    }
+    let rules = Arc::new(rules.finish(handed.steps as u32));
+    let prepare = |w: &mut World| w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
+    let mut world = saves::loadOn(&handed.game, rules.clone(), order, handed.seed, threads, prepare)
+        .map_err(|error| format!("the game that the page hands over: {}", error.0))?;
+    let isPlaying = |(at, takesPart): (usize, &bool)| if *takesPart { Players::of(at as u8) } else { Players::NONE };
+    let victory = world.the_mut::<VictoryConditions>();
+    victory.m_victoryConditions = handed.victoryConditions;
+    victory.m_players = handed.takesPart.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
+    world.random.words = handed.randomWords;
+    Ok((world, rules))
+}
+/// A skirmish, a game against others or a mission from its beginning
+fn beginHere(rules: Rules, files: &FileSystem, handed: Handed, order: Order, threads: Arc<Threads>) -> Result<(World, Arc<Rules>), String> {
+    let settings = text::shown(&handed.settings);
+    let mut game = match handed.mission {
+        Some(mission) => mission.info(),
+        None => GameInfo::parse(&settings, &rules).ok_or_else(|| format!("these settings are not understood: {settings}"))?,
+    };
+    let (mut world, rules) = startNewGame(rules, files, &mut game, order, handed.steps as u32, threads)?;
+    let broken = |error: xfer::Error| format!("what the page hands over: {}", error.0);
+    world.the_mut::<saves::Kept>().know(saves::SavedGame::read(&handed.game).map_err(broken)?);
+    let mut page = Begin::default();
+    page.take(&mut &handed.scripts[..]).map_err(broken)?;
+    let scripts = world.the_mut::<ScriptEngine>();
+    (scripts.m_hasPage, scripts.m_audioLengths, scripts.m_localPlayer) = (page.hasPage, page.audioLengths, page.localPlayer);
+    scripts.leaveToPages();
+    Ok((world, rules))
+}
+
+/// For whoever measures: units of every kind that the player of each can build, in rows over the middle of the map, and every other row has the order to go and attack.
+fn crowd(w: &mut World, count: u32) {
+    if count == 0 {
+        return;
+    }
+    let extent = w.the::<TerrainLogic>().getExtent();
+    let players: Vec<u8> = (0..w.the::<PlayerList>().getPlayerCount() as u8).filter(|at| w[w.the::<PlayerList>().getNthPlayer(*at)].m_isPlayableSide).collect();
+    let each = count / players.len().max(1) as u32;
+    let across = (count as f32).sqrt().ceil() as u32;
+    let (width, height) = ((extent.hi.x - extent.lo.x) * 0.8, (extent.hi.y - extent.lo.y) * 0.8);
+    let place = |at: u32| {
+        let (x, y) = ((at % across) as f32 / across as f32, (at / across) as f32 / across as f32);
+        Coord3D { x: extent.lo.x + width * (x + 0.125), y: extent.lo.y + height * (y + 0.125), z: 0.0 }
+    };
+    for (row, player) in players.iter().enumerate() {
+        let (side, team) = {
+            let it = &w[w.the::<PlayerList>().getNthPlayer(*player)];
+            (it.m_side.clone(), it.m_defaultTeam)
+        };
+        let fights = |it: &ThingTemplate| {
+            let is = |kind| it.m_kindof.test(kind);
+            it.m_defaultOwningSide == side
+                && it.m_buildCost > 0
+                && (is(KindOfType::KINDOF_VEHICLE) || is(KindOfType::KINDOF_INFANTRY))
+                && is(KindOfType::KINDOF_CAN_ATTACK)
+                && !is(KindOfType::KINDOF_AIRCRAFT)
+                && !is(KindOfType::KINDOF_DRONE)
+        };
+        let kinds: Vec<ThingTemplateRef> = w.rules::<Rules>().TheThingFactory.iter().filter(|(_, it)| fights(it)).map(|(at, _)| at).collect();
+        let mut going = Vec::new();
+        for i in (0..if kinds.is_empty() { 0 } else { each }).rev() {
+            let at = place(row as u32 * each + i);
+            if w.the::<TerrainLogic>().isUnderwater(at.x, at.y).is_some() {
+                continue;
+            }
+            let unit = w.now_nobody(|w| {
+                let unit = logic::newObject(w, kinds[i as usize % kinds.len()], team);
+                let z = w.the::<TerrainLogic>().getGroundHeight(at.x, at.y);
+                setPosition(&mut w.be(unit), &Coord3D { z, ..at });
+                unit
+            });
+            if i / across % 2 == 0 {
+                going.push(w.number(unit))
+            }
+        }
+        for group in going.chunks(200) {
+            let argument = |it: u32| orders::Argument([it, 0, 0, 0]);
+            let chosen = std::iter::once(argument(1)).chain(group.iter().map(|id| argument(*id))).collect();
+            let goal = place(count.div_ceil(2) + across / 2);
+            let orders = [
+                Message { kind: GameMessage_Type::MSG_CREATE_SELECTED_GROUP, player: *player, arguments: chosen },
+                Message {
+                    kind: GameMessage_Type::MSG_DO_ATTACKMOVETO,
+                    player: *player,
+                    arguments: vec![orders::Argument([goal.x.to_bits(), goal.y.to_bits(), goal.z.to_bits(), 0])],
+                },
+            ];
+            orders.iter().for_each(|order| orders::dispatch(w, order))
+        }
+    }
+    logic::settle(w)
+}

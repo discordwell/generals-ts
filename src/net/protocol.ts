@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 12
+export const PROTOCOL = 13
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -170,8 +170,10 @@ export const upLetter = message({
   order: { bytes: blob(MOST.order) },
   /** The map, in percent. The clock begins when all players have said 100. */
   loaded: { game: uint, percent },
-  /** The checksum of the state after a frame. */
+  /** The checksum of the state after a frame. A later one for the same frame counts in its place. */
   sum: { game: uint, frame: uint, sum: word },
+  /** The sums of this frame are not the same for all, and after working it out again this player's is as before. */
+  stuck: { game: uint, frame: uint },
   /** To these slots and WATCHERS, or with null to all. */
   chat: { to: orNull<readonly number[]>(list(upTo(WATCHERS), SLOTS + 1)), text: text(MOST.chat) },
   rename: { name },

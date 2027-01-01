@@ -109,6 +109,43 @@ test('of two alone nobody can say who is right, so both hear it once', () => {
   assert.deepEqual(evening.robots.map(({ events, took }) => [events.filter(event => event.includes('differs')).length, took.length]), [[1, 0], [1, 0]])
 })
 
+/** What the engine in Rust does when it hears that the sums differ: it works the last seconds out again. Here both are then as the first one is, or as they were. */
+function workOutAgain({ robots: [right, wrong] }: Evening, isHealed: boolean): void {
+  const frame = Number(/"frame":(\d+)/.exec(wrong!.events.findLast(event => event.includes('differs'))!)![1])
+  const until = wrong!.client.progress.ran
+  if (isHealed) for (let at = 0; at <= until; at++) if (right!.states[at] !== undefined) wrong!.states[at] = right!.states[at]!
+  for (const { client, states } of [right!, wrong!]) {
+    client.again(Array.from({ length: until - frame + 1 }, (_, i) => frame + i).filter(at => at % 100 === 0).map(at => ({ frame: at, sum: states[at]! })))
+    if (!isHealed) client.stuck(frame)
+  }
+}
+const told = ({ robots }: Evening): number[] => robots.map(({ events }) => events.filter(event => event.includes('differs')).length)
+
+test('two who have parted work it out again, and then the game goes on as if nothing had been, also the second time', () => {
+  const evening = new Evening(2)
+  for (const times of [1, 2]) {
+    evening.robots[1]!.partsAt = evening.robots[1]!.states.length + 70
+    evening.wait(7)
+    assert.deepEqual(told(evening), [times, times])
+    workOutAgain(evening, true)
+    evening.wait(10)
+    assert.ok(evening.isSame())
+  }
+  assert.deepEqual(told(evening), [2, 2])
+  assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 0])
+})
+
+test('when that helps neither of them the second one gets the state of the first', () => {
+  const evening = new Evening(2)
+  evening.robots[0]!.partsAt = 400
+  evening.wait(17)
+  assert.deepEqual(told(evening), [1, 1])
+  workOutAgain(evening, false)
+  evening.wait(15)
+  assert.deepEqual(evening.robots.map(({ took }) => took.length), [0, 1])
+  assert.ok(evening.isSame())
+})
+
 test('a state that is not right is not taken, and the next one comes from somebody else', () => {
   const evening = new Evening(3)
   evening.wait(300)

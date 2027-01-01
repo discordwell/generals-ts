@@ -76,6 +76,10 @@ export class Network extends SubsystemInterface {
   private readonly m_standing = new Set<number>()
   /** Whoever shows what happens on the line: chat, for whom the others wait, who is gone. */
   onEvent: ((event: LineEvent) => void) | null = null
+  /** For an engine that heals itself when its state differs (src/rust/line.ts). Without one the game is out of sync. */
+  onDiffers: ((event: Extract<LineEvent, { kind: 'differs' }>) => void) | null = null
+  /** In each round, also when no frame is due. */
+  onRound: (() => void) | null = null
   /** In the frame in which it happens. */
   onChange: ((change: FrameChange) => void) | null = null
 
@@ -213,6 +217,10 @@ export class Network extends SubsystemInterface {
 
   private readEvents(): void {
     for (const event of this.m_line.events()) {
+      if (event.kind === 'differs' && this.onDiffers) {
+        this.onDiffers(event)
+        continue
+      }
       if (event.kind === 'differs' && !this.m_sawCRCMismatch) {
         this.m_sawCRCMismatch = true
         NetworkFile.difference = { ...event, steps: this.m_steps.find(({ frame }) => frame === event.frame)?.steps ?? [] }
@@ -229,6 +237,12 @@ export class Network extends SubsystemInterface {
   liteupdate(): void {
     this.GetCommandsFromCommandList()
     this.readEvents()
+    this.onRound?.()
+  }
+  /** The logic has taken the state that another machine had behind this frame: the line goes on with the next one. */
+  goOnFrom(frame: number): void {
+    this.m_lastFrame = frame
+    this.m_nextFrame = null
   }
 
   /** Before each frame of the logic: fetches the orders of the frame. */

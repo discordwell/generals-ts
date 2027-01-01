@@ -82,6 +82,7 @@ struct Told {
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
 struct Twin {
+    template: ThingTemplateRef,
     kind: Kind,
     told: Told,
 }
@@ -329,7 +330,9 @@ impl Twins {
         // First who has gone: his row may be somebody else's by now.
         let count = to.len();
         to.push(0);
-        for twin in self.twins.iter_mut().filter(|it| it.told.id != 0 && w.find::<Object>(it.told.id).is_none()) {
+        // Or it is another one now, or has another row: a state of another machine has come.
+        let isAnother = |place: usize, twin: &Twin| w.find::<Object>(twin.told.id).is_none_or(|it| it.place() != place || w[it].m_template != twin.template);
+        for (_, twin) in self.twins.iter_mut().enumerate().filter(|(place, it)| it.told.id != 0 && isAnother(*place, it)) {
             to.push(twin.told.id);
             to[count] += 1;
             twin.told.id = 0
@@ -343,9 +346,10 @@ impl Twins {
             let twin = self.of(object);
             let isNew = twin.told.id != w.number(object);
             if isNew {
-                *twin = Twin { kind: kindOf(w, object), told: Told { id: w.number(object), deeds: u32::MAX, ..Default::default() } }
+                *twin =
+                    Twin { template: w[object].m_template, kind: kindOf(w, object), told: Told { id: w.number(object), deeds: u32::MAX, ..Default::default() } }
             }
-            let Twin { kind, told } = twin;
+            let Twin { kind, told, .. } = twin;
             let (deeds, powers) = w.ask(|w| (deeds(w, object, kind), powers(w, object)));
             let now = Told { deeds, powers, ..look(w, object, kind) };
             let at = to.len();
@@ -413,13 +417,22 @@ impl Twins {
         let missing = world::missing();
         let isMissing = missing.len() != self.missing;
         to.push(shown.len() as u32 + isMissing as u32);
+        // First of each how many words it has: who does not read all of them goes on at the right place all the same.
+        let mut one = |put: &mut dyn FnMut(&mut Vec<u32>)| {
+            let at = to.len();
+            to.push(0);
+            put(to);
+            to[at] = (to.len() - at - 1) as u32
+        };
         for (audience, seen) in &shown {
-            put_seen(to, w, *audience, seen)
+            one(&mut |to| put_seen(to, w, *audience, seen))
         }
         if isMissing {
             self.missing = missing.len();
-            to.extend([kind::MISSING, 0, 0]);
-            text(to, missing.join("\n").as_bytes())
+            one(&mut |to| {
+                to.extend([kind::MISSING, 0, 0]);
+                text(to, missing.join("\n").as_bytes())
+            })
         }
 
         // Which part of the map is the whole of it, and the cells that others see than before: their number, who looks at them, and above these 16 bits who knows them.

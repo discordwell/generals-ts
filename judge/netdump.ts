@@ -53,8 +53,8 @@ function base64(bytes: Uint8Array): string {
 /** With `rust`, the engine in Rust in the place of the logic: of each frame a sum for each part of its state, of the first of `detail` all of it, and at the end the game, as `rust/x run line` plays it again. */
 export const dumpOf = (rust: RustLogic | null, say: (text: string) => void, detail: string | undefined, every: number, keep: Keep): Dump => !rust ? new XferNetwork(say, detail, every) : {
   frame() {
-    const frame = G.TheGameLogic!.getFrame()
-    say(`frame ${frame} draws\n${rust.sums().map(part => `block ${part}\n`).join('')}`)
+    const frame = G.TheNetwork?.getLastFrame() ?? G.TheGameLogic!.getFrame()
+    say(`frame ${frame} draws\n${rust.isHealing ? 'block healing 0\n' : rust.sums().map(part => `block ${part}\n`).join('')}`)
     if (frame === parseInt(detail ?? '')) keep(`${frame}.state`, base64(rust.state()))
   },
   finish() {

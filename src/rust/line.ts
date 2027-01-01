@@ -1,6 +1,8 @@
 // Games against others and recordings with ?rust: what the line to the others, the room and the recorder of this engine have to know of the one in Rust.
 
-import { G, type GameLogic, GameMessage_Type, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import { G, type GameLogic, GameMessage_Type, type Network, PlayedBy, RecorderFile, RecorderModeType } from '../engine/all.ts'
+import type { LineEvent, States } from '../net/line.ts'
+import { Bytes, type Words } from './words.ts'
 
 /** In the head of a recording, and with the build in what a page says of itself in a room: the order within a frame (docs/fast-order.md). */
 const ENGINE = 'rust1'
@@ -18,14 +20,103 @@ export const beginsNow = (logic: GameLogic, frame: number): boolean => logic.isI
 const ITS_OWN: ReadonlySet<GameMessage_Type> = new Set([GameMessage_Type.MSG_FRAME_TICK, GameMessage_Type.MSG_LOGIC_CRC, GameMessage_Type.MSG_SET_REPLAY_CAMERA, GameMessage_Type.MSG_CLEAR_INGAME_POPUP_MESSAGE])
 export const isOrder = (type: GameMessage_Type): boolean => !ITS_OWN.has(type)
 
-/** Before the orders of a frame: the checksum of the state for the others and for the recording, where the other engine has its own, and then the recorder, which writes the orders down or brings them. */
-export function record(logic: GameLogic, sum: () => number): void {
-  if (logic.getFrame() % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
-    const value = sum()
-    G.TheNetwork?.keepCRC(value, [])
-    const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)
-    msg.appendIntegerArgument(value)
-    msg.appendBooleanArgument(G.TheRecorder!.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK)
+/** What of the game's frames hangs on the others, and is asked of Rust. */
+export interface Healer {
+  /** Of the whole state as it is now */
+  sum(): number
+  state(): Uint8Array
+  /** The state of another machine in the place of its own. Whether it could be read. */
+  take(state: Uint8Array): boolean
+  /** The sums of this frame are not the same for all. */
+  differs(frame: number, sums: Uint8Array): void
+  /** What differed when this machine was last healed, a line each */
+  parted(): string
+}
+const BACK = 1, AS_BEFORE = 2, NEEDS_STATE = 3
+
+/** What the file of a fault says of a machine that had parted from the others and is back: it is written by itself and goes nowhere. */
+export const Partings = {
+  /** The newest last. */
+  all: [] as { frame: number; how: string; differences: string }[],
+  /** Whoever keeps them, or tells the player. */
+  onParting: null as ((parting: { frame: number; how: string; differences: string }) => void) | null,
+}
+
+/** One game: what Rust says of its state to the others and to the recording, and what comes back. */
+export class Together {
+  private readonly rust: Healer
+  /** The last one that there was. */
+  private sum = 0
+  /** The last seconds are played again, and the state is none of this frame. */
+  isHealing = false
+  private differsAt = 0
+
+  constructor(rust: Healer) {
+    this.rust = rust
+    const network = G.TheNetwork
+    if (!network) return
+    network.onDiffers = event => this.differs(event)
+    network.onRound = () => this.look()
   }
-  G.TheRecorder!.UPDATE()
+
+  /** Before the orders of a frame: every hundredth has the last sum in the recording, and then the recorder writes the orders down or brings them. */
+  record(logic: GameLogic): void {
+    if (logic.getFrame() % (G.TheGameInfo?.getCRCInterval() || RecorderFile.REPLAY_CRC_INTERVAL) === 0) {
+      const msg = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_LOGIC_CRC)
+      msg.appendIntegerArgument(this.sum | 0)
+      msg.appendBooleanArgument(G.TheRecorder!.getMode() === RecorderModeType.RECORDERMODETYPE_PLAYBACK)
+    }
+    G.TheRecorder!.UPDATE()
+  }
+
+  /** The head of the rows behind a frame (`Play::tell` in rust/engine/src/play.rs), from its third word on. */
+  hear(words: Words): void {
+    const how = words.int, step = words.int, sums = Array.from({ length: words.int }, () => ({ frame: words.int, sum: words.int >>> 0 })), last = sums.at(-1)
+    if (last) this.sum = last.sum
+    const network = G.TheNetwork
+    if (how !== 0) this.healed(how, step)
+    if (!network) return
+    const { m_line: line } = network as { m_line: Network['m_line'] & Partial<States> }, now = network.getLastFrame()
+    const older = sums.filter(({ frame }) => frame !== now)
+    if (older.length > 0) line.again?.(older)
+    if (last?.frame === now) network.keepCRC(last.sum, [])
+    if (how === AS_BEFORE || how === NEEDS_STATE) line.stuck?.(step)
+  }
+
+  /** Behind a frame that Rust has run: what the line asks of it. */
+  behind(): void {
+    const network = G.TheNetwork
+    if (!network) return
+    const line = network.m_line as Partial<States>, frame = network.getLastFrame(), asks = this.isHealing ? null : line.asks?.(frame) ?? null
+    if (asks) network.keepCRC(this.rust.sum(), [])
+    network.frameDone()
+    if (asks === 'state') line.give!(frame, this.rust.state())
+  }
+
+  /** In each round of the engine: the state of another machine may have come. */
+  private look(): void {
+    const network = G.TheNetwork!, line = network.m_line as Partial<States>, coming = line.state?.()
+    if (!coming) return
+    const isRight = this.rust.take(coming.bytes)
+    if (isRight) network.goOnFrom(coming.frame)
+    line.took!(isRight ? this.rust.sum() : 0)
+    if (this.differsAt > 0) this.part('with the state of another machine')
+  }
+
+  private differs({ frame, sums }: Extract<LineEvent, { kind: 'differs' }>): void {
+    const words = new Bytes()
+    words.int(...sums.map(({ sum }) => sum | 0))
+    this.differsAt = frame
+    this.rust.differs(frame, words.done())
+  }
+  private healed(how: number, frame: number): void {
+    if (how === BACK) this.part('by playing the last seconds again')
+    else if (how === AS_BEFORE) console.warn(`The states differ from frame ${frame} on, and nothing else comes out here when the last seconds are played again.`)
+  }
+  private part(how: string): void {
+    const parting = { frame: this.differsAt, how, differences: this.rust.parted() }
+    this.differsAt = 0
+    Partings.all.push(parting)
+    Partings.onParting?.(parting)
+  }
 }
