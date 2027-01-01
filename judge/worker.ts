@@ -1,5 +1,6 @@
 // The engine in the worker of a browser as judge/port.ts has it in Node: no page of the game, no drawing, no sound. It plays a recording for tools/same.ts, or a game over a relay for tools/netrobot.ts.
 
+import '../src/browser/page/many.ts' // before the engine
 import { G, HeadlessGameEngine, mountFolder, playGenerals, RecorderModeType, setStringInRegistry, Version } from '../src/engine/all.ts'
 import { filesFolder } from '../src/browser/disk.ts'
 import type { GameFile } from '../src/browser/page/folders.ts'
@@ -14,7 +15,8 @@ export interface Recording extends Folder {
   every: number
   detail?: string
 }
-export interface InRoom extends Folder { player: PlayerOptions }
+/** `isForMany`: more than eight play, and the worker has ?many behind its address. `hasOurMaps`: our own maps are among the files. */
+export interface InRoom extends Folder { player: PlayerOptions; isForMany: boolean; hasOurMaps: boolean }
 /** The dump in pieces, and at the end how it went. */
 export type Answer = { text: string } | { frames: number; milliseconds: number } | { error: string } | Saying
 

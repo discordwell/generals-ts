@@ -87,8 +87,9 @@ export interface Report {
   slot: number
   /** Milliseconds from each order to its frame. */
   delays: number[]
-  /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, how long, and whether the player was told why: for whom all wait, or that his own line is gone. */
-  stood: { at: number; ms: number; isTold: boolean }[]
+  /** When no frame ran for longer than a tenth of a second beyond its time: milliseconds since the start of the game, how long, and whether the player was told why: for whom all wait, or that his own line is gone.
+   * `thread`: for how long of it this program did nothing but wait for a processor, its memory to be cleared, or a frame of the logic, and `line`: for how long no packet came. */
+  stood: { at: number; ms: number; isTold: boolean; thread?: number; line?: number }[]
   /** The clock of the machine when he was with the others, which `at` counts from. */
   since: number
   /** For whom the relay's clock stood still, and how long. */
@@ -145,6 +146,16 @@ export function keepSlow(slowest: Report['slowest'], frame: number, ms: number):
 
 const middle = (list: number[], part = 0.5): number => list.toSorted((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))] ?? 0
 
+/** The longest time between two words of somebody */
+class Silence {
+  most = 0
+  private last = Infinity
+  hear(now: number): void {
+    this.most = Math.max(this.most, Math.round(now - this.last))
+    this.last = now
+  }
+}
+
 /** Measures each order. */
 class Measured extends Client {
   readonly delays: number[] = []
@@ -179,10 +190,11 @@ class Measured extends Client {
 
 /** The same on all machines, and what a page makes of it (src/engine/room.ts): only what the relay has kept from the start of the game. The first game knows neither a limit of superweapons nor another cash than that of its rules. */
 function settingsOf(setup: Room, { isGenerals }: PlayerOptions): string {
-  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, name, values }, i) => {
-    const [side, color, team, start] = ['side', 'color', 'team', 'start'].map(name => values.get(name) || '-1')
+  const slots = setup.seats.filter(({ place }) => place < SLOTS).map(({ kind, name, values }, i, { length }) => {
+    const own = (name: string): string => values.get(name) || '-1', side = own('side'), team = own('team')
+    const [color, start] = length > USUAL_SLOTS ? [i, i] : [own('color'), own('start')] // Among many nobody chooses them: src/net/dealt.ts.
     const chosen = `${color},${side},${start},${team}`
-    return kind === 'player' ? `H${/^[\w ]+$/.test(name) ? name : 'ABCDEFGH'[i]},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
+    return kind === 'player' ? `H${/^[\w ]+$/.test(name) ? name : `P${i}`},0,0,TT,${chosen},1` : kind === 'computer' ? `C${({ medium: 'M', hard: 'H' } as Record<string, string>)[values.get('level') ?? ''] ?? 'E'},${chosen}` : 'X'
   })
   const { values } = setup, isLarge = values.get('rules') === String(RULES_LARGE_BATTLES)
   const map = `M=07maps/${values.get('map')!.split(/[\\/]/).at(-2)};MC=0;MS=0;SD=${setup.seed | 0};C=100;`, players = `S=${slots.join(':')}:${isLarge ? `R1:F${REPAIRS}:` : ''}${values.get('pro') ? `P${values.get('pro')}:` : ''};`
@@ -223,10 +235,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   const { people, computers, every, detail, pace, seed, slower, least, tired, patience, leaves = Infinity } = options
   let { last } = options
   let sent = 0, got = 0
+  const quiet = new Silence(), still = new Silence()
   const connect = (options.isSingle ? webSocket : abreast)(options.address)
   /** Counts the bytes. */
   const counted: Connect = events => {
-    const line = connect({ ...events, packet(bytes) { got += bytes.length; events.packet(bytes) } })
+    const line = connect({ ...events, packet(bytes) { got += bytes.length; quiet.hear(performance.now()); events.packet(bytes) } })
     return { ...line, send(bytes) { sent += bytes.length; line.send(bytes) } }
   }
   const line = new Measured({ connect: counted, code: options.code, token: Uint8Array.from(options.token), name: options.name, hasStates: PlayedBy.engine !== '' })
@@ -259,7 +272,9 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       // Pages play with the engine that all in the room say that they have.
       if (!options.isLight) line.tell({ kind: 'set', place: room.me, name: 'program', value: ownProgram() })
       if (isHost) {
-        for (let slot = people; slot < USUAL_SLOTS; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
+        const count = Math.max(USUAL_SLOTS, people + computers)
+        if (count > USUAL_SLOTS) line.tell({ kind: 'slots', count })
+        for (let slot = people; slot < count; slot++) line.tell({ kind: 'slot', slot, becomes: slot < people + computers ? 'computer' : 'closed' })
         for (let slot = people; slot < people + computers; slot++) {
           line.tell({ kind: 'set', place: slot, name: 'level', value: options.level || ['easy', 'medium', 'hard'][slot % 3]! })
           if (options.isTeams) line.tell({ kind: 'set', place: slot, name: 'team', value: String(slot % 2) })
@@ -424,6 +439,7 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   for (;;) {
     line.step()
     const now = performance.now()
+    still.hear(now)
     if (isHost && line.room?.back != null && goesBack.length > 0 && isWithOthers && now - playsSince > goesBack[0]! * 1000) {
       goesBack.shift()
       line.tell({ kind: 'back', game: line.room.game, frame: line.room.back })
@@ -476,11 +492,13 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
         } else if (isWithOthers && frame <= last) {
           const step = now - ranAt
           for (let i = 0; i < ran; i++) steps.push(i === 0 ? step : 0)
-          if (now - movedAt > NOTICED) report.stood.push({ at: Math.round(movedAt - playsSince), ms: Math.round(now - movedAt), isTold })
+          if (now - movedAt > NOTICED) report.stood.push({ at: Math.round(movedAt - playsSince), ms: Math.round(now - movedAt), isTold, thread: still.most, line: quiet.most })
         }
         isTold = false
         ranAt = movedAt = now
-        if (elsewhere && options.flips?.includes(frame)) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
+        quiet.most = still.most = 0
+        // Of two frames at once only the last one is seen here.
+        if (elsewhere && options.flips?.some(at => at <= frame && at > frame - ran)) say({ kind: 'flipped', frame, what: elsewhere.spoil(seed * 100000 + frame) })
         speak()
         if (frame >= leaves) {
           hasLeft = true

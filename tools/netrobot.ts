@@ -8,8 +8,8 @@
 // FOLDER holds Zero Hour, and Generals in ZH_Generals. Linux alone, with sudo. Several events of one kind stand side by side: --cut 1:40+20,3:90+5
 //   --lines LIST      one for each player: milliseconds there and back / packets lost of a hundred / milliseconds by which a packet is late
 //   --in LIST         where each plays: node, chromium, firefox, webkit, or light: without the engine, so that eight fit onto one machine, or page: the whole game in Chromium, with somebody at its mouse, but a graphics card
-//                     that draws nothing. The last one goes for the rest too
-//   --computers N     computer players beside them
+//                     that draws nothing, page-firefox and page-webkit: the same there. The last one goes for the rest too
+//   --computers N     computer players beside them. When more than eight play, people or computers, the map is one of ours, the rules are Optimized and the engine is the one in Rust
 //   --cash 50000      what each has at the start
 //   --level easy      of all computer players. Without it one is easy, one is medium and one is hard
 //   --large           by the rules for large battles
@@ -75,8 +75,9 @@ import { type Game, openGame } from './play.ts'
 import { NativeReferees } from './relay/referee.ts'
 import { Rooms } from './relay/rooms.ts'
 import { Disk } from './relay/shelf.ts'
-import { THEN, type Waiting } from '../src/net/protocol.ts'
-import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
+import { THEN, USUAL_SLOTS, type Waiting } from '../src/net/protocol.ts'
+import { withOurMaps } from '../judge/ourmaps.ts'
+import { type BrowserName, WorkerPages } from './workerpage.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = join(root, 'build/netrobot')
@@ -95,15 +96,18 @@ const OPTIONS = {
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
 if (!given) throw new Error('usage: node tools/netrobot.ts FOLDER [--only NAME] [--lines 50/0,150/1] [--write]')
 const folder = resolve(given)
+const isForMany = ({ people, computers }: Pick<PlayerOptions, 'people' | 'computers'>): boolean => people + computers > USUAL_SLOTS
 values.rust ??= USUAL === 'rust' ? '1' : '0'
 const isRust = values.rust !== '0'
 
 // One player, in a process of its own on his own line
 
+const isPage = (place: string): boolean => place.startsWith('page')
 /** `recording`: a file that he plays in the place of a room. */
 interface Seat { place: string; options: PlayerOptions; recording?: string }
 
 async function playHere(player: PlayerOptions, say: (saying: Saying) => void, recording?: string): Promise<void> {
+  if (isForMany(player)) Object.assign(globalThis, { isForMany: true }) // as src/browser/page/many.ts, before the engine is loaded
   const [{ G, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Version }, { playInRoom, playRecording }] = await Promise.all([import('../src/engine/all.ts'), import('../judge/netplayer.ts')])
   if (player.isLight) return playInRoom(player, say)
   if (player.isGenerals) {
@@ -128,9 +132,9 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void, re
 }
 async function playInBrowser(name: BrowserName, player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
   const { isGenerals } = player
-  const page = await new WorkerPages().open(name, isGenerals ? join(folder, 'ZH_Generals') : folder, player.address.replace(/^ws(.*)line$/, 'http$1'))
+  const page = await new WorkerPages().open(name, isGenerals ? join(folder, 'ZH_Generals') : folder) // not over his line, which would take minutes for it
   process.on('SIGTERM', () => void page.close().finally(() => process.exit()))
-  await page.run({ player, isGenerals }, answer => {
+  await page.run({ player, isGenerals, isForMany: isForMany(player), hasOurMaps: isForMany(player) || /\D/.test(player.map) }, answer => {
     if ('error' in answer) throw new Error(answer.error)
     if ('kind' in answer) say(answer)
   })
@@ -148,11 +152,11 @@ declare const robot: { begin(player: PlayerOptions): () => News; news: () => New
 
 const width = 1024, height = 768
 /** A page in its main menu, or in the room of `more.code`, and the robot for it. */
-async function openPage(isGenerals: boolean, more: Pick<PlayerOptions, 'code' | 'address' | 'token' | 'rust'> | null): Promise<{ game: Game; robot: string }> {
-  const { address, ticket } = await serve(0, folder)
+async function openPage(isGenerals: boolean, more: PlayerOptions | null, browser: BrowserName = 'chromium'): Promise<{ game: Game; robot: string }> {
+  const { address, ticket } = await serve(0, browser === 'chromium' ? folder : null)
   const { outputFiles } = await build({ entryPoints: [join(root, 'judge/pagerobot.ts')], bundle: true, format: 'iife', globalName: 'robot', target: 'es2023', write: false, logLevel: 'warning', plugins: [enginesOwn] })
   const game = await openGame(folder, {
-    link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
+    browser, isForMany: more !== null && isForMany(more), link: `${address}${more?.code ?? ''}#${ticket}`, ...(more && { line: more.address, token: more.token }), rust: more ? more.rust : values.rust, width, height, isCardIdle: true, settings: BEST, words: ['-noshellmap', '-quickstart'], isGenerals,
     onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.error(text.slice(0, 1000)) },
   })
   return { game, robot: outputFiles[0]!.text }
@@ -171,8 +175,8 @@ async function move({ page: { mouse, keyboard } }: Game, dice: Dice): Promise<vo
   else await keyboard.press(dice.one(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'h', 'e', 'q', '1', '2', 'Control+1', 'Control+2', 'x', 's', 'g']), { delay: dice.one([40, 400]) })
 }
 
-async function playOnPage(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
-  const { game, robot: code } = await openPage(player.isGenerals, player)
+async function playOnPage(browser: BrowserName, player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
+  const { game, robot: code } = await openPage(player.isGenerals, player, browser)
   process.on('SIGTERM', () => void game.close().finally(() => process.exit()))
   while (!(await game.ask(() => typeof Engine !== 'undefined' && Engine.G.TheLAN !== null))) await sleep(20) // Before the room is there: whoever comes back is in the game at once.
   await game.evaluate(`${code}; globalThis.robot = { news: robot.begin(${JSON.stringify(player)}) }; void 0`)
@@ -226,14 +230,13 @@ if (values.player) {
   const { place, options, recording } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
-  await (place === 'node' || place === 'light' ? playHere(options, say, recording) : place === 'page' ? playOnPage(options, say) : playInBrowser(place as BrowserName, options, say))
+  await (place === 'node' || place === 'light' ? playHere(options, say, recording) : isPage(place) ? playOnPage((place.split('-')[1] ?? 'chromium') as BrowserName, options, say) : playInBrowser(place as BrowserName, options, say))
 }
 
-/** The relay as it is, on a server that hands out the page of the robots too. */
+/** The relay as it is */
 if (values.relay) {
   const server = createServer()
-  await handOutPage(server)
-  server.on('upgrade', request => delete request.headers.origin) // The page comes from another server here.
+  server.on('upgrade', request => delete request.headers.origin) // A page comes from another server here.
   const rooms = new Rooms({ addressOf: ({ headers, socket }) => String(headers['x-forwarded-for'] ?? socket.remoteAddress) }) // tools/relay/load.ts plays a crowd.
   if (values.shelf) rooms.keepIn(new Disk(values.shelf))
   if (values.referee) {
@@ -443,9 +446,13 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
   const lines = scene.lines.split(','), people = lines.length
   const watchers = scene.watch?.split(',').filter(Boolean).map(Number) ?? []
   for (const _ of watchers) lines.push('50/0')
+  const computers = Number(scene.computers ?? 0), map = scene.map ?? values.map, isMany = isForMany({ people, computers })
+  if (isMany && (!isRust || scene.isGenerals)) throw new Error('more than eight play Zero Hour with the engine in Rust alone')
   const places = lines.map((_, i) => (scene.in ?? 'node').split(',')[i] ?? (scene.in ?? 'node').split(',').at(-1)!)
-  if (places[0] === 'page') throw new Error('the first player makes the room, and a page does that here for nobody')
+  if (isPage(places[0]!)) throw new Error('the first player makes the room, and a page does that here for nobody')
   const network = new Network(`nr${process.pid % 10000}`, lines.map(lineOf))
+  /** With our own maps in it, where one is played by its name or so many play. A page has them by itself, and browsers leave out what is a link. */
+  const games = isMany || /\D/.test(map) ? withOurMaps(folder) : folder
   const children: ChildProcess[] = [], words = new Map<number | 'relay', string>(), partings: NonNullable<Result['partings']> = [], lastWords: string[] = [], tookStates = new Set<number>(), settings = new Map<number, string>()
   const enter = (who: number | 'relay', call: string[]): ChildProcess => {
     const [command, ...rest] = [...network.words(who), ...call]
@@ -492,14 +499,14 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     const told = lines.map(() => ({ frame: 0, at: performance.now() }))
     const stream = { settings: '', frames: [] as object[][] }
     const start = (who: number): void => {
-      const { computers = '0', map = values.map, patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
+      const { patience = values.patience, behind = '0', isLarge = false, isGenerals = false, isTeams = false } = scene, [tired] = eventsFor(who, scene.tired)
       const of = (text: string | undefined): number | null => eventsFor(who, text)[0]?.at ?? null, leaves = of(scene.leave)
       const options: PlayerOptions = {
-        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? 1 : last)),
+        address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers, map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (isRust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge: isLarge || isMany, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: values.rust && values.rust !== '0' ? TIRED_OF_60 : TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
-      const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
+      const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), places[who] === 'node' || places[who] === 'light' ? games : folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
       told[who] = { frame: 0, at: performance.now() }
       child.on('exit', (code, signal) => {
@@ -649,8 +656,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
         console.log(`${name}: ${who} has no recording of his own`)
         continue
       }
-      const seat: Seat = { place: 'node', options: { isGenerals: values.generals, rust: rustOf(who) } as PlayerOptions, recording }
-      const said = spawnSync(process.execPath, [fileURLToPath(import.meta.url), folder, '--player', JSON.stringify(seat)], { encoding: 'utf8', maxBuffer: 1 << 26 })
+      const seat: Seat = { place: 'node', options: { isGenerals: values.generals, people, computers, rust: rustOf(who) } as PlayerOptions, recording }
+      const said = spawnSync(process.execPath, [fileURLToPath(import.meta.url), games, '--player', JSON.stringify(seat)], { encoding: 'utf8', maxBuffer: 1 << 26 })
       const line = said.stdout.trim().split('\n').at(-1) ?? ''
       console.log(`${name}: the recording of ${who}: ${line}`)
       if (!line.endsWith('are the same')) different.push(`the recording of ${who}: ${`${line} ${said.stderr.slice(-800)}`}`)
@@ -670,6 +677,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     await sleep(500)
     network.close()
     rmSync(work, { recursive: true, force: true })
+    if (games !== folder) rmSync(games, { recursive: true, force: true })
   }
 }
 
