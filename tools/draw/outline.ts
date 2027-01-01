@@ -231,7 +231,7 @@ for (const map of values.map) {
         const { player } = self as unknown as { player: import('../../src/browser/d3d8play.ts').Player }
         for (let tapes = 0, last = player.tape; tapes < 4; await new Promise(done => setTimeout(done, 10))) if (player.tape !== last) (last = player.tape, tapes++)
       })
-      return readPng(Buffer.from(await screen.evaluate(drawBeside, numbers), 'base64'))
+      return readPng(Buffer.from((await screen.evaluate(drawBeside, { numbers, seconds: 40 })).png, 'base64'))
     }
     for (let first = 0, number = 0; number === 0 || first > 0; number++) {
       first = await run(place, first, COLUMNS * ROWS, COLUMNS)
@@ -246,7 +246,7 @@ for (const map of values.map) {
       await run(show, true, true)
       const both = await shoot([0, enhance])
       await game.evaluate('void Engine.G.TheGameLogic.setGamePaused(false)')
-      writeFileSync(join(values.out, `${map}-${number}.png`), Buffer.from(await screen.evaluate(drawBeside, [0, enhance]), 'base64'))
+      writeFileSync(join(values.out, `${map}-${number}.png`), Buffer.from((await screen.evaluate(drawBeside, { numbers: [0, enhance], seconds: 40 })).png, 'base64'))
 
       const labs = [labOf(part(both, 0)), labOf(part(both, 1))] as const
       const masks = [maskOf(labOf(part(plain, 0)), labOf(part(empty, 0)), spots), maskOf(labOf(part(plain, 1)), labOf(part(empty, 1)), spots)] as const

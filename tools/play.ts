@@ -268,19 +268,24 @@ async function describeScreen(seconds: number): Promise<string> {
   return `the worker that draws, milliseconds of a picture: ${of(times.pictures)}, of taking a tape: ${of(times.takes)}; the card took ${of(times.card)} for a picture with ${player.enhance.toString(16).padStart(3, '0')} (src/rust/enhance.ts); draws ${of(times.draws, 0)}; megabytes of a tape ${of(times.megabytes, 2)}`
 }
 
-/** With --draw new, in the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. */
-export async function drawBeside(numbers: number[]): Promise<string> {
-  const { player } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player }
+/**
+ * With --draw new, in the worker that draws: the newest tape once with each of these numbers of src/rust/enhance.ts, beside each other in a PNG. First all is made ready that the better graphics need, for so many seconds at most:
+ * models become round, and larger pictures come by and by. `waiting`: so many were not there yet.
+ */
+export async function drawBeside({ numbers, seconds }: { numbers: number[]; seconds: number }): Promise<{ png: string; waiting: number }> {
+  const { player, choose } = self as unknown as { player: import('../src/browser/d3d8play.ts').Player; choose: (number: number | null) => void }
   const { width, height } = player.d3d.screen.canvas, own = OffscreenCanvas.prototype.transferToImageBitmap, was = player.enhance
   const sheet = new OffscreenCanvas(width * numbers.length, height), paper = sheet.getContext('2d')!
-  // Pictures that we have drawn ourselves are made when they are wanted for the first time.
-  for (const number of numbers) {
-    player.enhance = number
-    do {
+  const waiting = (): number => (player.larger?.waiting ?? 0) + (player.crate?.waiting ?? 0), most = Math.max(...numbers)
+  if (most > 0) {
+    choose(most)
+    for (let drawn = 0, end = performance.now() + 1000 * seconds; drawn < 10 || (waiting() > 0 && performance.now() < end); drawn++) {
+      player.enhance = most
       player.draw(1)
-      await new Promise(resolve => setTimeout(resolve, 20))
-    } while (player.crate && player.crate.waiting > 0)
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
   }
+  const left = waiting()
   let x = 0
   OffscreenCanvas.prototype.transferToImageBitmap = function () {
     const picture = own.call(this)
@@ -294,10 +299,11 @@ export async function drawBeside(numbers: number[]): Promise<string> {
   }
   OffscreenCanvas.prototype.transferToImageBitmap = own
   player.enhance = was
+  choose(null)
   const bytes = new Uint8Array(await (await sheet.convertToBlob()).arrayBuffer())
   let text = ''
   for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
-  return btoa(text)
+  return { png: btoa(text), waiting: left }
 }
 
 export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, link, draw, rust, enhance, maps, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
@@ -455,7 +461,11 @@ async function runStep(game: Game, step: string, out: string, enhance: number): 
     case 'until': return game.until(x)
     case 'sleep': return sleep(x * 1000)
     case 'shot': return game.shot(join(out, `${rest}.png`))
-    case 'both': return void writeFileSync(join(out, `${rest}.png`), Buffer.from(await screen!.evaluate(drawBeside, [0, enhance]), 'base64'))
+    case 'both': {
+      const { png, waiting } = await screen!.evaluate(drawBeside, { numbers: [0, enhance], seconds: 120 })
+      console.log(`${rest}: 000 | ${enhance.toString(16).padStart(3, '0')}${waiting > 0 ? `, and ${waiting} larger pictures are not there yet` : ''}`)
+      return writeFileSync(join(out, `${rest}.png`), Buffer.from(png, 'base64'))
+    }
     case 'state': return console.log(await game.state())
     case 'times': {
       console.log(`${await game.times()}\nmegabytes: ${JSON.stringify(await game.memory())}`)

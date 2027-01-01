@@ -41,6 +41,8 @@ link.on<number>('pictures', wanted => void (pictures = wanted))
 
 let chosen: Chosen = { most: 0, isFixed: false, borne: null, art: [] }
 link.on<Chosen>('graphics', wanted => void (chosen = wanted))
+/** Instead of it, for tools */
+let tried: Chosen | null = null
 
 link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
   const canvas = new OffscreenCanvas(width, height)
@@ -108,7 +110,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     }
     const what = player.tape?.time
     // Every picture of the screen, or every second, third, so that all stand equally long.
-    const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(chosen, now)
+    const every = Math.max(1, Math.floor(1000 / step / (pictures * 0.9))), { enhance, strength } = graphics.next(tried ?? chosen, now)
     if (what && (!isSettled || player.enhance !== enhance || player.strength !== strength || player.larger?.hasWork) && ++ticks % every === 0) {
       Object.assign(player, { enhance, strength })
       const { view } = player, sight = what.isCameraTold && view ? camera.see(view) : null
@@ -121,7 +123,7 @@ link.on<Canvas>('canvas', ({ port, width, height, isCardIdle }) => {
     }
     link.send('ticked')
   })
-  if (DEVELOPMENT) Object.assign(self, { times, player, card: idle, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
+  if (DEVELOPMENT) Object.assign(self, { choose: (most: number | null) => void (tried = most === null ? null : { ...chosen, most, isFixed: true, borne: null }), times, player, card: idle, isSettled: () => isSettled, clock: () => ({ engineBehind, pageBehind, behind: turns.behind, camera: camera.behind, phase: turns.phase, between }) })
 
   // The engine waits for this letter, and the page's ticks do not.
   void Promise.resolve(crate).then(module => {
