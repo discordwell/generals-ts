@@ -188,7 +188,7 @@ export class Larger {
   of(texture: Texture, source: Source, isScreen: boolean): WebGLTexture {
     if (this.step < (isScreen || source.pieces ? 2 : 1)) return texture.name!
     if (source.larger) return source.larger
-    if (!source.wanted && texture.width >= LEAST && texture.height >= LEAST) {
+    if (!source.wanted && !this.isFull && texture.width >= LEAST && texture.height >= LEAST) {
       const target: Target = { size: null, layers: 1, isFlat: true, filters: [], name: null, missing: 1, done: name => void (source.larger = name), isGone: () => texture.name === null || texture.source !== source }
       if (source.pieces) source.wanted = this.askPieces(source.pieces, texture, target)
       // Windows were drawn for a screen 600 points high.
@@ -264,7 +264,7 @@ export class Larger {
   /** The crate draws with this one: so it is in sight. */
   readonly onBound = (texture: WebGLTexture | null): void => {
     const skin = this.step > 0 && texture ? this.skinOf.get(texture) : undefined
-    if (!skin || skin.isAsked) return
+    if (!skin || skin.isAsked || this.isFull) return
     skin.isAsked = true
     skin.ask()
   }
@@ -328,6 +328,8 @@ export class Larger {
     }
   }
 
+  /** Asked before the first of all that go into one texture, never between them: with some of its pieces it would lie on the card for ever and never be shown. What is only packed takes a quarter of the room that it has, so nobody asks. */
+  private get isFull(): boolean { return this.bytes + this.coming > (this.workers.isWeak ? LITTLE_ROOM : ROOM) }
   private get isFine(): boolean { return this.card.gl.drawingBufferHeight > FINE }
   /** What has few points is drawn out most. */
   private scaleFor(width: number, height: number): number { return this.large === Large.FULL && Math.max(width, height) <= 256 ? 4 : 2 }
@@ -339,8 +341,7 @@ export class Larger {
   }
   private ask({ sum, colour, cuts }: Pick<Source, 'sum' | 'colour' | 'cuts'>, what: Omit<Wanted, 'order' | 'bytes'>, wish: number, kind: Kind): Wanted | null {
     const id = ++this.last, scale = Math.min(wish, LARGEST / Math.max(what.width, what.height))
-    // What is only packed takes a quarter of the room that it has, so it is never refused.
-    if (scale < wish && scale < 2 || wish > 1 && this.bytes + this.coming > (this.workers.isWeak ? LITTLE_ROOM : ROOM)) return null
+    if (scale < wish && scale < 2) return null
     const order = { id, sum, colour, large: what.square ? Large.HALF : wish > 2 ? Large.FULL : this.large, scale, format: this.format, kind, ...(cuts?.length && what.target.isFlat && { cuts }) }, wanted: Wanted = { ...what, order, bytes: what.width * what.height * scale * scale * 4 / 3 }
     this.wanted.set(id, wanted)
     this.coming += wanted.bytes
@@ -360,13 +361,13 @@ export class Larger {
     this.toRead.push(wanted)
   }
   failed(id: number): void { this.drop(id, true) }
-  /** It is done, or nobody wants it any more, or it has failed: then those that belong to it are of no use either. */
-  private drop(id: number, hasFailed = false): void {
+  /** It is done. Or it has failed, or nobody wants it any more: then those that belong to it are of no use either. */
+  private drop(id: number, isLost = false): void {
     const wanted = this.wanted.get(id)
     if (!wanted) return
     this.wanted.delete(id)
     this.coming -= wanted.bytes
-    if (!hasFailed) return
+    if (!isLost) return
     const { target } = wanted
     target.isLost = true
     if (target.name) this.delete(target.name)
@@ -411,7 +412,7 @@ export class Larger {
   private read(): void {
     const wanted = this.toRead.shift()
     if (!wanted) return
-    if (wanted.target.isGone()) return this.drop(wanted.order.id)
+    if (wanted.target.isGone()) return this.drop(wanted.order.id, true)
     const { gl } = this.card, { width, height, target } = wanted
     this.programs ??= { flat: program(gl, false), layers: program(gl, true) }
     if (!this.frame || this.frame.wide < width) {
@@ -459,9 +460,7 @@ export class Larger {
     const now = this.toSend[0]!, { wanted: { order: { id }, target, layer }, picture } = now, { gl } = this.card
     if (target.isGone() || target.isLost) {
       this.toSend.shift()
-      this.drop(id)
-      if (target.name) this.delete(target.name)
-      target.name = null
+      this.drop(id, true)
       return 0
     }
     const kind = target.isFlat ? gl.TEXTURE_2D : gl.TEXTURE_2D_ARRAY

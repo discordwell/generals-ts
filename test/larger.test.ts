@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Card, Texture } from '../src/browser/d3d8resources.ts'
-import { Larger, type LargerWorkers } from '../src/browser/larger.ts'
+import { Larger, type LargerWorkers, type Source } from '../src/browser/larger.ts'
 
 /** A card that does nothing and says what was asked of it. Its numbers have the names of WebGL. */
 function silentCard(): { card: Card; calls: [name: string, ...words: unknown[]][] } {
@@ -88,4 +88,47 @@ test('the pictures of our own models are packed also when there is no room for l
   const larger = Larger.on(card, workers, () => {})!
   for (let i = 0; i < 200; i++) larger.pack({}, 1024, 1024, [], () => {})
   assert.equal(asked.length, 200)
+})
+
+/** A texture with what stands beside it, that nobody has asked for yet */
+const pictured = (size: number): { texture: Texture; source: Source } => {
+  const source: Source = { sum: [1, 2], colour: 0, wanted: null, larger: null }
+  return { source, texture: { width: size, height: size, name: {}, source } as unknown as Texture }
+}
+
+// With the room full between the first and the last of its layers a picture lay on the card for ever, half filled, and was never shown.
+test('when the room is full a picture of several layers is asked for with all of them or with none', () => {
+  const { card } = silentCard(), asked: number[] = []
+  const larger = Larger.on(card, { send: (_: string, { id }: { id: number }) => void asked.push(id), expect() {} } as unknown as LargerWorkers, () => {})!
+  larger.setStep(1)
+  const skins = Array.from({ length: 60 }, (_, number) => {
+    const skin = { number } as unknown as WebGLTexture
+    larger.addSkin(number, [1, 2, 3].map(() => pictured(1024).texture), skin, [], 2)
+    return skin
+  })
+  const counts = skins.map(skin => {
+    const before = asked.length
+    larger.onBound(skin)
+    return asked.length - before
+  })
+  assert.deepEqual([...new Set(counts)], [3, 0], 'until it is full, and then no more')
+  for (const id of asked.splice(0)) larger.failed(id)
+  larger.onBound(skins.at(-1)!)
+  assert.equal(asked.length, 3, 'there is room again')
+})
+
+test('of a picture that nobody wants any more nothing stays on the card, also when only some of its layers had come', () => {
+  const { card, calls } = silentCard(), asked: number[] = []
+  const larger = Larger.on(card, { send: (kind: string, { id }: { id: number }) => void (kind === 'ask' && asked.push(id)), expect() {} } as unknown as LargerWorkers, () => {})!, skin = {} as WebGLTexture
+  const count = (what: string): number => calls.filter(([name]) => name === what).length
+  larger.setStep(1)
+  larger.addSkin(1, [pictured(64).texture, pictured(64).texture], skin, [], 2)
+  larger.onBound(skin)
+  larger.there({ id: asked[0]!, picture: { width: 128, height: 128, format: 0x8e8c, levels: [new Uint8Array(128 * 128)] } })
+  larger.work()
+  assert.deepEqual([count('createTexture'), count('deleteTexture')], [1, 0])
+  larger.dropSkin(1)
+  larger.missing(asked[1]!)
+  larger.work()
+  assert.deepEqual([count('createTexture'), count('deleteTexture'), larger.waiting], [1, 1, 0])
 })
