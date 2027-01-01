@@ -236,7 +236,6 @@ const GONE: Table = &[
     ("AIUpdateInterface", "m_blockedFrames"),
     ("AcademyStats", "m_idleBuildingUnitsMaxFrames m_powerOutMaxFrames m_maxFramesBetweenIncome"),
     ("DynamicGeometryInfoUpdate", "m_timeActive"),
-    ("MobMemberSlavedUpdate", "m_catchUpCrisisTimer"),
     ("ParticleUplinkCannonUpdate", "m_frames"),
     ("ProductionEntry", "m_framesUnderConstruction"),
     ("RailroadBehavior", "m_wantsToBeLeadCarraige"),

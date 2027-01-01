@@ -19,6 +19,7 @@ const NONE: Record<string, string> = {
   'Locomotor.m_brakingFactor': 'a part',
   'Member.since': 'what has become of somebody, as bits',
   'MinefieldBehavior.m_virtualMinesRemaining SpawnBehavior.m_initialBurstCountdown SpawnBehavior.m_oneShotCountdown': 'how many are left',
+  'MobMemberSlavedUpdate.m_catchUpCrisisTimer': 'how many times he has thought of it',
   'Path.m_cpopCountdown': 'how many questions are left',
   'Pathfinder.m_pathsPerFrame': 'it is made larger in the next step when it is too small',
   'Player.m_specialPowerReadyTimerList Player.m_squads': 'a list',

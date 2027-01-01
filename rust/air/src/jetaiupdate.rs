@@ -1325,7 +1325,7 @@ impl JetAIUpdate {
         let elapsed = d.m_lockonTime.wrapping_sub(until - w.getFrame());
         // the Gaussian sum, to avoid keeping a running total: 1+2+3+...n = n*(n+1)/2
         let sumPrev = 0.5 * elapsed.wrapping_sub(1) as Real * elapsed as Real;
-        let factor = d.m_lockonFreq / d.m_lockonTime as Real;
+        let factor = d.m_lockonFreq / d.m_lockonTime as Real / stepsPerFrame(w);
         let phase = |sum: Real| math::real::toInt(factor * sum) & 1 != 0;
         if phase(sumPrev) && !phase(sumPrev + elapsed as Real) {
             let me = w.me().idx();
