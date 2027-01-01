@@ -2,7 +2,7 @@
 
 use crate::form::{Player, Score};
 use crate::hand::Chosen;
-use crate::ours::Army;
+use crate::ours::{Army, Row};
 use crate::ownmap::OwnMap;
 use crate::rate::FEW;
 use crate::setup::Setup;
@@ -246,6 +246,21 @@ impl Game {
         let (units, buildings) = Side::strength(w, w.the::<PlayerList>().getNthPlayer(player));
         let side = u32::try_from(info.m_slot[slot].m_playerTemplate).ok()?;
         Some(Army { slot: slot as u8, side, units, buildings })
+    }
+    /// What a record says of each: also whoever has fallen has won when his allies have.
+    pub fn rows(&mut self, outAt: &[Option<u32>]) -> Vec<Row> {
+        let scores = self.scores(outAt);
+        let more = |score: &Score| {
+            let slot = usize::from(score.slot);
+            let player = self.players.get(slot).copied().flatten()?;
+            let isLed = self.isLed(slot);
+            let (side, hasWon) = self.world.ask(|w| {
+                let of = w.the::<PlayerList>().getNthPlayer(player);
+                (String::from_utf8_lossy(&w[of].m_side).into_owned(), VictoryConditions::hasAchievedVictory(w, player))
+            });
+            Some(Row { slot: score.slot, side, isLed, hasWon, out: outAt.get(slot).copied().flatten(), numbers: std::array::from_fn(|i| score.numbers[i]) })
+        };
+        scores.iter().filter_map(more).collect()
     }
     pub fn scores(&self, outAt: &[Option<u32>]) -> Vec<Score> {
         let seconds = self.world.frame / self.world.steps();

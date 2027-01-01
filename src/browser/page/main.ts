@@ -25,6 +25,7 @@ import { ofBrowser, ofTab } from './kept.ts'
 import { bindOwnFiles } from './owndialog.ts'
 import { hold, unkeptFiles } from './ownfiles.ts'
 import { watchOut } from './out.ts'
+import { watchResults } from './results.ts'
 import { takePass } from './pass.ts'
 import { watchPutAway } from './putaway.ts'
 import { codeOfLink, copyText, goneTo, hideLink, holdLink, isLinkToGenerals, openRooms, type Rooms, takeLastRoom, takeSeat, wasForMany, wasInRoom, watchRoom } from './room.ts'
@@ -429,6 +430,7 @@ function play(more: Partial<Start> = {}, tried: (battle: Battle | null) => void 
   })
   links.prepend(room.menu)
   watchOut(link, canvas, corner.lastElementChild!, fold.plate, ended.signal)
+  watchResults(link, fold.plate, ended.signal)
   const screen = canvas.getContext('bitmaprenderer')!
   const clock = watchClock()
   let input: Input | null = null

@@ -119,6 +119,8 @@ export class Member {
   hearsNobody = false
   toldMuted = ''
   toldClaims = ''
+  /** The newest of the room's results that he has: results.ts */
+  toldResult = 0
   /** Behind this frame of the game his engine has ended with an error. */
   fell: number | null = null
   /** His page was in the middle of the game when this relay began, and has not said yet how far it is. */
@@ -198,6 +200,7 @@ export class Member {
       this.wants = null
       this.knows = -1
       this.toldMuted = this.toldClaims = ''
+      this.toldResult = 0
     }
     this.connection = connection
     this.seat.isHere = this.owesConfirm = true

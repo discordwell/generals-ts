@@ -4,6 +4,7 @@
 import { blob, exactly, flag, fromBytes, joined, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, withLength, word } from './bytes.ts'
 import { CHANGES } from './line.ts'
 import { MOST, PLACES, PROTOCOL, room, SLOTS } from './protocol.ts'
+import { begun, MOST_OPEN } from './results.ts'
 import { mark, savedState } from './saves.ts'
 import { lengthIn, sumOn } from './streams.ts'
 
@@ -57,6 +58,8 @@ export const keptRoom = record({
   stream: list(record({ key: exactly(16), late: uint, told: list(text(TOKEN), 0xFF) }), 1),
   /** The match that a machine plays for this room, if one does, and who has which ticket. */
   played: list(record({ name: text(40), tickets: list(record({ token: text(TOKEN), ticket: exactly(16) }), 0xFFFF) }), 1),
+  /** Matches of which it is not known yet how they have ended (results.ts). */
+  begun: list(begun, MOST_OPEN),
 })
 export type KeptRoom = ValueOf<typeof keptRoom>
 

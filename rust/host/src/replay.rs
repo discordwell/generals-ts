@@ -19,6 +19,8 @@ pub struct Follower {
     /// So many steps have run.
     pub step: u32,
     stands: BTreeMap<u16, Stand>,
+    /// Who is out, by his slot, and since which step
+    pub fell: BTreeMap<u8, u32>,
     /// A sum was another one.
     pub hasParted: bool,
     /// What is to be seen and heard stays in the world for a door.
@@ -31,7 +33,7 @@ impl Follower {
         let mut game = Game::begin(files, &setup, threads)?;
         // As in Play::new
         game.step(&[]);
-        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false, keepsShown: false, folder: None })
+        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), fell: BTreeMap::new(), hasParted: false, keepsShown: false, folder: None })
     }
     fn advance(&mut self, orders: &[Message]) {
         faults::step(&mut self.game, self.folder.as_deref(), self.step, orders);
@@ -73,6 +75,9 @@ impl Follower {
                 self.advance(&orders)
             }
             Entry::Ran(step) => self.runTo(step),
+            Entry::Fell { step, slot } => {
+                self.fell.entry(slot).or_insert(step);
+            }
             Entry::Sum { step, sum } => {
                 if step < self.step {
                     return Ok(());
@@ -111,6 +116,6 @@ impl Follower {
         self.stands.values().copied().collect()
     }
     pub fn before(&self) -> Before {
-        Before { step: self.step, stands: self.stands(), absent: None, isAlong: false }
+        Before { step: self.step, stands: self.stands(), fell: self.fell.clone(), absent: None, isAlong: false }
     }
 }

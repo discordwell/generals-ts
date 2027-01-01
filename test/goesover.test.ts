@@ -26,6 +26,7 @@ class Machine implements Machines {
   readonly orders: { slot: number; size: number }[] = []
   isOver = false
   readonly areThere = true
+  recordOf(): null { return null }
   readonly canPlayBeside = false
   freeFor(): ReturnType<Machines['freeFor']> { return this.state === null && this.led.length === 0 ? this.free : null }
   along(match: string, _: unknown, settings: string, state: Uint8Array | null): boolean {

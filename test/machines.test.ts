@@ -31,6 +31,11 @@ test('the relay and a machine that plays mean the same', () => {
     toBytes(toMachine, { kind: 'stream', match: 'abc-2', wantsGround: true }), toBytes(fromMachine, { kind: 'ground', match: 'abc-2', bytes: Uint8Array.of(1, 2, 3) }), toBytes(fromMachine, { kind: 'second', match: 'abc-2', names: [{ slot: 7, name: 'Zoë' }], bytes: Uint8Array.of(4, 5) }),
     toBytes(toMachine, { kind: 'along', match: 'abc-2', settings: 'S=HP1:;' }), toBytes(toMachine, { kind: 'frames', match: 'abc-2', bytes: Uint8Array.of(2, 0, 0, 0, 1, 4) }), toBytes(toMachine, { kind: 'leads', setup }),
     toBytes(toMachine, { kind: 'order', match: 'abc-2', slot: 3, bytes: Uint8Array.of(9) }), toBytes(fromMachine, { kind: 'along', match: 'abc-2', frame: 300, words: [{ frame: 280, sum: 0xfedcba98 }, { frame: 300, sum: 1 }] }),
+    toBytes(fromMachine, { kind: 'record', match: 'abc-2', settings: 'US=1;SD=0;S=HP1:;', seconds: 900, how: 'ended', players: [
+      { slot: 0, side: 'America', isLed: false, hasWon: true, out: 0, unitsBuilt: 1, unitsLost: 2, unitsDestroyed: 3, buildingsBuilt: 4, buildingsLost: 5, buildingsDestroyed: 6, earned: 70000 },
+      { slot: 12, side: 'GLA', isLed: true, hasWon: false, out: 1, unitsBuilt: 0, unitsLost: 0, unitsDestroyed: 0, buildingsBuilt: 0, buildingsLost: 0, buildingsDestroyed: 0, earned: 0 },
+    ], recording: [{ name: '1798801234', sum: Uint8Array.from({ length: 32 }, (_, i) => i), size: 300 }] }),
+    toBytes(fromMachine, { kind: 'busy', match: 'abc-2' }),
   ]
   assert.equal(lines.map(bytes => `${hex(bytes)}\n`).join(''), readFileSync(new URL('../rust/host/src/wishes.txt', import.meta.url), 'utf8'))
 })
@@ -72,6 +77,11 @@ class Trial implements Machines {
     return this.areThere
   }
   seat(match: string, _: Uint8Array, name: string, slot?: number): void { this.seats.push(`${match} ${name}${slot === undefined ? '' : ` in ${slot}`}`) }
+  records: NonNullable<ReturnType<Machines['recordOf']>>[] = []
+  recordOf(match: string): ReturnType<Machines['recordOf']> {
+    const at = this.records.findIndex(record => record.match === match)
+    return at < 0 ? null : this.records.splice(at, 1)[0]!
+  }
   armies: Army[] = []
   armiesOf(): readonly Army[] { return this.armies }
   unseat(match: string, ticket: Uint8Array): void { this.unseated.push(`${match} ${hex(ticket)}`) }

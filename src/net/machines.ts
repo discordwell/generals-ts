@@ -5,6 +5,7 @@
 import { blob, exactly, flag, list, message, record, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 import { type Deal, dealt, numberIn as number } from './dealt.ts'
 import { type Army, army, MOST, type Room, type Seat, SLOTS } from './protocol.ts'
+import { COMPUTERS, ending, recording } from './record.ts'
 import { LARGEST_PIECE, names } from './streaming.ts'
 
 /** The place of somebody who only watches. */
@@ -90,11 +91,15 @@ export const fromMachine = message({
   second: { match: text(40), names, bytes: blob(LARGEST_PIECE) },
   /** So many frames it has played along, and the words that it has come to behind some of them, as a page says them. */
   along: { match: text(40), frame: uint, words: list(record({ frame: uint, sum: word }), 1000) },
+  /** It is over, and this is what stays of it. `settings`: by which it was played, which are others than those of the room when it was saved on another day. Said more than once. */
+  record: { match: text(40), settings: text(MOST_SETTINGS), ...ending, recording },
+  /** It does not begin here: another one is played. */
+  busy: { match: text(40) },
 })
 export type ToMachine = ValueOf<typeof toMachine>
 export type FromMachine = ValueOf<typeof fromMachine>
 
-const LEVELS: ReadonlyMap<string | undefined, string> = new Map([['easy', 'E'], ['medium', 'M'], ['hard', 'H'], ['brutal', 'B']])
+const LEVELS: ReadonlyMap<string | undefined, string> = new Map(Object.entries(COMPUTERS).map(([letter, level]) => [level, letter]))
 /** A list of changes as src/engine/changes.ts writes it, and nothing that could be a slot or another setting */
 const SET = /^B\d+\*[\x20-\x39\x3c-\x7e]*$/
 /** Nothing that would end a slot or the line. */
@@ -161,8 +166,10 @@ export interface Machines {
   name(match: string, ticket: Uint8Array, name: string): void
   /** Who had the ticket `was` has another one. Said twice it changes nothing more. */
   again(match: string, was: Uint8Array, ticket: Uint8Array): void
-  /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin. */
-  stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean } | null
+  /** What stays of a match that is over. Null: it has not come yet. Asked for once it is gone. `isOfPage`: the computer of a player has played it for all, and could say what he likes. */
+  recordOf(match: string): (Extract<FromMachine, { kind: 'record' }> & { isOfPage: boolean }) | null
+  /** Null: no machine has said anything of it for a while, or ever. `isRefused`: it does not begin, and with `isFull` only since others were quicker and every place is taken. */
+  stateOf(match: string): { seconds: number; isOver: boolean; back: number; isRefused?: boolean; isFull?: boolean } | null
   /** The armies of its computers, as it has said them last. */
   armiesOf(match: string): readonly Army[]
   /** Whether a room can have Anti-maphack now. */

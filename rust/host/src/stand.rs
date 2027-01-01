@@ -20,6 +20,7 @@ use crate::websocket::{self, Came, Incoming};
 use door::Door;
 use files::{Disk, FileSystem};
 use orders::{Argument, Message};
+use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
@@ -247,6 +248,8 @@ impl Stand {
                 }
                 (None, None, Some(next)) => {
                     let name = next.setup.name.clone();
+                    // So that no other process of the relay begins one here while the map is being read.
+                    ours.tell(&net, Stands { of: name.clone(), ..Default::default() });
                     let (setup, game, before, log) = match self.begin(next) {
                         Ok(it) => it,
                         Err(error) if isOnce => return Err(error),
@@ -290,7 +293,7 @@ impl Stand {
         let begin = |setup: &Setup| Log::begin(&self.save, setup).map_err(|error| error.to_string());
         if let Some(There { frame, rate, world, game }) = there.map(|it| *it) {
             let step = frame * (setup.steps / 30);
-            return self.goOnWith(setup, game, step, rate, world, Vec::new(), true);
+            return self.goOnWith(setup, game, (step, rate, world), BTreeMap::new(), Vec::new(), true);
         }
         if saved.is_empty() {
             let game = Game::begin(&self.files, &setup, self.threads.clone())?;
@@ -298,18 +301,18 @@ impl Stand {
             return Ok((setup, game, None, log));
         }
         let (then, step, rate, bytes) = crate::log::ofAnotherDay(&saved).ok_or("what was saved of it is damaged")?;
+        let fell = crate::log::fallenIn(&saved);
         let setup = Setup { settings: then.settings, steps: then.steps, map: then.map, ..setup };
         let game = Game::begin(&self.files, &setup, self.threads.clone())?;
-        self.goOnWith(setup, game, step, rate, bytes, absent, false)
+        self.goOnWith(setup, game, (step, rate, bytes), fell, absent, false)
     }
-    /// From the state before this step
+    /// From the state before this step, with so many of them in a second. `fell`: who was out already, by his slot, and since which step
     fn goOnWith(
         &self,
         setup: Setup,
         mut game: Game,
-        step: u32,
-        rate: u32,
-        bytes: Vec<u8>,
+        (step, rate, bytes): (u32, u32, Vec<u8>),
+        fell: BTreeMap<u8, u32>,
         absent: Vec<u8>,
         isAlong: bool,
     ) -> Result<(Setup, Game, Option<Before>, Log), String> {
@@ -322,7 +325,10 @@ impl Stand {
         // Without the state on the disk nobody could go on with it after a fault: these orders alone are not the whole match.
         let mut log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
         log.keep(step, &Entry::State { step, rate, stands: Vec::new(), bytes }.write()).map_err(|error| error.to_string())?;
-        Ok((setup, game, Some(Before { step, stands: Vec::new(), absent: Some(absent), isAlong }), log))
+        for (slot, step) in &fell {
+            log.add(&Entry::Fell { step: *step, slot: *slot }.write()).map_err(|error| error.to_string())?
+        }
+        Ok((setup, game, Some(Before { step, stands: Vec::new(), fell, absent: Some(absent), isAlong }), log))
     }
     fn place(&self) -> Place<'_> {
         Place { files: &self.files, folder: &self.save, other: self.other.clone(), isLasting: self.isLasting, isLed: self.isLed }
@@ -426,7 +432,7 @@ impl Stand {
                 own.seat(net, &entry);
                 match entry {
                     Entry::Step { step, stands, .. } if step >= end => own.follower.standLater(stands),
-                    entry if entry.step().is_some_and(|step| step >= end) => {}
+                    entry if !entry.isBefore(end) => {}
                     entry => own.follower.take(entry)?,
                 }
             }
@@ -513,6 +519,7 @@ impl Stand {
                     Heard::Other(event) => drop(own.people.hear(net, event, false)),
                     // Both of them follow, and nobody leads: each of the two has to hear it.
                     Heard::Friend(_) => ours.sendAway(net),
+                    Heard::Wish(Wish::Begin(next)) if next.setup.name != own.follower.setup.name => ours.busy(net, &next.setup.name),
                     Heard::Wish(Wish::End { of }) if of == own.follower.setup.name => {
                         Log::remove(&self.save).map_err(|error| error.to_string())?;
                         return Ok(Followed::Over(None));

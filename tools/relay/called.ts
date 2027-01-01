@@ -30,20 +30,24 @@ export interface Hears {
 export class Called implements Way {
   readonly isHere = false
   private readonly checksum: Buffer
+  private readonly place: number
   private readonly hears: Hears
   private line: WebSocketLine | null = null
   private readonly guests = new Map<string, (line: WebSocketLine) => void>()
   private readonly clock: NodeJS.Timeout
 
-  constructor(checksum: string, hears: Hears) {
+  /** `place`: of a machine that plays several matches each has a line of its own, and says which one it is. */
+  constructor(checksum: string, place: number, hears: Hears) {
     if (!/^[0-9a-f]{64}$/.test(checksum)) throw new Error('call: needs the checksum of a machine, 64 letters, as tools/machine.ts says it')
     this.checksum = Buffer.from(checksum, 'hex')
+    this.place = place
     this.hears = hears
     this.clock = setInterval(() => this.line?.send(Uint8Array.of(THERE)), TELLS).unref()
   }
   /** Whether this is the machine's secret. Then the line is its first one from now on, and an older one is over. */
   takes(line: WebSocketLine, secret: Uint8Array): boolean {
-    if (!timingSafeEqual(createHash('sha256').update(secret).digest(), this.checksum)) return false
+    const [, own = '', place = '0'] = /^([^/]*)(?:\/(\d{1,3}))?$/.exec(Buffer.from(secret).toString('latin1')) ?? []
+    if (!timingSafeEqual(createHash('sha256').update(own, 'latin1').digest(), this.checksum) || Number(place) !== this.place) return false
     const old = this.line
     this.line = line
     old?.close()

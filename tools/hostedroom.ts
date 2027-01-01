@@ -7,6 +7,7 @@
  *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --named          the same, and the page comes by a name, from a web server that only leads to the first relay (--own in tools/relay.ts). It is that server which is killed: nobody may notice, and the guest loads his page again all the same
  * --page           no machine is there, and the page of the host plays the match for both (src/host/machine.ts), after 'rust/x wasm hostpage'
+ * --each           each of the two pages works the match out itself, as is usual in a room for two
  * --original       by the original's rules
  * --one            the room is one for more than eight: nobody chooses it, the relay has a machine play (ONE_RUNS in src/net/runs.ts), and the room says who runs the game
  * --over           each page works the match out, as usual, and while it runs one bit of the guest's game is turned twice (src/net/goesover.ts): the second time the match goes over to the machine, and is played there to its end. It says how long
@@ -32,6 +33,7 @@ import { parseArgs } from 'node:util'
 import { withOurMaps } from '../judge/ourmaps.ts'
 import { findGames } from '../src/browser/page/folders.ts'
 import { BEST } from '../src/browser/page/settings.ts'
+import type { MatchFile } from '../src/net/record.ts'
 import { makeEyes } from './eyes.ts'
 import { shareFiles } from './host/files.ts'
 import { filesIn, serve, writeDist } from './page.ts'
@@ -39,7 +41,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  page: { type: 'boolean', default: false }, dies: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
+  page: { type: 'boolean', default: false }, each: { type: 'boolean', default: false }, dies: { type: 'boolean', default: false }, matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, one: { type: 'boolean', default: false }, over: { type: 'boolean', default: false }, named: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, at: { type: 'string', default: '' }, pass: { type: 'string', default: '' }, browser: { type: 'string', default: '' }, pulse: { type: 'string', default: '' }, crowd: { type: 'string', default: '0' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const { at } = values, root = resolve(import.meta.dirname, '..'), folder = at ? resolve(given) : withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -89,8 +91,8 @@ class Player {
   async play(match: number, army: number, givesUp: boolean, runs = (): void => {}, before: Promise<void> | null = null): Promise<void> {
     const { game, robot } = this
     await robot.sit(army, Math.min(8, 2 + Number(values.crowd)))
-    const isShown = values.over ? await game.ask(() => Engine.PlayedBy.engine !== '' && Engine.G.TheGameEngine!.m_logicElsewhere !== null) : await game.evaluate('guest !== null && guest.twins.count > 0')
-    this.say(`match ${match} runs, ${isShown ? values.over ? 'and each page works it out' : 'and a machine plays it' : 'AND NOT AS IT SHOULD'}`)
+    const isShown = values.over || values.each ? await game.ask(() => Engine.PlayedBy.engine !== '' && Engine.G.TheGameEngine!.m_logicElsewhere !== null) : await game.evaluate('guest !== null && guest.twins.count > 0')
+    this.say(`match ${match} runs, ${isShown ? values.over || values.each ? 'and each page works it out' : 'and a machine plays it' : 'AND NOT AS IT SHOULD'}`)
     if (!isShown) process.exitCode = 1
     runs()
     await this.shot(`${match}-begins`)
@@ -227,13 +229,13 @@ try {
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
   // It shows what the room says, so it is ticked only when the relay has answered, and that may take a moment.
   if (values.one) await first.game.ask(() => Engine.G.TheLAN!.RequestMap([...Engine.G.TheMapCache!].find(([, { m_numStarts, m_isMultiplayer }]) => m_isMultiplayer && m_numStarts > 8)![0]))
-  for (let tries = 0; !values.one && !values.over && !(await first.game.ask(() => Engine.G.TheLAN!.isHosted())); ++tries) {
+  for (let tries = 0; !values.one && !values.over && !values.each && !(await first.game.ask(() => Engine.G.TheLAN!.isHosted())); ++tries) {
     if (tries > 4) throw new Error('the box Anti-maphack does not stay ticked')
     await box.click({ timeout: 20_000 })
     await sleep(4000)
   }
-  if (!values.over) await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
-  if (values.over) await first.game.ask(() => Engine.G.TheLAN!.RequestGameSetting('rules', Engine.RULES_LARGE_BATTLES))
+  if (!values.over && !values.each) await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
+  if (values.over || values.each) await first.game.ask(() => Engine.G.TheLAN!.RequestGameSetting('rules', Engine.RULES_LARGE_BATTLES))
   else if (!values.one) console.log('the box Anti-maphack is ticked, and both see it')
   else for (const player of players) {
     const { game, name } = player
@@ -290,6 +292,12 @@ try {
     await first.until('the guest back', isThere, 120)
     console.log('the guest has loaded his page again from a dead address, and is back in his place')
   }
+  // What the host can save of his evening: each match once, won by who did not give up.
+  const resultsOf = ({ game }: Player): Promise<MatchFile[]> => game.page.evaluate(() => JSON.parse(localStorage.getItem('results') ?? '[]') as MatchFile[])
+  const played = Number(values.matches) + Number(values.buttons)
+  await first.until(`a result of each of ${played} matches`, async () => (await resultsOf(first)).length >= played, 60)
+  for (const { number, map, seconds, ended, players, saidBy, recording } of await resultsOf(first)) console.log(`result ${number}: ${map}, ${seconds} s, ${ended}, ${players.map(({ name, computer, army, won, out }) => `${name ?? computer} (${army}) ${won ? 'won' : out === null ? 'lost' : `out after ${out} s`}`).join(', ')}; said by ${saidBy.who}, ${saidBy.same}:${saidBy.otherwise}; ${recording ? `recording ${recording.name}, ${recording.bytes} bytes` : 'no recording'}`)
+  if ((await resultsOf(first)).some(({ ended, players }) => ended === 'won' && !players[0]!.won) || (await resultsOf(second)).length > 0 || (await resultsOf(first)).length !== played) throw new Error('these are not the results of these matches')
   for (const player of players) player.say(`he has read at the upper edge: ${(await player.game.page.evaluate(() => [...(window as unknown as { read?: Set<string> }).read ?? []])).join(' | ') || 'nothing'}`)
   console.log('yes: all matches were played to the score, in one room')
 } catch (error) {

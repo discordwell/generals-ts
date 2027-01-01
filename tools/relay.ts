@@ -42,6 +42,8 @@ export interface Count {
   up: number
   down: number
 }
+/** For how many matches the machines that play have room at once, and for how many more now. Each process sees the same ones. */
+export interface Places { all: number; free: number }
 export type ToVersion =
   /** With a connection. `head` is what has been read from it. */
   | { kind: 'visit'; head: string }
@@ -55,7 +57,7 @@ export type ToVersion =
   | { kind: 'rooms'; from: string; rooms: Told[] }
   /** It answers with 'seen'. */
   | { kind: 'look' }
-export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count } | { kind: 'rooms'; rooms: Told[] }
+export type FromVersion = { kind: 'ready' } | { kind: 'count'; count: Count; places?: Places } | { kind: 'rooms'; rooms: Told[] }
   /** All guests come from one address, whose limits they share. */
   | { kind: 'shared'; why: string }
   | { kind: 'seen'; seen: RoomsSeen }
@@ -202,6 +204,7 @@ class Worker {
   readonly startedAt: number = Date.now()
   count: Count = { rooms: 0, players: 0, watchers: 0, memory: 0, processor: 0, up: 0, down: 0 }
   heardAt: number = Date.now()
+  places: Places | undefined
   private isRetired = false
   /** Pages that it has handed out since its last word. */
   visits: number = 0
@@ -225,6 +228,7 @@ class Worker {
       this.heardAt = Date.now()
       if (message.kind !== 'count') return
       this.count = { ...message.count, memory: ownMemory(this.child.pid!) ?? message.count.memory }
+      this.places = message.places
       this.visits = 0
     })
   }
@@ -489,7 +493,8 @@ export class Front {
     return versions
   }
   private health(): object {
-    return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), ...this.numbers(), versions: this.versions }
+    const places = this.newest?.workers.filter(({ places }) => places).sort((a, b) => b.heardAt - a.heardAt)[0]?.places
+    return { commit: this.newest?.commit ?? null, ...(this.warning && { warning: this.warning }), ...this.numbers(), ...(places && { matches: places }), versions: this.versions }
   }
   /** With names of people and codes of rooms: only for whoever knocks at the door of this machine. */
   async seen(): Promise<RelaySeen> {

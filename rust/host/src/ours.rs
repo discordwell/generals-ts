@@ -3,6 +3,7 @@
 use crate::along::{Came, There};
 use crate::bytes::*;
 use crate::form::Ticket;
+use crate::log::Past;
 use crate::net::{Event, Link, Net, Number};
 use crate::setup::{MOST_TEXT, Setup};
 use crate::{SPARE, STEER};
@@ -224,6 +225,74 @@ fn cameTo(of: &str, Came { frame, words }: &Came) -> Vec<u8> {
     std::mem::take(&mut to.0)
 }
 
+/// How a match has ended
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum How {
+    /// One side is left.
+    Won,
+    /// The host has ended it.
+    Ended,
+    /// Nobody was there any more.
+    Left,
+}
+/// One who took part in it, by his slot and not by his name
+#[derive(Clone, Debug, PartialEq)]
+pub struct Row {
+    pub slot: u8,
+    /// His army, as the files call it
+    pub side: String,
+    /// At the end a computer led it.
+    pub isLed: bool,
+    pub hasWon: bool,
+    /// The second in which he was out
+    pub out: Option<u32>,
+    /// Units built, lost and destroyed, the same of buildings, and what he has earned
+    pub numbers: [u32; 7],
+}
+/// What stays of a match that is over: src/net/record.ts has the same form.
+pub struct Record {
+    pub seconds: u32,
+    pub how: How,
+    /// Without the seed
+    pub settings: String,
+    pub players: Vec<Row>,
+    /// What was ordered in it lies on this machine.
+    pub past: Option<Past>,
+}
+impl Record {
+    fn write(&self, of: &str) -> Vec<u8> {
+        let to = &mut Writer::default();
+        to.byte(7);
+        to.text(of);
+        to.text(&self.settings);
+        to.uint(self.seconds);
+        to.byte(self.how as u8);
+        to.uint(self.players.len() as u32);
+        for Row { slot, side, isLed, hasWon, out, numbers } in &self.players {
+            to.uint(u32::from(*slot));
+            to.text(side);
+            to.flag(*isLed);
+            to.flag(*hasWon);
+            to.uint(out.map_or(0, |it| it + 1));
+            numbers.iter().for_each(|it| to.uint(*it))
+        }
+        to.uint(u32::from(self.past.is_some()));
+        if let Some(Past { name, sum, size }) = &self.past {
+            to.text(name);
+            to.put(sum);
+            to.uint(*size)
+        }
+        std::mem::take(&mut to.0)
+    }
+}
+/// This one does not begin here: another one is played.
+fn busy(of: &str) -> Vec<u8> {
+    let to = &mut Writer::default();
+    to.byte(8);
+    to.text(of);
+    std::mem::take(&mut to.0)
+}
+
 /// This match does not begin: its map is broken, or asks for something that the rules do not have.
 fn cannot(of: &str) -> Vec<u8> {
     let to = &mut Writer::default();
@@ -379,6 +448,12 @@ impl Ours {
     pub fn came(&self, net: &Net, of: &str, came: &Came) {
         net.send(self.known(Kind::Relay).map(|link| (link, cameTo(of, came))))
     }
+    pub fn record(&self, net: &Net, of: &str, record: &Record) {
+        net.send(self.known(Kind::Relay).map(|link| (link, record.write(of))))
+    }
+    pub fn busy(&self, net: &Net, of: &str) {
+        net.send(self.known(Kind::Relay).map(|link| (link, busy(of))))
+    }
     pub fn cannot(&self, net: &Net, of: &str) {
         net.send(self.known(Kind::Relay).map(|link| (link, cannot(of))))
     }
@@ -457,6 +532,14 @@ mod tests {
         ];
         along.iter().enumerate().for_each(|(i, wish)| assert_eq!(Wish::read(&line(19 + i)).as_ref(), Ok(wish)));
         assert_eq!(cameTo("abc-2", &Came { frame: 300, words: vec![(280, 0xfedc_ba98), (300, 1)] }), line(23));
+        let players = vec![
+            Row { slot: 0, side: "America".into(), isLed: false, hasWon: true, out: None, numbers: [1, 2, 3, 4, 5, 6, 70000] },
+            Row { slot: 12, side: "GLA".into(), isLed: true, hasWon: false, out: Some(0), numbers: [0; 7] },
+        ];
+        let past = Past { name: "1798801234".into(), sum: std::array::from_fn(|i| i as u8), size: 300 };
+        let record = Record { seconds: 900, how: How::Ended, settings: "US=1;SD=0;S=HP1:;".into(), players, past: Some(past) };
+        assert_eq!(record.write("abc-2"), line(24));
+        assert_eq!(busy("abc-2"), line(25));
         assert_eq!(Wish::read(&line(3)), Err(Malformed))
     }
 }

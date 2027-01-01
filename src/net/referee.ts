@@ -13,6 +13,8 @@ export interface Referee {
   sums(): readonly { frame: number; sum: number }[]
   /** Its whole state behind this frame, where a mark in the stream has asked for it. Null: not yet. */
   state(frame: number): { readonly sum: number; readonly bytes: Uint8Array } | null
+  /** The slots of those who have won, when it is over and it has said so */
+  readonly winners: readonly number[] | null
   /** It plays no more, or could not begin. */
   readonly isGone: boolean
   /** The game is over, or has to do without it. */

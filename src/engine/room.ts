@@ -37,7 +37,9 @@ import { runnerOf } from '../net/runs.ts'
 import { cleanLine } from '../net/words.ts'
 import type { Looker } from '../net/looker.ts'
 import { type Army, type Closed, CREW, FILM, isSameWaiting, PARTS, ANTI_MAPHACK, COLORS, FIXED, FRAMES_PER_SECOND, GAME, isStopped, LATECOMERS, letsLatecomersPlay, LISTED, MOST as NET_MOST, NEAR, type Main, OTHER_GAME, type Room, ROOM_ON_MAP, SLOTS, slotsIn, type Seat, STARTS, TEAMS, THEN_SAYS, USUAL_SLOTS, type Waiting, WATCHING } from '../net/protocol.ts'
+import type { Ending } from '../net/record.ts'
 import { colourEach, onDark } from './manycolours.ts'
+import { MatchEnd } from './matchend.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -319,6 +321,8 @@ export class LANRoom {
   private m_setup: Room | null = null
   private m_played: Lobby['played'] = null
   private m_isOver = false
+  /** Of the match that this page works out */
+  private m_end: MatchEnd | null = null
   private m_isLost = false
   /** The same of the line to the machine that plays the match for all. */
   private m_isMatchLost = false
@@ -430,6 +434,7 @@ export class LANRoom {
     if (room.main && room.phase === 'room' && this.AmIHost() && LANGameOptionsMenuFile.parentLanGameOptions) this.fitMap()
     this.lookForArmies(old, room)
     if (this.hasArmy()) this.m_livedUntil = G.TheGameLogic!.getFrame()
+    if (room.me < SLOTS && this.m_end && G.TheNetwork?.isInGame() && this.m_currentGame.isGameInProgress()) this.tellEnd(this.m_end.look(room))
     // Whether he has got it is said beside the game, which begins anew either way.
     if (this.m_wants !== null && room.me !== this.m_wants && this.m_lobby.armies === null && room.phase !== 'room') return
     this.m_wants = null
@@ -1253,6 +1258,7 @@ export class LANRoom {
   OnGameStart(setup: Room): void {
     const { m_currentGame: game } = this
     this.m_setup = setup
+    this.m_end = new MatchEnd(setup.game)
     this.fillGame(setup)
     this.writePreferences()
     game.setSeed(setup.seed)
@@ -1352,6 +1358,7 @@ export class LANRoom {
     const isUnderWay = this.worksOut(room), detach = (): void => G.TheNetwork?.detach()
     if (!isUnderWay) detach() // He may have watched this match so far, and has the army of a computer now.
     this.m_setup = null
+    this.m_end = null
     this.fillGame(room)
     this.writePreferences()
     this.m_without = null
@@ -1469,8 +1476,13 @@ export class LANRoom {
   OnEvent(event: LineEvent): void {
     if (event.kind === 'chat') this.OnChat(event.slot, event.name, event.text)
     else if (event.kind === 'differs') this.say('Your game went another way than the others\'.')
-    else if (event.kind === 'over') this.QuitGame()
+    else if (event.kind === 'over') {
+      if (this.m_end && this.m_room && this.m_room.me < SLOTS) this.tellEnd(this.m_end.ends(this.m_room))
+      this.QuitGame()
+    }
   }
+  /** For the record of the host */
+  private tellEnd(ending: Ending | null): void { if (ending) this.m_lobby.tell({ kind: 'ends', game: this.m_end!.game, ...ending }) }
 
   OnChat(place: number, name: string, text: string): void {
     const slot = this.m_currentGame.getSlot(place)

@@ -33,6 +33,20 @@ A mod with other rules or models that lies in these folders is left out, as in e
 
 Whoever [hosts](hosting.md) at home gives the same two words in the environment, `MACHINES` and `MACHINES_KEY` (the key itself), before he starts the download.
 
+**Several matches on one machine.** Each match has a program of its own, and a machine can have several of them:
+
+```
+node tools/machine.ts up A B --places 8 --relay https://RELAY     # eight on each. Those of B stand by for those of A, one by one
+node tools/relay.ts 8080 --machines=call:CHECKSUM*8+call:CHECKSUM*8
+```
+
+- systemd gives each program a group of its own with a limit ([tools/machine/places.sh](../tools/machine/places.sh)): twice its even share of the processors, two at least, and its share of nine tenths of the memory, at most 4 GB. `--processors` and `--memory` say other limits. When all have much to do at once each gets as much as the others.
+- One that falls takes no other with it. It starts again by itself and goes on with its match from what lies in its own folder, also when its memory has run out.
+- The next match gets the machine on which the fewest run, and those that stand by count too. When another process of the relay, or another relay, was quicker by a moment, the program says that it is busy and the match gets another place. Where all are taken the room reads "No machine is free to play the match."
+- `/health` of the relay says for how many matches there is room and how many more can begin now: `"matches": {"all": 8, "free": 5}`.
+- **More than eight players** get a machine only where one program has it for itself, and as soon as one machine is shared the others are kept for them: with `--machines=ws://A,ws://B*8` the large match of an evening finds A free, whatever is played on B.
+- A machine behind one address with TLS has one place. Where it shall have several it calls the relay, as above.
+
 **A machine that opens nothing.** Where nobody from outside may come to the machine that plays, it calls the relay itself:
 
 ```
@@ -188,6 +202,45 @@ rust/x run host again log=save-past/1798801234 watchers=2      # says the ticket
 ```
 
 `node tools/play.ts FOLDER --match ws://ADDRESS:PORT/play,TICKET` opens a page that watches it.
+
+## What stays of a match
+
+Of each match that is over there is one record: who played with which army, on which map and by which rules, how it ended, when each fell, and how long it was. The host finds it behind "More", "Results", for a day, and can save all of an evening as one file. It has the same form whoever has worked the match out (`src/net/record.ts`):
+
+```
+{
+  "form": 1,
+  "matches": [{
+    "began": "2027-01-02T20:14:05Z", "number": 3, "seconds": 1834,
+    "ended": "won",
+    "map": "maps/NAME",
+    "rules": { "version": "optimized", "cash": 10000, "superweapons": "all" },
+    "players": [
+      { "place": 1, "name": "Fred", "army": "SIDE", "team": 1, "won": true, "out": null, "unitsBuilt": 210, "unitsLost": 90, "unitsDestroyed": 150, "buildingsBuilt": 31, "buildingsLost": 2, "buildingsDestroyed": 24, "earned": 98000 },
+      { "place": 2, "computer": "hard", "army": "SIDE", "team": 2, "won": false, "out": 1833, ... }
+    ],
+    "saidBy": { "who": "machine", "same": 1, "otherwise": 0 },
+    "recording": { "name": "1798801234", "sha256": "...", "bytes": 412034 }
+  }]
+}
+```
+
+| | |
+|---|---|
+| `number` | the how manieth match of its room |
+| `ended` | `won`: one side was left. `ended`: the host has ended it. `left`: nobody was there any more. `unclear`: the computers of the players have come to different ends, and nobody is named as winner |
+| `rules` | also `changes` (Pro Rules), `reach`, `balance` (the name of a balance set) and `pack`, where there are any. `superweapons`: `all`, or how many of each somebody may have |
+| `army` | as the game's files call the side, also where chance has chosen it |
+| `won` | he has, or his allies have |
+| `out` | the second in which he was out, or null |
+| `ledByComputer` | at the end a computer led the army of this person |
+| `saidBy` | `machine`: one that plays for all. `page`: the computer of a player that has played it for all. `referee`: [one](multiplayer.md#the-engine-in-rust) that has worked it out too. `players`: each page, and so many said the `same` and something `otherwise` |
+| `recording` | what was ordered in it, on the machine that has played it: the folder in `save-past` and the checksum of the file `match` in it. Null where no machine has, and for what was over within a minute |
+
+- **No name is on its way from a machine.** The machine says the record by places (`record` in `src/net/machines.ts`), and the relay, which knows who sat there, puts the names in. It gives it to the page of the host and to nobody else.
+- **The relay keeps it with the room,** also when it starts again, and forgets it with the room.
+- **Where each page works the match out** they say how it ended as soon as one side is left, or when the host ends it, and what most of them say counts. Where there is a referee his word counts before theirs.
+- When the host has the match go on from an earlier moment the record of how it had ended goes, and the match that goes on gets one.
 
 ## What lies on the machine
 

@@ -36,6 +36,7 @@ class Playing implements Referee {
   private heard: Buffer[] = []
   private size = 0
   isGone = false
+  winners: readonly number[] | null = null
 
   constructor(port: number, name: string, settings: string, slots: number, folder: string | null, tell: (line: string) => void) {
     this.name = name
@@ -107,6 +108,7 @@ class Playing implements Referee {
       writeFileSync(join(this.folder, `${this.name}.game`), bytes.subarray(1 + count))
       writeFileSync(join(this.folder, `${this.name}.json`), JSON.stringify({ winners, seconds: Math.round(this.frame / 30) }))
     }
+    this.winners = winners
     this.isGone = true
     this.line.end()
   }

@@ -76,7 +76,7 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
     }
   })
   setInterval(() => {
-    say({ kind: 'count', count: count() })
+    say({ kind: 'count', count: count(), ...(machines && { places: machines.places }) })
     if (relay.isRetired && relay.counts.rooms === 0) exit()
   }, 5000)
   say({ kind: 'ready' })

@@ -7,7 +7,7 @@ use crate::late::{Late, Turn as LateTurn};
 use crate::letters::{Done, Letters, Made, Moment, Shared, Turn};
 use crate::log::{Entry, Log, Stand};
 use crate::net::{Event, Net, Number};
-use crate::ours::{Heard, Next, Ours, Stands, Wish};
+use crate::ours::{Heard, How, Next, Ours, Record, Stands, Wish};
 use crate::people::{Due, People, Person, Said};
 use crate::rate::{Behind, FEW, Load};
 use crate::setup::{self, Setup};
@@ -16,7 +16,7 @@ use door::{Door, Limit, Viewer, Who};
 use files::FileSystem;
 use orders::{Argument, Message};
 use scripts::{MSG_HAND_BACK, MSG_TAKE_OVER};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::mpsc::RecvTimeoutError;
 use std::sync::{Arc, RwLock};
@@ -41,6 +41,9 @@ const PAUSES: u32 = 2;
 const WAITS_AGAIN: Duration = Duration::from_secs(10);
 /// For so long the match is still there when it is over, for those whose line has just broken off.
 const LINGERS: Duration = Duration::from_secs(60);
+/// So long after its end the relay hears how it went, when all have their score, and as often again: its line may just have broken off.
+const RECORDS: Duration = Duration::from_secs(1);
+const RECORDS_AGAIN: Duration = Duration::from_secs(10);
 /// With nobody there it ends after so long: a house may have no line for a while, or no power.
 pub const ALONE: Duration = Duration::from_secs(1800);
 /// Lines of chat at once, and seconds until there is one more
@@ -194,8 +197,12 @@ pub struct Play {
     isLasting: bool,
     /// When it has been asked last whether it leads
     askedAt: Instant,
-    /// Of each slot the second in which he was out
-    outAt: Vec<Option<u32>>,
+    /// Who is out, by his slot, and since which step
+    fell: BTreeMap<u8, u32>,
+    /// How it ended, until the relay has been told, and what that was
+    owes: Option<How>,
+    record: Option<Record>,
+    saidAt: Instant,
     /// Until then the relay wants to hear each second, for the window of a stream.
     streamsUntil: Option<Instant>,
     pub watch: Watch,
@@ -228,9 +235,12 @@ pub struct Place<'a> {
     pub isLed: bool,
 }
 /// A match that another machine, or this program before it ended, has brought so far
+#[derive(Default)]
 pub struct Before {
     pub step: u32,
     pub stands: Vec<Stand>,
+    /// Who was out already, by his slot, and since which step
+    pub fell: BTreeMap<u8, u32>,
     /// It was saved, and begins on another day: these slots are of people who have not come, and all others are waited for as at the beginning of any match.
     pub absent: Option<Vec<u8>>,
     /// Its people are on the way from their own engines: the clock waits for more than half of them and no longer.
@@ -259,6 +269,7 @@ impl Play {
             seat.is = Is::Computer
         }
         let mut told = vec![None; seats.len()];
+        let fell = before.as_ref().map_or_else(BTreeMap::new, |it| it.fell.clone());
         let isNew = before.is_none();
         let (step, gathers) = before.as_ref().map_or((0, true), |it| (it.step, it.absent.is_some() && !it.isAlong));
         for stand in before.into_iter().flat_map(|it| it.stands) {
@@ -301,7 +312,10 @@ impl Play {
         let phase = if gathers { Phase::Gathering { since: now } } else { Phase::Playing };
         Play {
             watch: Watch::new(setup.steps, &net),
-            outAt: vec![None; game.players.len()],
+            fell,
+            owes: None,
+            record: None,
+            saidAt: now,
             streamsUntil: None,
             net,
             ours,
@@ -400,6 +414,12 @@ impl Play {
             {
                 break;
             }
+            if let Phase::Over { since } = self.phase
+                && since.elapsed() > RECORDS
+                && (self.owes.is_some() || self.saidAt.elapsed() > RECORDS_AGAIN)
+            {
+                self.sayRecord()
+            }
             if let Some(step) = self.back.take() {
                 match self.goesBack(step) {
                     Ok(Some(before)) => {
@@ -410,7 +430,13 @@ impl Play {
                     Err(error) => self.watch.say(&format!("it cannot go back: {error}")),
                 }
             }
-            if self.isEnded || self.aloneSince.is_some_and(|since| since.elapsed() > ALONE) {
+            if self.isEnded {
+                break;
+            }
+            if self.aloneSince.is_some_and(|since| since.elapsed() > ALONE) {
+                if self.phase == Phase::Playing {
+                    self.owes = Some(How::Left)
+                }
                 break;
             }
             let here = self.people.all.iter().filter(|it| it.isHere()).count() as u32;
@@ -435,6 +461,9 @@ impl Play {
             }
         }
         self.finishSaving();
+        if self.owes.is_some() {
+            self.sayRecord()
+        }
         self.write(&Entry::End);
         for who in 0..self.people.all.len() {
             self.people.end(&self.net, who, Closed::Over)
@@ -472,7 +501,8 @@ impl Play {
         let mut all = vec![(link, Entry::Begin(self.setup.clone()).write())];
         if self.step > 0 {
             let stands = self.told.iter().flatten().copied().collect();
-            all.push((link, Entry::State { step: self.step, rate: self.game.rate(), stands, bytes: self.game.state() }.write()))
+            all.push((link, Entry::State { step: self.step, rate: self.game.rate(), stands, bytes: self.game.state() }.write()));
+            all.extend(self.fell.iter().map(|(slot, step)| (link, Entry::Fell { step: *step, slot: *slot }.write())))
         }
         self.net.send(all);
         self.watch.say("the second machine is here")
@@ -541,9 +571,12 @@ impl Play {
                 let order = self.game.players.get(usize::from(slot)).copied().flatten().and_then(|player| orders::fromBytes(&self.game.rules, player, &bytes));
                 self.orders.extend(order)
             }
+            // Another process of the relay has not heard yet that one is played here. Said twice it is the same one.
+            Wish::Begin(next) if next.setup.name != self.setup.name => self.ours.busy(&self.net, &next.setup.name),
+            Wish::Along { of, .. } if of != self.setup.name => self.ours.busy(&self.net, &of),
             Wish::Save { of } if of == self.setup.name && self.phase == Phase::Playing => {
                 let bytes = crate::log::forAnotherDay(&self.setup, self.step, self.game.rate(), self.game.state());
-                self.ours.give(&of, self.step / self.setup.steps, bytes)
+                self.ours.give(&of, self.step / self.setup.steps, crate::log::withFallen(bytes, &self.fell))
             }
             Wish::Seat { of, ticket, name } if of == self.setup.name => self.sit(setup::Seat { ticket, slot: WATCHER, name }),
             Wish::Sit { of, ticket, name, slot } if of == self.setup.name => {
@@ -636,11 +669,12 @@ impl Play {
             ground: self.ground(),
         };
         let isLate = self.seats[who].isLate;
+        let outAt = self.outAt();
         let person = &mut self.people.all[who];
         person.tellSetup(&setup);
         // His own army's: that of others is told at the end.
         if self.seats[who].is == Is::Out
-            && let Some(score) = self.game.scores(&self.outAt).iter().find(|it| it.slot == person.slot)
+            && let Some(score) = self.game.scores(&outAt).iter().find(|it| it.slot == person.slot)
         {
             person.tell(&News::Score(score))
         }
@@ -671,7 +705,7 @@ impl Play {
         }
     }
     fn tellScore(&mut self, who: usize) {
-        let news = News::Over { seconds: self.step / self.setup.steps, scores: &self.game.scores(&self.outAt) };
+        let news = News::Over { seconds: self.step / self.setup.steps, scores: &self.game.scores(&self.outAt()) };
         self.people.all[who].tell(&news)
     }
     fn ground(&self) -> Ground {
@@ -780,8 +814,6 @@ impl Play {
                 continue;
             };
             if self.game.isDefeated(player) {
-                let slot = usize::from(self.people.all[who].slot);
-                self.outAt[slot].get_or_insert(self.step / self.setup.steps);
                 self.becomes(who, Is::Out);
                 self.looksOn(who);
                 continue;
@@ -974,6 +1006,7 @@ impl Play {
             let names: Vec<_> = self.setup.seats.iter().filter(|it| it.slot != WATCHER).map(|it| (it.slot, it.name.clone())).collect();
             self.ours.second(&self.net, &self.setup.name, &names, &second)
         }
+        self.noteFallen(step);
         if self.game.isOver() && self.phase == Phase::Playing {
             self.ends()
         }
@@ -996,8 +1029,46 @@ impl Play {
     fn ends(&mut self) {
         self.phase = Phase::Over { since: Instant::now() };
         self.watch.say("the match is over");
-        let scores = self.game.scores(&self.outAt);
-        self.tellAll(&News::Over { seconds: self.step / self.setup.steps, scores: &scores })
+        let scores = self.game.scores(&self.outAt());
+        self.tellAll(&News::Over { seconds: self.step / self.setup.steps, scores: &scores });
+        self.owes = Some(if self.game.isOver() { How::Won } else { How::Ended })
+    }
+    /// Who is out since this step
+    fn noteFallen(&mut self, step: u32) {
+        let isNew = |(slot, player): (usize, &Option<u8>)| {
+            let slot = slot as u8;
+            (player.is_some_and(|it| self.game.isDefeated(it)) && !self.fell.contains_key(&slot)).then_some(slot)
+        };
+        let all: Vec<u8> = self.game.players.iter().enumerate().filter_map(isNew).collect();
+        for slot in all {
+            self.fell.insert(slot, step);
+            self.write(&Entry::Fell { step, slot })
+        }
+    }
+    /// Of each slot the second in which he was out
+    fn outAt(&self) -> Vec<Option<u32>> {
+        (0..self.game.players.len()).map(|slot| self.fell.get(&(slot as u8)).map(|step| step / self.setup.steps)).collect()
+    }
+    /// What stays of the match goes to the relay. Nobody's name is in it: who sat where the relay knows.
+    fn sayRecord(&mut self) {
+        if self.script.is_some() {
+            return;
+        }
+        if let Some(how) = self.owes.take() {
+            let past = self.log.as_ref().and_then(|log| match Log::keepPast(log.folder()) {
+                Ok(past) => past,
+                Err(error) => {
+                    self.watch.say(&format!("nothing stays of this match: {error}"));
+                    None
+                }
+            });
+            let players = self.game.rows(&self.outAt());
+            self.record = Some(Record { seconds: self.step / self.setup.steps, how, settings: self.setup.openSettings(), players, past })
+        }
+        self.saidAt = Instant::now();
+        if let Some(record) = &self.record {
+            self.ours.record(&self.net, &self.setup.name, record)
+        }
     }
     /// The game as it was before this step, and everybody as he is now: his page has said what it has said. They come again, as when the other machine has gone on with the match.
     fn goesBack(&mut self, step: u32) -> Result<Option<Before>, String> {
@@ -1005,6 +1076,7 @@ impl Play {
         let Some(log) = &mut self.log else { return Ok(None) };
         let Some(Entry::State { step, rate, stands: then, bytes }) = log.back(step).map_err(|error| error.to_string())? else { return Ok(None) };
         self.game.take(&bytes, rate)?;
+        self.fell.retain(|_, at| *at < step);
         self.changed();
         let isComputers = |who: u16| self.setup.seats.get(usize::from(who)).is_some_and(|it| self.game.isComputers(usize::from(it.slot)));
         let isThen = |who: u16| then.iter().find(|it| it.who == who).map_or(if isComputers(who) { Is::Computer } else { Is::Here }, |it| it.is);
@@ -1012,7 +1084,7 @@ impl Play {
         self.ours.sendAway(&self.net);
         (0..self.people.all.len()).for_each(|who| self.people.end(&self.net, who, Closed::Later));
         self.watch.say(&format!("goes back to second {}", step / self.setup.steps));
-        Ok(Some(Before { step, stands, absent: None, isAlong: false }))
+        Ok(Some(Before { step, stands, fell: std::mem::take(&mut self.fell), absent: None, isAlong: false }))
     }
     /// Of whom something has changed since the log has heard of him last
     fn changed(&mut self) -> Vec<Stand> {

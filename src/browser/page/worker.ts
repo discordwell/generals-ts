@@ -55,6 +55,7 @@ import { PackSeat } from './packseat.ts'
 import type { SaidBefore } from './packwork.ts'
 import { type BeginStory, StorySeat } from './story.ts'
 import { fetchRecording, sendRecording } from './recording.ts'
+import { type Result, toFile } from '../../net/record.ts'
 import { FRAMES_PER_SECOND, PASS, SLOTS, type Waiting } from '../../net/protocol.ts'
 import { CrewSeat } from './crewseat.ts'
 import { ManySeats } from './manyseats.ts'
@@ -604,6 +605,7 @@ function tellRoom(): void {
   hosts.look(room && !isBeside ? room.code : '')
   tellBeside(isPlaying)
   tellStream()
+  tellResults()
   const isDecided = isPlaying && (G.TheVictoryConditions!.isLocalAlliedVictory() || G.TheVictoryConditions!.isLocalAlliedDefeat())
   if (isDecided && !wasDecided) G.TheRecorder!.recordedSoFar()
   wasDecided = isDecided
@@ -615,6 +617,15 @@ function tellRoom(): void {
   if (text === told) return
   told = text
   link.send('room', now)
+}
+
+/** Those that the page has, each another object after a change */
+let toldResults: readonly Result[] = []
+function tellResults(): void {
+  const { results = toldResults } = G.TheLAN?.m_lobby ?? {}
+  if (results === toldResults) return
+  for (const result of results) if (!toldResults.includes(result)) link.send('result', { match: toFile(result), isTakenBack: result.isTakenBack })
+  toldResults = results
 }
 
 let toldStream: unknown = null

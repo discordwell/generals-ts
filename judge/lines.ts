@@ -311,6 +311,7 @@ export class Seeing implements Referee {
   /** In this frame something goes wrong in this machine. */
   partsAt = Infinity
   isGone = false
+  winners: readonly number[] | null = null
   ended: 'over' | 'wrong' | null = null
 
   constructor(slots: number) {

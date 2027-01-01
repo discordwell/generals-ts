@@ -65,6 +65,7 @@ mod shrink;
 mod stand;
 #[cfg(test)]
 mod strange;
+mod sum;
 #[cfg(test)]
 mod tests;
 mod watch;
@@ -244,7 +245,7 @@ fn again(words: &Words) -> Result<(), String> {
         Some(log::Entry::State { step, rate, bytes, .. }) => {
             game.step(&[]);
             game.take(&bytes, rate)?;
-            Some(play::Before { step, stands: Vec::new(), absent: None, isAlong: false })
+            Some(play::Before { step, ..Default::default() })
         }
         _ => None,
     };

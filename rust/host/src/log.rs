@@ -4,7 +4,9 @@ use crate::bytes::*;
 use crate::disk::{self, File};
 use crate::form::{Is, NOBODY, Ticket};
 use crate::setup::{Seat, Setup};
+use crate::sum::sha256;
 use orders::{Argument, Message};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The longest entry: a state
@@ -61,6 +63,11 @@ pub enum Entry {
         step: u32,
         rate: u32,
     },
+    /// Whoever plays in this slot is out since this step.
+    Fell {
+        step: u32,
+        slot: u8,
+    },
     /// Only between two machines: the second one has kept the state before this step
     Kept(u32),
     /// and the first one wants it.
@@ -83,9 +90,16 @@ impl Entry {
             | Entry::Name(_)
             | Entry::Back(_)
             | Entry::Again { .. }
+            | Entry::Fell { .. }
             | Entry::Kept(_)
             | Entry::Wants(_) => None,
         }
+    }
+}
+impl Entry {
+    /// Whether it is still so when the match goes back to before this step
+    pub fn isBefore(&self, step: u32) -> bool {
+        if let Entry::Fell { step: at, .. } = self { *at < step } else { self.step().is_none_or(|it| it < step) }
     }
 }
 fn rate(from: &mut &[u8]) -> Read<u32> {
@@ -176,6 +190,11 @@ impl Entry {
                 to.uint(*step);
                 to.uint(*rate)
             }
+            Entry::Fell { step, slot } => {
+                to.byte(14);
+                to.uint(*step);
+                to.byte(*slot)
+            }
         }
         std::mem::take(&mut to.0)
     }
@@ -204,6 +223,7 @@ impl Entry {
             11 => Entry::Wants(uint(from)?),
             12 => Entry::Again { was: exactly(from)?, ticket: exactly(from)? },
             13 => Entry::Rate { step: uint(from)?, rate: rate(from)? },
+            14 => Entry::Fell { step: uint(from)?, slot: byte(from)? },
             _ => return Err(Malformed),
         };
         if from.is_empty() { Ok(entry) } else { Err(Malformed) }
@@ -282,14 +302,26 @@ impl Log {
     pub fn remove(folder: &Path) -> std::io::Result<()> {
         disk::remove(folder)
     }
-    /// The match is over. It stays beside the folder, among the last ten, for whoever wants to see it again (`host again`): without the names of people, their tickets and that of their room. Nothing but the orders has to lie there, unless this machine has come to
-    /// the match in its middle: then also the first state that it has.
+    /// The match is over, and nobody needs what lies here any more.
     pub fn shelve(folder: &Path) -> std::io::Result<()> {
+        Log::keepPast(folder)?;
+        Log::remove(folder)
+    }
+    /// It stays beside the folder, among the last ten, for whoever wants to see it again (`host again`): without the names of people, their tickets and that of their room. Nothing but the orders has to lie there, unless this machine has come to the match in its
+    /// middle: then also the first state that it has. None: it was too short. Asked for again it is the same one, also by a program that has ended meanwhile and has played the last seconds once more.
+    pub fn keepPast(folder: &Path) -> std::io::Result<Option<Past>> {
         // A page has no disk on which it could stay.
         if cfg!(target_family = "wasm") {
-            return Log::remove(folder);
+            return Ok(None);
         }
-        let past = past(folder);
+        let (past, mark) = (past(folder), folder.join("past"));
+        let before = disk::read(&mark).ok().and_then(|name| String::from_utf8(name).ok());
+        if let Some(name) = before
+            && let Ok(bytes) = disk::read(past.join(&name).join("match"))
+        {
+            return Ok(Some(Past::new(name, &bytes)));
+        }
+        let mut kept = None;
         if let Ok((mut entries, _, states)) = Log::found(folder)
             && let Some(Entry::Begin(setup)) = entries.first_mut()
         {
@@ -299,7 +331,8 @@ impl Log {
             let last = entries.iter().filter_map(Entry::step).max().unwrap_or(0);
             if last > 60 * steps {
                 let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |it| it.as_secs());
-                let to = past.join(time.to_string());
+                let name = time.to_string();
+                let to = past.join(&name);
                 disk::create_dir_all(&to)?;
                 entries.iter_mut().for_each(|it| match it {
                     Entry::Seat(seat) | Entry::Name(seat) => hide(seat),
@@ -307,11 +340,14 @@ impl Log {
                     Entry::Again { was, ticket } => (*was, *ticket) = (NOBODY, NOBODY),
                     _ => {}
                 });
-                disk::write(to.join("match"), entries.iter().flat_map(|it| framed(&it.write())).collect::<Vec<_>>())?;
+                let bytes: Vec<u8> = entries.iter().flat_map(|it| framed(&it.write())).collect();
+                disk::write(to.join("match"), &bytes[..])?;
                 if let Some(step) = states.first().filter(|_| first > 2 * steps) {
                     let name = format!("state-{step}");
                     disk::write(to.join(&name), disk::read(folder.join(&name))?)?
                 }
+                disk::write(mark, name.as_bytes())?;
+                kept = Some(Past::new(name, &bytes));
                 let mut all: Vec<PathBuf> = disk::names(&past)?.into_iter().map(|it| past.join(it)).collect();
                 all.sort();
                 for old in all.iter().rev().skip(PAST) {
@@ -319,14 +355,14 @@ impl Log {
                 }
             }
         }
-        Log::remove(folder)
+        Ok(kept)
     }
     /// The entries that lie here as far as they are whole, so many bytes, and the steps of the states, the oldest first
     fn found(folder: &Path) -> std::io::Result<(Vec<Entry>, u64, Vec<u32>)> {
         let bytes = disk::read(folder.join("match"))?;
         let (mut entries, mut from) = (Vec::new(), &bytes[..]);
         while let Some(entry) = unframed(&mut from).and_then(|it| Entry::read(it).ok()) {
-            if let Entry::Back(step) = entry { entries.retain(|it: &Entry| it.step().is_none_or(|it| it < step)) } else { entries.push(entry) }
+            if let Entry::Back(step) = entry { entries.retain(|it: &Entry| it.isBefore(step)) } else { entries.push(entry) }
         }
         let mut states: Vec<u32> = disk::names(folder)?.iter().filter_map(|it| it.strip_prefix("state-")?.parse().ok()).collect();
         states.sort();
@@ -364,6 +400,18 @@ impl Log {
         Ok((entries, state))
     }
 }
+/// What stays of a match that is over: a folder of this name in `past`, and the checksum and the size of the file `match` in it
+#[derive(Clone, Debug, PartialEq)]
+pub struct Past {
+    pub name: String,
+    pub sum: [u8; 32],
+    pub size: u32,
+}
+impl Past {
+    fn new(name: String, bytes: &[u8]) -> Past {
+        Past { name, sum: sha256(bytes), size: bytes.len() as u32 }
+    }
+}
 /// So many matches that are over stay.
 const PAST: usize = 10;
 /// Where they lie: beside the folder of the match that is played
@@ -383,6 +431,20 @@ pub fn ofAnotherDay(saved: &[u8]) -> Option<(Setup, u32, u32, Vec<u8>)> {
     let Ok(Entry::Begin(setup)) = Entry::read(unframed(from)?) else { return None };
     let Ok(Entry::State { step, rate, bytes, .. }) = Entry::read(unframed(from)?) else { return None };
     Some((setup, step, rate, bytes))
+}
+/// And behind it who was out already, by his slot, and since which step
+pub fn withFallen(mut saved: Vec<u8>, fell: &BTreeMap<u8, u32>) -> Vec<u8> {
+    fell.iter().for_each(|(slot, step)| saved.extend(framed(&Entry::Fell { step: *step, slot: *slot }.write())));
+    saved
+}
+pub fn fallenIn(mut saved: &[u8]) -> BTreeMap<u8, u32> {
+    let mut fell = BTreeMap::new();
+    while let Some(entry) = unframed(&mut saved) {
+        if let Ok(Entry::Fell { step, slot }) = Entry::read(entry) {
+            fell.insert(slot, step);
+        }
+    }
+    fell
 }
 fn hide(seat: &mut Seat) {
     (seat.ticket, seat.name) = (NOBODY, if seat.slot == crate::form::WATCHER { "Watcher".into() } else { format!("Player {}", seat.slot + 1) })
@@ -409,6 +471,7 @@ mod tests {
             Entry::Step { step: 7, stands, orders },
             Entry::Unseat([9; 16]),
             Entry::Again { was: [8; 16], ticket: [7; 16] },
+            Entry::Fell { step: 80, slot: 63 },
             Entry::Ran(90),
             Entry::Sum { step: 100, sum: 1 << 60 },
         ]
@@ -432,9 +495,9 @@ mod tests {
         std::fs::write(folder.join("state-60"), b"nonsense").expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(u32::MAX);
-        assert_eq!(found, all[..5]);
+        assert_eq!(found, all[..6]);
         assert!(matches!(state, Some(Entry::State { step: 50, .. })));
-        log.add(&entries()[4].write()).expect("there is room");
+        log.add(&entries()[5].write()).expect("there is room");
         let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(49);
         assert_eq!(found, all);
@@ -466,7 +529,10 @@ mod tests {
         assert!(!saved.windows(16).any(|it| it == [4; 16] || it == [5; 16]));
         let (then, step, rate, bytes) = ofAnotherDay(&saved).expect("it is whole");
         assert_eq!((&then.settings, then.steps, then.seats.len(), step, rate, &bytes[..]), (&setup.settings, 60, 2, 7200, 30, &[1, 2, 3][..]));
-        assert!(ofAnotherDay(&saved[..saved.len() - 1]).is_none() && ofAnotherDay(&[]).is_none())
+        assert!(ofAnotherDay(&saved[..saved.len() - 1]).is_none() && ofAnotherDay(&[]).is_none());
+        let fell = BTreeMap::from([(1, 600), (5, 7199)]);
+        let more = withFallen(saved.clone(), &fell);
+        assert_eq!((ofAnotherDay(&more).map(|it| it.3), fallenIn(&more), fallenIn(&saved)), (Some(vec![1, 2, 3]), fell, BTreeMap::new()))
     }
     #[test]
     fn a_match_that_went_back_is_read_as_it_went_on_and_stays_without_names_when_it_is_over() {
@@ -477,30 +543,38 @@ mod tests {
         let mut log = Log::begin(&folder, &setup).expect("there is room");
         for (i, step) in [10, 3600, 3700, 7200, 7300].into_iter().enumerate() {
             log.add(&order(step).write()).expect("there is room");
+            log.add(&Entry::Fell { step, slot: i as u8 }.write()).expect("there is room");
             if step % 3600 == 0 {
                 log.keep(step, &Entry::State { step, rate: 60, stands: Vec::new(), bytes: vec![i as u8] }.write()).expect("there is room")
             }
         }
         assert_eq!((log.stateBefore(7199), log.stateBefore(100)), (Some(3600), None));
         assert!(matches!(log.back(3600), Ok(Some(Entry::State { step: 3600, .. }))) && matches!(log.back(5), Ok(None)));
+        // Who was out behind that step is not any more.
+        let fell = |step, slot| Entry::Fell { step, slot };
         log.add(&order(3650).write()).expect("there is room");
         log.add(&Entry::Ran(8000).write()).expect("there is room");
         let (log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
         let state = log.lastState(u32::MAX);
-        assert_eq!(found, [Entry::Begin(setup), order(10), order(3650), Entry::Ran(8000)]);
+        assert_eq!(found, [Entry::Begin(setup), order(10), fell(10, 0), order(3650), Entry::Ran(8000)]);
         assert!(matches!(state, Some(Entry::State { step: 3600, .. })));
 
+        // It is said at the end of the match and a minute later once more, and is the same then.
+        let said = Log::keepPast(&folder).expect("there is room");
+        assert_eq!(Log::keepPast(&folder).expect("there is room"), said);
         for _ in 0..2 {
             Log::shelve(&folder).expect("there is room")
         }
         assert!(!folder.exists());
         let past: Vec<PathBuf> = std::fs::read_dir(past(&folder)).expect("it is there").flatten().map(|it| it.path()).collect();
         let [kept] = &past[..] else { panic!("one match, and not {past:?}") };
+        let bytes = std::fs::read(kept.join("match")).expect("it is there");
+        assert_eq!(said, Some(Past::new(kept.file_name().expect("a name").to_string_lossy().into(), &bytes)));
         let (log, found) = Log::again(kept).expect("it can be read").expect("it is whole");
         let state = log.lastState(u32::MAX);
         let Some(Entry::Begin(setup)) = found.first() else { panic!("without a beginning") };
         assert_eq!((&setup.name[..], setup.host, &setup.seats[..]), ("past", [0; 16], &[Seat { ticket: [0; 16], slot: 2, name: "Player 3".into() }][..]));
-        assert!(found.len() == 4 && state.is_none());
+        assert!(found.len() == 5 && state.is_none());
         std::fs::remove_dir_all(super::past(&folder)).expect("it is ours")
     }
 }

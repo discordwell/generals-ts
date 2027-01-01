@@ -16,6 +16,7 @@ import type { Referees } from './referee.ts'
 import { type Free, isOwnMap, type Machines, type Match, type Purpose, settingsOf, type Ticketed, WATCHES as WATCHES_MATCH } from './machines.ts'
 import { ANTI_MAPHACK, ARMIES, type Army, CREW, LATECOMERS, downLetter, downPacket, FACTS, FIXED, type Frames, FRAMES_PER_SECOND, GAME, type Held, type Hello, isSameWaiting, isStopped, letsLatecomersPlay, LISTED, type Main, MOST, PASS, OTHER_GAME, PLACES, type Room, room as roomField, roomFor, ROOM_ON_MAP, type Seat, SLOTS, slotsIn, SOLE, STARTS, STATES, STOPS, stopsWith, type UpLetter, upLetter, type UpPacket, USUAL_SLOTS, usualWaiting, type Values, type Waiting, WATCHERS, WATCHING } from './protocol.ts'
 import { ALL, GOES_OVER, NOBODY, RUNS, SERVER, wantsOne } from './runs.ts'
+import { Results } from './results.ts'
 import { beginning, Memory, Saves } from './saves.ts'
 import { cleanLine, cleanName, looks } from './words.ts'
 import type { Streamed } from './streaming.ts'
@@ -257,6 +258,8 @@ export class RelayRoom {
   private triesAgainAt = -Infinity
   /** The machine has said that it cannot play this map, by its checksum. */
   private refusedMap: string | null = null
+  /** What stays of its matches that are over, for its host */
+  private results = new Results()
   /** So many games have begun here. */
   games: number
   private isChanged = false
@@ -297,7 +300,7 @@ export class RelayRoom {
   }
 
   /** What Shelf has kept stands again. All who were there are gone for now. `isWhole`: nothing of it can be missing. */
-  static again({ room, isUsualWait, isStanding, isPaused, isHalved, before, members, sentAway, pending, began, came, marks, states, from, reached, played, stream: [streamed] }: KeptRoom, stream: Uint8Array,
+  static again({ room, isUsualWait, isStanding, isPaused, isHalved, before, members, sentAway, pending, began, came, marks, states, from, reached, played, begun, stream: [streamed] }: KeptRoom, stream: Uint8Array,
     { random, now, shelf, isWhole, renew, machines, oneRuns, referees, neighbours }: { random: (size: number) => Uint8Array; now: number; shelf: Shelf; isWhole: boolean } & Required<Pick<RoomOptions, 'renew' | 'machines' | 'oneRuns' | 'referees' | 'neighbours'>>): RelayRoom {
     const own = new RelayRoom(room.code, random, now, { games: room.game, shelf, isStanding, renew, machines, oneRuns, referees, neighbours })
     Object.assign(own, { before, slots: room.seats.filter(({ place }) => place < SLOTS), host: room.host, watch: room.watch, isLocked: room.isLocked, wait: isUsualWait ? null : room.wait, changes: room.changes, seed: room.seed, reached, mainCode: room.main?.code ?? '', wantsBesides: room.main !== null || room.beside !== null, stream: streamed ?? null })
@@ -318,6 +321,7 @@ export class RelayRoom {
     }
     for (const [i, { muted }] of members.entries()) for (const { id, token } of own.members) if (muted.includes(id)) own.members[i]!.muted.add(token)
     own.people = Math.max(0, ...room.seats.map(({ id }) => id))
+    own.results = Results.of(shelf, room.code, begun)
     for (const { place, token } of began) own.began.set(token, place)
     for (const { token, frame } of came) own.came.set(token, frame)
     own.kept = { name: room.code, game: room.game, size: stream.length, changes: 0, room: new Uint8Array(0), at: now }
@@ -1116,6 +1120,7 @@ export class RelayRoom {
         break
       case 'renew':
         if (!this.renew || !this.mayRule(member, now)) return
+        this.results.goesTo(this.shelf, this.code)
         this.before = [this.code, ...this.before].slice(0, BEFORE)
         this.code = this.renew(this)
         for (const other of this.members) other.knows = -1 // The code is only in a letter with all of the room.
@@ -1145,6 +1150,9 @@ export class RelayRoom {
           this.afterMatch(now)
         }
         break
+      case 'ends':
+        if (this.began.has(member.token)) this.results.says(letter.game, member.token, letter, now)
+        return
       case 'host': {
         const other = this.members.find(({ id }) => id === letter.id)
         if (!this.mayRule(member, now) || !other || other === member || !other.connection) return
@@ -1355,9 +1363,29 @@ export class RelayRoom {
     else values.delete(STATES)
     const setup: Room = { ...this.view(0), values, phase: 'loading', game: ++this.games, back: null }
     this.game = new Game(setup, players, null, this.shelf ?? undefined)
+    this.noteMatch(setup.game, '', settingsOf(setup, setup.seed, this.textOfSet()))
     // Who still watches the end of the game before comes to this one when he has seen it.
     for (const member of this.members) if (member.seat.place < SLOTS || !member.game || !member.connection || member.ran === 0) member.watch(this.sees(member) ? this.game : null)
     this.isChanged = true
+  }
+
+  /** What the record of a match needs that begins now. `name`: by which a machine knows it that plays it. */
+  private noteMatch(number: number, name: string, settings: string): void {
+    this.results.begins({ began: Math.floor((this.neighbours?.date(this.next) ?? 0) / 1000), number, match: name, settings, pack: this.values.get('pack') ?? '' })
+  }
+  private lookAtResults(now: number): void {
+    const { game, played, results, slots } = this, number = played ? this.games : game?.number ?? 0
+    if (this.phase !== 'room') results.sit(number, slots)
+    results.step(now, { number, isOver: this.phase === 'room', players: played || !game ? [] : game.players.filter(({ connection, hasLeft }) => connection && !hasLeft).map(({ token }) => token) }, this.machines)
+    if (this.shelf) results.keep(this.shelf, this.code)
+    for (const member of this.members) {
+      if (!member.connection || member.seat.place !== this.host) continue
+      for (const { version, result } of results.all) {
+        if (version <= member.toldResult || member.isFull) continue
+        member.toldResult = version
+        member.tell({ kind: 'result', result })
+      }
+    }
   }
 
   /** The frame from which the last game can go on. */
@@ -1382,6 +1410,7 @@ export class RelayRoom {
     // The host may have taken away a name since it began.
     const nameOf = ({ place, name }: Seat): string => this.members.find(({ token }) => token === tokens.get(place))?.seat.name ?? name
     const setup: Room = { ...before, game: ++this.games, back: frame, seats: before.seats.map(seat => ({ ...seat, name: nameOf(seat) })) }
+    this.results.takeBack(old.number)
     const first = withLength(toBytes(roomField, setup)), from = old.stream.after(0)
     const stream = joined([first, old.stream.read(from, mark.end)])
     const players: Member[] = [], pending: FrameChange[] = [], sitting = new Set<Member>()
@@ -1411,6 +1440,7 @@ export class RelayRoom {
     this.handover = null
     this.forgetFiles()
     this.game = new Game(setup, players, { stream, isPaused: false, isHalved: mark.isHalved, pending, isWhole: true, from: frame, saves: old.saves.until(mark, `${this.code}-${setup.game}`, first.length - from) })
+    this.noteMatch(setup.game, '', settingsOf(setup, setup.seed, this.textOfSet()))
     for (const token of this.came.keys()) this.game.sits(this.began.get(token)!)
     for (const member of this.members) if (member.cameTo === old.number) member.cameTo = this.games
     for (const member of this.members) {
@@ -1532,6 +1562,7 @@ export class RelayRoom {
     }
     this.seed = setup.seed
     this.game = new Game(setup, players, { stream: joined([first, battle.stream]), isPaused: false, isHalved: mark.isHalved, pending, isWhole: true, from: mark.frame, saves })
+    this.noteMatch(setup.game, '', settingsOf(setup, setup.seed, this.textOfSet()))
     for (const token of this.came.keys()) this.game.sits(this.began.get(token)!)
     for (const member of this.members) member.watch(this.sees(member) ? this.game : null)
     this.isChanged = true
@@ -1609,6 +1640,7 @@ export class RelayRoom {
     this.runsBy(this.runnerOn(this.overOn))
     this.values.set(ANTI_MAPHACK, '1')
     this.over = this.game = this.handover = null
+    this.results.goesOver(this.games, name)
     this.wentOverAt = now
     this.played = { name, tickets, heardAt: now, host: this.hostsToken }
     for (const member of members) {
@@ -1629,7 +1661,8 @@ export class RelayRoom {
   private haveItPlayed(players: Member[], saved?: { bytes: Uint8Array; absent: number[] }): void {
     const { slots, values, machines } = this, members = this.members.filter(member => this.sees(member))
     const game = this.games + 1, name = `${this.code}-${game}`, tickets = new Map(members.map(({ token }) => [token, this.random(16)]))
-    const match = this.matchOf(name, game, settingsOf({ seats: slots, values }, this.seed, this.textOfSet()), members, tickets, saved ? null : this.files.get(this.nameOfMap()) ?? null)
+    const settings = settingsOf({ seats: slots, values }, this.seed, this.textOfSet())
+    const match = this.matchOf(name, game, settings, members, tickets, saved ? null : this.files.get(this.nameOfMap()) ?? null)
     const hasBegun = this.free !== null && machines!.begin(match, this.purpose, saved)
     if (!hasBegun && this.mainCode !== '') {
       // It has gone meanwhile: then each of them works it out.
@@ -1642,6 +1675,7 @@ export class RelayRoom {
       return this.changeSetup()
     }
     this.games = game
+    this.noteMatch(game, name, settings)
     this.game?.saves.forget()
     this.game = null
     this.reached = 0
@@ -1683,8 +1717,8 @@ export class RelayRoom {
     // All who were in it are out and play beside it: nobody is left to see how the computers go on.
     if (state && !state.isOver && this.members.length > 0 && this.members.every(({ beside }) => beside !== '')) this.machines!.over(played.name)
     if (state ? !state.isOver : now - played.heardAt < (this.mainCode === '' ? UNHEARD : UNHEARD_BESIDE)) return
-    if (state?.isRefused) this.refusedMap = this.values.get('mapCRC') ?? null
-    if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: played.name, ticket: new Uint8Array(16) })
+    if (state?.isRefused && !state.isFull) this.refusedMap = this.values.get('mapCRC') ?? null
+    if (state?.isRefused) for (const member of this.members) if (!member.isFull) member.tell({ kind: 'played', game: 0, match: state.isFull ? '' : played.name, ticket: new Uint8Array(16) })
     this.played = null
     this.afterMatch(now)
   }
@@ -1749,6 +1783,7 @@ export class RelayRoom {
     if (this.judged !== game && referees && game.hasStates && game.players.length > 0) {
       const setup = fromBytes(roomField, blocksOf(game.stream.read(0, game.stream.after(0))).next().value!.block)
       game.referee = referees.attend(`${this.code}-${game.number}`, settingsOf(setup, setup.seed), slotsIn(setup))
+      if (game.referee) this.results.judges(game.number, game.referee)
       this.judged = game
     }
     const { referee } = game
@@ -1779,6 +1814,7 @@ export class RelayRoom {
     else this.handover = null
     this.tellNews(now)
     this.tellClaims(now)
+    this.lookAtResults(now)
     for (const member of this.members) {
       if (!member.connection) continue
       this.send(member, member.connection, now)
@@ -1823,7 +1859,7 @@ export class RelayRoom {
       }),
       sentAway: this.sentAway.map(({ token }) => token), pending: game?.pending ?? [],
       began: [...this.began].map(([token, place]) => ({ token, place })), came: [...this.came].map(([token, frame]) => ({ token, frame })), marks: game?.saves.marks ?? [], states: game?.saves.states ?? [], from: game?.from ?? 0, reached: this.reached,
-      played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [], stream: this.stream ? [this.stream] : [],
+      played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [], stream: this.stream ? [this.stream] : [], begun: this.results.begun,
     }
   }
   /** Another one stands in its place, and has what is on the shelf. */
@@ -1834,13 +1870,15 @@ export class RelayRoom {
   forget(isGivenAway = false): void {
     if (this.kept) this.shelf!.remove(this.kept.name)
     this.kept = null
+    if (this.shelf) this.results.goesTo(this.shelf, this.code)
     this.game?.saves.forget()
     this.judged?.referee?.end('over')
     if (this.played && !isGivenAway) this.machines?.end(this.played.name)
   }
   /** What of it lies on the shelf beside the room itself. */
   get saved(): string[] {
-    return this.game?.saves.states.map(({ name }) => name) ?? []
+    const results = this.results.nameFor(this.code)
+    return [...this.game?.saves.states.map(({ name }) => name) ?? [], ...results ? [results] : []]
   }
   private tellNews(now: number): void {
     const { members, news } = this

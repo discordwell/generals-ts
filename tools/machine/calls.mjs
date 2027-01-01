@@ -1,4 +1,5 @@
 // Beside a program that plays matches (rust/host) on a machine that nobody can call: it calls the relays and opens nothing. node calls.mjs PORT SECRET KEY https://RELAY [https://SECOND]
+// Where several of them stand on one machine the how manieth it is, from 0 on, comes before the relays.
 //
 // A relay is several processes, each with rooms of its own and with a sign in its addresses, and it says at /machines which there are. Each of them is called.
 //
@@ -16,8 +17,8 @@ const ASKS = 5000
 /** So much may wait for a line that takes nothing. */
 const WAITING = 1 << 20
 
-const [port, secretFile, keyFile, ...relays] = process.argv.slice(2)
-if (relays.length === 0) throw new Error('usage: node calls.mjs PORT SECRET KEY https://RELAY [https://SECOND]')
+const [port, secretFile, keyFile, ...words] = process.argv.slice(2), place = /^\d+$/.test(words[0] ?? '') ? Number(words.shift()) : 0, relays = words
+if (relays.length === 0) throw new Error('usage: node calls.mjs PORT SECRET KEY [PLACE] https://RELAY [https://SECOND]')
 const [secret, key] = [secretFile, keyFile].map(file => new TextEncoder().encode(readFileSync(file, 'utf8').trim()))
 
 /** A line that calls itself off when nothing opens, and whose end is heard once. */
@@ -58,7 +59,7 @@ function call(relay, isThere) {
   let heardAt = Date.now(), steer = null, isOver = false
   const far = open(`${relay}/machine`, {
     opened: line => {
-      line.send(secret)
+      line.send(place > 0 ? Buffer.concat([secret, Buffer.from(`/${place}`)]) : secret)
       steerIt()
     },
     message(bytes) {

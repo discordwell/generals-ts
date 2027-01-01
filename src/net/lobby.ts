@@ -3,6 +3,7 @@
 import type { Line } from './line.ts'
 import type { Asking } from './claims.ts'
 import type { Army, Closed, Room, UpLetter } from './protocol.ts'
+import type { Result } from './record.ts'
 
 /** One stays from the first game of a room to the last. Until one begins, line.ts's events() is what is said in the room. */
 export interface Lobby extends Line {
@@ -34,6 +35,8 @@ export interface Lobby extends Line {
   readonly pointers: Map<number, { bytes: Uint8Array; isNew: boolean }>
   /** These say at the start page that they were playing in this match. Only the host and whoever stands in for him hears of them, and answers. */
   readonly claims: readonly Asking[]
+  /** What stays of the matches of this room that are over. Only the host hears of them. Another list after each change. */
+  readonly results: readonly Result[]
   tell(letter: UpLetter): void
   /** He has lost, or gives up, and sees the rest of the game so many seconds later. It begins anew for him. */
   lookOn(seconds: number): void

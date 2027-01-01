@@ -5,9 +5,10 @@
 // twice or late, and after a new connection both go on where they were. When the relay has started again it knows nothing of the two streams of letters ('anew'), and they begin anew; that of the frames goes on ('stands').
 
 import { blob, exactly, type Field, flag, list, Malformed, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
+import { ending, result } from './record.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 29
+export const PROTOCOL = 30
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -325,6 +326,8 @@ export const upLetter = message({
   piece: { bytes: blob(MOST.piece) },
   /** Out of the room. The place is free. */
   bye: {},
+  /** The game that he plays is decided, or the host has ended it, and this is what came of it on his computer. No name is in it (record.ts). */
+  ends: { game: uint, ...ending },
   /** What the relay lacks of the stream of this game, as an answer to 'stands'. */
   rest: { game: uint, at: uint, bytes: blob(MOST.packet) },
   /** Goes on from the state behind this frame, or cannot: it was not right. Then the game comes from its beginning. */
@@ -368,6 +371,8 @@ export const downLetter = message({
    * that place has the sum `before` (sumOn).
    */
   state: { game: uint, frame: uint, sum: word, at: uint, before: word },
+  /** To the host: what stays of a match of this room that is over, or has gone on from an earlier moment. One that began at the same time counts in its place. */
+  result: { result },
   /** A machine plays this game for all (Anti-maphack), and lets in whoever has this ticket: at /play/MATCH beside the address of the relay (src/net/hosted.ts). Without a number there is none: no machine is free, or, with the name of the match, the machine cannot play its map. */
   played: { game: uint, match: text(40), ticket: exactly(16) },
 })
