@@ -29,7 +29,7 @@ import { watchRules } from './rules.ts'
 import { foldAway } from './more.ts'
 import { nameOfMod, opened } from './mods.ts'
 import { bindCheck, isCheck } from './ready.ts'
-import { damageLine, KEPT_ELSEWHERE } from './whole.ts'
+import { damageLine, isPatched, KEPT_ELSEWHERE } from './whole.ts'
 import { bindBox, bindSettings, ORIGINAL } from './settings.ts'
 import { watchManyRoom } from './manyroom.ts'
 import type { Canvas } from './picture.ts'
@@ -113,7 +113,10 @@ async function sayOfCopy(): Promise<void> {
   const damage = await damageLine(games)
   if (damage) return void (isNow() && say(damage))
   const mods = await modsOf(games)
-  if (mods.length === 0 || !isNow()) return
+  if (!isNow()) return
+  // The room itself says so too, but to all who sit there, and only when he has loaded the game.
+  if (isGuest() && !isLinkToGenerals() && zeroHour && !isPatched(zeroHour)) return say('', document.querySelector<HTMLTemplateElement>('#unpatched')!.content.firstElementChild!.cloneNode(true) as HTMLElement)
+  if (mods.length === 0) return
   const tell = (): void => say(`${withMods() ? 'With' : 'Without'} your mod: ${inShort(mods)}.`, button(withMods() ? 'Leave it out' : 'Use it', () => {
     ofBrowser.set(WITH_MODS, withMods() ? null : 'true')
     tell()

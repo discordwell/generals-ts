@@ -52,7 +52,7 @@ export function origin(isPublic = false): Origin {
   return { commit: `${head || 'unknown'}${hasChanges ? ' and changes' : ''}`, source: isPublished ? `${repository}/tree/${head}` : repository }
 }
 
-const notice = (source: string): string => `/* generals-ts: a changed version of the engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript.
+const notice = (source: string): string => `/* generals-ts: a changed version of the engine of Command & Conquer Generals Zero Hour(tm), Copyright 2025 Electronic Arts Inc., translated to TypeScript and Rust.
    Source: ${source}
    GNU General Public License v3 with additional terms, without warranty: LICENSE.md. Not made, supported or endorsed by Electronic Arts, whose trademarks Command & Conquer and Generals are.
    Works of others in it, all of them changed, with their licences in NOTICES.md: Copyright 2025, 2026 TheSuperHackers. Copyright 2026 GeneralsX contributors.

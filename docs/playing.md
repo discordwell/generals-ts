@@ -21,6 +21,11 @@ You can paste such a path when the browser asks for the folder: on Windows into 
 
 When the page says that something is missing or damaged, Steam can check its files: right-click the game, Properties, Installed Files, Verify integrity of game files. The folder `Command and Conquer Generals Zero Hour Data` in your documents is not the game: it has your saved games and maps.
 
+### The last patch
+
+To play with others everybody needs Zero Hour 1.04, the last patch, from 2005. The copies of Steam and of the EA app have it. Whoever installs from discs has to add it: look for "Zero Hour patch 1.04" in the language of your copy. Sites of players keep it, such as [CNCNZ](https://cncnz.com/downloads/zero-hour-downloads/) for some languages.
+It is there when the folder of Zero Hour has files whose names begin with `Patch` and end in `.big`. Alone you can play without it.
+
 ### What browsers allow
 
 Chrome, Edge and Opera remember the folder, and ask once at the next visit whether the page may read it. They refuse a folder in which, or above which, the system keeps files of its own: disk C, Program Files, your own folder, on a Mac the Library in it.
@@ -29,7 +34,7 @@ Steam puts the games into one of these unless you tell it otherwise. If the brow
 
 ## Browsers
 
-Chrome, Edge or Firefox from 2024 or later, on a computer. Opera, Brave and Vivaldi are made of the same engine as Chrome, and should do as well; nobody has tried them. Safari should work from macOS 14 and iOS 17 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
+Chrome, Edge or Firefox from 2024 or later, on a computer. Opera, Brave and Vivaldi are made of the same engine as Chrome, and should do as well; nobody has tried them. Safari should work from macOS 14 on; before that it cannot draw the game. In Safari 27 the page has been tried up to where it reads the game's files. LibreWolf, and a Firefox with `privacy.resistFingerprinting`, hide from a page what it has drawn: turn that off, or the game has no readable text. Without a driver for the graphics card Firefox cannot draw the game on Windows; Chrome and Edge can, slowly.
 
 **On a phone or a tablet** there is no game: it needs a mouse and your copy of the game. The page says so there, and has a button that copies its link for your computer.
 

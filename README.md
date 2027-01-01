@@ -54,5 +54,5 @@ Two of the maps for 64. Each red square is a place to start.
 
 ---
 
-A changed version of the [program that Electronic Arts published](https://github.com/electronicarts/CnC_Generals_Zero_Hour), translated to TypeScript since 30 December 2026. [GPL v3 with additional terms](LICENSE.md), no warranty. [Works of others in it](NOTICES.md).
+A changed version of the [program that Electronic Arts published](https://github.com/electronicarts/CnC_Generals_Zero_Hour), translated to TypeScript and Rust since 30 December 2026. [GPL v3 with additional terms](LICENSE.md), no warranty. [Works of others in it](NOTICES.md).
 No picture, sound, text or map of the game is here, and none is accepted. Command & Conquer and Generals are trademarks of Electronic Arts, named only to say which game this is for.

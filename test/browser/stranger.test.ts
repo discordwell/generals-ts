@@ -22,6 +22,7 @@ const COPIES = {
   'without models': [...ZERO_HOUR.filter(path => !path.endsWith('W3DZH.big')), ...GENERALS],
   'saved games': ['Command and Conquer Generals Zero Hour Data/Options.ini'],
   'holidays': ['holiday.jpg'],
+  'unpatched': [...ZERO_HOUR, 'Zero Hour/EnglishZH.big', ...GENERALS],
 }
 
 test('each copy that is not whole, in each way in which the page can come to it', async context => {
@@ -39,7 +40,7 @@ test('each copy that is not whole, in each way in which the page can come to it'
   })
   for (const [name, paths] of Object.entries(COPIES)) for (const path of paths) {
     mkdirSync(dirname(join(root, name, path)), { recursive: true })
-    writeFileSync(join(root, name, path), path.endsWith('.big') ? writeBig([{ name: 'Art\\Textures\\x.dds', content: 'x'.repeat(40) }]) : path.endsWith('Options.ini') ? 'IPAddress = 0\n' : 'x')
+    writeFileSync(join(root, name, path), path.endsWith('EnglishZH.big') ? writeBig([{ name: 'Data\\English\\generals.csf', content: 'x' }]) : path.endsWith('.big') ? writeBig([{ name: 'Art\\Textures\\x.dds', content: 'x'.repeat(40) }]) : path.endsWith('Options.ini') ? 'IPAddress = 0\n' : 'x')
   }
 
   const open = async (url: string) => {
@@ -108,6 +109,14 @@ test('each copy that is not whole, in each way in which the page can come to it'
   match(await line(asked), /press Cancel there/)
   await asked.evaluate('window.cancel()')
   await asked.locator('#note', { hasText: 'choose it once more and press Upload' }).waitFor()
+
+  // A copy from the discs plays alone and in no room, and a guest hears it before he loads the game.
+  match(await chosen('unpatched', room), /^Your Zero Hour seems to lack its last patch, 1\.04, which this room needs\. Where is it\?$/)
+  const byHimself = await open(address)
+  await byHimself.locator('#folder').setInputFiles(join(root, 'unpatched'))
+  await byHimself.locator('#play').waitFor()
+  await byHimself.waitForTimeout(700)
+  equal(await byHimself.locator('#note').innerText(), '')
 
   // Friends send the link to a telephone first. Nobody can play there, and the program of the game is not fetched over its line.
   const scripts = (page: Awaited<ReturnType<typeof open>>): Promise<string[]> => page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name).filter(name => /\/(worker|rust)\b/.test(name)))

@@ -1,6 +1,6 @@
 # Works of others
 
-This program is a changed version of the one that Electronic Arts published, translated to TypeScript: Copyright 2025 Electronic Arts Inc., GNU General Public License v3 with additional terms, [LICENSE.md](LICENSE.md).
+This program is a changed version of the one that Electronic Arts published, translated to TypeScript and Rust: Copyright 2025 Electronic Arts Inc., GNU General Public License v3 with additional terms, [LICENSE.md](LICENSE.md).
 Some of it stems from others. Here is what, from whom, and under which terms. `pnpm build` copies this file into `dist/`, and it has to go along wherever that folder goes.
 
 | Whose | What | Where |

@@ -115,7 +115,7 @@ You do not have to change anything in your copy. When something is not as it sho
 | A camera mod, or any archive or file with other rules or models | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
 | Another game on top, with units of its own | yes, without it | Without your mod: NAME. [Use it] | yes: also once he uses it, it is left out there unless all have the same |
 | Old archives that are kept in a folder inside | yes, without them | Without your mod: FOLDER/NAME. [Use it] | yes |
-| Zero Hour without its last patch | yes | | no: NAME has a mod or an old version. Everybody needs the plain Zero Hour 1.04. |
+| Zero Hour without its last patch | yes | To a guest: Your Zero Hour seems to lack its last patch, 1.04, which this room needs. | no: NAME has a mod or an old version. Everybody needs the plain Zero Hour 1.04. |
 | The first game without its last patch | yes | | yes |
 | Zero Hour without Generals | no | Zero Hour needs Generals too. Install it, or choose the folder in which both lie. | |
 | Generals alone | its missions and skirmishes | Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour. | no: This room plays Zero Hour, and only Generals was found. Choose the folder with Zero Hour. |

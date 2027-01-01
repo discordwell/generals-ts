@@ -36,5 +36,8 @@ export async function damageLine(games: Games): Promise<string> {
   return ''
 }
 
+/** Whether the last patch lies beside the game's own archives: 1.04 has brought some of its own, with other rules. Rooms need it. */
+export const isPatched = (files: readonly GameFile[]): boolean => files.some(({ path }) => /^patch[^/]*\.big$/i.test(path))
+
 /** Whether the player has chosen the discs, or what was copied from them. */
 export const isDisc = (files: readonly GameFile[]): boolean => files.some(({ path }) => /\.(cab|iso|mdf|nrg)$/i.test(path))
