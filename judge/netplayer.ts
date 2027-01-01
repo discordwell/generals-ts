@@ -9,11 +9,11 @@ import { GAME, type Room, SLOTS, USUAL_SLOTS, type Waiting } from '../src/net/pr
 import { webSocket } from '../src/net/websocket.ts'
 import { Partings } from '../src/rust/line.ts'
 import type { RustLogic } from '../src/rust/logic.ts'
-import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ownProgram, ParseAsciiStringToGameInfo, PlayedBy, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap } from '../src/engine/all.ts'
+import { Clock, G, GameInfoToAsciiString, GameMessage_Type, NAMEKEY, orderToBytes, ownProgram, ParseAsciiStringToGameInfo, PlayedBy, RecorderModeType, REPAIRS, RULES_LARGE_BATTLES, RULES_ORIGINAL, SkirmishGameInfo, startNetworkGame, sumOfMap, XferDisk } from '../src/engine/all.ts'
 import { cheat } from './cheater.ts'
 import { Dice } from './dice.ts'
 import { Draws } from './draws.ts'
-import { type Dump, dumpOf } from './netdump.ts'
+import { base64, type Dump, dumpOf } from './netdump.ts'
 import { mapFor, messageOf, nonsense, Person, worldNow } from './people.ts'
 
 export interface PlayerOptions {
@@ -69,6 +69,8 @@ export interface PlayerOptions {
   pauses?: { from: number; seconds: number }[]
   /** He says all orders of the game, so that it can be played again. */
   keeps: boolean
+  /** At the end he hands over the recording that his engine has made. */
+  records?: boolean
   /** One for each slot: the place of the army among those that one can choose. Else chance says. */
   sides?: string | undefined
   /** In frames how long the match is that all play in the same room behind this one, without a new page. 0: none. */
@@ -397,6 +399,13 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
       return line.leave()
     }
     isDone = true
+    if (options.records && network) {
+      const recorder = G.TheRecorder!
+      if (!recorder.m_lacks) {
+        recorder.stopRecording()
+        say({ kind: 'file', name: 'rep', data: base64(XferDisk.files.get(`${recorder.getReplayDir()}${recorder.getLastReplayFileName()}${recorder.getReplayExtention()}`)!) })
+      }
+    }
     letGo(performance.now())
     say({ kind: 'done', report: {
       ...report, slot, since: performance.timeOrigin + playsSince, delays: line.delays.map(Math.round), steps: { middle: middle(steps), most95: middle(steps, 0.95), most: middle(steps, 1) }, logic: [middle(times), middle(times, 0.95), middle(times, 1)], slowest, thought, caughtUp, changes, differs, hasLeft, over, roundTrip: Math.round(line.roundTrip), orders, sent, got,
@@ -485,4 +494,26 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     }
     await breathe(dueNow() > 0 ? 0 : 2)
   }
+}
+
+/** A recording of a room as somebody sees it later. What came out, in a line: how far it went, and whether the sums that stand in it have come out again. */
+export function playRecording(recording: Uint8Array): string {
+  const recorder = G.TheRecorder!, logic = G.TheGameLogic!, file = `watched${recorder.getReplayExtention()}`
+  XferDisk.files.set(`${recorder.getReplayDir()}${file}`, recording)
+  if (!recorder.playbackFile(file)) throw new Error('the recording cannot be opened')
+  G.TheMessageStream!.propagateMessages()
+  const info = recorder.m_crcInfo!, { readCRC } = info, frames = new DataView(recording.buffer, recording.byteOffset).getUint32(14, true)
+  let sums = 0, parts = 0, frame = 0
+  info.readCRC = function () {
+    sums++
+    return readCRC.call(this)
+  }
+  while (recorder.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && frame < frames) {
+    G.TheGameClient!.updateHeadless()
+    G.TheMessageStream!.propagateMessages()
+    ;(G.TheGameEngine!.m_logicElsewhere ?? logic).UPDATE()
+    if (logic.isInGame()) frame = logic.getFrame()
+    if (parts === 0 && info.sawCRCMismatch()) parts = frame
+  }
+  return `${frame} of ${frames} frames, ${sums} sums ${parts ? `DIFFER from frame ${parts} on` : 'are the same'}`
 }

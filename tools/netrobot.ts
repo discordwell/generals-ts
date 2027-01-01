@@ -21,6 +21,7 @@
 //   --room 17         with --rust: a whole game among 2 to 8 that follows from the number, people and computers, all armies, with one or several troubles. At its end a line says how it went
 //   --flip 1:20,0:45  with --rust: after 20 seconds a bit of the state of player 1 is another one, and so on. It has to be noticed and healed, and at the end all have to be the same
 //   --keep            what is kept when players differ is kept in any case, in build/netrobot: with --rust for each the whole game, which `rust/x run line again FILE` plays once more, and with --detail 83-83 his state then
+//   --recording       the recording of each player is played afterwards, by a fresh engine, and the sums that stand in it have to come out again
 //   --rust 1,4        the logic is the engine in Rust (after rust/x wasm web), on so many threads, in Node and on whole pages. 0: the one in TypeScript. Without it the usual one (src/browser/page/which.ts). Of each frame all parts of the state are compared
 //   --watch 30        somebody comes after so many seconds of the game and watches
 //   --behind 60       those who watch see the game so many seconds later
@@ -50,7 +51,7 @@
 //   --write           puts the table into docs/multiplayer.md, with the lines of earlier runs (build/netrobot) that this one has not played, and the sums of all nights
 
 import { build, type Plugin } from 'esbuild'
-import { spawn, type ChildProcess } from 'node:child_process'
+import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { copyFileSync, createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -85,7 +86,7 @@ const OPTIONS = {
   lines: { type: 'string', default: '50/0,50/0' }, in: { type: 'string', default: 'node' }, computers: { type: 'string', default: '0' }, watch: { type: 'string' }, cut: { type: 'string' }, reload: { type: 'string' },
   snip: { type: 'string' }, slower: { type: 'string' }, sides: { type: 'string' }, another: { type: 'string' }, sleep: { type: 'string' }, cheat: { type: 'string' }, room: { type: 'string' }, least: { type: 'string' }, tired: { type: 'string' }, wait: { type: 'string' }, teams: { type: 'boolean', default: false }, patience: { type: 'string', default: '5' }, pace: { type: 'string', default: '0.1' }, map: { type: 'string', default: '1' }, seconds: { type: 'string', default: '120' },
   back: { type: 'string' }, crash: { type: 'string' }, shelf: { type: 'string' }, cash: { type: 'string', default: '50000' }, pro: { type: 'string', default: '' }, level: { type: 'string' }, again: { type: 'string' }, slot: { type: 'string', default: '0' }, last: { type: 'string' }, mouse: { type: 'boolean', default: false },
-  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
+  leave: { type: 'string' }, close: { type: 'string' }, pause: { type: 'string' }, behind: { type: 'string', default: '0' }, large: { type: 'boolean', default: false }, generals: { type: 'boolean', default: false }, rust: { type: 'string' }, keep: { type: 'boolean', default: false }, recording: { type: 'boolean', default: false }, flip: { type: 'string' }, night: { type: 'string' }, minutes: { type: 'string' },
   every: { type: 'string' }, detail: { type: 'string' }, seed: { type: 'string', default: '1' }, name: { type: 'string', default: 'game' }, only: { type: 'string' }, write: { type: 'boolean', default: false }, player: { type: 'string' }, relay: { type: 'string' }, single: { type: 'boolean', default: false },
 } as const
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: OPTIONS })
@@ -95,10 +96,11 @@ values.rust ??= USUAL === 'rust' ? '1' : '0'
 
 // One player, in a process of its own on his own line
 
-interface Seat { place: string; options: PlayerOptions }
+/** `recording`: a file that he plays in the place of a room. */
+interface Seat { place: string; options: PlayerOptions; recording?: string }
 
-async function playHere(player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
-  const [{ G, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Version }, { playInRoom }] = await Promise.all([import('../src/engine/all.ts'), import('../judge/netplayer.ts')])
+async function playHere(player: PlayerOptions, say: (saying: Saying) => void, recording?: string): Promise<void> {
+  const [{ G, HeadlessGameEngine, mountFolder, playGenerals, setStringInRegistry, Version }, { playInRoom, playRecording }] = await Promise.all([import('../src/engine/all.ts'), import('../judge/netplayer.ts')])
   if (player.isLight) return playInRoom(player, say)
   if (player.isGenerals) {
     mountFolder('', nodeFolder(join(folder, 'ZH_Generals')))
@@ -117,6 +119,7 @@ async function playHere(player: PlayerOptions, say: (saying: Saying) => void): P
     engine.m_logicElsewhere = await rustLogic(player.isGenerals ? [join(folder, 'ZH_Generals')] : [folder, join(folder, 'ZH_Generals')], Number(player.rust))
   }
   engine.init_int_char(2, ['port', '-headless'])
+  if (recording) return console.log(playRecording(new Uint8Array(readFileSync(recording))))
   await playInRoom(player, say)
 }
 async function playInBrowser(name: BrowserName, player: PlayerOptions, say: (saying: Saying) => void): Promise<void> {
@@ -216,10 +219,10 @@ if (values.again) {
 }
 
 if (values.player) {
-  const { place, options } = JSON.parse(values.player) as Seat
+  const { place, options, recording } = JSON.parse(values.player) as Seat
   const say = (saying: Saying): void => void process.stdout.write(`${JSON.stringify(saying)}\n`)
   console.log(JSON.stringify({ pid: process.pid }))
-  await (place === 'node' || place === 'light' ? playHere(options, say) : place === 'page' ? playOnPage(options, say) : playInBrowser(place as BrowserName, options, say))
+  await (place === 'node' || place === 'light' ? playHere(options, say, recording) : place === 'page' ? playOnPage(options, say) : playInBrowser(place as BrowserName, options, say))
 }
 
 /** The relay as it is, on a server that hands out the page of the robots too. */
@@ -418,6 +421,9 @@ function memoryOf(pid: number | undefined): number {
   }
 }
 
+/** On how many threads he has the engine in Rust */
+const rustOf = (who: number): string => values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!
+
 async function play(name: string, scene: Scene, seconds = Number(values.seconds)): Promise<Result> {
   const last = seconds * 30, file = (who: number): string => join(work, `${who}.txt`), secondFile = (who: number): string => join(work, `${who}-second.txt`)
   const lines = scene.lines.split(','), people = lines.length
@@ -477,7 +483,7 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
       const options: PlayerOptions = {
         address: `ws://${network.address(who)}:${PORT}/line`, isSingle: values.single, isLight: places[who] === 'light', code, token: tokens[who]!, name: `robot ${who}`, people, computers: Number(computers), map, cash: Number(scene.cash || values.cash), proRules: values.pro, ...(scene.level && { level: scene.level }), pace: Number(values.pace), seed: Number(values.seed), last, every: Number(values.every ?? (values.rust ? 1 : last)),
         ...(values.detail && { detail: values.detail }), slower: of(scene.slower) ?? 1, least: of(scene.least) ?? 0, patience: Number(patience),
-        isLarge, isGenerals, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: values.rust!.split(',')[who] ?? values.rust!.split(',').at(-1)!, isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
+        isLarge, isGenerals, records: values.recording, sides: scene.sides, another: Number(scene.another ?? values.another ?? 0) * 30, cheats: eventsFor(who, scene.cheat).map(({ at, length }) => ({ from: at, until: at + length })), flips: eventsFor(who, scene.flip ?? values.flip).map(({ at }) => at * 30), ...(who === 0 && (scene.back || values.back) && { goesBack: (scene.back || values.back!).split(',').map(Number) }), rust: rustOf(who), isTeams, wait: waitOf(scene.wait), ...(tired && { tired: { from: tired.at, until: tired.at + tired.length, least: TIRED } }), watch: Number(behind), keeps: who === 0, pauses: eventsOf(scene.pause).map(({ at, length }) => ({ from: at * 30, seconds: length })), ...(leaves !== null && { leaves: leaves * 30 }),
       }
       const child = enter(who, [process.execPath, fileURLToPath(import.meta.url), folder, '--player', JSON.stringify({ place: places[who]!, options } satisfies Seat)])
       programs.set(who, child)
@@ -621,6 +627,18 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     for (const { i, text } of played) if (text !== played[0]!.text) different.push(`${i} plays ${text} and not ${played[0]!.text}`)
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
+    for (const who of values.recording ? lines.keys() : []) {
+      const recording = join(work, `${who}.rep`)
+      if (!existsSync(recording)) {
+        console.log(`${name}: ${who} has no recording of his own`)
+        continue
+      }
+      const seat: Seat = { place: 'node', options: { isGenerals: values.generals, rust: rustOf(who) } as PlayerOptions, recording }
+      const said = spawnSync(process.execPath, [fileURLToPath(import.meta.url), folder, '--player', JSON.stringify(seat)], { encoding: 'utf8', maxBuffer: 1 << 26 })
+      const line = said.stdout.trim().split('\n').at(-1) ?? ''
+      console.log(`${name}: the recording of ${who}: ${line}`)
+      if (!line.endsWith('are the same')) different.push(`the recording of ${who}: ${`${line} ${said.stderr.slice(-800)}`}`)
+    }
     const kept = join(out, fileName(name))
     mkdirSync(kept, { recursive: true })
     writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))

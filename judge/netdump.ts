@@ -45,7 +45,7 @@ export class XferNetwork extends XferJudge {
 export interface Dump { every?: number; frame(): void; finish(): void }
 /** Something for a file of this name, as base64. */
 export type Keep = (name: string, data: string) => void
-function base64(bytes: Uint8Array): string {
+export function base64(bytes: Uint8Array): string {
   let text = ''
   for (let at = 0; at < bytes.length; at += 0x6000) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 0x6000)))
   return text
