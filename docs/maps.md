@@ -63,7 +63,8 @@ The first eight starts are every second base of Cinder Lake and Whitehorn, one o
 Three things make computer players rich or poor that nobody sees from above:
 
 - They place their buildings at the same angle to the camera everywhere, and look for a free place from the south-west on. So the first supplies and the small heaps lie on the same side of every base of a map, by the compass (`supplySide`).
-- Their first soldiers take the tech building that is nearest as the crow flies. So the nearest one is of the same kind for each of them, best oil, and about as far.
+- Their first soldiers take the tech building that is nearest as the crow flies, from where they stand beside the barracks and not from the middle of the base. So each base has one oil well some 600 units away, and everything else that
+  one can capture is at least 400 further. Of two that are about as near they take both at once, and that start earns a quarter more. What stands on a rock with a long way up is a trap: put supplies there, and nothing to capture.
 - Who shall take tech buildings goes to the nearest one in the area `CombatZone`. Where that holds none the original sends him to the corner of the map, and he never takes any: after seven minutes such a computer has earned two thirds of what the others have. So the one of each base holds the well that lies nearest to it.
 
 ## What the game needs of a map
