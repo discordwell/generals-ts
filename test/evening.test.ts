@@ -185,6 +185,14 @@ test('a host who has to press the button twice is told of', () => {
   host.sayings.push({ at: 20_000, kind: 'did', what: 'has to press PLAY GAME once more, 00-006.png' })
   assert.deepEqual(kinds(evening(host, came(1))), ['waited: Host'])
 })
+test('the last one who is ready may say so a moment after the host has started', () => {
+  const host = came(0), all = [host, came(1), came(2)]
+  for (const saying of all[1]!.sayings) if (saying.kind === 'did' && saying.what === 'is ready' && saying.at < 50_000) saying.at -= 25_000
+  for (const saying of all[2]!.sayings) if (saying.kind === 'did' && saying.what === 'is ready' && saying.at < 50_000) saying.at = 12_100
+  assert.deepEqual(faultsOf(evening(...all)), [])
+  for (const saying of all[2]!.sayings) if (saying.kind === 'did' && saying.what === 'is ready' && saying.at < 50_000) saying.at = -15_000
+  assert.deepEqual(kinds(evening(...all)), ['waited: all'])
+})
 test('a text stands once in the list, with all who have read it', () => {
   const [a, b] = [came(0), came(1)]
   for (const [one, text] of [[a, 'Waiting 0:12'], [b, 'Waiting 0:07']] as const) one.sayings.push({ at: 1000, kind: 'text', text: { at: 1000, where: 'page, slow', text } })

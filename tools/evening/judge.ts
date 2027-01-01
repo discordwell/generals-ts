@@ -34,6 +34,8 @@ const LONGEST_STAND = 2
 /** Fewer players wait for whoever is gone as long as the room says (usualWaiting in src/net/protocol.ts): that is fairer among few. */
 const CROWD = 5
 const LONGEST_START = 15
+/** Milliseconds. Whoever presses a button says so a moment later, and the host may have seen it before that. */
+const AT_ONCE = 1000
 /** Frames. */
 const SAME = 60
 const EARLY = 300
@@ -219,7 +221,7 @@ export function faultsOf(evening: Evening): Fault[] {
   const ready = all.flatMap(came => of(came, 'did')).filter(({ what }) => what.startsWith('is ready')).map(({ at }) => at)
   for (const { at, what } of of(all[0]!, 'did')) {
     if (!what.startsWith('starts match')) continue
-    const since = (at - Math.max(...ready.filter(time => time < at))) / 1000
+    const since = (at - Math.max(...ready.filter(time => time < at + AT_ONCE))) / 1000
     if (since > LONGEST_START) faults.push({ kind: 'waited', who: 'all', what: `${what}, ${since.toFixed(0)} s after the last one was ready` })
   }
   return faults
