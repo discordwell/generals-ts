@@ -49,6 +49,16 @@ pub fn fieldWith(size: Real, (order, steps, threads): (Order, u32, usize), thing
     list.setPlayerRelationship(1, 0, Relationship::NEUTRAL);
     Field { w, steps: steps as i32 }
 }
+/// With SUMS=FILE it says at its end which sum its state has come to: machines of other kinds write such files, and .github/workflows/same.yml holds them against each other.
+impl Drop for Field {
+    fn drop(&mut self) {
+        thread_local!(static MADE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) });
+        let Some(file) = std::env::var_os("SUMS").filter(|_| !std::thread::panicking()) else { return };
+        let sum = self.w.sums().into_iter().fold(0, |all: u64, (_, sum)| all.rotate_left(5) ^ sum);
+        let line = format!("{} {} {} {} {sum:016x}\n", module_path!(), std::thread::current().name().unwrap_or(""), MADE.replace(MADE.get() + 1), self.w.ask(|w| w.getFrame()));
+        std::io::Write::write_all(&mut std::fs::OpenOptions::new().create(true).append(true).open(file).unwrap(), line.as_bytes()).unwrap()
+    }
+}
 impl Field {
     pub fn put(&mut self, name: &[u8], player: i32, x: Real, y: Real) -> Obj {
         let rules = self.w.rules::<Rules>();

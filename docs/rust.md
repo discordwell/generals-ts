@@ -414,6 +414,9 @@ stands there instead. A crate in which that does no harm allows it at its top. A
 `rust/x same CRATE WORDS...` runs a program everywhere and compares the first word that it says: natively, in Node and in browsers, on one thread and on several, and with `ARM=1` for ARM too, in qemu. A whole match, in which the number of steps a second changes twice, is
 `ARM=1 BROWSERS='chromium firefox webkit' THREADS=8 rust/x same line again 'US=1;M=07maps/twilight flame;MC=0;MS=0;SD=5;C=100;SR=0;SC=20000;O=N;S=CH,-1,-1,-1,-1:CH,-1,-1,-1,-1:CM,-1,-1,-1,-1:CM,-1,-1,-1,-1:X:X:X:X:;' steps=27000 change=6000:30,12000:60`.
 
+On real ARM processors, one with Linux and one of Apple's, the workflow `.github/workflows/same.yml` lets the tests play their invented battles, of whose things nothing stems from the game, and holds the sum of each battle against that of a PC; so it does with the small fight in Chromium, Firefox and
+WebKit there. `git push origin HEAD:refs/heads/same` begins it. With `SUMS=FILE` in front of it `rust/x test logic` writes such sums anywhere. On 2027-01-01 478 battles were the same on a PC and on an ARM with Linux.
+
 ## Arithmetic
 
 The crate `math` has what `src/engine` keeps in `gamemath.ts`, `wwmath.ts`, `matrix3d.ts`, `quat.ts`, `basetype.ts` and so on, a file for each, with the same names and endings (`Rotate_Z_float_float`). What is Rust's way here:
