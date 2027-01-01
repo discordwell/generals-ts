@@ -14,7 +14,9 @@ export function middleOfMap(Engine: EngineType): Coord3D {
 
 /** Units that each player can build, one kind after the other, in a block near the middle of the map that faces it. They attack each other. */
 export function placeArmies(Engine: EngineType, count: number, center: { x: number; y: number }): void {
-  const { BuildableStatus, CommandSourceType, Coord3D, G, KindOfType, NO_MAX_SHOTS_LIMIT } = Engine
+  const { BuildableStatus, CommandSourceType, Coord3D, G, KindOfType, NO_MAX_SHOTS_LIMIT } = Engine, logic = G.TheGameLogic!, was = logic.m_isInUpdate
+  // Or a flash that is hidden when somebody is born stays to be seen, with the engine in Rust for as long as he lives.
+  logic.m_isInUpdate = true
   const place = (x: number, y: number): Coord3D => new Coord3D(x, y, G.TheTerrainLogic!.getGroundHeight(x, y))
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).filter(player => player.isPlayableSide() && !player.isPlayerObserver())
   players.forEach((player, side) => {
@@ -37,6 +39,7 @@ export function placeArmies(Engine: EngineType, count: number, center: { x: numb
     }
     group.groupAttackMoveToPosition(place(center.x, center.y), NO_MAX_SHOTS_LIMIT, CommandSourceType.CMD_FROM_AI)
   })
+  logic.m_isInUpdate = was
 }
 
 /** So many soldiers whose models are among these, half of them of each of two players, in two blocks that face each other across the middle. They stand. */
