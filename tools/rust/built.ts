@@ -7,8 +7,11 @@
 // main is some minutes ahead of its builds, since nobody who lands waits for one: a program beside builds the newest commit, whenever one has landed (docs/rust.md). Whoever takes a commit that is so young waits for it here.
 // The branch `built` is the newest commit of main that has both.
 //
+// The download is made from the branch `stable`, also a week later, when no build with its number is left, or one with newer rules. So the last commits of `stable` have their builds on a branch of their own, by commit and not by number.
+//
 //   node tools/rust/built.ts number CRATE FOLDER   the number of the source in this rust/
 //   node tools/rust/built.ts publish CRATE COMMIT  puts what lies in build/rust onto the branch, if it is from the source of this commit
+//   node tools/rust/built.ts stable COMMIT         puts what lies in build/rust, both crates built from just this commit, onto the branch stable-built. Then `stable` can go there
 //   node tools/rust/built.ts newest                the newest commit of origin/main for which all builds are on their branches
 
 import { spawnSync } from 'node:child_process'
@@ -90,6 +93,14 @@ function kept(crate: Crate, number: string): Buffer[] | null {
   const files = CRATES[crate].files.map(name => git(['show', `origin/${CRATES[crate].branch}:${number}/${name}`]))
   return files.every(file => file !== null) ? files : null
 }
+/** So many commits of `stable` keep their builds. */
+const STABLE = 'stable-built', STABLES = 3
+/** Of a commit that is or was `stable`, when rust/ here is as it was there. */
+function ofStable(crate: Crate, number: string): Buffer[] | null {
+  const commit = git(['rev-parse', 'HEAD'])?.toString().trim()
+  const files = CRATES[crate].files.map(name => git(['show', `origin/${STABLE}:${commit}/${name}`]))
+  return files.every(file => file !== null) && numberAt(crate, commit!) === number ? files : null
+}
 const fetchBranch = (from: string, ...branches: string[]): void =>
   void git(['fetch', '--quiet', '--no-tags', '--no-write-fetch-head', from, ...branches.map(branch => `+refs/heads/${branch}:refs/remotes/origin/${branch}`)])
 
@@ -104,14 +115,15 @@ const missed = new Set<string>()
 /** The files of the build that fits the source here, in the order of CRATES. Null if there is none, and then the console says so. */
 export function built(crate: Crate): Uint8Array<ArrayBuffer>[] | null {
   const number = numberIn(crate)
-  let files = own(crate, number) ?? kept(crate, number)
+  let files = own(crate, number) ?? ofStable(crate, number) ?? kept(crate, number)
   if (!files && !missed.has(number)) {
     missed.add(number)
     // From where everybody can read it: a copy of the repository may be older than the build, or have main alone.
     const { repository } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { repository: string }
+    fetchBranch(repository, STABLE)
     for (let isFirst = true; ; isFirst = false) {
       fetchBranch(repository, CRATES[crate].branch)
-      files = kept(crate, number)
+      files = ofStable(crate, number) ?? kept(crate, number)
       // A test wants a page and does not ask for the engine: while this waits nobody gets a page either, since the server is in the same program.
       if (files || process.env.NODE_TEST_CONTEXT || !comes(crate, number)) break
       if (isFirst) console.warn(`This commit is so new that its build of ${crate} is still being made, and this waits for it: some minutes. Without waiting: git checkout built, the newest commit that has its builds.`)
@@ -129,25 +141,47 @@ const listed = (crate: Crate): Listed[] => JSON.parse(git(['show', `origin/${CRA
 /** Whoever builds without FAST=1 has the folders of his machine in it. */
 const isForAll = (file: Buffer): boolean => !/\/(home|Users)\/|\.debug_info/.test(file.toString('latin1'))
 
-/** Puts the build of this commit's source onto the branch, before those of other numbers. It is one commit without a parent, so the repository does not grow with each. */
-function publish(crate: Crate, commit: string): void {
-  const { branch, files, most } = CRATES[crate], number = numberAt(crate, commit), ref = `refs/heads/${branch}`
-  fetchBranch('origin', CRATES[crate].branch)
-  const tip = git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? '', others = listed(crate)
-  const keep = (content: Uint8Array | string): string => must(['hash-object', '-w', '--stdin'], content)
-  const folder = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
+const keep = (content: Uint8Array | string): string => must(['hash-object', '-w', '--stdin'], content)
+const folderOf = (lines: string[]): string => must(['mktree'], `${lines.join('\n')}\n`)
+/** What rust/x wasm has written here for this number, to be handed out. */
+function ownForAll(crate: Crate, number: string): Buffer[] | null {
   const here = own(crate, number)
   if (here && !here.every(isForAll)) throw new Error(`${crate} knows a folder of the machine on which it was built. Was it built with FAST=1?`)
-  const fresh = here && folder(here.map((file, at) => `100644 blob ${keep(file)}\t${files[at]}`))
+  return here
+}
+const linesOf = (crate: Crate, files: Buffer[]): string[] => files.map((file, at) => `100644 blob ${keep(file)}\t${CRATES[crate].files[at]}`)
+const tipOf = (branch: string): string => git(['rev-parse', '--verify', '--quiet', `origin/${branch}`])?.toString().trim() ?? ''
+/** These folders are all that the branch has from now on. It is one commit without a parent, so the repository does not grow with each. */
+function put(branch: string, tip: string, commit: string, about: string, folders: [name: string, tree: string][], list: unknown): void {
+  const made = must(['commit-tree', folderOf([
+    ...folders.map(([name, tree]) => `040000 tree ${tree}\t${name}`),
+    `100644 blob ${keep(`${JSON.stringify(list, null, 1)}\n`)}\tlist.json`, `100644 blob ${keep(`${about}\nLICENSE.md and NOTICES.md hold for all.\n`)}\tREADME.md`,
+    ...['LICENSE.md', 'NOTICES.md'].map(name => `100644 blob ${must(['rev-parse', `${commit}:${name}`])}\t${name}`),
+  ]), '-m', `Built from ${commit}`]), ref = `refs/heads/${branch}`
+  must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`])
+}
+
+/** Puts the build of this commit's source onto the branch, before those of other numbers. */
+function publish(crate: Crate, commit: string): void {
+  const { branch, most } = CRATES[crate], number = numberAt(crate, commit)
+  fetchBranch('origin', branch)
+  const tip = tipOf(branch), others = listed(crate), here = ownForAll(crate, number), fresh = here && folderOf(linesOf(crate, here))
   if (!fresh && !others.some(other => other.number === number)) throw new Error(`build/rust has no ${crate} from the source of ${commit}. FAST=1 rust/x wasm ${crate} makes one`)
   const list: Listed[] = [{ number, commit }, ...others.filter(other => other.number !== number)].slice(0, most)
-  const about = `The crate ${crate} of rust/ as WebAssembly, for whoever has no Rust. Each folder has the number of the source that it fits (tools/rust/built.ts), and list.json says from which commit it is built.\nLICENSE.md and NOTICES.md hold for all.\n`
-  const made = must(['commit-tree', folder([
-    ...list.map((each, at) => `040000 tree ${at === 0 && fresh ? fresh : must(['rev-parse', `${tip}:${each.number}`])}\t${each.number}`),
-    `100644 blob ${keep(`${JSON.stringify(list, null, 1)}\n`)}\tlist.json`, `100644 blob ${keep(about)}\tREADME.md`,
-    ...['LICENSE.md', 'NOTICES.md'].map(name => `100644 blob ${must(['rev-parse', `${commit}:${name}`])}\t${name}`),
-  ]), '-m', `Built from ${commit}`])
-  must(['push', '--quiet', '--no-verify', `--force-with-lease=${ref}:${tip}`, 'origin', `${made}:${ref}`])
+  const about = `The crate ${crate} of rust/ as WebAssembly, for whoever has no Rust. Each folder has the number of the source that it fits (tools/rust/built.ts), and list.json says from which commit it is built.`
+  put(branch, tip, commit, about, list.map((each, at) => [each.number, at === 0 && fresh ? fresh : must(['rev-parse', `${tip}:${each.number}`])]), list)
+}
+
+function publishStable(commit: string): void {
+  fetchBranch('origin', STABLE)
+  const tip = tipOf(STABLE), before = JSON.parse(git(['show', `origin/${STABLE}:list.json`])?.toString() ?? '[]') as string[]
+  const lines = (Object.keys(CRATES) as Crate[]).flatMap(crate => {
+    const here = ownForAll(crate, numberAt(crate, commit))
+    if (!here) throw new Error(`build/rust has no ${crate} from the source of ${commit}. FAST=1 rust/x wasm ${crate} makes one`)
+    return linesOf(crate, here)
+  })
+  const list = [commit, ...before.filter(other => other !== commit)].slice(0, STABLES)
+  put(STABLE, tip, commit, 'The crates of rust/ as WebAssembly for the last commits of the branch stable, each built from just that commit (tools/rust/built.ts).', list.map((each, at) => [each, at === 0 ? folderOf(lines) : must(['rev-parse', `${tip}:${each}`])]), list)
 }
 
 /** Not farther back than the builds that are kept. */
@@ -165,9 +199,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...words] = process.argv.slice(2), [crate, folder] = words
   try {
     if (command === 'publish' && crate! in CRATES && folder) publish(crate as Crate, must(['rev-parse', folder]))
+    else if (command === 'stable' && crate) publishStable(must(['rev-parse', crate]))
     else if (command === 'newest') console.log(newest())
     else if (command === 'number' && crate! in CRATES && folder) console.log(numberIn(crate as Crate, folder))
-    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | publish CRATE COMMIT | newest')
+    else throw new Error('usage: node tools/rust/built.ts number CRATE FOLDER | publish CRATE COMMIT | stable COMMIT | newest')
   } catch (error) {
     console.error(`${(error as Error).message}.`)
     process.exitCode = 1

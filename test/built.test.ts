@@ -30,7 +30,7 @@ test('each commit gets the build that fits it, and who takes one that has just l
   try {
     execFileSync('git', ['init', '--quiet', '--bare', there])
     mkdirSync(here)
-    git('init', '--quiet')
+    git('init', '--quiet', '--initial-branch=main')
     git('remote', 'add', 'origin', there)
     git('config', 'user.name', 'test')
     git('config', 'user.email', 'test@localhost')
@@ -91,6 +91,24 @@ test('each commit gets the build that fits it, and who takes one that has just l
 
     assert.equal(git('rev-list', '--count', 'origin/drawpage-built'), '1', 'the branch has a past')
     assert.ok(!existsSync(join(here, 'build')))
+
+    // `stable` keeps its own, whatever is built later under the same number: these rules do not settle it, and another commit does not get that build.
+    git('checkout', '--quiet', '--force', 'main')
+    write('rust/below/src/lib.rs', 'the rules of stable')
+    git('commit', '--quiet', '-am', 'three')
+    land()
+    execFileSync('node', ['tools/rust/built.ts', 'stable', 'HEAD'], { cwd: here, stdio: 'pipe' })
+    write('rust/below/src/lib.rs', 'newer rules')
+    git('commit', '--quiet', '-am', 'four')
+    land()
+    rmSync(join(here, 'build'), { recursive: true })
+    assert.match(take('web')!, /^web of newer rules\n/)
+    git('checkout', '--quiet', 'HEAD~1')
+    assert.match(take('web')!, /^web of the rules of stable\n,web-threads of the rules of stable\n$/)
+    for (const branch of ['stable-built', 'engine-built', 'drawpage-built']) git('update-ref', '-d', `refs/remotes/origin/${branch}`)
+    assert.match(take('web')!, /^web of the rules of stable\n/, 'a copy with main alone fetches the branch')
+    assert.equal(take('drawpage'), 'drawpage of the rules of stable\n')
+    assert.equal(git('rev-list', '--count', 'origin/stable-built'), '1', 'the branch has a past')
   } finally {
     rmSync(folder, { recursive: true, force: true })
   }
