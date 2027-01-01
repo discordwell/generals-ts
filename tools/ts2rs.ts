@@ -468,6 +468,8 @@ function call(e: ts.CallExpression, want?: Kind): string {
   if (/^Math\.(min|max)$/.test(f)) { const k = kindOf(e), all = a.map(x => as(x, k)); return all.slice(1).reduce((l, r) => `${f.slice(5)}(${l}, ${r})`, all[0]!) }
   if (f === 'Math.imul') return `${ts.isNumericLiteral(plain(a[0]!)) ? `${plain(a[0]!).getText()}_i32` : wrapped(a[0]!, 'i32')}.wrapping_mul(${as(a[1]!, 'i32')})`
   if (f === 'Number.isNaN') return `${wrapped(a[0]!)}.is_nan()`
+  if (f === 'FXList.doFXObj') return `effectOn(w, ${expression(a[0]!)}, ${asIdx(a[1]!, expression(a[1]!))})`
+  if (f === 'FXList.doFXPos') return `effectAt(w, ${expression(a[0]!)}, ${reference(expression(a[1]!))})`
   if (MASKS[f]) return `${MASKS[f]![0]}::of(${listed(e)})`
   if (ts.isPropertyAccessExpression(e.expression) && /^find\w*Module$/.test(e.expression.name.text)) {
     // Its key is the name of a class: `findUpdateModule(key_StickyBombUpdate.key())`.
@@ -633,6 +635,7 @@ function expression(e: ts.Expression, want?: Kind): string {
     // A game has 30 or 60 steps a second. What a file says in frames is in steps already.
     if (e.text === 'LOGICFRAMES_PER_SECOND') return '(w.steps() as i32)'
     if (e.text === 'SECONDS_PER_LOGICFRAME_REAL') return '(1.0 / w.steps() as f32)'
+    if (e.text === 'MSEC_PER_LOGICFRAME_REAL') return '(1000.0 / w.steps() as f32)'
     if (/\bLOGICFRAMES_PER_SECOND\b/.test(madeOf(e)?.getText() ?? '') && isNumber(checker.getTypeAtLocation(e))) return `(frames(w, ${e.text}) as i32)`
   }
   if (ts.isArrayLiteralExpression(e)) {
@@ -982,6 +985,7 @@ function table(c: ts.ClassDeclaration): void {
   put(`..ModuleClass::of::<${c.name!.text}>()`); depth--; put('};'); put('')
 }
 function constant(d: ts.VariableDeclaration): void {
+  here = { form: 'plain', self: '', mine: false, owner: false }
   const i = d.initializer
   if (i && ts.isObjectBindingPattern(d.name) && ts.isIdentifier(i) && /^[A-Z]/.test(i.text)) {
     for (const b of d.name.elements) { put(`const ${b.name.getText()}: ${i.text} = ${i.text}::${(b.propertyName ?? b.name).getText()};`); done++ }

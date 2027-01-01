@@ -172,6 +172,7 @@ number, and tests run on one, three and eight, and with every batch from its end
 
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
 
+- **Rules:** of effects and particle systems only the names are read, of weather and water nothing: the page has them from the TypeScript engine. A change by the players (`Rules::change`) takes a value as the file would have it, and no `+25%` of what stands there. In the first game a name has another number than in the original (`TheNameKeyGenerator`), and its recordings name upgrades by that number.
 - **Base and money:** open: fog over a place, mines under a building, beacons, airfields and holes as builders, and handing over all that a player has.
 - **Shooting and dying:** orders to attack, turrets, whom an idle unit takes by itself, weapons with all their rules, shells and missiles that fly, damage that arrives later, ranks, slow deaths, buildings that collapse, and what a death leaves behind (object creation lists) are as in the original. Open: laser beams, streams, EMP, point defence, the deaths of helicopters, jets and nuclear missiles (they die as all others do), buildings that topple, fire and poison, pilots that jump out, crates, retaliation of friends, the throwing of a driver, aircraft that bring something (DeliverPayload). How fast all die is a setting for slow machines in the original and always 1 in a room: here it is 1 for everybody.
 - **Special powers:** open: what an object creation list makes for one (bombers, paradrops, scans: `ObjectCreationList_create`), missiles out of their silos, disguise, the circles on the ground that show where something will come down or how far it reaches (RadiusDecal), what tournaments forbid, and the advice that the original's academy counts for.
@@ -327,7 +328,7 @@ The logic asks models for places: windows from which one shoots, doors, docks, r
 ### Written by a tool, then by hand
 
 `node tools/ts2rs.ts <GeneralsMD/Code> src/engine/physicsupdate.ts PhysicsBehavior` writes a class as Rust in this shape, from the syntax tree of the TypeScript, the headers of the C++ and the functions that are in `rust/` already. A method or a function alone: `PhysicsBehavior.applyForce`. What came out for `PhysicsBehavior.update` and all that it calls, 400 lines, has the TypeScript's states bit by bit; 36 places were put right by hand, all of them such that the compiler named, or a name that `rust/` has in another form.
-Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes from `tools/rustfields.ts`. What is left to do by hand:
+Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writes 18,423 of 19,286 statements, 95.5 of 100. The struct comes from `tools/rustfields.ts`. What is left to do by hand:
 
 - **`todo_ts!("why", r#"the text"#)`** is what it could not write. There is no such macro, so it does not compile as long as one stands there.
 - **Seconds:** `LOGICFRAMES_PER_SECOND` becomes `w.steps()`, and a constant made of it `frames(w, X)`. A number that means frames without saying so (`now + 10`) stays: `frames(w, 10)` is for you to write.
