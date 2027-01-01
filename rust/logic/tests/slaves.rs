@@ -11,6 +11,8 @@ use world::{Order, World};
 
 const FAST: Order = Order::Fast(1);
 const SECOND: i32 = 30;
+/// The order, and how many steps a second has. Times in here are in the original's 30.
+const GAMES: [(Order, u32); 3] = [(Order::Exact, 30), (FAST, 30), (FAST, 60)];
 const GAME: &str = "
 GameData
   Gravity = -64
@@ -112,13 +114,13 @@ Object Drone
 End
 ";
 
-fn world(order: Order) -> World {
+fn world((order, steps): (Order, u32)) -> World {
     let mut rules = Rules::default();
     let mut text = GAME.as_bytes().to_vec();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })))
+    logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })))
 }
 fn put(w: &mut World, name: &str, x: Real, y: Real) -> Obj {
     let rules = w.rules::<Rules>();
@@ -131,7 +133,7 @@ fn put(w: &mut World, name: &str, x: Real, y: Real) -> Obj {
     })
 }
 fn steps(w: &mut World, count: i32) {
-    (0..count).for_each(|_| logic::update(w))
+    (0..count * w.steps() as i32 / SECOND).for_each(|_| logic::update(w))
 }
 fn all(w: &World, name: &str) -> Vec<Obj> {
     let rules = w.rules::<Rules>();
@@ -145,7 +147,7 @@ fn away(w: &World, a: Obj, b: Obj) -> Real {
 /// A site has two guards from the start. They stay near it, nobody can select them, whoever is lost is there again after some seconds, and when the site falls they fall.
 #[test]
 fn guards_belong_to_their_site() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut w = world(order);
         let site = put(&mut w, "Site", 0.0, 0.0);
         steps(&mut w, 10 * SECOND);
@@ -174,7 +176,7 @@ fn guards_belong_to_their_site() {
 /// A drone goes to its master when he is badly hurt and repairs him, with pauses; and when he has gone it can do nothing any more.
 #[test]
 fn a_drone_repairs_its_master() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut w = world(order);
         let (master, drone) = (put(&mut w, "Master", 0.0, 0.0), put(&mut w, "Drone", 50.0, 0.0));
         w.now(drone, |w| {

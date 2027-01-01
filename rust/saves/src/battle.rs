@@ -11,7 +11,7 @@ use world::{Idx, World};
 
 /// Of one player: what he has, finished and alive
 fn stands(w: &mut World, player: Idx<Player>) -> String {
-    let (row, now) = (&w[player], w.frame);
+    let (row, now) = (&w[player], w.frame * 30 / w.steps());
     let name = text::shown(&row.m_side);
     let (money, made, used) = (row.m_money.m_money, row.m_energy.m_energyProduction, row.m_energy.m_energyConsumption);
     let score = &row.m_scoreKeeper;
@@ -135,16 +135,17 @@ fn scripts(w: &mut World, player: Idx<Player>, word: &str) -> String {
     text
 }
 
-/// Until `last`, or until one is left who has not lost
+/// Until `last`, or until one is left who has not lost. Frames are the original's.
 pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&str>) {
     let all: Vec<Idx<Player>> = w.the::<PlayerList>().m_players.iter().copied().filter(|it| w[*it].m_isSkirmishAI).collect();
     let mut who = Players::NONE;
     all.iter().for_each(|it| who.set(w[*it].m_playerIndex, true));
     w.the_mut::<VictoryConditions>().m_players = who;
     let (start, first) = (Instant::now(), w.frame);
-    while w.frame < last {
+    let inFrame = w.steps() / 30;
+    while w.frame < last * inFrame {
         logic::update(&mut w);
-        if w.frame % every == 0 {
+        if w.frame.is_multiple_of(every * inFrame) {
             for &player in &all {
                 println!("{}", stands(&mut w, player));
                 if isLong {
@@ -162,8 +163,8 @@ pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&s
     let alive = all.iter().filter(|it| !w[**it].m_isPlayerDead).map(|it| text::shown(&w[*it].m_side).to_string()).collect::<Vec<_>>();
     let took = start.elapsed().as_secs_f64();
     println!(
-        "frame {}: left {}. {:.2} ms a frame. Not there yet: {}",
-        w.frame,
+        "frame {}: left {}. {:.2} ms a step. Not there yet: {}",
+        w.frame / inFrame,
         alive.join(" "),
         took * 1000.0 / f64::from(w.frame - first),
         world::missing().join(", ")

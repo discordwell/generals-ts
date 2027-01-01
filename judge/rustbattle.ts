@@ -3,7 +3,7 @@
  * since the Rust engine plays them in its fast order; as a whole they have to be alike.
  *
  *   node judge/rustbattle.ts <folder of Zero Hour, with Generals in ZH_Generals> --map 3 [--levels EE] [--sides 2,3] [--seed 1] [--cash 10000] [--last 54000] [--every 1800] [--long] [--exact] [--only rust|ts]
- *   node judge/rustbattle.ts <folder of Zero Hour> --many 1-40 [--jobs 4] [--levels EE] [--last 54000] [--only rust]      so many battles on the maps for two, and what both engines have in the middle: who wins, after how long, and
+ *   node judge/rustbattle.ts <folder of Zero Hour> --many 1-40 [--jobs 4] [--levels EE] [--last 54000] [--only rust] [--exact] [--steps 60]      so many battles on the maps for two, and what both engines have in the middle: who wins, after how long, and
  *                                                                                                                         what stands after 5, 10, 20 minutes and at the end
  *
  * A map is its number in the order of the names. Sides are those of the rules, 2 to 13: USA, China, GLA and their generals.
@@ -22,7 +22,7 @@ import { start as begin } from './start.ts'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   map: { type: 'string', default: '1' }, levels: { type: 'string', default: 'EE' }, sides: { type: 'string', default: '2,3' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' },
   last: { type: 'string', default: '54000' }, every: { type: 'string', default: '1800' }, long: { type: 'boolean', default: false }, exact: { type: 'boolean', default: false }, only: { type: 'string' },
-  many: { type: 'string' }, jobs: { type: 'string', default: '4' },
+  many: { type: 'string' }, jobs: { type: 'string', default: '4' }, steps: { type: 'string', default: '30' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rustbattle.ts <folder of Zero Hour> --map 3') })())
 const last = Number(values.last), every = Number(values.every)
@@ -76,7 +76,7 @@ function play(start: string, folder: string, goesOn: boolean): string[] {
   }
 }
 function rust(folder: string): string[] {
-  const words = ['run', 'saves', 'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `last=${last}`, `every=${every}`, ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : []]
+  const words = ['run', 'saves', 'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `last=${last}`, `every=${every}`, ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : [], `steps=${values.steps}`]
   const text = execFileSync(join(import.meta.dirname, '../rust/x'), words, { env: { ...process.env, ZEROHOUR: game, GENERALS: join(game, 'ZH_Generals') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
   return text.trimEnd().split('\n')
 }
@@ -124,7 +124,7 @@ async function playMany(): Promise<void> {
   const waiting = Array.from({ length: to! - from + 1 }, (_, i) => from + i), done: Record<string, Battle[]> = { TypeScript: [], Rust: [] }
   const one = async (number: number): Promise<void> => {
     const sides = `${2 + number % 3},${2 + Math.floor(number / 3) % 3}`, map = small[number % small.length]!.i
-    const words = [import.meta.filename, game, '--map', `${map}`, '--sides', sides, '--levels', values.levels, '--seed', `${number}`, '--cash', values.cash, '--last', `${last}`, '--every', `${every}`, ...values.only ? ['--only', values.only] : []]
+    const words = [import.meta.filename, game, '--map', `${map}`, '--sides', sides, '--levels', values.levels, '--seed', `${number}`, '--cash', values.cash, '--last', `${last}`, '--every', `${every}`, '--steps', values.steps, ...values.exact ? ['--exact'] : [], ...values.only ? ['--only', values.only] : []]
     const stopped = (error: { stderr?: string, message: string }): null => {
       const said = (error.stderr || error.message).split('\n'), at = said.findIndex(line => line.includes('panicked at'))
       console.log(`${number}: map ${map}, sides ${sides}, STOPPED: ${said.slice(Math.max(0, at), Math.max(0, at) + 3).join(' ').slice(0, 500)}`)
@@ -138,7 +138,7 @@ async function playMany(): Promise<void> {
       if (!text?.trim()) continue
       const battle = battleOf(text)
       done[name]!.push(battle)
-      console.log(`${number}: map ${map}, sides ${sides}, ${name}: ${battle.left.length === 1 ? `${battle.left[0]} wins` : `nobody wins (${battle.left.join(' ')})`} at ${battle.frame}`)
+      console.log(`${number}: map ${map}, sides ${sides}, ${name}: ${battle.left.length === 1 ? `${battle.left[0]} wins` : `nobody wins (${battle.left.join(' ')})`} at ${battle.frame}${[0, 1].map(side => longestPause(battle, side)).map((pause, side) => pause > 10 ? `, ${battle.lines[side]!.side} made nothing for ${pause} min` : '').join('')}`)
     }
   }
   await Promise.all(Array.from({ length: Number(values.jobs) }, async () => { for (let next = waiting.shift(); next !== undefined; next = waiting.shift()) await one(next) }))

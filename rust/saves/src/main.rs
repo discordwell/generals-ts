@@ -2,7 +2,8 @@
 //!
 //!     saves again FILE...                  each is loaded and written again: is it the same byte for byte?
 //!     saves things                         every thing of the game is made once, and there are ten frames: does one of them stop the engine?
-//!     saves battle FILE beside=FILE [last=54000] [every=1800] [order=exact] [threads=4] [long=yes] [scripts=WORD]    computer players fight to the end, and a line for each minute says how they stand
+//!     saves battle FILE beside=FILE [last=54000] [every=1800] [order=exact] [steps=60] [threads=4] [long=yes] [scripts=WORD]    computer players fight to the end, and a line for each minute says how they stand
+//!         The frames are the original's, 30 a second. In the fast order the files are repaired, as in Optimized.
 //!     saves frames FILE [NAME=VALUE...]    loads it and runs it on, in the original's order, as judge/port.ts --start "load FILE" does. The words are its options:
 //!         last=6030        up to this frame
 //!         dump=OUT         the judge's dump of each frame, in detail=6001-6002 with all fields
@@ -26,13 +27,16 @@ use threads::Threads;
 use world::{Order, World};
 
 fn theRules() -> Arc<Rules> {
+    Arc::new(rulesOfFiles())
+}
+fn rulesOfFiles() -> Rules {
     let mut files = FileSystem::default();
     let first = b"C:\\Generals\\";
     for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
         files.mount(path, disk)
     }
     files.init(first);
-    Arc::new(Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")))
+    Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}"))
 }
 fn load(file: &str, beside: Option<&str>, rules: &Arc<Rules>, order: Order, threads: usize) -> xfer::Result<World> {
     let read = |file: &str| std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
@@ -248,7 +252,11 @@ fn main() {
             let word = |name: &str| words.iter().find_map(|word| word.strip_prefix(name)?.strip_prefix('='));
             let number = |name: &str, other: u32| word(name).and_then(|it| it.parse().ok()).unwrap_or(other);
             let order = if word("order") == Some("exact") { Order::Exact } else { Order::Fast(1) };
-            match load(file, word("beside"), &theRules(), order, number("threads", 1) as usize) {
+            let mut rules = rulesOfFiles();
+            if order != Order::Exact {
+                rules.repairFiles()
+            }
+            match load(file, word("beside"), &Arc::new(rules.finish(number("steps", 30))), order, number("threads", 1) as usize) {
                 Ok(w) => battle::battle(w, number("last", 54000), number("every", 1800), word("long").is_some(), word("scripts")),
                 Err(error) => {
                     eprintln!("{}", error.0);

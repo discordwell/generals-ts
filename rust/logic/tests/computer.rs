@@ -13,6 +13,8 @@ use world::{Order, World};
 
 const FAST: Order = Order::Fast(1);
 const SECOND: i32 = 30;
+/// The order, and how many steps a second has. Times in here are in the original's 30.
+const GAMES: [(Order, u32); 3] = [(Order::Exact, 30), (FAST, 30), (FAST, 60)];
 
 /// The files of a small game. Its side has a center, where it begins, with a dozer; all else it builds.
 const GAME: &str = "
@@ -125,13 +127,13 @@ struct Skirmish {
     me: Idx<Player>,
 }
 /// Player 1 is the computer, at 1000, 0 from the middle. Player 2 has nothing yet.
-fn skirmish(order: Order) -> Skirmish {
+fn skirmish((order, steps): (Order, u32)) -> Skirmish {
     let mut rules = Rules::default();
     let mut text = game().into_bytes();
     INI::ready(&mut text);
     INI::new(&text, b"game", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
+    let mut w = logic::begin(order, 7, Arc::new(rules.finish(steps)), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     everything_is_due();
     for player in 0..3 {
         let list = w.the_mut::<PlayerList>();
@@ -169,9 +171,10 @@ impl Skirmish {
     /// So many steps until it is so, or it fails.
     #[track_caller]
     fn until(&mut self, most: i32, is: impl Fn(&Skirmish) -> bool) -> i32 {
-        for step in 0..most {
+        let steps = self.w.steps() as i32;
+        for step in 0..most * steps / SECOND {
             if is(self) {
-                return step;
+                return step * SECOND / steps;
             }
             logic::update(&mut self.w)
         }
@@ -236,7 +239,7 @@ impl Skirmish {
 /// The list of the side stands around another center, and turns with the place where it starts. What a script wants comes first and next, each costs, and nobody has to do anything for it.
 #[test]
 fn it_builds_its_base() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         assert_eq!((s.count("Center"), s.w[s.me].m_pBuildList.len()), (1, 5));
         let center = s.all(1, "Center")[0];
@@ -258,7 +261,7 @@ fn it_builds_its_base() {
 /// What is done to a building while it is built is still there when it stands. The original makes it whole.
 #[test]
 fn what_is_shot_at_while_it_is_built_is_not_whole() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         let bodyOf = |s: &Skirmish, it: Obj| s.w.down::<_, ActiveBody>(s.w[it].m_body.unwrap()).unwrap();
         let begun = |s: &Skirmish| s.w.all::<Object>().find(|it| s.w[*it].m_template == s.template("Plant") && s.w[bodyOf(s, *it)].m_currentHealth > 60.0);
@@ -269,7 +272,7 @@ fn what_is_shot_at_while_it_is_built_is_not_whole() {
         s.w.now(it, |w| w[body].m_currentHealth -= 50.0);
         s.until(40 * SECOND, |s| s.count("Plant") == 1);
         let (health, most) = (s.w[body].m_currentHealth, s.w[body].m_maxHealth);
-        let wanted = if order == FAST { most - 50.0 } else { most };
+        let wanted = if order.0 == FAST { most - 50.0 } else { most };
         assert!((health - wanted).abs() < 2.0, "{order:?}: {health} of {most}")
     }
 }
@@ -277,7 +280,7 @@ fn what_is_shot_at_while_it_is_built_is_not_whole() {
 /// A building that is gone is built again after some seconds, as often as its list says, and a dozer that is gone is ordered anew.
 #[test]
 fn it_builds_again_what_it_has_lost() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         s.until(40 * SECOND, |s| s.count("Plant") == 1);
         let (plant, dozer) = (s.all(1, "Plant")[0], s.all(1, "Dozer")[0]);
@@ -296,7 +299,7 @@ fn it_builds_again_what_it_has_lost() {
 /// A team is ordered when its script says so, its soldiers gather in it, and when all are there it is ready to go. Not more of them than there may be at a time.
 #[test]
 fn it_makes_teams() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         let squad = s.team("squad", "Soldier", 2, 1);
         s.wants("Plant");
@@ -315,7 +318,7 @@ fn it_makes_teams() {
 /// Where supplies lie near its base it builds a depot, makes the trucks that its level has, and earns. Nobody builds there while an enemy is near.
 #[test]
 fn it_earns_money() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         s.put("Warehouse", 0, 1000.0, -300.0);
         s.until(40 * SECOND, |s| s.count("Plant") == 1);
@@ -341,7 +344,7 @@ fn it_earns_money() {
 /// sent him back to his supplies from the middle of a building, which nobody ever finished.
 #[test]
 fn a_worker_gathers_when_he_has_come_out() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         s.put("Warehouse", 0, 1000.0, -300.0);
         let worker = s.put("Worker", 2, 1000.0, -200.0);
@@ -357,7 +360,7 @@ fn a_worker_gathers_when_he_has_come_out() {
             AIInterface::aiDoCommand(&mut w, ai, &way)
         });
         let ferries = |s: &mut Skirmish| s.w.now_nobody(|w| SupplyTruckInterface::isCurrentlyFerryingSupplies(w, truck));
-        let steps = (0..10 * SECOND).find(|_| {
+        let steps = (0..10 * s.w.steps()).find(|_| {
             logic::update(&mut s.w);
             ferries(&mut s)
         });
@@ -368,13 +371,13 @@ fn a_worker_gathers_when_he_has_come_out() {
 /// It hates the nearest enemy who can still do something, and two computers do not go for the same one if there is another.
 #[test]
 fn it_chooses_an_enemy() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         let me = s.me;
         assert!(s.w.now(me, |w| Player::getCurrentEnemy(w, me)).is_none());
         s.put("Center", 2, -1000.0, 0.0);
         s.put("Soldier", 2, -900.0, 0.0);
-        (0..6 * SECOND).for_each(|_| logic::update(&mut s.w));
+        (0..6 * s.w.steps()).for_each(|_| logic::update(&mut s.w));
         let enemy = s.w.now(me, |w| Player::getCurrentEnemy(w, me));
         assert_eq!(enemy, Some(s.w.the::<PlayerList>().getNthPlayer(2)), "{order:?}")
     }
@@ -383,7 +386,7 @@ fn it_chooses_an_enemy() {
 /// What leaves a hole comes back out of it by itself, and the computer knows it again: nobody pays, and no dozer of his is sent.
 #[test]
 fn it_waits_for_what_comes_out_of_a_hole() {
-    for order in [Order::Exact, FAST] {
+    for order in GAMES {
         let mut s = skirmish(order);
         s.wants("Shack");
         s.until(40 * SECOND, |s| s.count("Shack") == 1);
