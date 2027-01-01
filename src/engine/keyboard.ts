@@ -22,7 +22,7 @@
 // shift, control and alt with a message, or the game stays in its mode for waypoints when alt and tab lead to another window. Here it does so for the arrows too, or the view scrolls on.
 
 import {
-  G, GameIsAlpha, type GameMessage, GameMessage_Type, KEY_STATE_AUTOREPEAT, KEY_STATE_CAPSLOCK, KEY_STATE_DOWN, KEY_STATE_LALT, KEY_STATE_LCONTROL, KEY_STATE_LSHIFT, KEY_STATE_NONE, KEY_STATE_RALT,
+  Clock, G, GameIsAlpha, type GameMessage, GameMessage_Type, KEY_STATE_AUTOREPEAT, KEY_STATE_CAPSLOCK, KEY_STATE_DOWN, KEY_STATE_LALT, KEY_STATE_LCONTROL, KEY_STATE_LSHIFT, KEY_STATE_NONE, KEY_STATE_RALT,
   KEY_STATE_RCONTROL, KEY_STATE_RSHIFT, KEY_STATE_SHIFT2, KEY_STATE_UP, KeyDefType, KeyboardIO_StatusType, Keyboard_KEY_NAMES_COUNT, Keyboard_KEY_REPEAT_DELAY, Keyboard_MAX_KEY_STATES, Keyboard_NUM_KEYS,
   LanguageFile, LanguageID, SubsystemInterface, WinUser,
 } from './all.ts'
@@ -93,6 +93,8 @@ export abstract class Keyboard extends SubsystemInterface {
   m_keyNames: { stdKey: number; shifted: number; shifted2: number }[] = Array.from({ length: Keyboard_KEY_NAMES_COUNT }, () => ({ stdKey: 0, shifted: 0, shifted2: 0 }))
   /** frame input was gathered on */
   m_inputFrame: number = 0
+  private m_isNewRound = true
+  private m_heardIn = 0
 
   /** Given the state of the device, create messages from the input and place them on the message stream */
   createStreamMessages(): void {
@@ -163,7 +165,7 @@ export abstract class Keyboard extends SubsystemInterface {
     }
 
     // check for key repeats
-    this.checkKeyRepeat()
+    if (this.m_isNewRound) this.checkKeyRepeat()
   }
 
   /** check key repeat sequences, TRUE is returned if repeat is occurring */
@@ -271,8 +273,11 @@ export abstract class Keyboard extends SubsystemInterface {
 
   /** gather current state of all keys, extend this functionality, do not replace */
   override update(): void {
-    // increment input frame
-    this.m_inputFrame = (this.m_inputFrame + 1) >>> 0
+    // increment input frame. The C++ comes here 30 times a second. Here each picture counts and, in a game over a network, each event of the mouse, so a key that was only struck would come again: no more than 30 rounds a second count.
+    const thirtieth = Math.floor(Clock.timeGetTime() * 0.03)
+    this.m_isNewRound = thirtieth === 0 || thirtieth !== this.m_heardIn
+    this.m_heardIn = thirtieth
+    if (this.m_isNewRound) this.m_inputFrame = (this.m_inputFrame + 1) >>> 0
 
     // update the key data
     this.updateKeys()

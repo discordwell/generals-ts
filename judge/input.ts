@@ -255,7 +255,10 @@ for (; command < commands.length; command++) {
   else if (what === 3) isCapsOn = a !== 0
   else if (what === 4) {
     frame++
+    // Each of these rounds counts for the original, whatever its clock says. Here no more than 30 a second do, but for somebody without a clock.
+    Clock.timeGetTime = () => 0
     keyboard.update()
+    Clock.timeGetTime = () => now
     keyboard.createStreamMessages()
     mouse.update()
     mouse.createStreamMessages()

@@ -258,6 +258,8 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
     const { code } = event
     if (!isBrowsers(event)) event.preventDefault()
     look(event)
+    // Before the key, as Windows has it: a game over a network hears each key at once, and the Enter that opens the line for words would be written into it and shut it.
+    if (isTyped(event) || event.key === 'Enter') send({ kind: 'text', text: event.key === 'Enter' ? '\r' : event.key, time: timeOf(event) })
     if (code in Keys && !event.repeat) {
       if (code === 'CapsLock' && isMac) {
         // It goes down when it is switched on, and up when it is switched off.
@@ -277,7 +279,6 @@ export function attachInput(link: Link, canvas: HTMLCanvasElement, enlarge: Poin
         if (event.metaKey && !/^(Meta|Control|Shift|Alt)/.test(code)) press(code, false)
       }
     }
-    if (isTyped(event) || event.key === 'Enter') send({ kind: 'text', text: event.key === 'Enter' ? '\r' : event.key, time: timeOf(event) })
   }
 
   const keyUp = (event: KeyboardEvent): void => {

@@ -11,7 +11,7 @@ const file = (path: string): string => JSON.stringify(fileURLToPath(new URL(`../
 
 /** Both sides in one page. keys(), wheel(), buttons() and place() give what the engine would fetch now, and size is that of its picture. */
 const both = `
-  import { DIDEVICEOBJECTDATA, DInput, DirectInputKeyboard, G, GetMessage, HIWORD, KeyDefType, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
+  import { DIDEVICEOBJECTDATA, DInput, DirectInputKeyboard, G, GetMessage, HIWORD, KeyDefType, WM_CHAR, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_MOUSEWHEEL, WinMainFile, WinUser } from ${file('engine/all.ts')}
   import { attachInput } from ${file('browser/input-page.ts')}
   import { startInput } from ${file('browser/input.ts')}
   const handlers = new Map()
@@ -19,7 +19,13 @@ const both = `
   WinMainFile.isWinMainActive = true
   window.size = [800, 600]
   G.TheDisplay = { getWidth: () => size[0], getHeight: () => size[1] }
-  startInput(link)
+  // What has been typed by the time the engine hears of a key, as it does at once in a game over a network
+  window.typed = null
+  startInput(link, () => {
+    if (!typed) return
+    for (let message = GetMessage(); message; message = GetMessage()) if (message.message === WM_CHAR) typed.push(message.wParam)
+    typed.push('key')
+  })
   window.input = attachInput(link, document.querySelector('canvas'))
   window.buttons = () => {
     const names = new Map([[WM_MBUTTONDOWN, 'middle down'], [WM_MBUTTONUP, 'middle up']])
@@ -127,6 +133,14 @@ test('mouse and keyboard of the page', async context => {
       deepEqual(await page.evaluate('place()'), [300, 639])
     })
 
+    await context.test('the character of a key comes before the key: Enter opens the line for words, and is not written into it', async () => {
+      await page.evaluate('void (typed = [])')
+      await page.keyboard.press('Enter')
+      await page.keyboard.press('a')
+      deepEqual(await page.evaluate('typed'), [13, 'key', 'key', 97, 'key', 'key'])
+      await page.evaluate('void (typed = null)')
+      await keys()
+    })
     await context.test('a letter is the one that stands on the key, on every keyboard', async () => {
       await page.evaluate('americanKeyboard(); document.querySelector("canvas").focus()')
       const type = (key: string, code: string): Promise<void> => page.evaluate(init => ['keydown', 'keyup'].forEach(kind => document.activeElement!.dispatchEvent(new KeyboardEvent(kind, { ...init, bubbles: true }))), { key, code })
