@@ -1,8 +1,8 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks] [--words] [--men models/men/movements.glb]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--size 320] [--only MODEL] [--enhance 324] [--looks] [--words] [--men models/men/movements.glb]
 //
-// FOLDER holds Generals and Zero Hour. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. The pictures show the game's own model too, so they stay at home.
+// FOLDER holds Generals and Zero Hour. --size: points of each picture, 720 for a building. --only: of several models whose place it takes, the pictures of this one. --looks: also chosen, half seen, found while it hides, and behind something. --words: only what is wrong, in some seconds and without pictures. The pictures show the game's own model too, so they stay at home.
 
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -24,7 +24,7 @@ import type { Cell, Shown, ShowOrder } from './show.ts'
 import { viewOf } from './view.ts'
 import { type Box, boxOf, type Place, wordsOn } from './words.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, size: { type: 'string', default: '320' }, only: { type: 'string', default: '' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 const { G } = Engine
@@ -54,7 +54,7 @@ if (values.words) {
 
 const textOf = (words: ArrayBufferView): string => Buffer.from(words.buffer, words.byteOffset, words.byteLength).toString('base64')
 const ARMIES = [0x3060ff, 0xff2818] as const
-const SIZE = 320, BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
+const SIZE = Number(values.size), BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 /** Points of the screen for a step of the world where one usually plays, on a screen with small points */
 const USUAL = 8
 /** `Unit::marks` of rust/draw/src/format.rs */
@@ -109,7 +109,8 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
 
   const isSoldier = theirs.parts.some(({ isSkin }) => isSkin)
   /** From the side and from above, its middle and how large it can be in the picture */
-  const shots = ([[0.6, 0.4, 1], [3.5, 0.5, 1], [0.6, 0.65, 0]] as const).map(([turn, pitch, isNear]) => ({ turn, pitch, points: ({ box: [least, most] }: (typeof poses)[number]) => {
+  const placed = kind?.isKindOf(Engine.KindOfType.KINDOF_STRUCTURE) ? -Math.PI / 2 - kind.getPlacementViewAngle() : null // A building as whoever builds it sees it
+  const shots = ([[placed ?? 0.6, 0.4, 1], [(placed ?? 0.358) + Math.PI, 0.5, 1], [placed ?? 0.6, 0.65, 0]] as const).map(([turn, pitch, isNear]) => ({ turn, pitch, points: ({ box: [least, most] }: (typeof poses)[number]) => {
     const near = (0.94 * SIZE) / Math.hypot(...most.map((value, k) => value - least[k]!))
     return isNear ? near : Math.min(USUAL, near)
   } }))
@@ -176,7 +177,7 @@ async function picture({ name, theirs, uses }: Place): Promise<void> {
   writeFileSync(path, Buffer.from(picture, 'base64'))
   good.push(`PICTURES: ${path}. They show the game's model too: they stay at home.`)
 }
-for (const place of places) await picture(place)
+for (const place of places) if (!values.only || place.name.toLowerCase() === values.only.toLowerCase()) await picture(place)
 
 const say = (head: string, lines: string[]): void => { if (lines.length) console.log(`\n${head}\n${[...new Set(lines)].map(line => `  - ${line}`).join('\n')}`) }
 console.log(bad.length ? `${file} IS NOT READY.` : odd.length ? `${file} can be used. Some of it could be better.` : `${file} is right.`)

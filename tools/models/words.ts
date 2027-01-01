@@ -1,5 +1,6 @@
 // What is wrong with a model of our own (docs/own-models.md), in words: whether it fits on the game's in whose place it stands, and whether any of it is the game's. check.ts says it to whoever makes one, and store.ts asks before anything is pushed.
 
+import { G, KindOfType } from '../../src/engine/all.ts'
 import { Glb } from '../../src/formats/glb.ts'
 import type { Men } from '../../src/formats/movements.ts'
 import { fitOwnModel, type OwnMesh, type OwnModel, plainName } from '../../src/formats/ownmodel.ts'
@@ -24,7 +25,7 @@ function lookAtFile(bytes: Uint8Array, { bad, odd }: Words): void {
   if (has('COLOR_0')) odd.push('Corners have colours. They are not shown.')
   if (primitives.some(primitive => (primitive as { targets?: unknown }).targets)) odd.push('There are shape keys. They are not shown.')
   for (const { name = '', alphaMode } of json.materials ?? []) if (alphaMode === 'BLEND') odd.push(`The material ${name} can be seen through (BLEND). It is shown as solid: leave the alpha socket of the shader alone, or use MASK for holes.`)
-  const more = (json.extensionsUsed ?? []).filter(name => name !== 'EXT_texture_webp')
+  const more = (json.extensionsUsed ?? []).filter(name => name !== 'EXT_texture_webp' && name !== 'KHR_mesh_quantization')
   if (more.length) odd.push(`The file uses ${more.join(', ')}. Nothing of that is shown.`)
   if (bytes.length > 3e6) odd.push(`The file has ${round(bytes.length / 1e6)} MB, and each player fetches it. Pictures of 1,024 points and WebP or JPEG where no alpha is needed make it small.`)
 }
@@ -36,9 +37,9 @@ const cornersOf = ({ meshes }: OwnModel, isOfShadow = false): number[][] => mesh
 
 function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, { bad, odd, good }: Words): void {
   const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => plainName(name))
-  const isSoldier = parts.some(({ isSkin }) => isSkin), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
-  /** Our own tracks stand in the place of no part (docs/vehicles.md). */
-  const strange = body.filter(({ name }) => !/^(track_(left|right)|shadow)$/.test(plainName(name)))
+  const isSoldier = parts.some(({ isSkin }) => isSkin), isBuilding = uses.units.some(unit => G.TheThingFactory!.findTemplate(unit, false)?.isKindOf(KindOfType.KINDOF_STRUCTURE)), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
+  /** Our own tracks stand in the place of no part (docs/vehicles.md), nor does the body of a building (docs/buildings.md). */
+  const strange = body.filter(({ name }) => !/^(track_(left|right)|body|wire|shadow)$/.test(plainName(name)))
   /** Nothing of ours stands in its place. */
   const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && plainName(name) === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && plainName(name) === part))
   try {
@@ -83,6 +84,7 @@ function lookAt(own: OwnModel, men: Men | null, { name, theirs, uses }: Place, {
   const [ours, game] = [boxOf(places), boxOf(theirs.meshes.filter(({ isSolid, name }) => isSolid && !kept(plainName(name))).flatMap(({ places }) => places))]
   const ways = ['to its back', 'to its right', 'down', 'to its front', 'to its left', 'up']
   ;[...ours[0].map((value, axis) => game[0][axis]! - value), ...ours[1].map((value, axis) => value - game[1][axis]!)].forEach((more, way) => {
+    if (way === 2 && isBuilding && more < 4) return // Its foot goes into the earth.
     if (!own.carries && more > Math.max(0.3, 0.02 * (game[1][way % 3]! - game[0][way % 3]!))) odd.push(`At rest it reaches ${round(more)} further ${ways[way]} than ${name}. Nothing may get larger.`)
   })
   good.push(`Size at rest: ${[0, 1, 2].map(axis => round(ours[1][axis]! - ours[0][axis]!)).join(' x ')}, the game's ${[0, 1, 2].map(axis => round(game[1][axis]! - game[0][axis]!)).join(' x ')} (along, across, high).`)
