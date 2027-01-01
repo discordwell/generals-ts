@@ -403,15 +403,25 @@ export class Lent implements Lender {
     for (const lease of this.of.values()) lease.seen = shown[lease.draw.m_row] === IN_SIGHT ? lease.seen + 1 : 0
     for (const [at, { module, robj, drive, isMan, lease: { id, thing, draw, isShrouded, stands, seen, isBehind } }] of this.order.entries()) {
       if (seen < 2 || isBehind) continue
-      const first = HEAD + UNIT_WORDS * at, own = Crate.rows!.rowOf(robj, draw, isShrouded), ownHalves = new Int16Array(own.buffer, own.byteOffset, 2 * UNIT_WORDS), ownReals = new Float32Array(own.buffer, own.byteOffset, UNIT_WORDS)
-      const others: string[] = []
-      for (let word = 0; word < UNIT_WORDS; word++) {
-        if (words[first + word] === own[word] || word === CONTROLS) continue // Where the controls are is for the whole block.
-        if (drive && !stands && LEANING.has(word)) continue // The client leans it when it draws it, and not before.
-        if (word === TREADS && isMan && halves[2 * (first + word)] === ownHalves[2 * word] && module.getCurAnimDistanceCovered() > 0) continue // How long a step of his takes goes by his speed.
-        // The places are numbers, the movement too, and turns are whole ones that may be rounded the other way.
-        const isNear = word <= FRAME || word === SCALE ? Math.abs(reals[first + word]! - ownReals[word]!) < 1e-3 : word === 4 || word === 5 || word === TREADS ? [0, 1].every(half => Math.abs(halves[2 * (first + word) + half]! - ownHalves[2 * word + half]!) <= 1) : false
-        if (!isNear) others.push(`${word}: ${words[first + word]} (${reals[first + word]}), by the client ${own[word]} (${ownReals[word]})`)
+      const first = HEAD + UNIT_WORDS * at
+      const differing = (): string[] => {
+        const own = Crate.rows!.rowOf(robj, draw, isShrouded), ownHalves = new Int16Array(own.buffer, own.byteOffset, 2 * UNIT_WORDS), ownReals = new Float32Array(own.buffer, own.byteOffset, UNIT_WORDS)
+        const others: string[] = []
+        for (let word = 0; word < UNIT_WORDS; word++) {
+          if (words[first + word] === own[word] || word === CONTROLS) continue // Where the controls are is for the whole block.
+          if (drive && !stands && LEANING.has(word)) continue // The client leans it when it draws it, and not before.
+          if (word === TREADS && isMan && halves[2 * (first + word)] === ownHalves[2 * word] && module.getCurAnimDistanceCovered() > 0) continue // How long a step of his takes goes by his speed.
+          // The places are numbers, the movement too, and turns are whole ones that may be rounded the other way.
+          const isNear = word <= FRAME || word === SCALE ? Math.abs(reals[first + word]! - ownReals[word]!) < 1e-3 : word === 4 || word === 5 || word === TREADS ? [0, 1].every(half => Math.abs(halves[2 * (first + word) + half]! - ownHalves[2 * word + half]!) <= 1) : false
+          if (!isNear) others.push(`${word}: ${words[first + word]} (${reals[first + word]}), by the client ${own[word]} (${ownReals[word]})`)
+        }
+        return others
+      }
+      let others = differing()
+      if (others.length > 0) {
+        // The client's own model may be a step behind in its turn, and nobody sees it while Rust draws: what counts is how he stands now.
+        draw.catchUp()
+        others = differing()
       }
       if (others.length > 0 && this.found.length < 20) this.found.push(`the row of ${id}, ${thing.getTemplate()!.getName()}, is another: ${others.join('; ')}`)
     }
