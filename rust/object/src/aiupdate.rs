@@ -401,17 +401,15 @@ fields! {
         m_setLocomotor: bool, state;
         /// By its kinds, when it is made: whether CHASE_TARGET and APPROACH_TARGET are states that move it. Of what is immobile, or rides on somebody, they are not.
         m_canApproach: bool = true, state;
-        /// What both have
-        m_moveTo: AIInternalMoveToState, state;
         m_approach: AIAttackApproachTargetState, state;
         /// CHASE_TARGET's
         m_pursue: AIAttackApproachTargetState, state;
     }
 }
 fields! {
-    /// AIAttackApproachTargetState and AIAttackPursueTargetState
+    /// AIAttackApproachTargetState and AIAttackPursueTargetState. Each has a goal of its own, and who comes back to one finds there what he left.
     #[derive(Clone)]
-    pub struct AIAttackApproachTargetState, state {
+    pub struct AIAttackApproachTargetState : AIInternalMoveToState, state {
         /// Where we think our victim is
         m_prevVictimPos: Coord3D, state;
         /// When we last computed an approach goal

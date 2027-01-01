@@ -603,8 +603,9 @@ impl Snapshot for AIAttackState {
         let mut machine = std::mem::take(&mut self.m_attackMachine);
         let result = machine.xferWith(xfer, |state, xfer| match AttackStateMachine_StateType(state as i32) {
             kind @ (AttackStateMachine_StateType::CHASE_TARGET | AttackStateMachine_StateType::APPROACH_TARGET) if self.m_canApproach => {
-                over(xfer, &mut self.m_moveTo)?;
-                if kind == AttackStateMachine_StateType::CHASE_TARGET { self.m_pursue.xfer(xfer) } else { self.m_approach.xfer(xfer) }
+                let state = if kind == AttackStateMachine_StateType::CHASE_TARGET { &mut self.m_pursue } else { &mut self.m_approach };
+                over(xfer, &mut state.base)?;
+                state.xfer(xfer)
             }
             AttackStateMachine_StateType::AIM_AT_TARGET => {
                 xferVersion(xfer, 1)?;

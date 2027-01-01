@@ -34,6 +34,8 @@ use xfer::State;
 const VALID_DIRVECTOR: i32 = 1;
 /// m_cachedAngle is that of m_transform, and not the one that somebody has set.
 const ANGLE_OF_TRANSFORM: i32 = 2;
+/// m_cachedAltitudeAboveTerrain counts.
+const VALID_ALTITUDE_TERRAIN: i32 = 4;
 fields! {
     /// The base class of Object and Drawable: its template and where it is.
     #[derive(Clone)]
@@ -44,6 +46,8 @@ fields! {
         m_cachedAngle: Real, state;
         m_cachedDirVector: Coord3D, state;
         m_cacheFlags: i32, state;
+        /// How high it stood above another layer, where it still is
+        m_cachedAltitudeAboveTerrain: Real, state;
     }
 }
 pub fn identity() -> Matrix3D {
@@ -87,6 +91,12 @@ impl Thing {
         self.m_cachedDirVector = self.getUnitDirectionVector2D();
         self.m_cacheFlags = VALID_DIRVECTOR | ANGLE_OF_TRANSFORM
     }
+    /// It stands elsewhere, and looks as before.
+    pub fn keepPosition(&mut self, pos: &Coord3D) {
+        self.m_transform.Set_Translation(&vector(pos));
+        self.m_cachedPos = *pos;
+        self.m_cacheFlags &= !VALID_ALTITUDE_TERRAIN
+    }
     /// The same of setOrientation. `aligned`: the matrix of one that lies on the slope of the ground.
     pub fn keepOrientation(&mut self, angle: Real, aligned: Option<&Matrix3D>) {
         let at = self.m_transform.Get_Translation();
@@ -100,9 +110,11 @@ impl Thing {
         });
         self.m_cachedAngle = normalizeAngle(angle);
         self.m_cachedPos = pos;
+        // but don't clear the altitude flags.
+        let altitude = self.m_cacheFlags & VALID_ALTITUDE_TERRAIN;
         self.m_cacheFlags = 0;
         self.m_cachedDirVector = self.getUnitDirectionVector2D();
-        self.m_cacheFlags = VALID_DIRVECTOR
+        self.m_cacheFlags = VALID_DIRVECTOR | altitude
     }
 }
 pub fn vector(c: &Coord3D) -> Vector3 {
@@ -409,8 +421,19 @@ impl Object {
     }
     /// The answer of the ground is a question to a crate above: see calls.rs.
     pub fn getHeightAboveTerrain(w: &W, this: Obj) -> Real {
+        if w[this].m_cacheFlags & VALID_ALTITUDE_TERRAIN != 0 {
+            return w[this].m_cachedAltitudeAboveTerrain;
+        }
         let pos = w[this].getPosition();
         pos.z - TerrainLogic_getLayerHeight(w, pos.x, pos.y, w[this].m_layer)
+    }
+    /// Before its layer becomes another one. A fault of the original, which works out the altitude once for each place: who comes off a bridge stands above the ground as high as he stood above the bridge, until he has moved.
+    pub fn keepAltitude(w: &mut W) {
+        let me = w.me();
+        if !w.isOptimized() {
+            w[me].m_cachedAltitudeAboveTerrain = Self::getHeightAboveTerrain(w, me.idx());
+            w[me].m_cacheFlags |= VALID_ALTITUDE_TERRAIN
+        }
     }
     pub fn isAboveTerrain(w: &W, this: Obj) -> bool {
         Self::getHeightAboveTerrain(w, this) > 0.0

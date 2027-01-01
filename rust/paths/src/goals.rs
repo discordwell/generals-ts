@@ -219,6 +219,7 @@ pub fn setLayer(w: &mut W, layer: PathfindLayerEnum) {
     let me = w.me();
     if layer != w[me].m_layer {
         removePos(w);
+        Object::keepAltitude(w);
         w[me].m_layer = layer;
         let pos = *w[me].getPosition();
         updatePos(w, &pos)

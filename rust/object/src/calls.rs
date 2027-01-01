@@ -637,10 +637,8 @@ pub fn setPosition(w: &mut W, pos: &Coord3D) {
     {
         return setTransformMatrix(w, &mx);
     }
-    let oldAngle = w[me].getOrientation();
-    let thing = &mut w[me].base;
-    thing.m_transform.Set_Translation(&vector(pos));
-    let oldPos = std::mem::replace(&mut thing.m_cachedPos, *pos);
+    let (oldPos, oldAngle) = (*w[me].getPosition(), w[me].getOrientation());
+    w[me].keepPosition(pos);
     Object_reactToTransformChange(w, me, &oldPos, oldAngle)
 }
 /// Object::setOrientation for the one whose turn it is.

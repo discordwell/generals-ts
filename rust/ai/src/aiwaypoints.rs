@@ -161,6 +161,8 @@ pub(crate) mod followWaypoints {
             loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, false);
             loco.setFlag(Locomotor_LocoFlag::ULTRA_ACCURATE, false)
         });
+        // In the C++ each state has a layer of its own, and no other one ever sets it.
+        memory(w, ai).m_goalLayer = PathfindLayerEnum::LAYER_INVALID
     }
 
     /// A new waypoint: where he goes from now on. False when there is no place for him.

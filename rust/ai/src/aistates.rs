@@ -296,10 +296,19 @@ fn canPursue(w: &W, weapon: Idx<Weapon>, victim: Obj) -> bool {
 fn isSamePosition(ourPos: &Coord3D, prevTargetPos: &Coord3D, curTargetPos: &Coord3D) -> bool {
     internalMoveTo::isSamePosition(ourPos, prevTargetPos, curTargetPos)
 }
+/// What CHASE_TARGET or APPROACH_TARGET, in which he is, remembers. An attack on a place has the approach twice, as in the C++: as each of the two.
+fn own<'a>(w: &'a W, this: Attack) -> &'a AIAttackApproachTargetState {
+    let state = &w[this];
+    if state.m_attackMachine.m_currentState == CHASE_TARGET { &state.m_pursue } else { &state.m_approach }
+}
+fn own_mut<'a>(w: &'a mut W, this: Attack) -> &'a mut AIAttackApproachTargetState {
+    let state = &mut w[this];
+    if state.m_attackMachine.m_currentState == CHASE_TARGET { &mut state.m_pursue } else { &mut state.m_approach }
+}
 /// What AIInternalMoveToState remembers of an approach or a pursuit
 fn memory<'a>(w: &'a mut W<'_>, ai: Ai) -> &'a mut AIInternalMoveToState {
     let attack: Attack = attackOf(w, ai);
-    &mut w[attack].m_moveTo
+    own_mut(w, attack)
 }
 pub(crate) fn attackOf(w: &W, ai: Ai) -> Attack {
     w.mine(w[ai].m_attackState.expect("a unit gets it when it is made"))
@@ -325,16 +334,6 @@ fn takeWhoeverComesNear(w: &mut W, this: Attack) {
 mod approach {
     use super::*;
     const CLASS: MoveTo = MoveTo { memory, computePath: |w, ai, _| computePath(w, attackOf(w, ai)) };
-
-    /// What this state remembers. An attack on a place has it twice, as in the C++: as CHASE_TARGET and as APPROACH_TARGET.
-    fn own<'a>(w: &'a W, this: Attack) -> &'a AIAttackApproachTargetState {
-        let state = &w[this];
-        if state.m_attackMachine.m_currentState == CHASE_TARGET { &state.m_pursue } else { &state.m_approach }
-    }
-    fn own_mut<'a>(w: &'a mut W, this: Attack) -> &'a mut AIAttackApproachTargetState {
-        let state = &mut w[this];
-        if state.m_attackMachine.m_currentState == CHASE_TARGET { &mut state.m_pursue } else { &mut state.m_approach }
-    }
 
     pub fn onEnter(w: &mut W, this: Attack) -> StateReturn {
         let (me, ai) = (w.me().idx(), myAI(w));
@@ -386,9 +385,9 @@ mod approach {
         if RTS::GENERALS() {
             return internalMoveTo::onEnter(w, ai, &CLASS);
         }
-        w[this].m_moveTo.m_adjustDestinations = false;
+        own_mut(w, this).m_adjustDestinations = false;
         let ret = internalMoveTo::onEnter(w, ai, &CLASS);
-        w[this].m_moveTo.m_adjustDestinations = true;
+        own_mut(w, this).m_adjustDestinations = true;
         ret
     }
     /// Computer player.  Don't chase aircraft, unless we're hunting. jba [8/27/2003]
@@ -406,7 +405,7 @@ mod approach {
             AIUpdateInterface::withCurLocomotor(w, ai, |loco, _| loco.setFlag(Locomotor_LocoFlag::PRECISE_Z_POS, false));
         }
         if AIUpdateInterface::isDoingGroundMovement(w, ai) {
-            let (goal, pos) = (w[this].m_moveTo.m_goalPosition, *w[me].getPosition());
+            let (goal, pos) = (own(w, this).m_goalPosition, *w[me].getPosition());
             let (dx, dy) = (goal.x - pos.x, goal.y - pos.y);
             // We are doing accurate ground movement, so make sure we end exactly at the goal. 0.125 is a double in the C++, and exact.
             if dx * dx + dy * dy < PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F * 0.125 {
@@ -444,7 +443,7 @@ mod approach {
         if !Object::isMobile(w, me) {
             return false;
         }
-        if w[this].m_moveTo.m_waitingForPath {
+        if own(w, this).m_waitingForPath {
             return true;
         }
         // In a large battle whoever is barred by others who stand there looks for a way around them (internalMoveTo::update), and that his victim stands still is no reason not to: soldiers stood behind their own tanks for ever.
@@ -459,13 +458,13 @@ mod approach {
         // if we have a goal object, move to it, otherwise move to goal position
         let Some(victim) = getGoalObject(w, this) else {
             let goal = w[this].m_attackMachine.m_goalPosition;
-            own_mut(w, this).m_stopIfInRange = false; // Attack position is used by missiles, and they hit the position.
-            let state = &mut w[this];
-            state.m_moveTo.m_adjustDestinations = true;
-            state.m_moveTo.m_goalPosition = goal;
+            let state = own_mut(w, this);
+            state.m_stopIfInRange = false; // Attack position is used by missiles, and they hit the position.
+            state.m_adjustDestinations = true;
+            state.m_goalPosition = goal;
             if forceRepath {
                 // must use computeAttackPath so that min ranges are considered.
-                state.m_moveTo.m_waitingForPath = true;
+                state.m_waitingForPath = true;
                 AIUpdateInterface::requestAttackPath(w, ai, ObjectID::INVALID_ID, &goal)
             }
             return true; // fixed positions don't move.
@@ -481,15 +480,15 @@ mod approach {
         if canPursue(w, weapon, victim) {
             return false; // break out, and do the pursuit state.
         }
-        w[this].m_moveTo.m_adjustDestinations = true;
+        own_mut(w, this).m_adjustDestinations = true;
         if Weapon::isContactWeapon(w, weapon) {
             // Weapon is basically a contact weapon, so let the attacker pathfind into the target. We want to run into the target, and we don't want it to slow down.
             w[ai].m_ignoreObstacleID = w.getID(victim);
             w[ai].m_pathExtraDistance = 10.0 * PATHFIND_CELL_SIZE_F;
-            w[this].m_moveTo.m_adjustDestinations = false
+            own_mut(w, this).m_adjustDestinations = false
         }
-        w[this].m_moveTo.m_goalPosition = victimPos;
-        w[this].m_moveTo.m_waitingForPath = true;
+        own_mut(w, this).m_goalPosition = victimPos;
+        own_mut(w, this).m_waitingForPath = true;
         if RTS::GENERALS() && w[ai].m_isBlockedAndStuck {
             let adjusts = internalMoveTo::getAdjustsDestination(w, ai, &CLASS);
             AIUpdateInterface::requestPath(w, ai, &victimPos, adjusts);
@@ -555,7 +554,7 @@ mod pursue {
         if Object::isKindOf(w, me, KindOfType::KINDOF_PROJECTILE) || isGoalObjectDestroyed(w, this) || !w[this].m_isAttackingObject {
             return Success;
         }
-        w[this].m_moveTo.m_adjustDestinations = false;
+        w[this].m_pursue.m_adjustDestinations = false;
         // Check here:  If we are a player, and we got to this state via an ai command (ie we auto-acquired), we don't want to chase the unit. Kris (July 2003): If we are retaliating... don't succeed out!
         if !w[ai].isInState(AIStateType::AI_GUARD_RETALIATE)
             && isPlayerType(w, PlayerType::PLAYER_HUMAN)
@@ -599,7 +598,7 @@ mod pursue {
         if !Object::isMobile(w, me) || w[ai].m_isBlockedAndStuck {
             return false;
         }
-        if w[this].m_moveTo.m_waitingForPath {
+        if w[this].m_pursue.m_waitingForPath {
             return true;
         }
         let forceRepath = !w[ai].m_hasPath && !w[ai].m_waitingForPath;
@@ -621,9 +620,9 @@ mod pursue {
         let state = &mut w[this];
         // remember where we think our victim is, so if it moves, we can re-path
         state.m_pursue.m_prevVictimPos = victimPos;
-        state.m_moveTo.m_adjustDestinations = true;
-        state.m_moveTo.m_goalPosition = victimPos;
-        state.m_moveTo.m_waitingForPath = true;
+        state.m_pursue.m_adjustDestinations = true;
+        state.m_pursue.m_goalPosition = victimPos;
+        state.m_pursue.m_waitingForPath = true;
         AIUpdateInterface::requestPath(w, ai, &victimPos, false);
         w[this].m_pursue.m_stopIfInRange = false; // we have calculated a position to shoot from, so go there.
         true
@@ -1026,7 +1025,7 @@ impl AIAttackState {
         let isAttackingObject = w[this].m_isAttackingObject;
         let state = &mut w[this];
         let begins = AIAttackApproachTargetState { m_follow: state.m_follow, m_isAttackingObject: isAttackingObject, ..Default::default() };
-        (state.m_approach, state.m_pursue, state.m_moveTo) = (begins.clone(), begins, Default::default());
+        (state.m_approach, state.m_pursue) = (begins.clone(), begins);
         state.m_attackMachine = StateMachine { m_defaultStateID: AIM_AT_TARGET, ..Default::default() };
         state.m_isActive = true;
         w[this].m_beganIn = w.getFrame();
