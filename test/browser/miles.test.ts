@@ -245,6 +245,11 @@ inBrowsers(['chromium'], 'music goes on each time it comes round, also in a game
     const miles = new MilesPageClass(() => context, 'stereo', () => clock)
     const file = new Blob([Uint8Array.from(atob(tone), char => char.charCodeAt(0))], { type: 'audio/mpeg' })
     miles.handle({ orders: [{ do: 'stream', handle: 1, file, loop: true, place: { isFlat: true, volume: 1, x: 0, ahead: 0, up: 0 } }], changes: [] })
+    // The time of the game stands still until the file is read: a busy machine takes more than a tenth of a second for it.
+    for (let i = 0; i < 300 && begun.length === 0; i++) {
+      miles.watch(false)
+      await wait(0.1)
+    }
     for (; clock < 920; clock++) {
       miles.watch(false)
       await wait(0.1)
