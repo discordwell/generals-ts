@@ -346,7 +346,7 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
     first += count
     done += own.corners.length
   }
-  const man = laid.rest ? wordsOfMan(carries, laid, theirs, men!) : new Uint32Array(0), all = new Uint32Array(words.length + man.length)
+  const man = laid.rest ? wordsOfMan(own, laid, theirs, men!) : new Uint32Array(0), all = new Uint32Array(words.length + man.length)
   words.set([corners, faces, materials.length, ...gone, man.length])
   all.set(words)
   all.set(man, words.length)
@@ -354,15 +354,17 @@ export function fitOwnModel(own: OwnModel, theirs: Theirs, skins: readonly numbe
 }
 
 /** `Man::read` of rust/draw/src/enhance_men.rs: how he carries, his bones at rest, and which parts of the game's model hang at the end of his barrel, and how. */
-function wordsOfMan(carries: string, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
+function wordsOfMan({ carries, without }: OwnModel, { rest, size }: Laid, { bones, parts }: Theirs, men: Men): Uint32Array {
   const letters = new TextEncoder().encode(carries), padded = new Uint8Array((letters.length + 3) & ~3)
   padded.set(letters)
-  const end = bones.find(({ name }) => /^MUZZLE\w*?\d/i.test(name) && !/FX/i.test(name)) ?? bones.find(({ name }) => MUZZLE.test(name))
-  const hung = end ? parts.flatMap(({ name, bone, isSeen, isSkin }, i) => (isSeen && !isSkin && MUZZLE.test(name) ? [{ part: i, on: bones[bone]! }] : [])) : []
+  const named = bones.filter(({ name }) => MUZZLE.test(name)), ends = named.filter(({ name }) => /\d/.test(name) && !/FX/i.test(name)), far = (a: ArrayLike<number>, b: ArrayLike<number>): number => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!)
+  // Of several weapons in one model each flash belongs to the barrel that it lies at
+  const endOf = ({ place }: (typeof bones)[number]) => (ends.length ? ends : named).reduce((best, end) => (far(end.place, place) < far(best.place, place) ? end : best))
+  const hung = named.length ? parts.flatMap(({ name, bone, isSeen, isSkin }, i) => (isSeen && !isSkin && MUZZLE.test(name) && !without.includes(name.toLowerCase()) ? [{ part: i, on: bones[bone]!, end: endOf(bones[bone]!) }] : [])) : []
   const poses = [
     ...rest!.map(({ turn, place }) => [...turn, ...place, 1]),
     // From the bone that it hangs on in the game to the end of the barrel, whose X is that of the barrel in both
-    ...hung.map(({ on }) => [...turned(back(end!.turn), on.turn), ...rotate(back(end!.turn), plus(on.place, end!.place, -1)), 1]),
+    ...hung.map(({ on, end }) => [...turned(back(end.turn), on.turn), ...rotate(back(end.turn), plus(on.place, end.place, -1)), 1]),
   ]
   const words = [letters.length, ...new Uint32Array(padded.buffer), rest!.length, men.bones.findIndex(({ name }) => name === 'muzzle'), hung.length, ...hung.map(({ part }) => part)]
   const all = new Uint32Array(words.length + 1 + 8 * poses.length), numbers = new Float32Array(all.buffer)

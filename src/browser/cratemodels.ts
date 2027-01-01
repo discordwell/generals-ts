@@ -3,7 +3,7 @@
 import {
   Crate, AABoxClass, type Animatable3DObjClass, Build_Quaternion, DX8Wrapper, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_NONE, D3DTEXF_POINT, D3DTSS_ADDRESSU, D3DTSS_ADDRESSV, D3DTSS_MAGFILTER,
   D3DTSS_MINFILTER, D3DTSS_MIPFILTER, G, type HAnimClass, type HLodClass, HRawAnimClass, type HTreeClass, KindOfType, Matrix3D, type MeshClass, type PivotClass, type RenderObjClass, RenderObjClass_CLASSID_HLOD,
-  RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
+  RenderObjClass_CLASSID_AABOX, RenderObjClass_CLASSID_MESH, RenderObjClass_CLASSID_OBBOX, ShadowType, SphereClass, type TextureClass, TextureMapperClass_MAPPER_ID_LINEAR_OFFSET, type ThingTemplate, TimeOfDay, type W3DAssetManager, Vector3, VertexMaterialClass, VertexMaterialClass_PresetType, WW3DAssetManager,
 } from '../engine/all.ts'
 import type { OwnTread, Theirs } from '../formats/ownmodel.ts'
 import { FlagsType } from '../formats/w3d_file.ts'
@@ -204,7 +204,7 @@ export class CrateModels {
   private whyNot(robj: RenderObjClass): string | null {
     if (robj.Class_ID() !== RenderObjClass_CLASSID_MESH && robj.Class_ID() !== RenderObjClass_CLASSID_HLOD) return `class ${robj.Class_ID()}`
     for (const part of this.partsOf(robj)) {
-      if (part.Class_ID() === RenderObjClass_CLASSID_OBBOX) continue // Nobody draws it.
+      if (part.Class_ID() === RenderObjClass_CLASSID_OBBOX || part.Class_ID() === RenderObjClass_CLASSID_AABOX) continue // Nobody draws them.
       if (part.Class_ID() !== RenderObjClass_CLASSID_MESH) return `a part of class ${part.Class_ID()}`
       const model = (part as MeshClass).Peek_Model()
       if (model.Get_Flag(FlagsType.ALIGNED | FlagsType.ORIENTED)) return 'turns towards the camera'
