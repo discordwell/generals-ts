@@ -337,6 +337,7 @@ function compiled(text: string, pack: InPack | null): Compiled {
       if (born.length > 0) {
         const births = compiler.births()
         for (const entry of born) compiler.try(() => births.make(entry))
+        compiler.try(() => births.finish())
         if (compiler.mistakes.length === 0) {
           begun.push(...births.changes)
           applyChanges(writeChanges({ name: '', version: '', all: begun, text: '' }))

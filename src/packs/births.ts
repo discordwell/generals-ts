@@ -1,12 +1,12 @@
 // New things of a set: `"Wizard": { like: "Hacker", at: "Barracks", ... }`. They are made before anything else in the set is read, so that the rest of it can speak of them as of everything that the game has.
 
-import { type Change, type CommandButton, type CommandSet, type CommandSetUpgradeModuleData, G, KindOfType, SpecialPowerModuleData, type SpecialPowerTemplate, type ThingTemplate, TheWeaponSlotTypeNames } from '../engine/all.ts'
+import { type Change, type CommandButton, type CommandSet, type CommandSetUpgradeModuleData, G, GUICommandType, KindOfType, ProductionUpdateModuleData, SpecialPowerModuleData, type SpecialPowerTemplate, type ThingTemplate, TheWeaponSlotTypeNames } from '../engine/all.ts'
 import { isAsset } from './assets.ts'
 import { type Entry, Mistake } from './json5.ts'
 import type { Found, Names } from './names.ts'
 
 /** What only a new thing has beside the words of fields.ts */
-export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size', 'picture'] as const
+export const NEW = ['like', 'name', 'about', 'at', 'shoots', 'spells', 'size', 'picture', 'builds'] as const
 /** A file of the pack, and not somebody of the game whose picture it is */
 export const isOwnPicture = ({ name, value }: Entry): boolean => name === 'picture' && value.is === 'text' && isAsset(value.text, 'picture')
 const IN_SPELL = ['like', 'about', 'recharge'] as const
@@ -22,6 +22,9 @@ const namesIn = (entry: Entry): string[] => (entry.value.is === 'list' ? entry.v
 const templateOf = (name: string): ThingTemplate => G.TheThingFactory!.findTemplate(name, false)!.getFinalOverride()
 const setNamed = (name: string): CommandSet | null => G.TheControlBar!.findCommandSet(name)?.getFinalOverride() ?? null
 
+/** One that is made: for a side, like `old` */
+interface Born { title: string; own: string; old: Found; nameLabel: string; aboutLabel: string; builds: Entry | undefined; line: number }
+
 export class Births {
   readonly changes: Change[] = []
   private readonly names: Names
@@ -29,6 +32,11 @@ export class Births {
   private readonly taken = new Set<string>()
   /** Buttons that stand on a bar already: of one bar several new things want a place. */
   private readonly bars = new Map<string, (CommandButton | string | null)[]>()
+  private readonly born: Born[] = []
+  /** Of those who have a button that makes them */
+  private readonly buttons = new Set<string>()
+  /** Whose picture of the game somebody has on his button */
+  private readonly pictures = new Map<string, string>()
   private readonly find: (line: number, name: string) => Found[]
   private readonly note: (line: number, text: string) => void
 
@@ -56,26 +64,29 @@ export class Births {
   }
 
   /** One for each side that has the other one */
-  make({ name, value }: Entry): void {
+  make({ name, line, value }: Entry): void {
     if (value.is !== 'group') return
     const its = new Map(value.all.map(entry => [entry.name, entry])), like = its.get('like')!
-    // Some sides have two of one name, as those that come by air: the first one does.
-    const all = namesIn(like).flatMap(name => this.find(like.line, name)).filter(({ kind }) => kind === 'Object'), from = all.filter(({ side }, i) => all.findIndex(other => other.side === side) === i)
+    // Some sides have two of one name, as those that come by air: the first one does, but a building that only looks like one does not.
+    const fits = namesIn(like).flatMap(name => this.find(like.line, name)).filter(({ kind }) => kind === 'Object'), real = fits.filter(({ name }) => !templateOf(name).isKindOf(KindOfType.KINDOF_FS_FAKE)), all = real.length > 0 ? real : fits
+    const from = all.filter(({ side }, i) => all.findIndex(other => other.side === side) === i)
     if (from.length === 0) throw new Mistake(like.line, 'a new thing is like a unit or a building')
     const title = its.has('name') ? textOf(its.get('name')!, 60) : name, about = its.has('about') ? textOf(its.get('about')!, 500) : ''
     const first = this.nameFor(title), nameLabel = this.words(`PACK:${first}`, title), aboutLabel = about === '' ? '' : this.words(`${nameLabel}:About`, about)
-    const shoots = its.get('shoots'), size = its.get('size'), picture = its.get('picture'), at = its.get('at'), spells = its.get('spells')
+    const shoots = its.get('shoots'), size = its.get('size'), picture = its.get('picture'), at = its.get('at'), spells = its.get('spells'), builds = its.get('builds')
+    if (builds && spells) throw new Mistake(spells.line, 'whoever has a bar of his own by builds has no spells on it')
     // Without a place nobody builds it, and only events bring it.
     const placed = at ? from.map(old => ({ old, bars: this.barsOf(at, old) })).filter(({ bars }) => bars.length > 0) : from.map(old => ({ old, bars: [] }))
     if (at && placed.length === 0) throw new Mistake(at.line, `no ${textOf(at, 60)} of a side that has a ${from[0]!.title} has a place for its button`)
     for (const [i, { old, bars }] of placed.entries()) {
-      const own = i === 0 ? first : this.nameFor(title)
+      const own = i === 0 ? first : this.nameFor(title), born: Born = { title, own, old, nameLabel, aboutLabel, builds, line }
+      this.born.push(born)
       this.changes.push({ does: '+', kind: 'Object', name: own, like: old.name })
       this.line('Object', own, 'DisplayName', nameLabel)
       if (size) this.line('Object', own, 'Scale', String(this.size(size)))
       if (shoots) this.line('Object', own, 'WeaponSet', this.weaponsOf(shoots, old))
-      if (at) this.place(at, bars, old, own, nameLabel, aboutLabel)
-      if (picture && !isOwnPicture(picture)) this.picture(picture, old, own, at !== undefined)
+      if (picture && !isOwnPicture(picture)) this.picture(picture, old, own)
+      if (at) for (const bar of bars) this.put(bar, this.buttonOf(born, at.line), at.line)
       if (spells) this.spells(spells, old, own)
     }
   }
@@ -89,11 +100,11 @@ export class Births {
     return all.find(it => it.side === side) ?? all[0]
   }
   /** He is seen on his button, and below when he is chosen, as somebody else of the game is. */
-  private picture(entry: Entry, old: Found, own: string, hasButton: boolean): void {
+  private picture(entry: Entry, old: Found, own: string): void {
     const other = this.otherOf(entry, old), it = other && templateOf(other.name), small = it ? it.m_pictureName || it.m_buttonImageName : ''
     if (!it || small === '') throw new Mistake(entry.line, `${other?.title ?? textOf(entry, 60)} has no picture`)
     const large = it.getSelectedPortraitImage()?.m_name ?? it.m_selectedPortraitImageName
-    if (hasButton) this.line('CommandButton', `${own}_Build`, 'ButtonImage', small)
+    this.pictures.set(own, small)
     this.line('Object', own, 'ButtonImage', small)
     if (large !== '') this.line('Object', own, 'SelectPortrait', large)
   }
@@ -147,16 +158,41 @@ export class Births {
     return []
   }
   private freeOn(bar: string): number { return this.bar(bar)!.findIndex((button, i) => button === null && i < PLACES) }
-  /** The button that builds the other one is the pattern for the new one. */
-  private place(at: Entry, bars: readonly string[], old: Found, own: string, nameLabel: string, aboutLabel: string): void {
-    const pattern = this.names.buttonThatBuilds(old.name)
-    if (!pattern) throw new Mistake(at.line, `nobody builds a ${old.title}, so nothing says how to build one like it`)
-    const button = `${own}_Build`
+  /** The button that makes the new one is like the one that makes the other. */
+  private buttonOf({ own, old, nameLabel, aboutLabel }: Born, line: number): string {
+    const button = `${own}_Build`, pattern = this.buttons.has(button) ? null : this.names.buttonThatBuilds(old.name)
+    if (this.buttons.has(button)) return button
+    if (!pattern) throw new Mistake(line, `nobody builds a ${old.title}, so nothing says how to build one like it`)
+    this.buttons.add(button)
     this.changes.push({ does: '+', kind: 'CommandButton', name: button, like: pattern.getName() })
     this.line('CommandButton', button, 'Object', own)
     this.line('CommandButton', button, 'TextLabel', nameLabel)
     if (aboutLabel !== '') this.line('CommandButton', button, 'DescriptLabel', aboutLabel)
-    for (const bar of bars) this.put(bar, button, at.line)
+    const picture = this.pictures.get(own)
+    if (picture !== undefined) this.line('CommandButton', button, 'ButtonImage', picture)
+    return button
+  }
+  /** When all are made: who makes whom, and nobody else. Things of the same set go before those of the game. */
+  finish(): void {
+    for (const { builds, own, old } of this.born) {
+      if (!builds) continue
+      const wanted = builds.value.is === 'list' ? builds.value.all : [builds.value], builder = templateOf(old.name)
+      if (wanted.length > PLACES) throw new Mistake(builds.line, `a bar has room for ${PLACES}`)
+      const isDozer = builder.isKindOf(KindOfType.KINDOF_DOZER), makes = builder.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof ProductionUpdateModuleData)
+      if (!isDozer && !makes) throw new Mistake(builds.line, `${old.title} builds nothing and trains nobody`)
+      const bar = `${own}_Bar`, empty = emptySet(builder.isKindOf(KindOfType.KINDOF_STRUCTURE))
+      this.changes.push({ does: '+', kind: 'CommandSet', name: bar, like: empty.getName() })
+      this.line('Object', own, 'CommandSet', bar)
+      this.bars.set(bar, [...empty.m_command])
+      for (const node of wanted) {
+        const entry = { ...builds, line: node.line, value: node }, title = textOf(entry, 60), new_ = this.born.filter(it => it.title.toLowerCase() === title.toLowerCase())
+        const born = new_.find(it => it.old.side === old.side) ?? new_[0], other = born ? born.old : this.otherOf(entry, old)
+        if (!other || templateOf(other.name).isKindOf(KindOfType.KINDOF_STRUCTURE) !== isDozer) throw new Mistake(node.line, `${title} is nothing that ${old.title} could ${isDozer ? 'build' : 'train'}`)
+        const button = born ? this.buttonOf(born, node.line) : this.names.buttonThatBuilds(other.name)?.getName()
+        if (button === undefined) throw new Mistake(node.line, `nobody builds a ${title}`)
+        this.put(bar, button, node.line)
+      }
+    }
   }
 
   // ---- spells: a power of the game for one unit alone, with a clock of its own
@@ -214,6 +250,18 @@ export class Births {
     }
     return any
   }
+}
+/** A bar of the game with nothing on it but the way to sell a building, or to stop a unit: what one begins with who has a bar of his own */
+function emptySet(isStructure: boolean): CommandSet {
+  const last = isStructure ? GUICommandType.GUI_COMMAND_SELL : GUICommandType.GUI_COMMAND_STOP
+  let found: CommandSet | null = null
+  for (let set = G.TheControlBar!.m_commandSets; set; set = set.m_next) {
+    const it = set.getFinalOverride(), all = it.m_command.filter(button => button !== null)
+    if (all.length > 1 || it.m_command.some((button, i) => button !== null && i < PLACES)) continue
+    if (all[0]?.getCommandType() === last) return it
+    found ??= it
+  }
+  return found!
 }
 /** Modules that carry out a power all by themselves, wherever they are */
 export const SPELLS: readonly string[] = ['OCLSpecialPower', 'CashHackSpecialPower', 'SpyVisionSpecialPower', 'CleanupAreaPower', 'FireWeaponPower']

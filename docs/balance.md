@@ -159,6 +159,7 @@ A thing with `like` is a new one: a copy of whatever `like` names, with all of i
 | `like` | What it is a copy of: a name, or a list of them for sides that have others. Of two with one name a side gives its first |
 | `name`, `about` | How it is called, if not as the entry, and what its button says below that |
 | `at` | Whose buttons build it. It gets the first free place on that bar. A side whose bar is full goes without it, and the check says so |
+| `builds` | It has a bar of its own, and on it what stands in this list and nothing else: `["Needle", "Wall"]`, new things or those of the game. Only who builds or trains already can have it |
 | `shoots` | It has the weapons of this one in the place of its own |
 | `size` | How large it looks, 0.2 to 5. Nothing else goes by it |
 | `picture` | Whose picture its button has, and its portrait below when it is chosen: `"Hacker"`. Without it, that of the one it is a copy of |
