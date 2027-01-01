@@ -3,12 +3,12 @@
 import { doesNotMatch, equal, ok } from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { MADE_FOR, NAME, OURS } from '../src/name.ts'
+import { GIVES, MADE_FOR, NAME, OURS } from '../src/name.ts'
 
 const text = (path: string): string => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 
 test('the README and the docs go by our name, and below it stands what it is for', () => {
-  const readme = text('README.md'), name = readme.indexOf(`alt="${NAME}"`), made = readme.indexOf(`\n${MADE_FOR}`)
+  const readme = text('README.md'), name = readme.indexOf(`alt="${NAME}"`), made = readme.indexOf(`\n${MADE_FOR}<br>\n${GIVES}\n`)
   ok(name > 0 && made > name && readme.indexOf('\n## ') > made)
   for (const path of ['AGENTS.md', 'docs/playing.md', 'docs/hosting.md', 'docs/map.md']) ok(text(path).includes(NAME), path)
 })

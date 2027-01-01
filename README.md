@@ -11,7 +11,7 @@
 </picture></h1>
 
 for Command & Conquer Generals and Zero Hour, with your own copy<br>
-In your browser, alone or against others.
+Free, in your browser. Alone, or with up to 63 friends!
 
 <!-- 2026-12-31: exactly these words, as Electronic Arts' guidelines for mods ask for them. They stay. -->
 EA has not endorsed and does not support this product.
