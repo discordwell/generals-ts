@@ -285,8 +285,8 @@ async function start({ isGenerals = false, withMods = false, width, height, word
       measure(guest.logic, 'UPDATE', times.logic)
     }
   } else if (RUST && asked.has('rust')) {
-    // TODO: auto for everybody, as soon as the program for several threads may have more than 1 GB and a long game is the same with one and with eight.
-    const threads = asked.get('threads') === 'auto' ? null : Number(asked.get('threads')) || 1
+    // Without a number as many as are worth it: `threadsForMany` in logic.ts.
+    const threads = Number(asked.get('threads')) || null
     starting.m_logicElsewhere = await RustLogic.load(RUST, isGenerals ? [generals, []] : [zeroHour, generals], threads, names => link.send('missing', names))
     if (EYES) Object.assign(self, { rust: starting.m_logicElsewhere })
     if (EYES || trial) measure(starting.m_logicElsewhere, 'UPDATE', times.logic)
