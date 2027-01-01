@@ -373,8 +373,9 @@ const steps: Record<string, () => Promise<void>> = {
         await click(screenX, screenY)
         await game.page.keyboard.up('Shift')
       }
-      const { screenX, screenY } = (await look(building))!
-      await click(screenX, screenY)
+      // Those who stand nearby may have shot it down by now.
+      const there = await look(building)
+      if (there) await click(there.screenX, there.screenY)
       for (let round = 0; round < 60 && (await look(building)) !== null; round++) await wait(20)
       await shot('base')
       check((await look(building)) === null, `a building of the enemy's is shot down: ${at.name}, health ${at.health}`)
