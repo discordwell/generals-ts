@@ -268,7 +268,7 @@ fn newPlayers(w: &mut World, sides: &mut SidesList, game: &GameInfo, rules: &Rul
             color: side.playerColor.map_or(0, |color| color | 0xff00_0000_u32 as i32),
             nightColor: side.playerNightColor.or(side.playerColor).map_or(0, |color| color | 0xff00_0000_u32 as i32),
             mpStartIndex: side.multiplayerStartIndex,
-            money: [agreed, own].into_iter().find(|money| *money != 0).unwrap_or(game.m_startingCash) + side.playerStartMoney,
+            money: Some([agreed, own].into_iter().find(|money| *money != 0).unwrap_or(game.m_startingCash) + side.playerStartMoney),
             handicap: Some(side.handicap.clone()),
         })
     }

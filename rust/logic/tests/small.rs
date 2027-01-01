@@ -716,3 +716,14 @@ fn who_comes_in_the_middle_sees_the_parts_that_upgrades_have_brought() {
         assert_eq!(heard(&mut g.w), launcher, "{way:?}")
     }
 }
+
+/// A pack may say money: 0 (packs/hill), and then nobody has the sum that a game gives to those of whom nothing is said.
+#[test]
+fn a_game_can_begin_with_no_money() {
+    let mut maker = Maker::new();
+    maker.rules.TheGlobalData.m_defaultStartingCash = 10000;
+    let Game { mut w, .. } = maker.begin((FAST, 30, 1));
+    players::newGame(&mut w, &[None, Some(0), None, Some(700)].map(|money| Side { money, ..Side::default() }));
+    let has: Vec<u32> = w.the::<PlayerList>().m_players.iter().map(|player| w[*player].m_money.m_money).collect();
+    assert_eq!(has, [0, 0, 10000, 700])
+}

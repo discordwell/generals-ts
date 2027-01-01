@@ -108,7 +108,7 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
         _ => Side {
             name: format!("player{}", i - 1)[..].into(),
             template: how.faction(head[i + 1]),
-            money: if RTS::GENERALS() { 10000 } else { 50000 },
+            money: Some(if RTS::GENERALS() { 10000 } else { 50000 }),
             ..Side::default()
         },
     };

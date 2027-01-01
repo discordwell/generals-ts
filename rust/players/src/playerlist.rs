@@ -37,7 +37,8 @@ pub struct Side {
     pub color: i32,
     pub nightColor: i32,
     pub mpStartIndex: i32,
-    pub money: u32,
+    /// None: what the template has, or what everybody gets. A game may begin with nothing.
+    pub money: Option<u32>,
     /// What map and room change of the template's
     pub handicap: Option<Handicap>,
 }
@@ -55,7 +56,7 @@ pub fn newGame(w: &mut World, sides: &[Side]) {
     let defaultMoney = rules.TheGlobalData.m_defaultStartingCash;
     for (i, (side, template)) in sides.iter().zip(templates).enumerate() {
         let index = i as u8;
-        let money = [side.money, template.m_money, defaultMoney].into_iter().find(|money| *money != 0).unwrap_or(0);
+        let money = side.money.unwrap_or(if template.m_money != 0 { template.m_money } else { defaultMoney });
         let hasColor = |color: i32| if color != 0 { color } else { template.m_preferredColor.getAsInt() | 0xff00_0000_u32 as i32 };
         let player = Player {
             m_playerIndex: index,

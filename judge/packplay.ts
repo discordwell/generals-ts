@@ -70,6 +70,8 @@ function stands(player: Player): string {
   }, null)
   return `$${player.getMoney()!.countMoney()} ${[...kinds].sort().map(([title, count]) => (count > 1 ? `${count} ${title}` : title)).join(', ') || 'nothing'}`
 }
+/** What stands on the screen beside the map: counters and clocks */
+const shown = (): string => [...G.TheInGameUI!.m_namedTimers].map(([name, { timerText }]) => `${timerText} ${G.TheScriptEngine!.getCounter(name)?.value ?? '?'}`).join(', ')
 function where(title: string): string {
   const all: string[] = []
   for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getTemplate()!.getDisplayName() === title) all.push(`${it.getPosition()!.x.toFixed()},${it.getPosition()!.y.toFixed()}`)
@@ -103,6 +105,7 @@ for (let seed = from; seed <= to!; seed++) {
       console.log(`${time()} ${nameOf(player)} has lost`)
     }
     if (frame % every === 0 || isOver) for (const player of everybody()) if (player.isPlayableSide() && !player.isPlayerObserver() || player.getPlayerNameKey() === NAMEKEY('PackArmy')) console.log(`${time()} ${nameOf(player).padEnd(12)} ${stands(player).slice(0, 220)}`)
+    if (frame % every === 0 && shown() !== '') console.log(`${time()} on the screen: ${shown()}`)
     if (values.where && frame % every === 0) console.log(`${time()} ${where(values.where).slice(0, 700)}`)
     if (isOver) break
   }
