@@ -6,6 +6,7 @@
 //   --map NAME,NAME     a game on each of them, one after the other on the same page
 //   --slots LIST        as for tools/play.ts
 //   --match ADDRESS,TICKET    no game on a map, but a match that another machine plays and this page only shows (docs/hosted.md). It is measured after each of --seconds 60,300. --many: it has more than eight players
+//   --armies 64         in place of both a match of so many, as its address begins it (src/rust/match), and no menu
 //   --seconds 60        so long each game goes before it is measured, and --over 15: for so long
 //   --settings original for the graphics of 2003, --size 1366x768, --rust 1, --enhance 213    as for tools/play.ts
 //   --card NAME         the name of the card that the page shall take it for: an Intel UHD Graphics 620 if nothing is said
@@ -45,7 +46,7 @@ const UHD = 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_
 const { values, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
+    armies: { type: 'string' }, map: { type: 'string', default: 'Tournament Desert,Twilight Flame,Whitehorn' }, slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,-1,-1,-1,1:CM,-1,-1,-1,-1' }, seconds: { type: 'string', default: '60' }, over: { type: 'string', default: '15' },
     settings: { type: 'string', default: 'upscaled' }, size: { type: 'string', default: '1366x768' }, rust: { type: 'string', default: '1' }, enhance: { type: 'string' }, card: { type: 'string', default: UHD }, makers: { type: 'boolean', default: false }, match: { type: 'string' }, many: { type: 'boolean', default: false }, minutes: { type: 'string' }, heap: { type: 'string' }, slow: { type: 'string' }, takes: { type: 'string', default: '10' }, out: { type: 'string' },
   },
 })
@@ -57,18 +58,20 @@ const CORES = 2
 // An object, since a variable that only the function below fills is null for ever by the compiler's reckoning.
 const machine: { slow: SlowCores | null } = { slow: null }
 const game = await openGame(folder, {
-  width, height, rust: values.match || values.rust === '0' ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance,
+  width, height, rust: values.match || values.rust === '0' ? undefined : values.rust, match: matchOf(values.match), isForMany: values.many, isCardIdle: true, isCardCounted: true, cardName: values.card, cardTakes: Number(values.takes), pictures: 60, words: ['-nologo'], settings: { ...BEST, graphics: values.settings === 'upscaled' ? 'upscaled' : 'original' }, enhance: values.enhance, ...(values.armies && { asked: { armies: values.armies, seed: '1' } }),
   onBrowser: async () => void (machine.slow = values.slow ? new SlowCores(CORES, Number(values.slow), () => below(process.pid).map(({ id }) => id)) : null),
   onMessage: text => console.log(`[page] ${text.slice(0, 300)}`),
 })
 const { page } = game
 const processes = below(process.pid), renderer = processes.filter(({ kind }) => kind === 'renderer')
+/** A thread of the engine in Rust beside its first. It sleeps until there is work, and until then it answers nobody. It has no memory of its own but its stack. */
+const HELPER = 'helper'
 const nameOf = (worker: Worker): string => /\/(\w+)[^/]*$/.exec(new URL(worker.url()).pathname)?.[1] ?? worker.url()
 
 /** Which thread of the browser each worker is: it works for a moment as hard as it can. */
 async function namesOfThreads(): Promise<Map<number, string>> {
   const names = new Map<number, string>()
-  for (const worker of page.workers()) {
+  for (const worker of page.workers().filter(worker => nameOf(worker) !== HELPER)) {
     const before = new Map(below(process.pid).flatMap(({ id }) => [...threadsOf(id)]))
     await worker.evaluate(() => { for (const end = performance.now() + 400; performance.now() < end;); }).catch(() => {})
     const spent = below(process.pid).flatMap(({ id }) => [...threadsOf(id)]).map(([id, { milliseconds }]) => ({ id, spent: milliseconds - (before.get(id)?.milliseconds ?? 0) })).filter(({ id }) => !names.has(id)).sort((a, b) => b.spent - a.spent)
@@ -143,7 +146,7 @@ async function heaps(isCollected: boolean): Promise<Taken[]> {
   return withTargets(async (targets, session) => {
     const all: Taken[] = []
     const take = (name: string, { usedSize, totalSize, backingStorageSize = 0 }: Heap, programs: number): void => void all.push({ name, objects: usedSize / 1e6, taken: totalSize / 1e6, buffers: backingStorageSize / 1e6, programs })
-    for (const { name, ask } of targets) {
+    for (const { name, ask } of targets.filter(({ name }) => name !== HELPER)) {
       if (isCollected) await ask('HeapProfiler.collectGarbage')
       take(name, await ask<Heap>('Runtime.getHeapUsage'), await programsOf({ ask }))
     }
@@ -218,7 +221,8 @@ async function measureMatch(): Promise<void> {
 }
 
 async function measureGames(): Promise<void> {
-  while (!(await game.ask(() => !!Engine.G.TheShell?.top() && Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 60))) await sleep(300)
+  if (values.armies) await game.until(30)
+  else while (!(await game.ask(() => !!Engine.G.TheShell?.top() && Engine.G.TheGameLogic!.isInShellGame() && Engine.G.TheGameLogic!.getFrame() > 60))) await sleep(300)
   // A page for which no build of it is there plays with the other engine, and only says so.
   const plays = await game.evaluate<boolean>(`typeof rust !== 'undefined'`) ? 'Rust' : 'TypeScript', wanted = values.rust === '0' ? 'TypeScript' : 'Rust'
   if (plays !== wanted) throw new Error(`The engine in ${plays} plays and not the one in ${wanted}. FAST=1 rust/x wasm web && FAST=1 rust/x wasm drawpage builds it.`)
@@ -227,8 +231,23 @@ async function measureGames(): Promise<void> {
   console.log(`the engine in ${plays}, graphics ${values.settings}, ${values.size}, on ${loadavg()[0]!.toFixed(1)} of load${values.slow ? `, each thread with ${values.slow} of a processor` : ''}`)
   await sleep(5000)
   console.log(`processes: ${processes.map(({ id, kind }) => `${kind} ${id}`).join(', ')}; page ${renderer.length}; workers: ${page.workers().map(nameOf).join(', ')}`)
-  await measure('menu')
-  for (const [at, map] of values.map.split(',').entries()) {
+  await measure(values.armies ? `${values.armies} armies, begin` : 'menu')
+  /** What is measured of each game, from its beginning on */
+  const follow = async (what: string): Promise<void> => {
+    await sleep(Number(values.seconds) * 1000)
+    await measure(`${what}, after ${values.seconds} s`)
+    if (values.minutes) {
+      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = false))
+      await game.until(1800 * Number(values.minutes))
+      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = true))
+      await sleep(3000)
+      console.log(await game.state())
+      await measure(`${what}, after ${values.minutes} minutes of the game`)
+    }
+    if (values.heap) await showHeap(values.heap)
+  }
+  if (values.armies) await follow(`${values.armies} armies`)
+  else for (const [at, map] of values.map.split(',').entries()) {
     const skirmish: Skirmish = { map, seed: 1 + at, slots: values.slots, cash: 10000, speed: 30, rules: RULES_LARGE_BATTLES }
     await game.ask(async (skirmish: Skirmish) => {
       const logic = Engine.G.TheGameLogic!
@@ -242,17 +261,7 @@ async function measureGames(): Promise<void> {
     }, skirmish)
     while (!(await game.ask(() => Engine.G.TheGameLogic!.isInSkirmishGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 30))) await sleep(500)
     await measure(`${map}, begins`)
-    await sleep(Number(values.seconds) * 1000)
-    await measure(`${map}, after ${values.seconds} s`)
-    if (values.minutes) {
-      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = false))
-      await game.until(1800 * Number(values.minutes))
-      await game.ask(() => void (Engine.G.TheWritableGlobalData!.m_useFpsLimit = true))
-      await sleep(3000)
-      console.log(await game.state())
-      await measure(`${map}, after ${values.minutes} minutes of the game`)
-    }
-    if (values.heap) await showHeap(values.heap)
+    await follow(map)
   }
   await game.ask(() => void Engine.G.TheGameLogic!.clearGameData(false))
   await sleep(5000)
