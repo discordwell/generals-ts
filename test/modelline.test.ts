@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { modelFiles } from '../tools/page.ts'
-import type { Stored } from '../tools/models/store.ts'
+import type { Stored } from '../tools/models/list.ts'
 import { Page } from '../tools/relay/server.ts'
 
 /** What the page's server answers to somebody in the house, and to a guest who comes through the tunnel. */

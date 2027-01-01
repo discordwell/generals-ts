@@ -11,7 +11,7 @@ import { readOwnModel } from '../../src/formats/ownmodel.ts'
 import { mapsIn } from '../maps/all.ts'
 import { picturesBeside } from './beside.ts'
 import { startGame } from './game.ts'
-import { besideOf, readStore, type Stored } from './store.ts'
+import { besideOf, readStore, type Stored } from './list.ts'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 
@@ -29,9 +29,8 @@ const lyingHere = (): Stored[] => readdirSync(join(root, 'models')).filter(name 
 
 /** `towns`: bytes of those that are neither a soldier's, a vehicle's nor an army's building. A mission has whole armies standing there, and those come with the page. */
 export interface Heavy { map: string; bytes: number; towns: number; files: Stored[] }
-/** The heaviest first. `store` is the list as it would be. */
+/** The heaviest first. `store` is the list as it would be. startGame has to have been there. */
 export function weigh(game: string, store: readonly Stored[] = readStore()): Heavy[] {
-  startGame(game)
   const standing = new Map<string, Stored>(), models = new Map<string, Set<string>>()
   for (const one of [...store, ...lyingHere()]) for (const model of one.replaces ?? []) standing.set(model, one)
   return [...mapsIn(game), ...mapsIn(join(root, 'maps'))].map(([map, file]) => {
@@ -52,6 +51,7 @@ export function weigh(game: string, store: readonly Stored[] = readStore()): Hea
 if (process.argv[1] === import.meta.filename) {
   const [game, name] = process.argv.slice(2)
   if (!game) throw new Error('usage: node tools/models/onmap.ts GAME [NAME]')
+  startGame(game)
   const all = weigh(game), mb = (bytes: number): string => `${(bytes / 1e6).toFixed(2)} MB`
   for (const { map, bytes, towns, files } of name ? all.filter(({ map }) => map.toLowerCase().includes(name.toLowerCase())) : all.slice(0, 10)) {
     console.log(`${map}: ${mb(bytes)} in ${files.length} files, ${mb(towns)} of it its towns`)

@@ -12,26 +12,22 @@ import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
 import { weather } from '../../src/browser/cratelook.ts'
 import * as Engine from '../../src/engine/all.ts'
-import { Glb } from '../../src/formats/glb.ts'
 import { type Men, readMen } from '../../src/formats/movements.ts'
-import { fitOwnModel, type OwnMesh, type OwnModel, plainName, readOwnModel } from '../../src/formats/ownmodel.ts'
+import { type OwnModel, readOwnModel } from '../../src/formats/ownmodel.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
 import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
 import { asAddresses } from './beside.ts'
-import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
+import { add, type GameModel, isOf, movementOf, rotate, startGame, textures } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 import { viewOf } from './view.ts'
+import { type Box, boxOf, type Place, wordsOn } from './words.ts'
 
 const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { words: { type: 'boolean', default: false }, out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false }, men: { type: 'string', default: 'models/men/movements.glb' } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
-/** So many triangles are plenty for a soldier, and for anything else. */
-const PLENTY = [6000, 20_000] as const
 const { G } = Engine
-const bad: string[] = [], odd: string[] = [], good: string[] = []
-const round = (value: number): string => value.toFixed(1)
 
 const bytes = readFileSync(file)
 let own: OwnModel | null = null
@@ -47,120 +43,8 @@ try {
   process.exit(1)
 }
 
-/** What the reader passes over without a word. */
-function lookAtFile(): void {
-  const { json } = new Glb(bytes), primitives = (json.meshes ?? []).flatMap(({ primitives }) => primitives), has = (name: string): boolean => primitives.some(({ attributes }) => attributes[name] !== undefined)
-  if (json.animations?.length) bad.push(`There are ${json.animations.length} movements in the file. They are Electronic Arts': export it without animations.`)
-  const names = [...(json.nodes ?? []), ...(json.meshes ?? []), ...(json.materials ?? []), ...(json.images ?? [])].map(({ name = '' }) => name).filter(name => /^THEIRS /i.test(name))
-  if (names.length) bad.push(`The pattern is still in the file (${[...new Set(names)].slice(0, 4).join(', ')}). It is Electronic Arts': export only your own.`)
-  if (has('JOINTS_1')) odd.push('Some corners hang on more than four bones. Only four of them count: limit the weights to four.')
-  if (has('COLOR_0')) odd.push('Corners have colours. They are not shown.')
-  if (primitives.some(primitive => (primitive as { targets?: unknown }).targets)) odd.push('There are shape keys. They are not shown.')
-  for (const { name = '', alphaMode } of json.materials ?? []) if (alphaMode === 'BLEND') odd.push(`The material ${name} can be seen through (BLEND). It is shown as solid: leave the alpha socket of the shader alone, or use MASK for holes.`)
-  const more = (json.extensionsUsed ?? []).filter(name => name !== 'EXT_texture_webp')
-  if (more.length) odd.push(`The file uses ${more.join(', ')}. Nothing of that is shown.`)
-  if (bytes.length > 3e6) odd.push(`The file has ${round(bytes.length / 1e6)} MB, and each player fetches it. Pictures of 1,024 points and WebP or JPEG where no alpha is needed make it small.`)
-}
-
-type Box = [least: number[], most: number[]]
-const boxOf = (places: readonly ArrayLike<number>[]): Box => [0, 1].map(end => [0, 1, 2].map(axis => places.reduce((best, place) => (end ? Math.max(best, place[axis]!) : Math.min(best, place[axis]!)), end ? -Infinity : Infinity))) as Box
-const isShadow = ({ name }: OwnMesh): boolean => plainName(name) === 'shadow'
-const cornersOf = ({ meshes }: OwnModel, isOfShadow = false): number[][] => meshes.filter(mesh => isShadow(mesh) === isOfShadow).flatMap(({ places }) => Array.from({ length: places.length / 3 }, (_, v) => [places[3 * v]!, places[3 * v + 1]!, places[3 * v + 2]!]))
-
-function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): void {
-  const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => plainName(name))
-  const isSoldier = parts.some(({ isSkin }) => isSkin), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
-  /** Our own tracks stand in the place of no part (docs/vehicles.md). */
-  const strange = body.filter(({ name }) => !/^(track_(left|right)|shadow)$/.test(plainName(name)))
-  /** Nothing of ours stands in its place. */
-  const kept = (part: string): boolean => !own.without.includes(part) && !(own.without.includes('solid') && !own.keep.includes(part) && parts.some(({ name, isSolid }) => isSolid && plainName(name) === part)) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && plainName(name) === part))
-  try {
-    fitOwnModel(own, theirs, own.pictures.map((_, i) => i + 1), men)
-    good.push(`It fits on ${name}, which ${uses.units.length} kinds of units show.`)
-  } catch (error) {
-    bad.push(`In the place of ${name}: ${(error as Error).message}`)
-  }
-
-  // What only throws the shadow
-  const shade = cornersOf(own, true)
-  if (shade.length) {
-    const [[least, most], [from, to]] = [boxOf(cornersOf(own)), boxOf(shade)], faces = own.meshes.filter(isShadow).reduce((sum, { corners }) => sum + corners.length / 3, 0)
-    if (from.some((value, axis) => axis < 2 && value < least[axis]! - 0.1) || to.some((value, axis) => value > most[axis]! + 0.1)) bad.push('The shadow body reaches out of the model, and would lay a shadow on its walls and its roof. It has to lie a little inside them.')
-    if (faces > 1000) odd.push(`The shadow body has ${faces} triangles. 1,000 are plenty.`)
-  }
-
-  // Bones
-  const used = new Set(own.meshes.flatMap(({ links, weights, bone }) => (links ? [...new Set(links.filter((_, i) => weights![i]! > 0))] : [bone])))
-  if (!own.carries) own.bones.forEach((bone, i) => {
-    const there = theirs.bones.find(({ name }) => plainName(name) === bone.name.toLowerCase())
-    if (!there) return void (!used.has(i) && odd.push(`${name} has no bone ${bone.name}. Nothing hangs on it, so it does no harm.`))
-    const away = Math.hypot(...bone.place.map((value, k) => value - there.place[k]!))
-    if (away > 0.05) (used.has(i) ? bad : odd).push(`The bone ${bone.name} lies ${away.toFixed(2)} away from where ${name} has it at rest: the rest pose has been changed.`)
-  })
-  const places = cornersOf(own)
-  if (!own.carries) for (const { name: bone, place } of theirs.bones.filter(({ name }) => isOf(uses.shots, name))) {
-    const near = places.reduce((least, corner) => Math.min(least, Math.hypot(...corner.map((value, k) => value - place[k]!))), Infinity)
-    if (near > 1) odd.push(`Shots start at the bone ${bone} (${place.map(round).join(', ')}), and the nearest corner is ${round(near)} away: the end of the barrel has to lie there.`)
-  }
-
-  // Parts
-  if (strange.length && !isSoldier && !own.without.includes('solid')) odd.push(`${[...new Set(strange.map(({ name }) => name))].join(', ')}: ${name} has no part of this name, so it stands beside the game's and not in its place. Parts: ${parts.map(({ name }) => name).join(', ')}.`)
-  for (const part of [...own.without, ...own.keep]) if (part !== 'solid' && !partNames.includes(part)) odd.push(`'without' or 'keep' names ${part}, and ${name} has no such part.`)
-  for (const part of partNames) {
-    const why = isOf(uses.flashes, part) ? 'flashes when it fires' : uses.hidden.has(part) ? 'is hidden and shown by the game' : ''
-    if (own.without.includes(part)) (why ? odd : good).push(`The part ${part}${why && `, which ${why},`} is not seen any more, as the file wants it.`)
-    else if (kept(part)) good.push(`The part ${part}${why && `, which ${why},`} stays as the game has it.`)
-  }
-
-  // Size
-  const [ours, game] = [boxOf(places), boxOf(theirs.meshes.filter(({ isSolid, name }) => isSolid && !kept(plainName(name))).flatMap(({ places }) => places))]
-  const ways = ['to its back', 'to its right', 'down', 'to its front', 'to its left', 'up']
-  ;[...ours[0].map((value, axis) => game[0][axis]! - value), ...ours[1].map((value, axis) => value - game[1][axis]!)].forEach((more, way) => {
-    if (!own.carries && more > Math.max(0.3, 0.02 * (game[1][way % 3]! - game[0][way % 3]!))) odd.push(`At rest it reaches ${round(more)} further ${ways[way]} than ${name}. Nothing may get larger.`)
-  })
-  good.push(`Size at rest: ${[0, 1, 2].map(axis => round(ours[1][axis]! - ours[0][axis]!)).join(' x ')}, the game's ${[0, 1, 2].map(axis => round(game[1][axis]! - game[0][axis]!)).join(' x ')} (along, across, high).`)
-
-  // Whose work it is
-  const near = new Set(places.map(place => place.map(value => value.toFixed(2)).join(' ')))
-  for (const { name: part, places: pattern } of theirs.meshes.filter(({ isSolid }) => isSolid)) {
-    const same = new Set(pattern.map(place => place.map(value => value.toFixed(2)).join(' '))), count = [...same].filter(place => near.has(place)).length
-    if (same.size > 20 && count > same.size / 4) bad.push(`${count} of the ${same.size} corners of the game's ${part} are in the file: that is Electronic Arts' work and not ours.`)
-  }
-
-  // Faces and matter
-  // Of what takes turns from man to man one is seen: the largest of each letter.
-  const most = new Map<number, number>()
-  for (const { corners, choice } of own.meshes) {
-    const key = choice ? 256 * choice[0] + choice[1] : 0
-    most.set(key, (most.get(key) ?? 0) + corners.length / 3)
-  }
-  const letters = new Set([...most.keys()].map(key => key >> 8))
-  const triangles = [...letters].reduce((sum, letter) => sum + Math.max(...[...most].flatMap(([key, count]) => (key >> 8 === letter ? [count] : []))), 0), plenty = PLENTY[isSoldier ? 0 : 1]
-  good.push(`${triangles} triangles, ${own.meshes.length} meshes, ${own.materials.length} materials, ${own.pictures.length} pictures.`)
-  if (triangles > plenty) odd.push(`${triangles} triangles are more than one sees: ${plenty} are plenty.`)
-  const armies = own.materials.filter(({ isArmy }) => isArmy)
-  if (theirs.meshes.some(({ hasArmy, name }) => hasArmy && !kept(plainName(name))) && armies.length === 0) odd.push("No material's name ends in _army, so nobody sees whose it is.")
-  let turned = 0
-  for (const { corners, places, normals, name: mesh } of own.meshes) {
-    for (let t = 0; t < corners.length; t += 3) {
-      const [a, b, c] = [0, 1, 2].map(k => places.subarray(3 * corners[t + k]!, 3 * corners[t + k]! + 3)) as [Float32Array, Float32Array, Float32Array], n = normals.subarray(3 * corners[t]!, 3 * corners[t]! + 3)
-      const [u, v] = [b, c].map(end => [0, 1, 2].map(k => end[k]! - a[k]!)) as [number[], number[]]
-      if ((u[1]! * v[2]! - u[2]! * v[1]!) * n[0]! + (u[2]! * v[0]! - u[0]! * v[2]!) * n[1]! + (u[0]! * v[1]! - u[1]! * v[0]!) * n[2]! < 0) turned++
-    }
-    if (normals.some(value => !Number.isFinite(value))) bad.push(`Normals of ${mesh} are no numbers.`)
-  }
-  if (turned > triangles / 50) odd.push(`${turned} faces look to the inside: recalculate the normals.`)
-}
-
 startGame(folder)
-lookAtFile()
-if (own.replaces.length === 0) bad.push("Nobody knows whose place it takes: the file has to have the name of one of the game's models, or 'replaces' in its extras.")
-const places = own.replaces.flatMap(name => {
-  const theirs = modelOf(name)
-  if (!theirs?.meshes.length) bad.push(`The game has no model ${name}.`)
-  return theirs?.meshes.length ? [{ name, theirs, uses: usesOf(name) }] : []
-})
-for (const { name, theirs, uses } of places) lookAt(own, name, theirs, uses)
+const { bad, odd, good, places } = wordsOn(own, bytes, men)
 if (values.words) {
   for (const line of bad) console.log(`WRONG: ${line}`)
   process.exit(bad.length > 0 ? 1 : 0)
@@ -194,7 +78,7 @@ function boxAt({ name, meshes, bones }: GameModel, movement: string | null, fram
   return boxOf(all.filter(([, , z]) => z > -50))
 }
 
-async function picture({ name, theirs, uses }: (typeof places)[number]): Promise<void> {
+async function picture({ name, theirs, uses }: Place): Promise<void> {
   const crate = built('drawpage')
   if (!crate) return void odd.push('There are no pictures without the crate (tools/rust/built.ts).')
   const skins: ShowOrder['skins'] = [], animations: string[] = []

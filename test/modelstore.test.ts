@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test, { after } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { type Stored, storeText, listWith } from '../tools/models/store.ts'
+import { type Stored, storeText, listWith } from '../tools/models/list.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url)), place = realpathSync(mkdtempSync(join(tmpdir(), 'store-')))
 after(() => rmSync(place, { recursive: true }))
@@ -39,7 +39,7 @@ function name(texts: string[], ...branches: string[]): void {
 
 git(place, 'init', '--quiet', '--bare', '--initial-branch=main', github)
 git(place, 'clone', '--quiet', github, one)
-for (const path of ['tools/models/store.ts', 'tools/models/beside.ts', 'tools/rust/built.ts', 'src/formats', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
+for (const path of ['tools/models/store.ts', 'tools/models/list.ts', 'tools/models/beside.ts', 'tools/rust/built.ts', 'src/formats', 'package.json', 'LICENSE.md', 'NOTICES.md']) cpSync(join(root, path), join(one, path), { recursive: true })
 mkdirSync(join(one, 'models/towns'), { recursive: true })
 name([], 'main')
 git(place, 'clone', '--quiet', github, other)
@@ -94,10 +94,10 @@ test('nothing is pushed that nobody has looked at', () => {
     assert.equal(status, 1)
     return stdout
   }
-  // Here is no check.ts, and where there is one it finds no game.
-  assert.match(put('models/soldier.glb', model), /WRONG: soldier\.glb: .*\nNothing has been put there/)
+  // There is no game to hold it against.
+  assert.equal(put('models/soldier.glb', model), '')
   assert.match(put('models/towns/house.glb', model), /KB, and a house in one of its states has 250 at most/)
-  assert.match(put('models/towns/walls.webp', new Uint8Array(99)), /this is no picture/)
+  assert.match(put('models/towns/walls.webp', new Uint8Array(99)), /this is no PNG/)
   assert.match(put('models/towns/walls.tga', new Uint8Array(99)), /only \.glb/)
   assert.match(put('package-two.json', new Uint8Array(99)), /does not lie in models/)
   assert.equal(git(github, 'for-each-ref', 'refs/heads/models-built'), '')
