@@ -105,7 +105,7 @@ pub(crate) fn saveTeams(w: &mut World, names: &mut Names) -> xfer::Result<Vec<u8
 }
 pub(crate) const TEAM_FACTORY: &[u8] = b"CHUNK_TeamFactory";
 
-fn xferTeamFactory(w: &mut Now, xfer: &mut Linked) -> Done {
+pub(crate) fn xferTeamFactory(w: &mut Now, xfer: &mut Linked) -> Done {
     xferVersion(xfer, 1)?;
     w.the_mut::<TeamFactory>().m_uniqueTeamID.xfer(xfer)?;
     let prototypes = w.the::<TeamFactory>().m_prototypes.clone();

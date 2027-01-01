@@ -13,6 +13,7 @@
  *   w ID AUTHOR|FIELD|OLD|NEW|...    an object that is wanted in this frame has changed, and in whose turn. When it has another number of fields now: AUTHOR|:COUNT|FIELD|OLD|... for so many, and then |FIELD|NEW|...
  *   end 6001 DRAWS SEED
  *   o ID TEMPLATE SUM, b BLOCK SUM   how all stands then
+ *   m TEAM KIND ID...                who is in a team, in the order of its list
  *   f ID FIELD|VALUE|...             one that is wanted, field by field
  *   h Class#ID FRAME                 when a game has been loaded: who waits for his turn, as the heap lies
  * --turns, --parts and --holes leave parts of the engine out: judge/holes.ts.
@@ -198,6 +199,13 @@ class Log {
     const sums = new XferJudge(text => { for (const line of text.split('\n')) if (/^(object|block) /.test(line)) this.write(line[0] + line.slice(line.indexOf(' '))) }, undefined)
     sums.frame()
     sums.finish()
+    for (const kind of G.TheTeamFactory!.m_prototypes.values()) {
+      for (let team = kind.getFirstItemIn_TeamInstanceList(); team; team = team.dlink_next_TeamInstanceList()) {
+        const members: number[] = []
+        for (let it = team.getFirstItemIn_TeamMemberList(); it; it = it.dlink_next_TeamMemberList()) members.push(it.getID())
+        if (members.length) this.write(`m ${team.getID()} ${kind.getID()} ${members.join(' ')}`)
+      }
+    }
     for (const id of this.watched.keys()) {
       const it = this.logic.findObjectByID(id)
       if (!it) continue

@@ -165,6 +165,21 @@ fn stand(w: &mut World, rules: &Arc<Rules>) -> String {
         let sum = sumOf(w, &mut names, object, false).map_or_else(|error| error.0.into(), |judge| format!("{:08x}", judge.sum));
         let _ = writeln!(text, "o {} {} {sum}", w.number(object), shown(&rules.TheThingFactory[w[object].m_template].m_nameString));
     }
+    let sum = w.now_nobody(|w| {
+        let mut judge = XferJudge::new(false);
+        crate::teamfactory::xferTeamFactory(w, &mut Linked { xfer: &mut judge, names: &mut names }).map(|()| judge.sum)
+    });
+    let _ = writeln!(text, "b TeamFactory {}", sum.map_or_else(|error| error.0.into(), |sum| format!("{sum:08x}")));
+    w.now_nobody(|w| {
+        for kind in &w.the::<TeamFactory>().m_prototypes {
+            for team in &w[*kind].m_teamInstances {
+                let members: Vec<String> = Team::members(w, *team).map(|it| w.number(it).to_string()).collect();
+                if !members.is_empty() {
+                    let _ = writeln!(text, "m {} {} {}", w[*team].m_id, w[*kind].m_id, members.join(" "));
+                }
+            }
+        }
+    });
     let watched: Vec<u32> = log().watched.keys().copied().collect();
     for id in watched {
         let Some(object) = w.find::<Object>(id) else { continue };

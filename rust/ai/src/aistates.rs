@@ -31,7 +31,7 @@ use weapons::{ObjectWeapons, WeaponMembers, isPossible};
 const CHASE_TARGET: u32 = AttackStateMachine_StateType::CHASE_TARGET.0 as u32;
 const APPROACH_TARGET: u32 = AttackStateMachine_StateType::APPROACH_TARGET.0 as u32;
 const AIM_AT_TARGET: u32 = AttackStateMachine_StateType::AIM_AT_TARGET.0 as u32;
-const FIRE_WEAPON: u32 = AttackStateMachine_StateType::FIRE_WEAPON.0 as u32;
+pub(crate) const FIRE_WEAPON: u32 = AttackStateMachine_StateType::FIRE_WEAPON.0 as u32;
 
 type Attack = Mine<AIAttackState>;
 
@@ -927,8 +927,11 @@ fn setOuterGoalObject(w: &mut W, ai: Ai, obj: Option<Obj>) {
 }
 /// friend_setGoalObject: of the AI's own machine, also while a state holds it
 fn forgetGoal(w: &mut W, ai: Ai) {
+    friend_setGoalObject(w, ai, None)
+}
+pub(crate) fn friend_setGoalObject(w: &mut W, ai: Ai, obj: Option<Obj>) {
     let locked = std::mem::take(&mut w[ai].m_stateMachine.m_locked);
-    AIStateMachine::setGoalObject(w, ai, None);
+    AIStateMachine::setGoalObject(w, ai, obj);
     w[ai].m_stateMachine.m_locked = locked
 }
 

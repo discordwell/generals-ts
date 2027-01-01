@@ -342,6 +342,11 @@ calls! {
     fn Object_addToContain(w: &mut Now, container: Obj, rider: Obj);
     /// Of its ExitInterface isExitBusy, reserveDoorForExit and exitObjectViaDoor. `isInstant`: by the first door, without asking.
     fn Object_exitViaDoor(w: &mut Now, container: Obj, who: Obj, isInstant: bool) -> ExitResult = ExitResult::NoDoor;
+    /// For who guards the tunnels: he comes out of this one, and goes on with what he is at. Nothing happens while its door is busy.
+    fn Object_exitInAHurry(w: &mut Now, container: Obj, who: Obj);
+    /// TunnelTracker::getCurNemesis and updateNemesis of a player's tunnels: whom those go for who guard them
+    fn TunnelTracker_getCurNemesis(w: &W, player: Idx<Player>) -> Option<Obj> = None;
+    fn TunnelTracker_updateNemesis(w: &mut Now, player: Idx<Player>, target: Obj);
     fn Object_orderAllPassengersToExit(w: &mut Now, container: Obj, commandSource: CommandSourceType, instantly: bool);
     fn Object_markAllPassengersDetected(w: &mut Now, container: Obj);
     /// It has moved or turned, and somebody is inside: of whose turn it is.

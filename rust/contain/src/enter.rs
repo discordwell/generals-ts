@@ -24,6 +24,7 @@ use math::basetype::RTS;
 use object::{ParkingPlaceBehaviorInterface as Parking, *};
 
 use crate::OpenContainMembers;
+use crate::tunneltracker::Tunnels;
 use ContainModuleInterface as Contain;
 
 pub fn fill() {
@@ -38,6 +39,14 @@ pub fn fill() {
         })
     });
     slots::Object_exitViaDoor.fill(exitViaDoor);
+    slots::Object_exitInAHurry.fill(|w, container, who| {
+        let isFree = Object::getObjectExitInterface(w, container).is_some_and(|door| !ExitInterface::isExitBusy(w, door));
+        if isFree && w[who].m_containedBy.is_some() {
+            withContain(w, container, |w, it| OpenContain::exitObjectInAHurry(w, it, who))
+        }
+    });
+    slots::TunnelTracker_getCurNemesis.fill(|w, player| Tunnels::OfPlayer(player).getCurNemesis(w));
+    slots::TunnelTracker_updateNemesis.fill(|w, player, target| Tunnels::OfPlayer(player).updateNemesis(w, target));
     slots::Object_orderAllPassengersToExit
         .fill(|w, container, source, instantly| withContain(w, container, |w, it| Contain::orderAllPassengersToExit(w, it, source, instantly)));
     slots::Object_markAllPassengersDetected.fill(|w, container| withContain(w, container, OpenContain::markAllPassengersDetected));

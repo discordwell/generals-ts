@@ -9,6 +9,7 @@ mod airappel;
 mod aistatemachine;
 mod aistates;
 mod aiteam;
+mod aitnguard;
 mod aiupdate;
 mod aiwander;
 mod aiwaypoints;

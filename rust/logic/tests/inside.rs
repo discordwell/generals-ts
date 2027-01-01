@@ -70,10 +70,49 @@ Object Tunnel
   GeometryHeight = 10
   Body = StructureBody ModuleTag_01
     MaxHealth = 500
+    InitialHealth = 500
   End
   Behavior = TunnelContain ModuleTag_02
     TimeForFullHeal = 2000
   End
+End
+";
+const GUARDS: &str = "
+AIData
+  GuardChaseUnitsDuration = 10000
+  GuardEnemyScanRate = 500
+  GuardEnemyReturnScanRate = 1000
+End
+Weapon Gun
+  PrimaryDamage = 10
+  AttackRange = 100
+  AcceptableAimDelta = 10
+  DelayBetweenShots = 200
+End
+Object Guard
+  KindOf = INFANTRY SELECTABLE
+  VisionRange = 150
+  TransportSlotCount = 1
+  Geometry = CYLINDER
+  GeometryMajorRadius = 3
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 1000
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Behavior = DestroyDie ModuleTag_04
+  End
+  Locomotor = SET_NORMAL Feet
 End
 ";
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
@@ -138,5 +177,31 @@ fn tunnels_of_a_player_are_one() {
         f.until(5, "he is out", |w| inside(w, there) == 0);
         let at = f.w[man].getPosition();
         assert!((at.x - 900.0).abs() < 60.0 && !f.w[man].isEffectivelyDead(), "{game:?}: {at:?}")
+    }
+}
+
+/// Who guards the tunnels sits in them, comes out of the one that is attacked, and goes in again when that is over.
+#[test]
+fn guards_of_the_tunnels_come_out_where_they_are_needed() {
+    for game in GAMES {
+        let mut f = field(game, &format!("{THINGS}{GUARDS}"));
+        let players = f.w.the_mut::<PlayerList>();
+        players.setPlayerRelationship(0, 1, Relationship::ENEMIES);
+        players.setPlayerRelationship(1, 0, Relationship::ENEMIES);
+        let (here, there) = (f.put(b"Tunnel", 1, 300.0, 300.0), f.put(b"Tunnel", 1, 1500.0, 300.0));
+        let guards = [0.0, 20.0].map(|y| f.put(b"Guard", 1, 350.0, 300.0 + y));
+        logic::update(&mut f.w);
+        let order = AICommandParms { m_intValue: GuardMode::GUARDMODE_NORMAL.0, ..AICommandParms::new(AICommandType::AICMD_GUARD_TUNNEL_NETWORK, PLAYER) };
+        f.w.now(here, |w| ai::groupDo(w, &guards, &order));
+        f.until(15, "they are in", |w| inside(w, here) == 2);
+
+        let enemy = f.put(b"Guard", 0, 1560.0, 300.0);
+        let id = f.w.number(enemy);
+        f.w.now(enemy, |w| AIGroup_groupAttackObject(w, &[enemy], there, NO_MAX_SHOTS_LIMIT, PLAYER));
+        f.until(10, "they come out there", |w| inside(w, there) == 0);
+        assert!(guards.iter().all(|it| f.w[*it].getPosition().x > 1400.0), "{game:?}");
+        f.until(20, "he is dead", |w| w.find::<Object>(id).is_none_or(|it| w[it].isEffectivelyDead()));
+        f.until(30, "they are in again", |w| inside(w, there) == 2);
+        assert!(!f.w[there].isEffectivelyDead(), "{game:?}")
     }
 }

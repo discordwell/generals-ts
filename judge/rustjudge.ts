@@ -59,20 +59,21 @@ async function cutsOf(what: string): Promise<Cut[]> {
 // ---- what the two have written
 
 interface Thing { template: string; sum: string }
-interface Frame { number: number; events: string[]; draws: string; things: Map<string, Thing>; blocks: Map<string, string>; changes: string[]; fields: Map<string, string[]>; heap: string[] }
+interface Frame { number: number; events: string[]; draws: string; things: Map<string, Thing>; blocks: Map<string, string>; changes: string[]; fields: Map<string, string[]>; heap: string[]; teams: Map<string, string> }
 function read(path: string): Map<number, Frame> {
   const frames = new Map<number, Frame>()
-  let frame: Frame = { number: 0, events: [], draws: '', things: new Map(), blocks: new Map(), changes: [], fields: new Map(), heap: [] }
+  let frame: Frame = { number: 0, events: [], draws: '', things: new Map(), blocks: new Map(), changes: [], fields: new Map(), heap: [], teams: new Map() }
   const fresh = frame
   for (const line of readFileSync(path, 'latin1').split('\n')) {
     const words = line.split(' ')
     switch (words[0]) {
-      case 'frame': frame = { ...fresh, number: Number(words[1]), events: [], things: new Map(), blocks: new Map(), changes: [], fields: new Map() }; break
+      case 'frame': frame = { ...fresh, number: Number(words[1]), events: [], things: new Map(), blocks: new Map(), changes: [], fields: new Map(), teams: new Map() }; break
       case 't': case 'd': case 'c': case 'p': if (words[1] !== 'orders') frame.events.push(line); break
       case 'w': frame.changes.push(line.slice(2)); break
       case 'end': frames.set(frame.number = Number(words[1]), frame); frame.draws = words.slice(3).join(' '); break
       case 'o': frame.things.set(words[1]!, { template: words[2]!, sum: words[3]! }); break
       case 'h': frame.heap.push(line.slice(2)); break
+      case 'm': frame.teams.set(words[1]!, words.slice(2).join(' ')); break
       case 'b': frame.blocks.set(words[1]!, words[2]!); break
       case 'f': frame.fields.set(words[1]!, line.slice(words[1]!.length + 3).split('|')); break
     }
@@ -156,7 +157,7 @@ function changesOf(frame: Frame | undefined, id: string): string {
 
 interface Fault { kind: string; cut: string; offset: number; example: string; template: string }
 const faults: Fault[] = []
-interface Way { cut: string; frames: number; loaded: string; same: number; first: string; missing: string[] }
+interface Way { cut: string; frames: number; loaded: string; same: number; members: number; teams: number; first: string; missing: string[] }
 const ways: Way[] = []
 const classOf = (author: string | undefined): string => (author ?? 'nobody').replace(/#\d+$/, '')
 
@@ -208,11 +209,13 @@ async function judge(cut: Cut, program: string, begin?: { from: number; last: nu
     }
     const a = read(path('ts.log')), b = read(path('rust.log'))
     const wanted = new Map<number, string[]>(), known = new Set<string>()
-    let same = 0, first = '', loaded = ''
+    let same = 0, members = 0, teams = 0, first = '', loaded = ''
     for (const [number, one] of a) {
       const two = b.get(number)
       if (!two) { first ||= broken; break }
       const offset = number - frameAt
+      const parted = [...new Set([...one.teams.keys(), ...two.teams.keys()])].filter(team => one.teams.get(team) !== two.teams.get(team))
+      if (offset > 0) members += Number(!parted.length), teams += Number(one.blocks.get('TeamFactory') === two.blocks.get('TeamFactory'))
       const wrong = [...one.things].filter(([id, it]) => two.things.get(id)?.sum !== it.sum).map(([id]) => id)
       const extra = [...two.things.keys()].filter(id => !one.things.has(id))
       const at = one.heap.findIndex((line, i) => line !== two.heap[i])
@@ -223,6 +226,11 @@ async function judge(cut: Cut, program: string, begin?: { from: number; last: nu
       if (offset === 0) loaded = `${one.things.size - wrong.length} of ${one.things.size}`
       else eventsOf(cut.name, offset, one, two)
       for (const id of extra) if (!known.has(id)) { known.add(id); faults.push({ kind: 'THING only in Rust', cut: cut.name, offset, example: `${id} ${two.things.get(id)!.template} at ${number}`, template: two.things.get(id)!.template }) }
+      for (const team of parted) if (!known.has(`team ${team}`)) {
+        known.add(`team ${team}`)
+        const [x, y] = [one, two].map(it => it.teams.get(team)?.split(' ')) as [string[]?, string[]?], only = (a?: string[], b?: string[]): string => a?.filter(id => !b?.includes(id)).join(' ') || '-'
+        faults.push({ kind: 'WHO IS IN A TEAM', cut: cut.name, offset, example: `team ${team} of kind ${(x ?? y)![0]} at ${number}, only in TypeScript ${only(x, y)}, only in Rust ${only(y, x)}`, template: '' })
+      }
       const fresh: string[] = []
       for (const id of wrong) {
         if (known.has(id)) continue
@@ -238,7 +246,7 @@ async function judge(cut: Cut, program: string, begin?: { from: number; last: nu
       else if (!isSame && offset > 0) first ||= `${wrong.length + extra.length} things at ${number}`
     }
     for (const [id, frame] of looks) if (a.has(frame)) wanted.set(frame, [...new Set([...wanted.get(frame) ?? [], id])])
-    if (!begin) ways.push({ cut: cut.name, frames: span, loaded, same, first: broken || first, missing })
+    if (!begin) ways.push({ cut: cut.name, frames: span, loaded, same, members, teams, first: broken || first, missing })
     if (wanted.size) {
       writeFileSync(path('want'), [...wanted].map(([frame, ids]) => `${frame || frameAt} ${ids.join(' ')}`).join('\n'))
       await Promise.all([theirs('ts-2.log', ['--want', path('want')]), ours('rust-2.log', [`want=${path('want')}`]).catch(() => '')])
@@ -297,11 +305,11 @@ const program = execFileSync(join(root, 'rust/x'), ['run', 'saves', 'where'], { 
 const waiting = (await Promise.all(whats.map(cutsOf))).flat()
 const order = waiting.map(cut => cut.name)
 await Promise.all(Array.from({ length: Number(values.jobs) }, async () => {
-  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await (values.far ? goFar(cut, program) : judge(cut, program)).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
+  for (let cut = waiting.shift(); cut; cut = waiting.shift()) await (values.far ? goFar(cut, program) : judge(cut, program)).catch((error: { message: string; stderr?: string }) => { ways.push({ cut: cut!.name, frames: span, loaded: '', same: 0, members: 0, teams: 0, first: `FAILED: ${error.message.slice(0, 200)} ${(error.stderr ?? '').slice(-800)}`, missing: [] }) })
 }))
 
 ways.sort((a, b) => order.indexOf(a.cut) - order.indexOf(b.cut))
-for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames${way.first ? `; then ${way.first}` : ''}`)
+for (const way of ways) console.log(`${way.cut}: when loaded ${way.loaded} things the same; then all the same for ${way.same} of ${way.frames} frames; the same people in all teams in ${way.members} of them, all of the teams in ${way.teams}${way.first ? `; then ${way.first}` : ''}`)
 for (const text of told) console.log(text)
 const missing = [...new Set(ways.flatMap(way => way.missing))].sort()
 if (missing.length) console.log(`\nNot there yet: ${missing.join(', ')}`)

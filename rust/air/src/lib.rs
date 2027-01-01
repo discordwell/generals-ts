@@ -32,6 +32,10 @@ pub fn fill() {
             }
         }
     });
+    slots::JetAIUpdate_isOutOfSpecialReloadAmmo.fill(|w, it| {
+        let isJet = w[it].m_ai.is_some_and(|ai| w.down::<_, JetAIUpdate>(ai).is_some());
+        isJet && JetAIUpdate::isOutOfSpecialReloadAmmo(w, it)
+    });
     slots::DeliverPayloadNugget_create.fill(DeliverPayloadNugget_create);
     slots::DeliverPayloadAIUpdate_deliverPayloadViaModuleData.fill(|w, pos| {
         let plane = Object::findModule::<DeliverPayloadAIUpdate>(w, w.me().idx()).map(|it| w.mine(it));

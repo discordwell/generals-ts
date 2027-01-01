@@ -22,6 +22,7 @@
 
 use crate::aiguard::{guard, guardRetaliate};
 use crate::aihunt::{attackArea, attackSquad, hunt};
+use crate::aitnguard::guardTunnelNetwork;
 use crate::aiwaypoints::{attackFollowWaypoints, attackMoveTo, followWaypoints, followWaypointsExactly};
 use crate::*;
 use bitflags::ModelConditionFlags;
@@ -29,7 +30,6 @@ use enums::*;
 use math::basetype::{Coord2D, Coord3D, RTS, sqr};
 use moving::LocomotorMembers;
 use object::{INVALID_STATE_ID, *};
-use world::notYet;
 
 /// An AI whose turn it is.
 pub type Ai = Mine<AIUpdateInterface>;
@@ -62,14 +62,6 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
     const fn leadsTo(mut it: State<AIUpdateInterface>, success: AIStateType, failure: AIStateType) -> State<AIUpdateInterface> {
         (it.success, it.failure) = (success.0 as u32, failure.0 as u32);
         it
-    }
-    macro_rules! later {
-        ($id:ident) => {
-            missing(S::$id, |_, _| {
-                notYet(stringify!($id));
-                Failure
-            })
-        };
     }
     let mut all = [State::waits(AI_IDLE, AI_IDLE, AI_IDLE); AIStateType::NUM_AI_STATES.0 as usize];
     let list = [
@@ -122,7 +114,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
             S::AI_MOVE_AWAY_FROM_REPULSORS,
         ),
         state(S::AI_ATTACK_SQUAD, attackSquad::onEnter, attackSquad::update, attackSquad::onExit),
-        later!(AI_GUARD_TUNNEL_NETWORK),
+        state(S::AI_GUARD_TUNNEL_NETWORK, guardTunnelNetwork::onEnter, guardTunnelNetwork::update, guardTunnelNetwork::onExit),
         never(S::AI_GET_REPAIRED),
         state(S::AI_MOVE_OUT_OF_THE_WAY, moveOutOfTheWay::onEnter, moveOutOfTheWay::update, moveOutOfTheWay::onExit),
         state(S::AI_MOVE_AND_TIGHTEN, moveAndTighten::onEnter, moveAndTighten::update, |w, ai, status| {

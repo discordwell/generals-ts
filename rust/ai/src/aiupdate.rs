@@ -1297,6 +1297,7 @@ impl AIUpdateInterface {
             }
             C::AICMD_GUARD_POSITION => Self::privateGuardPosition(w, this, pos, GuardMode(parms.m_intValue), source),
             C::AICMD_GUARD_OBJECT => Self::privateGuardObject(w, this, obj, GuardMode(parms.m_intValue), source),
+            C::AICMD_GUARD_TUNNEL_NETWORK => Self::privateGuardTunnelNetwork(w, this, GuardMode(parms.m_intValue), source),
             C::AICMD_GUARD_AREA => Self::privateGuardArea(w, this, parms.m_polygon, GuardMode(parms.m_intValue), source),
             C::AICMD_GUARD_RETALIATE => Self::privateGuardRetaliate(w, this, obj, pos, parms.m_intValue, source),
             C::AICMD_FOLLOW_WAYPOINT_PATH => {

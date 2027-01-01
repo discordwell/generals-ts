@@ -20,7 +20,7 @@
 //!
 //! Both are the same machine with other ranges. Whoever strikes back at somebody who has shot at him from afar guards the place at which he stood, and is done when nobody is there any more.
 //!
-//! Open: to enter or to hijack what comes near (EnterGuard, HijackGuard) waits for AIEnterState, and the guard of a tunnel network for the tunnels.
+//! Open: to enter or to hijack what comes near (EnterGuard, HijackGuard).
 
 use crate::aihunt::{States, aiOf, beginFetching, goOnFetching, hasNothingToFire, inner, setTeamTarget, teamVictim};
 use crate::aistatemachine::{MoveTo, attack, internalMoveTo, memory};
@@ -31,7 +31,7 @@ use object::*;
 use weapons::{ObjectWeapons, isPossible};
 
 const OUTSIDE_RADIUS: i32 = ExitConditions_ExitConditionsEnum::ATTACK_ExitIfOutsideRadius.0;
-const EXPIRED_DURATION: i32 = ExitConditions_ExitConditionsEnum::ATTACK_ExitIfExpiredDuration.0;
+pub(crate) const EXPIRED_DURATION: i32 = ExitConditions_ExitConditionsEnum::ATTACK_ExitIfExpiredDuration.0;
 const NO_UNIT_FOUND: i32 = ExitConditions_ExitConditionsEnum::ATTACK_ExitIfNoUnitFound.0;
 
 const MOVE: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
@@ -44,10 +44,10 @@ enum Kind {
 }
 use self::Kind::{Guard, Retaliate};
 
-type Condition = (fn(&W, States) -> bool, u32);
+pub(crate) type Condition = (fn(&W, States) -> bool, u32);
 const ATTACK_AGGRESSORS: &[Condition] = &[(hasAttackedMeAndICanReturnFire, AI_GUARD_ATTACK_AGGRESSOR as u32)];
 
-const fn state(
+pub(crate) const fn state(
     id: i32,
     onEnter: fn(&mut W, States) -> StateReturn,
     update: fn(&mut W, States) -> StateReturn,
@@ -69,7 +69,7 @@ const fn attacker(
     state(id, onEnter, update, onExit, (next, next), conditions)
 }
 /// AIGuardPickUpCrateState: picks up a crate from an enemy we killed.
-const CRATE: State<AIStates> = state(
+pub(crate) const CRATE: State<AIStates> = state(
     AI_GUARD_GET_CRATE,
     |w, this| {
         let ai = aiOf(w);
@@ -133,24 +133,23 @@ fn guardMachine() -> &'static Machine<AIStates> {
 
 /// We use the clearable last attacker because we should continue attacking the guy. But if he stops attacking us, then we want our timer to kick us off of him and make us go attack other units instead.
 /// The original forgets him when it asks. Here a condition is only a question, and `forgetAggressor` comes behind.
-fn hasAttackedMeAndICanReturnFire(w: &W, _: States) -> bool {
+fn hasAttackedMeAndICanReturnFire(w: &W, this: States) -> bool {
+    Object::isAbleToAttack(w, w.me().idx()) && isAggressor(w, this)
+}
+/// Of who guards the tunnels, who does not ask whether he can attack at all
+pub(crate) fn isAggressor(w: &W, _: States) -> bool {
     let me = w.me().idx();
     let attacker = Object::getActiveBody(w, me).and_then(|body| w.findObjectByID(w[body].getClearableLastAttacker()));
-    attacker.is_some_and(|target| {
-        Object::getRelationship(w, me, target) == Relationship::ENEMIES
-            && !w[target].isEffectivelyDead()
-            && Object::isAbleToAttack(w, me)
-            && canAttack(w, target)
-    })
+    attacker.is_some_and(|target| Object::getRelationship(w, me, target) == Relationship::ENEMIES && !w[target].isEffectivelyDead() && canAttack(w, target))
 }
-fn setLastDamageCleared(w: &mut W, cleared: bool) {
+pub(crate) fn setLastDamageCleared(w: &mut W, cleared: bool) {
     if let Some(body) = Object::getActiveBody(w, w.me().idx()) {
         let body = w.mine(body);
         w[body].m_lastDamageCleared = cleared
     }
 }
 /// Behind each step: when it is in a state that asks for an aggressor it has just asked.
-fn forgetAggressor(w: &mut W, this: States, machine: &Machine<AIStates>) {
+pub(crate) fn forgetAggressor(w: &mut W, this: States, machine: &Machine<AIStates>) {
     let current = w[this].m_machine.m_currentState;
     let hasAttacker = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].getClearableLastAttacker() != ObjectID::INVALID_ID);
     if hasAttacker && machine.states.iter().any(|state| state.id == current && !state.conditions.is_empty()) {
@@ -236,16 +235,18 @@ fn isFlying(w: &W, it: Obj) -> bool {
 fn shouldExit(w: &W, this: States) -> bool {
     let exits = &w[this].m_guard.m_exitConditions;
     let on = |condition| exits.m_conditionsToConsider & condition != 0;
+    if on(EXPIRED_DURATION) && w.getFrame() >= exits.m_attackGiveUpFrame {
+        return true;
+    }
     let Some(goal) = w.findObjectByID(w[this].m_machine.m_goalObjectID) else { return on(NO_UNIT_FOUND) };
     // when we search for a target we don't account for Z, so why should we here?
     let away = |it: Obj| sqr(w[it].getPosition().x - exits.m_center.x) + sqr(w[it].getPosition().y - exits.m_center.y);
-    on(EXPIRED_DURATION) && w.getFrame() >= exits.m_attackGiveUpFrame
-        || on(OUTSIDE_RADIUS) && away(goal) > exits.m_radiusSqr
+    on(OUTSIDE_RADIUS) && away(goal) > exits.m_radiusSqr
         // Who strikes back never goes beyond standard guard radius himself.
         || on(OUTSIDE_RADIUS) && w[aiOf(w)].isInState(AIStateType::AI_GUARD_RETALIATE) && away(w.me().idx()) > sqr(getStdGuardRange(w))
 }
 /// `new AIAttackState` with these conditions, and its onEnter. Without somebody to attack it is a success, so he goes to the next state.
-fn enterAttack(w: &mut W, this: States, nemesis: Obj, follow: bool, center: Coord3D, radius: Real, conditions: i32) -> StateReturn {
+pub(crate) fn enterAttack(w: &mut W, this: States, nemesis: Obj, follow: bool, center: Coord3D, radius: Real, conditions: i32) -> StateReturn {
     let m_attackGiveUpFrame = giveUpFrame(w);
     w[this].m_guard.m_exitConditions = ExitConditions { m_conditionsToConsider: conditions, m_center: center, m_radiusSqr: sqr(radius), m_attackGiveUpFrame };
     w[this].m_guard.m_hasAttackState = true;
@@ -254,10 +255,10 @@ fn enterAttack(w: &mut W, this: States, nemesis: Obj, follow: bool, center: Coor
     let ai = aiOf(w);
     if !shouldExit(w, this) && attack::begin(w, ai, follow, true, false) == Continue { Continue } else { Success }
 }
-fn giveUpFrame(w: &W) -> u32 {
+pub(crate) fn giveUpFrame(w: &W) -> u32 {
     w.getFrame() + rules(w).TheAIData.m_guardChaseUnitFrames
 }
-fn updateAttack(w: &mut W, this: States) -> StateReturn {
+pub(crate) fn updateAttack(w: &mut W, this: States) -> StateReturn {
     if !w[this].m_guard.m_hasAttackState {
         return Success;
     }
@@ -268,17 +269,17 @@ fn updateAttack(w: &mut W, this: States) -> StateReturn {
     let ai = aiOf(w);
     if shouldExit(w, this) { Success } else { attack::update(w, ai) }
 }
-fn leaveAttack(w: &mut W, this: States, status: StateExitType) {
+pub(crate) fn leaveAttack(w: &mut W, this: States, status: StateExitType) {
     if std::mem::take(&mut w[this].m_guard.m_hasAttackState) {
         let ai = aiOf(w);
         attack::onExit(w, ai, status)
     }
 }
-fn leaveAttackAndTarget(w: &mut W, this: States, status: StateExitType) {
+pub(crate) fn leaveAttackAndTarget(w: &mut W, this: States, status: StateExitType) {
     leaveAttack(w, this, status);
     setTeamTarget(w, None) // clear the target.
 }
-fn nemesisOf(w: &W, this: States) -> Option<Obj> {
+pub(crate) fn nemesisOf(w: &W, this: States) -> Option<Obj> {
     w.findObjectByID(w[this].m_guard.m_nemesisToAttack)
 }
 
@@ -431,6 +432,7 @@ pub(crate) fn loadPostProcess(w: &mut W, ai: Ai) {
     let kind = match AIStateType(w[ai].getCurrentStateID() as i32) {
         AIStateType::AI_GUARD => Guard,
         AIStateType::AI_GUARD_RETALIATE => Retaliate,
+        AIStateType::AI_GUARD_TUNNEL_NETWORK => return aitnguard::loadPostProcess(w, this),
         _ => return,
     };
     let cleared = Object::getActiveBody(w, w.me().idx()).is_some_and(|body| w[body].m_lastDamageCleared);
@@ -519,7 +521,7 @@ pub(crate) mod guardRetaliate {
 fn isJet(ai: Ai) -> bool {
     ai.idx().class() == classes::JET_AI_UPDATE
 }
-fn clearGuardTargetType(w: &mut W, ai: Ai) {
+pub(crate) fn clearGuardTargetType(w: &mut W, ai: Ai) {
     let ai = &mut w[ai];
     ai.m_guardTargetType = [GuardTargetType::GUARDTARGET_NONE, ai.m_guardTargetType[0]]
 }
@@ -540,6 +542,14 @@ impl AIUpdateInterface {
         AIStateMachine::clear(w, this);
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, AIStateType::AI_GUARD);
+    }
+    pub fn privateGuardTunnelNetwork(w: &mut W, this: Ai, guardMode: GuardMode, cmdSource: CommandSourceType) {
+        if Self::mayGuard(w) {
+            w[this].m_guardMode = guardMode;
+            AIStateMachine::clear(w, this);
+            w[this].m_lastCommandSource = cmdSource;
+            AIStateMachine::setState(w, this, AIStateType::AI_GUARD_TUNNEL_NETWORK);
+        }
     }
     fn mayGuard(w: &W) -> bool {
         let me = w.me().idx();
