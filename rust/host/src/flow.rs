@@ -13,6 +13,8 @@ pub const HEADS: usize = 78;
 const MUCH: f64 = 70.0;
 const LITTLE: f64 = 40.0;
 const LOOKS: f64 = 300.0;
+/// And so many letters at least: where few go, all of them may have been held up by chance, and it would stay so few.
+const LETTERS: u32 = 8;
 /// Bytes of a letter with its heads that are worth them. Over a thin line there are fewer letters, and they say more.
 const ENOUGH: f64 = 300.0;
 /// For so long the quickest way counts as what the line takes when it is empty.
@@ -42,6 +44,7 @@ pub struct Flow {
     isFull: bool,
     arrived: f64,
     least: f64,
+    count: u32,
     triedAt: f64,
     /// Bytes that the line would have borne since the last letter
     saved: f64,
@@ -62,6 +65,7 @@ impl Flow {
             isFull: false,
             arrived: 0.0,
             least: f64::INFINITY,
+            count: 0,
             triedAt: f64::NEG_INFINITY,
             saved: 0.0,
         }
@@ -126,7 +130,8 @@ impl Flow {
         if waits < self.least {
             self.least = waits
         }
-        if since < (if took > LOOKS { took } else { LOOKS }) {
+        self.count += 1;
+        if since < (if took > LOOKS { took } else { LOOKS }) || self.count < LETTERS {
             return;
         }
         let waits = self.least;
@@ -144,7 +149,7 @@ impl Flow {
         } else {
             self.rate
         };
-        (self.changedAt, self.arrived, self.isFull, self.least) = (now, 0.0, false, f64::INFINITY)
+        (self.changedAt, self.arrived, self.isFull, self.least, self.count) = (now, 0.0, false, f64::INFINITY, 0)
     }
 }
 

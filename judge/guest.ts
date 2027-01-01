@@ -166,7 +166,11 @@ function compare(): void {
   const frame = guest.letters!.before + guest.letters!.ran, all = truth!, near = new Map<number, Shown[]>()
   if (Math.abs(all.frame - frame) > 12) return
   counts.frames++
-  for (const shown of all.shown.values()) near.set(shown.row[F.LOOK]!, [...near.get(shown.row[F.LOOK]!) ?? [], shown])
+  for (const shown of all.shown.values()) {
+    const look = shown.row[F.LOOK]!, alike = near.get(look)
+    if (alike) alike.push(shown)
+    else near.set(look, [shown])
+  }
   const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE
   const me = G.ThePlayerList!.getLocalPlayer()!
   const middle = new Coord3D()
