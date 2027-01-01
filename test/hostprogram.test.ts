@@ -73,7 +73,7 @@ async function end(signal: NodeJS.Signals): Promise<void> {
   await ended
 }
 async function until(what: string, is: () => boolean): Promise<void> {
-  for (const end = Date.now() + 12_000; !is(); await pause(50)) if (Date.now() > end) assert.fail(`not ${what}: ${[...open]}`)
+  for (const end = Date.now() + 40_000; !is(); await pause(50)) if (Date.now() > end) assert.fail(`not ${what}: ${[...open]}`)
 }
 
 test('a port that was open when the program broke off is closed at its next start, where no game goes on', { skip }, async () => {

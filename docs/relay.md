@@ -38,6 +38,6 @@ node tools/relay.ts update            gets the newest version, builds it and tri
   `node tools/relay/load.ts` plays with as many as you like.
 - **What the list costs.** With 200 rooms, ten people a second who come or go, and 1000 who look, no more of the processor than without those who look: what they add could not be measured. Each of them gets 19 KB at first and 0.9 KB a second after that,
   and next to nothing while nothing happens. `node tools/relay/load.ts ADDRESS --lookers 1000 --rooms 200` measures it.
-- **Limits**: 24 rooms and 120 players from one address. When memory or processor run short there are no new rooms, and those that run go on. A room without anybody ends after ten minutes, any room after a day.
+- **Limits**: 24 rooms, 120 players and 256 MB from one address. When memory or processor run short there are no new rooms, and those that run go on. Above 1 GB a room has to go, one of whoever takes the most with all of his together. A room without anybody ends after ten minutes, any room after a day.
 - **Who comes too late** reads on the start page that the room is full, locked or gone, or that a match is on and they can watch, before the page loads the game. It asks again every 20 seconds.
 - Remove it with `systemctl --user disable --now generals-relay`, and the folder.

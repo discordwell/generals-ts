@@ -28,14 +28,15 @@ async function begin(context: TestContext, options: Partial<ServerOptions> = {})
     server.close()
     rmSync(dist, { recursive: true })
   })
-  /** The line, and the first line of what it has heard after a while. */
-  const say = async (text: string, wait = 100): Promise<{ socket: Socket; status: string; said: string }> => {
+  /** The line, and the first line of what it has heard, at least so many milliseconds later. */
+  const say = async (text: string, wait = 0): Promise<{ socket: Socket; status: string; said: string }> => {
     const socket = connect((server.address() as AddressInfo).port, '127.0.0.1').on('error', () => {})
     open.add(socket)
     let said = ''
     socket.on('data', piece => (said += piece))
     await once(socket, 'connect')
     if (text) socket.write(text)
+    for (const end = Date.now() + 10_000; text && !said.includes('\r\n\r\n') && !socket.destroyed && Date.now() < end;) await pause(5)
     await pause(wait)
     return { socket, status: /^HTTP\/1.1 (\d+)/.exec(said)?.[1] ?? '', said }
   }

@@ -17,8 +17,9 @@ export const LIMITS = {
   connectionsOfAddress: 120,
   /** So many of them stand in the list. */
   listedOfAddress: 8,
-  /** Bytes of all games together. */
+  /** Bytes of all rooms together, and of those that one address has made. */
   bytes: 1 << 30,
+  bytesOfAddress: 1 << 28,
   /** Milliseconds: a connection from which nothing comes, one that does not say who it is, a room with nobody in it, any room. */
   silent: 20_000,
   unknown: 5_000,
@@ -314,7 +315,7 @@ export class Relay {
     return next
   }
   private look(now: number): void {
-    const { silent, unknown, empty, old, bytes } = this.limits
+    const { silent, unknown, empty, old, bytes, bytesOfAddress } = this.limits
     for (const [connection, peer] of this.peers) {
       if (now - peer.heardAt <= silent && (peer.member || now - peer.openedAt <= unknown)) continue
       connection.close()
@@ -324,11 +325,19 @@ export class Relay {
       if (kept.room.members.some(member => member.connection)) kept.usedAt = now
       if (kept.room.isLeft || now - kept.usedAt > empty || now - kept.madeAt > old) this.end(kept)
     }
-    if (this.bytes > bytes) this.endLargest()
+    if (this.bytes > bytes || (this.largest?.ofAddress ?? 0) > bytesOfAddress) this.endLargest()
+  }
+  /** Of whoever takes the most memory with all of his rooms, the one that takes the most of it. So nobody's large match ends since somebody else has made many small ones. Those of whoever runs this relay come last. */
+  private get largest(): { kept: Kept; ofAddress: number } | null {
+    const all = [...this.rooms.values()].map(kept => ({ kept, size: kept.room.size, whose: kept.address || kept.room.code, isStanding: this.standing.has(kept.room.code) })), sums = new Map<string, number>()
+    for (const { whose, size } of all) sums.set(whose, (sums.get(whose) ?? 0) + size)
+    const [first] = all.sort((a, b) => Number(a.isStanding) - Number(b.isStanding) || sums.get(b.whose)! - sums.get(a.whose)! || b.size - a.size)
+    return first ? { kept: first.kept, ofAddress: first.isStanding ? 0 : sums.get(first.whose)! } : null
   }
   /** It takes the memory of the others. */
   endLargest(): void {
-    if (this.rooms.size > 0) this.end([...this.rooms.values()].reduce((a, b) => b.room.size > a.room.size ? b : a))
+    const { largest } = this
+    if (largest) this.end(largest.kept)
   }
   private end({ room }: Kept, isGivenAway = false): void {
     this.rooms.delete(room.code)

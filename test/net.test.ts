@@ -846,6 +846,24 @@ test('what one player says, and does not hear, takes no more of the memory than 
   assert.equal(host.isClosed, true)
 })
 
+test('when memory is short a room of whoever takes the most with all of his together has to go, and never one of the host of the relay as long as there is another', () => {
+  const fill = (host: Stranger, size: number): void => host.tell(0, { kind: 'file', name: 'map', size }, { kind: 'piece', bytes: new Uint8Array(size) })
+  const relay = new Relay(new World(1).bytes, { bytes: 40_000, bytesOfAddress: 35_000 }), code = relay.stand()
+  const own = new Stranger(relay, code, 1, 1, 'one'), match = new Stranger(relay, '', 2, 1, 'two'), many = [3, 4, 5].map(player => new Stranger(relay, '', player, 1, 'three'))
+  fill(own, 13_000)
+  fill(match, 12_000)
+  for (const host of many) fill(host, 8000)
+  const left = (): boolean[] => [own, match, ...many].map(({ isClosed }) => !isClosed)
+  relay.step(1000)
+  assert.deepEqual(left().slice(0, 2), [true, true])
+  assert.equal(left().filter(is => is).length, 4)
+  // Nobody has so much for himself, also where there is room.
+  const other = new Relay(new World(1).bytes, { bytesOfAddress: 20_000 }), alone = [1, 2, 3].map(player => new Stranger(other, '', player, 1, 'three'))
+  for (const host of alone) fill(host, 8000)
+  other.step(1000)
+  assert.equal(alone.filter(({ isClosed }) => isClosed).length, 1)
+})
+
 test('many small pieces of a stream that come before the first one do not stop the relay', () => {
   const inflow = new Inflow()
   const start = performance.now()
