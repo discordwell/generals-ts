@@ -446,6 +446,18 @@ export function makeEyes() {
       return { x, y }
     },
 
+    /** What everybody who plays has left, for whoever looks on. */
+    standing(): string {
+      const all = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => ({ player: G.ThePlayerList!.getNthPlayer(i)!, buildings: 0, units: 0 }))
+      for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
+        const his = all.find(({ player }) => player === object!.getControllingPlayer())
+        if (!his || object.isEffectivelyDead() || roleOf(object.getTemplate()) === 'other') continue
+        if (object.isKindOf(K.KINDOF_STRUCTURE)) his.buildings++
+        else his.units++
+      }
+      return all.filter(({ player }) => player.isPlayableSide()).map(({ player, buildings, units }) => `${player.getSide()} ${buildings} buildings ${units} units ${player.getMoney().countMoney()} dollars`).join(', ')
+    },
+
     /** What each harvester does, and with how many boxes. */
     harvesters(): string {
       const list: string[] = []

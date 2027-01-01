@@ -14,6 +14,7 @@
 //   --minutes 14      stops then, wherever the game stands
 //   --frames N        a game that lasts longer than this is given up through the menu
 //   --keen            plays better: trains at more doors, goes with more, and meets whoever comes near his buildings. Against the strong computers
+//   --on              whoever is beaten looks on until somebody has won. Without it he goes then
 //   --peace           builds and trains, and leaves everybody to himself
 //   --visit           in the middle of each game: pause, options, save and load
 //   --away 9000,5400  in this frame a computer takes his place for so many frames, and he looks on. Then he plays on
@@ -41,6 +42,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { BEST } from '../src/browser/page/settings.ts'
+import { lookAtFight } from './armies.ts'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
 import { openGame, type Game } from './play.ts'
 
@@ -54,7 +56,7 @@ const { values: options, positionals: [folder = ''] } = parseArgs({
   allowPositionals: true, args: isMain ? process.argv.slice(2) : [],
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, keen: { type: 'boolean', default: false }, peace: { type: 'boolean', default: false }, on: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, everything: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -279,7 +281,7 @@ export class Robot {
     await this.wait(3, 1500) // Without a graphics card the worker that draws is some pictures behind.
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
     this.count(`picture ${name}`)
-    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away', 'often'].includes(name) ? taken : ''}.png`))
+    await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away', 'often', 'on'].includes(name) ? taken : ''}.png`))
     if (every > 1) await this.ask(every => eyes.drawEvery(every), every)
   }
 
@@ -727,7 +729,7 @@ export class Robot {
   }
 
   private army(now: Look): Thing[] {
-    return now.mine.filter(({ role, isInside, isReady }) => role === 'fighter' && !isInside && isReady)
+    return now.mine.filter(({ role, isInside, isReady, isSelectable }) => role === 'fighter' && isSelectable && !isInside && isReady) // The soldiers of a Stinger Site go nowhere.
   }
 
   private async fight(now: Look, atLeast = options.keen ? 20 : now.frame < 9000 ? 12 : 8): Promise<boolean> {
@@ -816,7 +818,7 @@ export class Robot {
     if (this.isRefused('seek')) return false
     this.refuse('seek', 500)
     const home = now.mine.find(({ role }) => role === 'center') ?? now.mine[0]
-    const soldiers = now.mine.filter(({ isInfantry, role, isInside, isReady, isIdle }) => isInfantry && role === 'fighter' && !isInside && isReady && isIdle)
+    const soldiers = now.mine.filter(({ isInfantry, role, isInside, isReady, isIdle, isSelectable }) => isInfantry && isSelectable && role === 'fighter' && !isInside && isReady && isIdle)
     if (!home || soldiers.length === 0) return false
     const treasures = await this.ask(({ x, y }) => eyes.treasures(x, y), home)
     const crate = treasures.find(({ isCrate, id }) => isCrate && !this.isRefused(`crate ${id}`))
@@ -1078,13 +1080,15 @@ export class Robot {
 
   /** From the last frame through the score screen to the menu. */
   async leave(how: string): Promise<void> {
-    if (how === 'too long') {
+    if (how !== 'too long') await this.shot(how)
+    // Whoever is beaten while others fight on sees the whole map from then on, and his score when it is over or when he goes.
+    if (how === 'too long' || (how === 'lost' && !(await this.lookOn()))) {
       await this.game.page.keyboard.press('Escape', { delay: 60 })
       await this.wait(20)
       // Nobody saves in a room.
       await this.press(options.room ? 'QuitNoSave.wnd:ButtonExit' : 'QuitMenu.wnd:ButtonExit', 20)
       if (await this.ask(() => eyes.window('QuitMessageBox.wnd:ButtonYes'), null)) await this.press('QuitMessageBox.wnd:ButtonYes', 20)
-    } else await this.shot(how)
+    }
     for (let tries = 0; !(await this.ask(() => eyes.window('ScoreScreen.wnd:ButtonOk'), null)); tries++) {
       if (tries > 200) {
         this.fault('the score screen does not come', (await this.ask(() => eyes.layouts(), null)).join(', '))
@@ -1099,6 +1103,25 @@ export class Robot {
     this.say(`the longest steps of the logic: ${await this.ask(() => eyes.slowest(), null)}`)
     const size = { ...(await this.game.memory()), ...(await this.ask(() => eyes.size(), null)) }
     this.say(`${how}. ${Object.entries(size).map(([name, value]) => `${name} ${value}`).join(', ')}. Windows: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}. Copies: ${await this.ask(() => eyes.copies(), null)}`)
+  }
+
+  /** Whether the score screen has come. With --on he looks at the fights until somebody has won. */
+  private async lookOn(): Promise<boolean> {
+    const isOver = (): Promise<boolean> => this.shows('ScoreScreen.wnd:ButtonOk')
+    for (let tries = 0; tries < 60; tries++) {
+      if (await isOver()) return true
+      await this.wait(10)
+    }
+    for (let saidAt = -Infinity, shown = 0; options.on && this.frame < Number(options.frames); ) {
+      await this.ask(look => (0, eval)(`(${look})`)(Engine) as boolean, String(lookAtFight))
+      await this.wait(300)
+      if (await isOver()) return true
+      if ((await this.look()).frame - saidAt < 5400) continue
+      saidAt = this.frame
+      this.say(`looks on: ${await this.ask(() => eyes.standing(), null)}`)
+      if (shown++ % 2 === 0 && shown < 12) await this.shot('on')
+    }
+    return false
   }
 
   /** Presses a button of the main menu until `window` is there: while the menu slides in, the original does not take a click. */
