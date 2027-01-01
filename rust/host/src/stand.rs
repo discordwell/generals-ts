@@ -13,7 +13,7 @@ use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Next, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{ALONE, Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
+use crate::play::{ALONE, Before, End, FIRST_OF_OURS, Leads, Place, Play, SAVES, SUMS};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
@@ -169,12 +169,16 @@ struct Beside {
     log: Log,
     /// The step of the last state on the disk
     savedAt: u32,
+    /// In a page: a state that is not given away yet, and its step. All sums have to have been the same once more, or everybody who goes on from it would have the fault in it that nobody has noticed yet.
+    unsure: Option<(u32, Vec<u8>)>,
 }
+/// Steps in which each share of the state is compared once: `Game::shareOf`
+const SURE: u32 = SUMS * 60;
 impl Beside {
     fn begin(stand: &Stand, setup: &Setup, log: Log) -> Result<Beside, String> {
         let mut follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
         follower.folder = Some(stand.save.clone());
-        Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0 })
+        Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0, unsure: None })
     }
     /// Who comes to watch or is sent away, before the follower hears it
     fn seat(&mut self, net: &Net, entry: &Entry) {
@@ -212,7 +216,15 @@ impl Beside {
         if *step >= self.savedAt + SAVES * setup.steps {
             self.savedAt = *step;
             let state = Entry::State { step: *step, rate: game.rate(), stands: self.follower.stands(), bytes: game.state() };
-            self.log.keep(self.savedAt, &state.write()).map_err(error)?
+            if cfg!(target_family = "wasm") {
+                self.unsure = Some((self.savedAt, state.write()))
+            } else {
+                self.log.keep(self.savedAt, &state.write()).map_err(error)?
+            }
+        }
+        let now = self.follower.step;
+        if let Some((step, state)) = self.unsure.take_if(|(step, _)| now > *step + SURE && !self.follower.hasParted) {
+            self.log.keep(step, &state).map_err(error)?
         }
         Ok(())
     }
@@ -319,9 +331,13 @@ impl Stand {
         // As in Play::new
         game.step(&[]);
         game.take(&bytes, rate)?;
-        if isAlong {
-            Door::keepMemoriesFromNowOn(&mut game.world)
-        }
+        // What everybody knows from now on belongs to the state too: whoever goes on from it has to come to the same.
+        let bytes = if isAlong {
+            Door::keepMemoriesFromNowOn(&mut game.world);
+            game.state()
+        } else {
+            bytes
+        };
         // Without the state on the disk nobody could go on with it after a fault: these orders alone are not the whole match.
         let mut log = Log::begin(&self.save, &setup).map_err(|error| error.to_string())?;
         log.keep(step, &Entry::State { step, rate, stands: Vec::new(), bytes }.write()).map_err(|error| error.to_string())?;

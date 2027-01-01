@@ -21,6 +21,9 @@ export const MOST_SAID = MOST.file + MOST_SETTINGS + (1 << 16)
 export const MOST_KEPT = 1 << 26
 
 const name = text(24)
+export const SAVED = 'saved-'
+/** The file with which a match begins that goes on from another day */
+export const BROUGHT = 'brought'
 /** Why a page plays no more: its program has made a fault, its player goes, or it could not even get the program. */
 export const PAGE_ENDS = ['fault', 'goes', 'cannot'] as const
 /** What the program does with a file of the match: rust/host/src/disk.rs. */
@@ -37,7 +40,7 @@ export const fromPage = message({
   send: { line: uint, bytes: blob(0x10000) },
   close: { line: uint },
   disk: { does: oneOf(...DISK), name, bytes: blob(MOST_SAID) },
-  /** A piece of a file that is too large for that, packed, and how large all of it is. */
+  /** A piece of a file that is too large for that, packed, and how large all of it is. One with the name SAVED and the second of the match is for another day, and the host has asked for it. */
   piece: { name, size: upTo(MOST_KEPT), at: uint, bytes: blob(PIECE) },
   ends: { why: oneOf(...PAGE_ENDS) },
   /** Also with half the steps the clock of the match falls behind here. Whoever has played it along may be quicker. */
@@ -62,7 +65,7 @@ export const toPage = message({
   leads: {},
   /** By this the relay knows again who has had the match, also when it has lost everything else. It changes with those who are in it. */
   word: { word: exactly(16) },
-  /** The relay has begun anew. The lines of all guests are gone, and it needs all that is written down of the match. */
+  /** The relay has begun anew, or something was lost when a line broke off. The lines of all guests are gone, and the relay needs all that is written down of the match. */
   again: {},
   /** To the page that leads: another one plays along, and gives the states. */
   followed: { is: flag },

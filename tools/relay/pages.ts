@@ -6,7 +6,7 @@ import type { IncomingMessage } from 'node:http'
 import type { Socket } from 'node:net'
 import { fromBytes, joined, Malformed, toBytes } from '../../src/net/bytes.ts'
 import { fromMachine, toMachine } from '../../src/net/machines.ts'
-import { type FromPage, fromPage, LANES, LARGE_PIECE, MOST_SAID, PAGE_HOST, type ToPage, toPage } from '../../src/net/pagehost.ts'
+import { BROUGHT, type FromPage, fromPage, LANES, LARGE_PIECE, MOST_SAID, PAGE_HOST, SAVED, type ToPage, toPage } from '../../src/net/pagehost.ts'
 import type { Hears, Way } from './called.ts'
 import { WebSocketLine } from './websocket.ts'
 
@@ -43,6 +43,10 @@ class Page {
   heardAt: number
   goneAt: number | null = null
   match: PageMatch | null = null
+  /** These of its lines have broken off while it had a match, and nobody knows what was on its way there. */
+  readonly broken = new Set<number>()
+  /** What comes of it in pieces, by the names of the files. Of the states only the newest comes to its end. */
+  readonly coming = new Map<string, { size: number; have: number; pieces: Uint8Array[] }>()
   private readonly now: () => number
 
   constructor({ code, life, threads, loads }: Extract<FromPage, { kind: 'hello' }>, token: string, now: () => number) {
@@ -84,7 +88,6 @@ export class PageMatch implements Way {
   private opening: Uint8Array[] = []
   private missed: Uint8Array[] = []
   private readonly files = new Map<string, Kept>()
-  private coming: { name: string; size: number; have: number; pieces: Uint8Array[] } | null = null
   /** Who cannot or will not play this match, and what speaks against the others: each fault of their programs, and that they are too slow. */
   private readonly out = new Set<Page>()
   private readonly against = new Map<Page, number>()
@@ -123,13 +126,14 @@ export class PageMatch implements Way {
     if (this.page) this.page.say({ kind: 'said', bytes })
     else this.missed.push(bytes)
   }
+  /** The match that begins goes on with this, which was saved on another day. Packed it goes faster to whoever plays it. */
+  brings(saved: Uint8Array): void { this.files.set(BROUGHT, { isPacked: true, pieces: [saved], size: saved.length }) }
   close(): void {
     this.isOver = true
     this.release(this.page)
     this.release(this.second)
     this.page = this.second = null
-    for (const { line } of this.guests.values()) line.close()
-    this.guests.clear()
+    this.closeGuests()
     this.files.clear()
     this.pages.forget(this)
   }
@@ -153,6 +157,8 @@ export class PageMatch implements Way {
     if (!page) return
     page.say({ kind: 'ends' })
     page.match = null
+    page.coming.clear()
+    page.broken.clear()
   }
   /** The first one of those who can */
   private best(): Page | undefined {
@@ -187,18 +193,16 @@ export class PageMatch implements Way {
     console.log(`match ${this.name} has no page any more: ${why}`)
     this.release(this.page)
     this.page = null
-    this.coming = null
     this.since = this.pages.now()
     this.hears.gone()
-    for (const { line } of this.guests.values()) line.close()
-    this.guests.clear()
+    this.closeGuests()
     if (this.isAlong) this.close()
     else this.next()
   }
   private losesSecond(why: string): void {
     console.log(`nobody plays match ${this.name} along any more: ${why}`)
     this.release(this.second)
-    this.second = this.coming = null
+    this.second = null
     this.page?.say({ kind: 'followed', is: false })
   }
   /** The relay has begun anew, and this page has the match. */
@@ -210,6 +214,18 @@ export class PageMatch implements Way {
     page.match = this
     this.beganAt = this.pages.now()
     page.say({ kind: 'again' })
+  }
+  /** Its lines are whole again, and everything begins anew with them. */
+  mends(page: Page): void {
+    if (page === this.second) return this.losesSecond('a line of its has broken off')
+    console.log(`match ${this.name}: a line of its page has broken off and is back`)
+    page.coming.clear()
+    this.closeGuests()
+    page.say({ kind: 'again' })
+  }
+  private closeGuests(): void {
+    for (const { line } of this.guests.values()) line.close()
+    this.guests.clear()
   }
   private tellWord(): void {
     const word = this.pages.rooms.wordOf(this.name), text = word ? Buffer.from(word).toString('hex') : ''
@@ -253,8 +269,8 @@ export class PageMatch implements Way {
     if (page !== this.page) return
     switch (what.kind) {
       case 'said':
-        // A whole match is large, and comes only when somebody has asked for it.
-        if (!this.isSaved && fromBytes(fromMachine, what.bytes).kind === 'saved') return
+        // A page gives a whole match in another way.
+        if (fromBytes(fromMachine, what.bytes).kind === 'saved') return
         return this.hears.said(what.bytes.slice())
       case 'send': return this.guests.get(what.line)?.line.send(what.bytes)
       case 'close': {
@@ -281,6 +297,8 @@ export class PageMatch implements Way {
   }
   private write(does: Extract<FromPage, { kind: 'disk' }>['does'], name: string, bytes: Uint8Array): void {
     const file = this.files.get(name)
+    // From now on there is more than that.
+    this.files.delete(BROUGHT)
     if (does === 'all') this.files.clear()
     else if (does === 'remove') this.files.delete(name)
     else if (does === 'add' && file && !file.isPacked) {
@@ -292,18 +310,30 @@ export class PageMatch implements Way {
       const size = new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0, true)
       file.pieces = [joined(file.pieces).subarray(0, size)]
       file.size = Math.min(file.size, size)
-    } else if (does === 'write' || does === 'add') this.files.set(name, { isPacked: false, pieces: [bytes], size: bytes.length })
+    } else if (does === 'write' || does === 'add') {
+      // Whoever plays along has missed something.
+      if (name === 'match' && does === 'write' && this.second) this.losesSecond('the match is told anew')
+      this.files.set(name, { isPacked: false, pieces: [bytes], size: bytes.length })
+    }
     if (this.size > MOST_OF_MATCH) this.close()
   }
   private keep(page: Page, { name, size, at, bytes }: Extract<FromPage, { kind: 'piece' }>): void {
-    if (at === 0) this.coming = { name, size, have: 0, pieces: [] }
+    if (at === 0) {
+      if (!name.startsWith(SAVED)) for (const other of page.coming.keys()) if (!other.startsWith(SAVED)) page.coming.delete(other)
+      page.coming.set(name, { size, have: 0, pieces: [] })
+    }
     page.say({ kind: 'has', at })
-    const { coming } = this
-    if (!coming || coming.name !== name || coming.have !== at) return
+    const coming = page.coming.get(name)
+    if (!coming || coming.have !== at) return
     coming.pieces.push(bytes.slice())
     coming.have += bytes.length
     if (coming.have < coming.size) return
-    this.coming = null
+    page.coming.delete(name)
+    if (name.startsWith(SAVED)) {
+      if (this.isSaved) this.hears.saved(Number(name.slice(SAVED.length)) || 0, joined(coming.pieces))
+      this.isSaved = false
+      return
+    }
     this.files.set(name, { isPacked: true, pieces: coming.pieces, size })
     for (const old of this.states.slice(STATES)) this.files.delete(old)
   }
@@ -382,6 +412,7 @@ export class Pages {
     this.looksAfter(line, () => {
       if (!page || page.lanes[own] !== line) return
       page.lanes[own] = null
+      if (page.match) page.broken.add(own)
       if (page.lanes.every(line => !line)) page.goneAt = this.now()
     })
     line.onMessage = bytes => {
@@ -398,6 +429,7 @@ export class Pages {
           line.isOurs = true
           line.waiting = MOST_OF_MATCH
           this.comesWith(page, what)
+          if (page.broken.delete(own) && page.broken.size === 0) page.match?.mends(page)
         }
         page.heardAt = this.now()
         if (what.kind === 'here') {

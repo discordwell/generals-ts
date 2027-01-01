@@ -1,13 +1,14 @@
 // The computer of a player works the match of his room out for all: the program of rust/host as WebAssembly, whose lines and whose disk are the relay's (rust/host/src/{pagenet,disk}.rs). It runs in a worker of his page, or in the program of whoever hosts at home: what differs there is given to it.
 
 import { fromBytes, toBytes } from '../net/bytes.ts'
-import { DISK, type FromPage, fromPage, LANES, PAGE_HOST, PIECE, type ToPage, toPage } from '../net/pagehost.ts'
+import { PIECE as PIECE_OF_MATCH, toMachine } from '../net/machines.ts'
+import { BROUGHT, DISK, type FromPage, fromPage, LANES, PAGE_HOST, PIECE, SAVED, type ToPage, toPage } from '../net/pagehost.ts'
 import type { Letter } from '../rust/functions.ts'
 import { initialize, type Program } from '../rust/program.ts'
 
 /** What rust/hostpage gives. */
 interface Exports {
-  room(size: number): number
+  host_room(size: number): number
   host_chance(): void
   host_keep(name: number): void
   host_start(threads: number, tries: number, follows: number): void
@@ -22,6 +23,8 @@ const RELAY = 0
 const CHANCE = 1 << 16
 /** Milliseconds: until a line that has broken off is opened again, without a word of the relay until it is taken for dead, and between two looks. */
 const AGAIN = 300, SILENT = 6000, LOOKS = 1000
+/** So long after a match two of the three lines are closed. */
+const RESTS = 10_000
 /** So many looks lie between two words about it. */
 const TELLS = 60
 /** So often it is looked what the lines have not taken yet, and so much of it is no reason to wait: a browser hands over what it has in its own time. */
@@ -52,7 +55,7 @@ class Running {
   private program: Program | null = null
   private waiting: [word: number, line: number, bytes: Uint8Array][] = []
 
-  constructor(around: Around, files: ReadonlyMap<string, File>, threads: number, { map, tries, follows }: Begins, hear: (letter: Letter) => void, failed: (error: string, hasBegun: boolean) => void) {
+  constructor(around: Around, files: ReadonlyMap<string, File>, threads: number, { match, map, tries, follows }: Begins, hear: (letter: Letter) => void, failed: (error: string, hasBegun: boolean) => void) {
     const fails = (error: unknown): void => {
       if (this.isOver) return
       this.end()
@@ -72,12 +75,15 @@ class Running {
       for (let at = 0; at < CHANCE; at += 1 << 14) crypto.getRandomValues(random.subarray(at, at + (1 << 14)))
       this.put(random)
       exports.host_chance()
-      for (const [name, bytes] of all) {
+      for (const [name, bytes] of all.filter(([name]) => name !== BROUGHT)) {
         const called = new TextEncoder().encode(name)
         this.put(called, bytes)
         exports.host_keep(called.length)
       }
       exports.host_start(threads, tries, Number(follows))
+      // As the relay says it to a machine of its own
+      const brought = all.find(([name]) => name === BROUGHT)?.[1] ?? new Uint8Array()
+      for (let at = 0; at < brought.length; at += PIECE_OF_MATCH) this.tell(MESSAGE, RELAY, toBytes(toMachine, { kind: 'saved', match, at, bytes: brought.subarray(at, at + PIECE_OF_MATCH) }))
       around.say(`the program has begun after ${Math.round(performance.now() - began)} ms, with ${all.length} files of the match`)
       for (const [word, line, bytes] of this.waiting.splice(0)) this.tell(word, line, bytes)
     }
@@ -85,7 +91,7 @@ class Running {
   }
   private put(...parts: Uint8Array[]): void {
     const { exports, memory } = this.program!
-    let at = (exports as unknown as Exports).room(parts.reduce((sum, part) => sum + part.length, 0))
+    let at = (exports as unknown as Exports).host_room(parts.reduce((sum, part) => sum + part.length, 0))
     const all = new Uint8Array(memory.buffer)
     for (const part of parts) {
       all.set(part, at)
@@ -106,51 +112,49 @@ class Running {
   }
 }
 
-/** The states on their way to the relay, in small pieces, and only so many at once that the letters beside them do not come later for it. */
+interface Load { name: string; bytes: Uint8Array; sent: number }
+/** What is large on its way to the relay, in small pieces, and only so many at once that the letters beside them do not come later for it. A state goes before what the host wants for another day: without it nobody could go on with the match. */
 class Freight {
   private readonly send: (piece: Extract<FromPage, { kind: 'piece' }>) => void
-  private file: { name: string; bytes: Uint8Array } | null = null
-  /** It waits until that one is there. A newer one takes its place. */
-  private next: { name: string; bytes: Uint8Array } | null = null
-  private sent = 0
-  private has = 0
+  private loads: Load[] = []
+  /** When each piece was sent of which nobody has said yet that it is there */
+  private flying: number[] = []
   private ahead = 2
   private best = Infinity
-  private times: number[] = []
 
   constructor(send: (piece: Extract<FromPage, { kind: 'piece' }>) => void) { this.send = send }
   take(name: string, bytes: Uint8Array): void {
-    if (this.file) return void (this.next = { name, bytes })
-    this.file = { name, bytes }
-    this.sent = this.has = 0
-    this.times = []
+    const isLater = ({ name }: { name: string }): boolean => name.startsWith(SAVED), load = { name, bytes, sent: 0 }
+    // An older state is of no use any more.
+    this.loads = isLater(load) ? [...this.loads, load] : [load, ...this.loads.filter(isLater)]
     this.go()
   }
   arrived(now: number): void {
-    if (!this.file || this.has >= this.sent) return
-    const took = now - this.times.shift()!
+    const sentAt = this.flying.shift()
+    if (sentAt === undefined) return
+    const took = now - sentAt
     this.best = Math.min(this.best, took)
     this.ahead = took > this.best + LATE ? Math.max(1, this.ahead / 2) : Math.min(MOST_AHEAD, this.ahead + 1 / this.ahead)
-    if (++this.has * PIECE < this.file.bytes.length) return this.go()
-    const { next } = this
-    this.file = this.next = null
-    if (next) this.take(next.name, next.bytes)
+    this.go()
   }
   private go(): void {
-    const { name, bytes } = this.file!
-    while (this.sent - this.has < Math.floor(this.ahead) && this.sent * PIECE < bytes.length) {
-      const at = this.sent++ * PIECE
-      this.times.push(performance.now())
-      this.send({ kind: 'piece', name, size: bytes.length, at, bytes: bytes.subarray(at, at + PIECE) })
+    while (this.loads[0] && this.flying.length < Math.floor(this.ahead)) {
+      const load = this.loads[0], { name, bytes, sent: at } = load
+      this.flying.push(performance.now())
+      this.send({ kind: 'piece', name, size: bytes.length, at, bytes: bytes.subarray(at, load.sent = at + PIECE) })
+      if (load.sent >= bytes.length) this.loads.shift()
     }
   }
-  /** What was on its way over a line that is gone goes again. */
+  /** Nobody knows what of it has come. The states are given once more, and what the host wants for another day begins anew. */
   again(): void {
-    const { file, next } = this
-    this.file = null
+    const all = this.loads.filter(({ name }) => name.startsWith(SAVED))
+    this.clear()
+    for (const { name, bytes } of all) this.take(name, bytes)
+  }
+  clear(): void {
+    this.loads = []
+    this.flying = []
     this.best = Infinity
-    if (next ?? file) this.take((next ?? file)!.name, (next ?? file)!.bytes)
-    this.next = null
   }
 }
 
@@ -160,6 +164,9 @@ export class HostMachine {
   private readonly life = crypto.getRandomValues(new Uint32Array(1))[0]!
   private readonly name = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
   private readonly lanes: (WebSocket | null)[] = Array.from({ length: LANES }, () => null)
+  /** So many of them are open: in a room of sixty-four most pages never play, and then one is enough. */
+  private needs = 1
+  private idleAt = 0
   private readonly told = Array.from({ length: LANES }, () => 0)
   private readonly clocks: ReturnType<typeof setInterval>[] = []
   private heardAt = performance.now()
@@ -185,7 +192,7 @@ export class HostMachine {
   constructor(around: Around, who: WhoPlays) {
     this.around = around
     this.who = who
-    for (let lane = 0; lane < LANES; ++lane) this.open(lane)
+    this.open(0)
     this.clocks.push(setInterval(() => this.look(), LOOKS), setInterval(() => this.drain(), DRAINS))
   }
   /** Its player goes: somebody else has to go on with the match. */
@@ -198,16 +205,15 @@ export class HostMachine {
   }
 
   private open(lane: number): void {
-    if (this.isClosed) return
+    if (this.isClosed || this.lanes[lane] || lane >= this.needs) return
     const line = this.lanes[lane] = this.around.connect(`${this.name}${lane}`), { code, token, threads, loads } = this.who
     line.binaryType = 'arraybuffer'
     line.onopen = () => {
       line.send(toBytes(fromPage, { kind: 'hello', protocol: PAGE_HOST, lane, code, token, life: this.life, threads, loads, plays: this.match, map: this.match && this.begins!.map, follows: this.follows, word: this.word }) as Uint8Array<ArrayBuffer>)
-      if (lane === 0) this.freight.again()
     }
     line.onmessage = ({ data }) => {
       this.heardAt = performance.now()
-      this.hear(fromBytes(toPage, new Uint8Array(data as ArrayBuffer)), lane)
+      this.hear(fromBytes(toPage, new Uint8Array(data as ArrayBuffer)))
     }
     line.onclose = line.onerror = () => {
       if (this.lanes[lane] !== line) return
@@ -224,6 +230,7 @@ export class HostMachine {
     this.saidAt = performance.now()
     this.say({ kind: 'here', took: Math.ceil(Math.min(...this.took)) })
     if (this.running && ++this.looks % TELLS === 0) this.around.say(`match ${this.match}${this.follows ? ', which another one leads' : ''}: the program has ${this.running.megabytes} MB`)
+    if (this.needs > 1 && !this.running && performance.now() - this.idleAt > RESTS) this.rest()
     if (performance.now() - this.heardAt < SILENT) return
     this.heardAt = performance.now()
     for (const line of this.lanes) line?.close()
@@ -239,11 +246,13 @@ export class HostMachine {
     })
   }
 
-  private hear(what: ToPage, lane: number): void {
+  private hear(what: ToPage): void {
     switch (what.kind) {
       case 'begins':
-        this.stop()
+        this.end()
         this.begins = what
+        this.needs = LANES
+        for (let lane = 1; lane < LANES; ++lane) this.open(lane)
         return
       case 'file': {
         const { name, isPacked, size, at, bytes } = what
@@ -275,6 +284,7 @@ export class HostMachine {
       case 'again':
         for (const line of this.guests) this.running?.tell(CLOSED, line, new Uint8Array())
         this.guests.clear()
+        this.freight.again()
         return this.running?.tell(ALL, RELAY, new Uint8Array())
       case 'followed': return this.running?.tell(FOLLOWED, Number(what.is), new Uint8Array())
       case 'ends': return this.stop()
@@ -291,13 +301,26 @@ export class HostMachine {
         this.took = [...(this.took[0] === 0 ? [] : this.took.slice(-9)), performance.now() - this.saidAt]
         return
     }
-    void lane
   }
   private stop(): void {
+    this.end()
+    this.idleAt = performance.now()
+  }
+  /** It has not played for a while. */
+  private rest(): void {
+    this.needs = 1
+    for (let lane = 1; lane < LANES; ++lane) {
+      const line = this.lanes[lane]
+      this.lanes[lane] = null
+      line?.close()
+    }
+  }
+  private end(): void {
     this.running?.end()
     this.running = null
     this.files = new Map()
     this.guests.clear()
+    this.freight.clear()
     if (this.match !== '') this.onMatch(this.match = '')
   }
 
@@ -305,7 +328,10 @@ export class HostMachine {
   private takes([kind, data]: Letter): void {
     if (kind === 'lines') this.leadOn(data)
     else if (kind === 'disk') this.writeDown(data)
-    else if (kind === 'slow') this.say({ kind: 'slow' })
+    else if (kind === 'save') {
+      const seconds = new DataView(data.buffer, data.byteOffset).getUint32(0, true), { running } = this
+      void this.around.pack(data.subarray(4)).then(packed => { if (this.running === running) this.freight.take(`${SAVED}${seconds}`, packed) })
+    } else if (kind === 'slow') this.say({ kind: 'slow' })
     else if (kind === 'caught up') this.say({ kind: 'ready' })
   }
   private leadOn(data: Uint8Array): void {

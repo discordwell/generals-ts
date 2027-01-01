@@ -193,10 +193,12 @@ values.twins ||= values.named
 Object.assign(process.env, values.page ? { ONE_RUNS: '1' } : { MACHINES: [port, ...(values.dies ? [port + 1] : [])].map(port => `ws://127.0.0.1:${port}`).join('+'), MACHINES_KEY: key, ...((values.one || values.over) && { ONE_RUNS: '1' }) })
 const { address, ticket, kill, end } = at ? servedThere() : values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
+/** So often the page that plays a match along has come to something else than the one that leads. */
+let parted = 0
 try {
   for (const name of ['host', 'guest']) {
     const code = players[0] ? await players[0].game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) : ''
-    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket || (values.pass && !players[0] ? `pass=${values.pass}` : '')}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, rust: values.over ? '1' : undefined, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket || (values.pass && !players[0] ? `pass=${values.pass}` : '')}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, rust: values.over ? '1' : undefined, isByHand: values.twins || at !== '', browserWords: values.browser.split(' ').filter(Boolean), onMessage: text => { if (/another state than the one that leads/.test(text)) ++parted; if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
@@ -299,6 +301,7 @@ try {
   for (const { number, map, seconds, ended, players, saidBy, recording } of await resultsOf(first)) console.log(`result ${number}: ${map}, ${seconds} s, ${ended}, ${players.map(({ name, computer, army, won, out }) => `${name ?? computer} (${army}) ${won ? 'won' : out === null ? 'lost' : `out after ${out} s`}`).join(', ')}; said by ${saidBy.who}, ${saidBy.same}:${saidBy.otherwise}; ${recording ? `recording ${recording.name}, ${recording.bytes} bytes` : 'no recording'}`)
   if ((await resultsOf(first)).some(({ ended, players }) => ended === 'won' && !players[0]!.won) || (await resultsOf(second)).length > 0 || (await resultsOf(first)).length !== played) throw new Error('these are not the results of these matches')
   for (const player of players) player.say(`he has read at the upper edge: ${(await player.game.page.evaluate(() => [...(window as unknown as { read?: Set<string> }).read ?? []])).join(' | ') || 'nothing'}`)
+  if (parted > 0) throw new Error(`the page that plays along has come to another state, ${parted} times`)
   console.log('yes: all matches were played to the score, in one room')
 } catch (error) {
   console.log(`NO: ${String(error)}`)

@@ -99,16 +99,16 @@ const NET = join(root, 'rust/enlarge/textures.net')
 /** The worker with the engine in Rust, and what it starts for each thread. */
 const RUST_ENTRIES = { rust: join(root, 'src/rust/page.ts'), helper: join(root, 'src/rust/worker.ts') }
 /** What a script finds the others by. `one` and `several` are the engine in Rust, for so many threads. Without them the page has none. */
-interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; host?: string; plays?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
+interface Names { worker?: string; picture?: string; search?: string; line?: string; waits?: string; host?: string; rust?: string; helper?: string; one?: string; several?: string; build?: string; crate?: string; larger?: string; net?: string; art?: string; sold?: string }
 const settings = (isDevelopment: boolean, hasRelay: boolean, names: Names = {}, { commit, source } = origin()): BuildOptions => ({
   entryPoints: { ...ENTRIES, ...(names.one && RUST_ENTRIES) }, bundle: true, format: 'esm', target: 'es2023', legalComments: 'none', banner: { js: notice(source) },
-  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.plays && names.helper ? { worker: names.host ?? 'host.js', program: names.plays, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
+  define: { DEVELOPMENT: String(isDevelopment), RELAY: String(hasRelay), COMMIT: JSON.stringify(commit), WORKER: JSON.stringify(names.worker ?? 'worker.js'), PICTURE: JSON.stringify(names.picture ?? 'picture.js'), SEARCH: JSON.stringify(names.search ?? 'search.js'), LINE: JSON.stringify(names.line ?? 'line.js'), WAITS: JSON.stringify(names.waits ?? 'waits.js'), CRATE: JSON.stringify(names.crate ?? null), LARGER: JSON.stringify(names.crate ? { worker: names.larger ?? 'larger.js', net: names.net ?? 'textures.net', art: names.art ?? 'art.js' } : null), RUST: JSON.stringify(names.one ? names : null), SOLD: JSON.stringify(names.sold ?? null), HOST: JSON.stringify(names.host ? { worker: names.host, program: names.several, helper: names.helper } : null) }, keepNames: false, logLevel: 'warning', loader: { '.woff2': 'file' },
 })
 
-/** rust/hostpage, with which a page works the match of its room out for all. Nobody has it who has not built it: `rust/x wasm hostpage`. */
-const hostProgram = (): Buffer | null => {
-  const file = join(root, 'build/rust/hostpage-threads.wasm')
-  return existsSync(file) ? readFileSync(file) : null
+/** rust/hostpage: the engine in Rust as `web` has it, and with it a page can work the match of its room out for all (docs/hosted.md, "The computer of a player"). Nobody has it who has not built it: `rust/x wasm hostpage`. */
+function enginesThatHost(): Buffer[] | null {
+  const files = ['hostpage.wasm', 'hostpage-threads.wasm'].map(name => join(root, 'build/rust', name))
+  return files.every(file => existsSync(file)) ? files.map(file => readFileSync(file)) : null
 }
 
 const hashOf = (content: Uint8Array): string => createHash('sha256').update(content).digest('hex').slice(0, 8).toUpperCase()
@@ -191,15 +191,14 @@ export async function serve(port: number, games: string | null = null, maps?: st
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
     const path = decodeURIComponent(new URL(request.url!, 'http://localhost').pathname).slice(1)
     if (/^[a-z0-9]*$/.test(path)) {
-      const rust = built('web'), drawing = built('drawpage'), plays = hostProgram()
-      const names: Names = { sold: 'sold.js', ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }), ...(plays && { plays: 'plays.wasm' }) }
+      const hosts = enginesThatHost(), rust = hosts ?? built('web'), drawing = built('drawpage')
+      const names: Names = { sold: 'sold.js', ...(rust && { rust: 'rust.js', helper: 'helper.js', one: 'engine.wasm', several: 'engine-threads.wasm', build: hashOf(rust[0]!) }), ...(drawing && { crate: 'drawing.wasm' }), ...(hosts && { host: 'host.js' }) }
       // The map of a script in a file of its own: inside of it each worker would hold it too, 77 MB of text in the engine's alone.
       const all = settings(true, true, names), { DEVICE_MEMORY: memory } = process.env // DEVICE_MEMORY=8: the page takes this machine for one with so many gigabytes.
       const { outputFiles } = await build({ ...all, ...(memory && { define: { ...all.define, 'navigator.deviceMemory': String(Number(memory)) } }), write: false, outdir: root, sourcemap: 'linked' })
       made = new Map([...outputFiles!.map(file => [file.path.slice(root.length), file.contents] as const), ...mapFiles(maps), ...modelFiles(models), ...packFiles(packs)]).set(APP, Buffer.from(app()))
       if (drawing) made.set(names.crate!, drawing[0]!).set('textures.net', new Uint8Array(readFileSync(NET)))
       if (rust) made.set(names.one!, rust[0]!).set(names.several!, rust[1]!)
-      if (plays) made.set(names.plays!, plays)
       return send('text/html', html(typeof art === 'string' ? ['art/'] : art).replace('<meta charset="utf-8">', `$&${machines ? HAS_MACHINES : ''}${rooms.relay.oneRuns ? PAGES_PLAY : ''}`))
     }
     if (ENTRY.test(`/${path}`) && rooms.relay.entryOf(path.split('/')[2]!) !== 'none') return send('text/plain', rooms.entryFor(request))
@@ -247,7 +246,8 @@ export async function serve(port: number, games: string | null = null, maps?: st
 
 /** Scripts and fonts have a hash of what is in them in their names, so whoever hands them out may let browsers keep them for ever. With a relay beside it the page can play against others. */
 export async function writeDist(dist = join(root, 'dist'), hasRelay = false, from = origin()): Promise<void> {
-  const rust = built('web')
+  // By its name the download knows that it can play a match for all too (tools/host/plays.ts).
+  const hosts = enginesThatHost(), rust = hosts ?? built('web')
   if (!rust && USUAL === 'rust') throw new Error('This page would be without the engine in Rust, and everybody would play the other one and not know it. See above how to get it.')
   rmSync(dist, { recursive: true, force: true })
   mkdirSync(dist)
@@ -264,10 +264,9 @@ export async function writeDist(dist = join(root, 'dist'), hasRelay = false, fro
   const own: Names = crate ? { crate, larger: await write('larger', ENTRIES.larger, {}), net: writeProgram('textures', readFileSync(NET), 'net'), art: await write('art', ENTRIES.art, {}) } : {}
   const names: Names = { ...own, search: await write('search', ENTRIES.search, {}), line: await write('line', ENTRIES.line, {}), waits: await write('waits', ENTRIES.waits, {}), picture: await write('picture', ENTRIES.picture, own) }
   if (rust) {
-    Object.assign(names, { build: hashOf(rust[0]!), one: writeProgram('engine', rust[0]!), several: writeProgram('threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })
+    Object.assign(names, { build: hashOf(rust[0]!), one: writeProgram('engine', rust[0]!), several: writeProgram(hosts ? 'plays' : 'threads', rust[1]!), helper: await write('helper', RUST_ENTRIES.helper, {}) })
     names.rust = await write('rust', RUST_ENTRIES.rust, names)
-    const plays = hostProgram()
-    if (plays) Object.assign(names, { plays: writeProgram('plays', plays), host: await write('host', ENTRIES.host, {}) })
+    if (hosts) names.host = await write('host', ENTRIES.host, {})
   }
   names.worker = await write('worker', ENTRIES.worker, names)
   // Its places are lines of the engine, and whoever changes one of them has still to be able to build the page: test/assold.test.ts says which it was.

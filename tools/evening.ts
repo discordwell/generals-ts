@@ -376,7 +376,7 @@ async function rentedMachine(work: string, folder: string, enter: (who: 'relay',
     const plays = enter('relay', [built.stdout.trim().split('\n').at(-1)!, 'stand', `port=${ROOMS_PORT + 100}`, `key=${key}`, `save=${join(work, 'match')}`], env)
     createInterface(plays.stdout!).on('line', line => say(`[plays] ${line}`))
   }
-  const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), doPagesPlay ? '' : `ws://127.0.0.1:${ROOMS_PORT + 100}`, key, ...(doPagesPlay ? ['pages=play'] : [])], {})
+  const program = enter('relay', [process.execPath, join(root, 'tools/evening/rooms.ts'), join(work, 'download/program/page'), String(ROOMS_PORT), join(work, 'rooms-kept'), doPagesPlay ? '' : `ws://127.0.0.1:${ROOMS_PORT + 100}`, key, ...(doPagesPlay ? ['pages=play'] : [])], doPagesPlay ? { ONE_RUNS: '1' } : {})
   const lines = createInterface(program.stdout!), code = await new Promise<string>(done => lines.once('line', done))
   lines.on('line', line => say(`[relay] ${line}`))
   return { program, link: `${address || 'http://ROUTER'}/${code}${asked()}` }

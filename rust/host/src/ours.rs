@@ -423,7 +423,12 @@ impl Ours {
     }
     /// The match as it was at this second, for another day. It goes in pieces, one with each call of `goOnGiving`.
     pub fn give(&mut self, of: &str, seconds: u32, bytes: Vec<u8>) {
-        self.gives = self.asked.map(|link| (link, of.into(), seconds, bytes, 0))
+        if cfg!(target_family = "wasm") {
+            // Over the line of a player it has to go packed, and slowly beside the letters: the page does both.
+            page::say("save", &[&seconds.to_le_bytes()[..], &bytes].concat())
+        } else {
+            self.gives = self.asked.map(|link| (link, of.into(), seconds, bytes, 0))
+        }
     }
     /// The next one
     fn piece(&self) -> Option<(Number, Vec<u8>)> {

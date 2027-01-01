@@ -124,7 +124,7 @@ class Machine {
   constructor(address: string | MakesWay, place: number, key: string, tells: (said: Said) => void) {
     this.tells = tells
     this.address = typeof address === 'string' ? address : ''
-    const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null } }
+    const hears: Hears = { said: bytes => this.hear(bytes), gone: () => { this.last = null }, saved: (seconds, bytes) => { this.saved = { match: this.led, seconds, bytes } } }
     this.way = typeof address !== 'string' ? address(hears) : address.startsWith('call:') ? new Called(address.slice(5), place, hears) : new Addressed(address, place, key, hears)
   }
   private hear(bytes: Uint8Array): void {
@@ -167,6 +167,10 @@ class Machine {
   }
   /** What a machine has given of a match goes there before it begins. */
   begin(setup: Match, { bytes, absent }: { bytes: Uint8Array; absent: number[] }): void {
+    if (this.way instanceof PageMatch) {
+      this.way.brings(bytes)
+      return this.tell({ kind: 'begin', setup, absent })
+    }
     gunzip(bytes, { maxOutputLength: MOST_SAVED }, (error, whole) => {
       if (error) this.refuses = setup.name
       else {

@@ -7,6 +7,8 @@
  * --pages 3     so many pages of the room can play
  * --kill 40     in these seconds the program of the page that plays is killed, as when somebody closes his tab
  * --goes 60     in these it says goodbye
+ * --breaks 50   in these one of the three lines of some page breaks off
+ * --save 40     at this second the host wants the match for another day
  * --relay 50    in these the relay is another one from one moment to the next, which knows nothing of the match
  * --line 60/1/2000  how the line of each page is: milliseconds there and back, of 100 packets so many lost, and so many kbit/s upwards. What comes behind a lost one over the same of its three lines waits for it, as with TCP
  * --program FILE     rust/host, built before, for the guests. Without it this builds it
@@ -17,6 +19,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { type AddressInfo, connect, createServer as createProxy, type Socket } from 'node:net'
 import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { setFlagsFromString } from 'node:v8'
 import { HostMachine } from '../src/host/machine.ts'
@@ -67,7 +70,7 @@ async function badLine(port: number, delay: number, loss: number, carries: numbe
 
 async function judge(): Promise<void> {
   const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' },
+    people: { type: 'string', default: '2' }, computers: { type: 'string', default: '0' }, pages: { type: 'string', default: '2' }, seconds: { type: 'string', default: '90' }, kill: { type: 'string', default: '' }, goes: { type: 'string', default: '' }, relay: { type: 'string', default: '' }, save: { type: 'string', default: '' }, breaks: { type: 'string', default: '' },
     map: { type: 'string', default: 'meridian' }, threads: { type: 'string', default: '2' }, level: { type: 'string', default: 'medium' }, orders: { type: 'string', default: '300' }, line: { type: 'string', default: '' }, program: { type: 'string' },
   } })
   if (!given) throw new Error('usage: node judge/pagehost.ts <folder of Zero Hour>, see the head of this file')
@@ -77,7 +80,9 @@ async function judge(): Promise<void> {
   const env = { ...process.env, ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') }
   const program = values.program ? resolve(values.program) : spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).stdout.trim().split('\n').at(-1)!
 
-  let said: FromMachine | null = null, saidAt = 0
+  /** So often the page that plays along has come to something else than the one that leads. Behind a broken line it has to: it has missed an order. */
+  let parted = 0
+  let said: FromMachine | null = null, saidAt = 0, askedAt = 0
   const word = new Uint8Array(randomBytes(16)), hears = {
     said(bytes: Uint8Array) {
       const what = fromBytes(fromMachine, bytes)
@@ -85,6 +90,7 @@ async function judge(): Promise<void> {
       if (what.kind === 'state') [said, saidAt] = [what, now()]
     },
     gone() { said = null },
+    saved: (seconds: number, bytes: Uint8Array) => console.log(`the match of second ${seconds} is here for another day, ${Math.round(bytes.length / 1000)} kB, ${((now() - askedAt) / 1000).toFixed(1)} s after the host has asked`),
   }
   const begin = (): Pages => new Pages({ codeOf: code => code, isIn: code => code === CODE, hostOf: () => '', wordOf: () => word })
   let pages = begin(), match = pages.match(CODE, hears)
@@ -106,7 +112,11 @@ async function judge(): Promise<void> {
   const [delay = 0, loss = 0, kilobits = Infinity] = values.line.split('/').filter(Boolean).map(Number)
   for (let number = 0; number < Number(values.pages); ++number) {
     const at = values.line ? await badLine(port, delay, loss / 100, kilobits / 8) : port
-    const token = randomBytes(16).toString('hex'), child = spawn(process.execPath, [import.meta.filename, 'page', `ws://127.0.0.1:${at}`, token, folder, values.threads, String(number)], { env, stdio: ['ignore', 'inherit', 'inherit', 'ipc'] })
+    const token = randomBytes(16).toString('hex'), child = spawn(process.execPath, [import.meta.filename, 'page', `ws://127.0.0.1:${at}`, token, folder, values.threads, String(number)], { env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] })
+    for (const stream of [child.stdout!, child.stderr!]) createInterface(stream).on('line', line => {
+      if (/another state than the one that leads/.test(line)) ++parted
+      console.log(line)
+    })
     children.push(child)
     of.set(token, { child, number })
   }
@@ -145,6 +155,23 @@ async function judge(): Promise<void> {
     ;[before, at] = [all, now()]
   }
   setInterval(sayLines, 30_000).unref()
+  /** Whose lines have carried the most upwards since the last time */
+  const playing = (): string | undefined => {
+    const all = new Map<string, number>()
+    for (const [{ bytesRead }, name] of sockets) all.set(name, (all.get(name) ?? -(before.get(name)?.[0] ?? 0)) + bytesRead)
+    return [...all].sort(([, a], [, b]) => b - a)[0]?.[0]
+  }
+  for (const at of times(values.breaks)) void (async () => {
+    while ((stands()?.seconds ?? 0) < at) await sleep(50)
+    const [socket] = [...sockets].find(([socket, name]) => !socket.destroyed && name === playing()) ?? []
+    console.log(`second ${at}: a line of the page that plays breaks off`)
+    socket?.destroy()
+  })()
+  for (const at of times(values.save)) void (async () => {
+    while ((stands()?.seconds ?? 0) < at) await sleep(50)
+    askedAt = now()
+    match.say(toBytes(toMachine, { kind: 'save', match: NAME }))
+  })()
   const does = [...times(values.kill).map(at => ({ at, isKilled: true, isRelay: false })), ...times(values.goes).map(at => ({ at, isKilled: false, isRelay: false })), ...times(values.relay).map(at => ({ at, isKilled: false, isRelay: true }))].sort((a, b) => a.at - b.at)
   for (const { at, isKilled, isRelay } of does) {
     while ((stands()?.seconds ?? 0) < at) await sleep(20)
@@ -172,5 +199,6 @@ async function judge(): Promise<void> {
   await new Promise(done => guests.once('exit', done))
   console.log(told.trim())
   console.log(`at the end: second ${stands()?.seconds}, here ${stands()?.here}, ${Math.round(match.size / 1000)} kB at the relay`)
+  if (parted > times(values.breaks).length) throw new Error(`the page that plays along has come to another state, ${parted} times`)
   process.exit(0)
 }

@@ -20,15 +20,22 @@ class FakePage {
   heard: ToPage[] = []
   lines: WebSocketLine[] = []
   took = 20
-  private readonly number: number
+  private readonly hello: (lane: number) => FromPage
   constructor(pages: Pages, number: number, threads = 2, code = 'room', loads = 0, plays: Partial<typeof NOTHING> = {}) {
-    this.number = number
+    this.hello = lane => ({ kind: 'hello', protocol: PAGE_HOST, lane, code, token: token(number), life: number, threads, loads, ...NOTHING, ...plays })
     for (let lane = 0; lane < LANES; ++lane) {
       const line = { onMessage() {}, onGone() {}, isOurs: false, waiting: 0, look() {}, close: () => line.onGone(), send: (bytes: Uint8Array) => this.heard.push(fromBytes(toPage, bytes.slice())) } as unknown as WebSocketLine
       this.lines.push(line)
       pages.comes(line)
-      this.say({ kind: 'hello', protocol: PAGE_HOST, lane, code, token: token(number), life: number, threads, loads, ...NOTHING, ...plays }, lane)
+      this.say(this.hello(lane), lane)
     }
+  }
+  /** One of its lines breaks off and is back. */
+  breaks(pages: Pages, lane: number): void {
+    const line = this.lines[lane]!
+    line.onGone()
+    pages.comes(line)
+    this.say(this.hello(lane), lane)
   }
   say(what: FromPage, lane = 0): void { this.lines[lane]!.onMessage(toBytes(fromPage, what)) }
   goes(): void { for (const line of this.lines) line.onGone() }
@@ -51,7 +58,7 @@ const setupOf = (name: string): Parameters<PlayingMachines['begin']>[0] =>
   ({ name, number: 1, settings: 'US=1;M=07maps/meridian;S=X:;', steps: 60, patience: 20, strength: 1, watchDelay: 0, gathering: 60, seats: [], host: token(1), map: new Uint8Array(0) })
 function room(): { pages: Pages; match: PageMatch; said: string[]; begin(): void } {
   const said: string[] = [], hex = (number: number): string => Buffer.from(token(number)).toString('hex')
-  const pages = new Pages({ codeOf: code => (code === 'old' ? 'room' : code), isIn: (code, by) => code !== 'other' && by !== hex(9), hostOf: () => hex(1), wordOf: () => null }, () => clock), match = pages.match('room', { said: bytes => said.push(fromBytes(fromMachine, bytes).match), gone: () => said.push('gone') })
+  const pages = new Pages({ codeOf: code => (code === 'old' ? 'room' : code), isIn: (code, by) => code !== 'other' && by !== hex(9), hostOf: () => hex(1), wordOf: () => null }, () => clock), match = pages.match('room', { said: bytes => said.push(fromBytes(fromMachine, bytes).match), gone: () => said.push('gone'), saved: (seconds, bytes) => said.push(`${seconds} ${bytes.length}`) })
   return { pages, match, said, begin: () => match.say(toBytes(toMachine, { kind: 'begin', setup: setupOf('room-1'), absent: [] })) }
 }
 
@@ -178,6 +185,65 @@ test('a page that is too slow gives the match to one that has played it along, a
   host.say({ kind: 'ready' })
   other.say({ kind: 'slow' })
   assert.equal(match.page?.threads, 4)
+  pages.close()
+})
+test('the match for another day comes when the host has asked for it, once', () => {
+  const { pages, match, said, begin } = room(), host = new FakePage(pages, 1)
+  begin()
+  host.keep('saved-99')
+  match.say(toBytes(toMachine, { kind: 'save', match: 'room-1' }))
+  host.keep('saved-100', PIECE + 1)
+  host.keep('saved-101')
+  assert.deepEqual(said, [`100 ${PIECE + 1}`])
+  assert.equal(match.size, 0)
+  pages.close()
+})
+test('a state overtakes what the host wants for another day, and both come to their end', () => {
+  const { pages, match, said, begin } = room(), host = new FakePage(pages, 1)
+  begin()
+  match.say(toBytes(toMachine, { kind: 'save', match: 'room-1' }))
+  const piece = (name: string, at: number, size = PIECE * 2): void => host.say({ kind: 'piece', name, size, at, bytes: new Uint8Array(PIECE) })
+  piece('saved-7', 0)
+  piece('state-10', 0)
+  piece('state-20', 0)
+  piece('state-20', PIECE)
+  piece('state-10', PIECE)
+  piece('saved-7', PIECE)
+  assert.deepEqual(said, [`7 ${PIECE * 2}`])
+  host.add('begin')
+  const next = new FakePage(pages, 2)
+  host.goes()
+  later(pages, 1000, next)
+  assert.deepEqual(next.take().flatMap(what => (what.kind === 'file' && what.at === 0 ? [what.name] : [])).sort(), ['match', 'state-20'])
+  pages.close()
+})
+test('a match that goes on from another day is brought to the page packed, and nobody gets that once it has begun', () => {
+  const { pages, match, begin } = room(), host = new FakePage(pages, 1)
+  match.brings(bytes('packed'))
+  begin()
+  assert.deepEqual(host.take().map(what => (what.kind === 'file' ? [what.name, what.isPacked, text(what.bytes)] : what.kind)), ['begins', ['brought', true, 'packed'], 'starts', 'said'])
+  host.add('begin')
+  const next = new FakePage(pages, 2)
+  host.goes()
+  later(pages, 1000, next)
+  assert.deepEqual(next.take().map(what => (what.kind === 'file' ? what.name : what.kind)), ['begins', 'match', 'starts'])
+  pages.close()
+})
+test('when a line of the page that plays breaks off everything is told anew, since nobody knows what was lost', () => {
+  const { pages, match, begin } = room(), host = new FakePage(pages, 1), other = new FakePage(pages, 2)
+  begin()
+  host.add('begin ')
+  host.keep('state-10')
+  later(pages, 6000, host, other)
+  assert.equal(match.second?.threads, 2)
+  host.take()
+  host.breaks(pages, 1)
+  assert.equal(host.kinds, 'again')
+  host.say({ kind: 'disk', does: 'write', name: 'match', bytes: bytes('all of it') })
+  assert.equal(match.second, null, 'he has missed something')
+  assert.equal(other.take().at(-1)?.kind, 'ends')
+  later(pages, 100, host, other)
+  assert.deepEqual(other.take().flatMap(what => (what.kind === 'file' ? [text(what.bytes)] : [])).includes('all of it'), true)
   pages.close()
 })
 test('a relay without machines has the page of a room play its match, and believes it nothing about the match of another one', () => {

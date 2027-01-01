@@ -1,5 +1,10 @@
-//! rust/host in a page, or in any other program that runs WebAssembly: the computer of a player works a match out for all. What src/host/machine.ts calls, always on the same thread: it writes into the `room` what it has to say, and calls one of the others.
+//! rust/host in a page, or in any other program that runs WebAssembly: the computer of a player works a match out for all. What src/host/machine.ts calls, always on the same thread: it writes into the room what it has to say, and calls one of the others.
+//!
+//! It is everything that rust/web is, and that besides. A match can go over from the pages to one of them while it runs, and then both have to come out of the same source to the last rule. As soon as people get it, these functions belong into rust/web.
 #![cfg(target_family = "wasm")]
+
+#[path = "../../web/src/lib.rs"]
+mod web;
 
 use host::inpage::{self, Begins};
 use std::cell::RefCell;
@@ -7,7 +12,7 @@ use std::cell::RefCell;
 thread_local! { static ROOM: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) }; }
 
 #[unsafe(no_mangle)]
-extern "C" fn room(size: usize) -> *mut u8 {
+extern "C" fn host_room(size: usize) -> *mut u8 {
     ROOM.with_borrow_mut(|room| {
         room.resize(size, 0);
         room.as_mut_ptr()

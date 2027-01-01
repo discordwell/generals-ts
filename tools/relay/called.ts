@@ -25,6 +25,8 @@ export interface Way {
 export interface Hears {
   said(bytes: Uint8Array): void
   gone(): void
+  /** The match as it was at this second, packed: only from a page (pages.ts). */
+  saved(seconds: number, bytes: Uint8Array): void
 }
 
 export class Called implements Way {
