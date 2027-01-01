@@ -141,7 +141,8 @@ impl Puffs {
         look | OWN | (chance % (4 * VARIANTS as u32)) << VARIANT
     }
 
-    /// Dust has the colour of the ground from which it comes, and there is as much of it as that gives: none of sand flies over grass. What the rules give another colour, such as poison, keeps it.
+    /// Dust has the colour of the ground from which it comes, and there is as much of it as that gives: none of sand flies over grass. What the rules give another colour, such as poison, keeps it, and so do clouds that are larger
+    /// than wheels make: `off_ground`.
     pub fn dusty(&self, puff: &Puff, ground: Option<&Ground>) -> [u8; 4] {
         let [r, g, b, alpha] = puff.colour;
         let is_dust = |theirs: &Theirs| theirs.kind == Kind::Dust as u32 || theirs.kind == Kind::Earth as u32;
@@ -155,9 +156,7 @@ impl Puffs {
         let Some(Dust { colour, much: Some(much), .. }) = ground.filter(|_| is_brown).and_then(|ground| ground.dust_at(puff.place)) else {
             return self.colour_of(puff.colour);
         };
-        let light = r as f32 / SANDY;
-        let [r, g, b] = colour.map(|k| (k * 255.0 * light) as u8);
-        [r, g, b, (alpha as f32 * much) as u8]
+        off_ground([r, g, b, alpha], puff.size, colour, much)
     }
 
     pub fn is_there(&self) -> bool {
@@ -171,6 +170,19 @@ impl Puffs {
         gl::uniform1i(puffs, UNIT as i32);
         gl::uniform4fv(ours, &self.rows);
     }
+}
+
+/// From this size on a cloud is no longer all of the ground on which it lies, and from that on not at all: a tank is 20 long.
+const DUG_UP: [f32; 2] = [20.0, 50.0];
+
+/// The colour of dust and how much it covers, over ground that gives this colour and so `much`. A large cloud was dug up from below or comes out of a house: it stays as the rules have it, for a player has to see that somebody
+/// comes out of the ground there.
+fn off_ground(theirs: [u8; 4], size: f32, colour: [f32; 3], much: f32) -> [u8; 4] {
+    let own = ((size - DUG_UP[0]) / (DUG_UP[1] - DUG_UP[0])).clamp(0.0, 1.0);
+    let light = theirs[0] as f32 / SANDY;
+    let mix = |ground: f32, theirs: u8| (ground + (theirs as f32 - ground) * own) as u8;
+    let [r, g, b] = std::array::from_fn(|k| mix(colour[k] * 255.0 * light, theirs[k]));
+    [r, g, b, mix(theirs[3] as f32 * much, theirs[3])]
 }
 
 /// To which power brightnesses from 0 to 1 have to be taken so that their mean is this
@@ -249,3 +261,16 @@ pub const PIXEL_END: &str = "
 ";
 
 const _: () = assert!(Kind::Earth as usize == KINDS.len() - 1 && VARIANTS == 4);
+
+#[cfg(test)]
+mod tests {
+    use super::off_ground;
+
+    #[test]
+    fn dust_of_wheels_is_of_the_ground_and_a_cloud_as_large_as_a_house_is_seen_on_grass_too() {
+        let (brown, grass) = ([220, 148, 96, 200], [0.2, 0.25, 0.1]);
+        let [r, g, _, cover] = off_ground(brown, 8.0, grass, 0.35);
+        assert!(g > r && cover == 70);
+        assert_eq!(off_ground(brown, 60.0, grass, 0.35), brown);
+    }
+}
