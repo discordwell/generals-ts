@@ -1784,7 +1784,8 @@ export class Weapon extends Snapshot {
     if (type === WeaponPrefireType.PREFIRE_PER_CLIP) {
       if (this.m_template.getClipSize() > 0 && this.m_ammoInClip < this.m_template.getClipSize()) return 0 // I only delay once a clip, and this is not the first shot
     } else if (type === WeaponPrefireType.PREFIRE_PER_ATTACK) {
-      if (source!.getNumConsecutiveShotsFiredAtTarget(victim) > 0) return 0 // I only delay once an attack, and I have already shot this guy
+      // A closed fault: who has shot at somebody needs no time to draw his knife.
+      if (source!.getNumConsecutiveShotsFiredAtTarget(victim) > 0 && !(Pro.repairs && source!.hasShotWithAnother(this))) return 0 // I only delay once an attack, and I have already shot this guy
     }
     //else it is per shot, so it always applies
 

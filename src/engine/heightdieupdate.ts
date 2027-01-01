@@ -20,7 +20,7 @@
 
 import {
   Coord3D, DistanceCalculationType, type FieldParse, G, INI, KINDOFMASK_NONE, KindOfType, MAKE_KINDOF_MASK, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, PartitionFilterAcceptByKindOf,
-  PathfindLayerEnum, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo,
+  PathfindLayerEnum, StaticNameKey, type Thing, UpdateModule, UpdateModuleData, UpdateSleepTime, type Xfer, ref, refTo, Pro, DumbProjectileBehavior,
 } from './all.ts'
 
 const fround = Math.fround
@@ -158,7 +158,10 @@ export class HeightDieUpdate extends UpdateModule {
           this.getObject()!.setPosition(ground)
         }
 
-        this.getObject()!.kill()
+        // A closed fault: a shell that comes to the ground a little before the end of its way is gone without its damage.
+        const shell = Pro.repairs ? this.getObject()!.getProjectileUpdateInterface() : null
+        if (shell instanceof DumbProjectileBehavior) shell.detonate()
+        else this.getObject()!.kill()
 
         // we have died ... don't do this again
         this.m_hasDied = true

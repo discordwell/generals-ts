@@ -41,7 +41,7 @@ import {
   TheKey_objectTargetable, TheKey_objectTime, TheKey_objectUnsellable, TheKey_objectVeterancy, TheKey_objectVisualRange, TheKey_objectWeather, Thing, ThingTemplate, TimeOfDay,
   TintStatus, ToppleUpdate, UpdateModule, UpgradeMaskType, UpgradeTemplate, UpgradeType, VeterancyLevel, Waypoint, Weapon, WeaponBonusConditionType, WeaponChoiceCriteria,
   WeaponLockType, WeaponSet, WeaponSetConditionType, WeaponSetFlags, WeaponSetType, WeaponSlotType, WeaponStatus, Weather, WhichTurretType, WorldAnimationOptions, Xfer, XferMode,
-  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro } from './all.ts'
+  XferType, ref, refTo, realRef, type CollideModuleInterface, type HordeUpdateInterface, type SlavedUpdateInterface, isPowerForbidden, isUpgradeForbidden, isReplacementOutOfReach, isHarmForbidden, Pro, isLeftLying } from './all.ts'
 
 const fround = Math.fround
 
@@ -1190,6 +1190,8 @@ export class Object extends Thing implements Snapshot {
       const die = d.getDie()
       if (die) die.onDie(damageInfo)
     }
+    // A closed fault: some have no end for some kinds of death, as by being crushed, and lie there for ever, as an obstacle that nobody can destroy.
+    if (Pro.repairs && isLeftLying(this, damageInfo)) G.TheGameLogic!.destroyObject(this)
 
     // When objects die we remove from the radar as they're really not interesting anymore
     if (this.m_radarData) G.TheRadar!.removeObject(this)
@@ -2430,6 +2432,7 @@ export class Object extends Thing implements Snapshot {
     return false // Cheatin' punk.
   }
   reloadAllAmmo(now: boolean): void { this.m_weaponSet.reloadAllAmmo(this, now) }
+  hasShotWithAnother(weapon: Weapon): boolean { return this.m_weaponSet.hasShotWithAnother(weapon) }
   reloadRestedAmmo(): void { this.m_weaponSet.reloadRestedAmmo(this) }
   isOutOfAmmo(): boolean { return this.m_weaponSet.isOutOfAmmo() }
   hasAnyWeapon(): boolean { return this.m_weaponSet.hasAnyWeapon() }

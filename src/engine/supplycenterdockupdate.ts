@@ -71,6 +71,7 @@ export class SupplyCenterDockUpdate extends DockUpdate {
 
     let value = 0, boxes = 0
     const ownerPlayer = this.getObject()!.getControllingPlayer()!
+    if (Pro.repairs && docker!.getControllingPlayer() !== ownerPlayer) return false // A closed fault: whoever captures the centre is paid by the trucks that stand at it.
     while (supplyTruckAI.loseOneBox()) {
       value = (value + ownerPlayer.getSupplyBoxValue()) >>> 0
       boxes++

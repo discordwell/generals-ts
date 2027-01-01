@@ -23,7 +23,7 @@ import {
   DisabledType, type Drawable, DrawableID, ExitDoorType, type FieldParse, FindPositionOptions, G, GameClientRandomValueReal, GameLogicRandomValue, INI, KindOfType, LOGICFRAMES_PER_SECOND, LocomotorSetType,
   MAKE_OBJECT_STATUS_MASK, Matrix3D, type Module, type ModuleData, type MultiIniFieldParse, type NameKeyType, type Object, ObjectID, ObjectShroudStatus, ObjectStatusTypes, type ParkingPlaceBehaviorInterface,
   PathfindLayerEnum, RGBColor, Region3D, State, type StateExitType, type StateMachine, StateReturnType, StaticNameKey, SupplyTruckAIUpdate, SupplyTruckAIUpdateModuleData, type Thing, type UpdateSleepTime,
-  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Sqrt, Pro,
+  type UpgradeTemplate, type Xfer, XferMode, XferType, ref, refTo, sqr, RTS, Sqrt, Pro, GuardTargetType,
 } from './all.ts'
 
 const fround = Math.fround
@@ -831,9 +831,19 @@ export class ChinookAIUpdate extends SupplyTruckAIUpdate {
     // when we have a pending command...
     const contain = this.getObject()!.getContain()
     if (contain) {
-      if (super.isIdle()) {
-        const waitingToEnterOrExit = contain.hasObjectsWantingToEnterOrExit()
-        if (this.m_hasPendingCommand) {
+      const waitingToEnterOrExit = contain.hasObjectsWantingToEnterOrExit()
+      if (Pro.repairs && waitingToEnterOrExit && this.m_flightStatus === CHINOOK_FLYING && this.getStateMachine()!.isInGuardIdleState()) {
+        // A closed fault: nobody gets into a helicopter that is on guard. It lands for him, and guards the same again.
+        const guard = new AICommandParms(AICommandType.AICMD_GUARD_POSITION, CMD_FROM_AI), victim = G.TheGameLogic!.findObjectByID(this.m_objectToGuard)
+        if (victim && this.m_guardTargetType[0] === GuardTargetType.GUARDTARGET_OBJECT) guard.m_cmd = AICommandType.AICMD_GUARD_OBJECT
+        guard.m_obj = victim
+        guard.m_pos.set(this.m_locationToGuard)
+        guard.m_intValue = this.m_guardMode
+        this.m_pendingCommand.store(guard)
+        this.m_hasPendingCommand = true
+        this.setMyState(LANDING, null, null, CMD_FROM_AI)
+      } else if (super.isIdle()) {
+        if (this.m_hasPendingCommand && !(Pro.repairs && waitingToEnterOrExit && this.m_flightStatus === CHINOOK_LANDED && this.m_pendingCommand.m_cmdSource === CMD_FROM_AI)) {
           const parms = new AICommandParms(AICommandType.AICMD_MOVE_TO_POSITION, CMD_FROM_AI) // values don't matter, will be wiped by next line
           this.m_pendingCommand.reconstitute(parms)
           this.m_hasPendingCommand = false

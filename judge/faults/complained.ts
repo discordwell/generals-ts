@@ -1,10 +1,10 @@
 /** What people who play against each other complain about to this day, after the lists of TheSuperHackers and of Generals Online: docs/repairs.md, from "Never disabled" on. */
 import {
-  type ActiveBodyModuleData, type AIUpdateModuleData, type AutoHealBehaviorModuleData, CommandOption, Coord3D, DamageInfo, DamageType, DeathType, DeliverPayloadNugget, type DeployStyleAIUpdate, DisabledType as D, ExperienceTracker, G, GameMessage_Type as T, HACK_INTERNET, type JetAIUpdate, type JetAIUpdateModuleData, JetAIStateType, KindOfType as K, LocomotorSetType, MaxHealthChangeType, type ModuleData, type Object as Thing,
-  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, type WeaponTemplate,
+  type ActiveBodyModuleData, type AIUpdateModuleData, type CommandSetUpgradeModuleData, type AutoHealBehaviorModuleData, CommandOption, Coord3D, DamageInfo, DamageType, DeathType, DeliverPayloadNugget, type DeployStyleAIUpdate, DisabledType as D, ExperienceTracker, G, GameMessage_Type as T, GUICommandType, HACK_INTERNET, type JetAIUpdate, type JetAIUpdateModuleData, JetAIStateType, KindOfType as K, LocomotorSetType, MaxHealthChangeType, type ModuleData, type Object as Thing,
+  ObjectCreationList, ObjectID, ObjectStatusTypes as S, type PlayerTemplate, Relationship, sciencesOfOwnUnits, SpecialPowerType as P, StickyBombUpdate, type ThingTemplate, type TransportContainModuleData, UpgradeStatusType, VeterancyLevel, WeaponAntiMaskType as Anti, WeaponBonusConditionType as Bonus, WeaponPrefireType, type WeaponTemplate,
 } from '../../src/engine/all.ts'
 import {
-  begin, building, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound,
+  begin, building, buildings, capturer, enemy, factory, finish, first, id, infantry, int, isIn, isThere, kindOf, me, near, newcomers, now, number, order, orderToBuild, partOf, powerOf, prepare, put, run, type Scenes, spot, tank, templates, at, things, unfinished, unit, units, x, y, wound,
 } from './lab.ts'
 
 const { hypot, max, min, abs } = Math
@@ -131,11 +131,10 @@ export const complained: Scenes = {
     const car = put(me, kind, -150, 0), plane = strong(put(enemy, copter(), 800, 0)), victim = strong(still(put(enemy, tank(), 120, 0)))
     run(40)
     attack(car, plane)
-    let farthest = 0
-    run(300, () => {
-      const before = healthOf(victim), from = hypot(car.getPosition()!.x - victim.getPosition()!.x, car.getPosition()!.y - victim.getPosition()!.y)
-      run(1)
-      if (healthOf(victim) < before) farthest = max(farthest, from)
+    let farthest = 0, last = healthOf(victim)
+    run(600, () => {
+      if (healthOf(victim) < last) farthest = max(farthest, hypot(car.getPosition()!.x - victim.getPosition()!.x, car.getPosition()!.y - victim.getPosition()!.y))
+      last = healthOf(victim)
       return false
     })
     G.TheGameLogic!.destroyObject(plane)
@@ -221,12 +220,11 @@ export const complained: Scenes = {
     const gun = put(me, kind, 0, -180), car = strong(put(enemy, unit(t => kindOf(t, K.KINDOF_VEHICLE, K.KINDOF_CAN_ATTACK) && !kindOf(t, K.KINDOF_AIRCRAFT) && t.getCrusherLevel() <= 1), -330, 40)), house = strong(put(enemy, factory(), 300, -300))
     run(5)
     const come = newcomers(), fired = new Set<number>(), hitsIn = (frames: number, victim: Thing): number => {
-      let hits = 0
-      run(frames, () => {
-        const before = healthOf(victim)
-        run(1)
+      let hits = 0, last = healthOf(victim)
+      run(2 * frames, () => {
         for (const o of come()) if (has(o.getTemplate()!, 'MissileAIUpdate')) fired.add(o.getID())
-        if (healthOf(victim) < before - 5) hits++
+        if (healthOf(victim) < last - 5) hits++
+        last = healthOf(victim)
         return false
       })
       return hits
@@ -240,7 +238,7 @@ export const complained: Scenes = {
     const shots = fired.size
     order(T.MSG_DO_STOP, car)
     attack(gun, house)
-    return { fault: 2 * hits < shots, right: hitsIn(900, house) > 0, says: `${hits} of ${shots} missiles hit somebody who drives past` }
+    return { fault: hits < 0.75 * shots, right: hitsIn(900, house) > 0, says: `${hits} of ${shots} missiles hit somebody who drives past` }
   },
   disabledBuilder() {
     const [site, worker] = begin(factory())
@@ -512,6 +510,102 @@ export const complained: Scenes = {
     run(900)
     const sits = isThere(ship) && !ship.isAboveTerrain()
     return { fault: sits, right: heals, says: sits ? 'it stays on the ground where the airfield was' : isThere(ship) ? 'it takes off' : 'it goes with the airfield' }
+  },
+  wrongTarget() {
+    const gun = put(me, unit(t => has(t, 'DeployStyleAIUpdate') && kindOf(t, K.KINDOF_VEHICLE) && weaponsOf(t).some(weapon => weapon.m_attackRange > 300)), -300, 0), target = strong(put(enemy, factory(), 200, 0)), other = strong(still(put(enemy, tank(), -60, 120)))
+    run(5)
+    attack(gun, target)
+    const hits = (o: Thing): boolean => healthOf(o) < o.getBodyModule()!.getMaxHealth()
+    run(700, () => hits(other) || hits(target))
+    const wrong = hits(other)
+    return { fault: wrong, right: run(600, () => hits(target)), says: wrong ? 'the first shot goes to whoever is near' : 'the first shot goes where it is told to' }
+  },
+  shellsAtTheGround() {
+    const kind = unit(t => kindOf(t, K.KINDOF_VEHICLE) && weaponsOf(t).some(weapon => {
+      const shell = weapon.m_projectileName === '' ? null : G.TheThingFactory!.findTemplate(weapon.m_projectileName)
+      return shell !== null && has(shell, 'DumbProjectileBehavior') && has(shell, 'HeightDieUpdate') && has(shell, 'FireWeaponWhenDeadBehavior')
+    }))
+    const gun = put(me, kind, 0, 0), come = newcomers(), shells = new Set<number>(), least = weaponsOf(kind)[0]!.m_primaryDamage / 2
+    let hits = 0
+    for (const [a, b] of [[150, 0], [120, -60], [160, 40]] as const) {
+      const target = strong(still(put(enemy, tank(), a, b)))
+      run(5)
+      order(T.MSG_DO_FORCE_ATTACK_GROUND, gun, at(spot(a, b)))
+      let last = healthOf(target)
+      run(1800, () => {
+        for (const o of come()) if (has(o.getTemplate()!, 'DumbProjectileBehavior') && has(o.getTemplate()!, 'HeightDieUpdate')) shells.add(o.getID())
+        if (last - healthOf(target) > least) hits++
+        last = healthOf(target)
+        return false
+      })
+      G.TheGameLogic!.destroyObject(target)
+    }
+    return { fault: hits < 0.75 * shells.size, right: hits > 2, says: `${hits} of ${shells.size} shells do harm` }
+  },
+  leftBehind() {
+    const mob = put(me, unit(t => kindOf(t, K.KINDOF_MOB_NEXUS)), -350, -100)
+    run(300)
+    const members = [...things()].filter(o => has(o.getTemplate()!, 'MobMemberSlavedUpdate') && o.getControllingPlayer() === me)
+    for (const o of members.slice(0, 4)) wound(o, healthOf(o) * 0.8)
+    order(T.MSG_DO_MOVETO, mob, at(spot(350, 100)))
+    run(800)
+    const from = (o: Thing): number => hypot(o.getPosition()!.x - mob.getPosition()!.x, o.getPosition()!.y - mob.getPosition()!.y), farthest = max(...members.filter(isThere).map(from))
+    return { fault: farthest > 120, right: near(mob, 350, 100) < 400, says: `the last one is ${farthest.toFixed(0)} behind` }
+  },
+  copterOnGuard() {
+    const ship = put(me, unit(t => kindOf(t, K.KINDOF_AIRCRAFT, K.KINDOF_TRANSPORT, K.KINDOF_CAN_ATTACK) && has(t, 'ChinookAIUpdate')), 0, 0), man = put(me, infantry(), 120, 0)
+    run(60)
+    order(T.MSG_DO_GUARD_POSITION, ship, at(spot(0, 0)), int(0))
+    run(60)
+    order(T.MSG_ENTER, man, id(null), id(ship))
+    const goesIn = run(900, () => isIn(man, ship))
+    run(400)
+    const flies = ship.isAboveTerrain(), guards = ship.getAI()!.getStateMachine()!.isInGuardIdleState()
+    if (!goesIn) {
+      order(T.MSG_DO_STOP, ship)
+      order(T.MSG_ENTER, man, id(null), id(ship))
+    }
+    return { fault: !goesIn, right: flies && (goesIn ? guards : run(900, () => isIn(man, ship))), says: goesIn ? 'it lands for him and guards again' : 'nobody gets in' }
+  },
+  crushedForEver() {
+    const stays: ThingTemplate[] = []
+    for (const kind of units.keys()) {
+      if (!kindOf(kind, K.KINDOF_VEHICLE) || kindOf(kind, K.KINDOF_AIRCRAFT) || kind.getCrushableLevel() > 2) continue
+      const car = put(enemy, kind, 0, 0), damage = new DamageInfo()
+      run(2)
+      damage.in.m_damageType = DamageType.DAMAGE_UNRESISTABLE
+      damage.in.m_deathType = DeathType.DEATH_CRUSHED
+      damage.in.m_amount = 1e6
+      car.attemptDamage(damage)
+      if (!run(600, () => !isThere(car))) stays.push(kind)
+      for (const o of things()) if (near(o, 0, 0) < 200 && !kindOf(o, K.KINDOF_STRUCTURE)) G.TheGameLogic!.destroyObject(o)
+      run(2)
+    }
+    return { fault: stays.length > 0, right: true, says: `${stays.length} kinds of vehicles lie there for ever when they are crushed` }
+  },
+  drawnKnife() {
+    const kind = unit(t => kindOf(t, K.KINDOF_INFANTRY) && t.m_weaponTemplateSets.some(set => (set.getNth(1)?.m_preAttackDelay ?? 0) > 10 && set.getNth(1)!.m_prefireType === WeaponPrefireType.PREFIRE_PER_ATTACK && set.getNth(1)!.m_attackRange < 10 && set.getNth(0) !== null))
+    const man = put(me, kind, 0, 0), victim = strong(still(put(enemy, infantry(), 7, 0))), delay = kind.m_weaponTemplateSets[0]!.getNth(1)!.m_preAttackDelay
+    run(5)
+    const stabs = (): number => {
+      const from = now(), before = man.getWeaponInWeaponSlot(1)!.getLastShotFrame()
+      order(T.MSG_DO_WEAPON_AT_OBJECT, man, int(1), id(victim), int(1))
+      run(300, () => man.getWeaponInWeaponSlot(1)!.getLastShotFrame() !== before)
+      return now() - from
+    }
+    attack(man, victim)
+    run(60)
+    const after = stabs()
+    return { fault: after < delay / 2, right: after < 300, says: `${after} frames after a shot, ${delay} by the files` }
+  },
+  buttons() {
+    const lost: string[] = [], powers = (name: string): (string | null)[] => G.TheControlBar!.findCommandSet(name)?.m_command.map(button => (button && button.getSpecialPowerTemplate() && button.getCommandType() === GUICommandType.GUI_COMMAND_SPECIAL_POWER ? button.getName() : null)) ?? []
+    for (const house of buildings.keys()) for (const { first: name, second } of house.getBehaviorModuleInfo().m_info) {
+      if (name !== 'CommandSetUpgrade') continue
+      const before = powers(house.friend_getCommandSetString()).filter(power => power !== null), { m_newCommandSet: to } = second as unknown as CommandSetUpgradeModuleData
+      if (to !== '' && before.some(power => !powers(to).includes(power))) lost.push(to)
+    }
+    return { fault: lost.length > 0, right: true, says: `${lost.length} sets of buttons lose a power by an upgrade` }
   },
 }
 

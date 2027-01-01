@@ -158,7 +158,7 @@ test('the bonus for supplies goes by the boxes', () => {
     let money = 0, left = boxes
     const owner = { getPlayerColor: () => 0, getSupplyBoxValue: () => 75, getMoney: () => ({ deposit: (sum: number) => void (money += sum) }), getScoreKeeper: () => ({ addMoneyEarned() {} }) }
     make(SupplyCenterDockUpdate, { getSupplyCenterDockUpdateModuleData: () => ({ m_grantTemporaryStealthFrames: 0 }), getObject: () => quiet({ getControllingPlayer: () => owner, getPosition: () => new Coord3D() }) })
-      .action(quiet({ getPosition: () => new Coord3D(), getAIUpdateInterface: () => ({ getSupplyTruckAIInterface: () => ({ loseOneBox: () => left-- > 0, getUpgradedSupplyBoost: () => 60, getMaxBoxes: () => 4 }) }) }))
+      .action(quiet({ getControllingPlayer: () => owner, getPosition: () => new Coord3D(), getAIUpdateInterface: () => ({ getSupplyTruckAIInterface: () => ({ loseOneBox: () => left-- > 0, getUpgradedSupplyBoost: () => 60, getMaxBoxes: () => 4 }) }) }))
     return money
   }
   G.TheInGameUI = quiet()
@@ -221,4 +221,19 @@ test('two weapons that only differ in their targets are one arm', () => {
   const weapon = (m_antiMask: number, m_minDelayBetweenShots: number): WeaponTemplate => Object.assign(new WeaponTemplate(), { m_antiMask, m_minDelayBetweenShots })
   const ground = weapon(WEAPON_ANTI_GROUND, 30)
   assert.deepEqual([weapon(WEAPON_ANTI_AIRBORNE_VEHICLE, 30), weapon(WEAPON_ANTI_AIRBORNE_VEHICLE, 15), weapon(WEAPON_ANTI_GROUND, 30)].map(other => ground.isSameArm(other)), [true, false, false])
+})
+
+test('whoever captures a supply centre is not paid by the trucks that stand at it', () => {
+  const paid = (isOwn: boolean): boolean => {
+    let has = false
+    const owner = { getPlayerColor: () => 0, getSupplyBoxValue: () => 75, getMoney: () => ({ deposit: () => void (has = true) }), getScoreKeeper: () => ({ addMoneyEarned() {} }) }
+    let left = 2
+    make(SupplyCenterDockUpdate, { getSupplyCenterDockUpdateModuleData: () => ({ m_grantTemporaryStealthFrames: 0 }), getObject: () => quiet({ getControllingPlayer: () => owner, getPosition: () => new Coord3D() }) })
+      .action(quiet({ getControllingPlayer: () => (isOwn ? owner : {}), getPosition: () => new Coord3D(), getAIUpdateInterface: () => ({ getSupplyTruckAIInterface: () => ({ loseOneBox: () => left-- > 0, getUpgradedSupplyBoost: () => 0, getMaxBoxes: () => 4 }) }) }))
+    return has
+  }
+  G.TheTerrainLogic = quiet()
+  G.TheInGameUI = quiet()
+  G.TheGameText = quiet({ fetch: () => '' })
+  assert.deepEqual(both(() => [paid(true), paid(false)]), [[true, true], [true, false]])
 })

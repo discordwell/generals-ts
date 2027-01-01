@@ -180,6 +180,9 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Shells of a barrage shoot each other down.** **The repair:** the weapon of what a transport delivers (`VisiblePayloadWeaponTemplate`) has `NOT_SIMILAR`.
 - **A bomb against bunkers that is shot down** clears the bunker all the same. **The repair:** `bustTheBunker` only with `OBJECT_STATUS_MISSILE_KILLING_SELF`.
 - **Suicide at a wall.** Who stands where he is to blow up looks for a better place first. **The repair:** `privateAttackPosition` looks for one only out of the weapon's range, and the view of a contact weapon is never blocked.
+- **Shells that come down early.** A gun that shoots at the ground does no harm with every second shell: `HeightDieUpdate` ends it a little before the end of its way, without its weapon. **The repair:** it lets a projectile with a `DumbProjectileBehavior` detonate.
+- **The wrong target first.** A gun that deploys shoots at whoever comes near while it deploys, and not at whom it is told to. **The repair:** who has a `DeployStyleAIUpdate` looks for no targets while he attacks (`NOTWHILEATTACKING`).
+- **A knife without drawing it.** Who has shot at somebody stabs him at once. **The repair:** the delay of `PER_ATTACK` is left out only when the last shot was this weapon's.
 - **Fire storms that do not come.** One storm takes away all hits that were on their way to become another one somewhere else. **The repair:** only the first `HistoricBonusCount - 1` hits that made it are used up.
 - **A nuclear missile beside a large building** does little to it, since only its middle counts. **The repair:** the blast takes everybody whose bounding sphere it reaches, and measures to the point half way between that sphere and the middle.
 - **Point defence** aims at what falls down already. **The repair:** it passes over who is effectively dead.
@@ -210,6 +213,7 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Attack without ammunition.** **The repair:** who is parked and out of ammunition keeps an order to attack, to guard or to hunt until he is loaded.
 - **Fast for ever.** An attack that is called off leaves the speed of the attack. **The repair:** when `m_attackLocoExpireFrame` is over the usual locomotor is taken.
 - **Transport helicopters** fly off when they, or others chosen with them, are told to get into what they cannot get into; they take off in front of those who are about to get in; they are no longer repaired when they let somebody out; who is told to get out while others go down the ropes jumps and lives; who is let down into a high building is waited for for ever. **The repair:** five lines in `ChinookAIUpdate`.
+- **A helicopter on guard** lets nobody in. **The repair** (ours): when somebody waits for it and it guards in peace, it lands for him, and then guards the same place or unit in the same way.
 - **A car in a helicopter.** Whoever sits in it gets out in the air, and lives on when both fall. **The repair:** nobody is free to leave what is inside of something, and who cannot leave is killed before the damage of the fall is dealt.
 
 ## Soldiers and vehicles
@@ -222,6 +226,8 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Driven over in the middle only.** **The repair:** infantry with `CrushableLevel` 0 and no `SquishCollide` has one.
 - **Booby traps** are thrown off by an explosion, and where one was cleared nobody can put another one. **The repair:** what has a `StickyBombUpdate` has no `PhysicsBehavior`; a trap that goes takes `BOOBY_TRAPPED` with it.
 - **Mines that nobody sees** are not cleared, also by order. **The repair:** `AIAttackApproachTargetState` goes on towards a hidden mine or trap with a weapon that disarms.
+- **Dead for ever.** Some have no end for some kinds of death, as a tank that is crushed, and lie there as an obstacle that nobody can destroy. **The repair** (ours): a unit goes at once when none of its `SlowDeathBehavior`, `InstantDeathBehavior`, `DestroyDie`, `KeepObjectDie` and `CrushDie` applies to its death.
+- **Mobs** lose members who are hurt: they walk slower than the mob, never catch up, and die of it. **The repair:** the locomotor for `PANIC` of who has a `MobMemberSlavedUpdate` is as fast when hurt (`SpeedDamaged`).
 - **Hordes** count the dead. **The repair:** `PartitionFilterHordeMember` passes over them.
 - **Speaker towers** work out of a tunnel or a helicopter. **The repair:** not when the tower, or what carries it, is enclosed.
 - **Emergency repair** does nothing beside an ambulance or a speaker tower. **The repair:** an `AutoHealBehavior` with `SingleBurst` heals without asking for a sole benefactor.
@@ -234,6 +240,8 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Bounties** are a dollar too high for many prices. **The repair:** 0.0001 is taken off before they are rounded up.
 - **Supplies.** One box brings the bonus of a full load. **The repair:** `floor(bonus * boxes / MaxBoxes)`.
 - **Mines around a supply centre** send its own trucks around it. **The repair:** the place to wait at a dock is looked for as if there were no mines.
+- **Supplies for the enemy.** Whoever captures a supply centre is paid by the trucks that stand at it. **The repair** (ours): a centre takes boxes from trucks of its own player only.
+- **Powers without a button.** An upgrade that changes the buttons of a building takes some of its powers away. **The repair:** a button for a power (`SPECIAL_POWER`, `SPECIAL_POWER_CONSTRUCT`) of the building's own set that the new set lacks is put at its old place or, when that is taken, at the first free one. One that is there keeps its old place if it is free.
 - **Two battle plans.** The second one takes the bonus of the first away. **The repair:** all plans in force are applied, and the two scalars of the new one.
 - **The cannon of a plan** finds no enemy by itself after an order. **The repair:** a weapon set of who has a `BattlePlanUpdate` chooses by itself (`AutoChooseSources`).
 - **Given by an ally** who gives up, hackers stop and cars are empty. **The repair:** neither when the old owner is an ally of the new one.

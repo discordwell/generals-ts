@@ -3,7 +3,7 @@
 
 import {
   type AIUpdateModuleData, AutoAcquireStates, clearDeathTypeFlag, DeathType, DeliverPayloadNugget, type DemoTrapUpdateModuleData, type DieModuleData, G, KindOfType, LocomotorSetType, PI, STEALTH_NOT_WHILE_ATTACKING, STEALTH_NOT_WHILE_RIDERS_ATTACKING,
-  STEALTH_NOT_WHILE_USING_ABILITY, type StealthUpdateModuleData, type ThingTemplate, WeaponAffectsMaskType, WeaponAntiMaskType, type WeaponTemplate,
+  STEALTH_NOT_WHILE_USING_ABILITY, type StealthUpdateModuleData, type ThingTemplate, WeaponAffectsMaskType, WeaponAntiMaskType, type WeaponTemplate, type CommandSet, type CommandSetUpgradeModuleData, GUICommandType,
 } from './all.ts'
 
 const { KINDOF_CAN_ATTACK, KINDOF_CLEANUP_HAZARD, KINDOF_INFANTRY, KINDOF_SELECTABLE, KINDOF_SPAWNS_ARE_THE_WEAPONS, KINDOF_STRUCTURE, KINDOF_UNATTACKABLE } = KindOfType
@@ -60,14 +60,35 @@ function repairThing(thing: ThingTemplate): void {
     if (data.m_grantedBySpecialPower) change(data, 'm_stealthLevel', data.m_stealthLevel | STEALTH_NOT_WHILE_USING_ABILITY)
   }
 
+  for (const { m_newCommandSet, m_newCommandSetAlt } of dataOf<CommandSetUpgradeModuleData>(thing, 'CommandSetUpgrade')) for (const name of [m_newCommandSet, m_newCommandSetAlt]) keepPowers(G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString()), G.TheControlBar!.findCommandSet(name))
+
   const ai: AIUpdateModuleData | null = thing.friend_getAIModuleInfo()
   if (ai) {
+    // A gun that deploys shoots at whom it is told to, and not first at whoever comes near while it deploys.
+    if (has(thing, /^DeployStyleAIUpdate$/)) change(ai, 'm_autoAcquireEnemiesWhenIdle', ai.m_autoAcquireEnemiesWhenIdle | AutoAcquireStates.AAS_Idle_Not_While_Attacking)
+    // Members of a mob who are hurt and have been left behind run as fast as the others, or they never catch up, and die of it.
+    if (has(thing, /^MobMemberSlavedUpdate$/)) for (const way of ai.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC) ?? []) if (way) change(way, 'm_maxSpeedDamaged', way.m_maxSpeed)
     // The soldiers of a defence shoot at buildings by themselves as little as other defences do.
     if (thing.isKindOf(KINDOF_INFANTRY) && thing.isKindOf(KINDOF_SPAWNS_ARE_THE_WEAPONS)) change(ai, 'm_autoAcquireEnemiesWhenIdle', ai.m_autoAcquireEnemiesWhenIdle & ~AutoAcquireStates.AAS_Idle_Attack_Buildings)
     // An upgrade makes nobody slower.
     const { LOCOMOTORSET_NORMAL, LOCOMOTORSET_NORMAL_UPGRADED } = LocomotorSetType, ways = ai.m_locomotorTemplates, usual = ways.get(LOCOMOTORSET_NORMAL), upgraded = ways.get(LOCOMOTORSET_NORMAL_UPGRADED)
     if (usual?.[0] && upgraded?.[0] && upgraded[0].m_maxSpeed < usual[0].m_maxSpeed) change(ai, 'm_locomotorTemplates', new Map([...ways, [LOCOMOTORSET_NORMAL_UPGRADED, usual]]))
   }
+}
+
+const POWERS: ReadonlySet<GUICommandType> = new Set([GUICommandType.GUI_COMMAND_SPECIAL_POWER, GUICommandType.GUI_COMMAND_SPECIAL_POWER_CONSTRUCT])
+/** An upgrade that changes the buttons of a building takes none of its powers away and moves none of them where its place is free. */
+function keepPowers(before: CommandSet | null, after: CommandSet | null): void {
+  if (!before || !after || before === after) return
+  const buttons = [...after.m_command]
+  before.m_command.forEach((button, place) => {
+    if (!button || !POWERS.has(button.getCommandType())) return
+    const now = buttons.indexOf(button), to = buttons[place] === null ? place : now >= 0 ? now : buttons.indexOf(null)
+    if (to < 0 || to === now) return
+    if (now >= 0) buttons[now] = null
+    buttons[to] = button
+  })
+  if (buttons.some((button, i) => button !== after.m_command[i])) change(after, 'm_command', buttons)
 }
 
 /** For a game with the repairs, or back to what the files say */

@@ -2,7 +2,7 @@
 
 import {
   AttackNugget, CommandSourceType, Coord2D, Coord3D, Cos, type DamageInfoInput, DamageType, FindPositionOptions, G, type GeometryInfo, GeometryType, ICoord2D, KindOfType, type Object, ObjectStatusTypes, OCLSpecialPower, PATHFIND_CELL_SIZE_F, type Path, type PathfindCell, PathfindCell_CellType, PathfindZoneManager_UNINITIALIZED_ZONE,
-  PathfindLayerEnum, Pro, REAL_TO_INT_FLOOR, type ScienceType, Sin, type ThingTemplate,
+  PathfindLayerEnum, Pro, REAL_TO_INT_FLOOR, type ScienceType, Sin, type ThingTemplate, CrushDie, type DamageInfo, DestroyDie, InstantDeathBehavior, KeepObjectDie,
 } from './all.ts'
 
 const fround = Math.fround
@@ -31,6 +31,10 @@ export function sciencesOfOwnUnits(side: string): ScienceType[] {
 
 /** Does he clear a mine or a trap away? */
 export const isClearing = (object: Object, victim: Object): boolean => object.getCurrentWeapon()?.getDamageType() === DamageType.DAMAGE_DISARM && (victim.isKindOf(KindOfType.KINDOF_MINE) || victim.isKindOf(KindOfType.KINDOF_BOOBY_TRAP) || victim.isKindOf(KindOfType.KINDOF_DEMOTRAP))
+
+/** Has this unit no module that ends it after such a death? */
+export const isLeftLying = (unit: Object, damage: DamageInfo | null): boolean => unit.getAI() !== null && !unit.getBehaviorModules().some(module =>
+  module.getSlowDeathBehaviorInterface()?.isDieApplicable(damage) || ((module instanceof DestroyDie || module instanceof InstantDeathBehavior || module instanceof KeepObjectDie || module instanceof CrushDie) && module.isDieApplicable(damage)))
 
 /** Is it inside of something, itself or what carries it? */
 export function isShutUp(object: Object): boolean {

@@ -665,6 +665,9 @@ export class WeaponSet extends Snapshot {
     }
   }
 
+  /** Not in the C++: was the last shot not this weapon's? */
+  hasShotWithAnother(weapon: Weapon): boolean { return this.m_weapons.some(other => other !== null && other !== weapon && other.getLastShotFrame() > weapon.getLastShotFrame()) }
+
   /** Not in the C++: a weapon whose files say so has all of them reloaded when it has rested, as in the original, and any other one only itself. */
   reloadRestedAmmo(obj: Object): void {
     const now = G.TheGameLogic!.getFrame()
