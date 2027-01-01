@@ -87,6 +87,8 @@ fields! {
         wishY: Real, state;
         /// Until when he goes through others
         through: u32, state;
+        /// The same for those who stand
+        past: u32, state;
         /// The direction that he took last, of those that he thinks about
         turn: u8, state;
         /// What he has decided last: from his place, how fast, and until when it holds

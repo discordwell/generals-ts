@@ -133,21 +133,19 @@ pub fn takeCellsExamined() -> u32 {
 }
 
 /// Puts the functions that other areas call into their slots. After `moving::fill`, which has stand-ins there.
-/// Into a building that he need not go around (he enters it, captures it, unloads there), or out of it, only the original's search finds a way, and that looks at cell after cell in all directions, up to 30,000 of them. So in a large battle whoever is
-/// far away has his way up to the wall read off the ground, and searches only from there on. None: he is near.
-fn goUpAndIn(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> {
+/// Farther than this only the last part of a way into a building is searched cell by cell.
+fn isFar(from: &Coord3D, to: &Coord3D) -> bool {
     const FAR: Real = 50.0 * PATHFIND_CELL_SIZE_F;
-    let isFar = |from: &Coord3D| {
-        let (dx, dy) = (to.x - from.x, to.y - from.y);
-        dx * dx + dy * dy > FAR * FAR
-    };
-    if !w.isOptimized() || !isFar(from) {
-        return None;
-    }
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    dx * dx + dy * dy > FAR * FAR
+}
+/// Into a building that he need not go around (he enters it, captures it, unloads there), or out of it, only the original's search finds a way, and that looks at cell after cell in all directions, up to 30,000 of them. So in a large battle whoever is
+/// far away, or for whom that search has given up, has his way up to the wall read off the ground, and searches only from there on.
+fn goUpAndIn(w: &mut W, set: Mine<LocomotorSet>, from: &Coord3D, to: &Coord3D, ignore: ObjectID) -> Option<Path> {
     let mut way = object::Large_findPath(w, set, from, to, 0.0).flatten()?;
     let end = way.m_nodes.last()?.m_pos;
     // No way leads near it. He goes as far as he comes.
-    if isFar(&end) {
+    if isFar(&end, to) {
         return Some(way);
     }
     // What has stood there for less than ten seconds has no zones yet, and only the closest way leads into it.
@@ -232,7 +230,10 @@ pub fn fill() {
         {
             return way;
         }
-        if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
+        if w.isOptimized()
+            && isFar(from, to)
+            && let Some(way) = goUpAndIn(w, set, from, to, ignore)
+        {
             return Some(way);
         }
         // Who cannot get there, or into what has stood there for less than ten seconds and has no zones yet, looks for the closest way: that one leads into it.
@@ -240,8 +241,8 @@ pub fn fill() {
             return None;
         }
         let path = w.timed("findPath", |w| find::search(w, &me(w).with(&w[set]), ignore, |search| search.findPath(from, to)));
-        // It gives up after 30,000 cells, and into a building it looks around in all directions: nobody would capture what lies behind a river. So in a large battle he goes up to it first.
-        if path.is_none() && w.isOptimized() { object::Large_findPath(w, set, from, to, 0.0).flatten() } else { path }
+        // It gives up after 30,000 cells: behind a long wall that is soon.
+        if path.is_none() && w.isOptimized() { goUpAndIn(w, set, from, to, ignore) } else { path }
     });
     Pathfinder_findClosestPath.fill(|w, set, from, to, blocked, pathCostMultiplier, _, ignore| {
         if !isReady(w) {
@@ -256,7 +257,10 @@ pub fn fill() {
             }
             return way;
         }
-        if let Some(way) = goUpAndIn(w, set, from, to, ignore) {
+        if w.isOptimized()
+            && isFar(from, to)
+            && let Some(way) = goUpAndIn(w, set, from, to, ignore)
+        {
             *to = way.m_nodes.last()?.m_pos;
             return Some(way);
         }

@@ -7,7 +7,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
-use world::{Now, World};
+use world::{Now, Order, World};
 
 const THINGS: &str = "
 GameData
@@ -52,6 +52,7 @@ Object Tank
   End
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
   End
   Behavior = PhysicsBehavior ModuleTag_02
     Mass = 50
@@ -66,10 +67,63 @@ Object Man
   TransportSlotCount = 1
   Geometry = CYLINDER
   GeometryMajorRadius = 3
+  GeometryMinorRadius = 3
   GeometryHeight = 8
   GeometryIsSmall = Yes
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Feet
+End
+Weapon Rifle
+  PrimaryDamage = 1
+  AttackRange = 80
+  AcceptableAimDelta = 5
+  DelayBetweenShots = 500
+End
+Object HeavyTank
+  KindOf = VEHICLE SELECTABLE CAN_ATTACK
+  VisionRange = 200
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 18
+  GeometryHeight = 10
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior ModuleTag_02
+    Mass = 50
+  End
+  Behavior = AIUpdateInterface ModuleTag_03
+  End
+  Locomotor = SET_NORMAL Treads
+End
+Object Rifleman
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  VisionRange = 100
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryMinorRadius = 7
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Rifle
+  End
+  Body = ActiveBody ModuleTag_01
+    MaxHealth = 100
+    InitialHealth = 100
   End
   Behavior = PhysicsBehavior ModuleTag_02
     Mass = 5
@@ -87,6 +141,7 @@ Object Truck
   GeometryHeight = 10
   Body = ActiveBody ModuleTag_01
     MaxHealth = 100
+    InitialHealth = 100
   End
   Behavior = PhysicsBehavior ModuleTag_02
     Mass = 50
@@ -107,6 +162,7 @@ Object Tunnel
   GeometryHeight = 10
   Body = StructureBody ModuleTag_01
     MaxHealth = 500
+    InitialHealth = 500
   End
   Behavior = TunnelContain ModuleTag_02
     TimeForFullHeal = 2000
@@ -121,12 +177,24 @@ Object Wall
   GeometryHeight = 20
   Body = StructureBody ModuleTag_01
     MaxHealth = 5000
+    InitialHealth = 5000
   End
 End
 ";
 const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 const IDLE: u32 = AIStateType::AI_IDLE.0 as u32;
 
+/// A flat field on which the path finder knows its way
+fn battlefield(size: Real, game: (Order, u32, usize)) -> Field {
+    let mut f = fieldOf(size, game, THINGS);
+    paths::newMap(&mut f.w);
+    f
+}
+fn build(f: &mut Field, name: &[u8], player: i32, x: Real, y: Real) -> Obj {
+    let it = f.put(name, player, x, y);
+    f.w.now(it, |w| Pathfinder_addObjectToPathfindMap(w, it));
+    it
+}
 fn at(x: Real, y: Real) -> Coord3D {
     Coord3D { x, y, z: 0.0 }
 }
@@ -149,8 +217,8 @@ fn order(f: &mut Field, units: &[Obj], does: impl FnOnce(&mut Now, &[Obj])) {
 fn a_crowd_arrives_and_nobody_stands_in_somebody_else() {
     let mut seconds = Vec::new();
     for game in [(FAST, 30, 1), (FAST, 60, 3)] {
-        let mut f = field(game, THINGS);
-        f.put(b"Wall", 0, 900.0, 900.0);
+        let mut f = battlefield(2000.0, game);
+        build(&mut f, b"Wall", 0, 900.0, 900.0);
         let tanks = block(&mut f, b"Tank", 60, (800.0, 600.0), 30.0);
         (0..30).for_each(|_| logic::update(&mut f.w));
         order(&mut f, &tanks, |w, tanks| AIGroup_groupMoveToPosition(w, tanks, &at(950.0, 1400.0), false, PLAYER));
@@ -171,11 +239,11 @@ fn a_crowd_arrives_and_nobody_stands_in_somebody_else() {
 #[test]
 fn many_attack_one_and_all_come_into_range() {
     for game in [(FAST, 30, 3), (FAST, 60, 1)] {
-        let mut f = field(game, THINGS);
+        let mut f = battlefield(2000.0, game);
         let list = f.w.the_mut::<PlayerList>();
         list.setPlayerRelationship(1, 0, Relationship::ENEMIES);
         let tanks = block(&mut f, b"Tank", 30, (400.0, 400.0), 30.0);
-        let wall = f.put(b"Wall", 0, 900.0, 1100.0);
+        let wall = build(&mut f, b"Wall", 0, 900.0, 1100.0);
         order(&mut f, &tanks, |w, tanks| AIGroup_groupAttackObject(w, tanks, wall, NO_MAX_SHOTS_LIMIT, PLAYER));
         f.until(60, "all attack", |w| {
             tanks.iter().all(|it| w[*it].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_ATTACKING) && !w[w[*it].m_ai.unwrap()].m_hasPath)
@@ -188,11 +256,29 @@ fn many_attack_one_and_all_come_into_range() {
     }
 }
 
+/// Tanks reach farther than rifles, and stop side by side where they reach. The soldiers who come behind them go around them and shoot, too.
+#[test]
+fn soldiers_go_around_their_own_tanks_to_shoot() {
+    for game in [(FAST, 30, 1), (FAST, 60, 3)] {
+        let mut f = battlefield(2000.0, game);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 0, Relationship::ENEMIES);
+        let derrick = build(&mut f, b"Tunnel", 0, 900.0, 600.0);
+        let mut all: Vec<Obj> = (0..5).map(|i| f.put(b"HeavyTank", 1, 560.0, 500.0 + 50.0 * i as Real)).collect();
+        let men: Vec<Obj> = (0..3).map(|i| f.put(b"Rifleman", 1, 480.0, 580.0 + 20.0 * i as Real)).collect();
+        all.extend(&men);
+        // Who sees it for them
+        f.put(b"Truck", 1, 900.0, 660.0);
+        logic::update(&mut f.w);
+        order(&mut f, &all, |w, all| AIGroup_groupAttackObject(w, all, derrick, NO_MAX_SHOTS_LIMIT, PLAYER));
+        f.until(40, "all shoot", |w| men.iter().all(|it| (*w[*it].getPosition() - *w[derrick].getPosition()).length() < 105.0))
+    }
+}
+
 /// Ten men go into a transport with ten places: nobody is kept out by the others at its door.
 #[test]
 fn ten_men_get_into_one_transport() {
     for game in GAMES {
-        let mut f = field(game, THINGS);
+        let mut f = battlefield(2000.0, game);
         let truck = f.put(b"Truck", 1, 600.0, 600.0);
         let men = block(&mut f, b"Man", 10, (560.0, 480.0), 8.0);
         logic::update(&mut f.w);
@@ -201,19 +287,44 @@ fn ten_men_get_into_one_transport() {
     }
 }
 
+/// Parked cars in the only passage leave a way for the path finder and too little room for a man. After some seconds he squeezes through, and does not stand there for ever. Between an enemy's cars he does not.
+#[test]
+fn nobody_stands_for_ever_before_parked_cars() {
+    for (game, relationship) in [((FAST, 30, 1), Relationship::NEUTRAL), ((FAST, 60, 3), Relationship::NEUTRAL), ((FAST, 60, 1), Relationship::ENEMIES)] {
+        let mut f = battlefield(2000.0, game);
+        f.w.the_mut::<PlayerList>().setPlayerRelationship(1, 0, relationship);
+        for x in [280.0, 920.0, 1500.0, 1700.0] {
+            build(&mut f, b"Wall", 0, x, 900.0);
+        }
+        for x in [576.0, 600.0, 624.0] {
+            f.put(b"Truck", 0, x, 900.0);
+        }
+        let man = f.put(b"Man", 1, 600.0, 700.0);
+        (0..3).for_each(|_| logic::update(&mut f.w));
+        order(&mut f, &[man], |w, men| AIGroup_groupMoveToPosition(w, men, &at(600.0, 1100.0), false, PLAYER));
+        if relationship == Relationship::NEUTRAL {
+            f.until(60, "he is through", |w| w[man].getPosition().y > 1050.0)
+        } else {
+            (0..60 * f.steps).for_each(|_| logic::update(&mut f.w));
+            assert!(f.w[man].getPosition().y < 900.0)
+        }
+    }
+}
+
 /// Whoever is sent into something that lies behind a long wall goes around it and in.
 #[test]
 fn a_man_gets_into_what_lies_far_behind_a_wall() {
     for game in [(FAST, 30, 1), (FAST, 60, 3)] {
-        let mut f = fieldOf(4000.0, game, THINGS);
+        let mut f = battlefield(4000.0, game);
         for x in 0..6 {
-            f.put(b"Wall", 0, 300.0 + 600.0 * x as Real, 2000.0);
+            build(&mut f, b"Wall", 0, 300.0 + 600.0 * x as Real, 2000.0);
         }
-        let tunnel = f.put(b"Tunnel", 1, 100.0, 2200.0);
+        let tunnel = build(&mut f, b"Tunnel", 1, 100.0, 2200.0);
         let man = f.put(b"Man", 1, 100.0, 1800.0);
         // Who sees it for him
         f.put(b"Man", 1, 150.0, 2200.0);
-        logic::update(&mut f.w);
+        // Until it has its zones
+        (0..11 * f.steps).for_each(|_| logic::update(&mut f.w));
         order(&mut f, &[man], |w, men| AIGroup_groupEnter(w, men, tunnel, PLAYER));
         f.until(400, "he is in", |w| w[man].m_containedBy == Some(tunnel))
     }
@@ -223,11 +334,10 @@ fn a_man_gets_into_what_lies_far_behind_a_wall() {
 #[test]
 fn who_comes_late_goes_on_as_the_others() {
     let begin = |threads| {
-        let mut f = field((FAST, 30, threads), THINGS);
-        f.put(b"Wall", 0, 900.0, 900.0);
+        let mut f = battlefield(2000.0, (FAST, 30, threads));
+        build(&mut f, b"Wall", 0, 900.0, 900.0);
         let (there, back) = (block(&mut f, b"Tank", 50, (700.0, 500.0), 30.0), block(&mut f, b"Man", 50, (900.0, 1200.0), 10.0));
-        let walls = [1500.0, 1600.0].map(|y| f.put(b"Wall", 0, 300.0, y));
-        paths::newMap(&mut f.w);
+        let walls = [1500.0, 1600.0].map(|y| build(&mut f, b"Wall", 0, 300.0, y));
         logic::update(&mut f.w);
         order(&mut f, &there, |w, all| AIGroup_groupMoveToPosition(w, all, &at(900.0, 1300.0), false, PLAYER));
         order(&mut f, &back, |w, all| AIGroup_groupMoveToPosition(w, all, &at(800.0, 500.0), false, PLAYER));

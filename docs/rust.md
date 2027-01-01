@@ -193,6 +193,26 @@ number, and tests run on one, three and eight, and with every batch from its end
 **Where the time of a frame goes:** `World::watch_it` begins to measure, and `w.mark("cells")` says what the time since the last mark was for. Each batch does it by itself, for its turns and for its deeds, and a new stage gets a mark of its own. `w.timed("NAME", |w| ..)` gives a part of a rule a line of its own. For each stage it says how much of it all threads could help with, for each class of modules how
 long its turns take, and for each rank how many deeds there are. `march=600` of `judge-paths` prints it. What is on one thread are the deeds (`then`) and whatever goes over all objects in a loop.
 
+`march=300 threads=1,2,4,8 runs=6` ends with a table: for each stage of each step the fastest of six runs, which do the same work, so what else the machine does falls out. 1,000 tanks on the march, natively, microseconds of a step and in brackets those on one thread:
+
+| | 1 thread | 2 threads |
+|---|--:|--:|
+| all | 5115 (255) | 3747 (261) |
+| THINK | 3397 (5) | 2340 (5) |
+| MOVE | 452 (2) | 326 (3) |
+| WAYS | 409 (0) | 316 (0) |
+| who is seen (crowd, places) | 278 (8) | 192 (8) |
+| who touches whom | 201 (2) | 182 (2) |
+| MOVE, deeds (who stands in which cell) | 91 (91) | 95 (95) |
+| sight | 79 (68) | 79 (67) |
+| cells | 68 (3) | 82 (3) |
+| THINK, deeds | 62 (20) | 56 (20) |
+| REST | 27 (27) | 28 (28) |
+| LAST | 20 (1) | 18 (1) |
+
+**A twentieth stays on one thread,** so eight could make it six times as fast. Of 4,000 tanks it is a twenty-fifth, of a fight of 1,000 against 1,000 a fifteenth. More threads than two say little here: the eight cores of that machine had as much other work.
+On a quieter one a step of 4,000 took 12.3 ms with one thread and 3.5 with eight.
+
 `FAST=1 rust/x run fight time 1000 1000`, `rust/x node fight ...` and `rust/x page fight ...` measure a frame, on `THREADS=4`.
 
 ### What is open

@@ -126,11 +126,11 @@ pub fn march(w: &mut World, scene: &Scene, last: u32, isShown: bool) -> (u64, St
     let cellSize = w.rules::<Rules>().TheGlobalData.m_partitionCellSize;
     w.put(partition::PartitionManager::new(map, cellSize, w.isExact()));
     slots::TheThingFactory_newObject.fill(logic::newObject);
-    let objects: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_containedBy.is_none()).collect();
+    let objects: Vec<Obj> = w.all::<Object>().collect();
     for object in objects {
-        // Nobody knows here who has shot it.
-        let isShot = w.now(object, |w| Object::isKindOf(w, object, KindOfType::KINDOF_PROJECTILE));
-        if isShot {
+        // Nobody knows here who has shot it, and whoever sits in something is made with it once more.
+        let isNotHere = w.now(object, |w| w[object].m_containedBy.take().is_some() || Object::isKindOf(w, object, KindOfType::KINDOF_PROJECTILE));
+        if isNotHere {
             w.now(object, |w| TheGameLogic_destroyObject(w, object));
             continue;
         }

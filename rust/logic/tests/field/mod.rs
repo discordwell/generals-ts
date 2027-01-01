@@ -16,6 +16,7 @@ pub struct Field {
     pub w: World,
     pub steps: i32,
 }
+#[allow(dead_code)] // large.rs has larger ones
 pub fn field(game: (Order, u32, usize), things: &str) -> Field {
     fieldOf(2000.0, game, things)
 }

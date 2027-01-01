@@ -6,6 +6,15 @@ The engine in Rust has all of this in the crate `large`, in files of the same na
 ([fast-order.md](fast-order.md)), so it is the same as a whole and not unit by unit. What differs on purpose: who waits for a way gets it side by side with many others, and where two of them choose the same place to shoot from the one who has waited longer gets it, and the other one chooses again. What an order counts of who goes through which gate is
 worked out anew in each frame in which somebody asks.
 
+The scenes of `judge/many.ts` in both, on the same machine: `judge/rustpaths.ts` writes the scene, `judge-paths march=3600` plays it ([rust.md](rust.md)). Rust with one thread; it comes to the same state with eight.
+
+| | frames | there, TypeScript | there, Rust | with 60 steps | ms in the middle, TypeScript | Rust |
+|---|--:|--:|--:|--:|--:|--:|
+| 1,000 of three kinds through a gap | 6,000 | 838 | 837 | 860 | 12 | 3.1 |
+| 2,000 tanks | 1,500 | 37 | 39 | 40 | 36 | 11 |
+| 4,000 tanks | 3,600 | 2,172 | 2,211 | | 54 | 12 |
+| 1,000 against 1,000, alive | 1,200 | 1,492 | 1,490 | 1,533 | 88 | 14 |
+
 ## How a game says it
 
 `GameInfo.getRules()` is `RULES_ORIGINAL` (0) or `RULES_LARGE_BATTLES` (1). `GameLogic.startNewGame` sets `Large.on` before the map loads, and the end of `GameEngine.reset` takes it back, so what a large battle has built
@@ -81,6 +90,8 @@ In the original two that touch each other stop, one asks for a new way or is sen
 - **A new way** is asked for only by who has not come nearer for two seconds with somebody at rest in front of him, once in five seconds: it leads around those who stand. Who waits in a queue goes on waiting (`isBarred`).
 - **Where ways meet** several can lock each other for ever, each before the other. As in the original who is stuck goes through others then: whoever has not come nearer for three seconds goes for one and a half through those of his side
   who are on their way too and have farther to go than he (`letsThrough`). So of a knot one is always free, and the others after him. Who waits before what he attacks does not do it.
+- **Before parked cars** (in Rust). The path finder goes by cells, so between two cars that stand there it sees a way where a soldier has no room. Whoever has not come nearer for eight seconds, and has looked for a new way meanwhile, goes for three seconds past those who stand, too (`past`), unless they
+  are enemies: with them one shuts a passage. Before that one of some 400 who were sent across a map stood for ever half way.
 - **Running over** stays a rule of the game: who can be run over is no obstacle, and only for such two, for a train and for those who carry a bomb or want to get in the touch itself is worked out as in the original.
 - **Soldiers** walk through each other in the original. Here they keep six tenths of their size apart, or a thousand of them would stand in one place and fire. A mob still swarms.
 - **On the path finder's map** each cell knows who stands in it and whose place it is, in two arrays (`PathfindCellBlock.m_posUnit`, `m_goalUnit`).

@@ -447,7 +447,9 @@ mod approach {
         if w[this].m_moveTo.m_waitingForPath {
             return true;
         }
-        let forceRepath = w[ai].m_isBlockedAndStuck || !w[ai].m_hasPath && !w[ai].m_waitingForPath;
+        // In a large battle whoever is barred by others who stand there looks for a way around them (internalMoveTo::update), and that his victim stands still is no reason not to: soldiers stood behind their own tanks for ever.
+        let isBarred = w.isOptimized() && w[this].m_moveTo.m_blockedRepathTimestamp == now;
+        let forceRepath = w[ai].m_isBlockedAndStuck || isBarred || !w[ai].m_hasPath && !w[ai].m_waitingForPath;
         // force minimum time between recomputation
         if !forceRepath && now.wrapping_sub(own(w, this).m_approachTimestamp) < frames(w, AIAttackApproachTargetState_MIN_RECOMPUTE_TIME) {
             return true;

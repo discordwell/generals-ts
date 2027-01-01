@@ -25,6 +25,9 @@ const GOING: i32 = 15;
 /// their way too and have farther to go than he, so one of them is always free.
 const LOCKED: i32 = 90;
 const THROUGH: i32 = 45;
+/// And whoever has not come nearer for so long, although he has looked for another way meanwhile, goes for so long past those who stand there, too, but no enemies: between two parked cars is a way for the path finder, and no room for him.
+const BARRED: i32 = 240;
+const PAST: i32 = 90;
 /// Who is so near to what he attacks waits behind those who shoot already, and has to.
 const SIEGE: Real = 400.0;
 /// So near to what they want to get into soldiers go through each other.
@@ -328,7 +331,9 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
     let of = |count: i32| (count as Real * k) as u32;
     let mine = &mut w[me.states].m_inCrowd;
     let isNew = mine.onWay == 0 || mine.onWay + 1 < now;
-    if isNew || left < mine.nearest - 4.0 || left > mine.nearest + 60.0 {
+    // Who has waited for another way for a moment is still where he was barred.
+    let begins = mine.onWay == 0 || mine.onWay + of(GOING) < now;
+    if begins || left < mine.nearest - 4.0 || left > mine.nearest + 60.0 {
         (mine.nearest, mine.nearestIn) = (left, now)
     }
     mine.onWay = now;
@@ -350,11 +355,16 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
     (mine.wishX, mine.wishY) = (wayX * speed, wayY * speed);
     let isLate = |frames: i32| mine.nearestIn + of(frames) < now;
     let hasNotGotOn = isLate(30);
-    if isLate(LOCKED) && (left > SIEGE || !w[this].m_isAttackPath) {
+    let (isLocked, isBarredFor) = (isLate(LOCKED), isLate(BARRED));
+    if isLocked && (left > SIEGE || !w[this].m_isAttackPath) {
         w[me.states].m_inCrowd.through = now + of(THROUGH)
     }
+    // Who attacks, too: he has a place of his own to shoot from, or he would have no way.
+    if isBarredFor {
+        w[me.states].m_inCrowd.past = now + of(PAST)
+    }
     let mine = &w[me.states].m_inCrowd;
-    let (isLocked, farOff, lastTurn) = (mine.through > now, mine.nearest, mine.turn);
+    let (isLocked, goesPast, farOff, lastTurn) = (mine.through > now, mine.past > now, mine.nearest, mine.turn);
 
     // Who counts
     let (crowd, p) = (&w.the::<Large>().crowd, w.the::<PartitionManager>());
@@ -368,7 +378,9 @@ fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near
             return;
         }
         let Some(other) = seen.it else { return };
-        if isLocked && letsThrough(w, me, farOff, seen, other) {
+        if isLocked && letsThrough(w, me, farOff, seen, other)
+            || goesPast && seen.is & ON_WAY == 0 && Object::getRelationship(w, me.it, other) != Relationship::ENEMIES
+        {
             return;
         }
         // Whoever can be run over is no obstacle.
