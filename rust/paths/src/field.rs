@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: of AIPathfind.cpp what a search writes: PathfindCellInfo, the open and the closed list, which blocks of zones it may go through. Every search that runs has a field of its own, so many can search at once, and nothing of a
 //! search is left when the next one begins.
 
-use crate::cells::{Cell, Cells};
+use crate::cells::{Cell, Cells, KeptInfo};
 use enums::ObjectID;
 use std::cell::{Cell as One, RefCell};
 use std::sync::{Mutex, PoisonError};
@@ -173,7 +173,8 @@ impl Field {
     /// Once behind each search, before anything changes in the cells
     pub fn keepInfos(&mut self, cells: &Cells) {
         if !std::mem::replace(&mut self.m_isKept, true) {
-            cells.keepBlockedByAlly(self.infos.iter().skip(1).map(|info| (info.cell(), info.m_blockedByAlly)))
+            let kept = |info: &PathfindCellInfo| KeptInfo { m_blockedByAlly: info.m_blockedByAlly, m_costSoFar: info.m_costSoFar };
+            cells.keepInfos(self.infos.iter().skip(1).map(|info| (info.cell(), kept(info))))
         }
     }
     /// What it knows of the cells
@@ -236,7 +237,8 @@ impl Field {
             self.m_infosLeft -= 1
         }
         let info = self.infos.len() as u32;
-        self.infos.push(PathfindCellInfo { m_cell: cell.0, m_x: x as u16, m_y: y as u16, m_blockedByAlly: cells.wasBlockedByAlly(cell), ..Default::default() });
+        let KeptInfo { m_blockedByAlly, m_costSoFar } = cells.keptInfo(cell);
+        self.infos.push(PathfindCellInfo { m_cell: cell.0, m_x: x as u16, m_y: y as u16, m_blockedByAlly, m_costSoFar, ..Default::default() });
         self.m_infoOf[cell.0 as usize] = info;
         Some(info)
     }
@@ -359,6 +361,7 @@ impl Viewer {
 mod tests {
     use super::*;
     use math::basetype::{ICoord2D, IRegion2D};
+    use xfer::State;
 
     /// A thread gets its memory with its first search, which is like all later ones all the same.
     #[test]
@@ -373,28 +376,36 @@ mod tests {
         }
     }
 
-    /// By the rules Original: whoever comes to a cell from another layer asks nobody for it, and goes by what an earlier search has said, as long as somebody stands there.
+    /// By the rules Original: whoever comes to a cell from another layer asks nobody for it, and goes by what an earlier search has said, as long as somebody stands there. So does a search that comes to the end of a bridge, by what it
+    /// has cost an earlier one: a tank in the last battle of the Generals Challenge had its way a frame too early.
     #[test]
     fn what_a_search_has_found_stays_where_somebody_stands() {
         let mut cells = Cells::new(true, IRegion2D { lo: ICoord2D { x: 0, y: 0 }, hi: ICoord2D { x: 9, y: 9 } });
         let (cell, mut field) = (cells.ground(1, 1), Field::default());
-        let mut isBlocked = |cells: &Cells, finds: Option<bool>| {
+        let mut says = |cells: &Cells, finds: Option<(bool, u16)>| {
             field.begin(cells);
             let info = field.allocateInfo(cells, cell, 1, 1).unwrap();
             if let Some(finds) = finds {
-                field.infoMut(info).m_blockedByAlly = finds
+                let it = field.infoMut(info);
+                (it.m_blockedByAlly, it.m_costSoFar) = finds
             }
-            let isBlocked = field.info(info).m_blockedByAlly;
+            let it = field.info(info);
+            let says = (it.m_blockedByAlly, it.m_costSoFar);
             field.keepInfos(cells);
-            isBlocked
+            says
         };
-        isBlocked(&cells, Some(true));
-        assert!(!isBlocked(&cells, None), "nobody stands there");
+        says(&cells, Some((true, 70)));
+        assert_eq!(says(&cells, None), (false, 0), "nobody stands there");
         cells.setPosUnit(cell, ObjectID(7));
-        isBlocked(&cells, Some(true));
-        assert!(isBlocked(&cells, None) && isBlocked(&cells, None));
+        says(&cells, Some((true, 70)));
+        assert_eq!([says(&cells, None), says(&cells, None)], [(true, 70); 2]);
+        let mut state = Vec::new();
+        cells.put(&mut state);
+        let mut there = Cells::default();
+        there.take(&mut &state[..]).unwrap();
+        assert_eq!(says(&there, None), (true, 70), "on another machine too");
         cells.setPosUnit(cell, ObjectID::INVALID_ID);
         cells.setPosUnit(cell, ObjectID(8));
-        assert!(!isBlocked(&cells, None), "he has gone, and another one has come")
+        assert_eq!(says(&cells, None), (false, 0), "he has gone, and another one has come")
     }
 }

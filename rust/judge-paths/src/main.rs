@@ -189,8 +189,8 @@ fn answer(file: &str, words: &[u32], rules: Arc<Rules>, show: u32, order: Order,
         w[player].m_playerType = m_playerType
     }
     let mut scene = None;
-    slots::TheThingFactory_newObject
-        .fill(|w, template, _| panic!("{} makes something by itself", text(&w.rules::<Rules>().TheThingFactory[template].m_nameString)));
+    // What a thing makes for itself, a gun on top of it, has the next number here as it had there, and is told of next.
+    slots::TheThingFactory_newObject.fill(logic::newObject);
     let mut teams = Vec::new();
     let mut counts = vec![Count::default(); QUESTIONS.len()];
     let mut shown = 0;

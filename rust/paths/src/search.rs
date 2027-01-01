@@ -131,7 +131,8 @@ impl<'a, 'w> Search<'a, 'w> {
         }
         let Some(info) = self.f.allocateInfo(self.cells(), start, at.x, at.y) else { return false };
         let total = goal.map_or(0, |(_, goal)| costToGoal(self.f.info(info), goal));
-        self.f.infoMut(info).m_totalCost = total as u16;
+        let it = self.f.infoMut(info);
+        (it.m_costSoFar, it.m_totalCost) = (0, total as u16); // start node, no cost to get here
         self.f.open(info);
         true
     }

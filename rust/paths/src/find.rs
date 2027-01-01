@@ -317,6 +317,7 @@ impl Search<'_, '_> {
         self.f.begin(cells);
         let start = self.f.allocateInfo(cells, startCell, self.start.x, self.start.y)?;
         self.f.allocateInfo(cells, goalCell, goal.x, goal.y)?;
+        self.f.infoMut(start).m_costSoFar = 0; // start node, no cost to get here
         self.f.open(start);
         self.goal = Some(goal);
 

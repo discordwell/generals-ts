@@ -24,7 +24,7 @@ use crate::seeker::Room;
 use enums::*;
 use fields::fields;
 use math::basetype::{ICoord2D, IRegion2D};
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use xfer::{Runs, State};
 
@@ -70,28 +70,36 @@ impl Cell {
     }
 }
 
-/// By the rules Original. The original keeps the info of a cell as long as something stands there, from one search to the next, and in it whether an ally stood in the way. Who comes to the cell from another layer does not look again and
-/// goes by what an earlier search has found: these are the cells where one did.
+/// By the rules Original. The original keeps the info of a cell as long as something stands there, from one search to the next, and in it what the last search that has looked at it has said.
+#[derive(Clone, Copy, PartialEq, Default, Debug)]
+pub struct KeptInfo {
+    /// An ally stood in the way. Who comes to the cell from another layer does not look again and goes by this.
+    pub m_blockedByAlly: bool,
+    /// A search block by block that comes to a bridge goes on from here with this cost, without having said what it is.
+    pub m_costSoFar: u16,
+}
+/// The cells of which one has something to say
 #[derive(Debug, Default)]
-pub struct BlockedByAlly(Mutex<BTreeSet<u32>>);
-impl BlockedByAlly {
-    fn all(&self) -> MutexGuard<'_, BTreeSet<u32>> {
+pub struct KeptInfos(Mutex<BTreeMap<u32, KeptInfo>>);
+impl KeptInfos {
+    fn all(&self) -> MutexGuard<'_, BTreeMap<u32, KeptInfo>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
-impl Clone for BlockedByAlly {
+impl Clone for KeptInfos {
     fn clone(&self) -> Self {
-        BlockedByAlly(Mutex::new(self.all().clone()))
+        KeptInfos(Mutex::new(self.all().clone()))
     }
 }
-impl State for BlockedByAlly {
+impl State for KeptInfos {
     fn put(&self, to: &mut Vec<u8>) {
-        self.all().iter().copied().collect::<Vec<u32>>().put(to)
+        self.all().iter().flat_map(|(cell, it)| [*cell, it.m_blockedByAlly as u32 | (it.m_costSoFar as u32) << 1]).collect::<Vec<u32>>().put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let mut all = Vec::<u32>::new();
         all.take(from)?;
-        *self.all() = all.into_iter().collect();
+        let info = |word: u32| KeptInfo { m_blockedByAlly: word & 1 != 0, m_costSoFar: (word >> 1) as u16 };
+        *self.all() = all.as_chunks::<2>().0.iter().map(|[cell, word]| (*cell, info(*word))).collect();
         Ok(())
     }
 }
@@ -121,7 +129,7 @@ fields! {
         /// Of how many cells the original has an info because something stands there. With its rules there are CELL_INFOS of them for these and for a search together.
         m_infos: u32, state;
         m_hasLimits: bool, state;
-        m_blockedByAlly: BlockedByAlly, state;
+        m_keptInfos: KeptInfos, state;
         /// A bit for each 16 cells of which one is another for who wants to go there than it was when the crate `large` looked last. After loading it looks at all.
         m_changed: Vec<u64>, derived;
         /// The same for whoever counts zones (`zones.rs`), which has its own time for it
@@ -311,22 +319,25 @@ impl Cells {
         let has = self.hasInfo(cell);
         self.m_infos = self.m_infos + has as u32 - had as u32;
         if self.m_hasLimits && had && !has {
-            self.m_blockedByAlly.all().remove(&cell.0);
+            self.m_keptInfos.all().remove(&cell.0);
         }
     }
     /// What the last search that has looked at this cell left in the info that it keeps
-    pub fn wasBlockedByAlly(&self, cell: Cell) -> bool {
-        self.m_hasLimits && self.hasInfo(cell) && self.m_blockedByAlly.all().contains(&cell.0)
+    pub fn keptInfo(&self, cell: Cell) -> KeptInfo {
+        if !self.m_hasLimits || !self.hasInfo(cell) {
+            return KeptInfo::default();
+        }
+        self.m_keptInfos.all().get(&cell.0).copied().unwrap_or_default()
     }
     /// A search is over: what it leaves behind in the cells that keep their infos
-    pub fn keepBlockedByAlly(&self, searched: impl Iterator<Item = (Cell, bool)>) {
+    pub fn keepInfos(&self, searched: impl Iterator<Item = (Cell, KeptInfo)>) {
         if self.m_hasLimits {
-            let mut all = self.m_blockedByAlly.all();
-            for (cell, isBlocked) in searched.filter(|it| self.hasInfo(it.0)) {
-                if isBlocked {
-                    all.insert(cell.0)
-                } else {
+            let mut all = self.m_keptInfos.all();
+            for (cell, info) in searched.filter(|it| self.hasInfo(it.0)) {
+                if info == KeptInfo::default() {
                     all.remove(&cell.0)
+                } else {
+                    all.insert(cell.0, info)
                 };
             }
         }
