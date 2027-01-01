@@ -430,6 +430,13 @@ class Visitor {
   }
 
   private async suffer(deed: Deed): Promise<void> {
+    if (deed.kind === 'press') {
+      await this.hands(robot => robot.openMenu())
+      const button = this.page!.getByRole('button', { name: new RegExp(`^(${deed.words}|Sure\\?)`) }), text = await button.textContent({ timeout: 10_000 })
+      await button.click()
+      await button.click()
+      return say({ kind: 'did', what: `presses ${text}` })
+    }
     say({ kind: 'away', why: deed.kind, seconds: 'seconds' in deed ? deed.seconds : null })
     if (deed.kind === 'reload') {
       await this.letGo()

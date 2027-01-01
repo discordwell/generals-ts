@@ -14,6 +14,8 @@ export type Deed =
   | { kind: 'close'; at: number; seconds: number | null }
   /** He closes the tab, and so many seconds later opens the address alone, without the code of the room: the start page asks him whether he wants to go back (src/browser/page/entry.ts). */
   | { kind: 'tab'; at: number; seconds: number }
+  /** He brings up the Escape menu and presses the button of the host that begins with these words, twice, since it asks "Sure?". */
+  | { kind: 'press'; at: number; words: string }
 
 export interface Guest {
   name: string

@@ -18,6 +18,7 @@
 //   --engine NAME     rust or ts stands in the link (docs/two-engines.md), with --threads N behind it. Else the usual one plays
 //   --plant KIND      a fault that the judge has to find: thrown (a guest is thrown out), stop (the program of the host stands still for three seconds), bit (one guest's game is another one by one bit)
 //   --tab 60          so many seconds after the start of the first match the host closes his tab, and comes back by the address alone
+//   --press 'End match@60'   so many seconds after it he presses this button of the Escape menu, twice. Or 'Back to@90'. More than once for several
 //   --name NAME       of the folder in build/evening: table.md, texts.md, sayings, pictures
 //   --judge           only judges what lies in that folder
 // Of several machines each has a part of the guests, and part 0 has the host:
@@ -37,7 +38,7 @@ import { type DoorOptions, TOLD } from './evening/door.ts'
 import type { GuestOptions, Saying } from './evening/guest.ts'
 import { type Came, enginesOf, type Evening, faultsOf, HEAD, loadOf, OVERFULL, partings, PLANTS, rowOf, speedOf, takeOvers, textsOf } from './evening/judge.ts'
 import type { Measured } from './evening/measure.ts'
-import { type Guest, guestsOf } from './evening/plan.ts'
+import { type Deed, type Guest, guestsOf } from './evening/plan.ts'
 import { Network } from './netns.ts'
 import { withOurMaps } from '../judge/ourmaps.ts'
 
@@ -45,7 +46,7 @@ const { values, positionals: [given = ''] } = parseArgs({
   allowPositionals: true,
   options: {
     size: { type: 'string', default: '8' }, minutes: { type: 'string', default: '6,3' }, arrive: { type: 'string', default: '60' }, draw: { type: 'string', default: '3' }, map: { type: 'string', default: 'Ring of Rivers' }, way: { type: 'string', default: 'tunnel' },
-    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
+    trouble: { type: 'string', default: '0' }, slower: { type: 'string', default: '2' }, tab: { type: 'string', default: '' }, press: { type: 'string', multiple: true, default: [] }, rooms: { type: 'string', default: 'download' }, original: { type: 'boolean', default: false }, engine: { type: 'string', default: '' }, threads: { type: 'string', default: '' }, plant: { type: 'string' }, name: { type: 'string', default: 'evening' }, judge: { type: 'boolean', default: false }, part: { type: 'string', default: '0/1' }, socket: { type: 'string' },
   },
 })
 const root = fileURLToPath(new URL('..', import.meta.url)), out = join(root, 'build/evening', values.name)
@@ -68,7 +69,11 @@ const begun = Date.now()
 const say = (text: string): void => console.log(`${((Date.now() - begun) / 1000).toFixed(0).padStart(4)}  ${text}`)
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const isServer = values.rooms === 'server'
-const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 }] }
+const HOSTS_DEEDS: Deed[] = [...(values.tab === '' ? [] : [{ kind: 'tab', at: Number(values.tab), seconds: 5 } as const]), ...values.press.map((pressed): Deed => {
+  const [words = '', at = '60'] = pressed.split('@')
+  return { kind: 'press', words, at: Number(at) }
+})]
+const HOST: Guest = { name: 'Host', about: isServer ? 'has made the room' : 'has the rooms on his computer', line: { delay: isServer ? 20 : 0, loss: 0 }, comes: 0, slower: 1, hasOldMap: false, draws: true, deeds: HOSTS_DEEDS }
 const guests = [HOST, ...guestsOf(Number(values.size), { arrive: Number(values.arrive), draw: Number(values.draw), first: Number(values.trouble) }).map(guest => guest.slower > 1 ? { ...guest, slower: Number(values.slower), about: `computer ${values.slower} times as slow` } : guest)]
 
 // What came of it
