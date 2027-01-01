@@ -22,13 +22,16 @@
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
-//   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page
+//   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
 //   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
 //   --settings best   the settings of a player who has changed none. Without it all is as in the original
 //   --enhance 324     what of the better graphics is on, whatever the card can bear (src/rust/enhance.ts)
 //   --words=-quickstart    of the game's command line
+//   --graphics upscaled    with --by-hand: chooses that in the settings there
+//   --link ADDRESS    plays a page that is handed out already, with its ticket: the download, when it was built with what tests need
+//   --room 2          --link is that of a room: chooses an army in it and says that he is ready, or begins as the host when so many are there. The next game is in the same room
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -40,13 +43,14 @@ import { openGame, type Game } from './play.ts'
 
 declare const eyes: Eyes
 declare const rust: import('../src/rust/logic.ts').RustLogic
+declare const Engine: typeof import('../src/engine/all.ts')
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '' }, rivals: { type: 'string', default: '' }, names: { type: 'boolean', default: false }, foes: { type: 'string', default: '1' },
     generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
-    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
+    draw: { type: 'string' }, rust: { type: 'string' }, settings: { type: 'string' }, graphics: { type: 'string' }, link: { type: 'string' }, room: { type: 'string' }, enhance: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
 if (!folder) throw new Error('usage: node tools/robot.ts FOLDER [options], see the head of this file')
@@ -244,20 +248,21 @@ class Robot {
 
   /** Escape ends each of the films before the menu. */
   async skipFilms(): Promise<void> {
-    for (let tries = 0; tries < 60 && !(await this.ask(() => eyes.layouts(), null)).includes('MainMenu.wnd'); tries++) {
+    for (let tries = 0; tries < 60 && !(await this.ask(() => eyes.layouts(), null)).some(name => name === 'MainMenu.wnd' || name === 'LanGameOptionsMenu.wnd'); tries++) {
       await this.wait(1, 1000)
       if (tries % 3 === 2) await this.game.page.keyboard.press('Escape', { delay: 60 })
     }
   }
 
+  private forget(): void {
+    for (const kept of [this.rallied, this.begun, this.refused, this.tried]) kept.clear()
+    this.lastAttack = this.lastBuilding = this.saving = 0
+  }
+
   /** From the main menu to the first frame of a skirmish. `game` counts them: what is chosen comes from the lists of the options. */
   async begin(army: number, game = 0): Promise<void> {
     this.name = `army ${army}`
-    this.rallied.clear()
-    this.begun.clear()
-    this.refused.clear()
-    this.tried.clear()
-    this.lastAttack = this.lastBuilding = this.saving = 0
+    this.forget()
     await this.openSkirmish()
     const chosen: string[] = []
     const wanted = options.map.split(',')[game % options.map.split(',').length]!
@@ -306,6 +311,43 @@ class Robot {
       await this.press('MainMenu.wnd:ButtonSinglePlayer', 40)
       await this.press('MainMenu.wnd:ButtonSkirmish', 60)
     }
+  }
+
+  /** In a room, before each of its games. The host waits until all are ready. */
+  async sit(army: number, people: number): Promise<void> {
+    this.name = `army ${army}`
+    this.forget()
+    const start = 'LanGameOptionsMenu.wnd:ButtonStart'
+    // It takes its time until a game that was played before is off the screen.
+    for (let tries = 0; !(await this.ask(name => eyes.window(name), start)); tries++) {
+      if (tries > 120) throw new Error(`The room does not come: ${(await this.ask(() => eyes.layouts(), null)).join(', ')}`)
+      await this.wait(1, 1000)
+    }
+    await this.wait(20, 2000)
+    const seats = (): Promise<{ mine: number; people: number; others: number; isReady: boolean; isHost: boolean }> => this.ask(() => {
+      const game = Engine.G.TheLAN!.GetMyGame(), slots = Array.from({ length: Engine.MAX_SLOTS }, (_, i) => game.getSlot(i)!).filter(slot => slot.isHuman())
+      const mine = game.getLocalSlotNum()
+      return { mine, people: slots.length, others: slots.filter(slot => slot !== game.getSlot(mine) && slot.isAccepted()).length, isReady: game.getSlot(mine)!.isAccepted(), isHost: game.amIHost() }
+    }, null)
+    const { mine, isHost } = await seats()
+    const chosen = await this.choose(`LanGameOptionsMenu.wnd:ComboBoxPlayerTemplate${mine}`, army)
+    this.say(`in the room at place ${mine}${isHost ? ', as the host' : ''}: ${chosen}`)
+    if (isHost) {
+      for (let tries = 0, now = await seats(); now.people < people || now.others < people - 1; tries++, now = await seats()) {
+        if (tries % 60 === 59) this.say(`waits: ${now.people} of ${people} are here, ${now.others} of the others ready`)
+        await this.wait(1, 1000)
+      }
+      await this.wait(1, 1500)
+    }
+    await this.shot('menu')
+    await this.press(start)
+    // The others may take a while, and whoever changes something takes everybody's yes back.
+    for (let tries = 0; !(await this.look()).isInGame || (await this.look()).isShell; tries++) {
+      if (tries > 900) throw new Error('the game in the room does not begin')
+      if (tries % 20 === 19 && (await this.ask(name => eyes.window(name), start))?.isEnabled && (isHost || !(await seats()).isReady)) await this.press(start)
+      await this.wait(1, 1000)
+    }
+    await this.untilPlaying()
   }
 
   private async untilPlaying(from = 5, isRecording = false): Promise<void> {
@@ -881,6 +923,15 @@ class Robot {
       await this.wait(2, 50)
     }
     this.fault('a saved game does not load')
+    if (options.keep) {
+      const file = await this.ask(() => {
+        const bytes = [...Engine.XferDisk.files.keys()].filter(name => /\.sav$/i.test(name)).map(name => Engine.XferDisk.files.get(name)!).at(-1)
+        let text = ''
+        for (let at = 0; bytes && at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+        return btoa(text)
+      }, null)
+      writeFileSync(join(options.out, `${this.name}-does-not-load.sav`), Buffer.from(file, 'base64'))
+    }
   }
 
   /** From the last frame through the score screen to the menu. */
@@ -888,7 +939,8 @@ class Robot {
     if (how === 'too long') {
       await this.game.page.keyboard.press('Escape', { delay: 60 })
       await this.wait(20)
-      await this.press('QuitMenu.wnd:ButtonExit', 20)
+      // Nobody saves in a room.
+      await this.press(options.room ? 'QuitNoSave.wnd:ButtonExit' : 'QuitMenu.wnd:ButtonExit', 20)
       if (await this.ask(() => eyes.window('QuitMessageBox.wnd:ButtonYes'), null)) await this.press('QuitMessageBox.wnd:ButtonYes', 20)
     } else await this.shot(how)
     for (let tries = 0; !(await this.ask(() => eyes.window('ScoreScreen.wnd:ButtonOk'), null)); tries++) {
@@ -1453,7 +1505,7 @@ mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
   ...(options.generals && { isGenerals: true }),
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
+  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust, link: options.link, graphics: options.graphics as 'upscaled' | 'original' | undefined, enhance: options.enhance, ...(options.settings === 'best' && { settings: BEST }),
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
@@ -1477,7 +1529,8 @@ try {
   else if (options.drill) await robot.drill(Number(options.armies.split(',')[0]))
   else if (options.powers) for (const army of options.armies.split(',').map(Number)) await robot.unleash(army)
   else for (const [i, army] of options.armies.split(',').map(Number).entries()) {
-    await robot.begin(army, i)
+    if (options.room) await robot.sit(army, Number(options.room))
+    else await robot.begin(army, i)
     const { how, frame } = await robot.play()
     await robot.keep(how)
     await robot.leave(how)

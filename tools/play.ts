@@ -83,8 +83,10 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   isUnlimited?: boolean
   /** Chooses the folder on the start page and presses Play there, as a player does. The options of the game then do not count. */
   isByHand?: boolean
-  /** The link of a room, from a server that is there already (tools/page.ts), with its ticket behind the #. */
-  link?: string
+  /** By hand alone: Graphics in the settings of the start page. */
+  graphics?: Settings['graphics'] | undefined
+  /** The link of a room, or the page, from a server that is there already (tools/page.ts, or the download), with its ticket behind the #. */
+  link?: string | undefined
   /** The address of its relay, when that is not beside the page. */
   line?: string
   /** A folder with maps of our own instead of those of the repository. */
@@ -319,7 +321,7 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: left }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, link, draw, rust, enhance, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, isUnlimited = false, isByHand = false, graphics, link, draw, rust, enhance, maps, models, art, onMessage = () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
   const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
@@ -359,10 +361,16 @@ export async function openGame(games: string, { browser = 'chromium', hasCard = 
   if (browser === 'chromium' && !isByHand) await page.goto(`${address}#${encodeURIComponent(JSON.stringify(start))}${ticket}`)
   else {
     // Firefox crashes at a synchronous request for a part of a file. The way of a player has none: the folder is chosen, and the worker reads its files.
-    await page.goto(String(address))
-    await page.locator('#folder').setInputFiles(resolve(games))
+    const hasGames = browser === 'chromium' && ticket !== ''
+    await page.goto(`${address}${hasGames && link ? `#${ticket}` : ''}`)
+    if (!hasGames || !link) await page.locator('#folder').setInputFiles(resolve(games))
     const play = page.locator(more.isGenerals ? '#first' : '#play')
     await play.waitFor({ timeout: 120_000 })
+    if (graphics) {
+      await page.locator('#choices').click()
+      await page.locator('select[name=graphics]').selectOption(graphics)
+      await page.locator('#settings button.main').click()
+    }
     if (isByHand) await play.click()
     else await page.evaluate(more => (window as unknown as { play(more: object): void }).play(JSON.parse(more) as object), JSON.stringify(start))
   }
