@@ -67,7 +67,7 @@ import { type BrowserName, handOutPage, WorkerPages } from './workerpage.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const out = join(root, 'build/netrobot')
-/** The dumps. They are kept when players differ. */
+/** The dumps. They are kept when players differ, and the orders of each game always. */
 const work = join(tmpdir(), `netrobot-${process.pid}`)
 const PORT = 8000
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
@@ -521,12 +521,10 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     different.push(...firstDraws(work))
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
     if (missing().length > 0) different.push(`no end: ${missing().map(who => `${who} in frame ${told[who]!.frame}`).join(', ')}`)
-    if (different.length > 0 || values.keep) {
-      const kept = join(out, fileName(name))
-      mkdirSync(kept, { recursive: true })
-      for (const file of readdirSync(work).filter(name => name.endsWith('.txt'))) copyFileSync(join(work, file), join(kept, file))
-      writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
-    }
+    const kept = join(out, fileName(name))
+    mkdirSync(kept, { recursive: true })
+    writeFileSync(join(kept, 'stream.json'), JSON.stringify({ settings: stream.settings, frames: Array.from({ length: Math.max(...told.map(({ frame }) => frame)) }, (_, i) => stream.frames[i] ?? []) }))
+    if (different.length > 0 || values.keep) for (const { name } of readdirSync(work, { withFileTypes: true }).filter(file => file.isFile())) copyFileSync(join(work, name), join(kept, name))
     return { name, scene, seconds, took, minutes, players, compared, different, relay: { processor: (after.processor - before) / 10 / span, memory: after.memory, atRest } }
   } finally {
     programs.clear()
