@@ -1,7 +1,7 @@
 // What burns, smokes, sparks and shines in this frame, as rows for the crate rust/draw (rust/draw/src/effects.rs), which draws it in the place of W3DParticleSystemManager, W3DSmudgeManager and SegLineRendererClass.
 
 import {
-  type AABoxClass, BESIDE, G, Line3DClass, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
+  type AABoxClass, BESIDE, G, GameClientRandomValueReal, Line3DClass, type Particle, type ParticleSystem, ParticlePriorityType, ParticleRows, ParticleSystemInfo_ParticleShaderType, ParticleSystemInfo_ParticleType, type RenderObjClass, type SegmentedLineClass, ShaderClass_DstBlendFuncType,
   ShaderClass_SrcBlendFuncType, type SnowManager, SurfaceClass_SurfaceDescription, type ShaderClass, type TextureClass, TextureLoader, Vector3, W3DDisplay, WW3D,
 } from '../engine/all.ts'
 
@@ -59,6 +59,14 @@ function isIn({ Center, Extent }: AABoxClass, row: number, beside: number): bool
   return Math.abs(f32[row + POS]! - Center.X) <= Extent.X + reach && Math.abs(f32[row + POS + 1]! - Center.Y) <= Extent.Y + reach && Math.abs(f32[row + POS + 2]! - Center.Z) <= Extent.Z + reach
 }
 
+/** How far hot air takes what one sees, another way in each frame, as W3DParticleSystemManager.addSmudges asks chance for it. The original has two numbers and uses one. */
+let trembled = 0
+function tremble(): number {
+  if (WW3D.Get_Frame_Time() === 0) return trembled
+  GameClientRandomValueReal(Math.fround(-0.03), Math.fround(0.03))
+  return (trembled = GameClientRandomValueReal(Math.fround(-0.06), Math.fround(0.06)))
+}
+
 const place = new Vector3()
 /** Of a tracer, which lies along its first axis */
 const ends = new Float32Array(6)
@@ -74,6 +82,8 @@ export class EffectRows {
   /** The crate has moved its particles so often as the engine had when it was told last. */
   private updates = 0
   private hasTakenBack = false
+  /** Middle and extent of what is in sight */
+  private readonly box = new Float32Array(6)
   private snows = new Float32Array(0)
   private snowTime = 0
   private readonly pictures = new Map<string, number>()
@@ -102,7 +112,8 @@ export class EffectRows {
     const pictures = this.newPictures, manager = G.TheParticleSystemManager!, gone = manager.m_goneAway
     this.newPictures = []
     manager.m_goneAway = []
-    const head = new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, this.snows.length > 0 ? 1 : 0, this.born.count, gone.length, manager.m_updates - this.updates, 0, 0, 0, ...pictures])
+    const head = new Uint32Array([MAGIC, this.frame, this.puffs.count, this.joints.count, pictures.length / 4, this.snows.length > 0 ? 1 : 0, this.born.count, gone.length, manager.m_updates - this.updates, 0, 0, 0, 0, 0, 0, 0, ...pictures])
+    new Float32Array(head.buffer).set(this.box, 9)
     this.updates = manager.m_updates
     return [head, this.puffs.used, this.joints.used, new Uint32Array(this.snows.buffer), this.born.used, new Uint32Array(gone.sort((a, b) => a - b))]
   }
@@ -126,6 +137,7 @@ export class EffectRows {
 
   /** `box` is around all that is in sight. How many particles are there, and how many of those of whose number on the screen there is a limit. */
   particles(systems: readonly ParticleSystem[], box: AABoxClass): { all: number; field: number } {
+    this.box.set([box.Center.X, box.Center.Y, box.Center.Z, box.Extent.X, box.Extent.Y, box.Extent.Z])
     // The crate that begins anew knows none of those that were given away before.
     if (!this.hasTakenBack) {
       this.hasTakenBack = true
@@ -145,13 +157,13 @@ export class EffectRows {
       if (isHot && !hasHeat) continue
       const way = isHot ? HEAT : system.getShaderType() || ADDITIVE
       const picture = isHot ? 0 : this.picture(name, null)
-      if (system.canSendAway()) {
-        const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0) | (system.isUsingStreak() ? BAND : 0)
+      if (!isHot && system.canSendAway()) {
+        const marks = (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0) | (system.isUsingStreak() ? BAND : 0)
         this.sendAway(system, (picture | (way << 16) | (marks << 24)) >>> 0)
         continue
       }
       if (system.isUsingStreak()) {
-        this.streak(system, picture | (way << 16))
+        this.streak(system, picture | (way << 16), box)
         continue
       }
       const marks = isHot ? 0 : (system.shouldBillboard() ? 0 : FLAT) | (system.m_particleType === ParticleSystemInfo_ParticleType.VOLUME_PARTICLE ? DEEP : 0)
@@ -186,6 +198,7 @@ export class EffectRows {
   private system(system: ParticleSystem, look: number, box: AABoxClass): void {
     const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
     let to = this.puffs.room(count)
+    const isHot = ((look >>> 16) & 255) === HEAT
     const { f32: from, POS, SIZE, SHOWN, ANGLE_Z, ANGULAR_RATE_Z, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.puffs, turns = this.frames * TURN
     for (let p = system.getFirstParticle(), left = count; p && left > 0; p = p.m_systemNext, left--) {
       const row = p.m_row
@@ -208,36 +221,33 @@ export class EffectRows {
       u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
       u32[to + 9] = ((from[row + ANGLE_Z]! * TURN) & 0xffff) | (p.m_particleUpTowardsEmitter ? 0 : (from[row + ANGULAR_RATE_Z]! * turns) << 16)
       u32[to + 10] = look
-      u32[to + 11] = 0
+      f32[to + 11] = isHot && isIn(box, row, 0) ? tremble() : 0
       to += ROW
     }
   }
 
   /** `StreakRendererClass.RenderStreak`: a band from particle to particle, as broad as they are, on which the picture lies there and back. */
-  private streak(system: ParticleSystem, look: number): void {
-    const count = Math.min(system.getParticleCount(), MOST_PARTICLES)
-    if (count < 2) return
-    let to = this.joints.room(count)
+  private streak(system: ParticleSystem, look: number, box: AABoxClass): void {
+    const points: Particle[] = []
+    for (let p = system.getFirstParticle(); p && points.length < MOST_PARTICLES; p = p.m_systemNext) if (isIn(box, p.m_row, 0)) points.push(p)
+    if (points.length < 2) return
+    let to = this.joints.room(points.length)
     const { f32: from, POS, SIZE, SHOWN, ALPHA, COLOR } = ParticleRows, { f32, u32 } = this.joints
-    let p = system.getFirstParticle()
-    for (let i = 0; i < count && p; i++, to += ROW) {
-      const row = p.m_row, next = p.m_systemNext
+    for (let i = 0; i < points.length; i++, to += ROW) {
+      const row = points[i]!.m_row
       f32[to] = from[row + POS]!
       f32[to + 1] = from[row + POS + 1]!
       f32[to + 2] = from[row + POS + 2]!
       f32[to + 3] = 2 * from[row + SIZE]!
       f32[to + 4] = from[row + POS]! - from[row + SHOWN]!
-      from[row + SHOWN] = from[row + POS]!
       f32[to + 5] = from[row + POS + 1]! - from[row + SHOWN + 1]!
-      from[row + SHOWN + 1] = from[row + POS + 1]!
       f32[to + 6] = from[row + POS + 2]! - from[row + SHOWN + 2]!
-      from[row + SHOWN + 2] = from[row + POS + 2]!
-      f32[to + 7] = i > 0 && i < count - 1 ? next!.getPersonality() & 1 : 0
+      for (let k = 0; k < 3; k++) from[row + SHOWN + k] = from[row + POS + k]!
+      f32[to + 7] = i > 0 && i < points.length - 1 ? points[i + 1]!.getPersonality() & 1 : 0
       u32[to + 8] = colourOf(from[row + COLOR]!, from[row + COLOR + 1]!, from[row + COLOR + 2]!, from[row + ALPHA]!)
       f32[to + 9] = 0
       u32[to + 10] = look | (i === 0 ? BEGINS << 24 : 0)
       u32[to + 11] = 0
-      p = next
     }
   }
 

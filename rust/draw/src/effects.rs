@@ -11,7 +11,7 @@ use crate::format::{Plain, rows};
 use crate::gl;
 use crate::particle::{Particle, Particles};
 use crate::pose::{Vector, add, cross, dot};
-use crate::scene::View;
+use crate::scene::{Item, View};
 use crate::shader::{self, GLOWS, Program, Traits};
 use crate::store::Skin;
 
@@ -34,7 +34,10 @@ pub struct EffectsHead {
     pub gone: u32,
     /// So many frames of the logic have moved the particles since the block before.
     pub steps: u32,
-    pub spare: [u32; 3],
+    /// A box around all that is in sight. No trail goes through points beside it: they are left out, as in the original.
+    pub middle: Vector,
+    pub extent: Vector,
+    pub spare: u32,
 }
 impl Plain for EffectsHead {}
 
@@ -72,7 +75,8 @@ pub struct Puff {
     pub way: u8,
     /// `FLAT`, `DEEP`
     pub marks: u8,
-    pub spare: u32,
+    /// Of `HEAT`: how far away it takes what it shows, as a part of its size. Another number in each frame of the logic
+    pub tremble: f32,
 }
 impl Plain for Puff {}
 
@@ -374,7 +378,6 @@ pub struct Effects {
     pub joints: Vec<Joint>,
     pub snow: Option<Snow>,
     pub particles: Particles,
-    frame: u32,
     /// Sine and cosine
     turns: Vec<[f32; 2]>,
     programs: Option<[Program; 5]>,
@@ -390,6 +393,8 @@ pub struct Effects {
     /// How far each one is from the camera, then its number
     order: Vec<u64>,
     sorted: Vec<Quad>,
+    /// Where each run ends. Behind each there is glass, or none.
+    runs: Vec<usize>,
 }
 
 impl Default for Effects {
@@ -401,7 +406,6 @@ impl Default for Effects {
             joints: Vec::new(),
             snow: None,
             particles: Particles::default(),
-            frame: 0,
             turns,
             programs: None,
             array: 0,
@@ -412,6 +416,7 @@ impl Default for Effects {
             quads: Vec::new(),
             order: Vec::new(),
             sorted: Vec::new(),
+            runs: Vec::new(),
         }
     }
 }
@@ -485,12 +490,11 @@ impl Effects {
         let (born, rest) = rows::<Particle>(rest, head.born as usize)?;
         self.snow = snows.first().copied();
         self.particles.go_on(head.steps, rest.get(..head.gone as usize)?, born);
-        self.frame = head.frame;
         self.puffs.clear();
         self.puffs.extend_from_slice(puffs);
         self.joints.clear();
         self.joints.extend_from_slice(joints);
-        self.particles.show(head.steps, &mut self.puffs, &mut self.joints);
+        self.particles.show(head.steps, [head.middle, head.extent], &mut self.puffs, &mut self.joints);
         Some(())
     }
 
@@ -498,21 +502,50 @@ impl Effects {
         self.puffs.is_empty() && self.joints.is_empty() && self.snow.is_none()
     }
 
-    /// Behind all else of the world: what one sees through, from the back to the front, writes no depth.
-    pub fn draw(&mut self, view: &View, planes: &[[f32; 4]; 6], light: &Light) {
+    /// All that is in sight goes where it is in this picture, and into the order from the back to the front. `glass` stands in this order already; what of it has to be drawn between two runs of effects gets the number of the first one.
+    pub fn choose(&mut self, view: &View, planes: &[[f32; 4]; 6], wide: f32, glass: &mut [Item]) {
         self.quads.clear();
         self.order.clear();
         let mut sight = Sight { view, planes, levels: &self.pictures.levels, quads: &mut self.quads, order: &mut self.order };
-        for (number, puff) in self.puffs.iter().enumerate() {
-            if puff.way == HEAT {
-                heat(&mut sight, puff, self.frame.wrapping_mul(0x9e37_79b1).wrapping_add(number as u32))
-            } else {
-                picture(&mut sight, puff, &self.turns)
-            }
+        for puff in &self.puffs {
+            if puff.way == HEAT { heat(&mut sight, puff) } else { picture(&mut sight, puff, &self.turns) }
         }
         for band in self.joints.chunk_by(|_, next| next.marks & BEGINS == 0).filter(|band| band.len() > 1) {
             strip(&mut sight, band);
         }
+        self.order.sort_unstable();
+        self.sorted.clear();
+        self.sorted.extend(self.order.iter().map(|&at| self.quads[at as u32 as usize].1));
+        self.weave(view, wide, glass);
+    }
+
+    /// Effects stay in one run until one of them lies over glass that comes behind the run.
+    fn weave(&mut self, view: &View, wide: f32, glass: &mut [Item]) {
+        self.runs.clear();
+        let mut next = 0;
+        // The first piece of glass behind the run at hand
+        let mut waits = 0;
+        for (at, &key) in self.order.iter().enumerate() {
+            let first = (key >> 32) as u32;
+            if first == 0 {
+                continue; // It writes depth, and comes before all glass.
+            }
+            let depth = f32::from_bits(!first & 0x7fff_ffff);
+            while next < glass.len() && (first == u32::MAX || glass[next].depth >= depth) {
+                glass[next].run = self.runs.len() as u32;
+                next += 1;
+            }
+            if waits < next && glass[waits..next].iter().any(|item| lies_over(&self.sorted[at], view, wide, item.place)) {
+                self.runs.push(at);
+                waits = next;
+            }
+        }
+        glass[next..].iter_mut().for_each(|item| item.run = self.runs.len() as u32);
+        self.runs.push(self.order.len());
+    }
+
+    /// Behind all else of the world: what one sees through writes no depth. So many runs there are, each with the glass behind it.
+    pub fn begin(&mut self, view: &View, planes: &[[f32; 4]; 6]) -> usize {
         if self.pictures.layers == 0 {
             gl::begin_target();
             self.pictures.grow(32);
@@ -524,13 +557,19 @@ impl Effects {
         if let Some(snow) = self.snow {
             self.draw_snow(&snow, view, planes);
         }
-        if self.quads.is_empty() {
-            return;
+        if self.array == 0 {
+            self.array = gl::create_vertex_array();
+            self.buffer = gl::create_buffer();
+            gl::bind_vertex_array(self.array);
+            for index in 0..8 {
+                gl::enable_vertex_attrib_array(index);
+                gl::vertex_attrib_divisor(index, 1);
+            }
         }
-        self.order.sort_unstable();
-        self.sorted.clear();
-        self.sorted.extend(self.order.iter().map(|&at| self.quads[at as u32 as usize].1));
-        self.draw_sorted(view, light);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffer);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.sorted[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.sorted);
+        self.runs.len()
     }
 
     /// `W3DSnowManager::render`: all blocks of flakes that the camera may see, in one call.
@@ -586,34 +625,32 @@ impl Effects {
         gl::depth_mask(1);
     }
 
-    fn draw_sorted(&mut self, view: &View, light: &Light) {
-        if self.array == 0 {
-            self.array = gl::create_vertex_array();
-            self.buffer = gl::create_buffer();
-            gl::bind_vertex_array(self.array);
-            for index in 0..8 {
-                gl::enable_vertex_attrib_array(index);
-                gl::vertex_attrib_divisor(index, 1);
-            }
+    /// `is_rich`: what glows goes into a picture of its own too.
+    pub fn draw_run(&mut self, run: usize, is_rich: bool, view: &View, light: &Light) {
+        let range = if run == 0 { 0 } else { self.runs[run - 1] }..self.runs[run];
+        if range.is_empty() {
+            return;
         }
         gl::bind_vertex_array(self.array);
         gl::bind_buffer(gl::ARRAY_BUFFER, self.buffer);
-        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.sorted[..]) as u32, gl::STREAM_DRAW);
-        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.sorted);
+        gl::active_texture(gl::TEXTURE0 + shader::SKIN);
+        gl::bind_texture(gl::TEXTURE_2D_ARRAY, self.pictures.texture);
+        gl::disable(gl::CULL_FACE);
+        gl::depth_func(gl::LEQUAL);
         let programs = self.programs.get_or_insert_with(|| {
             [(PIXEL, 0, false, false), (PIXEL, 0, false, true), (PIXEL, GLOWS, false, false), (PIXEL, GLOWS, false, true), (HEAT_PIXEL, 0, true, false)]
                 .map(|(pixel, traits, is_heat, is_test)| program(pixel, traits, is_heat, is_test))
         });
-        let rich = if light.begin_glow() { 2 } else { 0 };
-
-        let mut first = 0;
-        for same in self.order.chunk_by(|&a, &b| self.quads[a as u32 as usize].0 == self.quads[b as u32 as usize].0) {
+        let rich = if is_rich { 2 } else { 0 };
+        let mut first = range.start as u32;
+        for same in self.order[range].chunk_by(|&a, &b| self.quads[a as u32 as usize].0 == self.quads[b as u32 as usize].0) {
             let way = self.quads[same[0] as u32 as usize].0;
             gl::depth_mask((way == Way::Test) as u32);
             let (program, [source, target]) = match way {
                 Way::Test => (&programs[1 + rich], [gl::ONE, gl::ZERO]),
                 Way::Blend => (&programs[rich], [gl::ONE, gl::ONE_MINUS_SRC_ALPHA]),
                 Way::Multiply => (&programs[rich], [gl::ZERO, gl::SRC_COLOR]),
+                // The last of all, behind the last run and its glass
                 Way::Heat => {
                     light.end_glow();
                     light.read(|| keep_behind(&mut self.behind, &mut self.behind_size, view));
@@ -626,9 +663,18 @@ impl Effects {
             gl::draw_arrays_instanced(gl::TRIANGLES, 0, 6, same.len() as u32);
             first += same.len() as u32;
         }
-        light.end_glow();
         gl::depth_mask(1);
     }
+}
+
+/// Whether both circles meet on the picture: that around a quad, and one of `Item::place`.
+fn lies_over(quad: &Quad, view: &View, wide: f32, [x, y, radius]: [f32; 3]) -> bool {
+    let middle = times(add(quad.from, quad.to), 0.5);
+    let [at_x, at_y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
+    let length = |a: Vector| dot(a, a).sqrt();
+    let (from, to) = (length(quad.from_half), length(quad.to_half));
+    let reach = radius + (0.5 * length(minus(quad.to, quad.from)) + if from > to { from } else { to }) * wide / depth;
+    (at_x / depth - x).abs() < reach && (at_y / depth - y).abs() < reach
 }
 
 /// Points the attributes to the quads from this one on.
@@ -712,8 +758,8 @@ fn picture(sight: &mut Sight, puff: &Puff, turns: &[[f32; 2]]) {
     }
 }
 
-/// `W3DSmudgeManager::render`. `chance` says where it takes what it shows, another place in each frame of the logic.
-fn heat(sight: &mut Sight, puff: &Puff, chance: u32) {
+/// `W3DSmudgeManager::render`
+fn heat(sight: &mut Sight, puff: &Puff) {
     let left = sight.view.phase - 1.0;
     let half = 0.5 * (puff.size + puff.growth * left);
     let place = add(puff.place, times(puff.step, left));
@@ -727,10 +773,8 @@ fn heat(sight: &mut Sight, puff: &Puff, chance: u32) {
         [row[0] * place[0] + row[1] * place[1] + row[2] * place[2] + row[3], row[0] * way[0] + row[1] * way[1] + row[2] * way[2]].map(|k| k / depth)
     };
     let ([x, wide], [y, high]) = (on_screen(&camera[0], right), on_screen(&camera[1], up));
-    let chance = (chance ^ chance >> 15).wrapping_mul(0x85eb_ca77);
-    let tremble = ((chance ^ chance >> 13) & 0xffff) as f32 / 65535.0 * 0.12 - 0.06;
     // Not where it would show what is beside the picture. Both ways take the same number, as in the original.
-    let shift = |at: f32, reach: f32, size: i32| if at.abs() + reach.abs() > 1.0 { 0.0 } else { tremble * reach * size as f32 };
+    let shift = |at: f32, reach: f32, size: i32| if at.abs() + reach.abs() > 1.0 { 0.0 } else { puff.tremble * reach * size as f32 };
     let along = [shift(x, wide, viewport[2]), -shift(y, high, viewport[3])];
     let colour = [0xff, 0xee, 0xdd, puff.colour[3]];
     sight.push(Way::Heat, depth, Quad { from: add(place, up), to: minus(place, up), from_half: right, to_half: right, along, colours: [colour; 2], look: 0 });
@@ -805,6 +849,24 @@ mod tests {
         effects
     }
 
+    /// With glass at these places and depths. Behind which run each one comes.
+    fn draw(effects: &mut Effects, phase: f32, glass: &[(f32, f32)]) -> Vec<u32> {
+        let (view, planes) = view(phase);
+        let mut items: Vec<Item> = glass
+            .iter()
+            .map(|&(x, depth)| {
+                let mut item = Item::default();
+                (item.place, item.depth) = ([0.01 * x / depth, 0.0, 0.01 * 5.0 / depth], depth);
+                item
+            })
+            .collect();
+        effects.choose(&view, &planes, 0.01, &mut items);
+        for run in 0..effects.begin(&view, &planes) {
+            effects.draw_run(run, false, &view, &Light::default());
+        }
+        items.iter().map(|item| item.run).collect()
+    }
+
     #[test]
     fn from_the_back_to_the_front_and_on_their_way() {
         let puff = |x: f32, z: f32, way: u8| Puff { place: [x, 0.0, z], step: [2.0, 0.0, 0.0], size: 10.0, way, ..Puff::default() };
@@ -812,8 +874,7 @@ mod tests {
             &[puff(1.0, 50.0, ADD), puff(2.0, 10.0, ALPHA), puff(3.0, 30.0, ADD), puff(500.0, 0.0, ADD), puff(4.0, 80.0, ALPHA_TEST), puff(5.0, 0.0, HEAT)],
             &[],
         );
-        let (view, planes) = view(0.5);
-        effects.draw(&view, &planes, &Light::default());
+        draw(&mut effects, 0.5, &[]);
         // What is tested first, then the farthest; the one outside stays away; each half a step before its place.
         let places: Vec<f32> = effects.sorted.iter().map(|quad| 0.5 * (quad.from[0] + quad.to[0])).collect();
         assert_eq!(places, [3.0, 1.0, 2.0, 0.0, 4.0]);
@@ -822,11 +883,22 @@ mod tests {
     }
 
     #[test]
+    fn glass_lies_over_what_is_behind_it_and_under_what_is_before_it() {
+        let puff = |x: f32, z: f32| Puff { place: [x, 0.0, z], size: 10.0, way: ALPHA, ..Puff::default() };
+        let mut effects = effects(&[puff(0.0, 10.0), puff(1.0, 30.0), puff(50.0, 40.0)], &[]);
+        // The first one lies between the first two puffs, the second one beside all of them, the last one before them.
+        assert_eq!(draw(&mut effects, 1.0, &[(0.0, 80.0), (-50.0, 65.0), (50.0, 50.0)]), [0, 1, 1]);
+        assert_eq!(effects.runs, [1, 3]);
+        // Nothing lies over it: one call for all.
+        assert_eq!(draw(&mut effects, 1.0, &[(-50.0, 95.0), (-30.0, 80.0)]), [0, 0]);
+        assert_eq!(effects.runs, [3]);
+    }
+
+    #[test]
     fn a_band_has_no_gaps() {
         let joint = |x: f32, y: f32, marks: u8| Joint { place: [x, y, 0.0], width: 2.0, way: ADD, marks, ..Joint::default() };
         let mut effects = effects(&[], &[joint(0.0, 0.0, BEGINS), joint(10.0, 0.0, 0), joint(20.0, 10.0, 0), joint(50.0, 0.0, BEGINS), joint(60.0, 0.0, 0)]);
-        let (view, planes) = view(1.0);
-        effects.draw(&view, &planes, &Light::default());
+        draw(&mut effects, 1.0, &[]);
         assert_eq!(effects.quads.len(), 3);
         let (first, second) = (effects.quads[0].1, effects.quads[1].1);
         assert_eq!((first.to, first.to_half), (second.from, second.from_half));

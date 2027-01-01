@@ -8,6 +8,7 @@
 //        --stops 40,60  a picture after so many frames, and after so many more
 //        --zoom 1,0.4   from how far each of them is seen; 1 is as far as a player gets
 //        --shroud       the map stays dark where the first player sees nothing
+//        --exact        every frame is drawn, three times as slow. Then smoke and fire are the same in both too, until somebody asks chance in one page alone: the last words of each line say so
 //        --do CODE      in both engines before the first picture, where Engine is all of src/engine/all.ts and G its globals
 //
 // For each picture NUMBER-usual.png, NUMBER-new.png and NUMBER-difference.png, eight times as strong, how much they differ, and whether frame and checksum of both games are the same.
@@ -23,7 +24,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     map: { type: 'string' }, scene: { type: 'string', default: 'armies' }, units: { type: 'string', default: '60' }, town: { type: 'boolean', default: false }, hour: { type: 'string' }, stops: { type: 'string', default: '40,60,120' }, zoom: { type: 'string', default: '1,0.4' },
-    shroud: { type: 'boolean', default: false }, do: { type: 'string' }, out: { type: 'string', default: 'build/held' }, size: { type: 'string', default: '1024x768' },
+    shroud: { type: 'boolean', default: false }, exact: { type: 'boolean', default: false }, do: { type: 'string' }, out: { type: 'string', default: 'build/held' }, size: { type: 'string', default: '1024x768' },
   },
 })
 const [folder] = positionals
@@ -58,8 +59,8 @@ const open = (draw: string): Promise<Game> => openGame(folder, {
 const sleep = (milliseconds: number): Promise<void> => new Promise(done => setTimeout(done, milliseconds))
 const games = await Promise.all([open('old'), open('new')])
 const both = <T>(code: string): Promise<T[]> => Promise.all(games.map(game => game.evaluate<T>(code)))
-/** So many frames of the game; only the last ones are drawn. */
-const rounds = (count: number): Promise<unknown> => both(`{ const display = Engine.G.TheDisplay, { DRAW } = display; for (let i = 0; i < ${count}; i++) { display.DRAW = i < ${count - 6} ? () => {} : DRAW; passes(); Engine.G.TheGameEngine.update() } }`)
+/** So many frames of the game; only the last ones are drawn, if it need not be exact. */
+const rounds = (count: number): Promise<unknown> => both(`{ const display = Engine.G.TheDisplay, { DRAW } = display; for (let i = 0; i < ${count}; i++) { display.DRAW = i < ${values.exact ? 0 : count - 6} ? () => {} : DRAW; passes(); Engine.G.TheGameEngine.update() } }`)
 
 /** Until the worker that draws shows the last tape whole. */
 async function settled(): Promise<void> {
@@ -108,6 +109,10 @@ try {
   // The new one runs a frame before it draws, the usual one behind that, and it moves the camera between two frames. And until both have begun: one may have done a frame more by now.
   await both('Object.assign(Engine.FramePacer.prototype, { isLogicFirst: () => false, movesCamera: () => false })')
   await both('for (let i = 0; i < 200 && Engine.G.TheGameLogic.getFrame() < 20; i++) { passes(); Engine.G.TheGameEngine.update() } Engine.W3DDisplayFile.syncTime = 5000')
+  // So that both have the same particles and ask chance alike: the game leaves smoke out when pictures come slowly, and does it with each page for itself; where there are too many, the oldest go, and who is older depends on the
+  // order in which others die; and with ?draw=new those beside the picture raise no dust.
+  await both(`{ const { G } = Engine; G.TheWritableGlobalData.m_enableDynamicLOD = false; G.TheGameLODManager.setDynamicLODLevel(Engine.DynamicGameLODLevel.DYNAMIC_GAME_LOD_VERY_HIGH); G.TheWritableGlobalData.m_maxParticleCount = 1e6
+    Engine.Outside.prototype.has = () => false; for (const system of G.TheParticleSystemManager.getAllParticleSystems()) system.destroy() }`)
   if (values.hour) await both(`{ const hour = ${1 + ['morning', 'afternoon', 'evening', 'night'].indexOf(values.hour)}; Engine.G.TheWritableGlobalData.setTimeOfDay(hour); Engine.G.TheGameClient.setTimeOfDay(hour) }`)
   await both(`{ const { G } = Engine; globalThis.many = (${placeMany})(Engine, { scene: '${values.scene}', count: ${values.units}, kinds: [] }, (${kindsOf})(Engine)); ${values.town ? `(${placeTown})()` : ''}
     ;${values.shroud ? '' : 'G.ThePartitionManager.revealMapForPlayerPermanently(G.ThePlayerList.getLocalPlayer().getPlayerIndex())'} }`)

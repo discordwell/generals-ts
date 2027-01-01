@@ -27,6 +27,7 @@ export class CrateRows implements Rows {
   readonly models: CrateModels
   private readonly writer: RowWriter
   private readonly effects: EffectRows
+  private hasEffects = false
   private scene: RTS3DScene | null = null
   private readonly taken: RenderObjClass[] = []
   private readonly animations: number[] = []
@@ -121,8 +122,12 @@ export class CrateRows implements Rows {
 
   turn(stage: (typeof Stage)[keyof typeof Stage]): void {
     if (stage === Stage.EFFECTS) {
-      if (this.effects.isEmpty) return
-      if (!isMirror()) this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
+      const { isEmpty } = this.effects
+      if (isEmpty && !this.hasEffects) return // Once it is told that none are left.
+      if (!isMirror()) {
+        this.tape.tellCrate(TELL.EFFECTS, 0, ...this.effects.end())
+        this.hasEffects = !isEmpty
+      }
     } else if (isMirror() || stage === Stage.GROUND || this.taken.length === 0) return
     this.tape.turn(stage, WW3D.Get_Sync_Time())
   }

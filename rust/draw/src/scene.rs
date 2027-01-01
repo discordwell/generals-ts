@@ -122,11 +122,13 @@ impl Runs {
 }
 
 /// Something that has to be drawn after what stands behind it.
-#[derive(Clone, Copy)]
-struct Item {
+#[derive(Clone, Copy, Default)]
+pub struct Item {
     /// Middle and radius of what it covers of the picture, whose sides are at -1 and 1; then how far it is from the camera
-    place: [f32; 3],
-    depth: f32,
+    pub place: [f32; 3],
+    pub depth: f32,
+    /// Behind which run of the effects it comes: `Effects::weave`
+    pub run: u32,
     turn: u32,
     level: u32,
     /// How many others have to be there before: `layers`
@@ -526,11 +528,22 @@ impl Scene {
                 self.draw_stages(&[Stage::Levels], |_| true, false);
                 self.draw_veiled();
                 self.draw_glowing();
-                self.draw_sorted();
+                if self.effects.is_empty() {
+                    self.draw_sorted(0);
+                }
                 self.is_glowing = false;
                 self.light.end_glow();
             }
-            Part::Effects => self.effects.draw(&self.view, &self.planes, &self.light),
+            Part::Effects => {
+                let runs = self.effects.begin(&self.view, &self.planes);
+                self.is_glowing = self.light.begin_glow();
+                for run in 0..runs {
+                    self.effects.draw_run(run, self.is_glowing, &self.view, &self.light);
+                    self.draw_sorted(run as u32);
+                }
+                self.is_glowing = false;
+                self.light.end_glow();
+            }
         }
         gl::depth_mask(1);
         gl::disable(gl::BLEND);
@@ -744,11 +757,13 @@ impl Scene {
         }
     }
 
-    fn draw_sorted(&mut self) {
+    /// Glass, lamps and flames that come behind this run of the effects
+    fn draw_sorted(&mut self, run: u32) {
         let mut state = State::default();
-        let mut first = self.visible;
         let items = std::mem::take(&mut self.items);
-        for same in items.chunk_by(|a, b| (a.layer, a.turn, a.level) == (b.layer, b.turn, b.level)) {
+        let range = items.partition_point(|item| item.run < run)..items.partition_point(|item| item.run <= run);
+        let mut first = self.visible + range.start;
+        for same in items[range].chunk_by(|a, b| (a.layer, a.turn, a.level) == (b.layer, b.turn, b.level)) {
             let Turn { look, model, batch } = self.turns[same[0].turn as usize];
             self.draw_run(&mut state, &look, model, batch, same[0].level as usize, false, Run { first: first as u32, count: same.len() as u32 });
             first += same.len();
@@ -814,7 +829,7 @@ impl Scene {
                         );
                         let [x, y, _, depth] = view.camera.map(|row| dot([row[0], row[1], row[2]], middle) + row[3]);
                         let radius = ball[3] * unit.scale * wide / depth;
-                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, layer: 0, instance });
+                        self.items.push(Item { place: [x / depth, y / depth, radius], depth, turn, level: level as u32, run: 0, layer: 0, instance });
                     }
                 }
                 let runs = in_levels(first, &mut self.instances, &mut self.later);
@@ -826,7 +841,8 @@ impl Scene {
         self.visible = self.instances.len();
         self.items.sort_by(|a, b| b.depth.total_cmp(&a.depth).then(a.turn.cmp(&b.turn)));
         layers(&mut self.items, &mut self.board);
-        self.items.sort_by_key(|item| (item.layer, item.turn, item.level));
+        self.effects.choose(view, planes, wide, &mut self.items);
+        self.items.sort_by_key(|item| (item.run, item.layer, item.turn, item.level));
         self.instances.extend(self.items.iter().map(|item| item.instance));
 
         self.casters.clear();

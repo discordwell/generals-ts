@@ -195,7 +195,7 @@ impl Particle {
             picture: self.look as u16,
             way: self.way(),
             marks: (self.look >> 24) as u8,
-            spare: 0,
+            tremble: 0.0,
         }
     }
 }
@@ -255,8 +255,8 @@ impl Particles {
         self.crowds.extend(born.iter().filter(|particle| particle.is_in_crowd != 0).map(|particle| (particle.system, 1)));
     }
 
-    /// Adds how they look now, `steps` after the last time.
-    pub fn show(&mut self, steps: u32, puffs: &mut Vec<Puff>, joints: &mut Vec<Joint>) {
+    /// Adds how they look now, `steps` after the last time. Of bands only what is in the box counts, whose middle and extent this is (`W3DParticleSystemManager::doParticles`): so they end there, or take a short cut.
+    pub fn show(&mut self, steps: u32, [middle, extent]: [Vector; 2], puffs: &mut Vec<Puff>, joints: &mut Vec<Joint>) {
         self.bands.clear();
         self.crowds.retain(|_, shown| std::mem::take(shown) > 0);
         for (at, particle) in self.list.iter().enumerate() {
@@ -266,7 +266,11 @@ impl Particles {
                     continue;
                 }
             }
-            if particle.is_of_band() { self.bands.push((particle.system, at as u32)) } else { puffs.push(particle.puff(steps)) }
+            if !particle.is_of_band() {
+                puffs.push(particle.puff(steps));
+            } else if (0..3).all(|k| (particle.place[k] - middle[k]).abs() <= extent[k] + particle.size) {
+                self.bands.push((particle.system, at as u32));
+            }
         }
         self.bands.sort_unstable();
         // `StreakRendererClass::RenderStreak`: as broad as they are, and the picture lies on it there and back.
@@ -313,9 +317,20 @@ mod tests {
         all.go_on(2, &[3, 4], &[one(6, 1)]);
         assert_eq!(all.list.iter().map(|particle| (particle.number, particle.left)).collect::<Vec<_>>(), [(1, 1), (2, NEVER), (6, 1)]);
         let (mut puffs, mut joints) = (Vec::new(), Vec::new());
-        all.show(2, &mut puffs, &mut joints);
+        all.show(2, [[0.0; 3]; 2], &mut puffs, &mut joints);
         assert_eq!((puffs[0].place, puffs[0].step, puffs[0].size, puffs[0].growth), ([0.75, 0.0, -2.5], [0.75, 0.0, -2.5], 3.0, 2.0));
         assert!(joints.is_empty());
+    }
+
+    #[test]
+    fn a_trail_leaves_out_what_is_out_of_sight() {
+        let point =
+            |number: u32, x: f32| Particle { number, left: 9, system: 7, look: (BAND as u32) << 24, place: [x, 0.0, 0.0], size: 1.0, ..Particle::default() };
+        let mut all = Particles::default();
+        all.go_on(0, &[], &[point(1, 0.0), point(2, 500.0), point(3, 20.0), point(4, 101.0)]);
+        let (mut puffs, mut joints) = (Vec::new(), Vec::new());
+        all.show(0, [[0.0; 3], [100.0; 3]], &mut puffs, &mut joints);
+        assert_eq!(joints.iter().map(|joint| joint.place[0]).collect::<Vec<_>>(), [0.0, 20.0, 101.0]);
     }
 
     #[test]
