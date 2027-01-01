@@ -242,6 +242,8 @@ async function run(): Promise<void> {
     }
     const isThere = new Set<number>()
     let overAt = Infinity
+    // The host is at the score first, and the others see the end so much later.
+    const later = isServer ? 1000 * Number(values.late) : 0
     const come = (number: number, address: string): void => {
       isThere.add(number)
       const guest = guests[number]!, line = mine.indexOf(number), early = guests.filter(({ comes }) => comes !== null).length
@@ -269,7 +271,7 @@ async function run(): Promise<void> {
           say('the host\'s program is killed, and started again after three seconds')
           for (const pid of [...below(program!.pid!).reverse(), program!.pid!]) spawnSync('sudo', ['-n', 'kill', '-KILL', String(pid)])
           setTimeout(() => void (program = startHost(work, enter, values.way === 'tunnel' ? `https://${NAME}` : '', address => child.stdin!.write(`${address}\n`))), 3000)
-        } else if (saying.kind === 'over' && saying.game === matches.length) overAt = Date.now() + 30_000
+        } else if (saying.kind === 'over' && saying.game === matches.length) overAt = Date.now() + 30_000 + later
         else if (saying.kind === 'text' && saying.text.where === 'page, note' && /^Damaged|does not start/.test(saying.text.text)) {
           say(`THERE IS NO EVENING WITHOUT A HOST: his page says "${saying.text.text}"`)
           overAt = Date.now() + 5000
@@ -284,7 +286,7 @@ async function run(): Promise<void> {
       come(0, hostsLink || ownLink(0, link) + (values.pass && `#pass=${values.pass}`))
       tell(isMadeByHost ? {} : { link }) // At a relay that stands by itself the host makes the room, and says its code.
     }
-    const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0))
+    const length = 1000 * (Number(values.arrive) + 2 * PATIENCE + matches.reduce((sum, minutes) => sum + 60 * minutes + BEYOND, 0)) + matches.length * later
     const came = Date.now()
     for (let sentAt = 0; ; await sleep(1000)) {
       const longest = sentAt === 0 ? came + GATHER : sentAt + length
