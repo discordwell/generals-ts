@@ -83,12 +83,14 @@ check() {
 }
 
 tests() (
-  names=() words=()
+  names=() words=() without=()
   while [ $# -gt 0 ]; do [ "$1" != -- ] || { shift; words=(-- "$@"); break; }; names+=("$1"); shift; done
+  # Node has no graphics card for what draws, and a program for one thread no second one for the nets.
+  [ -z "${WASM:-}" ] || [ ${#names[@]} -gt 0 ] || without=(--exclude draw --exclude nets)
   [ -z "${WASM:-}" ] || export CARGO_BUILD_TARGET=wasm32-wasip1 CARGO_TARGET_WASM32_WASIP1_RUNNER="node $root/tools/rust.ts file" RUSTFLAGS=$fixed
   # Without the lines of crates that have no tests.
   # shellcheck disable=SC2046
-  cargo test --quiet --all-targets $(some ${names[@]+"${names[@]}"}) ${words[@]+"${words[@]}"} | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; }
+  cargo test --quiet --all-targets $(some ${names[@]+"${names[@]}"}) ${without[@]+"${without[@]}"} ${words[@]+"${words[@]}"} | { grep -vE '^$|^running 0 tests|^test result: ok. 0 passed' || true; }
 )
 
 # wasm CRATE KIND...   its program, or the library for the page (cdylib). KIND: wasip1 for one thread, wasip1-threads for several
