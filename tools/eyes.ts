@@ -82,6 +82,8 @@ export function makeEyes() {
   const commandNames = new Map<number, string>(Object.entries(GUICommandType).map(([name, value]) => [value, name.replace(/^GUI_?COMMAND(MODE)?_/, '')]))
   const keyNames = new Map<number, string>(Object.entries(KeyDefType).map(([name, value]) => [value, name.slice(4)]))
   const me = () => G.ThePlayerList!.getLocalPlayer()!
+  /** What is changed here around the engine in Rust has to be handed over to it. */
+  const tellRust = (): void => (self as unknown as { rust?: import('../src/rust/logic.ts').RustLogic }).rust?.again()
 
   function hasModule(template: Template, ...names: string[]): boolean {
     const modules = template.getBehaviorModuleInfo()
@@ -140,6 +142,7 @@ export function makeEyes() {
   function thingOf(object: GameObject): Thing {
     const at = object.getPosition()!
     const ai = object.getAIUpdateInterface()
+    const dozer = ai?.getDozerAIInterface() ?? null // While he builds he stands still, and his AI says that it is idle.
     const production = object.getProductionUpdateInterface()
     const drawable = object.getDrawable()
     const body = object.getBodyModule()
@@ -147,7 +150,7 @@ export function makeEyes() {
       id: object.getID(), name: object.getTemplate()!.getName(), role: roleOf(object.getTemplate()), x: at.x, y: at.y, z: at.z,
       isBuilding: object.isKindOf(K.KINDOF_STRUCTURE), isInfantry: object.isKindOf(K.KINDOF_INFANTRY),
       isReady: !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION) && !object.testStatus(ObjectStatusTypes.OBJECT_STATUS_SOLD),
-      isIdle: ai === null || ai.isIdle(), isInside: object.getContainedBy() !== null,
+      isIdle: ai === null || (ai.isIdle() && dozer?.isAnyTaskPending() !== true), isInside: object.getContainedBy() !== null,
       isSelectable: object.isSelectable(), isSelected: drawable !== null && drawable.isSelected(),
       isStealthed: object.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED),
       health: body ? body.getHealth() / Math.max(1, body.getMaxHealth()) : 0,
@@ -529,6 +532,7 @@ export function makeEyes() {
       player.setRankLevel(G.TheRankInfoStore!.getRankLevelCount())
       player.addSciencePurchasePoints(40)
       player.getMoney().deposit(200000, false)
+      tellRust()
     },
     charge(): void {
       for (let object = G.TheGameLogic!.getFirstObject(); object; object = object.getNextObject()) {
@@ -540,6 +544,7 @@ export function makeEyes() {
           power.setReadyFrame(G.TheGameLogic!.getFrame())
         }
       }
+      tellRust()
     },
 
     /** Of which models there are the most copies, each with a colour and a size of its own. */

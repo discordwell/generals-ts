@@ -20,24 +20,27 @@
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
 //   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
+//   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page
+//   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
 //   --draw old        with ?draw=old behind the address of the page
 //   --rust 1          with ?rust: the logic is the engine in Rust, on so many threads
 //   --words=-quickstart    of the game's command line
 //   --by-hand         begins at the start page and chooses the folder there; films, the map behind the menu and all else are as a player gets them
 
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { makeEyes, type Button, type Eyes, type Look, type Role, type Thing } from './eyes.ts'
 import { openGame, type Game } from './play.ts'
 
 declare const eyes: Eyes
+declare const rust: import('../src/rust/logic.ts').RustLogic
 
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
     armies: { type: 'string', default: '1' }, aim: { type: 'string', default: 'win' }, map: { type: 'string', default: '' }, cash: { type: 'string', default: '-1' }, foe: { type: 'string', default: '-1' }, foes: { type: 'string', default: '1' },
-    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' },
+    generals: { type: 'boolean', default: false }, large: { type: 'boolean', default: false }, seed: { type: 'string', default: '1' }, minutes: { type: 'string', default: '14' }, frames: { type: 'string', default: '60000' }, peace: { type: 'boolean', default: false }, away: { type: 'string', default: '' }, visit: { type: 'boolean', default: false }, tour: { type: 'boolean', default: false }, drill: { type: 'boolean', default: false }, powers: { type: 'boolean', default: false }, 'by-hand': { type: 'boolean', default: false }, every: { type: 'string', default: '20' }, pictures: { type: 'string', default: '30' }, blind: { type: 'boolean', default: false }, keep: { type: 'boolean', default: false },
     draw: { type: 'string' }, rust: { type: 'string' }, shots: { type: 'string', default: '' }, size: { type: 'string', default: '800x600' }, words: { type: 'string', default: '-quickstart' }, out: { type: 'string', default: '.audit/robot' },
   },
 })
@@ -78,6 +81,8 @@ class Robot {
   private lastBuilding = 0
   /** What the building costs that is needed first: units have to leave him that much. */
   private saving = 0
+  /** When each unfinished building has grown last. */
+  private readonly begun = new Map<number, { health: number; frame: number }>()
   private refused = new Map<string, number>()
   private tried = new Map<string, number>()
 
@@ -203,10 +208,22 @@ class Robot {
     this.say(`FAULT ${what} ${details}`)
   }
 
+  /** All that is needed to play this game again without a page (src/rust/logic.ts). */
+  async keep(name: string): Promise<void> {
+    if (!options.keep || !options.rust) return
+    const text = await this.ask(() => {
+      const bytes = rust.history()
+      let text = ''
+      for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+      return btoa(text)
+    }, null)
+    writeFileSync(join(options.out, `${this.name}-${name}.game`), Buffer.from(text, 'base64'))
+  }
+
   private async shot(name: string): Promise<void> {
-    if (!options.shots.split(',').includes(name)) return
+    if (options.blind || !options.shots.split(',').includes(name)) return
     await this.ask(() => eyes.drawEvery(1), null)
-    await this.wait(3)
+    await this.wait(3, 1500) // Without a graphics card the worker that draws is some pictures behind.
     const taken = (this.did.get(`picture ${name}`) ?? 0) + 1
     this.count(`picture ${name}`)
     await this.game.shot(join(options.out, `${this.name}-${name}${taken > 1 && ['power', 'fault', 'away'].includes(name) ? taken : ''}.png`))
@@ -227,6 +244,7 @@ class Robot {
   async begin(army: number, map = options.map === '' ? -1 : Number(options.map.split(',')[0])): Promise<void> {
     this.name = `army ${army}`
     this.rallied.clear()
+    this.begun.clear()
     this.refused.clear()
     this.tried.clear()
     this.lastAttack = this.lastBuilding = this.saving = 0
@@ -420,6 +438,17 @@ class Robot {
       this.refuse('gather', 200)
       return this.gather(now, idle[0]!)
     }
+    // Whoever was called away from his building has left it as it is.
+    const left = now.mine.find(({ id, health, isBuilding, isReady }) => {
+      if (!isBuilding || isReady) return false
+      const before = this.begun.get(id)
+      if (!before || health > before.health) this.begun.set(id, { health, frame: now.frame })
+      return before !== undefined && health <= before.health && now.frame - before.frame > 450 && !this.isRefused(`go on with ${id}`)
+    })
+    if (left && idle.length > 0) {
+      this.refuse(`go on with ${left.id}`, 600)
+      return this.goOn(left, idle[0]!)
+    }
     const dozer = idle[0] ?? (!isBuilding && now.frame - this.lastBuilding > 200 ? dozers[0] : undefined)
     if (!dozer || this.isRefused('build')) return false
     if (now.hasIdleWorker && dozer.isIdle && dice() < 0.4) {
@@ -479,6 +508,18 @@ class Robot {
     this.refuse(button.thing, 300)
     await this.cancel()
     return false
+  }
+
+  /** Sends somebody to a building that nobody builds. */
+  private async goOn(building: Thing, dozer: Thing): Promise<boolean> {
+    if (!(await this.select(dozer))) return false
+    const at = await this.bring(building.x, building.y, building.z)
+    if (!at) return false
+    await this.click(at.x, at.y)
+    await this.wait(8)
+    if ((await this.look()).mine.find(({ id }) => id === dozer.id)?.isIdle) this.fault('nobody goes on with a building', `${building.name} ${building.id}, ${dozer.name} ${dozer.id}`)
+    else this.count('go on with a building')
+    return true
   }
 
   private async gather(now: Look, worker: Thing): Promise<boolean> {
@@ -625,8 +666,8 @@ class Robot {
   /** Tries something that he has not tried so often. */
   private async explore(now: Look): Promise<boolean> {
     const kinds = new Map<string, Thing>()
-    // Who brings the money is left alone: he would stand still from then on.
-    for (const thing of now.mine) if (thing.isSelectable && !thing.isInside && thing.isReady && thing.role !== 'harvester') kinds.set(thing.name, thing)
+    // Who brings the money or builds is left alone: he would stand still from then on.
+    for (const thing of now.mine) if (thing.isSelectable && !thing.isInside && thing.isReady && thing.role !== 'harvester' && (thing.role !== 'dozer' || thing.isIdle)) kinds.set(thing.name, thing)
     const thing = [...kinds.values()].map(thing => ({ thing, tries: (this.tried.get(thing.name) ?? 0) + dice() * 2 })).toSorted((a, b) => a.tries - b.tries)[0]?.thing
     if (!thing) return false
     this.tried.set(thing.name, (this.tried.get(thing.name) ?? 0) + 1)
@@ -681,8 +722,11 @@ class Robot {
       if (now.frame - lastSaid > 1500) {
         lastSaid = now.frame
         const list = new Map<string, number>()
-        for (const { role } of now.mine) list.set(role, (list.get(role) ?? 0) + 1)
-        this.say(`money ${now.money}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
+        for (const { role, isBuilding, isReady } of now.mine) {
+          const what = isBuilding && !isReady ? `unfinished ${role}` : role
+          list.set(what, (list.get(what) ?? 0) + 1)
+        }
+        this.say(`money ${now.money}, earned ${now.earned}, power ${now.power}, rank ${now.rank}, mine: ${[...list].map(([role, count]) => `${count} ${role}`).join(' ')}; enemies ${now.enemies.length}`)
         if (options.peace) this.say(`harvesters: ${now.mine.filter(({ role }) => role === 'harvester').map(({ id }) => id).join(' ')}, earned ${now.earned}; ${await this.ask(() => eyes.harvesters(), null)}`)
         await this.checkTexts()
         if (!halfway && now.frame > 5000) {
@@ -1367,7 +1411,7 @@ mkdirSync(options.out, { recursive: true })
 const said = new Map<string, number>()
 const game = await openGame(folder, {
   ...(options.generals && { isGenerals: true }),
-  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], draw: options.draw, rust: options.rust,
+  width, height, words: options.words.split(' ').filter(word => word !== ''), fast: every > 0, isUnlimited: every > 0, pictures: Number(options.pictures), isByHand: options['by-hand'], isCardIdle: options.blind, draw: options.draw, rust: options.rust,
   onMessage(text) {
     const count = (said.get(text) ?? 0) + 1
     said.set(text, count)
@@ -1393,8 +1437,10 @@ try {
     const maps = options.map.split(',')
     await robot.begin(army, options.map === '' ? -1 : Number(maps[i % maps.length]))
     const { how, frame } = await robot.play()
+    await robot.keep(how)
     await robot.leave(how)
     results.push(`army ${army} ${how} at frame ${frame}`)
+    if (options.rust) console.log(`not there yet: ${(await game.page.locator('#missing').getAttribute('data-all').catch(() => null)) ?? 'nothing'}`)
     console.log(await game.times())
   }
   console.log(results.join('; '))
