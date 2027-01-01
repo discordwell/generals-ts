@@ -117,6 +117,10 @@ impl StandInPlayer {
         w.give_back(this)
     }
 
+    /// He leaves the army and the money of whoever has gone alone: he may be back in a moment.
+    pub fn onlyHolds(&self) -> bool {
+        self.m_begins != 0
+    }
     /// Whether he only holds the place yet. When that is over his scripts come, and he looks around.
     pub fn holds(w: &mut Now, this: Idx<Self>) -> bool {
         let begins = w[this].m_begins;
@@ -448,6 +452,8 @@ impl StandInPlayer {
         let [strike, settles, count] = [90, SETTLING, 30].map(|it| now + seconds(w, it) as u32);
         let it = &mut w[this];
         (it.m_nextStrike, it.m_settles, it.m_money, it.m_nextCount) = (strike, settles, money, count);
+        // What he finds has not waited at home for an army since the game began.
+        it.m_war.m_gathersSince = now;
         Self::learnBase(w, this, start)
     }
     /// Where he looks for his base: at the command center, else where he began, else in the middle of what he has.

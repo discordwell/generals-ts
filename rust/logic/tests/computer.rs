@@ -502,6 +502,34 @@ fn among_many_an_army_sets_out_together() {
     }
 }
 
+/// A computer that holds the place of somebody whose line has broken leaves his soldiers where he has put them, also among many: he is mostly back before it begins. And then they do not all march off at once.
+#[test]
+fn whoever_is_back_at_once_finds_his_army_where_it_was() {
+    for players in [8, 9] {
+        let mut s = among((FAST, 60), players);
+        let me = s.me;
+        let his: Vec<Obj> = (0..20).map(|i| s.put("Soldier", 1, 1100.0 + 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real)).collect();
+        let away: Vec<Obj> = (0..4).map(|i| s.put("Soldier", 1, 1000.0 + 12.0 * i as Real, 2000.0)).collect();
+        s.put("Center", 2, -1000.0, 0.0);
+        for i in 0..25 {
+            s.put("Soldier", 2, -1100.0 - 12.0 * (i % 6) as Real, 150.0 + 12.0 * (i / 6) as Real);
+        }
+        // Until now a person has played here, for some minutes.
+        let old = s.w[me].m_ai.take().unwrap();
+        s.w.now(me, |w| w.give_back(old));
+        s.w[me].m_playerType = PlayerType::PLAYER_HUMAN;
+        (0..240 * 60).for_each(|_| logic::update(&mut s.w));
+        let places = |s: &Skirmish| his.iter().chain(&away).map(|obj| *s.w[*obj].getPosition()).collect::<Vec<_>>();
+        let before = places(&s);
+        s.w.now(me, |w| StandInPlayer::install(w, me, GameDifficulty::DIFFICULTY_HARD));
+        (0..14 * 60).for_each(|_| logic::update(&mut s.w));
+        assert_eq!(places(&s), before, "{players} players: somebody has been sent off");
+        (0..30 * 60).for_each(|_| logic::update(&mut s.w));
+        let out = his.iter().filter(|obj| s.w[**obj].getPosition().x < 900.0).count();
+        assert_eq!(out, 0, "{players} players: an army that is no stronger than the other one has set out at once")
+    }
+}
+
 /// Among many it turns on whoever goes on striking it, though another one is a little nearer. Among few it stays with the first.
 #[test]
 fn among_many_it_turns_on_who_strikes_it() {

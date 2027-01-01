@@ -52,7 +52,8 @@ use world::{Idx, Now, W};
 pub fn fill() {
     slots::Player_update.fill(|w, player| {
         with(w, player, AIPlayer::update);
-        if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| isManyPlayers(w)) {
+        let holds = StandInPlayer::of(w, player).is_some_and(|it| w[it].onlyHolds());
+        if let Some(ai) = w[player].m_ai.and_then(|ai| w.down::<AIPlayer, AISkirmishPlayer>(ai)).filter(|_| !holds && isManyPlayers(w)) {
             AISkirmishPlayer::wageWar(w, ai)
         }
         Player::updateGenericScripts(w, player)
