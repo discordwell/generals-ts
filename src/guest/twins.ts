@@ -6,9 +6,10 @@ import {
 } from '../engine/all.ts'
 import { Eyes } from '../rust/eyes.ts'
 import { fogWord } from '../rust/fog.ts'
+import { scriptsOf } from '../rust/localscripts.ts'
 import type { Exports } from '../rust/logic.ts'
 import type { Program } from '../rust/program.ts'
-import { AWAKE, levelGround, wordsOfTeam } from '../rust/twins.ts'
+import { AWAKE, fillPile, levelGround, wordsOfTeam } from '../rust/twins.ts'
 import { wordsOfHead } from '../rust/words.ts'
 import { FACT, NOTE } from '../seen/kinds.ts'
 import { type Heard, keyOf } from '../seen/letter.ts'
@@ -81,6 +82,14 @@ export interface Puppet {
   inside: number
 }
 
+/** As PageOfScripts counts them. Here computers have none, so those behind them have other numbers than with the host. */
+function scriptOf(side: number, number: number): number {
+  const sides = G.TheSidesList!, countOf = (side: number): number => (side < sides.getNumSides() ? scriptsOf(sides.getSideInfo(side)!.getScriptList()).length : 0)
+  if (number >= countOf(side)) return -1
+  for (let before = 0; before < side; before++) number += countOf(before)
+  return number
+}
+
 const S = ObjectStatusTypes
 /** Of a mask with so many bits those that each of its words has. */
 const wordsFor = (count: number): number[] => [0, 1, 2, 3].map(word => (count >= 32 * (word + 1) ? -1 : count <= 32 * word ? 0 : (1 << (count - 32 * word)) - 1))
@@ -131,8 +140,14 @@ export class LetterTwins {
 
   /** Buildings that came with this frame, and nobody has seen how they were begun. */
   private finished: Puppet[] = []
-  /** Behind each frame, when the twins stand there: the ground beneath them is flat, as a dozer has made it. */
+  /** Piles of supplies that are new here, and the letters do not say yet what lies there. */
+  private piles: Puppet[] = []
+  /** Behind each frame, when the twins stand there: the ground beneath them is flat, as a dozer has made it, and a pile is full until something else is said. */
   ground(): void {
+    for (const { id } of this.piles.splice(0)) {
+      const thing = G.TheGameLogic!.findObjectByID(id)
+      if (thing) fillPile(thing)
+    }
     for (const { id } of this.finished.splice(0)) {
       const thing = G.TheGameLogic!.findObjectByID(id)
       if (thing?.isKindOf(KindOfType.KINDOF_STRUCTURE) && thing.getControllingPlayer()?.isPlayableSide()) levelGround(thing)
@@ -323,7 +338,7 @@ export class LetterTwins {
     const events = out.later()
     count = 0
     const scene: Scene = {
-      idOf: name => this.idOf(name), placeOf: id => this.byId.get(id) ?? null, text: number => guest.text(number), weaponOf: name => lists.weaponOf.get(name) ?? 0, onSuperweapon: (owner, look) => this.onSuperweapon(owner, look),
+      idOf: name => this.idOf(name), placeOf: id => this.byId.get(id) ?? null, text: number => guest.text(number), weaponOf: name => lists.weaponOf.get(name) ?? 0, onSuperweapon: (owner, look) => this.onSuperweapon(owner, look), scriptOf,
     }
     const heard = [...this.early.splice(0), ...letters.takeEvents().map(event => ({ event, until: now + WAITS }))]
     for (const { event, until } of heard) {
@@ -502,7 +517,7 @@ export class LetterTwins {
       if (boxes) {
         mask |= BOXES
         out.int(this.words(boxes, 0))
-      }
+      } else if (isNew && this.lists!.things.get(puppet.look)!.isKindOf(KindOfType.KINDOF_SUPPLY_SOURCE)) this.piles.push(puppet)
       if (state) {
         mask |= COMMANDS
         out.text(state.length > STATE.COMMANDS ? this.letters.guest!.text(state[STATE.COMMANDS]!) : '')

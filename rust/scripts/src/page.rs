@@ -97,6 +97,10 @@ impl ScriptEngine {
         }
     }
     /// Of the script `script` its action: for whoever shows it
+    /// Of which side a script is, and its place among all of that side. None: it is a stand-in's.
+    pub fn sideOf(&self, script: ScriptRef) -> Option<(usize, ScriptRef)> {
+        self.m_scripts.sideOf(script)
+    }
     pub fn actionName(&self, script: ScriptRef, isFalse: bool, place: u16) -> &'static str {
         let script = &self.m_scripts.scripts[script as usize];
         let actions = if isFalse { &script.m_actionFalse } else { &script.m_action };

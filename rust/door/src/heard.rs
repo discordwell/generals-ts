@@ -5,6 +5,7 @@ use crate::deeds::frames;
 use enums::*;
 use object::*;
 use partition::PartitionManager;
+use scripts::ScriptEngine;
 use seen::{At, Event, For, KIND, wordsOf};
 use std::collections::{BTreeMap, BTreeSet};
 use world::{W, World};
@@ -356,7 +357,19 @@ impl Door {
                 };
                 sure(event(KIND::GUNS, 0, &[who], &guns.iter().flat_map(one).collect::<Vec<i32>>()))
             }
-            Seen::Script { script, isFalse, place, whom } => sure(event(KIND::SCRIPT, script as i32, &[], &[isFalse as i32, place as i32, whom.player])),
+            Seen::Script { script, isFalse, place, whom } => {
+                // The page has the scripts of the map, and not those of computers: what these do is nobody's business either.
+                let Some((side, number)) = w.the::<ScriptEngine>().sideOf(script) else { return };
+                let isComputers = w
+                    .the::<PlayerList>()
+                    .m_players
+                    .get(side)
+                    .is_some_and(|player| w[*player].m_playerType == PlayerType::PLAYER_COMPUTER && w[*player].m_isPlayableSide);
+                if isComputers {
+                    return;
+                }
+                sure(event(KIND::SCRIPT, number as i32, &[], &[isFalse as i32, place as i32, whom.player, side as i32]))
+            }
             Seen::Wave { who, isOver } => {
                 lasts = Some((who, (KIND::WAVE, 0), isOver));
                 sure(event(KIND::WAVE, 0, &[who], &[isOver as i32]))

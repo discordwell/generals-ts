@@ -7,7 +7,7 @@
  * --many         for a match of more than eight: room for 64
  * --tell 60      every so many seconds what a frame takes and what memory there is, for a long match
  * --lose 60      after so many seconds he gives up, and from then on he watches the others with the whole map open
- * The guest gives orders too: his units go about the map, so that he sees others. Of these none may be here that nobody of his can see, by the rules of this page and not by what the host says: it is the proof on what really comes over the line.
+ * The guest gives orders too: his units go about the map, so that he sees others. Of these none may be here that nobody of his can see, and nothing that has no picture, by the rules of this page and not by what the host says: it is the proof on what really comes over the line.
  */
 import './formany.ts'
 import { spawn, spawnSync } from 'node:child_process'
@@ -102,8 +102,8 @@ guest.twins.allAwake = true
 
 /** What he looks at comes first in the letters, and has to be right however much is told of the rest. */
 const VIEW = 500
-interface Counts { near: number; nearLost: number; ages: number[];  frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number }
-const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0 }, times: number[] = []
+interface Counts { near: number; nearLost: number; ages: number[];  frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number; drawless: number }
+const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0, drawless: 0 }, times: number[] = []
 /** So many distances are enough to say how far off they are, and a long match is looked at for what the page keeps. */
 const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
@@ -119,6 +119,12 @@ const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
  * What came over the line against who can look there at all, which the page's own rules say and no letter: of the others nobody may be here who is farther from everybody on his side than that one sees. And the other way round nobody may be missing whom the one who watches is told of where this
  * player looks.
  */
+const drawn = new Map<number, boolean>()
+function drawsNothing(look: number): boolean {
+  let is = drawn.get(look)
+  if (is === undefined) drawn.set(look, is = guest.twins.lists?.things.get(look)?.m_drawModuleInfo.m_info.every(({ first }) => first === 'W3DDefaultDraw') ?? false)
+  return is
+}
 const looked: { frame: number; x: number; y: number; range: number }[] = []
 function witness(): void {
   const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
@@ -131,6 +137,12 @@ function witness(): void {
   const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE, STANDS = M.BUILDING | M.SHOT
   const isMoving = ({ row }: Shown): boolean => row[F.OWNER] !== index && !(row[F.MARKS]! & STANDS) && row[F.LOOK]! > 0
   const others = [...shown.values()].filter(isMoving)
+  // Where a satellite looks, or a strike will fall, stands a thing that has no picture: its own side alone may know of it, and a letter about it would tell what nobody can see.
+  for (const other of shown.values()) {
+    if (other.row[F.OWNER] === index || !drawsNothing(other.row[F.LOOK]!)) continue
+    counts.drawless++
+    wrong('draws nothing', other, at(other, 0), at(other, 1))
+  }
   for (const other of others) {
     counts.others++
     const x = at(other, 0), y = at(other, 1)
@@ -187,6 +199,7 @@ function compare(): void {
       if (best < 2 && Math.abs(ratio - other.row[F.HEALTH]! / 255) > 0.1) counts.health++
     }
   }
+  if (guest.letters!.player === WATCHER) return
   const index = me.getPlayerIndex(), there = [...all.shown.values()].filter(({ row }) => row[F.OWNER] === index).length
   counts.own += there
   counts.missing += Math.max(0, there - own)
@@ -264,9 +277,9 @@ while (performance.now() < end) {
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
 console.log(`where he looks ${counts.near} units, ${counts.nearLost} of them nowhere near one of their kind; of who moves the letters have said something ${part(counts.ages, 0.5)} frames ago, 95 of 100 ${part(counts.ages, 0.95)}`)
 console.log(`of his own ${counts.own} things ${counts.missing} are not here`)
-console.log(`of ${counts.others} units of others ${counts.hidden} are farther from all of his than these see; of ${counts.lit} where he looks ${counts.unseen} are not here`)
+console.log(`of ${counts.others} units of others ${counts.hidden} are farther from all of his than these see; of ${counts.lit} where he looks ${counts.unseen} are not here; ${counts.drawless} times there was something that has no picture`)
 for (const [name, count] of [...whom].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
 tellPace()
-const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.unseen <= 0.05 * counts.lit
+const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.drawless === 0 && counts.unseen <= 0.05 * counts.lit
 console.log(isGood ? 'yes' : 'NO')
 process.exit(isGood ? 0 : 1)

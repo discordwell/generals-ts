@@ -540,6 +540,14 @@ impl Scripts {
         ListOf { scripts, groups: first..self.groups.len() as u32 }
     }
     /// All of them, those in groups too, in the order in which they run
+    /// Of which side a script is, and its place among all of that side. None: of a stand-in
+    pub(crate) fn sideOf(&self, script: ScriptRef) -> Option<(usize, ScriptRef)> {
+        self.lists.iter().enumerate().find_map(|(side, list)| {
+            let list = list.as_ref()?;
+            let end = self.groups[list.groups.start as usize..list.groups.end as usize].last().map_or(list.scripts.end, |group| group.scripts.end);
+            (list.scripts.start..end).contains(&script).then(|| (side, script - list.scripts.start))
+        })
+    }
     pub(crate) fn of(&self, list: &ListOf) -> Vec<ScriptRef> {
         list.scripts.clone().chain(list.groups.clone().flat_map(|group| self.groups[group as usize].scripts.clone())).collect()
     }

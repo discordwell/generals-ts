@@ -24,6 +24,8 @@ export interface Scene {
   text(number: number): string
   /** The place of this weapon among those that the page knows by numbers */
   weaponOf(name: string): number
+  /** The place of a script among all that the page has, by its side and its place there, or -1 */
+  scriptOf(side: number, number: number): number
   /** A superweapon stands: the player whose it is, and the number of its template */
   onSuperweapon(owner: number, look: number): void
 }
@@ -141,13 +143,16 @@ export function sayHeard(event: Heard, out: Out, scene: Scene): boolean {
       out.int(who)
       ints(0, 1)
       return true
-    case KIND.SCRIPT:
+    case KIND.SCRIPT: {
+      const script = scene.scriptOf(more[3] ?? -1, number)
+      if (script < 0) return false
       begins(SAY.SCRIPT)
-      out.int(number)
+      out.int(script)
       ints(0, 1)
       for (let n = 0; n < 3; n++) out.int(0)
       ints(2)
       return true
+    }
     case KIND.WAVE: case KIND.ANIMATION_AT:
       begins(kind === KIND.WAVE ? SAY.WAVE : SAY.ANIMATION_AT)
       out.int(who)

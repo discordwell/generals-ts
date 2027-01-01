@@ -415,6 +415,11 @@ export function readMore(words: Words, thing: Thing): void {
 }
 
 /** What lies there or is carried: how high the pile is seen to be, what the pointer says of it, and whether it can send its truck there. */
+/** A pile of which nobody has said how much lies there is full. */
+export function fillPile(thing: Thing): void {
+  const warehouse = thing.getBehaviorModules().find(module => module instanceof SupplyWarehouseDockUpdate)
+  if (warehouse) readBoxes(thing, warehouse.getSupplyWarehouseDockUpdateModuleData().m_startingBoxesData)
+}
 function readBoxes(thing: Thing, boxes: number): void {
   const draw = thing.getDrawable(), ai = thing.getAIUpdateInterface(), warehouse = thing.getBehaviorModules().find(module => module instanceof SupplyWarehouseDockUpdate)
   if (warehouse) {

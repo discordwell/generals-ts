@@ -27,6 +27,7 @@ paths = { path = "../paths" }
 player = { path = "../player" }
 players = { path = "../players" }
 powers = { path = "../powers" }
+scripts = { path = "../scripts" }
 seen = { path = "../seen" }
 start = { path = "../start" }
 text = { path = "../text" }
