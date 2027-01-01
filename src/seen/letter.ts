@@ -101,13 +101,21 @@ export function confirmedBy(letter: Letter): (number: number) => boolean {
 /** The two sides no longer have the same: whoever reads has to ask for everything anew. */
 export class Parted extends Error {}
 
+/** More than a letter can have is spoilt, and would keep its reader busy for long. */
+const MOST = { names: 65535, facts: 64, cells: 1 << 22, events: 4096 }
+function upTo(c: Coder, at: number, value: number, most: number): number {
+  const number = whole(c, at, value)
+  if (number > most) throw new Parted(`${number} of at most ${most}`)
+  return number
+}
+
 /** All that stands in a letter behind its head of three bytes. `player` is the one to whom it goes. `across`: so many bits has a place on this map. */
 export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: number, across: number): void {
   const { base } = letter
   if (base >= 0) for (let i = 0; i < WINDOW; i++) letter.confirmed[i] = c.bit(G.CONFIRMED, letter.confirmed[i] ? 1 : 0) === 1
   const isConfirmed = confirmedBy(letter), baseFrame = base >= 0 ? memory.frames.get(base)! : 0
   letter.frame = baseFrame + whole(c, G.FRAME, letter.frame - baseFrame)
-  letter.names = whole(c, G.NAMES, letter.names)
+  letter.names = upTo(c, G.NAMES, letter.names, MOST.names)
 
   let next = 0
   for (let name = 0; name < letter.names; name++) {
@@ -124,11 +132,11 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
   }
 
   const facts = Memory.confirmed(memory.facts, letter.number, isConfirmed)?.row
-  const count = whole(c, G.FACTS, letter.facts.length)
+  const count = upTo(c, G.FACTS, letter.facts.length, MOST.facts)
   if (letter.facts.length !== count) letter.facts = new Int32Array(count)
   for (let i = 0; i < count; i++) letter.facts[i] = (facts?.[i] ?? 0) + signed(c, G.FACT, letter.facts[i]! - (facts?.[i] ?? 0))
 
-  const cells = whole(c, G.CELLS, letter.cells.length / 2)
+  const cells = upTo(c, G.CELLS, letter.cells.length / 2, MOST.cells)
   if (letter.cells.length !== 2 * cells) letter.cells = new Int32Array(2 * cells)
   for (let i = 0, last = -1, before = 0; i < cells; i++) {
     last += 1 + whole(c, G.CELL, letter.cells[2 * i]! - last - 1)
@@ -146,7 +154,7 @@ export function sayLetter(c: Coder, letter: Letter, memory: Memory, player: numb
 
 function sayEvents(c: Coder & { readonly guesses?: Uint16Array }, letter: Letter, across: number): void {
   const latest = c.guesses!.subarray(G.LATEST, G.LATEST + LATEST), names = 32 - Math.clz32(letter.names)
-  const count = whole(c, G.EVENTS, letter.events.length)
+  const count = upTo(c, G.EVENTS, letter.events.length, MOST.events)
   for (let i = 0; i < count; i++) {
     const event = letter.events[i] ??= { kind: 0, number: 0, thing: -1, x: 0, y: 0 }
     let what = event.kind << NUMBERS | event.number
@@ -160,8 +168,9 @@ function sayEvents(c: Coder & { readonly guesses?: Uint16Array }, letter: Letter
     if (c.bit(G.PLACE, event.thing >= 0 ? 1 : 0)) event.thing = c.plain(names, event.thing)
     else {
       event.thing = -1
-      event.x = c.plain(across - 2, event.x)
-      event.y = c.plain(across - 2, event.y)
+      const most = (1 << across - 1) - 1
+      event.x = c.plain(across - 1, Math.min(most, event.x))
+      event.y = c.plain(across - 1, Math.min(most, event.y))
     }
   }
 }

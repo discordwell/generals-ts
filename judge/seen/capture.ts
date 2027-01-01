@@ -93,8 +93,8 @@ export class Capture {
     world.marks[i] = (thing.isKindOf(KindOfType.KINDOF_IMMOBILE) ? M.BUILDING : 0) | (isStealthy ? isFound ? M.FOUND : M.HIDDEN : 0) | (isDead ? M.DEAD : 0) | (thing.isKindOf(KindOfType.KINDOF_PROJECTILE) ? M.SHOT : 0) |
       (template.isKindOf(KindOfType.KINDOF_ALWAYS_VISIBLE) || this.isFromTheMap(thing) ? M.ALWAYS : 0) | (thing.isDisabled() ? M.OFF : 0) | (holder ? holder.getContain()!.isEnclosingContainerFor(thing) ? M.INSIDE : M.RIDES : 0) | ((draw as unknown as { m_hidden: boolean }).m_hidden ? M.INSIDE : 0)
     world.holder[i] = holder ? this.rowOf.get(holder.getID()) ?? -1 : -1
-    world.x[i] = Math.max(0, place.x)
-    world.y[i] = Math.max(0, place.y)
+    world.x[i] = place.x
+    world.y[i] = place.y
     const high = thing.getHeightAboveTerrain()
     world.high[i] = Math.abs(high) < 2 || (high < 15 && !thing.isKindOf(KindOfType.KINDOF_PROJECTILE) && !thing.isKindOf(KindOfType.KINDOF_AIRCRAFT)) ? 0 : high
     world.angle[i] = thing.getOrientation()

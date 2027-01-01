@@ -20,6 +20,7 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import * as Engine from '../src/engine/all.ts'
 import { Guest } from '../src/seen/guest.ts'
+import { NEW } from '../src/seen/letter.ts'
 import { SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { has, M, World } from '../src/seen/world.ts'
 import { kindsOf, orderMany, placeMany } from '../tools/many.ts'
@@ -154,21 +155,50 @@ class Seat {
     }
     now.remembered = Math.max(0, this.guest.shown.size - seen)
   }
+  /** He comes back at the end: what has to be told until he has everything, with a line that takes no time. */
+  comeBack(world: World, view: View): { bytes: number; letters: number } {
+    const guest = new Guest(world.across, world.cellsWide * world.cellsHigh, this.player)
+    this.viewer.again()
+    // Nobody moves while he comes.
+    world.speed.fill(0)
+    world.climb.fill(0)
+    for (let letters = 1, bytes = 0; ; letters++) {
+      world.frame++
+      world.turned = []
+      world.events = []
+      this.viewer.look(world)
+      const letter = this.viewer.letter(world, view)
+      bytes += letter.length
+      if (guest.read(letter)!.listed.every(({ kind }) => kind !== NEW) || letters === 300) return { bytes, letters }
+      this.viewer.confirm(...guest.confirmation())
+    }
+  }
+  get spent(): number { return this.seconds.reduce((sum, { host, guest }) => sum + host + guest, 0) }
   get counts(): Record<string, number> { return this.proof?.counts ?? {} }
 }
 
 const seats: Seat[] = [], lags: Lag[] = []
-let logic = 0, frames = 0
+let logic = 0, frames = 0, counted = 0
 const isReplay = values.start?.startsWith('replay ') ?? false
 const isPlaying = (): boolean => isReplay ? G.TheRecorder!.m_mode === RecorderModeType.RECORDERMODETYPE_PLAYBACK && G.TheRecorder!.m_nextFrame !== 0xffffffff : G.TheGameLogic!.isInGame()
 const isWatched = values.armies || Number(values.computers) > 0
-for (; frames < Number(values.last) && isPlaying(); frames++) {
+let isOver = false, last = 0
+process.on('SIGINT', () => { isOver = true })
+for (; frames < Number(values.last) && isPlaying() && !isOver; frames++) {
+  if (frames % 300 === 0) await new Promise(resolve => setImmediate(resolve)) // to hear the key that ends it
+  const isCounted = G.TheGameLogic!.getFrame() >= Number(values.from)
   let from = cpu()
   step()
-  logic += cpu() - from
+  // Somebody has won, and the next game would begin.
+  if (G.TheGameLogic!.getFrame() < last) break
+  last = G.TheGameLogic!.getFrame()
+  if (isCounted) {
+    counted++
+    logic += cpu() - from
+  }
   from = cpu()
   const one = capture.frame(), { world, views } = copies > 1 && one.frame >= Number(values.from) ? copiesOf(one, capture.views, capture.players.length, copies) : { world: one, views: capture.views }
-  captured += cpu() - from
+  if (isCounted) captured += cpu() - from
   if (one.events.length && frames % 30 === 0) capture.fight.clear()
   for (const event of one.events) if (event.cell >= 0 && event.kind === 0) capture.fight.add(event.cell)
   capture.players.forEach((_, i) => { if ((isWatched || !isReplay) && frames % 150 === 10 * i) capture.look(i, random) })
@@ -179,9 +209,12 @@ for (; frames < Number(values.last) && isPlaying(); frames++) {
     continue
   }
   if (seats.length === 0) for (let i = 0; i < capture.players.length * copies; i++) seats.push(new Seat(i, world))
-  seats.forEach((seat, i) => seat.frame(world, views[i]!))
+  if (frames % 3000 === 2999 && !values.quiet) console.log(`frame ${one.frame}: ${world.count} things, so far logic ${Math.round(logic / 1000)} s, reading ${Math.round(captured / 1000)} s, letters ${Math.round(seats.reduce((sum, { spent }) => sum + spent, 0) / 1000)} s`)
+  // Whoever has lost sees the whole map from then on, as one who watches, and is no longer counted.
+  seats.forEach((seat, i) => { if (capture.players[i % capture.players.length]!.isPlayerActive()) seat.frame(world, views[i]!) })
 }
 
+const back = copies > 1 || values.lag ? [] : seats.filter((_, i) => capture.players[i]!.isPlayerActive()).map(seat => seat.comeBack(capture.world, capture.views[seat.player]!))
 if (values.lag) {
   const of = (list: number[], part: number): string => (list.length ? [...list].sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(part * list.length))]! : 0).toFixed(2).padStart(8)
   console.log('there and back, way, how old |  off the truth of now, units | a step off the true one     | steps back, of 1000 | goes on beyond a stop: 50, 95 %\n                             |     50 %    95 %    99 %    |     50 %    95 %    99 %')
@@ -200,9 +233,10 @@ if (!values.quiet) {
     ['in his view', s => s.inView], ['in his view, on their way', s => s.inViewMoving], ['effects a second', s => s.effects], ['sounds a second', s => s.sounds], ['rows told a second', s => s.listed],
     ['kbit/s down, with all heads', s => (s.bytes + BACK * 30 / beat) * 8 / 1000, 0], ['host, ms a second for this player', s => s.host, 1], ['his machine, ms a second', s => s.guest, 1],
   ] as [string, (second: Second) => number, number?][]) console.log(line(name, of, digits))
-  console.log(`a frame: logic ${(logic / frames).toFixed(1)} ms, reading the engine ${(captured / frames).toFixed(1)} ms, all letters ${(all.reduce((sum, { host }) => sum + host, 0) / frames).toFixed(2)} ms, up from the host ${(all.reduce((sum, { bytes }) => sum + bytes, 0) * 8 / 1e6 / (frames / 30)).toFixed(2)} Mbit/s in the mean`)
+  console.log(`a frame: logic ${(logic / counted).toFixed(1)} ms, reading the engine ${(captured / counted).toFixed(1)} ms, all letters ${(all.reduce((sum, { host }) => sum + host, 0) / counted).toFixed(2)} ms, up from the host ${(all.reduce((sum, { bytes }) => sum + bytes, 0) * 8 / 1e6 / (counted / 30)).toFixed(2)} Mbit/s in the mean`)
 }
+if (back.length) console.log(`whoever comes back at the end gets ${back.map(({ bytes, letters }) => `${(bytes / 1024).toFixed(1)} KB in ${letters} letters`).join(', ')}`)
 if (isReplay) console.log(`orders have named ${capture.named} things, and ${capture.missing} of them were not there`)
 if (values.prove) for (const seat of seats) console.log(`player ${seat.player}: ${JSON.stringify(seat.counts)}`)
-if (values.json) writeFileSync(values.json, JSON.stringify({ players: seats.length, frames, beat, rtt: Number(values.rtt), logic: logic / frames, captured: captured / frames, seats: seats.map(({ seconds }) => seconds) }))
+if (values.json) writeFileSync(values.json, JSON.stringify({ players: seats.length, frames, beat, rtt: Number(values.rtt), logic: logic / counted, captured: captured / counted, seats: seats.map(({ seconds }) => seconds) }))
 process.exit(seats.some(({ counts }) => counts['parted'] || counts['forbidden']) ? 1 : 0)

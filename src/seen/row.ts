@@ -77,8 +77,8 @@ EMPTY[F.OWNER] = NOBODY
 export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames: number, player: number, across: number): void {
   const isNew = was === null, before = was ?? EMPTY, moves = !isNew && before[F.SPEED] !== 0 ? 1 : 0
   if (isNew) {
-    row[F.X] = c.plain(across, row[F.X]!)
-    row[F.Y] = c.plain(across, row[F.Y]!)
+    row[F.X] = place(c, row[F.X]!, across)
+    row[F.Y] = place(c, row[F.Y]!, across)
   } else {
     const x = Math.round(ahead(before, frames, 0)), y = Math.round(ahead(before, frames, 1))
     const is = c.bit(G.PLACE + moves, row[F.X] !== x || row[F.Y] !== y ? 1 : 0)
@@ -103,6 +103,12 @@ export function sayRow(c: Coder, row: Int32Array, was: Int32Array | null, frames
   else for (const field of OWN) row[field] = 0
 }
 
+/** Planes come from outside the map: there is room for half of it on each side. */
+function place(c: Coder, value: number, across: number): number {
+  const half = 1 << across - 1
+  return c.plain(across + 1, Math.max(0, Math.min(4 * half - 1, value + half))) - half
+}
+
 function around(c: Coder, has: number, at: number, value: number, before: number, steps: number): number {
   if (!c.bit(has, value !== before ? 1 : 0)) return before
   const step = ((value - before + steps + steps / 2) % steps) - steps / 2
@@ -114,7 +120,7 @@ function sayConditions(c: Coder, row: Int32Array, before: Int32Array, moves: num
   const turned = Array.from({ length: 4 }, (_, n) => row[F.C0 + n]! ^ before[F.C0 + n]!)
   for (let n = 0; n < 4; n++) row[F.C0 + n] = before[F.C0 + n]!
   let word = 0
-  for (;;) {
+  for (let count = 0; count <= 128; count++) {
     while (word < 4 && turned[word] === 0) word++
     if (!c.bit(G.HAS_CONDITIONS + moves, word < 4 ? 1 : 0)) return
     const bit = word < 4 ? 31 - Math.clz32(turned[word]! & -turned[word]!) : 0

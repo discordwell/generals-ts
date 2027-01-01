@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { otherWorld, Numbers } from '../judge/seen/hidden.ts'
 import { freshGuesses, NUMBER, oneOf, Reader, signed, whole, Writer } from '../src/seen/bits.ts'
 import { Guest } from '../src/seen/guest.ts'
+import { Parted } from '../src/seen/letter.ts'
 import { lot, SETTINGS, type View, Viewer } from '../src/seen/host.ts'
 import { ahead, F, FIELDS, PLACE, rowOf } from '../src/seen/row.ts'
 import { add, FOR, has, M, NOBODY, World } from '../src/seen/world.ts'
@@ -39,6 +40,8 @@ class Invented {
   private make(): void {
     const { random } = this, isBuilding = random() < 0.2
     this.things.push({ id: this.next++, x: random() * WIDE * CELL, y: random() * WIDE * CELL, angle: random() * 6.28, speed: isBuilding ? 0 : random() * 2, owner: random() < 0.1 ? NOBODY : Math.floor(random() * PLAYERS), look: Math.floor(random() * 200), isBuilding, isHidden: random() < 0.15, isFront: random() < 0.1, health: 1, holder: 0, conditions: 0 })
+    // Two that nobody can tell apart when they come.
+    if (random() < 0.1) this.things.push({ ...this.things.at(-1)!, id: this.next++ })
   }
   frame(): World {
     const { world, random } = this
@@ -73,8 +76,9 @@ class Invented {
       world.seemsLook[i] = thing.isFront ? 201 : thing.look
       world.seemsOwner[i] = thing.isFront ? 3 : thing.owner
       world.marks[i] = (thing.isBuilding ? M.BUILDING : 0) | (thing.isHidden ? M.HIDDEN : 0) | (thing.holder ? isInside ? M.INSIDE : M.RIDES : 0)
-      world.x[i] = Math.max(0, thing.x)
-      world.y[i] = Math.max(0, thing.y)
+      // Planes come from outside the map.
+      world.x[i] = thing.x + (thing.id % 11 === 0 ? 0.4 * WIDE * CELL : 0)
+      world.y[i] = thing.y - (thing.id % 13 === 0 ? 0.4 * WIDE * CELL : 0)
       world.angle[i] = thing.angle
       world.speed[i] = thing.speed
       world.health[i] = thing.health
@@ -127,6 +131,7 @@ test('Numbers come back out of the bits as they went in', () => {
     writer.plain(12, d)
   }
   const reader = new Reader(freshGuesses(2 * NUMBER + 128), writer.end())
+  assert.throws(() => whole(new Writer(freshGuesses(NUMBER)), 0, -1), RangeError)
   for (const [a, b, c, d] of sent) assert.deepEqual([whole(reader, 0, 0), signed(reader, NUMBER, 0), oneOf(reader, 2 * NUMBER, 7, 0), reader.plain(12)], [a, b, c, d])
 })
 
@@ -199,6 +204,36 @@ test('Over a line that loses and overtakes, a player has what he sees and nothin
   for (const { row } of left) assert.ok(row[F.MARKS]! & M.BUILDING, 'something is shown that is neither seen nor a building from before')
   for (let cell = 0; cell < WIDE * WIDE; cell++) assert.equal(guest!.cells[cell], has(world.clear, cell, 0) ? 2 : has(world.explored, cell, 0) ? 1 : 0)
   assert.deepEqual(guest!.facts, world.facts[0])
+})
+
+test('What stood in a lost letter never counts as known, however much later', () => {
+  const world = new World(), viewer = new Viewer(0), guest = new Guest(400, 100, 0)
+  Object.assign(world, { count: 1, across: 400, cellsWide: 10, cellsHigh: 10, clear: new Uint32Array(200).fill(1), explored: new Uint32Array(200).fill(1), facts: [Int32Array.of(7)] })
+  add(world.allies, 0, 0)
+  world.room(1, 0)
+  for (let n = 0; n < 150; n++) {
+    world.frame++
+    // It is hit, and healed again before the host knows that the letter about it is lost.
+    world.health[0] = n >= 10 && n < 15 ? 0.5 : n < 100 ? 1 : 0.25
+    world.see()
+    viewer.look(world)
+    const bytes = viewer.letter(world, { x: 0, y: 0, across: 300, up: 200 })
+    if (n === 10) continue
+    guest.read(bytes)
+    viewer.confirm(...guest.confirmation())
+  }
+  assert.equal([...guest.shown.values()][0]!.row[F.HEALTH], Math.ceil(0.25 * 255))
+})
+
+test('Spoilt letters end in an error and keep nobody busy', () => {
+  const invented = new Invented(5, 100), random = dice(6), viewer = new Viewer(0), world = invented.frame()
+  viewer.look(world)
+  const bytes = viewer.letter(world, VIEW), from = performance.now()
+  for (let n = 0; n < 2000; n++) {
+    const spoilt = n % 2 ? bytes.map((byte, i) => i > 2 && random() < 0.02 ? random() * 256 : byte) : Uint8Array.from({ length: 200 }, (_, i) => i === 2 ? 0 : random() * 256)
+    if (Buffer.compare(spoilt, bytes)) try { guestOf(world, 0).read(spoilt) } catch (error) { assert.ok(error instanceof Parted || error instanceof RangeError, String(error)) }
+  }
+  assert.ok(performance.now() - from < 20000)
 })
 
 /** Two hosts, two worlds, the same for this player: when do their letters part? */

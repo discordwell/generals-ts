@@ -2,6 +2,8 @@
 // a Reader leaves it aside and gives what stands there.
 
 export interface Coder {
+  /** What it is given says nothing. */
+  readonly isReader: boolean
   /** 0 or 1. `at` is the place of its guess among the guesses. */
   bit(at: number, value: number): number
   /** `count` bits of which nobody knows anything beforehand. */
@@ -13,9 +15,10 @@ export const NUMBER = 32
 
 /** A whole number from 0 to 2^30: how many bits it has, then the bits behind the first, of which the uppermost is guessed. */
 export function whole(c: Coder, at: number, value: number): number {
+  if (!c.isReader && !(value >= 0 && value < 0x3fffffff)) throw new RangeError(`${value} at ${at} is no number for a letter`)
   const all = value + 1
   let bits = 0
-  while (c.bit(at + Math.min(bits, 15), all >> (bits + 1) ? 1 : 0)) bits++
+  while (c.bit(at + Math.min(bits, 15), all >> (bits + 1) ? 1 : 0)) if (++bits > 30) throw new RangeError('spoilt')
   if (bits === 0) return 0
   const next = c.bit(at + 16 + Math.min(bits, 14), (all >> (bits - 1)) & 1)
   return ((2 | next) << (bits - 1) | (bits > 1 ? c.plain(bits - 1, all & ((1 << (bits - 1)) - 1)) : 0)) - 1
@@ -35,6 +38,7 @@ const EVEN = 1024
 export const freshGuesses = (count: number): Uint16Array => new Uint16Array(count).fill(EVEN)
 
 export class Writer implements Coder {
+  readonly isReader = false
   readonly guesses: Uint16Array
   private bytes = new Uint8Array(2048)
   private length = 0
@@ -101,6 +105,7 @@ export class Writer implements Coder {
 }
 
 export class Reader implements Coder {
+  readonly isReader = true
   readonly guesses: Uint16Array
   private readonly bytes: Uint8Array
   private at = 0
