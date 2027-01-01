@@ -5,6 +5,7 @@
 //
 //   --count 100       superweapons, the players have them by turns
 //   --army 300        units of each player, in the middle
+//   --hackers 10000   so many sit in the middle and earn for 20 seconds before it strikes: a show, for the film. --army 0 --count 12 --keep hackers.game
 //   --threads 4       of the engine in Rust
 //   --map NAME  --slots LIST  --size 1440x900  --original      as for tools/play.ts
 //   --armies 64       instead of --slots: so many computers fight each other and have the superweapons by turns (docs/rust.md)
@@ -25,7 +26,7 @@ import { parseArgs } from 'node:util'
 import type { Object as Thing, ObjectID, ParticleUplinkCannonUpdate } from '../src/engine/all.ts'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
-import { middleOfMap, placeArmies } from './armies.ts'
+import { middleOfMap, placeArmies, placeHackers } from './armies.ts'
 import { openGame, type Profile } from './play.ts'
 import { fire, type Missile, placeWeapons, type Second, type Strike } from './superweapons.ts'
 
@@ -197,7 +198,7 @@ function say(profile: Profile | null, parts: number, of: string): void {
 const { values: options, positionals: [folder] } = parseArgs({
   allowPositionals: true,
   options: {
-    count: { type: 'string', default: '100' }, army: { type: 'string', default: '300' }, threads: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, size: { type: 'string', default: '1440x900' },
+    count: { type: 'string', default: '100' }, army: { type: 'string', default: '300' }, hackers: { type: 'string', default: '0' }, threads: { type: 'string', default: '4' }, map: { type: 'string', default: 'Meridian' }, size: { type: 'string', default: '1440x900' },
     slots: { type: 'string', default: 'HPlayer,0,0,TT,-1,3,-1,-1,1:CE,-1,2,-1,-1' }, original: { type: 'boolean', default: false }, seconds: { type: 'string', default: '36' }, card: { type: 'boolean', default: false }, blind: { type: 'boolean', default: false }, drawn: { type: 'boolean', default: false },
     fast: { type: 'boolean', default: false }, shots: { type: 'string', default: '' }, save: { type: 'string' }, keep: { type: 'string' }, armies: { type: 'string' }, room: { type: 'string' }, puffs: { type: 'boolean', default: false }, far: { type: 'string', default: '1' }, out: { type: 'string', default: '.audit/hundred' }, enhance: { type: 'string' }, profile: { type: 'string', default: '' }, screen: { type: 'boolean', default: false },
   },
@@ -216,11 +217,11 @@ const game = await openGame(folder, {
 })
 try {
   await game.until(30)
-  const middle = `(${middleOfMap})(Engine)`, READY = 450
+  const middle = `(${middleOfMap})(Engine)`, hackers = Number(options.hackers), [READY, BEFORE] = hackers > 0 ? [1200, 600] : [450, 60]
   const plants = await game.evaluate<number>(`(${placeWeapons})(Engine, ${count}, ${middle}, ${READY})`), ready = await game.evaluate<number>('strike.ready')
   console.log(`${count} superweapons, ${plants} power plants`)
-  await game.until(ready - 60)
-  await game.evaluate(`void ((${placeArmies})(Engine, ${Number(options.army)}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), rust.again())`)
+  await game.until(ready - BEFORE)
+  await game.evaluate(`void (${hackers > 0 ? `(${placeHackers})(Engine, ${hackers}, ${middle}), ` : ''}(${placeArmies})(Engine, ${Number(options.army)}, ${middle}), Engine.G.TheTacticalView.lookAt(${middle}), rust.again())`)
   if (options.far !== '1') await game.evaluate(`void ((view, height) => (view.m_maxHeightAboveGround = height, view.setHeightAboveGround(height)))(Engine.G.TheTacticalView, Engine.G.TheTacticalView.m_maxHeightAboveGround * ${options.far})`)
   if (options.room) await game.evaluate(`void (Engine.G.TheWritableGlobalData.m_maxParticleCount = ${Number(options.room)})`)
   await game.evaluate(`void (strike.fire = () => (${fire})(Engine), (${watch})(Engine))`)
