@@ -141,7 +141,14 @@ fn processHistoricDamage(w: &mut Now, this: WeaponTemplateRef, source: Option<Ob
         // This is tracked by template since it applies across units, so don't try to clear historicDamage on success in here. Minus 1 since we include ourselves implicitly
         if all.iter().filter(near).count() as i32 >= t.m_historicBonusCount - 1 {
             createAndFireTempWeapon(w, t.m_historicBonusWeapon, source, pos);
-            w.the_mut::<WeaponStoreState>().historic(this).clear()
+            // A closed fault: one storm takes away what was on its way to become another one somewhere else. Only the hits that made this one are used up.
+            let isRepaired = w.isOptimized();
+            let mut used = t.m_historicBonusCount - 1;
+            w.the_mut::<WeaponStoreState>().historic(this).retain(|it| {
+                let isLeft = isRepaired && !(near(&it) && used > 0);
+                used -= isRepaired as i32 - isLeft as i32;
+                isLeft
+            })
         } else {
             // add AFTER checking for historic stuff
             all.push((frameNow, *pos))
@@ -217,7 +224,7 @@ pub fn dealDamageInternal(
                 // This means we probably are affecting allies, but don't want to kill nearby members that are the same type as us.
                 // A good example are a group of terrorists blowing themselves up. We don't want to cause a domino effect that kills all of them.
                 if affects(mask, WeaponAffectsMaskType::WEAPON_DOESNT_AFFECT_SIMILAR)
-                    && w[source].m_template == w[curVictim].m_template
+                    && rules(w).isEquivalentTo(w[source].m_template, w[curVictim].m_template)
                     && Object::getRelationship(w, source, curVictim) == Relationship::ALLIES
                 {
                     continue;

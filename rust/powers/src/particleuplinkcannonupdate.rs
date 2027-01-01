@@ -277,6 +277,8 @@ impl ParticleUplinkCannonUpdate {
         let Some(power) = Self::power(w, this).filter(|_| !w[this].m_invalidSettings) else { return };
         // must test SOLD *before* the others.
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_SOLD) {
+            // killEverything: the beam goes with the flares, and not only when the building has gone.
+            w[this].m_laserStatus = L::LASERSTATUS_NONE;
             return Self::setLogicalStatus(w, this, S::STATUS_IDLE);
         }
         if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_UNDER_CONSTRUCTION) || w[me].isEffectivelyDead() {

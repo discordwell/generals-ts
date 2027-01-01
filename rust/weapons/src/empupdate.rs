@@ -60,7 +60,7 @@ impl EMPUpdate {
             it.m_currentScale = data.m_startScale;
             it.m_dieFrame = now.wrapping_add(data.m_lifeFrames);
             it.m_tintEnvPlayFrame = now.wrapping_add(data.m_startFadeFrame);
-            it.m_tintEnvFadeFrames = it.m_dieFrame - it.m_tintEnvPlayFrame;
+            it.m_tintEnvFadeFrames = it.m_dieFrame.wrapping_sub(it.m_tintEnvPlayFrame);
             it.m_targetScale = scale;
             if let Some(owner) = w.owner::<_, Object>(this) {
                 setOrientation(&mut w.be(owner), angle)

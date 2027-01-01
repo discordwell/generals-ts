@@ -1,0 +1,476 @@
+//! What a shot does beside the harm: to mobs and their places, to storms that several hits make, and how soon the next one may follow. With things that are made up here, in both orders, and in Optimized without the known faults (docs/repairs.md).
+
+#![allow(clippy::unwrap_used)]
+
+mod field;
+
+use bitflags::KindOfMaskType;
+use enums::*;
+use field::{Field, GAMES, field};
+use ground::{TerrainLogic, Waypoint};
+use math::basetype::Coord3D;
+use object::*;
+use weapons::{CountermeasuresBehavior, ObjectWeapons, WeaponMembers};
+use world::Order;
+
+const GAME: &str = "
+GameData
+  HistoricDamageLimit = 3000
+End
+Locomotor Legs
+  Surfaces = GROUND
+  Speed = 40
+  TurnRate = 360
+  Acceleration = 300
+  Braking = 300
+  Appearance = TWO_LEGS
+  StickToGround = Yes
+End
+Weapon Gun
+  PrimaryDamage = 20
+  AttackRange = 300
+  DelayBetweenShots = 100
+  ClipSize = 4
+  ClipReloadTime = 2000
+End
+Weapon GunAgainstAircraft
+  PrimaryDamage = 20
+  AttackRange = 300
+  DelayBetweenShots = 100
+  ClipSize = 4
+  ClipReloadTime = 2000
+  AntiAirborneVehicle = Yes
+  AntiGround = No
+End
+Weapon Knife
+  PrimaryDamage = 20
+  AttackRange = 300
+  DelayBetweenShots = 100
+  PreAttackDelay = 1000
+  PreAttackType = PER_ATTACK
+End
+Weapon Storm
+  PrimaryDamage = 100
+  PrimaryDamageRadius = 10
+  AttackRange = 1000
+End
+Weapon Napalm
+  PrimaryDamage = 1
+  PrimaryDamageRadius = 10
+  AttackRange = 1000
+  HistoricBonusTime = 3000
+  HistoricBonusRadius = 20
+  HistoricBonusCount = 2
+  HistoricBonusWeapon = Storm
+End
+Weapon Rifle
+  PrimaryDamage = 20
+  AttackRange = 300
+  DamageType = SNIPER
+End
+Upgrade Flares
+End
+Object Soldier
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Gun
+    Weapon = SECONDARY GunAgainstAircraft
+    Weapon = TERTIARY Knife
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Behavior = SlavedUpdate Tag_4
+  End
+  Locomotor = SET_NORMAL Legs
+  Geometry = CYLINDER
+  GeometryIsSmall = Yes
+  GeometryMajorRadius = 3
+  GeometryHeight = 5
+End
+Object Mob
+  KindOf = INFANTRY MOB_NEXUS CAN_ATTACK SELECTABLE
+  Body = InactiveBody Tag_1
+  End
+  Behavior = SpawnBehavior Tag_2
+    SpawnNumber = 2
+    SpawnReplaceDelay = 60000
+    SpawnTemplateName = Soldier
+    SpawnedRequireSpawner = Yes
+    AggregateHealth = Yes
+  End
+  Behavior = DefaultProductionExitUpdate Tag_3
+    UnitCreatePoint = X:0 Y:0 Z:0
+    NaturalRallyPoint = X:30 Y:0 Z:0
+  End
+End
+Object Nest
+  KindOf = STRUCTURE IMMOBILE SPAWNS_ARE_THE_WEAPONS
+  Body = HiveStructureBody Tag_1
+    MaxHealth = 500
+    InitialHealth = 500
+    PropagateDamageTypesToSlavesWhenExisting = NONE +MICROWAVE +SNIPER
+  End
+  Behavior = SpawnBehavior Tag_2
+    SpawnNumber = 1
+    SpawnReplaceDelay = 60000
+    SpawnTemplateName = Soldier
+    SpawnedRequireSpawner = Yes
+  End
+  Behavior = DefaultProductionExitUpdate Tag_3
+    UnitCreatePoint = X:0 Y:0 Z:0
+    NaturalRallyPoint = X:30 Y:0 Z:0
+  End
+End
+Object Truck
+  KindOf = VEHICLE SELECTABLE
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+End
+Object Rider
+  KindOf = INFANTRY
+  TransportSlotCount = 1
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = PhysicsBehavior Tag_2
+    Mass = 5
+  End
+  Behavior = AIUpdateInterface Tag_3
+  End
+  Locomotor = SET_NORMAL Legs
+End
+Object Bus
+  KindOf = VEHICLE
+  Body = UndeadBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+    SecondLifeMaxHealth = 50
+  End
+  Behavior = DestroyDie Tag_2
+  End
+End
+Object Jet
+  KindOf = VEHICLE AIRCRAFT
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface Tag_2
+  End
+  Behavior = CountermeasuresBehavior Tag_3
+    TriggeredBy = Flares
+    FlareTemplateName = Rider
+    VolleySize = 2
+    NumberOfVolleys = 2
+    EvasionRate = 100%
+    ReactionLaunchLatency = 100
+    MissileDecoyDelay = 200
+  End
+  Locomotor = SET_NORMAL Legs
+End
+Object Hacker
+  KindOf = INFANTRY
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = HackInternetAIUpdate Tag_2
+    UnpackTime = 100
+    PackTime = 5000
+    CashUpdateDelay = 100
+    RegularCashAmount = 5
+  End
+  Locomotor = SET_NORMAL Legs
+End
+Object Train
+  KindOf = HUGE_VEHICLE
+  Body = ActiveBody Tag_1
+    MaxHealth = 1000
+    InitialHealth = 1000
+  End
+  Behavior = RailroadBehavior Tag_2
+    IsLocomotive = Yes
+    SpeedMax = 100
+  End
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 8
+  GeometryHeight = 10
+End
+Object Ninja
+  KindOf = INFANTRY
+  SoundStealthOn = Hush
+  Behavior = StealthUpdate Tag_1
+    StealthDelay = 500
+    InnateStealth = Yes
+  End
+End
+Object Dog
+  KindOf = INFANTRY
+  Behavior = StealthDetectorUpdate Tag_1
+    DetectionRate = 200
+    DetectionRange = 100
+  End
+End
+Object Center
+  KindOf = STRUCTURE IMMOBILE FS_SUPPLY_CENTER
+  Body = StructureBody Tag_1
+    MaxHealth = 500
+    InitialHealth = 500
+  End
+  Behavior = DestroyDie Tag_2
+  End
+  Geometry = BOX
+  GeometryMajorRadius = 10
+  GeometryMinorRadius = 10
+  GeometryHeight = 10
+End
+Object Missile
+  KindOf = PROJECTILE SMALL_MISSILE
+  Behavior = DumbProjectileBehavior Tag_1
+  End
+End
+";
+
+fn hit(game: &mut Field, it: Obj, m_damageType: DamageType, m_deathType: DeathType, m_amount: Real, source: Option<Obj>) {
+    let m_sourceID = source.map_or(ObjectID::INVALID_ID, |source| game.w.ask(|w| w.getID(source)));
+    let in_ = DamageInfoInput { m_damageType, m_deathType, m_amount, m_sourceID, ..Default::default() };
+    game.w.now(it, |w| Object_attemptDamage(w, it, &mut DamageInfo { in_, ..Default::default() }))
+}
+fn health(game: &mut Field, it: Obj) -> Real {
+    game.w.ask(|w| Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth))
+}
+fn run(game: &mut Field, seconds: Real) {
+    (0..(seconds * game.steps as Real) as i32).for_each(|_| logic::update(&mut game.w))
+}
+/// All who were made by somebody and live
+fn soldiers(game: &Field) -> Vec<Obj> {
+    let w = &game.w;
+    w.all::<Object>().filter(|it| w[*it].m_producerID != ObjectID::INVALID_ID && !w[*it].isEffectivelyDead()).collect()
+}
+fn weaponNamed(game: &Field, name: &[u8]) -> WeaponTemplateRef {
+    let rules = game.w.rules::<Rules>();
+    rules.TheWeaponStore.find(rules.TheNameKeyGenerator.findKey(name).unwrap())
+}
+
+/// The master of a mob is nobody whom one can hit: he goes with the last of his men, or an empty mob stands there for ever.
+#[test]
+fn a_mob_goes_with_its_last_man() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let mob = game.put(b"Mob", 1, 100.0, 100.0);
+        let number = game.w.number(mob);
+        run(&mut game, 1.0);
+        let men = soldiers(&game);
+        assert_eq!(men.len(), 2, "{way:?}");
+        game.w.now(men[0], |w| Object_kill(w, men[0]));
+        run(&mut game, 0.2);
+        assert!(game.w.find::<Object>(number).is_some(), "{way:?}");
+        game.w.now(men[1], |w| Object_kill(w, men[1]));
+        game.until(1, "the mob is gone", |w| w.find::<Object>(number).is_none())
+    }
+}
+
+/// Flares are for those who have them: a missile that came before the upgrade was counted, and afterwards none of them ever flew.
+#[test]
+fn flares_come_with_their_upgrade() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (jet, missile) = (game.put(b"Jet", 1, 100.0, 100.0), game.put(b"Missile", 0, 300.0, 100.0));
+        let this = game.w.ask(|w| Object::findModule::<CountermeasuresBehavior>(w, jet)).unwrap();
+        game.w.now(missile, |w| CountermeasuresBehavior::reportMissile(w, jet, missile));
+        assert_eq!((game.w[this].m_incomingMissiles, game.w[this].m_reactionFrame), (0, 0), "{way:?}");
+        game.w[this].m_upgradeMux.m_upgradeExecuted = true;
+        game.w.now(missile, |w| CountermeasuresBehavior::reportMissile(w, jet, missile));
+        assert!(game.w[this].m_incomingMissiles == 1 && game.w[this].m_reactionFrame > 0, "{way:?}")
+    }
+}
+
+/// Two hits beside each other make a storm. In the original it takes away all others that were on their way to become one.
+#[test]
+fn a_storm_uses_up_only_the_hits_that_made_it() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (gunner, here, there) = (game.put(b"Truck", 0, 300.0, 500.0), game.put(b"Truck", 1, 100.0, 100.0), game.put(b"Truck", 1, 500.0, 100.0));
+        run(&mut game, 4.0);
+        let napalm = weaponNamed(&game, b"Napalm");
+        let [hereID, thereID] = game.w.ask(|w| [here, there].map(|it| w.getID(it)));
+        let places = [here, there].map(|it| *game.w[it].getPosition());
+        for pos in [places[0], places[1], places[0], places[1]] {
+            game.w.now(gunner, |w| TheWeaponStore_createAndFireTempWeapon(w, napalm, Some(gunner), &pos));
+            run(&mut game, 0.2)
+        }
+        let left = game.w.ask(|w| [hereID, thereID].map(|id| w.findObjectByID(id).is_some_and(|it| !w[it].isEffectivelyDead())));
+        assert_eq!(left, [false, way.0 == Order::Exact], "{way:?}")
+    }
+}
+
+/// Heat and bullets against a nest: they get at who is inside. With nobody left nothing is to be gained by a bullet, and walls are not cooked in Optimized.
+#[test]
+fn a_nest_has_walls() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (nest, sniper) = (game.put(b"Nest", 1, 100.0, 100.0), game.put(b"Truck", 0, 200.0, 100.0));
+        run(&mut game, 1.0);
+        let (man, isRepaired) = (soldiers(&game)[0], way.0 != Order::Exact);
+        hit(&mut game, nest, DamageType::DAMAGE_MICROWAVE, DeathType::DEATH_NORMAL, 10.0, Some(sniper));
+        assert_eq!((health(&mut game, man), health(&mut game, nest)), (if isRepaired { 100.0 } else { 90.0 }, 500.0), "{way:?}");
+        let rifle = weaponNamed(&game, b"Rifle");
+        let worth = |game: &mut Field| {
+            game.w.now(sniper, |w| {
+                let rifle = weapons::newLoadedWeapon(w, rifle, sniper).unwrap();
+                Weapon::estimateWeaponDamage(w, rifle, sniper, nest)
+            })
+        };
+        assert!(worth(&mut game) > 0.0, "{way:?}");
+        game.w.now(man, |w| Object_kill(w, man));
+        run(&mut game, 0.2);
+        assert_eq!(worth(&mut game) > 0.0, !isRepaired, "{way:?}")
+    }
+}
+
+/// Whoever blows himself up with a bus is dead. In the original that is the beginning of its second life.
+#[test]
+fn a_suicide_is_no_second_life() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let bus = game.put(b"Bus", 1, 100.0, 100.0);
+        hit(&mut game, bus, DamageType::DAMAGE_EXPLOSION, DeathType::DEATH_SUICIDED, 200.0, Some(bus));
+        assert_eq!(health(&mut game, bus), if way.0 == Order::Exact { 50.0 } else { 0.0 }, "{way:?}")
+    }
+}
+
+/// One arm with two weapons, a clip that is half empty, and a knife that has to be drawn.
+#[test]
+fn a_weapon_takes_its_time() {
+    use WeaponSlotType as Slot;
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (soldier, target) = (game.put(b"Soldier", 0, 100.0, 100.0), game.put(b"Nest", 1, 200.0, 100.0));
+        let isRepaired = way.0 != Order::Exact;
+        run(&mut game, 0.5);
+        let weapon = |game: &Field, slot: Slot| game.w[soldier].m_weaponSet.getWeaponInWeaponSlot(slot).unwrap();
+        let shoot = |game: &mut Field, slot: Slot| {
+            let weapon = weapon(game, slot);
+            game.w.now(soldier, |w| {
+                let (mut w, target) = (w.be(soldier), Target::Object(target));
+                let weapon = w.mine(weapon);
+                Object::fireOneWeapon(&mut w, weapon, target)
+            })
+        };
+        let status = |game: &mut Field, slot: Slot| {
+            let weapon = weapon(game, slot);
+            game.w.ask(|w| Weapon::getStatus(w, weapon))
+        };
+        shoot(&mut game, Slot::PRIMARY_WEAPON);
+        assert_eq!(status(&mut game, Slot::PRIMARY_WEAPON), WeaponStatus::BETWEEN_FIRING_SHOTS, "{way:?}");
+        assert_eq!(status(&mut game, Slot::SECONDARY_WEAPON) == WeaponStatus::READY_TO_FIRE, !isRepaired, "{way:?}");
+        // Half a clip stays half a clip, unless he rests as long as a new one takes.
+        run(&mut game, 1.0);
+        assert_eq!(game.w[weapon(&game, Slot::PRIMARY_WEAPON)].m_ammoInClip, 3, "{way:?}");
+        run(&mut game, 1.5);
+        assert_eq!(game.w[weapon(&game, Slot::PRIMARY_WEAPON)].m_ammoInClip, if isRepaired { 4 } else { 3 }, "{way:?}");
+        // He has shot at this one already: with the gun, and not with the knife.
+        shoot(&mut game, Slot::PRIMARY_WEAPON);
+        let knife = weapon(&game, Slot::TERTIARY_WEAPON);
+        game.w.now(soldier, |w| {
+            let mut w = w.be(soldier);
+            let knife = w.mine(knife);
+            Weapon::preFireWeapon(&mut w, knife, Some(target))
+        });
+        assert_eq!(status(&mut game, Slot::TERTIARY_WEAPON) == WeaponStatus::PRE_ATTACK, isRepaired, "{way:?}")
+    }
+}
+
+/// Two plans of two strategy centers hold beside each other. In the original the second one takes the first one's bonus away.
+#[test]
+fn a_second_plan_leaves_the_first_one() {
+    use WeaponBonusConditionType as Bonus;
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (truck, player) = (game.put(b"Truck", 1, 100.0, 100.0), game.w.the::<PlayerList>().getNthPlayer(1));
+        let bonuses = BattlePlanBonuses {
+            m_armorScalar: 1.0,
+            m_sightRangeScalar: 1.0,
+            m_validKindOf: KindOfMaskType::of([KindOfType::KINDOF_VEHICLE]),
+            ..Default::default()
+        };
+        game.w.now(truck, |w| {
+            powers::changeBattlePlan(w, player, BattlePlanStatus::PLANSTATUS_BOMBARDMENT, 1, &mut BattlePlanBonuses { m_bombardment: 1, ..bonuses.clone() });
+            powers::changeBattlePlan(w, player, BattlePlanStatus::PLANSTATUS_HOLDTHELINE, 1, &mut BattlePlanBonuses { m_holdTheLine: 1, ..bonuses.clone() })
+        });
+        let has = |bonus: Bonus| game.w[truck].testWeaponBonusCondition(bonus);
+        let both = (has(Bonus::WEAPONBONUSCONDITION_BATTLEPLAN_BOMBARDMENT), has(Bonus::WEAPONBONUSCONDITION_BATTLEPLAN_HOLDTHELINE));
+        assert_eq!(both, (way.0 != Order::Exact, true), "{way:?}")
+    }
+}
+
+/// A hacker at work who is told to hack goes on. In the original he packs up first, and unpacks again.
+#[test]
+fn a_hacker_goes_on() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let hacker = game.put(b"Hacker", 1, 100.0, 100.0);
+        let hack = |game: &mut Field| {
+            game.w.now(hacker, |w| {
+                let mut w = w.be(hacker);
+                let ai = w[hacker].m_ai.map(|ai| w.mine(ai)).unwrap();
+                AIInterface::aiDoCommand(&mut w, ai, &AICommandParms::new(AICommandType::AICMD_HACK_INTERNET, CommandSourceType::CMD_FROM_PLAYER))
+            })
+        };
+        let state = |game: &Field| game.w[game.w[hacker].m_ai.unwrap()].getCurrentStateID();
+        hack(&mut game);
+        run(&mut game, 1.0);
+        let works = state(&game);
+        hack(&mut game);
+        assert_eq!(state(&game) == works, way.0 != Order::Exact, "{way:?}")
+    }
+}
+
+/// A train breaks what an enemy has built on its rails. The original knows only some of the buildings of a side.
+#[test]
+fn a_train_wants_its_rails() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let point = |m_id: i32, x: Real, m_links: Vec<u32>| Waypoint { m_id, m_location: Coord3D { x, y: 500.0, z: 0.0 }, m_links, ..Default::default() };
+        game.w.the_mut::<TerrainLogic>().m_waypoints.0 = vec![point(1, 300.0, vec![1]), point(2, 1500.0, vec![])];
+        let center = game.put(b"Center", 1, 600.0, 500.0);
+        let train = game.put(b"Train", 0, 300.0, 500.0);
+        let id = game.w.ask(|w| w.getID(center));
+        game.until(60, "it goes by", |w| w[train].getPosition().x > 700.0);
+        assert_eq!(game.w.ask(|w| w.findObjectByID(id).is_some()), way.0 == Order::Exact, "{way:?}")
+    }
+}
+
+/// That he is not seen any more is heard by his own player alone.
+#[test]
+fn nobody_hears_that_he_is_hidden_again() {
+    for way in GAMES {
+        let mut game = field(way, GAME);
+        let (ninja, dog) = (game.put(b"Ninja", 1, 100.0, 100.0), game.put(b"Dog", 0, 120.0, 100.0));
+        let isFound = |w: &W| w[ninja].testStatus(ObjectStatusTypes::OBJECT_STATUS_DETECTED);
+        game.until(3, "he is found", isFound);
+        game.w.now(dog, |w| TheGameLogic_destroyObject(w, dog));
+        game.w.the_mut::<Shown>().0.clear();
+        game.until(3, "he is lost", |w| !isFound(w));
+        let heard: Vec<Audience> = game.w.the::<Shown>().0.iter().filter(|(_, seen)| matches!(seen, Seen::Sound { .. })).map(|(who, _)| *who).collect();
+        assert_eq!(heard, [Audience::Player(1)], "{way:?}")
+    }
+}

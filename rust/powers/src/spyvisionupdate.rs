@@ -52,7 +52,7 @@ impl SpyVisionUpdate {
         }),
         // If on, flick the switch real fast to get everything to update for the new owner
         onCapture: Some(|w, this, old, new| {
-            if w[own::<Self>(this)].m_currentlyActive {
+            if w[own::<Self>(this)].m_currentlyActive && !RTS::GENERALS() {
                 Self::doActivationWork(w, own(this), old, false);
                 Self::doActivationWork(w, own(this), new, true)
             }

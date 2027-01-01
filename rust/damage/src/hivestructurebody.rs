@@ -38,6 +38,7 @@ impl HiveStructureBody {
         let kind = damageInfo.in_.m_damageType;
         // We have the right type of damage types incoming to propagate to slaves. Do we have slaves?
         if data.m_damageTypesToPropagateToSlaves.test(kind)
+            && !ActiveBody::isHeatOnWalls(w, obj, &damageInfo.in_)
             && let Some(shooter) = w.findObjectByID(damageInfo.in_.m_sourceID)
         {
             let pos = *w[shooter].getPosition();

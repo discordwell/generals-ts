@@ -116,6 +116,13 @@ impl HackInternetAIUpdate {
         }
         // If our hacker is currently packing up his gear, we need to prevent him from moving until completed.
         let state = w[this].getCurrentStateID();
+        // A closed fault: whoever is told again to hack, or to stop where he sits in a building, packs his things first and begins anew.
+        if w.isOptimized() && (state == HACKS || state == UNPACKS) {
+            let isStop = parms.m_cmd == AICommandType::AICMD_IDLE && parms.m_cmdSource == CommandSourceType::CMD_FROM_PLAYER;
+            if parms.m_cmd == AICommandType::AICMD_HACK_INTERNET || isStop && w[w.me()].m_containedBy.is_some() {
+                return;
+            }
+        }
         if state == HACKS || state == PACKS {
             // nuke any existing pending cmd
             w[this].m_pendingCommand = AICommandParmsStorage::store(w, parms);

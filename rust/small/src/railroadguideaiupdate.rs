@@ -541,7 +541,10 @@ impl RailroadBehavior {
         if isKindOf(w, &[KindOfType::KINDOF_STRUCTURE]) {
             // we ignore buildings, except for hostile, nasty ones that can blow us up. If it is a civilian building like a tunnel or a train station, let it be, but if it is a faction building, kill it!
             use KindOfType as K;
-            if isKindOf(w, &[K::KINDOF_FS_POWER, K::KINDOF_FS_FACTORY, K::KINDOF_FS_BASE_DEFENSE, K::KINDOF_FS_TECHNOLOGY, K::KINDOF_REBUILD_HOLE]) {
+            // A known fault, repaired: a supply center, an internet center and some others are none of these.
+            if isKindOf(w, &[K::KINDOF_FS_POWER, K::KINDOF_FS_FACTORY, K::KINDOF_FS_BASE_DEFENSE, K::KINDOF_FS_TECHNOLOGY, K::KINDOF_REBUILD_HOLE])
+                || w.isOptimized() && Object::isFactionStructure(w, other)
+            {
                 playImpactSound(w, d, other);
                 return Object::kill(w, other);
             }

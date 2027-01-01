@@ -181,9 +181,7 @@ impl Object {
                 RebuildHoleBehavior_startRebuildProcess(w, spawner, w[this].m_template, id);
                 AIUpdateInterface_transferAttacks(w, id, spawner)
             }
-            if Object::isKindOf(w, spawner, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) {
-                SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)
-            }
+            SpawnBehavior_onSpawnDeath(w, spawner, id, damageInfo)
         }
         Object_handlePartitionCellMaintenance(w, this);
         if let Some(team) = w[this].m_team {

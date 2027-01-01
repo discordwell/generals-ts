@@ -43,7 +43,9 @@ impl UndeadBody {
         let shouldStartSecondLife = hit.m_damageType != DamageType::DAMAGE_UNRESISTABLE
             && !w[this].m_isSecondLife
             && amount >= w[this].m_currentHealth
-            && IsHealthDamagingDamage(hit.m_damageType);
+            && IsHealthDamagingDamage(hit.m_damageType)
+            // A closed fault: his suicide takes him out of the world without a bang, as the beginning of his second life.
+            && !(w.isOptimized() && hit.m_deathType == DeathType::DEATH_SUICIDED && hit.m_sourceID == w.getID(obj));
         if shouldStartSecondLife {
             damageInfo.in_.m_amount = atMostAllButOne(w, this.up(), hit.m_amount)
         }
@@ -53,7 +55,7 @@ impl UndeadBody {
             Self::startSecondLife(w, obj, this, damageInfo)
         }
     }
-    fn startSecondLife(w: &mut Now, obj: Obj, this: Idx<UndeadBody>, damageInfo: &DamageInfo) {
+    fn startSecondLife(w: &mut Now, obj: Obj, this: Idx<UndeadBody>, damageInfo: &mut DamageInfo) {
         // Flag module as no longer intercepting damage
         w[this].m_isSecondLife = true;
         // Modify ActiveBody's max health and initial health
@@ -61,6 +63,10 @@ impl UndeadBody {
         ActiveBody::setMaxHealth(w, obj, this.up(), health, MaxHealthChangeType::FULLY_HEAL);
         // Set Armor set flag to use second life armor
         ActiveBody::setArmorSetFlag(w, obj, this.up(), ArmorSetType::ARMORSET_SECOND_LIFE, true);
+        // A closed fault: so does a suicide of somebody else beside him.
+        if w.isOptimized() && damageInfo.in_.m_deathType == DeathType::DEATH_SUICIDED {
+            damageInfo.in_.m_deathType = DeathType::DEATH_EXPLODED
+        }
         // Fire the Slow Death module. The fact that this is not the result of an onDie will cause the special behavior
         SlowDeathBehavior::beginOneOfThem(w, obj, damageInfo)
     }

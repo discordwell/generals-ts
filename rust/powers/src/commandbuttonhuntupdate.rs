@@ -180,9 +180,9 @@ impl CommandButtonHuntUpdate {
 /// No two things are together so large.
 const LARGEST: Real = 1000.0;
 
-/// He lives, and nobody has to find him first.
+/// He lives, on the map as he who looks, and nobody has to find him first.
 fn isInSight(w: &W, it: Obj) -> bool {
-    !w[it].isEffectivelyDead() && !isStealthedAndUndetected(w, w.me().idx(), it)
+    !w[it].isEffectivelyDead() && w[it].isOffMap() == w[w.me()].isOffMap() && !isStealthedAndUndetected(w, w.me().idx(), it)
 }
 /// The button of this name in the set of whose turn it is
 fn myButton(w: &W, name: &AsciiString) -> CommandButtonRef {

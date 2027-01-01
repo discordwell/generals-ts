@@ -205,6 +205,10 @@ impl ActiveBody {
         w[obj].setEffectivelyDead(isDead)
     }
 
+    /// A closed fault: the heat of a microwave tank cooks soldiers. Of a building with men it hurt the walls a little, and all the men through them.
+    pub fn isHeatOnWalls(w: &W, obj: Obj, hit: &DamageInfoInput) -> bool {
+        w.isOptimized() && hit.m_damageType == DamageType::DAMAGE_MICROWAVE && Object::isKindOf(w, obj, KindOfType::KINDOF_STRUCTURE)
+    }
     pub fn attemptDamage(w: &mut Now, obj: Obj, this: Idx<ActiveBody>, damageInfo: &mut DamageInfo) {
         if w[this].m_indestructible {
             return;
@@ -214,7 +218,7 @@ impl ActiveBody {
         damageInfo.out.m_actualDamageClipped = 0.0;
 
         // we cannot damage again objects that are already dead
-        if w[obj].isEffectivelyDead() {
+        if w[obj].isEffectivelyDead() || Self::isHeatOnWalls(w, obj, &damageInfo.in_) {
             return;
         }
         let damager = w.findObjectByID(damageInfo.in_.m_sourceID);
@@ -361,15 +365,22 @@ impl ActiveBody {
             }
             let newState = w[this].m_curDamageState;
             if newState != oldState {
-                Self::changeDamageState(w, obj, damageInfo, oldState, newState)
+                Self::changeDamageState(w, obj, damageInfo, oldState, newState);
+                match newState {
+                    BodyDamageType::BODY_DAMAGED => templateSound(w, obj, ThingTemplateAudioType::TTAUDIO_soundOnDamaged),
+                    BodyDamageType::BODY_REALLYDAMAGED => templateSound(w, obj, ThingTemplateAudioType::TTAUDIO_soundOnReallyDamaged),
+                    _ => {}
+                }
             }
 
             // Should we play our fear sound?
             let body = &w[this];
             let (before, after) = (body.m_prevHealth / body.m_maxHealth, body.m_currentHealth / body.m_maxHealth);
             if before > YELLOW_DAMAGE_PERCENT && after < YELLOW_DAMAGE_PERCENT && body.m_currentHealth > 0.0 {
-                // 25% chance to play. The sound is not here yet, the draw is.
-                let _ = w.int(0, 99) < 25;
+                // 25% chance to play
+                if w.int(0, 99) < 25 {
+                    templateSound(w, obj, ThingTemplateAudioType::TTAUDIO_voiceFear)
+                }
             }
 
             // check to see if we died
@@ -604,4 +615,8 @@ fn canBeCleared(w: &W, contain: Idx<OpenContain>) -> bool {
     ContainModuleInterface::getContainCount(w, contain) > 0
         && ContainModuleInterface::isGarrisonable(w, contain)
         && !ContainModuleInterface::isImmuneToClearBuildingAttacks(w, contain)
+}
+fn templateSound(w: &mut Now, obj: Obj, which: ThingTemplateAudioType) {
+    let name = Object::getTemplate(w, obj).getAudio(which).clone();
+    sound(&mut w.be(obj), &name)
 }

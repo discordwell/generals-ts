@@ -21,6 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 
 fields! {
@@ -115,12 +116,14 @@ impl StructureCollapseUpdate {
 
     /// So many of its effects and of its wrecks for this part of the collapse, none of them twice
     fn doPhaseStuff(w: &mut Now, obj: Obj, d: &StructureCollapseUpdateModuleData, scphase: StructureCollapsePhaseType) {
-        let phase = scphase.0 as usize;
+        let (phase, pos) = (scphase.0 as usize, *w[obj].getPosition());
         for i in buildNonDupRandomIndexList(w, d.m_fxs[phase].len(), d.m_fxCount[phase]) {
-            effectOn(&mut w.be(obj), d.m_fxs[phase][i], obj)
+            effectAt(&mut w.be(obj), d.m_fxs[phase][i], &pos)
         }
+        // At its place and not by it: nothing is turned with the building but what is made.
+        let angle = if RTS::GENERALS() { INVALID_ANGLE } else { w[obj].getOrientation() };
         for i in buildNonDupRandomIndexList(w, d.m_ocls[phase].len(), d.m_oclCount[phase]) {
-            createForObject(w, d.m_ocls[phase][i], obj, None, 0);
+            createAtPosition(w, d.m_ocls[phase][i], Some(obj), &pos, None, angle, 0);
         }
     }
 }

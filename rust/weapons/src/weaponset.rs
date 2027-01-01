@@ -186,6 +186,31 @@ impl Object {
             if now { Weapon::loadAmmoNow(w, weapon) } else { Weapon::reloadAmmo(w, weapon) }
         }
     }
+    /// Not in the C++, a closed fault: a weapon whose files say so has all of them reloaded when it has rested, as in the original, and any other one only itself.
+    pub fn reloadRestedAmmo(w: &mut W) {
+        let (now, me) = (w.getFrame(), w.me().idx());
+        let rested = |w: &W, weapon: Idx<Weapon>, frames: u32| frames > 0 && now >= w[weapon].m_lastFireFrame + frames;
+        let weapons = w[me].m_weaponSet.m_weapons;
+        if weapons.iter().flatten().any(|weapon| rested(w, *weapon, Weapon::template(w, *weapon).m_autoReloadWhenIdleFrames)) {
+            return Self::reloadAllAmmo(w, true);
+        }
+        for weapon in weapons.into_iter().flatten() {
+            if rested(w, weapon, Weapon::getRestFrames(w, weapon, me)) {
+                let weapon = w.mine(weapon);
+                Weapon::loadAmmoNow(w, weapon)
+            }
+        }
+    }
+    /// Not in the C++: the next frame in which one of the weapons has rested for so long that it is reloaded, 0 when none has to be. Each rests for itself, while another one shoots.
+    pub fn getNextRest(w: &W) -> u32 {
+        let (now, me) = (w.getFrame(), w.me().idx());
+        let rest = |weapon: Idx<Weapon>| match Weapon::template(w, weapon).m_autoReloadWhenIdleFrames {
+            0 => Weapon::getRestFrames(w, weapon, me),
+            whenIdle => whenIdle,
+        };
+        let ends = w[me].m_weaponSet.m_weapons.into_iter().flatten().map(|weapon| (rest(weapon), w[weapon].m_lastFireFrame));
+        ends.filter(|(rest, last)| *rest > 0 && last + rest > now).map(|(rest, last)| last + rest).min().unwrap_or(0)
+    }
     pub fn isOutOfAmmo(w: &W, this: Obj) -> bool {
         w[this].m_weaponSet.m_weapons.into_iter().flatten().all(|weapon| Weapon::getStatus(w, weapon) == WeaponStatus::OUT_OF_AMMO)
     }
@@ -363,7 +388,7 @@ impl Object {
         if me.m_ai.is_some() && me.m_weaponSet.hasAnyWeapon() {
             return true;
         }
-        (is(KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS) && SpawnBehavior_canAnySlavesAttack(w, this)) || Object::getTemplate(w, this).m_enterGuard
+        SpawnBehavior_canAnySlavesAttack(w, this) || Object::getTemplate(w, this).m_enterGuard
     }
 
     /// Determines if the unit has any weapon that could conceivably harm the victim. this does not take range, ammo, etc. into account, but immutable weapon properties, such as "can you target airborne victims".
@@ -445,7 +470,8 @@ impl Object {
         if !isForced
             && let (Some(contain), Some(ours)) = (him.m_contain, Object::getPlayerIndex(w, this))
             && let Some(apparent) = ContainModuleInterface::getApparentControllingPlayer(w, contain, ours)
-            && w.the::<PlayerList>().getRelationship(ours, apparent) != Relationship::ENEMIES
+            && let Some((team, theirs)) = source.m_team.zip(w[w.the::<PlayerList>().getNthPlayer(apparent)].m_defaultTeam)
+            && Team::getRelationship(w, team, theirs) != Relationship::ENEMIES
             && isForbidden
         {
             return NOT_POSSIBLE;
@@ -536,12 +562,14 @@ impl Object {
             }
         }
         // Do a check to see if we have a hive object that has slaved objects.
-        if Object::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS)
-            && SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w, this, attackType, target.object(), &pos, commandSource)
-                == CanAttackResult::ATTACKRESULT_POSSIBLE
+        if SpawnBehavior_getCanAnySlavesUseWeaponAgainstTarget(w, this, attackType, target.object(), &pos, commandSource)
+            == CanAttackResult::ATTACKRESULT_POSSIBLE
         {
             // srj sez: this bit is intended to fix the situation where you have a stinger site selected and get the "attack if I move" cursor against an enemy.
-            if Object::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE) && okResult == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING {
+            if Object::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE)
+                && Object::isKindOf(w, this, KindOfType::KINDOF_SPAWNS_ARE_THE_WEAPONS)
+                && okResult == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING
+            {
                 okResult = CanAttackResult::ATTACKRESULT_POSSIBLE
             }
             return okResult;

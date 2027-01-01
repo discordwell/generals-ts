@@ -39,6 +39,13 @@ impl StickyBombUpdate {
     pub const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| constructAsleep(w, this, UPDATE_SLEEP_FOREVER)),
         update: Some(|w, this| Self::update(w, this.cast())),
+        // A closed fault: where a trap was cleared nobody can put another one.
+        onDelete: Some(|w, this| {
+            let on = w.findObjectByID(w[own::<Self>(this)].m_targetID);
+            if let Some(on) = on.filter(|_| w.isOptimized() && Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_BOOBY_TRAP)) {
+                w[on].setStatus(ObjectStatusTypes::OBJECT_STATUS_BOOBY_TRAPPED, false)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 

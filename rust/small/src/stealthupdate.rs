@@ -286,7 +286,16 @@ impl StealthUpdate {
         // if this is the first time being detected, or clearing the detected status, play a sound
         let isDetected = w[this].m_detectionExpiresFrame > now;
         if isDetected != w[me].testStatus(DETECTED) {
-            stealthSound(w, if isDetected { ThingTemplateAudioType::TTAUDIO_soundStealthOff } else { ThingTemplateAudioType::TTAUDIO_soundStealthOn });
+            if isDetected {
+                stealthSound(w, ThingTemplateAudioType::TTAUDIO_soundStealthOff)
+            } else if let Some(player) = Object::getPlayerIndex(w, me) {
+                // Only his own player hears that nobody sees him any more.
+                let name = Object::getTemplate(w, me).getAudio(ThingTemplateAudioType::TTAUDIO_soundStealthOn).clone();
+                let (who, pos) = (w.getID(me), *w[me].getPosition());
+                if !name.is_empty() {
+                    show(w, Audience::Player(player), Seen::Sound { name, who, pos })
+                }
+            }
             setHiding(w, DETECTED, isDetected);
             // do the trick where we tell our container to recals his apparent controlling player since I may have just become either detected or undetected
             if let Some(house) = w[me].m_containedBy

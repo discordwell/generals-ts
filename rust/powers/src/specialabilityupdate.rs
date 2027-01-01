@@ -226,11 +226,8 @@ impl SpecialAbilityUpdate {
         let isPreparing = w[this].m_prepFrames != 0;
         let isOurs = w[target].m_team == w[w.me()].m_team;
         if RTS::GENERALS() {
-            return match kind {
-                T::SPECIAL_INFANTRY_CAPTURE_BUILDING | T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING | T::SPECIAL_HACKER_DISABLE_BUILDING => isOurs,
-                T::SPECIAL_MISSILE_DEFENDER_LASER_GUIDED_MISSILES | T::SPECIAL_BLACKLOTUS_DISABLE_VEHICLE_HACK => isHidden,
-                _ => false,
-            };
+            let captures = [T::SPECIAL_INFANTRY_CAPTURE_BUILDING, T::SPECIAL_BLACKLOTUS_CAPTURE_BUILDING, T::SPECIAL_HACKER_DISABLE_BUILDING].contains(&kind);
+            return captures && isOurs;
         }
         match kind {
             // it's been captured by a colleague! we should stop.

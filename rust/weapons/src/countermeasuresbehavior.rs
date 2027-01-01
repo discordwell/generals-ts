@@ -74,6 +74,11 @@ impl CountermeasuresBehavior {
     pub fn reportMissile(w: &mut Now, victim: Obj, missile: Obj) {
         let Some(this) = Object::findModule::<Self>(w, victim) else { return };
         let (d, now) = (data::<CountermeasuresBehaviorModuleData>(w, this), w.getFrame());
+        // Only with the upgrade, and only jets not currently supersonic launch countermeasures
+        let isSupersonic = w[victim].m_ai.is_none_or(|ai| w[ai].m_curLocomotorSet == LocomotorSetType::LOCOMOTORSET_SUPERSONIC);
+        if !w[this].m_upgradeMux.m_upgradeExecuted || isSupersonic {
+            return;
+        }
         // Record the number of missiles that have been fired at us
         w[this].m_incomingMissiles = w[this].m_incomingMissiles.wrapping_add(1);
         let hasFlares = w[this].m_availableCountermeasures.wrapping_add(w[this].m_activeCountermeasures) > 0;

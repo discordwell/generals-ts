@@ -103,7 +103,7 @@ impl CleanupHazardUpdate {
         let scanRange = data::<CleanupHazardUpdateModuleData>(w, this.idx()).m_scanRange;
         // Look for targets around the target position only (but add scan range and move range): when we are performing a cleanup area command. Otherwise look for targets near me -- passive default.
         let (around, range) = if w[this].m_moveRange > 0.0 { (w[this].m_pos, scanRange + w[this].m_moveRange) } else { (*w[w.me()].getPosition(), scanRange) };
-        let isHazard = |w: &W, it: Obj| Object::isKindOf(w, it, KindOfType::KINDOF_CLEANUP_HAZARD);
+        let isHazard = |w: &W, it: Obj| Object::isKindOf(w, it, KindOfType::KINDOF_CLEANUP_HAZARD) && w[it].isOffMap() == w[w.me()].isOffMap();
         let found = getClosestObject(w, Around::Pos(around), range, DistanceCalculationType::FROM_CENTER_2D, |it| isHazard(w, it)).map(|(it, _)| it);
         w[this].m_bestTargetID = found.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
         found
@@ -115,7 +115,7 @@ impl CleanupHazardUpdate {
         let Some(target) = w.findObjectByID(w[this].m_bestTargetID) else { return };
         // Track our target (this code prevents the object from moving beyond range). If we are ordered to clean an area, then range doesn't matter because we allow the unit to move to the area.
         if w[this].m_moveRange == 0.0 && w[this].m_weaponTemplate.is_some() {
-            let fireRange = rules(w).TheWeaponStore[w[this].m_weaponTemplate].m_attackRange;
+            let fireRange = rules(w).TheWeaponStore[w[this].m_weaponTemplate].getAttackRange(&WeaponBonus::default());
             let isInRange = WWMath::Sqrt(getDistanceSquared(w, me.idx(), target, DistanceCalculationType::FROM_CENTER_2D)) < fireRange;
             if isInRange {
                 w[this].m_inRange = true

@@ -399,9 +399,15 @@ pub fn changeBattlePlan(w: &mut Now, player: Idx<Player>, plan: BattlePlanStatus
             ..all.clone()
         },
     };
+    // A closed fault: the bonus of a second plan takes those of the others away, since each says of every plan whether it is in force.
+    let change = if w.isOptimized() {
+        BattlePlanBonuses { m_armorScalar: bonuses.m_armorScalar, m_sightRangeScalar: bonuses.m_sightRangeScalar, ..all.clone() }
+    } else {
+        bonuses.clone()
+    };
     w[player].m_battlePlanBonuses = Some(all);
     let army: Vec<Obj> = Player::objects(w, player).collect();
-    army.into_iter().for_each(|it| applyBonuses(w, it, bonuses))
+    army.into_iter().for_each(|it| applyBonuses(w, it, &change))
 }
 fn inverse(bonuses: &BattlePlanBonuses) -> BattlePlanBonuses {
     let of = |scalar: Real| 1.0 / if scalar > 0.01 { scalar } else { 0.01 };

@@ -293,13 +293,26 @@ impl Weapon {
             _ => 1.0,
         }
     }
+    /// Not in the C++: how long somebody has to rest until a clip from which he has fired is full again, 0 when it does not fill by itself or is full. The original does it only for a few weapons, whose files say so.
+    pub(crate) fn getRestFrames(w: &W, this: Idx<Weapon>, source: Obj) -> u32 {
+        let t = Self::template(w, this);
+        if t.m_clipSize < 2 || w[this].m_ammoInClip as i32 == t.m_clipSize || !t.getAutoReloadsClip() {
+            return 0;
+        }
+        t.getClipReloadTime(&Self::bonus(w, this, source)) as u32 + frames(w, 3)
+    }
     fn getPreAttackDelay(w: &W, this: Idx<Weapon>, source: Obj, victim: Option<Obj>) -> i32 {
         // Look for a reason to return zero and have no delay.
         let t = Self::template(w, this);
         if t.m_prefireType == WeaponPrefireType::PREFIRE_PER_CLIP && t.m_clipSize > 0 && (w[this].m_ammoInClip as i32) < t.m_clipSize {
             return 0; // I only delay once a clip, and this is not the first shot
         }
-        if t.m_prefireType == WeaponPrefireType::PREFIRE_PER_ATTACK && FiringTracker::getNumConsecutiveShotsAtVictim(w, victim) > 0 {
+        // A closed fault: who has shot at somebody needs no time to draw his knife.
+        let hasShotWithAnother = || w[source].m_weaponSet.m_weapons.iter().flatten().any(|other| w[*other].m_lastFireFrame > w[this].m_lastFireFrame);
+        if t.m_prefireType == WeaponPrefireType::PREFIRE_PER_ATTACK
+            && FiringTracker::getNumConsecutiveShotsAtVictim(w, victim) > 0
+            && !(w.isOptimized() && hasShotWithAnother())
+        {
             return 0; // I only delay once an attack, and I have already shot this guy
         }
         // else it is per shot, so it always applies
@@ -474,6 +487,26 @@ fn rebuildScatterTargets(weapon: &mut Weapon, t: &WeaponTemplate) {
     weapon.m_scatterTargetsUnused.extend(0..t.m_scatterTargets.len() as i32)
 }
 
+/// Not in the C++, a closed fault: some have one weapon twice, against the ground and against aircraft, and each time that they turn from the one to the other they shoot without a reload. What the arm needs until its next shot holds for
+/// both.
+fn passReload(w: &mut W, gun: &Gun) {
+    let (me, Gun::His(weapon)) = (w.me().idx(), gun) else { return };
+    let weapons = w[me].m_weaponSet.m_weapons;
+    if !w.isOptimized() || w[*weapon].m_status == WeaponStatus::OUT_OF_AMMO || !weapons.contains(&Some(weapon.idx())) {
+        return;
+    }
+    let t = Weapon::template(w, weapon.idx());
+    let (status, started, again) = (w[*weapon].m_status, w[*weapon].m_whenLastReloadStarted, w[*weapon].m_whenWeCanFireAgain);
+    for other in weapons.into_iter().flatten().filter(|other| *other != weapon.idx()) {
+        let it = Weapon::template(w, other);
+        let times = |t: &WeaponTemplate| (t.m_clipSize, t.m_clipReloadTime, t.m_minDelayBetweenShots);
+        if t.m_antiMask & it.m_antiMask == 0 && times(t) == times(it) {
+            let other = w.mine(other);
+            (w[other].m_status, w[other].m_whenLastReloadStarted, w[other].m_whenWeCanFireAgain) = (status, started, again)
+        }
+    }
+}
+
 /// If we are sharing reload times go through other weapons in weapon set: set their m_whenWeCanFireAgain to this guy's delay, set their m_status to this guy's status.
 fn shareReloadTime(w: &mut W, when: u32, status: WeaponStatus) {
     let me = w.me().idx();
@@ -517,7 +550,9 @@ fn estimateWeaponTemplateDamage(w: &W, t: &WeaponTemplate, source: Obj, victim: 
     if !RTS::GENERALS()
         && is(KindOfType::KINDOF_STRUCTURE)
         && t.m_damageType == DamageType::DAMAGE_SNIPER
-        && contain.is_some_and(|it| ContainModuleInterface::getContainCount(w, it) == 0)
+        && (contain.is_some_and(|it| ContainModuleInterface::getContainCount(w, it) == 0)
+            // A closed fault: snipers shoot at the empty nest of a defence for ever.
+            || w.isOptimized() && SpawnBehavior_getClosestSlave(w, victim, w[victim].getPosition()) == Some(None))
     {
         return 0.0;
     }
@@ -637,6 +672,7 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
     if weapon.m_ammoInClip == 0 {
         if t.getAutoReloadsClip() {
             reloadWithBonus(w, &mut gun, false);
+            passReload(w, &gun);
             return true;
         }
         weapon.m_status = WeaponStatus::OUT_OF_AMMO;
@@ -648,7 +684,8 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         weapon.m_whenLastReloadStarted = now;
         weapon.m_whenWeCanFireAgain = now.wrapping_add(delay as u32);
         let when = weapon.m_whenWeCanFireAgain;
-        shareReloadTime(w, when, WeaponStatus::BETWEEN_FIRING_SHOTS)
+        shareReloadTime(w, when, WeaponStatus::BETWEEN_FIRING_SHOTS);
+        passReload(w, &gun)
     }
     false
 }

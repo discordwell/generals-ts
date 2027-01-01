@@ -90,13 +90,15 @@ impl FiringTracker {
         let isMarked = victim.is_some_and(|it| w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_FAERIE_FIRE));
         change(w, Bonus::WEAPONBONUSCONDITION_TARGET_FAERIE_FIRE, isMarked);
 
-        let nextShot = w[weaponFired].m_whenWeCanFireAgain;
+        let (nextShot, isRepaired, nextRest) = (w[weaponFired].m_whenWeCanFireAgain, w.isOptimized(), Object::getNextRest(w));
         let it = &mut w[this];
         // Shooting at the same guy. Switching targets within the coast time is valid, and we will not spin down. Or start the count over for the new guy
         it.m_consecutiveShots = if victimID == it.m_victimID || now < it.m_frameToStartCooldown { it.m_consecutiveShots + 1 } else { 1 };
         it.m_victimID = victimID;
         // Push back the time that we should force a reload with each shot
-        if t.m_autoReloadWhenIdleFrames > 0 {
+        if isRepaired {
+            it.m_frameToForceReload = nextRest
+        } else if t.m_autoReloadWhenIdleFrames > 0 {
             it.m_frameToForceReload = now + t.m_autoReloadWhenIdleFrames
         }
         it.m_frameToStartCooldown = if t.m_continuousFireCoastFrames != 0 { nextShot.wrapping_add(t.m_continuousFireCoastFrames) } else { 0 };
@@ -131,8 +133,13 @@ impl FiringTracker {
         let now = w.getFrame();
         // I have been idle long enough that I should reload, so I do not hang around with a near empty clip forever.
         if w[this].m_frameToForceReload != 0 && now >= w[this].m_frameToForceReload {
-            Object::reloadAllAmmo(w, true);
-            w[this].m_frameToForceReload = 0
+            let isRepaired = w.isOptimized();
+            if isRepaired {
+                Object::reloadRestedAmmo(w)
+            } else {
+                Object::reloadAllAmmo(w, true)
+            }
+            w[this].m_frameToForceReload = if isRepaired { Object::getNextRest(w) } else { 0 }
         }
         if w[this].m_frameToStopLoopingSound != 0 && now >= w[this].m_frameToStopLoopingSound {
             w[this].m_frameToStopLoopingSound = 0
