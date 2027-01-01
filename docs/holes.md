@@ -168,7 +168,19 @@ Chromium on Linux says two for every device, so there its 5.1 and 7.1 are proved
 | Music stops at a key for media, with a headset pulled out, or never begins in Safari | It is no media element any more, and only the page stops it |
 | Sounds are cut off when many play | The numbers of the original hold: they are in the player's files. Nothing here cuts more, and in large battles the memory for sounds is larger |
 | Sounds are gone after switching windows | Turning down and up is done once for each change of the window, whatever the order |
-| A film's sound is late with a wireless headset | It is sent as much earlier as the browser says that the way takes |
+| A film's sound is late with a wireless headset | It is sent as much earlier as the browser says that the way takes. Firefox on Linux is not asked, and there it stays late: see below |
+
+**Firefox on Linux stood still for ever when it was asked how long its way to the ear is** (`AudioContext.outputLatency`), with its sound from PulseAudio or PipeWire. Four wait for each other then, seen in Firefox 162 and on a page without the game too:
+
+| Who | Holds | Waits for |
+|---|---|---|
+| The page's main thread, which asks (`MediaTrackGraphImpl::AudioOutputLatency`) | the lock of the page's sound graph | the answer of the browser's sound server |
+| The browser's sound server | nothing | the lock of PulseAudio's loop |
+| PulseAudio's loop | its lock | the next piece of sound from the page |
+| The page's sound graph, which makes that piece | nothing | the lock of the graph |
+
+The page asked with each piece of a film's sound, and stood in one of three to one of twenty starts while the films of the beginning played, more often on a full machine. So it does not ask there (`saysLatency` in `src/browser/bink-page.ts`), and nobody may ask elsewhere: `getOutputTimestamp` is the same question. By Firefox's source a Mac has the answer lying there, and Windows holds
+no lock while the piece is made; neither was tried.
 
 TheSuperHackers' long list of repaired faults (`GeneralsGameCode`) has these about sound. Those marked *page* are repaired when people play (`Comfort.m_repairSounds`), and stay as they are for recordings and comparisons. None of them reaches the logic.
 

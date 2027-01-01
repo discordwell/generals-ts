@@ -8,6 +8,11 @@ import { GLIDE, type MilesPage, SILENT } from './miles-page.ts'
 const CLOSE = 0.07
 /** The way from the browser to the ear that is reckoned in already, in seconds. A headset without a cable takes several times as long. */
 const USUAL = 0.04
+/**
+ * Whether the page may ask how long that way is. Firefox stops its sound while it asks PulseAudio, and PulseAudio answers only when it has got the next piece of that sound: on Linux both wait for each other then, and the page with them, for ever.
+ * On a Mac and on Windows nobody waits for the sound there. `getOutputTimestamp` is the same question.
+ */
+const saysLatency = navigator.vendor !== '' || /^(Mac|Win)/.test(navigator.platform) // Only Firefox has no vendor.
 
 interface Playing {
   mixer: MilesPage['mixer']
@@ -53,7 +58,7 @@ export function attachBink(link: Link, miles: MilesPage): void {
       to.mixer = mixer
     }
     const now = context.currentTime
-    const late = Math.max(0, ((context as AudioContext).outputLatency || 0) - USUAL)
+    const late = saysLatency ? Math.max(0, ((context as AudioContext).outputLatency || 0) - USUAL) : 0
     let when = now + (at - performance.timeOrigin - performance.now()) / 1000 - late
     if (Math.abs(when - to.end) < CLOSE) when = to.end
     const missed = Math.max(0, now - when)

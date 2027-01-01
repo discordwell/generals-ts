@@ -320,13 +320,14 @@ inBrowsers(['chromium'], 'without a device the game goes on and finds the sound 
   assert.ok(Math.abs(heard.loud - 0.5) < 0.01, JSON.stringify(heard))
 })
 
-inBrowsers(['chromium', 'firefox'], "a film's sound leaves earlier when its way to the ear is long, and follows new loudspeakers", async tab => {
-  const heard = await tab.evaluate(async () => {
+inBrowsers(['chromium', 'firefox'], "a film's sound leaves earlier when its way to the ear is long, and follows new loudspeakers", async (tab, name) => {
+  const { begins: heard, asked } = await tab.evaluate(async () => {
     const RATE = 44100
     const begins: number[] = []
+    let asked = 0
     for (const outputLatency of [0.04, 0.24]) {
       const context = new OfflineAudioContext(2, RATE, RATE)
-      Object.defineProperties(context, { state: { value: 'running' }, outputLatency: { value: outputLatency } })
+      Object.defineProperties(context, { state: { value: 'running' }, outputLatency: { get: () => (asked++, outputLatency) } })
       const miles = new MilesPageClass(() => context, 'stereo', () => 0)
       const hear = new Map<string, (value: unknown) => void>()
       attachFilms({ on: (name: string, act: (value: unknown) => void) => void hear.set(name, act) } as unknown as Parameters<typeof attachBink>[0], miles)
@@ -339,8 +340,36 @@ inBrowsers(['chromium', 'firefox'], "a film's sound leaves earlier when its way 
       const samples = (await context.startRendering()).getChannelData(1)
       begins.push(samples.findIndex(value => value > 0.01) / RATE, samples[Math.round((0.95 - outputLatency) * RATE)]!)
     }
-    return begins
+    return { begins, asked }
   })
-  assert.ok(Math.abs(heard[0]! - 0.5) < 0.02 && Math.abs(heard[2]! - 0.3) < 0.02, JSON.stringify(heard))
+  // Firefox on Linux must not be asked: the next test.
+  const isAsked = name !== 'firefox' || process.platform !== 'linux'
+  assert.equal(asked > 0, isAsked)
+  assert.ok(Math.abs(heard[0]! - 0.5) < 0.02 && Math.abs(heard[2]! - (isAsked ? 0.3 : 0.5)) < 0.02, JSON.stringify(heard))
   assert.ok(Math.abs(heard[1]! - 0.25) < 0.01 && Math.abs(heard[3]! - 0.25) < 0.01, JSON.stringify(heard))
+})
+
+// In Firefox on Linux the page waits for the sound server when it is asked for the latency, the server for the next piece of sound, and that one for the page. It happens when sound is just being worked out, so here there is much of it. Without a
+// sound server this proves nothing.
+inBrowsers(['firefox'], "the page does not stand still for ever while films give their sound to it", async tab => {
+  let film = 0
+  for (const end = Date.now() + 40_000; Date.now() < end; film++) {
+    const played = tab.evaluate(async film => {
+      // Each rate has a graph of its own, and each graph is asked anew.
+      const miles = new MilesPageClass(() => new AudioContext({ sampleRate: 44100 - film }), 'stereo')
+      const context = miles.context as AudioContext, tone = new OscillatorNode(context)
+      for (let i = 0; i < 40; i++) tone.connect(new PannerNode(context, { panningModel: 'HRTF', positionX: i % 7 - 3 })).connect(context.destination)
+      tone.start()
+      for (let i = 0; i < 100 && context.state !== 'running'; i++) await wait(0.02)
+      const hear = new Map<string, (value: unknown) => void>()
+      attachFilms({ on: (name: string, act: (value: unknown) => void) => void hear.set(name, act) } as unknown as Parameters<typeof attachBink>[0], miles)
+      for (let i = 0; i < 15; i++) {
+        hear.get('bink sound')!({ film, at: performance.timeOrigin + performance.now() + 100, rate: 44100, channels: [new Float32Array(441)] })
+        await wait(0.005)
+      }
+      miles.close()
+      return context.state
+    }, film)
+    assert.notEqual(await Promise.race([played, new Promise(done => setTimeout(done, 20_000, 'stands'))]), 'stands', `after ${film} films`)
+  }
 })
