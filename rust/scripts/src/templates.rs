@@ -192,7 +192,7 @@ table! {
     /// The first parameter of CAMERA_BW_MODE_END and of CAMERA_MOTION_BLUR_FOLLOW is not set in the C++, and so 0, INT. TEAM_ALL_USE_COMMANDBUTTON_ON_NAMED sets three and counts two. PLAYER_RECEIVE_UPGRADE is ours, for the events of packs: in the original a unit's would have its number, and no map can have it, since it has no template there.
     ACTIONS: [ActionTemplate; ScriptAction_ScriptActionType] does;
     DEBUG_MESSAGE_BOX(TEXT_STRING) => Here(noOp);
-    DEBUG_STRING(TEXT_STRING) => Here(noOp);
+    DEBUG_STRING(TEXT_STRING) => Page;
     DEBUG_CRASH_BOX(TEXT_STRING) => Here(noOp);
     SET_FLAG(FLAG, BOOLEAN) => Here(setFlag);
     SET_COUNTER(COUNTER, INT) => Here(setCounter);

@@ -2,6 +2,7 @@
 
 import type { MapDoc } from '../../../editor/doc.ts'
 import type { Area, Thing } from '../../../editor/map.ts'
+import type { Played } from '../../../editor/trace.ts'
 import type { Chosen, GameNames, Kind } from './words.ts'
 
 /** What somebody has clicked on for a panel */
@@ -21,9 +22,11 @@ export interface Desk {
   /** Shows it on the map as chosen, and the camera goes there. */
   choose(chosen: Chosen): void
   lookAt(x: number, y: number): void
+  /** What happened when he tried it last, or null */
+  readonly played: Played | null
   /** One line below the map */
   say(words: string, isWrong?: boolean): void
 }
-/** Two places beside the map. `redraw` is called when the map or what is chosen has changed, by whomever. */
-export interface Panel { readonly left: HTMLElement; readonly right: HTMLElement; redraw(): void; end?(): void }
+/** Two places beside the map, and one over its lower edge. `redraw` is called when the map or what is chosen has changed, by whomever. */
+export interface Panel { readonly left: HTMLElement; readonly right: HTMLElement; readonly below?: HTMLElement; redraw(): void; end?(): void }
 export interface PanelKind { readonly name: string; open(desk: Desk): Panel }

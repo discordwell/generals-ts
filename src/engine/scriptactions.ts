@@ -105,6 +105,9 @@ function killTheObject(obj: Object | null, userObj: unknown): null {
   return null
 }
 
+/** Not in the C++, where its editor shows what these sentences say in a window: here whoever wants to hears of it. */
+export const DebugStrings = { hear: null as ((words: string) => void) | null }
+
 export class ScriptActions extends ScriptActionsInterface {
   static m_messageWindow: GameWindow | null = null
   m_suppressNewWindows: boolean = false
@@ -127,7 +130,9 @@ export class ScriptActions extends ScriptActionsInterface {
       default:
         return
       case ScriptAction_ScriptActionType.DEBUG_MESSAGE_BOX:
+        return
       case ScriptAction_ScriptActionType.DEBUG_STRING:
+        DebugStrings.hear?.(pAction.getParameter(0)!.getString())
         return
       case ScriptAction_ScriptActionType.DAMAGE_MEMBERS_OF_TEAM:
         this.doDamageTeamMembers(pAction.getParameter(0)!.getString(), pAction.getParameter(1)!.getReal())

@@ -5,7 +5,7 @@ import { type Change, inOrder } from '../../../editor/doc.ts'
 import { freeName } from '../../../editor/deeds.ts'
 import type { Props, Side, Team, Value } from '../../../editor/map.ts'
 import { namesOf, rename, textOf, usesOf } from '../../../editor/names.ts'
-import { groupOf, groupsOf, isSpare, laterOf, membersOf, nameOf, newSide, playerOf, setCount, withLater } from '../../../editor/people.ts'
+import { groupOf, isNeeded, isSpare, laterOf, membersOf, nameOf, newSide, playerOf, setCount, withLater, withoutSide } from '../../../editor/people.ts'
 import type { Desk } from './desk.ts'
 import { check, choice, field, make, press, text } from './look.ts'
 import { type Option, pick } from './pick.ts'
@@ -72,8 +72,6 @@ export const groupList = (desk: Desk): Option[] => inOrder(desk.doc.map.teams).f
 /** Who is in the mission: each side with its army, who plays it, its money, and how it stands to the player */
 export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void): HTMLElement {
   const { doc } = desk, { map } = doc, player = playerOf(map), sides = inOrder(map.sides).filter(side => nameOf(side) !== ''), uses = usesOf(map)
-  /** Whoever has somebody, a group or a script, or of whom somebody speaks, stays. */
-  const isNeeded = (side: Side): boolean => groupsOf(map, side).length > 1 || membersOf(map, `team${nameOf(side)}`).length > 0 || [...map.scripts.values()].some(script => script.side === side.id) || uses.some(({ named, name, in: list }) => named === 'side' && name === nameOf(side) && list === 'scripts')
   const armies = desk.names.armies.map(({ name, title, side }): [string, string] => [name, title || side || name]), played = armies.filter((_, n) => desk.names.armies[n]!.isPlayed)
   const listed = (list: Value | undefined): string[] => textOf(list).split(/\s+/).filter(name => name !== '')
   /** How a side stands to the player is said by both of them. */
@@ -93,12 +91,12 @@ export function whoIsIn(desk: Desk, open: string, turn: (open: string) => void):
       check('A person plays it', props.playerIsHuman === true, to => doc.do('Who plays', sides.filter(one => one === side || to && one.props.playerIsHuman === true).map((was): Change => ({ in: 'sides', was, is: { ...was, props: { ...was.props, playerIsHuman: was === side && to } } })))),
       field('Money', text(String(Number(props.playerStartMoney ?? 0)), to => set({ playerStartMoney: Math.max(0, Math.round(Number(to)) || 0) }), { type: 'number', min: '0', step: '500' })),
       player && !isPlayer ? field('To you', choice([['enemy', 'enemy'], ['neutral', 'neutral'], ['friend', 'friend']], how, to => stands(side, to))) : null,
-      isNeeded(side) ? null : make('div', { className: 'row' }, press('Take it out', () => doc.do('Take a side out', [{ in: 'sides', was: side, is: null }, ...groupsOf(map, side).map((was): Change => ({ in: 'teams', was, is: null }))]))))
+      isNeeded(map, side, uses) ? null : make('div', { className: 'row' }, press('Take it out', () => doc.do('Take a side out', withoutSide(map, side)))))
   }
   const add = make('div', { className: 'row' }, press(player ? 'Add an enemy' : 'Add you', () => turn(open === 'add' ? '' : 'add')))
   return make('section', {}, make('h3', { textContent: 'Who is in it' }), 
     // A map for a skirmish has a side for each army that somebody could choose. Only who is needed here is shown.
-    ...sides.filter(side => !isSpare(side) || isNeeded(side)).map(card), add,
+    ...sides.filter(side => !isSpare(side) || isNeeded(map, side, uses)).map(card), add,
     open === 'add' ? pick(played.map(([value, says]) => ({ value, says })), '', army => {
       turn('')
       const name = freeName(new Set(sides.map(nameOf)), player ? 'Enemy' : 'You'), says = armies.find(([value]) => value === army)![1]

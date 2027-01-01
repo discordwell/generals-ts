@@ -2,8 +2,9 @@
 // that it is known which is which. The tools work here too, where the picture is. What they do is shown at once, and when the button is let go the page hears of it as one deed (words.ts). Nothing of this runs while the mission is played.
 
 import {
-  Coord3D, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, MapObject, NAMEKEY, normalizeAngle, type Object as GameObject,
-  PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass, type TileData, terrainTypeNames,
+  Coord3D, DebugStrings, Dict, FLAG_BRIDGE_FLAGS, FLAG_ROAD_FLAGS, File_access, G, GAME_SINGLE_PLAYER, GameDifficulty, GameMessage_Type, HideControlBar, ICoord2D, ICoord3D, InitRandom, KindOfType, LOGICFRAMES_PER_SECOND, MapObject, NAMEKEY, normalizeAngle,
+  type Object as GameObject, PickType, PolygonTrigger, RTS, ScriptEngine_TFade, type ThingTemplate, View_WorldToScreenReturn, toLower, EditorSortingNames, type W3DView, WorldHeightMap, TBlendTileInfo, TCliffInfo, TXTextureClass, GDIFileStream, openTexClass,
+  type TileData, terrainTypeNames,
 } from '../../../engine/all.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
 import { freeName, nextArea, nextWayPoint, otherEnd, placeNames } from '../../../editor/deeds.ts'
@@ -12,6 +13,7 @@ import { type Area, type Ground, isRoadEnd, isWayPoint, type MapData, type Props
 import { besideOf, writeMap } from '../../../editor/mapfile.ts'
 import type { Link } from '../../link.ts'
 import type { KeptFiles } from '../../stored.ts'
+import { Trace, traced } from '../../../editor/trace.ts'
 import { gameNames } from './gamenames.ts'
 import { Paint } from './paint.ts'
 import type { Beside, Camera, Chosen, FromStage, MapEntry, Shows, Swatch, Tool, ToStage } from './words.ts'
@@ -752,7 +754,9 @@ export class Stage {
     this.wasInGame = false
     this.free(false)
     this.logic.use(true)
-    this.lay(map, this.beside)
+    this.lay(traced(map), this.beside)
+    const trace = this.trace = new Trace()
+    DebugStrings.hear = words => trace.hear(words, G.TheGameLogic!.getFrame() / LOGICFRAMES_PER_SECOND)
     G.TheCampaignManager?.setCampaign('')
     G.TheWritableGlobalData!.m_pendingFile = pathOfMap()
     this.fromHere = isFromHere ? this.camera : null
@@ -765,10 +769,14 @@ export class Stage {
     this.tell({ is: 'playing' })
   }
   private fromHere: Camera | null = null
+  private trace = new Trace()
+  /** So long it was played */
+  private second = 0
   private end(): void {
     if (!this.isPlaying || !this.doc) return
     const logic = G.TheGameLogic!
     if (logic.isLoadingMap()) return this.whenLoaded(() => this.end())
+    DebugStrings.hear = null
     if (logic.isInGame()) logic.clearGameData(false)
     G.TheShell!.hideShell()
     this.open(this.doc.map, this.beside, this.camera)
@@ -787,7 +795,7 @@ export class Stage {
       return
     }
     if (!this.isPlaying) {
-      if (this.unseen > 0 && --this.unseen === 0) this.tell({ is: this.isBack ? 'over' : 'open' })
+      if (this.unseen > 0 && --this.unseen === 0) this.tell(this.isBack ? { is: 'over', played: this.trace.done(this.second) } : { is: 'open' })
       return this.drift()
     }
     const logic = G.TheGameLogic!, isIn = logic.isInGame() && !logic.isInShellGame()
@@ -795,6 +803,7 @@ export class Stage {
       this.place(this.fromHere)
       this.fromHere = null
     }
+    if (isIn && !logic.isLoadingMap()) this.second = logic.getFrame() / LOGICFRAMES_PER_SECOND
     if (this.wasInGame && !isIn) return this.end()
     this.wasInGame = isIn
   }

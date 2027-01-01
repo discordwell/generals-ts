@@ -9,11 +9,13 @@ const STYLE = `
 .edit .top { grid-column: 1 / -1; display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-bottom: 1px solid #3b3a31 }
 .edit .top b { font-size: 1.05rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .edit .top small { color: var(--dim); margin-right: auto; white-space: nowrap }
-.edit .left { display: flex; flex-direction: column; gap: .6rem; padding: .7rem; border-right: 1px solid #3b3a31 }
-.edit .right { overflow: auto; padding: .8rem; border-left: 1px solid #3b3a31 }
+.edit .left { grid-area: 2 / 1; display: flex; flex-direction: column; gap: .6rem; padding: .7rem; border-right: 1px solid #3b3a31 }
+.edit .right { grid-area: 2 / 3; overflow: auto; padding: .8rem; border-left: 1px solid #3b3a31 }
 .edit .right:empty { display: none }
-.edit .map { background: none; touch-action: none; outline: none; cursor: default }
+.edit .map { grid-area: 2 / 2; background: none; touch-action: none; outline: none; cursor: default }
 .edit .map[data-tool]:not([data-tool=choose]) { cursor: crosshair }
+.edit .over { grid-area: 2 / 2; align-self: end; z-index: 1; border-top: 1px solid #3b3a31 }
+.edit .over:empty { display: none }
 .edit .below { grid-column: 1 / -1; display: flex; gap: 1.5rem; padding: .25rem .8rem; color: var(--dim); border-top: 1px solid #3b3a31; font-variant-numeric: tabular-nums; min-height: 1.4em }
 .edit .below .wrong { color: #ff9c7a }
 .edit .tools { display: grid; grid-template-columns: 1fr 1fr; gap: .35rem }

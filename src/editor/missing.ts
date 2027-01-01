@@ -6,7 +6,7 @@ import { type Change, inOrder } from './doc.ts'
 import { isWayPoint, type Lists, type MapData, type Script, type Sentence } from './map.ts'
 import { textOf, type Use, usesOf } from './names.ts'
 import { type Ground, PATTERNS, type PatternName } from './patterns.ts'
-import { enemyOf, groupsOf, membersOf, playerOf } from './people.ts'
+import { enemyOf, groupsOf, membersOf, MOST_SIDES, playerOf } from './people.ts'
 
 export interface Lack {
   readonly says: string
@@ -26,6 +26,7 @@ export function missing(map: MapData, uses: readonly Use[] = usesOf(map)): Lack[
   const lacks: Lack[] = [], scripts = inOrder(map.scripts), player = playerOf(map), enemy = enemyOf(map)
   if (!player) lacks.push({ says: 'Nobody plays here yet: no side belongs to a person.' })
   if (!enemy) lacks.push({ says: 'There is no enemy.' })
+  if (map.sides.size > MOST_SIDES) lacks.push({ says: `There are ${map.sides.size} sides, and the game has room for ${MOST_SIDES}.` })
   const own = player ? groupsOf(map, player).flatMap(({ props }) => membersOf(map, textOf(props.teamName))) : [], comes = scripts.some(script => does(script, 'CREATE_REINFORCEMENT_TEAM', 'CREATE_UNNAMED_ON_TEAM_AT_WAYPOINT', 'CREATE_NAMED_ON_TEAM_AT_WAYPOINT', 'UNIT_SPAWN_NAMED_LOCATION_ORIENTATION', 'CREATE_OBJECT', 'TEAM_TRANSFER_TO_PLAYER'))
   if (player && own.length === 0 && !comes) lacks.push({ says: 'Nothing on the map is yours, and nobody comes.' })
   if (player && !scripts.some(script => does(script, 'VICTORY', 'QUICKVICTORY'))) lacks.push({ says: 'Nothing says when this mission is won.', cure: { says: PATTERNS.won.title, pattern: 'won' } })

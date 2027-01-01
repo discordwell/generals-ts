@@ -10,6 +10,7 @@ import { namesOf, rename, usesOf } from '../src/editor/names.ts'
 import { type Ground, NEW, PATTERNS, type PatternName } from '../src/editor/patterns.ts'
 import { enemyOf, groupOf, membersOf, nameOf, newSide, playerOf, setCount } from '../src/editor/people.ts'
 import { readTexts, writeTexts } from '../src/editor/texts.ts'
+import { clock, endOf, Trace, traced } from '../src/editor/trace.ts'
 import { getStringCount, parseStringFile, type Readable, StringInfo } from '../src/formats/csf.ts'
 
 function empty(): MapData {
@@ -142,4 +143,37 @@ test('the texts of a mission come back from their file, and the game reads the s
     assert.deepEqual(all.slice(0, some.length).map(({ label, text }) => [label, text]), some.map((text, id) => [`Talk ${id}: text`, text]))
   }
   assert.deepEqual(readTexts(new TextEncoder().encode('// a word\n\nMAP:One\n"a\n  b" voice\nEND\n\nMAP:Two\n"c"\nEnd\n')), [{ name: 'MAP:One', text: 'a b' }, { name: 'MAP:Two', text: 'c' }])
+})
+
+test('a mission that is tried says which script went off and when, and is the same mission besides', () => {
+  const { doc, ground } = field(), { map } = doc, lost = put(doc, ground, 'lost'), ambush = put(doc, ground, 'ambush', [500, 500], [300, 300]), tried = traced(map), trace = new Trace()
+  for (const [id, script] of map.scripts) {
+    const other = tried.scripts.get(id)!
+    assert.deepEqual({ ...other, then: other.then.slice(1) }, script)
+    // A deed for when it is not so would end a script that happens once (ScriptEngine::executeScript).
+    assert.deepEqual(other.otherwise, [])
+  }
+  const words = (script: Script): string => valueOf(tried.scripts.get(script.id)!.then[0]!.blanks[0]!) as string
+  for (let n = 0; n < 100; n++) trace.hear(words(ambush), 10 + n)
+  trace.hear('somebody else', 30)
+  trace.hear(words(lost), 130)
+  const played = trace.done(135)
+  assert.deepEqual(played.scripts.map(({ id, count }) => [id, count]), [[ambush.id, 100], [lost.id, 1]])
+  assert.equal(played.scripts[0]!.at[0], 10)
+  assert.ok(played.scripts[0]!.at.length < 100)
+  assert.equal(endOf(map, played), 'lost')
+  assert.equal(clock(130), '2:10')
+})
+
+test('a map for a skirmish has room for a mission as soon as somebody plays there', () => {
+  const doc = new MapDoc(empty()), newId = (): number => doc.newId(), { map } = doc
+  doc.do('spare', Array.from({ length: 13 }, (_, n) => newSide(map, newId, `Skirmish${n}`, `Skirmish${n}`, `Faction${n}`, false)).flat())
+  doc.do('men', setCount(map, newId, 'teamSkirmish3', 'Man', 1))
+  doc.do('You', newSide(map, newId, 'You', 'You', 'FactionOne', true))
+  assert.deepEqual(inOrder(map.sides).map(nameOf), ['Skirmish3', 'You'])
+  assert.equal(map.teams.size, 2)
+  doc.do('Wolves', newSide(map, newId, 'Wolves', 'Wolves', 'FactionTwo', false))
+  assert.equal(nameOf(enemyOf(map)!), 'Wolves')
+  while (map.sides.size < 15) doc.do('more', newSide(map, newId, `More${map.sides.size}`, 'More', 'FactionTwo', false))
+  assert.throws(() => newSide(map, newId, 'Last', 'Last', 'FactionTwo', false), /room for 15/)
 })

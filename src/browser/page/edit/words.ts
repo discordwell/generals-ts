@@ -3,6 +3,7 @@
 import type { OfGame } from '../../../editor/blanks.ts'
 import type { Deed } from '../../../editor/doc.ts'
 import type { MapData, Props } from '../../../editor/map.ts'
+import type { Played } from '../../../editor/trace.ts'
 
 export interface Camera { x: number; y: number; angle: number; zoom: number }
 /** A file in the folder of a map beside it, as its own rules and texts */
@@ -71,5 +72,5 @@ export type FromStage =
   | { is: 'answer'; thing: number | null; area: number | null; x: number; y: number }
   | { is: 'playing' }
   /** The game is over, or he has left it. */
-  | { is: 'over' }
+  | { is: 'over'; played: Played }
   | { is: 'failed'; why: string }

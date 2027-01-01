@@ -26,7 +26,7 @@ export interface Pattern {
 
 const YOU = '<Local Player>'
 /** So far from the middle of a new area its corners are. */
-const WIDE = 150
+const WIDE = 100
 
 /** Puts a pattern together, and gives each thing a number and a name that nobody has. */
 class Making {

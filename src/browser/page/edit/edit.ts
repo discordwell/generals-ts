@@ -2,6 +2,7 @@
 
 import { copy, freeName, paste, placeNames, remove, thingNames, type Clip } from '../../../editor/deeds.ts'
 import { type Change, inOrder, MapDoc } from '../../../editor/doc.ts'
+import type { Played } from '../../../editor/trace.ts'
 import { type Area, isRoadEnd, isWayPoint, type MapData, type Props, type Thing, type Value } from '../../../editor/map.ts'
 import { besideOf, readMap, writeMap } from '../../../editor/mapfile.ts'
 import { rename } from '../../../editor/names.ts'
@@ -48,6 +49,7 @@ export class Editor implements Desk {
   private kept: OnShelf | null = null
   private stop = (): void => {}
   chosen: Chosen = NOBODY
+  played: Played | null = null
   private tool: Tool = { is: 'choose' }
   private shows: Shows = { names: true, ways: true, areas: true, steep: false }
   /** Whether the left side has the brushes for the ground */
@@ -132,6 +134,8 @@ export class Editor implements Desk {
       case 'playing': return
       case 'over':
         this.isPlaying = false
+        this.played = words.played
+        this.panel?.now.redraw()
         this.root.classList.remove('playing')
         this.tell({ do: 'chosen', chosen: this.chosen })
         this.tell({ do: 'shows', shows: this.shows })
@@ -186,6 +190,7 @@ export class Editor implements Desk {
     this.open = new MapDoc(data, deeds, Math.min(map.at, deeds.length))
     this.kept = map
     this.chosen = NOBODY
+    this.played = null
     const stops = [this.doc.hear((deed, by) => {
       if (by !== 'stage') this.tell({ do: 'deed', deed })
       this.drawTop()
@@ -210,7 +215,7 @@ export class Editor implements Desk {
     this.drawTop()
     if (!this.panel) this.drawLeft()
     this.drawRight()
-    this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right] : [this.left, this.map, this.right]), this.below)
+    this.root.replaceChildren(this.root.firstElementChild!, this.top, ...(this.panel ? [this.panel.now.left, this.map, this.panel.now.right, ...this.panel.now.below ? [this.panel.now.below] : []] : [this.left, this.map, this.right]), this.below)
   }
   /** Null is the map itself. */
   private turnTo(kind: PanelKind | null): void {

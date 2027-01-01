@@ -9,6 +9,7 @@ import { namesOf, pointsOfWay, rename, textOf, usesOf, wayOf } from '../../../ed
 import { type Ground, NEW, PATTERNS, type PatternName } from '../../../editor/patterns.ts'
 import { playerOf } from '../../../editor/people.ts'
 import { find } from '../../../editor/search.ts'
+import { clock, endOf } from '../../../editor/trace.ts'
 import type { Answer, Desk, Panel, PanelKind } from './desk.ts'
 import { groupCard, groupList, sideTitles, soldierOf, whoIsIn } from './groups.ts'
 import { check, choice, make, press, text, wear } from './look.ts'
@@ -48,6 +49,14 @@ const STYLE = `
 .edit .happens .group, .edit .happens .lacks { margin-top: 1rem; padding-top: .2rem; border-top: 1px solid #3b3a31 }
 .edit .happens .who { display: grid; grid-template-columns: 4.2rem 1fr; gap: .4rem; margin: .3rem 0 }
 .edit .happens .who .pick { grid-column: 1 / -1 }
+.edit .happens.over { padding: .4rem .8rem .5rem; background: #1b1b16f0 }
+.edit .happens .time { position: relative; height: 3.4rem; margin: .1rem .3rem 0; border-top: 2px solid #55533f }
+.edit .happens .time button { position: absolute; border: 0; padding: 0; background: none; font-size: .78rem; font-weight: 400; color: inherit }
+.edit .happens .time button::before { content: ''; position: absolute; left: -4px; bottom: 100%; margin-bottom: .1rem; width: 8px; height: 8px; border-radius: 50%; background: var(--mark) }
+.edit .happens .time button.left { transform: translateX(-100%) }
+.edit .happens .time button.left::before { left: auto; right: -4px }
+.edit .happens .never { color: #ff9c7a; font-size: .8rem }
+.edit .happens .never button { border: 0; padding: 0 .35rem; color: inherit; font-weight: 400; text-decoration: underline }
 .edit .happens .lack { margin: .4rem 0; padding: .4rem .6rem; border-left: 2px solid #c98a2b; background: #2b2314 }
 .edit .happens .lack button { margin: .3rem .4rem 0 0 }
 `
@@ -64,6 +73,7 @@ const isSame = (a: Place | null, b: Place): boolean => a !== null && a.part === 
 class Happens implements Panel {
   readonly left = make('div', { className: 'happens' })
   readonly right = make('div', { className: 'happens' })
+  readonly below = make('div', { className: 'happens over' })
   private declare readonly desk: Desk
   /** The script that is chosen, or 0 */
   private script = 0
@@ -90,6 +100,7 @@ class Happens implements Panel {
     const scrolls = [this.left, this.right].map(({ scrollTop }) => scrollTop)
     this.drawLeft()
     this.drawRight()
+    this.drawBelow()
     ;[this.left, this.right].forEach((side, n) => { side.scrollTop = scrolls[n]! })
   }
   private choose(script: number): void {
@@ -169,6 +180,28 @@ class Happens implements Panel {
     this.script = id
     this.adding = { part: 'when', row: 0, at: 0 }
     doc.do('A new script', [{ in: 'scripts', was: null, is: { ...NEW, name: freeName(new Set(namesOf(this.map, 'script')), 'Something 1'), when: [], id, side: side.id, folder: 0, at } }])
+  }
+
+  // ---- Below: what happened when he played it last
+
+  private drawBelow(): void {
+    const { played } = this.desk, { map } = this
+    if (!played || map.scripts.size === 0) return this.below.replaceChildren()
+    const seen = new Set(played.scripts.map(({ id }) => id)), not = inOrder(map.scripts).filter(({ id }) => !seen.has(id)), end = endOf(map, played), line = make('div', { className: 'time' })
+    /** Where the last name ends in each of two rows, in parts of the whole: names do not lie over each other. */
+    const ends = [0, 0]
+    for (const { id, at: [first = 0], count } of played.scripts.toSorted((a, b) => a.at[0]! - b.at[0]!)) {
+      const script = map.scripts.get(id), part = Math.min(1, first / Math.max(1, played.seconds)), wide = ((script?.name.length ?? 0) + 6) * 0.011, row = ends.findIndex(end => end <= part)
+      if (!script) continue
+      const point = make('button', { type: 'button', title: `${clock(first)} ${script.name}${count > 1 ? `, ${count} times in all` : ''}`, onclick: () => this.show(id) }, ...row < 0 ? [] : [`${clock(first)} ${script.name}`])
+      point.style.left = `${part * 100}%`
+      point.style.top = `${Math.max(0, row) * 1.25 + 0.7}rem`
+      if (part > 0.8) point.classList.add('left')
+      if (row >= 0) ends[row] = part > 0.8 ? 2 : part + wide
+      line.append(point)
+    }
+    this.below.replaceChildren(make('h3', { textContent: `What happened when you played it last (${clock(played.seconds)}${end ? `, ${end}` : ''})` }), line,
+      make('div', { className: 'never' }, ...not.length > 0 ? ['Never: ', ...not.slice(0, 8).map(({ id, name }) => press(name, () => this.show(id))), ...not.length > 8 ? [` and ${not.length - 8} more`] : []] : ['Everything has happened.']))
   }
 
   // ---- Right: the script that is chosen, or the mission

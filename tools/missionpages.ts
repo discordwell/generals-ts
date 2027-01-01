@@ -9,9 +9,11 @@ import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import type { Editor } from '../src/browser/page/edit/edit.ts'
+import type * as EngineModule from '../src/engine/all.ts'
 import { openGame } from './play.ts'
 
 declare const editor: Editor
+declare const Engine: typeof EngineModule
 
 const { positionals: [folder = ''], values } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: '.audit/mission' }, map: { type: 'string', default: '' }, rust: { type: 'string' }, size: { type: 'string', default: '1280x800' } } })
 mkdirSync(values.out, { recursive: true })
@@ -47,10 +49,21 @@ try {
   await page.locator('.edit .pick .list button', { hasText: 'GLA' }).first().click()
   await shot('who')
 
+  // Where somebody begins in a skirmish the ground is flat.
+  const [start, away] = await page.evaluate(() => {
+    const { map } = editor.doc, { x, y } = [...map.things.values()].find(({ props }) => props.waypointName === 'Player_1_Start')!, { width, height, border } = map.ground
+    const [dx, dy] = [(width / 2 - border) * 10 - x, (height / 2 - border) * 10 - y], far = Math.hypot(dx, dy)
+    return [{ x, y }, { x: x + dx / far * 260, y: y + dy / far * 260 }]
+  })
+  const looksAt = async (at: { x: number; y: number }): Promise<void> => {
+    await page.evaluate(({ x, y }) => editor.lookAt(x, y), at)
+    await page.waitForTimeout(600)
+  }
+  await looksAt(start)
   await button('Ambush').click()
-  await page.mouse.click(middle.x + 180, middle.y - 130)
+  await page.mouse.click(middle.x + 200, middle.y - 120)
   await page.waitForTimeout(200)
-  await page.mouse.click(middle.x - 60, middle.y + 80)
+  await page.mouse.click(middle.x, middle.y)
   await page.locator('.edit .right .sentence').first().waitFor()
   await shot('ambush')
   console.log('the ambush says:', await sentences())
@@ -77,13 +90,54 @@ try {
   await page.locator('.edit .left select').selectOption({ label: 'You' })
   await page.locator('.edit .left input[type=search]').fill('humvee')
   await page.locator('.edit .kinds h3', { hasText: 'Vehicles' }).locator('+ button').click()
-  for (const [dx, dy] of [[-160, 150], [-120, 170], [-80, 190]] as const) await page.mouse.click(middle.x + dx, middle.y + dy)
+  await looksAt(away)
+  for (const [dx, dy] of [[-60, 0], [0, 0], [60, 0]] as const) await page.mouse.click(middle.x + dx, middle.y + dy)
   await page.keyboard.press('1')
   await button('What happens').click()
   await button('At your first unit').click()
   await shot('whole')
   assert.deepEqual(await lacks(), [], 'nothing is missing')
   console.log(`${since()}: made with ${await page.evaluate(() => editor.doc.at)} steps`)
+  const made = await page.evaluate(() => editor.doc.at)
+
+  // He plays it: all that is his goes where the ambush waits, and then against whoever is there.
+  await page.keyboard.press('F5')
+  const isPlaying = (): Promise<boolean> => game.ask(() => Engine.G.TheGameLogic!.isInGame() && !Engine.G.TheGameLogic!.isInShellGame() && !Engine.G.TheGameLogic!.isLoadingMap() && Engine.G.TheGameLogic!.getFrame() > 30)
+  const until = async (what: string, is: () => Promise<boolean>, seconds: number): Promise<void> => {
+    for (const end = performance.now() + seconds * 1000; !await is();) {
+      if (performance.now() > end) throw new Error(`After ${seconds} s still not: ${what}`)
+      await page.waitForTimeout(250)
+    }
+  }
+  await until('the mission runs', isPlaying, 120)
+  console.log(`${since()}: it runs`)
+  await shot('played')
+  const trap = await page.evaluate(() => {
+    const { points } = [...editor.doc.map.areas.values()].find(({ name }) => name === 'Ambush 1')!
+    return { x: points.reduce((sum, { x }) => sum + x, 0) / points.length, y: points.reduce((sum, { y }) => sum + y, 0) / points.length }
+  })
+  const goes = (to: { x: number; y: number }): Promise<number> => game.ask(({ x, y }) => {
+    const { Coord3D, G, GameMessage_Type, KindOfType } = Engine, me = G.ThePlayerList!.getLocalPlayer()!, own: number[] = []
+    for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me && it.isKindOf(KindOfType.KINDOF_VEHICLE) && !it.isEffectivelyDead()) own.push(it.getID())
+    const group = G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CREATE_SELECTED_GROUP)
+    group.appendBooleanArgument(true)
+    for (const id of own) group.appendObjectIDArgument(id as never)
+    G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_DO_ATTACKMOVETO).appendLocationArgument(new Coord3D(x, y, 0))
+    return own.length
+  }, to)
+  console.log(`${await goes(trap)} of his go there`)
+  await page.waitForTimeout(6000)
+  await shot('trap')
+  await until('the mission is over', async () => !await page.evaluate(() => document.querySelector('.edit')!.classList.contains('playing')), 180)
+  await page.waitForTimeout(1500)
+  await shot('over')
+  const played = await page.evaluate(() => ({ seconds: editor.played!.seconds, scripts: editor.played!.scripts.map(({ id, at }) => `${editor.doc.map.scripts.get(id)!.name} at ${at[0]!.toFixed(1)}`) }))
+  console.log('what happened:', played, await page.locator('.edit .over h3').textContent())
+  const [map, right, over] = await Promise.all(['.edit .map', '.edit .right', '.edit .over'].map(async part => (await page.locator(part).boundingBox())!))
+  assert.ok(right!.x >= map!.x + map!.width - 1 && Math.abs(right!.y - map!.y) < 1 && over!.y > map!.y && over!.x === map!.x, 'each part is in its place')
+  assert.ok(played.scripts.some(line => line.startsWith('Ambush 1')), 'the ambush went off')
+  assert.ok(played.scripts.some(line => /^(Won|Lost) 1/.test(line)), 'it has an end')
+  assert.equal(await page.evaluate(() => editor.doc.at), made, 'the map is as he left it')
 } finally {
   await shot('last').catch(() => {})
   await game.close()
