@@ -29,7 +29,10 @@ const has = (thing: ThingTemplate, name: RegExp): boolean => modulesOf(thing).so
 function* dataOf<Data>(thing: ThingTemplate, name: string): Generator<Data> { for (const { first, second } of modulesOf(thing)) if (first === name) yield second as unknown as Data }
 
 /** Some members of a mob in the files run as civilians do, and a hurt civilian stays slow. */
-const isOfMobsOnly = (way: LocomotorTemplate): boolean => [...things()].every(thing => has(thing, /^MobMemberSlavedUpdate$/) || !thing.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC)?.includes(way))
+const isOfMobsOnly = (way: LocomotorTemplate): boolean => !waysOfOthers.has(way)
+/** How everybody else runs in panic */
+let waysOfOthers: ReadonlySet<LocomotorTemplate | null> = new Set()
+function findWaysOfOthers(): void { waysOfOthers = new Set([...things()].filter(thing => !has(thing, /^MobMemberSlavedUpdate$/)).flatMap(thing => thing.friend_getAIModuleInfo()?.m_locomotorTemplates.get(LocomotorSetType.LOCOMOTORSET_PANIC) ?? [])) }
 
 function repairWeapon(weapon: WeaponTemplate): void {
   // Some have a weapon that hits nothing, so that whoever sits in them or on them shoots at aircraft. For that nobody has to turn, or to stop.
@@ -104,6 +107,7 @@ export function repairFiles(isOn: boolean): void {
   changes = []
   if (!isOn) return
   for (const weapon of G.TheWeaponStore!.m_weaponTemplateVector) repairWeapon(weapon)
+  findWaysOfOthers()
   for (const thing of things()) repairThing(thing)
   // The shells of a barrage do not shoot each other down.
   for (const list of G.TheObjectCreationListStore!.m_ocls.values()) for (const nugget of list.m_nuggets) {
