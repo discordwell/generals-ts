@@ -121,6 +121,9 @@ class Freight {
   private flying: number[] = []
   private ahead = 2
   private best = Infinity
+  /** Of the pieces since the number was changed last: how many have come, and how long the quickest took */
+  private count = 0
+  private least = Infinity
 
   constructor(send: (piece: Extract<FromPage, { kind: 'piece' }>) => void) { this.send = send }
   take(name: string, bytes: Uint8Array): void {
@@ -134,7 +137,13 @@ class Freight {
     if (sentAt === undefined) return
     const took = now - sentAt
     this.best = Math.min(this.best, took)
-    this.ahead = took > this.best + LATE ? Math.max(1, this.ahead / 2) : Math.min(MOST_AHEAD, this.ahead + 1 / this.ahead)
+    this.least = Math.min(this.least, took)
+    // In front of a full line all of them wait. Behind a lost packet some do, and that says nothing.
+    if (++this.count >= this.ahead) {
+      this.ahead = this.least > this.best + LATE ? Math.max(1, this.ahead / 2) : Math.min(MOST_AHEAD, this.ahead + Math.max(1, this.ahead / 4))
+      this.count = 0
+      this.least = Infinity
+    }
     this.go()
   }
   private go(): void {
@@ -154,7 +163,8 @@ class Freight {
   clear(): void {
     this.loads = []
     this.flying = []
-    this.best = Infinity
+    this.best = this.least = Infinity
+    this.count = 0
   }
 }
 
