@@ -482,6 +482,32 @@ pub struct ListOf {
 }
 
 /// All scripts of a game side by side: those of the first side, then of its groups, then those of the next side. That is the order in which the original looks for a name.
+/// What a script asks before anything else, if nothing at all comes of it when the answer is no. Most of the twenty thousand scripts of sixty-four computer players wait for a flag or a clock: these lie side by side here, and nobody has to go to the
+/// script, its clauses, conditions and parameters, each of which lies somewhere else.
+#[derive(Debug)]
+pub(crate) enum Gate {
+    /// The script itself has to be asked.
+    Open,
+    // With the numbers that the parameters have
+    Flag(i32, bool),
+    Counter(i32, i32, i32),
+    Timer(i32),
+}
+impl Gate {
+    fn of(script: &Script) -> Gate {
+        let [all] = &script.m_condition[..] else { return Gate::Open };
+        if script.m_delayEvaluationSeconds > 0 || !script.m_actionFalse.is_empty() {
+            return Gate::Open;
+        }
+        let Some(Condition { m_conditionType, m_parms: p, .. }) = all.first() else { return Gate::Open };
+        match *m_conditionType {
+            Condition_ConditionType::FLAG => Gate::Flag(p[0].getInt(), p[1].getBool()),
+            Condition_ConditionType::COUNTER => Gate::Counter(p[0].getInt(), p[1].getInt(), p[2].getInt()),
+            Condition_ConditionType::TIMER_EXPIRED => Gate::Timer(p[0].getInt()),
+            _ => Gate::Open,
+        }
+    }
+}
 #[derive(Default, Debug)]
 pub struct Scripts {
     pub scripts: Vec<Script>,
@@ -495,6 +521,8 @@ pub struct Scripts {
     pub flags: Vec<AsciiString>,
     /// How many conditions there are
     pub conditions: u32,
+    /// By script
+    gates: Vec<Gate>,
     scriptNamed: BTreeMap<AsciiString, ScriptRef>,
     groupNamed: BTreeMap<AsciiString, u32>,
 }
@@ -526,7 +554,11 @@ impl Scripts {
             condition.number = all.conditions;
             all.conditions += 1
         }
+        all.gates = all.scripts.iter().map(Gate::of).collect();
         all
+    }
+    pub(crate) fn gate(&self, script: usize) -> &Gate {
+        &self.gates[script]
     }
     fn addList(&mut self, list: ScriptList) -> ListOf {
         let scripts = self.add(list.m_firstScript);

@@ -28,11 +28,12 @@ fn ran() -> Vec<String> {
 const ANY: ScriptHead = ScriptHead { m_isOneShot: false, m_easy: true, m_normal: true, m_hard: true, m_delayEvaluationSeconds: 0 };
 fn scripts(all: &[(&'static str, ScriptHead, bool)]) {
     SCRIPTS.set(all.to_vec());
-    fn find(name: &AsciiString) -> Option<(&'static str, ScriptHead, bool)> {
-        SCRIPTS.with_borrow(|all| all.iter().find(|it| it.0.as_bytes() == &name[..]).copied())
+    fn at(number: u32) -> (&'static str, ScriptHead, bool) {
+        SCRIPTS.with_borrow(|all| all[number as usize])
     }
-    slots::ScriptEngine_getScript.fill(|_, name| find(name).map(|it| it.1));
-    slots::ScriptEngine_evaluateConditions.fill(|_, name, _, _| find(name).is_some_and(|it| it.2));
+    slots::ScriptEngine_findScript.fill(|_, name| SCRIPTS.with_borrow(|all| all.iter().position(|it| it.0.as_bytes() == &name[..])).map(|at| at as u32));
+    slots::ScriptEngine_getScript.fill(|_, number| at(number).1);
+    slots::ScriptEngine_evaluateConditions.fill(|_, number, _, _| at(number).2);
     let run = |w: &mut Now, name: &AsciiString, team: Option<Idx<Team>>| {
         RAN.with_borrow_mut(|all| all.push(format!("{} {}", String::from_utf8_lossy(name), team.map_or(0, |team| w[team].m_id))))
     };

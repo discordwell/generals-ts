@@ -29,6 +29,7 @@ use text::AsciiString;
 use world::{Idx, Now, One, W};
 use xfer::State;
 
+pub const NO_SCRIPT: u32 = u32::MAX;
 pub const GENERIC_SCRIPTS: usize = MAX_GENERIC_SCRIPTS as usize;
 
 fields! {
@@ -148,6 +149,9 @@ fields! {
         m_hasProductionConditionScript: bool, state;
         /// When that copy is asked next, if it says that one has to wait
         m_frameToEvaluateAt: u32, state;
+        // The numbers of scripts that `m_teamTemplate` names, and NO_SCRIPT where there is none, since somebody has asked for the first time
+        m_genericScripts: Vec<u32>, derived;
+        m_productionScript: Option<u32>, derived;
     }
 }
 class!(TeamPrototype = classes::TEAM_PROTOTYPE, shared);

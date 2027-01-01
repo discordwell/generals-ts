@@ -142,7 +142,10 @@ pub(crate) fn isNamed(w: &W, obj: Obj, types: &[AsciiString]) -> bool {
 
 /// The switch over Parameter::LESS_THAN to NOT_EQUAL that eleven conditions of the C++ have.
 pub(crate) fn compare<T: PartialOrd>(a: T, comparison: &Parameter, b: T) -> bool {
-    match comparison.getInt() {
+    compareBy(a, comparison.getInt(), b)
+}
+pub(crate) fn compareBy<T: PartialOrd>(a: T, comparison: i32, b: T) -> bool {
+    match comparison {
         Parameter_LESS_THAN => a < b,
         Parameter_LESS_EQUAL => a <= b,
         Parameter_EQUAL => a == b,
@@ -190,6 +193,7 @@ pub(crate) fn evaluateCounter(w: &mut Now, _: &Condition, p: &[Parameter]) -> bo
     compare(value, &p[1], p[2].getInt())
 }
 pub(crate) fn evaluateFlag(w: &mut Now, _: &Condition, p: &[Parameter]) -> bool {
+    // `ScriptEngine::isShut` asks the same, and so do the next ones.
     let it = w.the_mut::<ScriptEngine>();
     it.flag(&p[0]).value == p[1].getBool() || it.m_uiInteractions.contains(p[0].getString())
 }

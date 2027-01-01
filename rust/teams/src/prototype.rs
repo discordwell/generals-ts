@@ -18,7 +18,7 @@
 
 //! Translated to Rust and changed: classes TeamPrototype and TeamFactory of Team.cpp: the kinds of teams, and how one of them is made.
 
-use crate::TeamStates;
+use crate::{TeamStates, scriptNumber};
 use enums::*;
 use object::*;
 use text::AsciiString;
@@ -62,8 +62,9 @@ impl TeamPrototype {
             return false;
         }
         let player = w.the::<PlayerList>().getNthPlayer(w[this].m_owningPlayer);
-        let name = w[this].m_teamTemplate.m_productionCondition.clone();
-        let script = if name.is_empty() { None } else { ScriptEngine_getScript(w, &name) };
+        let number = w[this].m_productionScript.unwrap_or_else(|| scriptNumber(w, &w[this].m_teamTemplate.m_productionCondition));
+        w[this].m_productionScript = Some(number);
+        let script = (number != NO_SCRIPT).then(|| ScriptEngine_getScript(w, number));
         if w[this].m_hasProductionConditionScript {
             // If we are doing periodic evaluation, check the frame.
             let now = w.getFrame();
@@ -74,7 +75,7 @@ impl TeamPrototype {
             if delaySeconds > 0 {
                 w[this].m_frameToEvaluateAt = now.wrapping_add(delaySeconds.wrapping_mul(w.steps() as i32) as u32)
             }
-            return ScriptEngine_evaluateConditions(w, &name, None, Some(player));
+            return script.is_some() && ScriptEngine_evaluateConditions(w, number, None, Some(player));
         }
         // We haven't looked for the script yet. Is there one, and for how hard he plays?
         let difficulty = Player_getPlayerDifficulty(w, player);
@@ -86,7 +87,7 @@ impl TeamPrototype {
         });
         w[this].m_hasProductionConditionScript = isForHim;
         w[this].m_productionConditionAlwaysFalse = !isForHim;
-        isForHim && ScriptEngine_evaluateConditions(w, &name, None, Some(player))
+        isForHim && ScriptEngine_evaluateConditions(w, number, None, Some(player))
     }
 
     /// This kind of team is no more, and who is in one of them is his player's own from now on.

@@ -116,10 +116,10 @@ fn buttons(of: &str, what: &[&str]) -> String {
 
 /// Of each script of the side: it is there, and it is time.
 fn everything_is_due() {
-    slots::ScriptEngine_getScript.fill(|_, name| {
-        (!name.is_empty()).then_some(ScriptHead { m_easy: true, m_normal: true, m_hard: true, m_isOneShot: false, m_delayEvaluationSeconds: 0 })
-    });
-    slots::ScriptEngine_evaluateConditions.fill(|_, name, _, _| name[..] == *b"always");
+    const ALWAYS: u32 = 1;
+    slots::ScriptEngine_findScript.fill(|_, name| (!name.is_empty()).then(|| if name[..] == *b"always" { ALWAYS } else { 0 }));
+    slots::ScriptEngine_getScript.fill(|_, _| ScriptHead { m_easy: true, m_normal: true, m_hard: true, m_isOneShot: false, m_delayEvaluationSeconds: 0 });
+    slots::ScriptEngine_evaluateConditions.fill(|_, script, _, _| script == ALWAYS);
 }
 
 struct Skirmish {
@@ -615,6 +615,7 @@ fn among_many_it_grows() {
             s.w[me].m_money.m_money = 60000;
             let squad = s.team("Squad", "Soldier", 12, 1);
             s.w[squad].m_teamTemplate.m_productionCondition = "always".into();
+            s.w[squad].m_productionScript = None;
             s.until(40 * SECOND, |s| s.count("Plant") == 1);
             s.wants("Barracks");
             s.until(60 * SECOND, |s| s.count("Barracks") == 1);

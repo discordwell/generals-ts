@@ -23,7 +23,7 @@
 //!
 //! All of it is a deed in HEAD, before any unit has its turn: a script sees what the one before it has done, in both orders.
 
-use crate::conditions::{KindsAsked, isCommandButtonReady, isTeamContained};
+use crate::conditions::{KindsAsked, compareBy, isCommandButtonReady, isTeamContained};
 use crate::page::{ActionRef, showAction};
 use crate::scripts::*;
 use crate::templates::*;
@@ -360,6 +360,20 @@ impl ScriptEngine {
         }
         &mut self.m_counters[*at as usize]
     }
+    /// Does the first condition not hold? As `evaluateFlag` and the others say it; what nobody has asked for yet they have to make.
+    fn isShut(&self, gate: &Gate) -> bool {
+        let counter = |of: i32| Some(self.m_counterAt[of as usize - 1]).filter(|at| *at != 0).map(|at| &self.m_counters[at as usize]);
+        let holds = match *gate {
+            Gate::Open => None,
+            Gate::Flag(of, is) => {
+                let at = Some(self.m_flagAt[of as usize - 1]).filter(|at| *at != 0 && self.m_uiInteractions.is_empty());
+                at.map(|at| self.m_flags[at as usize].value == is)
+            }
+            Gate::Counter(of, comparison, value) => counter(of).map(|it| compareBy(it.value, comparison, value)),
+            Gate::Timer(of) => counter(of).map(|it| it.isCountdownTimer && it.value < 1),
+        };
+        holds == Some(false) && self.m_trace.is_none()
+    }
     pub fn flag(&mut self, of: &Parameter) -> &mut TFlag {
         let at = &mut self.m_flagAt[of.m_int as usize - 1];
         if *at == 0 {
@@ -496,9 +510,12 @@ impl ScriptEngine {
 
     /// Execute a list of scripts
     fn executeScripts(w: &mut Now, all: &Scripts, scripts: std::ops::Range<ScriptRef>) {
-        // Sixty-four computer players have tens of thousands of them, and most have done what they do, or are not looked at in this turn. Two lists say so, and nobody has to go to the script itself.
+        // Sixty-four computer players have tens of thousands of them, and most have done what they do, are not looked at in this turn, or wait for a flag or a clock. Three lists say so, and nobody has to go to the script itself.
         let now = w.getFrame();
-        let isDue = |w: &Now, at: &usize| engine(w).m_isActive[*at] && now >= engine(w).m_frameToEvaluateAt[*at];
+        let isDue = |w: &Now, at: &usize| {
+            let it = engine(w);
+            it.m_isActive[*at] && now >= it.m_frameToEvaluateAt[*at] && !it.isShut(all.gate(*at))
+        };
         let mut next = scripts.start as usize;
         while let Some(at) = (next..scripts.end as usize).find(|at| isDue(w, at)) {
             next = at + 1;

@@ -348,8 +348,11 @@ pub fn update(w: &mut World) {
 /// Object::onPartitionCellChange for all who have come into another cell
 fn lookAround(w: &mut World) {
     let all = w.the_mut::<PartitionManager>().inAnotherCell();
-    if !all.is_empty() {
-        w.now_nobody(|w| all.into_iter().for_each(|it| handlePartitionCellMaintenance(w, it)))
+    let look = |w: &mut Now| all.iter().for_each(|it| handlePartitionCellMaintenance(w, *it));
+    if all.len() > sight::MANY / 2 {
+        w.now_nobody(|w| PartitionManager::manyLooks(w, &mut |w| look(w)))
+    } else if !all.is_empty() {
+        w.now_nobody(look)
     }
 }
 /// Whoever has seen what is fixed is noted, and then what was seen a moment ago is not seen any more.

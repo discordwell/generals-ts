@@ -306,6 +306,8 @@ enum Act {
     Cover,
     Uncover,
 }
+/// Fewer circles than this are not worth it to call the other threads.
+pub(crate) const MANY: usize = 100;
 /// A circle that waits for others: see `PartitionManager::manyLooks`.
 struct Waiting {
     act: Act,
@@ -607,8 +609,6 @@ impl PartitionManager {
     }
     /// keep popping and processing until you get to one that is in the future
     pub(crate) fn processPendingUndoShroudRevealQueue(&mut self, before: u32, threads: Option<&Threads>) {
-        /// Fewer are not worth it.
-        const MANY: usize = 500;
         let isMany = self.sight.m_pendingUndoShroudReveals.iter().take_while(|it| it.m_data < before).nth(MANY).is_some();
         let threads = threads.filter(|_| isMany && self.sight.waiting.is_none());
         if threads.is_some() {

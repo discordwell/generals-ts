@@ -46,19 +46,14 @@ pub fn fill() {
     slots::ScriptEngine_runScript.fill(ScriptEngine::runScript);
     slots::ScriptEngine_runObjectScript.fill(ScriptEngine::runObjectScript);
     slots::ScriptEngine_executeActionsOf.fill(ScriptEngine::executeActionsOf);
-    slots::ScriptEngine_evaluateConditions.fill(|w, name, team, player| {
+    slots::ScriptEngine_findScript.fill(|w, name| engine(w).m_scripts.findScript(name));
+    slots::ScriptEngine_evaluateConditions.fill(|w, script, team, player| {
         let all = engine(w).m_scripts.clone();
-        all.findScript(name).is_some_and(|script| ScriptEngine::evaluateConditions(w, &all.scripts[script as usize], team, player))
+        ScriptEngine::evaluateConditions(w, &all.scripts[script as usize], team, player)
     });
-    slots::ScriptEngine_asks.fill(|w, name, team| {
-        let all = engine(w).m_scripts.clone();
-        let script = &all.scripts[all.findScript(name)? as usize];
-        Some((ScriptEngine::evaluateConditions(w, script, Some(team), None), script.m_isOneShot))
-    });
-    slots::ScriptEngine_getScript.fill(|w, name| {
-        let all = &engine(w).m_scripts;
-        let Script { m_isOneShot, m_easy, m_normal, m_hard, m_delayEvaluationSeconds, .. } = all.scripts[all.findScript(name)? as usize];
-        Some(ScriptHead { m_isOneShot, m_easy, m_normal, m_hard, m_delayEvaluationSeconds })
+    slots::ScriptEngine_getScript.fill(|w, script| {
+        let Script { m_isOneShot, m_easy, m_normal, m_hard, m_delayEvaluationSeconds, .. } = engine(w).m_scripts.scripts[script as usize];
+        ScriptHead { m_isOneShot, m_easy, m_normal, m_hard, m_delayEvaluationSeconds }
     });
     slots::ScriptEngine_hasAction.fill(|w, name| {
         let all = &engine(w).m_scripts;

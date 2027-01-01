@@ -383,26 +383,35 @@ impl Team {
     }
     /// Does the condition succeed? If so, run it. If it is a run once script, also mark that we shouldn't run it again.
     pub fn updateGenericScripts(w: &mut Now, this: Idx<Team>) {
+        // Sixty-four computer players have hundreds of teams with some, in each turn.
+        let proto = w[this].m_proto;
+        if w[proto].m_genericScripts.is_empty() {
+            w[proto].m_genericScripts = w[proto].m_teamTemplate.m_teamGenericScripts.iter().map(|name| scriptNumber(w, name)).collect()
+        }
         for i in 0..GENERIC_SCRIPTS {
             if !w[this].m_shouldAttemptGenericScript[i] {
                 continue;
             }
-            let name = Team::getTemplateInfo(w, this).m_teamGenericScripts[i].clone();
-            // Sixty-four computer players have hundreds of teams with some, in each turn.
-            let Some((holds, isOneShot)) = Some(&name).filter(|name| !name.is_empty()).and_then(|name| ScriptEngine_asks(w, name, this)) else {
+            let script = w[proto].m_genericScripts[i];
+            if script == NO_SCRIPT {
                 w[this].m_shouldAttemptGenericScript[i] = false;
                 continue;
-            };
-            if holds {
-                if isOneShot {
+            }
+            if ScriptEngine_evaluateConditions(w, script, Some(this), None) {
+                if ScriptEngine_getScript(w, script).m_isOneShot {
                     w[this].m_shouldAttemptGenericScript[i] = false
                 }
+                let name = Team::getTemplateInfo(w, this).m_teamGenericScripts[i].clone();
                 ScriptEngine_executeActionsOf(w, &name, Some(this))
             }
         }
     }
 }
 
+/// Or NO_SCRIPT
+pub(crate) fn scriptNumber(w: &W, name: &AsciiString) -> u32 {
+    if name.is_empty() { NO_SCRIPT } else { ScriptEngine_findScript(w, name).unwrap_or(NO_SCRIPT) }
+}
 /// For what changes the list while one goes over it
 fn all(w: &W, this: Idx<Team>) -> Vec<Obj> {
     Team::members(w, this).collect()

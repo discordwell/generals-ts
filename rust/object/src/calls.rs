@@ -470,11 +470,11 @@ calls! {
     /// This team is about to go: nobody builds or gathers it any more.
     fn AIPlayer_aiPreTeamDestroy(w: &mut Now, player: Idx<Player>, team: Idx<Team>);
     // scripts, each known by its name
-    fn ScriptEngine_getScript(w: &W, scriptName: &AsciiString) -> Option<ScriptHead> = None;
+    /// The number of a script, which stays the same as long as the game does. Whoever asks for the same one again and again keeps it: a name is looked for among twenty thousand when sixty-four computers play.
+    fn ScriptEngine_findScript(w: &W, scriptName: &AsciiString) -> Option<u32> = None;
+    fn ScriptEngine_getScript(w: &W, script: u32) -> ScriptHead;
     fn ScriptEngine_runScript(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
-    /// Whether the conditions of this script hold for the team, and whether it runs only once. None: there is no such script.
-    fn ScriptEngine_asks(w: &mut Now, scriptName: &AsciiString, team: Idx<Team>) -> Option<(bool, bool)> = None;
-    fn ScriptEngine_evaluateConditions(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>, player: Option<Idx<Player>>) -> bool = false;
+    fn ScriptEngine_evaluateConditions(w: &mut Now, script: u32, team: Option<Idx<Team>>, player: Option<Idx<Player>>) -> bool = false;
     /// friend_executeAction with the script's actions
     fn ScriptEngine_executeActionsOf(w: &mut Now, scriptName: &AsciiString, team: Option<Idx<Team>>);
     fn ScriptEngine_notifyOfTeamDestruction(w: &mut Now, team: Idx<Team>);
