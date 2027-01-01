@@ -39,7 +39,7 @@ const EASY: Growth = Growth {
     bases: 1,
     guards: 0,
     teams: 1,
-    earning: Earning { from: 10, share: 0.15, atOnce: 1, caution: 3.0, bare: 1.0e9, captors: 1 },
+    earning: Earning { from: 10, share: 0.15, atOnce: 1, schools: 1, caution: 3.0, bare: 1.0e9, captors: 1 },
     superweapons: 0,
     buysUpgrades: false,
 };
@@ -51,7 +51,7 @@ const MEDIUM: Growth = Growth {
     bases: 2,
     guards: 1,
     teams: 2,
-    earning: Earning { from: 6, share: 0.25, atOnce: 1, caution: 2.0, bare: 2500.0, captors: 2 },
+    earning: Earning { from: 6, share: 0.3, atOnce: 2, schools: 1, caution: 2.0, bare: 2500.0, captors: 2 },
     superweapons: 1,
     buysUpgrades: true,
 };
@@ -63,7 +63,7 @@ const HARD: Growth = Growth {
     bases: 12,
     guards: 2,
     teams: 4,
-    earning: Earning { from: 3, share: 0.35, atOnce: 3, caution: 1.25, bare: 700.0, captors: 4 },
+    earning: Earning { from: 3, share: 0.35, atOnce: 3, schools: 2, caution: 1.25, bare: 700.0, captors: 4 },
     superweapons: 4,
     buysUpgrades: true,
 };
@@ -238,9 +238,8 @@ impl AIPlayer {
         let home = w[this].m_baseCenter;
         let more = Self::more(w, this, ANOTHER_FACTORY);
         let (most, isRich) = (growth.factories * places.max(1) + more, more > 1);
-        // The barracks of the hackers is none for soldiers.
-        let school = w[this].m_income.m_school;
-        let standing: Vec<Obj> = standing.iter().copied().filter(|it| w.getID(*it) != school).collect();
+        // A barracks of the hackers is none for soldiers.
+        let standing: Vec<Obj> = standing.iter().copied().filter(|it| !w[this].m_income.m_schools.contains(&w.getID(*it))).collect();
         let mut kinds = FACTORIES.map(|kind| (standing.iter().filter(|it| Object::isKindOf(w, **it, kind)).count(), kind));
         kinds.sort_by_key(|(count, _)| *count);
         for (count, kind) in kinds {

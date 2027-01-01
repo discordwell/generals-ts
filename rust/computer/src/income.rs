@@ -27,6 +27,8 @@ pub struct Earning {
     pub share: Real,
     /// So many are built at the same time.
     pub atOnce: usize,
+    /// So many barracks train hackers and nobody else.
+    pub schools: usize,
     /// It has to be likely to stand so many times as long as it needs to pay for itself.
     pub caution: Real,
     /// What earns so many dollars a minute may stand where no gun hits the planes that come for it.
@@ -131,6 +133,10 @@ fn hitsPlanes(w: &W, thing: ThingTemplateRef) -> bool {
 fn isGun(w: &W, thing: ThingTemplateRef) -> bool {
     rules(w).thing(thing).isKindOf(KindOfType::KINDOF_FS_BASE_DEFENSE) && hitsPlanes(w, thing)
 }
+/// Somebody whom a factory trains so that he earns money
+fn isPupil(w: &W, thing: ThingTemplateRef) -> bool {
+    !rules(w).thing(thing).isKindOf(KindOfType::KINDOF_STRUCTURE) && earns(w, thing) > 0.0
+}
 fn isHacker(w: &W, it: Obj) -> bool {
     w[it].m_ai.is_some_and(|ai| ai.class() == classes::HACK_INTERNET_AI_UPDATE)
 }
@@ -184,12 +190,12 @@ impl AIPlayer {
     }
     /// There is a barracks for hackers, and this is the wrong one for this unit, or the wrong unit for this one.
     pub fn isNoSchoolFor(w: &W, this: Idx<AIPlayer>, factory: Obj, thing: ThingTemplateRef) -> bool {
-        let school = w[this].m_income.m_school;
-        school != ObjectID::INVALID_ID && w.findObjectByID(school).is_some() && {
-            let isSchool = w.getID(factory) == school;
-            let learns = !rules(w).thing(thing).isKindOf(KindOfType::KINDOF_STRUCTURE) && earns(w, thing) > 0.0;
-            isSchool != learns && (isSchool || w.findObjectByID(school).is_some_and(|school| w[school].m_template == w[factory].m_template))
+        let schools = &w[this].m_income.m_schools;
+        let Some(first) = schools.iter().find_map(|school| w.findObjectByID(*school)) else { return false };
+        if schools.contains(&w.getID(factory)) {
+            return !isPupil(w, thing);
         }
+        w[first].m_template == w[factory].m_template && isPupil(w, thing)
     }
 
     /// What has stood and what has fallen since the last look, and what is put aside
@@ -350,8 +356,7 @@ impl AIPlayer {
     fn whoHacks(w: &Now, this: Idx<AIPlayer>) -> Vec<(Obj, ThingTemplateRef)> {
         let makes = |it: Obj| {
             let things = buttonsOf(w, it).map(|button| button.m_thingTemplate).filter(|thing| thing.is_some());
-            let isOne = |thing: &ThingTemplateRef| !rules(w).thing(*thing).isKindOf(KindOfType::KINDOF_STRUCTURE) && earns(w, *thing) > 0.0;
-            things.into_iter().find(isOne).filter(|thing| BuildAssistant::isPossibleToMakeUnit(w, it, *thing))
+            things.into_iter().find(|thing| isPupil(w, *thing)).filter(|thing| BuildAssistant::isPossibleToMakeUnit(w, it, *thing))
         };
         let factories = Player::objects(w, w[this].m_player).filter(|it| isFinished(w, *it) && ProductionUpdate::of(w, *it).is_some());
         let mut all: Vec<(Obj, ThingTemplateRef)> = factories.filter_map(|it| Some((it, makes(it)?))).collect();
@@ -365,33 +370,44 @@ impl AIPlayer {
         let Some(&(last, hacker)) = all.last() else { return 0.0 };
         let price = |w: &Now, thing: ThingTemplateRef| ThingTemplate::calcCostToBuild(w, thing, Some(player)) as Real;
         let (costs, earned, lasts) = (price(w, hacker), earns(w, hacker), Self::lastsAt(w, this, &home));
-        // Where there are several barracks, one of them is for hackers alone, and it stays so.
-        let old = all.iter().map(|(it, _)| *it).find(|it| w.getID(*it) == w[this].m_income.m_school);
-        let school = old.or((all.len() > 1).then_some(last));
-        w[this].m_income.m_school = school.map_or(ObjectID::INVALID_ID, |it| w.getID(it));
+        // Where there are several barracks, one of them is for hackers alone, and it stays so. Another one comes when one alone cannot train as many as it has put money aside for.
+        let mut schools: Vec<Obj> = all.iter().map(|(it, _)| *it).filter(|it| w[this].m_income.m_schools.contains(&w.getID(*it))).collect();
+        let isFull = w[this].m_income.m_purse >= earning.atOnce as Real * costs;
+        let wants = if isFull { (schools.len() + 1).min(earning.schools) } else { schools.len().max(1) };
+        for (it, _) in all.iter().rev() {
+            // One is always left to the soldiers.
+            if schools.len() < wants.min(all.len() - 1) && !schools.contains(it) {
+                schools.push(*it)
+            }
+        }
+        w[this].m_income.m_schools = schools.iter().map(|it| w.getID(*it)).collect();
         if !(lasts > earning.caution * costs / earned) {
             return 0.0;
         }
         let kind = w[last].m_template;
-        if school.is_none() && Self::planned(w, this, |_, thing| thing == kind).is_empty() {
+        if schools.len() < wants && Self::planned(w, this, |_, thing| thing == kind).is_empty() {
             let isOneBegun = Player::objects(w, player).any(|it| w[it].m_template == kind && isStanding(w, it) && !isFinished(w, it));
             let pays = (price(w, kind) + CAMP as Real * costs) / (CAMP as Real * earned);
             if !isOneBegun && lasts > earning.caution * pays && Self::canHaveOne(w, this, |_, thing| thing == kind).is_some() {
                 Self::buildAround(w, this, kind, &home);
             }
         }
-        let factory = school.unwrap_or(last);
-        let Some(production) = ProductionUpdate::of(w, factory) else { return 0.0 };
-        let waiting = w[production].m_productionCount as usize;
-        let isTurn = if school.is_some() {
-            waiting < earning.atOnce
+        // As long as there is none, one comes to the barracks of the soldiers now and then.
+        let (now, mayShare) = (w.getFrame(), (ONE_IN * ThingTemplate::calcTimeToBuild(w, hacker, player)) as u32);
+        let (factories, most) = if !schools.is_empty() {
+            (schools, earning.atOnce)
+        } else if now >= w[this].m_income.m_trainedIn + mayShare {
+            (vec![last], 1)
         } else {
-            waiting == 0 && w.getFrame() >= w[this].m_income.m_trainedIn + (ONE_IN * ThingTemplate::calcTimeToBuild(w, hacker, player)) as u32
+            return costs;
         };
-        if isTurn && Self::hasMoneyFor(w, this, costs, keeps) {
+        for factory in factories {
+            let Some(production) = ProductionUpdate::of(w, factory).filter(|it| (w[*it].m_productionCount as usize) < most) else { continue };
+            if !Self::hasMoneyFor(w, this, costs, keeps) {
+                break;
+            }
             let id = ProductionUpdate::requestUniqueUnitID(w, production);
             if ProductionUpdate::queueCreateUnit(w, production, hacker, id) {
-                let now = w.getFrame();
                 let income = &mut w[this].m_income;
                 income.m_trainedIn = now;
                 income.m_purse = if income.m_purse > costs { income.m_purse - costs } else { 0.0 }

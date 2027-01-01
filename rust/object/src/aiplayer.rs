@@ -203,8 +203,8 @@ fields! {
         m_onMap: Option<Vec<ObjectID>>, state;
         m_captors: Vec<Captor>, state;
         m_camps: Vec<Camp>, state;
-        /// The factory that trains hackers and nobody else
-        m_school: ObjectID, state;
+        /// The factories that train hackers and nobody else
+        m_schools: Vec<ObjectID>, state;
         m_trainedIn: u32, state;
     }
 }

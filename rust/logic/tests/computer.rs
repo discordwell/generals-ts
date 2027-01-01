@@ -834,12 +834,12 @@ fn among_many_hackers_have_a_barracks_of_their_own() {
         for _ in 0..10 * 60 {
             s.w[me].m_money.m_money = s.w[me].m_money.m_money.max(5000);
             (0..s.w.steps()).for_each(|_| logic::update(&mut s.w));
-            let school = s.w[ai].m_income.m_school;
-            let hasSettled = school != ObjectID::INVALID_ID && s.w.frame > 5 * 60 * s.w.steps();
+            let schools = s.w[ai].m_income.m_schools.clone();
+            let hasSettled = !schools.is_empty() && s.w.frame > 5 * 60 * s.w.steps();
             for barracks in s.all(1, "Barracks").into_iter().filter(|_| hasSettled) {
                 let (isSchool, what) = s.w.ask(|w| {
                     let production = economy::ProductionUpdate::of(w, barracks).unwrap();
-                    (w.getID(barracks) == school, w[production].m_productionQueue.first().map(|entry| entry.m_objectToProduce))
+                    (schools.contains(&w.getID(barracks)), w[production].m_productionQueue.first().map(|entry| entry.m_objectToProduce))
                 });
                 assert!(what.is_none_or(|what| (what == s.template("Clicker")) == isSchool), "{order:?}: the wrong one is trained")
             }
