@@ -10,6 +10,8 @@ import { hasSnow, ownGrounds } from './owngrounds.ts'
 const NEW = 0, SUN = 1, CELLS = 2, STRETCHED = 3, THIRDS = 4, OWN = 5, BURNT = 7
 /** Rows of cells in one block, so that a large map needs no large piece of memory for its way. */
 const STRIP = 64
+/** On a side of a square of cells that is looked at for itself when heights change */
+const SQUARE_CELLS = 32
 const SQUARE = 32
 /** From here on it is the number of a stretched one. */
 const STRETCHED_PICTURE = 0x80000000
@@ -89,6 +91,8 @@ export class GroundTeller {
   private sun = new Uint32Array(0)
   /** The numbers of stretched pictures, by cell and which of its three it is */
   private readonly stretched = new Map<number, number>()
+  /** By these numbers, eight for each: where in the texture their corners lie */
+  private places = new Float32Array(1 << 12)
   /** Of cells that are nearly flat: the picture of a tile, and of each blend its picture, its edge and its cut. They are the same wherever they lie. */
   private readonly tiles = new Map<number, number>()
   private readonly blends = new Map<number, readonly [picture: number, alpha: number, isFlipped: number]>()
@@ -148,26 +152,35 @@ export class GroundTeller {
     head.words(own)
     this.send(head.take())
     for (let y = 0; y < rows - 1; y += STRIP) this.tellCells(map, 0, y, columns - 1, Math.min(rows - 1, y + STRIP))
-    this.tellThirds(map, 0, 0, columns, rows)
+    this.tellThirds(map, () => true)
   }
 
-  /** What is lower than it was, and the cells around it: how steep they are says how their pictures lie. */
+  /**
+   * What is lower than it was, and the cells around it: how steep they are says how their pictures lie. By squares, since on a map with many armies houses are built in all its corners at once, and the cells between them are
+   * millions.
+   */
   private tellHeights(map: WorldHeightMap): void {
-    const { heights } = this, now = map.getDataPtr()!, columns = map.getXExtent(), rows = map.getYExtent()
-    let left = columns, below = rows, right = -1, above = -1
+    const { heights } = this, now = map.getDataPtr()!, columns = map.getXExtent(), rows = map.getYExtent(), across = Math.ceil(columns / SQUARE_CELLS)
+    const changed = new Map<number, [left: number, below: number, right: number, above: number]>()
     for (let at = 0; at < heights.length; at++) {
       if (heights[at] === now[at]) continue
       heights[at] = now[at]!
-      const x = at % columns, y = (at - x) / columns
-      left = Math.min(left, x)
-      right = Math.max(right, x)
-      below = Math.min(below, y)
-      above = y
+      const x = at % columns, y = (at - x) / columns, square = Math.floor(y / SQUARE_CELLS) * across + Math.floor(x / SQUARE_CELLS), box = changed.get(square)
+      if (!box) changed.set(square, [x, y, x, y])
+      else {
+        box[0] = Math.min(box[0], x)
+        box[2] = Math.max(box[2], x)
+        box[3] = y
+      }
     }
-    if (right < 0) return
-    const around = [Math.max(0, left - 1), Math.max(0, below - 1), Math.min(columns - 1, right + 1), Math.min(rows - 1, above + 1)] as const
-    this.tellCells(map, ...around)
-    this.tellThirds(map, ...around)
+    if (changed.size === 0) return
+    const isNear = new Uint8Array(across * Math.ceil(rows / SQUARE_CELLS))
+    for (const [left, below, right, above] of changed.values()) {
+      const [x0, y0, x1, y1] = [Math.max(0, left - 1), Math.max(0, below - 1), Math.min(columns - 1, right + 1), Math.min(rows - 1, above + 1)]
+      this.tellCells(map, x0, y0, x1, y1)
+      for (let y = Math.floor(y0 / SQUARE_CELLS); y <= Math.floor(y1 / SQUARE_CELLS); y++) isNear.fill(1, y * across + Math.floor(x0 / SQUARE_CELLS), y * across + Math.floor(x1 / SQUARE_CELLS) + 1)
+    }
+    this.tellThirds(map, (x, y) => isNear[Math.floor(y / SQUARE_CELLS) * across + Math.floor(x / SQUARE_CELLS)] === 1)
   }
 
   /** The cells from the first column and row up to the last ones, which do not belong to them any more. */
@@ -214,10 +227,19 @@ export class GroundTeller {
     if (u[1] === u[2] && u[0] === u[3] && v[0] === v[1] && v[2] === v[3] && u[1]! * TEXTURE_WIDTH - column === SQUARE && Math.abs(v[0]! * this.height - row - SQUARE) < 0.01 && Number.isInteger(column)) {
       return column | (Math.round(row) << 16)
     }
+    const places = [u[0]!, v[0]!, u[1]!, v[1]!, u[2]!, v[2]!, u[3]!, v[3]!]
     let number = this.stretched.get(whose)
+    // Most lie as they did, and only the height beside them is another one.
+    if (number !== undefined && places.every((place, i) => place === this.places[8 * number! + i])) return STRETCHED_PICTURE + number
     if (number === undefined) this.stretched.set(whose, (number = this.stretched.size))
+    if (8 * number >= this.places.length) {
+      const larger = new Float32Array(2 * this.places.length)
+      larger.set(this.places)
+      this.places = larger
+    }
+    this.places.set(places, 8 * number)
     more.words([number])
-    more.numbers([u[0]!, v[0]!, u[1]!, v[1]!, u[2]!, v[2]!, u[3]!, v[3]!])
+    more.numbers(places)
     return STRETCHED_PICTURE + number
   }
   /** `first`: from this number on they are new and follow each other. */
@@ -239,12 +261,12 @@ export class GroundTeller {
   }
 
   /** Of those in these cells what has changed, and then all of them. */
-  private tellThirds(map: WorldHeightMap, x0: number, y0: number, x1: number, y1: number): void {
+  private tellThirds(map: WorldHeightMap, isNear: (x: number, y: number) => boolean): void {
     const more = new Words(), first = this.stretched.size, columns = map.getXExtent(), { heights, thirds, thirdWords } = this
     let isOther = false
     for (let i = 0; i < thirds.length; i++) {
       const at = thirds[i]!, x = at % columns, y = (at - x) / columns
-      if (x < x0 || x >= x1 || y < y0 || y >= y1) continue
+      if (!isNear(x, y)) continue
       isOther = true
       map.getExtraAlphaUVData(x, y, U, V, alpha, flip, cliff)
       const isSteeper = Math.abs(heights[at]! - heights[at + columns + 1]!) > Math.abs(heights[at + 1]! - heights[at + columns]!), to = 2 + 4 * i

@@ -182,9 +182,17 @@ const SAID: usize = size_of::<Said>() / 16;
 /// Columns and rows from the first two to the last two
 type Rect = [u32; 4];
 
-fn join(a: Option<Rect>, b: Rect) -> Option<Rect> {
-    let a = a.unwrap_or(b);
-    Some([a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])
+/// What has changed in different corners of a map stays apart, or all that lies between would go to the card too.
+const RECTS: usize = 128;
+fn add(all: &mut Vec<Rect>, new: Rect) {
+    if all.contains(&new) {
+        return;
+    }
+    all.push(new);
+    if all.len() > RECTS {
+        let whole = all.iter().fold(new, |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
+        *all = vec![whole];
+    }
 }
 
 pub struct Ground {
@@ -193,7 +201,7 @@ pub struct Ground {
     sun: Sun,
     lamps: Vec<Light>,
     /// Corners whose light the card has to get anew
-    changed: Option<Rect>,
+    changed: Vec<Rect>,
     /// The light on each corner, and in its fourth place its height
     pub corners: u32,
     /// `Cell`s
@@ -201,8 +209,10 @@ pub struct Ground {
     /// The same for `enhance_ground::join`, all third pictures, and which cells it has not seen yet as they are
     own_cells: Vec<Cell>,
     own_thirds: Vec<Third>,
-    apart: Option<Rect>,
+    apart: Vec<Rect>,
     stretched: Table,
+    /// The rows of their table that the card has to get
+    stretched_new: Range<usize>,
     /// What is in it
     places: Vec<[f32; 4]>,
     /// The lowest and the highest corner of each piece, and whether the smooth surface lies anywhere else in it than the triangles do, as soon as somebody has asked
@@ -250,7 +260,7 @@ impl Ground {
                 SUN => {
                     ground.sun = from.rows::<Sun>(1)?[0];
                     ground.lamps = from.rows::<Light>(ground.sun.lamps as usize)?.to_vec();
-                    ground.changed = Some([0, 0, ground.head.columns, ground.head.rows]);
+                    ground.changed = vec![[0, 0, ground.head.columns, ground.head.rows]];
                 }
                 CELLS => ground.take_cells(&mut from)?,
                 STRETCHED => ground.take_stretched(&mut from)?,
@@ -267,6 +277,9 @@ impl Ground {
                 }
                 _ => return None,
             }
+        }
+        if let Some(ground) = ground {
+            ground.send_stretched();
         }
         Some(())
     }
@@ -307,13 +320,14 @@ impl Ground {
             heights: vec![0; (columns * rows) as usize],
             sun: Sun::default(),
             lamps: Vec::new(),
-            changed: None,
+            changed: Vec::new(),
             corners,
             cells,
             own_cells: vec![[0; 4]; ((columns - 1) * (rows - 1)) as usize],
             own_thirds: Vec::new(),
-            apart: None,
+            apart: Vec::new(),
             stretched,
+            stretched_new: 0..0,
             places: Vec::new(),
             pieces: vec![([0; 2], None); ((columns - 1).div_ceil(PIECE) * (rows - 1).div_ceil(PIECE)) as usize],
             thirds: vec![0; rows as usize],
@@ -359,7 +373,7 @@ impl Ground {
             let at = (row * (columns - 1) + left) as usize;
             self.own_cells[at..at + width as usize].copy_from_slice(cells);
         }
-        self.apart = join(self.apart, [left.saturating_sub(1), below.saturating_sub(1), (right + 1).min(columns - 1), (above + 1).min(rows - 1)]);
+        add(&mut self.apart, [left.saturating_sub(1), below.saturating_sub(1), (right + 1).min(columns - 1), (above + 1).min(rows - 1)]);
         gl::bind_texture(gl::TEXTURE_2D, self.cells);
         gl::fill_texture(gl::TEXTURE_2D, 0, left, below, 0, width, height, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(&cells[..]));
 
@@ -377,7 +391,7 @@ impl Ground {
                 self.pieces[(piece_row * pieces_across + piece) as usize] = ([least, most], None);
             }
         }
-        self.changed = join(self.changed, [left.saturating_sub(1), below.saturating_sub(1), (right + 2).min(columns), (above + 2).min(rows)]);
+        add(&mut self.changed, [left.saturating_sub(1), below.saturating_sub(1), (right + 2).min(columns), (above + 2).min(rows)]);
         self.seen_by = None;
         Some(())
     }
@@ -393,12 +407,26 @@ impl Ground {
             self.places.resize(end, [0.0; 4]);
         }
         self.places[first * 2..end].copy_from_slice(new);
-        let count = self.places.len();
-        round_up(&mut self.places, STRETCHED_A_ROW * 2);
-        let start = if self.stretched.grow((self.places.len() / (STRETCHED_A_ROW * 2)) as u32) { 0 } else { first / STRETCHED_A_ROW };
-        self.stretched.put(start as u32, &self.places[start * STRETCHED_A_ROW * 2..]);
-        self.places.truncate(count);
+        let rows = first / STRETCHED_A_ROW..(end / 2).div_ceil(STRETCHED_A_ROW);
+        let old = &self.stretched_new;
+        self.stretched_new = if old.is_empty() { rows } else { old.start.min(rows.start)..old.end.max(rows.end) };
         Some(())
+    }
+
+    /// Once for all that was said of them: when a map changes in all its corners there are tens of thousands, each in a block of its own.
+    fn send_stretched(&mut self) {
+        let mut rows = std::mem::take(&mut self.stretched_new);
+        if rows.is_empty() {
+            return;
+        }
+        let (count, a_row) = (self.places.len(), STRETCHED_A_ROW * 2);
+        round_up(&mut self.places, a_row);
+        let all = self.places.len() / a_row;
+        if self.stretched.grow(all as u32) {
+            rows = 0..all;
+        }
+        self.stretched.put(rows.start as u32, &self.places[rows.start * a_row..rows.end * a_row]);
+        self.places.truncate(count);
     }
 
     fn take_thirds(&mut self, from: &mut Words) -> Option<()> {
@@ -419,7 +447,7 @@ impl Ground {
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &thirds);
         let kinds = |thirds: &[Third]| thirds.iter().map(|third| [third.place, third.alpha, third.is_flipped >> 8]).collect::<Vec<_>>();
         if kinds(&thirds) != kinds(&self.own_thirds) {
-            self.apart = Some([0, 0, self.head.columns - 1, self.head.rows - 1]);
+            self.apart = vec![[0, 0, self.head.columns - 1, self.head.rows - 1]];
         }
         self.own_thirds = thirds;
         Some(())
@@ -427,7 +455,6 @@ impl Ground {
 
     /// Lets kinds of ground go over into each other where the map has them side by side: `enhance_ground::join`.
     fn join_kinds(&mut self) {
-        let Some([left, below, right, above]) = self.apart.take() else { return };
         let columns = self.head.columns - 1;
         let (starts, thirds) = (&self.thirds, &self.own_thirds);
         let third = |column: u32, row: u32| {
@@ -435,11 +462,25 @@ impl Ground {
             let at = own.binary_search_by_key(&column, |third| third.place & 0xffff).ok()?;
             Some([own[at].is_flipped >> 8, own[at].alpha])
         };
-        enhance_ground::join(&mut self.own_cells, third, &self.own, [columns, self.head.rows - 1], [left, below, right, above]);
-        gl::bind_texture(gl::TEXTURE_2D, self.cells);
-        for row in below..above {
-            let cells = &self.own_cells[(row * columns + left) as usize..(row * columns + right) as usize];
-            gl::fill_texture(gl::TEXTURE_2D, 0, left, row, 0, right - left, 1, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(cells));
+        for [left, below, right, above] in std::mem::take(&mut self.apart) {
+            enhance_ground::join(&mut self.own_cells, third, &self.own, [columns, self.head.rows - 1], [left, below, right, above]);
+            gl::bind_texture(gl::TEXTURE_2D, self.cells);
+            for row in below..above {
+                let cells = &self.own_cells[(row * columns + left) as usize..(row * columns + right) as usize];
+                gl::fill_texture(
+                    gl::TEXTURE_2D,
+                    0,
+                    left,
+                    row,
+                    0,
+                    right - left,
+                    1,
+                    gl::RGBA_INTEGER,
+                    gl::UNSIGNED_INT,
+                    cells.as_ptr().cast(),
+                    size_of_val(cells),
+                );
+            }
         }
     }
 
@@ -612,15 +653,30 @@ impl Ground {
 
     /// The card gets what has changed since the last picture.
     fn send_changed(&mut self) {
-        let Some([left, below, right, above]) = self.changed.take() else { return };
-        gl::bind_texture(gl::TEXTURE_2D, self.corners);
-        let width = right - left;
-        // Some at a time, so that a large map needs no memory of its own for them
-        for first in (below..above).step_by(256) {
-            let rows = (above - first).min(256);
-            let corners: Vec<[u8; 4]> =
-                (first..first + rows).flat_map(|row| (left..right).map(move |column| (column, row))).map(|(column, row)| self.light_on(column, row)).collect();
-            gl::fill_texture(gl::TEXTURE_2D, 0, left, first, 0, width, rows, gl::RGBA, gl::UNSIGNED_BYTE, corners.as_ptr().cast(), size_of_val(&corners[..]));
+        for [left, below, right, above] in std::mem::take(&mut self.changed) {
+            gl::bind_texture(gl::TEXTURE_2D, self.corners);
+            let width = right - left;
+            // Some at a time, so that a large map needs no memory of its own for them
+            for first in (below..above).step_by(256) {
+                let rows = (above - first).min(256);
+                let corners: Vec<[u8; 4]> = (first..first + rows)
+                    .flat_map(|row| (left..right).map(move |column| (column, row)))
+                    .map(|(column, row)| self.light_on(column, row))
+                    .collect();
+                gl::fill_texture(
+                    gl::TEXTURE_2D,
+                    0,
+                    left,
+                    first,
+                    0,
+                    width,
+                    rows,
+                    gl::RGBA,
+                    gl::UNSIGNED_BYTE,
+                    corners.as_ptr().cast(),
+                    size_of_val(&corners[..]),
+                );
+            }
         }
     }
 
