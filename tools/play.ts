@@ -29,7 +29,7 @@
 //   wait N            until the logic has done N more frames          sleep SECONDS
 //   until N           until the logic stands at frame N
 //   shot NAME         saves the picture as NAME.png
-//   both NAME         the same moment as in the original and, on the right, with the better graphics that --enhance says, or with all there are
+//   both NAME         the same moment as in the original and, on the right, with the better graphics that --enhance says, or with those a player gets
 //   state             writes what the engine says of itself           times     milliseconds of frames and pictures
 //   fight             the camera to where the most units of two enemies are near each other
 //   pace SECONDS      how fast the game goes meanwhile, how many pictures it shows and how many units are on them. pace SECONDS fight: the camera stays in the thick of it, wherever the fight goes
@@ -57,7 +57,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { chromium, firefox, webkit, type CDPSession, type Page, type Worker } from 'playwright'
 import { RULES_LARGE_BATTLES, RULES_ORIGINAL } from '../src/engine/large.ts'
-import { enhanceFrom, MOST } from '../src/rust/enhance.ts'
+import { enhanceFrom, USUAL } from '../src/rust/enhance.ts'
 import { BEST, type Settings } from '../src/browser/page/settings.ts'
 import type { Skirmish } from '../src/browser/page/skirmish.ts'
 import type { Start, Times } from '../src/browser/page/worker.ts'
@@ -582,7 +582,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     await game.until(skirmish ? 2 : 0) // The menu's logic has one frame.
     for (const step of steps.length > 0 ? steps : ['wait 60', 'state', 'shot end']) {
-      await runStep(game, step, values.out, values.enhance ? enhanceFrom(values.enhance) : MOST)
+      await runStep(game, step, values.out, values.enhance ? enhanceFrom(values.enhance) : USUAL)
       await game.check()
     }
   } finally {

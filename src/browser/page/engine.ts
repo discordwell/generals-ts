@@ -1,7 +1,7 @@
 // Which engine plays: the one in TypeScript (src/engine), or with ?rust in the address of the page the one in Rust (rust/). As long as that one has no client of its own, ?rust is the logic in Rust under the client of the one in
 // TypeScript, in the same worker (src/rust/logic.ts). ?rust=show is the one in Rust alone, src/rust/page.ts, which only shows models yet. All have the same letters with the page.
 
-import { enhanceFrom, MOST } from '../../rust/enhance.ts'
+import { enhanceFrom, USUAL } from '../../rust/enhance.ts'
 import type { Borne, Chosen } from './graphics.ts'
 import { ofBrowser } from './kept.ts'
 import type { Settings } from './settings.ts'
@@ -38,6 +38,6 @@ const art = (document.querySelector<HTMLMetaElement>('meta[name=art]')?.content 
 /** What of the better graphics is wanted (src/rust/enhance.ts): as the player has chosen, or for whoever tries one of them just what ?enhance=213 in the address says. */
 export function graphicsOf({ graphics }: Settings): Chosen {
   const tried = new URLSearchParams(location.search).get('enhance')
-  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? MOST : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
+  return { most: tried ? enhanceFrom(tried) : graphics === 'upscaled' ? USUAL : 0, isFixed: tried !== null, borne: ofBrowser.read<Borne>(BORNE), art }
 }
 export const rememberBorne = (borne: Borne): void => ofBrowser.set(BORNE, JSON.stringify(borne))
