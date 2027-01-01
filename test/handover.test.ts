@@ -59,7 +59,7 @@ class Evening {
 
 test('whoever loads his page again late in a game goes on from the state of another one, and the clock has hardly stood still for him', () => {
   const evening = new Evening(3)
-  evening.wait(600)
+  evening.wait(630) // The one of the last full minute is too old already.
   evening.reload(1)
   evening.wait(20)
   const { took, held } = evening.robots[1]!
@@ -148,7 +148,7 @@ test('when that helps neither of them the second one gets the state of the first
 
 test('a state that is not right is not taken, and the next one comes from somebody else', () => {
   const evening = new Evening(3)
-  evening.wait(300)
+  evening.wait(330)
   const givers: number[] = []
   for (const [i, robot] of evening.robots.entries()) {
     const give = robot.client.give.bind(robot.client)
@@ -224,7 +224,7 @@ test('packets that were sent before somebody took the state, and come behind tha
   for (let i = 0; i < 6; ++i) {
     const robot = evening.robots[2]!
     robot.partsAt = robot.states.length + 40
-    evening.wait(20)
+    evening.wait(50)
     assert.ok(Math.max(...evening.frames()) - robot.states.length < 60, `${evening.frames()}`)
   }
   assert.ok(evening.isSame())
@@ -255,7 +255,7 @@ test('whoever takes a state that another one has found wrong meanwhile is not le
 
 test('whoever gives a state that nobody waits for any more stops giving it', () => {
   const evening = new Evening(3)
-  evening.wait(300)
+  evening.wait(330)
   let givers = 0
   for (const { client } of evening.robots) {
     const give = client.give.bind(client), { now } = evening.world

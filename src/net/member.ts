@@ -21,7 +21,7 @@ export function closeWith(connection: Connection, reason: Closed): void {
 }
 
 export const emptySeat = (place: number): Seat => ({
-  place, kind: 'open', name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [], delay: 0, values: new Map(),
+  place, kind: 'open', id: 0, name: '', isHere: false, isReady: false, loaded: 0, isOut: false, isLetGo: false, left: 0, asksPause: false, without: [], delay: 0, values: new Map(),
 })
 
 /** So many bytes of letters may wait for somebody whose line is slow. */
@@ -29,6 +29,34 @@ const WAITING = 0x10000
 /** Bytes that a player may send: at once, and for a long time in a second. */
 const BURST = 256_000
 const RATE = 48_000
+
+/** So many lines of a chat at once, and later one in so many milliseconds. So many more wait, and what is beyond them is lost. */
+const LINES = 5
+const LINE_EACH = 2000
+const LINES_WAIT = 8
+interface Line {
+  to: readonly number[] | null
+  text: string
+}
+/** What somebody says to the others, as quickly as they can bear it. */
+export class Talk {
+  private readonly waiting: Line[] = []
+  private may = LINES
+  private at = 0
+
+  /** False when he has said far too much already. */
+  wants(line: Line): boolean {
+    return this.waiting.length < LINES_WAIT && this.waiting.push(line) > 0
+  }
+  next(now: number): Line | null {
+    if (this.waiting.length === 0) return null
+    this.may = Math.min(LINES, this.may + (now - this.at) / LINE_EACH)
+    this.at = now
+    if (this.may < 1) return null
+    this.may -= 1
+    return this.waiting.shift()!
+  }
+}
 
 /** Milliseconds: since the trouble began, and in the whole game. */
 export class Toll {
@@ -42,6 +70,8 @@ export class Toll {
 
 export class Member {
   readonly token: string
+  /** Seat.id. */
+  readonly id: number
   seat: Seat
   connection: Connection | null = null
   /** Where he came from last. It is compared and never told. */
@@ -71,6 +101,14 @@ export class Member {
   isToldOver = false
   /** Frames of it that he has run, and that were on their way when he was last sent something. */
   ran: number = 0
+  /** He has lost, and sees the rest so many frames later, so that nobody has anything of what he tells or shows to others. Null: as his place says. */
+  late: number | null = null
+  /** He hears nothing of what these say, or of what anybody says. */
+  muted = new Set<Member>()
+  hearsNobody = false
+  toldMuted = ''
+  /** His page was in the middle of the game when this relay began, and has not said yet how far it is. */
+  isUnheard = false
   sentFrames: number = 0
   sentAt: number = -Infinity
   /** The clock stands still for him. */
@@ -86,6 +124,7 @@ export class Member {
   letGoAt: number = -Infinity
   /** It was for his slow machine, and the others bear with it: until he is back the clock goes a little slower for him, as long as nobody feels it. */
   isHelpedBack = false
+  readonly talk = new Talk()
   owesConfirm = false
   /** What he has asked at `at`, until it is answered. */
   ping: { id: number; at: number } | null = null
@@ -102,8 +141,10 @@ export class Member {
   private budget: number = BURST
   private budgetAt: number
 
+  /** The seat has his number already. */
   constructor(token: string, life: number | null, seat: Seat, now: number) {
     this.token = token
+    this.id = seat.id
     this.life = life
     this.seat = seat
     this.goneAt = this.budgetAt = now
@@ -117,6 +158,7 @@ export class Member {
       this.letters = new Outflow(new Store())
       this.wants = null
       this.knows = -1
+      this.toldMuted = ''
     }
     this.connection = connection
     this.seat.isHere = this.owesConfirm = true
@@ -128,6 +170,7 @@ export class Member {
   }
   /** `from`: he has so many bytes of it. */
   watch(game: Game | null, from = 0): void {
+    if (game !== this.game) this.late = null
     this.game = game
     this.frames = game && new Outflow(game.stream, 1, from)
     if (this.frames) this.frames.more = this.letters.more
@@ -136,6 +179,7 @@ export class Member {
     this.takesUpUntil = -Infinity
     this.took = 0
     this.lacking = null
+    this.isUnheard = from > 0
   }
   /** What he says of his line. */
   loses(isMissing: boolean, more: number): void {

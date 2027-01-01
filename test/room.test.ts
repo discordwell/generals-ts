@@ -31,7 +31,7 @@ beforeEach(() => {
 const player = (place: number, name: string): Seat => ({ ...emptySeat(place), kind: 'player', name, isHere: true, values: new Map([['side', '-1']]) })
 function roomOf(me: number, ...players: Seat[]): { room: LANRoom; told: UpLetter[] } {
   const seats = Array.from({ length: 8 }, (_, place) => players.find(seat => seat.place === place) ?? emptySeat(place))
-  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: [], wait: usualWaiting(2), watch: 0, changes: 0, values: new Map(), seats }
+  const said: Room = { code: 'x', me, host: 0, phase: 'room', game: 0, seed: 0, held: null, slow: [], wait: usualWaiting(2), watch: 0, isLocked: false, back: null, changes: 0, values: new Map(), seats }
   const told: UpLetter[] = []
   const room = new LANRoom({ room: said, closed: null, setup: null, isLost: false, tell: (letter: UpLetter) => void told.push(letter), step() {}, events: () => [] } as never)
   Object.assign(room, { m_room: said })

@@ -5,6 +5,7 @@ import type { Listed } from './listing.ts'
 import { closeWith, type Connection, type Member } from './member.ts'
 import { type Closed, downPacket, FRAMES_PER_SECOND, OtherProtocol, SLOTS, type UpPacket, upPacket, USUAL_SLOTS } from './protocol.ts'
 import { RelayRoom, type RoomNow } from './room.ts'
+import { Memory } from './saves.ts'
 import { fromEntries, type Shelf } from './shelf.ts'
 
 export const LIMITS = {
@@ -65,6 +66,8 @@ export class Relay {
   /** Where running games are kept. It is set before anybody comes. */
   shelf: Shelf | null = null
   private readonly rooms = new Map<string, Kept>()
+  /** Codes that rooms have had before. They are good only for those who have a place there. */
+  private readonly before = new Map<string, RelayRoom>()
   /** Codes that are good before anybody is there, and again after everybody has gone. With each how many games it has had: a page that is still there, and whoever keeps recordings, know a game by its number. */
   private readonly standing = new Map<string, number>()
   private readonly peers = new Map<Connection, Peer>()
@@ -82,16 +85,17 @@ export class Relay {
     this.limits = { ...LIMITS, ...limits }
     this.sign = sign
   }
-  /** A room with its game, as Shelf has kept it. `isWhole`: nothing that was written down can be missing. So many of the bytes are good, and the next ones come behind them. Null: it cannot stand again, or there is no place for it. */
-  again(bytes: Uint8Array, now: number, isWhole: boolean): number | null {
+  /** A room with its game, as Shelf has kept it. `isWhole`: nothing that was written down can be missing. `isOld`: only a game that was running counts. So many of the bytes are good, and the next ones come behind them. Null: it cannot stand again, or there is no place for it. */
+  again(bytes: Uint8Array, now: number, { isWhole = true, isOld = false } = {}): number | null {
     try {
       const entries = fromEntries(bytes)
       if (!entries || this.rooms.size >= this.limits.rooms || this.bytes + entries.stream.length > this.limits.bytes) return null
       const { kept, stream, size } = entries
       const { code } = kept.room
-      if (this.rooms.has(code) || !code.startsWith(this.sign)) return null
-      const room = RelayRoom.again(kept, stream, this.random, now, this.shelf, isWhole)
+      if (this.rooms.has(code) || !code.startsWith(this.sign) || (isOld && kept.room.phase === 'room')) return null
+      const room = RelayRoom.again(kept, stream, { random: this.random, now, shelf: this.shelf ?? new Memory(), isWhole, renew: this.renew })
       if (kept.isStanding) this.standing.set(code, room.games)
+      for (const code of room.before) this.before.set(code, room)
       this.rooms.set(code, { room, address: '', maker: '', madeAt: now, usedAt: now })
       return size
     } catch (error) {
@@ -126,6 +130,10 @@ export class Relay {
   /** Whoever sits at the machine on which this runs is in a room. */
   get isOwnerHere(): boolean {
     return [...this.peers.values()].some(({ isOwner, member }) => isOwner && member !== null)
+  }
+  /** What lies on the shelf beside the rooms themselves. */
+  get saved(): Set<string> {
+    return new Set([...this.rooms.values()].flatMap(({ room }) => room.saved))
   }
   /** Of everybody in a room, as hexadecimal numbers. */
   tokensOf(code: string): string[] {
@@ -194,7 +202,7 @@ export class Relay {
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
     const isStanding = this.standing.has(hello.code)
-    const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
+    const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? this.byOldCode(hello.code, token) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
     const member = kept.room.join(connection, token, hello, peer.address, now, hello.code === '' || (isStanding && peer.isOwner))
     if (typeof member === 'string') return this.close(connection, member, now)
@@ -211,12 +219,28 @@ export class Relay {
     if (this.isFull || rooms.length >= this.limits.rooms || rooms.filter(kept => kept.address === address).length >= this.limits.roomsOfAddress) return null
     return this.add(this.newCode(), address, maker, now)
   }
+  private byOldCode(code: string, token: string): Kept | null {
+    const room = this.before.get(code)
+    return room?.knows(token) ? this.rooms.get(room.code) ?? null : null
+  }
+  /** The room stands under another code from now on. */
+  private readonly renew = (room: RelayRoom): string => {
+    const old = room.code, code = this.newCode(), kept = this.rooms.get(old)!
+    this.rooms.delete(old)
+    this.rooms.set(code, kept)
+    this.before.set(old, room)
+    if (this.standing.delete(old)) this.standing.set(code, room.games)
+    this.onRenewed?.(old, code)
+    return code
+  }
+  /** Whoever gives links away hears that one is no longer good, and which one is. */
+  onRenewed: ((old: string, code: string) => void) | null = null
   private newCode(): string {
     return this.sign + Array.from(this.random(CODE), byte => LETTERS[byte % 32]).join('')
   }
   private add(code: string, address: string, maker: string, now: number): Kept {
     const games = this.standing.get(code)
-    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined }), address, maker, madeAt: now, usedAt: now }
+    const kept = { room: new RelayRoom(code, this.random, now, { games, shelf: this.shelf, isStanding: games !== undefined, renew: this.renew }), address, maker, madeAt: now, usedAt: now }
     this.rooms.set(code, kept)
     return kept
   }
@@ -259,6 +283,7 @@ export class Relay {
   }
   private end({ room }: Kept): void {
     this.rooms.delete(room.code)
+    for (const code of room.before) this.before.delete(code)
     room.forget()
     if (this.standing.has(room.code)) this.standing.set(room.code, room.games)
     for (const { connection } of room.members) {

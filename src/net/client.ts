@@ -96,6 +96,8 @@ export class Client implements Line, States {
   file: { name: string; size: number; have: number; bytes: Uint8Array | null } | null = null
   /** Milliseconds to the relay and back. */
   roundTrip: number = 0
+  /** Whom this player does not hear: these (Seat.id), or nobody at all. */
+  muted: { isAll: boolean; ids: readonly number[] } = { isAll: false, ids: [] }
 
   private readonly options: ClientOptions
   private readonly now: () => number
@@ -371,6 +373,13 @@ export class Client implements Line, States {
     this.isIn = false
     this.happened.push({ kind: 'over' })
   }
+  /** He has lost, or gives up, and sees the rest so many seconds later. It comes as if he had just opened the page. */
+  lookOn(seconds: number): void {
+    ++this.hasTaken
+    this.tell({ kind: 'late', game: this.game, seconds })
+    this.begin(this.game)
+    this.step()
+  }
   loaded(percent: number): void {
     this.percent = Math.floor(percent)
     this.tell({ kind: 'loaded', game: this.game, percent: this.percent })
@@ -624,6 +633,9 @@ export class Client implements Line, States {
         if (letter.game !== this.game || letter.frame >= this.differsAt) return
         this.differsAt = letter.frame
         return void this.happened.push({ kind: 'differs', frame: letter.frame, sums: letter.sums })
+      case 'muted':
+        this.muted = letter
+        return
       case 'over':
         if (letter.game !== this.game) return
         this.isAsking = false

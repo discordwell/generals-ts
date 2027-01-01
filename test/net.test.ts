@@ -145,7 +145,7 @@ test('whoever is sent away twice does not come again, but another one from his h
   const come = (player: number, address: string): Stranger => new Stranger(relay, room!.code, player, 1, address)
   for (const player of [2, 3]) {
     assert.equal(come(player, 'x').isClosed, false)
-    host.tell(0, { kind: 'remove', place: 1 })
+    host.tell(0, { kind: 'remove', isForGood: false, id: room!.members.at(-1)!.id })
   }
   assert.deepEqual([come(4, 'x').isClosed, come(5, 'y').isClosed, come(6, '1').isClosed], [true, false, false])
 })

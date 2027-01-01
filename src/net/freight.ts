@@ -12,8 +12,9 @@ const LARGEST = 0x20000
 const PACKETS = 8
 const SMALLEST_PACKET = 1100
 const LARGEST_PACKET = 0x4000
-/** Milliseconds that it may hold up everything else. */
+/** Milliseconds that it may hold up everything else, and as long as nobody plays. */
 const HOLDS_UP = 25
+const HOLDS_UP_FREELY = 250
 /** What of the last round trip's bytes is added in the next one, when the line has been full before. */
 const GROWS = 0.2
 /** After so many without a confirmation what is on its way has been lost. */
@@ -32,6 +33,8 @@ export class Freight {
   /** It has found out how much the line carries. */
   private hasFilled = false
   private movedAt = 0
+  /** All wait for what it brings, and no orders go over the line. */
+  isAwaited = false
 
   /** Of these bytes, of which more may still come into the store, there will be so many. */
   constructor(store: Store, size: number) {
@@ -73,12 +76,12 @@ export class Freight {
   }
   /** Once in each round trip. On an uneven line single packets come later too, but when something waits all of them do, also the quickest of this round. */
   private look(): void {
-    const late = this.usual - this.quickest.value
+    const late = this.usual - this.quickest.value, holdsUp = this.isAwaited ? HOLDS_UP_FREELY : HOLDS_UP
     // As much as was on its way when nothing waited.
-    if (late > HOLDS_UP) {
-      this.window = Math.max(SMALLEST, this.window * (this.quickest.value + HOLDS_UP / 2) / this.usual)
+    if (late > holdsUp) {
+      this.window = Math.max(SMALLEST, this.window * (this.quickest.value + holdsUp / 2) / this.usual)
       this.hasFilled = true
-    } else if (this.round.size > this.window / 2) this.window = Math.min(LARGEST, this.window + this.round.size * (1 - late / HOLDS_UP) * (this.hasFilled ? GROWS : 1))
+    } else if (this.round.size > this.window / 2) this.window = Math.min(LARGEST, this.window + this.round.size * (1 - late / holdsUp) * (this.hasFilled && !this.isAwaited ? GROWS : 1))
     this.round = { to: this.sent, size: this.sent - this.confirmed }
     this.usual = Infinity
   }

@@ -24,14 +24,14 @@
 import {
   AsciiStringToQuotedPrintable, AudioEventRTS, Clock, DisconnectMenu, G, GadgetListBoxAddEntryText, GadgetListBoxSetItemData, GameMakeColor, GameMessage_Type, GameSlot, LANEnableStartButton,
   LANGameInfo, LANGameOptionsMenuFile, LANPreferences, MAX_SLOTS, type MapMetaData, MessageBoxOk, Money, NAMEKEY, PLAYERTEMPLATE_RANDOM, PlayedBy, RGBColor, RTS, REPAIRS, RULES_COUNT, RULES_NUMBERS, STAND_IN, RULES_ORIGINAL, Relationship,
-  ScoreScreenFile, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame, withinReach,
+  ScoreScreenFile, ScoreScreenUpdate, SlotState, UnicodeStringToQuotedPrintable, atoi, canStartWith, destroyLanMapSelectLayout, format, lanUpdateSlotList, leaveMultiPlayerMenu, readProRules, ref, startNetworkGame, withinReach,
   startsWithNoCase, strtoul, sumOfMap, updateGameOptions, WOLLobbyMenuFile, WOLLobbyMenuUpdate,
 } from './all.ts'
 import type { FrameChange, LineEvent } from '../net/line.ts'
 import type { Lobby } from '../net/lobby.ts'
 import { Patience } from '../net/patience.ts'
 import type { Looker } from '../net/looker.ts'
-import { FIXED, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
+import { FIXED, FRAMES_PER_SECOND, GAME, LISTED, NEAR, PLACES, type Room, SLOTS, type Seat, THEN_WORDS, type Waiting } from '../net/protocol.ts'
 
 /** Milliseconds. Mostly whoever is missing, or the line, is there again at once. */
 const PATIENCE = 1500
@@ -90,6 +90,12 @@ function endIntro(): void {
 /** Whether the main menu has come. The room would stand below a film, where no button hears anything, and there would be nothing to go back to. */
 const isMenuThere = (): boolean => !G.TheWritableGlobalData!.m_playIntro && !G.TheWritableGlobalData!.m_afterIntro && G.TheShell!.top() !== null
 
+/** As a player reads it. */
+export function timeOfFrame(frame: number): string {
+  const seconds = Math.floor(frame / FRAMES_PER_SECOND)
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+}
+
 /** What this program and its files say of themselves: rooms compare them. */
 export const ownProgram = (): string => RULES_NUMBERS.map(number => (PlayedBy.engine ? `${PlayedBy.engine} ${PlayedBy.build}` : `${number}.${REPAIRS}.${STAND_IN}`)).join()
 export const ownFiles = (): string => `${G.TheWritableGlobalData!.m_iniCRC >>> 0} ${G.TheWritableGlobalData!.m_exeCRC >>> 0}`
@@ -144,6 +150,10 @@ export class LANRoom {
   private m_patience: Patience | null = null
   /** What this player's army does without him, or null. */
   private m_without: 'computer' | 'stands' | null = null
+  /** The game goes on from this frame of the one before, and nobody has been told yet. */
+  private m_goesOnFrom: number | null = null
+  /** In the game with this number the player has lost, and looks on. */
+  private m_looksOn = 0
   private m_gameStartTime = 0
   private m_gameStartSeconds = 0
 
@@ -197,10 +207,17 @@ export class LANRoom {
       this.m_begun = setup.game
       this.OnGameStart(setup)
     }
-    // What this machine had of it was not what the others have gone on with, so the line brings it from its beginning.
-    if (setup && this.m_setup && setup !== this.m_setup && setup.game === this.m_begun && G.TheNetwork?.isInGame()) {
+    // What this machine had of it was not what the others have gone on with, so the line brings it from its beginning. Or all go on from an earlier moment of it, which is the next game of the room.
+    if (setup && this.m_setup && setup !== this.m_setup && setup.game >= this.m_begun && G.TheNetwork?.isInGame()) {
       G.TheNetwork.detach()
+      this.m_begun = setup.game
       this.OnGameStart(setup)
+    }
+    // Nobody waits for somebody who still looks at the score of the game that goes on.
+    if (setup && setup.back !== null && setup.game > this.m_begun && room.phase === 'loading' && G.TheShell!.top()?.m_update === ScoreScreenUpdate) G.TheShell!.pop()
+    if (this.m_goesOnFrom !== null && G.TheNetwork?.isInGame() && G.TheGameLogic!.getFrame() > 1) {
+      this.say(`Back to ${timeOfFrame(this.m_goesOnFrom)}`)
+      this.m_goesOnFrom = null
     }
 
     if (this.m_gameStartTime === 0 || this.m_gameStartTime > Clock.timeGetTime()) return
@@ -291,7 +308,7 @@ export class LANRoom {
   }
 
   RequestSlotState(slot: number, state: SlotState): void {
-    if (this.m_room!.seats[slot]!.kind === 'player') this.m_lobby.tell({ kind: 'remove', place: slot })
+    if (this.m_room!.seats[slot]!.kind === 'player') this.RequestRemoval(this.m_room!.seats[slot]!.id, false)
     const level = Object.keys(levels).find(name => levels[name] === state)
     // Another level leaves a computer its side, color, team and place.
     if (!level || this.m_room!.seats[slot]!.kind !== 'computer') this.m_lobby.tell({ kind: 'slot', slot, becomes: level ? 'computer' : state === SlotState.SLOT_OPEN ? 'open' : 'closed' })
@@ -397,6 +414,23 @@ export class LANRoom {
   }
   /** It happens when more than half of the others want it. */
   RequestGoOnWithout(slot: number): void { if (!this.m_isLost) this.m_lobby.tell({ kind: 'without', slot, is: true }) }
+  /** The game goes on from an earlier moment, by the host. */
+  RequestGoBack(): void {
+    const { game, back } = this.m_room!
+    if (back !== null) this.m_lobby.tell({ kind: 'back', game, frame: back })
+  }
+  /** This player has lost, and wants to see the rest so many seconds later than it happens. */
+  RequestLookOn(seconds: number): void {
+    this.m_looksOn = this.m_setup!.game
+    this.m_lobby.lookOn(seconds)
+  }
+  /** Nobody new comes in any more. */
+  RequestLock(isLocked: boolean): void { this.m_lobby.tell({ kind: 'lock', is: isLocked }) }
+  /** Another link, and the old one is dead. */
+  RequestRenewal(): void { this.m_lobby.tell({ kind: 'renew' }) }
+  RequestRemoval(id: number, isForGood: boolean): void { this.m_lobby.tell({ kind: 'remove', id, isForGood }) }
+  /** Of one, or with 0 of all. */
+  RequestMute(id: number, isMuted: boolean): void { this.m_lobby.tell({ kind: 'mute', id, is: isMuted }) }
   QuitGame(): void { G.TheMessageStream!.appendMessage_GameMessage_Type(GameMessage_Type.MSG_CLEAR_GAME_DATA) }
 
   private mySeat(): Seat | undefined { return this.m_room!.seats.find(({ place }) => place === this.m_room!.me) }
@@ -589,7 +623,9 @@ export class LANRoom {
     this.fillGame(setup)
     this.writePreferences()
     game.setSeed(setup.seed)
-    startNetworkGame(game, game.getLocalSlotNum(), this.m_lobby)
+    this.m_goesOnFrom = setup.back
+    const isOut = this.m_looksOn === setup.game || (this.mySeat()?.isOut ?? false)
+    startNetworkGame(game, isOut ? -1 : game.getLocalSlotNum(), this.m_lobby)
     this.m_without = null
     this.m_patience = new Patience(setup)
     G.TheNetwork!.onEvent = event => this.OnEvent(event)

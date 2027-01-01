@@ -5,6 +5,7 @@
  *   node judge/net.ts --random 1000 [--seed 1]                    so many short games in which anything happens at any time: afterwards all have the same frames, and nobody stands still
  *                                                                 With --crashes the relay's program ends at any time and starts again, and everybody goes on in the same game
  *   node judge/net.ts --parts 1000 [--seed 1]                     so many games of engines that can give their state: again and again a bit of one of them is another one, and it has to get the state of the others
+ *   node judge/net.ts --disasters 200 [--seed 1]                  so many games in which the relay, the host's page and others end again and again, one by one and at once, and the host goes back: at the end everybody is in the same game
  *   node judge/net.ts --crowd 16/10/60 [--seed 1]                 an hour with 16 players whose lines break off again and again, who wait 10 seconds each time and 60 in the whole game: how long they stand still
  *   node judge/net.ts --attack 200 [--seed 1]                     so many attackers send the relay nonsense while two others play
  */
@@ -14,6 +15,7 @@ import { parseArgs } from 'node:util'
 import { fromBytes, toBytes, withLength } from '../src/net/bytes.ts'
 import { Client } from '../src/net/client.ts'
 import { downPacket, MOST, PLACES, PROTOCOL, SLOTS, THEN, type UpLetter, upLetter, upPacket, USUAL_SLOTS, usualWaiting, type Waiting } from '../src/net/protocol.ts'
+import { Company } from './company.ts'
 import { dice, line, type LineKind, type Machine, Narrow, Robot, Service, World } from './lines.ts'
 
 const SECOND = 1000
@@ -310,6 +312,53 @@ function parts(count: number, first: number): void {
   console.log(`${count} games: something went wrong in a machine ${wrong} times, ${reloads} pages were loaded again, ${took} times somebody went on from the state of another one. ${faults} with faults`)
   if (faults > 0) process.exitCode = 1
 }
+/** What can go wrong in an evening, in a room whose engines can give their state or not. */
+function disasters(count: number, first: number): void {
+  let faults = 0
+  const seen = { relay: 0, pages: 0, back: 0 }
+  for (let seed = first; seed < first + count; ++seed) {
+    const random = dice(seed), from = (least: number, most: number): number => least + random() * (most - least), is = (chance: number): boolean => random() < chance
+    const players = Math.floor(is(0.05) ? from(9, 25) : from(2, 9))
+    const company = new Company(players, {
+      size: is(0.75) ? Math.floor(from(2e4, 3e5)) : 0, wait: { each: 30, inAll: 1800, then: 'computer' }, kind: { roundTrip: from(5, 250), loss: [0, 0, 0.01, 0.03][Math.floor(from(0, 4))]!, jitter: from(0, 40), down: new Narrow(from(players, 100)) }, machine: { frame: from(0.5, 3), load: from(500, 6000) },
+    }, seed)
+    company.begin(from(10, 130))
+    const { service } = company, { code } = company.room, log: string[] = []
+    for (let times = Math.floor(from(1, 6)); times > 0; --times) {
+      const isRelay = is(0.5), dead = isRelay && is(0.3) ? [...company.robots.keys()] : [...company.robots.keys()].filter(() => is(0.4))
+      if (isRelay) {
+        ++seen.relay
+        service.end(is(0.2) ? Math.floor(from(0, 3000)) : 0)
+      }
+      for (const who of dead) company.kill(who)
+      seen.pages += dead.length
+      log.push(`${Math.round(company.world.now / SECOND)}: ${isRelay ? 'relay ' : ''}${dead}`)
+      company.wait(from(0.1, 15))
+      if (isRelay) service.start()
+      for (const who of dead) {
+        company.wait(from(0, 20 / players))
+        company.reload(who, { code })
+      }
+      company.wait(from(0, 15))
+      const { room } = company.host
+      if (is(0.5) && room?.back != null) {
+        ++seen.back
+        log.push(`${Math.round(company.world.now / SECOND)}: back to ${room.back}`)
+        company.tell({ kind: 'back', game: room.game, frame: room.back })
+      }
+      company.wait(from(0, 60))
+    }
+    company.wait(100)
+    const frames = company.frames(), { room } = company.host
+    const isWell = room?.phase === 'playing' && Math.max(...frames) - Math.min(...frames) < 60 && company.robots.every(({ client }) => client.closed === null) && room.seats.every(({ isOut, isLetGo }) => !isOut && !isLetGo)
+    if (company.isSame() && isWell) continue
+    ++faults
+    console.log(`seed ${seed}: ${players} players, ${company.isSame() ? '' : 'NOT THE SAME '}${JSON.stringify([room?.phase, room?.held, frames, company.robots.map(({ client }) => client.closed)])} ${log.join('; ')}`)
+  }
+  console.log(`${count} games: the relay has ended ${seen.relay} times, ${seen.pages} pages too, and the host went back ${seen.back} times. ${faults} with faults`)
+  if (faults > 0) process.exitCode = 1
+}
+
 const timeOf = (robots: Robot[]): number => robots[0]!['world'].now
 
 /** Letters that are well formed and make no sense. */
@@ -321,7 +370,7 @@ function nonsense(world: World, game: number): UpLetter {
     { kind: 'order', bytes: world.bytes(number(200)) }, { kind: 'loaded', game: game + number(1), percent: number(100) }, { kind: 'sum', game, frame: number(20_000), sum: number(0xFFFFFFFF) }, { kind: 'chat', to: is ? null : [number(SLOTS), number(SLOTS)], text: 'x'.repeat(number(1000)) },
     { kind: 'rename', name }, { kind: 'set', place: number(PLACES), name, value: 'y'.repeat(number(500)) }, { kind: 'watch', seconds: number(3600) },
     { kind: 'wait', wait: { each: number(3600), inAll: number(3600), then: THEN[number(3)]! } },
-    { kind: 'move', from: number(PLACES - 1), to: number(PLACES - 1) }, { kind: 'slots', count: number(12) }, { kind: 'slot', slot: number(8), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', place: number(PLACES - 1) }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
+    { kind: 'move', from: number(PLACES - 1), to: number(PLACES - 1) }, { kind: 'slots', count: number(12) }, { kind: 'slot', slot: number(8), becomes: (['open', 'closed', 'computer'] as const)[number(2)]! }, { kind: 'remove', id: number(5), isForGood: is }, { kind: 'mute', id: number(5), is }, { kind: 'late', game, seconds: number(200) }, { kind: 'lock', is }, { kind: 'renew' }, { kind: 'back', game, frame: number(3) * 1800 }, { kind: 'ready', is, changes: number(5) }, { kind: 'start' }, { kind: 'leave', game },
     { kind: 'pause', is }, { kind: 'without', slot: number(8), is }, { kind: 'want', name }, { kind: 'file', name, size: number(MOST.file) }, { kind: 'piece', bytes: world.bytes(number(2000)) }, { kind: 'bye' },
     { kind: 'rest', game, at: number(50_000), bytes: world.bytes(number(2000)) },
   ]
@@ -383,9 +432,10 @@ function attack(count: number, seed: number): void {
 }
 const NONSENSE = ['noise', 'spoilt', 'cut off', 'nonsense']
 
-const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, crowd: { type: 'string' }, random: { type: 'string' }, crashes: { type: 'boolean', default: false }, parts: { type: 'string' }, write: { type: 'boolean', default: false } } })
+const { values } = parseArgs({ options: { minutes: { type: 'string', default: '30' }, only: { type: 'string', default: '' }, seed: { type: 'string', default: '1' }, attack: { type: 'string' }, crowd: { type: 'string' }, random: { type: 'string' }, crashes: { type: 'boolean', default: false }, parts: { type: 'string' }, disasters: { type: 'string' }, write: { type: 'boolean', default: false } } })
 if (values.random) many(Number(values.random), Number(values.seed), values.crashes)
 else if (values.parts) parts(Number(values.parts), Number(values.seed))
+else if (values.disasters) disasters(Number(values.disasters), Number(values.seed))
 else if (values.attack) attack(Number(values.attack), Number(values.seed))
 else if (values.crowd) {
   const [players = 16, each = 10, inAll = 60] = values.crowd.split('/').map(Number)

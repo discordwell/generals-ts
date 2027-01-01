@@ -21,6 +21,8 @@ export type FromServer =
   | { kind: 'rooms'; rooms: RoomNow[]; thin: Relay['thin'] }
   /** Another room, whose link can be given away. */
   | { kind: 'stands'; code: string }
+  /** A host has given his room another one, and the old link is dead. */
+  | { kind: 'renewed'; old: string; code: string }
   /** So many recordings are in the folder. */
   | { kind: 'recordings'; count: number }
   /** Somebody has come from another machine. */
@@ -73,6 +75,7 @@ export function serve(folder: string, { port: wanted, hasList }: HostOptions): v
     return true
   } })
   const { relay } = rooms
+  relay.onRenewed = (old, code) => say({ kind: 'renewed', old, code })
   // A recording may come over a slow line.
   server.requestTimeout = 120_000
   const recordings = new Recordings(join(folder, '../recordings'), relay, count => say({ kind: 'recordings', count }))

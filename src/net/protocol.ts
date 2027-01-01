@@ -7,7 +7,7 @@
 import { blob, exactly, type Field, flag, list, message, oneOf, parts, record, type RecordOf, text, uint, upTo, type ValueOf, word } from './bytes.ts'
 
 /** Both sides have to have the same. It goes up with each change of anything in this file. */
-export const PROTOCOL = 13
+export const PROTOCOL = 14
 
 export const FRAMES_PER_SECOND = 30
 /** Whoever is so many frames behind, and no more, keeps up while the clock runs. */
@@ -68,6 +68,8 @@ export const isSameWaiting = (a: Waiting, b: Waiting): boolean => a.each === b.e
 export interface Seat {
   place: number
   kind: 'open' | 'closed' | 'player' | 'computer'
+  /** Of a person, the same as long as the room is there, at whatever place and by whatever name. Else 0. */
+  id: number
   name: string
   /** Has a connection now. */
   isHere: boolean
@@ -107,6 +109,10 @@ export interface Room {
   wait: Waiting
   /** Seconds that those who watch are behind the game. Null: nobody but the host may watch. */
   watch: number | null
+  /** Nobody new comes in, whatever link he has. */
+  isLocked: boolean
+  /** Behind this frame of the last game the host can let it go on, when something has gone wrong with it. Null: there has been none yet. In the room as it was at the start of a game: that one goes on from there. */
+  back: number | null
   /** Is counted up with each change of what the players agree on. */
   changes: number
   /** The game's. */
@@ -131,7 +137,7 @@ const slot = upTo(SLOTS - 1)
 const slots: Field<readonly number[]> = list(slot, SLOTS)
 const percent = upTo(100)
 const seconds = upTo(3600)
-const who = { place, kind: oneOf('open', 'closed', 'player', 'computer'), name, values }
+const who = { place, kind: oneOf('open', 'closed', 'player', 'computer'), id: uint, name, values }
 const state = { isHere: flag, isReady: flag, loaded: percent, isOut: flag, isLetGo: flag, left: uint, asksPause: flag, without: slots, delay: uint }
 const seat: Field<Seat> = record({ ...who, ...state })
 /** What a seat is, and how it is, which changes more often. */
@@ -146,7 +152,7 @@ const orNull = <T>(of: Field<T>): Field<T | null> => ({
   read: from => flag.read(from) ? of.read(from) : null,
 })
 const head = {
-  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), changes: uint, values,
+  host: place, phase: oneOf('room', 'loading', 'playing'), game: uint, seed: word, held: orNull(record({ reason: oneOf('behind', 'gone', 'pause'), slots })), slow: slots, wait: waiting, watch: orNull(seconds), isLocked: flag, back: orNull(uint), changes: uint, values,
 }
 export const roomHead = record(head)
 export const room: Field<Room> = record({ code: name, ...head, seats: list(seat, PLACES), me: place })
@@ -189,8 +195,18 @@ export const upLetter = message({
   slots: { count: upTo(SLOTS) },
   /** What an empty slot is, or a computer's, by the host. */
   slot: { slot, becomes: oneOf('open', 'closed', 'computer') },
-  /** Sends somebody away, by the host. The second time he stays away. */
-  remove: { place },
+  /** Sends somebody away, by the host, also out of a running game. For good: neither he nor his address comes in again. The second time it is for good anyway. */
+  remove: { id: uint, isForGood: flag },
+  /** Nobody new comes in, by the host. Whoever has a place here comes back to it. */
+  lock: { is: flag },
+  /** The room gets another code, by the host. With the old one nobody comes in any more but those who have a place here. */
+  renew: {},
+  /** The game goes on from an earlier moment, by the host: the one that Room.back says. */
+  back: { game: uint, frame: uint },
+  /** He hears nothing more of what this one says, or with 0 of what anybody says. It holds for him alone. */
+  mute: { id: uint, is: flag },
+  /** He is out of the game, or gives it up, and sees the rest of it so many seconds later. All of it comes to him anew. */
+  late: { game: uint, seconds },
   /** Counts only for what he has seen: `changes` is that of his room. */
   ready: { is: flag, changes: uint },
   /** By the host, when all players are ready. */
@@ -222,6 +238,8 @@ export const downLetter = message({
   room: { room },
   changed,
   chat: { place, name, text: text(MOST.chat) },
+  /** Whom he does not hear: these, or nobody at all. */
+  muted: { isAll: flag, ids: list(uint, PLACES) },
   /** In this frame the states are no longer the same. */
   differs: { game: uint, frame: uint, sums: list(record({ slot, sum: word }), SLOTS) },
   /** To those who watch, when they have all of it, and to whoever was gone at the end: everybody has left this game, and it has so many frames. */
@@ -245,7 +263,7 @@ export type UpLetter = ValueOf<typeof upLetter>
 export type DownLetter = ValueOf<typeof downLetter>
 
 /** Why the relay has closed a connection. It makes no sense to come again, but for 'busy' to a room that is there, and for 'anew': the relay knows nothing of the streams of this page, which has to begin them anew. */
-export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed', 'anew'] as const
+export const CLOSED = ['no room', 'full', 'busy', 'version', 'malformed', 'elsewhere', 'removed', 'anew', 'locked'] as const
 export type Closed = (typeof CLOSED)[number]
 
 export class OtherProtocol extends Error {}

@@ -86,7 +86,7 @@ export function runRelay(world: World, relay: Relay, isThere = (): boolean => tr
 export class Service implements Shelf {
   /** Null while there is none. */
   relay: Relay | null = null
-  /** What is kept, as on a disk. */
+  /** What is kept, as on a disk: the rooms, and the states of engines, whose names have a `-` in them. */
   readonly files = new Map<string, Uint8Array[]>()
   isFull = false
   /** Of what stood again. */
@@ -109,20 +109,30 @@ export class Service implements Shelf {
     this.files.get(code)?.push(bytes)
     return !this.isFull
   }
+  read(name: string): Uint8Array | null {
+    const pieces = this.files.get(name)
+    return pieces ? joined(pieces) : null
+  }
   remove(code: string): void {
     this.files.delete(code)
+  }
+  /** Of rooms. */
+  get rooms(): string[] {
+    return [...this.files.keys()].filter(name => !name.includes('-'))
   }
   start(): void {
     const { world } = this
     const relay = this.relay = new Relay(world.bytes)
     relay.shelf = this
-    for (const [code, pieces] of [...this.files]) {
+    for (const code of this.rooms) {
+      const pieces = this.files.get(code)!
       const bytes = joined(pieces)
-      const size = relay.again(bytes, world.now, this.isWhole)
+      const size = relay.again(bytes, world.now, { isWhole: this.isWhole })
       this.stood.push(size ?? 0)
       if (size === null) this.files.delete(code)
       else this.files.set(code, [bytes.slice(0, size)])
     }
+    for (const name of this.files.keys()) if (name.includes('-') && !relay.saved.has(name)) this.files.delete(name)
     runRelay(world, relay, () => this.relay === relay)
   }
   /** With a power cut the last bytes of each file are lost: so many of them. */
@@ -334,8 +344,9 @@ export class Robot {
     for (const event of client.events()) this.events.push(`${Math.round(now)} ${JSON.stringify(event)}`)
     if (!client.setup) return 0
     if (client.setup !== this.setup) {
+      // The same game once more, or one that goes on from an earlier moment of the last: his own orders of then come too.
+      if (this.setup || client.setup.game === this.game) this.isReloaded = true
       this.setup = client.setup
-      if (client.setup.game === this.game) this.isReloaded = true
       this.game = client.setup.game
       this.slot = client.slot
       this.states.length = 1

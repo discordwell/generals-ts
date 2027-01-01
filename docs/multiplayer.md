@@ -45,15 +45,15 @@ Through a public HTTPS proxy, eight players, 70 ms there and back, 1 of 100 pack
 
 ## A relay that ends
 
-While a game runs the relay keeps it in a file (`src/net/shelf.ts`, `tools/relay/shelf.ts`): the stream of its frames, and the room, which is who is there and the token that gives him his place, what has been agreed on, how long each has been waited for, and who is paused or let go. No address is in it. Each frame is
-written down before anybody gets it, which costs 6 microseconds, so no player ever has a frame that the file lacks. An hour of eight players is some 2 MB. With the end of the game the file is deleted.
+The relay keeps each room in a file (`src/net/shelf.ts`, `tools/relay/shelf.ts`): the stream of the last game's frames, and the room, which is who is there and the token that gives him his place, what has been agreed on, how long each has been waited for, and who is paused or let go. No address is in it. Each frame is
+written down before anybody gets it, which costs 6 microseconds, so no player ever has a frame that the file lacks. An hour of eight players is some 2 MB. The file is deleted with the end of the room. Between two games it stands again too, for an hour.
 
 - **When the program starts again** it reads the files, and the rooms stand as they were, with the clock still until all are there or their time is up. The pages say "Reconnecting" and try again at least every three seconds.
 - **The letters begin anew, and the game does not.** The relay knows nothing any more of the two streams of letters, tells each page so (`anew`), and hears from it how much it has of the game's stream, with a sum of all of it. When that is right the next frame is all that comes (`stands`).
   What the page has said and nobody has confirmed it says again. Orders go again only when they are in no frame, so none is lost and none counts twice.
 - **Packing begins anew too,** with a block of two zeros in the stream, which no packed frame looks like (none ends with a zero): else the relay would have to read each game from its first frame.
 - **A file that ends in the middle** of a frame, or has a spoilt one, counts up to there. After a power cut that may be some seconds less than the players have, and then the first who comes gives back what is missing (`rest`). The relay takes it only when all of it is frames, but cannot know whether they are right. So it does that only after such a cut: when the machine has not been started again since the last frame was written, nothing is missing, and whoever says so has made it up. Whoever has something else than the others have gone on with gets the game from its beginning.
-- **When the disk is full** the game goes on, and its file is given up until there is room again. A room between two games is not kept.
+- **When the disk is full** the game goes on, and its file is given up until there is room again.
 
 `node judge/net.ts --random 1000 --crashes` lets the relay end at any moment of short games, also with files that have lost their end.
 
@@ -74,6 +74,33 @@ original does not hold everything. Each page says in `hello` whether its engine 
 - **For a program that joins in:** pack the state as small as it goes before you give it. What belongs to one player's screen is not in it. 32 MB at most.
 
 `node judge/net.ts --parts 1000` plays with engines that have a stand-in for a state: a bit of one of them is changed again and again, pages are loaded anew, lines are bad and narrow, and at the end all have the same.
+
+## Going back
+
+When something has gone wrong with a game all the same, the host lets it go on from the last full minute: a fault that ends every engine at the same frame, an army that a computer has wasted, or an evening on which everything has fallen down at once. It may still be running or have come to its end. `src/net/saves.ts` has what is needed.
+
+- **Each minute the relay marks the place in the stream** and who was out of the game then, and the last ten stay, beside the beginning. Where engines can give their state it asks for one in the same frame, as above, and the last five stay, in files beside that of the room. Who gives it changes from minute to minute: who only watches first,
+  the one whose room it is last, since he may film the game too.
+- **Where the button leads to** stands in the room (`Room.back`): the last mark that is 20 seconds old. Pressed again it leads a minute farther back each time, as long as the game has not come beyond the moment at which it went wrong: else it would go wrong there again.
+- **It is the next game of the room**, with the stream of the last one up to the mark, the same seed, and everybody at the place that he had, also who has gone since then. Who has come since then watches. Each page loads the map anew and gets the state of then; without states it plays everything again, as fast as it goes.
+  The clock begins when everybody has come as far. Who is not there has a minute for it, and who loads his map two; then the others go on without him as in any game.
+- **The same states serve when nobody is left who could give one:** when the relay and all pages have ended at once, the first who come back get the one of the last minute, and run what has come since.
+
+`node judge/net.ts --disasters 1000` invents evenings in which the relay, the host's page and the others end again and again, one by one and at once, and the host goes back: at the end everybody is in the same game.
+
+## What the host can do about somebody
+
+- **Lock the room:** nobody new comes in, whatever link he has. Whoever has a place comes back to it.
+- **Send somebody away,** also out of a running game: there his army is led on as if he had been gone for too long. He may come again once. **Keep him out** is for good, by his token and his address, and not by his name; in a house where others of the room sit the address says nothing.
+- **Another link:** with the old one nobody comes in any more but those who have a place, and their pages learn the new one.
+- What cannot be taken back can be done by the one whose room it is, and by another host only when that one has been gone for two minutes: else whoever becomes the host for the ten seconds of a broken line could send everybody away.
+- **Each for himself** can stop hearing one of the others, or all. The relay does it, so it holds for that person at whatever place and under whatever name.
+- **Lines of a chat:** five at once, and then one in two seconds. What is said faster waits, his own lines only, and what is far too much is lost. His orders do not wait for them. What others have to be ready for anew can be changed twice a second.
+- **Names and lines** are cleaned by the relay (`src/net/words.ts`), since a page can be changed: nothing that hides, turns the line around or piles up over it, no halves of letters, and in names nothing that stands between them in a recording.
+
+## Looking on after a defeat
+
+Whoever has lost sees everything at once, and so does everybody who watches his picture. He can see the rest some minutes later than it happens (`late` in `src/net/protocol.ts`): then he is out of the game, and it comes to him as to somebody who watches, from a state of then. Whoever only watches can do the same, but never see it sooner than the host has said.
 
 ## How the frames are packed
 

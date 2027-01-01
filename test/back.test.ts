@@ -1,0 +1,178 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { Company } from '../judge/company.ts'
+import { SLOTS } from '../src/net/protocol.ts'
+
+const MEGABYTE = 1 << 20
+const MINUTE = 1800
+
+const back = (company: Company): void => company.tell({ kind: 'back', game: company.room.game, frame: company.room.back! })
+
+test('the host lets the game go on from a minute ago, and all are in it within seconds', () => {
+  const company = new Company(4, { size: MEGABYTE })
+  company.begin()
+  company.wait(330)
+  const { game, back: frame } = company.room
+  assert.deepEqual([game, frame], [1, 5 * MINUTE])
+  const before = company.robots[0]!.states.slice()
+  back(company)
+  company.wait(10)
+  const { phase, game: next, held, seats } = company.room
+  assert.deepEqual([next, phase, held, seats.slice(0, 4).map(({ name, isOut }) => `${name} ${isOut}`)], [2, 'playing', null, ['P0 false', 'P1 false', 'P2 false', 'P3 false']])
+  assert.ok(company.frames().every(ran => ran > frame! + 100), `${company.frames()}`)
+  assert.ok(company.isSame())
+  // It is the same game up to there, and another one afterwards: other orders have been given.
+  assert.deepEqual(company.robots.map(({ took }) => took.length), [1, 1, 1, 1])
+  assert.equal(company.robots[0]!.states[frame!], before[frame!])
+  assert.notEqual(company.robots[0]!.states[frame! + 600 - 1], before[frame! + 600 - 1])
+  company.wait(120)
+  assert.ok(company.isSame())
+})
+
+test('where no engine can give its state all play it again from its beginning up to there', () => {
+  const company = new Company(3, { machine: { frame: 1 } })
+  company.begin()
+  company.wait(150)
+  back(company)
+  company.wait(40)
+  assert.ok(company.room.phase === 'playing' && company.frames().every(ran => ran > 2 * MINUTE), `${company.room.phase} ${company.frames()}`)
+  assert.ok(company.isSame())
+})
+
+test('each time it leads farther back, as long as the game has not come beyond the moment at which it went wrong', () => {
+  const company = new Company(2, { size: MEGABYTE })
+  company.begin()
+  assert.equal(company.room.back, 0)
+  company.wait(265)
+  for (const minute of [4, 3, 2, 1, 0, 0]) {
+    assert.equal(company.room.back, minute * MINUTE)
+    back(company)
+    company.wait(20)
+  }
+  company.wait(310)
+  assert.equal(company.room.back, 5 * MINUTE)
+  assert.ok(company.isSame())
+})
+
+test('when the relay, the page of the host and half of the others have ended at once, all are back in the same game within a minute', () => {
+  const company = new Company(8, { size: 3 * MEGABYTE })
+  company.begin()
+  company.wait(600)
+  const before = Math.max(...company.frames())
+  company.service.end()
+  for (const who of [0, 2, 4, 6]) company.kill(who)
+  company.wait(5)
+  company.service.start()
+  company.wait(10)
+  for (const who of [0, 2, 4, 6]) company.reload(who, { code: company.robots[1]!.client.room!.code })
+  company.wait(25)
+  assert.deepEqual([company.room.phase, company.room.held, company.room.me, company.room.host], ['playing', null, 0, 0])
+  assert.ok(company.frames().every(ran => ran > before), `${company.frames()} after ${before}`)
+  assert.ok(company.isSame())
+  // They have been waited for, and nobody has lost his army.
+  assert.ok(company.robots.every(({ changes }) => changes.length === 0))
+})
+
+test('when all pages have ended nobody can give a state any more, and the one that was kept serves', () => {
+  const company = new Company(3, { size: MEGABYTE, wait: { each: 60, inAll: 300, then: 'computer' } })
+  company.begin()
+  company.wait(600)
+  const { code } = company.room, [before] = company.frames() as [number]
+  company.service.end()
+  for (const who of [0, 1, 2]) company.kill(who)
+  company.wait(20)
+  company.service.start()
+  company.wait(5)
+  for (const who of [0, 1, 2]) company.reload(who, { code })
+  company.wait(20)
+  assert.ok(company.robots.every(({ took }) => took.length === 1 && took[0]!.frame >= 9 * MINUTE))
+  assert.ok(company.frames().every(ran => ran > before), `${company.frames()} after ${before}`)
+  assert.ok(company.isSame())
+  // And the host can still go back from there.
+  back(company)
+  company.wait(20)
+  assert.ok(company.room.game === 2 && company.isSame() && company.frames().every(ran => ran > 9 * MINUTE))
+})
+
+test('a game that has ended for all goes on too, with everybody at his old place, and who has come since then looks on', () => {
+  const company = new Company(3, { size: MEGABYTE })
+  company.begin()
+  company.wait(200)
+  for (const { client } of company.robots) client.leave()
+  company.wait(3)
+  assert.equal(company.room.phase, 'room')
+  // They change places, one has gone, and another one comes.
+  company.tell({ kind: 'move', from: 1, to: 5 }, 1)
+  company.robots[2]!.client.quit()
+  company.wait(1)
+  const late = company.come()
+  company.wait(1)
+  back(company)
+  company.wait(5)
+  company.reload(2)
+  company.wait(20)
+  const { phase, seats } = company.room
+  assert.deepEqual([phase, seats.slice(0, 3).map(({ name, isOut }) => `${name} ${isOut}`)], ['playing', ['P0 false', 'P1 false', 'P2 false']])
+  assert.ok(late.client.room!.me >= SLOTS)
+  assert.ok(company.isSame() && company.frames().every(ran => ran > 3 * MINUTE), `${company.frames()}`)
+})
+
+test('whoever does not come back is led by the computer after a minute, and who was led before is so still', () => {
+  const company = new Company(3, { size: MEGABYTE, wait: { each: 10, inAll: 60, then: 'computer' } })
+  company.begin()
+  company.wait(100)
+  company.kill(2)
+  company.wait(60)
+  assert.equal(company.room.seats[2]!.isLetGo, true)
+  back(company)
+  company.wait(10)
+  assert.deepEqual([company.room.phase, company.room.seats[2]!.isLetGo], ['playing', true])
+  company.kill(1)
+  company.wait(65)
+  back(company)
+  company.wait(15)
+  assert.equal(company.room.phase, company.room.seats[1]!.isLetGo ? 'playing' : 'loading')
+  company.wait(50)
+  assert.deepEqual([company.room.phase, company.room.seats[1]!.isLetGo], ['playing', true])
+})
+
+test('only the one whose room it is can go back, and to no other moment than the room says', () => {
+  const company = new Company(3, { size: MEGABYTE })
+  company.begin()
+  company.wait(200)
+  company.tell({ kind: 'back', game: 1, frame: company.room.back! }, 1)
+  company.tell({ kind: 'back', game: 1, frame: 100 })
+  company.tell({ kind: 'back', game: 2, frame: company.room.back! })
+  company.wait(2)
+  assert.equal(company.room.game, 1)
+})
+
+test('what a game has left on the disk goes with the next one, and with the room', () => {
+  const company = new Company(2, { size: MEGABYTE })
+  company.begin()
+  company.wait(500)
+  const { files } = company.service
+  assert.equal([...files.keys()].filter(name => name.includes('-')).length, 5)
+  for (const { client } of company.robots) client.leave()
+  company.wait(3)
+  company.begin()
+  assert.equal([...files.keys()].filter(name => name.includes('-')).length, 0)
+  company.wait(70)
+  for (const { client } of company.robots) client.quit()
+  company.wait(5)
+  assert.equal(files.size, 0)
+})
+
+test('a room between two games stands again when the program of the relay has ended', () => {
+  const company = new Company(3)
+  company.tell({ kind: 'set', place: 0, name: 'side', value: '3' })
+  company.wait(3)
+  company.service.end()
+  company.wait(2)
+  company.service.start()
+  company.wait(5)
+  const { phase, seats, code } = company.robots[2]!.client.room!
+  assert.deepEqual([phase, code, seats.slice(0, 3).map(({ name, isHere }) => `${name} ${isHere}`), seats[0]!.values.get('side')], ['room', company.room.code, ['P0 true', 'P1 true', 'P2 true'], '3'])
+  company.begin(10)
+  assert.ok(company.isSame() && company.frames().every(ran => ran > 100))
+})

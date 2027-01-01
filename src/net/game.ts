@@ -6,7 +6,9 @@ import { usual } from './handover.ts'
 import { type Member, Toll } from './member.ts'
 import { anew, isAnew, Pack } from './pack.ts'
 import { Patience } from './patience.ts'
-import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, slotsIn, type Waiting } from './protocol.ts'
+import { FRAMES_PER_SECOND, type Held, MOST, NEAR, type Room, room, SLOTS, slotsIn, type Waiting } from './protocol.ts'
+import { beginning, EACH, Memory, Saves } from './saves.ts'
+import type { Shelf } from './shelf.ts'
 import { lengthIn, LARGEST_BLOCK, Store, sumOn } from './streams.ts'
 
 /** After so many milliseconds without a connection a player is gone. */
@@ -17,6 +19,8 @@ const ABANDONED = 30_000
 const SOONER = { each: 1 / 2, inAll: 1 / 3 }
 /** While the map loads other times hold, in milliseconds: the least for somebody without a connection, whose page may be on its way, and for one who is there, and when the others can go on without him. */
 const LOADING = { gone: 20_000, here: 120_000, sooner: 60_000 }
+/** The same when a game goes on from an earlier moment, since something has gone wrong: many have to open their browsers again. */
+const GONE_TOO = 60_000
 /** When all has been well for so many milliseconds the votes against somebody are forgotten. */
 const FORGIVEN = 10_000
 /** Whoever was too slow is not waited for again before so many milliseconds have passed, and so is he who has used up all of his time. */
@@ -51,6 +55,17 @@ export interface Past {
   pending: FrameChange[]
   /** No frame that anybody got can be missing. Whoever says that he has more has made it up. */
   isWhole: boolean
+  saves: Saves
+  /** It goes on from an earlier moment: the clock begins when everybody has come as far as that. Else 0. */
+  from: number
+}
+
+/** How far somebody may see the game: so many frames, which end there in the stream. The last of them was closed at this time, so much before its own. */
+export interface View {
+  frames: number
+  end: number
+  at: number
+  early: number
 }
 
 const sizeOf = (entry: FrameEntry): number => 'bytes' in entry ? entry.bytes.length + 4 : 1
@@ -71,6 +86,14 @@ export class Game {
   marked: { frame: number; at: number; place: number } | null = null
   /** For each slot the last frame with something of his. */
   readonly given: number[] = []
+  /** The moments from which it can go on. */
+  readonly saves: Saves
+  /** It has gone on from this frame of the one before it, or 0. */
+  readonly from: number
+  /** Before each of them is asked whether somebody shall give the state of his engine there: his place, or null. */
+  giver: (now: number) => number | null = () => null
+  /** The slots that began it. */
+  private readonly began: readonly number[]
   /** Frames that those who watch are behind. */
   private readonly late: number
   private readonly wait: Waiting
@@ -89,8 +112,8 @@ export class Game {
   /** The time of the last frame that is closed, and by how much it was closed before that. */
   closedAt: number = 0
   early: number = 0
-  /** What those who watch may see, and since when. */
-  shown: { frames: number; end: number; at: number; early: number }
+  /** What those may see who see it so many frames later. */
+  private readonly views = new Map<number, View>()
   isChanged = false
   private isPaused = false
   /** When the pause ends, whoever still wants it. */
@@ -105,7 +128,7 @@ export class Game {
   private readonly stuckAt = new Set<Member>()
 
   /** `past`: of a game that goes on here. */
-  constructor(setup: Room, players: Member[], past: Past | null = null) {
+  constructor(setup: Room, players: Member[], past: Past | null = null, shelf: Shelf = new Memory()) {
     this.number = setup.game
     this.late = (setup.watch ?? 0) * FRAMES_PER_SECOND
     this.wait = { ...setup.wait, each: setup.wait.each * 1000, inAll: setup.wait.inAll * 1000 }
@@ -113,6 +136,8 @@ export class Game {
     this.patience = new Patience(setup)
     this.slots = slotsIn(setup)
     this.isWhole = past?.isWhole ?? true
+    this.began = setup.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').map(({ place }) => place)
+    this.from = past?.from ?? 0
     if (past) {
       // Not a single frame is closed before they are back.
       for (const player of players) player.isWaitedFor = !player.seat.isLetGo
@@ -126,8 +151,7 @@ export class Game {
       this.pack = new Pack(this.slots)
       this.stream.block(toBytes(room, setup))
     }
-    this.shown = { frames: 0, end: this.stream.after(0), at: 0, early: 0 }
-    this.show(this.closed - this.late, 0, 0)
+    this.saves = past?.saves ?? new Saves(shelf, `${setup.code}-${setup.game}`, beginning(this.stream.length))
   }
   private append(blocks: Uint8Array): void {
     for (const { at, block } of blocksOf(blocks)) {
@@ -179,12 +203,18 @@ export class Game {
   get isFull(): boolean {
     return this.openSize > FULL && !this.held
   }
+  /** What becomes of the army of somebody who is sent away. */
+  get whenGone(): Waiting['then'] {
+    return this.wait.then
+  }
   /** Somebody waits for the end of the frame that is open. */
   get isAwaited(): boolean {
     return this.open.length > 0 && this.phase === 'playing' && !this.held
   }
   order(player: Member, bytes: Uint8Array): void {
-    if (this.openSize > KEPT || this.phase !== 'playing' || player.seat.loaded < 100 || !this.players.includes(player)) return
+    // In a game that goes on from an earlier moment whoever has come as far sees it, and may give orders while the others are on their way.
+    const mayGive = this.phase === 'playing' || (this.phase === 'loading' && this.from > 0)
+    if (this.openSize > KEPT || !mayGive || player.seat.loaded < 100 || !this.players.includes(player)) return
     this.add({ slot: player.seat.place, bytes })
   }
   private add(entry: FrameEntry): void {
@@ -219,7 +249,7 @@ export class Game {
       this.count(player, passed, now)
       this.vote(player, now)
     }
-    if (this.phase === 'loading' && this.players.every(player => player.seat.loaded === 100 || player.seat.isLetGo)) {
+    if (this.phase === 'loading' && this.players.every(player => this.isLoaded(player) || player.seat.isLetGo)) {
       this.phase = 'playing'
       for (const { lost, waited } of this.players) lost.once = waited.once = 0
       this.isChanged = true
@@ -240,10 +270,14 @@ export class Game {
     this.speed = 100
     this.isChanged = true
   }
+  /** Has the map, and has come as far as the game when that goes on from an earlier moment. */
+  private isLoaded({ seat, ran }: Member): boolean {
+    return seat.loaded === 100 && this.from - ran <= CLOSE
+  }
   private look(player: Member, now: number): void {
     const { seat, connection, isWaitedFor: wasWaitedFor } = player
     const behind = this.closed - player.ran
-    if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && seat.loaded < 100
+    if (this.phase === 'loading') player.isWaitedFor = !seat.isLetGo && !this.isLoaded(player)
     else if (seat.isLetGo) {
       player.isWaitedFor = false
       // Whoever was too slow is not back while the clock is still slow because of him: any machine keeps up with that. When others hold it up it does not get quicker.
@@ -315,7 +349,7 @@ export class Game {
     }
     let left = Math.min(each - player.waited.once, inAll - player.waited.inAll)
     if (isLoading) left = Math.max(LOADING.here, inAll) - player.waited.once
-    if (isLoading && !connection) left = Math.min(left, Math.max(LOADING.gone, each) - (now - player.goneAt))
+    if (isLoading && !connection) left = Math.min(left, Math.max(this.from > 0 ? GONE_TOO : LOADING.gone, each) - (now - player.goneAt))
     seat.left = Math.max(isAlone || this.isNeeded(player) ? 1 : 0, Math.ceil(left))
   }
   /** Goes on without him when his time is up, or when the others want it. */
@@ -384,6 +418,8 @@ export class Game {
     this.slow = slow
   }
   private close(now: number, time: number): void {
+    const isSaved = (this.closed + 1) % EACH === 0
+    if (isSaved) this.asked ??= this.giver(now)
     let count = 0
     for (let size = 0; count < this.open.length && size <= FULL; ++count) size += sizeOf(this.open[count]!)
     const entries = this.open.splice(0, count)
@@ -398,19 +434,36 @@ export class Game {
     this.stream.block(this.pack.write(entries))
     this.closed += 1
     if (entries.some(entry => 'change' in entry)) this.isChanged = true
+    if (isSaved) {
+      const playing = this.players.map(({ seat }) => seat.place)
+      this.saves.mark({ frame: this.closed, end: this.stream.length, isOut: this.began.filter(slot => !playing.includes(slot)), isLetGo: slotsOf(this.players.filter(({ seat }) => seat.isLetGo)) })
+      this.isChanged = true
+    }
     for (const { slot } of entries) this.given[slot] = this.closed
     this.closedAt = time
     this.early = Math.max(0, time - now)
-    this.show(this.closed - this.late, time, this.early)
+    for (const [late, view] of this.views) this.show(view, this.closed - late, time, this.early)
+  }
+  /** For somebody who plays, or as late as he wants it who looks on, but for those who only watch no sooner than the host has said. */
+  viewOf({ seat, late }: Member): View {
+    if (seat.place >= SLOTS) return this.viewAt(Math.max(this.late, late ?? 0))
+    return late === null ? { frames: this.closed, end: this.stream.length, at: this.closedAt, early: this.early } : this.viewAt(late)
+  }
+  private viewAt(late: number): View {
+    let view = this.views.get(late)
+    if (view) return view
+    const from = this.saves.marks.findLast(({ frame }) => frame <= Math.max(0, this.closed - late))!
+    this.views.set(late, view = { frames: from.frame, end: from.end, at: 0, early: 0 })
+    this.show(view, this.closed - late, this.closedAt, 0)
+    return view
   }
   /** Behind the end of the game: the rest comes to those who watch as slowly as before, or they would see the end in a hurry. */
   showRest(now: number): void {
-    this.show(Math.min(this.shown.frames + 1, this.closed), now, 0)
+    for (const view of this.views.values()) if (view.at !== now) this.show(view, Math.min(view.frames + 1, this.closed), now, 0)
   }
-  private show(until: number, at: number, early: number): void {
-    const { shown } = this
-    if (shown.frames < until) Object.assign(shown, { at, early })
-    for (; shown.frames < until; ++shown.frames) shown.end = this.stream.after(this.anew.has(shown.end) ? this.stream.after(shown.end) : shown.end)
+  private show(view: View, until: number, at: number, early: number): void {
+    if (view.frames < until) Object.assign(view, { at, early })
+    for (; view.frames < until; ++view.frames) view.end = this.stream.after(this.anew.has(view.end) ? this.stream.after(view.end) : view.end)
   }
 
   /** What he has said of the frames behind this one he has not worked out from the state that he has now. */

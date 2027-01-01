@@ -17,7 +17,11 @@ export interface Lobby extends Line {
   readonly isLost: boolean
   /** Frames that have run here, and that the relay has closed. */
   readonly progress: { ran: number; closed: number }
+  /** Whom this player does not hear: these (Seat.id), or nobody at all. */
+  readonly muted: { isAll: boolean; ids: readonly number[] }
   tell(letter: UpLetter): void
+  /** He has lost, or gives up, and sees the rest of the game so many seconds later. It begins anew for him. */
+  lookOn(seconds: number): void
   /** Has seen the room as it is now, and is ready. */
   ready(): void
   /** Has a file for those who lack it, as the host. */

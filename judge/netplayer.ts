@@ -70,6 +70,8 @@ export interface PlayerOptions {
   keeps: boolean
   /** With `rust`: in these frames a bit of his state is another one. */
   flips?: number[]
+  /** He makes the room: so many seconds after the start of the game, each time, he lets it go on from a minute before. */
+  goesBack?: number[]
 }
 
 export interface Report {
@@ -109,7 +111,7 @@ export interface Report {
 
 /** What a player says while he plays. */
 export type Saying = { kind: 'code'; code: string } | { kind: 'in the room' | 'playing' | 'with the others' } | { kind: 'frame'; frame: number } | { kind: 'dump' | 'draws'; text: string } | { kind: 'file'; name: string; data: string } | { kind: 'flipped'; frame: number; what: string } | { kind: 'parted'; parting: { frame: number; how: string; differences: string } } | { kind: 'settings'; text: string }
-  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
+  | { kind: 'entries'; frame: number; entries: ({ slot: number; bytes: number[] } | FrameChange)[] } | { kind: 'goes on'; from: number | null; was: number } | { kind: 'done'; report: Report } | { kind: 'closed'; reason: string }
 
 /** So many frames may run before the line is heard again, and so many milliseconds. */
 const MOST = 12
@@ -229,9 +231,11 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   Clock.QueryPerformanceCounter = () => performance.now()
   const { slot } = line
   const began = performance.now()
-  const settings = settingsOf(line.setup, options)
-  if (options.isLight) line.loaded(100)
-  else startNetworkGame(gameOf(settings), slot, line)
+  let { setup } = line
+  const settings = settingsOf(setup, options)
+  const goesBack = [...options.goesBack ?? []]
+  const enter = (): void => (options.isLight ? line.loaded(100) : startNetworkGame(gameOf(settings), slot, line))
+  enter()
   const changes: Report['changes'] = []
   if (options.keeps) say({ kind: 'settings', text: settings })
   const take = line.take.bind(line)
@@ -241,7 +245,8 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
     if (options.keeps && entries?.length) say({ kind: 'entries', frame, entries: entries.map(entry => 'change' in entry ? entry : { slot: entry.slot, bytes: [...entry.bytes] }) })
     return entries
   }
-  const network = G.TheNetwork, draws = network && new Draws()
+  let network = G.TheNetwork
+  const draws = network && new Draws()
   let dump = null as Dump | null, person = null as Person | null
   let hasLeft = false, isPausing = false, isTold = false
   let orders = 0, frame = 0, ranAt = 0, movedAt = 0, playsSince = 0, isWithOthers = false, caughtUp: Report['caughtUp'] = null, differs: number | null = null
@@ -343,6 +348,22 @@ export async function playInRoom(options: PlayerOptions, say: (saying: Saying) =
   for (;;) {
     line.step()
     const now = performance.now()
+    if (isHost && line.room?.back != null && goesBack.length > 0 && isWithOthers && now - playsSince > goesBack[0]! * 1000) {
+      goesBack.shift()
+      line.tell({ kind: 'back', game: line.room.game, frame: line.room.back })
+    }
+    // As LANRoom.update does it.
+    if (line.setup && line.setup !== setup) {
+      say({ kind: 'goes on', from: line.setup.back, was: frame })
+      setup = line.setup
+      network?.detach()
+      enter()
+      network = G.TheNetwork
+      if (network) network.onEvent = hear
+      person = null
+      frame = 0
+      hand.length = 0
+    }
     if (line.time(now) < frame + 1 + BRIDGED) movedAt = now
     isTold ||= held !== null || line.isLost || line.room?.slow.length !== 0
     const asks = options.pauses?.some(({ from, seconds }) => frame >= from && now < (pausesUntil.get(from) ?? pausesUntil.set(from, now + seconds * 1000).get(from)!)) ?? false

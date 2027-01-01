@@ -191,20 +191,19 @@ test('a game that was paused is so afterwards', () => {
   assert.ok(evening.frames()[0]! > frames[0]! + 60)
 })
 
-test('nothing is kept of a room without a game, nor when the game is over', () => {
+test('a room is kept as long as it is there, between two games too, and nothing of it afterwards', () => {
   const evening = new Evening(2)
   const { files } = evening.service
-  assert.equal(files.size, 1)
-  evening.robots[0]!.client.leave()
-  evening.wait(1)
-  assert.equal(files.size, 1)
-  evening.robots[1]!.client.leave()
-  evening.wait(1)
-  assert.equal(files.size, 0)
+  for (const { client } of evening.robots) client.leave()
+  evening.wait(3)
   evening.service.end()
   evening.service.start()
   evening.wait(5)
-  assert.deepEqual(evening.robots.map(({ client }) => client.closed), ['no room', 'no room'])
+  assert.deepEqual(evening.robots.map(({ client }) => [client.closed, client.room!.phase]), [[null, 'room'], [null, 'room']])
+  assert.equal(files.size, 1)
+  for (const { client } of evening.robots) client.quit()
+  evening.wait(3)
+  assert.equal(files.size, 0)
 })
 
 test('with a full disk the game goes on, and is kept again when there is room', () => {

@@ -3,12 +3,15 @@
 //
 // A block in the stream of the game asks for it, so everybody meets the question at the same frame: behind the next frame all say the sum of their state, and one gives the state itself. The frames are packed anew from
 // that block on, so whoever has the state needs nothing of what came before.
+//
+// One is asked for each minute and kept (saves.ts): for a game that goes on from an earlier moment, and for when nobody is left who could give one.
 
 import { toBytes } from './bytes.ts'
 import { Freight } from './freight.ts'
 import type { Game } from './game.ts'
 import type { Member } from './member.ts'
 import { downPacket, FRAMES_PER_SECOND, type HasState, NEAR, type OfState, SLOTS, type UpLetter } from './protocol.ts'
+import type { SavedState } from './saves.ts'
 import { HEAD, Inflow, Store, sumOn } from './streams.ts'
 
 /** Who has more frames before him gets the state. To play a minute again takes about as long as the state is on its way. */
@@ -27,13 +30,18 @@ const TAKES_UP = 10_000
 const NOT_ASKED = 60_000
 /** So long whoever gets a state gets nothing else. */
 const HOLDS = 20_000
+/** So many have to say that a state is not right, when others go on from it already. Else one is enough. */
+const REFUSED = 3
+/** What it costs somebody that he has given one lately, in milliseconds of his line: so it goes around. */
+const HAS_GIVEN = 40
 const PACKETS_AT_ONCE = 16
 
 interface State {
   /** Behind this frame, and the place in the stream from which on the frames go on. */
   frame: number
   at: number
-  giver: Member
+  /** Null: it was kept. */
+  giver: Member | null
   inflow: Inflow
   store: Store
   /** 0 until the first bytes have come. */
@@ -47,6 +55,12 @@ interface State {
   usedAt: number
   /** That of all bytes of the stream before `at`. */
   before: number
+  /** So many have gone on from it. */
+  taken: number
+  /** For these it was not right. */
+  readonly refused: Set<Member>
+  /** The saves have it, if they want it. */
+  isKept: boolean
 }
 interface Flow {
   since: number
@@ -62,23 +76,27 @@ export class Handover {
   private asked: { giver: Member; at: number } | null = null
   /** To whom it goes. */
   private readonly flows = new Map<Member, Flow>()
+  private members: readonly Member[] = []
+  /** How often each has given one. */
+  private readonly given = new Map<Member, number>()
 
   constructor(game: Game) {
     this.game = game
+    game.giver = now => this.nextGiver(now)
   }
   /** Bytes that it keeps. */
   get size(): number {
     return this.states.reduce((sum, { store }) => sum + store.length, 0)
   }
   /** He sees the game some minutes later. */
-  private isLate({ seat }: Member): boolean {
-    return seat.place >= SLOTS && this.game.shown.frames < this.game.closed
+  private isLate(member: Member): boolean {
+    return this.framesFor(member) < this.game.closed
   }
-  private framesFor({ seat }: Member): number {
-    return seat.place < SLOTS ? this.game.closed : this.game.shown.frames
+  private framesFor(member: Member): number {
+    return this.game.viewOf(member).frames
   }
   private needs(member: Member): boolean {
-    return member.connection !== null && member.hasStates && member.game === this.game && !member.hasLeft && (member.isParted || this.framesFor(member) - member.ran > FAR)
+    return member.connection !== null && member.hasStates && member.game === this.game && !member.hasLeft && !member.isUnheard && (member.isParted || this.framesFor(member) - member.ran > FAR)
   }
   /** As long as the state is on its way to him the frames before it would only take its place on the line. But over a bad line they may be there sooner. */
   holds(member: Member, now: number): boolean {
@@ -95,55 +113,97 @@ export class Handover {
 
   step(members: readonly Member[], now: number): void {
     const { game, asked } = this
+    this.members = members
     if (asked && game.marked && game.marked.frame > asked.at) {
-      const { frame, at } = game.marked
-      this.states.push({ frame, at, giver: asked.giver, inflow: new Inflow(), store: new Store(0x10000), size: 0, sum: null, sums: new Map(), movedAt: now, cameAt: 0, usedAt: now, before: sumOn(0, game.stream.read(0, at)) })
+      this.states.push({ ...this.begin(game.marked, now), giver: asked.giver })
       this.asked = null
     }
     for (const state of [...this.states]) this.look(state, members, now)
     for (const [member, { freight }] of this.flows) if (!members.includes(member) || (freight.isOver && !this.needs(member))) this.flows.delete(member)
     for (const member of members) {
-      if (this.flows.has(member) || !this.needs(member)) continue
-      const frames = this.framesFor(member), isLate = this.isLate(member)
-      const state = this.states.findLast(({ frame }) => frame <= frames && frames - frame <= (isLate ? FAR : FRESH)) ?? null
-      const isComing = this.asked !== null || this.states.some(({ frame }) => frame > frames)
-      if (!state) {
-        if (!isComing) this.ask(members, now)
-        continue
-      }
+      const state = this.flows.has(member) || !this.needs(member) ? null : this.stateFor(member, now)
+      if (!state) continue
       state.usedAt = now
       if (state.sum === null) continue
       member.tell({ kind: 'state', game: game.number, frame: state.frame, sum: state.sum, at: state.at, before: state.before })
       this.flows.set(member, { since: now, state, freight: new Freight(state.store, state.size) })
     }
   }
+  private begin({ frame, at }: { frame: number; at: number }, now: number): State {
+    return {
+      frame, at, giver: null, inflow: new Inflow(), store: new Store(0x10000), size: 0, sum: null, sums: new Map(), movedAt: now, cameAt: 0, usedAt: now, before: sumOn(0, this.game.stream.read(0, at)), taken: 0, refused: new Set(), isKept: false,
+    }
+  }
+  /** One that is there, or null: it has to come first. */
+  private stateFor(member: Member, now: number): State | null {
+    const frames = this.framesFor(member), { ran } = member
+    const isLate = this.isLate(member)
+    const isGood = ({ frame }: { frame: number }, age: number): boolean => frame <= frames && frames - frame <= age && (frame > ran || member.isParted)
+    const state = this.states.findLast(state => isGood(state, isLate ? FAR : FRESH) && !state.refused.has(member))
+    if (state) return state
+    const kept = this.game.saves.states.findLast(({ frame }) => isGood({ frame }, Infinity) && !this.states.some(state => state.frame === frame && state.refused.has(member)))
+    // Whoever sees the game later gets one of then, and the others one of now, if there is anybody who can give it.
+    if (isLate && kept && isGood(kept, FAR)) return this.fromShelf(kept, now)
+    if (this.asked || this.states.some(({ frame, giver }) => giver && frame > frames)) return null
+    const place = this.game.phase === 'playing' ? this.nextGiver(now) : null // Before that no frame is closed in which somebody could be asked.
+    if (place !== null) this.game.ask(place)
+    return place === null && kept ? this.fromShelf(kept, now) : null
+  }
+  private fromShelf(saved: SavedState, now: number): State | null {
+    const there = this.states.find(({ frame }) => frame === saved.frame)
+    if (there) return there
+    const bytes = this.game.saves.read(saved)
+    if (!bytes) {
+      this.game.saves.drop(saved.frame)
+      return null
+    }
+    const state = this.begin(saved, now)
+    state.store.append(bytes)
+    Object.assign(state, { size: saved.size, sum: saved.sum, cameAt: now })
+    this.states = [...this.states, state].sort((a, b) => a.frame - b.frame)
+    return state
+  }
   private look(state: State, members: readonly Member[], now: number): void {
     const { giver, store, size, sums, cameAt, movedAt, frame } = state
     const isWhole = size > 0 && store.length === size
-    if (!isWhole && (now - movedAt > PATIENCE || !members.includes(giver))) return this.fail(state, now)
+    if (!isWhole && (now - movedAt > PATIENCE || !giver || !members.includes(giver))) return this.fail(state, now)
+    if (state.sum === null && size > 0 && (now - cameAt >= SUMS || !members.some(member => this.keepsUp(member) && !sums.has(member)))) {
+      const sum = usual([...sums].map(([{ isParted }, sum]) => ({ isParted, sum })))
+      if (sum === null || sum !== sums.get(giver!)) return this.fail(state, now)
+      state.sum = sum
+    }
+    if (isWhole && state.sum !== null && !state.isKept) {
+      state.isKept = true
+      if (giver) this.game.saves.keep({ frame, at: state.at, sum: state.sum, size })
+    }
     for (const flow of this.flows.values()) if (flow.state === state) state.usedAt = now
     // Those who see the game later need it later.
-    const isForLater = frame > this.game.shown.frames && members.some(member => this.isLate(member) && this.needs(member))
-    if (isWhole && !isForLater && now - state.usedAt > KEPT) return this.drop(state)
-    if (state.sum !== null || size === 0 || (now - cameAt < SUMS && members.some(member => this.keepsUp(member) && !sums.has(member)))) return
-    const sum = usual([...sums].map(([{ isParted }, sum]) => ({ isParted, sum })))
-    if (sum === null || sum !== sums.get(giver)) return this.fail(state, now)
-    state.sum = sum
+    const isForLater = members.some(member => this.framesFor(member) < frame && this.needs(member))
+    if (isWhole && !isForLater && now - state.usedAt > KEPT) this.drop(state)
   }
   private keepsUp(member: Member): boolean {
     const { seat, connection, hasStates, game, ran, isParted } = member
     return connection !== null && hasStates && game === this.game && !isParted && !seat.isOut && !this.isLate(member) && ran > 0 && this.game.closed - ran <= NEAR
   }
-  /** Who only watches loses nothing by it. Of the others the one with the quickest line and machine. */
-  private ask(members: readonly Member[], now: number): void {
-    const cost = ({ seat, ran }: Member): number => (seat.place < SLOTS ? 1e6 : 0) + seat.delay + (this.game.closed - ran) * 1000 / FRAMES_PER_SECOND
+  /**
+   * The place of whoever shall give the state behind the next frame. Who only watches loses nothing by it. Of the others the one with the quickest line and machine, but not always the same, and the one whose room it is only when there
+   * is nobody else: he may film the game too.
+   */
+  private nextGiver(now: number): number | null {
+    const { members, game, given } = this
+    const cost = (member: Member): number => {
+      const { seat, ran, isOwner } = member
+      return (seat.place < SLOTS ? 1e6 : 0) + (isOwner ? 1e5 : 0) + seat.delay + (game.closed - ran) * 1000 / FRAMES_PER_SECOND + (given.get(member) ?? 0) * HAS_GIVEN
+    }
     const [giver] = members.filter(member => this.keepsUp(member) && now > member.isNotAskedUntil).sort((a, b) => cost(a) - cost(b))
-    if (!giver) return
-    this.asked = { giver, at: this.game.closed }
-    this.game.ask(giver.seat.place)
+    if (!giver || this.asked) return null
+    given.set(giver, (given.get(giver) ?? 0) + 1)
+    this.asked = { giver, at: game.closed }
+    return giver.seat.place
   }
   private fail(state: State, now: number): void {
-    state.giver.isNotAskedUntil = now + NOT_ASKED
+    if (state.giver) state.giver.isNotAskedUntil = now + NOT_ASKED
+    this.game.saves.drop(state.frame)
     this.drop(state)
   }
   private drop(state: State): void {
@@ -165,6 +225,7 @@ export class Handover {
     const fresh = state.inflow.take()
     if (fresh.length > 0) state.movedAt = now
     state.store.append(fresh)
+    if (fresh.length > 0) this.game.saves.take(frame, fresh, state.store.length === fresh.length)
     member.connection?.send(toBytes(downPacket, { hasState: { game, frame, has: state.store.length, stamp, held: 0 } }))
     return true
   }
@@ -184,15 +245,17 @@ export class Handover {
     member.took = took
     this.game.forgetSums(member, isRight ? frame : 0)
     if (isRight) {
+      ++flow.state.taken
       member.ran = member.sentFrames = frame
       member.takesUpUntil = now + TAKES_UP
-    } else this.fail(flow.state, now)
+    } else if (flow.state.refused.add(member).size >= (flow.state.taken > 0 ? REFUSED : 1)) this.fail(flow.state, now)
     return true
   }
   send(member: Member, now: number): void {
     const flow = this.flows.get(member), { connection } = member
     if (!flow || !connection) return
     const { state: { frame, size }, freight } = flow
+    freight.isAwaited = this.game.phase === 'loading'
     for (let count = 0; count < PACKETS_AT_ONCE; ++count) {
       const piece = freight.next(now, connection.most - HEAD)
       if (!piece) return

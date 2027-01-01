@@ -1,19 +1,21 @@
-// What is kept of a room while a game runs in it, so that both stand again when the relay's program has ended: who is there, what the players have agreed on, and the stream of the game as it grows. A frame is written down before anybody gets
+// What is kept of a room, so that it stands again when the relay's program has ended: who is there, what the players have agreed on, and the stream of the last game as it grows. A frame is written down before anybody gets
 // it, so nobody has more than the relay will have. No address is in it. Where it is kept is for others to say (tools/relay/shelf.ts).
 
 import { blob, flag, fromBytes, joined, list, Malformed, oneOf, parts, record, text, toBytes, uint, upTo, type ValueOf, withLength, word } from './bytes.ts'
 import { CHANGES } from './line.ts'
-import { PLACES, PROTOCOL, room, SLOTS } from './protocol.ts'
+import { MOST, PLACES, PROTOCOL, room, SLOTS } from './protocol.ts'
+import { mark, savedState } from './saves.ts'
 import { lengthIn, sumOn } from './streams.ts'
 
-/** Each room has a place of its own. All of these say whether it has worked: a disk may be full. */
+/** Each room has a place of its own with its code for a name, and so has each state of an engine (saves.ts), whose name has a `-` in it. Writing says whether it has worked: a disk may be full. */
 export interface Shelf {
-  /** In the place of all that was kept of this room. */
-  begin(code: string, bytes: Uint8Array): boolean
+  /** In the place of all that was kept there. */
+  begin(name: string, bytes: Uint8Array): boolean
   /** Behind it. */
-  add(code: string, bytes: Uint8Array): boolean
-  /** The game is over. */
-  remove(code: string): void
+  add(name: string, bytes: Uint8Array): boolean
+  /** Null when there is nothing. */
+  read(name: string): Uint8Array | null
+  remove(name: string): void
 }
 
 const LARGEST = 0x7FFFFFFF
@@ -26,15 +28,23 @@ export const keptRoom = record({
   /** Its link was given away before anybody was there, by whoever runs the relay. */
   isStanding: flag,
   isPaused: flag,
+  /** The codes that it had before. */
+  before: list(text(MOST.name), 0xFF),
   members: list(record({
     place: upTo(PLACES - 1), token: text(TOKEN), isOwner: flag, hasLeft: flag,
     /** Is one of those who play this game, and has not lost it by being gone. What the others have lost by him, in milliseconds. */
     isPlaying: flag, lost: uint, waited: uint,
+    /** Whom he does not hear: these, or nobody at all. */
+    hearsNobody: flag, muted: list(uint, PLACES),
   }), PLACES),
   /** Whoever was sent away, once for each time. */
   sentAway: list(text(TOKEN), 0xFFFF),
   /** What happens to players in the next frame. */
   pending: list(record({ slot: upTo(SLOTS - 1), change: oneOf(...CHANGES) }), SLOTS * 4),
+  /** Who has begun the last game, at which place. */
+  began: list(record({ place: upTo(SLOTS - 1), token: text(TOKEN) }), SLOTS),
+  /** From where it can go on (saves.ts). It has gone on itself behind the frame `from`, and games before it have come to `reached`. */
+  marks: list(mark, 0xFF), states: list(savedState, 0xFF), from: uint, reached: uint,
 })
 export type KeptRoom = ValueOf<typeof keptRoom>
 

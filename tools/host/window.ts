@@ -182,7 +182,7 @@ export async function showWindow(program: URL): Promise<void> {
     if (isEnding) return
     isEnding = true
     /** The others find the way back when this program is there again. */
-    const goesOn = !isMeant && rooms.some(({ phase }) => phase !== 'room')
+    const goesOn = !isMeant && rooms.some(({ phase, players, watchers }) => phase !== 'room' || players.length + watchers.length > 1)
     if (isMeant) {
       const isForgotten = new Promise<void>(resolve => void (hasForgotten = resolve))
       tell({ kind: 'forget' })
@@ -253,6 +253,8 @@ export async function showWindow(program: URL): Promise<void> {
     else if (message.kind === 'stands') {
       codes.push(message.code)
       void copy(message.code).then(said => say(`Room ${codes.length}. ${said}`))
+    } else if (message.kind === 'renewed') {
+      if (codes.includes(message.old)) codes[codes.indexOf(message.old)] = message.code
     } else if (message.kind === 'recordings') recordings = message.count
     else if (message.kind === 'rooms') ({ rooms, thin } = message)
     else if (message.kind === 'visited') isVisited = true
