@@ -68,5 +68,7 @@ pub fn of_cut([.., width, height]: Cut) -> &'static Way {
 pub fn version(row: &Row) -> String {
     let (way, scale) = of(row);
     let cuts = if row.cuts.is_empty() { String::new() } else { format!(" {}", BUTTONS.name) };
-    format!("{}{cuts} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
+    // Since the second way of softening no colour out of a hole comes to its edge.
+    let holes = if way.harshness.is_some() && row.cover != "solid" { " holes-2" } else { "" };
+    format!("{}{cuts}{holes} {scale}{}{}", way.name, ["", "u"][row.goes[0] as usize], ["", "v"][row.goes[1] as usize])
 }
