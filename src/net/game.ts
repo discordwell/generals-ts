@@ -37,7 +37,7 @@ const PROMPT = 300
 const FIRST = { frames: 10 * FRAMES_PER_SECOND, behind: 60 * FRAMES_PER_SECOND, comes: 30 * FRAMES_PER_SECOND, spared: 30_000 }
 /** Whoever stays no more than so many frames behind for so many milliseconds plays as well as his machine can, and has his army back. */
 const STEADY = { frames: 5 * FRAMES_PER_SECOND, long: 10_000 }
-/** Whoever is not waited for any more still has his army until he is so many frames behind, or gone for so many milliseconds, but for the time that the others have waited. Mostly he is back before. */
+/** Whoever is not waited for any more still has his army until he is so many frames behind, or gone for so many milliseconds: the clock goes on without him sooner. Mostly he is back before, and a computer that leads an army for two seconds only gets in its way. */
 const FAR = 15 * FRAMES_PER_SECOND
 const FAR_GONE = 5000
 /** Whoever was too slow is not waited for again before so many milliseconds have passed, and so is he who has used up all of his time. */
@@ -465,7 +465,7 @@ export class Game {
     else this.replaceIfFar(player, now)
   }
   private replaceIfFar(player: Member, now: number): void {
-    const isFar = player.connection ? this.closed - player.ran > (player.wasThere ? FAR : player.hasPlayed ? FIRST.comes : FIRST.behind) : now - player.goneAt > GONE + Math.min(this.wait.each, FAR_GONE)
+    const isFar = player.connection ? this.closed - player.ran > (player.wasThere ? FAR : player.hasPlayed ? FIRST.comes : FIRST.behind) : now - player.goneAt > GONE + FAR_GONE
     if (isFar) this.replace(player)
   }
   /** He is a little late for good: his army is his, and the clock does not wait for him. */
