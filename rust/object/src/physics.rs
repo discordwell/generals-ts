@@ -18,13 +18,13 @@
 
 //! Translated to Rust and changed: PhysicsUpdate.h: what a PhysicsBehavior knows of itself. What it does is in the crate `moving`.
 
-use crate::classes;
+use crate::{Object, SleepTime, Turn, classes, setWakeFrame};
 use enums::*;
 use fields::fields;
 use math::basetype::Coord3D;
 use math::trig::Sqrt;
 use rules::{PhysicsBehaviorModuleData, Real};
-use world::{BehaviorModule, Mine, UPDATE_SLEEP_NONE, UpdateModule, W, class};
+use world::{BehaviorModule, Mine, UPDATE_SLEEP_FOREVER, UPDATE_SLEEP_NONE, UpdateModule, W, class};
 
 fields! {
     /// Simple rigid body physics update module. In the order of the saved game.
@@ -130,7 +130,7 @@ impl PhysicsBehavior {
         }
         self.m_velMag = INVALID_VEL_MAG
     }
-    /// It stands still, and is awake: whoever lay on the ground until now may hang in the air, and has to fall. If he still lies there, his next turn lets him sleep again.
+    /// It stands still. Whoever lay on the ground and slept until now may hang in the air, and has to fall; if he still lies there, he sleeps on.
     pub fn resetDynamicPhysics(w: &mut W, this: Mine<PhysicsBehavior>) {
         let it = &mut w[this];
         (it.m_accel, it.m_prevAccel, it.m_vel) = (Coord3D::default(), Coord3D::default(), Coord3D::default());
@@ -138,7 +138,21 @@ impl PhysicsBehavior {
         it.m_turning = PhysicsTurningType::TURN_NONE;
         (it.m_yawRate, it.m_rollRate, it.m_pitchRate) = (0.0, 0.0, 0.0);
         it.setFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW, false);
-        w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
+        setWakeFrame(w, this, Self::calcSleepTime(w, this))
+    }
+    /// Until something happens to who lies still on the ground
+    pub fn calcSleepTime(w: &W, this: Mine<PhysicsBehavior>) -> SleepTime {
+        let (physics, me) = (&w[this], w.me());
+        let sleeps = physics.m_vel == Coord3D::default()
+            && physics.m_accel == Coord3D::default()
+            && !physics.getFlag(PhysicsBehavior_PhysicsFlagsType::HAS_PITCHROLLYAW)
+            && !physics.isMotive(w.getFrame())
+            && w[me].m_layer == PathfindLayerEnum::LAYER_GROUND
+            && !Object::isAboveTerrain(w, me.idx())
+            && physics.m_currentOverlap == ObjectID::INVALID_ID
+            && physics.m_previousOverlap == ObjectID::INVALID_ID
+            && physics.getFlag(PhysicsBehavior_PhysicsFlagsType::UPDATE_EVER_RUN);
+        if sleeps { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE }
     }
     /// It keeps the answer until the velocity changes.
     pub fn getVelocityMagnitude(&mut self) -> Real {

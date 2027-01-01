@@ -43,9 +43,6 @@ pub(crate) fn isVerySmall3D(w: &W, v: &Coord3D) -> bool {
     let THRESH = perStep(w, 0.01);
     v.x.abs() < THRESH && v.y.abs() < THRESH && v.z.abs() < THRESH
 }
-fn isZero3D(v: &Coord3D) -> bool {
-    v.x == 0.0 && v.y == 0.0 && v.z == 0.0
-}
 fn friction(own: Real, extra: Real, least: Real) -> Real {
     let f = own + extra;
     if f < least {
@@ -483,20 +480,6 @@ impl PhysicsBehavior {
         let (vx, vy, vz) = (vel.x * dir.X, vel.y * dir.Y, vel.z * dir.Z);
         let speed = Sqrt(vx * vx + vy * vy + vz * vz);
         if vx + vy + vz >= 0.0 { speed } else { -speed }
-    }
-
-    fn calcSleepTime(w: &W, this: Mine<PhysicsBehavior>) -> SleepTime {
-        let (physics, me) = (&w[this], w.me());
-        let sleeps = isZero3D(&physics.m_vel)
-            && isZero3D(&physics.m_accel)
-            && !physics.getFlag(Flag::HAS_PITCHROLLYAW)
-            && !physics.isMotive(w.getFrame())
-            && w[me].m_layer == PathfindLayerEnum::LAYER_GROUND
-            && !Object::isAboveTerrain(w, me.idx())
-            && physics.m_currentOverlap == ObjectID::INVALID_ID
-            && physics.m_previousOverlap == ObjectID::INVALID_ID
-            && physics.getFlag(Flag::UPDATE_EVER_RUN);
-        if sleeps { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE }
     }
 }
 

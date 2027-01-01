@@ -179,11 +179,19 @@ fn who_hangs_on_a_rope_comes_down() {
         for _ in 0..3 * f.steps {
             logic::update(&mut f.w)
         }
+        let physics = f.w[man].m_physics.unwrap();
+        let sleeps = |f: &Field| f.w[physics].friend_getNextCallFrame() > f.w.frame + 1;
+        // Whoever disguises himself on the ground, or lays a charge, comes to rest too. Nothing wakes him, or by the rules Original others have their turns before him.
+        assert!(sleeps(&f), "{game:?}");
+        f.w.now(man, |w| {
+            let physics = w.mine(physics);
+            PhysicsBehavior::resetDynamicPhysics(w, physics)
+        });
+        assert!(sleeps(&f), "{game:?}");
         let speed = 30.0 / f.steps as f32;
         f.w.now(man, |w| {
             setPosition(w, &Coord3D { x: 400.0, y: 300.0, z: 90.0 });
             // As the door of a helicopter does it
-            let physics = w[man].m_physics.unwrap();
             w[physics].setFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL, true);
             let ai = w.mine(w[man].m_ai.unwrap());
             w[ai].m_desiredSpeed = speed;
