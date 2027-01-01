@@ -49,7 +49,7 @@ function drawStaticTextText(window: GameWindow, instData: WinInstanceData, textC
   const sizeY = h.value
 
   // Set the text Wrap width
-  text.setWordWrap(sizeX - 10)
+  text.setWordWrap(sizeX - sizeOfPart(10))
   text.setWordWrapCentered(BitTest(window.winGetStatus(), WIN_STATUS_WRAP_CENTERED))
   if (BitTest(window.winGetStatus(), WIN_STATUS_HOTKEY_TEXT) && G.TheWritableGlobalData) text.setUseHotkey(true, G.TheWritableGlobalData.m_hotKeyTextColor)
   else text.setUseHotkey(false, 0)

@@ -76,8 +76,8 @@ export const sizeOfLine = (pixels: number): number => (Comfort.m_largeText ? pix
 /** From so many points from top to bottom on the control bar by itself is so large, of what it is in the original. Between them it goes evenly. */
 const BARS = [[1439, 1], [1440, 0.9], [2160, 0.8]] as const
 /**
- * How large the control bar is. In the original it always has a third of the height, and on a large screen one wants to see the map. Its letters and buttons are as large in points as on a screen of 1080 lines at least, and by itself no
- * smaller to the eye: 2160 lines on 27 inches show them as 1080 do on 22.
+ * How large the control bar is. In the original it always has a third of the height, and on a large screen one wants to see the map. Its letters, which shrink half as much, are as large to the eye on 27 inches with 2160 lines as on 24 with
+ * 1080, and its buttons as on 22.
  */
 export function barScale(): number {
   if (Comfort.m_barScale > 0) return Comfort.m_barScale
@@ -86,15 +86,15 @@ export function barScale(): number {
   const [from, large] = BARS[above - 1]!, [to, small] = BARS[above]!
   return fround(large + ((small - large) * (height - from)) / (to - from))
 }
-/** Where windows are laid out, in points of the screen, and how large their letters are. */
-export interface Frame { x: number; y: number; width: number; height: number; scale: number }
-export const wholeFrame = (): Frame => ({ x: G.TheDisplay!.getUILayoutOriginX(), y: 0, width: G.TheDisplay!.getUILayoutWidth(), height: G.TheDisplay!.getHeight(), scale: 1 })
+/** Where windows are laid out, in points of the screen, and how large they and their letters are. */
+export interface Frame { x: number; y: number; width: number; height: number; scale: number; letters: number }
+export const wholeFrame = (): Frame => ({ x: G.TheDisplay!.getUILayoutOriginX(), y: 0, width: G.TheDisplay!.getUILayoutWidth(), height: G.TheDisplay!.getHeight(), scale: 1, letters: 1 })
 /** That of the control bar: in the middle of the lower edge. What a button does stands at the left (`aside` 0), where the window of the powers ends, and the powers at the right (1). */
 export function barFrame(aside = 0.5): Frame {
   const all = wholeFrame(), scale = barScale()
   if (scale === 1) return all
   const width = Math.round(all.width * scale), height = Math.round(all.height * scale)
-  return { x: all.x + Math.round((all.width - width) * aside), y: all.height - height, width, height, scale }
+  return { x: all.x + Math.round((all.width - width) * aside), y: all.height - height, width, height, scale, letters: (1 + scale) / 2 } // There is room for them, and they are small enough.
 }
 /** By the name of the file that describes them. */
 export const frameOf = (file: string): Frame => (/^(ControlBar|ReplayControl)\.wnd$/i.test(file) ? barFrame() : /^ControlBarPopupDescription\.wnd$/i.test(file) ? barFrame(0) : /^GenPowersShortcutBar/i.test(file) ? barFrame(1) : wholeFrame())

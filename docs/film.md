@@ -23,4 +23,6 @@ A state fits only the engine that has written it, and a match is another one aft
 
 ## How long it takes
 
+`--size 3840x2160`, with `shoot` and with `join`, makes a film in 4K. Half a second of a battle of two took 9.5 seconds a picture on a machine with more to do than it could, and 10.6 at 1,920 by 1,080 on the same one a little before: most of the time is not in the points. The pictures as they are kept take three times the room, and a film wants some 35 megabits a second, 4.5 megabytes, to show what it has more.
+
 On rented machines without a graphics card, each with more to do than it could, a picture of a battle with 100 to 200 units in sight took 1.3 to 8 seconds: a minute of film is 1.3 to 8 hours of one such machine. With a graphics card nobody has measured it yet.

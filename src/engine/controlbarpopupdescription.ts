@@ -21,7 +21,7 @@
 import {
   AnimateWindowManager, AnimTypes, CanMakeType, Clock, type CommandButton, ControlBar, type Energy, format, G, GadgetButtonGetData, GadgetStaticTextSetText, type GameWindow, GUICommandType,
   GWS_PUSH_BUTTON, GWS_STATIC_TEXT, GWS_USER_WINDOW, ICoord2D, KindOfType, MAX_BUILD_QUEUE_BUTTONS, mixin, NAMEKEY, type Object, type Player, ref, refTo, ScienceType, StaticNameKey,
-  type ThingTemplate, type WindowLayout,
+  type ThingTemplate, type WindowLayout, sizeOfPart,
 } from './all.ts'
 
 export const ControlBarPopupDescriptionFile = {
@@ -331,7 +331,7 @@ export class ControlBar_PopupDescription {
       const tempDString = G.TheDisplayStringManager!.newDisplayString()!
       win.winGetSize(refTo(size, 'x'), refTo(size, 'y'))
       tempDString.setFont(win.winGetFont())
-      tempDString.setWordWrap(size.x - 10)
+      tempDString.setWordWrap(size.x - sizeOfPart(10))
       tempDString.setText(descrip.value)
       tempDString.getSize(refTo(newSize, 'x'), refTo(newSize, 'y'))
       G.TheDisplayStringManager!.freeDisplayString(tempDString)

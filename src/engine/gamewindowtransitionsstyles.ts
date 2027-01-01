@@ -1704,7 +1704,7 @@ function drawTypeText(window: GameWindow, str: DisplayString): void {
   getSize(window, size)
 
   // Set the text Wrap width
-  const wordWrap = (size.x - 10) | 0
+  const wordWrap = (size.x - sizeOfPart(10)) | 0
   text.setWordWrap(wordWrap)
   str.setWordWrap(wordWrap)
   if (window.winGetStatus() & WIN_STATUS_WRAP_CENTERED) {

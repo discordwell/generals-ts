@@ -102,8 +102,12 @@ async function open(match: MatchOfFilm, size: { width: number; height: number })
 async function first(opened: Game, { slots, colours }: MatchOfFilm): Promise<void> {
   const of = slots.split(':').map(slot => parseInt(colours?.[Number(slot.split(',')[slot.startsWith('H') ? 7 : 4])] ?? '', 16))
   await opened.ask(beginFilm, { seed: 1000, colours: of.map(colour => (Number.isNaN(colour) ? null : colour)) })
-  await opened.evaluate(`(() => { const middle = Engine.G.TheTacticalView.getPosition_void(); for (let i = 0; i < 300 && Engine.G.TheGameLogic.getFrame() < 2; i++) film.step({ x: middle.x, y: middle.y, high: 1, turn: 0, down: film.usualDown }) })()`)
-  const frame = await opened.frame()
+  // One by one: a game begins when the worker that draws has said that its first picture is ready, and that letter comes between two steps.
+  let frame = 0
+  for (let i = 0; i < 600 && frame < 2; i++) {
+    await opened.evaluate(`(() => { const middle = Engine.G.TheTacticalView.getPosition_void(); film.step({ x: middle.x, y: middle.y, high: 1, turn: 0, down: film.usualDown }) })()`)
+    frame = await opened.frame()
+  }
   if (frame < 2) throw new Error(`the match has not begun: frame ${frame}`)
 }
 
@@ -350,10 +354,10 @@ async function joined(): Promise<void> {
   const wave = encoder('-f', 'f32le', '-ar', String(RATE), '-ac', '2', '-i', 'pipe:0', sound), samples = soundOf(cuts)
   await wave.take(new Uint8Array(samples.buffer))
   await wave.end()
-  // H.264 with one layer of chroma for two by two points is what every browser plays. Twice over, so that the size is as said.
+  // H.264 with one layer of chroma for two by two points is what every browser plays. With 60 pictures a second of 3840 by 2160 it has to look back at no more than five of them, or only the newest cards unpack it. Twice over, so that the size is as said.
   const isSmall = Number(options.megabytes) < 15, SOUND = isSmall ? 96 : 160, kilobits = Math.floor((Number(options.megabytes) * 8000) / long - SOUND - 10)
   const picture = ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound, '-vf', `fps=${options.rate},scale=${width}:${height}:flags=lanczos,fade=in:st=0:d=0.5,fade=out:st=${long - DARK}:d=${DARK},format=yuv420p`, '-af', `afade=in:st=0:d=0.5,afade=out:st=${long - DARK}:d=${DARK}`,
-    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-profile:v', 'high', '-preset', 'veryslow', '-b:v', `${kilobits}k`, '-maxrate', `${2 * kilobits}k`, '-bufsize', `${4 * kilobits}k`, '-passlogfile', join(home, 'pass')]
+    '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-c:v', 'libx264', '-profile:v', 'high', ...(width * height > 1920 * 1088 ? ['-refs', '5', '-level', '5.2'] : []), '-preset', 'veryslow', '-b:v', `${kilobits}k`, '-maxrate', `${2 * kilobits}k`, '-bufsize', `${4 * kilobits}k`, '-passlogfile', join(home, 'pass')]
   for (const words of [['-pass', '1', '-an', '-f', 'null', '/dev/null'], ['-pass', '2', '-c:a', 'aac', '-b:a', `${SOUND}k`, '-movflags', '+faststart', out]]) {
     if (spawnSync('ffmpeg', [...picture, ...words], { stdio: 'inherit' }).status !== 0) throw new Error('ffmpeg has failed')
   }

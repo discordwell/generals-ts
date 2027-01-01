@@ -952,8 +952,8 @@ function createWindow(
   if (window && parent) G.TheWindowManager!.winSendInputMsg(parent, GameWindowMessage.GWM_SCRIPT_CREATE, id, 0)
 
   // Letters go with the window in which they stand.
-  const font = frame!.scale === 1 ? null : window?.winGetFont()
-  if (font) window!.winSetFont(G.TheWindowManager!.winFindFont(font.nameString, Math.round(font.pointSize * frame!.scale), font.bold))
+  const font = frame!.letters === 1 ? null : window?.winGetFont()
+  if (font) window!.winSetFont(G.TheWindowManager!.winFindFont(font.nameString, Math.round(font.pointSize * frame!.letters), font.bold))
 
   return window
 }
