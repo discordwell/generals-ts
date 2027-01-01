@@ -31,7 +31,7 @@ const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2,
  * How much stays of the player's own picture of it, which the crate lays in patches, so that no tile is seen in it (rust/draw/src/enhance_tiles.rs). Bare ground looks the way its map wants it only with that. A meadow is all ours,
  * unless something else is in it than grass.
  */
-const KEPT: Partial<Record<Kind, number>> = { sand: 0.85, dunes: 0.7, earth: 1, gravel: 0.8 }
+const KEPT: Partial<Record<Kind, number>> = { sand: 0.85, dunes: 0.7, earth: 1, gravel: 1, concrete: 1, asphalt: 1 }
 
 /** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
 const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
@@ -119,12 +119,32 @@ function greenOf(points: number[], [r, g, b]: number[]): number {
   return shareOf(points, (r, g, b) => greenness(r, g, b) > limit)
 }
 
-/** What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, and above its eight bits how much of the player's own picture stays, of 255. */
+/** What somebody has sown stands in rows, and they have to go on from one patch to the next: how many there are on a tile, one above the other. 0 if there are none. */
+const SOWN = /crop/i
+function rowsOf(map: WorldHeightMap, { firstTile, width }: TXTextureClass): number {
+  const size = TILE_PIXEL_EXTENT, count = size * width, rows = new Float64Array(count)
+  for (let tile = 0; tile < width * width; tile++) {
+    const bytes = map.getSourceTile(firstTile + tile)?.getRGBDataForWidth(size)
+    for (let at = 0; bytes && at < bytes.length; at += 4) rows[Math.floor(tile / width) * size + Math.floor(at / (4 * size))]! += bright(bytes[at + 2]!, bytes[at + 1]!, bytes[at]!)
+  }
+  const middle = rows.reduce((sum, k) => sum + k, 0) / count
+  const alike = (by: number): number => rows.reduce((sum, k, i) => sum + (k - middle) * (rows[(i + by) % count]! - middle), 0) / rows.reduce((sum, k) => sum + (k - middle) ** 2, 1)
+  for (let many = Math.floor(count / 8); many > 1; many--) if (alike(Math.round(count / many)) > 0.5) return many
+  return 0
+}
+
+/**
+ * What rust/draw/src/enhance_ground.rs takes for each tile of the map: twelve words. The fourth is the kind, in its second eight bits how much of the player's own picture stays, of 255, and in the third ones how many rows stand on it.
+ */
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
   classes.forEach((tile, i) => {
     let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : LAID
     const at = 12 * i
+    if (kind === THEIRS && SOWN.test(tile.name)) {
+      words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind | rowsOf(map, tile) << 16], at)
+      return
+    }
     if (kind === THEIRS && isSnowed(tile, coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP))) kind = SNOWED
     words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
     if (kind >= KINDS.length) return

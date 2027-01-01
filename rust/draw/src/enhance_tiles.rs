@@ -25,7 +25,7 @@ vec3 leanOf(sampler2D tiles, vec2 at, vec2 dx, vec2 dy) {
 #endif
 }
 
-/// `place` is that of the tile among all of them, in points of the game's texture, and its size, 0 for what men have laid. `around` is the colour of what lies around the point, and `leans`: nothing of ours says how uneven it is.
+/// `place` is that of the tile among all of them, in points of the game's texture, and its size, 0 for what men have laid, and how many rows of plants are on it, which go on. `around` is the colour of what lies around the point, and `leans`: nothing of ours says how uneven it is.
 Soil theirsAt(sampler2D tiles, vec2 tile, vec2 dx, vec2 dy, vec4 place, bool leans, out vec3 around) {
   if (place.z == 0.) {
     around = textureGrad(tiles, tile, 5. * dx, 5. * dy).rgb;
@@ -47,7 +47,9 @@ Soil theirsAt(sampler2D tiles, vec2 tile, vec2 dx, vec2 dy, vec4 place, bool lea
   float sum = 0.;
   for (int i = 0; i < 3; i++) {
     if (share[i] < .03) continue;
-    vec2 here = from + fract(at + anywhere(corners[i])) * span;
+    vec2 by = anywhere(corners[i]);
+    if (place.w > 0.) by.y = floor(by.y * place.w) / place.w;
+    vec2 here = from + fract(at + by) * span;
     vec3 c = textureGrad(tiles, here, dx, dy).rgb, soft = c;
     float much = share[i] - .03;
     if (share[i] < .94 || leans) {
@@ -56,7 +58,7 @@ Soil theirsAt(sampler2D tiles, vec2 tile, vec2 dx, vec2 dy, vec4 place, bool lea
       much *= exp2(6. * abs(dot(c - soft, vec3(1.))));
     }
     all.colour += much * c;
-    if (leans) all.lean += much * leanOf(tiles, here, dx, dy);
+    if (leans) all.lean += much * .65 * leanOf(tiles, here, dx, dy); // Softer than what men have laid, which has edges
     around += much * soft;
     sum += much;
   }
