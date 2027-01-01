@@ -28,7 +28,7 @@ use computer::PlayerPlayerAI;
 use economy::SupplyWarehouseDockUpdate;
 use enums::*;
 use ground::TerrainLogic;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, RTS};
 use math::real::toInt;
 use object::*;
 use players::*;
@@ -173,9 +173,17 @@ fn keep(w: &mut Now, c: &Condition, holds: bool, since: u32) -> bool {
     w.the_mut::<ScriptEngine>().m_custom[c.number as usize] = (if holds { 1 } else { -1 }, since);
     holds
 }
+/// The first game by the rules Original. Optimized asks as Zero Hour does, which has mended what follows.
+fn isFirstGame(w: &W) -> bool {
+    RTS::GENERALS() && !w.isOptimized()
+}
+/// The first game does not keep when it was that it has found something out. It asks whether somebody has come or gone in this frame or the last one, and whoever is asked more seldom misses it.
+fn hasJustChanged(w: &W) -> bool {
+    engine(w).m_frameObjectCountChanged + 1 >= w.getFrame()
+}
 /// Nobody has come or gone since.
 fn ofThisCount(w: &W, c: &Condition) -> Option<bool> {
-    known(w, c).filter(|_| engine(w).m_frameObjectCountChanged == knownSince(w, c))
+    known(w, c).filter(|_| if isFirstGame(w) { !hasJustChanged(w) } else { engine(w).m_frameObjectCountChanged == knownSince(w, c) })
 }
 fn keepForCount(w: &mut Now, c: &Condition, holds: bool) -> bool {
     let since = engine(w).m_frameObjectCountChanged;
@@ -289,7 +297,7 @@ fn inArea(w: &mut Now, c: &Condition, player: Idx<Player>, isOld: bool, count: i
     keepForCount(w, c, holds)
 }
 fn hasChanged(w: &W, c: &Condition) -> bool {
-    engine(w).m_frameObjectCountChanged > knownSince(w, c)
+    if isFirstGame(w) { hasJustChanged(w) } else { engine(w).m_frameObjectCountChanged > knownSince(w, c) }
 }
 /// Is this a question about my enemy before my own base? When more than eight play that is anybody who is no friend of mine, and not only the one whom I have chosen: then here are all who fight there. Looked up once a second.
 fn besiegers(w: &mut Now, c: &Condition, who: &Parameter, area: &Parameter, holds: impl FnOnce(&Now, &[Obj]) -> bool) -> Option<bool> {
@@ -345,7 +353,7 @@ pub(crate) fn evaluateSkirmishValueInArea(w: &mut Now, c: &Condition, p: &[Param
         return holds;
     }
     let (Some(player), Some(area)) = (playerOf(w, &p[0]), areaOf(w, &p[3])) else { return false };
-    let isOld = engine(w).m_frameObjectCountChanged != knownSince(w, c);
+    let isOld = if isFirstGame(w) { hasJustChanged(w) } else { engine(w).m_frameObjectCountChanged != knownSince(w, c) };
     inArea(w, c, player, isOld, |w| {
         let counts = |obj: &Obj| !Object::isKindOf(w, *obj, KindOfType::KINDOF_INERT) && Object::isInside(w, *obj, area) && !w[*obj].isEffectivelyDead();
         let cost = Player::objects(w, player).filter(counts).fold(0i32, |sum, obj| sum.wrapping_add(Object::getTemplate(w, obj).m_buildCost as i32));
@@ -356,6 +364,14 @@ pub(crate) fn evaluateSkirmishPlayerHasUnitsInArea(w: &mut Now, c: &Condition, p
     let (Some(area), Some(player)) = (areaOf(w, &p[1]), playerOf(w, &p[0])) else { return false };
     let isOld = hasChanged(w, c);
     inArea(w, c, player, isOld, |w| {
+        if isFirstGame(w) {
+            // The first game takes whoever lies there too.
+            let (middle, radius) = areaAround(w, area);
+            let isThere = |it: Obj| {
+                Object::getControllingPlayer(w, it) == Some(player) && !isOffMap(w, it) && PolygonTrigger_pointInTrigger(w, area, w[it].getPosition())
+            };
+            return !iterateObjectsInRange(w, Around::Pos(middle), radius, DistanceCalculationType::FROM_CENTER_2D, isThere).is_empty();
+        }
         let none = KindOfMaskType::of([KindOfType::KINDOF_INERT, KindOfType::KINDOF_PROJECTILE]);
         Player::objects(w, player).any(|obj| Object::isInside(w, obj, area) && !w[obj].isEffectivelyDead() && !Object::isAnyKindOf(w, obj, none))
     })
@@ -437,7 +453,8 @@ pub(crate) fn evaluateSkirmishSpecialPowerIsReady(w: &mut Now, c: &Condition, p:
 }
 pub(crate) fn evaluateSkirmishSupplySourceSafe(w: &mut Now, c: &Condition, p: &[Parameter]) -> bool {
     // Trigger every 2*LOGICFRAMES_PER_SECOND. jba.
-    if let Some(holds) = known(w, c).filter(|_| w.getFrame() <= knownSince(w, c)) {
+    let isDue = if isFirstGame(w) { w.getFrame() & 0x1f == 0x1f } else { w.getFrame() > knownSince(w, c) };
+    if let Some(holds) = known(w, c).filter(|_| !isDue) {
         return holds;
     }
     let until = w.getFrame() + 2 * w.steps();
@@ -682,7 +699,7 @@ fn lastAttack(w: &W, obj: Obj) -> Option<(ObjectID, ThingTemplateRef, Players)> 
 }
 fn isAttackedByType(w: &W, obj: Obj, types: &[AsciiString]) -> bool {
     let Some((id, template, _)) = lastAttack(w, obj) else { return false };
-    if template.is_some() {
+    if template.is_some() && !isFirstGame(w) {
         // New system... we don't care if the attacker is alive or dead... we just want the type right?
         return types.contains(&rules(w).thing(template).m_nameString);
     }

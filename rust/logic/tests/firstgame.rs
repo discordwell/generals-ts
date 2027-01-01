@@ -2,10 +2,11 @@
 
 mod field;
 
-use enums::{AIStateType, CommandSourceType, DisabledType, ModelConditionFlagType, Relationship};
+use enums::*;
 use math::basetype::{Coord3D, RTS};
 use object::*;
 use powers::SpyVisionUpdate;
+use scripts::{Begin, Condition, Parameter, Script, ScriptAction, ScriptEngine, ScriptList};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, W};
@@ -182,5 +183,54 @@ End
         f.until(2, "it folds up", |w| isSeen(w, ModelConditionFlagType::MODELCONDITION_PACKING));
         f.until(10, "it is there", |w| w[gun].getPosition().x < 610.0 && w[w[gun].m_ai.unwrap()].isInState(AIStateType::AI_IDLE));
         assert!(!f.w.ask(|w| AIInterface::isIdle(w, w[gun].m_ai.unwrap())), "{game:?}")
+    }
+}
+
+/// A script that looks only each second finds out how many there are in its first look, and again when somebody comes or goes in the very frame in which it looks or the one before: a fault of the first game, which Zero Hour has mended, and Optimized with it.
+#[test]
+fn a_script_that_looks_seldom_misses_who_comes() {
+    use Parameter_ParameterType as P;
+    RTS::setGenerals(true);
+    for (order, steps) in [(Order::Exact, 30), (Order::Fast(1), 30), (Order::Fast(1), 60)] {
+        let mut rules = Rules::default();
+        let thing = rules.TheThingFactory.put(
+            rules.TheNameKeyGenerator.nameToKey(b"Thing"),
+            ThingTemplate { m_nameString: "Thing".into(), ..Default::default() },
+            false,
+        );
+        let mut w = logic::begin(order, 1, Arc::new(rules.finish(steps)), 2, Arc::new(Threads::new(1)));
+        let word = |kind, int: i32, string: &str| Parameter { m_string: string.into(), m_int: int, ..Parameter::new(kind, int) };
+        let has = Condition {
+            m_conditionType: Condition_ConditionType::PLAYER_HAS_OBJECT_COMPARISON,
+            m_parms: vec![
+                word(P::SIDE, 0, "one"),
+                word(P::COMPARISON, 3, ""), // at least
+                word(P::INT, 1, ""),
+                word(P::OBJECT_TYPE, 0, "Thing"),
+            ],
+            ..Default::default()
+        };
+        let found = ScriptAction { m_actionType: ScriptAction_ScriptActionType::SET_FLAG, m_parms: vec![word(P::FLAG, 0, "found"), word(P::BOOLEAN, 1, "")] };
+        let looks =
+            Script { m_scriptName: "looks".into(), m_condition: vec![vec![has]], m_action: vec![found], m_delayEvaluationSeconds: 1, ..Default::default() };
+        let list = ScriptList { m_firstScript: vec![looks], ..Default::default() };
+        w.put(ScriptEngine::new(Begin { lists: vec![None, Some(list)], playerNames: vec!["".into(), "one".into()], ..Default::default() }));
+        let isFound = |w: &world::World| w.the::<ScriptEngine>().m_flags.iter().any(|it| it.name == *"found" && it.value);
+        let come = |w: &mut world::World| {
+            w.now_nobody(|w| {
+                let team = w[w.the::<PlayerList>().getNthPlayer(1)].m_defaultTeam;
+                TheThingFactory_newObject(w, thing, team);
+            })
+        };
+        // Into the middle of a second, after the first look
+        (0..5 * steps / 2).for_each(|_| logic::update(&mut w));
+        come(&mut w);
+        (0..3 * steps).for_each(|_| logic::update(&mut w));
+        assert_eq!(isFound(&w), order != Order::Exact, "{order:?} at {steps}");
+        (0..3 * steps).for_each(|_| {
+            come(&mut w);
+            logic::update(&mut w)
+        });
+        assert!(isFound(&w), "{order:?} at {steps}: who comes when it looks is")
     }
 }
