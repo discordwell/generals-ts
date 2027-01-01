@@ -67,22 +67,24 @@ fn waits(w: &mut World, player: Idx<Player>) -> String {
         }
     }
     w.now_nobody(|w| {
-        for it in Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER)) {
-            let (Some(work), Some(ai)) = (workOf(w, it), w[it].m_ai) else { continue };
+        for it in
+            Player::objects(w, player).filter(|it| Object::isKindOf(w, *it, KindOfType::KINDOF_DOZER) || Object::isKindOf(w, *it, KindOfType::KINDOF_HARVESTER))
+        {
+            let Some(ai) = w[it].m_ai else { continue };
             let at = w[it].getPosition();
+            let works = workOf(w, it).map_or(Vec::new(), |work| work.m_task.iter().map(|it| it.m_targetObjectID.0).collect());
             // Of a worker: whether he gathers, is told to, and where
             let gathers = Object::getSupplyTruckAI(w, it).map_or(String::new(), |truck| {
                 let (ferries, wants) = (SupplyTruckInterface::isCurrentlyFerryingSupplies(w, truck), SupplyTruckInterface::isForcedIntoWantingState(w, truck));
                 format!(", supplies {ferries} {wants} {}", SupplyTruckInterface::getPreferredDockID(w, truck).0)
             });
             text += &format!(
-                "    {} at {:.0} {:.0}: state {}, works {:?}{}\n",
+                "    {} at {:.0} {:.0} {:.0}: state {}, works {works:?}{gathers}\n",
                 called(w[it].m_template),
                 at.x,
                 at.y,
-                w[ai].getCurrentStateID() as i32,
-                work.m_task.iter().map(|it| it.m_targetObjectID.0).collect::<Vec<_>>(),
-                gathers
+                at.z,
+                w[ai].getCurrentStateID() as i32
             )
         }
     });
@@ -108,7 +110,7 @@ fn scripts(w: &mut World, player: Idx<Player>, word: &str) -> String {
         if script.m_action.len() > 50 {
             continue;
         }
-        let isIt = script.m_action.iter().any(|it| has(&it.m_parms))
+        let isIt = script.m_action.iter().any(|it| has(&it.m_parms) || actionTemplate(it.m_actionType).m_internalName.to_string().contains(word))
             || script.m_condition.iter().flatten().any(|it| has(&it.m_parms))
             || text::shown(&script.m_scriptName).contains(word);
         if !isIt {
@@ -140,7 +142,9 @@ pub fn battle(mut w: World, last: u32, every: u32, isLong: bool, word: Option<&s
     let all: Vec<Idx<Player>> = w.the::<PlayerList>().m_players.iter().copied().filter(|it| w[*it].m_isSkirmishAI).collect();
     let mut who = Players::NONE;
     all.iter().for_each(|it| who.set(w[*it].m_playerIndex, true));
-    w.the_mut::<VictoryConditions>().m_players = who;
+    // As a skirmish begins: whoever has no building any more has lost.
+    let victory = w.the_mut::<VictoryConditions>();
+    (victory.m_players, victory.m_victoryConditions) = (who, VictoryType::VICTORY_NOBUILDINGS.0);
     let (start, first) = (Instant::now(), w.frame);
     let inFrame = w.steps() / 30;
     while w.frame < last * inFrame {

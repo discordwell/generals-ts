@@ -2,7 +2,7 @@
  * Computer players fight, in the engine in TypeScript and in the one in Rust, from the same moment, and a line for each minute says how each of them stands: money, power, buildings, units. Battles are not the same in both,
  * since the Rust engine plays them in its fast order; as a whole they have to be alike.
  *
- *   node judge/rustbattle.ts <folder of Zero Hour, with Generals in ZH_Generals> --map 3 [--levels EE] [--sides 2,3] [--seed 1] [--cash 10000] [--last 54000] [--every 1800] [--long] [--exact] [--only rust|ts]
+ *   node judge/rustbattle.ts <folder of Zero Hour, with Generals in ZH_Generals> --map 3 [--levels EE] [--sides 2,3] [--seed 1] [--cash 10000] [--last 54000] [--every 1800] [--long] [--exact] [--only rust|ts] [--scripts WORD]
  *   node judge/rustbattle.ts <folder of Zero Hour> --many 1-40 [--jobs 4] [--levels EE] [--last 54000] [--only rust] [--exact] [--steps 60]      so many battles on the maps for two, and what both engines have in the middle: who wins, after how long, and
  *                                                                                                                         what stands after 5, 10, 20 minutes and at the end
  *
@@ -22,7 +22,7 @@ import { start as begin } from './start.ts'
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
   map: { type: 'string', default: '1' }, levels: { type: 'string', default: 'EE' }, sides: { type: 'string', default: '2,3' }, seed: { type: 'string', default: '1' }, cash: { type: 'string', default: '10000' },
   last: { type: 'string', default: '54000' }, every: { type: 'string', default: '1800' }, long: { type: 'boolean', default: false }, exact: { type: 'boolean', default: false }, only: { type: 'string' },
-  many: { type: 'string' }, jobs: { type: 'string', default: '4' }, steps: { type: 'string', default: '30' },
+  many: { type: 'string' }, jobs: { type: 'string', default: '4' }, steps: { type: 'string', default: '30' }, scripts: { type: 'string' },
 } })
 const game = resolve(positionals[0] ?? (() => { throw new Error('usage: node judge/rustbattle.ts <folder of Zero Hour> --map 3') })())
 const last = Number(values.last), every = Number(values.every)
@@ -43,10 +43,11 @@ function has(player: Player): string {
   }, null)
   const lines = [`    ${[...all].sort(([a], [b]) => a < b ? -1 : 1).map(([name, count]) => `${count} ${name}`).join(', ')}`]
   player.iterateObjects(it => {
-    const dozer = it.getAI()?.getDozerAIInterface()
-    if (!dozer) return
-    const { x, y } = it.getPosition()!, works = [DozerTask.DOZER_TASK_BUILD, DozerTask.DOZER_TASK_REPAIR, DozerTask.DOZER_TASK_FORTIFY].map(task => dozer.getTaskTarget(task))
-    lines.push(`    ${it.getTemplate()!.getName()} at ${x.toFixed(0)} ${y.toFixed(0)}: state ${it.getAI()!.getAIStateType()}, works [${works.join(', ')}]`)
+    const ai = it.getAI(), dozer = ai?.getDozerAIInterface(), truck = ai?.getSupplyTruckAIInterface()
+    if (!ai || !dozer && !truck) return
+    const { x, y, z } = it.getPosition()!, works = dozer ? [DozerTask.DOZER_TASK_BUILD, DozerTask.DOZER_TASK_REPAIR, DozerTask.DOZER_TASK_FORTIFY].map(task => dozer.getTaskTarget(task)) : []
+    const gathers = truck ? `, supplies ${truck.isCurrentlyFerryingSupplies()} ${truck.isForcedIntoWantingState()} ${truck.getPreferredDockID()}` : ''
+    lines.push(`    ${it.getTemplate()!.getName()} at ${x.toFixed(0)} ${y.toFixed(0)} ${z.toFixed(0)}: state ${ai.getAIStateType()}, works [${works.join(', ')}]${gathers}`)
   }, null)
   return lines.join('\n')
 }
@@ -76,7 +77,7 @@ function play(start: string, folder: string, goesOn: boolean): string[] {
   }
 }
 function rust(folder: string): string[] {
-  const words = ['run', 'saves', 'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `last=${last}`, `every=${every}`, ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : [], `steps=${values.steps}`]
+  const words = ['run', 'saves', 'battle', join(folder, 'begin.sav'), `beside=${join(folder, 'beside')}`, `last=${last}`, `every=${every}`, ...values.long ? ['long=yes'] : [], ...values.exact ? ['order=exact'] : [], `steps=${values.steps}`, ...values.scripts ? [`scripts=${values.scripts}`] : []]
   const text = execFileSync(join(import.meta.dirname, '../rust/x'), words, { env: { ...process.env, ZEROHOUR: game, GENERALS: join(game, 'ZH_Generals') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 })
   return text.trimEnd().split('\n')
 }
