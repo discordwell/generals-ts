@@ -18,6 +18,7 @@
  * --turns, --parts, --holes and --deeds leave parts of the engine out, to compare one that is not whole yet: judge/holes.ts.
  * --trace <file> writes each script that is asked and what it says, and each action that is done: judge/rustscripts.ts.
  * --rust 4 lets the engine in Rust play, with four threads, as ?rust does in a page: after `rust/x wasm web`. Of a recording of its own it says whether all checksums came out again. --game FILE keeps the game for `rust/x run line again FILE`.
+ * --income <file> counts what each army lives on besides its supplies: judge/income.ts.
  * --beside <file> writes what a saved game that is loaded does not say of its map: src/rust/beside.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -29,6 +30,7 @@ import type { RustLogic } from '../src/rust/logic.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { XferJudge } from './dump.ts'
 import { makeHoles } from './holes.ts'
+import { Income } from './income.ts'
 import { mountMaps } from './maps.ts'
 import { Speed } from './speed.ts'
 import { runScript, scriptsRun, traceScripts } from './scripts.ts'
@@ -37,7 +39,7 @@ import { giveView, updateView, viewState } from './view.ts'
 
 const { values, positionals } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean' }, maps: { type: 'string' }, 'user-maps': { type: 'string' }, sums: { type: 'string' }, dump: { type: 'string' }, detail: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, last: { type: 'string' }, fault: { type: 'string' },
   start: { type: 'string' }, save: { type: 'string' }, to: { type: 'string' }, record: { type: 'string' }, client: { type: 'boolean' }, 'client-draws': { type: 'boolean' }, view: { type: 'boolean' }, orders: { type: 'string' }, scripts: { type: 'string' }, speed: { type: 'string' }, profile: { type: 'string' }, slow: { type: 'string' },
-  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' }, trace: { type: 'string' }, rust: { type: 'string' }, game: { type: 'string' } } })
+  turns: { type: 'string' }, parts: { type: 'string' }, holes: { type: 'string' }, deeds: { type: 'string' }, beside: { type: 'string' }, trace: { type: 'string' }, rust: { type: 'string' }, game: { type: 'string' }, income: { type: 'string' } } })
 const [game, recording] = positionals
 const what = values.start ?? (recording ? `replay ${recording}` : '')
 if (!game || !what) throw new Error('usage: node judge/port.ts <folder of Zero Hour> <recording.rep> | --start "<what>" [--dump file] [--detail 77-79] [--every 30] [--from 70] [--last 100]')
@@ -81,6 +83,7 @@ if (values.trace) { const write = textFile(values.trace); traceScripts(line => w
 const sums = values.sums === '-' ? (line: string) => void process.stdout.write(line) : values.sums ? textFile(values.sums) : undefined
 const speed = values.speed ? new Speed(Number(values.speed), values.profile, values.slow) : null
 const last = Number(values.last ?? Infinity)
+const income = values.income ? new Income(textFile(values.income)) : null
 // A planted fault, as the judge's GENERALS_JUDGE_FAULT: "77 draw" draws once more, "77 move 146" moves an object a little.
 const [when, fault, id] = (values.fault ?? '').split(' ')
 function plantFault(): void {
@@ -137,6 +140,7 @@ try {
     const frame = G.TheGameLogic!.getFrame()
     if (fault && frame === Number(when)) plantFault()
     dump?.frame()
+    income?.frame()
     if (sums && G.TheGameInfo && (frame - 1) % G.TheGameInfo.getCRCInterval() === 0) sums(`${frame - 1} ${(G.TheGameLogic!.m_CRC >>> 0).toString(16)}\n`)
     frames++
     if (saves.delete(frame)) save(frame)

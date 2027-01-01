@@ -48,6 +48,7 @@ With [Node](https://nodejs.org) 24 and [pnpm](https://pnpm.io), and `pnpm instal
 | `node tools/film.ts` | makes a film out of matches that were played ([film.md](film.md)) |
 | `node tools/loading.ts FOLDER --map NAME` | says where the time goes from the click on Start to the first picture |
 | `node judge/port.ts FOLDER recording.rep` | plays a recording without a screen |
+| `node judge/port.ts FOLDER recording.rep --income FILE` | counts meanwhile what each army lives on besides its supplies, how it guards that and who attacks it: `judge/income.ts` |
 
 FOLDER is your own copy of the game. The head of each program says what else it can do.
 
