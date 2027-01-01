@@ -2,7 +2,7 @@
 
 import {
   type AABoxClass, Animatable3DObjClass_SINGLE_ANIM, Crate, type Drawable, type DrawableInfo, G, type LightClass, LightClass_LightType, type Line3DClass, ObjectShroudStatus, type ParticleSystem, ref,
-  type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, WW3D,
+  type RenderObjClass, type Rows, type RTS3DScene, type SegmentedLineClass, ShaderClass, type SnowManager, shownColor, shroudStatusOf, Stage, type TextureClass, TextureClass as Texture, Vector3, type W3DDynamicLight, W3DVolumetricShadow, WW3D,
   type HAnimClass, type ThingTemplate,
 } from '../engine/all.ts'
 import type { Recorder, Texture as Recorded } from './d3d8record.ts'
@@ -21,6 +21,9 @@ const SHROUD = 0xffffffff
 
 const [inner, outer] = [ref(0), ref(0)]
 const colour = new Vector3(), ambient = new Vector3(), place = new Vector3()
+
+/** Whoever draws a model with the engine's own code moves its animation on, and so does a shadow that may reach into the picture. A soldier a little beside it stands still, and comes into it with the first frame of his walk. */
+export const movesOn = (robj: Pick<RenderObjClass, 'Is_Really_Visible' | 'Own_Shadow'>): boolean => robj.Is_Really_Visible() || robj.Own_Shadow instanceof W3DVolumetricShadow
 
 /** What water mirrors is drawn by the engine itself. */
 const isMirror = (): boolean => ShaderClass.Is_Backface_Culling_Inverted()
@@ -96,8 +99,7 @@ export class CrateRows implements Rows {
     for (const robj of taken) {
       const shown = this.look(robj, player)
       if (!shown) continue
-      // Whoever draws a model with the engine's own code moves its animation on.
-      ;(robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
+      if (movesOn(robj)) (robj as unknown as { Progress_Unseen?(): void }).Progress_Unseen?.()
       const known = robj.Crate_Model as Known, draw = (robj.Get_User_Data() as DrawableInfo).m_drawable
       writer.add(robj, known, robj.Get_Number(), shown, draw)
       if (draw && Crate.lender) {

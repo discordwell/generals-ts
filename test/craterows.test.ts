@@ -2,11 +2,11 @@
 // it gave up, and the engine drew the whole game by itself.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { HAnimClass, RenderObjClass } from '../src/engine/all.ts'
+import { type HAnimClass, type RenderObjClass, W3DProjectedShadow, W3DVolumetricShadow } from '../src/engine/all.ts'
 import type { Recorder } from '../src/browser/d3d8record.ts'
 import { TELL } from '../src/browser/d3d8tape.ts'
 import { fits } from '../src/browser/cratemodels.ts'
-import { CrateRows } from '../src/browser/rows.ts'
+import { CrateRows, movesOn } from '../src/browser/rows.ts'
 
 test('a crate that has begun anew is told no animation of a model that it has learnt before', () => {
   const told: number[] = []
@@ -22,4 +22,11 @@ test('a rider is none of our men, and our vehicles ask for no soldier', () => {
   const own = { address: 'rebel.glb', men: 'men.glb', treads: [] }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
   assert.ok(fits(own, soldier) && !fits(own, bike) && !fits(own, null))
   assert.ok(fits({ address: 'tank.glb', men: null, treads: [] }, bike))
+})
+
+// The crate is told of whoever stands up to 80 steps beside the picture. All of them walked on there, and asked chance for their next movement at other times than in the original: a minute later dust and smoke were others.
+test('who is beside the picture does not walk on, unless his shadow may reach into it', () => {
+  const beside = (shadow: object | null, isSeen = false) => movesOn({ Is_Really_Visible: () => isSeen, Own_Shadow: shadow } as unknown as RenderObjClass)
+  const [spot, volume] = [W3DProjectedShadow, W3DVolumetricShadow].map(kind => Object.create(kind.prototype) as object) as [object, object]
+  assert.deepEqual([beside(null), beside(spot), beside(volume), beside(spot, true)], [false, false, true, true])
 })
