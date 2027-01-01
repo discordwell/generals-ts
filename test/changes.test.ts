@@ -136,6 +136,10 @@ test('a short list cannot fill the memory of everybody in a room', () => {
   const modules = (count: number): string => Array.from({ length: count }, (_, i) => `|#*Soldier*AutoHealBehavior*t${i}`).join('')
   assert.deepEqual([whyNot(`B1*a*1${modules(3)}`), whyNot(`B1*a*1${modules(1000)}`)?.slice(0, 16)], [null, 'no set says this'])
   assert.match(whyNot('B1*a*1|+*Object*A*Soldier|+*Object*B*A')!, /^no set says this: \+ Object B A/)
+  // A recording or a saved game brings its list without a room that has looked at it.
+  const before = counts()
+  for (const list of [`B1*a*1${modules(1000)}`, 'B1*a*1|+*Object*A*Soldier|+*Object*B*A', 'B1*a*1|army*A*ffffff|script*Pack.a**called|if*CONDITION_TRUE|do*CALL_SUBROUTINE*Pack.a']) assert.throws(() => applyChanges(list), /nobody could play/)
+  assert.deepEqual(counts(), before)
 })
 
 test('an entry with a new thing means that one alone, whoever else has its name', () => {

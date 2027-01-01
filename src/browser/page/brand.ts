@@ -1,7 +1,7 @@
 // The start page as the game of a pack: its picture, logo, name, sentence and colours, what it weighs, who has made it and on what it builds. Without a pack this file does nothing, and the page is as it always was.
 // 2026-12-31: the sentence of Electronic Arts stands at the top of every page, in its words, also here. Nothing of a pack comes before it, and its colours are checked so that it can be read (src/packs/brand.ts).
 
-import { homeOf, isAddress, type Shelf, type Version, weightOf } from '../../packs/address.ts'
+import { homeOf, isAddress, madeBy, type Shelf, type Version, weightOf } from '../../packs/address.ts'
 import { type Colors, inkOn } from '../../packs/brand.ts'
 import { pictureSize } from '../../formats/picturesize.ts'
 import { PICTURE } from '../../packs/assets.ts'
@@ -41,9 +41,6 @@ export function pictureFor(bytes: Bytes | null | undefined): HTMLImageElement | 
   image.addEventListener('error', () => image.remove(), { once: true })
   return image
 }
-
-/** Who has made it, and on what it builds */
-export const madeBy = ({ author, on, for: game }: Pick<Shelf, 'author' | 'on' | 'for'>, version: string): string => `${version} by ${author}, on ${on === '' ? '' : `${on}, on `}${game === 'both' ? 'Generals / Zero Hour' : game}`
 
 function paint(start: HTMLElement, { mark, ink, back }: Colors): void {
   for (const [name, color] of Object.entries({ mark, ink, back, on: inkOn(mark) })) start.style.setProperty(`--${name}`, color)
@@ -129,7 +126,7 @@ export class PackPage {
     const made = document.createElement('span'), home = isAddress(address) && !address.startsWith('examples/') ? Object.assign(document.createElement('a'), { href: homeOf(address), target: '_blank', rel: 'noopener noreferrer' }) : document.createElement('span')
     made.className = 'made'
     home.textContent = shelf.name
-    made.append(home, ` ${madeBy(shelf, version.version)}.`)
+    made.append(home, ` ${madeBy(shelf, version.version, this.address)}.`)
     start.querySelector('footer')!.prepend(made)
     start.classList.add('brand')
     this.added.push(style, says, made)

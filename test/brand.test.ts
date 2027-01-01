@@ -5,7 +5,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import { pictureSize } from '../src/formats/picturesize.ts'
 import { sha256 } from '../src/formats/sha256.ts'
-import { isAddress, readShelf, SHELF, shelve } from '../src/packs/address.ts'
+import { isAddress, madeBy, readShelf, SHELF, shelve } from '../src/packs/address.ts'
 import { isAsset, mayLook } from '../src/packs/assets.ts'
 import { contrast, NO_BRAND, ownName, readBrand, USUAL } from '../src/packs/brand.ts'
 import { readJson5 } from '../src/packs/json5.ts'
@@ -96,4 +96,11 @@ test('a name that only looks like that of Electronic Arts is theirs too, and oth
 test('a word of a stranger stays within its line', () => {
   equal(tidy(`\u202Ea\u0000b\n\n c\uD800 Z${'\u0301'.repeat(50)}!`), `a b c Ź\u0301\u0301!`.normalize('NFD'))
   equal(tidy('Ärger 🧙 नमस्ते'), 'Ärger 🧙 नमस्ते')
+})
+
+test('whatever author a pack names, its address stands beside him', () => {
+  const pack = { author: 'somebody well known', on: '', for: 'Zero Hour' }
+  equal(madeBy(pack, '1.2', 'some-body/wizard.wars'), '1.2 by somebody well known, from github.com/some-body/wizard.wars, on Zero Hour')
+  equal(madeBy(pack, '1', 'examples/wizards'), '1 by somebody well known, on Zero Hour')
+  equal(madeBy(pack, '1', 'mine'), '1 by somebody well known, on Zero Hour')
 })

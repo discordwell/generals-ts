@@ -1,7 +1,7 @@
 // A list of changes that came from somebody else: whether a set could say each of its lines, with numbers between the same ends. So whoever has made it by hand can do no more with it than whoever writes a set, and nothing that
 // src/packs/differences.ts does not say to those who are asked to play with it: a button that is gone, a soldier under another's name.
 
-import { applyChanges, type Change, type Changes, type EventLine, G, isEventWord, type Kind, readChanges, withRulesOfFiles } from '../engine/all.ts'
+import { applyChanges, type Change, type Changes, type EventLine, G, isEventWord, type Kind, MOST_MODULES, readChanges, withRulesOfFiles } from '../engine/all.ts'
 import { mayLook } from './assets.ts'
 import { SPELLS } from './births.ts'
 import { blockOfClass, scienceInfo } from './cells.ts'
@@ -42,8 +42,6 @@ const WORDS: Partial<Record<Kind, Record<string, RegExp | Kind>>> = {
 }
 const PREREQUISITES = /^((Object = [\w.\- ]{1,20000}|Science = [\w.\-]{1,120})(,(?!$)|$)){0,20}$/
 const SIZE: Field = { name: 'size', says: '', unit: '', least: 0.2, most: 5, places: [{ ini: 'Scale', form: 'number' }] }
-/** So many modules a list gives one thing: each block once, and a spell for each place of a bar. */
-const MOST_MODULES = 20
 
 type Line = Extract<Change, { does: '=' }>
 class Check {

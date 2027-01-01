@@ -70,6 +70,9 @@ export function readShelf(text: string): Shelf {
 }
 export const writeShelf = (shelf: Shelf): string => `${JSON.stringify({ ...shelf, logo: shelf.logo ?? undefined, title: shelf.title ?? undefined, on: shelf.on || undefined }, null, 2)}\n`
 
+/** Who has made it, where it lies, and on what it builds. Anybody can write any author into his pack, and the address is the one thing that nobody else can have. */
+export const madeBy = ({ author, on, for: game }: Pick<Shelf, 'author' | 'on' | 'for'>, version: string, address: string): string => `${version} by ${author}${isAddress(address) && !address.startsWith('examples/') ? `, from github.com/${address}` : ''}, on ${on === '' ? '' : `${on}, on `}${game === 'both' ? 'Generals / Zero Hour' : game}`
+
 /** "4.2 MB" */
 export const weightOf = (size: number): string => (size < 950_000 ? `${Math.max(1, Math.round(size / 1000))} KB` : `${(size / 1e6).toFixed(1)} MB`)
 

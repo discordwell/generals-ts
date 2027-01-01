@@ -6,6 +6,7 @@ import {
   forgetKinds, EVENT_WORDS, type EventLine, Events, isEventWord,
 } from './all.ts'
 import { PACK_ADDRESS, type PackMark } from './packmark.ts'
+import { noEvents } from '../packs/deeds.ts'
 
 export const KINDS = ['Object', 'Weapon', 'Armor', 'Locomotor', 'SpecialPower', 'Upgrade', 'Science', 'CommandButton', 'CommandSet'] as const
 /** What has numbers of its own, by the word with which its block begins in a file */
@@ -407,6 +408,26 @@ function changeOne(change: Change, pack: PackMark | null): void {
   }
 }
 
+/** So many modules a list gives one thing: each block once, and a spell for each place of a bar. */
+export const MOST_MODULES = 20
+/**
+ * What no set says and what would fill the memory or never end: a hundred modules for one thing and a copy of a copy of that, a script that calls itself. Recordings and saved games come from strangers too, and nobody has looked at their
+ * lists as closely as a room does (src/packs/check.ts). rust/rules/src/changes.rs refuses the same.
+ */
+function isModest({ all }: Changes): boolean {
+  const made = new Set<string>(), modules = new Map<string, number>()
+  for (const change of all) {
+    if (change.does === '+') {
+      made.add(`${change.kind} ${change.name}`)
+      if (made.has(`${change.kind} ${change.like}`)) return false
+    } else if (change.does === '#') {
+      const count = (modules.get(change.thing) ?? 0) + 1
+      modules.set(change.thing, count)
+      if (count > MOST_MODULES) return false
+    }
+  }
+  return noEvents(all.filter((change): change is EventLine => isEventWord(change.does))) === null
+}
 /** The changes of a game, over the files and the map, or with '' back to what these say. An error says which one cannot be, and nothing of it is there then. */
 export function applyChanges(list: string): void {
   for (const back of undo.reverse()) back()
@@ -419,6 +440,7 @@ export function applyChanges(list: string): void {
   if (list === '') return
   const changes = readChanges(list)
   if (!changes) throw new Error('INI_INVALID_DATA: a list of changes that this program does not know')
+  if (!isModest(changes)) throw new Error('INI_INVALID_DATA: a list of changes that nobody could play')
   undo.push(() => G.TheGameText!.m_ownStrings.clear())
   const quiet = changes.pack ? Looks.begin?.(changes.pack) : null
   if (quiet) undo.push(quiet)
