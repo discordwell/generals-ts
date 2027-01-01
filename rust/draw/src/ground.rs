@@ -108,7 +108,7 @@ impl Sun {
 type Picture = u32;
 
 /// `first`, `second`, how much of the second one there is at each corner (below left, below right, above right, above left), and whether the cell is cut from below right to above left. Behind that bit, from the 8th and the
-/// 16th on, the classes of both in enhance_ground.rs.
+/// 16th on, the classes of both in enhance_ground.rs, and around them what its `join` adds.
 type Cell = [u32; 4];
 
 #[repr(C)]
@@ -191,6 +191,10 @@ pub struct Ground {
     pub corners: u32,
     /// `Cell`s
     pub cells: u32,
+    /// The same for `enhance_ground::join`, all third pictures, and which cells it has not seen yet as they are
+    own_cells: Vec<Cell>,
+    own_thirds: Vec<Third>,
+    apart: Option<Rect>,
     stretched: Table,
     /// What is in it
     places: Vec<[f32; 4]>,
@@ -283,6 +287,9 @@ impl Ground {
             changed: None,
             corners,
             cells,
+            own_cells: vec![[0; 4]; ((columns - 1) * (rows - 1)) as usize],
+            own_thirds: Vec::new(),
+            apart: None,
             stretched,
             places: Vec::new(),
             pieces: vec![([0; 2], None); ((columns - 1).div_ceil(PIECE) * (rows - 1).div_ceil(PIECE)) as usize],
@@ -321,6 +328,11 @@ impl Ground {
         for cell in &mut cells {
             cell[3] = cell[3] & 1 | self.class_of(cell[0]) << 8 | self.class_of(cell[1]) << 16;
         }
+        for (row, cells) in (below..above).zip(cells.chunks_exact(width as usize)) {
+            let at = (row * (columns - 1) + left) as usize;
+            self.own_cells[at..at + width as usize].copy_from_slice(cells);
+        }
+        self.apart = join(self.apart, [left.saturating_sub(1), below.saturating_sub(1), (right + 1).min(columns - 1), (above + 1).min(rows - 1)]);
         gl::bind_texture(gl::TEXTURE_2D, self.cells);
         gl::fill_texture(gl::TEXTURE_2D, 0, left, below, 0, width, height, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(&cells[..]));
 
@@ -378,7 +390,30 @@ impl Ground {
         gl::bind_buffer(gl::ARRAY_BUFFER, self.thirds_buffer);
         gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&thirds[..]) as u32, gl::STATIC_DRAW);
         gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &thirds);
+        let kinds = |thirds: &[Third]| thirds.iter().map(|third| [third.place, third.alpha, third.is_flipped >> 8]).collect::<Vec<_>>();
+        if kinds(&thirds) != kinds(&self.own_thirds) {
+            self.apart = Some([0, 0, self.head.columns - 1, self.head.rows - 1]);
+        }
+        self.own_thirds = thirds;
         Some(())
+    }
+
+    /// Lets kinds of ground go over into each other where the map has them side by side: `enhance_ground::join`.
+    fn join_kinds(&mut self) {
+        let Some([left, below, right, above]) = self.apart.take() else { return };
+        let columns = self.head.columns - 1;
+        let (starts, thirds) = (&self.thirds, &self.own_thirds);
+        let third = |column: u32, row: u32| {
+            let own = &thirds[starts[row as usize] as usize..starts[row as usize + 1] as usize];
+            let at = own.binary_search_by_key(&column, |third| third.place & 0xffff).ok()?;
+            Some([own[at].is_flipped >> 8, own[at].alpha])
+        };
+        enhance_ground::join(&mut self.own_cells, third, &self.own, [columns, self.head.rows - 1], [left, below, right, above]);
+        gl::bind_texture(gl::TEXTURE_2D, self.cells);
+        for row in below..above {
+            let cells = &self.own_cells[(row * columns + left) as usize..(row * columns + right) as usize];
+            gl::fill_texture(gl::TEXTURE_2D, 0, left, row, 0, right - left, 1, gl::RGBA_INTEGER, gl::UNSIGNED_INT, cells.as_ptr().cast(), size_of_val(cells));
+        }
     }
 
     /// Of which tile it is a part
@@ -591,6 +626,10 @@ impl Ground {
     pub fn draw(&mut self, part: Part, turn: &Turn, lights: &[Light], enhance: Enhance) {
         gl::active_texture(gl::TEXTURE0 + CORNERS);
         self.send_changed();
+        let is_own = part != Part::Bare && self.own.is_on(enhance);
+        if is_own {
+            self.join_kinds();
+        }
         self.look(&turn.camera);
         let thirds = self.thirds[self.rows_seen.start as usize]..self.thirds[self.rows_seen.end as usize];
         let count = if part == Part::Thirds { thirds.len() } else { self.list.len() } as u32;
@@ -600,7 +639,6 @@ impl Ground {
         self.bind_tables();
         let thrown = turn.count.min(2);
         let is_fine = enhance.has(FINE, Without::Ground) && part != Part::Bare;
-        let is_own = part != Part::Bare && self.own.is_on(enhance);
         if is_own {
             self.own.bind();
         }
@@ -770,7 +808,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     );
     let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
     let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
-    let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::VERTEX_HEAD);
+    let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::vertex_head());
     let pixel = PIXEL.replace("OURS_HEAD", enhance_ground::PIXEL).replace("OURS", &enhance_ground::PIXEL_COLOUR.replace("DEEP", enhance_light::DEEP_GROUND));
     let number = gl::program(&vertex, &format!("{head}{}{}{pixel}", between("in"), if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() }));
     gl::use_program(number);
@@ -963,7 +1001,7 @@ void main() {
     ivec2 at = cell + ivec2(there);
     Lit lit = litAt(at, vec3((vec2(at) - land.x) * land.y, heightAt(at) * land.z));
     float share = mix(parts[k], even[k], isSmooth);
-    colour += vec4(share * lit.colour, parts[k] * float((look.z >> (8 * k)) & 255u) / 255.);
+    colour += vec4(share * lit.colour, parts[k] * shareAt(look, k));
 #ifdef FINE
     shone += share * lit.shone;
 #endif
@@ -975,7 +1013,7 @@ void main() {
 #else
   pictures = vec4(pictureAt(look.x, corner, above), pictureAt(look.y, corner, above));
   Lit lit = litAt(at, where);
-  colour = vec4(lit.colour, float((look.z >> (8 * corner)) & 255u) / 255.);
+  colour = vec4(lit.colour, shareAt(look, corner));
 #ifdef FINE
   shone = lit.shone;
 #endif

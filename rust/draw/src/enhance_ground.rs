@@ -14,6 +14,8 @@ use crate::store::Table;
 
 /// Of the texture with all tiles, in squares of 4 by 4 points: no tile begins or ends inside of one.
 const SQUARE: u32 = 4;
+/// So many points of it lie on a cell.
+const CELL: u32 = 32;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
 const ROW: u32 = 3;
@@ -36,7 +38,7 @@ struct Class {
     /// Where it lies in the texture with all of them, and how large it is
     place: [u32; 2],
     size: u32,
-    /// `Kind` by its number, or more than there are: we have none like it
+    /// `Kind` by its number, or more than there are: we have none like it. `LAID` if men have laid it
     kind: u32,
     middle: [f32; 3],
     /// How far its grain usually goes from the middle, as a part of it
@@ -48,9 +50,88 @@ struct Class {
 }
 impl Plain for Class {}
 
+/// src/browser/owngrounds.ts says it of those that are not ours.
+const LAID: u32 = 0xff;
+
 /// It has one colour and, in patches, another one.
 fn is_patchy(kind: Kind) -> bool {
     kind == Kind::Tufts
+}
+
+/// A cell of ground.rs. Maps have cells of two kinds beside each other that do not go over into each other: in the game's tiles nobody sees it, in ours it is a cut. So a cell that has one kind gets a second one from its
+/// neighbours, unless men have laid one of them, which ends where it ends; and for each corner how many quarters of it, in bits of its last number that are free: from these on, three for each.
+const QUARTERS: [u32; 4] = [1, 4, 24, 27];
+type Cell = [u32; 4];
+/// One and two of `classes` in a cell's last number
+const FIRST: u32 = 8;
+const SECOND: u32 = 16;
+/// How far a corner of a cell lies from the corner below left, by its number
+const AWAY: [[u32; 2]; 4] = [[0, 0], [1, 0], [1, 1], [0, 1]];
+
+/// How much of each class there is somewhere. Three for each of four cells at most
+type Shares = [(u32, f32); 12];
+fn add(shares: &mut Shares, class: u32, much: f32) {
+    if much > 0.0
+        && let Some(own) = shares.iter_mut().find(|own| own.0 == class || own.1 == 0.0)
+    {
+        *own = (class, own.1 + much);
+    }
+}
+fn share_of(shares: &Shares, class: u32) -> f32 {
+    shares.iter().filter(|own| own.0 == class).map(|own| own.1).sum()
+}
+
+/// What the cells have at the corner below left of the cell `column`, `row`: on average those that go over into another kind, for they are as the map's maker wanted them, and only where there are none, all.
+fn shares_at(cells: &[Cell], third: &impl Fn(u32, u32) -> Option<[u32; 2]>, [columns, rows]: [u32; 2], [column, row]: [u32; 2]) -> Shares {
+    let mut both = [Shares::default(); 2];
+    for (corner, [right, up]) in AWAY.into_iter().enumerate() {
+        let (Some(x), Some(y)) = (column.checked_sub(right), row.checked_sub(up)) else { continue };
+        if x >= columns || y >= rows {
+            continue;
+        }
+        let [_, _, covers, last] = cells[(y * columns + x) as usize];
+        let much = |covers: u32| (covers >> (8 * corner) & 255) as f32 / 255.0;
+        let third = third(x, y);
+        let [upper, top] = [much(covers), third.map_or(0.0, |[_, covers]| much(covers))];
+        let to = &mut both[(covers != 0 || third.is_some()) as usize];
+        add(to, last >> FIRST & 255, (1.0 - upper) * (1.0 - top));
+        add(to, last >> SECOND & 255, upper * (1.0 - top));
+        add(to, third.map_or(0, |[class, _]| class), top);
+    }
+    both[(share_of(&both[1], 0) < both[1].iter().map(|own| own.1).sum()) as usize]
+}
+
+/// Gives the cells from `left`, `below` up to `right`, `above`, without these, their second kind. `third` says of a cell with a third picture its class and how much of it there is at each corner.
+pub fn join(cells: &mut [Cell], third: impl Fn(u32, u32) -> Option<[u32; 2]>, own: &Own, size: [u32; 2], [left, below, right, above]: [u32; 4]) {
+    for row in below..above {
+        for column in left..right {
+            let at = (row * size[0] + column) as usize;
+            let [_, _, covers, last] = cells[at];
+            let first = last >> FIRST & 255;
+            if covers != 0 || !own.goes_over(first) || third(column, row).is_some() {
+                continue;
+            }
+            let is_as_this = |cell: &Cell| cell[2] == 0 && cell[3] >> FIRST & 255 == first;
+            let around = |from: u32, size: u32| from.saturating_sub(1) as usize..(from + 2).min(size) as usize;
+            if around(row, size[1]).all(|row| cells[row * size[0] as usize..][around(column, size[0])].iter().all(is_as_this)) {
+                continue;
+            }
+            let corners = AWAY.map(|[right, up]| shares_at(cells, &third, size, [column + right, row + up]));
+            let mut all = Shares::default();
+            corners.iter().flatten().filter(|share| share.0 != first && own.goes_over(share.0)).for_each(|share| add(&mut all, share.0, share.1));
+            let second = all.iter().fold((0, 0.0), |most, own| if own.1 > most.1 { *own } else { most }).0;
+            let mut now = last & (1 | 255 << FIRST);
+            if second != 0 {
+                cells[at][1] = own.tile_at(second, column, row);
+                now |= second << SECOND;
+                for (shares, bit) in corners.iter().zip(QUARTERS) {
+                    let [one, two] = [first, second].map(|class| share_of(shares, class));
+                    now |= if two > 0.0 { (4.0 * two / (one + two)).round() as u32 } else { 0 } << bit;
+                }
+            }
+            cells[at][3] = now;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -77,7 +158,7 @@ impl Own {
         let count = from.word()? as usize;
         self.classes = from.rows::<Class>(count.min(255))?.to_vec();
         self.whose = vec![0; (ACROSS * ACROSS * 2) as usize];
-        for (number, class) in self.classes.iter().enumerate().filter(|(_, class)| (class.kind as usize) < KINDS.len()) {
+        for (number, class) in self.classes.iter().enumerate().filter(|(_, class)| class.size > 0) {
             let [column, row] = class.place.map(|k| k / SQUARE);
             let size = class.size / SQUARE;
             for row in row..row + size {
@@ -89,7 +170,22 @@ impl Own {
         Some(())
     }
 
-    /// The class of the tile that lies at this point of the texture, 0 if we have none like it
+    fn class(&self, number: u32) -> Option<&Class> {
+        self.classes.get((number as usize).checked_sub(1)?)
+    }
+
+    /// Whether it has no edge of its own where it ends. 0 is no class.
+    fn goes_over(&self, number: u32) -> bool {
+        self.class(number).is_some_and(|class| class.kind != LAID && !matches!(KINDS.get(class.kind as usize), Some(Kind::Concrete | Kind::Asphalt)))
+    }
+
+    /// Which part of its tile lies on a cell: its place in the texture, as a `Picture` of ground.rs. A tile goes on over several cells, from left to right and from below.
+    fn tile_at(&self, number: u32, column: u32, row: u32) -> u32 {
+        let Some(Class { place: [left, top], size, .. }) = self.class(number) else { return 0 };
+        (left + column * CELL % size) | (top + size - CELL - row * CELL % size) << 16
+    }
+
+    /// The class of the tile that lies at this point of the texture, 0 if it is none
     pub fn class_at(&self, column: u32, row: u32) -> u32 {
         self.whose.get((row / SQUARE * ACROSS + column / SQUARE) as usize).map_or(0, |&class| class as u32)
     }
@@ -123,14 +219,17 @@ impl Own {
         let rows: Vec<[f32; 4]> = self
             .classes
             .iter()
-            .flat_map(|class| {
+            .enumerate()
+            .flat_map(|(number, class)| {
                 let [r, g, b] = class.middle;
                 let [u, v, w] = class.tone;
-                let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else { return [[-1.0; 4]; 3] };
+                let Some((kind, layer)) = KINDS.get(class.kind as usize).and_then(|&kind| Some((kind, self.layer(kind)?))) else {
+                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4]];
+                };
                 // Patches are either of the one colour or of the other. Other grounds have one colour, and go only a little way from the other one.
                 let back = if is_patchy(kind) { 2.0 + self.shares.get(kind as usize).copied().unwrap_or(0.0) } else { 0.35 };
                 [
-                    [layer as f32, 1.0 / kind.extent(), 0.0, grain(kind) * class.fine],
+                    [layer as f32, 1.0 / kind.extent(), number as f32, grain(kind) * class.fine],
                     [r, g, b, if kind == Kind::Grass { 0.85 } else { 1.0 } * class.broad],
                     [u, v, w, back],
                 ]
@@ -190,11 +289,22 @@ flat VARYING vec4 secondClass[3];
 #endif
 ";
 
-pub const VERTEX_HEAD: &str = "
+const VERTEX_HEAD: &str = "
 #ifdef OWN
 uniform sampler2D classes;
 #endif
+/// How much of its second kind a cell has at a corner
+float shareAt(uvec4 look, int corner) {
+#if defined(OWN) && !defined(THIRDS)
+  uint quarters = look.w >> uint[4](QUARTERS)[corner] & 7u; // `join`
+  if (quarters != 0u) return float(quarters) * .25;
+#endif
+  return float((look.z >> (8 * corner)) & 255u) / 255.;
+}
 ";
+pub fn vertex_head() -> String {
+    VERTEX_HEAD.replace("QUARTERS", &QUARTERS.map(|bit| format!("{bit}u")).join(", "))
+}
 /// `look` is the cell's row.
 pub const VERTEX: &str = "
 #ifdef OWN
@@ -206,7 +316,7 @@ pub const VERTEX: &str = "
 #endif
 ";
 
-/// A class is three rows: layer, one over its extent, nothing, grain; the middle colour and the spots; the other one and how far it goes away from that, or for patches 2 and how much has the other one.
+/// A class is three rows: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, or for patches 2 and how much has the other one.
 pub const PIXEL: &str = "
 #ifdef OWN
 uniform highp sampler2DArray looks; // grain, tone, height, worlds
@@ -245,10 +355,11 @@ Soil soilOf(vec4 kind[3], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
   return Soil(max(colour, 0.), vec3(-slope, 0.), look.z);
 }
 
-/// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged.
-float edge(float share, float below, float above) {
+/// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
+/// the other way round.
+float edge(float share, float below, float above, float way) {
   float between = 4. * share * (1. - share);
-  return smoothstep(.2, .8, share + between * (.45 * (above - below) + .5 * ragged));
+  return smoothstep(.2, .8, share + between * (.45 * (above - below) + .5 * way * ragged));
 }
 
 float relief(vec3 lean) {
@@ -288,11 +399,11 @@ pub const PIXEL_COLOUR: &str = "
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw, lean);
-    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height);
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);
     soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k));
   }
 #else
-  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height);
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
 #ifdef FINE
   vec4 c = vec4(soil.colour * lightAt(colour.rgb, up, up + soil.lean), share);
@@ -300,3 +411,40 @@ pub const PIXEL_COLOUR: &str = "
   vec4 c = vec4(soil.colour * colour.rgb * relief(soil.lean), share);
 #endif
 ";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many quarters of its second kind a cell has at each corner, and which one that is
+    fn joined(cell: Cell) -> ([u32; 4], u32) {
+        (QUARTERS.map(|bit| cell[3] >> bit & 7), cell[3] >> SECOND & 255)
+    }
+
+    #[test]
+    fn two_kinds_beside_each_other_meet_halfway() {
+        // Two rows of five cells, sand and then grass. The last one of the lower row goes over into earth by itself.
+        let [sand, grass, earth, paving] = [1, 2, 3, 4];
+        let kinds = [Kind::Sand as u32, Kind::Grass as u32, Kind::Earth as u32, LAID];
+        let own = Own { classes: kinds.map(|kind| Class { place: [4, 4], size: 128, kind, ..Class::default() }).to_vec(), ..Own::default() };
+        let plain = |class: u32| [0, 0, 0, 1 | class << FIRST];
+        let row = [plain(sand), plain(sand), plain(grass), plain(grass), plain(grass)];
+        let mut cells = [row, row].concat();
+        cells[4] = [0, 0, 0xffffff00, grass << FIRST | earth << SECOND];
+        let (was, size, all) = (cells.clone(), [5, 2], [0, 0, 5, 2]);
+        join(&mut cells, |_, _| None, &own, size, all);
+        assert_eq!([cells[0], cells[4]], [was[0], was[4]]);
+        assert_eq!(cells[1][3] & 1, 1);
+        assert_eq!([joined(cells[1]), joined(cells[2])], [([0, 2, 2, 0], grass), ([2, 0, 0, 2], sand)]);
+        // Beside one that goes over by itself a cell is as that one.
+        assert_eq!(joined(cells[3]), ([0, 0, 4, 0], earth));
+        assert_eq!(cells[1][1], 36 | 100 << 16);
+        let again = cells.clone();
+        join(&mut cells, |_, _| None, &own, size, all);
+        assert_eq!(cells, again);
+
+        let mut laid = [plain(sand), plain(paving)];
+        join(&mut laid, |_, _| None, &own, [2, 1], [0, 0, 2, 1]);
+        assert_eq!(laid, [plain(sand), plain(paving)]);
+    }
+}

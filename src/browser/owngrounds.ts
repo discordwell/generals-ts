@@ -27,9 +27,14 @@ const BY_CLASS: [RegExp, Kind | null][] = [...BY_WORDS, [/mountain/i, null], [/s
 /** Which way the other colour of a kind goes, red, green, blue: the grey of stones, dry grass, grass on sand. */
 const OTHER: Partial<Record<Kind, [number, number, number]>> = { grass: [1, 0.2, -0.4], tufts: [-1, 0.6, -0.4], dunes: [1, 0, -1] }
 
+/** The game's own ones that men have laid, which end where they end. All others go over into what lies beside them. */
+const MADE = /parking|spill|wood|road|cobble|pav(ing|ement)|transition|blend|edge/i
+/** For the crate, behind all kinds: a ground of the game's that stays as it is, and one that men have laid */
+const THEIRS = 0xfe, LAID = 0xff
+
 function kindOf({ name }: TXTextureClass): number {
   const found = BY_WORDS.find(([words]) => words.test(name)) ?? BY_CLASS.find(([words]) => words.test(terrainTypeNames[G.TheTerrainTypes!.findTerrain(name)?.m_class ?? 0] ?? ''))
-  return found?.[1] ? KINDS.indexOf(found[1]) : 0xff
+  return found?.[1] ? KINDS.indexOf(found[1]) : MADE.test(name) ? LAID : THEIRS
 }
 
 const bright = (r: number, g: number, b: number): number => 0.3 * r + 0.59 * g + 0.11 * b
@@ -118,10 +123,10 @@ function patchesOf(points: number[], isOther: (r: number, g: number, b: number) 
 export function ownGrounds(map: WorldHeightMap): Uint32Array {
   const classes = map.m_textureClasses.slice(0, map.m_numTextureClasses), words = new Uint32Array(12 * classes.length), numbers = new Float32Array(words.buffer)
   classes.forEach((tile, i) => {
-    let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : 0xff
+    let kind = tile.positionInTexture.x > 0 ? kindOf(tile) : LAID
     const at = 12 * i
-    words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, 0xff], at)
-    if (kind === 0xff) return
+    words.set([tile.positionInTexture.x, tile.positionInTexture.y, tile.width * TILE_PIXEL_EXTENT, kind >= KINDS.length ? kind : /concrete|asphalt/.test(KINDS[kind]!) ? LAID : THEIRS], at)
+    if (kind >= KINDS.length) return
     // What is smaller than a unit of the map is grain, what is larger spots: rust/paint/src/ground.rs tells the same two apart.
     const other = OTHER[KINDS[kind]!] ?? [-1, 0, 1]
     const points = coloursOf(map, tile, TILE_PIXEL_EXTENT, STEP), [middle, all, , motley] = lookAt(points, other), [, broad, tone] = lookAt(coloursOf(map, tile, TILE_PIXEL_EXTENT_MIP2, 1), other)
