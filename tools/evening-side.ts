@@ -34,10 +34,10 @@ import { parseArgs } from 'node:util'
 import * as machine from './machine.ts'
 import type { Beat, EyeOptions } from './side/eye.ts'
 import { answer } from './side/page.ts'
-import { Copies, youngest, youngestRooms } from './side/copies.ts'
+import { Copies, gather, isBehind, youngestRooms } from './side/copies.ts'
 import * as relay from './side/relays.ts'
 import { Bridge, bringHome, Eye, on, send } from './side/there.ts'
-import { CANNOT, type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who } from './side/watch.ts'
+import { CANNOT, type Deed, FOUR, LITTLE_DISK, NAMES, type Saying, Watch, type Who, span } from './side/watch.ts'
 
 type Named = Required<Pick<machine.Playing, 'name' | 'url'>>
 interface Evening {
@@ -65,10 +65,12 @@ interface Evening {
 }
 
 const root = resolve(import.meta.dirname, '..'), own = join(root, 'build/evening-side')
-const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper'), KEPT = join(own, 'kept')
+const FILE = join(own, 'evening.json'), LOG = join(own, 'log'), NOW = join(own, 'now.json'), KEEPER = join(own, 'keeper'), KEPT = join(own, 'kept'), GOING = join(own, 'going')
 /** In the home folder of the machine with the two pages. */
 const PAGES = 'evening-pages'
 const SECOND = 1000, HOUR = 3600 * SECOND
+/** So long without a beat, and nobody knows whether a machine plays. */
+const DEAF = 6 * SECOND
 const DOOR_EACH = 3 * SECOND, DOOR_WAITS = 4 * SECOND
 /** What a machine has to have free before it begins, in megabytes, and for how long it has to be ours. */
 const DISK = 5000, MEMORY = { relay: 1500, machine: 3000 }, HOURS = 6
@@ -185,7 +187,19 @@ class Side {
       if (status !== 0) throw new Error(stderr.trim().slice(-300) || `ended with ${status}`)
       return
     }
+    if (kind === 'start' && !isRelay(who)) await this.bringForward(who)
     await of[kind](name)
+  }
+  /** Before a machine starts again on which nothing ran: when the other one has played on alone meanwhile, and is gone now too, the match goes on from where that one was, and not from where this one had ended. */
+  private async bringForward(who: Who): Promise<void> {
+    const { name } = at(this.evening, who), otherWho = who === 'machine1' ? 'machine2' : 'machine1', { machines } = this.evening
+    const folders = machines.flatMap(one => one ? [join(KEPT, one.name)] : []), other = this.beats.get(otherWho)
+    if ((other && Date.now() - other.at < DEAF && other.answers !== null) || !isBehind(join(KEPT, name), folders)) return
+    const copy = gather(folders, GOING)
+    if (!copy) return
+    await machine.giveMatch(name, copy.folder)
+    rmSync(GOING, { recursive: true, force: true })
+    log(`${NAMES[who]} goes on with the match as the other one had it ${span(copy.age)} ago.`)
   }
   close(): void {
     for (const eye of this.eyes) eye.close()
@@ -394,7 +408,7 @@ async function replace(name: string, by: string): Promise<void> {
   if (!isOfRelays && !isPacked(commit)) throw new Error('There is nothing in build/machine to put there, or it has other rules.')
   endKeeper()
   try {
-    const copy = (isOfRelays ? youngestRooms : youngest)(pair.flatMap(one => one ? [join(KEPT, one.name)] : [])), age = copy ? Math.round(copy.age / SECOND) : 0
+    const folders = pair.flatMap(one => one ? [join(KEPT, one.name)] : []), copy = isOfRelays ? youngestRooms(folders) : gather(folders, GOING), age = copy ? Math.round(copy.age / SECOND) : 0
     const said = other ? await on(other.name, `curl -s -m 3 http://127.0.0.1:${isOfRelays ? port : machinePort}/health; true`, { seconds: 15 }).catch(() => '') : ''
     // The other half has all of it, and the new one gets it from there.
     const isLed = isOfRelays ? said.startsWith('{') : said === 'leads', save = isLed ? undefined : copy?.folder
@@ -416,6 +430,7 @@ async function replace(name: string, by: string): Promise<void> {
     for (const one of machines) if (one) await stamp(evening, one.name, machine.PLACE, machine.packedCommit()).catch(() => {})
     log(`${ofNew} stands in the place of ${name}${save ? `, and goes on with what was there ${age} seconds before` : ''}.`)
   } finally {
+    rmSync(GOING, { recursive: true, force: true })
     keep()
   }
 }

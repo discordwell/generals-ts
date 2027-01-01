@@ -80,6 +80,18 @@ const breaks: (() => Break)[] = [
     const name = once(follows)
     return { what: 'the other machine: no line for 40 s', hurt: () => cut(name()), heal: [40, () => join_(name())] }
   },
+  () => {
+    // As a landlord does it: what comes back had ended long before the one that has played alone.
+    const [first, second] = [once(leads), once(follows)]
+    return { what: 'the other machine is off, the one that plays is alone for 90 s and then off too, and the other one comes back', hurt: () => {
+      first()
+      powerOff(second())
+    }, heal: [90, () => {
+      powerOff(first())
+      setTimeout(() => powerOn(second()), 5000)
+      setTimeout(() => powerOn(first()), 90_000)
+    }], within: 400 }
+  },
   // One of these two is the last one of its evening: the four are other ones then. Later the second one of them is there again.
   () => ({ what: 'both machines that play are gone for good, and after 30 s another one is put in the place of the first', hurt: () => (['m1', 'm2'] as const).forEach(powerOff), heal: [30, () =>
     replace('m1', written('evening.json').includes('https://m1') ? `${NEW}=https://${NEW}.evening.test` : NEW, () => powerOn('m2'))], within: 600 }),
@@ -180,8 +192,10 @@ async function trial({ what, hurt, heal, needs, within = 180, before }: Break): 
       // Also when it stands still to the end, or when the page does not even answer.
       return (Math.max(gap, endedAt - (last?.at ?? began)) / 1000).toFixed(1)
     }
+    /** In frames: what somebody has played and what has not been. */
+    const back = own.reduce((most, { ran }, i) => Math.max(most, (own[i - 1]?.ran ?? 0) - ran), 0)
     const edges = [...new Set(own.map(({ edge }) => edge.replace(/\d+:\d\d/g, 'M:SS')).filter(Boolean))]
-    return `${name}: stood ${longest('ran')} s, heard nothing for ${longest('heard')} s${edges.length > 0 ? `, ${edges.join(' / ')}` : ''}`
+    return `${name}: stood ${longest('ran')} s, heard nothing for ${longest('heard')} s${back > 0 ? `, went back ${(back / 30).toFixed(1)} s` : ''}${edges.length > 0 ? `, ${edges.join(' / ')}` : ''}`
   })
   const row = [what, noticed === null ? 'not' : `${noticed.toFixed(0)} s`, isWell ? (mended === null ? '-' : `${mended.toFixed(0)} s`) : 'NOT', players.join('; '), sentence, lines.map(line => line.slice(11)).join('<br>'), page]
   rows.push(row)

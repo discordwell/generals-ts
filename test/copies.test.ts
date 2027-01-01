@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { MARK } from '../tools/side/copy.ts'
-import { Copy, Pieces, youngest, youngestRooms } from '../tools/side/copies.ts'
+import { Copy, gather, isBehind, Pieces, youngestRooms } from '../tools/side/copies.ts'
 
 const sleep = (ms: number): Promise<void> => new Promise(done => setTimeout(done, ms))
 const filesIn = (folder: string): { [name: string]: string } =>
@@ -133,16 +133,53 @@ test('the rooms of a relay lie in a folder for each of its processes, and those 
   assert.deepEqual(Object.keys(trial.here), ['ab/abcode.room', 'ab/copied'])
 })
 
-test('the copy of the machine that has written states goes before one without, and that of an older match counts for nothing', t => {
-  const { home } = new Trial(t), put = (name: string, age: number, ...files: string[]): string => {
-    mkdirSync(join(home, name), { recursive: true })
-    for (const file of ['match', ...files]) writeFileSync(join(home, name, file), 'x')
+/** An entry as rust/host/src/log.rs writes it. */
+function entry(kind: number, ...rest: (number | string)[]): Buffer {
+  const number = (value: number): number[] => value < 128 ? [value] : [value % 128 + 128, ...number(Math.floor(value / 128))]
+  const content = Buffer.concat([Buffer.of(kind), ...rest.map(it => typeof it === 'string' ? Buffer.from([it.length, ...Buffer.from(it)]) : Buffer.from(number(it)))]), head = Buffer.alloc(8)
+  head.writeUInt32LE(content.length)
+  return Buffer.concat([head, content])
+}
+const begin = (name: string): Buffer => entry(0, name, 7), ran = (step: number): Buffer => entry(2, step), back = (step: number): Buffer => entry(9, step)
+
+test('a match goes on with the orders of whoever has the most of them and the newest states that anybody has', t => {
+  const { home } = new Trial(t), put = (name: string, age: number, match: Buffer[], ...states: number[]): string => {
+    const folder = join(home, name)
+    rmSync(folder, { recursive: true, force: true })
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'match'), Buffer.concat(match))
+    for (const step of states) writeFileSync(join(folder, `state-${step}`), `${name} ${step}`)
     const at = Date.now() / 1000 - age
-    utimesSync(join(home, name, 'match'), at, at)
-    return join(home, name)
+    utimesSync(join(folder, 'match'), at, at)
+    return folder
   }
-  assert.equal(youngest([join(home, 'nowhere')]), null)
-  const best = youngest([put('m1', 5), put('m2', 12, 'state-3600'), put('m0', 900, 'state-99999')])!
-  assert.equal(best.folder, join(home, 'm2'))
-  assert.ok(best.age > 11_000 && best.age < 20_000)
+  const to = join(home, 'going'), gathered = (...folders: string[]): [number, ...string[]] | null => {
+    const found = gather(folders, to)
+    return found && [found.step, ...Object.values(filesIn(to)).slice(1)]
+  }
+  assert.equal(gathered(join(home, 'nowhere')), null)
+  // The one that leads has the last orders, and the one that follows the states.
+  const old = put('m0', 9000, [begin('room-1'), ran(900_000)], 896_400), leads = put('m1', 5, [begin('room-2'), ran(3600), ran(300_000)], 3600), follows = put('m2', 12, [begin('room-2'), ran(299_500), entry(2, 299_900).subarray(0, 9)], 295_200, 298_800)
+  assert.deepEqual(gathered(old, leads, follows), [300_000, 'm2 295200', 'm2 298800'])
+  assert.deepEqual(readFileSync(join(to, 'match')), readFileSync(join(leads, 'match')))
+  // One state is of a minute that has not been: the match has gone back behind it, which the other one has not heard any more.
+  const again = put('m1', 5, [begin('room-2'), ran(300_000), back(291_600), ran(300_100)], 291_600)
+  assert.deepEqual(gathered(again, follows), [300_100, 'm1 291600'])
+  assert.equal(gathered(put('m1', 5, [begin('room-2'), ran(300_000), entry(5)])), null, 'it is over')
+})
+
+test('a machine that comes back goes on with its own disk unless somebody knows more of the match', t => {
+  const { home } = new Trial(t), put = (name: string, age: number, ...match: Buffer[]): string => {
+    const folder = join(home, name)
+    mkdirSync(folder, { recursive: true })
+    writeFileSync(join(folder, 'match'), Buffer.concat(match))
+    const at = Date.now() / 1000 - age
+    utimesSync(join(folder, 'match'), at, at)
+    return folder
+  }
+  const own = put('m1', 90, begin('room-2'), ran(10_000))
+  assert.equal(isBehind(own, [own, put('m2', 5, begin('room-2'), ran(10_500))]), false, 'both have ended together')
+  assert.equal(isBehind(own, [own, put('m2', 5, begin('room-2'), ran(15_100))]), true)
+  assert.equal(isBehind(own, [own, put('m2', 5, begin('room-3'), ran(60))]), true, 'another match has begun meanwhile')
+  assert.equal(isBehind(own, [own, put('m2', 500, begin('room-1'), ran(99_999))]), false)
 })

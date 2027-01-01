@@ -2,7 +2,7 @@
 // those who play and the words with which they come in, so it lies in a folder that only this user reads, and goes with `wipe`.
 
 import { createHash } from 'node:crypto'
-import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { type CopyOptions, type Has, MARK, type Piece } from './copy.ts'
@@ -108,13 +108,58 @@ export class Copies {
   }
 }
 
-/** Two copies of the same match are hardly further apart, in milliseconds. */
-const TOGETHER = 60_000
-/** Of these folders the one with the youngest copy of a match, or null. Of two machines that play the second one alone writes states down, and without one the whole match would have to be played again. */
-export function youngest(folders: readonly string[]): { folder: string; age: number } | null {
-  const all = folders.filter(folder => existsSync(join(folder, 'match'))).map(folder => ({ folder, at: statSync(join(folder, 'match')).mtimeMs, step: Math.max(-1, ...readdirSync(folder).map(name => Number(/^state-(\d+)$/.exec(name)?.[1] ?? -1))) }))
-  const last = Math.max(...all.map(({ at }) => at)), [best] = all.filter(({ at }) => last - at < TOGETHER).sort((a, b) => b.step - a.step || b.at - a.at)
-  return best ? { folder: best.folder, age: Date.now() - best.at } : null
+/** How far the orders in a folder go, in steps, of which match they are, and to which step it has gone back last. */
+interface Known { folder: string; match: string; step: number; back: number; at: number; states: number[] }
+/** As rust/host/src/log.rs writes them: each entry with its length and a sum in front, its kind, and for most a step. Null: there is no match, or it is over. */
+function read(folder: string): Known | null {
+  const path = join(folder, 'match')
+  if (!existsSync(path)) return null
+  const all = readFileSync(path), known: Known = { folder, match: '', step: 0, back: -1, at: statSync(path).mtimeMs, states: readdirSync(folder).flatMap(name => /^state-(\d+)$/.exec(name)?.[1] ?? []).map(Number).sort((a, b) => b - a) }
+  const number = (at: number): number => {
+    let value = 0
+    for (let shift = 1; ; shift *= 128, ++at) {
+      value += (all[at]! & 127) * shift
+      if (all[at]! < 128) return value
+    }
+  }
+  for (let at = 0; at + 8 < all.length;) {
+    const from = at + 8, size = all.readUInt32LE(at)
+    if (from + size > all.length) break // Its end is still on its way.
+    const kind = all[from]!
+    if (kind === BEGIN) known.match = all.toString('utf8', from + 2, from + 2 + all[from + 1]!)
+    else if (kind === END) return null
+    else if (kind === BACK) known.back = known.step = number(from + 1)
+    else if (STEPPING.has(kind)) known.step = number(from + 1)
+    at = from + size
+  }
+  return known.match === '' ? null : known
+}
+const BEGIN = 0, END = 5, BACK = 9, STEPPING: ReadonlySet<number> = new Set([1, 2, 3, 13])
+/** Of two machines the one that leads writes few states down, and the other one all. So many go along. */
+const STATES = 2
+/** What is known in these folders of the match that was written down last: the orders of whoever has the most of them, and the newest states that anybody has, put together in the folder `to`. Both have played the same match, so the states of the one are good for the other. Null: there is none. */
+export function gather(folders: readonly string[], to: string): { folder: string; step: number; age: number } | null {
+  const all = folders.flatMap(folder => read(folder) ?? []).sort((a, b) => b.at - a.at), ofMatch = all.filter(({ match }) => match === all[0]!.match)
+  const [most] = ofMatch.toSorted((a, b) => b.step - a.step)
+  if (!most) return null
+  rmSync(to, { recursive: true, force: true })
+  mkdirSync(to, { recursive: true, mode: 0o700 })
+  copyFileSync(join(most.folder, 'match'), join(to, 'match'))
+  // One from before the match has gone back may be of what has not been.
+  const states = ofMatch.flatMap(({ folder, states, back }) => states.filter(step => step <= most.step && (back === most.back || step <= most.back)).map(step => ({ step, path: join(folder, `state-${step}`) })))
+  const newest = [...new Map(states.map(state => [state.step, state])).values()].sort((a, b) => b.step - a.step).slice(0, STATES)
+  for (const { step, path } of newest) copyFileSync(path, join(to, `state-${step}`))
+  return { folder: to, step: most.step, age: Date.now() - Math.max(...ofMatch.map(({ at }) => at)) }
+}
+/** So many steps further has somebody else to be, or a machine goes on with what lies on its own disk: that is not some seconds old. */
+const FURTHER = 15 * 60
+/** Whether anybody knows more of the match of this machine than it did itself when it was last heard. */
+export function isBehind(own: string, others: readonly string[]): boolean {
+  const known = read(own)
+  return others.some(folder => {
+    const other = read(folder)
+    return other !== null && (known === null || (other.match === known.match ? other.step > known.step + FURTHER : other.at > known.at))
+  })
 }
 /** The same of relays: all rooms of the one that has written something last. */
 export function youngestRooms(folders: readonly string[]): { folder: string; age: number } | null {

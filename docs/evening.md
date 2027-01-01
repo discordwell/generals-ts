@@ -52,6 +52,7 @@ It looks at each machine from within, each second, and from outside, every three
 | A program has ended | On its machine something starts it again within a second. When that is gone too it is started from here. A match and a room lie on the disk and go on |
 | A program runs and does not answer, for 20 seconds | It is ended, and starts again: but only when nobody hears anything of it any more, so nobody is thrown out |
 | A disk is almost full | Our own old logs and older matches there are deleted |
+| A machine is there again on which nothing runs | It starts what belongs there. When the other one that plays has gone on alone meanwhile, and is gone now too, the match goes on from where that one was some ten seconds before its end: the computer that watches has it |
 | A machine or its line is gone | Nothing. The second one has taken over by itself, and when the line is there again so is the first one. One that is gone for good you [replace](#a-machine-is-gone-for-good) |
 | The address of the evening leads nowhere, for a minute | With `--lead` it is led to the second relay |
 

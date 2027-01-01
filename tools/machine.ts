@@ -106,6 +106,11 @@ export interface Limits { places: number; processors: number; memory: number }
 /** And where several matches are played at once, behind `put`. Says what each of them may have. */
 export const startPlaces = (one: Playing, other: Playing | undefined, port: number, { places, processors, memory }: Limits, relays: readonly string[] = []): Promise<string> =>
   on(one.name, `chmod 700 ${PLACE}/places.sh && ${PLACE}/places.sh up ${[places, processors, Math.round(memory * 1024), port, STEP, other ? otherOf(one, other, port) : '-', ...relays].map(word => JSON.stringify(String(word))).join(' ')}`)
+/** A match from elsewhere lies there from now on (tools/side/copies.ts), in the place of its own. Nothing may run there. */
+export async function giveMatch(name: string, save: string): Promise<void> {
+  await on(name, `${OURS}[ -z "$(ours 'host stand ')" ] && rm -rf "$HOME/${PLACE}/save"`)
+  await send(save, name, `${PLACE}/save`)
+}
 /** Starts it, unless it runs: a match that lies there goes on. */
 export const start = async (name: string): Promise<void> => void await on(name, `${OURS}cd ${PLACE}
 [ -n "$(ours 'host stand ')" ] && exit 0
