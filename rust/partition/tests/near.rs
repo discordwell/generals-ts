@@ -5,7 +5,7 @@ use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, sqr};
 use object::*;
-use partition::{Shape, collidesWith};
+use partition::{PartitionManager, Shape, collidesWith};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Class, Order, World};
@@ -285,13 +285,23 @@ fn who_takes_the_state_has_room_for_all() {
         let (template, team) = (f.w[f.all[0]].m_template, f.w[f.all[0]].m_team);
         for _ in 0..f.all.len() {
             let (it, at) = (f.w.now_nobody(|w| TheThingFactory_newObject(w, template, team)), f.place());
-            f.put(it, &at, 0.0)
+            f.put(it, &at, 0.0);
+            f.all.push(it)
         }
+        // Two have gone, and behind the state one of them is here again.
+        let [.., one, last] = f.all[..] else { unreachable!() };
+        [one, last].into_iter().for_each(|it| f.w.now_nobody(|w| PartitionManager_unRegisterObject(w, it)));
+        // Somebody has seen it all, and sees nothing of it now.
+        f.w.the_mut::<PartitionManager>().revealMapForPlayerPermanently(1);
+        partition::update(&mut f.w);
+        f.w.the_mut::<PartitionManager>().undoRevealMapForPlayerPermanently(1);
         let mut bytes = Vec::new();
         f.w.put_state(&mut bytes);
         late.w.take_state(&mut &bytes[..]).unwrap();
-        partition::update(&mut f.w);
-        partition::update(&mut late.w);
+        for w in [&mut f.w, &mut late.w] {
+            w.now_nobody(|w| PartitionManager_registerObject(w, last));
+            partition::update(w)
+        }
         assert_eq!(f.w.sums(), late.w.sums(), "{order:?}")
     }
 }

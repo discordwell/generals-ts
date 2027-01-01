@@ -19,7 +19,7 @@
 //! Translated to Rust and changed: of PartitionManager.cpp what the exact order needs: for each cell who touches it and who came first, who has moved, and which pairs may touch. PartitionData, CellAndObjectIntersection, PartitionContactList.
 
 use crate::cells::{Cells, NONE, Rings};
-use crate::{PartitionManager, Shape, collidesWith};
+use crate::{PartitionManager, Shape, Standing, collidesWith};
 use enums::*;
 use fields::fields;
 use math::basetype::{Coord3D, REAL_TO_INT_CEIL, sqr};
@@ -220,7 +220,11 @@ pub fn detach(w: &mut Now, it: Obj) {
     lists.removeAllTouchedCells(it);
     lists.removeFromDirtyModules(it);
     lists.all.retain(|other| *other != it);
-    w.the_mut::<PartitionManager>().contacts.leave(it)
+    // What he would leave behind would stand in the state of this machine, and not in that of one that has taken it over.
+    lists.of[it.place()] = PartitionData::default();
+    let p = w.the_mut::<PartitionManager>();
+    p.standing[it.place()] = Standing::default();
+    p.contacts.leave(it)
 }
 /// PartitionData::makeDirty: marks it as needing recalcing during next update phase: the cells that it touches and collisions, or only collisions.
 pub fn makeDirty(w: &mut Now, it: Obj, needToUpdateCells: bool) {

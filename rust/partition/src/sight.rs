@@ -200,7 +200,9 @@ impl Sight {
         self.hasChanged = true;
         cells.iter().for_each(|cell| self.news[*cell as usize / 64] |= 1 << (cell % 64))
     }
+    /// Nobody loses it again: a state may have been taken already that knows of more than there was room for here.
     pub fn room(&mut self, count: usize) {
+        let count = count.max(self.everSeen.len());
         self.touched.resize(count, Vec::new());
         self.everSeen.resize(count, Players::NONE)
     }
