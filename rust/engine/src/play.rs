@@ -24,8 +24,8 @@ pub struct Play {
 
 impl Play {
     /// `areForMany`: the threads work only where there are `MANY`. What comes out is the same with any number of them.
-    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: &[u8], threads: usize, areForMany: bool) -> Play {
-        let game = Game::begin(folders, Start::Handed(handed.into()), threads).unwrap_or_else(|error| panic!("{error}"));
+    pub fn begin(folders: &[Arc<dyn Disk>; 2], handed: Vec<u8>, threads: usize, areForMany: bool) -> Play {
+        let game = Game::begin(folders, Start::Handed(handed), threads).unwrap_or_else(|error| panic!("{error}"));
         // Behind the first frame the page hears of all that is there.
         let twins = Twins::default();
         let rows = twins.names(&game.world);
@@ -39,6 +39,8 @@ impl Play {
             let moving = world.the::<GameLogic>().objects.iter().filter(|it| world[**it].m_ai.is_some()).count();
             world.threads.is_alone.store(moving < MANY, Relaxed)
         }
+        // The page has taken them. A state may have a hundred megabytes.
+        self.bytes = Vec::new();
         let isStill = self.game.frame(orders);
         self.tell(isStill)
     }

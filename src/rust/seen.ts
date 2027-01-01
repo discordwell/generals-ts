@@ -2,6 +2,7 @@
 import {
   AudioEventRTS, BodyDamageType, CommandOption, Coord3D, DamageType, type DrawableID, type DynamicShroudClearingRangeUpdate, cameraHeightFactor, format, G, GameClientRandomValue, type GameLogic, LaserStatus, type LaserUpdate, noteAttack, type Object as Thing, type ParticleUplinkCannonUpdate, type ProjectileStreamUpdate, type PUCStatus, RadarEventType, RGBColor, Scorches, SpecialPowerType, StaticNameKey,
 } from '../engine/all.ts'
+import { ofThisGame } from './thisgame.ts'
 
 /** What logic.ts reads the words with */
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
@@ -14,21 +15,23 @@ const NOT_SHARED = 0xffffffff
 const laserOf = (id: DrawableID): LaserUpdate | null => (G.TheGameClient!.findDrawableByID(id)?.findClientUpdateModule(key_LaserUpdate.key()) ?? null) as LaserUpdate | null
 const isHeard = (audience: number, player: number): boolean => audience !== 3 || player === G.ThePlayerList!.getLocalPlayer()!.getPlayerIndex()
 
-/** The handles of sounds that go on, by whose they are and their name */
-const loops = new Map<string, number>()
+/** The handles of sounds that go on, by whose they are and by their name */
+const loops = ofThisGame(new Map<number, Map<string, number>>())
+function loopsOf(who: number): Map<string, number> {
+  const known = loops.get(who) ?? new Map<string, number>()
+  loops.set(who, known)
+  return known
+}
 
 /** It is gone, and its sounds with it. */
 export function silence(who: number): void {
-  for (const [key, sound] of loops) {
-    if (!key.startsWith(`${who} `)) continue
-    G.TheAudio!.removeAudioEvent(sound)
-    loops.delete(key)
-  }
+  for (const sound of loops.get(who)?.values() ?? []) G.TheAudio!.removeAudioEvent(sound)
+  loops.delete(who)
 }
 
-export function hear(words: Words): void {
+export function hear(words: Words, isMine: boolean): void {
   const who = words.int, pos = words.coord(), name = words.text
-  G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))
+  if (isMine) G.TheAudio!.addAudioEvent(who ? AudioEventRTS.of_ObjectID(name, who) : AudioEventRTS.of_Coord3D(name, pos))
 }
 
 /** When each special power of a thing is ready again: for the buttons and the clocks of everybody. */
@@ -84,10 +87,10 @@ export function readMore(kind: number, audience: number, player: number, words: 
       return true
     }
     case LOOP: {
-      const who = words.int, isOn = words.int !== 0, name = words.text, key = `${who} ${name}`, old = loops.get(key)
+      const who = words.int, isOn = words.int !== 0, name = words.text, his = loopsOf(who), old = his.get(name)
       if (old !== undefined) G.TheAudio!.removeAudioEvent(old)
-      loops.delete(key)
-      if (isOn) loops.set(key, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      his.delete(name)
+      if (isOn) his.set(name, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
       return true
     }
     case ANIMATION: {
@@ -125,8 +128,8 @@ export function readMore(kind: number, audience: number, player: number, words: 
       return true
     }
     case ONCE: {
-      const who = words.int, name = words.text, key = `${who} ${name}`
-      if (!G.TheAudio!.isCurrentlyPlaying(loops.get(key) ?? 0)) loops.set(key, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
+      const who = words.int, name = words.text, his = loopsOf(who)
+      if (!G.TheAudio!.isCurrentlyPlaying(his.get(name) ?? 0)) his.set(name, G.TheAudio!.addAudioEvent(AudioEventRTS.of_ObjectID(name, who)))
       return true
     }
     case GRID: {

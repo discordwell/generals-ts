@@ -54,7 +54,7 @@ extern "C" fn picture(now: f64, step: f64) -> bool {
 extern "C" fn play_begin(threads: usize, areForMany: bool) {
     CALLED.with_borrow_mut(|called| {
         called.play = None;
-        called.play = Some(Play::begin(&page::folders(), &called.room, threads, areForMany))
+        called.play = Some(Play::begin(&page::folders(), std::mem::take(&mut called.room), threads, areForMany))
     });
 }
 
@@ -113,7 +113,7 @@ extern "C" fn play_differs(step: u32) {
 /// The state of another machine is in the room. Whether the game goes on from it: then the rows are as behind a frame.
 #[unsafe(no_mangle)]
 extern "C" fn play_take() -> bool {
-    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").take(room))
+    CALLED.with_borrow_mut(|Called { room, play, .. }| play.as_mut().expect("the game was begun").take(&std::mem::take(room)))
 }
 
 // How many bytes it is, and where they are until the next one:

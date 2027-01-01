@@ -2,16 +2,22 @@
 
 import { complete, type FromHelper, type Functions, type ToHelper } from './program.ts'
 import { systemFor } from './system.ts'
-import { startIn, waitFor } from './waiting.ts'
+import { fail, startIn, waitFor } from './waiting.ts'
 
 /** Makes what the program asks of the page out of what `load` was given to share. `say` brings a letter to the thread that began the program. */
 export type FunctionsOf = (share: never, memory: () => WebAssembly.Memory, say: (letter: unknown) => void) => Functions
 
 export function serveThreads(send: (message: FromHelper) => void, functionsOf: FunctionsOf = () => ({})): (message: ToHelper) => void {
   return ({ module, memory, words, environment, share, room, place }) => {
+    /** The last lines that it has printed as errors: a panic says there what it is. */
+    const complaints: string[] = []
+    const print = (line: string, isError: boolean): void => {
+      if (isError && complaints.push(line) > 20) complaints.shift()
+      send({ kind: 'print', line, isError })
+    }
     try {
       const imports = complete(module, {
-        ...systemFor(module, () => memory, { words, environment, print: (line, isError) => send({ kind: 'print', line, isError }), spawn: start => startIn(room, start) }),
+        ...systemFor(module, () => memory, { words, environment, print, spawn: start => startIn(room, start) }),
         ...functionsOf(share as never, () => memory, letter => send({ kind: 'said', letter })),
         env: { memory },
       })
@@ -21,7 +27,9 @@ export function serveThreads(send: (message: FromHelper) => void, functionsOf: F
         ;(exports['wasi_thread_start'] as (thread: number, start: number) => void)(thread, start)
       }
     } catch (error) {
-      send({ kind: 'failed', error: String((error as Error).stack ?? error) })
+      const stack = String((error as Error).stack ?? error)
+      fail(room, [...complaints, stack].join('\n'))
+      send({ kind: 'failed', error: stack })
     }
   }
 }

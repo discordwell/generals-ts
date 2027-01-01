@@ -447,6 +447,7 @@ impl TurretAI {
         if it.m_sleepUntil != 0 && now < it.m_sleepUntil {
             return it.m_sleepUntil - now;
         }
+        let wasHeard = it.m_playRotSound || it.m_playPitchSound;
         // either we don't care about continuous fire stuff, or we care, but time has elapsed
         if !it.m_firesWhileTurning || it.m_continuousFireExpirationFrame <= now {
             (it.m_playRotSound, it.m_playPitchSound) = (false, false)
@@ -467,6 +468,12 @@ impl TurretAI {
                 const ENABLE_SWEEP_FRAME_COUNT: i32 = 3;
                 let until = now + frames(w, ENABLE_SWEEP_FRAME_COUNT);
                 (w[this].m_enableSweepUntil, w[this].m_continuousFireExpirationFrame) = (until, until)
+            }
+            let isHeard = w[this].m_playRotSound || w[this].m_playPitchSound;
+            if isHeard != wasHeard
+                && let Some(name) = Object::getTemplate(w, w.me().idx()).getPerUnitSound(b"TurretMoveLoop")
+            {
+                soundLoop(w, name, isHeard)
             }
             subMachineSleep = match stRet {
                 Sleep(frames) => frames.min(UPDATE_SLEEP_FOREVER),

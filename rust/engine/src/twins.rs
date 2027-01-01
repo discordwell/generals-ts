@@ -2,8 +2,12 @@
 //! to its twins. It only looks at the rows, so whoever writes to them has nothing to do for it.
 
 use ai::AIUpdateInterfaceMembers;
-use economy::{ProductionUpdate, workOf};
-use enums::{BattlePlanStatus, DozerTask, GUICommandType, KindOfType, ModelConditionFlagType, ObjectStatusTypes, ProductionType, TransitionStatus};
+use air::JetAIUpdate;
+use economy::{ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, WorkerAIUpdate, workOf};
+use enums::{
+    BattlePlanStatus, DozerTask, GUICommandType, KindOfType, Locomotor_LocoFlag, LocomotorAppearance, ModelConditionFlagType, ObjectStatusTypes,
+    ProductionType, TransitionStatus,
+};
 use ground::TerrainLogic;
 use line::stepsInFrame;
 use logic::GameLogic;
@@ -54,6 +58,14 @@ mod has {
     pub const COMMANDS: u32 = 1 << 24;
     /// Of an airfield or a carrier: how many places it has, and who has each, 0 for nobody, or -1 for one who is being made
     pub const PARKING: u32 = 1 << 25;
+    /// The angle and the pitch of each of its two turrets
+    pub const TURRETS: u32 = 1 << 26;
+    /// Of what leans when it drives (`drives`), 3 of its acceleration
+    pub const ACCEL: u32 = 1 << 27;
+    /// And what `drives` says of it
+    pub const DRIVES: u32 = 1 << 28;
+    /// Of a supply warehouse, a truck and a worker: how many boxes there are
+    pub const BOXES: u32 = 1 << 29;
 }
 
 /// What the page knows of a thing.
@@ -81,6 +93,10 @@ struct Told {
     weapons: [u32; 16],
     commands: AsciiString,
     parking: Vec<u32>,
+    turrets: [u32; 2 * MAX_TURRETS],
+    accel: [u32; 3],
+    drives: [u32; 3],
+    boxes: u32,
 }
 /// A thing and what it is for as long as it is there
 #[derive(Clone, Default)]
@@ -154,6 +170,13 @@ struct Kind {
     /// Whether the page shows what its weapons are at
     hasWeapons: bool,
     hasPlaces: bool,
+    hasTurrets: bool,
+    /// The picture of a vehicle goes by its physics: soldiers and shells have nothing of it.
+    leans: bool,
+    jet: Option<Idx<JetAIUpdate>>,
+    warehouse: Option<Idx<SupplyWarehouseDockUpdate>>,
+    truck: Option<Idx<SupplyTruckAIUpdate>>,
+    worker: Option<Idx<WorkerAIUpdate>>,
 }
 fn kindOf(w: &World, object: Obj) -> Kind {
     let (rules, it) = (w.rules::<Rules>(), &w[object]);
@@ -177,7 +200,21 @@ fn kindOf(w: &World, object: Obj) -> Kind {
         hasWeapons: buttons.is_some_and(|(_, set)| set.m_command.iter().any(isOfWeapon))
             || template.m_weaponTemplateSets.iter().any(|set| set.m_template.iter().any(hasMarks)),
         hasPlaces: it.m_behaviors.iter().any(|module| air::hasPlaces(*module)),
+        hasTurrets: it.m_ai.is_some_and(|ai| w[ai].m_turretAI.iter().any(Option::is_some)),
+        leans: it.m_physics.is_some() && it.m_ai.is_some_and(|ai| leans(w, ai)),
+        jet: it.m_ai.and_then(|ai| ai.down()),
+        warehouse: module(it),
+        truck: it.m_ai.and_then(|ai| w.down(ai)),
+        worker: it.m_ai.and_then(|ai| ai.down()),
     }
+}
+/// Whether it has treads, wheels or wings, or hovers
+fn leans(w: &World, ai: Idx<AIUpdateInterface>) -> bool {
+    use LocomotorAppearance as On;
+    let rules = w.rules::<Rules>();
+    let data: &AIUpdateModuleData = rules.moduleDatas.get(w[ai].m_moduleData);
+    let mut locomotors = data.m_locomotorTemplates.iter().flat_map(|(_, set)| set).filter(|it| it.is_some()).map(|it| &rules.TheLocomotorStore[*it]);
+    locomotors.any(|it| [On::LOCO_WHEELS_FOUR, On::LOCO_TREADS, On::LOCO_HOVER, On::LOCO_WINGS, On::LOCO_MOTORCYCLE].contains(&it.m_appearance))
 }
 /// The entries of its queue: their type, the template or the upgrade, their number, how far, for how many frames, how many of how many, and the door.
 fn production(w: &World, production: Idx<ProductionUpdate>) -> Vec<u32> {
@@ -222,7 +259,7 @@ fn coord(it: &Coord3D) -> [u32; 3] {
     [it.x, it.y, it.z].map(f32::to_bits)
 }
 /// From the lowest bit: its AI has nothing to do; a dozer waits for work; it is moving; something is to be built, repaired, fortified by it; it hacks; it is overcharged; its one command has been given; its dock is closed; 3 bits each for
-/// the battle plan that holds and the one that is wanted; and 8 for m_scriptStatus
+/// the battle plan that holds and the one that is wanted; 8 for m_scriptStatus; and whether the engines of a jet are off
 fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
     let it = &w[object];
     let work = if kind.isDozer { workOf(w, object) } else { None };
@@ -245,7 +282,11 @@ fn deeds(w: &W, object: Obj, kind: &Kind) -> u32 {
         let holds = if it.m_status == TransitionStatus::TRANSITIONSTATUS_ACTIVE { it.m_planAffectingArmy } else { BattlePlanStatus::PLANSTATUS_NONE };
         holds.0 as u32 | (it.m_desiredPlan.0 as u32) << 3
     });
-    bits | plans << 10 | (it.m_scriptStatus as u32) << 16
+    bits | plans << 10 | (it.m_scriptStatus as u32) << 16 | (kind.jet.is_some_and(|jet| !w[jet].m_enginesOn) as u32) << 24
+}
+fn boxes(w: &World, kind: &Kind) -> Option<i32> {
+    let carried = || kind.truck.map(|it| w[it].m_numberBoxes).or_else(|| kind.worker.map(|it| w[it].m_numberBoxes));
+    kind.warehouse.map(|it| w[it].m_boxesStored).or_else(carried)
 }
 /// The slot that is in hand, and of each weapon its state, its shots, and the frames in which it may shoot again, is ready to shoot and began to reload
 fn weapons(w: &World, object: Obj) -> [u32; 16] {
@@ -259,6 +300,25 @@ fn weapons(w: &World, object: Obj) -> [u32; 16] {
         }
     }
     to
+}
+fn turrets(w: &World, object: Obj) -> [u32; 2 * MAX_TURRETS] {
+    let mut to = [0; 2 * MAX_TURRETS];
+    for (words, turret) in to.chunks_mut(2).zip(w[object].m_ai.map_or([None; MAX_TURRETS], |ai| w[ai].m_turretAI)) {
+        if let Some(it) = turret.map(|turret| &w[turret]) {
+            words.copy_from_slice(&[it.m_angle, it.m_pitch].map(f32::to_bits))
+        }
+    }
+    to
+}
+/// What the picture makes its wheels, its treads and its leaning of. From the lowest bit: 2 for which way it turns (1 is not at all); whether its motor pulls; whether it drives backwards; and 1 more than its LocomotorSetType. Then whom it rolls
+/// over, and whom a step before.
+fn drives(w: &World, object: Obj) -> [u32; 3] {
+    let Some((ai, physics)) = w[object].m_ai.zip(w[object].m_physics) else { return [0; 3] };
+    let it = &w[physics];
+    let locomotor = w[ai].m_locomotorSet.zip(w[ai].m_curLocomotor).and_then(|(set, at)| w[set].m_locomotors.get(at as usize));
+    let isBackwards = locomotor.is_some_and(|it| it.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS));
+    let bits = (it.m_turning.0 + 1) | (it.isMotive(w.frame) as i32) << 2 | (isBackwards as i32) << 3 | (w[ai].m_curLocomotorSet.0 + 1) << 4;
+    [bits, it.m_currentOverlap.0, it.m_previousOverlap.0].map(|it| it as u32)
 }
 fn words(bits: u128) -> [u32; 4] {
     [0, 32, 64, 96].map(|shift| (bits >> shift) as u32)
@@ -301,6 +361,14 @@ fn look(w: &World, object: Obj, kind: &Kind) -> Told {
         weapons: if kind.hasWeapons { weapons(w, object) } else { [0; 16] },
         commands: it.m_more.map_or(AsciiString::default(), |more| w[more].m_commandSetStringOverride.clone()),
         parking: if kind.hasPlaces { air::placesOf(w, object) } else { Vec::new() },
+        turrets: if kind.hasTurrets { turrets(w, object) } else { Default::default() },
+        // By how much the speed of a step changes in a step: with two in a frame the speed of a frame changes by four times as much.
+        accel: it.m_physics.filter(|_| kind.leans).map_or([0; 3], |physics| {
+            let (accel, steps) = (&w[physics].m_prevAccel, stepsInFrame(w));
+            [accel.x, accel.y, accel.z].map(|it| (it * (steps * steps) as f32).to_bits())
+        }),
+        drives: if kind.leans { drives(w, object) } else { [0; 3] },
+        boxes: boxes(w, kind).unwrap_or(0) as u32,
     }
 }
 
@@ -325,7 +393,8 @@ impl Twins {
             let it = look(w, object, &Kind::default());
             to.extend([it.id, w[object].m_template.index() as u32]);
             to.extend(it.transform);
-            to.extend(it.health)
+            to.extend(it.health);
+            to.extend(turrets(w, object))
         }
     }
 
@@ -417,6 +486,10 @@ impl Twins {
             put(isNew || now.bonus != told.bonus, has::BONUS, &now.bonus);
             put(now.disguise != told.disguise, has::DISGUISE, &now.disguise.map(|it| it.wrapping_sub(1)));
             put(kind.hasWeapons && (isNew || now.weapons != told.weapons), has::WEAPONS, &now.weapons);
+            put(kind.hasTurrets && (isNew || now.turrets != told.turrets), has::TURRETS, &now.turrets);
+            put(now.accel != told.accel, has::ACCEL, &now.accel);
+            put(now.drives != told.drives, has::DRIVES, &now.drives);
+            put(now.boxes != told.boxes || isNew && boxes(w, kind).is_some(), has::BOXES, &[now.boxes]);
             if now.commands != told.commands {
                 mask |= has::COMMANDS;
                 text(to, &now.commands)
@@ -536,6 +609,8 @@ enum Says {
     PING = 26,
     ICON = 27,
     SUB_OBJECTS = 28,
+    DEBRIS = 36,
+    FADE = 37,
     HIDDEN = 50,
     ONCE = 51,
 }
@@ -654,6 +729,17 @@ fn put_seen(to: &mut Vec<u32>, w: &World, audience: Audience, seen: &Seen) {
         Seen::AnimationAt { who, frame } => {
             begin(to, Says::ANIMATION_AT);
             to.extend([who.0 as u32, frames(w, *frame)])
+        }
+        Seen::Debris { who, look } => {
+            begin(to, Says::DEBRIS);
+            to.extend([who.0 as u32, look.isColored as u32, look.shadowType]);
+            text(to, &look.model);
+            look.animations.iter().for_each(|name| text(to, name));
+            text(to, w.rules::<Rules>().TheNameKeyGenerator.keyToName(look.fxFinal))
+        }
+        Seen::Fade { who, frames: long, isIn } => {
+            begin(to, Says::FADE);
+            to.extend([who.0 as u32, frames(w, *long), *isIn as u32])
         }
         Seen::Flash { who, by } => {
             begin(to, Says::FLASH);

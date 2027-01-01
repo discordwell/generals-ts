@@ -196,15 +196,22 @@ fn reallyCreate(w: &mut Now, d: &GenericObjectCreationNugget, at: &At) -> Option
             .unwrap_or(at.pos)
         }
         // do stuff to contained objects too
-        doStuffToObj(w, d, debris, &at)
+        doStuffToObj(w, d, debris, &d.m_names[pick], &at);
+        for isIn in [d.m_fadeIn.then_some(true), d.m_fadeOut.then_some(false)].into_iter().flatten() {
+            if let Some(source) = at.source {
+                sound(&mut w.be(source), &d.m_fadeSoundName)
+            }
+            let who = w.getID(debris);
+            show(&mut w.be(debris), Audience::Thing, Seen::Fade { who, frames: d.m_fadeFrames, isIn })
+        }
     }
     if let Some(container) = container {
-        doStuffToObj(w, d, container, at)
+        doStuffToObj(w, d, container, &AsciiString::default(), at)
     }
     firstObject
 }
 
-fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At) {
+fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, modelName: &AsciiString, at: &At) {
     // how hard, as a speed that it gets
     let intensity = d.m_dispositionIntensity;
     let does = |what: DebrisDisposition| d.m_disposition & what.0 as u32 != 0;
@@ -216,9 +223,17 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
     } else if d.m_maxFrames > 0 {
         LifetimeUpdate::setLifetimeRange(w, obj, d.m_minFrames, d.m_maxFrames)
     }
-    if !d.m_nameAreObjects && !d.m_animSets.is_empty() {
-        // The picture has the models of debris and how they move. The logic's random numbers: one is drawn for them.
-        let _ = w.int(0, d.m_animSets.len() as i32 - 1);
+    if !d.m_nameAreObjects {
+        // The logic's random numbers, though only the picture has the models of debris and how they move
+        let animations = if d.m_animSets.is_empty() { Default::default() } else { d.m_animSets[w.int(0, d.m_animSets.len() as i32 - 1) as usize].clone() };
+        let fxFinal = if d.m_fxFinal.is_some() { rules(w).TheFXListStore.keyOf(d.m_fxFinal) } else { Default::default() };
+        let look = Box::new(DebrisSeen { model: modelName.clone(), isColored: d.m_okToChangeModelColor, shadowType: d.m_shadowType, animations, fxFinal });
+        let who = w.getID(obj);
+        show(&mut w.be(obj), Audience::Thing, Seen::Debris { who, look })
+    }
+    if let Some(name) = rules(w).TheNameKeyGenerator.findKey(&d.m_particleSysName).filter(|_| !d.m_particleSysName.is_empty()) {
+        let system = rules(w).TheParticleSystemManager.find(name);
+        particlesOn(&mut w.be(obj), system)
     }
     let mut offset = d.m_offset;
     if let Some(mtx) = &at.mtx {

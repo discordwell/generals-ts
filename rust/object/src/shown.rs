@@ -54,6 +54,10 @@ pub enum Seen {
     Animation { who: ObjectID, frames: u32, isLoop: bool },
     /// The animation in which it is stands at this one of its pictures (setAnimationFrame).
     AnimationAt { who: ObjectID, frame: u32 },
+    /// What a piece of debris looks like: its thing has no model.
+    Debris { who: ObjectID, look: Box<DebrisSeen> },
+    /// It comes out of nothing, or goes into it, in so many frames.
+    Fade { who: ObjectID, frames: u32, isIn: bool },
     /// Drawable::flashAsSelected: it shines up for a moment. In the colour of whoever this is, or white for 0.
     Flash { who: ObjectID, by: ObjectID },
     /// A particle cannon: its PUCStatus, LaserStatus, and where its beam burns now. `scorch`: it leaves a mark there.
@@ -110,6 +114,20 @@ pub enum Seen {
     Named { who: ObjectID, name: AsciiString },
 }
 
+/// DebrisDrawInterface: setModelName and setAnimNames
+#[derive(Clone, PartialEq, Debug)]
+pub struct DebrisSeen {
+    pub model: AsciiString,
+    /// In the colour of whoever it comes from
+    pub isColored: bool,
+    /// ShadowType
+    pub shadowType: u32,
+    /// At first, while it flies, and when it lies
+    pub animations: [AsciiString; 3],
+    /// An FXList for when it has come to rest
+    pub fxFinal: NameKeyType,
+}
+
 /// Whom a script means by <This Team>, <This Object> and <This Player>: numbers of teams and of an object, or 0, and the place of a player, or -1
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Whom {
@@ -131,7 +149,7 @@ pub enum Done {
     Repaired,
     /// The unit `who` comes out of `by`. `number` is 1 for the first of those that were ordered together.
     Made,
-    /// The upgrade with the key `number` is there, in the building `who`.
+    /// The upgrade at the place `number` of TheUpgradeCenter is there, in the building `who`.
     Researched,
     /// The truck `who` has brought `number` dollars to `by`.
     Paid,
@@ -147,6 +165,10 @@ pub enum Done {
     TooManyBeacons,
     /// `who` has the VeterancyLevel `number` now, and had a lower one.
     Veteran,
+    /// `who` wears the suit of an upgrade from now on, and has the mark of it below him.
+    Suited,
+    /// The crate `who` lies there, left behind by somebody who has died, and has its mark.
+    Dropped,
 }
 
 pub const GREEN: u32 = 0xff00_ff00;
@@ -176,11 +198,15 @@ pub fn show(w: &mut W, audience: Audience, seen: Seen) {
         }
     }
 }
+/// Whether the files give one
+fn isSound(name: &AsciiString) -> bool {
+    !name.is_empty() && name[..] != b"NoSound"[..]
+}
 /// A sound by its name, from whose turn it is. Nothing where the files give none.
 pub fn sound(w: &mut W, name: &AsciiString) {
     let me = w.me().idx();
     let (who, pos) = (w.getID(me), *w[me].getPosition());
-    if !name.is_empty() {
+    if isSound(name) {
         show(w, Audience::Thing, Seen::Sound { name: name.clone(), who, pos })
     }
 }
@@ -199,14 +225,14 @@ pub fn unitSound(w: &mut W, name: &str) {
     }
 }
 pub fn soundAt(w: &mut W, name: &AsciiString, pos: &Coord3D) {
-    if !name.is_empty() {
+    if isSound(name) {
         show(w, Audience::Place, Seen::Sound { name: name.clone(), who: ObjectID::INVALID_ID, pos: *pos })
     }
 }
 /// A sound that goes on with whoever's turn it is, or that ends.
 pub fn soundLoop(w: &mut W, name: &AsciiString, isOn: bool) {
     let who = w.getID(w.me().idx());
-    if !name.is_empty() {
+    if isSound(name) {
         show(w, Audience::Thing, Seen::Loop { name: name.clone(), who, isOn })
     }
 }

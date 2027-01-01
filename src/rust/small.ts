@@ -4,6 +4,7 @@ import {
   type AudioEventRTS, Coord3D, EvaMessage, type GameLogic, G, HordeUpdate, KindOfType, type Object as Thing, ObjectShroudStatus, ObjectStatusTypes, type ParticleSystemTemplate, RTS, RadarEventType, Sin, StealthDetectorUpdate,
   TerrainDecalType, type ThingTemplate, WeaponBonusConditionType, WorldAnimationOptions,
 } from '../engine/all.ts'
+import { ofThisGame } from './thisgame.ts'
 
 /** What logic.ts reads the crate's words with. */
 export interface Words { readonly int: number; readonly real: number; readonly text: string; coord(): Coord3D }
@@ -52,7 +53,7 @@ export function seeSmall(kind: number, isMine: boolean, words: Words, logic: Gam
   }
 }
 
-function playMisc(name: string, place: (sound: AudioEventRTS) => void): void {
+export function playMisc(name: string, place: (sound: AudioEventRTS) => void): void {
   const sound = (G.TheAudio!.getMiscAudio() as unknown as Record<string, AudioEventRTS>)[name]!.clone()
   place(sound)
   G.TheAudio!.addAudioEvent(sound)
@@ -117,7 +118,7 @@ function ping(self: Thing, found: readonly Thing[]): void {
 }
 
 /** Whoever hides: in each frame he shimmers a little. */
-const hiding = new Set<Thing>()
+const hiding = ofThisGame(new Set<Thing>())
 /** His status is another one. */
 export function seeStatus(thing: Thing): void {
   const draw = thing.getDrawable(), stealth = thing.getStealth()

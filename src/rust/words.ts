@@ -7,6 +7,11 @@ export class Bytes {
   private data = new Uint8Array(1 << 20)
   private view = new DataView(this.data.buffer)
   private at = 0
+  /** To be written once more: a new one for each frame would be a megabyte for each. */
+  empty(): this {
+    this.at = 0
+    return this
+  }
   private room(size: number): number {
     if (this.at + size > this.data.length) {
       const larger = new Uint8Array((this.at + size) * 2)

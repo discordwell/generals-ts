@@ -21,6 +21,7 @@
 use damage::ActiveBodyMembers;
 use enums::ArmorSetType;
 use fields::fields;
+use math::basetype::RTS;
 use object::*;
 
 fields! {
@@ -33,10 +34,15 @@ class!(ArmorUpgrade = classes::ARMOR_UPGRADE, private, is UpgradeModule Behavior
 
 impl ArmorUpgrade {
     pub const MODULE: ModuleClass = ModuleClass {
-        upgradeImplementation: Some(|w, _| {
+        upgradeImplementation: Some(|w, this| {
             let me = w.me().idx();
             if let Some(body) = Object::getActiveBody(w, me) {
                 ActiveBody::setArmorSetFlag(w, me, body, ArmorSetType::ARMORSET_PLAYER_UPGRADE, true)
+            }
+            // Unique case for AMERICA to test for upgrade to set flag
+            let triggers = &data::<UpgradeModuleData>(w, this).m_upgradeMuxData.m_activationUpgradeNames;
+            if !RTS::GENERALS() && triggers.iter().any(|name| name[..] == b"Upgrade_AmericaChemicalSuits"[..]) {
+                showDone(w, Done::Suited, me, None, 0)
             }
         }),
         ..ModuleClass::of::<Self>()

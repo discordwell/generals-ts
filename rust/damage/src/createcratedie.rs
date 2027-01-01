@@ -114,6 +114,7 @@ impl CreateCrateDie {
         let angle = w.real(0.0, 2.0 * PI);
         setOrientation(&mut w.be(made), angle);
         Object_setLayer(&mut w.be(made), layer);
+        showDone(w, Done::Dropped, made, None, 0);
         Some(made)
     }
 }

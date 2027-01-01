@@ -489,7 +489,8 @@ mod takeoffOrLanding {
                 if at.z - Z_SLOP <= groundZ {
                     let states = AIStateMachine::states(w, ai);
                     w[states].m_jetTakeoffOrLanding.m_landingSoundPlayed = true;
-                    showMiscSound(w, b"AircraftWheelScreech")
+                    let me = w.me().idx();
+                    miscSound(w, "m_aircraftWheelScreech", me)
                 }
             }
             return followPath::update(w, ai);
@@ -1309,7 +1310,8 @@ impl JetAIUpdate {
         let factor = d.m_lockonFreq / d.m_lockonTime as Real;
         let phase = |sum: Real| math::real::toInt(factor * sum) & 1 != 0;
         if phase(sumPrev) && !phase(sumPrev + elapsed as Real) {
-            showMiscSound(w, b"LockonTickSound")
+            let me = w.me().idx();
+            miscSound(w, "m_lockonTickSound", me)
         }
     }
 
@@ -1425,10 +1427,4 @@ impl JetAIUpdate {
 
 pub(crate) fn isWhole(w: &W, who: Obj) -> bool {
     Object::getActiveBody(w, who).is_none_or(|body| w[body].m_currentHealth == w[body].m_maxHealth)
-}
-/// One of MiscAudio's, by the name of its field there
-fn showMiscSound(w: &mut W, field: &[u8]) {
-    let me = w.me();
-    let (who, pos) = (w.getID(me.idx()), *w[me].getPosition());
-    show(w, Audience::Thing, Seen::Sound { name: [b"MiscAudio.", field].concat()[..].into(), who, pos })
 }

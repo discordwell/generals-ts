@@ -38,7 +38,8 @@ fields! {
         m_frameToForceReload: u32, state;
         /// if sound is looping, frame to stop looping it (or zero if not looping)
         m_frameToStopLoopingSound: u32, state;
-        m_audioHandle: u32 = AudioHandleSpecialValues::AHSV_NoSound.0 as u32, state;
+        /// Its name
+        m_loopingSound: AsciiString, state;
     }
 }
 class!(FiringTracker = classes::FIRING_TRACKER, private, is UpdateModule BehaviorModule);
@@ -122,8 +123,20 @@ impl FiringTracker {
             Self::speedUp(w)
         }
 
-        // The sound comes with the shot that is seen; here is only until when it goes on.
-        w[this].m_frameToStopLoopingSound = if t.m_fireSoundLoopTime != 0 { now + t.m_fireSoundLoopTime } else { 0 };
+        if t.m_fireSoundLoopTime != 0 {
+            if w[this].m_frameToStopLoopingSound == 0 {
+                w[this].m_loopingSound = t.m_fireSound.clone()
+            }
+            w[this].m_frameToStopLoopingSound = now + t.m_fireSoundLoopTime;
+            // If the sound has stopped playing, then we need to re-add it.
+            let (who, name) = (w.getID(w.me().idx()), w[this].m_loopingSound.clone());
+            if !name.is_empty() {
+                show(w, Audience::Thing, Seen::Once { name, who })
+            }
+        } else {
+            Self::stopLoopingSound(w, this);
+            sound(w, &t.m_fireSound)
+        }
         let sleep = Self::calcTimeToSleep(w, this);
         w.awaken(this, now + sleep)
     }
@@ -141,8 +154,8 @@ impl FiringTracker {
             }
             w[this].m_frameToForceReload = if isRepaired { Object::getNextRest(w) } else { 0 }
         }
-        if w[this].m_frameToStopLoopingSound != 0 && now >= w[this].m_frameToStopLoopingSound {
-            w[this].m_frameToStopLoopingSound = 0
+        if now >= w[this].m_frameToStopLoopingSound {
+            Self::stopLoopingSound(w, this)
         }
         // If it has been too long since I fired.  I have to start over.
         if w[this].m_frameToStartCooldown != 0 && now > w[this].m_frameToStartCooldown {
@@ -152,6 +165,15 @@ impl FiringTracker {
             return second;
         }
         Self::calcTimeToSleep(w, this)
+    }
+
+    /// In the original it goes on for ever when a weapon without such a sound shoots before the time is over.
+    fn stopLoopingSound(w: &mut W, this: Mine<FiringTracker>) {
+        if w[this].m_frameToStopLoopingSound != 0 {
+            w[this].m_frameToStopLoopingSound = 0;
+            let name = std::mem::take(&mut w[this].m_loopingSound);
+            soundLoop(w, &name, false)
+        }
     }
 
     /// Figure out the longest amount of time we can sleep as unneeded
@@ -169,6 +191,9 @@ impl FiringTracker {
             return;
         }
         let isFast = has(w, Bonus::WEAPONBONUSCONDITION_CONTINUOUS_FIRE_MEAN);
+        if isFast {
+            unitSound(w, "VoiceRapidFire")
+        }
         change(w, if isFast { Bonus::WEAPONBONUSCONDITION_CONTINUOUS_FIRE_FAST } else { Bonus::WEAPONBONUSCONDITION_CONTINUOUS_FIRE_MEAN }, true);
         change(w, if isFast { Bonus::WEAPONBONUSCONDITION_CONTINUOUS_FIRE_MEAN } else { Bonus::WEAPONBONUSCONDITION_CONTINUOUS_FIRE_FAST }, false);
         let seen = &mut w[me].m_modelCondition;

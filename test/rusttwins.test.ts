@@ -1,10 +1,17 @@
 // With ?rust the objects of the page are twins of those in Rust, and only Rust says who comes and who goes (src/rust/twins.ts).
 
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { G, GameLogic, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, type ThingTemplate, type WeaponTemplate } from '../src/engine/all.ts'
-import { isHiddenShot } from '../src/rust/logic.ts'
+import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, G, GameLogic, KindOfType, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { seeDone } from '../src/rust/base.ts'
+import { readDisabled } from '../src/rust/disabled.ts'
+import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
+import { readDying } from '../src/rust/dying.ts'
+import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
+import { forgetGame } from '../src/rust/thisgame.ts'
 import { destroy, make, onlyByRust } from '../src/rust/twins.ts'
+import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
 function thing(id: number, onDestroy: () => void = () => {}): Thing {
@@ -14,7 +21,7 @@ function thing(id: number, onDestroy: () => void = () => {}): Thing {
   logic.addObjectToLookupTable(it)
   return it
 }
-const logic: GameLogic = Object.assign(Object.create(GameLogic.prototype), { m_objVector: [], m_objectsToDestroy: [] })
+const logic: GameLogic = Object.assign(Object.create(GameLogic.prototype), { m_objVector: [], m_objectsToDestroy: [], m_frame: 1 })
 G.TheGameLogic = logic
 
 test('a tank is made with a turret beside it, and the turret that Rust has told of before is still there', () => {
@@ -59,4 +66,95 @@ test('the shot of a sniper who hides is seen by his own player alone, until some
   isMine = false
   states.add(ObjectStatusTypes.OBJECT_STATUS_DETECTED)
   assert.equal(isHiddenShot(sniper, rifle), false)
+})
+
+test('what has burned in the last game takes no smoke away in the next one', () => {
+  const SMOKE = 30, SMOKE_ENDS = 31, ended: number[] = []
+  let systems = 0
+  G.TheParticleSystemManager = {
+    findTemplate: () => ({}), destroyParticleSystemByID: (id: number) => ended.push(id),
+    createParticleSystem() { const id = ++systems; return { setPosition() {}, attachToObject() {}, getSystemID: () => id } },
+  } as unknown as typeof G.TheParticleSystemManager
+  const hear = (kind: number, ...words: number[]): void => {
+    const bytes = new Bytes()
+    bytes.int(...words, 0)
+    const said = bytes.done()
+    readDying(kind, new Words(said.slice().buffer, 0, said.length / 4), logic)
+  }
+  thing(20), thing(21)
+  hear(SMOKE, 20, 0, 0, 0, 0)
+  // The player leaves, and in the next game the first smoke is on somebody else.
+  forgetGame()
+  systems = 0
+  hear(SMOKE, 21, 0, 0, 0, 0)
+  hear(SMOKE_ENDS, 20, 0, -1)
+  assert.deepEqual(ended, [])
+  hear(SMOKE_ENDS, 21, 0, -1)
+  assert.deepEqual(ended, [1])
+})
+
+test('a line and a sound for one player are not for the others', () => {
+  const said: string[] = [], [ME, HIM] = [2, 3], [SOUND, MESSAGE, FOR_ONE] = [6, 7, 3], name = [4, 0x65656c62]
+  G.ThePlayerList = { getLocalPlayer: () => ({ getPlayerIndex: () => ME }) } as unknown as typeof G.ThePlayerList
+  G.TheGameText = { fetch: (label: string) => label } as unknown as typeof G.TheGameText
+  G.TheInGameUI = { message: (label: string) => said.push(label) } as unknown as typeof G.TheInGameUI
+  G.TheAudio = { addAudioEvent: (sound: { getEventName(): string }) => said.push(sound.getEventName()) } as unknown as typeof G.TheAudio
+  const { readSeen } = RustLogic.prototype as unknown as { readSeen(this: object, words: Words, logic: GameLogic): void }
+  for (const player of [HIM, ME]) {
+    readSeen.call({}, new Words(Int32Array.of(MESSAGE, FOR_ONE, player, ...name).buffer, 0, 5), logic)
+    readSeen.call({}, new Words(Int32Array.of(SOUND, FOR_ONE, player, 0, 0, 0, 0, ...name).buffer, 0, 9), logic)
+    assert.equal(said.length, player === ME ? 2 : 0)
+  }
+})
+
+test('each sound that Rust says by what it is for is one of MiscAudio', () => {
+  const folder = new URL('../rust/', import.meta.url), known = new MiscAudio()
+  const files = readdirSync(folder, { recursive: true, encoding: 'utf8' }).filter(name => /^\w+\/src\/.*\.rs$/.test(name))
+  const names = files.flatMap(name => [...readFileSync(new URL(name, folder), 'utf8').matchAll(/miscSound\(\w+, "(\w+)"/g)].map(([, sound]) => sound!))
+  assert.ok(names.length > 5)
+  assert.deepEqual(names.filter(name => !(name in known)), [])
+})
+
+test('an upgrade that is done is found by the number that Rust has for it', () => {
+  const RESEARCHED = 6, said: string[] = []
+  G.TheGameText = { fetch: (label: string) => label } as unknown as typeof G.TheGameText
+  G.TheInGameUI = { message: (label: string) => said.push(label) } as unknown as typeof G.TheInGameUI
+  G.TheRadar = { createEvent: () => said.push('radar') } as unknown as typeof G.TheRadar
+  G.TheAudio = { isValidAudioEvent: () => false } as unknown as typeof G.TheAudio
+  G.TheEva = { setShouldPlay: () => said.push('voice') } as unknown as typeof G.TheEva
+  G.TheControlBar = { markUIDirty() {} } as unknown as typeof G.TheControlBar
+  const upgrade = { getDisplayNameLabel: () => 'NAME', getResearchCompleteSound: () => null, getUnitSpecificSound: () => null } as unknown as UpgradeTemplate
+  Object.assign(thing(30), { isLocallyControlled: () => true, getPosition: () => null })
+  seeDone(RESEARCHED, 30, 0, 1, [null, upgrade])
+  assert.deepEqual(said, ['UPGRADE:UpgradeComplete', 'radar', 'voice'])
+})
+
+test('a twin shows how it drives and where it aims', () => {
+  const physics: PhysicsBehavior = Object.assign(Object.create(PhysicsBehavior.prototype), { m_vel: new Coord3D(), m_prevAccel: new Coord3D(), m_velMag: 0 }), turret = { m_angle: 0, m_pitch: 0 }, tank = thing(41)
+  Object.assign(tank, { getPhysics: () => physics, getAIUpdateInterface: () => ({ m_turretAI: [turret, null], getCurLocomotorSetType: () => 0, getCurLocomotor: () => null }) })
+  const said = new Words(Float32Array.of(3, 4, 0, 0.5, 0.25, 0, 0, 1, 2, 3).buffer, 0, 10), PULLS = 4, RIGHT = 0, NORMAL = 1 << 4
+  assert.equal(physics.getVelocityMagnitude(), 0)
+  readSpeed(said, tank)
+  readTurrets(said, tank)
+  readAccel(said, tank)
+  readDrives(new Words(Int32Array.of(RIGHT | PULLS | NORMAL, 20, 0).buffer, 0, 3), tank)
+  assert.deepEqual([physics.getVelocityMagnitude(), turret, { ...physics.getAcceleration() }], [5, { m_angle: 0.5, m_pitch: 0.25 }, { x: 1, y: 2, z: 3 }])
+  assert.deepEqual([physics.getTurning(), physics.isMotive(), physics.getCurrentOverlap()], [PhysicsTurningType.TURN_NEGATIVE, true, 20])
+})
+
+test('a building without power is dark and heard once, and bright again when the power is back', () => {
+  const heard: string[] = [], tints: boolean[] = [], { DISABLED_UNDERPOWERED, DISABLED_EMP, DISABLED_HELD } = DisabledType, sounds = new MiscAudio()
+  for (const name of ['m_buildingDisabled', 'm_buildingReenabled'] as const) sounds[name].setEventName(name)
+  G.TheAudio = { getMiscAudio: () => sounds, addAudioEvent: (sound: AudioEventRTS) => heard.push(sound.getEventName()) } as unknown as typeof G.TheAudio
+  const building = Object.assign(thing(50), {
+    m_disabledMask: new DisabledMaskType(), m_isDisabled: false, isKindOf: (kind: KindOfType) => kind === KindOfType.KINDOF_STRUCTURE, getPosition: () => new Coord3D(),
+    getDrawable: () => ({ setTintStatus: () => tints.push(true), clearTintStatus: () => tints.push(false) }),
+  })
+  const say = (...types: number[]): void => readDisabled(new Words(Int32Array.of(types.reduce((bits, type) => bits | 1 << type, 0), 0, 0, 0).buffer, 0, 4), building, false)
+  say(DISABLED_HELD)
+  say(DISABLED_HELD, DISABLED_UNDERPOWERED)
+  say(DISABLED_UNDERPOWERED, DISABLED_EMP)
+  say(DISABLED_EMP)
+  say()
+  assert.deepEqual([heard, tints], [['m_buildingDisabled', 'm_buildingReenabled'], [false, true, true, true, false]])
 })

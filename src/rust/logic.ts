@@ -10,7 +10,7 @@ import {
   VeterancyLevel, type WeaponSlotType,
   type WeaponTemplate, WWMath, XferDisk, XferMode, isNetworkGame,
 } from '../engine/all.ts'
-import { forgetDecals, seeAir, throb } from './air.ts'
+import { seeAir, throb } from './air.ts'
 import { swell } from './blast.ts'
 import { seeDone } from './base.ts'
 import { forgetSmokes, readDying, sway } from './dying.ts'
@@ -26,7 +26,8 @@ import { stepsOfFile, withBlocksOf } from './saved.ts'
 import { PageOfScripts } from './scripts.ts'
 import { hear, readMore, seeHit, silence } from './seen.ts'
 import { seeSmall, shimmer } from './small.ts'
-import { beTwin, destroy, type Kinds, onlyByRust, putEarly, readPlayer, readThing, remove, seeDefeat } from './twins.ts'
+import { forgetGame } from './thisgame.ts'
+import { beTwin, destroy, type Kinds, letRustDefeat, onlyByRust, putEarly, readPlayer, readThing, remove } from './twins.ts'
 import { Bytes, Words } from './words.ts'
 
 /** Where tools/page.ts has put the program for one thread, the one for several, and the script of a helper. */
@@ -83,7 +84,7 @@ export class RustLogic {
     const complaints: string[] = []
     const print = (line: string, isError: boolean): void => {
       ;(isError ? console.error : console.log)(line)
-      if (isError) complaints.push(line)
+      if (isError && complaints.push(line) > 20) complaints.shift()
     }
     const program = await load(module, { words: ['engine'], print }, helpers, {
       share, functions: memory => pageFunctions(share.map(files => filesFolder(files)), memory, ([kind, data]) => console.log(`${kind}: ${new TextDecoder().decode(data)}`)),
@@ -140,10 +141,10 @@ export class RustLogic {
     if (this.loaded && isOurs(logic)) this.begin(logic)
     if (logic.isInGame() && !logic.m_startNewGame && logic.getFrame() === this.frame) return this.update(logic)
     seeThroughRust(false)
+    letRustDefeat(false)
     const mission = newMission(logic)
     logic.UPDATE()
-    if (this.frame !== -1) this.tellMissing([])
-    this.frame = -1
+    if (this.frame !== -1) this.end()
     if (!isOurs(logic)) return
     this.steps = stepsOf(logic)
     this.begin(logic, mission)
@@ -159,11 +160,12 @@ export class RustLogic {
     if (this.frame === -1) return []
     const logic = G.TheGameLogic!, all = this.call(() => this.exports.play_look()), found: string[] = [], seen = new Set<number>()
     while (!all.isAtEnd) {
-      const id = all.int, template = this.kinds.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real
+      const id = all.int, template = this.kinds.templates[all.int]!, twin = logic.findObjectByID(id), place = Array.from({ length: 12 }, () => all.real), health = all.real, most = all.real, turrets = Array.from({ length: 4 }, () => all.real)
       seen.add(id)
       if (!twin) found.push(`${id}, ${template.getName()}, is not here`)
       else if (place.some((it, at) => it !== twin.getTransformMatrix().Row[at])) found.push(`${id} stands elsewhere: ${place[3]},${place[7]},${place[11]} and here ${twin.getPosition()!.x},${twin.getPosition()!.y},${twin.getPosition()!.z}`)
       else if (most !== 0 && twin.getBodyModule()!.getHealth() !== health) found.push(`${id} has the health ${health} and here ${twin.getBodyModule()!.getHealth()}`)
+      else if (twin.getAI()?.m_turretAI.some((it, at) => it && (it.m_angle !== turrets[at * 2] || it.m_pitch !== turrets[at * 2 + 1]))) found.push(`${id}, ${template.getName()}, has turrets that look elsewhere: ${turrets}`)
     }
     for (let it = logic.getFirstObject(); it; it = it.getNextObject()) if (!seen.has(it.getID())) found.push(`${it.getID()}, ${it.getTemplate()!.getName()}, is only here`)
     return found
@@ -246,9 +248,15 @@ export class RustLogic {
     }
   }
 
+  private end(): void {
+    this.frame = -1
+    forgetGame()
+    this.tellMissing([])
+  }
+
   private begin(logic: GameLogic, mission: ((to: Bytes) => void) | null = null): void {
     if (!this.hasHooks) this.hook()
-    forgetDecals()
+    this.end()
     this.put(handedOver(logic, this.steps, this.loaded, mission))
     this.loaded = null
     this.isFirst = true
@@ -267,15 +275,15 @@ export class RustLogic {
     numbered('P')
     this.frame = logic.getFrame()
     seeThroughRust(true)
+    letRustDefeat(true)
     this.scripts = new PageOfScripts()
     this.scriptsHere = isNetworkGame() ? new ScriptsHere() : null
     this.together = new Together(this.healer)
     this.beganAt = logic.getFrame()
-    for (let at = 0; at < G.ThePlayerList!.getPlayerCount(); at++) G.ThePlayerList!.getNthPlayer(at)!.killPlayer = seeDefeat
     for (let thing = logic.getFirstObject(); thing; thing = thing.getNextObject()) beTwin(thing)
-    this.tellMissing([])
   }
 
+  private readonly orders = new Bytes()
   /** GameLogic::update, with Rust in the place of all that has turns. */
   private update(logic: GameLogic): void {
     logic.m_isInUpdate = true
@@ -284,7 +292,7 @@ export class RustLogic {
     G.TheTerrainLogic!.UPDATE()
     this.together!.record(logic)
 
-    const orders = new Bytes()
+    const orders = this.orders.empty()
     for (let msg = G.TheCommandList!.getFirstMessage(); msg; msg = msg.next()) {
       const isOver = !logic.isInGame() || logic.m_startNewGame
       if (!isOver && msg.getType() === GameMessage_Type.MSG_SET_RALLY_POINT) G.TheAI!.pathfinder()!.processPathfindQueue() // It asks whether anybody can get there.
@@ -316,10 +324,10 @@ export class RustLogic {
       if (G.TheInGameUI!.getPendingPlaceType()) G.TheAI!.pathfinder()!.processPathfindQueue()
       G.TheVictoryConditions!.UPDATE()
       this.scriptsHere?.update()
-      for (const thing of logic.m_movedObjects) thing.bringWhatFollows()
+      for (const thing of logic.m_movedObjects) if (!thing.isDestroyed()) thing.bringWhatFollows()
       logic.m_movedObjects.length = 0
       wantRetaliation(logic.getFrame())
-    } else this.frame = -1
+    } else this.end()
     G.TheCommandList!.reset()
     logic.m_isInUpdate = false
     this.together?.behind()
@@ -415,9 +423,11 @@ export class RustLogic {
       case HIT:
         seeHit(logic.findObjectByID(words.int), logic.findObjectByID(words.int), words.int as DamageType, words.real)
         break
-      case DIED:
-        words.int, words.int, words.int, words.int
+      case DIED: {
+        logic.findObjectByID(words.int)?.getDrawable()?.setTerrainDecalFadeTarget(0, -0.03)
+        words.int, words.int, words.int
         break
+      }
       case EFFECT: {
         const who = logic.findObjectByID(words.int), pos = words.coord(), effect = G.TheFXListStore!.findFXList(words.text)
         if (who && isMine) FXList.doFXObj(effect, who)
@@ -425,11 +435,12 @@ export class RustLogic {
         break
       }
       case SOUND: {
-        hear(words)
+        hear(words, isMine)
         break
       }
       case MESSAGE: {
-        G.TheInGameUI!.message(G.TheGameText!.fetch(words.text))
+        const label = words.text
+        if (isMine) G.TheInGameUI!.message(G.TheGameText!.fetch(label))
         break
       }
       case EVA: {
@@ -439,7 +450,7 @@ export class RustLogic {
       }
       case DONE: {
         const what = words.int, who = words.int as ObjectID, by = words.int as ObjectID
-        seeDone(what, who, by, words.int)
+        seeDone(what, who, by, words.int, this.kinds.upgrades)
         break
       }
       case SCRIPT: {

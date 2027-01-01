@@ -1,12 +1,13 @@
 // What the engine in Rust says of how things end, for the eye (`kind` from 30 on in rust/engine/src/twins.rs): what burns and smokes on them, how far a collapsing building has sunk, burnt ground, and their colour.
-import { type Coord3D, type FloatUpdate, G, type GameLogic, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
+import { type Coord3D, type FloatUpdate, G, type GameLogic, type Object as Thing, type ParticleSystemID, PLAYERMASK_ALL, Scorches, type ShadowType, StaticNameKey, type TintStatus, Vector3 } from '../engine/all.ts'
+import { ofThisGame } from './thisgame.ts'
 
 interface Words { readonly int: number; readonly real: number; readonly text: string; coord(into?: Coord3D): Coord3D }
 
-const SMOKE = 30, SMOKE_ENDS = 31, SCORCH = 32, TINT = 33, OFFSET = 34, DESELECTED = 35
+const SMOKE = 30, SMOKE_ENDS = 31, SCORCH = 32, TINT = 33, OFFSET = 34, DESELECTED = 35, DEBRIS = 36, FADE = 37
 
 const key_FloatUpdate = new StaticNameKey('FloatUpdate')
-const swimming = new Set<FloatUpdate>()
+const swimming = ofThisGame(new Set<FloatUpdate>())
 
 /** Once for each thing: if it swims it sways in the waves. */
 export function seeWhetherItSwims(thing: Thing): void {
@@ -22,7 +23,7 @@ export function sway(): void {
 }
 
 /** The particle systems of each thing by its number, each by a number of its own */
-const smokes = new Map<number, Map<number, ParticleSystemID>>()
+const smokes = ofThisGame(new Map<number, Map<number, ParticleSystemID>>())
 
 function endSmokes(who: number, from: number, to: number): void {
   const systems = smokes.get(who)
@@ -63,6 +64,21 @@ export function readDying(kind: number, words: Words, logic: GameLogic): boolean
       const draw = logic.findObjectByID(words.int)?.getDrawable(), tint = words.int as TintStatus
       if (words.int === 1) draw?.setTintStatus(tint)
       else draw?.clearTintStatus(tint)
+      return true
+    }
+    case DEBRIS: {
+      const thing = logic.findObjectByID(words.int), isColored = words.int !== 0, shadow = words.int as ShadowType, model = words.text, [first, flying, last] = [words.text, words.text, words.text], effect = G.TheFXListStore!.findFXList(words.text)
+      for (const module of thing?.getDrawable()?.getDrawModules() ?? []) {
+        const debris = module.getDebrisDrawInterface()
+        debris?.setModelName(model, isColored ? thing!.getIndicatorColor() : 0, shadow)
+        if (first + flying + last !== '') debris?.setAnimNames(first, flying, last, effect)
+      }
+      return true
+    }
+    case FADE: {
+      const draw = logic.findObjectByID(words.int)?.getDrawable(), frames = words.int, isIn = words.int !== 0
+      if (isIn) draw?.fadeIn(frames)
+      else draw?.fadeOut(frames)
       return true
     }
     case DESELECTED: {

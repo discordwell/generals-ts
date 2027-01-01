@@ -536,8 +536,7 @@ impl ProductionUpdate {
                 Object::giveUpgrade(w, building, upgrade)
             }
         }
-        let name = rules(w).TheNameKeyGenerator.findKey(&template.m_name);
-        showDone(w, Done::Researched, building, None, name.map_or(0, |name| name.0));
+        showDone(w, Done::Researched, building, None, upgrade.index() as i32);
         Self::removeFromProductionQueue(w, this, 0)
     }
 }

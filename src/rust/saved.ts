@@ -14,17 +14,19 @@ const BY_RUST: ReadonlySet<string> = new Set(['CHUNK_GameLogic', 'CHUNK_ScriptEn
 /** Beside them, how many steps a second the game has: all frames in them are such steps. */
 const STEPS = 'CHUNK_RustSteps'
 
-/** The blocks of a saved game by their names */
+/** The blocks of a saved game by their names. Of a file that is cut off those that are there: whoever loads it says then what is wrong with it. */
 function blocksOf(bytes: Uint8Array): Map<string, Uint8Array> {
   const blocks = new Map<string, Uint8Array>(), view = new DataView(bytes.buffer, bytes.byteOffset)
-  for (let at = 0; ;) {
+  for (let at = 0; at < bytes.length;) {
     const length = bytes[at]!, name = String.fromCharCode(...bytes.subarray(at + 1, at + 1 + length))
     at += 1 + length
-    if (name === 'SG_EOF') return blocks
+    if (name === 'SG_EOF' || at + 4 > bytes.length) break
     const size = view.getInt32(at, true)
+    if (size < 0) break
     blocks.set(name, bytes.subarray(at + 4, at + 4 + size))
     at += 4 + size
   }
+  return blocks
 }
 
 /** What is written goes nowhere. What is read may be there: the map of a game that was loaded. */

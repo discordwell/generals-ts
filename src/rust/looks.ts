@@ -6,7 +6,7 @@ import { BoneFXUpdate, type GameLogic, type Object as GameObject, ParticleUplink
 const LOOKS = /^m_(particleSystems|\w*[sS]ystemIDs?|exhaustID|shapeEffects|pulsePhase|nextBurstFrame|velMag)$/
 
 /** Of PhysicsBehavior: whoever asks works it out. */
-const INVALID_VEL_MAG = -1
+export const INVALID_VEL_MAG = -1
 
 function blank(value: unknown): unknown {
   if (typeof value === 'number') return 0

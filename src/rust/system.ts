@@ -9,6 +9,8 @@ export interface System {
   print(line: string, isError: boolean): void
   /** Starts a thread in a helper that waits, and gives its number, or null when there is none. */
   spawn?(start: number): number | null
+  /** Is called again and again while a thread waits for others. It may throw. */
+  waits?(): void
 }
 
 /** The program has ended itself, or panicked. */
@@ -35,7 +37,7 @@ type Imports = Record<string, Record<string, WebAssembly.ImportValue>>
 type Call = (...words: number[]) => number
 
 /** `memory` is asked at each call: it grows, and what was seen of it before is empty then. */
-export function systemFor(module: WebAssembly.Module, memory: () => WebAssembly.Memory, { words, environment = [], print, spawn }: System): Imports {
+export function systemFor(module: WebAssembly.Module, memory: () => WebAssembly.Memory, { words, environment = [], print, spawn, waits }: System): Imports {
   const view = (): DataView => new DataView(memory().buffer)
   const encoded = (list: string[]): Uint8Array[] => list.map(word => new TextEncoder().encode(`${word}\0`))
   const sizes = (list: string[]): Call => (count, size) => {
@@ -87,7 +89,10 @@ export function systemFor(module: WebAssembly.Module, memory: () => WebAssembly.
       new Uint8Array(memory().buffer, start, size).fill(4)
       return OK
     },
-    sched_yield: () => OK,
+    sched_yield() {
+      waits?.()
+      return OK
+    },
     /** The library asks for it only to sleep: one subscription of a clock comes, and one event goes. */
     poll_oneoff(subscription, event, _count, written) {
       const now = view()

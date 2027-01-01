@@ -1,11 +1,11 @@
 // What is heard, read and marked on the radar when something in a base is done in Rust (`Seen::Done` in rust/object/src/shown.rs): what the original says where it does the thing itself.
 import {
-  AudioEventRTS, EvaMessage, G, GameMakeColor, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, ObjectStatusTypes, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
+  AudioEventRTS, EvaMessage, G, GameMakeColor, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, ObjectStatusTypes, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, TerrainDecalType, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
 } from '../engine/all.ts'
 import { rise } from './small.ts'
 
 /** `Done` there */
-const Done = { WorkBegins: 0, WorkEnds: 1, Built: 2, Stands: 3, Repaired: 4, Made: 5, Researched: 6, Paid: 7, NoMoreSupplies: 8, Bounty: 9, Promoted: 10, BeaconPlaced: 11, BeaconFailed: 12, TooManyBeacons: 13, Veteran: 14 } as const
+const Done = { WorkBegins: 0, WorkEnds: 1, Built: 2, Stands: 3, Repaired: 4, Made: 5, Researched: 6, Paid: 7, NoMoreSupplies: 8, Bounty: 9, Promoted: 10, BeaconPlaced: 11, BeaconFailed: 12, TooManyBeacons: 13, Veteran: 14, Suited: 15, Dropped: 16 } as const
 
 const say = (label: string, ...words: (string | number)[]): void => G.TheInGameUI!.message(format(G.TheGameText!.fetch(label), ...words))
 const play = (sound: AudioEventRTS | null, from: Thing): void => {
@@ -34,8 +34,8 @@ const addCash = (amount: number, from: Thing, height: number, color: number): vo
 }
 const dozerOf = (it: Thing | null): DozerAIInterface | null => it?.getAIUpdateInterface()?.getDozerAIInterface() ?? null
 
-/** What `who`, `by` and `number` are says each of `Done`. Whoever was there for less than a frame has no twin, and nobody hears of him. */
-export function seeDone(what: number, whoID: ObjectID, byID: ObjectID, number: number): void {
+/** What `who`, `by` and `number` are says each of `Done`. `upgrades`: as Rust numbers them. Whoever was there for less than a frame has no twin, and nobody hears of him. */
+export function seeDone(what: number, whoID: ObjectID, byID: ObjectID, number: number, upgrades: readonly (UpgradeTemplate | null)[]): void {
   const who = G.TheGameLogic!.findObjectByID(whoID), by = G.TheGameLogic!.findObjectByID(byID), local = G.ThePlayerList!.getLocalPlayer()!
   switch (what) {
     case Done.WorkBegins:
@@ -65,7 +65,7 @@ export function seeDone(what: number, whoID: ObjectID, byID: ObjectID, number: n
       if (number === 1) play(who.getTemplate()!.getPerUnitSound('VoiceCreate'), who)
       break
     case Done.Researched: {
-      const upgrade = G.TheUpgradeCenter!.findUpgradeByKey(number)
+      const upgrade = upgrades[number]
       if (who?.isLocallyControlled() && upgrade && upgrade.getDisplayNameLabel() !== '') seeUpgrade(who, upgrade)
       G.TheControlBar!.markUIDirty()
       break
@@ -85,6 +85,16 @@ export function seeDone(what: number, whoID: ObjectID, byID: ObjectID, number: n
     case Done.Veteran:
       if (who) seeVeteran(who, number)
       break
+    case Done.Suited:
+      who?.getDrawable()?.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_CHEMSUIT)
+      break
+    case Done.Dropped: {
+      const draw = who?.getDrawable(), size = 2.5 * (who?.getGeometryInfo().getMajorRadius() ?? 0)
+      draw?.setTerrainDecal(TerrainDecalType.TERRAIN_DECAL_CRATE)
+      draw?.setTerrainDecalSize(size, size)
+      draw?.setTerrainDecalFadeTarget(1, 0.03)
+      break
+    }
     case Done.Promoted:
       if (G.ThePlayerList!.getNthPlayer(number) === local) G.TheEva!.setShouldPlay(EvaMessage.EVA_GeneralLevelUp)
       break

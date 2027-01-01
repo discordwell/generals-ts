@@ -174,13 +174,13 @@ fields! {
         m_fxFinal: FXListRef, "FXFinal": parseFXList;
         m_okToChangeModelColor: bool, "OkToChangeModelColor": INI::parseBool;
         m_bounceSound: AsciiString, "BounceSound": parseAudioEventRTS;
+        m_shadowType: u32, "Shadow": INI::parseBitString32(TheShadowNames);
         "AnimationSet": |ini: &mut INI, it: &mut GenericObjectCreationNugget| {
             it.m_animSets.push([ini.getNextAsciiString(), ini.getNextAsciiString(), ini.getNextAsciiString()]);
             Ok(())
         };
-        // Which machines leave it away and what shadow it has: the picture's
+        // Which machines leave it away: the picture's
         "MinLODRequired": |ini: &mut INI, _: &mut GenericObjectCreationNugget| ini.getNextToken().map(|_| ());
-        "Shadow": |ini: &mut INI, _: &mut GenericObjectCreationNugget| ini.getNextToken().map(|_| ());
     }
 }
 

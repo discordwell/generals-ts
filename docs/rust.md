@@ -206,6 +206,7 @@ What a rule leaves out, and what the original has there. Whoever writes it takes
 - **Driving, hovering and flying** are whole: `judge/seconds.ts --only drive` finds all things of the game the same that have a class of their own here. In Optimized, at 60 steps a second, a vehicle that turns on its way needs up to a tenth of a second less than at 30, since it looks twice as often where it has to go, and where a plane is on its circle when it gets an order is another place.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Being inside:** the barrel and the flash at a window, and how a parachute sways, are seen by nobody yet. A bike does not take over the selection of whoever gets on it. Different: in TypeScript a vehicle that comes with a turret of its own on top gets a second one whenever a game is loaded, which belongs to nobody, stands on the map and is bumped into; here none is made.
+- **In the page:** open: the dust below a Chinook that lands, the mark of a missile that has locked on to a jet, and that the pointer offers a dozer a building at which another one is at work (the twin's `getCurrentTask`).
 - **What is small:** the static variable by which the original lets the first `UpgradedBoost` that is ever looked at decide for all others is left out, in Original too. The bones of a detector, the shimmer of who hides and the mark below a horde are the page's (`src/rust/small.ts`); a bomb truck does not show a new disguise by the crate that draws.
 - **Saved games:** the block of what each player has seen goes on as it was read. Who the players are and which kinds of teams there are comes from the page (`src/rust/beside.ts`), since the original takes it from the map
   before it reads the file. The original makes each thing anew before it reads it, and so keeps by mistake numbers of warehouses that nobody has, a radar of the neutral player, and the mine clearers of a dozer at work: these are left out.
@@ -263,7 +264,10 @@ for and nobody has written yet stands in the upper right corner of the page.
 - **Whoever writes to a row is seen without doing anything for it.** `rust/engine/src/twins.rs` looks at all things behind each frame and hands over what is another than before: who is new, who has gone, place, speed, health, status, model conditions, owner, level. A field that windows or pictures
   need and that is not among them gets a line there and one in `src/rust/twins.ts`. Most buttons go by what somebody is at: `deeds` there.
 - **What happens and is no thing** (a shot, an effect, a sound, a line of text) a rule says with `show(w, Audience::Thing, Seen::Shot { .. })`, from a turn or a deed. `Audience` says for whom it is.
-- Whenever a game begins, is loaded, or is changed around this engine, all is handed over anew.
+- **What nobody tells is missing without a word:** a turret that looks ahead, a gun that is not heard. Two programs ask for that. In both engines they play the same battle by the rules Original, which is the same in both for minutes: `judge/heard.ts`
+  counts each sound, particle system, mark, line and decal by its name, and `judge/twinfields.ts` holds each field of each object that the client reads against the twin's.
+- Whenever a game begins, is loaded, or is changed around this engine, all is handed over anew. What the page keeps by the numbers of things is an `ofThisGame(new Map())` (`src/rust/thisgame.ts`) and empty behind each game: the next one gives these
+  numbers to others. `judge/again.ts` plays one game after the other in the same program and says what stays of each.
 - What the players see of the map comes from this engine, cell by cell where it changes (`src/rust/fog.ts`), and the fog, the radar and the pointer go by it.
 - Whether something may be built at a place is worked out by the twins' own path finder: it looks at its zones only while somebody looks for a place.
 - **Still open:** games against others and games that are handed over have 30 steps. The rows of things go to the twins and from there into the picture, and not straight into `rust/draw`.
@@ -275,7 +279,8 @@ for and nobody has written yet stands in the upper right corner of the page.
 - `rust/engine` is the whole of it, and runs without a page too: `rust/x run engine 100`, or `rust/x node engine 100`, with the folders of the games in `ZEROHOUR` and `GENERALS`. `rust/web` has the functions that the page calls: `start`,
   `hear` for a letter, `picture` for each picture of the screen. `rust/page` has those that a program calls, from any thread: `say` for a letter, and the player's folders. What stands in a letter from the page are lines NAME=VALUE, and in one to it JSON, or bytes where `src/rust/page.ts` says so.
 - The picture is drawn on the thread that the page calls. The logic has one of its own beside it (`threads::Beside`), and `threads::Threads` works for the logic. With one thread the same code does one after the other.
-- A panic ends the game as an error of the other engine does: its words and the names of the functions stand in what the page shows.
+- A panic ends the game as an error of the other engine does: its words and the names of the functions stand in what the page shows. Also one of a thread beside: whoever waits for it hears no messages, so it leaves its words in the waiting room
+  (`src/rust/waiting.ts`), and the one that waits looks there.
 
 Until this engine has a client of its own, `?rust=show` shows models out of the player's files that turn round (`rust/engine/src/show.rs`). They go the way of a game: the thread of the logic reads them and writes the frames, the one of the picture draws
 what is there, between two frames too.

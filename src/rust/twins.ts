@@ -1,20 +1,22 @@
 // The objects of this engine as twins of those in Rust: what rust/engine/src/twins.rs says of each thing and each player is set on them, and nothing else changes them.
 
 import {
-  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, type Player, ProductionEntry, type ProductionID,
-  ProductionType, type ProductionUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeTemplate, type VeterancyLevel,
-  type WeaponSlotType, type WeaponStatus, type WeaponTemplate,
+  ActiveBody, type BattlePlanStatus, BattlePlanUpdate, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, type Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior, ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID,
+  ProductionType, type ProductionUpdate, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team,
+  type ThingTemplate, type UpgradeTemplate, type VeterancyLevel, type WeaponSlotType, type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
 import { seeBlast } from './blast.ts'
+import { readDisabled } from './disabled.ts'
+import { readAccel, readDrives, readSpeed, readTurrets } from './driving.ts'
 import { seeWhetherItSwims } from './dying.ts'
 import { readPowers, seeBridge } from './seen.ts'
-import { seeBonus, seeDisguise, seeStatus } from './small.ts'
+import { playMisc, seeBonus, seeDisguise, seeStatus } from './small.ts'
 import type { Words } from './words.ts'
 
 /** Bits of a thing's words: `has` in twins.rs. */
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
-  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25
+  WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29
 
 const matrix = new Matrix3D()
 const status = new ObjectStatusMaskType()
@@ -103,10 +105,7 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     for (let at = 0; at < 12; at++) matrix.Row[at] = words.real
     thing.setTransformMatrix(matrix)
   }
-  if (mask & SPEED) {
-    const speed = words.coord()
-    thing.getPhysics()?.m_vel.set(speed)
-  }
+  if (mask & SPEED) readSpeed(words, thing)
   const [health, most] = mask & HEALTH ? [words.real, words.real] : [0, 0]
   // Smoke and fire on it follow from its health, from whether it burns, and from the bones of its model.
   let isOtherwise = false
@@ -131,15 +130,12 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   }
   if (isOtherwise) thing.getBodyModule()?.updateBodyParticleSystems()
   if (mask & TEAM) thing.setTeam(teamOf(words.int, words.int))
-  if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, true)
+  if (mask & LEVEL) thing.getExperienceTracker()?.setVeterancyLevel(words.int as VeterancyLevel, false) // What is seen of it Rust says: Done.Veteran
   if (mask & BUILT) {
     thing.setConstructionPercent(words.real)
     thing.m_builderID = words.int
   }
-  if (mask & DISABLED) {
-    words.bits(thing.m_disabledMask)
-    thing.m_isDisabled = thing.m_disabledMask.any()
-  }
+  if (mask & DISABLED) readDisabled(words, thing, (mask & NEW) !== 0)
   if (mask & PRODUCTION) readProduction(words, thing, kinds)
   if (mask & UPGRADES) words.bits(thing.m_objectUpgradesCompleted)
   if (mask & DEEDS) noteDeeds(thing, words.int)
@@ -155,6 +151,10 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
     seeDisguise(thing, templates[as] ?? null, words.int)
   }
   if (mask & WEAPONS) readWeapons(words, thing)
+  if (mask & TURRETS) readTurrets(words, thing)
+  if (mask & ACCEL) readAccel(words, thing)
+  if (mask & DRIVES) readDrives(words, thing)
+  if (mask & BOXES) readBoxes(thing, words.int)
   if (mask & COMMANDS) {
     thing.m_commandSetStringOverride = words.text
     G.TheControlBar!.markUIDirty()
@@ -171,7 +171,10 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
   }
   if (isMade && thing.isKindOf(KindOfType.KINDOF_STRUCTURE)) {
     // As DozerAIUpdate::construct does it, for the picture of the ground and for what the pointer says of the next place.
-    if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) G.TheTerrainLogic!.flattenTerrain(thing)
+    if (thing.testStatus(ObjectStatusTypes.OBJECT_STATUS_UNDER_CONSTRUCTION)) {
+      G.TheTerrainLogic!.flattenTerrain(thing)
+      G.TheTerrainVisual!.removeTreesAndPropsForConstruction(thing.getPosition()!, thing.getGeometryInfo(), thing.getOrientation())
+    }
     G.TheAI!.pathfinder()!.addObjectToPathfindMap(thing)
   }
   if (mask & (NEW | STATUS | POWERS)) showTimers(thing)
@@ -224,7 +227,7 @@ function putInside(rider: Thing, container: Thing | null): void {
 
 /** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */
 const deeds = new WeakMap<Thing, number>()
-const IS_IDLE = 1, WAITS = 2, MOVES = 4, TASKS = 8, HACKS = 64, OVERCHARGED = 128, IS_USED = 256, IS_SHUT = 512, PLANS = 10, SCRIPTS = 16
+const IS_IDLE = 1, WAITS = 2, MOVES = 4, TASKS = 8, HACKS = 64, OVERCHARGED = 128, IS_USED = 256, IS_SHUT = 512, PLANS = 10, SCRIPTS = 16, IS_QUIET = 1 << 24
 function noteDeeds(thing: Thing, now: number): void {
   const before = deeds.get(thing) ?? 0, ai = thing.getAI(), isNew = !deeds.has(thing), is = (bit: number): boolean => (deeds.get(thing)! & bit) !== 0
   deeds.set(thing, now)
@@ -245,6 +248,7 @@ function noteDeeds(thing: Thing, now: number): void {
     const dock = thing.getDockUpdateInterface()
     if (dock) dock.isDockOpen = () => !is(IS_SHUT)
   }
+  if ((before ^ now) & IS_QUIET) thing.getDrawable()?.enableAmbientSound(!is(IS_QUIET))
   const plans = now >>> PLANS & 63, update = plans === (before >>> PLANS & 63) ? undefined : thing.getBehaviorModules().find(module => module instanceof BattlePlanUpdate)
   if (update) {
     update.m_desiredPlan = (plans >> 3) as BattlePlanStatus
@@ -253,8 +257,21 @@ function noteDeeds(thing: Thing, now: number): void {
   // The bar asks again only when something has changed.
   if ((before ^ now) & ~(IS_IDLE | MOVES | WAITS) && thing.isLocallyControlled()) G.TheControlBar!.markUIDirty()
   if (!thing.isKindOf(KindOfType.KINDOF_DOZER)) return
-  if (is(WAITS)) G.TheInGameUI!.addIdleWorker(thing)
-  else G.TheInGameUI!.removeIdleWorker(thing, thing.getControllingPlayer()!.getPlayerIndex())
+  if (is(WAITS)) return G.TheInGameUI!.addIdleWorker(thing)
+  // He may have been somebody else's when he began to wait.
+  for (let player = 0; player < G.ThePlayerList!.getPlayerCount(); player++) G.TheInGameUI!.removeIdleWorker(thing, player)
+}
+
+/** What lies there or is carried: how high the pile is seen to be, what the pointer says of it, and whether it can send its truck there. */
+function readBoxes(thing: Thing, boxes: number): void {
+  const draw = thing.getDrawable(), ai = thing.getAIUpdateInterface(), warehouse = thing.getBehaviorModules().find(module => module instanceof SupplyWarehouseDockUpdate)
+  if (warehouse) {
+    warehouse.m_boxesStored = boxes
+    draw?.updateDrawableSupplyStatus(warehouse.getSupplyWarehouseDockUpdateModuleData().m_startingBoxesData, boxes)
+  } else if (ai instanceof SupplyTruckAIUpdate || ai instanceof WorkerAIUpdate) {
+    ai.m_numberBoxes = boxes
+    draw?.updateDrawableSupplyStatus((ai instanceof WorkerAIUpdate ? ai.getWorkerAIUpdateModuleData() : ai.getSupplyTruckAIUpdateModuleData()).m_maxBoxesData, boxes)
+  }
 }
 
 /** `weapons` in twins.rs */
@@ -284,10 +301,16 @@ const ACADEMY = {
     'm_builtTechStructureWithinFifteenMinutes',
   ],
 } satisfies Record<string, (keyof AcademyStats)[]>
+/** Money::deposit and withdraw: whoever sits here hears his own come and go. */
+function hearMoney(player: Player, now: number): void {
+  const money = player.getMoney()!, before = money.m_money
+  money.m_money = now
+  if (now !== before && player.isLocalPlayer()) playMisc(now > before ? 'm_moneyDepositSound' : 'm_moneyWithdrawSound', sound => sound.setPlayerIndex(player.getPlayerIndex()))
+}
 /** `player` in twins.rs */
 export function readPlayer(words: Words, player: Player): void {
   const energy = player.getEnergy()!, score = player.getScoreKeeper()!
-  player.getMoney()!.m_money = words.int >>> 0
+  hearMoney(player, words.int >>> 0)
   energy.m_energyProduction = words.int
   energy.m_energyConsumption = words.int
   energy.m_powerSabotagedTillFrame = words.int
@@ -339,8 +362,10 @@ function readProduction(words: Words, thing: Thing, { templates, upgrades }: Kin
   }
 }
 
-/** What is left here of Player::killPlayer: in Rust he dies by the conditions of victory there. */
-export function seeDefeat(this: Player): void {
+const { killPlayer } = Player.prototype
+/** Who has lost dies in Rust, by the conditions of victory there, and here only what is seen of it is left of Player::killPlayer. Players outlive their game: in one that this engine has all of it is there again. */
+export const letRustDefeat = (is: boolean): void => void (Player.prototype.killPlayer = is ? seeDefeat : killPlayer)
+function seeDefeat(this: Player): void {
   this.m_isPlayerDead = true
   if (!this.isLocalPlayer()) return
   this.becomingLocalPlayer(true)

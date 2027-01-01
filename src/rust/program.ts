@@ -1,7 +1,7 @@
 // Starts a program in Rust. docs/rust.md
 
 import { Exit, systemFor, type System } from './system.ts'
-import { startIn, waitingRoom } from './waiting.ts'
+import { lookForFailure, startIn, waitingRoom } from './waiting.ts'
 
 /** A worker for one thread at a time (thread.ts), in a browser or in Node. */
 export interface Helper {
@@ -70,7 +70,7 @@ export interface More {
  * `helpers`: workers that are not started before the program is, since one that waits for its threads lets nobody start a worker. A program for one thread, or none of them, runs on one.
  * What comes back has not begun yet: `main` runs it, or `initialize` makes a library ready whose functions are then called.
  */
-export async function load(module: WebAssembly.Module, system: Omit<System, 'spawn'>, helpers: Helper[] = [], { functions, share, onSaid = () => {}, onFailed = () => {} }: More = {}): Promise<Program> {
+export async function load(module: WebAssembly.Module, system: Omit<System, 'spawn' | 'waits'>, helpers: Helper[] = [], { functions, share, onSaid = () => {}, onFailed = () => {} }: More = {}): Promise<Program> {
   const importsFor = (memory: () => WebAssembly.Memory, all: System): WebAssembly.Imports => complete(module, { ...systemFor(module, memory, all), ...functions?.(memory) })
   if (!isThreaded(module)) {
     const instance = await WebAssembly.instantiate(module, importsFor(() => memory, system))
@@ -80,7 +80,7 @@ export async function load(module: WebAssembly.Module, system: Omit<System, 'spa
   const memory = sharedMemory()
   const room = waitingRoom(helpers.length)
   // Before those of the helpers: the first instance fills the memory, and what belongs to one thread (thread_local) lies there for it alone.
-  const instance = await WebAssembly.instantiate(module, { ...importsFor(() => memory, { ...system, spawn: start => startIn(room, start) }), env: { memory } })
+  const instance = await WebAssembly.instantiate(module, { ...importsFor(() => memory, { ...system, spawn: start => startIn(room, start), waits: () => lookForFailure(room) }), env: { memory } })
   await Promise.all(helpers.map((helper, place) => new Promise<void>((resolve, reject) => {
     helper.onMessage(message => {
       if (message.kind === 'ready') resolve()

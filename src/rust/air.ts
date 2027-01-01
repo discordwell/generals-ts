@@ -2,6 +2,7 @@
 
 import { type GameLogic, GameClientRandomValueReal, G, Matrix3D, RadiusDecal, RadiusDecalTemplate, type ShadowType, WaveGuideUpdate } from '../engine/all.ts'
 import type { Words } from './small.ts'
+import { ofThisGame } from './thisgame.ts'
 
 /** `kind` in twins.rs. */
 const DECAL = 60, DECAL_ENDS = 61, DECAL_MOVES = 62, SELECTED = 63, STRAFED = 64, PARTICLES_AT = 65, WAVE = 66
@@ -76,8 +77,9 @@ export function seeAir(kind: number, isMine: boolean, words: Words, logic: GameL
 
 /** Once for each of the logic's steps: they throb. */
 export const throb = (): void => { for (const decal of decals.values()) decal.update() }
-/** Another game begins. */
-export function forgetDecals(): void {
-  for (const decal of decals.values()) decal.clear()
-  decals.clear()
-}
+ofThisGame({
+  clear(): void {
+    for (const decal of decals.values()) decal.clear()
+    decals.clear()
+  },
+})
