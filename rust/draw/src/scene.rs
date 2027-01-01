@@ -953,10 +953,9 @@ impl Scene {
             gl::active_texture(gl::TEXTURE0 + unit);
             gl::bind_texture(gl::TEXTURE_2D, texture);
         }
-        if let Some(table) = &self.plays.table {
-            gl::active_texture(gl::TEXTURE0 + shader::PLAYS);
-            gl::bind_texture(gl::TEXTURE_2D, table.texture);
-        }
+        // Also before there is one: the shore leaves colours on this unit, and the card draws nobody who looks for numbers there.
+        gl::active_texture(gl::TEXTURE0 + shader::PLAYS);
+        gl::bind_texture(gl::TEXTURE_2D, self.plays.table.as_ref().map_or(0, |table| table.texture));
         self.bind_skin(shader::SHROUD, SHROUD);
     }
 
