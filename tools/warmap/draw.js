@@ -2,7 +2,7 @@
 /** Draws a war from above, in a page. All of it is made here: the ground out of its heights, the armies as light in their colours. */
 
 /** @typedef {{ player: number, number: number, x: number, y: number, colour: string }} Army */
-/** @typedef {{ clock: string, things: Uint8Array, gone: Uint8Array, strikes: Uint8Array, wars: [number, number, number][], alive: number[], sizes: number[], said: string[], past: number[], share: number }} Moment */
+/** @typedef {{ clock: string, things: Uint8Array, gone: Uint8Array, strikes: Uint8Array, wars: [number, number, number][], alive: number[], sizes: number[], said: string[], past: number[], share: number, winner: string | null }} Moment */
 
 const MAP = 1080
 /** @type {CanvasRenderingContext2D} */ let screen
@@ -11,7 +11,7 @@ const MAP = 1080
 /** @type {Map<number, Army>} */ let armies
 /** Whoever moves is lighter than the land of his army. @type {Map<number, string>} */ let bright
 /** @type {{ x: number, y: number, age: number, size: number, colour: string }[]} */ let flashes = []
-let scale = 1, title = '', line = ''
+let scale = 1, title = '', line = '', shown = 0
 
 /** @param {{ width: number, height: number, ground: number, armies: Army[], title: string, line: string }} war @param {Uint8Array} heights */
 export function begin(war, heights) {
@@ -137,6 +137,27 @@ export function draw(now) {
   }
   screen.globalAlpha = 1
   side(now)
+  if (now.winner) crown(now, now.winner)
+}
+/** One is left: who, over the whole map @param {Moment} now @param {string} name */
+function crown(now, name) {
+  const army = armies.get(now.alive[0] ?? 0)
+  if (!army) return
+  shown = Math.min(1, shown + 0.05)
+  screen.globalAlpha = shown
+  screen.fillStyle = 'rgba(5,7,10,0.72)'
+  screen.fillRect(0, MAP / 2 - 150, MAP, 300)
+  screen.fillStyle = army.colour
+  screen.fillRect(0, MAP / 2 - 150, MAP, 5)
+  screen.fillRect(0, MAP / 2 + 145, MAP, 5)
+  screen.textAlign = 'center'
+  screen.textBaseline = 'alphabetic'
+  for (const [what, size, y, colour] of /** @type {const} */ ([[`Number ${army.number} has won`, 78, 10, army.colour], [name, 40, 68, '#ffffff'], [`${armies.size - 1} armies beaten in ${now.clock}`, 26, 112, '#a9b6c1']])) {
+    screen.font = `700 ${size}px system-ui, sans-serif`
+    screen.fillStyle = colour
+    screen.fillText(what, MAP / 2, MAP / 2 + y - 20)
+  }
+  screen.globalAlpha = 1
 }
 /** @param {Moment} now */
 function side(now) {

@@ -25,9 +25,24 @@ function colourOf(number: number): string {
   return '#' + [5, 3, 1].map(n => Math.round(255 * light * (1 - strong * Math.max(0, Math.min((n + hue) % 6, 4 - (n + hue) % 6, 1)))).toString(16).padStart(2, '0')).join('')
 }
 const numberOf = new Map(players.map(({ player, number }) => [player, number]))
-const count = Math.min(seconds.length, values.at ? 1e9 : Number(values.seconds) * Number(values.rate)), each = seconds.length / count
+/** Which seconds of the war go into each picture. All alike, but when few are left the last minute of each of them passes more slowly, a second to a picture, so that one sees the end. */
+const FEW = 5, BEFORE = 45, BEHIND = 8
+function cut(pictures: number): Second[][] {
+  const aliveIn = ({ things }: Second): number => { const all = new Set<number>(); for (let i = 0; i < things.length; i += 6) all.add(things[i]!); return all.size }
+  const alive = seconds.map(aliveIn), isSlow = seconds.map(() => false)
+  alive.forEach((many, at) => { if (at && many < alive[at - 1]! && many < FEW) isSlow.fill(true, Math.max(0, at - BEFORE), at + BEHIND) })
+  const slow = isSlow.filter(Boolean).length, fast = Math.max(1, (seconds.length - slow) / Math.max(1, pictures - slow)), parts: Second[][] = []
+  for (let at = 0; at < seconds.length;) {
+    const next = Math.min(seconds.length, isSlow[Math.floor(at)] ? Math.floor(at) + 1 : at + fast)
+    parts.push(seconds.slice(Math.floor(at), Math.max(Math.floor(at) + 1, Math.floor(next))))
+    at = next
+  }
+  return parts
+}
 const join6 = (all: Uint8Array[]): Uint8Array => Buffer.concat(all)
 
+/** The army's name as the rules have it, in words: "TankGeneral" is "Tank General" */
+const winnerOf = (player: number): string => players.find(it => it.player === player)!.side.replace(/(?<=[a-z])(?=[A-Z])/g, ' ')
 /** Who has hit whom lately: it shines up with a blow and fades within a quarter of a minute of the picture's time. */
 const wars = new Map<string, number>(), past: number[] = [], said: string[] = []
 let living = new Set(players.map(({ player }) => player)), blows = new Map<number, Map<number, number>>()
@@ -50,7 +65,7 @@ function momentOf(part: Second[]): object {
   const at = Math.floor(last.frame / steps), players = [...alive.keys()]
   return {
     clock: `${Math.floor(at / 60)}:${String(at % 60).padStart(2, '0')}`, wars: [...wars].map(([war, strength]) => [...war.split(' ').map(Number), strength]), alive: players, sizes: players.map(player => alive.get(player)!), said, past,
-    share: last.frame / seconds.at(-1)!.frame,
+    share: last.frame / seconds.at(-1)!.frame, winner: alive.size === 1 ? winnerOf(last.things[0]!) : null,
     bytes: [last.things, join6(part.map(it => it.gone)), join6(part.map(it => it.strikes))].map(part => Buffer.from(part).toString('base64')),
   }
 }
@@ -78,13 +93,15 @@ try {
     writeFileSync(values.to, picture!)
   } else {
     const film = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-framerate', values.rate, '-i', '-', '-c:v', 'libx264', '-crf', '19', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', values.to], { stdio: ['pipe', 'inherit', 'inherit'] })
-    for (let i = 0; i < count; i++) {
-      const picture = await draw(momentOf(seconds.slice(Math.floor(i * each), Math.max(Math.floor(i * each) + 1, Math.floor((i + 1) * each)))), true)
+    for (const part of cut(Number(values.seconds) * Number(values.rate))) {
+      const picture = await draw(momentOf(part), true)
       if (!film.stdin.write(picture!)) await once(film.stdin, 'drain')
     }
-    // The last picture stays for two seconds.
-    const last = await draw(momentOf([seconds.at(-1)!]), true)
-    for (let i = 0; i < 2 * Number(values.rate); i++) film.stdin.write(last!)
+    // The winner stays for four seconds.
+    for (let i = 0; i < 4 * Number(values.rate); i++) {
+      const picture = await draw(momentOf([{ ...seconds.at(-1)!, gone: new Uint8Array(), hits: new Uint8Array(), strikes: new Uint8Array() }]), true)
+      if (!film.stdin.write(picture!)) await once(film.stdin, 'drain')
+    }
     film.stdin.end()
     await once(film, 'close')
   }

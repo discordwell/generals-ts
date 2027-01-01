@@ -271,6 +271,9 @@ fields! {
         m_armies: Vec<Army>, state;
         /// Since when the next army gathers
         m_gathersSince: u32, state;
+        /// What stood at home a while ago, in money, and when that was: who grows no more has no reason to wait
+        m_hadAtHome: Real, state;
+        m_hadSince: u32, state;
         /// Where and whom its last superweapon has struck, and in which frame it was fired
         m_struckAt: Coord3D, state;
         m_struckWhom: u8, state;

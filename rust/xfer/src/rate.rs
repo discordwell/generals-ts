@@ -187,7 +187,7 @@ const AT: Table = &[
     ("TransportContain", "m_frameExitNotBusy"),
     ("TunnelTracker", "m_nemesisTimestamp"),
     ("TurretAI", "m_enableSweepUntil m_continuousFireExpirationFrame m_sleepUntil m_aimsSince m_nextIdleScan m_timestamp"),
-    ("War", "m_gathersSince m_struckFrame"),
+    ("War", "m_gathersSince m_hadSince m_struckFrame"),
     ("WaveGuideUpdate", "m_activeFrame m_splashSoundFrame"),
     ("Weapon", "m_whenWeCanFireAgain m_whenPreAttackFinished m_whenLastReloadStarted m_lastFireFrame m_suspendFXFrame"),
     ("WeaponDelayedDamageInfo", "m_delayDamageFrame"),

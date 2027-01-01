@@ -40,12 +40,19 @@ const AROUND_THE_BASE: Real = 600.0;
 const WAITS_FOR_A_TEAM: i32 = 90;
 /// An army has arrived when it is so near, and a superweapon helps it.
 const ARRIVED: Real = 1500.0;
+/// So far before the others somebody waits for them.
+const AHEAD: Real = 400.0;
+/// But not so near to where they go
+const IN_SIGHT: Real = 900.0;
 /// An army that has not come so far in so many seconds, and does not fight, stands.
 const A_STEP: Real = 150.0;
 const STANDS_AT_MOST: i32 = 60;
 /// So many superweapons may strike one player in a minute.
 const MOST_STRIKES: usize = 3;
 
+/// Who has not got so much stronger at home in so many seconds, in money, grows no more.
+const GROWS_BY: Real = 3000.0;
+const LOOKS_BACK: i32 = 60;
 /// For so many soldiers at home there may be one more army out than the level says.
 const MANY_AT_HOME: usize = 80;
 /// An army has to be one larger for so many seconds that the war has lasted.
@@ -263,7 +270,14 @@ impl AISkirmishPlayer {
             return;
         }
         let all: Real = soldiers.iter().map(|obj| costOf(w, *obj)).sum();
-        if soldiers.len() < general.smallest || Self::dangerAtHome(w, this) > all * 0.5 {
+        // When the supplies of the map are gone nobody gets stronger by waiting. Then whoever has something goes, with nearly all of it, and the war comes to an end.
+        let isOver = |since: u32| now - since > seconds(w, LOOKS_BACK) as u32;
+        let growsNoMore = isOver(w[this].m_war.m_hadSince) && all < w[this].m_war.m_hadAtHome + GROWS_BY && now > seconds(w, 600) as u32;
+        let smallest = if growsNoMore { general.smallest / 2 } else { general.smallest };
+        if isOver(w[this].m_war.m_hadSince) && !growsNoMore {
+            (w[this].m_war.m_hadAtHome, w[this].m_war.m_hadSince) = (all, now)
+        }
+        if soldiers.len() < smallest || Self::dangerAtHome(w, this) > all * 0.5 {
             return;
         }
         // Another one than those against whom it has armies out
@@ -276,12 +290,12 @@ impl AISkirmishPlayer {
         // Who is clearly the stronger one goes at once. Else it waits, and the longer the war the larger the army has to be; but not for ever, since the other one grows too.
         let large = general.smallest + (w.getFrame() / stepsPerSecond(w) / SECONDS_FOR_ONE_MORE) as usize;
         let isTime = waited > general.patience && soldiers.len() >= large || waited > general.patience * 3 / 2;
-        if all < his.army * general.caution && !isTime {
+        if all < his.army * general.caution && !isTime && !growsNoMore {
             return;
         }
         // A fifth stays: those who stand nearest to the middle of the base.
         soldiers.sort_by_key(|obj| (distSqr(w[*obj].getPosition(), &base) as i64, w.getID(*obj)));
-        let mut stays = all * 0.2;
+        let mut stays = all * if growsNoMore { 0.1 } else { 0.2 };
         soldiers.retain(|obj| {
             let isGuard = stays > 0.0;
             stays -= costOf(w, *obj);
@@ -306,7 +320,8 @@ impl AISkirmishPlayer {
         AIGroup_groupAttackMoveToPosition(w, &soldiers, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI);
         let war = &mut w[this].m_war;
         war.m_armies.push(army);
-        war.m_gathersSince = now
+        war.m_gathersSince = now;
+        (war.m_hadAtHome, war.m_hadSince) = (0.0, now)
     }
     /// Where its armies go next
     fn leadArmies(w: &mut Now, this: Idx<AISkirmishPlayer>) {
@@ -383,8 +398,12 @@ impl AISkirmishPlayer {
         };
         let hasGoal = distSqr(&his.at, &army.m_goal) < NEAR;
         (army.m_whom, army.m_goal) = (w[whom].m_playerIndex, his.at);
+        // Who is faster than the others waits for them on the way, so that an army arrives as one and not man by man.
+        let ahead = if isStuck { Vec::new() } else { aheadOf(w, soldiers, &army.m_goal) };
+        let halted: Vec<Obj> = ahead.iter().copied().filter(|obj| !isIdle(w, *obj) && !isAttacking(w, *obj)).collect();
+        AIGroup_groupIdle(w, &halted, CommandSourceType::CMD_FROM_AI);
         // Whoever is at work is left alone.
-        let idle: Vec<Obj> = soldiers.iter().copied().filter(|obj| isStuck || isIdle(w, *obj)).collect();
+        let idle: Vec<Obj> = soldiers.iter().copied().filter(|obj| (isStuck || isIdle(w, *obj)) && !ahead.contains(obj)).collect();
         if !idle.is_empty() && (!hasGoal || idle.len() * 4 > soldiers.len()) {
             AIGroup_groupAttackMoveToPosition(w, &idle, &army.m_goal, NO_MAX_SHOTS_LIMIT, CommandSourceType::CMD_FROM_AI)
         }
@@ -437,6 +456,15 @@ fn strikesOn(w: &W, player: Idx<Player>) -> usize {
     let (whom, now) = (w[player].m_playerIndex, w.getFrame());
     let isOn = |war: &War| war.m_struckFrame != 0 && war.m_struckWhom == whom && war.m_struckFrame + seconds(w, 60) as u32 > now;
     w.the::<PlayerList>().m_players.iter().filter(|other| skirmishAI(w, **other).is_some_and(|ai| isOn(&w[ai].m_war))).count()
+}
+/// Those of an army who are so far before the last quarter of it that they should wait, and who waits already until the others are nearly there. In sight of the enemy nobody waits.
+fn aheadOf(w: &Now, soldiers: &[Obj], goal: &Coord3D) -> Vec<Obj> {
+    let far: Vec<(Obj, Real)> = soldiers.iter().map(|obj| (*obj, Sqrt(distSqr(w[*obj].getPosition(), goal)))).collect();
+    let mut sorted: Vec<Real> = far.iter().map(|(_, far)| *far).collect();
+    sorted.sort_by(Real::total_cmp);
+    let last = sorted[sorted.len() * 3 / 4];
+    let isAhead = |(obj, far): &(Obj, Real)| *far > IN_SIGHT && *far + if isIdle(w, *obj) { AHEAD * 0.4 } else { AHEAD } < last;
+    far.into_iter().filter(isAhead).map(|(obj, _)| obj).collect()
 }
 fn isAttacking(w: &Now, obj: Obj) -> bool {
     w[obj].m_ai.and_then(|ai| w[ai].m_attackState).is_some_and(|attack| w[attack].m_isActive)
