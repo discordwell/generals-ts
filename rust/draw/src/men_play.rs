@@ -156,6 +156,8 @@ const ONE_BLOW: f32 = 0.5;
 const FLINCHES_AGAIN: f32 = 1.5;
 /// At this part of the movement of a shot he is back where the shot has found him.
 const SHOT_IS_OVER: f32 = 0.8;
+/// So many steps of the world a second goes whoever is on his way, as long as nobody has seen him go
+const USUAL: f32 = 20.0;
 /// What he does while he waits, now and then
 const IDLE: [&str; 3] = ["look_about", "shift_weight", "helmet"];
 
@@ -168,6 +170,8 @@ enum Carries {
 
 impl Playing {
     pub fn begin(doing: &Doing, all: &impl Repertoire) -> Playing {
+        // Who is on his way when he comes into sight runs already: he neither stands there for a moment nor sets off only then.
+        let doing = &Doing { speed: if doing.states & MOVING != 0 && doing.speed == 0.0 { USUAL } else { doing.speed }, ..*doing };
         let mut playing = Playing {
             now: Part::default(),
             before: Part::default(),
@@ -727,6 +731,19 @@ mod tests {
             }
         }
         names
+    }
+
+    #[test]
+    fn who_comes_into_sight_on_his_way_is_running_from_the_first_picture_on() {
+        for man in [&SOLDIER, &SLUNG] {
+            // How fast he goes is known from his second frame on.
+            let doing = Doing { states: MOVING, number: 3, ..Doing::default() };
+            let mut playing = Playing::begin(&doing, man);
+            for _ in 0..30 {
+                assert_eq!((man.0[playing.now.movement].0, playing.over), ("run", 1.0));
+                playing.go_on(&Doing { speed: 20.0, ..doing }, man, STEP);
+            }
+        }
     }
 
     #[test]
