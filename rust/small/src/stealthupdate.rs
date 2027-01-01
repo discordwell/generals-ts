@@ -429,9 +429,10 @@ fn isAttacking(w: &W, ai: Idx<AIUpdateInterface>) -> bool {
 fn wakeWhoSees(w: &mut Now, players: Players, to: &math::basetype::Coord3D) {
     let now = w.getFrame();
     for it in whoSees(w, players, to) {
-        // Where many fight many have heard it in this frame already.
+        // Where many fight most are at work, and many have heard it in this frame already.
         if let Some(ai) = w[it].m_ai
             && !(w[ai].m_nextMoodCheckTime == now && w[ai].m_randomlyOffsetMoodCheck)
+            && AIInterface::isIdle(w, ai)
         {
             let mut him = w.be(it);
             let ai = him.mine(ai);

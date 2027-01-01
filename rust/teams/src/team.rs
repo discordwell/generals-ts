@@ -388,13 +388,13 @@ impl Team {
                 continue;
             }
             let name = Team::getTemplateInfo(w, this).m_teamGenericScripts[i].clone();
-            let script = if name.is_empty() { None } else { ScriptEngine_getScript(w, &name) };
-            let Some(script) = script else {
+            // Sixty-four computer players have hundreds of teams with some, in each turn.
+            let Some((holds, isOneShot)) = Some(&name).filter(|name| !name.is_empty()).and_then(|name| ScriptEngine_asks(w, name, this)) else {
                 w[this].m_shouldAttemptGenericScript[i] = false;
                 continue;
             };
-            if ScriptEngine_evaluateConditions(w, &name, Some(this), None) {
-                if script.m_isOneShot {
+            if holds {
+                if isOneShot {
                     w[this].m_shouldAttemptGenericScript[i] = false
                 }
                 ScriptEngine_executeActionsOf(w, &name, Some(this))

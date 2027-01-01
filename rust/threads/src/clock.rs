@@ -1,11 +1,21 @@
 //! The time, for whoever measures.
 
+use std::sync::atomic::{AtomicI32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
+
+/// So many instructions are a nanosecond, for whoever counts them: as many as a server of 2026 that has little else to do gets done.
+#[cfg(target_os = "linux")]
+const PER_NANOSECOND: u64 = 5;
+/// Where the system counts them. -1: nobody has asked for it.
+static COUNTER: AtomicI32 = AtomicI32::new(-1);
 
 /// What the clock says, from some beginning on. `isAlone`: the time that the processor has worked for this thread, where the system tells it, so what else the machine does is not in it. That is for one thread; what several do together only the wall's clock can say.
 pub fn clock(isAlone: bool) -> Duration {
     #[cfg(target_os = "linux")]
     if isAlone {
+        if let Some(counted) = counted() {
+            return counted;
+        }
         #[repr(C)]
         struct Time(i64, i64);
         unsafe extern "C" {
@@ -19,4 +29,37 @@ pub fn clock(isAlone: bool) -> Duration {
     static BEGIN: std::sync::LazyLock<Instant> = std::sync::LazyLock::new(Instant::now);
     let _ = isAlone;
     BEGIN.elapsed()
+}
+
+/// From now on `clock(true)` goes by the instructions that this thread has done and not by time, for a machine that has other work: there each measurement is another one, and instructions are always the same. False: the system does not allow it, or has no such
+/// counter. Linux does where kernel.perf_event_paranoid is 2 or less, or for root.
+pub fn count_instructions() -> bool {
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        unsafe extern "C" {
+            fn syscall(number: i64, ...) -> i64;
+        }
+        const PERF_EVENT_OPEN: i64 = 298;
+        // perf_event_attr: of the kind "hardware" and 128 bytes long, PERF_COUNT_HW_INSTRUCTIONS, and without what the kernel does
+        let mut attr = [0u64; 16];
+        (attr[0], attr[1], attr[5]) = (128 << 32, 1, 1 << 5 | 1 << 6);
+        // SAFETY: it reads the 128 bytes, and opens a file for this thread on whatever processor it runs.
+        let file = unsafe { syscall(PERF_EVENT_OPEN, attr.as_ptr(), 0i32, -1i32, -1i32, 0u64) };
+        COUNTER.store(file as i32, Relaxed)
+    }
+    COUNTER.load(Relaxed) >= 0
+}
+#[cfg(target_os = "linux")]
+fn counted() -> Option<Duration> {
+    unsafe extern "C" {
+        fn read(file: i32, to: *mut u64, size: usize) -> isize;
+    }
+    let file = COUNTER.load(Relaxed);
+    if file < 0 {
+        return None;
+    }
+    let mut count = 0u64;
+    // SAFETY: the counter writes one number of 64 bits.
+    unsafe { read(file, &mut count, size_of::<u64>()) };
+    Some(Duration::from_nanos(count / PER_NANOSECOND))
 }

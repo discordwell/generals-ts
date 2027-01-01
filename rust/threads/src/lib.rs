@@ -12,7 +12,7 @@ mod gather;
 mod memory;
 
 pub use beside::Beside;
-pub use clock::clock;
+pub use clock::{clock, count_instructions};
 pub use columns::Columns;
 pub use gather::Gathered;
 

@@ -14,6 +14,9 @@
 //!         laid=8                                    with THREADS=1: a second table of what it would take on so many threads, for a machine that has other work, where no clock says it. Each part of the shared work is measured on the one thread
 //!                                                   and goes to the thread that would be free first. What it costs to wake them, and that they share one memory, is not in it: `rust/x run threads` says the first
 //!
+//!         count=1                                   with THREADS=1: no time but the instructions of the processor, five for a nanosecond. They are the same whatever else the machine does. Linux alone, and only as root or where
+//!                                                   kernel.perf_event_paranoid is 2 or less
+//!
 //! THREADS in the environment says on how many threads. On one it is the processor's time that is measured, where the system tells it.
 //! The first word of its last line is a sum of the whole state: it is the same with each number of threads, natively, in Node and in a page.
 
@@ -74,9 +77,12 @@ fn play(words: &[String]) -> Result<(), String> {
     let (mut w, _) = start::startNewGame(rules()?, &files, &mut game, order, steps, Arc::new(Threads::from_environment()))?;
     println!("{} computers, {} threads, {steps} steps a second; begun in {:.1} s", computers(&w).len(), w.threads.count(), begin.elapsed().as_secs_f64());
 
+    let isAlone = w.threads.count() == 1;
+    if number("count", 0)? != 0 && !(isAlone && threads::count_instructions()) {
+        return Err("the instructions of the processor cannot be counted here: it takes one thread, and a system that allows it".into());
+    }
     w.watch_it(number("deep", 0)? != 0);
     let (mut turns, mut sites) = (Done::new(), Done::new());
-    let isAlone = w.threads.count() == 1;
     let (sums, laid) = (number("sums", 0)?, number("laid", 1)?);
     w.threads.laid_on.store(laid as usize, Relaxed);
     let (mut last, mut sofar) = (0, BTreeMap::new());
