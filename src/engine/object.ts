@@ -3416,57 +3416,7 @@ export class Object extends Thing implements Snapshot {
     xfer.xferUser_Ref(refTo(this, 'm_formationID'), XferType.Enum)
     if (this.m_formationID !== FormationID.NO_FORMATION_ID) xfer.xferCoord2D(this.m_formationOffset)
 
-    // module count
-    const moduleCount = ref(this.m_behaviors.length)
-    xfer.xferUnsignedShort(moduleCount)
-    const moduleIdentifier = ref('')
-    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
-      // go through all modules
-      for (const module of this.m_behaviors) {
-        // write module identifier
-        moduleIdentifier.value = G.TheNameKeyGenerator!.keyToName(module.getModuleTagNameKey())
-        xfer.xferAsciiString(moduleIdentifier)
-
-        // begin a data block
-        xfer.beginBlock()
-
-        // xfer data
-        xfer.xferSnapshot(module)
-
-        // end data block
-        xfer.endBlock()
-      }
-    } else {
-      // read all module data
-      for (let i = 0; i < moduleCount.value; ++i) {
-        // read module name
-        xfer.xferAsciiString(moduleIdentifier)
-        const moduleIdentifierKey = G.TheNameKeyGenerator!.nameToKey(moduleIdentifier.value)
-
-        // find the module with this identifier in the module list
-        let module: BehaviorModule | null = null
-        for (const b of this.m_behaviors) {
-          if (moduleIdentifierKey === b.getModuleTagNameKey()) {
-            module = b
-            break
-          }
-        }
-
-        // start of a new block
-        const dataSize = xfer.beginBlock()
-
-        //
-        // if we didn't find the module, it's quite possible that we have removed
-        // it from the object definition in a future patch, if that is so, we need to
-        // skip the module data in the file
-        //
-        if (module === null) xfer.skip(dataSize)
-        else xfer.xferSnapshot(module)
-
-        // end block
-        xfer.endBlock()
-      }
-    }
+    this.xferModules(xfer)
 
     if (version >= 3) {
       xfer.xferObjectID(refTo(this, 'm_soleHealingBenefactorID'))
@@ -3494,6 +3444,56 @@ export class Object extends Thing implements Snapshot {
 
     if (version >= 5) xfer.xferBool(refTo(this, 'm_isReceivingDifficultyBonus'))
     else this.m_isReceivingDifficultyBonus = false
+  }
+  private xferModules(xfer: Xfer): void {
+    // module count
+    const moduleCount = ref(this.m_behaviors.length)
+    xfer.xferUnsignedShort(moduleCount)
+    const moduleIdentifier = ref('')
+    if (xfer.getXferMode() === XferMode.XFER_SAVE) {
+      // go through all modules
+      for (const module of this.m_behaviors) {
+        // write module identifier
+        moduleIdentifier.value = G.TheNameKeyGenerator!.keyToName(module.getModuleTagNameKey())
+        xfer.xferAsciiString(moduleIdentifier)
+
+        // begin a data block
+        xfer.beginBlock()
+
+        // xfer data
+        xfer.xferSnapshot(module)
+
+        // end data block
+        xfer.endBlock()
+      }
+    } else {
+      // read all module data
+      const unread = [...this.m_behaviors]
+      for (let i = 0; i < moduleCount.value; ++i) {
+        // read module name
+        xfer.xferAsciiString(moduleIdentifier)
+        const moduleIdentifierKey = G.TheNameKeyGenerator!.nameToKey(moduleIdentifier.value)
+
+        // find the module with this identifier in the module list. The files of the game give two modules of some things the same one. The C++ reads both blocks into the first of them, which takes another number of bytes
+        // than the second, and the saved game does not load.
+        const place = unread.findIndex(b => moduleIdentifierKey === b.getModuleTagNameKey())
+        const module = place < 0 ? null : unread.splice(place, 1)[0]!
+
+        // start of a new block
+        const dataSize = xfer.beginBlock()
+
+        //
+        // if we didn't find the module, it's quite possible that we have removed
+        // it from the object definition in a future patch, if that is so, we need to
+        // skip the module data in the file
+        //
+        if (module === null) xfer.skip(dataSize)
+        else xfer.xferSnapshot(module)
+
+        // end block
+        xfer.endBlock()
+      }
+    }
   }
   loadPostProcess(): void {
     if (this.m_xferContainedByID !== ObjectID.INVALID_ID) this.m_containedBy = G.TheGameLogic!.findObjectByID(this.m_xferContainedByID)

@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { G, type GameState, GameState_SnapshotBlock, type Snapshot, SnapshotType, stepsOfFile, type Xfer } from '../src/engine/all.ts'
+import { G, type GameState, GameState_SnapshotBlock, Object as Thing, type Snapshot, SnapshotType, stepsOfFile, type Xfer, XferMode } from '../src/engine/all.ts'
 import { withBlocksOf } from '../src/rust/saved.ts'
 
 const text = (words: string): number[] => [words.length, ...Buffer.from(words)]
@@ -27,4 +27,18 @@ test('a loaded game goes over to Rust with the campaign that stands in its file,
     G.TheGameState = before
   }
   assert.deepEqual(written, [4, 5])
+})
+
+test('two modules of a thing with one name, as the files of the game have them, each read the block of their own', t => {
+  const { TheNameKeyGenerator } = G
+  t.after(() => void Object.assign(G, { TheNameKeyGenerator }))
+  Object.assign(G, { TheNameKeyGenerator: { nameToKey: (name: string) => name } })
+  const module = (name: string) => ({ name, getModuleTagNameKey: () => 'ModuleTag_03' }), modules = [module('rank'), module('death')], read: unknown[] = []
+  const thing = Object.assign(new Proxy(Object.create(Thing.prototype), {}), { m_behaviors: modules }) as unknown as Thing
+  // All but the modules reads nothing.
+  const xfer = new Proxy({ getXferMode: () => XferMode.XFER_LOAD, xferAsciiString: (to: { value: string }) => void (to.value = 'ModuleTag_03'), beginBlock: () => 5, xferSnapshot: (it: unknown) => void read.push(it), endBlock() {}, skip: () => read.push(null) }, {
+    get: (mine, name) => (mine as Record<string | symbol, unknown>)[name] ?? (() => {}),
+  }) as unknown as Xfer
+  ;(thing as unknown as { xferModules(xfer: Xfer): void }).xferModules(xfer)
+  assert.deepEqual(read, modules)
 })

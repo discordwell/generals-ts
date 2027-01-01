@@ -3657,19 +3657,15 @@ export class Drawable extends Thing implements Snapshot {
         }
       } else {
         // read each module
+        const unread = [...modules]
         for (let j = 0; j < moduleCount.value; ++j) {
           // read module identifier
           xfer!.xferAsciiString(moduleIdentifier)
           const moduleIdentifierKey = G.TheNameKeyGenerator!.nameToKey(moduleIdentifier.value)
 
-          // find module in the drawable module list
-          let module: Module | null = null
-          for (const m of modules) {
-            if (moduleIdentifierKey === m.getModuleTagNameKey()) {
-              module = m
-              break // exit for m
-            }
-          }
+          // find module in the drawable module list. Two with one name: Object.xfer
+          const place = unread.findIndex(m => moduleIdentifierKey === m.getModuleTagNameKey())
+          const module = place < 0 ? null : unread.splice(place, 1)[0]!
 
           // new block of data
           const dataSize = xfer!.beginBlock()

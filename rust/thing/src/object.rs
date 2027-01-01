@@ -147,12 +147,14 @@ impl Object {
         let mut moduleCount = modules.len() as u16;
         moduleCount.xfer(xfer)?;
         let isLoading = xfer.getXferMode() == XferMode::XFER_LOAD;
+        let mut unread: Vec<_> = modules.iter().copied().collect();
         for i in 0..moduleCount as usize {
             let mut module = modules.get(i).copied();
             let mut moduleIdentifier = module.map_or_else(AsciiString::default, |module| Self::moduleTag(w, module));
             moduleIdentifier.xfer(xfer)?;
             if isLoading {
-                module = modules.iter().copied().find(|module| Self::moduleTag(w, *module) == moduleIdentifier)
+                // The files of the game give two modules of some things the same tag. The original reads both blocks into the first of them, and then such a saved game does not load.
+                module = unread.iter().position(|module| Self::moduleTag(w, *module) == moduleIdentifier).map(|place| unread.remove(place))
             }
             let dataSize = xfer.beginBlock()?;
             match module {

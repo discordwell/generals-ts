@@ -59,6 +59,19 @@ fn every_class_of_modules_is_the_same_after_loading() {
     }
 }
 
+/// The files of the game give two modules of a soldier the same tag. The original reads the blocks of both into the first of them, and nobody could load a game with such a soldier in it.
+#[test]
+fn two_modules_with_one_tag_are_both_read() {
+    let module = TheModuleFactory.iter().find(|it| it.name == "VeterancyGainCreate").unwrap();
+    let twice = || with(module, "  End\n  Behavior = DestroyDie ModuleTag_01\n", Order::Exact);
+    let (mut w, object, rules) = twice();
+    let bytes = saved(&mut w, object, &rules);
+    let (mut w, object, rules) = twice();
+    let (mut from, mut names) = (XferLoad::new(&bytes), namesFor(&w, object, &rules));
+    let result = w.now(object, |w| Object::xfer(w, object, &mut Linked { xfer: &mut from, names: &mut names }));
+    assert_eq!((result, from.position()), (Ok(()), bytes.len()))
+}
+
 /// A hacker at his work, or a jet that lands: each state of the machine that an AI has of its own goes into a saved game and out of it again. That of the hackers was forgotten once, and no game with one of them at work could be read.
 #[test]
 fn every_state_of_an_ai_can_be_saved() {
