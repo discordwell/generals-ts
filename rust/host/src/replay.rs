@@ -1,5 +1,6 @@
 //! A match is played again from what was written down, as fast as it goes.
 
+use crate::faults;
 use crate::game::Game;
 use crate::log::{Entry, Stand};
 use crate::play::Before;
@@ -7,6 +8,7 @@ use crate::setup::Setup;
 use files::FileSystem;
 use orders::Message;
 use std::collections::BTreeMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use threads::Threads;
 
@@ -21,16 +23,18 @@ pub struct Follower {
     pub hasParted: bool,
     /// What is to be seen and heard stays in the world for a door.
     pub keepsShown: bool,
+    /// Where it lies on the disk, if it is this machine's own
+    pub folder: Option<PathBuf>,
 }
 impl Follower {
     pub fn begin(files: &Arc<FileSystem>, setup: Setup, threads: Arc<Threads>) -> Result<Follower, String> {
         let mut game = Game::begin(files, &setup, threads)?;
         // As in Play::new
         game.step(&[]);
-        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false, keepsShown: false })
+        Ok(Follower { setup, game, step: 0, stands: BTreeMap::new(), hasParted: false, keepsShown: false, folder: None })
     }
     fn advance(&mut self, orders: &[Message]) {
-        self.game.step(orders);
+        faults::step(&mut self.game, self.folder.as_deref(), self.step, orders);
         if !self.keepsShown {
             self.game.forgetShown()
         }
@@ -85,6 +89,13 @@ impl Follower {
     }
     fn stand(&mut self, stands: Vec<Stand>) {
         self.stands.extend(stands.into_iter().map(|it| (it.who, it)))
+    }
+    /// Of a step that is not played again: how many of their blocks had come counts all the same, or their pages would wait for an answer to those for ever.
+    pub fn standLater(&mut self, stands: Vec<Stand>) {
+        for it in stands {
+            let was = self.stands.entry(it.who).or_insert(it);
+            (was.life, was.heard) = (it.life, it.heard)
+        }
     }
     pub fn stands(&self) -> Vec<Stand> {
         self.stands.values().copied().collect()

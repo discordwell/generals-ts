@@ -5,17 +5,19 @@
 //! were there have knocked. A first one that is alive and has lost more than half of them stands still (`Play::seeWhoIsHere`), looks whether the other one leads, and follows it then. Whoever starts again after a fault does the same.
 
 use crate::SPARE;
+use crate::faults;
 use crate::form::Is;
 use crate::game::Game;
 use crate::log::{Entry, Log};
 use crate::net::{Event, Net};
 use crate::ours::{Heard, Ours, Stands, Wish};
 use crate::people::{People, Person};
-use crate::play::{End, Leads, Place, Play, SAVES};
+use crate::play::{End, FIRST_OF_OURS, Leads, Place, Play, SAVES};
 use crate::replay::Follower;
 use crate::setup::Setup;
 use crate::websocket::{self, Came, Incoming};
 use files::FileSystem;
+use orders::{Argument, Message};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::PathBuf;
@@ -38,8 +40,7 @@ pub struct Stand {
     pub other: Option<String>,
     pub key: String,
     pub save: PathBuf,
-    /// So often this program has ended in the same match, one time shortly after the other: what made it end once does it again when everything is the same. So from the second time on a match goes on from its last state with other chance,
-    /// from the third on without the orders behind that state, and then from an earlier one each time.
+    /// So often this program has ended in the same match, one time shortly after the other: `SECONDS`
     pub tries: usize,
 }
 
@@ -142,6 +143,8 @@ fn sayWhatDiffers(mut old: Follower, step: u32, state: &[u8]) {
         println!("  {} {}: {}", it.part, it.whose, it.field)
     }
 }
+/// What made the program end once does it again when everything is the same. So the last seconds of the match are not played again but go on with other chance and without orders, and the next time more of them. By `Stand::tries`.
+const SECONDS: [u32; 6] = [0, 2, 10, 60, 180, 600];
 /// What the machine that does not lead has of the match
 struct Beside {
     follower: Follower,
@@ -152,7 +155,8 @@ struct Beside {
 }
 impl Beside {
     fn begin(stand: &Stand, setup: &Setup, log: Log) -> Result<Beside, String> {
-        let follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
+        let mut follower = Follower::begin(&stand.files, setup.clone(), stand.threads.clone())?;
+        follower.folder = Some(stand.save.clone());
         Ok(Beside { follower, people: People::new(&setup.seats, 0.0), log, savedAt: 0 })
     }
     /// Who comes to watch or is sent away, before the follower hears it
@@ -207,8 +211,7 @@ impl Stand {
             net.leads(false);
             ours.sendAway(&net);
             let line = self.connect();
-            let found =
-                if line.is_none() && first.is_none() { Log::again(&self.save, self.tries.saturating_sub(2)).map_err(|error| error.to_string())? } else { None };
+            let found = if line.is_none() && first.is_none() { Log::again(&self.save).map_err(|error| error.to_string())? } else { None };
             let leads = match (line, found, first.take()) {
                 (None, None, None) => {
                     first = self.wait(&net, &mut ours);
@@ -273,22 +276,49 @@ impl Stand {
         None
     }
 
+    /// What the match that lies here goes on with from a step on, in the place of what was written down from there on. None: nothing has stopped it, and it goes on as it was.
+    fn otherwise(&self, entries: &[Entry], steps: u32) -> Option<Entry> {
+        let last = entries.iter().filter_map(Entry::step).max()?;
+        // It was this step: the same without the order that has stopped it.
+        if let (Some(fault), Some(Entry::Step { step, stands, orders })) = (faults::last(&self.save), entries.last())
+            && fault.step == *step
+        {
+            let others: Vec<Message> = orders.iter().filter(|it| it.kind.0 >= FIRST_OF_OURS || !fault.players.contains(&it.player)).cloned().collect();
+            if others.len() < orders.len() {
+                return Some(Entry::Step { step: *step, stands: stands.clone(), orders: others });
+            }
+        }
+        let chance = Argument([u32::from_le_bytes(crate::chance()), 0, 0, 0]);
+        let chance = Message { kind: enums::GameMessage_Type(orders::NEW_CHANCE), player: 0, arguments: vec![chance] };
+        let step = last.saturating_sub(SECONDS[self.tries.min(SECONDS.len() - 1)] * steps);
+        (self.tries > 0).then(|| Entry::Step { step, stands: Vec::new(), orders: vec![chance] })
+    }
+
     /// Plays along until the match is over (None) or this machine's turn.
-    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>, Option<Entry>)>) -> Result<Option<Leads>, String> {
+    fn follow(&self, net: &Net, ours: &mut Ours, mut line: Option<Line>, found: Option<(Log, Vec<Entry>)>) -> Result<Option<Leads>, String> {
         let mut beside: Option<Beside> = None;
         // What this machine has had when it came out otherwise than the first one
         let mut parted: Option<Follower> = None;
-        if let Some((log, entries, state)) = found {
+        if let Some((log, entries)) = found {
             let Some(Entry::Begin(setup)) = entries.first().cloned() else { return Err("a match without a beginning".into()) };
             let mut own = Beside::begin(self, &setup, log)?;
-            let isOther = self.tries > 0 && state.is_some();
-            for entry in state.into_iter().chain(if isOther && self.tries > 1 { Vec::new() } else { entries }) {
+            let other = self.otherwise(&entries, setup.steps);
+            let end = other.as_ref().and_then(Entry::step).unwrap_or(u32::MAX);
+            if let Some(state) = own.log.lastState(end) {
+                own.follower.take(state)?
+            }
+            for entry in entries {
                 own.seat(net, &entry);
-                let isState = matches!(entry, Entry::State { .. });
-                own.follower.take(entry)?;
-                if isState && isOther {
-                    own.follower.game.world.stir(u32::from_le_bytes(crate::chance()))
+                match entry {
+                    Entry::Step { step, stands, .. } if step >= end => own.follower.standLater(stands),
+                    entry if entry.step().is_some_and(|step| step >= end) => {}
+                    entry => own.follower.take(entry)?,
                 }
+            }
+            if let Some(other) = other {
+                own.follower.runTo(end);
+                own.log.forget(end).map_err(|error| error.to_string())?;
+                own.take(&other.write(), other)?
             }
             println!("a match lies here as far as step {}", own.follower.step);
             own.savedAt = own.follower.step;

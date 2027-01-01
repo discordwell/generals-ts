@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use world::World;
 
 /// No player can give orders from this one on: MSG_TAKE_OVER and MSG_HAND_BACK are the host's.
-const FIRST_OF_OURS: i32 = MSG_TAKE_OVER.0;
+pub const FIRST_OF_OURS: i32 = MSG_TAKE_OVER.0;
 
 /// A host that was held up does not hurry: nobody could have given orders meanwhile.
 const BEHIND: Duration = Duration::from_millis(250);
@@ -82,6 +82,8 @@ struct Seat {
     /// His orders, each with the letter that he had: they count as soon as nobody writes a letter for him.
     given: Vec<(u32, Vec<u8>)>,
     hand: Hand,
+    /// His orders have stopped the match too often: a computer plays for him to the end (faults.rs).
+    isNotHeard: bool,
     /// The series of letters that the viewer is in
     series: u32,
     asksPause: bool,
@@ -98,6 +100,7 @@ impl Seat {
             viewer: Shared::new(Viewer::new(player.map_or(Who::Watcher, Who::Player), secret, Limit::default())),
             given: Vec::new(),
             hand: Hand::new(Instant::now()),
+            isNotHeard: false,
             series: 0,
             asksPause: false,
             lines: LINES,
@@ -227,6 +230,15 @@ impl Play {
         // The first step makes what every map has from its beginning.
         if isNew {
             game.step(&[])
+        } else {
+            let all = crate::faults::notHeard(place.folder);
+            for seat in seats.iter_mut().filter(|it| it.player.is_some_and(|player| all.contains(&player))) {
+                println!(
+                    "the player with the number {} has stopped this match by his orders more than once: a computer plays for him",
+                    seat.player.unwrap_or_default()
+                );
+                seat.isNotHeard = true
+            }
         }
         let mut door = Door::new(&mut game.world);
         door.look(&mut game.world);
@@ -598,7 +610,7 @@ impl Play {
             UpBlock::Order { series, letter, bytes } => {
                 // Of letters that are over the names mean nobody any more.
                 let seat = &mut self.seats[who];
-                if seat.is == Is::Here && series == seat.series {
+                if seat.is == Is::Here && !seat.isNotHeard && series == seat.series {
                     seat.given.push((letter, bytes))
                 }
             }
@@ -647,13 +659,13 @@ impl Play {
         let (mut here, mut counted) = (0, 0);
         for who in 0..self.seats.len() {
             let (person, seat) = (&mut self.people.all[who], &self.seats[who]);
-            let (isHere, isReady) = (person.isHere(), person.sees());
+            let (isHere, isReady) = (person.isHere(), person.sees() && !seat.isNotHeard);
             if isReady {
                 person.goneAt = now
             }
             // Also whoever is here and sees nothing: his page stands still, or is being loaded again.
             let away = now.duration_since(person.goneAt);
-            let isGone = person.hasLeft || away > patience;
+            let isGone = person.hasLeft || seat.isNotHeard || away > patience;
             let Some(player) = seat.player else {
                 if person.slot == WATCHER {
                     self.seats[who].is = if isHere { Is::Here } else { Is::Gone }
@@ -836,7 +848,7 @@ impl Play {
         } else if step.is_multiple_of(self.setup.steps / 30) {
             self.write(&Entry::Ran(step))
         }
-        self.game.step(&orders);
+        crate::faults::step(&mut self.game, self.log.as_ref().map(Log::folder), step, &orders);
         self.step += 1;
         if self.game.isOver() && self.phase == Phase::Playing {
             self.ends()

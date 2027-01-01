@@ -221,12 +221,20 @@ impl Log {
     /// The match goes on from this state. None when it cannot be read: then nothing has changed.
     pub fn back(&mut self, step: u32) -> std::io::Result<Option<Entry>> {
         let Some(state) = Log::state(&self.folder, step) else { return Ok(None) };
+        self.forget(step)?;
+        Ok(Some(state))
+    }
+    /// What has been from this step on goes on otherwise.
+    pub fn forget(&mut self, step: u32) -> std::io::Result<()> {
         for later in self.states.iter().filter(|it| **it > step) {
             std::fs::remove_file(self.folder.join(format!("state-{later}")))?
         }
         self.states.retain(|it| *it <= step);
-        self.add(&Entry::Back(step).write())?;
-        Ok(Some(state))
+        self.add(&Entry::Back(step).write())
+    }
+    /// The last state that is not behind this step and can be read
+    pub fn lastState(&self, step: u32) -> Option<Entry> {
+        self.states.iter().rev().filter(|it| **it <= step).find_map(|step| Log::state(&self.folder, *step))
     }
     pub fn isKept(&mut self, step: u32) -> std::io::Result<()> {
         self.states.retain(|it| *it != step);
@@ -290,8 +298,8 @@ impl Log {
     pub fn state(folder: &Path, step: u32) -> Option<Entry> {
         Entry::read(unframed(&mut &std::fs::read(folder.join(format!("state-{step}"))).ok()?[..])?).ok()
     }
-    /// The match that lies here, and whoever goes on writing it: its entries, and its last state that is whole. `skip`: so many of the newest states do not count. None: there is none, or it was over.
-    pub fn again(folder: &Path, skip: usize) -> std::io::Result<Option<(Log, Vec<Entry>, Option<Entry>)>> {
+    /// The match that lies here, and whoever goes on writing it: its entries. None: there is none, or it was over.
+    pub fn again(folder: &Path) -> std::io::Result<Option<(Log, Vec<Entry>)>> {
         if !folder.join("match").exists() {
             return Ok(None);
         }
@@ -300,8 +308,7 @@ impl Log {
         let file = OpenOptions::new().append(true).open(folder.join("match"))?;
         // What was written by half goes, or nobody could read what comes behind it.
         file.set_len(size)?;
-        let state = states.iter().rev().skip(skip).find_map(|step| Log::state(folder, *step));
-        Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries, state)))
+        Ok(Some((Log { folder: folder.into(), file, states, kept: keptOf(setup) }, entries)))
     }
     /// For whoever reads a match that another one goes on writing: its entries, and the last state that is not behind this step
     pub fn read(folder: &Path, step: u32) -> std::io::Result<(Vec<Entry>, Option<Entry>)> {
@@ -356,15 +363,17 @@ mod tests {
         // Cut off in the middle of its last entry, and the newest state is spoilt.
         std::fs::write(&path, &whole[..whole.len() - 1]).expect("there is room");
         std::fs::write(folder.join("state-60"), b"nonsense").expect("there is room");
-        let (mut log, found, state) = Log::again(&folder, 0).expect("it can be read").expect("it goes on");
+        let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
+        let state = log.lastState(u32::MAX);
         assert_eq!(found, all[..4]);
         assert!(matches!(state, Some(Entry::State { step: 50, .. })));
         log.add(&entries()[3].write()).expect("there is room");
-        let (mut log, found, state) = Log::again(&folder, 2).expect("it can be read").expect("it goes on");
+        let (mut log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
+        let state = log.lastState(49);
         assert_eq!(found, all);
         assert!(matches!(state, Some(Entry::State { step: 40, .. })));
         log.add(&Entry::End.write()).expect("there is room");
-        assert!(Log::again(&folder, 0).expect("it can be read").is_none());
+        assert!(Log::again(&folder).expect("it can be read").is_none());
         Log::remove(&folder).expect("it is ours")
     }
     #[test]
@@ -384,7 +393,8 @@ mod tests {
         assert!(matches!(log.back(3600), Ok(Some(Entry::State { step: 3600, .. }))) && matches!(log.back(5), Ok(None)));
         log.add(&order(3650).write()).expect("there is room");
         log.add(&Entry::Ran(8000).write()).expect("there is room");
-        let (_, found, state) = Log::again(&folder, 0).expect("it can be read").expect("it goes on");
+        let (log, found) = Log::again(&folder).expect("it can be read").expect("it goes on");
+        let state = log.lastState(u32::MAX);
         assert_eq!(found, [Entry::Begin(setup), order(10), order(3650), Entry::Ran(8000)]);
         assert!(matches!(state, Some(Entry::State { step: 3600, .. })));
 
@@ -394,7 +404,8 @@ mod tests {
         assert!(!folder.exists());
         let past: Vec<PathBuf> = std::fs::read_dir(past(&folder)).expect("it is there").flatten().map(|it| it.path()).collect();
         let [kept] = &past[..] else { panic!("one match, and not {past:?}") };
-        let (_, found, state) = Log::again(kept, 0).expect("it can be read").expect("it is whole");
+        let (log, found) = Log::again(kept).expect("it can be read").expect("it is whole");
+        let state = log.lastState(u32::MAX);
         let Some(Entry::Begin(setup)) = found.first() else { panic!("without a beginning") };
         assert_eq!((&setup.name[..], setup.host, &setup.seats[..]), ("past", [0; 16], &[Seat { ticket: [0; 16], slot: 2, name: "Player 3".into() }][..]));
         assert!(found.len() == 4 && state.is_none());

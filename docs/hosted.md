@@ -108,7 +108,8 @@ and so none is lost and none counts twice.
 
 - A first machine that lives and has only lost its line stands still without its guests, asks the other one whether it leads, and follows it then. So there are never two matches.
 - **A program that has ended in the middle** starts again, finds the match on its disk (the orders of all steps, and the last states), runs it to the last step that was written down and waits for the guests like the second machine.
-- **A fault that comes again:** the two do the same, so a fault of the program ends both at the same step, and again after each start. From the second time on the match goes on from its last state with other random numbers, then without the last orders, then from an earlier state.
+- **A fault that comes again:** the two do the same, so a fault of the program ends both at the same step, and again after each start. What is known of it is written down beside the match (`faults.rs`). Was it an order, the same step is played again without it, and nobody loses anything. Else the last two seconds go on with other random numbers and without orders, and when it stops soon after that ten seconds, then a minute and more.
+- **Who stops the engine by an order again and again** is not heard any more: the second time if it was surely his, the third time if others had given orders in the same step. A computer plays for him to the end, and the others see that as of anybody who is gone. A stop in a step without orders counts for nobody.
 - Without a second machine the one keeps the state itself, each minute.
 - `node judge/hosted.ts FOLDER --kills 10` kills the one that leads, ten times at any moment, and looks whether all go on.
 

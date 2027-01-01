@@ -22,6 +22,7 @@
 compile_error!("A fault in the letters of one guest would end the match of all. rust/x builds this program so that it does not: `unwinds` in Cargo.toml");
 
 mod bytes;
+mod faults;
 mod flow;
 mod form;
 mod game;

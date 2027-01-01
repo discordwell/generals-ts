@@ -11,6 +11,7 @@ use files::{Disk, FileSystem, Folder};
 use object::{Player as Side, PlayerList, Rules, Shown};
 use orders::Message;
 use players::VictoryConditions;
+use std::cell::Cell;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
@@ -24,6 +25,8 @@ pub struct Game {
     pub players: Vec<Option<u8>>,
     /// The line of settings with what chance has decided
     info: start::GameInfo,
+    /// The order that is being carried out, by its place among those of this step, or none of them: faults.rs asks for it when a step breaks off.
+    pub at: Cell<usize>,
 }
 /// The player's folders, as rust/page says where they are, and maps of one's own beside them
 pub fn files(maps: Option<&Path>) -> Arc<FileSystem> {
@@ -75,7 +78,7 @@ impl Game {
         let takesPart = world.the::<VictoryConditions>().m_players;
         let numberOf = |slot: &start::GameSlot| takesPart.iter().find(|at| world[list[usize::from(*at)]].m_mpStartIndex == slot.m_startPos);
         let players = info.m_slot.iter().map(|slot| if slot.isOccupied() && !slot.isObserver() { numberOf(slot) } else { None }).collect();
-        Ok(Game { world, rules, players, info })
+        Ok(Game { world, rules, players, info, at: Cell::new(usize::MAX) })
     }
     /// How many units this player has chosen, and how many are in each of his groups
     pub fn chosen(&self, player: u8) -> Chosen {
@@ -84,10 +87,13 @@ impl Game {
     }
     /// What is to be seen and heard gathers in the world until somebody takes it: the door, or `forgetShown`.
     pub fn step(&mut self, all: &[Message]) {
+        let at = &self.at;
         logic::updateWith(&mut self.world, |w| {
-            for one in all {
+            for (i, one) in all.iter().enumerate() {
+                at.set(i);
                 if door::isLegal(w, one) { orders::dispatch(w, one) } else { orders::dispatch(w, &goThere(one)) }
             }
+            at.set(usize::MAX)
         });
     }
     /// For whoever only follows
