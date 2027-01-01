@@ -73,7 +73,10 @@ export class OwnGrounds {
   look(drawing: Drawing): void {
     this.gl.activeTexture(this.gl.TEXTURE0 + UNIT)
     const wanted = drawing.ownGrounds()
-    if (wanted & ~this.wanted) this.order(wanted)
+    if (wanted & ~this.wanted) {
+      this.giveBack(drawing) // Until the new ones are there the crate would draw with those of the map before, and they are gone.
+      this.order(wanted)
+    }
     const next = this.come.shift() // One for a picture, so that none is held up.
     if (next) this.put(next)
     // The ground changes once, when all of them are there.
