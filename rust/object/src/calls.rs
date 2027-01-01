@@ -254,6 +254,8 @@ calls! {
     fn AI_findClosestRepulsor(w: &W) -> Option<Obj> = None;
     /// Its object is dead: it lies down and does nothing more.
     fn AIUpdateInterface_markAsDead(w: &mut W, this: Mine<AIUpdateInterface>);
+    /// Somebody is in the way: whether the physics shall push him away from him. Mostly not.
+    fn AIUpdateInterface_processCollision(w: &mut W, this: Mine<AIUpdateInterface>, other: Obj) -> bool = false;
     fn AIUpdateInterface_doPathfind(w: &mut W, this: Mine<AIUpdateInterface>);
     // moving
     fn PhysicsBehavior_applyShock(w: &mut W, this: Mine<PhysicsBehavior>, force: &Coord3D);

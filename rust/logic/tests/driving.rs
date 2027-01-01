@@ -36,6 +36,7 @@ struct Field {
     truck: ThingTemplateRef,
     man: ThingTemplateRef,
     team: Idx<Team>,
+    enemies: Idx<Team>,
 }
 fn field(order: Order) -> Field {
     let mut rules = Rules { TheGlobalData: GlobalData { m_gravity: -1.0, ..Default::default() }, ..Default::default() };
@@ -50,22 +51,31 @@ fn field(order: Order) -> Field {
             ModuleInfo { class: ActiveBody::NUMBER, data: datas.add(body), ..Default::default() },
             ModuleInfo { class: AIUpdateInterface::NUMBER, data: datas.add(ai), ..Default::default() },
         ];
-        let template = ThingTemplate { m_kindof: KindOfMaskType::of([kind]), m_behaviorModuleInfo, ..Default::default() };
+        let template = ThingTemplate {
+            m_kindof: KindOfMaskType::of([kind]),
+            m_geometryInfo: GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, false, 10.0, if name == "man" { 4.0 } else { 9.0 }, 9.0),
+            m_crusherLevel: if name == "tank" { 2 } else { 0 },
+            m_crushableLevel: if name == "truck" { 1 } else { 3 },
+            m_behaviorModuleInfo,
+            ..Default::default()
+        };
         rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
     };
     let tank = thing("tank", KindOfType::KINDOF_VEHICLE, locomotor(LocomotorAppearance::LOCO_TREADS, 1.2));
     let truck = thing("truck", KindOfType::KINDOF_VEHICLE, locomotor(LocomotorAppearance::LOCO_WHEELS_FOUR, 2.0));
     let man = thing("man", KindOfType::KINDOF_INFANTRY, locomotor(LocomotorAppearance::LOCO_LEGS_TWO, 0.7));
     let mut w = logic::begin(order, 7, Arc::new(rules), 2, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
-    let team = w.now(Obj::default(), |w| w.add_free(Team { m_id: 1, ..Default::default() }));
-    Field { w, tank, truck, man, team }
+    let [team, enemies] = [0, 1].map(|m_player| w.now(Obj::default(), |w| w.add_free(Team { m_id: m_player as u32 + 1, m_player, ..Default::default() })));
+    Field { w, tank, truck, man, team, enemies }
 }
 fn at(x: Real, y: Real) -> Coord3D {
     Coord3D { x, y, z: 0.0 }
 }
 impl Field {
     fn put(&mut self, template: ThingTemplateRef, x: Real, y: Real) -> Obj {
-        let team = self.team;
+        self.putOf(self.team, template, x, y)
+    }
+    fn putOf(&mut self, team: Idx<Team>, template: ThingTemplateRef, x: Real, y: Real) -> Obj {
         self.w.now(Obj::default(), |w| {
             let it = TheThingFactory_newObject(w, template, Some(team));
             setPosition(&mut w.be(it), &at(x, y));
@@ -193,10 +203,70 @@ fn a_temporary_state_ends() {
 fn the_orders_agree() {
     let drive = |order| {
         let mut f = field(order);
-        let all: Vec<Obj> = (0..30).map(|i| f.put([f.tank, f.truck, f.man][i % 3], i as Real * 40.0, 0.0)).collect();
-        all.iter().enumerate().for_each(|(i, it)| f.send(*it, i as Real * 33.0, 100.0 + (i * 7 % 11) as Real * 20.0));
+        let all: Vec<Obj> = (0..30).map(|i| f.put([f.tank, f.truck, f.man][i % 3], i as Real * 60.0, 0.0)).collect();
+        all.iter().enumerate().for_each(|(i, it)| f.send(*it, i as Real * 60.0 + 25.0, 100.0 + (i * 7 % 11) as Real * 20.0));
         (0..150).for_each(|_| logic::update(&mut f.w));
         all.iter().map(|it| f.pos(*it)).collect::<Vec<_>>()
     };
     assert_eq!(drive(Order::Exact), drive(FAST))
+}
+
+/// A tank goes over a truck of the enemy, and round nobody: when its middle has passed the truck's the truck is flat. A truck of its own side it does not harm.
+#[test]
+fn a_tank_goes_over_a_truck() {
+    for order in [Order::Exact, FAST] {
+        for isEnemy in [true, false] {
+            let mut f = field(order);
+            let tank = f.put(f.tank, 0.0, 0.0);
+            let truck = f.putOf(if isEnemy { f.enemies } else { f.team }, f.truck, 60.0, 1.0);
+            let body = f.w.now(truck, |w| Object::getActiveBody(w, truck));
+            f.send(tank, 200.0, 0.0);
+            let mut flat = None;
+            for _ in 0..240 {
+                logic::update(&mut f.w);
+                let health = body.filter(|_| f.w.isThere(truck)).map_or(0.0, |body| f.w[body].m_currentHealth);
+                if health <= 0.0 && flat.is_none() {
+                    flat = Some(f.pos(tank).x)
+                }
+            }
+            if isEnemy {
+                assert!(flat.is_some_and(|x| x > 50.0 && x < 75.0), "{order:?}: {flat:?}");
+                assert!(f.away(tank, 200.0, 0.0) < NEAR, "{order:?}: {:?}", f.pos(tank))
+            } else {
+                assert!(flat.is_none(), "{order:?}: {flat:?}")
+            }
+        }
+    }
+}
+
+/// Whoever comes up behind a slower one goes as fast as that one, and not through him.
+#[test]
+fn nobody_drives_through_who_is_before_him() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let (slow, fast) = (f.put(f.tank, 40.0, 0.0), f.put(f.truck, 0.0, 0.0));
+        f.send(slow, 400.0, 0.0);
+        f.send(fast, 400.0, 0.0);
+        let mut nearest = Real::MAX;
+        for _ in 0..220 {
+            logic::update(&mut f.w);
+            let (a, b) = (f.pos(slow), f.pos(fast));
+            let apart = (a - b).length();
+            nearest = if apart < nearest { apart } else { nearest }
+        }
+        assert!(nearest > 12.0 && f.pos(fast).x > 150.0, "{order:?}: {nearest}, {:?} behind {:?}", f.pos(fast), f.pos(slow))
+    }
+}
+
+/// Two who come from opposite sides do not stand before each other for ever, though there is no path finder here that leads them around.
+#[test]
+fn two_who_meet_get_where_they_want() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let (a, b) = (f.put(f.tank, 0.0, 0.0), f.put(f.tank, 200.0, 2.0));
+        f.send(a, 200.0, 0.0);
+        f.send(b, 0.0, 2.0);
+        (0..700).for_each(|_| logic::update(&mut f.w));
+        assert!(f.away(a, 200.0, 0.0) < 12.0 && f.away(b, 0.0, 2.0) < 12.0, "{order:?}: {:?} {:?}", f.pos(a), f.pos(b))
+    }
 }

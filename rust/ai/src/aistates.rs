@@ -219,11 +219,7 @@ mod aim {
         // Hardly anybody wants to know.
         if w[victim].m_ai.is_some_and(|ai| AIInterface::countsTargeters(w, ai)) {
             let me = w.getID(w.me().idx());
-            w.tell(rank::ORDER, victim, move |w| {
-                if let Some(ai) = myAI(w) {
-                    AIInterface::addTargeter(w, ai, me, true)
-                }
-            })
+            tellAI(w, victim, move |w, ai| AIInterface::addTargeter(w, ai, me, true))
         }
     }
 }

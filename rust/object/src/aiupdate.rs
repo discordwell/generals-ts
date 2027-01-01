@@ -116,6 +116,11 @@ fields! {
         m_locomotorSet: Option<Idx<LocomotorSet>>, state;
         /// Which one of the set
         m_curLocomotor: Option<u32>, state;
+        /// For others, who cannot see its locomotors: LocomotorSurfaceType of all of them, and of the one that it uses
+        m_surfaces: u32, state;
+        m_curSurfaces: u32, state;
+        /// The same of its states: AI_MOVE_OUT_OF_THE_WAY is the temporary one.
+        m_isMovingOutOfTheWay: bool, state;
         m_curLocomotorSet: LocomotorSetType = LocomotorSetType::LOCOMOTORSET_INVALID, state;
         m_locomotorGoalType: AIUpdateInterface_LocoGoalType, state;
         m_locomotorGoalData: Coord3D, state;

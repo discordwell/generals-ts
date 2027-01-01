@@ -23,6 +23,7 @@ pub fn fill() {
     use object::{AIUpdateInterface, slots};
     slots::AIUpdateInterface_markAsDead.fill(AIUpdateInterface::markAsDead);
     slots::AIUpdateInterface_doPathfind.fill(AIUpdateInterface::doPathfind);
+    slots::AIUpdateInterface_processCollision.fill(AIUpdateInterface::processCollision);
     slots::AIGroup_groupMoveToPosition.fill(aigroup::groupMoveToPosition);
     slots::AIGroup_groupIdle.fill(aigroup::groupIdle);
     slots::AIGroup_groupScatter.fill(aigroup::groupScatter);

@@ -1,10 +1,12 @@
 //! How things move: locomotors and physics.
 
+mod contacts;
 mod locomotor;
 mod locomotorset;
 mod path;
 mod physicsupdate;
 mod straight;
+pub use contacts::*;
 pub use locomotor::*;
 pub use locomotorset::*;
 pub use path::*;

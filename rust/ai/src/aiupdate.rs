@@ -20,7 +20,7 @@
 
 use crate::*;
 use enums::*;
-use math::basetype::{Coord3D, sqr};
+use math::basetype::{Coord2D, Coord3D, PI, sqr};
 use math::trig::Sqrt;
 use members::members;
 use moving::{LocomotorMembers, LocomotorSetMembers, PathMembers};
@@ -31,12 +31,23 @@ fn damageState(w: &W, obj: Obj) -> BodyDamageType {
     Object::getActiveBody(w, obj).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState)
 }
 
+/// What somebody else is told or does on a word: it reaches him when all have had their turn. All orders are deeds, since some of them look at the ways of others.
+pub fn tellAI(w: &mut W, whom: Obj, does: impl FnOnce(&mut W, Ai) + Send + 'static) {
+    w.then(rank::ORDER, whom, move |w| {
+        let mut w = w.be(whom);
+        if let Some(ai) = w[whom].m_ai.map(|ai| w.mine(ai)) {
+            does(&mut w, ai)
+        }
+    })
+}
+
 #[members]
 impl AIUpdateInterface {
     const MODULE: ModuleClass = ModuleClass {
         constructor: Some(|w, this| Self::constructor(w, own(this))),
         destructor: Some(|w, this| Self::destructor(w, own(this))),
         onObjectCreated: Some(|w, this| Self::onObjectCreated(w, own(this))),
+        loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
         update: Some(|w, this| Self::update(w, this.cast())),
         phase: Some(world::PHASE_INITIAL),
         // who is held in a building goes on
@@ -78,6 +89,12 @@ impl AIUpdateInterface {
         let ai = &mut w[this];
         ai.m_stateMachine.m_defaultStateID = AIStateType::AI_IDLE.0 as u32;
         (ai.m_attackState, ai.m_states, ai.m_path, ai.m_locomotorSet) = (Some(attack), Some(states), Some(path), Some(set));
+        for (at, turret) in data::<AIUpdateModuleData>(w, this).m_turretData.iter().enumerate() {
+            if let Some(turret) = turret {
+                let row = w.add(TurretAI::new(WhichTurretType(at as i32), turret), me);
+                w[this].m_turretAI[at] = Some(row)
+            }
+        }
         // A constructor of the C++ calls its own class's virtual functions, not those of the classes that inherit from it.
         let mut w = w.be(me);
         let this = w.mine(this);
@@ -97,6 +114,38 @@ impl AIUpdateInterface {
         let mut w = w.be(me);
         let this = w.mine(this);
         AIStateMachine::initDefaultState(&mut w, this);
+    }
+
+    /// A saved game has been loaded, and all are there.
+    fn loadPostProcess(w: &mut Now, this: Idx<AIUpdateInterface>) {
+        let Some(me) = w.owner::<_, Object>(this) else { return };
+        let mut w = w.be(me);
+        let this = w.mine(this);
+        if w[this].m_fixLocoInPostProcess && w[this].m_curLocomotorSet != LocomotorSetType::LOCOMOTORSET_INVALID {
+            w[this].m_fixLocoInPostProcess = false;
+            let set = std::mem::replace(&mut w[this].m_curLocomotorSet, LocomotorSetType::LOCOMOTORSET_INVALID);
+            AIInterface::chooseLocomotorSet(&mut w, this, set);
+        }
+        Self::tellSurfaces(&mut w, this);
+        let states = AIStateMachine::states(&w, this);
+        w[this].m_isMovingOutOfTheWay = w[states].m_temporaryState == AIStateType::AI_MOVE_OUT_OF_THE_WAY.0 as u32;
+        // The cells that it stands on and goes to are taken anew.
+        let (pos, layer) = (*w[me].getPosition(), w[me].m_layer);
+        let goalCell = w[this].m_pathfindGoalCell;
+        if !Self::isMoving(&w, this.idx()) {
+            (w[this].m_pathfindGoalCell.x, w[this].m_pathfindGoalCell.y) = (-1, -1);
+            Pathfinder_updateGoal(&mut w, &pos, layer);
+            (w[this].m_pathfindCurCell.x, w[this].m_pathfindCurCell.y) = (-1, -1);
+            Pathfinder_updatePos(&mut w, &pos)
+        } else if goalCell.x >= 0 && goalCell.y >= 0 {
+            let middle = |cell: i32| cell as Real * PATHFIND_CELL_SIZE_F + PATHFIND_CELL_SIZE_F * 0.5;
+            (w[this].m_pathfindGoalCell.x, w[this].m_pathfindGoalCell.y) = (-1, -1);
+            Pathfinder_updateGoal(&mut w, &Coord3D { x: middle(goalCell.x), y: middle(goalCell.y), z: 0.0 }, layer)
+        }
+        // The queue of the pathfinder is not saved. In the original a unit that waits for its path gets none after loading.
+        if w[this].m_waitingForPath && w[this].m_queueForPathFrame == 0 {
+            Pathfinder_queueForPath(&mut w)
+        }
     }
 
     // ---- its locomotors
@@ -146,7 +195,14 @@ impl AIUpdateInterface {
             LocomotorSet::addLocomotor(w, set, *template)
         }
         (w[this].m_curLocomotor, w[this].m_curLocomotorSet) = (None, wst);
+        Self::tellSurfaces(w, this);
         true
+    }
+    /// What others can see of its locomotors
+    fn tellSurfaces(w: &mut W, this: Ai) {
+        let all = w[Self::getLocomotorSet(w, this)].m_validLocomotorSurfaces as u32;
+        let current = Self::getCurLocomotor(w, this).map_or(0, |loco| loco.template(w).m_surfaces);
+        (w[this].m_surfaces, w[this].m_curSurfaces) = (all, current)
     }
     pub fn chooseGoodLocomotorFromCurrentSet(w: &mut W, this: Ai) {
         let set = Self::getLocomotorSet(w, this);
@@ -160,6 +216,7 @@ impl AIUpdateInterface {
             return;
         }
         w[this].m_curLocomotor = newLoco;
+        Self::tellSurfaces(w, this);
         // turn off precision-z-pos anytime the loco changes, just in case, since it should only be enabled in very special cases. ditto for no-slow-down, and for ultra-accuracy.
         if let Some(loco) = newLoco.and_then(|at| w[set].m_locomotors.get_mut(at as usize)) {
             for flag in [Locomotor_LocoFlag::PRECISE_Z_POS, Locomotor_LocoFlag::NO_SLOW_DOWN_AS_APPROACHING_DEST, Locomotor_LocoFlag::ULTRA_ACCURATE] {
@@ -170,27 +227,23 @@ impl AIUpdateInterface {
 
     // ---- questions
 
-    pub fn isDoingGroundMovement(w: &W, this: Ai) -> bool {
+    /// Of anybody
+    pub fn isDoingGroundMovement(w: &W, this: impl Into<Idx<AIUpdateInterface>>) -> bool {
         const AIR: u32 = LocomotorSurfaceType::LOCOMOTORSURFACE_AIR.0 as u32;
-        let me = w.me();
-        if w[me].isDisabledByType(DisabledType::DISABLED_UNMANNED) && Object::isKindOf(w, me.idx(), KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
+        let this = this.into();
+        let Some(it) = w.owner::<_, Object>(this) else { return false };
+        if w[it].isDisabledByType(DisabledType::DISABLED_UNMANNED) && Object::isKindOf(w, it, KindOfType::KINDOF_PRODUCED_AT_HELIPAD) {
             return true;
         }
-        if w[Self::getLocomotorSet(w, this)].m_validLocomotorSurfaces as u32 == AIR {
-            return false;
-        }
-        // Cur loco is air, so not ground.
-        if Self::getCurLocomotor(w, this).is_none_or(|loco| loco.template(w).m_surfaces & AIR != 0) {
-            return false;
-        }
-        // We are held, so not moving on ground.
-        if w[me].isDisabledByType(DisabledType::DISABLED_HELD) {
+        // Cur loco is air, so not ground. And we may be held, so not moving on ground.
+        let ai = &w[this];
+        if ai.m_surfaces == AIR || ai.m_curLocomotor.is_none() || ai.m_curSurfaces & AIR != 0 || w[it].isDisabledByType(DisabledType::DISABLED_HELD) {
             return false;
         }
         // if we're airborne and "allowed to fall", we are probably deliberately in midair due to rappel or accident...
-        let mayFall = |physics: Idx<PhysicsBehavior>| w[w.mine(physics)].getFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL);
+        let mayFall = |physics: Idx<PhysicsBehavior>| w[physics].getFlag(PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL);
         // After all exceptions, we must be doing ground movement.
-        !(w[me].m_physics.is_some_and(mayFall) && Object::isAboveTerrain(w, me.idx()))
+        !(w[it].m_physics.is_some_and(mayFall) && Object::isAboveTerrain(w, it))
     }
     pub fn getTreatAsAircraftForLocoDistToGoal(w: &W, this: Ai) -> bool {
         // We are following a waypoint or other multiple point path, so use the "easy" success criteria.
@@ -541,6 +594,13 @@ impl AIUpdateInterface {
         w[this].m_randomlyOffsetMoodCheck = true
     }
     pub fn setCurrentVictim(w: &mut W, this: Ai, nemesis: Option<Obj>) {
+        if nemesis.is_none()
+            && let Some(target) = w.findObjectByID(w[this].m_currentVictimID)
+            && w[target].m_ai.is_some_and(|ai| AIInterface::countsTargeters(w, ai))
+        {
+            let me = w.getID(w.me().idx());
+            tellAI(w, target, move |w, ai| AIInterface::addTargeter(w, ai, me, false))
+        }
         // we don't add a targeter here, since we usually want to defer that until we are actually aiming (as opposed to, say, approaching) the victim.
         w[this].m_currentVictimID = nemesis.map_or(ObjectID::INVALID_ID, |it| w.getID(it))
     }
@@ -737,6 +797,224 @@ impl AIUpdateInterface {
         }
     }
 
+    // ---- somebody is in the way
+
+    /// Is he making room for it already?
+    fn isMovingAwayFrom(w: &W, this: Idx<AIUpdateInterface>, obj: Obj) -> bool {
+        let (ai, id) = (&w[this], w.getID(obj));
+        ai.m_isMovingOutOfTheWay && (ai.m_moveOutOfWay1 == id || ai.m_moveOutOfWay2 == id)
+    }
+    /// Returns TRUE if the physics collide should apply the force. Normally not.
+    /// Also determines whether objects are blocked, and if so, if they are stuck. jba.
+    pub fn processCollision(w: &mut W, this: Ai, other: Obj) -> bool {
+        let me = w.me();
+        if w[this].m_ignoreCollisionsUntil > w.getFrame() || w[this].m_canPathThroughUnits {
+            return false;
+        }
+        let Some(aiOther) = w[other].m_ai else { return false };
+        if !Self::isDoingGroundMovement(w, this) || !Self::isDoingGroundMovement(w, aiOther) {
+            return false;
+        }
+        let (selfMoving, otherMoving) = (Self::isMoving(w, this.idx()), Self::isMoving(w, aiOther));
+        let isInfantry = |w: &W, it: Obj| Object::isKindOf(w, it, KindOfType::KINDOF_INFANTRY);
+        if !selfMoving {
+            // Dead infantry get pushed around by crushers.
+            if w[this].m_isAiDead && isInfantry(w, me.idx()) && Object::canCrushOrSquish(w, other, me.idx(), CrushSquishTestType::TEST_SQUISH_ONLY) {
+                return true;
+            }
+            let (pos, otherPos) = (*w[me].getPosition(), *w[other].getPosition());
+            let (dx, dy) = (pos.x - otherPos.x, pos.y - otherPos.y);
+            let isOnSamePlace = dx * dx + dy * dy < PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F * 0.25;
+            if otherMoving || !isOnSamePlace || w[this].isInState(AIStateType::AI_BUSY) || w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) {
+                return false;
+            }
+            fn stepAside(w: &mut W, this: Ai) {
+                if AIInterface::isIdle(w, this.idx()) {
+                    let (mut safePosition, set) = (*w[w.me()].getPosition(), AIUpdateInterface::getLocomotorSet(w, this));
+                    Pathfinder_adjustToPossibleDestination(w, set, &mut safePosition);
+                    AIUpdateInterface::aiMoveToPosition(w, this, &safePosition, CommandSourceType::CMD_FROM_AI)
+                }
+            }
+            stepAside(w, this);
+            // The other one too, if he has not done so himself meanwhile.
+            tellAI(w, other, stepAside);
+            return false;
+        }
+        if !Self::blockedBy(w, this, other) {
+            return false;
+        }
+        // Panic bounces around.
+        if isInfantry(w, me.idx()) && w[this].isInState(AIStateType::AI_PANIC) {
+            return true;
+        }
+        w[this].m_isBlocked = true;
+        if otherMoving && w[aiOther].m_waitingForPath {
+            return false;
+        }
+        let maxSpeed = Self::calculateMaxBlockedSpeed(w, this, other);
+        if maxSpeed < w[this].m_curMaxBlockedSpeed {
+            w[this].m_curMaxBlockedSpeed = maxSpeed
+        }
+        if isInfantry(w, other) && !isInfantry(w, me.idx()) && !Self::isMovingAwayFrom(w, aiOther, me.idx()) {
+            // Kris: Patch 1.01 -- November 5, 2003. Prevent busy units from being told to move out of the way!
+            if !w[other].testStatus(ObjectStatusTypes::OBJECT_STATUS_IS_USING_ABILITY) && !w[aiOther].isInState(AIStateType::AI_BUSY) {
+                tellAI(w, other, move |w, ai| Self::aiMoveAwayFromUnit(w, ai, me.idx(), CommandSourceType::CMD_FROM_AI))
+            }
+            return false;
+        }
+        if Self::needToRotate(w, this) {
+            // We are rotating, so don't accumulate blocked frames.
+            w[this].m_blockedFrames = 1;
+            return false;
+        }
+        if w[this].m_blockedFrames == 0 {
+            w[this].m_blockedFrames = 1
+        }
+        // If we are already pointing in the right direction, we may be stuck.
+        if !otherMoving {
+            w[this].m_isBlockedAndStuck = true;
+            return false;
+        }
+        // See if other is blocked by us. That looks at his way, so it is a deed.
+        w.then(rank::ORDER, me.idx(), move |w| {
+            let isDeadlock = {
+                let mut w = w.be(other);
+                let his = w.mine(aiOther);
+                Self::blockedBy(&w, his, me.idx()) && !Self::needToRotate(&mut w, his)
+            };
+            if isDeadlock && !Self::hasHigherPathPriority(w, me.idx(), other) {
+                // Deadlocked. get out of his way.
+                Self::aiMoveAwayFromUnit(w, this, other, CommandSourceType::CMD_FROM_AI)
+            }
+        });
+        false
+    }
+
+    /// Returns TRUE if we are blocked from moving by the other object.
+    fn blockedBy(w: &W, this: Ai, other: Obj) -> bool {
+        let me = w.me();
+        let (pos, otherPos) = (*w[me].getPosition(), *w[other].getPosition());
+        // If we are near our final goal, don't get stuck.
+        let (goalPos, goalCell) = (w[this].m_stateMachine.m_goalPosition, w[this].m_pathfindGoalCell);
+        if goalCell.x > 0 && goalCell.y > 0 && (goalPos.x - pos.x).abs() < PATHFIND_CELL_SIZE_F && (goalPos.y - pos.y).abs() < PATHFIND_CELL_SIZE_F {
+            return false;
+        }
+        if Object::canCrushOrSquish(w, me.idx(), other, CrushSquishTestType::TEST_CRUSH_OR_SQUISH) {
+            return false;
+        }
+        let Some(aiOther) = w[other].m_ai.filter(|ai| Self::isDoingGroundMovement(w, *ai)) else { return false };
+        if Self::getCurLocomotor(w, this).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::MOVING_BACKWARDS)) {
+            return false;
+        }
+        // Infantry doesn't tend to impede other infantry...
+        if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY) && Object::isKindOf(w, other, KindOfType::KINDOF_INFANTRY) {
+            return false;
+        }
+        let otherMoving = w[aiOther].m_locomotorGoalType != AIUpdateInterface_LocoGoalType::NONE;
+        let (mut dx, mut dy) = (pos.x - otherPos.x, pos.y - otherPos.y);
+        let curDSqr = dx * dx + dy * dy;
+        if curDSqr < PATHFIND_CELL_SIZE_F * PATHFIND_CELL_SIZE_F * 0.0001 {
+            // Somehow 2 units ended up on the same grid. Lowest path priority wins.
+            return Self::hasHigherPathPriority(w, me.idx(), other);
+        }
+        // we've been blocked for a while.  If we're crossing, just move through.
+        let (ourDir, theirDir) = (w[me].getUnitDirectionVector2D(), w[other].getUnitDirectionVector2D());
+        // Dot product is our directions projected onto each other.
+        let dotProduct = ourDir.x * theirDir.x + ourDir.y * theirDir.y;
+        if w[this].m_blockedFrames as u32 > frames(w, LOGICFRAMES_PER_SECOND) && dotProduct <= 0.0 {
+            return false;
+        }
+        let collisionAngle = getRelativeAngle2D(w, me.idx(), &otherPos);
+        let otherAngle = getRelativeAngle2D(w, other, &pos);
+        if collisionAngle > PI / 2.0 || collisionAngle < -PI / 2.0 {
+            return false;
+        }
+        let angleLimit = if otherMoving { PI / 4.0 } else { PI / 4.0 * 0.75 };
+        let isAside = |angle: Real| angle > angleLimit || angle < -angleLimit;
+        if isAside(collisionAngle) {
+            if dotProduct <= 0.0 || !otherMoving || !isAside(otherAngle) {
+                return false;
+            }
+            // See if we're running into each other.
+            dx += ourDir.x - theirDir.x;
+            dy += ourDir.y - theirDir.y;
+            if curDSqr <= dx * dx + dy * dy || Self::hasHigherPathPriority(w, me.idx(), other) {
+                return false;
+            }
+        }
+        !w[aiOther].m_isAiDead
+    }
+    /// Returns TRUE if we need to rotate to point in our path's direcion.
+    fn needToRotate(w: &mut W, this: Ai) -> bool {
+        if w[this].m_waitingForPath {
+            return true;
+        }
+        if Self::getCurLocomotor(w, this).is_some_and(|loco| loco.template(w).m_wanderWidthFactor > 0.0) {
+            return false;
+        }
+        let Some(path) = Self::getPath(w, this) else { return false };
+        let (me, surfaces) = (w.me(), w[this].m_surfaces);
+        let pos = *w[me].getPosition();
+        let point = Path::computePointOnPath(w, path, surfaces, &pos);
+        getRelativeAngle2D(w, me.idx(), &point.posOnPath).abs() > PI / 30.0
+    }
+    /// Returns max speed we can have and not run into unit that is blocking us.
+    fn calculateMaxBlockedSpeed(w: &W, this: Ai, other: Obj) -> Real {
+        let me = w.me();
+        let limit = w[this].m_curMaxBlockedSpeed;
+        let (ourDir, otherDir) = (w[me].getUnitDirectionVector2D(), w[other].getUnitDirectionVector2D());
+        let (pos, otherPos) = (w[me].getPosition(), w[other].getPosition());
+        let mut vectorToOther = Coord2D { x: otherPos.x - pos.x, y: otherPos.y - pos.y };
+        vectorToOther.normalize();
+        // Dot product is our directions projected onto each other.
+        let speedFactor = vectorToOther.x * otherDir.x + vectorToOther.y * otherDir.y;
+        if speedFactor < 0.0 {
+            return 0.0;
+        }
+        let Some(otherPhysics) = w[other].m_physics else { return limit };
+        // Calculate how fast other is moving away from us...
+        let awaySpeed = Coord3D { z: 0.0, ..w[otherPhysics].m_vel }.length() * speedFactor;
+        // Now calculate the amount we are moving relative to towards them...
+        let dotProduct = vectorToOther.x * ourDir.x + vectorToOther.y * ourDir.y;
+        if dotProduct <= 0.0 {
+            // Unexpected - we are moving away.  Shouldn't be blocked...
+            return limit;
+        }
+        let mut maxSpeed = awaySpeed / dotProduct;
+        let formation = w[me].m_formationID;
+        if formation != FormationID::NO_FORMATION_ID && formation == w[other].m_formationID {
+            maxSpeed *= 0.55
+        }
+        if maxSpeed > limit { limit } else { maxSpeed }
+    }
+    /// Of two who stand in each other's way: does `this` go first?
+    fn hasHigherPathPriority(w: &W, this: Obj, other: Obj) -> bool {
+        // Dozers have highest priority. Vehicles always have higher priority than infantry.
+        let is = |it: Obj, kind: KindOfType| Object::isKindOf(w, it, kind);
+        let (mine, his) = (is(this, KindOfType::KINDOF_DOZER), is(other, KindOfType::KINDOF_DOZER));
+        if mine != his {
+            return mine;
+        }
+        if is(this, KindOfType::KINDOF_VEHICLE) && is(other, KindOfType::KINDOF_INFANTRY) {
+            return true;
+        }
+        if is(this, KindOfType::KINDOF_INFANTRY) && is(other, KindOfType::KINDOF_VEHICLE) {
+            return false;
+        }
+        // The paths aren't of the same group, so see which unit is in front.
+        let (ourDir, otherDir) = (w[this].getUnitDirectionVector2D(), w[other].getUnitDirectionVector2D());
+        let isOlder = w.number(this) < w.number(other);
+        if ourDir.x * otherDir.x + ourDir.y * otherDir.y <= 0.0 {
+            return isOlder;
+        }
+        let (combinedDirX, combinedDirY) = (ourDir.x + otherDir.x, ourDir.y + otherDir.y);
+        let (pos, otherPos) = (w[this].getPosition(), w[other].getPosition());
+        // Dot product is our directions projected onto each other.
+        let dotProduct = combinedDirX * (otherPos.x - pos.x) + combinedDirY * (otherPos.y - pos.y);
+        // other is ahead of us along our directional vector, or we are ahead of him. Exactly equal: use object id's to break the tie.
+        dotProduct < 0.0 || dotProduct == 0.0 && isOlder
+    }
+
     // ---- orders
 
     pub fn isAllowedToRespondToAiCommands(w: &W, this: Idx<AIUpdateInterface>, parms: &AICommandParms) -> bool {
@@ -924,11 +1202,7 @@ impl AIUpdateInterface {
         w[this].m_lastCommandSource = cmdSource;
         if let Some(contain) = w[me].m_contain {
             for rider in w[contain].m_containList.clone() {
-                w.tell(rank::ORDER, rider, move |w| {
-                    if let Some(ai) = w[w.me()].m_ai.map(|ai| w.mine(ai)) {
-                        Self::aiIdle(w, ai, cmdSource)
-                    }
-                })
+                tellAI(w, rider, move |w, ai| Self::aiIdle(w, ai, cmdSource))
             }
         }
     }

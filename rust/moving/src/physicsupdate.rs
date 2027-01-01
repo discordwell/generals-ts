@@ -16,8 +16,9 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: PhysicsUpdate.cpp: `update` and what it calls. What two that touch do to each other comes with the piece `moving`.
+//! Translated to Rust and changed: PhysicsUpdate.cpp: `update` and what it calls. What two do to each other that touch is in contacts.rs.
 
+use crate::PhysicsBehaviorContacts;
 use PhysicsBehavior_PhysicsFlagsType as Flag;
 use bitflags::ModelConditionFlags as Conditions;
 use enums::*;
@@ -37,7 +38,7 @@ const MAX_FRICTION: Real = 0.99;
 const STUN_RELIEF_EPSILON: Real = 0.5;
 const MOTIVE_FRAMES: i32 = LOGICFRAMES_PER_SECOND / 3;
 
-fn isVerySmall3D(v: &Coord3D) -> bool {
+pub(crate) fn isVerySmall3D(v: &Coord3D) -> bool {
     const THRESH: Real = 0.01;
     v.x.abs() < THRESH && v.y.abs() < THRESH && v.z.abs() < THRESH
 }
@@ -64,6 +65,7 @@ impl PhysicsBehavior {
         }),
         update: Some(|w, this| PhysicsBehavior::update(w, this.cast())),
         phase: Some(PHASE_PHYSICS),
+        onCollide: Some(|w, this, other, loc, normal| PhysicsBehavior::onCollide(w, this.cast(), other, loc, normal)),
         ..ModuleClass::of::<PhysicsBehavior>()
     };
 

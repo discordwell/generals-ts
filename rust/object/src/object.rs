@@ -323,6 +323,19 @@ impl Object {
             _ => Relationship::NEUTRAL,
         }
     }
+    /// Does it go over the other one, if it drives on? `testType`: over things, over people, or both.
+    pub fn canCrushOrSquish(w: &W, this: Obj, other: Obj, testType: CrushSquishTestType) -> bool {
+        // Unmanned vehicles cannot crush troops. This was happening when Jarmen Kell sniped
+        // the vehicle and booted the guys out while still moving, as the vehicle is now on a different team.
+        let crusherLevel = Self::getTemplate(w, this).m_crusherLevel;
+        // order matters: we want to know if I consider it to be an ally, not vice versa. Friends don't let friends crush friends.
+        if crusherLevel == 0 || w[this].isDisabledByType(DisabledType::DISABLED_UNMANNED) || Self::getRelationship(w, this, other) == Relationship::ALLIES {
+            return false;
+        }
+        let isSquishable = || w[other].m_behaviors.iter().any(|module| module.class() == classes::SQUISH_COLLIDE);
+        testType != CrushSquishTestType::TEST_CRUSH_ONLY && isSquishable()
+            || testType != CrushSquishTestType::TEST_SQUISH_ONLY && crusherLevel > Self::getTemplate(w, other).m_crushableLevel
+    }
     pub fn isMobile(w: &W, this: Obj) -> bool {
         !Self::isKindOf(w, this, KindOfType::KINDOF_IMMOBILE) && !w[this].m_disabledMask.any()
     }

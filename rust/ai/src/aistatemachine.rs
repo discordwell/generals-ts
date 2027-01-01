@@ -166,7 +166,8 @@ impl AIStateMachine {
         let states = Self::states(w, ai);
         let state = Self::machine(w, ai).state(w[states].m_temporaryState);
         (state.onExit)(w, ai, status);
-        w[states].m_temporaryState = INVALID_STATE_ID
+        w[states].m_temporaryState = INVALID_STATE_ID;
+        w[ai].m_isMovingOutOfTheWay = false
     }
     /// Change the temporary state of the machine, and number of frames limit.
     pub fn setTemporaryState(w: &mut W, ai: Ai, newStateID: AIStateType, frameLimit: u32) -> StateReturn {
@@ -176,6 +177,7 @@ impl AIStateMachine {
         }
         let newState = Self::machine(w, ai).state(newStateID.0 as u32);
         w[states].m_temporaryState = newState.id;
+        w[ai].m_isMovingOutOfTheWay = newStateID == AIStateType::AI_MOVE_OUT_OF_THE_WAY;
         let result = (newState.onEnter)(w, ai);
         if result != Continue {
             Self::endTemporaryState(w, ai, StateExitType::EXIT_NORMAL);

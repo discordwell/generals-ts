@@ -171,6 +171,7 @@ number, and tests run on one, three and eight, and with every batch from its end
 What a rule leaves out, and what the original has there. Whoever writes it takes the line away.
 
 - **Ways:** found and made shorter as in the original. Open: the ways and the crowd of large battles, which Optimized shall have; two who choose the same place at the same time both get it; where the original runs out of infos for its cells in the middle of a search over blocks it would crash, and the one in TypeScript goes over to another way to search, which is not here; on a bridge the first cell of `tightenPath` has zeros where the original has what the bridge has left on the stack.
+- **Contacts:** a parachute does not hear that it has landed, and nobody takes a vehicle without a driver (`moving/src/contacts.rs`, `notYet`).
 - **The states of an AI** that `ai/src/aistatemachine.rs` lists with `later!`. Whoever is sent into one stands still, and its name is on the list of what is missing.
 - **AI_FOLLOW_PATH** begins by looking for a free place at its first point. In the original it does so, or not, by what the last path has left behind in the state.
 - **Formations:** nobody waits for the slowest of his group yet, and a unit without a formation does not either in the original.
