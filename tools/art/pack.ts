@@ -116,6 +116,7 @@ export async function packSet(masters: readonly Master[], out: string, pieces: s
       found.set(nameOf(sum), entry)
     }
   }
+  writeFileSync(join(out, '.nojekyll'), '') // So GitHub's pages hand the files out as they are.
   writeFileSync(join(out, INDEX), writeIndex(packs, [...found.values()] satisfies IndexEntry[]))
   for (const folder of readdirSync(out)) if (/^[0-9a-f]{2}$/.test(folder)) for (const name of readdirSync(join(out, folder))) if (!names.has(`${folder}/${name}`)) rmSync(join(out, folder, name))
   return { pictures: found.size, packs: packs.length, ...bytes }
