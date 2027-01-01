@@ -592,7 +592,7 @@ export function populateMapListboxNoReset(listbox: GameWindow | null, useSystemM
     const tempCache: string[] = []
     const filenameMap = new Map<string, string>()
     for (const [name, md] of maps) {
-      if (md.m_numPlayers >>> 0 === curNumPlayersInMap) {
+      if (Math.max(md.m_numPlayers, md.m_numStarts) === curNumPlayersInMap) { // m_numPlayers ends at 8, also where 64 can begin.
         insertFilename(tempCache, md.m_displayName)
         filenameMap.set(md.m_displayName, name)
         ++numMapsListed
