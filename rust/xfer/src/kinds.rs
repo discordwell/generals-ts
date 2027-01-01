@@ -297,6 +297,8 @@ impl XferJudge {
             ("StealthUpdate", "m_pulsePhase") | ("PhysicsBehavior", "m_velMag") | ("AIInternalMoveToState", "m_blockedRepathTimestamp") => true,
             // When dust comes out of a falling building next is by chance of the picture's own too.
             ("GarrisonPointData", "lastEffectFrame") | ("StructureToppleUpdate", "m_nextBurstFrame") => true,
+            // The numbers of beams and flares
+            ("ParticleUplinkCannonUpdate", _) => true,
             // An empty house may have noted its team or not: when a recording begins each does, since the player at the screen changes.
             ("GarrisonContain", "m_originalTeam") => self.isEmptyHouse,
             ("OpenContain", "m_containList") => {

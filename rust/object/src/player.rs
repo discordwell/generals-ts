@@ -537,6 +537,10 @@ impl Object {
             }
             if Object::getRelationship(w, this, them) == Relationship::ENEMIES { Object_kill(w, them) } else { TheGameLogic_destroyObject(w, them) }
         }
+        // By the rules Original it comes into its cells anew, and before whoever has come there since it was begun.
+        if w.isExact() {
+            PartitionManager_makeDirty(w, this)
+        }
     }
     #[inline]
     pub fn getRelationship(w: &W, this: Obj, that: Obj) -> Relationship {

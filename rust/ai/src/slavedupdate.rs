@@ -128,7 +128,15 @@ impl SlavedUpdate {
             let dist = getDistanceSquaredToPos(w, me.idx(), w[target].getPosition(), DistanceCalculationType::FROM_BOUNDINGSPHERE_2D);
             dist < square(data.m_distToTargetToGrantRangeBonus)
         });
-        w.then(rank::ORDER, master, move |w| Object_setWeaponBonusCondition(w, master, WeaponBonusConditionType::WEAPONBONUSCONDITION_DRONE_SPOTTING, sees));
+        let isExact = w.isExact();
+        w.then(rank::ORDER, master, move |w| {
+            let spotting = WeaponBonusConditionType::WEAPONBONUSCONDITION_DRONE_SPOTTING;
+            // By the rules Original he loses the bonus and gets it again each time, and his gun reckons anew twice when it has loaded.
+            if isExact {
+                Object_setWeaponBonusCondition(w, master, spotting, false)
+            }
+            Object_setWeaponBonusCondition(w, master, spotting, sees)
+        });
         if isRepairing {
             // 1ST PRIORITY: Go to the master's position to repair him because he needs it.
             return Self::doRepairLogic(w, this, ai, master);

@@ -96,12 +96,11 @@ impl Snapshot for ParticleUplinkCannonUpdate {
         self.m_status.xfer(xfer)?;
         self.m_laserStatus.xfer(xfer)?;
         self.m_frames.xfer(xfer)?;
-        self.m_outerSystemIDs.xfer(xfer)?;
-        self.m_laserBeamIDs.xfer(xfer)?;
-        self.m_groundToOrbitBeamID.xfer(xfer)?;
-        self.m_orbitToTargetBeamID.xfer(xfer)?;
-        self.m_connectorSystemID.xfer(xfer)?;
-        self.m_laserBaseSystemID.xfer(xfer)?;
+        // By their names the judge knows what only the picture numbers.
+        macro_rules! shown {
+            ($($field:ident)*) => { $(xfer.at("ParticleUplinkCannonUpdate", stringify!($field)); self.$field.xfer(xfer)?;)* };
+        }
+        shown!(m_outerSystemIDs m_laserBeamIDs m_groundToOrbitBeamID m_orbitToTargetBeamID m_connectorSystemID m_laserBaseSystemID);
         xfer::pieceOf(&mut self.m_outerNodePositions, xfer)?;
         xfer::rawAll(&mut self.m_outerNodeOrientations, xfer)?;
         self.m_connectorNodePosition.xfer(xfer)?;

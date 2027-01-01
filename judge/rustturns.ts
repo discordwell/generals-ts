@@ -26,7 +26,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
-import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
+import { AIInternalMoveToState, Coord3D, G, type GameLogic, GarrisonContain, GlobalDataFile, HeadlessGameEngine, HelixContain, ModelConditionFlags, ModelConditionFlagType, mountFolder, Object as Thing, OpenContain, OverlordContain, ParticleUplinkCannonUpdate, PhysicsBehavior, RandomValue, setStringInRegistry, type SleepyUpdate, StealthUpdate, StructureToppleUpdate, Version, Weapon, WeaponStatus } from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
 import { nodeFolder, textFile } from './disk.ts'
 import { where, XferJudge } from './dump.ts'
@@ -101,6 +101,14 @@ function leaveOut(): void {
     if (xfer instanceof XferJudge) this.m_nextBurstFrame = 0
     xferFalling.call(this, xfer)
     if (xfer instanceof XferJudge) this.m_nextBurstFrame = m_nextBurstFrame
+  }
+  // The numbers of its beams and flares are the picture's.
+  const cannon = ParticleUplinkCannonUpdate.prototype, xferCannon = cannon.xfer, none = new Int32Array(16)
+  cannon.xfer = function (xfer) {
+    const { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID } = this
+    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs: none, m_laserBeamIDs: none, m_groundToOrbitBeamID: 0, m_orbitToTargetBeamID: 0, m_connectorSystemID: 0, m_laserBaseSystemID: 0 })
+    xferCannon.call(this, xfer)
+    if (xfer instanceof XferJudge) Object.assign(this, { m_outerSystemIDs, m_laserBeamIDs, m_groundToOrbitBeamID, m_orbitToTargetBeamID, m_connectorSystemID, m_laserBaseSystemID })
   }
   const garrison = GarrisonContain.prototype, xferGarrison = garrison.xfer
   garrison.xfer = function (xfer) {

@@ -88,7 +88,7 @@ const fn states(conditions: Conditions, isObject: bool, way: Way) -> [State<AIAt
         },
         Way::Mobile => approaches(CHASE_TARGET),
         Way::Rider => State {
-            conditions: &[(|w, this| !outOfWeaponRange(w, this), AIM_AT_TARGET)],
+            conditions: &[(isRiderInRange, AIM_AT_TARGET)],
             ..State::waits(CHASE_TARGET, EXIT_MACHINE_WITH_FAILURE, EXIT_MACHINE_WITH_FAILURE)
         },
         // This state always instantly fails, so when immobile things transition here, we bail.
@@ -225,6 +225,10 @@ fn isPlayerType(w: &W, kind: PlayerType) -> bool {
 /// outOfWeaponRangeObject and outOfWeaponRangePosition: Return true if the machine's owner's current weapon's range cannot reach the goalObject.
 fn outOfWeaponRange(w: &W, this: Attack) -> bool {
     isOutOfWeaponRange(w, getGoalObject(w, this), if w[this].m_isAttackingObject { None } else { Some(w[this].m_attackMachine.m_goalPosition) })
+}
+/// inWeaponRangeObject. A fault of the original: it asks for a victim also when he shoots at a place, and there is none. So he aims and gives up by turns until the machine has enough of it, and then does nothing.
+fn isRiderInRange(w: &W, this: Attack) -> bool {
+    if w.isOptimized() { !outOfWeaponRange(w, this) } else { !isOutOfWeaponRange(w, getGoalObject(w, this), None) }
 }
 pub fn isOutOfWeaponRange(w: &W, victim: Option<Obj>, pos: Option<Coord3D>) -> bool {
     let me = w.me().idx();

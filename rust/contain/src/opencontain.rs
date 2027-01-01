@@ -601,8 +601,8 @@ impl OpenContain {
     pub fn orderAllPassengersToExit(w: &mut Now, this: Idx<OpenContain>, commandSource: CommandSourceType, instantly: bool) {
         let me = owner(w, this);
         for rider in Contain::getContainedItemsList(w, this) {
-            // Somebody's order may have let another one out already.
-            if w[rider].isDestroyed() || w[rider].m_containedBy.is_none() {
+            // Somebody's order may have let another one out already. By the rules Original he is ordered out all the same, as is who is just getting in.
+            if w[rider].isDestroyed() || w.isOptimized() && w[rider].m_containedBy.is_none() {
                 continue;
             }
             order(w, rider, |w, ai| {

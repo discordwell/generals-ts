@@ -314,20 +314,19 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
 }
 
 pub fn groupScatter(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {
+    let order = GroupOrder::of(w, group);
     let mut center = getCenter(w, group);
     let sorted = farToNear(distances(w, movers(w, group), &center));
     each(w, &sorted, |w, _| Pathfinder_removeGoal(w));
     for it in sorted {
         center.x -= 0.01;
-        each(w, &[it], |w, ai| {
-            let me = w.me();
-            let (mut dest, radius) = (*w[me].getPosition(), w[me].m_geometryInfo.m_boundingCircleRadius);
-            let mut delta = Coord2D { x: dest.x - center.x, y: dest.y - center.y };
-            delta.normalize();
-            dest.x += delta.x * 4.0 * radius;
-            dest.y += delta.y * 4.0 * radius;
-            AIUpdateInterface::aiMoveToPosition(w, ai, &dest, cmdSource)
-        })
+        let (mut dest, radius) = (*w[it].getPosition(), w[it].m_geometryInfo.m_boundingCircleRadius);
+        let mut delta = Coord2D { x: dest.x - center.x, y: dest.y - center.y };
+        delta.normalize();
+        dest.x += delta.x * 4.0 * radius;
+        dest.y += delta.y * 4.0 * radius;
+        // Of a formation nobody is faster than the slowest here too.
+        order.give(w, it, |w, it| each(w, &[it], |w, ai| AIUpdateInterface::aiMoveToPosition(w, ai, &dest, cmdSource)))
     }
 }
 
