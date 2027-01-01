@@ -115,7 +115,7 @@ function endsAt(time: string): number {
   return at.getTime() + (at.getTime() < Date.now() ? 86_400_000 : 0)
 }
 
-if (values.serve) serve(Number(values.serve), folder, keyHere())
+const others = values.serve ? serve(Number(values.serve), folder, keyHere()) : null
 if (values.again) {
   const [night, number] = values.again.split('/') as [string, string], match = existsSync(values.again) ? (JSON.parse(readFileSync(values.again, 'utf8')) as { match: Match }).match : matchOf(night, Number(number))
   process.exitCode = Number((await play(match)).faults.length > 0)
@@ -124,6 +124,7 @@ if (values.again) {
   process.exitCode = Number(!(await plants(play, values.only)))
 } else {
   const lines = await playAll(numbersIn(values.matches))
+  await others?.last()
   console.log(oneLine(lines))
   process.exitCode = Number(lines.some(({ faults, spoilt }) => faults.length > 0 && !spoilt))
 }

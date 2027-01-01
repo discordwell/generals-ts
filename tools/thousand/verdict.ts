@@ -76,7 +76,7 @@ const AFTER = 45
 const TOO_MUCH = 2.5
 
 /** The last words of a program that had no memory, or no browser. */
-const OF_THE_WORKER = /SIGKILL|out of memory|allocation failed|ENOMEM|Cannot allocate|missing dependencies to run browsers|Executable doesn't exist/i
+const OF_THE_WORKER = /SIGKILL|out of memory|allocation failed|ENOMEM|Cannot allocate|missing dependencies to run browsers|Executable doesn't exist|the line to the other worker is gone/i
 
 /** In which seconds of the game somebody has a trouble that was put into the match. */
 const troublesOf = ({ troubles }: Match, { happened }: Facts, who: number): { from: number; to: number }[] => [

@@ -9,7 +9,7 @@
 
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { cpus } from 'node:os'
 import { createInterface } from 'node:readline'
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net'
@@ -23,6 +23,8 @@ const root = resolve(import.meta.dirname, '../..')
 export interface Seat { place: string; options: PlayerOptions; isOld?: boolean }
 type Hello = { key: string } & ({ kind: 'ask' } | { kind: 'seat'; seat: Seat; words: string[] } | { kind: 'line'; of: string; id: number })
 
+/** What a player at another machine says last when that one is gone. It is nobody's fault but the worker's. */
+export const GONE = 'the line to the other worker is gone'
 const isKey = (given: unknown, key: string): boolean => typeof given === 'string' && given.length === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key))
 export function keyHere(): string {
   const { AWAY_KEY: key = '' } = process.env
@@ -52,15 +54,15 @@ function joined(one: Socket, other: Socket): void {
 }
 
 /** Players for others. */
-export function serve(port: number, folder: string, key: string, isReady = (port: number): void => console.log(`players for others sit here, port ${port}`)): void {
+export function serve(port: number, folder: string, key: string, isReady = (port: number): void => console.log(`players for others sit here, port ${port}`)): { last(): Promise<void> } {
   const waiting = new Map<string, (line: Socket) => void>()
-  let seats = 0
+  let seats = 0, here = 0, isOver = false
   const server = createServer(socket => {
     socket.on('error', () => {})
     firstLine(socket, text => {
       let hello: Hello
       try { hello = JSON.parse(text) as Hello } catch { return void socket.destroy() }
-      if (!isKey(hello.key, key)) return void socket.destroy()
+      if (!isKey(hello.key, key) || (isOver && hello.kind !== 'line')) return void socket.destroy()
       if (hello.kind === 'ask') return void socket.end(`${processorHere()}\n`)
       if (hello.kind === 'line') {
         const name = `${hello.of} ${hello.id}`, take = waiting.get(name)
@@ -82,7 +84,9 @@ export function serve(port: number, folder: string, key: string, isReady = (port
       say({ open: id, of })
     })
     await new Promise<void>(done => relay.listen(0, '127.0.0.1', done))
+    here++
     socket.on('close', () => {
+      here--
       child?.kill(seat.place === 'node' ? 'SIGKILL' : 'SIGTERM')
       relay.close()
       for (const line of open) line.destroy()
@@ -97,6 +101,11 @@ export function serve(port: number, folder: string, key: string, isReady = (port
     })
     socket.resume()
   }
+  /** Nobody comes any more, and those who are here play to their end. */
+  return { async last() {
+    isOver = true
+    while (here > 0) await new Promise(done => setTimeout(done, 500))
+  } }
 }
 
 /** Whose processor it is, and its family and model, as the system says it. */
@@ -135,7 +144,10 @@ export async function sitAway(port: number, seat: Seat, words: string[], lead: s
       inside.on('exit', () => line.destroy())
     }
   })
-  return new Promise((_, failed) => control.on('error', failed).on('close', () => process.exit(1)))
+  return new Promise(() => void control.on('error', () => {}).on('close', () => {
+    console.error(GONE)
+    process.exit(1)
+  }))
 }
 
 /** Plays matches at the worker, and somebody of each sits here. The key is made for this once, and goes there over ssh's own line. */
@@ -144,6 +156,9 @@ function sit(name: string, folder: string, { there, game, matches }: { there: st
   // With two engines in a room nobody would begin.
   const its = execFileSync('ssh', [name, `git -C ${there} rev-parse HEAD`], { encoding: 'utf8' }).trim()
   if (its !== commit) throw new Error(`Here is ${commit}, and there is ${its}: both have to have the same`)
+  // The engine is the one that is used there: the branch with those that are built for all keeps only the newest.
+  mkdirSync(join(root, 'build/rust'), { recursive: true })
+  for (const file of ['web.wasm', 'web-threads.wasm', 'web.number', 'web-threads.number']) writeFileSync(join(root, 'build/rust', file), execFileSync('ssh', [name, `cat ${there}/build/rust/${file}`], { maxBuffer: 1 << 28 }))
   haveEngine()
   serve(0, folder, key, port => {
     const play = `cd ${there} && read -r AWAY_KEY && export AWAY_KEY && node tools/thousand.ts ${game} --night at-home-${new Date().toISOString().slice(0, 10)} --matches ${matches} --peer ${END} --all-away --out build/thousand/home`

@@ -1,9 +1,10 @@
 // How a match of the nightly thousand is played: by tools/netrobot.ts, in a program of its own. Here it is read what came of it.
 
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { existsSync, openSync, readFileSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import type { Result } from '../netrobot.ts'
 import type { Match } from './mixture.ts'
 import type { Apart, Facts } from './verdict.ts'
@@ -38,8 +39,9 @@ export interface Played {
 
 /** `log`: a file for all that is said. */
 export async function playMatch(folder: string, match: Match, log: string, planted: readonly string[] = []): Promise<Played> {
+  const words = [...wordsFor(match, planted), ...(match.way === 'machine' ? ['--hosted', await hostProgram(folder)] : [])]
   const out = openSync(log, 'w'), began = performance.now(), kept = join(root, 'build/netrobot', nameOf(match)), file = `${kept}.json`
-  const child = spawn(process.execPath, [join(root, 'tools/netrobot.ts'), folder, ...wordsFor(match, planted), ...(match.way === 'machine' ? ['--hosted', hostProgram(folder)] : [])], { cwd: root, stdio: ['ignore', out, out] })
+  const child = spawn(process.execPath, [join(root, 'tools/netrobot.ts'), folder, ...words], { cwd: root, stdio: ['ignore', out, out] })
   const loads: number[] = [], look = setInterval(() => loads.push(loadavg()[0]! / availableParallelism()), 5000), limit = setTimeout(() => child.kill('SIGTERM'), 1000 * (match.endsAt + LONGEST))
   const code = await new Promise<number | null>(done => child.on('exit', done))
   clearTimeout(limit)
@@ -48,16 +50,9 @@ export async function playMatch(folder: string, match: Match, log: string, plant
   return { facts: result ? factsOf(result, match) : neverJudged(match, code, readFileSync(log, 'utf8'), loads.reduce((sum, load) => sum + load, 0) / loads.length || 0), kept, seconds, memory: result ? result.players.map((_, i) => Math.max(0, ...(result.minutes ?? []).map(({ memory }) => memory[i] ?? 0))) : [] }
 }
 
-let program = ''
-/** The one that plays for all, built once. */
-function hostProgram(folder: string): string {
-  if (program === '') {
-    const { status, stdout } = spawnSync(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
-    if (status !== 0) throw new Error('rust/host cannot be built')
-    program = stdout.trim().split('\n').at(-1)!
-  }
-  return program
-}
+let program: Promise<string> | null = null
+/** The one that plays for all, built once. While it is built players of others go on here (away.ts), so nobody waits for it in this program. */
+const hostProgram = (folder: string): Promise<string> => program ??= promisify(execFile)(join(root, 'rust/x'), ['run', 'host', 'where'], { env: { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(folder, 'ZH_Generals') } }).then(({ stdout }) => stdout.trim().split('\n').at(-1)!)
 
 const nothing: Omit<Facts, 'players' | 'ends'> = { apart: [], partings: [], heardDiffers: [], tookStates: [], otherOrders: [], engines: [], closedLines: [], changes: [], others: [], hosted: null, happened: [], stalls: [], load: 0 }
 /** The robots themselves have given up, or the match was not over after all that time. */
