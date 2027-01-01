@@ -8,6 +8,7 @@ use math::basetype::{Coord3D, Region3D};
 use object::*;
 use orders::{Argument, Message, Selections};
 use partition::PartitionManager;
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use threads::Threads;
@@ -39,6 +40,14 @@ pub fn theRules(rate: u32, isOptimized: bool) -> How {
     How { rules: Arc::new(rules), templates, rate, isOptimized }
 }
 
+thread_local! {
+    /// Of the map of the scene that this thread plays
+    static WIDTH: Cell<Real> = const { Cell::new(0.0) };
+}
+fn extent(_: &W) -> Region3D {
+    Region3D { lo: Coord3D::default(), hi: Coord3D { x: WIDTH.get(), y: WIDTH.get(), z: 0.0 } }
+}
+
 pub struct Scene<'a> {
     pub w: World,
     pub rules: &'a Rules,
@@ -66,6 +75,10 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
     w.put(Ground(Box::new(|_, _| LEVEL)));
     w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(width, 1.0) }, CELL, !how.isOptimized));
+    WIDTH.set(width);
+    slots::TerrainLogic_getExtent.fill(extent);
+    slots::TerrainLogic_getMaximumPathfindExtent.fill(extent);
+    paths::newMap(&mut w);
     w.put(Selections::new(3));
     // 0 is nobody, and nobody's enemy.
     let relation = |a: usize, b: usize| {
@@ -169,6 +182,9 @@ impl Scene<'_> {
                     let it = TheThingFactory_newObject(w, template, Some(team));
                     setPosition(&mut w.be(it), &pos);
                     setOrientation(&mut w.be(it), self::number(angle));
+                    if Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE) {
+                        Pathfinder_addObjectToPathfindMap(w, it)
+                    }
                     it
                 });
                 self.enter(number.parse().unwrap(), it)

@@ -143,16 +143,11 @@ export function drive(log: Log, who: number, order: number, until = log.end): Va
   if (from < 0) return {}
   const last = t.findLastIndex(time => time <= until + 1e-9), base = way[from]!, gone = way.map(w => w - base), a0 = a[from]!
   const turned = a.map(angle => Math.abs(Math.atan2(Math.sin(angle - a0), Math.cos(angle - a0))) * DEGREES)
-  let top = 0
-  for (let i = from, j = from; j <= last; j++) {
-    while (t[j]! - t[i]! > 1 + 1e-9) i++
-    if (t[j]! - t[i]! > 1 - 1e-9) top = Math.max(top, way[j]! - way[i]!)
-  }
-  const end = gone[last]!, most = Math.max(...turned.slice(from, last + 1))
+  const end = gone[last]!, most = Math.max(...turned.slice(from, last + 1)), [early, late] = [0.25, 0.75].map(part => crossing(t, gone, part * end, from)) as [number, number]
   let still = last
   while (still > from && way[last]! - way[still - 1]! < 0.05) still--
   return only({
-    'sets off': [crossing(t, gone, 0.5, from) - order, 's'], 'is 50 away': [crossing(t, gone, 50, from) - order, 's'], 'is 200 away': [crossing(t, gone, 200, from) - order, 's'], 'greatest speed': [top || NaN, 'x'],
+    'sets off': [crossing(t, gone, 0.5, from) - order, 's'], 'is 50 away': [crossing(t, gone, 50, from) - order, 's'], 'is 200 away': [crossing(t, gone, 200, from) - order, 's'], 'speed on the way': [end > 20 ? end / 2 / (late - early) : NaN, 'x'],
     'way in all': [end > 0.5 ? end : NaN, 'x'], 'stands': [end > 0.5 && still < last ? t[still]! - order : NaN, 's'], 'ends beside its start': [end > 0.5 ? Math.hypot(x[last]! - x[from]!, y[last]! - y[from]!) : NaN, 'x'],
     'a quarter turn': [most > 91 ? crossing(t, turned, 90, from) - order : NaN, 's'], 'nearly a half turn': [most > 170 ? crossing(t, turned, 170, from) - order : NaN, 's'],
   })

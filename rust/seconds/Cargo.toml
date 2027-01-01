@@ -18,6 +18,7 @@ object = { path = "../object" }
 orders = { path = "../orders" }
 page = { path = "../page" }
 partition = { path = "../partition" }
+paths = { path = "../paths" }
 text = { path = "../text" }
 threads = { path = "../threads" }
 world = { path = "../world" }
