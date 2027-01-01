@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { StepDown } from '../src/browser/stepdown.ts'
+import { WITHOUT } from '../src/rust/enhance.ts'
 
 /** So many seconds of pictures, as `card` says for what is on: how long one takes the card, and how long it is to the next. What was on in each of them. */
 function play(steps: StepDown, seconds: number, card: (enhance: number) => { took: number; gap: number }): number[] {
@@ -30,12 +31,22 @@ test('when pictures come late whatever is on, all comes back, and is left alone 
   assert.ok(last > 0 && last < 20 * 36, `it is asked once, until picture ${last}`)
 })
 
-test('our own ground goes when a card is too slow for it, and the round shapes stay; it comes back where there is room', () => {
-  // For a picture of an old laptop: our own ground takes it twice as long as the game's.
-  const slow = (enhance: number): { took: number; gap: number } => enhance >> 8 > 1 ? { took: 26, gap: 100 / 3 } : { took: 9, gap: 1000 / 60 }
-  const seen = play(new StepDown(0x324, 0xff0), 300, slow), without = seen.indexOf(0x120)
-  assert.ok(without > 0 && without < 60, `it goes within two seconds, not at picture ${without}`)
-  assert.ok(seen.slice(without).every(enhance => enhance === 0x120), 'and stays away while there is no room')
+const LEAN = 0x320 | WITHOUT.rich
+
+test('our own ground goes in two steps when a card is too slow for it, and the round shapes stay; it comes back where there is room', () => {
+  /** For a picture of an old laptop: our own ground takes it three times as long as the game's, and what is left of it `lean` ms. */
+  const laptop = (lean: number) => (enhance: number): { took: number; gap: number } => {
+    const took = enhance >> 8 === 1 || !(enhance & 0xf00) ? 9 : enhance & WITHOUT.rich ? lean : 26
+    return { took, gap: Math.ceil(took / 15) * 1000 / 60 }
+  }
+  for (const [lean, stays] of [[11, LEAN], [20, 0x120]] as const) {
+    const seen = play(new StepDown(0x324, 0xff0), 300, laptop(lean)), without = seen.indexOf(stays)
+    assert.ok(without > 0 && without < 90, `it goes within two seconds, not at picture ${without}`)
+    assert.ok(seen.slice(without).every(enhance => enhance === stays), 'and stays away while there is no room')
+  }
+  // What a card could bear the last time it has at once.
+  assert.equal(new StepDown(0x324, LEAN).next(0).enhance, LEAN)
+  assert.equal(new StepDown(0x324, 0x320).next(0).enhance, 0x320)
   // On a card of which nobody knew that it can.
   const quick = play(new StepDown(0x324, 0x110), 120, () => ({ took: 2, gap: 1000 / 60 }))
   assert.equal(quick[0], 0x110)

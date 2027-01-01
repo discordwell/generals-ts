@@ -38,6 +38,8 @@ pub enum Without {
     Snow = 512,
     /// What trees, rain, lit windows, the morning and many vehicles do to the ground: enhance_green.rs
     Green = 1024,
+    /// All of our own ground that costs more than the game's: `LEAN_COLOUR` in enhance_ground.rs is what stays
+    Rich = 2048,
 }
 
 impl Enhance {
@@ -48,7 +50,7 @@ impl Enhance {
             shapes: number >> 4 & 15,
             light: number & 15,
             strength,
-            without: number >> 12 & 0x1ff | (number >> 23 & 3) << 9,
+            without: number >> 12 & 0x1ff | (number >> 23 & 7) << 9,
             lively: number >> 21 & 3,
         }
     }

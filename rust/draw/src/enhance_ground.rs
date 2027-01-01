@@ -601,6 +601,33 @@ float relief(vec3 lean) {
   return mix(1., clamp((leaning + .1) / (flatly + .1), .3, 1.8), sun.w);
 }
 
+#ifdef LEAN
+Soil leanOurs(vec4 kind[4], float layer, vec3 theirs, float kept) {
+  vec4 look; vec2 slope;
+  lay(vec3(world.xy * kind[0].y, layer), right.xy * kind[0].y, down.xy * kind[0].y, look, slope);
+  vec4 live = lively[int(kind[3].x)];
+  float grain = live.x * kind[0].w * (look.x * 2. - 1.), far = 2. * wideFar.y - 1.;
+  float value = 2.9 * (grain + (.4 + .6 * live.y) * kind[1].w * (look.w * 2. - 1. + .5 * far)), tone = 2.6 * (look.y * 2. - 1.) + 1.6 * (2. * wideFar.z - 1.);
+  // A meadow says by a number below 0 which earth is below it, and the others how far they go to the other side.
+  tone = kind[2].w < 0. ? tone : (tone > 0. ? tone : kind[2].w * tone) - .4 * (1. - kind[2].w);
+  vec3 colour = (kind[1].rgb + kind[2].rgb * live.y * tone) * max(.15, 1. + value) * live.z;
+  if (kept > 0.) colour = mix(colour, theirs * max(.15, 1. + 1.7 * grain) * live.z, kept);
+  // Without the second look the ripples of sand would lie all over it.
+  float ripples = dryOf(kind).x > 0. ? .35 : 1.;
+  Soil soil = Soil(max(colour, 0.), vec3(-slope * live.w * kind[3].y * ripples, 0.), look.z, 0.);
+  if (layer == winter[0].x) snowOf(soil, look.y);
+  return soil;
+}
+Soil leanSoilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 dx, vec2 dy) {
+  float kept = kind[3].z * lively[MOODS - 1].x;
+  vec3 theirs = kind[0].x < 0. || kept > 0. ? textureGrad(tiles, tile, dx, dy).rgb : vec3(0.);
+  if (kind[0].x >= 0.) return leanOurs(kind, kind[0].x, theirs, kept);
+  Soil all = Soil(theirs, vec3(0.), .5, 0.);
+  if (kind[0].x > -2.) return all;
+  return snowOn(all, theirs, leanOurs(kind, -2. - kind[0].x, theirs, 0.));
+}
+#endif
+
 void lookAround() {
   up = normalize(upward);
   right = dFdx(world);
@@ -672,6 +699,39 @@ pub const PIXEL_COLOUR: &str = "
   if (over.b > 0.) c.rgb += soil.colour * vec3(1.12, .84, .40) * over.b; // from windows
   shineOn(c.rgb, soil, likes, pool);
   mistOver(c.rgb, soil, colour.rgb);
+";
+
+/// The same for a card that has little time (`Without::Rich`): each kind is read once, where the other reads up to eighteen textures for it. So it has our grain, the spots that are large, the unevenness, tracks, holes, wet shores and snow. It has no
+/// second look that hides where ours begins again, no thin places in a meadow, and nothing that grows, blows or rains.
+pub const LEAN_COLOUR: &str = "
+  up = normalize(upward);
+  right = dFdx(world);
+  down = dFdy(world);
+  tileRight = dFdx(pictures);
+  tileDown = dFdy(pictures);
+  wideFar = texture(wide, world.xy * .0023);
+  Soil soil = leanSoilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
+  float whose = firstClass[0].z, share = 1.;
+#if PICTURES == 2
+  if (colour.a > 0.) {
+    Soil upper = leanSoilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
+    float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, 1.);
+    soil = Soil(mix(soil.colour, upper.colour, k), mix(soil.lean, upper.lean, k), mix(soil.height, upper.height, k), mix(soil.snow, upper.snow, k));
+    if (k > .5) whose = secondClass[0].z;
+  }
+#else
+  share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
+#endif
+  if (worldAndWet.w > 0.) soak(soil, whose, worldAndWet.w);
+  vec4 track = pressedAt(world.xy);
+  if (track.a > 0.) press(soil, track, whose);
+  if (holesWay[2].w > 0.) burn(soil, 0.);
+#ifdef FINE
+  vec4 c = vec4(soil.colour * lightAt(colour.rgb, up, up + soil.lean), share);
+#else
+  vec4 c = vec4(soil.colour * colour.rgb * relief(soil.lean), share);
+#endif
+  if (soil.snow > 0.) c.rgb = mix(c.rgb, snowLit(c.rgb, soil.lean), soil.snow);
 ";
 
 #[cfg(test)]

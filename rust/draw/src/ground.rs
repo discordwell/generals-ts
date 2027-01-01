@@ -265,7 +265,7 @@ pub struct Ground {
     rows_seen: Range<u32>,
     seen_by: Option<([[f32; 4]; 4], bool)>,
     /// By into how many a cell is cut (not, or `CUTS`), `Part`, how many are thrown, whether each point has its light (enhance_light.rs), and whether what we have drawn ourselves is in it (enhance_ground.rs)
-    programs: [[[[[Option<Program>; 2]; 2]; 3]; 3]; 3],
+    programs: [[[[[Option<Program>; 3]; 2]; 3]; 3]; 3],
     pub own: Own,
     pub winter: Winter,
     /// The colour of this map's sand, if it has any
@@ -889,9 +889,9 @@ impl Ground {
         for (cuts, programs) in [1, CUTS[0], CUTS[1]].into_iter().zip(&mut self.programs) {
             for (part, programs) in [Part::Cells, Part::Thirds].into_iter().zip(programs) {
                 for (thrown, [plain, fine]) in programs.iter_mut().enumerate() {
-                    for (is_own, (plain, fine)) in plain.iter().zip(fine).enumerate() {
+                    for (whose, (plain, fine)) in Whose::ALL.into_iter().zip(plain.iter().zip(fine)) {
                         if plain.is_some() {
-                            fine.get_or_insert_with(|| build(part, thrown as u32, cuts, true, is_own > 0));
+                            fine.get_or_insert_with(|| build(part, thrown as u32, cuts, true, whose));
                         }
                     }
                 }
@@ -951,10 +951,18 @@ impl Ground {
             let cuts = if is_smooth { CUTS[self.cuts] } else { 1 };
             let programs = &mut self.programs[if is_smooth { 1 + self.cuts } else { 0 }][part as usize][thrown as usize][is_fine as usize];
             if is_own {
-                // So that it is there when the step goes away.
-                programs[0].get_or_insert_with(|| build(part, thrown, cuts, is_fine, false));
+                // So that they are there when the step goes away.
+                programs[Whose::Games as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, Whose::Games));
+                programs[Whose::Lean as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, Whose::Lean));
             }
-            let program = programs[is_own as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, is_own));
+            let whose = if !is_own {
+                Whose::Games
+            } else if enhance.has(0, Without::Rich) {
+                Whose::Ours
+            } else {
+                Whose::Lean
+            };
+            let program = programs[whose as usize].get_or_insert_with(|| build(part, thrown, cuts, is_fine, whose));
             gl::use_program(program.number);
             // SAFETY: a `Said` is nothing but rows of four numbers.
             gl::uniform4fv(program.places[0], unsafe { &*(&raw const said).cast::<[[f32; 4]; SAID]>() });
@@ -1114,8 +1122,21 @@ const OURS: [(&str, u32); 7] = [
     ("grown", enhance_green::UNIT),
 ];
 
+/// Who has drawn the ground that one sees
+#[derive(Clone, Copy, PartialEq)]
+enum Whose {
+    Games,
+    Ours,
+    /// Ours too, with no more than a weak card can do: `Without::Rich`
+    Lean,
+}
+impl Whose {
+    const ALL: [Whose; 3] = [Whose::Games, Whose::Ours, Whose::Lean];
+}
+
 /// `cuts`: into so many each cell is cut each way
-fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Program {
+fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, whose: Whose) -> Program {
+    let is_own = whose != Whose::Games;
     let pictures = match part {
         Part::Cells => 2,
         Part::Thirds => 1,
@@ -1125,7 +1146,11 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
         "#version 300 es\nprecision highp float; precision highp int; precision highp sampler2D; precision highp usampler2D;\n#define PICTURES {pictures}\n#define THROWN {thrown}\n{}{}{}{}{}",
         if part == Part::Thirds { "#define THIRDS\n" } else { "" },
         if is_fine { "#define FINE\n" } else { "" },
-        if is_own { "#define OWN\n" } else { "" },
+        match whose {
+            Whose::Games => "",
+            Whose::Ours => "#define OWN\n",
+            Whose::Lean => "#define OWN\n#define LEAN\n",
+        },
         if is_fine || is_own { "#define LEANS\n" } else { "" },
         if cuts > 1 {
             format!(
@@ -1139,7 +1164,9 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     let between = |way: &str| format!("{BETWEEN}{}", enhance_ground::BETWEEN).replace("VARYING", way);
     let vertex = VERTEX.replace("OURS", enhance_ground::VERTEX).replace("SAID", &SAID.to_string()).replace("LIGHTS", &LIGHTS.to_string());
     let vertex = format!("{head}invariant gl_Position;\n{}{}{vertex}", between("out"), enhance_ground::vertex_head());
-    let pixel = PIXEL.replace("OURS_HEAD", &enhance_ground::pixel().replace("SNOW", &enhance_snow::pixel())).replace("OURS", enhance_ground::PIXEL_COLOUR);
+    let pixel = PIXEL
+        .replace("OURS_HEAD", &enhance_ground::pixel().replace("SNOW", &enhance_snow::pixel()))
+        .replace("OURS", if whose == Whose::Lean { enhance_ground::LEAN_COLOUR } else { enhance_ground::PIXEL_COLOUR });
     let pixel = format!("{}{pixel}", if is_fine { enhance_light::on_ground(LIGHTS) } else { String::new() });
     // The corners have the light of the map, a point has it in clear air where there is snow.
     let pixel = if is_own { pixel.replace("suns", "clearSuns") } else { pixel };

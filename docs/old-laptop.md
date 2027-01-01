@@ -7,7 +7,7 @@ Somebody always comes with a laptop of 2018: two slow processors that count as f
 Nobody is asked. A card is weak by its name (`isWeak` in `src/browser/page/graphics.ts`), and then:
 
 - **No larger picture is made.** The net that enlarges them works for minutes, and where the browser has no WebGPU it does so on the processor that the game needs. The page takes those of the set and of the browser's storage, 120 MB at most, and everything else stays the game's own ([better-graphics.md](better-graphics.md)). That holds as well for any card where the browser says that the machine has 8 GB or less.
-- **The game begins with the game's own ground and without the better light.** Our own ground is the dearest step of all. Both come by and by if the card has room for them, and what it could bear is kept for the next visit.
+- **The game begins with the game's own ground and without the better light.** Our own ground is the dearest step of all. They come by and by if the card has room for them, the ground first in a form that costs half as much, and what the card could bear is kept for the next visit.
 - **When pictures come late** the page takes back, on any machine, first the light, then our own ground, and the rounder shapes at last (`src/browser/stepdown.ts`). Who it is, whose it is, shots and shadows stay.
 
 Everybody has the rest: only what somebody on the map has becomes round, the unpacked map goes once the game runs, and whoever plays alone keeps no copies of the state.
