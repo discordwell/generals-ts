@@ -92,7 +92,7 @@ One looks at them from far above, where a man is 70 points high. So they act lar
   If chest and barrel twist to the side, or the head tips back, it looks as if he had been hit. In a burst each shot begins `fire` anew, and the body stays back between them.
 - **Each has his own kick:** a jerk for a rifle, the trunk thrown back for a heavy one, a shaking gun at the hip, and a launcher that throws its man a step back.
 - **Who dies is thrown, and his weapon with him:** he loses his feet, strikes the ground, bounces, and his limbs come to rest after him, far from each other. So one knows from above that he is dead and not lying down to shoot.
-- **Who runs leans into it,** his shoulders turn against his hips and his heels fly up.
+- **Who runs leans into it,** his shoulders turn against his hips and his heels fly up. His hips stay as high as those of who stands: the leg that pushes him off is nearly straight, then he is in the air for a moment. With bent knees he would look from above as if he sat.
 
 To see whether that is so, make eight pictures of a movement from the usual camera and ask somebody who does not know it what the man does.
 

@@ -10,9 +10,9 @@ def spline(k, v, t, d0, d1):
     return (1 + 2 * s) * (1 - s) ** 2 * v[i] + s * (1 - s) ** 2 * H * m[i] + s * s * (3 - 2 * s) * v[i + 1] + s * s * (s - 1) * H * m[i + 1]
 
 # ---------------------------------------------------------------- going and running
-def gait(m, stride, on, land, heel, swing, bob, hips, back, high, wide=.75, toe_out=8, first=0.):
+def gait(m, stride, on, land, heel, swing, bob, hips, back, high, low=.5, wide=.75, toe_out=8, first=0.):
     """One round of two steps over the way `stride`. on: the part of it in which a foot stands. land: how far ahead of the hips it comes down.
-    heel: keys of the foot's roll while it stands. swing: the ankle on its way ahead: (part of the way, x, height over the ground, pitch). bob: how much he goes up and down."""
+    heel: keys of the foot's roll while it stands. swing: the ankle on its way ahead: (part of the way, x, height over the ground, pitch). bob: how much he goes up and down, high: the middle of it, low: at which part of the time a foot stands he is lowest."""
     T = m.seconds; f = (m.t / T + first) % 1; v = stride / T; up = SKELETON.place['foot_l'][2]; m.about['way'] = stride
     for k, e in SIDES.items():
         p = (f + (0 if e > 0 else .5)) % 1; x = land - stride * p; r = curve([(a * on, b) for a, b in heel], p)[:, 0]; P, R, toe = foot_on_ground(k, np.stack([x, 0 * x + wide * e, 0 * x], -1), toe_out * e, r)
@@ -21,15 +21,15 @@ def gait(m, stride, on, land, heel, swing, bob, hips, back, high, wide=.75, toe_
         pts = [off[0][0]] + [V(x_, (wide - .12 * np.sin(np.pi * a)) * e, z_ + up) for a, x_, z_, _ in swing] + [on_[0][0]]; S = spline(ks, pts, np.maximum(p, on), pace(was, off, 0), pace(on_, then, 0)); pitch = spline(ks, [off[1][0, 1]] + [b for *_, b in swing] + [on_[1][0, 1]], np.maximum(p, on), pace(was, off, 1)[1], pace(on_, then, 1)[1])[:, 0]
         s_ = p >= on; m.ch[f'foot_{k}.place'] = np.where(s_[:, None], S, P); R = R.copy(); R[:, 1] = np.where(s_, pitch, R[:, 1]); m.ch[f'foot_{k}.turn'] = R; m.ch[f'foot_{k}.toe'] = np.where(s_, off[2][0] * (1 - soft((p - on) / (1 - on) / .35)), toe)
     w = 2 * np.pi * f; mid = on / 2; c2 = np.cos(2 * (w - 2 * np.pi * mid)); c1 = np.cos(w - 2 * np.pi * mid); side = np.cos(w)
-    m.set('hips.place', np.stack([.08 * np.sin(2 * (w - 2 * np.pi * mid)), hips.get('sway', .1) * c1, high - bob * c2], -1)); m.set('hips.turn', np.stack([-hips['yaw'] * side, hips['pitch'] + 1.5 * c2, hips['roll'] * c1], -1))
+    m.set('hips.place', np.stack([.08 * np.sin(2 * (w - 2 * np.pi * mid)), hips.get('sway', .1) * c1, high - bob * np.cos(2 * (w - 2 * np.pi * on * low))], -1)); m.set('hips.turn', np.stack([-hips['yaw'] * side, hips['pitch'] + 1.5 * c2, hips['roll'] * c1], -1))
     m.set('back.turn', np.stack([back['yaw'] * np.cos(w - .25) , back['pitch'] + 2 * np.cos(2 * (w - 2 * np.pi * mid) - .9), -back['roll'] * np.cos(w - 2 * np.pi * mid - .2)], -1)); m.set('look.turn', np.stack([0 * w, 3 + 1.2 * np.cos(2 * (w - 2 * np.pi * mid) - 1.2), 0 * w], -1)); m.about['steps'] = [((1 - first) % 1) * T, ((.5 - first) % 1) * T]
     return w, c1, c2
 def running(seconds=.7333, stride=16., lean=25., **k):
-    """He throws himself ahead: the trunk leans, hips and shoulders turn against each other, the heels fly up behind and he comes down on each foot with his whole weight."""
-    m = Move(seconds, True); k = dict(on=.36, land=2.2, heel=[(0, -14), (.16, 0), (.45, 2), (1, 54)], swing=[(.2, -3.95, 3.0, 84), (.45, -1.6, 3.35, 74), (.68, 1.55, 2.5, 14), (.88, 2.85, 1.0, -12)], bob=.5, hips=dict(yaw=12, pitch=lean * .5, roll=6, sway=.2), back=dict(yaw=30, pitch=lean * .75, roll=7), high=6.8) | k
+    """He throws himself ahead: the trunk leans, hips and shoulders turn against each other, the heels fly up behind. His hips stay as high as those of who stands: the leg that pushes him off is nearly straight, then he is in the air for a moment, and he gives way in the knee only when he comes down."""
+    m = Move(seconds, True); k = dict(on=.32, land=2., heel=[(0, -12), (.15, 0), (.42, 3), (1, 66)], swing=[(.2, -3.9, 3.3, 88), (.45, -1.5, 3.7, 76), (.68, 1.6, 2.8, 16), (.88, 2.75, 1.1, -12)], bob=.45, low=.3, hips=dict(yaw=12, pitch=lean * .5, roll=6, sway=.2), back=dict(yaw=30, pitch=lean * .75, roll=7), high=7.6) | k
     w, c1, c2 = gait(m, stride, **k); m.add('look.turn', np.stack([4 * c1, 3.5 * np.cos(2 * w - 2.6), 4 * np.cos(w - 1.6)], -1)); return m, (w, c1, c2)
 def walking(seconds=1.1, stride=11.5, lean=7., **k):
-    m = Move(seconds, True); k = dict(on=.61, land=2.95, heel=[(0, -20), (.13, 0), (.55, 1), (.8, 16), (1, 44)], swing=[(.25, -2.3, 1.45, 56), (.5, .1, 1.1, 14), (.8, 2.8, .8, -18)], bob=-.25, hips=dict(yaw=9, pitch=lean * .5, roll=5, sway=.28), back=dict(yaw=14, pitch=lean * .6, roll=5), high=7.18) | k
+    m = Move(seconds, True); k = dict(on=.61, land=2.95, heel=[(0, -20), (.13, 0), (.55, 1), (.8, 16), (1, 44)], swing=[(.25, -2.3, 1.45, 56), (.5, .1, 1.1, 14), (.8, 2.8, .8, -18)], bob=-.2, hips=dict(yaw=9, pitch=lean * .5, roll=5, sway=.28), back=dict(yaw=14, pitch=lean * .6, roll=5), high=7.42) | k
     w, c1, c2 = gait(m, stride, **k); m.add('look.turn', np.stack([4 * np.sin(w), 2 * np.cos(2 * w - 1), 2.5 * c1], -1)); return m, (w, c1, c2)
 
 def breathe(m, deep=1., pace=.28, seed=1, sway=1.):
@@ -329,10 +329,10 @@ PISTOL_AIM = {'hips.place': (-.05, 0, 7.0), 'hips.turn': (-16, 3, 0), 'back.turn
 carried('pistol', {'load': (0, 0, -.3), 'muzzle': (1.5, 0, .45)}, {**EMPTY_EASE, 'fist_r': .9, 'index_r': .3}, EASE_FEET, IN_HAND, left=SIDE, right=Hold('chest', (1.2, -2.45, -3.0), (.72, .1, -.68), (.68, 0, .73)), rest=(88, .2),
     aim=PISTOL_AIM, aim_feet=((1.5, 1.05, 4), (-1.5, -1.1, -34)), eye=(-3.3, 0, .62), aim_left=Hold('weapon', (.12, .22, -.1), (.55, -.8, .1), (0, .1, 1)), aim_right=Hold('weapon', (0, 0, 0)), run=None, walk=IN_HAND, swing='lr', strap=Loose('chest', (.3, -2.75, -2.5)), hang_free=True)
 carried('bare', {}, EMPTY_EASE, EASE_FEET, None, left=SIDE, right=Loose('chest', SIDE.at * V(1, -1, 1)), rest=None, aim=EMPTY_EASE, aim_feet=EASE_FEET, eye=(0, 0, 0), run=None, walk=None, swing='lr', strap=Loose('chest', (.3, -2.75, -2.5)), hang_free=True)
-CARRY['long']['sprint'] = dict(lean=35, high=6.7); CARRY['hip']['sprint'] = dict(lean=17, wide=.95, bob=.52)            # a hunter bent low; a man under a heavy gun
+CARRY['long']['sprint'] = dict(lean=40, high=7.2); CARRY['hip']['sprint'] = dict(lean=17, wide=.95, high=7.45)            # a hunter bent low; a man under a heavy gun
 # the Red Guard's rifle with its bayonet, aimed out of a lunge; Burton's heavy rifle, fired from below the arm with legs wide apart
 CARRY['bayonet'] = {**CARRY['rifle'], 'aim': {**CARRY['rifle']['aim'], 'hips.place': (.55, -.05, 6.35), 'hips.turn': (-34, 10, 0), 'back.turn': (4, 17, 2)}, 'aim_feet': ((2.9, .85, -4), (-2.5, -1.05, -52))}; CARRY['bayonet']['sight'] = to_sight(CARRY['bayonet']['aim'], CARRY['bayonet']['aim_feet'], V(-1.55, 0, 1.2))
-CARRY['commando'] = {**CARRY['rifle'], 'aim': {**CARRY['rifle']['aim'], 'hips.place': (-.05, -.1, 6.5), 'hips.turn': (-30, 2, 0), 'back.turn': (6, 9, 0), 'look.turn': (0, 6, 0), 'elbow_r': (-.9, -.6, 0), 'knee_l.out': 8, 'knee_r.out': 12}, 'aim_feet': ((2.2, 1.2, 2), (-2.1, -1.35, -54))}; CARRY['commando']['sight'] = seen_from(CARRY['commando']['aim'], CARRY['commando']['aim_feet'], 'chest', (1.5, -1.75, 8.35), (1, .03, .03)); CARRY['commando'] |= dict(aim_left=CARRY['rifle']['left'], sprint=dict(lean=27, bob=.54))
+CARRY['commando'] = {**CARRY['rifle'], 'aim': {**CARRY['rifle']['aim'], 'hips.place': (-.05, -.1, 6.5), 'hips.turn': (-30, 2, 0), 'back.turn': (6, 9, 0), 'look.turn': (0, 6, 0), 'elbow_r': (-.9, -.6, 0), 'knee_l.out': 8, 'knee_r.out': 12}, 'aim_feet': ((2.2, 1.2, 2), (-2.1, -1.35, -54))}; CARRY['commando']['sight'] = seen_from(CARRY['commando']['aim'], CARRY['commando']['aim_feet'], 'chest', (1.5, -1.75, 8.35), (1, .03, .03)); CARRY['commando'] |= dict(aim_left=CARRY['rifle']['left'], sprint=dict(lean=25))
 def bolt(carry, seconds=1.):
     """A heavy shot that throws him back, and the right hand works the bolt: up, back, ahead, down. His eye is at the sight again before the next."""
     m = shot(carry, seconds, 1.15, 20, 15, 24, 20, .65, .4, .06, .42); c = CARRY[carry]; f = min(1., seconds); K = V(.05, -.42, .62); h = lambda x, z=.0, y=0.: Hold('weapon', K + V(x, y, z), (.35, .75, -.1), (.2, 0, 1)); s_ = lambda *q: [(a * f, b * f, *r) for a, b, *r in q]
@@ -435,7 +435,7 @@ def give_up(carry='bare', seconds=4.):
     return m.hold('hand_l', Hold('head', (-1.0, .45, .5), (-.3, -.95, 0), (0, 0, -1))).hold('hand_r', Hold('head', (-1.0, -.45, .5), (-.3, .95, 0), (0, 0, -1)))
 def limp(carry, seconds=.9, stride=9.):
     """A badly wounded man still goes: bent over, one leg drags, the left hand is pressed on the wound."""
-    c = CARRY[carry]; m = going(walking, carry, 'walk', seconds=seconds, stride=stride, land=2.2, lean=26, high=6.75, hips=dict(yaw=9, pitch=12, roll=8, sway=.42), back=dict(yaw=22, pitch=16, roll=8)); w = 2 * np.pi * m.t / m.seconds; s1 = np.sin(w - .5)
+    c = CARRY[carry]; m = going(walking, carry, 'walk', seconds=seconds, stride=stride, land=2.2, lean=26, high=7.4, hips=dict(yaw=9, pitch=12, roll=8, sway=.42), back=dict(yaw=22, pitch=16, roll=8)); w = 2 * np.pi * m.t / m.seconds; s1 = np.sin(w - .5)
     m.add('hips.place', np.stack([.12 * s1, 0 * w, -.3 * (1 + s1)], -1)).add('back.turn', np.stack([-5 * s1, 18 + 10 * s1, 7 + 5 * s1], -1)).add('look.turn', np.stack([-7 * s1, 8 + 9 * s1, 9 * s1], -1))
     if c['weapon'] and 'swing' not in c: m.hold('weapon', bounced(c['walk'], w, 3.))
     return m if c['weapon'] and carry in BIG[:3] else m.set('fist_l', .45).set('index_l', .4).hold('hand_l', Loose('chest', (1.85, .5, -.75)))
@@ -536,7 +536,7 @@ def raise_flag(carry, seconds=1.6):
 CASE_GRIP = Hold('weapon', (0, 0, 0), (.1, 0, -1), (1, 0, .1)); TYPING = {'hips.place': (-.6, 0, 2.75), 'hips.turn': (0, 16, 0), 'back.turn': (0, 36, 0), 'look.turn': (0, 26, 0), 'fist_l': .45, 'fist_r': .45, 'index_l': .35, 'index_r': .35, 'elbow_l': (-.5, .8, .2), 'elbow_r': (-.5, -.8, .2), 'knee_l.out': 14, 'knee_r.out': 14}; TYPING_FEET = ((-1.9, .8, 24), (-2.1, -.8, -24))
 carried('case', {'load': (0, 0, -2.9), 'muzzle': (2.2, 0, -1.6)}, {**EMPTY_EASE, 'fist_r': .9, 'index_r': .85, 'hips.turn': (-3, 0, 1), 'back.turn': (1, 0, 2)}, EASE_FEET, Hold('chest', (.15, -2.7, -3.35), (1, .05, 0)), left=SIDE, right=CASE_GRIP, rest=(88, .5), aim=EMPTY_EASE, aim_feet=EASE_FEET, eye=(0, 0, 0), run=Hold('chest', (.1, -2.75, -3.25), (1, .05, .05)), walk=Hold('chest', (.1, -2.7, -3.3), (1, .05, 0)),
     swing='l', strap=CASE_GRIP, slung=Hold('chest', (.15, -2.75, -3.6), (1, .05, 0)), fall=Hold('chest', (2.2, -2.9, -1.7), (.5, .85, .1), (-.75, .45, .45)))
-CARRY['case']['sprint'] = dict(lean=34, bob=.6); CARRY['bare']['sprint'] = CARRY['pistol']['sprint'] = dict(lean=34, bob=.56); CARRY['bomber'] = {**CARRY['bare'], 'sprint': dict(seconds=.6667, stride=14.8, lean=46, bob=.45)}      # free hands: a sprint; the bomber throws himself at his end
+CARRY['case']['sprint'] = CARRY['bare']['sprint'] = CARRY['pistol']['sprint'] = dict(lean=34, bob=.48); CARRY['bomber'] = {**CARRY['bare'], 'sprint': dict(seconds=.6667, stride=14.8, lean=46)}      # free hands: a sprint; the bomber throws himself at his end
 ON_GROUND = Hold('ground', (2.35, 0, .47), (0, -1, 0), (-1, 0, 0))
 def lid(open_): a = -108 * open_; R = turn(0, 0, a); return Hold('weapon', CARRY['case']['lie']['load'], R[:, :, 0], R[:, :, 2])
 def keys(t, e, wake=1.):
