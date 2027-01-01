@@ -48,11 +48,50 @@ const textOf = (bytes: Uint8Array): Bytes => {
   return btoa(all)
 }
 
+/** Puts an even ground at the height 0 into the depth of each picture, for the shadows to lie on, and nobody sees it. Without one the shadow of each part hangs in the air, as far below it as the top of the model is above the
+ * ground: a wheel's lies beside that of the plate over it. The crate clears pictures of its own, so the ground comes with the clearing. Out: who is told how one looks at it. */
+function layGround(gl: WebGL2RenderingContext): (view: Float32Array) => void {
+  const program = gl.createProgram(), nothing = gl.createVertexArray(), clear = gl.clear.bind(gl)
+  const add = (kind: number, text: string): void => {
+    const shader = gl.createShader(kind)!
+    gl.shaderSource(shader, `#version 300 es\n${text}`)
+    gl.compileShader(shader)
+    gl.attachShader(program, shader)
+  }
+  add(gl.VERTEX_SHADER, `uniform vec4 rows[4];
+    void main() {
+      vec4 at = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 400. - 200., -.05, 1.), p = vec4(dot(rows[0], at), dot(rows[1], at), dot(rows[2], at), dot(rows[3], at));
+      gl_Position = vec4(p.xy, 2. * p.z - p.w, p.w);
+    }`)
+  add(gl.FRAGMENT_SHADER, 'void main() {}')
+  gl.linkProgram(program)
+  const rows = gl.getUniformLocation(program, 'rows')
+  let camera = new Float32Array(16)
+  gl.clear = bits => {
+    clear(bits)
+    if (!(bits & gl.DEPTH_BUFFER_BIT)) return
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
+    gl.useProgram(program)
+    gl.uniform4fv(rows, camera)
+    gl.bindVertexArray(nothing)
+    gl.disable(gl.CULL_FACE)
+    gl.disable(gl.STENCIL_TEST)
+    gl.enable(gl.DEPTH_TEST)
+    gl.depthFunc(gl.LEQUAL)
+    gl.depthMask(true)
+    gl.colorMask(false, false, false, false)
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+    gl.colorMask(true, true, true, true)
+    gl.bindVertexArray(null)
+  }
+  return view => { camera = view.slice(0, 16) }
+}
+
 async function show({ wasm, model, animations, skins, weather, file, men, wish, enhance, background, size, rows, heads, names }: ShowOrder): Promise<Shown> {
   const said: string[] = []
   console.warn = (...words: unknown[]) => said.push(words.join(' '))
   const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
-  const drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
+  const look = layGround(gl), drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
   for (const { number, bytes, ...skin } of skins) drawing.addSkin(number, { ...skin, bytes: bytesOf(bytes) })
   // Theirs, ours, and one more of theirs that stands before them
   for (let i = 0; i < 3; i++) {
@@ -83,6 +122,7 @@ async function show({ wasm, model, animations, skins, weather, file, men, wish, 
     drawing.setEnhance(enhance)
     for (const frame of frames) drawing.takeFrame(wordsOf(frame))
     const pixels = new Uint8Array(4 * size * size)
+    look(new Float32Array(bytesOf(view).buffer))
     // What takes long to make comes picture by picture.
     for (let i = 0; i < (x + y === 0 ? 20 : 3); i++) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)

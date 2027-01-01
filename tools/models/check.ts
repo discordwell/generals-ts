@@ -64,6 +64,8 @@ const cornersOf = ({ meshes }: OwnModel): number[][] => meshes.flatMap(({ places
 function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): void {
   const parts = theirs.parts.filter(({ isSeen }) => isSeen), partNames = parts.map(({ name }) => name.toLowerCase())
   const isSoldier = parts.some(({ isSkin }) => isSkin), body = own.meshes.filter(mesh => !partNames.includes(plainName(mesh.name)))
+  /** Our own tracks stand in the place of no part (docs/vehicles.md). */
+  const strange = body.filter(({ name }) => !/^track_(left|right)$/.test(plainName(name)))
   /** Nothing of ours stands in its place. */
   const kept = (part: string): boolean => !own.without.includes(part) && !own.meshes.some(mesh => plainName(mesh.name) === part) && !(body.length > 0 && parts.some(({ name, isSkin }) => isSkin && name.toLowerCase() === part))
   try {
@@ -88,7 +90,7 @@ function lookAt(own: OwnModel, name: string, theirs: GameModel, uses: Uses): voi
   }
 
   // Parts
-  if (body.length && !isSoldier) odd.push(`${[...new Set(body.map(({ name }) => name))].join(', ')}: ${name} has no part of this name, so it stands beside the game's and not in its place. Parts: ${parts.map(({ name }) => name).join(', ')}.`)
+  if (strange.length && !isSoldier) odd.push(`${[...new Set(strange.map(({ name }) => name))].join(', ')}: ${name} has no part of this name, so it stands beside the game's and not in its place. Parts: ${parts.map(({ name }) => name).join(', ')}.`)
   for (const part of own.without) if (!partNames.includes(part)) odd.push(`'without' names ${part}, and ${name} has no such part.`)
   for (const part of partNames) {
     const why = isOf(uses.flashes, part) ? 'flashes when it fires' : uses.hidden.has(part) ? 'is hidden and shown by the game' : ''
