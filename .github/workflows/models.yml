@@ -16,12 +16,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mac:
-    # Macs of both kinds: now and then GitHub has none of one of them.
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [macos-latest, macos-26-intel]
-    runs-on: ${{ matrix.machine }}
+    # One with Apple's own processor: those with Intel's have no graphics card here, and half an hour is not enough for them: below they look at a few. When GitHub has none free the run says so and is red, and nothing is wrong with the models.
+    runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,4 +40,20 @@ jobs:
           base64 -i few/webkit.jpg | tr -d '\n' | fold -w 3900 | head -10 | awk '{ print "::notice title=picture " NR "::" $0 }'
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'pictures of ${{ matrix.machine }}', path: pictures, retention-days: 7 }
+        with: { name: pictures, path: pictures, retention-days: 7 }
+  intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 20
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npx --yes pnpm@10 install --frozen-lockfile
+      - run: npx playwright install chromium webkit
+      - run: git fetch --depth 1 origin +refs/heads/drawpage-built:refs/remotes/origin/drawpage-built
+      - shell: bash
+        run: |
+          node tools/models/anywhere.ts --browser chromium,webkit --only airngr_skn,uvquadcann.glb --out few 2>&1 | tee said || true
+          head -c 3800 said | awk '{ gsub(/%/, "%25"); printf "%s%%0A", $0 } BEGIN { printf "::notice title=Intel::" } END { print "" }'

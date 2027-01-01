@@ -152,6 +152,7 @@ for (const [which, name] of values.browser.split(',').entries()) {
     console.log(`${file.padEnd(22)} covers ${covered.join(' ')}, ${moved} points are others a moment later`)
     // The stand-in is far smaller.
     if (covered.some((points, k) => points < (k === 3 && own.carries === '' ? 20 : SIZE))) says('the game\'s model is there and not ours')
+    if (covered.some(points => points > 0.95 * SIZE * SIZE)) says('there is no picture: not even the ground has its colour')
     if (moved === 0 && (own.carries !== '' || own.meshes.some(({ name }) => /_(left|right)$/i.test(name)))) says('it does not move')
     const before = first.get(file)
     if (which === 0) first.set(file, covered)
