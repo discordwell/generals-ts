@@ -20,13 +20,14 @@
 
 use crate::gamelogic::*;
 use crate::*;
+use ground::TerrainLogic;
 use object::ones;
 use rules::Rules;
 use std::sync::Arc;
 use text::{AsciiString, equalNoCase};
 use threads::Threads;
 use world::{One, Order, World};
-use xfer::{Error, Result, State, Xfer, XferLoad, XferSave};
+use xfer::{Error, Result, Saved, State, Xfer, XferLoad, XferSave, xferVersion};
 
 const SAVE_FILE_EOF: &[u8] = b"SG_EOF";
 
@@ -70,6 +71,32 @@ impl SavedGame {
     pub fn isLargeBattle(&self) -> bool {
         self.block(b"CHUNK_Rules").is_some_and(|data| data.get(1) == Some(&1))
     }
+    /// The ground of the game: the map's file lies in the block of GameStateMap. What the game has dug lies with the picture of the terrain, which a game without one does not save.
+    pub fn ground(&self, rules: &Rules, isExact: bool) -> Result<Option<TerrainLogic>> {
+        let Some(block) = self.block(b"CHUNK_GameStateMap") else { return Ok(None) };
+        let mut xfer = XferLoad::new(block);
+        xferVersion(&mut xfer, 2)?;
+        let mut name = AsciiString::default();
+        xfer.xferAsciiString(&mut name)?;
+        xfer.xferAsciiString(&mut name)?;
+        let mut mode = 0i32;
+        mode.xfer(&mut xfer)?;
+        let size = xfer.beginBlock()?;
+        let map = usize::try_from(size).ok().and_then(|size| block.get(xfer.position()..xfer.position() + size)).ok_or(Error("XFER_READ_ERROR"))?;
+        let bytes = files::decompressData(map.to_vec()).ok_or(Error("the map is broken"))?;
+        let extent = (rules.TheGlobalData.m_waterExtentX, rules.TheGlobalData.m_waterExtentY);
+        let mut ground = TerrainLogic::loadMap(&bytes, rules.TheNameKeyGenerator.clone(), extent, !isExact).map_err(|_| Error("the map is broken"))?;
+        if let Some(block) = self.block(b"CHUNK_TerrainLogic") {
+            // W3DTerrainLogic, TerrainLogic
+            let mut xfer = XferLoad::new(block);
+            xferVersion(&mut xfer, 1)?;
+            xferVersion(&mut xfer, 2)?;
+            let mut boundary = 0i32;
+            boundary.xfer(&mut xfer)?;
+            ground.m_activeBoundary = boundary as usize
+        }
+        Ok(Some(ground))
+    }
     pub fn block(&self, name: &[u8]) -> Option<&[u8]> {
         self.blocks.iter().find(|(it, _)| equalNoCase(it, name)).map(|(_, data)| &data[..])
     }
@@ -105,6 +132,9 @@ const GAME_LOGIC: &[u8] = b"CHUNK_GameLogic";
 pub fn load(bytes: &[u8], rules: Arc<Rules>, order: Order, seed: u32, threads: Arc<Threads>) -> Result<World> {
     let mut game = SavedGame::read(bytes)?;
     let mut w = logic::begin(order, seed, rules.clone(), enums::MAX_PLAYER_COUNT as usize, threads);
+    if let Some(ground) = game.ground(&rules, order == Order::Exact)? {
+        logic::newMap(&mut w, ground)
+    }
     let mut names = Names::new(rules);
     names.isLargeBattle = game.isLargeBattle();
     let behindObjects = loadGameLogic(&mut w, &mut names, game.block(GAME_LOGIC).ok_or(Error("a saved game without a game"))?)?;

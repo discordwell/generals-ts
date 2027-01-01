@@ -1,0 +1,173 @@
+//! Answers what judge/rustground.ts has asked the engine in TypeScript of the same saved games, and says where the two differ: `groundjudge FILE.sav ANSWERS ...`, with the folders of the games in ZEROHOUR and GENERALS.
+
+use files::FileSystem;
+use ground::TerrainLogic;
+use math::basetype::{Coord3D, REAL_TO_INT};
+use object::*;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use threads::Threads;
+use world::{Order, World};
+
+/// The words of the other engine, one after the other
+struct Words {
+    data: Vec<u32>,
+    at: usize,
+}
+impl Words {
+    fn int(&mut self) -> i32 {
+        self.at += 1;
+        if self.at > self.data.len() {
+            panic!("{} words", self.data.len())
+        }
+        self.data[self.at - 1] as i32
+    }
+    fn real(&mut self) -> Real {
+        Real::from_bits(self.int() as u32)
+    }
+    fn pos(&mut self) -> Coord3D {
+        Coord3D { x: self.real(), y: self.real(), z: self.real() }
+    }
+    fn list(&mut self) -> Vec<i32> {
+        (0..self.int()).map(|_| self.int()).collect()
+    }
+}
+/// How often the two agree in something, and the first time that they do not
+#[derive(Default)]
+struct Tally(BTreeMap<&'static str, (u32, u32, String)>);
+impl Tally {
+    fn same<T: PartialEq + std::fmt::Debug>(&mut self, what: &'static str, theirs: T, ours: T, of: impl FnOnce() -> String) {
+        let (all, good, first) = self.0.entry(what).or_default();
+        *all += 1;
+        if theirs == ours {
+            *good += 1
+        } else if first.is_empty() {
+            *first = format!("{}: TypeScript {theirs:?}, Rust {ours:?}", of()).chars().take(600).collect()
+        }
+    }
+}
+
+/// The ground alone, and the whole game if it can be loaded
+fn load(file: &str, rules: &Arc<Rules>) -> (World, std::result::Result<World, &'static str>) {
+    let bytes = std::fs::read(file).unwrap_or_else(|error| panic!("{file}: {error}"));
+    let threads = Arc::new(Threads::new(1));
+    let mut empty = logic::begin(Order::Exact, 0, rules.clone(), 16, threads.clone());
+    let ground = saves::SavedGame::read(&bytes).and_then(|game| game.ground(rules, true)).unwrap_or_else(|error| panic!("{file}: {}", error.0));
+    logic::newMap(&mut empty, ground.expect("a map"));
+    (empty, saves::load(&bytes, rules.clone(), Order::Exact, 0, threads).map_err(|error| error.0))
+}
+fn rules() -> Arc<Rules> {
+    let mut files = FileSystem::default();
+    let first = b"C:\\Generals\\";
+    for (path, disk) in [&b""[..], first].into_iter().zip(page::folders()) {
+        files.mount(path, disk)
+    }
+    files.init(first);
+    Arc::new(Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")).finish(30))
+}
+
+fn places(w: &W, from: &mut Words, tally: &mut Tally) {
+    let ground = w.the::<TerrainLogic>();
+    for _ in 0..from.int() {
+        let (x, y) = (from.real(), from.real());
+        let of = || format!("at {x} {y}");
+        let (height, normal) = (from.real(), from.pos());
+        tally.same("height", height, ground.getGroundHeight(x, y), of);
+        tally.same("normal", normal, ground.m_map.getNormal(x, y), of);
+        tally.same("cliff", from.int() != 0, ground.m_map.isCliffCell(x, y), of);
+        let (isUnder, waterZ) = (from.int() != 0, from.real());
+        tally.same("water", isUnder.then_some(waterZ), ground.isUnderwater(x, y), of);
+        let (other, isClear) = (from.pos(), from.int() != 0);
+        tally.same("line of sight", isClear, ground.m_map.isClearLineOfSight(&Coord3D { x, y, z: height + 10.0 }, &other), || {
+            format!("from {x} {y} to {other:?}")
+        });
+        let inside = from.list();
+        tally.same("areas", inside, ground.areasAt(REAL_TO_INT(x), REAL_TO_INT(y)).map(|it| it.index() as i32).collect(), of);
+        let pos = Coord3D { x, y, z: from.real() };
+        let (near, high) = (from.real(), from.real());
+        let heightOf =
+            |layer: enums::PathfindLayerEnum| if layer == enums::PathfindLayerEnum::LAYER_GROUND { 0.0 } else { ground.getLayerHeight(w, x, y, layer) };
+        tally.same("layer", near, heightOf(ground.getLayerForDestination(w, &pos)), of);
+        tally.same("highest layer", high, heightOf(ground.getHighestLayerForDestination(w, &pos, false)), of)
+    }
+    let ways = &ground.m_waypoints.0;
+    let ours =
+        ways.iter().flat_map(|way| [way.m_id, way.m_links.len() as i32].into_iter().chain(way.m_links.iter().map(|link| ways[*link as usize].m_id))).collect();
+    tally.same("waypoints", from.list(), ours, || "all".into())
+}
+
+fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
+    let id = |it: Obj| w.getID(it).0;
+    for _ in 0..from.int() {
+        let me = from.int();
+        let (pos, range, dc) = (from.pos(), from.real(), enums::DistanceCalculationType(from.int()));
+        let around = if me == 0 { Around::Pos(pos) } else { w.findObjectByID(enums::ObjectID(me)).map_or(Around::Pos(pos), Around::Thing) };
+        let of = || format!("{around:?} {me} {range} {dc:?}");
+        let ours: Vec<i32> = iterateObjectsInRange(w, around, range, dc, |_| true).into_iter().map(|(it, _)| id(it)).collect();
+        let theirs = from.list();
+        let sorted = |list: &[i32]| {
+            let mut list = list.to_vec();
+            list.sort_unstable();
+            list
+        };
+        tally.same("who is near", sorted(&theirs), sorted(&ours), of);
+        tally.same("and in which order", theirs, ours, of);
+        let closest = getClosestObject(w, around, range, dc, |it| id(it) % 3 == 1).map_or(0, |(it, _)| id(it));
+        tally.same("the closest", from.int(), closest, of);
+        let geom = GeometryInfo {
+            m_type: enums::GeometryType(from.int()),
+            m_isSmall: from.int() != 0,
+            m_height: from.real(),
+            m_majorRadius: from.real(),
+            m_minorRadius: from.real(),
+            m_boundingCircleRadius: from.real(),
+            m_boundingSphereRadius: from.real(),
+        };
+        let angle = from.real();
+        let touched = PartitionManager_iteratePotentialCollisions(w, &pos, &geom, angle, dc.0 == 1).into_iter().map(id).collect();
+        tally.same("what a shape would touch", from.list(), touched, || format!("{geom:?} at {pos:?} {angle}"))
+    }
+}
+
+fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
+    for _ in 0..3 {
+        for _ in 0..from.int() {
+            let (it, pos, angle) = (from.int() as u32, from.pos(), from.real());
+            let mut mtx = logic::at(pos.x, pos.y, pos.z);
+            mtx.Rotate_Z(angle);
+            if let Some(it) = w.find::<Object>(it) {
+                w.now(it, |w| setTransformMatrix(w, &mtx))
+            }
+        }
+        let heard = partition::touched(w);
+        let count = from.int();
+        tally.same("how many touch", count, heard.len() as i32, || "all".into());
+        for i in 0..count as usize {
+            let (me, other, loc, normal) = (from.int(), from.int(), from.pos(), from.pos());
+            let ours = heard.get(i).map(|(me, other, contact)| (w.number(*me) as i32, w.number(*other) as i32, contact.loc, contact.normal));
+            tally.same("who touches whom, where", Some((me, other, loc, normal)), ours, || format!("the {i}th"))
+        }
+    }
+}
+
+fn main() {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let rules = rules();
+    for [file, answers] in words.as_chunks::<2>().0 {
+        let data = std::fs::read(answers).unwrap_or_else(|error| panic!("{answers}: {error}"));
+        let mut from = Words { data: data.as_chunks::<4>().0.iter().map(|word| u32::from_le_bytes(*word)).collect(), at: 0 };
+        let ((mut ground, game), mut tally) = (load(file, &rules), Tally::default());
+        println!("{}", file.rsplit('/').next().unwrap_or(file));
+        ground.now_nobody(|w| places(w, &mut from, &mut tally));
+        match game {
+            Ok(mut w) => {
+                w.now_nobody(|w| searches(w, &mut from, &mut tally));
+                contacts(&mut w, &mut from, &mut tally)
+            }
+            Err(error) => println!("  who is near was not asked, since the game cannot be loaded: {error}"),
+        }
+        for (what, (all, good, first)) in &tally.0 {
+            println!("  {what}: {good} of {all} the same{}", if first.is_empty() { String::new() } else { format!(", first {first}") })
+        }
+    }
+}

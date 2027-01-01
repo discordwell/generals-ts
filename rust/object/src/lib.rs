@@ -100,7 +100,6 @@ pub mod ones {
     pub const KEPT: usize = 9;
     pub const HOLES: usize = 10;
     pub const PATHFINDER: usize = 11;
-    pub const MAP_EXTENT: usize = 12;
     pub const VICTORY_CONDITIONS: usize = 20;
     pub const BUILD_ASSISTANT: usize = 21;
     pub const CAVE_SYSTEM: usize = 22;

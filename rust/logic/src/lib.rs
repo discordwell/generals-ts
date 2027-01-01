@@ -22,12 +22,11 @@
 mod modules;
 mod thingfactory;
 pub use modules::MODULES;
-/// Everybody can be found: before the first frame of a game that did not begin here, when all are there.
-pub use partition::settle;
 pub use thingfactory::*;
 
 use economy::BuildAssistant;
 use enums::*;
+use ground::TerrainLogic;
 use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
 use object::*;
@@ -52,6 +51,7 @@ fn fill() {
         slots::PlayerList_update.fill(updatePlayers);
         slots::BuildAssistant_update.fill(BuildAssistant::update);
         slots::VictoryConditions_update.fill(VictoryConditions::update);
+        ground::fill();
         partition::fill();
         economy::fill();
         small::fill();
@@ -60,40 +60,12 @@ fn fill() {
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheThingFactory_newObjectWithStatus.fill(newObjectWithStatus);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
-        // A stand-in, until the crate of the ground is there.
-        slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
-        slots::TerrainLogic_getExtent.fill(|w| w.the::<MapExtent>().0);
-        slots::TerrainLogic_getMaximumPathfindExtent.fill(|w| w.the::<MapExtent>().0);
     })
 }
 
 /// Whether modules of this class are AIUpdateInterface or derived from it.
 pub fn isAI(class: u16) -> bool {
     class == classes::AI_UPDATE_INTERFACE || MODULES.iter().any(|it| it.class.number == class && it.class.bases.contains(&classes::AI_UPDATE_INTERFACE))
-}
-
-/// A ground that is a function: what TerrainLogic will be.
-pub struct Ground(pub Box<dyn Fn(Real, Real) -> Real + Send + Sync>);
-impl One for Ground {
-    const NUMBER: usize = ones::TERRAIN_LOGIC;
-}
-impl State for Ground {
-    fn put(&self, _: &mut Vec<u8>) {}
-    fn take(&mut self, _: &mut &[u8]) -> xfer::Result<()> {
-        Ok(())
-    }
-}
-
-/// A stand-in too: how far the map goes, and between which heights
-pub struct MapExtent(pub Region3D);
-impl One for MapExtent {
-    const NUMBER: usize = ones::MAP_EXTENT;
-}
-impl State for MapExtent {
-    fn put(&self, _: &mut Vec<u8>) {}
-    fn take(&mut self, _: &mut &[u8]) -> xfer::Result<()> {
-        Ok(())
-    }
 }
 
 /// All objects by their numbers.
@@ -127,8 +99,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(VictoryConditions::default());
     w.put(BuildAssistant::default());
     w.put(Shown::default());
-    w.put(Ground(Box::new(|_, _| 0.0)));
-    w.put(MapExtent(EVERYWHERE));
+    w.put(TerrainLogic::field(FIELD));
     w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
     w.put(contain::CaveSystem::default());
@@ -155,6 +126,24 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     }
     w.next_frame();
     w
+}
+
+/// The ground of a game. Whoever stands somewhere already stands there now too.
+pub fn newMap(w: &mut World, ground: TerrainLogic) {
+    let (isExact, cellSize) = (w.isExact(), w.rules::<Rules>().TheGlobalData.m_partitionCellSize);
+    let here = w.the::<PartitionManager>().registered();
+    w.put(PartitionManager::new(ground.getExtent(), cellSize, isExact));
+    w.put(ground);
+    for object in here {
+        w.now(object, |w| PartitionManager_registerObject(w, object))
+    }
+}
+/// When all are there, before the first frame of a game that did not begin here: everybody can be found, and the path finder knows the map and who stands on it.
+pub fn settle(w: &mut World) {
+    partition::settle(w);
+    if w.the::<TerrainLogic>().isFromFile {
+        Pathfinder_newMap(w)
+    }
 }
 
 fn destroyObject(w: &mut Now, object: Obj) {

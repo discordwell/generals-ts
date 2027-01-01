@@ -8,9 +8,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-engine = { path = "../engine" }
 enums = { path = "../enums" }
 files = { path = "../files" }
+ground = { path = "../ground" }
 logic = { path = "../logic" }
 math = { path = "../math" }
 object = { path = "../object" }

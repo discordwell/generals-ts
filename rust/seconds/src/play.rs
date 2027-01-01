@@ -3,13 +3,11 @@
 use crate::say::{Said, bodyOf, owner};
 use damage::*;
 use enums::*;
-use logic::Ground;
-use math::basetype::{Coord3D, Region3D};
+use ground::{TerrainLogic, WorldHeightMap};
+use math::basetype::Coord3D;
 use object::*;
 use orders::{Argument, Message, Selections};
-use partition::PartitionManager;
 use players::*;
-use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use threads::Threads;
@@ -17,10 +15,8 @@ use world::{Order, World};
 
 type Type = GameMessage_Type;
 const FOREVER: u32 = 0x3fffffff;
-/// The flat ground of judge/seconds/flat.ts
-const LEVEL: Real = 20.0;
-/// PartitionCellSize of the original's GameData.ini
-const CELL: Real = 40.0;
+/// The flat ground of judge/seconds/flat.ts: 20 high
+const LEVEL: u8 = 32;
 /// Numbers of those who came later
 const NEW: u32 = 1_000_000;
 
@@ -41,14 +37,6 @@ pub fn theRules(rate: u32, isOptimized: bool) -> How {
     let rules = Rules::load(&Arc::new(files)).unwrap_or_else(|error| panic!("{error}")).finish(rate);
     let templates = rules.TheThingFactory.iter().map(|(at, template)| (text::shown(&template.m_nameString).to_string(), at)).collect();
     How { rules: Arc::new(rules), templates, rate, isOptimized }
-}
-
-thread_local! {
-    /// Of the map of the scene that this thread plays
-    static WIDTH: Cell<Real> = const { Cell::new(0.0) };
-}
-fn extent(_: &W) -> Region3D {
-    Region3D { lo: Coord3D { x: 0.0, y: 0.0, z: LEVEL }, hi: Coord3D { x: WIDTH.get(), y: WIDTH.get(), z: LEVEL } }
 }
 
 pub struct Scene<'a> {
@@ -77,12 +65,8 @@ pub fn play(text: &str, how: &How, missing: &Mutex<BTreeSet<String>>) -> String 
     let mut w = logic::begin(order, seed, how.rules.clone(), 3, Arc::new(Threads::new(1)));
     // The other engine begins the scene in its tenth frame. Whoever is there in the first is put into the middle of his cell.
     w.frame = 10;
-    let corner = |x: Real, z: Real| Coord3D { x, y: x, z };
-    w.put(Ground(Box::new(|_, _| LEVEL)));
-    w.put(PartitionManager::new(Region3D { lo: corner(0.0, 0.0), hi: corner(width, 1.0) }, CELL, !how.isOptimized));
-    WIDTH.set(width);
-    slots::TerrainLogic_getExtent.fill(extent);
-    slots::TerrainLogic_getMaximumPathfindExtent.fill(extent);
+    let cells = width as i32 / 10;
+    logic::newMap(&mut w, TerrainLogic::new(WorldHeightMap::flat(cells, cells, LEVEL)));
     paths::newMap(&mut w);
     w.put(Selections::new(3));
     // 0 is nobody, and nobody's enemy.
@@ -166,7 +150,7 @@ impl Scene<'_> {
         *self.templates.get(name).unwrap_or_else(|| panic!("there is no {name}"))
     }
     fn spot(&self, x: &str, y: &str) -> Coord3D {
-        Coord3D { x: number(x), y: number(y), z: LEVEL }
+        Coord3D { x: number(x), y: number(y), z: LEVEL as Real * ground::MAP_HEIGHT_SCALE }
     }
     /// What a click sends
     fn order(&mut self, kind: Type, who: &str, arguments: &[Argument]) {

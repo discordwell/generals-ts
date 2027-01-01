@@ -4,18 +4,13 @@ use crate::handed::{Handed, HandedPlayer};
 use crate::twins::Twins;
 use enums::*;
 use files::{Disk, FileSystem};
-use logic::{Ground, MapExtent};
-use math::basetype::{Coord3D, Region3D, fast_float_floor};
-use math::real::toInt;
+use ground::TerrainLogic;
 use object::*;
 use orders::{Argument, Message, Selections};
-use partition::PartitionManager;
 use players::{Side, VictoryConditions};
 use std::sync::Arc;
 use threads::Threads;
 use world::{Order, World};
-
-const MAP_HEIGHT_SCALE: Real = 0.625;
 
 pub struct Play {
     world: World,
@@ -39,26 +34,15 @@ impl Play {
         let threads = Arc::new(Threads::new(threads));
         let mut w = saves::load(&handed.game, Arc::new(rules), Order::Fast(1), handed.seed, threads)
             .unwrap_or_else(|e| panic!("the game that the page hands over: {}", e.0));
-        // The map without its border
-        let [across, up] = [0, 1].map(|i| (handed.size[i] - 2 * handed.size[2]) as Real * 10.0);
-        let z = |height: Option<&u8>| *height.unwrap_or(&0) as Real * MAP_HEIGHT_SCALE;
-        let (lowest, highest) = (z(handed.heights.iter().min()), z(handed.heights.iter().max()));
-        let map = Region3D { lo: Coord3D { z: lowest, ..Default::default() }, hi: Coord3D { x: across, y: up, z: highest } };
-        w.put(PartitionManager::new(map, w.rules::<Rules>().TheGlobalData.m_partitionCellSize, false));
-        // Who is inside of somebody stands nowhere.
-        let objects: Vec<Obj> = w.all::<Object>().filter(|it| w[*it].m_containedBy.is_none()).collect();
-        for object in objects {
-            w.now(object, |w| PartitionManager_registerObject(w, object))
-        }
-        w.put(Ground(groundOf(handed.size, handed.heights)));
-        w.put(MapExtent(map));
+        w.the_mut::<TerrainLogic>().m_map.m_data = handed.heights;
+        // The newest stands first in the list.
+        handed.bridges.into_iter().rev().for_each(|bridge| ground::addBridge(&mut w, bridge));
         w.put(Selections::new(handed.players.len()));
         putPlayers(&mut w, &handed.players, &handed.teams);
         let isPlaying = |(at, player): (usize, &HandedPlayer)| if player.takesPart { Players::of(at as u8) } else { Players::NONE };
         let victory = w.the_mut::<VictoryConditions>();
         victory.m_victoryConditions = handed.victoryConditions;
         victory.m_players = handed.players.iter().enumerate().map(isPlaying).fold(Players::NONE, |all, it| all | it);
-        Pathfinder_newMap(&mut w);
         let mut twins = Twins::default();
         logic::settle(&mut w);
         twins.begin(&w);
@@ -151,28 +135,4 @@ fn putPlayers(w: &mut World, all: &[HandedPlayer], teams: &[(u32, u32)]) {
         }
     }
     players::settleTeams(w)
-}
-
-/// BaseHeightMapRenderObjClass::getHeightMapHeight, until there is a crate for the ground: no bridges yet.
-pub fn groundOf([width, height, border]: [i32; 3], data: Vec<u8>) -> Box<dyn Fn(Real, Real) -> Real + Send + Sync> {
-    const MAP_XY_FACTOR_INV: Real = 0.1;
-    Box::new(move |x, y| {
-        let (xdiv, ydiv) = (x * MAP_XY_FACTOR_INV, y * MAP_XY_FACTOR_INV);
-        let (ixf, iyf) = (fast_float_floor(xdiv), fast_float_floor(ydiv));
-        let (fx, fy) = (xdiv - ixf, ydiv - iyf);
-        let (ix, iy) = (toInt(ixf) + border, toInt(iyf) + border);
-        let at = |x: i32, y: i32| data[(x + y * width) as usize] as Real;
-        if ix > width - 3 || iy > height - 3 || iy < 1 || ix < 1 {
-            // getClipHeight
-            return at(ix.clamp(0, width - 1), iy.clamp(0, height - 1)) * MAP_HEIGHT_SCALE;
-        }
-        let (p0, p2) = (at(ix, iy), at(ix + 1, iy + 1));
-        if fy > fx {
-            let p3 = at(ix, iy + 1);
-            (p3 + (1.0 - fy) * (p0 - p3) + fx * (p2 - p3)) * MAP_HEIGHT_SCALE
-        } else {
-            let p1 = at(ix + 1, iy);
-            (p1 + fy * (p2 - p1) + (1.0 - fx) * (p0 - p1)) * MAP_HEIGHT_SCALE
-        }
-    })
 }

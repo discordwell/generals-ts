@@ -26,6 +26,7 @@ pub const NAMEKEY_INVALID: NameKeyType = NameKeyType::NAMEKEY_INVALID;
 const SOCKET_COUNT: usize = 45007;
 
 /// Names to numbers. A new name gets the next number, so the numbers depend on the order of the calls.
+#[derive(Clone)]
 pub struct NameKeyGenerator {
     /// The newest key in each socket, 0 for none.
     m_sockets: Vec<u32>,

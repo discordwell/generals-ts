@@ -104,6 +104,15 @@ impl PartitionManager {
             }
         }
     }
+    /// Everybody who is here, in the order in which they have come. Of the fast order, where it makes no difference, by their numbers.
+    pub fn registered(&self) -> Vec<Obj> {
+        if self.exact {
+            return self.lists.all.clone();
+        }
+        let mut all: Vec<(u32, Obj)> = self.sets.iter().flat_map(|columns| columns.members.iter().copied()).collect();
+        all.sort_unstable_by_key(|member| member.0);
+        all.into_iter().map(|(_, it)| it).collect()
+    }
     pub fn isRegistered(&self, it: Obj) -> bool {
         self.home.get(it.place()).is_some_and(|home| *home != NONE)
     }
@@ -256,10 +265,16 @@ pub fn moved(w: &mut W) {
 /// PartitionManager::update, at the end of a frame: everybody into his cells, and those who touch each other learn of it.
 pub fn update(w: &mut World) {
     if w.isExact() {
-        return exact::update(w);
+        return exact::update(w, |w, other, contact| contacts::onCollide(w, other, contact));
     }
     w.with(|p: &mut PartitionManager, w| p.sort(w));
     contacts::update(w)
+}
+/// For a test of the exact order: who touches whom, and nobody hears of it.
+pub fn touched(w: &mut World) -> Vec<(Obj, Obj, Contact)> {
+    let mut all = Vec::new();
+    exact::update(w, |w, other, contact| all.push((w.me().idx(), other, *contact)));
+    all
 }
 /// Everybody can be found, before the first frame of a game that did not begin here.
 pub fn settle(w: &mut World) {

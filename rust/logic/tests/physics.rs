@@ -38,7 +38,7 @@ fn physics_as_in_the_typescript_engine() {
         let template = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"thing"), template, false);
 
         let mut w = logic::begin(Order::Exact, 7, Arc::new(rules), 1, Arc::new(Threads::new(1)));
-        w.put(logic::Ground(Box::new(|x, _| x * 0.05)));
+        slots::TerrainLogic_getLayerHeight.fill(|_, x, _, _| x * 0.05);
         let it = w.now(Obj::default(), |w| {
             let team = w.add_free(Team { m_id: 1, ..Default::default() });
             TheThingFactory_newObject(w, template, Some(team))

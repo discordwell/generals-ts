@@ -1,0 +1,20 @@
+[package]
+name = "ground"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bitflags = { path = "../bitflags" }
+enums = { path = "../enums" }
+fields = { path = "../fields" }
+files = { path = "../files" }
+formats = { path = "../formats" }
+math = { path = "../math" }
+object = { path = "../object" }
+text = { path = "../text" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }

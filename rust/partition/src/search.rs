@@ -156,12 +156,15 @@ impl PartitionManager {
         }
     }
 
-    /// All who are nearer than maxDist and belong to one of these players. In the fast order from the nearest to the farthest, and of equals the one with the lower lot first; in the exact one as the original's search meets them.
+    /// All who are nearer than maxDist and belong to one of these players. In the fast order from the nearest to the farthest, and of equals the one with the lower lot first; in the exact one as the original's list of them goes.
     pub fn iterate(&self, w: &W, around: Around, maxDist: Real, dc: Dc, of: u128, each: &mut dyn FnMut(Obj, Real)) {
         let look = Look::new(w, around, dc, of);
         let most = maxDist * maxDist;
         if self.exact {
-            return self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| each(it, distSqr));
+            // A SimpleObjectIterator puts each before the others, so whoever was found last comes first.
+            let mut found = Vec::new();
+            self.searchExact(w, &look.around, maxDist, dc, &mut |it, distSqr, _| found.push((it, distSqr)));
+            return found.into_iter().rev().for_each(|(it, distSqr)| each(it, distSqr));
         }
         let mut found = Few::<(Real, u32, Obj), 32>::new();
         self.look(w, &look, maxDist, |it| {

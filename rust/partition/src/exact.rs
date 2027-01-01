@@ -19,7 +19,6 @@
 //! Translated to Rust and changed: of PartitionManager.cpp what the exact order needs: for each cell who touches it and who came first, who has moved, and which pairs may touch. PartitionData, CellAndObjectIntersection, PartitionContactList.
 
 use crate::cells::{Cells, NONE, Rings};
-use crate::contacts::onCollide;
 use crate::{PartitionManager, Shape, collidesWith};
 use enums::*;
 use fields::fields;
@@ -62,6 +61,8 @@ pub struct Lists {
     pub touching: u32,
     /// Those who have moved; the original's list begins with the last one. Who is taken out leaves a gap.
     m_dirtyModules: Vec<Option<Obj>>,
+    /// m_moduleList: everybody who is here; the original's list begins with the last one.
+    pub all: Vec<Obj>,
 }
 impl Lists {
     pub fn new(cells: &Cells) -> Lists {
@@ -104,12 +105,14 @@ impl xfer::State for Lists {
     fn put(&self, to: &mut Vec<u8>) {
         self.inCell.put(to);
         self.of.put(to);
-        self.m_dirtyModules.put(to)
+        self.m_dirtyModules.put(to);
+        self.all.put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.inCell.take(from)?;
         self.of.take(from)?;
         self.m_dirtyModules.take(from)?;
+        self.all.take(from)?;
         self.doneFlag.clear();
         self.doneFlag.resize_with(self.of.len(), AtomicU32::default);
         self.touching = self.of.iter().filter(|data| !data.m_coiArray.is_empty()).count() as u32;
@@ -199,7 +202,9 @@ pub fn attach(w: &mut Now, it: Obj) {
     let p = w.the::<PartitionManager>();
     let m_coiArrayCount = p.calcMaxCoiForObject(&w[it].m_geometryInfo);
     let data = PartitionData { m_coiArrayCount, m_lastPos: *w[it].getPosition(), m_lastAngle: w[it].getOrientation(), ..Default::default() };
-    w.the_mut::<PartitionManager>().lists.of[it.place()] = data;
+    let lists = &mut w.the_mut::<PartitionManager>().lists;
+    lists.of[it.place()] = data;
+    lists.all.push(it);
     makeDirty(w, it, true)
 }
 /// PartitionData::detachFromObject
@@ -207,6 +212,7 @@ pub fn detach(w: &mut Now, it: Obj) {
     let lists = &mut w.the_mut::<PartitionManager>().lists;
     lists.removeAllTouchedCells(it);
     lists.removeFromDirtyModules(it);
+    lists.all.retain(|other| *other != it);
     w.the_mut::<PartitionManager>().contacts.leave(it)
 }
 /// PartitionData::makeDirty: marks it as needing recalcing during next update phase: the cells that it touches and collisions, or only collisions.
@@ -273,8 +279,8 @@ fn addPossibleCollisions(p: &PartitionManager, it: Obj, pairs: &mut Vec<Option<(
     }
 }
 
-/// PartitionManager::update
-pub fn update(w: &mut World) {
+/// PartitionManager::update. `hear` is what whoever touches somebody else does: with the one whose turn it is as the first of the two.
+pub fn update(w: &mut World, mut hear: impl FnMut(&mut Now, Obj, &crate::Contact)) {
     let mut known = BTreeSet::new();
     while let Some((dirty, status)) = w.the_mut::<PartitionManager>().lists.takeDirty() {
         if status == PartitionData_DirtyStatus::NEED_CELL_UPDATE_AND_COLLISION_CHECK.0 as u8 {
@@ -296,10 +302,10 @@ pub fn update(w: &mut World) {
         if !isSolid(w, obj) || !isSolid(w, other) {
             continue;
         }
-        w.now(obj, |w| onCollide(w, other, &contact));
+        w.now(obj, |w| hear(w, other, &contact));
         // Before checking the "other" case, make sure that the previous collision didn't absorb him.
         if !w[obj].isDestroyed() && !w[other].isDestroyed() {
-            w.now(other, |w| onCollide(w, obj, &contact.flipped()))
+            w.now(other, |w| hear(w, obj, &contact.flipped()))
         }
         // NOTE: it is VERY IMPORTANT (for performance reasons) to not re-dirty immobile things.
         for it in [obj, other] {

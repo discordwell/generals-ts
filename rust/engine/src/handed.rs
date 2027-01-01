@@ -3,6 +3,7 @@
 
 use bitflags::UpgradeMaskType;
 use fields::fields;
+use ground::Bridge;
 use text::AsciiString;
 use xfer::State;
 
@@ -13,9 +14,9 @@ fields! {
         game: Vec<u8>, state;
         /// The map's own rules, map.ini and solo.ini, as far as it has them
         rulesOfMap: Vec<Vec<u8>>, state;
-        /// The height map that the logic goes by: columns, rows, border, and a byte for each point
-        size: [i32; 3], state;
+        /// What the game has made of the map: the height of each point, and the bridges
         heights: Vec<u8>, state;
+        bridges: Vec<Bridge>, state;
         players: Vec<HandedPlayer>, state;
         /// Their numbers, and whose they are
         teams: Vec<(u32, u32)>, state;

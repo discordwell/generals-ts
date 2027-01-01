@@ -40,7 +40,7 @@ object                                                           Object and the 
 players                                                          whose somebody is, money, power, sciences, upgrades, who has lost
 thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
 paths                                                            above ai: the ways of AIPathfind.cpp
-partition                                                        who is where, who is near, who touches whom
+ground partition                                                 heights, water, bridges, areas; who is where, who is near, who touches whom
 logic                                                            knows them all: the list of module classes, who comes and goes, the frame
 fight                                                            a small fight of our own: the example, the test of both orders, what is measured
 ```
@@ -347,6 +347,7 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `world` | Rows, references, turns and deeds, both orders, the heap, the whole state as bytes: what every rule stands on |
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
+| `ground` | TerrainLogic: a map's own file as the logic asks for it: heights, cliffs, water, bridges, areas and waypoints of scripts, sides and teams. `w.the::<TerrainLogic>()`, or the slots `TerrainLogic_...` |
 | `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
 | `moving` | Locomotors of all kinds, physics, and a way as somebody follows it |
 | `paths` | Pathfinder: the cells of the map and who is in them, zones, layers of bridges and walls, every kind of search, the queue of those who wait for a way. Others ask it by the slots `Pathfinder_...` |
@@ -368,6 +369,7 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 
 `node judge/rustfiles.ts <Zero Hour> [<Generals>]` reads all files of a player with both engines and compares every number; `--show NAME` finds the first one that differs, `--time` says how long each kind takes.
 `node judge/rustrules.ts <Zero Hour>` does it with the rules: every field of every template that the crate `rules` has, by its name, over the files and all maps, and every token of every module. The data of a module need no line there. A new kind of template gets one, and one in `rust/judge-files/src/templates.rs`. It also saves modules in this engine, and the Rust engine loads them and saves them again.
+`node judge/rustground.ts <Zero Hour> [<file.sav> ...] --maps some` asks both engines the same of the same games: heights, normals, cliffs, water, lines of sight and areas at 100,000 places, who is near and who touches whom, in the original's order.
 `node judge/ini.ts ... --rust` holds the reader of the INI files against both C++ readers with files made by chance.
 
 ## Asking the engine that is there

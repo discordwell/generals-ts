@@ -182,6 +182,8 @@ calls! {
     fn PartitionManager_geomCollidesWithGeom(w: &W, pos1: &Coord3D, geom1: &GeometryInfo, angle1: Real, pos2: &Coord3D, geom2: &GeometryInfo, angle2: Real) -> bool = false;
     /// Only the ground counts.
     fn TerrainLogic_isClearLineOfSight(w: &W, pos: &Coord3D, posOther: &Coord3D) -> bool = true;
+    /// A deep circular gorge beneath it
+    fn TerrainLogic_createCraterInTerrain(w: &mut Now, obj: Obj);
     /// The two points at which a bridge is shot at
     fn TerrainLogic_getBridgeAttackPoints(w: &W, bridge: Obj) -> Option<[Coord3D; 2]> = None;
     /// CellShroudStatus of the thing for a player: OBJECTSHROUD_CLEAR and so on

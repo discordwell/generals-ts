@@ -6,7 +6,7 @@
 import type { GameFile } from '../browser/page/folders.ts'
 import { filesFolder } from '../browser/disk.ts'
 import {
-  ActiveBody, type BitFlags, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
+  ActiveBody, type BitFlags, type Bridge, Coord3D, type EvaMessage, type ExitDoorType, FXList, FXListDieModuleData, G, GameLogic, GameMessage_Type, KindOfType, Matrix3D, ModelConditionFlags, type Object as Thing, ObjectStatusMaskType, type Player, ProductionEntry, type ProductionID,
   ProductionType, type ProductionUpdate, SaveFileType, type ScienceType, type ScriptActions, ScriptEngine_TFade, SlowDeathBehaviorModuleData, SnapshotType, StoredFiles, type Team, type ThingTemplate, VeterancyLevel, type VictoryConditions, WWMath, type WeaponSlotType, type WeaponTemplate, XferDisk, XferSave,
 } from '../engine/all.ts'
 import { pageFunctions } from './functions.ts'
@@ -238,9 +238,7 @@ export class RustLogic {
       to.int(text.length)
       to.bytes(text)
     })
-    const heights = G.TheTerrainVisual!.getLogicHeightMap()!
-    to.int(heights.getXExtent(), heights.getYExtent(), heights.getBorderSize(), heights.getXExtent() * heights.getYExtent())
-    to.bytes(heights.getDataPtr()!.subarray(0, heights.getXExtent() * heights.getYExtent()))
+    handGround(to)
 
     const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
     to.list(players, player => handPlayer(to, player, players))
@@ -533,8 +531,30 @@ function handPlayer(to: Bytes, player: Player, all: Player[]): void {
   to.int(player.m_radarCount, player.m_disableProofRadarCount, player.m_radarDisabled ? 1 : 0)
 }
 
-/** What Rust reads of a saved game. The others are the picture, the windows and the map's own file. */
-const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
+/** What the game has made of its map: how high each point is, and the bridges */
+function handGround(to: Bytes): void {
+  const map = G.TheTerrainVisual!.getLogicHeightMap()!, size = map.getXExtent() * map.getYExtent()
+  to.int(size)
+  to.bytes(map.getDataPtr()!.subarray(0, size))
+  const bridges: Bridge[] = []
+  for (let it = G.TheTerrainLogic!.getFirstBridge(); it; it = it.getNext()) bridges.push(it)
+  to.list(bridges, it => {
+    const info = it.peekBridgeInfo(), corner = ({ x, y, z }: Coord3D): void => to.real(x, y, z)
+    to.ascii(it.getBridgeTemplateName())
+    corner(info.from)
+    corner(info.to)
+    to.real(info.bridgeWidth)
+    for (const at of [info.fromLeft, info.fromRight, info.toLeft, info.toRight]) corner(at)
+    to.int(info.bridgeIndex, info.curDamageState, info.bridgeObjectID, ...info.towerObjectID)
+    to.boolean(info.damageStateChanged)
+    const { lo, hi } = it.getBounds()
+    to.real(lo.x, lo.y, hi.x, hi.y)
+    to.int(it.getLayer())
+  })
+}
+
+/** What Rust reads of a saved game. The others are the picture and the windows. */
+const BLOCKS: ReadonlySet<string> = new Set(['CHUNK_GameState', 'CHUNK_GameStateMap', 'CHUNK_Rules', 'CHUNK_TerrainLogic', 'CHUNK_TeamFactory', 'CHUNK_Players', 'CHUNK_GameLogic', 'CHUNK_ScriptEngine', 'CHUNK_SidesList', 'CHUNK_Partition'])
 
 /** The game as it stands, as GameState::xferSaveData writes it into a file, but kept nowhere. */
 function savedGame(): Uint8Array {

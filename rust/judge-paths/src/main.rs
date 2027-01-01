@@ -6,6 +6,7 @@
 
 use enums::*;
 use files::{FileSystem, Folder};
+use ground::{TerrainLogic, WorldHeightMap};
 use math::basetype::{Coord3D, ICoord2D, IRegion2D};
 use object::*;
 use paths::*;
@@ -189,9 +190,9 @@ fn compare(file: &str, words: &[u32], rules: Arc<Rules>, show: u32) -> bool {
     counts.iter().all(|count| count.other == 0)
 }
 
-fn heights(w: &mut World, size: [i32; 3], from: &mut Words) {
+fn heights(w: &mut World, [width, height, border]: [i32; 3], from: &mut Words) {
     let data: Vec<u8> = from.list().into_iter().map(|it| it as u8).collect();
-    w.put(logic::Ground(engine::groundOf(size, data)))
+    w.put(TerrainLogic::new(WorldHeightMap::of(width, height, border, data)))
 }
 /// Returns how wide and high its heights are, and how wide their border is.
 fn map(w: &mut World, from: &mut Words) -> [i32; 3] {
