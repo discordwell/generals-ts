@@ -246,7 +246,13 @@ impl SlowDeathBehavior {
             Self::phase(w, this, SlowDeathPhaseType::SDPHASE_FINAL);
             destroyMyself(w)
         }
-        UPDATE_SLEEP_NONE
+        let it = &w[this];
+        if it.hasFlag(SlowDeathBehavior_FLUNG_INTO_AIR) && !it.hasFlag(SlowDeathBehavior_BOUNCED) {
+            return UPDATE_SLEEP_NONE;
+        }
+        let midpoint = if it.hasFlag(SlowDeathBehavior_MIDPOINT_EXECUTED) { it.m_destructionFrame } else { it.m_midpointFrame };
+        let sink = if d.m_sinkRate > 0.0 { it.m_sinkFrame } else { it.m_destructionFrame };
+        w.dozes(it.m_destructionFrame.min(midpoint).min(sink).saturating_sub(now))
     }
 
     fn setFlag(&mut self, flag: i32) {

@@ -4,6 +4,7 @@ use crate::class::{Class, Is};
 use crate::deeds::{Later, Out};
 use crate::handles::{CLASSES, Idx, Mine};
 use crate::pools::{Pool, Raw};
+use crate::touched::Touched;
 use crate::turn::{Now, W};
 use crate::updates::{SleepTime, UpdateModule, Updates};
 use bynumber::ByNumber;
@@ -64,6 +65,7 @@ pub struct World {
     /// The original's one stream: the exact order's.
     pub random: Seed,
     pub(crate) updates: Updates,
+    pub(crate) touched: Touched,
     /// The class of those who have turns.
     pub(crate) who: u16,
     /// By place of who has turns: his number, the original's ObjectID.
@@ -118,6 +120,7 @@ impl World {
             seed,
             random: Seed::new(seed),
             updates: Updates::new(order == Order::Exact),
+            touched: Touched::default(),
             who: 0,
             numbers: Vec::new(),
             byNumber,
@@ -199,6 +202,7 @@ impl World {
     }
     /// A row that belongs to somebody.
     pub fn add<T: Class, O>(&mut self, row: T, owner: Idx<O>) -> Idx<T> {
+        self.touched.touch(owner.place(), self.frame);
         self.add_to(row, |_| owner.bits())
     }
     /// A row that belongs to nobody: a team, a player. Deeds write it.
@@ -217,6 +221,8 @@ impl World {
         }
         self.numbers[who.place()] = number;
         self.updates.room(who.place() + 1);
+        self.touched.room(who.place() + 1, self.frame);
+        self.touched.touch(who.place(), self.frame);
         who
     }
     /// The next one who comes gets this number, if it is a higher one: a saved game or a map says it.
@@ -414,6 +420,7 @@ impl<T: Class> IndexMut<Idx<T>> for World {
     #[inline(always)]
     fn index_mut(&mut self, at: Idx<T>) -> &mut T {
         debug_assert!(self.owner_of(at.bits()) != 0, "{at:?} is nobody's");
+        self.touched.touch((self.owner_of(at.bits()) & 0x7f_ffff) as usize, self.frame);
         // SAFETY: as above.
         unsafe { &mut *row(self.table.as_ptr(), at) }
     }

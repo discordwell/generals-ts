@@ -452,6 +452,13 @@ impl PhysicsBehavior {
         w[this].setFlag(Flag::UPDATE_EVER_RUN, true);
         w[this].setFlag(Flag::WAS_AIRBORNE_LAST_FRAME, airborneAtEnd);
         w[this].setFlag(Flag::IS_IN_UPDATE, false);
+        // A corpse that lay still has dozed until something has moved it.
+        if let Some(ai) = w[me].m_ai.map(|ai| w.mine(ai))
+            && w[ai].m_isAiDead
+            && w[this].m_vel != Coord3D::default()
+        {
+            w.awaken(ai, w.getFrame() + UPDATE_SLEEP_NONE)
+        }
         Self::calcSleepTime(w, this)
     }
     /// It hurts itself and then asks how it is: that is one deed.

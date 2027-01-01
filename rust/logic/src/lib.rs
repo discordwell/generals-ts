@@ -35,9 +35,10 @@ use partition::PartitionManager;
 use players::{Side, VictoryConditions, updatePlayers};
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
-use threads::{Gathered, Threads};
+use threads::Threads;
 use weapons::{ObjectWeapons, WeaponStoreState, isPossible};
 use world::{Class, Done, Order, PHASE_PHYSICS, Sees, World};
+use xfer::State;
 
 fn fill() {
     static ONCE: Once = Once::new();
@@ -260,16 +261,9 @@ fn step(w: &mut World, orders: impl FnOnce(&mut World)) -> bool {
     ];
     behind.into_iter().for_each(|part| run(w, part));
     // Handle disabled statii (and re-enable objects once frame matches). The C++ begins with who came last.
-    let mut disabled = Gathered::default();
-    let objects = &w.the::<GameLogic>().objects;
-    w.threads.gather(&mut disabled, objects.len(), 256, |rows, found| {
-        let isOver = |it: &&Obj| {
-            w[**it].m_disabledMask.any()
-                && (0..DISABLED_COUNT).any(|i| w[**it].isDisabledByType(DisabledType(i as i32)) && w.frame >= w[**it].m_disabledTillFrame[i])
-        };
-        found.extend(objects[rows].iter().filter(isOver))
-    });
-    let disabled: Vec<Obj> = disabled.iter().copied().collect();
+    let disabled = whoIsDisabled(w);
+    let isOver = |it: &Obj| (0..DISABLED_COUNT).any(|i| w[*it].isDisabledByType(DisabledType(i as i32)) && w.frame >= w[*it].m_disabledTillFrame[i]);
+    let disabled: Vec<Obj> = disabled.into_iter().filter(isOver).collect();
     for object in disabled.into_iter().rev() {
         w.now(object, |w| Object::checkDisabledStatus(w, object))
     }
@@ -334,6 +328,21 @@ fn goForGood(w: &mut World, object: Obj) {
     w[object].m_more.take().into_iter().for_each(|more| w.give_back(more));
     modules.iter().for_each(|module| deleteModule(w, *module));
     w.end(object)
+}
+
+/// A sum over who is where, how he is and what he is at, and how much everybody has. The sums of the state say too when who has his next turn, which is another frame for whoever dozes (`W::dozes`): this one is the same.
+pub fn seen(w: &mut World) -> u64 {
+    w.ask(|w| {
+        let mut all = Vec::new();
+        for it in w.the::<GameLogic>().objects.iter().copied() {
+            let (me, state) = (&w[it], w[it].m_ai.map_or(0, |ai| w[ai].getCurrentStateID()));
+            ((w.getID(it), *me.getPosition()), me.getOrientation()).put(&mut all);
+            (Object::getActiveBody(w, it).map_or(0.0, |body| w[body].m_currentHealth), state).put(&mut all);
+            ((me.m_modelCondition, me.m_status), me.m_disabledMask).put(&mut all)
+        }
+        w.the::<PlayerList>().m_players.iter().for_each(|player| w[*player].m_money.countMoney().put(&mut all));
+        all.iter().fold(0, |sum: u64, byte| (sum ^ *byte as u64).wrapping_mul(0x100_0000_01b3))
+    })
 }
 
 /// Somebody shows this game who has not seen it so far, since it came as the state of another machine: what was said once of the looks of a thing, and holds, is said once more.

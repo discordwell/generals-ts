@@ -1,6 +1,7 @@
 //! What others see of large battles: the crate `large` has the rest.
 
 use crate::*;
+use bitflags::KindOfMaskType;
 use enums::*;
 use fields::fields;
 
@@ -26,11 +27,14 @@ pub mod inCrowd {
     /// A builder, or who carries supplies: he has work where he is.
     pub const WORKS: u8 = 32;
 }
+/// Whether the crowd keeps him and the others apart
+pub fn isInCrowd(w: &W, it: Obj) -> bool {
+    let elsewhere = [KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_PROJECTILE, KindOfType::KINDOF_AIRCRAFT, KindOfType::KINDOF_NO_COLLIDE];
+    w[it].m_ai.is_some() && w[it].m_physics.is_some() && !Object::isAnyKindOf(w, it, KindOfMaskType::of(elsewhere))
+}
 pub fn crowdKindOf(w: &W, it: Obj) -> u8 {
     let is = |kind| Object::isKindOf(w, it, kind);
-    let isElsewhere =
-        [KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_PROJECTILE, KindOfType::KINDOF_AIRCRAFT, KindOfType::KINDOF_NO_COLLIDE].into_iter().any(is);
-    if w[it].m_ai.is_none() || w[it].m_physics.is_none() || isElsewhere {
+    if !isInCrowd(w, it) {
         return 0;
     }
     let mut kind = inCrowd::MEMBER;

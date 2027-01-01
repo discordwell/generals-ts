@@ -33,6 +33,8 @@ pub struct W<'a> {
     mode: Mode,
     /// How many of his rows he has copied.
     copies: u32,
+    /// A bit for the place of each of them, modulo 64: most rows that he reads are others', and then this says at once that there is no copy.
+    copied: u64,
     /// It is a turn and not a deed, so what he does to others has its effect later in the fast order: see `readAgain`.
     is_turn: bool,
     rules: PhantomData<&'a ()>,
@@ -46,7 +48,7 @@ pub struct Now<'a>(pub(crate) W<'a>);
 
 impl<'a> W<'a> {
     pub(crate) fn alone(world: &'a mut World, out: &'a mut Out, me: u32) -> W<'a> {
-        W { table: world.table.as_ptr(), world, out, me, mode: Mode::Alone, copies: 0, is_turn: false, rules: PhantomData }
+        W { table: world.table.as_ptr(), world, out, me, mode: Mode::Alone, copies: 0, copied: 0, is_turn: false, rules: PhantomData }
     }
     /// # Safety
     /// Nobody writes to the world until the batch is over, but each turn its own rows, and nobody else has a turn of `me`.
@@ -54,7 +56,7 @@ impl<'a> W<'a> {
     pub(crate) unsafe fn in_batch(world: *mut World, out: &'a mut Out, me: u32, mode: Mode) -> W<'a> {
         // SAFETY: the caller says so.
         let table = unsafe { (*world).table.as_ptr() };
-        W { table, world, out, me, mode, copies: 0, is_turn: true, rules: PhantomData }
+        W { table, world, out, me, mode, copies: 0, copied: 0, is_turn: true, rules: PhantomData }
     }
     /// In a batch it is read only for what nobody writes there.
     #[inline(always)]
@@ -271,7 +273,8 @@ impl<'a> W<'a> {
     }
     fn be_alone(&mut self, who: u32, is_turn: bool) -> W<'_> {
         debug_assert!(self.mode == Mode::Alone);
-        W { table: self.table, world: self.world, out: &mut *self.out, me: who, mode: Mode::Alone, copies: 0, is_turn, rules: PhantomData }
+        self.touch(who);
+        W { table: self.table, world: self.world, out: &mut *self.out, me: who, mode: Mode::Alone, copies: 0, copied: 0, is_turn, rules: PhantomData }
     }
     /// Something that the fast order does later, by itself: it has not done anything to anybody yet.
     #[inline(always)]
@@ -285,13 +288,19 @@ impl<'a> W<'a> {
         }
         result
     }
+    #[inline(always)]
+    fn touch(&self, who: u32) {
+        let world = self.world();
+        world.touched.touch((who & 0x7f_ffff) as usize, world.frame)
+    }
     pub(crate) fn begin_turn_of(&mut self, me: u32) {
         self.begin_turn(me);
         self.is_turn = true
     }
     #[inline(always)]
     pub(crate) fn begin_turn(&mut self, me: u32) {
-        (self.me, self.copies) = (me, 0);
+        (self.me, self.copies, self.copied) = (me, 0, 0);
+        self.touch(me);
         #[cfg(debug_assertions)]
         self.out.told.clear();
     }
@@ -326,12 +335,13 @@ impl<'a> W<'a> {
     }
     #[inline(always)]
     fn copy(&self, bits: u32) -> Option<*mut u8> {
-        if self.copies == 0 { None } else { self.out.copy(self.copies, bits) }
+        if self.copied >> (bits & 63) & 1 == 0 { None } else { self.out.copy(self.copies, bits) }
     }
     #[inline(always)]
     fn copy_mut<T: Class>(&mut self, at: Idx<T>) -> *mut T {
         let copy = self.copy(at.bits()).unwrap_or_else(|| {
             self.copies += 1;
+            self.copied |= 1 << (at.bits() & 63);
             // SAFETY: a row that is mine, so nobody writes to it now but I, and I write to copies.
             unsafe { self.out.make_copy(self.world().pools[at.class() as usize].as_ref().map(|pool| pool.info), at.bits(), row(self.table, at).cast()) }
         });

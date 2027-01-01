@@ -77,6 +77,7 @@ impl State for Large {
     }
     fn retime(&mut self, _: xfer::Unit, to: xfer::Retime) {
         self.flows.retime(xfer::Unit::Nothing, to);
+        self.crowd.forget();
         self.forgetWaits()
     }
 }

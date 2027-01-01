@@ -6,6 +6,7 @@ mod field;
 
 use enums::*;
 use field::{FAST, Field, field};
+use math::basetype::Coord3D;
 use object::*;
 use world::Order;
 
@@ -38,6 +39,71 @@ Object Hacker
   End
   Locomotor = SET_NORMAL Legs
 End
+Locomotor Treads
+  Surfaces = GROUND
+  Speed = 60
+  TurnRate = 180
+  Acceleration = 300
+  Braking = 300
+  Appearance = TREADS
+  StickToGround = Yes
+End
+Weapon Rifle
+  PrimaryDamage = 10
+  AttackRange = 150
+  AcceptableAimDelta = 5
+  DelayBetweenShots = 300
+End
+Object Soldier
+  KindOf = INFANTRY SELECTABLE CAN_ATTACK
+  VisionRange = 200
+  Geometry = CYLINDER
+  GeometryMajorRadius = 7
+  GeometryMinorRadius = 7
+  GeometryHeight = 8
+  GeometryIsSmall = Yes
+  WeaponSet
+    Conditions = None
+    Weapon = PRIMARY Rifle
+  End
+  Body = ActiveBody Tag_1
+    MaxHealth = 100
+    InitialHealth = 100
+  End
+  Behavior = AIUpdateInterface Tag_2
+  End
+  Behavior = PhysicsBehavior Tag_3
+    Mass = 5.0
+  End
+  Behavior = SquishCollide Tag_4
+  End
+  Behavior = SlowDeathBehavior Tag_5
+    SinkDelay = 1000
+    SinkDelayVariance = 500
+    SinkRate = 2
+    DestructionDelay = 3000
+    DestructionDelayVariance = 1000
+  End
+  Locomotor = SET_NORMAL Legs
+End
+Object Crusher
+  KindOf = VEHICLE
+  CrusherLevel = 2
+  Geometry = BOX
+  GeometryMajorRadius = 20
+  GeometryMinorRadius = 12
+  GeometryHeight = 10
+  Body = ActiveBody Tag_1
+    MaxHealth = 9000
+    InitialHealth = 9000
+  End
+  Behavior = AIUpdateInterface Tag_2
+  End
+  Behavior = PhysicsBehavior Tag_3
+    Mass = 50
+  End
+  Locomotor = SET_NORMAL Treads
+End
 Object Leaflet
   Behavior = LeafletDropBehavior Tag_1
     Delay = 0
@@ -47,8 +113,9 @@ Object Leaflet
 End
 ";
 
+const PLAYER: CommandSourceType = CommandSourceType::CMD_FROM_PLAYER;
 fn hack(f: &mut Field, who: &[Obj]) {
-    f.w.now_nobody(|w| AIGroup_groupHackInternet(w, who, CommandSourceType::CMD_FROM_PLAYER))
+    f.w.now_nobody(|w| AIGroup_groupHackInternet(w, who, PLAYER))
 }
 /// What anybody could tell of them
 fn seen(f: &Field, all: &[Obj]) -> Vec<String> {
@@ -86,7 +153,7 @@ fn aField(game: (Order, u32, usize), isThorough: bool) -> (Vec<Vec<String>>, u64
         }
         if step % 61 == 30 {
             let it = [all[step as usize % 40]];
-            f.w.now_nobody(|w| AIGroup_groupIdle(w, &it, CommandSourceType::CMD_FROM_PLAYER))
+            f.w.now_nobody(|w| AIGroup_groupIdle(w, &it, PLAYER))
         }
         if step % 113 == 100 {
             hack(&mut f, &all[10..30])
@@ -109,5 +176,53 @@ fn who_sits_and_earns_sleeps_and_nobody_can_tell() {
             }
         }
         assert!(turns >= 40 * 29 * steps as u64 && fewer * 8 < turns, "{fewer} turns in place of {turns}")
+    }
+}
+
+/// Two rows of soldiers shoot each other, and tanks drive through them, over those who have fallen, and back: who lies there is pushed, comes to rest again and sinks.
+#[test]
+fn the_dead_lie_still_and_nobody_can_tell() {
+    for (steps, threads) in [(30, 1), (60, 3)] {
+        let fight = |isThorough: bool| {
+            let mut f = field((FAST, steps, threads), GAME);
+            paths::newMap(&mut f.w);
+            f.w.isThorough = isThorough;
+            f.w.watch_it(true);
+            for (i, j) in [(0, 1), (1, 0)] {
+                f.w.the_mut::<PlayerList>().setPlayerRelationship(i, j, Relationship::ENEMIES)
+            }
+            let rows = [0, 1].map(|side| {
+                (0..30).map(|i| f.put(b"Soldier", side, 300.0 + 120.0 * side as Real + 15.0 * (i % 3) as Real, 300.0 + 12.0 * i as Real)).collect::<Vec<Obj>>()
+            });
+            let tanks: Vec<Obj> = (0..3).map(|i| f.put(b"Crusher", 0, 350.0 + 40.0 * i as Real, 200.0)).collect();
+            let mut frames = Vec::new();
+            for step in 0..20 * f.steps {
+                if step % (4 * f.steps) == 1 {
+                    let to = |y: Real| Coord3D { x: 390.0, y, z: 0.0 };
+                    let alive = |all: &[Obj]| all.iter().copied().filter(|it| f.w.isThere(*it) && !f.w[*it].isEffectivelyDead()).collect::<Vec<Obj>>();
+                    let (rows, tanks) = ([alive(&rows[0]), alive(&rows[1])], alive(&tanks));
+                    let there = to(if step / (4 * f.steps) % 2 == 0 { 800.0 } else { 200.0 });
+                    f.w.now_nobody(|w| {
+                        for (row, others) in [(&rows[0], &rows[1]), (&rows[1], &rows[0])] {
+                            for (i, it) in row.iter().enumerate().filter(|_| !others.is_empty()) {
+                                AIGroup_groupAttackObject(w, &[*it], others[i % others.len()], i32::MAX, PLAYER)
+                            }
+                        }
+                        AIGroup_groupMoveToPosition(w, &tanks, &there, false, PLAYER)
+                    })
+                }
+                logic::update(&mut f.w);
+                frames.push((logic::seen(&mut f.w), f.w.the::<GameLogic>().objects.len()))
+            }
+            let turns = f.w.watch.as_ref().unwrap().turns["AIUpdateInterface"].count;
+            (frames, turns)
+        };
+        let ((each, turns), (asleep, fewer)) = (fight(true), fight(false));
+        for (step, (a, b)) in each.iter().zip(&asleep).enumerate() {
+            assert_eq!(a, b, "{steps} steps a second, step {step}")
+        }
+        let left = each.last().unwrap().1;
+        assert!(left < 50, "{left} are left");
+        assert!(fewer * 5 < turns * 4, "{fewer} turns in place of {turns}")
     }
 }

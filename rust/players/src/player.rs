@@ -95,6 +95,13 @@ impl Player {
     pub fn hasAnyBuildings(w: &W, this: Idx<Player>, kindOf: KindOfMaskType) -> bool {
         Self::findBuilding(w, this, kindOf).is_some()
     }
+    /// Whoever is asked first the next time
+    pub fn rememberBuilding(w: &mut Now, this: Idx<Player>, kindOf: KindOfMaskType) {
+        let found = Self::findBuilding(w, this, kindOf).map_or(ObjectID::INVALID_ID, |it| w.getID(it));
+        if w[this].m_foundBuilding != found {
+            w[this].m_foundBuilding = found
+        }
+    }
     fn findBuilding(w: &W, this: Idx<Player>, kindOf: KindOfMaskType) -> Option<Obj> {
         let isOne = |obj: Obj| {
             let kinds = Object::getTemplate(w, obj).m_kindof;

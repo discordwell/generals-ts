@@ -45,6 +45,7 @@ impl Object {
             let (isDisabled, before) = (frame > w.getFrame(), w[this].m_disabledMask);
             w[this].m_disabledTillFrame[kind.0 as usize] = frame;
             w[this].m_disabledMask.set(kind, isDisabled);
+            noteDisabled(w, this);
             Self::endTurns(w, this, before);
             if let Some(rider) = Self::friend_getRider(w, this) {
                 Self::setDisabledUntil(w, rider, kind, frame)

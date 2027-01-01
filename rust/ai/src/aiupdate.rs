@@ -69,7 +69,11 @@ impl AIUpdateInterface {
         }),
         onObjectCreated: Some(|w, this| Self::onObjectCreated(w, own(this))),
         loadPostProcess: Some(|w, this| Self::loadPostProcess(w, own(this))),
-        update: Some(|w, this| Self::update(w, this.cast())),
+        update: Some(|w, this| {
+            let this = this.cast();
+            let sleep = Self::update(w, this);
+            if Self::liesStill(w, this) { w.dozes(UPDATE_SLEEP_FOREVER) } else { sleep }
+        }),
         phase: Some(world::PHASE_INITIAL),
         // who is held in a building goes on
         disabledTypesToProcess: Some(|_, _| bitflags::DisabledMaskType::bit(DisabledType::DISABLED_HELD.0)),
@@ -905,6 +909,20 @@ impl AIUpdateInterface {
             && !ai.m_isBlocked;
         if rests { UPDATE_SLEEP_FOREVER } else { UPDATE_SLEEP_NONE }
     }
+    /// He is dead and has come to rest: each further turn would leave him as he is. What moves him once more wakes him (PhysicsBehavior::update).
+    pub fn liesStill(w: &W, this: Ai) -> bool {
+        let ai = &w[this];
+        ai.m_isAiDead
+            && ai.isInState(AIStateType::AI_DEAD)
+            && ai.m_queueForPathFrame == 0
+            && !ai.m_movementComplete
+            && !ai.m_isBlocked
+            && ai.m_blockedFrames == 0
+            && w[w.me()].isEffectivelyDead()
+            && w[AIStateMachine::states(w, this)].m_temporaryState == INVALID_STATE_ID
+            && Self::isParalysedByDeath(w, this)
+            && w[w.me()].m_physics.is_none_or(|physics| w[w.mine(physics)].m_vel == Coord3D::default())
+    }
     fn isParalysedByDeath(w: &W, this: Ai) -> bool {
         w[this].m_isAiDead && !Self::getCurLocomotor(w, this).is_some_and(|loco| loco.template(w).m_locomotorWorksWhenDead)
     }
@@ -1011,7 +1029,7 @@ impl AIUpdateInterface {
             return false;
         }
         let Some(aiOther) = w[other].m_ai else { return false };
-        if w.isOptimized() && crowdKindOf(w, other) != 0 && !w[this].m_isAiDead {
+        if w.isOptimized() && isInCrowd(w, other) && !w[this].m_isAiDead {
             return false; // Crowd_steer keeps them apart.
         }
         if !Self::isDoingGroundMovement(w, this) || !Self::isDoingGroundMovement(w, aiOther) {

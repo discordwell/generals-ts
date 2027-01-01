@@ -102,7 +102,8 @@ pub fn update(w: &mut W, this: Mine<AIAttackState>) -> StateReturn {
 - Inside of a deed somebody else's turn is `w.be(rider)`: `setPosition(&mut w.be(rider), &pos)`.
 - **Who would only find that it is not time yet dozes:** `w.dozes(frames)` is what an `update` answers whose next turns change nothing for so long. In the original it has them all the same, and in the exact order here. In the fast one it has none, and whoever wakes it
   finds it awake, so nobody can tell. Whoever counts his turns instead of asking for the frame says in `onTurnsEnd` how many are left when his thing is disabled. `World::isThorough` takes it away for a test (`rust/logic/tests/asleep.rs`), and so does `thorough=1` of `judge/limit.ts`: 10,000 who sit and earn
-  took 22 ms of a step on one thread, and dozing 2.3.
+  took 22 ms of a step on one thread, and dozing 2.3. `rust/x run line wild` plays each of its games on a machine on which nobody dozes, too.
+- **Whoever asks the same of all in every frame** (who stands where, who is disabled) asks `w.touchedSince(place, frame)` first: whether the one who lies there has had a turn, was told something, or a row of his was written since that frame. What was found of all others still holds.
 - **Chance:** `w.int(lo, hi)`, `w.real(lo, hi)`, as GameLogicRandomValue. Which numbers these are is the order's business.
 - A rule never asks which order it is. `isExact` is for the partition manager, the path finder's queue and the frame.
 

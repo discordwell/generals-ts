@@ -126,13 +126,11 @@ impl PartitionManager {
         }
         let me: Obj = w.at_place(me as usize);
         let (x, y) = (columns.x.real(at), columns.y.real(at));
-        let shape = Shape::of(&w[me]);
         let isSolid = |it: Obj| !w[it].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS);
-        if !isSolid(me) {
-            return;
-        }
         let isShot = |it: Obj| w.rules::<Rules>().TheThingFactory[w[it].m_template].m_kindof.test(KindOfType::KINDOF_PROJECTILE);
-        let (mine, isMyShot) = (columns.reach.real(at) + 1.0, isShot(me));
+        // Most who move meet nobody, and nobody looks at their rows.
+        let mut myself = None;
+        let mine = columns.reach.real(at) + 1.0;
         let (fx, fy, freach) = (F32x4::splat(x), F32x4::splat(y), F32x4::splat(mine));
         for set in &self.sets {
             if set.count == 0 {
@@ -154,14 +152,15 @@ impl PartitionManager {
                         if !self.canMeet(w, me, other) {
                             return;
                         }
-                        if !isSolid(other) {
+                        let (isHere, isMyShot, shape) = myself.get_or_insert_with(|| (isSolid(me), isShot(me), Shape::of(&w[me])));
+                        if !*isHere || !isSolid(other) {
                             return;
                         }
-                        let Some(contact) = collidesWith(&shape, &Shape::of(&w[other])) else { return };
+                        let Some(contact) = collidesWith(shape, &Shape::of(&w[other])) else { return };
                         let distSqr = distSqr.to_array()[i].to_bits();
                         // A distance is never negative, so its bits have its order.
                         let first = |isShot: bool, number: u32| if isShot { (distSqr, mix(number)) } else { (number, 0) };
-                        found.push(Touch { who: number, first: first(isMyShot, that), me, other, contact });
+                        found.push(Touch { who: number, first: first(*isMyShot, that), me, other, contact });
                         if set.since.get(at + i) == 0 || !self.looksAround(set) {
                             found.push(Touch { who: that, first: first(isShot(other), number), me: other, other: me, contact: contact.flipped() })
                         }
@@ -188,14 +187,16 @@ impl PartitionManager {
 
 /// Object::onCollide for the one whose turn it is
 pub fn onCollide(w: &mut W, other: Obj, contact: &Contact) {
-    let modules = w[w.me()].m_behaviors.clone();
-    for module in modules.iter() {
-        if let Some(onCollide) = moduleClass(w, *module).onCollide {
+    let me = w.me();
+    let (count, collides) = (w[me].m_behaviors.len(), w.the::<PartitionManager>().standing(me.idx()).collides);
+    for at in (0..count).filter(|at| collides >> at.min(&63) & 1 != 0) {
+        let module = w[me].m_behaviors[at];
+        if let Some(onCollide) = moduleClass(w, module).onCollide {
             // check each time thru the loop, in case a collide module sets it
-            if w[w.me()].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS) {
+            if w[me].testStatus(ObjectStatusTypes::OBJECT_STATUS_NO_COLLISIONS) {
                 break;
             }
-            let module = w.mine(*module);
+            let module = w.mine(module);
             onCollide(w, module, Some(other), &contact.loc, &contact.normal)
         }
     }

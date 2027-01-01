@@ -8,8 +8,9 @@ use crate::*;
 use ai::AIUpdateInterfaceMembers;
 use math::basetype::{Coord3D, REAL_TO_INT_FLOOR};
 use partition::PartitionManager;
-use partition::columns::{Columns, each_bit, fours};
+use partition::columns::{each_bit, fours};
 use std::cell::RefCell;
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 
 // Times are in frames of thirty in a second.
 /// So many frames ahead a unit looks where it is going.
@@ -90,6 +91,18 @@ pub struct Crowd {
     seen: [Vec<Seen>; 2],
     /// Where those go who move aside
     asides: [Vec<(Real, Real)>; 2],
+    /// The same by the places of their rows. It holds until somebody is touched.
+    known: Vec<Known>,
+    /// When it was filled last
+    filledIn: Option<u32>,
+    count: AtomicUsize,
+}
+#[derive(Default)]
+struct Known {
+    seen: Seen,
+    aside: (Real, Real),
+    /// Something of it hangs on how long ago it was: it is another in the next step.
+    isBrief: bool,
 }
 
 fn larger(a: Real, b: Real) -> Real {
@@ -111,20 +124,44 @@ impl Crowd {
     /// Everybody as he is now
     pub fn fill(&mut self, w: &World, threads: &Threads) {
         let p = w.the::<PartitionManager>();
+        let before = self.filledIn.replace(w.frame);
+        self.known.resize_with(p.places(), Known::default);
+        threads.each(&mut self.known[..], 256, |first, all| {
+            for (place, known) in (first..).zip(all) {
+                if p.canMove(place) && (known.isBrief || before.is_none_or(|before| w.touchedSince(place, before))) {
+                    *known = see(w, p, w.at_place(place))
+                }
+            }
+        });
+        let (known, count) = (&self.known[..], &self.count);
+        count.store(0, Relaxed);
         for set in 0..2 {
             let columns = p.onTheMove(set);
             self.seen[set].resize(columns.count, Seen::default());
             self.asides[set].resize(columns.count, (0.0, 0.0));
-            threads.each((&mut self.seen[set][..], &mut self.asides[set][..]), 128, |first, (seen, asides)| {
-                for (i, (seen, aside)) in seen.iter_mut().zip(asides).enumerate() {
-                    (*seen, *aside) = see(w, p, columns, first + i)
+            threads.each((&mut self.seen[set][..], &mut self.asides[set][..]), 256, |first, (seen, asides)| {
+                let mut members = 0;
+                for (at, (seen, aside)) in (first..).zip(seen.iter_mut().zip(asides)) {
+                    // Who has gone meanwhile has no place there any more.
+                    (*seen, *aside) = if columns.x.real(at).is_nan() {
+                        Default::default()
+                    } else {
+                        let known = &known[columns.place.get(at) as usize];
+                        (known.seen, known.aside)
+                    };
+                    members += (seen.is & inCrowd::MEMBER as u32) as usize
                 }
+                count.fetch_add(members, Relaxed);
             })
         }
     }
+    /// The frames have other numbers now.
+    pub fn forget(&mut self) {
+        self.filledIn = None
+    }
 
     pub fn count(&self) -> usize {
-        self.seen.iter().flatten().filter(|it| it.is & inCrowd::MEMBER as u32 != 0).count()
+        self.count.load(Relaxed)
     }
 
     /// Calls `each` for the units that stand so close to a place, beside their own size.
@@ -152,11 +189,9 @@ impl Crowd {
     }
 }
 
-fn see(w: &World, p: &PartitionManager, columns: &Columns, at: usize) -> (Seen, (Real, Real)) {
-    let it: Obj = w.at_place(columns.place.get(at) as usize);
+fn see(w: &World, p: &PartitionManager, it: Obj) -> Known {
     let standing = p.standing(it);
-    // Who has gone meanwhile has no place there any more.
-    if standing.crowd & inCrowd::MEMBER == 0 || columns.x.real(at).is_nan() || !w.isThere(it) {
+    if standing.crowd & inCrowd::MEMBER == 0 || !w.isThere(it) {
         return Default::default();
     }
     let obj = &w[it];
@@ -170,13 +205,9 @@ fn see(w: &World, p: &PartitionManager, columns: &Columns, at: usize) -> (Seen, 
     let getsOn = isOnWay && since(mine.nearestIn, GOING) + 1 > frame;
     let (goneX, goneY) = (gone.x * k, gone.y * k);
     let (goesX, goesY) = if getsOn { (mine.wishX, mine.wishY) } else { (goneX, goneY) };
+    let isAsked = mine.askedIn != 0 && since(mine.askedIn, 20) >= frame;
     let mut is = standing.crowd as u32;
-    for (bit, holds) in [
-        (DEAD, obj.isEffectivelyDead()),
-        (ON_WAY, isOnWay),
-        (ASKED, mine.askedIn != 0 && since(mine.askedIn, 20) >= frame),
-        (ASIDE, mine.aside != Aside::Stands),
-    ] {
+    for (bit, holds) in [(DEAD, obj.isEffectivelyDead()), (ON_WAY, isOnWay), (ASKED, isAsked), (ASIDE, mine.aside != Aside::Stands)] {
         is |= if holds { bit } else { 0 }
     }
     let heading = obj.getUnitDirectionVector2D();
@@ -201,7 +232,7 @@ fn see(w: &World, p: &PartitionManager, columns: &Columns, at: usize) -> (Seen, 
         crusher: standing.crusher,
         crushable: standing.crushable,
     };
-    (seen, (mine.asideX, mine.asideY))
+    Known { seen, aside: (mine.asideX, mine.asideY), isBrief: isOnWay || isAsked }
 }
 
 /// What the loops ask of those who count, side by side

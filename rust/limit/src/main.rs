@@ -137,7 +137,7 @@ fn play(words: &[String]) -> Result<(), String> {
         last = until / second
     }
     let sum = w.sums().iter().fold(0, |sum: u64, (_, it)| sum.rotate_left(7) ^ it);
-    println!("\n{:016x} is what can be seen", seen(&mut w));
+    println!("\n{:016x} is what can be seen", logic::seen(&mut w));
     println!("Not there yet: {}\n{sum:016x} is the state in frame {}", world::missing().join(", "), w.frame);
     Ok(())
 }
@@ -201,23 +201,6 @@ fn slotsOf(computers: usize, levels: &str) -> Result<String, String> {
 fn computers(w: &World) -> Vec<u8> {
     let list = w.the::<PlayerList>();
     (0u8..).zip(&list.m_players).filter(|(_, player)| w[**player].m_isSkirmishAI).map(|(i, _)| i).collect()
-}
-/// A sum over who is where and in which state, and who has how much: what does not ask how often anybody has had a turn
-fn seen(w: &mut World) -> u64 {
-    w.ask(|w| {
-        let mut sum = 0;
-        let mut add = |number: u32| sum = (sum ^ number as u64).wrapping_mul(0x100_0000_01b3).rotate_left(23);
-        let mut all: Vec<object::Obj> = w.the::<object::GameLogic>().objects.clone();
-        all.sort_unstable_by_key(|it| w.number(*it));
-        for it in all {
-            let pos = w[it].getPosition();
-            let [health, state] =
-                [Object::getActiveBody(w, it).map_or(0, |body| w[body].m_currentHealth.to_bits()), w[it].m_ai.map_or(0, |ai| w[ai].getCurrentStateID())];
-            [w.number(it), pos.x.to_bits(), pos.y.to_bits(), pos.z.to_bits(), health, state].into_iter().for_each(&mut add)
-        }
-        w.the::<PlayerList>().m_players.iter().for_each(|player| add(w[*player].m_money.countMoney()));
-        sum
-    })
 }
 /// Who is there at the end of these minutes
 fn standing(w: &mut World) -> String {

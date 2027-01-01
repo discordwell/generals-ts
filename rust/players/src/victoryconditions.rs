@@ -85,6 +85,12 @@ impl VictoryConditions {
             return;
         }
         let beaten = w.now(Idx::<Player>::default(), |w| {
+            if w.the::<VictoryConditions>().m_victoryConditions == VictoryType::VICTORY_NOBUILDINGS.0 {
+                for player in all.iter() {
+                    let player = w.the::<PlayerList>().getNthPlayer(player);
+                    Player::rememberBuilding(w, player, KindOfMaskType::of([KindOfType::KINDOF_MP_COUNT_FOR_VICTORY]))
+                }
+            }
             let mut beaten = Players::NONE;
             all.iter().for_each(|player| beaten.set(player, Self::hasSinglePlayerBeenDefeated(w, player)));
             // Check for a single winning alliance

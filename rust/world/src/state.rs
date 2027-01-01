@@ -136,6 +136,7 @@ impl World {
                 unsafe { (pool.info.take)(pool.at(place), from) }?
             }
         }
+        self.touched.all(self.numbers.len(), self.frame);
         self.ones.iter_mut().flatten().try_for_each(|entry| (entry.take)(&mut *entry.one, &mut part(from)?))
     }
     /// Between two frames: from now on the game has so many steps a second, and all that is in it lasts as long as before and is as fast (xfer/src/rate.rs). `rules` are the same ones, read for it.
@@ -153,6 +154,7 @@ impl World {
     }
     fn retime(&mut self, to: Retime) {
         self.frame = to.at(self.frame);
+        self.touched.all(self.numbers.len(), self.frame);
         self.updates.retime(Unit::Nothing, to);
         for pool in self.pools.iter_mut().flatten() {
             for place in (0..pool.owners.len()).filter(|place| pool.owners[*place] != 0) {

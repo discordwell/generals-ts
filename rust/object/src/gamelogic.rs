@@ -24,7 +24,7 @@ use math::basetype::Coord3D;
 use math::four::F32x4;
 use std::collections::BTreeMap;
 use text::AsciiString;
-use world::{Now, W};
+use world::{Now, W, World};
 use xfer::State;
 
 pub struct GameLogic {
@@ -54,6 +54,8 @@ pub struct GameLogic {
     /// By player, if somebody has counted it since it changed: scripts, computer players and each factory ask again and again. It can be worked out again at any time.
     pub m_counted: Vec<Option<Kinds>>,
     m_seers: Seers,
+    /// Who is disabled in some way, perhaps with some who are no more, or are it twice. None when nobody knows
+    pub m_disabled: Option<Vec<Obj>>,
 }
 /// All that think, where they are and how far they see, as it was when somebody asked for the first time in this frame: square by square of the map, side by side
 #[derive(Default)]
@@ -181,6 +183,7 @@ impl Default for GameLogic {
             isInLoadGame: false,
             m_counted: Vec::new(),
             m_seers: Seers::default(),
+            m_disabled: None,
         }
     }
 }
@@ -205,6 +208,7 @@ impl State for GameLogic {
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         self.m_seers = Seers::default();
+        self.m_disabled = None;
         self.m_counted.clear();
         self.objects.take(from)?;
         self.m_isScoringEnabled.take(from)?;
@@ -226,6 +230,23 @@ impl State for GameLogic {
         self.m_scriptHulkMaxLifetimeOverride.retime(xfer::Unit::Left, to);
         self.m_frameObjectsChangedTriggerAreas.retime(xfer::Unit::At, to);
         self.m_tunnelTrackerVector.retime(xfer::Unit::Nothing, to)
+    }
+}
+
+/// All who are disabled in some way, by their numbers
+pub fn whoIsDisabled(w: &mut World) -> Vec<Obj> {
+    let is = |it: &Obj| w.isThere(*it) && w[*it].m_disabledMask.any();
+    let logic = w.the::<GameLogic>();
+    let mut all: Vec<Obj> = logic.m_disabled.as_ref().unwrap_or(&logic.objects).iter().copied().filter(is).collect();
+    all.sort_unstable_by_key(|it| w.number(*it));
+    all.dedup();
+    w.the_mut::<GameLogic>().m_disabled = Some(all.clone());
+    all
+}
+/// Somebody has just been disabled.
+pub fn noteDisabled(w: &mut Now, it: Obj) {
+    if let Some(all) = &mut w.the_mut::<GameLogic>().m_disabled {
+        all.push(it)
     }
 }
 

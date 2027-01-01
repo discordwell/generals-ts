@@ -559,7 +559,7 @@ fn settingsOf(seed: u32, maps: &[(String, usize)], words: &Words) -> (String, Ve
     (start::withBalance(&text, words.get("balance")).unwrap_or_else(|error| panic!("{error}")), (0..people as u8).collect())
 }
 
-/// Each game is played by three machines: one thread, several from the end of every batch, and one that again and again goes on from the state of the first.
+/// Each game is played by three machines: one thread, several from the end of every batch, and one that again and again goes on from the state of the first. By Optimized on a fourth nobody dozes.
 fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let (text, slots) = settingsOf(seed, maps, words);
     let isOptimized = words.get("rules") != Some("original");
@@ -580,6 +580,9 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
     let played = catch_unwind(AssertUnwindSafe(|| {
         let (mut first, mut second, mut third) = (begin(1), begin(4), begin(1));
         second.world.backwards = true;
+        // Who counts his turns and who asks for the frame come to other halves when a second has another number of steps.
+        let mut fourth = (isOptimized && rates == u32::MAX).then(|| begin(1));
+        fourth.iter_mut().for_each(|it| it.world.isThorough = true);
         let mut people: Vec<u8> = first.seats().iter().filter_map(|it| it.number).collect();
         let mut computers = people.split_off(slots.len());
         let (dice, late) = (&mut Dice(seed as u64), &mut Dice(seed as u64 ^ 0x6c61_7465));
@@ -611,6 +614,9 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
             history.borrow_mut().words.append(&mut first.said());
             second.frame(&orders);
             third.frame(&orders);
+            if let Some(fourth) = &mut fourth {
+                fourth.frame(&orders);
+            }
             // All of the state takes longer to sum up than a step.
             if step % every > 2 && step % 10 != 0 {
                 continue;
@@ -623,6 +629,12 @@ fn one(seed: u32, maps: &[(String, usize)], words: &Words) -> bool {
                         println!("{seed}: step {step}: {fault}")
                     }
                 }
+            }
+            if let Some(fourth) = &mut fourth
+                && logic::seen(&mut fourth.world) != logic::seen(&mut first.world)
+            {
+                println!("{seed}: step {step}, another one when nobody dozes");
+                return false;
             }
             let sum = first.sum();
             for (other, what) in [(&second, "with four threads, from the end"), (&third, "from the state of the first")] {

@@ -137,6 +137,15 @@ impl PartitionManager {
     pub fn onTheMove(&self, set: usize) -> &Columns {
         &self.sets[set]
     }
+    /// Whether somebody lies at this place who is on the move, or could be, and stands on the map
+    #[inline(always)]
+    pub fn canMove(&self, place: usize) -> bool {
+        self.entries.get(place).is_some_and(|entry| (entry.load(Relaxed) as usize >> 29) < SETS / 2)
+    }
+    /// So many places there are.
+    pub fn places(&self) -> usize {
+        self.home.len()
+    }
     pub fn standing(&self, it: Obj) -> &Standing {
         &self.standing[it.place()]
     }
@@ -259,6 +268,12 @@ fn standingOf(w: &W, it: Obj) -> Standing {
         crowd: crowdKindOf(w, it),
         crusher: Object::getTemplate(w, it).m_crusherLevel,
         crushable: Object::getTemplate(w, it).m_crushableLevel,
+        collides: w[it]
+            .m_behaviors
+            .iter()
+            .enumerate()
+            .filter(|(_, module)| moduleClass(w, **module).onCollide.is_some())
+            .fold(0, |all, (i, _)| all | 1 << i.min(63)),
     }
 }
 

@@ -90,6 +90,8 @@ fields! {
         crowd: u8, state;
         crusher: u8, state;
         crushable: u8, state;
+        /// A bit for each of its modules, in their order, that has something to do when it touches somebody. The last bit stands for all from there on.
+        collides: u64, state;
     }
 }
 

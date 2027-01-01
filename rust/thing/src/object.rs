@@ -89,6 +89,9 @@ impl Object {
         w[this].m_shroudClearingRange.xfer(xfer)?;
         w[this].m_shroudRange.xfer(xfer)?;
         w[this].m_disabledMask.xfer(xfer)?;
+        if isLoading {
+            noteDisabled(w, this)
+        }
         w[this].m_singleUseCommandUsed.xfer(xfer)?;
         // The first game knows nobody who is awestruck, brainwashed or subdued.
         for (kind, frame) in w[this].m_disabledTillFrame.iter_mut().enumerate() {

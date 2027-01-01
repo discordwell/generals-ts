@@ -108,7 +108,7 @@ impl HackInternetAIUpdate {
             AIInterface::aiDoCommand(w, this.up(), &parms)
         }
         let sleep = AIUpdateInterface::update(w, this.up());
-        w.dozes(sleep)
+        w.dozes(if AIUpdateInterface::liesStill(w, this.up()) { UPDATE_SLEEP_FOREVER } else { sleep })
     }
     /// He has dozed instead of counting: from his next turn on so many are left.
     fn onTurnsEnd(w: &mut Now, this: Idx<Self>) {
