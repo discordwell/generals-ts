@@ -21,6 +21,16 @@ node tools/relay.ts update            gets the newest version, builds it and tri
   changed the service starts again as soon as there is no room.
 - **After a crash**, of a process, of all of it or of the machine, the service starts again within seconds, and the games that were running go on at the same frame. Each has a file in `build/relay/COMMIT/build/rooms` as long as it runs, with the names of its players and no address, which only this user can read.
   An older version comes back for its own games. Rooms between two games stand again too, for an hour. Beside each game lie the states of its last five minutes, when its engine can give them. Games with which a process ends three times as soon as it has started are given up, and files of more than a day are deleted.
+- **A second relay** goes on with the rooms when the machine of the first one dies. Both run the same version, each on a machine of its own, and have the same file with 32 letters or more that nobody can guess:
+
+  ```
+  node tools/relay.ts 8080 --proxy --key=FILE --first=https://A      at B, which is started first
+  node tools/relay.ts 8080 --proxy --key=FILE --second=https://B     at A, whose links are given away
+  ```
+
+  All that A writes down of its rooms goes to B as well ([tools/relay/twin.ts](../tools/relay/twin.ts)). A page of A knows B, and when nothing has come from A for three seconds it knocks there too. B lets nobody in as long as it hears from A itself; then the rooms stand again at B as soon as more than half of those who were in them have knocked,
+  or one of them after 20 seconds: with three players the game went on after some 4 seconds. An A that comes again asks B first and gives way. Whoever loads his page anew meanwhile gets it from his own browser ([tools/relay/keeper.js](../tools/relay/keeper.js)), at the same address and with all that he had chosen, and what it lacks from B. That needs `https`.
+  Whoever opens the link for the first time needs one with the address of B, and "Copy link" gives that then. Machines that play matches with Anti-maphack are named to both relays, with the same key.
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.
   An `update` that finds a relay which does not answer changes nothing and ends with an error.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.

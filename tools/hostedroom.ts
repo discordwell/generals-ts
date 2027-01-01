@@ -3,24 +3,29 @@
  *
  *   node tools/hostedroom.ts <folder of Zero Hour, with Generals in ZH_Generals> [--matches 2] [--minutes 2]
  *
+ * --twins          the page comes from two relays that stand by for each other, as players get it from a service (tools/relay/twin.ts). The first one is killed in the middle of the first match and stays dead: the match goes on,
+ *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --program FILE   the host, built before. Without it this builds it
  * --pictures       draws, and keeps a picture of each place in --out .audit/hostedroom. Without it nothing is drawn
  */
 import { type ChildProcess, spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
+import { once } from 'node:events'
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { parseArgs } from 'node:util'
 import { withOurMaps } from '../judge/ourmaps.ts'
+import { findGames } from '../src/browser/page/folders.ts'
 import { BEST } from '../src/browser/page/settings.ts'
 import { makeEyes } from './eyes.ts'
-import { serve } from './page.ts'
+import { shareFiles } from './host/files.ts'
+import { filesIn, serve, writeDist } from './page.ts'
 import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hostedroom' },
+  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -45,7 +50,7 @@ declare const guest: import('../src/guest/match.ts').GuestMatch | null
 class Player {
   readonly game: Game
   readonly robot: Robot
-  private readonly name: string
+  readonly name: string
   constructor(game: Game, name: string) {
     this.game = game
     this.robot = new Robot(game)
@@ -88,13 +93,32 @@ class Player {
     await robot.press('ScoreScreen.wnd:ButtonOk', 20)
   }
 }
+interface Served { address: string; ticket: string; kill(): void; end(): void }
+/** The page as players get it, from two relays. The second one has another origin, as in life. */
+async function serveByTwins(): Promise<Served> {
+  const dist = join(out, 'page'), ports = [port + 1000, port + 1001], [first, second] = [`http://localhost:${ports[0]}`, `http://127.0.0.1:${ports[1]}`]
+  await writeDist(dist, true, undefined, true)
+  const share = await shareFiles(findGames(filesIn(resolve(folder))), first!)
+  const start = async (which: number, ...words: string[]): Promise<ChildProcess> => {
+    const relay = spawn(process.execPath, [join(root, 'tools/evening/rooms.ts'), dist, String(ports[which]), join(out, `rooms-${which}-${port}`), `ws://127.0.0.1:${port}`, join(out, 'key'), ...words], { stdio: ['ignore', 'pipe', 'inherit'] })
+    createInterface(relay.stdout!).on('line', line => console.log(`[relay ${which + 1}] ${line}`))
+    await once(relay.stdout!, 'data')
+    return relay
+  }
+  const two = await start(1, `first=${first}`), one = await start(0, `second=${second}`, `files=${share.address}`)
+  return { address: `${first}/`, ticket: share.ticket(true), kill: () => void one.kill('SIGKILL'), end: () => void (one.kill('SIGKILL'), two.kill('SIGKILL'), share.close()) }
+}
+async function serveHere(): Promise<Served> {
+  const { address, ticket, server } = await serve(0, resolve(folder))
+  return { address, ticket, kill() {}, end: () => void server.close() }
+}
 Object.assign(process.env, { MACHINES: `ws://127.0.0.1:${port}`, MACHINES_KEY: key })
-const { address, ticket, server } = await serve(0, resolve(folder))
+const { address, ticket, kill, end } = values.twins ? await serveByTwins() : await serveHere()
 const players: Player[] = []
 try {
   for (const name of ['host', 'guest']) {
     const code = players[0] ? await players[0].game.ask(() => Engine.G.TheLAN!.m_lobby.room!.code) : ''
-    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
+    const game = await openGame(folder, { width, height, link: `${address}${code}#${ticket}`, words: ['-noshellmap', '-quickstart'], settings: { ...BEST, graphics: 'original' }, isCardIdle: !values.pictures, isByHand: values.twins, onMessage: text => { if (!/swiftshader|GPU stall/i.test(text)) console.log(`[${name}'s page] ${text.slice(0, 600)}`) } })
     const player = new Player(game, name)
     await player.until('the menu', () => game.ask(() => typeof Engine !== 'undefined' && (Engine.G.TheShell?.isShellActive() ?? false)), 120)
     await game.evaluate(`void (self.eyes = (${makeEyes})())`)
@@ -108,8 +132,22 @@ try {
   await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
   console.log('the box Anti-maphack is ticked, and both see it')
   for (let match = 1; match <= Number(values.matches); match++) {
+    const dies = match === 1 && values.twins ? setTimeout(() => {
+      kill()
+      console.log('the first relay is dead')
+    }, Number(values.minutes) * 30_000 + 60_000) : undefined
     await Promise.all([first.play(match, 1 + match, false), second.play(match, 2 + match, true)])
+    clearTimeout(dies)
     for (const player of players) for (const [what, { count, first }] of player.robot.faults) player.say(`${count} times: ${what} (first: ${first})`)
+  }
+  if (values.twins) {
+    for (const { game, name } of players) if (!(await game.page.getByText('New guests need another link').isVisible()) === (name === 'host')) throw new Error(`${name}: who reads that there is another link?`)
+    const { page } = second.game, isThere = (): Promise<boolean> => first.game.ask(() => Engine.G.TheLAN!.m_lobby.room!.seats[1]!.isHere)
+    await page.reload()
+    await first.until('the guest gone', async () => !(await isThere()), 20)
+    await page.locator('#play').click({ timeout: 10_000 }).catch(() => {}) // Mostly he is on his way by himself.
+    await first.until('the guest back', isThere, 120)
+    console.log('the guest has loaded his page again from a dead relay, and is back in his place')
   }
   console.log('yes: all matches were played to the score, in one room')
 } catch (error) {
@@ -119,6 +157,6 @@ try {
 } finally {
   await Promise.all(players.map(({ game }) => game.close().catch(() => {})))
   host.kill()
-  server.close()
+  end()
 }
 process.exit()

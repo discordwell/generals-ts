@@ -28,7 +28,9 @@ async function keep(answer) {
 async function start(request) {
   const answer = await inTime(request)
   if (!answer) return (await kept()) ?? Response.error()
-  await keep(answer.clone())
+  // No second one stands by any more: this has done its work.
+  if (answer.ok && !answer.headers.get('content-security-policy')?.includes(SECOND)) await Promise.all([caches.delete(KEPT), self.registration.unregister()])
+  else await keep(answer.clone())
   return answer
 }
 async function file(request, { pathname, search }) {

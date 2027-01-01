@@ -21,6 +21,8 @@ declare const RELAY: boolean
 /** What the worker needs for its line. */
 export interface Rooms {
   address: string
+  /** Where another relay stands by, which goes on with the rooms when this one is dead (tools/relay/twin.ts): https://... or ''. */
+  second: string
   /** Of the link with which this page was opened, or ''. */
   code: string
   /** With it a player comes back to his place, also from another page. */
@@ -111,6 +113,10 @@ export async function lastRoom(): Promise<string> {
   return token === undefined || await isHeld(token) ? '' : last
 }
 
+const SECOND = RELAY ? document.querySelector<HTMLMetaElement>('meta[name=second]')?.content ?? '' : ''
+/** The room has gone on there. */
+let isAtSecond = false
+
 let token: Promise<string> | null = null
 /** Null on a page without a relay. */
 export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | null> {
@@ -118,12 +124,14 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   const code = codeOfLink()
   const hex = await (token ??= tokenFor(code))
   ofTab.set('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
+  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
 /** What the worker says of the room. The code is '' outside. */
 export interface InRoom {
   code: string
+  /** The first relay is dead, and the room is at the second one. */
+  isAtSecond: boolean
   isPlaying: boolean
   /** Milliseconds from an order of this player to the frame in which it counts. */
   delay: number
@@ -224,7 +232,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 export async function linkForOthers(): Promise<string> {
   const { origin, hostname, search, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
-  return `${answer && answer.ok ? await answer.text() : origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
+  return `${answer && answer.ok ? await answer.text() : isAtSecond ? SECOND : origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
 }
 
 /** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */
@@ -356,6 +364,14 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
     if (lines.some((line, i) => slow.children[i] !== line) || slow.children.length !== lines.length) slow.replaceChildren(...lines)
     for (const [key, line] of slowOnes) if (!lines.includes(line)) slowOnes.delete(key)
   }
+  const moved = document.createElement('span')
+  moved.className = 'slow'
+  moved.hidden = true
+  moved.append('The first server is gone. New guests need another link.', button('Copy it', async () => {
+    await copyText(linkForOthers())
+    moved.hidden = true
+    canvas.focus()
+  }))
   const without = document.createElement('span')
   without.className = 'own'
   const wait = waitChoice(chosen => {
@@ -420,10 +436,10 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   copy.hidden = distance.hidden = bar.hidden = watching.hidden = slow.hidden = without.hidden = wait.element.hidden = online.hidden = tournament.hidden = hosted.hidden = counts.hidden = true
   plate.prepend(tournament)
   plate.append(counts, wait.element, watching, hide)
-  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, slow, without, lookingOn)
+  corner.lastElementChild!.before(hosted, online, distance, copy, people.element, moved, slow, without, lookingOn)
   canvas.after(bar)
 
-  let now: InRoom = { code: '', isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
+  let now: InRoom = { code: '', isAtSecond: false, isPlaying: false, delay: 0, behind: null, watch: 0, wait: null, players: 0, isHost: false, isListed: null, isHosted: null, isMany: false, canHaveMany: false, gone: [], slow: [], without: '', back: null, isDown: false, canLookOn: false, isLate: 0 }
   const showTournament = (): void => {
     tournament.hidden = wait.element.hidden || rules.now === null
     cup.checked = rules.now !== null && rules.now.proRules !== '' && now.wait !== null && isSameWaiting(now.wait, TOURNAMENT) && now.watch === LATE
@@ -435,6 +451,8 @@ export function watchRoom(link: Link, canvas: HTMLElement, corner: HTMLElement, 
   link.on<InRoom>('room', async said => {
     const { code } = now
     showSlow(said.slow.filter(({ slot }) => !said.gone.some(other => other.slot === slot))) // Who is waited for stands at the upper edge already.
+    isAtSecond = said.isAtSecond
+    if (said.isHost && isAtSecond !== now.isAtSecond) moved.hidden = !isAtSecond
     without.hidden = said.without === ''
     without.textContent = said.without
     now = said

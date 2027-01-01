@@ -24,6 +24,7 @@ import { JOURNAL, RunningFile } from '../storage.ts'
 import { KeptFiles } from '../stored.ts'
 import { Client } from '../../net/client.ts'
 import { abreast } from '../../net/abreast.ts'
+import { Ways } from '../../net/either.ts'
 import { Looker } from '../../net/looker.ts'
 import { webSocket } from '../../net/websocket.ts'
 import type { StoredFiles } from '../../engine/storedfiles.ts'
@@ -408,11 +409,12 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
-  LANRoomFile.enter = (code, name) => new Client({ connect: abreast(lineOf(code)), code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
+  const waysTo = (code: string): string[] => [lineOf(code), ...(rooms.second ? [rooms.second.replace(/^http/, 'ws') + new URL(lineOf(code)).pathname] : [])]
+  LANRoomFile.enter = (code, name) => new Client({ connect: (ways = new Ways(waysTo(code).map(abreast))).connect, code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
     const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere
     guest?.end()
-    const own = guest = GuestMatch.at([lineOf(G.TheLAN!.m_lobby.room!.code).replace(/line$/, `play/${match}`)], ticket, runDue, room, aside)
+    const own = guest = GuestMatch.at(waysTo(G.TheLAN!.m_lobby.room!.code).map(way => way.replace(/line$/, `play/${match}`)), ticket, runDue, room, aside)
     own.before = usual
     besideMatch(own)
     running.m_logicElsewhere = own.logic
@@ -423,13 +425,14 @@ function openLines(rooms: Rooms): void {
       many = null
       running.m_logicElsewhere = usual
     }
-    if (DEVELOPMENT) Object.assign(self, { guest: own })
+    if (EYES) Object.assign(self, { guest: own })
   }
   LANRoomFile.endMatch = () => guest?.end()
   LANRoomFile.look = hasList ? () => new Looker(webSocket(address.replace(/line$/, 'rooms'))) : null
 }
 const manySeats = new ManySeats(link)
 let hasMachines = false
+let ways: Ways | null = null
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
 let isBehind = false
@@ -442,7 +445,7 @@ function tellRoom(): void {
   const isPlaying = G.TheLAN?.GetMyGame().isGameInProgress() ?? false
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const now: InRoom = {
-    code: room?.code ?? '', isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
+    code: room?.code ?? '', isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host,
     isListed: room && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany(),
