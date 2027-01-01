@@ -10,8 +10,9 @@ use crate::enhance_fewer::{Surface, fewer};
 use crate::enhance_shapes::{LEVELS, OFF};
 use crate::format::{Hidden, Plain, rows};
 use crate::gl;
-use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, Vertex};
+use crate::model::{FADES, GLOWS, Geometry, HANGS, Model, TREADS, Vertex};
 use crate::pose::{NO_BONE, Vector};
+use crate::shadow::rims;
 use crate::store::Growing;
 
 /// The first level that is ours, how many there are of them, and how many of all
@@ -93,6 +94,24 @@ impl<'a> Words<'a> {
     }
 }
 
+impl Words<'_> {
+    /// The walls that these triangles throw: each part by itself for each bone, as the game's meshes do. What hangs on several bones throws none, as there.
+    fn shade(&self, triangles: &[(u32, [u32; 3])], corners: &[Corner], geometry: &mut Geometry) {
+        let mut stiff: BTreeMap<(u32, u16), Vec<u32>> = BTreeMap::new();
+        for (_, t) in triangles {
+            let of = |corner: u32| (self.parts[corner as usize], corners[corner as usize].vertex.bone);
+            if t.iter().all(|&corner| self.weights[corner as usize][0] == 255 && of(corner) == of(t[0])) {
+                stiff.entry(of(t[0])).or_default().extend(t);
+            }
+        }
+        let places: Vec<Vector> = corners.iter().map(|corner| corner.vertex.place).collect();
+        for ((part, bone), triangles) in stiff {
+            let top = triangles.iter().map(|&corner| self.places[corner as usize][2]).fold(f32::MIN, |top, z| if z > top { z } else { top });
+            rims(&places, &triangles, bone as u32 | part << 16, top, &mut geometry.rims);
+        }
+    }
+}
+
 /// A corner that goes with up to four bones, and lies on each of them
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug)]
@@ -112,6 +131,8 @@ struct Own {
     /// For each level, by the materials and then of all
     spans: [Vec<Span>; FEWER],
     whole: [Span; FEWER],
+    /// The walls of its shadow among those of all models, with what is left of the game's
+    walls: [Span; FEWER],
     errors: [f32; FEWER],
     /// What is left of each batch of the game's model, among the corners of all models
     kept: Vec<Span>,
@@ -163,7 +184,14 @@ impl Ours {
                 *seen = at as u16;
             }
         }
-        let is_skin = model.batches.iter().any(|batch| geometry.vertices[geometry.indices[batch.first as usize] as usize].marks & HANGS != 0);
+        // What takes the place of a track moves as one, and what takes that of a skin has the light of one.
+        let mut marks = [0; 256];
+        for batch in &model.batches {
+            for &corner in &geometry.indices[batch.first as usize..(batch.first + batch.count) as usize] {
+                let Vertex { mesh, marks: theirs, .. } = geometry.vertices[corner as usize];
+                marks[mesh as usize] |= theirs & (HANGS | TREADS[0] | TREADS[1]);
+            }
+        }
         let mut corners = Vec::with_capacity(own.places.len());
         for v in 0..own.places.len() {
             let [one, others @ ..] = std::array::from_fn::<_, 4, _>(|k| {
@@ -182,7 +210,7 @@ impl Ours {
                     diffuse: [255; 4],
                     ambient: [255; 3],
                     mesh: own.parts[v] as u8,
-                    marks: FADES | GLOWS | if is_skin { HANGS } else { 0 },
+                    marks: FADES | GLOWS | marks[own.parts[v] as u8 as usize],
                     ..Vertex::default()
                 },
                 ..Corner::default()
@@ -212,7 +240,22 @@ impl Ours {
         let all = (0..own.corners.len() as u32 / 3).map(|t| (t, [0, 1, 2].map(|k| own.corners[3 * t as usize + k]))).collect();
         levels.push((all, 0.0));
         levels.extend(fewer(&Surface { places: own.places, apart: &apart }, own.corners, &goals[1..]).into_iter().map(|level| (level.triangles, level.error)));
-        let mut made = Own { materials: own.materials.to_vec(), spans: Default::default(), whole: Default::default(), errors: [0.0; FEWER], kept: Vec::new() };
+        let mut made = Own {
+            materials: own.materials.to_vec(),
+            spans: Default::default(),
+            whole: Default::default(),
+            walls: Default::default(),
+            errors: [0.0; FEWER],
+            kept: Vec::new(),
+        };
+        let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
+        let range = |(first, count): Span| first as usize..(first + count) as usize;
+        let walls: Vec<u32> = geometry.rims.1[range(model.walls)]
+            .chunks_exact(3)
+            .filter(|t| !is_gone((geometry.rims.0[t[0] as usize].bone >> 16) as u8))
+            .flatten()
+            .copied()
+            .collect();
         for (level, (triangles, error)) in levels.into_iter().enumerate() {
             let begin = self.indices.len() as u32;
             let (mut at, mut until) = (0, 0);
@@ -227,15 +270,24 @@ impl Ours {
             }
             made.whole[level] = (begin, self.indices.len() as u32 - begin);
             made.errors[level] = error;
+
+            let begin = geometry.rims.1.len() as u32;
+            geometry.rims.1.extend_from_slice(&walls);
+            if model.walls.1 > 0 {
+                own.shade(&triangles, &corners, geometry);
+            }
+            made.walls[level] = (begin, geometry.rims.1.len() as u32 - begin);
         }
 
         // What of the game's model stays beside ours
-        let is_gone = |part: u8| own.gone.get(part as usize / 32).is_some_and(|bits| bits >> (part % 32) & 1 != 0);
         for batch in &model.batches {
-            let range = batch.first as usize..(batch.first + batch.count) as usize;
             let begin = geometry.indices.len();
-            let left: Vec<u32> =
-                geometry.indices[range].chunks_exact(3).filter(|t| !is_gone(geometry.vertices[t[0] as usize].mesh)).flatten().copied().collect();
+            let left: Vec<u32> = geometry.indices[range((batch.first, batch.count))]
+                .chunks_exact(3)
+                .filter(|t| !is_gone(geometry.vertices[t[0] as usize].mesh))
+                .flatten()
+                .copied()
+                .collect();
             made.kept.push(if left.len() == batch.count as usize { (batch.first, batch.count) } else { (begin as u32, left.len() as u32) });
             if left.len() < batch.count as usize {
                 geometry.indices.extend(left);
@@ -257,6 +309,10 @@ impl Ours {
     /// What is left of a batch of the game's model
     pub fn kept(&self, model: usize, batch: usize) -> Span {
         self.known.get(&model).map_or((0, 0), |own| own.kept[batch])
+    }
+    /// The walls of its shadow
+    pub fn walls(&self, model: usize, level: usize) -> Span {
+        self.known.get(&model).map_or((0, 0), |own| own.walls[level - OURS])
     }
     /// Each material and its corners
     pub fn parts(&self, model: usize, level: usize) -> impl Iterator<Item = (Material, Span)> + use<> {

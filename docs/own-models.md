@@ -31,6 +31,9 @@ Whoever makes one begins with the skeleton of the game's:
 
 writes the bones at rest, the game's mesh as a pattern, and all its movements, and says which parts are hidden, which flash and where shots start. **That file is made out of Electronic Arts' work and stays at home.**
 
+In Blender: 30 frames a second before the file comes in, as the game's movements have them. The armature stands on "Rest Position" while one models and hangs things on bones, or they hang where a movement has the bone just then. To see it move, back to
+"Pose Position", and choose one of the actions. At the end only the armature and one's own objects are selected, and the exporter has "Selected Objects" on and "Animation" off.
+
 When it is done,
 
     node tools/models/check.ts FILE.glb FOLDER
@@ -47,4 +50,5 @@ with the models in a folder of one's own instead of those of the repository.
 - In the crate (`rust/draw/src/enhance_own.rs`) ours are further levels of the same model, as the rounder shapes are: a unit gets ours when step 1 of the shapes is on, with as few faces as do for its size in the picture. `enhance_fewer.rs` takes edges
   away when the file comes, those first that are flattest, and keeps seams, borders and joints. What of the game's model stays, its flash for example, is drawn as before.
 - A corner lies four times in the buffer, as each of its bones has it. So the shader needs nothing but the bones as they are now.
-- What the unit throws on the ground is the game's: the dark spot below a soldier, the shadow of the game's own mesh for anything else.
+- A soldier has the game's dark spot below him. Of anything else each part that hangs on one bone throws the shadow of our shape.
+- What takes the place of a track moves as the track does: its picture goes along its width, once round for each time that the game's does.

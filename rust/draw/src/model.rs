@@ -52,7 +52,7 @@ pub struct Vertex {
 /// The light falls on the player's colour and not on that of the material.
 const HOUSE: u8 = 1;
 /// Its texture moves with the left or the right track.
-const TREADS: [u8; 2] = [2, 4];
+pub const TREADS: [u8; 2] = [2, 4];
 /// The texture is what the surface mirrors.
 const MIRRORS: u8 = 8;
 /// How far one sees through it is what its unit says, if that can be seen through, and else what the material says. (`DX8TextureCategoryClass::Render_Override`)

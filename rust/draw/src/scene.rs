@@ -621,7 +621,11 @@ impl Scene {
                 let run = self.casters[number].of(level);
                 let kind = self.frames.groups[number].model;
                 let model = &self.models[kind];
-                let (first, count) = if is_round { self.shapes.walls(kind, level) } else { model.walls };
+                let (first, count) = match level {
+                    0 => model.walls,
+                    OURS.. => self.ours.walls(kind, level),
+                    _ => self.shapes.walls(kind, level),
+                };
                 if run.count == 0 || count == 0 {
                     continue;
                 }
@@ -749,7 +753,7 @@ impl Scene {
         }
     }
 
-    /// Units in one colour, a call for each group
+    /// Units in one colour, a call for each group. Where that is their heat, each has the game's shape: its faces add up, and more of them would be brighter.
     fn draw_shapes(&mut self, traits: u32, run_of: impl Fn(&Scene, usize) -> Runs) {
         gl::enable(gl::CULL_FACE);
         if self.light.is_open {
@@ -760,10 +764,11 @@ impl Scene {
             let kind = self.frames.groups[number].model;
             let model = &self.models[kind];
             let traits = traits | if model.is_controlled { CONTROLLED } else { 0 } | if self.is_glowing { GLOWS } else { 0 };
-            if runs.theirs().count > 0 {
-                self.draw_shape(traits, model.shape, runs.theirs());
+            let (theirs, first) = if traits & SILHOUETTE != 0 { (runs.theirs(), OURS) } else { (runs.all(), ALL) };
+            if theirs.count > 0 {
+                self.draw_shape(traits, model.shape, theirs);
             }
-            for level in (OURS..ALL).filter(|&level| runs.counts[level] > 0) {
+            for level in (first..ALL).filter(|&level| runs.counts[level] > 0) {
                 self.draw_shape(traits | shader::OURS, self.ours.whole(kind, level), runs.of(level));
                 for batch in 0..self.models[kind].batches.len() {
                     if self.models[kind].batches[batch].look.is_shape {

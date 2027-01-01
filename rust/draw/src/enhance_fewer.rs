@@ -1,8 +1,6 @@
 //! The same surface with fewer and fewer faces, for what is far away (Garland and Heckbert, 1997, with the rules of their followers for seams). Edges are folded up into one of their ends, those first that lie flattest, so each corner
 //! that is left is one of the old ones, and all levels share their corners.
 
-use std::collections::BTreeMap;
-
 use crate::pose::{Vector, cross, dot};
 use crate::shadow::same_places;
 
@@ -46,6 +44,28 @@ fn length(a: Vector) -> f32 {
     dot(a, a).sqrt()
 }
 
+struct Edge {
+    points: [u32; 2],
+    /// Its corners in one of the triangles that meet there
+    ends: [u32; 2],
+    sides: u32,
+}
+
+/// The triangles around each point, one behind the other
+struct Around {
+    first: Vec<u32>,
+    all: Vec<u32>,
+}
+impl Around {
+    fn of(&self, point: u32) -> &[u32] {
+        &self.all[self.first[point as usize] as usize..self.first[point as usize + 1] as usize]
+    }
+}
+
+fn name_in(renamed: &[[u32; 2]], corner: u32) -> Option<u32> {
+    renamed.iter().find(|pair| pair[0] == corner).map(|pair| pair[1])
+}
+
 pub struct Surface<'a> {
     /// Corners with the same place belong together, whatever else differs in them.
     pub places: &'a [Vector],
@@ -73,18 +93,24 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
 
     let mut planes = vec![Planes::default(); points];
     let edges_of = |triangles: &[(u32, [u32; 3])]| {
-        let mut edges: BTreeMap<(u32, u32), (u32, [u32; 2])> = BTreeMap::new();
+        let mut edges: Vec<Edge> = Vec::with_capacity(3 * triangles.len());
         for (_, t) in triangles {
             for k in 0..3 {
                 let (a, b) = (t[k], t[(k + 1) % 3]);
-                let (key, ends) = if point(a) < point(b) { ((point(a), point(b)), [a, b]) } else { ((point(b), point(a)), [b, a]) };
-                let edge = edges.entry(key).or_insert((0, ends));
-                edge.0 += 1;
+                let ends = if point(a) < point(b) { [a, b] } else { [b, a] };
+                edges.push(Edge { points: ends.map(point), ends, sides: 1 });
             }
         }
+        edges.sort_unstable_by_key(|edge| (edge.points, edge.ends));
+        edges.dedup_by(|next, edge| {
+            let is_same = next.points == edge.points;
+            edge.sides += is_same as u32;
+            is_same
+        });
         edges
     };
     let edges = edges_of(&triangles);
+    let is_open = |a: u32, b: u32| edges.binary_search_by_key(&[a.min(b), a.max(b)], |edge| edge.points).is_ok_and(|at| edges[at].sides == 1);
     for (_, t) in &triangles {
         let normal = normal_of(*t);
         let twice = length(normal);
@@ -98,7 +124,7 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
         // A wall on each open border keeps it where it is.
         for k in 0..3 {
             let (a, b) = (point(t[k]), point(t[(k + 1) % 3]));
-            if edges[&(a.min(b), a.max(b))].0 == 1 {
+            if is_open(a, b) {
                 let along = minus(place_of[b as usize], place_of[a as usize]);
                 let wall = cross(along, normal);
                 let size = length(wall);
@@ -116,22 +142,32 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
             let before = triangles.len();
             let edges = edges_of(&triangles);
             // The triangles of each point
-            let mut around: Vec<Vec<u32>> = vec![Vec::new(); points];
+            let mut around = Around { first: vec![0; points + 1], all: vec![0; 3 * triangles.len()] };
+            triangles.iter().flat_map(|(_, t)| t).for_each(|&corner| around.first[point(corner) as usize] += 1);
+            let mut sum = 0;
+            for first in &mut around.first {
+                sum += *first;
+                *first = sum;
+            }
             for (at, (_, t)) in triangles.iter().enumerate() {
-                t.iter().for_each(|&corner| around[point(corner) as usize].push(at as u32));
+                for &corner in t {
+                    let first = &mut around.first[point(corner) as usize];
+                    *first -= 1;
+                    around.all[*first as usize] = at as u32;
+                }
             }
             let mut is_border = vec![false; points];
             // How differently the others around a point go with their bones: without it a joint would spread as far as they are
             let mut joint = vec![0.0_f32; points];
-            for (&(a, b), &(sides, ends)) in &edges {
+            for &Edge { points, ends, sides } in &edges {
                 let apart = apart(ends[0], ends[1]);
-                for point in [a as usize, b as usize] {
+                for point in points.map(|point| point as usize) {
                     is_border[point] |= sides != 2;
                     joint[point] = if apart > joint[point] { apart } else { joint[point] };
                 }
             }
             let mut folds: Vec<(f32, u32, u32)> = Vec::with_capacity(edges.len());
-            for (&(a, b), &(sides, _)) in &edges {
+            for &Edge { points: [a, b], sides, .. } in &edges {
                 let way = 0.5 * length(minus(place_of[a as usize], place_of[b as usize]));
                 let cheaper = [(a, b), (b, a)]
                     .into_iter()
@@ -156,17 +192,17 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
                 if is_touched[from as usize] || is_touched[to as usize] {
                     continue;
                 }
-                let Some(renamed) = can_fold(&triangles, &around, &point, places, from, to) else { continue };
-                for &at in &around[from as usize] {
+                let Some((renamed, between)) = can_fold(&triangles, &around, &point, places, from, to) else { continue };
+                for &at in around.of(from) {
                     for corner in &mut triangles[at as usize].1 {
                         is_touched[point(*corner) as usize] = true;
                         if point(*corner) == from {
-                            *corner = renamed[corner];
+                            *corner = name_in(&renamed, *corner).unwrap_or(*corner);
                         }
                     }
                 }
                 is_touched[to as usize] = true;
-                left -= edges[&(from.min(to), from.max(to))].0 as usize;
+                left -= between;
                 let moved = planes[from as usize];
                 planes[to as usize].add(&moved);
                 error = if cost.sqrt() > error { cost.sqrt() } else { error };
@@ -184,35 +220,37 @@ pub fn fewer(surface: &Surface, corners: &[u32], goals: &[usize]) -> Vec<Fewer> 
 /// Which corner takes the place of which when the edge goes up into `to`. None if it would tear a seam, turn a face over or leave two faces lying on each other.
 fn can_fold(
     triangles: &[(u32, [u32; 3])],
-    around: &[Vec<u32>],
+    around: &Around,
     point: &impl Fn(u32) -> u32,
     places: &[Vector],
     from: u32,
     to: u32,
-) -> Option<BTreeMap<u32, u32>> {
-    let mut renamed = BTreeMap::new();
+) -> Option<(Vec<[u32; 2]>, usize)> {
+    let mut renamed: Vec<[u32; 2]> = Vec::new();
     let (mut between, mut beside) = (0, Vec::new());
-    for &at in &around[from as usize] {
+    for &at in around.of(from) {
         let t = triangles[at as usize].1;
         let corner_at = |wanted: u32| t.into_iter().find(|&corner| point(corner) == wanted);
         beside.extend(t.map(point));
         if let (Some(old), Some(new)) = (corner_at(from), corner_at(to)) {
             between += 1;
-            if *renamed.entry(old).or_insert(new) != new {
-                return None;
+            match name_in(&renamed, old) {
+                None => renamed.push([old, new]),
+                Some(one) if one != new => return None,
+                _ => {}
             }
         }
     }
     beside.sort_unstable();
     beside.dedup();
-    let mut theirs: Vec<u32> = around[to as usize].iter().flat_map(|&at| triangles[at as usize].1.map(point)).collect();
+    let mut theirs: Vec<u32> = around.of(to).iter().flat_map(|&at| triangles[at as usize].1.map(point)).collect();
     theirs.sort_unstable();
     theirs.dedup();
     let shared = beside.iter().filter(|&&one| one != from && one != to && theirs.binary_search(&one).is_ok()).count();
     if shared != between {
         return None;
     }
-    for &at in &around[from as usize] {
+    for &at in around.of(from) {
         let t = triangles[at as usize].1;
         if t.iter().any(|&corner| point(corner) == to) {
             continue;
@@ -221,7 +259,7 @@ fn can_fold(
         let mut moved = t;
         for corner in &mut moved {
             if point(*corner) == from {
-                *corner = *renamed.get(corner)?;
+                *corner = name_in(&renamed, *corner)?;
             }
         }
         let (old, new) = (normal(t), normal(moved));
@@ -229,11 +267,13 @@ fn can_fold(
             return None;
         }
     }
-    Some(renamed)
+    Some((renamed, between))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use super::*;
 
     /// A ball of so many rings, with a seam from pole to pole as an unfolding has it

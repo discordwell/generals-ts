@@ -32,9 +32,8 @@ export class OwnModels {
     for (const [address, ready] of this.files) if (ready?.textures.some(texture => !this.gl.isTexture(texture))) this.files.delete(address)
   }
 
-  /** Between two pictures: what has come goes to the crate. True if there was something. */
+  /** Between two pictures: what has come goes to the crate, one model at a time, since it takes some milliseconds (enhance_fewer.rs). True if there was something. */
   look(drawing: Drawing): boolean {
-    let isNew = false
     for (let i = 0; i < this.wishes.length; i++) {
       const { number, wish } = this.wishes[i]!, ready = this.files.get(wish.address)
       if (ready === undefined) void this.fetch(wish.address)
@@ -43,12 +42,12 @@ export class OwnModels {
       try {
         const skins = this.skinsOf(ready, drawing)
         if (!drawing.setOwn(number, fitOwnModel(ready.model, wish, skins))) throw new Error('It does not fit on the bones.')
-        isNew = true
+        return true
       } catch (error) {
         console.warn(`${wish.address} is not shown: ${(error as Error).message}`)
       }
     }
-    return isNew
+    return false
   }
 
   private async fetch(address: string): Promise<void> {

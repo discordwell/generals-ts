@@ -1,8 +1,8 @@
 // What is wrong with a model of our own (docs/own-models.md), in words, and how it looks beside the game's in whose place it stands: near by and from where one plays, in each of the game's movements, in two armies' colours.
 //
-//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324]
+//   node tools/models/check.ts FILE.glb FOLDER [--out build/models] [--enhance 324] [--looks]
 //
-// FOLDER holds Generals and Zero Hour. The pictures show the game's own model too, so they stay at home.
+// FOLDER holds Generals and Zero Hour. --looks: also chosen, half seen, found while it hides, and behind something. The pictures show the game's own model too, so they stay at home.
 
 import { build } from 'esbuild'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -16,12 +16,12 @@ import { Glb } from '../../src/formats/glb.ts'
 import { fitOwnModel, type OwnModel, plainName, readOwnModel } from '../../src/formats/ownmodel.ts'
 import type { Skin } from '../../src/rust/drawing.ts'
 import { enhanceFrom } from '../../src/rust/enhance.ts'
-import { FrameWriter, Intake } from '../draw/intake.ts'
+import { FrameWriter, Intake, type UnitLook } from '../draw/intake.ts'
 import { built } from '../rust/built.ts'
 import { add, type GameModel, isOf, modelOf, movementOf, rotate, startGame, textures, type Uses, usesOf } from './game.ts'
 import type { Cell, Shown, ShowOrder } from './show.ts'
 
-const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' } } })
+const { values, positionals: [file, folder] } = parseArgs({ allowPositionals: true, options: { out: { type: 'string', default: 'build/models' }, enhance: { type: 'string', default: '324' }, looks: { type: 'boolean', default: false } } })
 if (!file || !folder) throw new Error('usage: node tools/models/check.ts FILE.glb FOLDER')
 
 /** So many triangles are plenty for a soldier, and for anything else. */
@@ -143,14 +143,21 @@ const ARMIES = [0x3060ff, 0xff2818] as const
 const SIZE = 320, BACKGROUND: [number, number, number] = [0.44, 0.39, 0.31]
 /** Points of the screen for a step of the world where one usually plays, on a screen with small points */
 const USUAL = 8
+/** `Unit::marks` of rust/draw/src/format.rs */
+const CASTS = 1, GLOWS_ONLY = 8, HIDES = 16, SHINES_THROUGH = 32
+const LOOKS: Record<string, UnitLook> = {
+  'is chosen': { tint: [0.4, 0.4, 0.4] }, 'is half seen': { opacity: 0.45 }, 'hides, and was found': { opacity: 0.6, glow: 1 }, 'hides: only its heat': { glow: 1, marks: GLOWS_ONLY }, 'stands behind something': { marks: CASTS | SHINES_THROUGH },
+}
 
 /** Around the game's model in this frame of a movement */
 function boxAt({ name, meshes, bones }: GameModel, movement: string | null, frame: number): Box {
   const moved = movement && movementOf(name, movement)?.frames[frame]
-  return boxOf(meshes.filter(({ isSolid }) => isSolid).flatMap(({ places, bones: links }) => places.map((place, v) => {
+  const all = meshes.filter(({ isSolid }) => isSolid).flatMap(({ places, bones: links }) => places.map((place, v) => {
     const rest = bones[links[v]!]!, [x, y, z, w] = rest.turn, now = moved ? moved[links[v]!]! : rest
     return add(now.place, rotate(now.turn, rotate([-x, -y, -z, w], add(place, rest.place.map(value => -value) as [number, number, number]))))
-  })))
+  }))
+  // What a movement does not show yet lies far below the ground.
+  return boxOf(all.filter(([, , z]) => z > -50))
 }
 
 /** `View` of scene.rs, from far away through a long lens */
@@ -183,12 +190,14 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
   const wanted: [what: string, state: RegExp, at: number][] = [
     ['stands', /^STANDING$/, 0], ['walks', /(^|\+)MOVING/, 0.3], ['fires', /FIRING/, 0.2], ['lies', /PRONE/, 0.5], ['dies', /DYING/, 0.45], ['is dead', /DYING/, 1], ['falls', /FREEFALL|PARACHUTING/, 0.5], ['does more', /RAISING_FLAG|UNPACKING|SPECIAL_CHEERING/, 0.5],
   ]
-  const poses = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0) }], movements = [...uses.movements]
+  const poses: { what: string; animation: number; frame: number; box: Box; look?: UnitLook }[] = [{ what: 'at rest', animation: 0, frame: 0, box: boxAt(theirs, null, 0) }], movements = [...uses.movements]
   for (const [what, state, at] of wanted) {
     const movement = movements.find(([, states]) => [...states].some(one => state.test(one))), anim = movement && Engine.WW3DAssetManager.Get_Instance()!.Get_HAnim(movement[0])
     const frame = anim ? Math.floor(at * (anim.Get_Num_Frames() - 1)) : 0
     if (anim) poses.push({ what, animation: intake.animation(known, anim), frame, box: boxAt(theirs, movement[0], frame) })
   }
+
+  if (values.looks) for (const [what, look] of Object.entries(LOOKS)) poses.push({ ...(poses[1] ?? poses[0]!), what, look })
 
   const isSoldier = theirs.parts.some(({ isSkin }) => isSkin)
   /** From the side and from above, its middle and how large it can be in the picture */
@@ -197,11 +206,14 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     return isNear ? near : Math.min(USUAL, near)
   } }))
   const writer = new FrameWriter()
-  const frameOf = (look: number, house: number, { what, animation, frame }: (typeof poses)[number]): [string, string] => {
+  const frameOf = (look: number, house: number, { what, animation, frame, look: how }: (typeof poses)[number]): [string, string] => {
     const hidden = theirs.parts.reduce((bits, part, i) => bits | (i < 32 && isOf(uses.flashes, part.name) && what !== 'fires' ? 1 << i : 0), 0) >>> 0
+    const row = { place: [0, 0, 0] as [number, number, number], turn: [0, 0, 0, 1] as [number, number, number, number], scale: 1, look, animation, frame, hidden, treads: [0, 0] as [number, number], house, controls: [] }
     return [1, 2].map(number => {
       writer.begin()
-      writer.unit({ place: [0, 0, 0], turn: [0, 0, 0, 1], scale: 1, look, animation, frame, hidden, treads: [0, 0], house, controls: [] }, 1, 0, { set: isSoldier ? 1 : 0 })
+      writer.unit(row, 1, 0, { set: isSoldier ? 1 : 0, ...how })
+      // The game's model stands before it, and hides half of it.
+      if (how?.marks! & SHINES_THROUGH) writer.unit({ ...row, look: 2, place: [6, 4, 0] }, 2, 1, { set: isSoldier ? 1 : 0, marks: HIDES })
       return textOf(writer.end(number))
     }) as [string, string]
   }
@@ -231,7 +243,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
 
   // From where one plays: how much of the picture it covers, and how much of it has the colour of its army
   const apart = (a: Buffer, b: Buffer, i: number): boolean => [0, 1, 2].some(k => Math.abs(a[3 * i + k]! - b[3 * i + k]!) > 16)
-  const shares = cells.map(row => {
+  const shares = cells.filter((_, i) => !poses[i]!.look).map(row => {
     const [theirsOne, oursOne, theirsOther, oursOther] = row.slice(4).map(({ points }) => Buffer.from(points, 'base64')) as [Buffer, Buffer, Buffer, Buffer]
     const count = (one: Buffer, other: Buffer): number => Array.from({ length: SIZE * SIZE }, (_, i) => Number(apart(one, other, i))).reduce((sum, is) => sum + is, 0)
     return { size: row[5]!.covered / row[4]!.covered, theirs: count(theirsOne, theirsOther) / row[4]!.covered, ours: count(oursOne, oursOther) / row[5]!.covered }

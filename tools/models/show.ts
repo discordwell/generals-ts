@@ -52,7 +52,8 @@ async function show({ wasm, model, animations, skins, weather, file, wish, enhan
   const canvas = new OffscreenCanvas(size, size), gl = canvas.getContext('webgl2', { alpha: false, antialias: false, stencil: true })!
   const drawing = new Drawing(gl, new WebAssembly.Module(bytesOf(wasm)))
   for (const { number, bytes, ...skin } of skins) drawing.addSkin(number, { ...skin, bytes: bytesOf(bytes) })
-  for (let twice = 0; twice < 2; twice++) {
+  // Theirs, ours, and one more of theirs that stands before them
+  for (let i = 0; i < 3; i++) {
     const number = drawing.addModel(wordsOf(model))
     for (const poses of animations) drawing.addAnimation(number, new Float32Array(bytesOf(poses).buffer))
   }
@@ -64,7 +65,7 @@ async function show({ wasm, model, animations, skins, weather, file, wish, enhan
     own.look(drawing)
     await new Promise(resolve => setTimeout(resolve, 20))
   } while (own.waiting > 0)
-  own.look(drawing)
+  while (own.look(drawing)) {} // One model in each picture
 
   const HEAD = 24, sheet = new OffscreenCanvas(size * heads.length, size * rows.length + HEAD), paper = sheet.getContext('2d')!
   paper.fillRect(0, 0, sheet.width, sheet.height)
