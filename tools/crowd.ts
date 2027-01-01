@@ -1,5 +1,5 @@
 // Many people without a page, for rehearsals of a room for more than eight: they come by its link within some minutes, each with three lines of his own, take an army and a name, are ready sooner or later, and stay for the match, whether a machine
-// plays it for all (docs/hosted.md) or all work it out. They have no engine, so they give no orders that mean anything, and need no files of the game. What each of them has met with is told at the end.
+// plays it for all (docs/hosted.md) or all work it out. They have no engine, and need no files of the game. What each of them has met with is told at the end.
 //
 //   node tools/crowd.ts LINK [--people 56] [--within 120] [--late 2] [--gone 2] [--lead 20] [--minutes 10] [--matches 1]
 //
@@ -9,6 +9,9 @@
 //   --lead N          so many go for good after half a minute of the match, so that computers have armies and there is a war. They stay in the room
 //   --out N           so many give up one after the other from second 20 of a match on, within --out-within 100 seconds, and play others beside it with those who are out (docs/multiplayer.md, "Beside a large match"), each to its end. They are back for the next one
 //   --minutes LIST    of each match, until all of them give up, and the host is left, but for those whose armies computers lead. 0: they stay until it is over
+//   --orders SECONDS  each sends some of his units somewhere, so often. Without it nobody gives an order. An army that somebody leads beside him is there where the match lasts (`lasting=yes`, rust/host)
+//   --asleep FROM:FOR the last of them hears and says nothing for so many minutes, from that minute of the match on
+//   --every MINUTES   so often a line with what the last minutes were like: letters, silences, and the memory of this program
 //   --seed N          who does what
 // It ends when so many matches are over, or the room is.
 
@@ -22,11 +25,14 @@ import { HostedLine } from '../src/net/hosted.ts'
 import { ANTI_MAPHACK, GAME, ROOM_ON_MAP, type Room, SLOTS } from '../src/net/protocol.ts'
 import { codeIn } from '../src/net/words.ts'
 import { Guest } from '../src/seen/guest.ts'
+import { F, PLACE } from '../src/seen/row.ts'
+import { M } from '../src/seen/world.ts'
 
 const { values, positionals: [link] } = parseArgs({ allowPositionals: true, options: {
-  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, out: { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
+  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, out: { type: 'string', default: '0' }, 'out-within': { type: 'string', default: '100' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, orders: { type: 'string', default: '0' }, asleep: { type: 'string', default: '' }, every: { type: 'string', default: '0' }, seed: { type: 'string', default: '1' },
 } })
 if (!link) throw new Error('usage: node tools/crowd.ts LINK [--people 56] [--within 120], see the head of this file')
+const orders = Number(values.orders) * 1000, [sleeps = Infinity, slept = 0] = values.asleep.split(':').filter(Boolean).map(minutes => Number(minutes) * 60_000)
 const people = Number(values.people), within = Number(values.within) * 1000, lengths = values.minutes.split(',').map(Number), matches = Number(values.matches), dice = new Dice(Number(values.seed))
 const address = new URL(link), code = codeIn(address.pathname)
 const isThere = await fetch(new URL(`/${code.slice(0, 2)}/room/${code}`, address)).then(answer => answer.ok ? answer.text() : '', () => '')
@@ -48,6 +54,35 @@ const spread = (list: readonly number[], digits = 1): string => {
 const GIVES_UP = Uint8Array.of(138, 17, 98, 2, 0)
 /** So long somebody who has given up watches a match that does not end. */
 const STAYS = 10 * 60_000
+/** An order in the bytes of src/engine/networkorders.ts */
+class Order {
+  private readonly bytes: number[] = []
+  private last = 0
+  constructor(kind: number) { this.int(kind) }
+  int(value: number): this {
+    let n = ((value << 1) ^ (value >> 31)) >>> 0
+    for (; n > 127; n >>>= 7) this.bytes.push(n & 127 | 128)
+    this.bytes.push(n)
+    return this
+  }
+  /** So many arguments of one kind follow. */
+  row(letter: string, count: number): this {
+    this.bytes.push(letter.charCodeAt(0))
+    return this.int(count)
+  }
+  thing(name: number): this {
+    this.int(name + 1 - this.last)
+    this.last = name + 1
+    return this
+  }
+  real(value: number): this {
+    this.bytes.push(...new Uint8Array(new Float32Array([value]).buffer))
+    return this
+  }
+  all(): Uint8Array { return Uint8Array.from(this.bytes) }
+}
+const MSG_CREATE_SELECTED_GROUP = 1001, MSG_DO_ATTACKMOVETO = 1069
+
 /** Where a second without a letter is a standstill: the host sends fifteen a second. */
 const SILENCE = 1000
 
@@ -98,6 +133,8 @@ class Visitor {
   trouble: string[] = []
   over = 0
   private matchAt = 0
+  private orderAt = 0
+  given = 0
 
   constructor(number: number) {
     this.number = number
@@ -240,7 +277,7 @@ class Visitor {
   private watch(client: Client, line: HostedLine, now: number): void {
     const inMatch = now - this.matchAt
     const wasCut = this.isCut
-    this.isCut = this.goneAt !== null && inMatch > this.goneAt && inMatch < this.goneAt + 5000 + 1000 * (this.number % 8) * 5
+    this.isCut = this.goneAt !== null && inMatch > this.goneAt && inMatch < this.goneAt + 5000 + 1000 * (this.number % 8) * 5 || this.number === people - 1 && inMatch > sleeps && inMatch < sleeps + slept
     if (this.isCut) {
       if (!wasCut) line['drop']('he pulls the plug')
       this.heardAt = now
@@ -281,6 +318,10 @@ class Visitor {
         break
       }
     }
+    if (orders > 0 && this.guest && now > this.orderAt) {
+      this.orderAt = now + orders * dice.between(0.5, 1.5)
+      this.sends(line, this.guest)
+    }
     if (!this.hasLeft && this.leads && inMatch > 30_000 + 200 * this.number) {
       this.hasLeft = true
       line.say({ kind: 'leave' })
@@ -291,6 +332,18 @@ class Visitor {
     }
     // He watches the rest. Who went out of it now would leave the others an army that a computer leads.
     if (this.gaveUpAt !== null && now - this.gaveUpAt > STAYS) this.end(client, now)
+  }
+  /** Up to twelve of his go somewhere near, and fight whom they meet. */
+  private sends(line: HostedLine, guest: Guest): void {
+    const army = [...guest.shown.values()].filter(({ row }) => row[F.OWNER] === this.player && !(row[F.MARKS]! & (M.BUILDING | M.DEAD | M.SHOT)))
+    if (army.length === 0) return
+    const first = Math.floor(dice.between(0, army.length)), chosen = army.slice(first, first + 12), { row } = chosen[0]!
+    const choose = new Order(MSG_CREATE_SELECTED_GROUP).row('b', 1).int(1).row('o', chosen.length)
+    for (const { name } of chosen) choose.thing(name)
+    line.order(guest.newest, choose.all())
+    const near = (at: number): number => Math.max(20, at / PLACE + dice.between(-400, 400))
+    line.order(guest.newest, new Order(MSG_DO_ATTACKMOVETO).row('l', 1).real(near(row[F.X]!)).real(near(row[F.Y]!)).real(0).all())
+    ++this.given
   }
   private end(client: Client, now: number): void {
     this.line?.close()
@@ -351,6 +404,16 @@ const tell = (): void => {
   if (witness) say(`armies that are left: ${[...witness.lives.values()].filter(({ is }) => is !== 'out').map(({ name, is }) => `${name}${is === 'here' ? '' : ` (${is})`}`).join(', ')}`)
 }
 say(`${people} people open ${address.pathname}, which is '${isThere}'`)
+/** What the last minutes were like, for a match of hours */
+const every = Number(values.every) * 60_000
+let before = { at: performance.now(), letters: 0, bytes: 0, given: 0, silences: 0 }
+const tellMinutes = (now: number): void => {
+  const sum = (of: (visitor: Visitor) => number): number => all.reduce((total, visitor) => total + of(visitor), 0)
+  const here = { at: now, letters: sum(it => it.letters), bytes: sum(it => it.bytes), given: sum(it => it.given), silences: sum(it => it.silences.length) }, seconds = (now - before.at) / 1000
+  const longest = Math.max(0, ...all.flatMap(({ silences }) => silences.slice(-20)).filter(it => it.for > 1).map(it => it.for))
+  say(`the last ${(seconds / 60).toFixed(0)} minutes: ${((here.letters - before.letters) / seconds / people).toFixed(1)} letters a second to each of ${((here.bytes - before.bytes) / Math.max(1, here.letters - before.letters)).toFixed(0)} bytes, ${here.given - before.given} orders, ${here.silences - before.silences} times longer than a second without one (of late ${longest.toFixed(1)} s at most), ${sum(it => it.drops)} lines ended, ${sum(it => it.trouble.length)} troubles; this program has ${(process.memoryUsage().rss / 1e6).toFixed(0)} MB, ${(process.memoryUsage().heapUsed / 1e6).toFixed(0)} of it in use`)
+  before = here
+}
 await new Promise<void>(done => {
   const clock = setInterval(() => {
     const now = performance.now()
@@ -359,6 +422,7 @@ await new Promise<void>(done => {
       told = now
       tell()
     }
+    if (every > 0 && now - before.at > every) tellMinutes(now)
     if (all.every(({ closed, over }) => closed !== null || over >= matches)) {
       clearInterval(clock)
       done()
