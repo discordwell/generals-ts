@@ -318,6 +318,45 @@ const steps: Record<string, () => Promise<void>> = {
     await into(put.house, 'house')
     await outOf(put.house, 'house')
   },
+  /** What lies about and who slips in: a crate of money, a thief of tanks, somebody who hides and somebody who finds him. All of them are chosen by what they can do. */
+  async small() {
+    const [dozer] = await things('KINDOF_DOZER', true), home = (await look(dozer!))!
+    const x = home.x - 60, y = home.y - 160, money = (): Promise<number> => game.ask(() => Engine.G.ThePlayerList!.getLocalPlayer()!.getMoney().countMoney())
+    const put = await game.ask(putSmall, { x, y })
+    if (!put) return check(false, 'there are a crate, a thief, somebody who hides and somebody who finds him')
+    await wait(6)
+    await lookAt(x, y)
+    await wait(6)
+    const send = async (who: number, to: number): Promise<void> => {
+      await selectIt(who)
+      const at = (await look(to))!
+      await click(at.screenX, at.screenY)
+    }
+    const before = await money()
+    await shot('small')
+    await send(put.collector, put.crate)
+    for (let left = 40; left > 0 && (await look(put.crate)); left--) await wait(10)
+    await shot('small-crate')
+    check(!(await look(put.crate)) && (await money()) === before + put.worth, `a click on a crate brings its money: from ${before} to ${await money()}`)
+
+    await send(put.thief, put.tank)
+    const isMine = (id: number): Promise<boolean> => game.ask(id => Engine.G.TheGameLogic!.findObjectByID(id)?.getControllingPlayer() === Engine.G.ThePlayerList!.getLocalPlayer(), id)
+    for (let left = 60; left > 0 && !(await isMine(put.tank)); left--) await wait(10)
+    await wait(20)
+    await shot('small-thief')
+    check(await isMine(put.tank), `a click sends the thief into the tank of the enemy, and it is his: ${await said()}`)
+
+    // StealthLookType: 5 is invisible, 3 is found out.
+    const seen = (id: number): Promise<number> => game.ask(id => Engine.G.TheGameLogic!.findObjectByID(id)?.getDrawable()?.m_stealthLook ?? -1, id)
+    for (let left = 40; left > 0 && (await seen(put.ghost)) !== 5; left--) await wait(10)
+    check((await seen(put.ghost)) === 5, `somebody of the enemy's hides, and is not seen: ${await seen(put.ghost)}`)
+    await shot('small-hidden')
+    await game.ask(putFinder, put.ghost)
+    for (let left = 40; left > 0 && (await seen(put.ghost)) === 5; left--) await wait(10)
+    await wait(10)
+    await shot('small-found')
+    check((await seen(put.ghost)) === 3, `somebody who finds him comes, and he is seen: ${await seen(put.ghost)}. ${await said()}`)
+  },
   async win() {
     for (let left = 5; left > 0; left--) {
       const [building] = await things('KINDOF_STRUCTURE', false)
@@ -515,6 +554,56 @@ function putRiders({ count, x, y }: { count: number; x: number; y: number }): { 
   const found = { soldiers: Array.from({ length: count }, (_, i) => put(soldier!, me, i * 22 - 40, 40)), transport: put(transport, me, -40, -40), house: put(house, neutral, 90, -60) }
   rust.again()
   return found
+}
+
+/** Of the player here: somebody who collects crates, a thief of vehicles. Of the enemy: a tank, and somebody who hides. And a crate of money. Runs in the worker. */
+function putSmall({ x, y }: { x: number; y: number }): { crate: number; worth: number; collector: number; thief: number; tank: number; ghost: number } | null {
+  const { ConvertToHijackedVehicleCrateCollideModuleData, Coord3D, G, KindOfType, MoneyCrateCollideModuleData, ScienceType, StealthUpdateModuleData, VeterancyCrateCollideModuleData } = Engine
+  type Template = NonNullable<ReturnType<NonNullable<typeof G.TheThingFactory>['firstTemplate']>>
+  const me = G.ThePlayerList!.getLocalPlayer()!
+  const foe = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, index) => G.ThePlayerList!.getNthPlayer(index)!).find(player => player !== me && player.isPlayableSide())
+  const find = (isOne: (it: Template) => boolean): Template | null => {
+    for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) if (isOne(it)) return it
+    return null
+  }
+  const datas = (it: Template): unknown[] => it.getBehaviorModuleInfo().m_info.map(({ second }) => second)
+  const has = (it: Template, Data: new () => object): boolean => datas(it).some(data => data instanceof Data)
+  const isHidden = (it: Template): boolean => datas(it).some(data => data instanceof StealthUpdateModuleData && data.m_innateStealth && !data.m_teamDisguised && !data.m_grantedBySpecialPower)
+  const isVehicle = (it: Template): boolean => it.isKindOf(KindOfType.KINDOF_VEHICLE) && it.isKindOf(KindOfType.KINDOF_SELECTABLE) && !it.isKindOf(KindOfType.KINDOF_AIRCRAFT) && !it.isKindOf(KindOfType.KINDOF_TRANSPORT) && !it.isKindOf(KindOfType.KINDOF_DRONE) && !it.isKindOf(KindOfType.KINDOF_DOZER) && it.isBuildableItem()
+  const isSoldier = (it: Template): boolean => it.isKindOf(KindOfType.KINDOF_INFANTRY) && it.isKindOf(KindOfType.KINDOF_SELECTABLE) && it.isBuildableItem()
+  let worth = 0
+  const crate = find(it => it.isKindOf(KindOfType.KINDOF_CRATE) && datas(it).some(data => {
+    const isOne = data instanceof MoneyCrateCollideModuleData && data.m_moneyProvided > 0 && !data.m_isBuildingPickup && data.m_pickupScience === ScienceType.SCIENCE_INVALID && !data.m_kindof.any()
+    if (isOne) worth = data.m_moneyProvided
+    return isOne
+  }))
+  const tank = find(it => isVehicle(it) && it.isKindOf(KindOfType.KINDOF_CAN_ATTACK) && !isHidden(it))
+  const thief = find(it => has(it, ConvertToHijackedVehicleCrateCollideModuleData) && isSoldier(it)), collector = find(it => isSoldier(it) && !isHidden(it) && !has(it, VeterancyCrateCollideModuleData) && it.isKindOf(KindOfType.KINDOF_CAN_ATTACK))
+  const ghost = find(it => isSoldier(it) && isHidden(it))
+  if (!foe || !crate || !tank || !thief || !collector || !ghost) {
+    console.log(`There is no ${Object.entries({ foe, crate, tank, thief, collector, ghost }).filter(([, it]) => !it).map(([name]) => name).join()}`)
+    return null
+  }
+  const put = (template: Template, player: typeof me | null, dx: number, dy: number): number => {
+    const it = G.TheThingFactory!.newObject(template, player?.getDefaultTeam() ?? null), at = [x + dx, y + dy] as const
+    it.setPosition(new Coord3D(...at, G.TheTerrainLogic!.getGroundHeight(...at)))
+    return it.getID()
+  }
+  const made = { crate: put(crate, null, 0, 0), worth, collector: put(collector, me, -60, 10), thief: put(thief, me, 20, 40), tank: put(tank, foe, 80, 40), ghost: put(ghost, foe, 60, -50) }
+  // Nobody shoots, so that each can be looked at.
+  for (const id of [made.tank, made.ghost]) G.TheGameLogic!.findObjectByID(id)!.setDisabled(Engine.DisabledType.DISABLED_HELD)
+  rust.again()
+  return made
+}
+/** Somebody of the player here who finds who hides, beside him. Runs in the worker. */
+function putFinder(ghost: number): void {
+  const { Coord3D, G, KindOfType, StealthDetectorUpdateModuleData } = Engine, { x, y } = G.TheGameLogic!.findObjectByID(ghost)!.getPosition()!
+  for (let it = G.TheThingFactory!.firstTemplate(); it; it = it.friend_getNextTemplate()) {
+    if (!it.isBuildableItem() || !it.isKindOf(KindOfType.KINDOF_SELECTABLE) || it.isKindOf(KindOfType.KINDOF_STRUCTURE) || it.isKindOf(KindOfType.KINDOF_AIRCRAFT)) continue
+    if (!it.getBehaviorModuleInfo().m_info.some(({ second }) => second instanceof StealthDetectorUpdateModuleData && !second.m_initiallyDisabled)) continue
+    G.TheThingFactory!.newObject(it, G.ThePlayerList!.getLocalPlayer()!.getDefaultTeam()).setPosition(new Coord3D(x - 40, y, G.TheTerrainLogic!.getGroundHeight(x - 40, y)))
+    return rust.again()
+  }
 }
 
 /** Tanks of each of the two players in a row, opposite each other, or only of the one who sits here: those with the largest gun that his side builds. Runs in the worker. */

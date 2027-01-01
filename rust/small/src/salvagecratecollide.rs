@@ -73,7 +73,7 @@ impl SalvageCrateCollide {
         Object::isKindOf(w, other, KindOfType::KINDOF_ARMOR_SALVAGER) && !isFull()
     }
     fn eligibleForLevel(w: &W, other: Obj) -> bool {
-        w[other].m_experienceTracker.m_currentLevel != VeterancyLevel::LEVEL_HEROIC && Object::getTemplate(w, other).m_isTrainable
+        w[other].m_experienceTracker.m_currentLevel != VeterancyLevel::LEVEL_HEROIC && ExperienceTracker::isTrainable(w, other)
     }
     fn doWeaponSet(w: &mut Now, other: Obj) {
         if w[other].m_curWeaponSetFlags.test(ONE) {

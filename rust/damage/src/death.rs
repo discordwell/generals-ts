@@ -222,9 +222,6 @@ impl Object {
             Object_setWeaponSetFlag(w, this, set, level == newLevel);
             Object_setWeaponBonusCondition(w, this, bonus, level == newLevel)
         }
-        if newLevel > oldLevel && !Object::isKindOf(w, this, KindOfType::KINDOF_IGNORED_IN_GUI) {
-            seen::promoted(w, this)
-        }
     }
 }
 

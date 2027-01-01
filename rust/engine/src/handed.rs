@@ -17,6 +17,8 @@ fields! {
         takesPart: Vec<bool>, state;
         /// What one has to have lost: bits of VictoryType
         victoryConditions: i32, state;
+        /// It is played with the repairs of docs/repairs.md, so the files are repaired too.
+        isRepaired: bool, state;
     }
 }
 impl Handed {

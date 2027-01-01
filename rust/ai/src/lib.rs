@@ -77,6 +77,12 @@ pub fn fill() {
         slaved.or_else(|| object::Object::findModule::<MobMemberSlavedUpdate>(w, obj).map(|it| w[it].m_slaver)).unwrap_or(enums::ObjectID::INVALID_ID)
     });
     slots::AIGroup_isIdle.fill(aigroup::isIdle);
+    // A group is one only for as long as its order is given.
+    slots::Object_leaveGroup.fill(|w, obj| {
+        if let Some(ai) = w[obj].m_ai {
+            w[ai].m_group = None
+        }
+    });
     slots::AIGroup_groupAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, false, victim, shots, source));
     slots::AIGroup_groupForceAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, true, victim, shots, source));
     slots::AIGroup_groupAttackPosition.fill(aigroup::groupAttackPosition);

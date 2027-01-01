@@ -9,6 +9,7 @@
 //!     judge-files tokens                                   which tokens of the modules the crate `rules` does not know, of those that judge/rustrules.ts sends
 //!     judge-files saved                                    a PhysicsBehavior that judge/rustrules.ts has saved
 //!     judge-files rules <Zero Hour> [<Generals>]           the templates that rust/rules has, for judge/rustrules.ts
+//!     judge-files repaired <Zero Hour> [<Generals>]        the same with what Optimized repairs in the files
 //!     judge-files bones <Zero Hour> [<Generals>]           where all bones are that the logic can ask for, of each thing in each condition, for judge/rustbones.ts
 #![allow(clippy::disallowed_types, clippy::disallowed_methods)] // A tool: no order of its maps counts.
 
@@ -74,7 +75,8 @@ fn main() {
         Some("saved") => templates::saved(),
         Some("tokens") => templates::tokens(),
         Some("rates") => templates::rates(&open(&words[1..])),
-        Some("rules") => templates::rules(&open(&words[1..])),
+        Some("rules") => templates::rules(&open(&words[1..]), false),
+        Some("repaired") => templates::rules(&open(&words[1..]), true),
         Some("bones") => templates::bones(&open(&words[1..])),
         _ => panic!("judge-files list|show|time ..."),
     }

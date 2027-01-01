@@ -18,6 +18,7 @@
 
 //! Translated to Rust and changed: ExperienceTracker.cpp: keeps track of experience points so Veterance levels can be gained. The tracker is a part of the object's row.
 
+use crate::seen;
 use enums::*;
 use members::members;
 use object::*;
@@ -29,9 +30,15 @@ impl ExperienceTracker {
         let value = Object::getTemplate(w, this).m_experienceValues[w[this].m_experienceTracker.m_currentLevel.0 as usize];
         if Object::getRelationship(w, killer, this) == Relationship::ALLIES { 0 } else { value }
     }
+    /// Can it have a rank? A known fault, repaired: a worker on a motorcycle gets one. It is the rider's, so he has to be able to have one.
+    pub fn isTrainable(w: &W, this: Obj) -> bool {
+        let contain = w[this].m_contain.filter(|contain| w.isOptimized() && ContainModuleInterface::isRiderChangeContain(w, *contain));
+        let rider = contain.and_then(|contain| ContainModuleInterface::getContainedItemsList(w, contain).first().copied());
+        Object::getTemplate(w, rider.unwrap_or(this)).m_isTrainable
+    }
     /// Either I am trainable, or I have a Sink set up
     pub fn isAcceptingExperiencePoints(w: &W, this: Obj) -> bool {
-        Object::getTemplate(w, this).m_isTrainable || w[this].m_experienceTracker.m_experienceSink != ObjectID::INVALID_ID
+        Self::isTrainable(w, this) || w[this].m_experienceTracker.m_experienceSink != ObjectID::INVALID_ID
     }
     fn getExperienceRequired(w: &W, this: Obj, level: VeterancyLevel) -> i32 {
         Object::getTemplate(w, this).m_experienceRequired[level.0 as usize]
@@ -39,6 +46,12 @@ impl ExperienceTracker {
 
     /// This does not check for IsTrainable, because this function is for explicit setting, so the setter is assumed to know what they are doing.
     pub fn setVeterancyLevel(w: &mut Now, this: Obj, newLevel: VeterancyLevel) {
+        let oldLevel = w[this].m_experienceTracker.m_currentLevel;
+        Self::setVeterancyLevelUnseen(w, this, newLevel);
+        seen::promoted(w, this, oldLevel, newLevel)
+    }
+    /// The same without `provideFeedback`
+    pub fn setVeterancyLevelUnseen(w: &mut Now, this: Obj, newLevel: VeterancyLevel) {
         let oldLevel = w[this].m_experienceTracker.m_currentLevel;
         if oldLevel != newLevel {
             let experience = Self::getExperienceRequired(w, this, newLevel); //Minimum for this level
@@ -90,7 +103,7 @@ impl ExperienceTracker {
     }
     fn setExperience(w: &mut Now, this: Obj, experience: i32) {
         let template = Object::getTemplate(w, this);
-        if !template.m_isTrainable {
+        if !Self::isTrainable(w, this) {
             return; //safety
         }
         // If there is a higher level to qualify for, and I qualify for it, advance the index
@@ -103,7 +116,8 @@ impl ExperienceTracker {
         (tracker.m_currentExperience, tracker.m_currentLevel) = (experience, newLevel);
         if oldLevel != newLevel {
             // Edge trigger special level gain effects.
-            Object_onVeterancyLevelChanged(w, this, oldLevel, newLevel)
+            Object_onVeterancyLevelChanged(w, this, oldLevel, newLevel);
+            seen::promoted(w, this, oldLevel, newLevel)
         }
     }
 }

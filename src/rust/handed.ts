@@ -1,7 +1,7 @@
 // What Rust gets of a map that this engine has started: rust/engine/src/handed.rs reads it in the same order.
 
 import {
-  G, type GameLogic, type VictoryConditions,
+  G, type GameLogic, Pro, type VictoryConditions,
 } from '../engine/all.ts'
 import { savedGame } from './saved.ts'
 import { Bytes } from './words.ts'
@@ -26,6 +26,7 @@ export function handedOver(logic: GameLogic): Uint8Array {
   const players = Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, at) => G.ThePlayerList!.getNthPlayer(at)!)
   to.list(players, player => to.boolean((G.TheVictoryConditions as VictoryConditions).m_players.includes(player)))
   to.int(G.TheVictoryConditions!.m_victoryConditions)
+  to.boolean(Pro.repairs !== 0)
   return to.done()
 }
 

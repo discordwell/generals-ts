@@ -20,9 +20,12 @@ pub fn died(w: &mut Now, who: Obj, damageInfo: &DamageInfo) {
     let (id, hit) = (w.getID(who), damageInfo.in_);
     show(&mut w.be(who), Audience::Thing, Seen::Died { who: id, killer: hit.m_sourceID, damageType: hit.m_damageType, deathType: hit.m_deathType })
 }
-/// He has a rank more.
-pub fn promoted(_: &mut Now, _who: Obj) {
-    notYet("what is seen of a promotion")
+/// He has another rank. Only a higher one is seen.
+pub fn promoted(w: &mut Now, who: Obj, oldLevel: VeterancyLevel, newLevel: VeterancyLevel) {
+    if newLevel > oldLevel {
+        let done = Seen::Done { what: Done::Veteran, who: w.getID(who), by: ObjectID::INVALID_ID, number: newLevel.0 };
+        show(&mut w.be(who), Audience::Thing, done)
+    }
 }
 /// Which of the particle systems of a thing: those of a module that dies, of its bones, of the state of its body, and of where it burns
 pub const BONES: Range<u32> = 16..32;

@@ -154,6 +154,8 @@ pub fn fill() {
             StealthUpdate::disguiseAsObject(&mut w, stealth, Some(target))
         }
     });
+    slots::StealthUpdate_isGrantedBySpecialPower
+        .fill(|w, obj| Object::findModule::<StealthUpdate>(w, obj).is_some_and(|stealth| data::<StealthUpdateModuleData>(w, stealth).m_grantedBySpecialPower));
     slots::StealthUpdate_allowedToStealth.fill(StealthUpdate::mayStealth);
     slots::StealthUpdate_getDisguisedPlayerIndex.fill(StealthUpdate::getDisguisedPlayerIndex);
     slots::AutoDepositUpdate_awardInitialCaptureBonus.fill(|w, this, player| {

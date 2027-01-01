@@ -3,6 +3,7 @@
  *
  *   node judge/rustrules.ts <folder of Zero Hour, with Generals in ZH_Generals>
  *   node judge/rustrules.ts --generals <folder of Generals>
+ *   --repaired      with what Optimized repairs in the files (filerepairs.ts, filerepairs.rs)
  *
  * Things come with the data of all their modules, and each token that a module knows here has to be known there.
  * It goes on with what each map.ini changes, one map after the other as in one evening: overrides, what they leave behind, and what is there again after a game.
@@ -17,10 +18,11 @@ import {
   type AISideInfo, AudioEventRTS, type BitFlags, Coord3D, CrateTemplate, type FieldParse, G, GlobalDataFile, HeadlessGameEngine, INI, INILoadType, KEYNAME, mountFolder, MultiIniFieldParse, type NameKeyType, type Overridable, PhysicsBehavior, PhysicsBehaviorModuleData, playGenerals, PlayerTemplate, setStringInRegistry, SpecialPowerTemplate, TerrainRoadType, ThingTemplate, UpgradeTemplate, Version, WeaponBonusSet, WeaponTemplate,
   XferDeepCRC, XferDisk, XferSave,
 } from '../src/engine/all.ts'
+import { repairFiles } from '../src/engine/filerepairs.ts'
 import { nodeFolder } from './disk.ts'
 import { XferJudge } from './dump.ts'
 
-const { values: { generals }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false } } })
+const { values: { generals, repaired }, positionals: [folder] } = parseArgs({ allowPositionals: true, options: { generals: { type: 'boolean', default: false }, repaired: { type: 'boolean', default: false } } })
 if (!folder) throw new Error('usage: node judge/rustrules.ts [--generals] <folder of the game>')
 if (generals) playGenerals()
 
@@ -99,6 +101,7 @@ function putThings(before: string): void {
 const structuredCloneOf = (it: object): object => Object.fromEntries(Object.entries(it).map(([field, value]: [string, unknown]) =>
   [field, Array.isArray(value) ? [...(value as unknown[])] : value instanceof WeaponBonusSet ? { m_bonus: value.m_bonus.map(bonus => [...bonus.m_field]) } : value instanceof AudioEventRTS ? { m_eventName: value.m_eventName }
     : value instanceof Map ? new Map([...(value as Map<unknown, unknown>)].map(([key, it]) => [key, Array.isArray(it) ? [...(it as unknown[])] : it])) : value]))
+if (repaired) repairFiles(true)
 putAll('')
 putThings('')
 const maps: string[] = []
@@ -202,7 +205,7 @@ function difference(theirs: Value, our: unknown, path: string): string {
   return Object.is(our, /[.e]/.test(theirs) ? Math.fround(number) : number) ? '' : no()
 }
 
-const lines = execFileSync('rust/x', ['run', 'judge-files', 'rules', folder, ...(generals ? ['--generals'] : [])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
+const lines = execFileSync('rust/x', ['run', 'judge-files', repaired ? 'repaired' : 'rules', folder, ...(generals ? ['--generals'] : [])], { encoding: 'utf8', maxBuffer: 2 ** 30, stdio: ['ignore', 'pipe', 'inherit'] }).trimEnd().split('\n').map(line => line.split('\t') as [string, string, string])
 const tally = new Map<string, { all: number; same: number; fields: number }>()
 const wrong: string[] = []
 /** Only a few of each kind */

@@ -1,10 +1,11 @@
 // What is heard, read and marked on the radar when something in a base is done in Rust (`Seen::Done` in rust/object/src/shown.rs): what the original says where it does the thing itself.
 import {
-  AudioEventRTS, EvaMessage, G, GameMakeColor, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
+  AudioEventRTS, EvaMessage, G, GameMakeColor, hideBeacons, type DozerAIInterface, KindOfType, type Object as Thing, type ObjectID, ObjectStatusTypes, type Player, RadarEventType, Relationship, type SupplyTruckAIUpdateModuleData, type UpgradeTemplate, type WorkerAIUpdateModuleData, format,
 } from '../engine/all.ts'
+import { rise } from './small.ts'
 
 /** `Done` there */
-const Done = { WorkBegins: 0, WorkEnds: 1, Built: 2, Stands: 3, Repaired: 4, Made: 5, Researched: 6, Paid: 7, NoMoreSupplies: 8, Bounty: 9, Promoted: 10, BeaconPlaced: 11, BeaconFailed: 12, TooManyBeacons: 13 } as const
+const Done = { WorkBegins: 0, WorkEnds: 1, Built: 2, Stands: 3, Repaired: 4, Made: 5, Researched: 6, Paid: 7, NoMoreSupplies: 8, Bounty: 9, Promoted: 10, BeaconPlaced: 11, BeaconFailed: 12, TooManyBeacons: 13, Veteran: 14 } as const
 
 const say = (label: string, ...words: (string | number)[]): void => G.TheInGameUI!.message(format(G.TheGameText!.fetch(label), ...words))
 const play = (sound: AudioEventRTS | null, from: Thing): void => {
@@ -12,6 +13,19 @@ const play = (sound: AudioEventRTS | null, from: Thing): void => {
   const own = sound.clone()
   own.setObjectID(from.getID())
   G.TheAudio!.addAudioEvent(own)
+}
+/** What ActiveBody and Object do in onVeterancyLevelChanged for eyes and ears */
+function seeVeteran(who: Thing, level: number): void {
+  const template = who.getTemplate()!
+  play([null, template.getSoundPromotedVeteran(), template.getSoundPromotedElite(), template.getSoundPromotedHero()][level]!, who)
+  const isFound = who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DETECTED) || who.testStatus(ObjectStatusTypes.OBJECT_STATUS_DISGUISED)
+  const isHidden = !who.isLocallyControlled() && who.testStatus(ObjectStatusTypes.OBJECT_STATUS_STEALTHED) && !isFound
+  if (isHidden || who.isKindOf(KindOfType.KINDOF_IGNORED_IN_GUI) || !G.TheGameLogic!.getDrawIconUI()) return
+  const { m_levelGainAnimationName, m_levelGainAnimationDisplayTimeInSeconds, m_levelGainAnimationZRisePerSecond } = G.TheWritableGlobalData!
+  const pos = who.getPosition()!.clone()
+  pos.add(who.m_healthBoxOffset)
+  rise(m_levelGainAnimationName, pos, m_levelGainAnimationDisplayTimeInSeconds, m_levelGainAnimationZRisePerSecond)
+  play(G.TheAudio!.getMiscAudio()!.m_unitPromoted, who)
 }
 const addCash = (amount: number, from: Thing, height: number, color: number): void => {
   const pos = from.getPosition()!.clone()
@@ -67,6 +81,9 @@ export function seeDone(what: number, whoID: ObjectID, byID: ObjectID, number: n
     case Done.Bounty:
       // add a little z to make it show up above the unit.
       if (who) addCash(number, who, 10, GameMakeColor(255, 255, 0, 255))
+      break
+    case Done.Veteran:
+      if (who) seeVeteran(who, number)
       break
     case Done.Promoted:
       if (G.ThePlayerList!.getNthPlayer(number) === local) G.TheEva!.setShouldPlay(EvaMessage.EVA_GeneralLevelUp)

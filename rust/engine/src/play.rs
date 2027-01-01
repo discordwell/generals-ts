@@ -30,6 +30,9 @@ impl Play {
         files.mount(b"C:\\Generals\\", folders[1].clone());
         files.init(b"C:\\Generals\\");
         let mut rules = Rules::load(&Arc::new(files)).unwrap_or_else(|e| panic!("{e}"));
+        if handed.isRepaired {
+            rules.repairFiles()
+        }
         for text in handed.rulesOfMap {
             rules.loadMapText(b"map.ini", text).unwrap_or_else(|e| panic!("{e}"))
         }

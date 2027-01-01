@@ -179,6 +179,6 @@ fn throwOut(w: &mut Now, this: Idx<OpenContain>, newRider: Obj) {
 /// One has the rank of the other, and that one begins anew.
 fn handOverRank(w: &mut Now, from: Obj, to: Obj) {
     let level = w[from].m_experienceTracker.m_currentLevel;
-    ExperienceTracker::setVeterancyLevel(w, to, level);
+    ExperienceTracker::setVeterancyLevelUnseen(w, to, level);
     ExperienceTracker_setExperienceAndLevel(w, from, 0)
 }

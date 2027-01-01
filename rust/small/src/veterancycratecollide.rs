@@ -48,7 +48,7 @@ impl VeterancyCrateCollide {
         }
         // If the other unit can't gain experience, then we can't help promote it!
         let levelsToGain = Self::getLevelsToGain(w, this, me);
-        if levelsToGain <= 0 || !Object::getTemplate(w, other).m_isTrainable || !ExperienceTracker::canGainExpForLevel(w, other, levelsToGain) {
+        if levelsToGain <= 0 || !ExperienceTracker::isTrainable(w, other) || !ExperienceTracker::canGainExpForLevel(w, other, levelsToGain) {
             return false;
         }
         // This is a pilot and we are checking to make sure the pilot is entering a vehicle on the same team. If it's not, then don't allow it.. this is particularly the case for pilots attempting to

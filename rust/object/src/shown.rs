@@ -115,6 +115,8 @@ pub enum Done {
     BeaconPlaced,
     BeaconFailed,
     TooManyBeacons,
+    /// `who` has the VeterancyLevel `number` now, and had a lower one.
+    Veteran,
 }
 
 pub const GREEN: u32 = 0xff00_ff00;

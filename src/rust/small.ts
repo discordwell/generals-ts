@@ -62,7 +62,7 @@ function above(thing: Thing): Coord3D {
   pos.z += thing.getGeometryInfo().getMaxHeightAbovePosition()
   return pos
 }
-function rise(name: string, pos: Coord3D, seconds: number, risePerSecond: number): void {
+export function rise(name: string, pos: Coord3D, seconds: number, risePerSecond: number): void {
   const template = name === '' || !G.TheGameLogic!.getDrawIconUI() ? null : G.TheAnim2DCollection?.findTemplate(name)
   if (template) G.TheInGameUI!.addWorldAnimation(template, pos, WorldAnimationOptions.WORLD_ANIM_FADE_ON_EXPIRE, seconds, risePerSecond)
 }

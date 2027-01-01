@@ -468,3 +468,86 @@ fn threads_and_directions() {
     assert_eq!(first, sums(8, false));
     assert_eq!(first, sums(3, true))
 }
+
+/// Who gets into something to do something to it, by the order of a player to enter it: a pilot brings his rank, a hijacker takes the tank of an enemy and gets out of the wreck, a terrorist makes a bomb of a car, a saboteur steals
+/// money and takes power away.
+#[test]
+fn getting_in_to_do_something() {
+    for way in WAYS {
+        use KindOfType as K;
+        let mut m = Maker::new();
+        let pilot = VeterancyCrateCollideModuleData { m_addsOwnerVeterancy: true, m_isPilot: true, ..Default::default() };
+        let pilot = vec![m.module::<VeterancyCrateCollide>(pilot)];
+        m.thing("pilot", &[K::KINDOF_INFANTRY], pilot);
+        let hijacks = vec![
+            m.module::<ConvertToHijackedVehicleCrateCollide>(ConvertToHijackedVehicleCrateCollideModuleData::default()),
+            m.module::<HijackerUpdate>(HijackerUpdateModuleData::default()),
+        ];
+        m.thing("hijacker", &[K::KINDOF_INFANTRY], hijacks);
+        let blows = vec![m.module::<ConvertToCarBombCrateCollide>(ConvertToCarBombCrateCollideModuleData::default())];
+        m.thing("terrorist", &[K::KINDOF_INFANTRY], blows);
+        let base = || CrateCollideModuleData { m_isBuildingPickup: true, ..Default::default() };
+        let steals = SabotageSupplyCenterCrateCollideModuleData { base: base(), m_stealCashAmount: 1000 };
+        let darkens = SabotagePowerPlantCrateCollideModuleData { base: base(), m_powerSabotageFrames: 150 };
+        let (steals, darkens) = (m.module::<SabotageSupplyCenterCrateCollide>(steals), m.module::<SabotagePowerPlantCrateCollide>(darkens));
+        m.thing("saboteur", &[K::KINDOF_INFANTRY], vec![steals, darkens]);
+        let ejects = vec![m.module::<damage::EjectPilotDie>(EjectPilotDieModuleData::default())];
+        m.thing("tank", &[K::KINDOF_VEHICLE], ejects);
+        m.thing("car", &[K::KINDOF_VEHICLE], vec![]);
+        m.thing("bank", &[K::KINDOF_IMMOBILE, K::KINDOF_STRUCTURE, K::KINDOF_FS_SUPPLY_CENTER], vec![]);
+        m.thing("plant", &[K::KINDOF_IMMOBILE, K::KINDOF_STRUCTURE, K::KINDOF_FS_POWER], vec![]);
+        let car = m.rules.TheThingFactory.find(m.rules.TheNameKeyGenerator.nameToKey(b"car"));
+        let bomb = WeaponTemplateSet { m_types: bitflags::WeaponSetFlags::bit(WeaponSetType::WEAPONSET_CARBOMB.0), ..Default::default() };
+        m.rules.TheThingFactory[car].m_weaponTemplateSets = vec![WeaponTemplateSet::default(), bomb];
+        let mut g = m.begin(way);
+        let player = |g: &Game, player| g.w.the::<PlayerList>().getNthPlayer(player);
+        let enter = |g: &mut Game, who: Obj, whom: Obj| g.w.now(who, |w| AIGroup_groupEnter(w, &[who], whom, CommandSourceType::CMD_FROM_PLAYER));
+        let whose = |g: &Game, it: Obj| g.w[it].m_team.map(|team| g.w[team].m_player);
+
+        let (pilot, tank) = (g.put("pilot", 1, 0.0, 0.0), g.put("tank", 1, 60.0, 0.0));
+        g.w.now(pilot, |w| ExperienceTracker_setExperienceAndLevel(w, pilot, 20));
+        g.seconds(0.5);
+        enter(&mut g, pilot, tank);
+        g.until(8.0, |w| !w.isThere(pilot));
+        assert_eq!(g.w[tank].m_experienceTracker.m_currentLevel, VeterancyLevel::LEVEL_ELITE, "{way:?}");
+
+        let (jacker, tank) = (g.put("hijacker", 1, 0.0, 200.0), g.put("tank", 2, 60.0, 200.0));
+        g.seconds(0.5);
+        enter(&mut g, jacker, tank);
+        g.until(8.0, |w| has(w, tank, ObjectStatusTypes::OBJECT_STATUS_HIJACKED));
+        g.seconds(0.1);
+        assert!(whose(&g, tank) == Some(1) && g.w.isThere(jacker) && has(&g.w, jacker, ObjectStatusTypes::OBJECT_STATUS_MASKED), "{way:?}");
+        g.go(tank, 200.0, 200.0);
+        g.seconds(6.0);
+        let (his, its) = (*g.w[jacker].getPosition(), *g.w[tank].getPosition());
+        assert!((his - its).length() < 3.0 && (its - at(200.0, 200.0)).length() < 20.0, "{way:?}: {his:?} {its:?}");
+        g.w.now(tank, |w| TheGameLogic_destroyObject(w, tank));
+        g.seconds(0.5);
+        assert!(g.w.isThere(jacker) && !has(&g.w, jacker, ObjectStatusTypes::OBJECT_STATUS_MASKED), "{way:?}");
+
+        let (terrorist, car) = (g.put("terrorist", 1, 0.0, 400.0), g.put("car", 2, 60.0, 400.0));
+        g.seconds(0.5);
+        enter(&mut g, terrorist, car);
+        g.until(8.0, |w| !w.isThere(terrorist));
+        assert!(whose(&g, car) == Some(1) && has(&g.w, car, ObjectStatusTypes::OBJECT_STATUS_IS_CARBOMB), "{way:?}");
+
+        let bank = g.put("bank", 2, 60.0, 600.0);
+        let (two, before) = (player(&g, 2), g.money(1));
+        g.w[two].m_money.m_money = 700;
+        let saboteur = g.put("saboteur", 1, 0.0, 600.0);
+        g.seconds(0.5);
+        enter(&mut g, saboteur, bank);
+        g.until(8.0, |w| !w.isThere(saboteur));
+        assert_eq!((g.money(1) - before, g.money(2)), (700, 0), "{way:?}");
+
+        let plant = g.put("plant", 2, 60.0, 800.0);
+        g.w.now(plant, |w| Energy::adjustPower(w, two, 10, true));
+        let saboteur = g.put("saboteur", 1, 0.0, 800.0);
+        g.seconds(0.5);
+        let powered = |w: &World| w[two].m_energy.hasSufficientPower(w.frame);
+        assert!(powered(&g.w));
+        enter(&mut g, saboteur, plant);
+        g.until(8.0, |w| !powered(w));
+        near(g.until(6.0, powered), 5.0, 0.1, way)
+    }
+}

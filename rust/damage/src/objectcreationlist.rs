@@ -243,7 +243,7 @@ fn doStuffToObj(w: &mut Now, d: &GenericObjectCreationNugget, obj: Obj, at: &At)
         if w[obj].m_behaviors.iter().any(|module| module.class() == classes::SLAVED_UPDATE || module.class() == classes::MOB_MEMBER_SLAVED_UPDATE) {
             SlavedUpdate_onEnslave(w, obj, source)
         }
-        if d.m_inheritsVeterancy && Object::getTemplate(w, obj).m_isTrainable {
+        if d.m_inheritsVeterancy && ExperienceTracker::isTrainable(w, obj) {
             let level = w[source].m_experienceTracker.m_currentLevel;
             ExperienceTracker::setVeterancyLevel(w, obj, level);
             // In order to make things easier for the designers, we are going to transfer the unit name to the ejected thing... so the designer can control the pilot with the scripts.

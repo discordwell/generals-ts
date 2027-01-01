@@ -39,7 +39,7 @@ impl VeterancyGainCreate {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         let Some(player) = Object::getControllingPlayer(w, me) else { return };
         let isKnown = d.m_scienceRequired == ScienceType::SCIENCE_INVALID || w[player].hasScience(d.m_scienceRequired);
-        if isKnown && Object::getTemplate(w, me).m_isTrainable {
+        if isKnown && ExperienceTracker::isTrainable(w, me) {
             // srj sez: use "setMin" here so that we never lose levels
             ExperienceTracker::setMinVeterancyLevel(w, me, d.m_startingLevel)
         }
