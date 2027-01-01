@@ -90,6 +90,7 @@ fn game() -> String {
         building("Tower", "FS_BASE_DEFENSE", "Barracks", 600, 0, ""),
         unit("Dozer", "VEHICLE DOZER SELECTABLE", "Center", 1000, dozer),
         unit("Truck", "VEHICLE HARVESTER SELECTABLE", "Depot", 600, truck),
+        unit("Worker", "INFANTRY DOZER HARVESTER SELECTABLE", "Depot", 200, &truck.replace("SupplyTruck", "Worker")),
         unit("Soldier", "INFANTRY SELECTABLE CAN_ATTACK", "Barracks", 200, "  Behavior = AIUpdateInterface Tag_3\n  End\n"),
         buttons("Dozer", &["Plant", "Barracks", "Depot", "Tower", "Shack"]),
         buttons("Center", &["Dozer"]),
@@ -333,6 +334,34 @@ fn it_earns_money() {
         let least = s.w[me].m_money.countMoney();
         s.until(120 * SECOND, |s| s.w[me].m_money.countMoney() > least + 1200);
         assert_eq!(s.count("Truck"), 2, "{order:?}")
+    }
+}
+
+/// A worker is told at the door of the supply centre that he shall gather, and does so when he has come out. He had forgotten it on his way and stood there, the computer took him for somebody who had nothing to do, and
+/// sent him back to his supplies from the middle of a building, which nobody ever finished.
+#[test]
+fn a_worker_gathers_when_he_has_come_out() {
+    for order in [Order::Exact, FAST] {
+        let mut s = skirmish(order);
+        s.put("Warehouse", 0, 1000.0, -300.0);
+        let worker = s.put("Worker", 2, 1000.0, -200.0);
+        let truck = s.w.now_nobody(|w| Object::getSupplyTruckAI(w, worker).unwrap());
+        s.w.now(worker, |w| {
+            SupplyTruckInterface::setForceWantingState(w, truck, true);
+            let way = AICommandParms {
+                m_coords: vec![at(1040.0, -200.0)],
+                ..AICommandParms::new(AICommandType::AICMD_FOLLOW_EXITPRODUCTION_PATH, CommandSourceType::CMD_FROM_AI)
+            };
+            let mut w = w.be(worker);
+            let ai = w.mine(truck);
+            AIInterface::aiDoCommand(&mut w, ai, &way)
+        });
+        let ferries = |s: &mut Skirmish| s.w.now_nobody(|w| SupplyTruckInterface::isCurrentlyFerryingSupplies(w, truck));
+        let steps = (0..10 * SECOND).find(|_| {
+            logic::update(&mut s.w);
+            ferries(&mut s)
+        });
+        assert!(steps.is_some(), "{order:?}: he stands at {:?}", s.w[worker].getPosition())
     }
 }
 
