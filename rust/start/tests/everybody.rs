@@ -259,7 +259,8 @@ fn sixty_four_stand_each_in_his_own_place_and_see_only_their_own() {
 #[test]
 fn the_home_of_a_team_lies_at_the_height_0() {
     let (mut w, _) = begin(2, Order::Exact, 30, 1).unwrap();
-    let homes: Vec<Coord3D> = w.all::<TeamPrototype>().filter(|it| w[*it].m_teamTemplate.m_hasHomeLocation).map(|it| w[it].m_teamTemplate.m_homeLocation).collect();
+    let homes: Vec<Coord3D> =
+        w.all::<TeamPrototype>().filter(|it| w[*it].m_teamTemplate.m_hasHomeLocation).map(|it| w[it].m_teamTemplate.m_homeLocation).collect();
     let (x, y) = placeOf(1);
     assert!(w.ask(|w| TerrainLogic_getLayerHeight(w, x, y, PathfindLayerEnum::LAYER_GROUND)) > 0.0);
     assert!(homes.len() >= 3 && homes.iter().all(|home| *home == Coord3D { x, y, z: 0.0 }), "{homes:?}")

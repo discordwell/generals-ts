@@ -30,7 +30,7 @@ mod page;
 mod scripts;
 mod standin;
 mod templates;
-pub use actions::{setReceivingDifficultyBonus, setScriptStatus};
+pub use actions::{referenceThing, setReceivingDifficultyBonus, setScriptStatus};
 pub use engine::*;
 pub use page::{ActionRef, Answer};
 pub use scripts::*;

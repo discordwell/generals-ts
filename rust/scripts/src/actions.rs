@@ -1356,13 +1356,10 @@ pub(crate) fn doSkirmishFireSpecialPowerAtMostCost(w: &mut Now, p: &[Parameter])
         }
     }
 }
-/// SpecialPowerModuleInterface::getReferenceThingTemplate: what OCLSpecialPower makes, for the one who asks whether it fits there
-fn referenceThing(w: &W, obj: Obj, power: SpecialPowerTemplateRef) -> Option<ThingTemplateRef> {
-    let module = w[obj].m_behaviors.iter().find(|module| w.down::<BehaviorModule, powers::OCLSpecialPower>(**module).is_some())?;
-    let data = data::<OCLSpecialPowerModuleData>(w, *module);
-    let its = data.m_specialPowerTemplate;
-    let isIt = its.is_some() && rules(w).TheSpecialPowerStore.getFinalOverride(its) == power;
-    findTemplate(w, &data.m_referenceThingName).filter(|_| isIt)
+/// SpecialPowerModuleInterface::getReferenceThingTemplate: what this power makes, for the one who asks whether it fits there. A command center has a module for each of its powers.
+pub fn referenceThing(w: &W, obj: Obj, power: SpecialPowerTemplateRef) -> Option<ThingTemplateRef> {
+    let module = getSpecialPowerModule(w, obj, power).filter(|module| w.down::<SpecialPowerModule, powers::OCLSpecialPower>(*module).is_some())?;
+    findTemplate(w, &data::<OCLSpecialPowerModuleData>(w, module).m_referenceThingName)
 }
 
 // ---- Players ----

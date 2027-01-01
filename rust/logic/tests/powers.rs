@@ -328,6 +328,24 @@ fn one_clock_for_all() {
     }
 }
 
+/// A command center has a module for each of its powers. Where a computer's sneak attack comes up is asked with the tunnel that it makes, also when it is not the first of them.
+#[test]
+fn each_power_knows_what_it_makes() {
+    let mut m = Maker::new();
+    m.thing("tunnel", &HOUSE, vec![]);
+    let kinds = [("ambush", SpecialPowerType::SPECIAL_LAUNCH_BAIKONUR_ROCKET, ""), ("sneak", SpecialPowerType::SPECIAL_SNEAK_ATTACK, "tunnel")];
+    let powers = kinds.map(|(name, kind, _)| m.power(name, kind, 300, true));
+    let modules = [0, 1].map(|at| {
+        let base = SpecialPowerModuleData { m_specialPowerTemplate: powers[at], ..Default::default() };
+        m.module::<OCLSpecialPower>(OCLSpecialPowerModuleData { base, m_referenceThingName: kinds[at].2.into(), ..Default::default() })
+    });
+    m.thing("center", &HOUSE, modules.into());
+    let mut g = m.begin(WAYS[0]);
+    let (center, tunnel) = (g.put("center", 1, 0.0, 0.0), g.put("tunnel", 1, 100.0, 0.0));
+    let makes = g.w.ask(|w| powers.map(|power| scripts::referenceThing(w, center, power)));
+    assert_eq!(makes, [None, Some(g.w[tunnel].m_template)])
+}
+
 /// With any number of threads all of it comes to the same state in each frame: twenty who take the same four buildings from two sides, mines under those who cross them, a plan that changes meanwhile.
 #[test]
 fn the_same_with_any_number_of_threads() {
