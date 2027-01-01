@@ -18,7 +18,7 @@ pub fn trucks(history: &History, words: &Words) -> bool {
 fn sayTrucks(w: &Now, whose: Option<u8>) {
     let isHe = |it: &world::Idx<Player>| {
         let player = &w[*it];
-        whose.map_or(player.m_playerType == enums::PlayerType::PLAYER_HUMAN && player.m_playerIndex > 1, |whose| player.m_playerIndex == whose)
+        whose.map_or(player.m_playerType == enums::PlayerType::PLAYER_HUMAN && player.m_playerIndex > 0, |whose| player.m_playerIndex == whose)
     };
     let Some(player) = w.the::<PlayerList>().m_players.iter().copied().find(isHe) else { return };
     println!("frame {}: money {}, earned {}", w.getFrame(), w[player].m_money.countMoney(), w[player].m_scoreKeeper.m_totalMoneyEarned);
