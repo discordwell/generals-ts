@@ -324,7 +324,8 @@ export class TransportContain extends OpenContain {
   override update(): UpdateSleepTime {
     const moduleData = this.getTransportContainModuleData()
 
-    if (this.m_payloadCreated === false) this.createPayload()
+    // A closed fault: one that is taken away in this frame, with its parachute, makes them too. They would sit for ever in what is gone.
+    if (this.m_payloadCreated === false && !(Pro.repairs >= 8 && this.getObject()!.isDestroyed())) this.createPayload()
 
     if (moduleData && moduleData.m_healthRegen) {
       const contain = this.getObject()!.getContain()

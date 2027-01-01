@@ -418,7 +418,7 @@ fn nobody_gets_into_what_goes_in_the_same_step() {
 fn what_goes_gets_no_crew() {
     let things = format!("{THINGS}{BUS}").replace("Slots = 2", "Slots = 2\n    InitialPayload = Man 2");
     for game in GAMES {
-        // In the original's order nothing comes between the two.
+        // By the original's rules the crew is made all the same, as in 2003: docs/repairs.md, number 8.
         for isTaken in [false, true].into_iter().filter(|isTaken| !isTaken || game.0 != Order::Exact) {
             let mut f = field(game, &things);
             let it = f.put(b"Bus", 1, 300.0, 300.0);

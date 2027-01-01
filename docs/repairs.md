@@ -4,7 +4,7 @@ In a game by the rules "Optimized", in both games, these faults do not exist. Ev
 
 A game says the number of its repairs at its head: `F3` behind the slots in the settings (recordings have them too), and a number in the block `CHUNK_ProRules` of a saved game. Without a number it has none of them. That holds for the rules "Original", for missions, for recordings and saved games from before,
 and for the comparison with the original. In a room each program says its number, and two that differ are told so. `REPAIRS` in `src/engine/prorules.ts` is the newest number. Whoever changes what a repair does, or adds one, from now on
-makes it one higher and asks for the new number there (`Pro.repairs >= 7`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4, 5 and 6 stands [at the end](#the-repairs-of-number-4).
+makes it one higher and asks for the new number there (`Pro.repairs >= 8`), so that recordings go on as they were. 1 and 2 were the numbers of the night on which the list grew. No rules of their own are kept for them: such a recording plays by those of 3 and can come to another end. What came with 4, 5 and 6 stands [at the end](#the-repairs-of-number-4).
 
 The engine in Rust has the same number (`REPAIRS` in `rust/rules/src/filerepairs.rs`): it gets that of the game from the page, and asks `w.repairs() >= 4` where a repair is newer than 3. For all up to 3 it asks `w.isOptimized()`.
 
@@ -312,3 +312,10 @@ These (2027-01-01) are faults of the original, in both engines. A game that says
 - **What is disabled in two ways comes back twice.** A building can be disabled in several ways at once. When two of them end in the same frame, the first looks whether others have ended too, ends the second, and both say that the building is well again: its power and its radar were given back twice, and the player had one power plant and one radar too many until the end of the game, also when the building was gone.
   **Now** only the last one says it. *Place:* `clearDisabled` in `object.ts` and `rust/thing/src/disabled.rs`.
 - **A radar that comes while its building is disabled counts twice:** when the upgrade is done, and when the building is well again. So the player kept his radar when the building was gone. **Now** it comes when the building is well again. *Place:* `upgradeImplementation` in `radarupgrade.ts` and `rust/small/src/radarupgrade.rs`.
+
+# What came with number 8
+
+This (2027-01-01) is a fault of the original too. A game that says 7 goes on without the repair in the TypeScript engine; the one in Rust has it in every game by the rules Optimized. To take it back: as above, with 8.
+
+- **Soldiers in a vehicle that is gone.** A transport that comes with soldiers makes them in its first turn, and while it hangs in a parachute it has none. When the parachute was destroyed, the transport went with it, was no longer held, and had that first turn in the same frame: its soldiers were made, and sat for ever in what was deleted a moment later. Nobody saw them or could shoot at them, and they counted as units of their player, who could not be beaten.
+  The original goes on asking their vehicle, whose memory somebody else has by then. **Now** nobody is made for a transport that is taken away. Found by a recording of the program that was sold. *Place:* `update` in `transportcontain.ts`, `createPayload` in `rust/contain/src/transportcontain.rs`.
