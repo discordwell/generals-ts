@@ -1198,7 +1198,7 @@ vec3 c=floor(texelFetch(s0,ivec2(p.x,z.y-1-p.y),0).rgb*255.+.5);O=vec4(texelFetc
     gl.activeTexture(gl.TEXTURE0 + (this.unit = 0))
   }
 
-  /** What is drawn now has the light of the map painted in, and this, for red, green and blue, is what clear air leaves of it: rust/draw/src/enhance_snow.rs. */
+  /** What is drawn now has the light of the map painted in, and this, for red, green and blue, is what clear air leaves of it (rust/draw/src/enhance_snow.rs), and in the fourth place so much is left of how it covers. */
   set air(air: ArrayLike<number> | null) {
     if (!air && !this.airNow) return
     this.airNow = air

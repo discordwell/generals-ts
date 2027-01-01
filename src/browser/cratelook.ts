@@ -197,11 +197,11 @@ export class RowWriter {
     u32[at + 17] = draw.getID()
   }
 
-  /** `others`: rows that somebody else has made, in the same order, and behind them their controls. */
-  end(frame: number, clock = 0, others: { units: number; controls: number; words: Uint32Array } | null = null): Uint32Array {
+  /** `others`: rows that somebody else has made, in the same order, and behind them their controls. `logic`: the frame of the logic. */
+  end(frame: number, clock = 0, others: { units: number; controls: number; words: Uint32Array } | null = null, logic = 0): Uint32Array {
     const { units, controls, lights } = this, more = others?.words ?? new Uint32Array(0)
     const block = new Uint32Array(HEAD_WORDS + units.length + more.length + controls.length + lights.length), count = units.length / UNIT_WORDS + (others?.units ?? 0)
-    block.set([MAGIC, frame, count, controls.length / CONTROL_WORDS + (others?.controls ?? 0), lights.length / LIGHT_WORDS, clock])
+    block.set([MAGIC, frame, count, controls.length / CONTROL_WORDS + (others?.controls ?? 0), lights.length / LIGHT_WORDS, clock, logic])
     const end = UNIT_WORDS * (others?.units ?? 0), behind = (controls.length / CONTROL_WORDS) << 8
     let at = HEAD_WORDS
     for (let own = 0, other = 0; own < units.length || other < end; at += UNIT_WORDS) {

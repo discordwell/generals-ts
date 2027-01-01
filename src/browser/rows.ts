@@ -113,7 +113,7 @@ export class CrateRows implements Rows {
     if (now.length !== this.said.length || now.some((value, i) => value !== this.said[i])) tape.tellCrate(TELL.WEATHER, 0, (this.said = now))
     const shroud = G.TheTerrainRenderObject?.getShroud()?.getShroudTexture() ?? null, texture = shroud && recordedOf(shroud)
     if (texture && texture !== this.shroud) tape.tellSkin(SHROUD, [LINEAR, LINEAR, CLAMP, CLAMP], true, [(this.shroud = texture) as Recorded])
-    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame, time, lent))
+    tape.tellCrate(TELL.FRAME, 0, writer.end(++this.frame, time, lent, G.TheGameLogic!.getFrame()))
   }
 
   lookAgain(robj: RenderObjClass, draw: Drawable, isShrouded: boolean): string {
@@ -166,7 +166,7 @@ export class CrateRows implements Rows {
   }
   darken(color: number, mask: number): void { if (!ShaderClass.Is_Backface_Culling_Inverted()) this.tape.darken(color, mask) }
   water(isBegin: boolean): void { this.tape.water(isBegin ? null : WW3D.Get_Sync_Time()) }
-  painted(isBegin: boolean): void { this.tape.painted(isBegin) }
+  painted(what: 0 | 1 | 2): void { this.tape.painted(what) }
   done(): void { this.tape.done() }
 
   /** The engine lets the bytes of a picture go as soon as it has loaded it, so here it is loaded once more. */

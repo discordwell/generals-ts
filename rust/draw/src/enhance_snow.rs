@@ -6,6 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use paint::field::{Field, smooth};
 
+use crate::enhance_holes;
 use crate::gl;
 use crate::ground::Head;
 use crate::model::{Geometry, Model};
@@ -13,8 +14,9 @@ use crate::pose::{Vector, add, cross, dot, rotate};
 
 /// How far the colour of the light on a map with snow goes from what the map says to that of clear air: 0 is the map's. Many have a violet one, which no sky has: in clear air green lies between red and blue.
 const CLEAR: f32 = 0.8;
-/// The snow is so much brighter than the player's own tile.
+/// The snow is so much brighter than the player's own tile at most, and as bright as this on level ground in the sun: what looks towards it is brighter still, and has to show it.
 const BRIGHT: f32 = 1.2;
+const LEVEL: f32 = 0.88;
 /// Shadows are blue where snow lies, by so much, and as dark as the map says.
 const BLUE: f32 = 0.75;
 const BLUE_SHADE: Vector = [0.86, 1.0, 1.28];
@@ -27,8 +29,8 @@ const LEAST: f32 = 0.15;
 pub const LIES: u32 = 13;
 /// How much of the ground the powder hides that the wind carries over it, where it is thickest
 const VEIL: f32 = 0.34;
-/// Towards where the wind blows
-const WIND: [f32; 2] = [0.82, 0.57];
+/// Towards where the wind blows: so the drifts behind houses lie where the usual camera sees them.
+const WIND: [f32; 2] = [0.64, -0.77];
 /// A tile of the map of what lies, in texels: that much is worked out at once.
 const TILE: usize = 64;
 const TILES_A_PICTURE: usize = 24;
@@ -210,7 +212,7 @@ impl Winter {
         [
             [layer.map_or(-9.0, |layer| layer as f32), if self.sparks < 0.02 { 0.0 } else { self.sparks }, self.clock * 0.001 % 600.0, 0.0],
             [eye[0], eye[1], eye[2], 0.0],
-            [tint[0], tint[1], tint[2], BRIGHT],
+            [tint[0], tint[1], tint[2], (LEVEL / (0.92 * bright(level)).max(0.1)).clamp(0.9, BRIGHT)],
             [across[0], across[1], border * across[0], border * across[1]],
         ]
     }
@@ -351,12 +353,12 @@ fn drift(feet: &[Foot], [x, y]: [f32; 2], wild: f32) -> f32 {
         let size = foot.half[0].min(foot.half[1]) + 4.0;
         let behind = smooth(-1.0, 1.0, (u * WIND[0] + v * WIND[1]) / (size + 0.35 * (foot.half[0] + foot.half[1])));
         let wave = 1.0 + 0.16 * wild;
-        let high = (0.28 * foot.high.min(12.0)).min(0.25 * size) * (0.3 + 0.7 * behind) * wave;
+        let high = (0.42 * foot.high.min(12.0)).min(0.32 * size) * (0.3 + 0.7 * behind) * wave;
         let long = (7.0 + 1.5 * foot.high.min(12.0) * behind) * wave;
         let hollow = 0.5 * (1.0 - behind) * (-far * far / 5.0).exp();
-        // It falls away evenly and ends in an edge.
+        // Right at the wall it lies lower, for there the wind turns; from its crest it falls away evenly and ends in an edge.
         let left = (1.0 - far / long).max(0.0);
-        most = most.max(high * left * left.sqrt() - hollow);
+        most = most.max(high * (0.35 + 0.65 * smooth(0.0, 0.3, far / long)) * 1.6 * left * left.sqrt() - hollow);
     }
     most
 }
@@ -402,6 +404,18 @@ void snowOf(inout Soil soil, float tone) {
   packed = smoothstep(.45, .8, tone) * smoothstep(.25, .7, here.w);
 }
 
+/// For `press`: a low sun does not reach the bed of a track, where the light of the sky is left, and its walls stand out by as much as a low sun makes of them.
+vec4 bedOfSnow() {
+  float low = clamp(1.25 - 1.1 * sun.z, .25, 1.);
+  return vec4(mix(vec3(.84, .88, .94), vec3(.67, .76, .91), low), 1.25 * clamp(2.4 * sun.z / max(length(sun.xy), .01), 1., 1.8));
+}
+/// Here and there the earth comes through where it is pressed the deepest.
+void earthIn(inout Soil soil, float bed) {
+  float much = .55 * soil.snow * smoothstep(.55, 1., bed) * smoothstep(-.02, .3, ragged + .5 * (wideNear.w - .5) + .3 * (fract(soil.height * 7.) - .5));
+  soil.colour = mix(soil.colour, vec3(.33, .28, .24), much);
+  soil.snow *= 1. - .6 * much;
+}
+
 Soil snowOn(Soil theirs, vec3 around, Soil snow) {
   vec3 c = theirs.colour;
   // Seen through half closed eyes too: single white points are no snow, and single dark ones in it lie under it.
@@ -418,6 +432,8 @@ vec3 clearSnow() {
   return .93 * min(light, 1.);
 }
 #endif
+/// The shadow of a cloud on it is blue too.
+vec3 cloudOn(vec3 cloud, float snow) { return mix(cloud, pow(mix(vec3(1.), cloud, .85), vec3(1.15, 1., .72)), snow); }
 vec3 snowLit(vec3 c, vec3 lean) {
   vec3 n = normalize(up + lean);
   float turned = max(dot(n, sun.xyz), 0.) / max(dot(up, sun.xyz), .2) - 1.;
@@ -446,7 +462,7 @@ vec3 snowLit(vec3 c, vec3 lean) {
   }
 #endif
   // Its brightest places keep their form.
-  return mix(c, .8 + .2 * (1. - exp(-5. * (c - .8))), step(.8, c));
+  return mix(c, .86 + .14 * (1. - exp((.86 - c) / .14)), step(.86, c));
 }
 ";
 
@@ -478,7 +494,7 @@ vec4 iceOver(vec4 water, vec3 place, float deep, vec3 glint) {
 ";
 
 pub fn pixel() -> String {
-    PIXEL
+    format!("{PIXEL}{}", enhance_holes::READ)
         .replace("STEEPEST", &format!("{STEEPEST:.2}"))
         .replace("WIND", &format!("vec2({:.3}, {:.3})", WIND[0], WIND[1]))
         .replace("VEIL", &format!("{VEIL:.2}"))
@@ -487,12 +503,11 @@ pub fn pixel() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
     #[test]
     fn a_drift_lies_behind_a_wall_and_ends() {
         let wall = Foot { middle: [0.0; 2], ground: 0.0, along: [WIND[0], WIND[1]], half: [10.0, 20.0], high: 20.0 };
         let at = |far: f32| drift(&[wall], [WIND[0] * far, WIND[1] * far], 0.0);
-        assert!(at(12.0) > 2.0 && at(-12.0) < 0.5 * at(12.0) && at(60.0) == 0.0, "{} {} {}", at(12.0), at(-12.0), at(60.0));
+        assert!(at(18.0) > 1.5 && at(-18.0) < 0.5 * at(18.0) && at(60.0) == 0.0, "{} {} {}", at(18.0), at(-18.0), at(60.0));
     }
 
     #[test]

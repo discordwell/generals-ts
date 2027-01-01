@@ -19,7 +19,9 @@ pub struct Head {
     pub lights: u32,
     /// Milliseconds of the game, for what moves by itself from frame to frame: our own men. 0: nobody says.
     pub clock: u32,
-    pub spare: [u32; 2],
+    /// Frames that the logic has run, 30 a second, or 0: nobody says. `frame` counts only those that were shown.
+    pub logic: u32,
+    pub spare: u32,
 }
 
 #[repr(C)]
@@ -189,6 +191,7 @@ impl Frame<'_> {
 
 /// The block of a frame, for whoever has it in lists.
 pub fn write(frame: u32, units: &[Unit], controls: &[Control], lights: &[Light]) -> Vec<u32> {
-    let head = Head { magic: MAGIC, frame, units: units.len() as u32, controls: controls.len() as u32, lights: lights.len() as u32, clock: 0, spare: [0; 2] };
+    let head =
+        Head { magic: MAGIC, frame, units: units.len() as u32, controls: controls.len() as u32, lights: lights.len() as u32, clock: 0, logic: 0, spare: 0 };
     [words(&[head]), words(units), words(controls), words(lights)].concat()
 }

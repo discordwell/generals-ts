@@ -79,13 +79,13 @@ pub struct Powder {
     owes: BTreeMap<(u32, u32), f32>,
     /// What effects.rs draws
     pub puffs: Vec<Puff>,
-    /// Milliseconds of the game
-    clock: u32,
+    /// The frame of the logic
+    logic: u32,
 }
 
 impl Default for Powder {
     fn default() -> Powder {
-        Powder { grains: Vec::new(), holes: Vec::new(), dice: Dice::new(77), number: 0, owes: BTreeMap::new(), puffs: Vec::new(), clock: 0 }
+        Powder { grains: Vec::new(), holes: Vec::new(), dice: Dice::new(77), number: 0, owes: BTreeMap::new(), puffs: Vec::new(), logic: 0 }
     }
 }
 
@@ -117,14 +117,14 @@ impl Powder {
             let side = if self.dice.part() < 0.5 { -1.0 } else { 1.0 } * mover.wide * self.dice.between(0.45, 0.95);
             let back = -mover.long * self.dice.between(0.55, 1.05);
             let place = [mover.place[0] + way[0] * back - way[1] * side, mover.place[1] + way[1] * back + way[0] * side, mover.place[2] + 0.8];
-            let (wild, big, life) = (self.around(0.10), self.dice.between(0.7, 1.3), self.dice.between(22.0, 40.0));
-            let velocity = [mover.step[0] * 0.28 + wild[0], mover.step[1] * 0.28 + wild[1], 0.07 + 0.16 * much + wild[2].abs()];
+            let (wild, big, life) = (self.around(0.10), self.dice.between(0.7, 1.3), self.dice.between(16.0, 30.0));
+            let velocity = [mover.step[0] * 0.28 + wild[0], mover.step[1] * 0.28 + wild[1], 0.04 + 0.08 * much + 0.6 * wild[2].abs()];
             self.throw(Grain {
                 place,
                 velocity,
-                size: 2.4 * big,
-                growth: 0.24 + 0.2 * much,
-                alpha: 0.3 + 0.35 * much,
+                size: 2.2 * big,
+                growth: 0.16 + 0.12 * much,
+                alpha: 0.3 + 0.25 * much,
                 life,
                 drag: 0.94,
                 weight: 0.006,
@@ -197,17 +197,17 @@ impl Powder {
     /// A blast of this radius on snow
     pub fn burst(&mut self, place: Vector, size: f32) {
         let large = (size / 14.0).clamp(0.4, 3.0);
-        for number in 0..(16.0 * large.min(2.0)) as u32 {
+        for number in 0..(26.0 * large.min(2.0)) as u32 {
             let turn = self.dice.between(0.0, std::f32::consts::TAU);
             let is_low = number % 3 == 0;
-            let (out, up) = if is_low { (self.dice.between(0.5, 1.1), 0.08) } else { (self.dice.between(0.05, 0.45), self.dice.between(0.5, 1.5)) };
+            let (out, up) = if is_low { (self.dice.between(0.5, 1.1), 0.08) } else { (self.dice.between(0.05, 0.6), self.dice.between(0.5, 1.9)) };
             let (big, life) = (self.dice.between(0.7, 1.3) * large.sqrt(), self.dice.between(26.0, 58.0));
             self.throw(Grain {
                 place: [place[0] + turn.cos() * 0.25 * size, place[1] + turn.sin() * 0.25 * size, place[2] + 1.0],
                 velocity: [turn.cos() * out * large, turn.sin() * out * large, up * large.sqrt()],
-                size: 4.5 * big,
-                growth: 0.42 * large.sqrt(),
-                alpha: 0.7,
+                size: 3.2 * big,
+                growth: 0.5 * large.sqrt(),
+                alpha: 0.46,
                 life,
                 drag: 0.92,
                 weight: 0.022,
@@ -245,10 +245,15 @@ impl Powder {
         self.holes = holes;
     }
 
-    /// Another picture of the logic has come, which goes 30 frames a second: one of them later, or some. `light` is the light on level ground.
-    pub fn go_on(&mut self, clock: u32, mut movers: Vec<Mover>, shots: &[Shot], breaths: &[Breath], light: Vector) {
-        let frames = (clock.saturating_sub(self.clock) as f32 * 0.03).round().clamp(1.0, 45.0);
-        self.clock = clock;
+    /// The logic has come to this frame, one or some after the last one, or to none: it stands still. `light` is the light on level ground.
+    pub fn go_on(&mut self, logic: u32, mut movers: Vec<Mover>, shots: &[Shot], breaths: &[Breath], light: Vector) {
+        let passed = logic.wrapping_sub(self.logic);
+        self.logic = logic;
+        if passed == 0 {
+            self.stand();
+            return;
+        }
+        let frames = passed.min(45) as f32;
         for mover in &mut movers {
             mover.step = mover.step.map(|k| k / frames);
             mover.place = std::array::from_fn(|k| mover.place[k] - mover.step[k] * frames);
@@ -277,8 +282,15 @@ impl Powder {
         self.steam();
     }
 
+    /// From one picture to the next nothing moves.
+    fn stand(&mut self) {
+        self.puffs.iter_mut().for_each(|puff| (puff.step, puff.growth, puff.turned) = ([0.0; 3], 0.0, 0));
+    }
+
     fn show(&mut self, light: Vector) {
-        let colour = light.map(|k| (k * 255.0 * 1.12).min(255.0) as u8);
+        // Whiter than the light of a low sun
+        let bright = light.iter().sum::<f32>() / 3.0;
+        let colour: [u8; 3] = std::array::from_fn(|k| ((0.35 * light[k] + 0.65 * bright) * [1.0, 1.04, 1.1][k] * 255.0).min(255.0) as u8);
         self.puffs.clear();
         self.puffs.extend(self.grains.iter().map(|grain| {
             let young = (grain.age / 3.0).min(1.0);
@@ -308,14 +320,14 @@ mod tests {
     fn who_stands_throws_nothing_up_and_a_crowd_has_an_end() {
         let mut powder = Powder::default();
         let stands = Mover { name: (1, 1), place: [0.0; 3], step: [0.0; 3], long: 10.0, wide: 7.0 };
-        let mut go_on = |clock: u32, movers: Vec<Mover>| {
-            powder.go_on(clock, movers, &[], &[], [1.0; 3]);
+        let mut go_on = |logic: u32, movers: Vec<Mover>| {
+            powder.go_on(logic, movers, &[], &[], [1.0; 3]);
             powder.puffs.len()
         };
-        assert_eq!((0..90).map(|frame| go_on(33 * frame, vec![stands])).sum::<usize>(), 0);
+        assert_eq!((0..90).map(|frame| go_on(frame + 1, vec![stands])).sum::<usize>(), 0);
         let crowd: Vec<Mover> = (0..2000).map(|number| Mover { name: (number, 1), step: [2.0, 0.0, 0.0], ..stands }).collect();
-        let many = (90..180).map(|frame| go_on(33 * frame, crowd.clone())).max().unwrap();
+        let many = (90..180).map(|frame| go_on(frame + 1, crowd.clone())).max().unwrap();
         assert!(many > 300 && many <= MOST, "{many}");
-        assert_eq!(go_on(33 * 180 + 1600, Vec::new()), 0);
+        assert_eq!(go_on(240, Vec::new()), 0);
     }
 }

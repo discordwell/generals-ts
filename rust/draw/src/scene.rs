@@ -16,7 +16,7 @@ use crate::enhance_powder::{self, Breath, Mover, Shot};
 use crate::enhance_relief;
 use crate::enhance_shapes::Shapes;
 use crate::enhance_snow::{self, Foot};
-use crate::enhance_tracks::Tracks;
+use crate::enhance_tracks::{Pressed, Tracks, flattened};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
@@ -604,7 +604,7 @@ impl Scene {
         }
         self.effects.own.set_winter(ground.winter.is_cold());
         self.effects.own.add(enhance_powder::PICTURE, Kind::Dust, [0.94, 0.96, 1.0], [0.42, 0.62]);
-        self.effects.powder.go_on(frame.head.clock, movers, &shots, &breaths, enhance_snow::clear(ground.light()));
+        self.effects.powder.go_on(frame.head.logic, movers, &shots, &breaths, enhance_snow::clear(ground.light()));
     }
 
     /// Where the wind heaps the snow: enhance_snow.rs
@@ -822,6 +822,8 @@ impl Scene {
     pub fn press_tracks(&mut self, view: &View) {
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
         ground.own.pressed = self.tracks.press(view, self.view.time, ground);
+        let way = flattened(view, ground);
+        ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
     }
 
     /// And what they leave on roads and bridges, which are drawn already. False if the ground is the game's own: then its tracks are too.

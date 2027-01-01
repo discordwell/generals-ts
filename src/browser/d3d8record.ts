@@ -127,8 +127,8 @@ export class Recorder {
     this.w[at] = time === null ? 1 : 0
     this.f[at + 1] = time ?? 0
   }
-  /** What lies on the ground, in the light of the map, is drawn from here on, or until here. */
-  painted(isBegin: boolean): void { this.w[this.op(OP.PAINTED, 2)] = isBegin ? 1 : 0 }
+  /** What lies on the ground, in the light of the map, is drawn from here on, or until here: PAINTED. */
+  painted(what: 0 | 1 | 2): void { this.w[this.op(OP.PAINTED, 2)] = what }
   /** The original's tracks of vehicles are drawn from here on, or until here. */
   tracks(isBegin: boolean, time: number): void {
     const at = this.op(OP.TRACKS, 3)

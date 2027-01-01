@@ -258,7 +258,7 @@ void main() {
   turned = n;
   tinted = vec4(tint, sized);
   lamps = uvec2(uint(set) | ((now2.w >> 26) & 1u) << 16, now4.z); // LIT
-LAIN#else
+#else
   // Its four strongest lights: Frames::shine. The first three numbers are the suns.
   uint strongest = now4.z;
 #ifdef FINE
@@ -297,6 +297,8 @@ LAIN#else
   colour = clamp(vec4(((isHouse ? houses[house].rgb : base.rgb) * light + (isHouse ? houses[house].rgb : ambient) * shine) * wash + emissive, base.a), 0., 1.);
 #endif
   layer = float(house);
+#ifdef FINE
+LAIN#endif
 #ifdef TAKES_COLOUR
   vec3 his = houses[house].rgb;
   float bright = max(max(his.r, his.g), max(his.b, 1. / 255.));
@@ -470,7 +472,7 @@ void main() {
 #elif defined(FINE)
   vec3 mirrored, even = normalize(turned), light = min(colour.rgb + paint * lampsAt(even, mirrored), 1.);
   float cover = coverAt(even, HIS);
-  c.rgb = mix(c.rgb, SNOW, cover);
+  c.rgb = mix(c.rgb, snow, cover);
   mirrored *= glossOf(c.rgb) * (1. - cover);
   c *= vec4(light, colour.a);
 #else

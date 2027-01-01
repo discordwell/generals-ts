@@ -117,7 +117,7 @@ export const OP = {
   DARKEN: 70,
   /** 1: what is drawn from here on is the surface of water. 0: until here, f milliseconds of the game's clock. */
   WATER: 72,
-  /** 1: what is drawn from here on lies on the ground and has the light of the map in the colours of its corners. 0: until here. */
+  /** 1: what is drawn from here on lies on the ground and has the light of the map in the colours of its corners. 2: so do the marks of blasts, for which the crate may have holes of its own. 0: until here. */
   PAINTED: 75,
   /** 1: what is drawn from here on are the tracks of vehicles as the original has them, and the crate may have its own in their place. 0: until here. f milliseconds of the game's clock. */
   TRACKS: 73,

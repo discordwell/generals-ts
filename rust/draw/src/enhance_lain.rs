@@ -10,16 +10,16 @@ const BEGINS: f32 = 14.0;
 const GROWS: f32 = 80.0;
 /// Seconds in which it falls off
 const FALLS: f32 = 1.3;
-/// Who belongs to a player never gets more, or one would not know whose he is.
-const MOST: f32 = 0.42;
+/// Who belongs to an army never gets more, or one would not know whose he is, and not what: units, and houses
+const MOST: [f32; 2] = [0.6, 0.72];
 /// So much is the shader told.
 const WHOLE: f32 = 65535.0;
 /// So many it remembers while nobody sees them.
 const ABSENT: usize = 20_000;
 
-/// How long somebody has stood, in seconds: below `BEGINS` nothing lies on him.
+/// How long somebody has stood, in seconds: below `BEGINS` nothing lies on him. And whether that is only a guess, since he has just come into sight: then the next frame says whether he stands at all.
 #[derive(Clone, Copy, Default)]
-pub struct Stood(f32);
+pub struct Stood(f32, bool);
 
 struct Absent {
     place: [f32; 3],
@@ -50,7 +50,7 @@ impl Lain {
         }
         std::mem::swap(&mut self.now, &mut self.old);
         self.now.clear();
-        let seconds = (clock.saturating_sub(self.clock) as f32 * 0.001).min(2.0);
+        let seconds = (clock.saturating_sub(self.clock) as f32 * 0.001).min(30.0);
         self.clock = clock;
         if !self.is_winter {
             // So nobody has an old one when it begins, and all are looked at as at the start of the game.
@@ -61,10 +61,10 @@ impl Lain {
         for ((unit, name), &row) in units.iter_mut().zip(names).zip(before) {
             let is_same = |place: [f32; 3]| (0..3).all(|k| (place[k] - unit.place[k]).abs() < 0.03);
             let stood = match (old_units.get(row as usize), self.old.get(row as usize)) {
-                (Some(old), Some(&Stood(stood))) => {
+                (Some(old), Some(&Stood(stood, is_guess))) => {
                     let is_hit = unit.tint.iter().zip(old.tint).any(|(now, old)| now.abs_diff(old) > 1200);
                     if !is_same(old.place) || unit.turn != old.turn {
-                        stood.min(BEGINS + GROWS) - seconds * (BEGINS + GROWS) / FALLS
+                        if is_guess { 0.0 } else { stood.min(BEGINS + GROWS) - seconds * (BEGINS + GROWS) / FALLS }
                     } else if is_hit {
                         stood.min(BEGINS + 0.35 * GROWS)
                     } else {
@@ -75,12 +75,13 @@ impl Lain {
                     Some(absent) => absent.stood.0 + clock.saturating_sub(absent.clock) as f32 * 0.001,
                     // A house that nobody has seen being built was there before, and so was what belongs to nobody.
                     None if unit.marks & STANDS != 0 || (is_begin && unit.house == 0) => BEGINS + GROWS,
+                    None if clock - self.begun > 90_000 => BEGINS + 0.6 * GROWS,
                     None => 0.0,
                 },
             };
             let stood = stood.max(0.0);
-            self.now.push(Stood(stood));
-            let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * if unit.house == 0 || unit.marks & STANDS != 0 { 1.0 } else { MOST };
+            self.now.push(Stood(stood, self.old.get(row as usize).is_none()));
+            let much = ((stood - BEGINS) / GROWS).clamp(0.0, 1.0) * if unit.house == 0 { 1.0 } else { MOST[(unit.marks & STANDS != 0) as usize] };
             unit.controls = (much * WHOLE) as u32;
         }
         // Both lists stand in the same order.
@@ -113,13 +114,15 @@ float wildAt(vec2 p) {
   return mix(mix(chanceAt(whole), chanceAt(whole + vec2(1., 0.)), part.x), mix(chanceAt(whole + vec2(0., 1.)), chanceAt(whole + 1.), part.x), part.y);
 }
 /// As bright as on the ground: enhance_snow.rs
-const vec3 SNOW = vec3(1.02, 1.05, 1.09);
+vec3 snow = vec3(1., 1.03, 1.07);
 float coverAt(vec3 n, float his) {
   if (lain == 0. || n.z < .25) return 0.;
   vec2 at = world.xy + .37 * world.z;
-  float wild = .6 * wildAt(at * .5) + .4 * wildAt(at * 2.1);
+  float wide = wildAt(at * .13), wild = .45 * wide + .35 * wildAt(at * .5) + .2 * wildAt(at * 2.1);
   // It lies thick where it lies, and its edge is soft.
-  float cover = smoothstep(.0, .2, 1.12 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .8 * wild - .1);
+  // From what is flat the wind takes some of it again.
+  float cover = smoothstep(.0, .2, 1.15 * abs(lain) * smoothstep(.45 - .2 * abs(lain), .95 - .25 * abs(lain), n.z) - .3 * abs(lain) * smoothstep(.93, .99, n.z) - .95 * wild - .06);
+  snow *= .9 + .2 * wide + .08 * wild;
   return cover * (.8 + .2 * wildAt(at * 5.3)) * mix(1., .3, lain < 0. ? 1. : his);
 }
 ";
@@ -141,7 +144,7 @@ mod tests {
         };
         assert_eq!(much(10_000, tank.place, true), 0.0);
         (1..100).for_each(|second| _ = much(10_000 + 1000 * second, tank.place, false));
-        assert!((much(110_000, tank.place, false) - MOST).abs() < 0.01);
+        assert!((much(110_000, tank.place, false) - MOST[0]).abs() < 0.01);
         (1..5).for_each(|half| _ = much(110_000 + 500 * half, [5.0 + half as f32, 5.0, 0.0], false));
         assert_eq!(much(113_000, [10.0, 5.0, 0.0], false), 0.0);
     }

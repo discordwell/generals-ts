@@ -217,7 +217,7 @@ export function pixelEnd(flags: number): { head: string; body: string } {
       body += `{float ${fog(mode, flags & WFOG ? '(1./gl_FragCoord.w)' : 'gl_FragCoord.z')}r.rgb=mix(G.rgb,clamp(r.rgb,0.,1.),f);}`
     }
   }
-  if (flags & AIR) body += 'r.rgb*=G.rgb;'
+  if (flags & AIR) body += 'r*=G;'
   const func = ((flags >> ALPHAFUNC_SHIFT) & 7) + 1
   // Without a condition the compiler would take the output away, which WebGL does not allow.
   if (func === D3DCMP_NEVER) body += 'if(E.x>-1.)discard;'

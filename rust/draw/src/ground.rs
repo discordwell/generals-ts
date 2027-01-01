@@ -28,9 +28,10 @@ use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
 use crate::enhance_ground::{self, Dust, Own};
-use crate::enhance_holes::{Hole, Holes};
+use crate::enhance_holes::{self, Hole, Holes};
 use crate::enhance_light::{self, FINE};
 use crate::enhance_snow::{self, Winter};
+use crate::enhance_tracks::Pressed;
 use crate::format::{Light, Plain, words};
 use crate::gl;
 use crate::model::Words;
@@ -167,8 +168,8 @@ impl Plain for Turn {}
 
 struct Program {
     number: u32,
-    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, of `lively` in enhance_ground.rs, and of the way to the tracks in enhance_tracks.rs
-    places: [i32; 8],
+    /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, of `lively` in enhance_ground.rs, and of the ways to the tracks in enhance_tracks.rs and to the holes in enhance_holes.rs
+    places: [i32; 9],
 }
 
 /// What a program is told: `said` in the shader
@@ -246,6 +247,8 @@ pub struct Ground {
     pub own: Own,
     pub winter: Winter,
     pub holes: Holes,
+    /// The picture of those in sight
+    pub hollow: Pressed,
     /// Those that have just happened, until somebody has thrown up what flies
     pub blasts: Vec<Hole>,
     /// What lies on this map has not been looked at yet.
@@ -354,6 +357,7 @@ impl Ground {
             own,
             winter,
             holes,
+            hollow: Pressed::default(),
             blasts: Vec::new(),
             is_unknown: true,
         })
@@ -817,6 +821,8 @@ impl Ground {
         let is_fine = enhance.has(FINE, Without::Ground) && part != Part::Bare;
         if is_own {
             self.own.bind();
+            gl::active_texture(gl::TEXTURE0 + enhance_holes::UNIT);
+            gl::bind_texture(gl::TEXTURE_2D, self.hollow.texture);
         }
         let lights = &lights[..lights.len().min(LIGHTS)];
         let Head { border, cell, step, texel, .. } = self.head;
@@ -867,6 +873,10 @@ impl Ground {
             }
             if program.places[7] >= 0 {
                 gl::uniform4fv(program.places[7], &self.own.pressed.way);
+            }
+            if program.places[8] >= 0 {
+                let [across, up, [x, y, z, _]] = self.hollow.way;
+                gl::uniform4fv(program.places[8], &[across, up, [x, y, z, (self.hollow.texture != 0) as u32 as f32]]);
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
@@ -1017,6 +1027,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
         ("cells", CELLS_UNIT),
         ("stretched", STRETCHED_UNIT),
         ("lies", enhance_snow::LIES),
+        ("holes", enhance_holes::UNIT),
     ];
     for (name, unit) in units.into_iter().chain(Own::UNITS) {
         let place = gl::uniform(number, name);
@@ -1024,7 +1035,10 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
             gl::uniform1i(place, unit as i32);
         }
     }
-    Program { number, places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay"].map(|name| gl::uniform(number, name)) }
+    Program {
+        number,
+        places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay", "holesWay"].map(|name| gl::uniform(number, name)),
+    }
 }
 
 const BETWEEN: &str = "
@@ -1256,7 +1270,11 @@ OURS
   vec4 c = vec4(1.);
 #endif
 #if THROWN > 0
-  c.rgb *= texture(clouds, thrown.xy).rgb;
+  vec3 cloud = texture(clouds, thrown.xy).rgb;
+#ifdef OWN
+  cloud = cloudOn(cloud, soil.snow);
+#endif
+  c.rgb *= cloud;
 #endif
 #if THROWN > 1
   c.rgb *= texture(noise, thrown.zw).rgb;

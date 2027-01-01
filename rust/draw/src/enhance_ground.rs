@@ -475,9 +475,11 @@ Soil soilOf(vec4 kind[4], sampler2D tiles, vec2 tile, vec2 tileRight, vec2 tileD
 /// A vehicle has driven here (enhance_tracks.rs). What lies high crumbles at the edge of its track, in the bed the grains are pressed flat, and beside it lies loose what was pushed out.
 void press(inout Soil soil, vec4 track, float whose) {
   vec4 how = whose < 0. ? vec4(.84, .82, .8, .5) : texelFetch(classes, ivec2(4, int(whose)), 0);
+  if (soil.snow > 0.) how = mix(how, bedOfSnow(), soil.snow);
   float height = track.z + .35 * (soil.height - .5) * min(1., 4. * abs(track.z)) * how.a, bed = clamp(-height * 1.3, 0., 1.), rim = clamp(height * 1.4, 0., 1.);
   soil.lean = soil.lean * (1. - .75 * bed * min(how.a, 1.)) + vec3(track.xy * how.a, 0.);
   soil.colour *= mix(vec3(1.), how.rgb, bed) * (1. + .1 * rim * min(how.a, 1.));
+  if (soil.snow > 0.) earthIn(soil, bed);
 }
 
 /// How much of the upper one there is, by the cell's own blend: at 0 and 1 as that says, and between them what lies high goes first and the edge is ragged. `way` is 1 or -1, so that it goes on in a cell where the two kinds lie
@@ -537,6 +539,7 @@ pub const PIXEL_COLOUR: &str = "
 #else
   share = firstClass[0].x < 0. ? colour.a : edge(colour.a, .5, soil.height, 1.);
 #endif
+  if (holesWay[2].w > 0.) burn(soil);
 #ifdef FINE
   vec4 c = vec4(soil.colour * lightAt(colour.rgb, up, up + soil.lean), share);
 #else

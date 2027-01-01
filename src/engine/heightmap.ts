@@ -981,7 +981,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       DX8Wrapper.Set_Texture(1, null)
       m_stageTwoTexture!.restore()
 
-      Crate.rows?.painted(true)
+      Crate.rows?.painted(1)
       ShaderClass.Invalidate()
       if (!ShaderClass.Is_Backface_Culling_Inverted()) {
         DX8Wrapper.Set_Material(this.m_vertexMaterialClass)
@@ -998,7 +998,9 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
 
       ShaderClass.Invalidate()
       if (!ShaderClass.Is_Backface_Culling_Inverted()) {
+        Crate.rows?.painted(2)
         this.drawScorches()
+        Crate.rows?.painted(1)
       }
 
       DX8Wrapper.Set_Texture(0, null)
@@ -1008,7 +1010,7 @@ export class HeightMapRenderObjClass extends BaseHeightMapRenderObjClass {
       DX8Wrapper.Apply_Render_State_Changes()
 
       this.m_bridgeBuffer!.drawBridges(rinfo.Camera, this.m_disableTextures, doCloud ? m_stageTwoTexture : null)
-      Crate.rows?.painted(false)
+      Crate.rows?.painted(0)
 
       G.TheTerrainTracksRenderObjClassSystem?.flush()
 

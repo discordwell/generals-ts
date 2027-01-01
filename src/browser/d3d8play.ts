@@ -56,6 +56,8 @@ export interface CrateHere {
 }
 
 const stencilMask = ref(0)
+/** So much is left of the original's mark of a blast where the ground has a hole of ours: a veil of soot, also on a road, which has none. */
+const SOOT = 0.3
 
 /** What goes farther from one tape to the next was put there and did not move. */
 const LEAP = 60
@@ -734,7 +736,11 @@ export class Player {
             card!.lendCard(() => crate!.endWater(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0))))
           }
           break
-        case OP.PAINTED: card!.air = w[at] === 1 && !(isUnseen && isScreen) ? crate?.air(enhance) ?? null : null; break
+        case OP.PAINTED: {
+          const air = w[at] !== 0 && !(isUnseen && isScreen) ? crate?.air(enhance) : null
+          card!.air = air ? [...air, w[at] === 2 ? SOOT : 1] : null
+          break
+        }
         case OP.TRACKS:
           areOurs = w[at] === 1 && !(isUnseen && isScreen) && crate !== null && card!.lendCard(() => crate.drawTracks(this.worldView(phase, f[at + 1]! - (1 - phase) * (reel.tape.time?.step ?? 0)), enhance))
           break

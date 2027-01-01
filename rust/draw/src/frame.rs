@@ -182,7 +182,7 @@ impl Frames {
         self.set_bones(new, frame, models);
         let mut units = std::mem::take(&mut self.places[new].units);
         let (was, is) = (&self.places[old], &self.places[new]);
-        self.lain.go_on(frame.head.clock, (&mut units, &is.names), (&was.units, &was.names), &self.before);
+        self.lain.go_on(frame.head.logic.wrapping_mul(33), (&mut units, &is.names), (&was.units, &was.names), &self.before);
         self.places[new].units = units;
         self.shine(new, models, suns);
         self.sort(new, models);

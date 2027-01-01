@@ -11,6 +11,8 @@ use crate::gl;
 use crate::pose::Vector;
 
 const MOST: usize = 500;
+/// Of the texture: between those of enhance_ground.rs, which has 7 to 10 and 14, and that of enhance_snow.rs
+pub const UNIT: u32 = 11;
 
 /// `GroundTeller.burn` of src/browser/ground.ts says it.
 #[repr(C)]
@@ -150,7 +152,7 @@ void main() {
 /// For enhance_ground.rs, before the light falls on a point of the ground
 pub const READ: &str = "
 uniform sampler2D holes;
-uniform vec4 holesWay[3];
+uniform vec4 holesWay[3]; // in its last number whether there are any
 /// 2.4 is how deep a hole goes, in units
 vec4 holeAt(vec2 place) {
   vec3 o = vec3(place, 1.);
@@ -158,14 +160,15 @@ vec4 holeAt(vec2 place) {
 }
 void burn(inout Soil soil) {
   vec4 here = holeAt(world.xy);
-  if (here.a == 0.) return;
+  if (here.a < .01) return;
   const float STEP = .7;
   vec4 right2 = holeAt(world.xy + vec2(STEP, 0.)), up2 = holeAt(world.xy + vec2(0., STEP));
   float high = here.r - .5 * here.a;
   soil.lean.xy -= 4.8 / STEP * vec2(right2.r - .5 * right2.a - high, up2.r - .5 * up2.a - high) * soil.snow;
-  float was = soil.snow, grain = .75 + .5 * soil.height;
-  soil.colour = mix(soil.colour, vec3(.15, .125, .11) * grain, here.g * was);
-  soil.colour *= 1. - .78 * here.b * mix(.35, 1., was);
+  float was = soil.snow, grain = .55 + .9 * fract(soil.height * 3.) + 1.4 * ragged;
+  // Wet earth, and less soot on it than on the snow around
+  soil.colour = mix(soil.colour, vec3(.24, .20, .17) * grain, here.g * was);
+  soil.colour *= 1. - here.b * mix(.4, mix(.8, .55, here.g), was);
   soil.snow = was * (1. - .9 * here.g) * (1. - .5 * here.b);
 }
 ";
