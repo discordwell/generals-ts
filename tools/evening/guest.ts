@@ -433,6 +433,9 @@ class Visitor {
     this.startedFor = 0
     if (late > 0) await this.ask(seconds => Engine.G.TheLAN!.RequestWatchDelay(seconds), late)
     say({ kind: 'did', what: `chooses the map ${wanted}${isHosted ? ', and that a machine plays for all' : ''}` })
+    // Who runs the match, where the room says it: src/net/runs.ts.
+    const line = this.page!.locator('.shield').getByText(/^Runs on /)
+    if (await line.waitFor({ timeout: 5000 }).then(() => true, () => false)) say({ kind: 'did', what: `reads: ${(await this.page!.locator('.shield').innerText()).replaceAll('\n', ' ')}` })
   }
 
   private async during(news: News, isWatching: boolean): Promise<void> {

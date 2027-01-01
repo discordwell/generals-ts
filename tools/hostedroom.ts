@@ -9,7 +9,7 @@
  * --page           no machine is there, and the page of the host plays the match for both (src/host/machine.ts), after 'rust/x wasm hostpage'
  * --each           each of the two pages works the match out itself, as is usual in a room for two
  * --original       by the original's rules
- * --one            the room is one for more than eight: nobody chooses it, the relay has a machine play (ONE_RUNS in src/net/runs.ts), and the room says who runs the game
+ * --one            with ONE_RUNS (src/net/runs.ts) as the lead will turn it on: the room says who runs the game. For more than eight, who do not choose it, there is tools/evening.ts
  * --over           each page works the match out, as usual, and while it runs one bit of the guest's game is turned twice (src/net/goesover.ts): the second time the match goes over to the machine, and is played there to its end. It says how long
  *                  each page had nothing new to show. 'rust/x wasm web' has to have made the engine before
  * --dies           two machines stand by for each other. In the middle of the first match both ask for a pause, and in it the one that plays is killed: the match goes on at the other one, nobody reads that it is paused, and the orders of both count
@@ -230,8 +230,7 @@ try {
   }
   const [first, second] = players as [Player, Player], box = first.game.page.locator('.shield input')
   // It shows what the room says, so it is ticked only when the relay has answered, and that may take a moment.
-  if (values.one) await first.game.ask(() => Engine.G.TheLAN!.RequestMap([...Engine.G.TheMapCache!].find(([, { m_numStarts, m_isMultiplayer }]) => m_isMultiplayer && m_numStarts > 8)![0]))
-  for (let tries = 0; !values.one && !values.over && !values.each && !(await first.game.ask(() => Engine.G.TheLAN!.isHosted())); ++tries) {
+  for (let tries = 0; !values.over && !values.each && !(await first.game.ask(() => Engine.G.TheLAN!.isHosted())); ++tries) {
     if (tries > 4) throw new Error('the box Anti-maphack does not stay ticked')
     await box.click({ timeout: 20_000 })
     await sleep(4000)

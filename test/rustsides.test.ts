@@ -76,3 +76,8 @@ test('a team that a script gives to another player is his on the page too', () =
   assert.equal(teamOf(7, 3, 2), post)
   assert.equal(owner, player)
 })
+
+test('a bit that has flipped and has no name does not stop the page before it is healed', () => {
+  const all = Int32Array.of(-1, -1, -1, -1), flags = new Words(all.buffer, 0, 4).bits(new ObjectStatusMaskType())
+  assert.equal(flags.NUMBITS < 128 && Array.from({ length: flags.NUMBITS }, (_, bit) => flags.test(bit)).every(Boolean), true)
+})

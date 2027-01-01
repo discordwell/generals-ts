@@ -99,9 +99,10 @@ export class Words {
     into.z = this.real
     return into
   }
+  /** One that has no name has flipped in the memory of this machine. In a room it is healed some frames later (rust/line/src/game.rs), and until then the page goes on. */
   bits<T extends BitFlags>(flags: T): T {
     flags.clear()
-    for (let at = 0; at < 128; at += 32) for (let word = this.int, bit = at; word !== 0; word >>>= 1, bit++) if (word & 1) flags.set(bit)
+    for (let at = 0; at < 128; at += 32) for (let word = this.int, bit = at; word !== 0; word >>>= 1, bit++) if (word & 1 && bit < flags.NUMBITS) flags.set(bit)
     return flags
   }
 }

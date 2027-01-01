@@ -463,7 +463,9 @@ export class RelayRoom {
     member.fell = frame
     const { players } = this.game!
     const together = players.filter(({ fell }) => fell !== null && Math.abs(fell - frame) <= TOGETHER)
-    if (together.length * 2 <= players.length || this.falls >= FALLS) return
+    // That of one alone: his computer makes faults, as when he is out of step.
+    if (together.length * 2 <= players.length) return this.hasParted(frame)
+    if (this.falls >= FALLS) return
     const back = this.back!
     if (this.falls++ === 0 || back > 0) return this.goBack(back, now)
     // It was played from its beginning once more, and has stopped them again: it is the map.

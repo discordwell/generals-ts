@@ -202,6 +202,16 @@ Where nobody has a machine the page of a player can be it: the same program as W
 
 Whoever hosts with [the download](hosting.md) has the same program in it, for Windows, macOS and Linux alike, since it is WebAssembly and runs in the Node that the download has anyway. It plays in threads of its own (`tools/host/plays.ts`), from the folder where the download has found the game, with the maps of this repository beside those of the game. To the relay in the same process it is one more page that can play. It belongs to every room there and goes before the page of anybody (`Pages.own`), so a match goes on when the host loads his page again or closes it. It plays one match at a time, on half of the processors and four threads at most. The room says "Runs on Fred's computer" with the name of whoever sits there, and "Runs on the server" when nobody of the room does.
 
+What a match costs that way, in the sixth minute of a war of hard computers on Meridian, in Node on four threads of an AMD EPYC with eight processors on which nothing else ran (1 January 2027, `node judge/pagehost.ts FOLDER --people 2 --computers 6 --level hard --pages 1 --threads 4 --seconds 420`). Rules and reading are what has to fit into a second, one behind the other:
+
+| Who plays | The clock | Of a second: the rules, reading the engine; letters beside them | Memory | To the guests |
+|---|---|---|---|---|
+| 2 people, 6 hard computers | full speed, 60 steps | 230, 96; 37 ms | 770 MB | 0.04 Mbit/s |
+| 8 people, 8 hard computers | full speed, 60 steps | 307, 176; 129 ms | 870 MB | 0.5 Mbit/s, 1.0 at most |
+| 4 people, 60 hard computers | **94 % with 30 steps, 73 % in the worst second** | 590, 406; 243 ms | 1,210 MB | 1 Mbit/s, 1.2 at most |
+
+So a home computer like that one, with the host's own page on it too, has room for sixteen armies, and not for sixty-four that all think. What lies between was not measured, and neither was a computer that people have at home.
+
 It is not there when the download has not found Zero Hour by itself, so that the host has to choose its folder on the page. Then his page plays the match.
 
 ## The last ten matches

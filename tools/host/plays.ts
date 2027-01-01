@@ -56,7 +56,7 @@ export function playForAll(folder: string, { relay, own, share, program }: Plays
     for (const code of wanted) if (!rooms.has(code)) {
       // It has some megabytes, and is read when the first room is there.
       module ??= new WebAssembly.Module(readFileSync(program))
-      rooms.set(code, new HostMachine(aroundInNode(relay, module, share, threads, () => {}, () => new Worker(script, { workerData: { kind: 'helps' } })), { code, token, threads, loads: 0 }))
+      rooms.set(code, new HostMachine(aroundInNode(relay, module, share, threads, undefined, () => new Worker(script, { workerData: { kind: 'helps' } })), { code, token, threads, loads: 0 }))
     }
   }
   parentPort!.on('message', (message: ToPlays) => {
