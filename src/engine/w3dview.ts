@@ -225,7 +225,11 @@ const drawDrawable = (draw: Drawable, view: View): void => {
 let outside: Outside
 export const canWait = (draw: Drawable, outside: Outside): boolean =>
   !draw.m_isLong && !draw.isKindOf(KindOfType.KINDOF_STRUCTURE) && outside.has(draw.getPosition(), draw.getDrawableGeometryInfo().getBoundingSphereRadius() + 1.5 * BESIDE)
-const drawIfNear = (draw: Drawable, view: View): void => { if (!draw.isLent() && !canWait(draw, outside)) drawDrawable(draw, view) }
+const drawIfNear = (draw: Drawable, view: View): void => {
+  if (draw.isLent()) return
+  if (canWait(draw, outside)) draw.calm()
+  else drawDrawable(draw, view)
+}
 const moveBetween = (draw: Drawable, view: View): void => { if (!draw.isLent()) G.TheFramePacer!.moveBetween(draw, view) }
 
 /** An opportunity to draw something after all drawables have been drawn once */
@@ -462,7 +466,8 @@ export class W3DView extends View implements SubsystemInterface {
     }
 
     // do fxPitch adjustment
-    if (this.m_useRealZoomCam || this.m_FXPitch > 1) {
+    // The first game stays where it is for any pitch, and looks down the more.
+    if (this.m_useRealZoomCam || (this.m_FXPitch > 1 && !RTS.GENERALS)) {
       sourcePos.X = fround(targetPos.X + fround(fround(sourcePos.X - targetPos.X) / this.m_FXPitch))
       sourcePos.Y = fround(targetPos.Y + fround(fround(sourcePos.Y - targetPos.Y) / this.m_FXPitch))
     } else {
@@ -716,48 +721,16 @@ export class W3DView extends View implements SubsystemInterface {
         this.setCameraLockDrawable(null)
         W3DViewFile.followFactor = -1
       } else {
-        if (W3DViewFile.followFactor < 0) W3DViewFile.followFactor = fround(0.05)
-        else W3DViewFile.followFactor = minf(1, fround(W3DViewFile.followFactor + fround(0.05)))
-
         const cameraLockDrawable = this.getCameraLockDrawable()
-        if (cameraLockDrawable !== null) this.followDrawable(cameraLockDrawable)
-        else {
-          const objpos = cameraLockObj.getPosition()
-          const curpos = update_pos.set(this.m_pos)
-          // don't "snap" directly to the pos, but move there smoothly.
-          const dx = fround(objpos.x - curpos.x)
-          const dy = fround(objpos.y - curpos.y)
-          if (this.m_snapImmediate) {
-            // close enough.
-            curpos.x = objpos.x
-            curpos.y = objpos.y
-          } else {
-            let ratio = W3DViewFile.followFactor
-            if (this.m_lockType === View_CameraLockType.LOCK_TETHER) {
-              const snapThreshSqr = sqr(TheGlobalData.m_partitionCellSize)
-              const curDistSqr = fround(sqr(dx) + sqr(dy))
-              // move halfway there. When we're inside our 'play' tolerance, move slowly to the obj
-              if (curDistSqr >= snapThreshSqr) ratio = fround(fround(1 - fround(snapThreshSqr / curDistSqr)) * 0.5)
-              else ratio = fround(fround(0.01) * this.m_lockDist)
-            }
-            curpos.x = fround(curpos.x + fround(dx * ratio))
-            curpos.y = fround(curpos.y + fround(dy * ratio))
-          }
-          if (!TheScriptEngine.isTimeFrozenScript() && !TheGameLogic.isGamePaused()) this.m_previousLookAtPosition.set(this.m_pos)
-          this.setPosition(curpos)
-
-          if (this.m_lockType === View_CameraLockType.LOCK_FOLLOW) {
-            // camera follow objects if they are flying
-            if (cameraLockObj.isUsingAirborneLocomotor() && cameraLockObj.isAboveTerrainOrWater()) {
-              const idealZRot = normAngle(fround(cameraLockObj.getOrientation() - M_PI_2))
-              const diff = normAngle(fround(idealZRot - normAngle(this.m_angle)))
-
-              this.m_angle = normAngle(this.m_snapImmediate ? idealZRot : fround(this.m_angle + fround(diff * fround(0.1))))
-            }
-          }
-          this.m_snapImmediate = false
-
-          this.m_groundLevel = objpos.z
+        if (cameraLockDrawable === null && !TheScriptEngine.isTimeFrozenScript() && !TheGameLogic.isGamePaused()) this.m_previousLookAtPosition.set(this.m_pos)
+        // It comes nearer with each frame of the logic. On a slow machine a picture has several of them, and the camera lost a jet out of sight.
+        for (let frames = G.TheFramePacer?.getRanFrames() ?? 1; frames > 0; frames--) {
+          if (W3DViewFile.followFactor < 0) W3DViewFile.followFactor = fround(0.05)
+          else W3DViewFile.followFactor = minf(1, fround(W3DViewFile.followFactor + fround(0.05)))
+          if (cameraLockDrawable !== null) this.followDrawable(cameraLockDrawable)
+          else this.follow(cameraLockObj)
+        }
+        if (cameraLockDrawable === null) {
           didScriptedMovement = true
           recalcCamera = true
         }
@@ -894,6 +867,45 @@ export class W3DView extends View implements SubsystemInterface {
     if (G.TheTerrainRenderObject!.doesNeedFullUpdate()) updateTerrainCenter(this.m_3DCamera!)
     this.getAxisAlignedViewRegion(update_region)
     G.TheGameClient!.iterateDrawablesInRegion<View>(update_region, moveBetween, this)
+  }
+
+  /** The camera goes a part of the way to it. */
+  private follow(cameraLockObj: GameObject): void {
+    const objpos = cameraLockObj.getPosition()
+    const curpos = update_pos.set(this.m_pos)
+    // don't "snap" directly to the pos, but move there smoothly.
+    const dx = fround(objpos.x - curpos.x)
+    const dy = fround(objpos.y - curpos.y)
+    if (this.m_snapImmediate) {
+      // close enough.
+      curpos.x = objpos.x
+      curpos.y = objpos.y
+    } else {
+      let ratio = W3DViewFile.followFactor
+      if (this.m_lockType === View_CameraLockType.LOCK_TETHER) {
+        const snapThreshSqr = sqr(G.TheWritableGlobalData!.m_partitionCellSize)
+        const curDistSqr = fround(sqr(dx) + sqr(dy))
+        // move halfway there. When we're inside our 'play' tolerance, move slowly to the obj
+        if (curDistSqr >= snapThreshSqr) ratio = fround(fround(1 - fround(snapThreshSqr / curDistSqr)) * 0.5)
+        else ratio = fround(fround(0.01) * this.m_lockDist)
+      }
+      curpos.x = fround(curpos.x + fround(dx * ratio))
+      curpos.y = fround(curpos.y + fround(dy * ratio))
+    }
+    this.setPosition(curpos)
+
+    if (this.m_lockType === View_CameraLockType.LOCK_FOLLOW) {
+      // camera follow objects if they are flying
+      if (cameraLockObj.isUsingAirborneLocomotor() && cameraLockObj.isAboveTerrainOrWater()) {
+        const idealZRot = normAngle(fround(cameraLockObj.getOrientation() - M_PI_2))
+        const diff = normAngle(fround(idealZRot - normAngle(this.m_angle)))
+
+        this.m_angle = normAngle(this.m_snapImmediate ? idealZRot : fround(this.m_angle + fround(diff * fround(0.1))))
+      }
+    }
+    this.m_snapImmediate = false
+
+    this.m_groundLevel = objpos.z
   }
 
   /** The camera flies behind it. */
