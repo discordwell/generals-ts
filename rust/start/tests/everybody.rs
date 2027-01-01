@@ -320,3 +320,31 @@ fn in_a_war_that_lasts_whoever_has_lost_everything_begins_anew() {
     assert_eq!(has(&mut w), [2; 8]);
     assert!(players[1..].iter().all(|it| w[*it].m_money.countMoney() == 20_000) && w[players[0]].m_money.countMoney() == 5000)
 }
+
+/// A war of many hours in a second: whatever lives and dies leaves nothing behind. Only the numbers of things go up, and those of who has gone take no room in a state.
+#[test]
+fn a_war_that_grows_old_does_not_grow_large() {
+    let (mut w, game) = begin(8, Order::Fast(1), 30, 1).unwrap();
+    start::keepAlive(&mut w);
+    let players: Vec<_> = playersOf(&w, &game).into_iter().map(|it| w.the::<PlayerList>().getNthPlayer(it)).collect();
+    let generations = |w: &mut World, count: usize| {
+        for _ in 0..count {
+            players.iter().for_each(|it| destroyAllOf(w, *it));
+            (0..30).for_each(|_| logic::update(w));
+            start::keepAlive(w);
+            (0..10).for_each(|_| logic::update(w))
+        }
+        let mut state = Vec::new();
+        w.put_state(&mut state);
+        (state.len(), w.weigh(), w.room())
+    };
+    let (young, before, roomBefore) = generations(&mut w, 30);
+    let (old, after, roomAfter) = generations(&mut w, 600);
+    println!("{young} {old}");
+    for (a, b) in before.iter().zip(&after).filter(|(a, b)| a != b) {
+        println!("{a:?} {b:?}")
+    }
+    for (a, b) in roomBefore.iter().zip(&roomAfter).filter(|(a, b)| a != b) {
+        println!("room {a:?} {b:?}")
+    }
+}

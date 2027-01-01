@@ -67,6 +67,10 @@ pub const SPARE: &str = "/spare";
 pub const STEER: &str = "/steer";
 pub const GUESTS: &str = "/play/";
 
+/// It counts for `host hours memory=yes` and for nobody else.
+#[global_allocator]
+static MEMORY: start::memory::Watched = start::memory::Watched;
+
 pub struct Words(Vec<String>);
 impl Words {
     fn text(&self, name: &str) -> Option<&str> {

@@ -45,8 +45,12 @@ struct Took {
 }
 
 /// `minutes=240 every=15`, and the words of `host play` for the match itself. `lasting=yes`: whoever has lost everything begins anew. `viewers=64`: for so many letters are written. `save=FOLDER`: the log lies there as with a match that is played, and the state of each line, for
-/// `host opens`.
+/// `host opens`. `memory=yes`: with each line who holds the memory. It takes longer then.
 pub fn hours(words: &Words) -> Result<(), String> {
+    let isWatched = words.text("memory").is_some();
+    if isWatched {
+        start::memory::watch()
+    }
     let (files, setup) = (files(words.text("maps").map(Path::new)), made(words)?);
     let (steps, isLasting) = (setup.steps, words.text("lasting").is_some());
     let (last, every) = (words.number("minutes", 240)? * 60 * steps, words.number("every", 15)? * 60 * steps);
@@ -87,7 +91,10 @@ pub fn hours(words: &Words) -> Result<(), String> {
             took.bytes += viewers.iter().map(|(.., size)| size).sum::<usize>()
         }
         if (step + 1).is_multiple_of(every) || step + 1 == last {
-            said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?
+            said(&mut game, step + 1, began, &std::mem::take(&mut took), folder, &mut before)?;
+            if isWatched {
+                println!("{}", start::memory::now())
+            }
         }
         if game.isOver() {
             println!("somebody has won");

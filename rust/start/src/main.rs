@@ -11,7 +11,7 @@
 //!         trace=OUT        each script that was asked and what it said, and each action that was done
 //!         every=300        says how everybody stands, each so many frames, and the sum of the whole state: on other machines and threads it has to be the same
 //!         balance=FILE     a balance set, as `judge/balance.ts --line` writes it
-//!         memory=yes       who has the large blocks of memory at the peak, and at the end (src/memory.rs)
+//!         memory=yes       who holds the memory at the peak, and at the end (src/memory.rs)
 //!         maps=FOLDER      maps of one's own: a folder for each, as in maps/ of this repository
 //!
 //!     start everybody count=64 map=Meridian seed=1 levels=MH last=54000 every=1800 long=yes things=OUT
@@ -23,11 +23,11 @@
 //!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
 
 mod everybody;
-mod memory;
 
 use everybody::Watch;
 use files::FileSystem;
 use object::{Player, PlayerList, Rules, Shown};
+use start::memory;
 use std::fmt::Write;
 use std::sync::Arc;
 use std::time::Instant;

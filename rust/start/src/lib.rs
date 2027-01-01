@@ -5,6 +5,7 @@ mod changes;
 mod events;
 mod gameinfo;
 mod lasting;
+pub mod memory;
 mod newgame;
 pub mod placed;
 mod sideslist;
