@@ -62,6 +62,20 @@ const LOAD_PROGRESS_POST_STARTING_CAMERA = LOAD_PROGRESS_POST_PRELOAD_ASSETS + 1
 const LOAD_PROGRESS_POST_STARTING_CAMERA_2 = LOAD_PROGRESS_POST_STARTING_CAMERA + 1
 const LOAD_PROGRESS_END = 100
 
+/** Milliseconds from one picture of the loading screen to the next */
+const LOAD_SCREEN_EVERY = 60
+/** How much of the time has gone when a step is done, of a hundred, as measured on maps of all sizes */
+const SHARES: readonly (readonly [progress: number, share: number])[] = [
+  [LOAD_PROGRESS_START, 2], [LOAD_PROGRESS_POST_PARTICLE_INI_LOAD, 5], [LOAD_PROGRESS_POST_LOAD_MAP, 27], [LOAD_PROGRESS_POST_SIDE_LIST_INIT, 31], [LOAD_PROGRESS_POST_GHOST_OBJECT_MANAGER_RESET, 38],
+  [LOAD_PROGRESS_POST_TERRAIN_LOGIC_NEW_MAP, 41], [LOAD_PROGRESS_POST_PATHFINDER_NEW_MAP, 50], [LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS, 80], [LOAD_PROGRESS_POST_STARTING_CAMERA_2, 90], [LOAD_PROGRESS_END, 100],
+]
+function shareOfLoading(progress: number): number {
+  const at = SHARES.findIndex(([step]) => step >= progress)
+  if (at <= 0) return at < 0 ? progress : SHARES[0]![1]
+  const [[from, before], [to, after]] = [SHARES[at - 1]!, SHARES[at]!]
+  return Math.round(before + (after - before) * (progress - from) / (to - from))
+}
+
 /** Of the object that processDestroyList is at. */
 const sleepyUpdatesForThisObject: SleepyUpdate[] = []
 
@@ -629,8 +643,13 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
   /** Update the load screen progress */
   updateLoadProgress(progress: number): void {
-    if (this.m_loadScreen) this.m_loadScreen.update_Int(progress)
+    // The C++ draws at each step, and the bar stands on the step's number, which says nothing of how long a step takes.
+    const now = Clock.timeGetTime()
+    if (!this.m_loadScreen || progress > LOAD_PROGRESS_START && progress < LOAD_PROGRESS_END && now - this.m_loadScreenDrawn < LOAD_SCREEN_EVERY) return
+    this.m_loadScreenDrawn = now
+    this.m_loadScreen.update_Int(shareOfLoading(progress))
   }
+  private m_loadScreenDrawn = 0
 
   /** Delete the load screen */
   deleteLoadScreen(): void {
@@ -1071,6 +1090,8 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
 
     progressCount = LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS
     let timer = Clock.timeGetTime()
+    let objectCount = 0, objectsDone = 0
+    for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) ++objectCount
     if (loadingSaveGame) {
       // Loading a loadingSaveGame, need to add the trees to the client. jba. [8/11/2003]
       for (let pMapObj = MapObject.getFirstMapObject(); pMapObj; pMapObj = pMapObj.getNext()) {
@@ -1091,6 +1112,7 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
         // Kris: Added this function so that we can rename objects and preserve them. If the patch
         //      entry is missing for a particular unit, it doesn't get added to the world.
         handleNameChange(pMapObj)
+        ++objectsDone
 
         // get thing template based from map object name
         const thingTemplate = pMapObj.getThingTemplate()
@@ -1164,8 +1186,9 @@ export class GameLogic extends SubsystemInterface implements Snapshot {
           G.TheAI!.pathfinder()!.addObjectToPathfindMap(obj)
         }
 
-        if (Clock.timeGetTime() > timer + 500) {
-          if (progressCount < LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS) progressCount++
+        // The C++ counts on by one each half second.
+        if (Clock.timeGetTime() > timer + LOAD_SCREEN_EVERY) {
+          progressCount = LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS + Math.trunc((LOAD_PROGRESS_MAX_ALL_THE_FREAKN_OBJECTS - LOAD_PROGRESS_LOOP_ALL_THE_FREAKN_OBJECTS) * objectsDone / objectCount)
           this.updateLoadProgress(progressCount)
           timer = Clock.timeGetTime()
         }

@@ -47,8 +47,11 @@ const nk = new StaticNameKey('W3DModelDraw')
 export const numbered = (name: string, i: number): string => name + (i < 10 ? '0' : '') + i
 
 function isValidTimeToCalcLogicStuff(): boolean {
-  return (G.TheGameLogic !== null && G.TheGameLogic.isInGameLogicUpdate()) || (G.TheGameState !== null && G.TheGameState.isInLoadGame())
+  return isSettling || (G.TheGameLogic !== null && G.TheGameLogic.isInGameLogicUpdate()) || (G.TheGameState !== null && G.TheGameState.isInLoadGame())
 }
+
+/** ModelConditionInfo.settle does what the logic would have done long ago. */
+let isSettling = false
 
 /** The C++ packs the names of two states into 64 bits. A number holds that exactly as long as there are fewer than 2 to the power of 21 names. */
 export type TransitionSig = number
@@ -254,6 +257,7 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
     r.m_weaponBarrelInfoVec = this.m_weaponBarrelInfoVec.map(barrels => barrels.map(it => it.clone()))
     r.m_hasRecoilBonesOrMuzzleFlashes = [...this.m_hasRecoilBonesOrMuzzleFlashes]
     r.m_validStuff = this.m_validStuff
+    r.m_late = this.m_late
     return r
   }
 
@@ -289,7 +293,26 @@ export class ModelConditionInfo implements Matchable<ModelConditionFlags> {
   getConditionsYesCount(): number { return this.m_conditionsYesVec.length }
   getNthConditionsYes(i: number): ModelConditionFlags { return this.m_conditionsYesVec[i]! }
 
+  /**
+   * Not in the C++, which checks all states of a kind of object when the first one is made, and reads the models of all of them for that: how it looks when it is damaged, in ruins, half built. Here that waits until somebody
+   * asks for the state, and comes to the same: it depends on the files and on how large that first one is.
+   */
+  private m_late: { scale: number; extraPublicBones: readonly string[] } | null = null
+  validateLater(scale: number, extraPublicBones: readonly string[]): void {
+    const { PUBLIC_BONES_VALID, PRISTINE_BONES_VALID, TURRETS_VALID, BARRELS_VALID } = ModelConditionInfo, all = PUBLIC_BONES_VALID | PRISTINE_BONES_VALID | TURRETS_VALID | BARRELS_VALID
+    if ((this.m_validStuff & all) !== all) this.m_late ??= { scale, extraPublicBones }
+  }
+  settle(): void {
+    if (this.m_late === null) return
+    const { scale, extraPublicBones } = this.m_late, before = isSettling
+    this.m_late = null
+    isSettling = true
+    this.validateStuff(null, scale, extraPublicBones)
+    isSettling = before
+  }
+
   validateStuff(robj: RenderObjClass | null, scale: number, extraPublicBones: readonly string[]): void {
+    this.settle()
     // srj sez: hm, this doesn't make sense; I think we really do need to validate transition states.
     if (!(this.m_validStuff & ModelConditionInfo.PUBLIC_BONES_VALID) && isValidTimeToCalcLogicStuff()) {
       for (const bone of extraPublicBones) this.addPublicBone(bone)
@@ -617,7 +640,7 @@ export class W3DModelDrawModuleData extends ModuleData {
 
     this.m_validated |= mode
 
-    for (const info of this.getStatesForTimeAndWeather(night, snowy)) info.validateStuff(null, draw!.getScale(), this.m_extraPublicBones)
+    for (const info of this.getStatesForTimeAndWeather(night, snowy)) info.validateLater(draw!.getScale(), this.m_extraPublicBones)
   }
 
   /** The states and transitions that can be seen then. */
@@ -823,6 +846,7 @@ export class W3DModelDrawModuleData extends ModuleData {
     x!.xferVersion(version, currentVersion)
 
     for (const info of this.m_conditionStates) {
+      info.settle()
       x!.xferByte(refTo(info, 'm_validStuff'))
       if (info.m_validStuff) {
         for (const [, bone] of [...info.m_pristineBones].sort((a, b) => a[0] - b[0])) {
@@ -1814,8 +1838,9 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
         // he's already got one, you see
         return
       }
+      newState.settle()
       // check for allow-to-finish implicit transitions
-      else if (
+      if (
         newState !== this.m_curState && newState.m_allowToFinishKey !== NameKeyType.NAMEKEY_INVALID && newState.m_allowToFinishKey === this.m_curState.m_transitionKey &&
         this.m_renderObject && !isAnimationComplete(this.m_renderObject)
       ) {
@@ -1833,6 +1858,8 @@ export class W3DModelDraw extends DrawModule implements ObjectDrawInterface {
         }
       }
     }
+
+    newState.settle()
 
     // get this here, before we change anything... we'll need it to pass to adjustAnimation (srj)
     const prevAnimFraction = this.getCurrentAnimFraction()

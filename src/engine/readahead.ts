@@ -3,7 +3,7 @@
 // that is left over, in the colours of the players. No result can tell when a file was read.
 
 import {
-  Coord3D, Crate, type Drawable, G, type GameInfo, Large, MAX_COMMANDS_PER_SET, MAX_MP_STARTING_UNITS, MAX_SLOTS, MapObject, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type TextureClass, ThingTemplate, TimeOfDay, W3DDisplay, W3DModelDraw, W3DPropDrawModuleData, W3DTreeDrawModuleData, WeaponTemplate,
+  Coord3D, Crate, type Drawable, G, type GameInfo, Large, MAX_COMMANDS_PER_SET, MAX_MP_STARTING_UNITS, MAX_SLOTS, MapObject, ModelConditionFlags, ModelConditionFlagType, type ModelConditionInfo, ModuleData, NameKeyType, ObjectCreationList, ObjectCreationNugget, Parameter_ParameterType, type Player, type RenderObjClass, type Script, type TextureClass, ThingTemplate, TimeOfDay, W3DDisplay, W3DModelDraw, W3DPropDrawModuleData, W3DTreeDrawModuleData, WeaponTemplate,
   WeaponTemplateSet, Weather, endReading, expectFiles, largeMap, pathOfArt, pathOfTexture, toLower,
 } from './all.ts'
 
@@ -39,13 +39,17 @@ export function readAhead(): boolean {
 }
 
 const isThere = (model: string): boolean => W3DDisplay.m_assetManager!.Render_Obj_Exists(model)
-/** The files of all models of such a thing, as it can look at this time of day and in this weather, that are not there yet. */
+/** The files of the models of such a thing that are not there yet, as it looks when it is new: at this time of day and in this weather, and as any is made first. */
 function* modelFiles(thing: ThingTemplate): Generator<string> {
   const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
+  const first = new ModelConditionFlags(), then = new ModelConditionFlags()
+  if (m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT) then.set(ModelConditionFlagType.MODELCONDITION_NIGHT, true)
+  if (m_weather === Weather.WEATHER_SNOWY) then.set(ModelConditionFlagType.MODELCONDITION_SNOW, true)
   const info = thing.getDrawModuleInfo()
   for (let i = 0; i < info.getCount(); i++) {
     const data = info.getNthData(i)!, model = data.getAsW3DModelDrawModuleData()
-    for (const state of model?.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) ?? []) {
+    for (const state of model ? new Set([model.findBestInfo(first), model.findBestInfo(then)]) : []) {
+      if (!state) continue
       if (state.m_modelName !== '' && !isThere(state.m_modelName)) yield `${state.m_modelName}.w3d`
       const animation = state.m_animations[0]?.getName() ?? ''
       if (animation.includes('.')) yield `${animation.slice(animation.indexOf('.') + 1)}.w3d`
@@ -165,6 +169,19 @@ function* readModels(thing: ThingTemplate, playerColor: number | null, known: Se
   }
 }
 
+/** The files of all states of a thing, without their textures */
+function* readStates(thing: ThingTemplate): Generator<void> {
+  const { m_timeOfDay, m_weather } = G.TheWritableGlobalData!
+  const info = thing.getDrawModuleInfo()
+  for (let i = 0; i < info.getCount(); i++) {
+    for (const state of info.getNthData(i)!.getAsW3DModelDrawModuleData()?.getStatesForTimeAndWeather(m_timeOfDay === TimeOfDay.TIME_OF_DAY_NIGHT, m_weather === Weather.WEATHER_SNOWY) ?? []) {
+      if (state.m_modelName === '' || isThere(state.m_modelName)) continue
+      state.readFiles(thing.getAssetScale())
+      yield
+    }
+  }
+}
+
 /** Every kind of object that a definition names: what a building sends out, a weapon fires, a special power brings and a wreck leaves. */
 function* namedIn(value: unknown, seen: Set<unknown>): Generator<ThingTemplate> {
   if (typeof value === 'string') {
@@ -228,6 +245,14 @@ function* readFiles(): Generator<void> {
   }
   yield* readThings()
   if (!Crate.rows) for (const drawable of byDistance(Infinity)) for (const model of modelsOf(drawable)) yield* readTextures(model)
+  // How everything else on the map looks when it is hit
+  const isRead = new Set(things.map(({ thing }) => thing))
+  for (let obj = G.TheGameLogic!.getFirstObject(); obj; obj = obj.getNextObject()) {
+    const thing = obj.getTemplate()!
+    if (isRead.has(thing)) continue
+    isRead.add(thing)
+    yield* readStates(thing)
+  }
   for (const [name, player] of namesInScripts()) add(G.TheThingFactory!.findTemplate(name), colorOf(player))
   yield* readThings()
   // The list grows on the way.

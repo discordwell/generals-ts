@@ -1048,11 +1048,8 @@ export class W3DRoadBuffer {
     if (addAfter) {
       addIndex++
     }
-    if (addIndex < this.m_numRoads) {
-      for (i = this.m_numRoads; i > addIndex; i--) {
-        m_roads[i]!.set(m_roads[i - 1]!)
-      }
-    }
+    // The C++ copies each road behind it one place on. Here the free one behind them comes in between.
+    if (addIndex < this.m_numRoads) m_roads.splice(addIndex, 0, m_roads.splice(this.m_numRoads, 1)[0]!)
 
     m_roads[addIndex]!.set(cur)
     if (flip) {
