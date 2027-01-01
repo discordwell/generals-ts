@@ -2,7 +2,7 @@
 //
 //   node tools/relay/version.ts build            writes dist/, and beside each file the same compressed
 //   node tools/relay/version.ts try              starts it, loads the page and its scripts, and lets two players give orders in a room for five seconds
-//   node tools/relay/version.ts serve SIGN FOLDER [--proxy] [--no-list]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN, and running games are kept in FOLDER
+//   node tools/relay/version.ts serve SIGN FOLDER [options]   what tools/relay.ts starts. All codes of rooms and all addresses of files begin with SIGN, and running games are kept in FOLDER
 
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import type { AddressInfo, Socket } from 'node:net'
@@ -34,11 +34,17 @@ async function writeCompressed(): Promise<void> {
 
 const exit = (code = 0): void => process.exit(code)
 
-function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean): void {
+/** The origin that stands behind this word: https://name */
+function originIn(words: readonly string[], word: string): string {
+  const address = words.find(other => other.startsWith(word))?.slice(word.length)
+  return address ? new URL(address).origin : ''
+}
+function serve(sign: string, shelf: string, words: readonly string[]): void {
+  const isProxied = words.includes('--proxy'), hasList = !words.includes('--no-list'), first = originIn(words, '--first='), second = originIn(words, '--second='), { MACHINES_KEY: key = '' } = process.env
   const say = (message: FromVersion): void => void process.send!(message)
   const machines = namedMachines(), { REFEREE: referee } = process.env
-  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`)
-  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
+  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, '', second)
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, first, tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
   if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
@@ -49,8 +55,11 @@ function serve(sign: string, shelf: string, isProxied: boolean, hasList: boolean
     return { rooms, players, watchers, memory: process.memoryUsage.rss(), processor: (user + system) / 1000, up, down: down + page.sent }
   }
   // A relay that is older than this version names no folder.
-  const standing = shelf === '' || shelf.startsWith('--') ? 0 : rooms.keepIn(new Disk(shelf))
-  if (standing > 0) console.log(`${sign}: ${standing} rooms stand again`)
+  const disk = shelf === '' || shelf.startsWith('--') ? null : new Disk(shelf)
+  const sayStanding = (count: number): void => void (count > 0 && console.log(`${sign}: ${count} rooms stand again`))
+  // Who comes before the second one has answered waits, for some seconds at most.
+  if (disk && second) void rooms.keepAsFirst(disk, second, key).then(sayStanding)
+  else if (disk) sayStanding(first ? rooms.keepAsSecond(disk, key) : rooms.keepIn(disk))
   // It never listens itself, and only this makes it look for requests that do not end.
   server.emit('listening')
   process.on('disconnect', exit)
@@ -91,5 +100,5 @@ async function tryOut(): Promise<void> {
 const [command, sign = '', shelf = ''] = process.argv.slice(2)
 if (command === 'build') await writeCompressed()
 else if (command === 'try') await tryOut()
-else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, shelf, process.argv.includes('--proxy'), !process.argv.includes('--no-list'))
+else if (command === 'serve' && /^[a-z0-9]{2}$/.test(sign) && process.send) serve(sign, shelf, process.argv)
 else throw new Error('usage: node tools/relay/version.ts build | try')

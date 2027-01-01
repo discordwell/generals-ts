@@ -984,13 +984,13 @@ export class RelayRoom {
       played: this.played ? [{ name: this.played.name, tickets: [...this.played.tickets].map(([token, ticket]) => ({ token, ticket })) }] : [],
     }
   }
-  /** The room is no more. */
-  forget(): void {
+  /** The room is no more, here or at all. */
+  forget(isGivenAway = false): void {
     if (this.kept) this.shelf!.remove(this.kept.name)
     this.kept = null
     this.game?.saves.forget()
     this.judged?.referee?.end('over')
-    if (this.played) this.machines?.end(this.played.name)
+    if (this.played && !isGivenAway) this.machines?.end(this.played.name)
   }
   /** What of it lies on the shelf beside the room itself. */
   get saved(): string[] {

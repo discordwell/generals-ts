@@ -12,7 +12,8 @@ import { Relay } from '../../src/net/relay.ts'
 import { LARGEST_MESSAGE } from '../../src/net/websocket.ts'
 import type { PlayingMachines } from './machines.ts'
 import { awakeClock } from './awake.ts'
-import type { Disk } from './shelf.ts'
+import { Disk } from './shelf.ts'
+import { First, Second } from './twin.ts'
 import { isUpgrade, WebSocketLine } from './websocket.ts'
 
 /** Milliseconds between two looks at all lines. */
@@ -31,8 +32,14 @@ export interface RoomsOptions {
   isNear?: (request: IncomingMessage) => boolean
   /** Whether there is a list of the rooms whose hosts want to be found. */
   hasList?: boolean
+  /** Pages of this address may come too, as https://... */
+  first?: string
   /** Hears of the rooms in it, for other processes that hand out the same page. */
   tell?: ((rooms: Told[]) => void) | null
+}
+
+function checkKey(key: string): void {
+  if (key.length < 32) throw new Error('The key of two relays has 32 letters at least.')
 }
 
 export class Rooms {
@@ -47,16 +54,20 @@ export class Rooms {
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
+  private readonly first: string | undefined
+  private second: Second | null = null
+  private beside: First | null = null
   /** Of the relay. The lines have that of the machine: after a sleep those are dead on which nothing has come. */
   private readonly now = awakeClock()
 
-  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, tell = null }: RoomsOptions = {}) {
+  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, first, tell = null }: RoomsOptions = {}) {
     const relay = this.relay = new Relay(randomBytes, {}, sign)
     this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
     this.isOwner = isOwner
     this.isNear = isNear
+    this.first = first
     this.step()
     let before = performance.eventLoopUtilization()
     setInterval(() => {
@@ -78,6 +89,25 @@ export class Rooms {
     this.relay.shelf = disk
     return disk.bringBack(this.relay, this.now())
   }
+  /** The same for the first of two relays: twin.ts. `address` is that of the second one, and `key` the one that both have. Who comes before the second one has answered has to wait. */
+  async keepAsFirst(disk: Disk, address: string, key: string): Promise<number> {
+    checkKey(key)
+    const first = new First(disk, this.relay, new URL(`${this.path}/twin`, address.replace(/^http/, 'ws')), key)
+    this.relay.beside = this.beside = first
+    await first.begins
+    this.relay.shelf = first
+    const count = disk.bringBack(this.relay, this.now())
+    first.stands()
+    return count
+  }
+  /** And for the second one. */
+  keepAsSecond(disk: Disk, key: string): number {
+    checkKey(key)
+    this.relay.beside = this.second = new Second(disk, new Disk(disk.aside), this.relay, key, this.now)
+    return this.keepIn(disk)
+  }
+  /** Nothing of it goes on to the second relay any more. */
+  end(): void { this.beside?.close() }
   /** They play the matches of rooms with Anti-maphack, and the lines of guests are led on to them. */
   letPlay(machines: PlayingMachines): void {
     this.relay.machines = this.machines = machines
@@ -91,11 +121,12 @@ export class Rooms {
     server.on('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
-      const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host
-      const [path, isLook] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms))$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
-      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : isLook && !this.listing ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
+      const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || origin === this.first
+      const [path, isLook, isTwin] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin))$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
+      const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.second) ? '404 Not Found' : !isOurs ? '403 Forbidden' : comes(request) ? null : '429 Too Many Requests'
       // As long as nobody knows which machine plays the match, the page tries again.
       if (status === null && isMatch && this.machines?.take(request, socket, head, this.addressOf(request))) return
+      if (status === null && isTwin) return this.hear(this.second!, request, socket, head)
       if (status === null && !isMatch) return isLook ? this.look(this.listing!, request, socket, head) : this.open(request, socket, head)
       socket.on('error', () => {})
       socket.end(`HTTP/1.1 ${status ?? '503 Service Unavailable'}\r\nconnection: close\r\ncontent-length: 0\r\n\r\n`, () => socket.destroy())
@@ -110,6 +141,12 @@ export class Rooms {
     }
     line.onMessage = bytes => listing.receive(line, bytes, performance.now())
     listing.open(line, this.addressOf(request))
+  }
+  private hear(second: Second, request: IncomingMessage, socket: Socket, head: Buffer): void {
+    const line = new WebSocketLine(request, socket, head, Second.LARGEST, performance.now())
+    this.lines.add(line)
+    line.onGone = () => this.lines.delete(line)
+    second.take(line)
   }
   private open(request: IncomingMessage, socket: Socket, head: Buffer): void {
     const { relay, lines, now } = this

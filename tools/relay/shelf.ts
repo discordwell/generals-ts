@@ -5,7 +5,7 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readdirSync, readFileSy
 import { uptime } from 'node:os'
 import { join } from 'node:path'
 import type { Relay } from '../../src/net/relay.ts'
-import type { Shelf } from '../../src/net/shelf.ts'
+import { fromEntries, type KeptRoom, type Shelf } from '../../src/net/shelf.ts'
 
 /** Milliseconds. Nobody comes back to an older game, nor to a room in which none was running. */
 const OLD = 24 * 3600_000
@@ -34,9 +34,32 @@ export class Disk implements Shelf {
   constructor(folder: string) {
     this.folder = folder
   }
-  /** At the start, before anybody comes. Says how many rooms stand again. Only when the machine itself has ended since the last frame was written the system may have lost some. */
-  bringBack(relay: Relay, now: number): number {
-    const names = namesIn(this.folder)
+  /** Where another relay's rooms lie. Nothing else may be written by this one. */
+  get aside(): string { return join(this.folder, 'first') }
+  /** Of all rooms and states that lie here. */
+  names(): string[] { return namesIn(this.folder).flatMap(name => (NAME.exec(name) ?? STATE.exec(name))?.[1] ?? []) }
+  /** What is known of the rooms that lie here. */
+  rooms(): { code: string; before: readonly string[]; members: KeptRoom['members'] }[] {
+    return this.names().filter(name => !name.includes('-')).flatMap(code => {
+      const kept = fromEntries(this.read(code) ?? new Uint8Array(0))?.kept
+      return kept ? [{ code, before: kept.before, members: kept.members }] : []
+    })
+  }
+  /** All that lies in the other one is here afterwards, to be brought back. */
+  take(other: Disk): void {
+    mkdirSync(this.folder, { recursive: true })
+    for (const name of other.names()) {
+      other.close(name)
+      other.states.delete(name)
+      renameSync(other.pathOf(name), this.pathOf(name))
+    }
+  }
+  /**
+   * At the start, before anybody comes, and when rooms have been taken from another one. Says how many rooms stand again. Only when the machine itself has ended since the last frame was written the system may have lost some.
+   * `isWhole`: that is known already.
+   */
+  bringBack(relay: Relay, now: number, { isWhole }: { isWhole?: boolean } = {}): number {
+    const names = namesIn(this.folder).filter(name => !this.has(name))
     const rooms = names.filter(name => NAME.test(name)).map(name => ({ code: NAME.exec(name)![1]!, path: join(this.folder, name), time: statSync(join(this.folder, name)).mtimeMs }))
     let count = 0
     // The newest first: there may be more than have room.
@@ -44,7 +67,7 @@ export class Disk implements Shelf {
       try {
         const bytes = readFileSync(path)
         const age = Date.now() - time
-        const size = age > OLD ? null : relay.again(bytes, now, { isWhole: age < uptime() * 1000, isOld: age > OLD_ROOM })
+        const size = age > OLD ? null : relay.again(bytes, now, { isWhole: isWhole ?? age < uptime() * 1000, isOld: age > OLD_ROOM })
         if (size === null) rmSync(path)
         else {
           if (size < bytes.length) truncateSync(path, size)
@@ -109,6 +132,11 @@ export class Disk implements Shelf {
     } catch (error) {
       console.error(error)
     }
+  }
+  /** Whether this file is being written to, or belongs to a room that stands. */
+  private has(file: string): boolean {
+    const name = (NAME.exec(file) ?? STATE.exec(file))?.[1]
+    return name !== undefined && (this.files.has(name) || this.states.has(name))
   }
   private close(name: string): void {
     const file = this.files.get(name)

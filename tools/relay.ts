@@ -7,6 +7,7 @@
 // --proxy: only a proxy on this machine reaches the port, and it says who comes. --no-list: nobody finds a room here without its link, and ONLINE in the game's menu stays grey.
 // --machines=ws://A+ws://B --key=FILE: these machines play the matches of rooms with Anti-maphack (docs/hosted.md), B stands by for A, and all have the same key.
 //
+// --second=https://B --key=FILE, and there --first=https://A with the same key and version: two relays, of which the second one goes on with the rooms when the first one dies (docs/relay.md).
 // --referee=8200: `rust/x run line referee port=8200` runs on this machine and plays along in the games of rooms with the engine in Rust (docs/multiplayer.md).
 //
 // This program needs no packages. Each version of the page and of the rooms runs from a folder of its own, build/relay/COMMIT, in processes of its own (relay/version.ts), one for each processor. The codes of the
@@ -66,6 +67,8 @@ const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity)
 const FULL = memory * 0.6
 const TOO_FULL = memory * 0.8
 const PROCESSES = Math.min(availableParallelism(), 4)
+/** Each process of one of two relays needs its counterpart with the same sign at the other one, whatever machine that has. */
+const OF_TWINS = 4
 /** So long, and so many of them, versions that have been replaced still make rooms, for those who have their page open. */
 const STAYS = 2 * HOUR
 const STAY = 3
@@ -274,7 +277,7 @@ export class Front {
   /** From now on new rooms are on this version. */
   async start(commit: string): Promise<void> {
     const left = leftIn(this.folderOf(commit)).filter(sign => !this.workers.has(sign) && !this.missing.has(sign))
-    const workers = Array.from({ length: Math.max(PROCESSES, left.length) }, (_, i) => this.launch(commit, left[i]))
+    const workers = Array.from({ length: Math.max(this.options.some(isOfTwins) ? OF_TWINS : PROCESSES, left.length) }, (_, i) => this.launch(commit, left[i]))
     try {
       await Promise.all(workers.map(worker => worker.isReady))
       if (workers.some(({ sign }) => !this.workers.has(sign))) throw new Error('it has ended at once')
@@ -475,10 +478,13 @@ const refereeOf = (options: readonly string[]): { REFEREE?: string } => {
   const port = options.find(option => option.startsWith('--referee='))?.slice('--referee='.length)
   return port === undefined ? {} : { REFEREE: port }
 }
+/** Two relays that stand by for each other: relay/twin.ts. */
+const isOfTwins = (option: string): boolean => /^--(first|second)=/.test(option)
 /** What a version has to know of the machines that play. It cannot read the key itself. */
 function machinesOf(options: readonly string[]): { MACHINES?: string; MACHINES_KEY?: string } {
   const [machines, key] = ['--machines=', '--key='].map(name => options.find(option => option.startsWith(name))?.slice(name.length))
-  return machines === undefined ? {} : { MACHINES: machines, MACHINES_KEY: readFileSync(key ?? '', 'utf8').trim() }
+  if (machines === undefined && !options.some(isOfTwins)) return {}
+  return { ...(machines !== undefined && { MACHINES: machines }), MACHINES_KEY: readFileSync(key ?? '', 'utf8').trim() }
 }
 /** A newer Node lets a process with permissions reach nobody unless it says so. */
 const PERMITTED = process.allowedNodeEnvironmentFlags.has('--allow-net') ? ['--allow-net'] : []
@@ -542,14 +548,14 @@ WantedBy=default.target
 }
 
 if (process.argv[1] === import.meta.filename) {
-  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|referee=\d+)$/.test(word)
+  const isOption = (word: string): boolean => /^--(proxy|no-list|machines=.+|key=.+|referee=\d+|(first|second)=https?:\/\/.+)$/.test(word)
   const words = process.argv.slice(2).filter(word => !isOption(word))
   const [command = '8080', more] = words
   try {
     if (command === 'update') await update(more)
     else if (command === 'install') await install(process.argv.slice(3))
     else if (/^\d+$/.test(command)) await serve(Number(command), process.argv.filter(isOption))
-    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options], with --proxy, --no-list, --machines=ADDRESSES, --key=FILE and --referee=PORT')
+    else throw new Error('usage: node tools/relay.ts [PORT] [options] | update [COMMIT] | install [PORT] [options], with --proxy, --no-list, --machines=ADDRESSES, --key=FILE, --referee=PORT, --second=ADDRESS and --first=ADDRESS')
   } catch (error) {
     console.error(reason(error))
     process.exit(1)

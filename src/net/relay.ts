@@ -29,6 +29,14 @@ export const LIMITS = {
   packetsAtOnce: 3000,
 }
 
+/** Another relay, which has rooms of this one or has had them: tools/relay/twin.ts. */
+export interface Beside {
+  /** Of a code that is not known here. 'here': it is now. 'wait': perhaps it will be, and who asks goes on asking. 'elsewhere': the other one has it. */
+  ask(code: string, token: string): 'here' | 'wait' | 'elsewhere' | 'none'
+  /** Whether whoever asks for it will get in, here or there. */
+  knows(code: string): boolean
+}
+
 interface Peer {
   address: string
   /** Sits at the machine on which this runs, or in the same house. */
@@ -67,6 +75,7 @@ export class Relay {
   private readonly sign: string
   /** Where running games are kept. It is set before anybody comes. */
   shelf: Shelf | null = null
+  beside: Beside | null = null
   /** Who plays matches for rooms with Anti-maphack. Null: nobody, and no room can have it. */
   machines: Machines | null = null
   /** Who plays games along that are worked out on each machine. Null: nobody. */
@@ -141,13 +150,30 @@ export class Relay {
   get saved(): Set<string> {
     return new Set([...this.rooms.values()].flatMap(({ room }) => room.saved))
   }
+  /** How many people are in each room now. */
+  get here(): { code: string; people: number }[] {
+    return [...this.rooms].map(([code, { room }]) => ({ code, people: room.members.filter(({ connection }) => connection).length }))
+  }
+  /** Of all rooms, with those that they had before. */
+  get allCodes(): string[] {
+    return [...this.rooms].flatMap(([code, { room }]) => [code, ...room.before])
+  }
+  /** Another relay has these rooms now. Who is in them has to go there, and a match that a machine plays goes on. */
+  giveAway(codes: readonly string[]): void {
+    for (const code of codes) {
+      const kept = this.rooms.get(code)
+      if (!kept) continue
+      this.standing.delete(code)
+      this.end(kept, true)
+    }
+  }
   /** Of everybody in a room, as hexadecimal numbers. */
   tokensOf(code: string): string[] {
     return this.rooms.get(code)?.room.members.map(({ token }) => token) ?? []
   }
   /** For somebody who has the link and has loaded nothing yet. */
   entryOf(code: string): Entry {
-    return this.rooms.get(code)?.room.entry ?? (this.standing.has(code) ? 'open' : 'none')
+    return this.rooms.get(code)?.room.entry ?? (this.standing.has(code) || this.beside?.knows(code) ? 'open' : 'none')
   }
   /** The code of a room whose link can be given away at once. It is the owner's as soon as he is there. */
   stand(): string {
@@ -211,6 +237,14 @@ export class Relay {
     }
     const token = Array.from(hello.token, byte => byte.toString(16).padStart(2, '0')).join('')
     if (hello.code === '' && this.isRetired) return this.close(connection, 'version', now)
+    if (hello.code !== '' && this.beside && !this.rooms.has(hello.code) && !this.standing.has(hello.code) && !this.before.has(hello.code)) {
+      const where = this.beside.ask(hello.code, token)
+      if (where === 'wait') return // He says it again with his next packet.
+      if (where === 'elsewhere') {
+        connection.close()
+        return this.closed(connection, now)
+      }
+    }
     const isStanding = this.standing.has(hello.code)
     const kept = hello.code === '' ? this.make(`${token} ${hello.life}`, peer.address, now) : this.rooms.get(hello.code) ?? this.byOldCode(hello.code, token) ?? (isStanding ? this.add(hello.code, '', '', now) : null)
     if (!kept) return this.close(connection, hello.code === '' ? 'busy' : 'no room', now)
@@ -292,14 +326,15 @@ export class Relay {
   endLargest(): void {
     if (this.rooms.size > 0) this.end([...this.rooms.values()].reduce((a, b) => b.room.size > a.room.size ? b : a))
   }
-  private end({ room }: Kept): void {
+  private end({ room }: Kept, isGivenAway = false): void {
     this.rooms.delete(room.code)
     for (const code of room.before) this.before.delete(code)
-    room.forget()
+    room.forget(isGivenAway)
     if (this.standing.has(room.code)) this.standing.set(room.code, room.games)
     for (const { connection } of room.members) {
       if (!connection) continue
-      closeWith(connection, 'no room')
+      if (isGivenAway) connection.close()
+      else closeWith(connection, 'no room')
       this.peers.delete(connection)
     }
   }

@@ -22,6 +22,8 @@ class Machine {
   private readonly key: string
   private socket: WebSocket | null = null
   private last: { said: State; at: number } | null = null
+  /** The last match that it has led. Another relay may have begun it, and when all is silent it is still known where it was. */
+  led = ''
   /** The match that it cannot begin */
   refuses = ''
   private isClosed = false
@@ -40,6 +42,7 @@ class Machine {
         const said = fromBytes(fromMachine, new Uint8Array(data as ArrayBuffer))
         if (said.kind === 'cannot') this.refuses = said.match
         this.last = said.kind === 'state' ? { said, at: performance.now() } : null
+        if (said.kind === 'state' && said.match !== '') this.led = said.match
       } catch {
         socket.close()
       }
@@ -111,7 +114,7 @@ export class PlayingMachines implements Machines {
     return true
   }
   private pairOf(match: string): Pair | undefined {
-    return this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match)
+    return this.pairs.find(pair => pair.leads(match)) ?? this.pairs.find(pair => pair.match === match) ?? this.pairs.find(pair => pair.machines.some(({ led }) => led === match))
   }
   seat(match: string, ticket: Uint8Array, name: string): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'seat', match, ticket, name }) }
   unseat(match: string, ticket: Uint8Array): void { this.pairOf(match)?.leads(match)?.tell({ kind: 'unseat', match, ticket }) }

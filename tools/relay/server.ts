@@ -44,14 +44,19 @@ export class Page {
   /** Our own models lie at a second address too (tools/page.ts), so nobody from outside gets them over this line. */
   private readonly hasModelsElsewhere: boolean
 
-  /** `head` comes into the head of the page. `art` is one more address of enlarged pictures, before the others. */
-  constructor(dist: string, sign: string, head = '', art = '') {
+  /** `head` comes into the head of the page. `art` is one more address of enlarged pictures, before the others. `second`: another relay stands by there (twin.ts), and has the same page. */
+  constructor(dist: string, sign: string, head = '', art = '', second = '') {
     const names = new Set(readdirSync(dist))
     const read = (name: string): Buffer | undefined => (names.has(name) ? readFileSync(join(dist, name)) : undefined)
     for (const name of names) {
       if (/\.(html|br|gz)$/.test(name)) continue
       const type = TYPES[name.split('.').at(-1)!] ?? 'application/octet-stream'
       this.contents.set(`/${sign}/${name}`, { type, isForEver: /-[A-Z0-9]{8}\.\w+$/.test(name), plain: read(name)!, br: read(`${name}.br`), gzip: read(`${name}.gz`) })
+    }
+    if (second) {
+      const keeper = readFileSync(new URL('keeper.js', import.meta.url), 'utf8').replace('%SECOND%', second)
+      this.contents.set(`/${sign}/keeper.js`, { type: TYPES.js!, isForEver: false, plain: Buffer.from(keeper) })
+      head += `<meta name="second" content="${second}"><script>navigator.serviceWorker?.register('/${sign}/keeper.js', { scope: '/' }).catch(console.warn)</script>`
     }
     // Whoever follows the link of a room has its code for an address. The files lie below the sign.
     const written = read('index.html')!.toString().replace('<meta charset="utf-8">', `$&<base href="/${sign}/">${head}`)
@@ -63,11 +68,13 @@ export class Page {
     const scripts = [...html.matchAll(/<script>([^]*?)<\/script>/g)].map(([, script]) => `'sha256-${createHash('sha256').update(script!).digest('base64')}'`)
     this.heads = {
       // Enlarged pictures come from elsewhere, by a worker without an address of its own (src/browser/page/art.ts).
-      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin)])].join(' ')}; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
+      [POLICY]: `default-src 'none'; script-src 'self' 'wasm-unsafe-eval' ${scripts.join(' ')}; worker-src 'self' data:; connect-src ${[...new Set(["'self'", ...this.art.map(address => new URL(address).origin), ...(second ? [second, second.replace(/^http/, 'ws')] : [])])].join(' ')}; font-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; media-src blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'`,
       ...ALONE,
       // The address of a room is for those who got it.
       'referrer-policy': 'no-referrer',
       'x-content-type-options': 'nosniff',
+      // For keeper.js.
+      ...(second && { 'service-worker-allowed': '/' }),
     }
   }
   /** Until it is done the file goes out as it is. */
@@ -113,7 +120,7 @@ export const HAS_OWN_MACHINE = '<meta name="machines" content="own">'
 export const isNear = (request: IncomingMessage): boolean =>
   isFromHere(request) || request.headers['x-forwarded-for'] === undefined && /^((::ffff:)?(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.)|f[c-e])/i.test(request.socket.remoteAddress ?? '')
 
-export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell'> {
+export interface ServerOptions extends Pick<RoomsOptions, 'hasList' | 'tell' | 'first'> {
   sign: string
   /** Whoever comes from this machine may be a proxy, which says who has come to it. */
   isProxied: boolean
@@ -152,6 +159,8 @@ export function relayServer(page: Page, { sign, isProxied, linesBehindProxy, con
   }
   const server = createServer({ headersTimeout: 10_000, requestTimeout: 15_000, connectionsCheckingInterval: 5000, maxHeaderSize: 16_384 }, (request, response) => {
     request.socket.setTimeout(30_000, () => request.socket.destroy())
+    // The page of the first relay may have from here what it does not get there any more (keeper.js).
+    if (list.first && request.headers.origin === list.first) response.setHeader('access-control-allow-origin', list.first).setHeader('access-control-expose-headers', '*')
     if (!comes(request)) {
       // Somebody reads it who has opened a link, and his browser asks again by itself.
       const isLink = isOfRoom(request.url!.replace(/\?.*/, ''))

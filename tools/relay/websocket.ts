@@ -49,6 +49,8 @@ export class WebSocketLine {
   /** An answer to a question whether anybody is there. */
   onHeard: () => void = () => {}
   onGone: () => void = () => {}
+  /** The other end is a program of ours, and may say as much as it likes. */
+  isOurs = false
   private readonly socket: Socket
   private readonly most: number
   private isOpen = true
@@ -121,7 +123,7 @@ export class WebSocketLine {
     this.pieces.push(piece)
     this.size += piece.length
     this.earn()
-    this.budget -= piece.length + COST
+    if (!this.isOurs) this.budget -= piece.length + COST
     this.work()
   }
   private earn(): void {
@@ -172,7 +174,7 @@ export class WebSocketLine {
     this.heardAt = this.budgetAt
     this.isAsked = false
     this.needed = 2
-    this.budget -= COST
+    if (!this.isOurs) this.budget -= COST
     if (kind === CLOSE) this.close()
     else if (kind === PING) this.question = Buffer.from(content)
     else if (kind === BINARY || kind === CONTINUATION) {
