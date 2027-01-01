@@ -594,7 +594,8 @@ async function play(name: string, scene: Scene, seconds = Number(values.seconds)
     // Who goes on from a state has not seen what was said before it, and who has left what was said afterwards.
     const [whole, ...wholes] = [...lines.keys()].filter(i => reports[i] && !reports[i].hasLeft && !tookStates.has(i))
     for (const i of wholes) if (changesOf(i) !== changesOf(whole!)) different.push(`${i} has other changes than ${whole}: ${changesOf(i)}`)
-    const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' ? [report.over] : [])))
+    // In the first game nobody who watches is told that it is won: for him it ends when all have left.
+    const ends = new Set(reports.flatMap((report, i) => (report && !report.hasLeft && places[i] !== 'light' && (i < people || report.over) ? [report.over] : [])))
     if (ends.size > 1) different.push(`the game is over for them in the frames ${[...ends].join(', ')}`)
     different.push(...firstDraws(work))
     if (died.size > 0) different.push(`the program of ${[...died].join(', ')} has ended by itself`)
