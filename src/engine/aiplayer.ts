@@ -36,6 +36,11 @@ const { LBC_OK } = LegalBuildCode
 const { NO_ENEMY_OBJECT_OVERLAP, CLEAR_PATH, TERRAIN_RESTRICTIONS, NO_OBJECT_OVERLAP } = BuildAssistant_LocalLegalToBuildOptions
 
 const SUPPLY_CENTER_CLOSE_DIST = 20 * PATHFIND_CELL_SIZE_F
+/**
+ * Of one kind of team that scripts order no more than so many wait to be built. This is not in the C++. There a map that orders a team again when the last one is destroyed can make the game stand still, as that of the laser general does in
+ * the challenge: the script is asked for each team of the kind, and one that waits has nobody in it and counts as destroyed, so whenever the script is switched on again there are twice as many.
+ */
+export const MOST_WAITING_TEAMS = 500
 
 const key_centerUpdate = new StaticNameKey('SupplyCenterDockUpdate')
 const key_warehouseUpdate = new StaticNameKey('SupplyWarehouseDockUpdate')
@@ -1981,6 +1986,11 @@ export class AIPlayer extends Snapshot {
     this.m_dozerIsRepairing = true
   }
 
+  private waitingTeams(teamProto: TeamPrototype): number {
+    let count = 0
+    for (let team = this.getFirstItemIn_TeamBuildQueue(); team; team = team.dlink_next_TeamBuildQueue()) if (team.m_team?.getPrototype() === teamProto) count++
+    return count
+  }
   /** Build a specific team.  If priorityBuild, put at front of queue with priority set. */
   buildSpecificAITeam(teamProto: TeamPrototype | null, priorityBuild: boolean): void {
     //
@@ -1996,6 +2006,7 @@ export class AIPlayer extends Snapshot {
           return
         }
       }
+      if (priorityBuild && this.waitingTeams(teamProto) >= MOST_WAITING_TEAMS) return
       // Check & make sure we have factories.
       const needMoney = ref(false)
       if (!this.isPossibleToBuildTeam(teamProto, false, needMoney)) {

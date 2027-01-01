@@ -24,6 +24,10 @@ use math::basetype::REAL_TO_INT;
 use members::members;
 use text::AsciiString;
 
+/// Of one kind of team that scripts order no more than so many wait to be built. This is not in the C++. There a map that orders a team again when the last one is destroyed can make the game stand still, as that of the laser general does in
+/// the challenge: the script is asked for each team of the kind, and one that waits has nobody in it and counts as destroyed, so whenever the script is switched on again there are twice as many.
+pub const MOST_WAITING_TEAMS: usize = 500;
+
 /// Who plays for a player from now on. Player::setPlayerType
 pub fn newAIPlayer(w: &mut Now, player: Idx<Player>, isSkirmish: bool) -> Idx<AIPlayer> {
     let ai = freshAIPlayer(w, player);
@@ -519,6 +523,9 @@ impl AIPlayer {
         if !w[w[this].m_player].m_canBuildUnits || priorityBuild && Self::isSingletonAtWork(w, proto) {
             return;
         }
+        if priorityBuild && Self::waitingTeams(w, this, proto) >= MOST_WAITING_TEAMS {
+            return;
+        }
         // Check & make sure we have factories. Without the money queue it up anyway; else the tech tree doesn't work.
         if Self::isPossibleToBuildTeam(w, this, proto, false) == (false, false) {
             return;
@@ -546,6 +553,9 @@ impl AIPlayer {
         if let Some(script) = Self::startScript(w, team) {
             ScriptEngine_executeActionsOf(w, &script, team)
         }
+    }
+    fn waitingTeams(w: &W, this: Idx<AIPlayer>, proto: Idx<TeamPrototype>) -> usize {
+        w[this].m_teamBuildQueue.iter().filter(|queued| queued.m_team.is_some_and(|team| w[team].m_proto == proto)).count()
     }
     /// The one team of its kind is there, and somebody is in it.
     fn isSingletonAtWork(w: &mut Now, proto: Idx<TeamPrototype>) -> bool {

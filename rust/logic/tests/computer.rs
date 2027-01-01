@@ -319,6 +319,31 @@ fn it_makes_teams() {
     }
 }
 
+/// A map of the challenge orders a team again for each one of its kind that has nobody in it, and those that wait to be built have nobody either. They doubled until the game stood still.
+#[test]
+fn teams_that_wait_do_not_double_for_ever() {
+    for order in GAMES {
+        let mut s = skirmish(order);
+        let squad = s.team("squad", "Soldier", 2, 1);
+        for building in ["Plant", "Barracks"] {
+            s.wants(building);
+            s.until(40 * SECOND, |s| s.count(building) == 1);
+        }
+        let me = s.me;
+        s.w[me].m_money.m_money = 0;
+        s.w.now(me, |w| Player::buildSpecificTeam(w, me, squad));
+        for _ in 0..12 {
+            s.w.now(me, |w| {
+                for _ in w[squad].m_teamInstances.clone() {
+                    Player::buildSpecificTeam(w, me, squad)
+                }
+            });
+            logic::update(&mut s.w)
+        }
+        assert_eq!(s.w[s.w[me].m_ai.unwrap()].m_teamBuildQueue.len(), MOST_WAITING_TEAMS, "{order:?}")
+    }
+}
+
 /// Where supplies lie near its base it builds a depot, makes the trucks that its level has, and earns. Nobody builds there while an enemy is near.
 #[test]
 fn it_earns_money() {
