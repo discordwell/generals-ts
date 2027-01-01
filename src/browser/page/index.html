@@ -59,7 +59,7 @@
   .fault button, .beside button { padding: 0; border: 0; text-decoration: underline; text-underline-offset: .2em }
   .clock { pointer-events: none }
   .clock:empty { display: none }
-  .beside:not(:has(> :not([hidden]))) { display: none }
+  .beside:not(:has(> :not([hidden], .fold), > .fold > div > :not([hidden]))) { display: none }
   .beside label { display: flex; align-items: center; gap: .5rem; accent-color: var(--mark) }
   .beside { align-items: center }
   .beside select { padding: 0; border: 0; background: var(--plate); field-sizing: content }
