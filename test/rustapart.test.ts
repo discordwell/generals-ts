@@ -14,17 +14,19 @@ class Desk {
   readonly heard: string[] = []
   private size = 0
   private words = 0
-  /** Of frames that are over: how many orders counted in each */
+  /** Of frames that are over: how many orders counted in each, */
   ran: number[] = []
+  /** and in a room which one of the line each was */
+  of: number[] = []
   private frame = 5
   exports = {
     _initialize() {}, room: (size: number) => (this.size = size, 1 << 15), play_rows: () => 0, play_words: () => this.words, play_sit() {}, play_eyes() {}, play_frame() {},
     play_go: () => 1, play_say: () => void this.heard.push(`${new Int32Array(this.buffer.slice(1 << 15, (1 << 15) + this.size))[0]}`),
-    play_rest: () => void this.heard.push('rest'),
+    play_ahead: () => {}, play_rest: () => void this.heard.push('rest'),
     play_news: () => {
       if (this.ran.length === 0) return 0
-      const rows = this.ran.splice(0).flatMap(said => [1, said, 2000, 500, 300, 0, 0, 0, this.frame++, 60, 0, 0, 0, 0])
-      new Int32Array(this.buffer).set([rows.length / 14, ...rows])
+      const rows = this.ran.splice(0).flatMap(said => [1, said, 2000, 500, 300, 0, 0, this.of.shift() ?? 0, 0, this.frame++, 60, 0, 0, 0, 0])
+      new Int32Array(this.buffer).set([rows.length / 15, ...rows])
       this.words = rows.length + 1
       return 1
     },
@@ -124,4 +126,16 @@ test('whoever leaves a game, or loads another, hears nothing more of it', () => 
     assert.equal(logic.goes(33), false)
     assert.deepEqual([frames, desk.ran, waiting(), recorded], [0, [], [], []])
   }
+})
+
+// A letter of the rules was laid over one that the page had not read (rust/engine/src/desk.rs): it took each frame for the one before it, for the rest of the match, and nobody heard of it.
+test('in a room the page knows when a frame of the rules is another one than it takes it for', () => {
+  const astray: number[][] = [], coming = [6, 7, 8, 9].map(frame => ({ frame, messages: [], wait: 0, asks: null, standing: new Uint8Array(8) }))
+  G.TheNetwork = { isInGame: () => true, isCatchingUp: () => false, m_line: { until: () => 0 }, ahead: () => coming.splice(0), hasRun() {} } as unknown as typeof G.TheNetwork
+  Object.assign((logic as unknown as { together: object }).together, { behindAhead() {}, goesAstray: (...frames: number[]) => void astray.push(frames) })
+  assert.ok(logic.goes(33))
+  Object.assign(desk, { ran: [1, 1], of: [6, 7] })
+  assert.deepEqual([logic.news(), astray], [2, []])
+  Object.assign(desk, { ran: [1], of: [9] })
+  assert.deepEqual([logic.news(), astray], [1, [[9, 8]]])
 })

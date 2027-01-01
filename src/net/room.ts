@@ -945,8 +945,7 @@ export class RelayRoom {
     }
     if (frames && member.frames && frames.game === member.game!.number && frames.took === member.took) {
       member.frames.confirm(frames.confirmed, now)
-      member.ran = Math.max(member.ran, Math.min(frames.ran, member.game!.closed))
-      member.isUnheard = false
+      member.hasRun(Math.min(frames.ran, member.game!.closed), now)
       member.isBehind(frames.behind, now)
     }
     // When nobody needs it any more he hears that all of it is here, or he would send it for ever.
@@ -995,7 +994,7 @@ export class RelayRoom {
         if (this.played && this.wentOverAt !== null && now - this.wentOverAt < GOES_OVER.late && member.seat.place < SLOTS) return this.machines?.order(this.played.name, member.seat.place, letter.bytes)
         return game?.order(member, letter.bytes)
       case 'sum': {
-        if (letter.game !== game?.number) return
+        if (letter.game !== game?.number || letter.sum === 0) return // 0 is what an engine says that has none.
         this.handover?.hearSum(member, letter.frame, letter.sum)
         const differs = game.compare(member, letter.frame, letter.sum)
         if (!differs) return
@@ -1832,7 +1831,7 @@ export class RelayRoom {
     return all.slice(1)
   }
   private tellDiffering({ parted, sums }: Differing, frame: number, members: readonly Member[]): void {
-    for (const other of parted) other.isParted = true
+    for (const other of parted) other.partedAt ??= frame
     for (const other of parted.length > 0 ? parted : members) if (!other.isFull) other.tell({ kind: 'differs', game: this.game!.number, frame, sums })
   }
   /** A game that all play with an engine that can give its state has a referee, if there is one free. He comes when it begins, and reads what has come to it since the last time. */
@@ -1983,6 +1982,11 @@ export class RelayRoom {
       if (game.isChanged) this.isChanged = true
       game.isChanged = false
       if (this.phase === 'room') this.afterMatch(now)
+    }
+    const silent = game?.silent(this.members)
+    if (silent) {
+      this.hasParted(silent.frame, silent.parted)
+      this.tellDiffering(silent, silent.frame, this.members)
     }
     if (this.played) this.lookAtMatch(now)
     this.lookForHost(now)

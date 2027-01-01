@@ -748,12 +748,13 @@ export class RustLogic {
     if (!isNew) return 0
     const logic = G.TheGameLogic!, words = this.call(() => {}, this.ofFrame), list = G.TheCommandList!, waiting = list.takeMessages()
     for (let left = words.int; left > 0; left--) {
-      const isFrame = words.int !== 0, batches = this.said.splice(0, words.int), rules = words.int / 1000, told = words.int / 1000, late = words.int / 1000, due = words.int >>> 0, sum = words.int >>> 0, { steps } = this, ahead = batches[0]?.ahead ?? null
+      const isFrame = words.int !== 0, batches = this.said.splice(0, words.int), rules = words.int / 1000, told = words.int / 1000, late = words.int / 1000, due = words.int >>> 0, sum = words.int >>> 0, of = words.int, { steps } = this, ahead = batches[0]?.ahead ?? null
       if (isFrame) {
         ran++
         this.onFrame()
         for (const msg of list.takeMessages()) waiting.push(msg) // It has let the stream flow: what is in it is none of this frame.
         if (ahead) G.TheNetwork?.hasRun(ahead)
+        if (of !== (ahead?.frame ?? 0)) this.together!.goesAstray(of, ahead?.frame ?? 0)
         this.ranAt = performance.now() - (Math.floor((performance.timeOrigin + performance.now()) * 100) % TURN - due + TURN) % TURN / 100
         this.beginFrame(logic)
         for (const { messages } of batches) for (const msg of messages) list.appendMessage(msg)

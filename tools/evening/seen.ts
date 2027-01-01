@@ -2,6 +2,7 @@
 
 type EngineType = typeof import('../../src/engine/all.ts')
 type Window = import('../../src/engine/all.ts').GameWindow
+type States = import('../../src/net/line.ts').States
 declare const Engine: EngineType
 
 /** So long no frame of the game ran. `why`: what the room and the line said meanwhile, with # before the number of a place. */
@@ -34,8 +35,8 @@ export interface News {
   end: '' | 'won' | 'lost'
   pictures: number
   stands: Stand[]
-  /** Behind a frame the sum of the state: the one that the engine tells the relay, or ours, which also has each player's money. */
-  sums: [game: number, frame: number, sum: number, of: 'engine' | 'eyes'][]
+  /** Behind a frame the sum of the state: the one that the engine tells the relay, what it has said there once more of a frame that had run already, or ours, which also has each player's money. */
+  sums: [game: number, frame: number, sum: number, of: 'engine' | 'again' | 'eyes'][]
   /** What the frames say of a player: he has left or lost, a computer leads his army, he has it back (CHANGES in src/net/line.ts). */
   changes: Change[]
   texts: Text[]
@@ -108,6 +109,11 @@ export function watchEngine({ slower, noticed }: { slower: number; noticed: numb
       line.ran = (frame, sum) => {
         if (sum !== null && !isServed()) sums.push([matchNow(), frame, sum >>> 0, 'engine']) // Where a machine plays for all each page knows only what its player may see.
         ran(frame, sum)
+      }
+      const states = line as Partial<States>, again = states.again?.bind(line)
+      if (again) states.again = older => {
+        if (!isServed()) for (const { frame, sum } of older) sums.push([matchNow(), frame, sum >>> 0, 'again'])
+        again(older)
       }
       const take = line.take.bind(line)
       line.take = frame => {

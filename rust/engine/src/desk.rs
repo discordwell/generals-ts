@@ -38,7 +38,7 @@ impl Question {
 }
 
 /// What the rules lay down for the page. `rows`: how many frames, and of each whether it was one (0: what was left over at the end), how many times somebody had said orders for it, how many microseconds the rules took and how many it took to tell of it, how many it began late, when it was due (hundredths of a millisecond of the page's clock, as many
-/// as a word holds), the sum of the whole state behind it if somebody had asked for that, and its head (`Play::frame`). Behind the last head stands what has become of whom.
+/// as a word holds), the sum of the whole state behind it if somebody had asked for that, in a room the frame of the line that it was, and its head (`Play::frame`). Behind the last head stands what has become of whom.
 struct Told {
     rows: Vec<u32>,
     stands: Option<Vec<Stand>>,
@@ -94,30 +94,30 @@ impl Rules {
         let due = self.ahead.front().map(|it| it.due).or_else(|| self.run.as_ref().filter(|run| now < run.until).map(|run| run.due))?;
         Some(Duration::from_secs_f64(if due > now { due - now } else { 0.0 } / 1000.0))
     }
-    fn head(&mut self, isFrame: bool, took: f64, late: f64, due: f64, sum: u32) {
+    fn head(&mut self, isFrame: bool, took: f64, late: f64, due: f64, sum: u32, of: u32) {
         let (said, told) = (if isFrame { std::mem::take(&mut self.said) } else { 0 }, self.play().toldIn);
-        self.heads.extend([isFrame as u32, said, (took * 1000.0) as u32, (told * 1000.0) as u32, (late * 1000.0) as u32, (due * 100.0) as u64 as u32, sum]);
+        self.heads.extend([isFrame as u32, said, (took * 1000.0) as u32, (told * 1000.0) as u32, (late * 1000.0) as u32, (due * 100.0) as u64 as u32, sum, of]);
         self.frames += 1;
         let rows = self.play().take_rows();
         self.heads.extend(rows)
     }
     fn frame(&mut self, table: &Table) {
-        let (orders, due, came, asked) = match self.ahead.pop_front() {
+        let (orders, due, came, of, asks) = match self.ahead.pop_front() {
             Some(Ahead { orders, due, came, frame, asks }) => {
                 self.said = 1;
-                (orders, due, came, Some((frame, asks)).filter(|(_, asks)| *asks > 0))
+                (orders, due, came, frame, asks)
             }
             None => {
                 let Some(due) = self.run.as_ref().map(|run| run.due) else { return };
-                (std::mem::take(&mut self.orders), due, due, None)
+                (std::mem::take(&mut self.orders), due, due, 0, 0)
             }
         };
         let begun = page::now();
         let isStill = self.play().step(&orders);
         let now = page::now();
         let mut sum = 0;
-        if let Some((frame, asks)) = asked {
-            self.play().asks(frame);
+        if asks > 0 {
+            self.play().asks(of);
             sum = self.play().sum();
             if asks == 2 {
                 self.play().state();
@@ -127,7 +127,7 @@ impl Rules {
         }
         let isTold = table.lock().expect("nobody fails with it in hand").is_none();
         self.play().tell(isStill, isTold);
-        self.head(true, now - begun, begun - if came > due { came } else { due }, due, sum);
+        self.head(true, now - begun, begun - if came > due { came } else { due }, due, sum, of);
         if let Some(run) = &mut self.run {
             let (next, latest) = (run.due + run.period, now - LONGEST_CATCH_UP);
             run.due = if next > latest { next } else { latest }
@@ -144,7 +144,7 @@ impl Rules {
             return false;
         }
         self.play().catch_up();
-        self.head(false, 0.0, 0.0, 0.0, 0);
+        self.head(false, 0.0, 0.0, 0.0, 0, 0);
         self.lay(table);
         true
     }
@@ -518,16 +518,16 @@ mod tests {
     fn come(rules: &mut Rules, frames: std::ops::RangeInclusive<u32>) {
         rules.ahead.extend(frames.map(|frame| Ahead { orders: Vec::new(), due: 0.0, came: 0.0, frame, asks: (frame == 3) as u32 }))
     }
-    /// As the page reads it (src/rust/logic.ts, `news`): of each frame how many times orders were said for it, whether the sum is there that somebody has asked for, and how many frames the game is farther. What has become of whom stands behind the last one.
-    fn read(table: &Table) -> Vec<(u32, bool, u32)> {
+    /// As the page reads it (src/rust/logic.ts, `news`): of each frame how many times orders were said for it, whether the sum is there that somebody has asked for, which one of the line it is, and how many frames the game is farther. What has become of whom stands behind the last one.
+    fn read(table: &Table) -> Vec<(u32, bool, u32, u32)> {
         let Some(Told { rows, .. }) = table.lock().unwrap().take() else { return Vec::new() };
         let (mut frames, mut at) = (Vec::new(), 1);
         for _ in 0..rows[0] {
-            let (row, head) = rows[at..].split_at(7);
+            let (row, head) = rows[at..].split_at(8);
             if row[0] == 1 {
-                frames.push((row[1], row[6] != 0, head[1]))
+                frames.push((row[1], row[6] != 0, row[7], head[1]))
             }
-            at += 7 + 7 + 2 * head[6] as usize
+            at += 8 + 7 + 2 * head[6] as usize
         }
         frames
     }
@@ -546,6 +546,6 @@ mod tests {
         let second = read(&table);
         assert!(rules.rest(&table));
         let third = read(&table);
-        assert_eq!([first, second, third], [[(1, false, 1)], [(1, false, 2)], [(1, true, 3)]])
+        assert_eq!([first, second, third], [[(1, false, 1, 1)], [(1, false, 2, 2)], [(1, true, 3, 3)]])
     }
 }

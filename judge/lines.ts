@@ -383,6 +383,10 @@ export class Robot {
   stateSize = 0
   /** In this frame something goes wrong in this machine. */
   partsAt = Infinity
+  /** From one word of his state to the next, in frames: as the engine in TypeScript has it. The one in Rust says one each 20. */
+  each = 100
+  /** His page plays on and says no sum of its state any more, or 0, until it has the state of another one. */
+  says: 'sums' | 'nothing' | 'zero' = 'sums'
   /** When he went on from the state of another one, and behind which frame. */
   readonly took: { at: number; frame: number }[] = []
   /** The one that he plays: the same one begins again when what he had of it was wrong. */
@@ -444,6 +448,7 @@ export class Robot {
       this.states.length = state.frame
       this.states.push(number)
       this.took.push({ at: now, frame: state.frame })
+      this.says = 'sums'
       this.orders = []
       this.isReloaded = true
       client.took(number)
@@ -477,7 +482,8 @@ export class Robot {
       this.states.push(state >>> 0)
       const asked = client.asks(frame)
       if (asked === 'state') client.give(frame, bytesOf(state >>> 0, this.stateSize))
-      client.ran(frame, asked ? state >>> 0 : frame % 100 === 0 ? wordOf(state) : null)
+      const sum = asked ? state >>> 0 : frame % this.each === 0 ? wordOf(state) : null
+      client.ran(frame, sum === null || this.says === 'nothing' ? null : this.says === 'zero' ? 0 : sum)
     }
     const { ran, closed } = client.progress, { room, slot } = client, seat = room?.seats.find(({ place }) => place === slot)
     if (room?.phase !== 'playing' || isHeld || client.isLost || client.closed !== null || !seat?.isHere || seat.isLetGo || seat.isOut || closed - ran >= 60) this.heardSince = now

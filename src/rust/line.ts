@@ -92,6 +92,8 @@ export class Together {
   private lastWord = 0
   /** It has parted and cannot come back by itself. Until the state of another machine is here, some seconds later, all that it says is wrong. */
   private isParted = false
+  /** This page took a frame of the rules for another one. What it lacks since then nobody knows, and no sum belongs to its frame any more: so it says none, and whoever plays on and says none gets the state of another machine from the relay. */
+  private isAstray = false
   /** Behind these frames the line has asked for the sum of the whole state. Rust says it again when it was healed, and nobody else would have it in his recording. */
   private readonly whole = new Set<number>()
   /** The last seconds are played again, and the state is none of this frame. */
@@ -137,7 +139,7 @@ export class Together {
   }
   /** The newest sum that is surely right: a bit that has flipped is noticed some frames after the first wrong one, and then the last seconds are played again. */
   private settled(): { frame: number; sum: number } | null {
-    if (this.isParted) return null
+    if (this.isParted || this.isAstray) return null
     const frame = Math.max(...[...this.words.keys()].filter(frame => frame <= this.lastWord - SETTLED))
     return frame > 0 ? { frame, sum: this.words.get(frame)! } : null
   }
@@ -174,7 +176,7 @@ export class Together {
     for (const frame of this.words.keys()) if (frame < this.lastWord - 2 * SETTLED) this.words.delete(frame)
     const network = G.TheNetwork
     if (how !== 0) this.healed(how, step)
-    if (!network) return
+    if (!network || this.isAstray) return
     const { m_line: line } = network as { m_line: Network['m_line'] & Partial<States> }, now = network.getLastFrame()
     const older = sums.filter(({ frame }) => frame !== now)
     if (older.length > 0) line.again?.(older)
@@ -188,6 +190,7 @@ export class Together {
     const network = G.TheNetwork
     if (!network) return
     const frame = network.getLastFrame()
+    if (this.isAstray) return network.frameDone()
     if (sum !== null) {
       this.whole.add(frame)
       network.keepSum(sum)
@@ -207,7 +210,7 @@ export class Together {
   behind(): void {
     const network = G.TheNetwork
     if (!network) return
-    const line = network.m_line as Partial<States>, frame = network.getLastFrame(), isAsked = line.asks?.(frame) ?? null, asks = this.isHealing ? null : isAsked
+    const line = network.m_line as Partial<States>, frame = network.getLastFrame(), isAsked = line.asks?.(frame) ?? null, asks = this.isHealing || this.isAstray ? null : isAsked
     if (isAsked) {
       this.whole.add(frame)
       this.rust.asks(frame)
@@ -228,7 +231,7 @@ export class Together {
       this.rust.asks(coming.frame)
       this.words.clear()
       this.lastWord = 0
-      this.isParted = false
+      this.isParted = this.isAstray = false
     }
     line.took!(isRight ? this.rust.sum() : 0)
     if (this.differsAt > 0) this.part('with the state of another machine')
@@ -238,7 +241,12 @@ export class Together {
     const words = new Bytes()
     words.int(...sums.map(({ sum }) => sum | 0))
     this.differsAt = frame
-    this.rust.differs(frame, words.done())
+    if (!this.isAstray) this.rust.differs(frame, words.done())
+  }
+  /** `frame`: of the line, as the rules say. This page has it for another one. */
+  goesAstray(frame: number, here: number): void {
+    if (!this.isAstray) console.warn(`The rules are at frame ${frame} of the line and this page at ${here}: it waits for the state of another machine.`)
+    this.isAstray = true
   }
   private healed(how: number, frame: number): void {
     this.isParted = how === NEEDS_STATE

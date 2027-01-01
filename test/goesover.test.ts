@@ -129,6 +129,19 @@ test('who is out of step once heals, and the second time the match goes over to 
   assert.deepEqual([company.room.phase, runs(), company.room.values.get('antimaphack')], ['room', undefined, undefined])
 })
 
+test('whoever plays on and says no sum counts as out of step, and the second time the match goes over', () => {
+  const { company, machine, runs } = evening(3)
+  company.wait(70)
+  const robot = company.robots[1]!
+  robot.says = 'nothing'
+  company.wait(20)
+  assert.deepEqual([robot.took.length, machine.from], [1, null])
+  robot.says = 'nothing'
+  for (let tries = 0; machine.led.length === 0 && tries < 200; ++tries) company.wait(0.1)
+  company.wait(1)
+  assert.deepEqual([machine.led.length, runs()], [1, 'server'])
+})
+
 test('two who do not come together again go over to the machine, which has the match from before they parted', () => {
   const { company, machine, part } = evening(2)
   company.wait(70)

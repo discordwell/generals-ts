@@ -135,6 +135,28 @@ test('whoever waits for the state of another machine writes none of his own sums
   assert.deepEqual(written, [[600], [900, [7, 600]]])
 })
 
+test('a page that has taken a frame of the rules for another one says no sum, and records none, until it has the state of another machine', () => {
+  const said: (number | string)[] = [], { room, written, runs, says } = recordedRoom({}, { again: (sums: { sum: number }[]) => said.push(...sums.map(({ sum }) => `again ${sum}`)), took: (sum: number) => said.push(`took ${sum}`) })
+  Object.assign(G.TheNetwork!, { keepSum: (sum: number) => said.push(sum), frameDone: () => said.push('|') })
+  console.warn = () => {}
+  runs(20)
+  says(0, [20, 5])
+  room.behindAhead(null, null)
+  runs(39)
+  room.goesAstray(40, 39)
+  says(0, [40, 6])
+  room.behindAhead(0, null)
+  says(0, [400, 7])
+  runs(500)
+  Object.assign(G.TheNetwork!.m_line, { state: () => ({ frame: 499, bytes: new Uint8Array() }) })
+  G.TheNetwork!.onRound!()
+  runs(520)
+  says(0, [520, 8])
+  room.behindAhead(null, null)
+  assert.deepEqual(said, [5, '|', '|', 'took 99', 8, '|'])
+  assert.deepEqual(written, [[20], [39], [500], [520]])
+})
+
 test('a recording that is played is compared with the sum of the same frame, and the first frame, before Rust has said any, with none', () => {
   let differs = false
   G.TheNetwork = null

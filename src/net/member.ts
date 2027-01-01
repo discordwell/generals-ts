@@ -30,6 +30,12 @@ const WAITING = 0x10000
 const BURST = 256_000
 const RATE = 48_000
 
+/** Whoever plays for so many milliseconds without a word of his state is out of step. They count as long as his engine goes on, and no more for one step of it than the second number says. */
+const SILENT = 5000
+const AT_A_TIME = 500
+/** And for so many frames at least: a slow clock makes no word late. An engine says one each 20 frames, and none waits longer than 100. */
+const OWED = 100
+
 /** So many lines of a chat at once, and later one in so many milliseconds. So many more wait, and what is beyond them is lost. */
 export const LINES = 5
 export const LINE_EACH = 2000
@@ -98,10 +104,13 @@ export class Member {
   /** His engine can give its state and take that of another one (handover.ts). Until then it is not asked, since it has given one that was not right, or none. */
   hasStates = false
   isNotAskedUntil = -Infinity
-  /** His state is another one than that of most. */
-  isParted = false
+  /** From this frame on his state is another one than that of most, or nobody knows it. */
+  partedAt: number | null = null
   /** The last frame of it of which he has said the sum. */
   said = 0
+  /** So many milliseconds he has played on since then, and when he had run the last frame that this relay knows of. */
+  private unsaid = 0
+  private ranAt = -Infinity
   /** So many times he has gone on from the state of another one in this game, or has thrown one away. */
   took = 0
   /** So many states have been sent to him, or begun to be. */
@@ -217,13 +226,33 @@ export class Member {
     this.frames = game && new Outflow(game.stream, 1, from)
     if (this.frames) this.frames.more = this.letters.more
     this.ran = this.sentFrames = this.ranBefore = this.behindNow = this.behindBefore = 0
-    this.isWaitedFor = this.isToldOver = this.hasLeft = this.isParted = false
+    this.isWaitedFor = this.isToldOver = this.hasLeft = false
+    this.partedAt = null
     this.comesAnew = game !== null && game.closed > 0
     this.takesUpUntil = -Infinity
-    this.took = this.said = 0
+    this.took = this.said = this.unsaid = 0
     this.lacking = null
     this.fell = null
     this.isUnheard = from > 0
+  }
+  get isParted(): boolean { return this.partedAt !== null }
+  /** His engine is so far. */
+  hasRun(frame: number, now: number): void {
+    // He goes on in the middle of the game. What he has said before that nobody here knows.
+    if (this.isUnheard) this.said = Math.max(this.said, frame)
+    this.isUnheard = false
+    if (frame <= this.ran) return
+    this.ran = frame
+    this.unsaid += Math.min(now - this.ranAt, AT_A_TIME) // While his computer sleeps he owes nothing.
+    this.ranAt = now
+  }
+  hasSaid(frame: number): void {
+    this.said = Math.max(this.said, frame)
+    this.unsaid = 0
+  }
+  /** He plays on, and for so long he has said no sum of what his engine has come to: nobody knows whether he still has the game of the others. */
+  get isSilent(): boolean {
+    return this.unsaid > SILENT && this.ran - this.said > OWED
   }
   /** What he says of his line. */
   loses(isMissing: boolean, more: number): void {

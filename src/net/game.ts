@@ -628,12 +628,12 @@ export class Game {
   /** The checksums of all when they are there and differ. `parted` are those who get the state of the others, and nobody else has to hear of it. Without them it is for everybody, the first time and then once a minute. */
   compare(member: Member, frame: number, sum: number): Differing | null {
     if (frame > this.closed) return null
+    member.hasSaid(frame)
     const isPlayer = this.players.includes(member)
     const sums = this.sums.get(frame) ?? new Map<number, number>()
     if (!isPlayer) return !member.isParted && sums.size > 0 && allOf(sums).every(other => other.sum !== sum) ? { sums: allOf(sums), parted: this.canTake(member) ? [member] : [] } : null
     const { place } = member.seat
     if (sums.size === 0 && (this.begun[place] = (this.begun[place] ?? 0) + 1) * SUMS > this.closed + 1000) return null
-    member.said = Math.max(member.said, frame)
     sums.set(place, sum)
     this.sums.set(frame, sums)
     return this.weigh(frame, sums)
@@ -645,6 +645,13 @@ export class Game {
     this.judge = referee
     this.judged.clear()
     this.judgedTo = 0
+  }
+  /** Who has said no sum for too long, and plays on. He has parted from the others like one whose sum is wrong, and hears their newest: an engine that can answer is back by that, and any other one gets the state. */
+  silent(members: readonly Member[]): (Differing & { frame: number }) | null {
+    const parted = this.phase === 'playing' ? members.filter(member => member.game === this && member.connection && !member.hasLeft && !member.isParted && this.canTake(member) && member.isSilent) : []
+    if (parted.length === 0) return null
+    const most = Math.min(...parted.map(({ ran }) => ran)), [frame, sums] = [...this.sums].findLast(([frame, { size }]) => frame <= most && size * 2 > this.players.length - parted.length) ?? [most, new Map<number, number>()]
+    return { frame, sums: allOf(sums), parted }
   }
   /** As compare, when the referee has said his sum. */
   compareWithReferee(frame: number, sum: number): Differing | null {
@@ -666,7 +673,8 @@ export class Game {
       this.judge!.end('wrong')
       this.referee = null
     }
-    for (const { player, sum } of said) if (sum === right) player.isParted = false
+    // What he had before that says nothing: others say it late, who catch up.
+    for (const { player, sum } of said) if (sum === right && frame >= (player.partedAt ?? Infinity)) player.partedAt = null
     if (new Set(said.map(({ sum }) => sum)).size < 2 && (its !== right || said.every(({ sum }) => sum === right))) {
       if (frame >= this.differsAt) this.differsAt = Infinity // They have worked it out again, and are together once more.
       return null
@@ -687,7 +695,7 @@ export class Game {
     const here = this.players.filter(player => player.connection && !player.seat.isLetGo)
     if (!here.every(player => this.stuckAt.has(player) && this.canTake(player))) return
     const sums = this.sums.get(frame), [first, ...others] = here.sort((a, b) => a.seat.place - b.seat.place)
-    for (const other of others) if (sums?.get(other.seat.place) !== sums?.get(first!.seat.place)) other.isParted = true
+    for (const other of others) if (sums?.get(other.seat.place) !== sums?.get(first!.seat.place)) other.partedAt = frame
     this.differsAt = Infinity
     this.stuckAt.clear()
   }

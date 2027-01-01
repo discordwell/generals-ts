@@ -105,6 +105,47 @@ test('whoever has parted from the others gets their state, and only he hears of 
   assert.ok(evening.robots.every(({ held }) => held < 1000))
 })
 
+// A page in an evening of eight played on for a minute and said no sum, but for a 0 when its whole state was asked for. The others were compared without it, and nobody noticed.
+test('whoever plays on and says no sum of his game for five seconds, or 0, has parted from the others and gets their state', () => {
+  for (const says of ['nothing', 'zero'] as const) {
+    const evening = new Evening(4), robot = evening.robots[2]!
+    evening.wait(20)
+    robot.says = says
+    evening.wait(1.5) // These engines say one each 3.3 seconds.
+    assert.deepEqual([told(evening), robot.took.length], [[0, 0, 0, 0], 0])
+    evening.wait(10)
+    assert.deepEqual([told(evening), robot.took.length, robot.says], [[0, 0, 1, 0], 1, 'sums'])
+    evening.wait(60)
+    assert.deepEqual([told(evening), robot.took.length], [[0, 0, 1, 0], 1])
+    assert.ok(evening.isSame() && evening.robots.every(({ held }) => held < 1000))
+  }
+})
+
+test('what somebody had before he parted does not take back the state that is on its way to him', () => {
+  const evening = new Evening(4, { kind: { up: new Narrow(8), down: new Narrow(8) } }), [, other, robot] = evening.robots as [Robot, Robot, Robot]
+  evening.wait(20)
+  robot.partsAt = robot.states.length + 30
+  // One who catches up says meanwhile the sums of frames that this one had run too.
+  for (let tries = 0; tries < 40; ++tries) {
+    other.client.again([{ frame: 300, sum: wordOf(other.states[300]!) }])
+    evening.wait(0.3)
+  }
+  assert.equal(robot.took.length, 1)
+  assert.ok(evening.isSame())
+})
+
+test('nobody is silent whose page is loaded again, whose computer has slept, whose line is bad, or who began before this relay did', () => {
+  const evening = new Evening(4, { kind: { loss: 0.05, roundTrip: 300 } })
+  evening.wait(100)
+  evening.reload(1)
+  evening.wait(40)
+  const asleep = evening.robots[3]!, { play } = asleep as unknown as { play: (now: number) => number }, wakes = evening.world.now + 40_000
+  Object.assign(asleep, { play: (now: number): number => now < wakes ? 0 : play.call(asleep, now) })
+  evening.wait(120)
+  assert.deepEqual(told(evening), [0, 0, 0, 0])
+  assert.ok(evening.isSame())
+})
+
 test('of two alone nobody can say who is right, so both hear it once', () => {
   const evening = new Evening(2)
   evening.robots[1]!.partsAt = 400
@@ -319,8 +360,11 @@ test('whoever gives a state that nobody waits for any more stops giving it', () 
   assert.ok(evening.isSame())
 })
 
-/** His words of the sums come so many milliseconds later than all else that he says: a machine that is some seconds behind. */
-function saysLate({ world, robots }: Evening, who: number, late: number): void {
+/** His words of the sums come so many milliseconds later than all else that he says, when the others have long compared theirs. Fewer than five seconds, or he counts as silent. */
+function saysLate(evening: Evening, who: number, late: number): void {
+  const { world, robots } = evening
+  for (const robot of robots) robot.each = 20
+  evening.wait(1)
   const { client } = robots[who]!, tell = client.tell.bind(client)
   client.tell = letter => (letter.kind === 'sum' ? world.at(world.now + late, () => tell(letter)) : tell(letter))
 }
@@ -328,7 +372,7 @@ function saysLate({ world, robots }: Evening, who: number, late: number): void {
 // Each of the wrong words that he had said before sent him back to the same state once more, as soon as the slowest one said his: ten times in ten seconds.
 test('whoever has the state of another one is not sent back for what he has said before, however late one of the others says his sums', () => {
   const evening = new Evening(3), wrong = evening.robots[1]!
-  saysLate(evening, 2, 14_000)
+  saysLate(evening, 2, 4000)
   wrong.partsAt = wrong.states.length + 70
   evening.wait(60)
   assert.equal(wrong.took.length, 1)
@@ -338,7 +382,7 @@ test('whoever has the state of another one is not sent back for what he has said
 // The others were told that they differ, said their words of then again, and were told again by that, for ever.
 test('what somebody has said who has left the game is no reason to tell the others that they differ', () => {
   const evening = new Evening(3), wrong = evening.robots[1]!
-  saysLate(evening, 2, 14_000)
+  saysLate(evening, 2, 4000)
   wrong.partsAt = wrong.states.length + 70
   evening.wait(8)
   wrong.client.leave()
