@@ -6,6 +6,7 @@
  * --twins          the page comes from two relays that stand by for each other, as players get it from a service (tools/relay/twin.ts). The first one is killed in the middle of the first match and stays dead: the match goes on,
  *                  the guest loads his page again, and the next one is played at the second relay. Is there a machine for it, 'rust/x wasm web' has to have made the engine before
  * --original       by the original's rules
+ * --buttons        a match before the others, in which the host does with his own buttons what he can do: 'Back to 1:00' when there is such a state, and 'End match' a while later
  * --program FILE   the host, built before. Without it this builds it
  * --pictures       draws, and keeps a picture of each place in --out .audit/hostedroom. Without it nothing is drawn
  */
@@ -26,7 +27,7 @@ import { type Game, openGame } from './play.ts'
 import { Robot } from './robot.ts'
 
 const { values, positionals: [given] } = parseArgs({ allowPositionals: true, options: {
-  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hostedroom' },
+  matches: { type: 'string', default: '2' }, minutes: { type: 'string', default: '2' }, program: { type: 'string' }, pictures: { type: 'boolean', default: false }, twins: { type: 'boolean', default: false }, original: { type: 'boolean', default: false }, buttons: { type: 'boolean', default: false }, size: { type: 'string', default: '1024x768' }, out: { type: 'string', default: '.audit/hostedroom' },
 } })
 if (!given) throw new Error('usage: node tools/hostedroom.ts <folder of Zero Hour> [--matches 2] [--minutes 2], see the head of this file')
 const root = resolve(import.meta.dirname, '..'), folder = withOurMaps(given), generals = join(folder, 'ZH_Generals'), out = resolve(values.out), [width, height] = values.size.split('x').map(Number) as [number, number]
@@ -42,7 +43,11 @@ function build(): string {
 const program = values.program ? resolve(values.program) : build(), port = 8200 + Math.floor(Math.random() * 700), key = randomBytes(32).toString('hex')
 writeFileSync(join(out, 'key'), key)
 const host: ChildProcess = spawn(program, ['stand', `port=${port}`, `key=${join(out, 'key')}`, `save=${join(out, 'host')}`], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] })
-for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => console.log(`[host] ${line}`))
+const saidByHost: string[] = []
+for (const stream of [host.stdout!, host.stderr!]) createInterface(stream).on('line', line => {
+  saidByHost.push(line)
+  console.log(`[host] ${line}`)
+})
 
 declare const Engine: typeof import('../src/engine/all.ts')
 declare const eyes: import('./eyes.ts').Eyes
@@ -143,6 +148,34 @@ try {
   await second.until('the word that a machine plays', () => second.game.ask(() => Engine.G.TheLAN!.isHosted()), 20)
   console.log('the box Anti-maphack is ticked, and both see it')
   if (values.original) await first.game.ask(() => Engine.G.TheLAN!.RequestGameSetting('rules', Engine.RULES_ORIGINAL))
+  if (values.buttons) {
+    await Promise.all([first.robot.sit(1, 2), second.robot.sit(2, 2)])
+    const { page } = first.game
+    /** In the Escape menu, and then he is asked whether he is sure. */
+    const press = async (name: RegExp): Promise<void> => {
+      const button = page.getByRole('button', { name })
+      // The key that opens it closes it too.
+      for (let tries = 0; tries < 4 && !(await button.isVisible()); ++tries) await first.robot.openMenu()
+      await button.click({ timeout: 10_000 })
+      await page.getByRole('button', { name: /Sure/ }).click({ timeout: 10_000 })
+      await first.robot.press('QuitMenu.wnd:ButtonReturn', 10).catch(() => {}) // It may have gone by itself.
+    }
+    await first.until('a minute to which he could go back', () => page.evaluate(() => [...document.querySelectorAll('button')].some(({ textContent }) => /^Back to \d/.test(textContent ?? ''))), 180)
+    const before = await Promise.all(players.map(({ game }) => game.evaluate('guest.letters.before + guest.letters.ran')))
+    await press(/^Back to/)
+    await first.until('the word of the machine that it has gone back', async () => saidByHost.some(line => /goes back to second 60/.test(line)), 20)
+    for (const [i, player] of players.entries()) await player.until('the earlier moment', async () => Number(await player.game.evaluate('guest.letters.before + guest.letters.ran')) < Number(before[i]) - 300, 30)
+    console.log('the host has gone back to 1:00 by his button, and both pages are there')
+    await sleep(15_000)
+    await press(/^End match/)
+    for (const player of players) {
+      await player.until('the score', () => player.robot.shows('ScoreScreen.wnd:ButtonOk'), 60)
+      await player.shot('ended-by-the-host')
+      await sleep(1000)
+      await player.robot.press('ScoreScreen.wnd:ButtonOk', 20)
+    }
+    console.log('the host has ended the match by his button, and both have seen the score')
+  }
   for (let match = 1; match <= Number(values.matches); match++) {
     const runs = (): void => void (match === 1 && values.twins && setTimeout(() => {
       kill()

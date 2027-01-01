@@ -495,7 +495,7 @@ impl Play {
         };
         let isLate = self.seats[who].isLate;
         let person = &mut self.people.all[who];
-        person.tell(&setup);
+        person.tellSetup(&setup);
         if isLate {
             return;
         }
@@ -782,9 +782,9 @@ impl Play {
             }
         }
         let now = Instant::now();
-        if let Ok(door) = self.door.read() {
+        // When somebody is at work on what was read, or on the letter of one of them, his orders come in the next step.
+        if let Ok(door) = self.door.try_read() {
             for seat in &mut self.seats {
-                // Else in the next step
                 let Some(mut viewer) = seat.viewer.ifFree() else { continue };
                 seat.given.drain(..).for_each(|(letter, bytes)| viewer.order(&door, &self.game.rules, letter as i32, &bytes));
                 let Some(player) = seat.player else { continue };
@@ -871,7 +871,7 @@ impl Play {
         if self.isDue && self.letters.isFree() {
             self.isDue = false;
             if let Ok(mut door) = self.door.write() {
-                door.look(&mut self.game.world)
+                door.read(&mut self.game.world)
             }
             self.watch.looked(now);
             let mut turns = Vec::with_capacity(self.seats.len());

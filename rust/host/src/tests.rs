@@ -221,7 +221,18 @@ fn who_says_nothing_gets_no_letters_until_he_is_heard_again() {
     table.run(60);
     let person = &mut table.people.all[1];
     assert!(person.listens(Instant::now()));
-    assert_eq!(person.series, series + 1, "his letters begin anew")
+    assert_eq!(person.series, series + 1, "his letters begin anew");
+
+    // Nor before he knows for whom they are: one that has overtaken the news of it over another of the three lines he could not read.
+    let ground = Ground { across: 100, wide: 10, high: 10 };
+    person.tellSetup(&News::Setup { number: 1, me: 255, steps: 60, letters: 30, settings: "", players: &[], ground });
+    person.tell(&News::Seat { slot: 1, is: Is::Out });
+    // The first piece of news is from when he came.
+    for (here, listens) in [(1, false), (2, true)] {
+        page.send(&Up { news: Some(here), ..Default::default() }.write());
+        table.run(60);
+        assert_eq!(table.people.all[1].listens(Instant::now()), listens, "{here}")
+    }
 }
 
 #[test]

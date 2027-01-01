@@ -360,7 +360,9 @@ impl World {
         if let Some(most) = things.iter().map(|it| it.id as usize).max().filter(|most| *most >= rows.len()) {
             rows.resize(2 * most + 1, 0)
         }
-        things.iter().enumerate().for_each(|(i, it)| rows[it.id as usize] = 1 + i as u32)
+        things.iter().enumerate().for_each(|(i, it)| rows[it.id as usize] = 1 + i as u32);
+        // Nobody asks for them any more. To give back the memory of some thousand lists takes a while, and who reads the next World should not have to.
+        before.notes.clear()
     }
 
     /// The longest side of a cell

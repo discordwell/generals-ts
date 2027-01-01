@@ -209,6 +209,8 @@ export class GuestMatch {
       to.m_totalUnitsDestroyed[other] = it.unitsDestroyed
       to.m_totalBuildingsDestroyed[other] = it.buildingsDestroyed
     }
+    // Nobody has won: the host of the room has ended it, and the engine here would wait for a victory that does not come.
+    if (!scores.some(({ hasWon }) => hasWon)) this.room?.hear({ kind: 'over' })
   }
 
   private lookedAt = 0

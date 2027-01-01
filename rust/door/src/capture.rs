@@ -124,6 +124,11 @@ impl Door {
 
     /// Reads the engine behind a step: for each 30th of a second for which somebody gets a letter, in order. What is heard gathers in the engine until then.
     pub fn look(&mut self, w: &mut World) {
+        self.read(w);
+        self.see()
+    }
+    /// The first half of it, for which the engine has to stand still. Who sees what, and what is another than the last time, says `see`.
+    pub fn read(&mut self, w: &mut World) {
         let passed = (frameOf(w) - self.world.frame).max(1);
         self.world.turn();
         self.now = frameOf(w);
@@ -137,6 +142,9 @@ impl Door {
         if self.needsNotes {
             notes::read(w, self)
         }
+    }
+    /// The second half, out of what has been read
+    pub fn see(&mut self) {
         self.world.see();
         self.isRead = true;
         if !self.isBegun {

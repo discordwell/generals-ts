@@ -7,6 +7,7 @@ use door::{Door, Viewer};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, RwLock, TryLockError};
+use std::thread::{Builder, JoinHandle};
 use std::time::{Duration, Instant};
 use threads::Threads;
 
@@ -64,16 +65,20 @@ pub struct Letters {
     jobs: Sender<(Moment, Vec<Turn>)>,
     done: Receiver<Done>,
     isBusy: bool,
+    thread: JoinHandle<()>,
 }
 impl Letters {
     /// `wake` is called when some are ready.
     pub fn new(door: Arc<RwLock<Door>>, threads: usize, wake: impl Fn() + Send + 'static) -> std::io::Result<Letters> {
         let (jobs, work) = channel::<(Moment, Vec<Turn>)>();
         let (sender, done) = channel();
-        std::thread::Builder::new().name("letters".into()).spawn(move || {
+        let thread = Builder::new().name("letters".into()).spawn(move || {
             let threads = Threads::new(threads);
             while let Ok((moment, turns)) = work.recv() {
                 let began = Instant::now();
+                if let Ok(mut door) = door.write() {
+                    door.see()
+                }
                 let mut all: Vec<(Turn, Option<Made>)> = turns.into_iter().map(|turn| (turn, None)).collect();
                 if let Ok(door) = door.read() {
                     threads.each(&mut all[..], 1, |_, turns| turns.iter_mut().for_each(|(turn, made)| *made = Some(write(&door, turn))))
@@ -85,10 +90,12 @@ impl Letters {
                 wake()
             }
         })?;
-        Ok(Letters { jobs, done, isBusy: false })
+        Ok(Letters { jobs, done, isBusy: false, thread })
     }
-    /// Whether the last ones are ready. Nobody changes what the door has read until then.
+    /// Whether the last ones are ready. Nobody reads the engine anew until then.
     pub fn isFree(&self) -> bool {
+        // What everybody's letters are made of was at fault, and nobody will get one any more. Then the program ends and goes on with the match from its last state, or the second machine does.
+        assert!(!self.thread.is_finished(), "the letters have broken off");
         !self.isBusy
     }
     pub fn begin(&mut self, moment: Moment, turns: Vec<Turn>) {

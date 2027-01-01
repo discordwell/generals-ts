@@ -305,6 +305,7 @@ impl Guest {
             self.first += 1;
             self.told.orders.push(now.duration_since(given).as_secs_f64() * 1000.0)
         }
+        let hasNews = heard.news.is_some();
         if let Some((first, blocks)) = heard.news {
             for (number, block) in (first..).zip(blocks) {
                 if number == self.newsHere {
@@ -320,7 +321,13 @@ impl Guest {
                 }
             }
         }
-        let Some(letter) = heard.letter.filter(|it| it.series + 1 >= self.series) else { return };
+        let Some(letter) = heard.letter.filter(|it| it.series + 1 >= self.series) else {
+            // As a page does: nobody gets a letter before he has said that he knows for whom it is.
+            if hasNews {
+                self.send(true)
+            }
+            return;
+        };
         if letter.series + 1 > self.series {
             (self.series, self.newest, self.before) = (letter.series + 1, None, 0);
             let Ground { across, wide, high } = self.of.ground;

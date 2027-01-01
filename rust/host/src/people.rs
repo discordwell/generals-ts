@@ -85,6 +85,8 @@ pub struct Person {
     /// From `newsFirst` on, each with when it was sent
     news: Vec<(Vec<u8>, Option<Instant>)>,
     newsFirst: u32,
+    /// Which of them says what match this is, and whom he plays in it
+    setupAt: Option<u32>,
     /// They were too many, and he is told all of it when he comes.
     isForgotten: bool,
     /// So many of his blocks are here, and those that came too early
@@ -116,6 +118,7 @@ impl Person {
             flow: Flow::new(now, most),
             news: Vec::new(),
             newsFirst: 0,
+            setupAt: None,
             isForgotten: false,
             heard: 0,
             early: BTreeMap::new(),
@@ -137,7 +140,13 @@ impl Person {
             self.restart();
             self.isHeard = false
         }
-        self.isHere() && self.isHeard
+        // Whoever has lost gets letters for somebody else. One that came before he knows that he could not read.
+        let knowsWhom = self.setupAt.is_none_or(|at| self.newsFirst > at);
+        self.isHere() && self.isHeard && knowsWhom
+    }
+    pub fn tellSetup(&mut self, setup: &News) {
+        self.tell(setup);
+        self.setupAt = Some(self.newsFirst + self.news.len() as u32 - 1)
     }
     pub fn tell(&mut self, news: &News) {
         self.tellBytes(news.write())
