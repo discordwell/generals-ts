@@ -33,6 +33,7 @@ mod contacts;
 mod exact;
 mod few;
 mod findposition;
+mod remembered;
 mod search;
 mod sight;
 mod slots;
@@ -40,6 +41,7 @@ mod values;
 pub use cells::Cells;
 pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
 pub use findposition::{findPositionAround, tryPosition};
+pub use remembered::Remembered;
 pub use sight::{Sight, handlePartitionCellMaintenance, xferPartition};
 pub use slots::fill;
 pub use values::setActiveBoundary;
@@ -355,15 +357,24 @@ fn lookAround(w: &mut World) {
 fn endLooks(w: &mut World) {
     let (now, threads) = (w.frame, w.threads.clone());
     let p = w.the_mut::<PartitionManager>();
+    let asksWhoSees = p.sight.asksWhoSees;
+    let fixed: Vec<Obj> = if !p.sight.hasNews() && !asksWhoSees {
+        Vec::new()
+    } else if p.exact {
+        p.lists.all.clone()
+    } else {
+        p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect()
+    };
     if p.sight.hasNews() {
-        let fixed: Vec<Obj> =
-            if p.exact { p.lists.all.clone() } else { p.sets[SETS / 2..].iter().flat_map(|columns| columns.members.iter().map(|it| it.1)).collect() };
-        p.noteSeen(fixed, &threads)
+        p.noteSeen(&fixed, &threads)
     }
     p.endLooks(now);
-    if p.sight.asksWhoSees {
+    if asksWhoSees {
         let things: Vec<Obj> = w.all().collect();
-        w.with(|p: &mut PartitionManager, w| p.lookAtAll(w, &things))
+        w.with(|p: &mut PartitionManager, w| {
+            p.lookAtAll(w, &things);
+            p.remember(w, &fixed)
+        })
     }
 }
 /// For a test of the exact order: who touches whom, and nobody hears of it.

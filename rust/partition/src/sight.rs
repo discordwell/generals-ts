@@ -25,6 +25,7 @@
 use crate::PartitionManager;
 use crate::cells::{Cells, NONE};
 use crate::exact::cellsOfSmall;
+use crate::remembered::Remembered;
 use enums::*;
 use math::basetype::Coord3D;
 use object::*;
@@ -127,6 +128,10 @@ pub struct Sight {
     changed: Vec<u64>,
     /// Somebody asks who sees each thing: then it is worked out for all at once, when all have looked.
     pub asksWhoSees: bool,
+    /// Where `asksWhoSees`: what lies in the fog for somebody, as he saw it last
+    pub(crate) remembered: Vec<Remembered>,
+    /// The highest number of a thing when who sees it was worked out last
+    newest: u32,
     /// By the places of things, and what it was a frame before
     seenBy: [Vec<[AtomicU64; 2]>; 2],
 }
@@ -173,6 +178,10 @@ impl Sight {
     /// Of something fixed: who has seen it where it stands, and remembers it. A saved game says so with what each of them remembers of it (CHUNK_GhostObject).
     pub fn everSeen(&mut self, it: Obj) -> &mut Players {
         &mut self.everSeen[it.place()]
+    }
+    /// The cells that something fixed touches
+    pub(crate) fn cellsOfFixed(&self, it: Obj) -> &[u32] {
+        &self.touched[it.place()]
     }
     /// Looks that go on for a moment although nobody stands there any more
     pub fn pending(&self) -> &VecDeque<SightingInfo> {
@@ -420,7 +429,7 @@ impl PartitionManager {
         self.sight.everSeen[it.place()] = Players::NONE
     }
     /// Who has seen what is fixed, when all have looked.
-    pub(crate) fn noteSeen(&mut self, fixed: Vec<Obj>, threads: &Threads) {
+    pub(crate) fn noteSeen(&mut self, fixed: &[Obj], threads: &Threads) {
         self.sight.hasChanged = false;
         let (sight, mut news) = (&self.sight, Gathered::default());
         threads.gather(&mut news, fixed.len(), 256, |rows, news| {
@@ -446,6 +455,12 @@ impl PartitionManager {
         self.sight.seenBy.swap(0, 1);
         self.sight.seenBy[0].clear();
         self.sight.seenBy[0].resize_with(things.iter().map(|it| it.place() + 1).max().unwrap_or(0), Default::default);
+        // Who is new has the row of somebody who has gone, and nobody has seen him yet.
+        let isNew = |it: &&Obj| w.number(**it) > self.sight.newest;
+        for it in things.iter().filter(isNew).filter(|it| it.place() < self.sight.seenBy[1].len()) {
+            self.sight.seenBy[1][it.place()].iter().for_each(|half| half.store(0, Relaxed))
+        }
+        self.sight.newest = things.iter().map(|it| w.number(*it)).max().unwrap_or(0).max(self.sight.newest);
         const PIECE: usize = 128;
         let (me, all) = (&*self, &self.sight.seenBy[0]);
         w.threads.run(things.len().div_ceil(PIECE), |piece| {
@@ -608,7 +623,7 @@ fn adopt(w: &mut World, levels: &[[[i16; 2]; MAX_PLAYER_COUNT as usize]]) {
     let (pending, touched, everSeen) =
         (std::mem::take(&mut p.sight.m_pendingUndoShroudReveals), std::mem::take(&mut p.sight.touched), std::mem::take(&mut p.sight.everSeen));
     let changed = vec![u64::MAX; p.sight.changed.len()];
-    p.sight = Sight { touched, everSeen, changed, asksWhoSees: p.sight.asksWhoSees, ..Sight::new(&p.cells) };
+    p.sight = Sight { touched, everSeen, changed, asksWhoSees: p.sight.asksWhoSees, newest: p.sight.newest, ..Sight::new(&p.cells) };
     for look in looks.iter().chain(&pending).filter(|it| it.m_howFar != 0.0) {
         p.doShroudReveal(&look.m_where, look.m_howFar, look.m_forWhom)
     }
@@ -645,7 +660,8 @@ impl State for Sight {
         let runs: Vec<(u32, Players)> = self.explored.chunk_by(|a, b| a == b).map(|run| (run.len() as u32, run[0])).collect();
         runs.put(to);
         self.m_pendingUndoShroudReveals.put(to);
-        self.everSeen.put(to)
+        self.everSeen.put(to);
+        (self.remembered.clone(), self.newest).put(to)
     }
     fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
         let cells = self.clear.len();
@@ -684,6 +700,8 @@ impl State for Sight {
         self.explored.resize(cells, Players::NONE);
         self.m_pendingUndoShroudReveals.take(from)?;
         self.everSeen.take(from)?;
+        self.remembered.take(from)?;
+        self.newest.take(from)?;
         for cell in 0..cells {
             self.clear[cell] = self.lookers.players(cell)
         }

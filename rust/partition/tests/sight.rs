@@ -188,3 +188,58 @@ fn all_threads_see_the_same() {
         assert!(seen(&one) == seen(&other))
     }
 }
+
+/// A scout of player 2 walks past a house of player 1 and away again. He keeps it in mind as it was, also when it burns down behind him, until he comes back.
+#[test]
+fn a_house_in_the_fog_is_remembered_as_it_was_seen_last() {
+    for order in [Order::Exact, FAST] {
+        let mut rules = Rules::default();
+        let mut thing = |name: &str, kind: KindOfType, sees: Real| {
+            let body = rules.moduleDatas.add(ActiveBodyModuleData { m_maxHealth: 100.0, m_initialHealth: 100.0, ..Default::default() });
+            let template = ThingTemplate {
+                m_kindof: bitflags::KindOfMaskType::of([kind]),
+                m_shroudClearingRange: sees,
+                m_behaviorModuleInfo: vec![ModuleInfo { class: <ActiveBody as world::Class>::NUMBER, data: body, ..Default::default() }],
+                m_geometryInfo: GeometryInfo::new(GeometryType::GEOMETRY_BOX, false, 10.0, 20.0, 20.0),
+                ..Default::default()
+            };
+            rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
+        };
+        let (house, scout) = (thing("house", KindOfType::KINDOF_IMMOBILE, 50.0), thing("scout", KindOfType::KINDOF_VEHICLE, 200.0));
+        let mut w = world(order, 1, rules);
+        w.the_mut::<PartitionManager>().sight.asksWhoSees = true;
+        let put = |w: &mut World, template, player: u8, x: Real| {
+            let team = w[w.the::<PlayerList>().getNthPlayer(player)].m_defaultTeam;
+            w.now_nobody(|w| {
+                let it = TheThingFactory_newObject(w, template, team);
+                setPosition(&mut w.be(it), &Coord3D { x, y: 0.0, z: 0.0 });
+                it
+            })
+        };
+        let (house, scout) = (put(&mut w, house, 1, 0.0), put(&mut w, scout, 2, 100.0));
+        logic::settle(&mut w);
+        let goTo = |w: &mut World, x: Real| {
+            w.now_nobody(|w| setPosition(&mut w.be(scout), &Coord3D { x, y: 0.0, z: 0.0 }));
+            (0..90).for_each(|_| logic::update(w))
+        };
+        let inMind = |w: &World, player| w.the::<PartitionManager>().rememberedBy(player).cloned().collect::<Vec<_>>();
+        goTo(&mut w, 120.0);
+        assert_eq!(inMind(&w, 2).len(), 0, "{order:?}: he sees it");
+        goTo(&mut w, 1500.0);
+        let seen = inMind(&w, 2);
+        assert_eq!(seen.len(), 1, "{order:?}: he does not see it any more");
+        assert_eq!((seen[0].owner, seen[0].place.x, seen[0].damageState), (1, 0.0, BodyDamageType::BODY_PRISTINE));
+        assert!((0..PLAYERS).filter(|player| *player != 2).all(|player| inMind(&w, player).is_empty()), "{order:?}: nobody else has seen it");
+        // It goes, and somebody else gets its row: nobody knows of either.
+        w.now_nobody(|w| TheGameLogic_destroyObject(w, house));
+        (0..3).for_each(|_| logic::update(&mut w));
+        let template = w[scout].m_template;
+        put(&mut w, template, 3, -1500.0);
+        (0..3).for_each(|_| logic::update(&mut w));
+        assert!(inMind(&w, 2) == seen, "{order:?}: what becomes of it in the fog he does not see");
+        let mut bytes = Vec::new();
+        w.put_state(&mut bytes);
+        goTo(&mut w, 120.0);
+        assert_eq!(inMind(&w, 2).len(), 0, "{order:?}: he comes back and sees that it is gone");
+    }
+}

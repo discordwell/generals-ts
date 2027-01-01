@@ -375,7 +375,7 @@ Of 35 files of the logic (players, teams, scripts, AI, powers, aircraft) it writ
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
 | `ground` | TerrainLogic: a map's own file as the logic asks for it: heights, cliffs, water, bridges, areas and waypoints of scripts, sides and teams. `w.the::<TerrainLogic>()`, or the slots `TerrainLogic_...` |
-| `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
+| `partition` | PartitionManager: who is where, near, in the way, who sees what, and what a player last saw of a building that lies in the fog for him now (`rememberedBy`, where `asksWhoSees` is on). Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
 | `moving` | Locomotors of all kinds, physics, and a way as somebody follows it |
 | `paths` | Pathfinder: the cells of the map and who is in them, zones, layers of bridges and walls, every kind of search, the queue of those who wait for a way. Others ask it by the slots `Pathfinder_...` |
 | `large` | Large battles, which Optimized has: the ground as tiles with gates, ways read off it, places for a group, and the crowd in which everybody goes around the others ([large-battles.md](large-battles.md)). Others ask it by the slots `Large_...` and `Crowd_...`, which `paths` and `ai` do before they do what the original does |
