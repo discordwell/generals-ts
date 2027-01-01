@@ -87,7 +87,10 @@ pub struct Playing {
     pub before: Part,
     /// How far he has passed over from `before` to `now`: 1 when nothing is left of it.
     pub over: f32,
+    /// How fast it grew in the step that has just been made: 0 when it is over. A picture between two frames goes back by it.
     pub over_pace: f32,
+    /// How fast he passes over, until it is done
+    passes: f32,
 
     name: &'static str,
     goal: &'static str,
@@ -119,6 +122,7 @@ impl Playing {
             before: Part::default(),
             over: 1.0,
             over_pace: 0.0,
+            passes: 0.0,
             name: "",
             goal: "",
             states: doing.states,
@@ -144,7 +148,9 @@ impl Playing {
     pub fn go_on(&mut self, doing: &Doing, all: &impl Repertoire, step: f32) {
         let rounds = advance(&mut self.now, all, step);
         advance(&mut self.before, all, step);
-        self.over = (self.over + self.over_pace * step).min(1.0);
+        let was = self.over;
+        self.over = (was + self.passes * step).min(1.0);
+        self.over_pace = if step > 0.0 { (self.over - was) / step } else { 0.0 };
         self.since_shot += step;
         let fired = doing.shots != self.shots;
         self.shots = doing.shots;
@@ -311,7 +317,8 @@ impl Playing {
         let second = if way > 0.0 { if was.way > 0.0 { self.before.second / was.seconds * seconds } else { self.random() * seconds } } else { 0.0 };
         let is_still = self.is_thrown_back() || self.braces && self.name == "aim" && self.over >= 1.0;
         self.over = 0.0;
-        self.over_pace = 1.0
+        self.over_pace = 0.0;
+        self.passes = 1.0
             / match (self.name, name) {
                 // It begins where he stands, and its largest step is the first: nothing may soften that.
                 (_, "fire" | "fire_on" | "fire_on_2") if is_still => 0.03,
@@ -518,7 +525,7 @@ mod tests {
                 let was = playing.name;
                 playing.go_on(&Doing { shots: doing.shots, number: frames, ..order }, &THROWN, STEP);
                 assert!(playing.name == "run" || playing.name.starts_with("die_"), "{was} goes on: {}", playing.name);
-                let passing = 1.0 / playing.over_pace;
+                let passing = 1.0 / playing.passes;
                 assert!(playing.over < 0.5 && (0.09..0.31).contains(&passing), "{was}: {passing}");
             }
         }
@@ -554,8 +561,25 @@ mod tests {
         let doing = Doing { states: ATTACKING, number: 7, ..Doing::default() };
         let mut playing = Playing::begin(&doing, &SOLDIER);
         play(&mut playing, Doing { shots: 1, ..doing }, STEP);
-        assert_eq!((playing.name, playing.over_pace), ("fire", 1.0 / 0.06));
+        assert_eq!((playing.name, playing.passes), ("fire", 1.0 / 0.06));
         assert_eq!(play(&mut playing, Doing { shots: 1, ..doing }, 2.5), ["fire", "aim"]);
+    }
+
+    #[test]
+    fn what_he_has_passed_over_from_does_not_come_back_between_two_frames() {
+        let doing = Doing { states: MOVING, speed: 20.0, number: 3, ..Doing::default() };
+        let mut playing = Playing::begin(&doing, &SOLDIER);
+        let still = Doing { states: 0, speed: 0.0, ..doing };
+        let mut was = 0.0;
+        playing.go_on(&still, &SOLDIER, STEP);
+        assert_eq!((playing.name, playing.over, playing.over_pace), ("stand", 0.0, 0.0));
+        for _ in 0..30 {
+            playing.go_on(&still, &SOLDIER, STEP);
+            // The first picture behind a frame shows what the last one before it has shown.
+            assert!((playing.over - playing.over_pace * STEP - was).abs() < 1e-6, "{} by {} after {was}", playing.over, playing.over_pace);
+            was = playing.over;
+        }
+        assert_eq!((playing.over, playing.over_pace), (1.0, 0.0));
     }
 
     #[test]
