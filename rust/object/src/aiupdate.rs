@@ -299,9 +299,11 @@ impl AIUpdateInterface {
     pub fn clearMoveOutOfWay(&mut self) {
         (self.m_moveOutOfWay1, self.m_moveOutOfWay2) = (ObjectID::INVALID_ID, ObjectID::INVALID_ID)
     }
-    /// A fault of the original: it clears the number before it looks for the crate, and so never finds one. AIPickUpCrateState, which would fetch it, is left out.
-    pub fn checkForCrateToPickup(&mut self) {
-        self.m_crateCreated = ObjectID::INVALID_ID
+    /// What he has made by killing somebody, if it does him good. A fault of the original: it clears the number before it looks for the crate, and so never finds one.
+    pub fn checkForCrateToPickup(w: &mut W, this: Mine<AIUpdateInterface>) -> Option<Obj> {
+        let id = std::mem::replace(&mut w[this].m_crateCreated, ObjectID::INVALID_ID);
+        let found = if w.isOptimized() { w.findObjectByID(id) } else { None }?;
+        Object::wouldLikeToCollideWith(w, found, w.me().idx(), CrateKind::ANY).then_some(found)
     }
     pub fn getCurrentStateID(&self) -> u32 {
         self.m_stateMachine.m_currentState

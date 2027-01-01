@@ -22,7 +22,7 @@
 //!
 //! Open: to enter or to hijack what comes near (EnterGuard, HijackGuard) waits for AIEnterState, and the guard of a tunnel network for the tunnels.
 
-use crate::aihunt::{States, aiOf, hasNothingToFire, inner, setTeamTarget, teamVictim};
+use crate::aihunt::{States, aiOf, beginFetching, goOnFetching, hasNothingToFire, inner, setTeamTarget, teamVictim};
 use crate::aistatemachine::{MoveTo, attack, internalMoveTo, memory};
 use crate::*;
 use enums::*;
@@ -68,15 +68,16 @@ const fn attacker(
     let onExit = if id == AI_GUARD_OUTER { leaveAttack } else { leaveAttackAndTarget };
     state(id, onEnter, update, onExit, (next, next), conditions)
 }
-/// AIGuardPickUpCrateState: would pick up a crate from an enemy we killed.
+/// AIGuardPickUpCrateState: picks up a crate from an enemy we killed.
 const CRATE: State<AIStates> = state(
     AI_GUARD_GET_CRATE,
-    |w, _| {
+    |w, this| {
         let ai = aiOf(w);
-        w[ai].checkForCrateToPickup();
-        Success
+        let Some(crate_) = AIUpdateInterface::checkForCrateToPickup(w, ai) else { return Success };
+        guardMachine().setGoalObject(w, this, Some(crate_));
+        beginFetching(w, this)
     },
-    |_, _| Success,
+    goOnFetching,
     |_, _, _| {},
     (AI_GUARD_RETURN, AI_GUARD_RETURN),
     &[],

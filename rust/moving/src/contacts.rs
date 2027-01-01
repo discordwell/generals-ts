@@ -28,7 +28,6 @@ use math::basetype::{Coord3D, sqr};
 use math::trig::Sqrt;
 use members::members;
 use object::*;
-use world::notYet;
 
 /// Whoever is being crushed has three points: front, middle and back. Which one the other one goes over first: the one that is the least to the side of his way, and of two that are as much aside the nearer one.
 fn whichEnd(crusher: &Object, crusheePos: &Coord3D, offset: &Coord3D) -> CrushEnum {
@@ -111,7 +110,7 @@ impl PhysicsBehavior {
             // Before we return, check for a very special case of an infantry colliding with an unmanned vehicle.
             // If this is the case, it'll become its new pilot!
             if Object::isKindOf(w, me.idx(), KindOfType::KINDOF_INFANTRY) && w[other].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
-                notYet("a soldier takes a vehicle without a driver")
+                w.then(rank::CLAIM, other, move |w| Self::takeVehicle(w, me.idx(), other))
             }
             return;
         }
@@ -139,6 +138,40 @@ impl PhysicsBehavior {
             }
         }
         Self::bounceOff(w, this, other, otherImmobile, isParachuting)
+    }
+
+    /// A closed fault: a wreck that bounces on mines beside a building harms everybody around it in each frame, and the building comes down. Now it harms what it hits.
+    fn crashInto(w: &mut Now, me: Obj, other: Obj, weapon: WeaponTemplateRef) {
+        let pos = *w[me].getPosition();
+        if w.isExact() {
+            return TheWeaponStore_createAndFireTempWeapon(w, weapon, Some(me), &pos);
+        }
+        let weapon = &rules(w).TheWeaponStore[weapon];
+        let in_ = DamageInfoInput {
+            m_damageType: weapon.m_damageType,
+            m_deathType: weapon.m_deathType,
+            m_sourceID: w.getID(me),
+            m_sourcePlayerMask: Object::getPlayerIndex(w, me).map_or(0, |player| 1 << player),
+            m_amount: weapon.m_primaryDamage,
+            ..Default::default()
+        };
+        Object_attemptDamage(w, other, &mut DamageInfo { in_, ..Default::default() });
+        let level = w[me].m_experienceTracker.m_currentLevel;
+        effectOn(&mut w.be(me), weapon.m_fireFXs[level.0 as usize], me)
+    }
+
+    /// He is in it, and no longer there. Of two who reach it in the same frame the first one gets it.
+    fn takeVehicle(w: &mut Now, driver: Obj, vehicle: Obj) {
+        if w[driver].isDestroyed() || !w[vehicle].isDisabledByType(DisabledType::DISABLED_UNMANNED) {
+            return;
+        }
+        Object_clearDisabled(w, vehicle, DisabledType::DISABLED_UNMANNED);
+        w[vehicle].m_privateStatus |= Object_ObjectPrivateStatusBits::CAPTURED.0 as u8;
+        let team = w[driver].m_team;
+        Object_defect(w, vehicle, team, 0);
+        // the name of the infantry goes to the vehicle... so the designer can control the vehicle with their scripts.
+        ScriptEngine_transferObjectName(w, driver, vehicle);
+        TheGameLogic_destroyObject(w, driver)
     }
 
     fn bounceOff(w: &mut W, this: Mine<PhysicsBehavior>, other: Obj, otherImmobile: bool, isParachuting: bool) {
@@ -206,10 +239,7 @@ impl PhysicsBehavior {
                 let isStructure = Object::isKindOf(w, other, KindOfType::KINDOF_STRUCTURE);
                 let weapon = if isStructure { data.m_vehicleCrashesIntoBuildingWeaponTemplate } else { data.m_vehicleCrashesIntoNonBuildingWeaponTemplate };
                 if isVehicle && weapon.is_some() {
-                    w.then(rank::DAMAGE, me.idx(), move |w| {
-                        let pos = *w[me].getPosition();
-                        TheWeaponStore_createAndFireTempWeapon(w, weapon, Some(me.idx()), &pos)
-                    })
+                    w.then(rank::DAMAGE, me.idx(), move |w| Self::crashInto(w, me.idx(), other, weapon))
                 }
                 // fall into a building. if a vehicle, blow up. then destroy ourself (not die), regardless.
                 // fall into a nonbuilding -- whatever. if we're a vehicle, quietly do a little damage.

@@ -20,7 +20,7 @@
 //!
 //! Who moves as a team moves with all of it: the original asks his AIGroup, into which scripts have put the whole team. One who has reached a waypoint says so to the team, and the others leave theirs for it in their next turn.
 
-use crate::aihunt::ATTACK_MOVE;
+use crate::aihunt::{ATTACK_MOVE, fetchCrate};
 use crate::aistatemachine::{MoveTo, internalMoveTo, memory, moveTo};
 use crate::*;
 use enums::*;
@@ -32,7 +32,7 @@ const MOVE: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath }
 
 /// A waypoint of the map, and to which others it leads
 #[derive(Clone)]
-struct Way {
+pub(crate) struct Way {
     m_location: Coord3D,
     m_links: Vec<WaypointID>,
 }
@@ -85,7 +85,7 @@ pub(crate) mod followWaypoints {
     type This = Mine<AIStates>;
     const NONE: WaypointID = WaypointID::INVALID_WAYPOINT_ID;
 
-    fn current(w: &W, this: This) -> Option<Way> {
+    pub fn current(w: &W, this: This) -> Option<Way> {
         wayOf(w, w[this].m_followWaypointPath.m_currentWaypoint)
     }
     fn adjustDestination(w: &mut W, ai: Ai) -> bool {
@@ -290,7 +290,7 @@ pub(crate) mod followWaypoints {
         }
     }
     /// How far it goes on behind this waypoint, so that nobody brakes there
-    fn calcExtraPathDistance(w: &W, way: &Way) -> Real {
+    pub fn calcExtraPathDistance(w: &W, way: &Way) -> Real {
         let (mut extra, mut at) = (PATHFIND_CELL_SIZE_F / 10.0, way.clone());
         // just look ahead 5, in case of circular paths.  jba
         for _ in 0..5 {
@@ -301,7 +301,7 @@ pub(crate) mod followWaypoints {
         extra
     }
     /// Where several ways go on, chance says which.
-    fn getNextWaypoint(w: &mut W, ai: Ai) {
+    pub fn getNextWaypoint(w: &mut W, ai: Ai) {
         let this = AIStateMachine::states(w, ai);
         let Some(way) = current(w, this) else { return };
         let which = w.int(0, way.m_links.len() as i32 - 1);
@@ -398,7 +398,9 @@ fn attackOnTheWay(w: &mut W, ai: Ai, over: fn(&mut W, Ai), found: fn(&mut W, Ai)
         }
         over(w, ai)
     }
-    w[ai].checkForCrateToPickup();
+    if fetchCrate(w, ai, &ATTACK_MOVE) {
+        return OnTheWay::Attacks;
+    }
     if let Some(next) = AIUpdateInterface::getNextMoodTarget(w, ai, !wasAttacking, false) {
         found(w, ai);
         ATTACK_MOVE.setGoalObject(w, this, Some(next));

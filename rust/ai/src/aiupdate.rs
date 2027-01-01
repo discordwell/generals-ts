@@ -25,11 +25,23 @@ use math::trig::Sqrt;
 use members::members;
 use moving::{LocomotorMembers, LocomotorSetMembers, PathMembers};
 use object::{INVALID_STATE_ID, *};
-use weapons::WeaponMembers;
+use weapons::{ObjectWeapons, WeaponMembers};
 use world::notYet;
 
 fn damageState(w: &W, obj: Obj) -> BodyDamageType {
     Object::getActiveBody(w, obj).map_or(BodyDamageType::BODY_PRISTINE, |body| w[body].m_curDamageState)
+}
+
+/// Does its weapon belong to a special power, which fires it when its time has come?
+fn isArmedByPower(w: &W, it: Obj) -> bool {
+    let attacks = |ocl: &ObjectCreationListRef| {
+        ocl.is_some() && rules(w).TheObjectCreationListStore[*ocl].m_nuggets.iter().any(|nugget| matches!(nugget, ObjectCreationNugget::Attack(_)))
+    };
+    Object::isKindOf(w, it, KindOfType::KINDOF_STRUCTURE)
+        && w[it].m_behaviors.iter().filter(|module| module.class() == classes::OCL_SPECIAL_POWER).any(|module| {
+            let data = data::<OCLSpecialPowerModuleData>(w, *module);
+            attacks(&data.m_defaultOCL) || data.m_upgradeOCL.iter().any(|upgrade| attacks(&upgrade.m_ocl))
+        })
 }
 
 /// What somebody else is told or does on a word: it reaches him when all have had their turn. All orders are deeds, since some of them look at the ways of others.
@@ -717,6 +729,16 @@ impl AIUpdateInterface {
             w.awaken(this, w.getFrame() + UPDATE_SLEEP_NONE)
         }
     }
+    /// Start moving along the waypoint path in the queue
+    pub fn executeWaypointQueue(w: &mut Now, object: Obj) {
+        // the dead don't listen very well
+        if let Some(this) = w[object].m_ai
+            && !w[this].m_isAiDead
+            && w[this].m_waypointCount > 0
+        {
+            (w[this].m_waypointIndex, w[this].m_executingWaypointQueue) = (0, true)
+        }
+    }
     pub fn resetNextMoodCheckTime(w: &mut W, this: Ai) {
         w[this].m_nextMoodCheckTime = w.getFrame() + rules(w).TheAIData.m_forceIdleFramesCount;
         w[this].m_randomlyOffsetMoodCheck = true
@@ -743,10 +765,6 @@ impl AIUpdateInterface {
     pub fn update(w: &mut W, this: Ai) -> SleepTime {
         let me = w.me();
         w[this].m_isInUpdate = true;
-        // The modules of dying call markAsDead. Until they are there it looks for itself.
-        if w[me].isEffectivelyDead() {
-            w[this].m_isAiDead = true
-        }
         w[this].m_completedWaypoint = WaypointID::INVALID_WAYPOINT_ID;
         // assume we can sleep forever, unless the state machine (or turret, etc) demand otherwise
         let mut subMachineSleep = match AIStateMachine::updateStateMachine(w, this) {
@@ -1195,6 +1213,13 @@ impl AIUpdateInterface {
         }
         let (pos, obj, source) = (&parms.m_pos, parms.m_obj, parms.m_cmdSource);
         if w.isOptimized() && source == CommandSourceType::CMD_FROM_PLAYER {
+            if isArmedByPower(w, w.me().idx()) {
+                return;
+            }
+            // He was let through a building for one errand, and this is another one. Whoever only lets his passengers out goes on with his own.
+            if !matches!(parms.m_cmd, C::AICMD_EVACUATE | C::AICMD_EVACUATE_INSTANTLY) && !Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_AIRCRAFT) {
+                w[this].m_ignoreObstacleID = ObjectID::INVALID_ID
+            }
             // Whoever asks for a way again within three frames has to wait for a second or two, so that he does not ask forever. A new order of the player is no such case.
             w[this].m_pathTimestamp = 0;
             if w[this].m_queueForPathFrame != 0 {
@@ -1279,6 +1304,8 @@ impl AIUpdateInterface {
                 Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, state);
                 Self::setMaxShotCount(w, parms.m_intValue)
             }
+            C::AICMD_WANDER => Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_WANDER),
+            C::AICMD_PANIC => Self::privateFollowWaypoints(w, this, parms.m_waypoint, source, AIStateType::AI_PANIC),
             C::AICMD_WANDER_IN_PLACE => Self::privateState(w, this, source, AIStateType::AI_WANDER_IN_PLACE),
             C::AICMD_BUSY => {
                 AIStateMachine::clear(w, this);
@@ -1461,7 +1488,15 @@ impl AIUpdateInterface {
         }
     }
     fn privateExit(w: &mut W, this: Ai, objectToExit: Option<Obj>, cmdSource: CommandSourceType, state: AIStateType) {
-        let Some(objectToExit) = objectToExit.or(w[w.me()].m_containedBy) else { return };
+        let me = w.me().idx();
+        let Some(objectToExit) = objectToExit.or(w[me].m_containedBy) else { return };
+        // A closed fault: whoever leaves something that he is not in is put to its door.
+        if w.isOptimized()
+            && cmdSource == CommandSourceType::CMD_FROM_PLAYER
+            && !w[objectToExit].m_contain.is_some_and(|contain| ContainModuleInterface::getContainedItemsList(w, contain).contains(&me))
+        {
+            return;
+        }
         if w[objectToExit].isDisabledByType(DisabledType::DISABLED_SUBDUED) {
             return;
         }
@@ -1552,10 +1587,40 @@ impl AIUpdateInterface {
         // do this after setting it as the current state, as the max-shots-to-fire is reset in AttackState::onEnter()
         Self::setMaxShotCount(w, maxShotsToFire)
     }
-    fn privateAttackPosition(w: &mut W, this: Ai, pos: &Coord3D, maxShotsToFire: i32, cmdSource: CommandSourceType) {
+    fn privateAttackPosition(w: &mut W, this: Ai, pos: &Coord3D, mut maxShotsToFire: i32, cmdSource: CommandSourceType) {
+        let me = w.me();
+        let mut localPos = *pos;
+        if let Some(weapon) = w[me].getCurrentWeapon() {
+            // hack for disarming stuff. if we attack a position, but have a "continue range" for the weapon, try to find a suitable object to attack first.
+            let continueRange = Weapon::template(w, weapon).m_continueAttackRange;
+            if continueRange > 0.0 {
+                // set this bit so we can find the mine to go target, even if stealthed. (srj)
+                w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_IGNORING_STEALTH, true);
+                let isPossible = |it: Obj| {
+                    let can = Object::getAbleToAttackSpecificObject(w, me.idx(), AbleToAttackType::ATTACK_NEW_TARGET, Some(it), cmdSource);
+                    w[it].isOffMap() == w[me].isOffMap()
+                        && (can == CanAttackResult::ATTACKRESULT_POSSIBLE || can == CanAttackResult::ATTACKRESULT_POSSIBLE_AFTER_MOVING)
+                };
+                let victim = getClosestObject(w, Around::Pos(localPos), continueRange, DistanceCalculationType::FROM_CENTER_2D, isPossible);
+                w[me].setStatus(ObjectStatusTypes::OBJECT_STATUS_IGNORING_STEALTH, false);
+                if let Some((victim, _)) = victim {
+                    return Self::aiAttackObject(w, this, victim, maxShotsToFire, cmdSource);
+                }
+                // limit 'em to one shot, and fall thru.
+                maxShotsToFire = 1
+            }
+            // if it's a contact weapon, we must be able to path to the target pos. if not, find a spot close by.
+            // A closed fault: who is told to blow himself up at a wall looks for a better place first, although he stands there.
+            let isThere = |w: &W| w.isOptimized() && Weapon::isPosWithinAttackRange(w, weapon, me.idx(), &localPos);
+            if Weapon::isContactWeapon(w, weapon) && !isThere(w) && !Pathfinder_canReach(w, me.idx(), w[me].getPosition(), &localPos) {
+                // This makes it find a place forWhom can get to.
+                let options = FindPositionOptions { minRadius: 0.0, maxRadius: 100.0, sourceToPathToDest: Some(me.idx()), ..Default::default() };
+                localPos = PartitionManager_findPositionAround(w, &localPos, &options).unwrap_or(localPos)
+            }
+        }
         AIStateMachine::clear(w, this);
         Self::destroyPath(w, this);
-        Self::setGoalPositionClipped(w, this, pos, cmdSource);
+        Self::setGoalPositionClipped(w, this, &localPos, cmdSource);
         w[this].m_lastCommandSource = cmdSource;
         AIStateMachine::setState(w, this, AIStateType::AI_ATTACK_POSITION);
         // If we are attacking a location, we need to be able to move up to it properly.

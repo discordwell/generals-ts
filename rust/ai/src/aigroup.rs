@@ -310,6 +310,18 @@ pub fn groupMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, addWaypoin
     })
 }
 
+/// Set the groups' weapon choice.
+pub fn setWeaponLockForGroup(w: &mut Now, group: &[Obj], weaponSlot: WeaponSlotType, lockType: WeaponLockType) -> bool {
+    group.iter().filter(|it| w[**it].m_weaponSet.setWeaponLock(weaponSlot, lockType)).count() > 0
+}
+/// Clear each guys weapon choice
+pub fn releaseWeaponLockForGroup(w: &mut Now, group: &[Obj], lockType: WeaponLockType) {
+    group.iter().for_each(|it| w[*it].m_weaponSet.releaseWeaponLock(lockType))
+}
+pub fn setMineClearingDetail(w: &mut Now, group: &[Obj], set: bool) {
+    group.iter().for_each(|it| Object_setWeaponSetFlag(w, *it, WeaponSetType::WEAPONSET_MINE_CLEARING_DETAIL, set))
+}
+
 pub fn groupScatter(w: &mut Now, group: &[Obj], cmdSource: CommandSourceType) {
     let mut center = getCenter(w, group);
     let sorted = farToNear(distances(w, movers(w, group), &center));
@@ -361,7 +373,9 @@ pub fn groupAttackObject(w: &mut Now, group: &[Obj], forced: bool, victim: Obj, 
         Large_placeAttackers(w, &onGround, victim)
     }
     let pos = *w[victim].getPosition();
-    for it in nearToFar(w, group.iter().copied().filter(|&it| !isHeld(w, it)), &pos) {
+    // A closed fault: whoever sits in a bus on its second life does not hear of it.
+    let hears = |it: &Obj| w.isOptimized() || !isHeld(w, *it);
+    for it in nearToFar(w, group.iter().copied().filter(hears), &pos) {
         // Determine if this object is a garrisoned container capable of firing! If so, order everyone inside to attack as well!
         if w[it].m_contain.is_some_and(|contain| w[contain].m_passengerAllowedToFire) {
             let riders = inside(w, it);

@@ -289,3 +289,26 @@ fn two_who_meet_get_where_they_want() {
         assert!(f.away(a, 200.0, 0.0) < 12.0 && f.away(b, 0.0, 2.0) < 12.0, "{order:?}: {:?} {:?}", f.pos(a), f.pos(b))
     }
 }
+
+/// A vehicle whose driver was shot belongs to whoever gets to it first, and he is in it then.
+#[test]
+fn a_soldier_takes_a_vehicle_without_a_driver() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let (truck, enemies) = (f.truck, f.enemies);
+        let truck = f.putOf(enemies, truck, 60.0, 0.0);
+        let men = [0.0, 1.0].map(|y| f.put(f.man, 0.0, y * 20.0));
+        logic::update(&mut f.w);
+        f.w.now(truck, |w| Object_setDisabledUntil(w, truck, DisabledType::DISABLED_UNMANNED, u32::MAX));
+        let id = ObjectID(f.w.number(truck) as i32);
+        for man in men {
+            f.send(man, 60.0, 0.0);
+            f.order(man, |w, ai| w[ai].m_ignoreObstacleID = id)
+        }
+        (0..200).for_each(|_| logic::update(&mut f.w));
+        assert!(!f.w[truck].isDisabledByType(DisabledType::DISABLED_UNMANNED), "{order:?}");
+        let player = |w: &World, it: Obj| w[w[it].m_team.unwrap()].m_player;
+        assert_eq!(player(&f.w, truck), f.w[f.team].m_player, "{order:?}");
+        assert_eq!(men.iter().filter(|man| f.w.isThere(**man)).count(), 1, "{order:?}")
+    }
+}

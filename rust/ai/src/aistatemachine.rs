@@ -50,6 +50,10 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
     ) -> State<AIUpdateInterface> {
         State { id: id.0 as u32, onEnter, update, onExit, success: AI_IDLE, failure: AI_IDLE, conditions: &[] }
     }
+    // The machine of the C++ does not have this one either: machines of other classes do.
+    const fn never(id: AIStateType) -> State<AIUpdateInterface> {
+        missing(id, |_, _| Failure)
+    }
     // Whoever is told to do what nobody has written yet stands still.
     const fn missing(id: AIStateType, onEnter: fn(&mut W, Ai) -> StateReturn) -> State<AIUpdateInterface> {
         state(id, onEnter, |_, _| Failure, |_, _, _| {})
@@ -107,11 +111,19 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         state(S::AI_ENTER, enter::onEnter, enter::update, enter::onExit),
         state(S::AI_GUARD, guard::onEnter, guard::update, guard::onExit),
         state(S::AI_HUNT, hunt::onEnter, hunt::update, hunt::onExit),
-        later!(AI_WANDER),
-        later!(AI_PANIC),
+        leadsTo(
+            state(S::AI_WANDER, |w, ai| wander::onEnter(w, ai, false), |w, ai| wander::update(w, ai, false), wander::onExit),
+            S::AI_IDLE,
+            S::AI_MOVE_AWAY_FROM_REPULSORS,
+        ),
+        leadsTo(
+            state(S::AI_PANIC, |w, ai| wander::onEnter(w, ai, true), |w, ai| wander::update(w, ai, true), wander::onExit),
+            S::AI_IDLE,
+            S::AI_MOVE_AWAY_FROM_REPULSORS,
+        ),
         state(S::AI_ATTACK_SQUAD, attackSquad::onEnter, attackSquad::update, attackSquad::onExit),
         later!(AI_GUARD_TUNNEL_NETWORK),
-        later!(AI_GET_REPAIRED),
+        never(S::AI_GET_REPAIRED),
         state(S::AI_MOVE_OUT_OF_THE_WAY, moveOutOfTheWay::onEnter, moveOutOfTheWay::update, moveOutOfTheWay::onExit),
         state(S::AI_MOVE_AND_TIGHTEN, moveAndTighten::onEnter, moveAndTighten::update, |w, ai, status| {
             internalMoveTo::onExit(w, ai, status, &moveAndTighten::CLASS)
@@ -124,7 +136,7 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         ),
         state(S::AI_MOVE_AND_DELETE, moveAndDelete::onEnter, moveAndDelete::update, moveAndDelete::onExit),
         state(S::AI_ATTACK_AREA, attackArea::onEnter, attackArea::update, attackArea::onExit),
-        later!(AI_HACK_INTERNET),
+        never(S::AI_HACK_INTERNET),
         state(S::AI_ATTACK_MOVE_TO, attackMoveTo::onEnter, attackMoveTo::update, attackMoveTo::onExit),
         state(
             S::AI_ATTACKFOLLOW_WAYPOINT_PATH_AS_INDIVIDUALS,
@@ -141,9 +153,9 @@ pub const AI_STATES: [State<AIUpdateInterface>; AIStateType::NUM_AI_STATES.0 as 
         state(S::AI_FACE_OBJECT, |w, ai| face::onEnter(w, ai, true), |w, ai| face::update(w, ai, true), |_, _, _| {}),
         state(S::AI_FACE_POSITION, |w, ai| face::onEnter(w, ai, false), |w, ai| face::update(w, ai, false), |_, _, _| {}),
         state(S::AI_RAPPEL_INTO, rappel::onEnter, rappel::update, rappel::onExit),
-        later!(AI_COMBATDROP),
+        never(S::AI_COMBATDROP),
         state(S::AI_EXIT, |w, ai| exit::onEnter(w, ai, false), exit::update, exit::onExit),
-        later!(AI_PICK_UP_CRATE),
+        never(S::AI_PICK_UP_CRATE),
         leadsTo(
             state(S::AI_MOVE_AWAY_FROM_REPULSORS, moveAwayFromRepulsors::onEnter, moveAwayFromRepulsors::update, moveAwayFromRepulsors::onExit),
             S::AI_WANDER_IN_PLACE,
@@ -184,6 +196,10 @@ impl AIStateMachine {
     pub fn clear(w: &mut W, ai: Ai) {
         Self::machine(w, ai).clear(w, ai);
         let states = Self::states(w, ai);
+        // A closed fault: whoever has to get out of a burning car while he attacks runs to his victim first.
+        if w.isOptimized() && w[states].m_temporaryState != INVALID_STATE_ID {
+            Self::endTemporaryState(w, ai, StateExitType::EXIT_RESET)
+        }
         let states = &mut w[states];
         states.m_goalPath.clear();
         states.m_goalWaypoint = Default::default();
@@ -355,7 +371,10 @@ pub(crate) mod idle {
                 // since we just changed the state, it doesn't really matter what we return here.
                 return Continue;
             }
-            w[ai].checkForCrateToPickup();
+            if let Some(crate_) = AIUpdateInterface::checkForCrateToPickup(w, ai) {
+                AIUpdateInterface::aiMoveToObject(w, ai, crate_, CommandSourceType::CMD_FROM_AI);
+                return Continue;
+            }
 
             let isOut = [
                 DisabledType::DISABLED_PARALYZED,
@@ -487,12 +506,26 @@ pub mod internalMoveTo {
         // Target to stop at the end of this path. This value will be overriden by the FollowWaypoint ai state.
         w[ai].m_pathExtraDistance = 0.0;
         w[ai].m_desiredSpeed = FAST_AS_POSSIBLE;
+        startMoveSound(w);
         Continue
+    }
+    const MOVE_LOOPS: [ThingTemplateAudioType; 2] = [ThingTemplateAudioType::TTAUDIO_soundMoveLoop, ThingTemplateAudioType::TTAUDIO_soundMoveLoopDamaged];
+    /// Start playing the object's move sound: one at the start, or else one that goes on as long as he moves.
+    fn startMoveSound(w: &mut W) {
+        let me = w.me().idx();
+        let isDamaged = Object::getActiveBody(w, me).is_some_and(|body| w[body].m_curDamageState.0 > BodyDamageType::BODY_DAMAGED.0);
+        let start = [ThingTemplateAudioType::TTAUDIO_soundMoveStart, ThingTemplateAudioType::TTAUDIO_soundMoveStartDamaged][isDamaged as usize];
+        let sounds = &Object::getTemplate(w, me).m_audioarray;
+        let name = &sounds[start.0 as usize];
+        if name.is_empty() { soundLoop(w, &sounds[MOVE_LOOPS[isDamaged as usize].0 as usize], true) } else { sound(w, name) }
     }
 
     /// We are leaving the moveTo state.
     pub fn onExit(w: &mut W, ai: Ai, _: StateExitType, class: &MoveTo) {
         let me = w.me();
+        // stop ambient sound associated with movement
+        let sounds = &Object::getTemplate(w, me.idx()).m_audioarray;
+        MOVE_LOOPS.iter().for_each(|it| soundLoop(w, &sounds[it.0 as usize], false));
         w[ai].friend_endingMove();
         let isUltraAccurate = AIUpdateInterface::getCurLocomotor(w, ai).is_some_and(|loco| loco.getFlag(Locomotor_LocoFlag::ULTRA_ACCURATE));
         if isUltraAccurate && w[me].m_team.is_some() && AIUpdateInterface::isDoingGroundMovement(w, ai) {

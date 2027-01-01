@@ -23,6 +23,8 @@ struct Field {
     tank: ThingTemplateRef,
     /// One that cannot shoot
     truck: ThingTemplateRef,
+    /// With money in it
+    crate_: ThingTemplateRef,
 }
 fn field(order: Order) -> Field {
     let mut rules = Rules::default();
@@ -54,6 +56,14 @@ fn field(order: Order) -> Field {
         };
         rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(name.as_bytes()), template, false)
     });
+    let money = rules.moduleDatas.add(MoneyCrateCollideModuleData { m_moneyProvided: 500, ..Default::default() });
+    let crate_ = ThingTemplate {
+        m_kindof: KindOfMaskType::of([KindOfType::KINDOF_CRATE]),
+        m_geometryInfo: GeometryInfo::new(GeometryType::GEOMETRY_CYLINDER, true, 5.0, 5.0, 5.0),
+        m_behaviorModuleInfo: vec![ModuleInfo { class: classes::MONEY_CRATE_COLLIDE, data: money, ..Default::default() }],
+        ..Default::default()
+    };
+    let crate_ = rules.TheThingFactory.put(rules.TheNameKeyGenerator.nameToKey(b"Crate"), crate_, false);
     rules.isLoaded = true;
     let mut w = logic::begin(order, 7, Arc::new(rules), 3, Arc::new(Threads::new(if order == FAST { 3 } else { 1 })));
     // What a person has sent out does not drive after whoever it finds by itself.
@@ -61,7 +71,7 @@ fn field(order: Order) -> Field {
     w[computer].m_playerType = PlayerType::PLAYER_COMPUTER;
     logic::newMap(&mut w, ground::TerrainLogic::field(Region3D { lo: Coord3D::default(), hi: Coord3D { x: 2000.0, y: 2000.0, z: 1.0 } }));
     paths::newMap(&mut w);
-    Field { w, tank, truck }
+    Field { w, tank, truck, crate_ }
 }
 /// From where they stand first, which is well inside the map
 fn at(x: Real, y: Real) -> Coord3D {
@@ -169,6 +179,22 @@ fn an_attack_move_arrives() {
     }
 }
 
+/// What he makes by killing somebody he fetches before he goes on. In the original he forgets it: that is a fault, and Optimized repairs it.
+#[test]
+fn who_has_earned_a_crate_fetches_it() {
+    for order in [Order::Exact, FAST] {
+        let mut f = field(order);
+        let tank = f.put(f.tank, 1, 0.0, 0.0);
+        let crate_ = f.put(f.crate_, 0, 50.0, 200.0);
+        f.steps(5);
+        let (ai, number) = (f.w[tank].m_ai.unwrap(), f.w.number(crate_));
+        f.w.now(tank, |w| w[ai].m_crateCreated = ObjectID(number as i32));
+        f.order(&[tank], AICommandParms { m_pos: at(500.0, 0.0), ..says(AICommandType::AICMD_ATTACKMOVE_TO_POSITION) });
+        f.until(30 * SECOND, |f| f.away(tank, 500.0, 0.0) < 60.0);
+        assert_eq!(f.w.find::<Object>(number).is_none(), order == FAST, "{order:?}")
+    }
+}
+
 /// A team attacks another one until nobody of it is left.
 #[test]
 fn a_team_attacks_a_team() {
@@ -201,6 +227,9 @@ fn a_team_follows_its_way() {
             (AICommandType::AICMD_ATTACKFOLLOW_WAYPOINT_PATH_AS_TEAM, true),
             (AICommandType::AICMD_FOLLOW_WAYPOINT_PATH, false),
             (AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM_EXACT, false),
+            // For civilians, each for himself
+            (AICommandType::AICMD_WANDER, false),
+            (AICommandType::AICMD_PANIC, false),
         ] {
             let mut f = field(order);
             let tanks = [-30.0, 0.0, 30.0].map(|y| f.put(f.tank, 1, 0.0, y));

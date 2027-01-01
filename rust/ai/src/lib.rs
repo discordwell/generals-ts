@@ -68,6 +68,10 @@ pub fn fill() {
     slots::AIGroup_groupMoveToPosition.fill(aigroup::groupMoveToPosition);
     slots::AIGroup_groupIdle.fill(aigroup::groupIdle);
     slots::AIGroup_groupScatter.fill(aigroup::groupScatter);
+    slots::AIGroup_setWeaponLockForGroup.fill(aigroup::setWeaponLockForGroup);
+    slots::AIGroup_releaseWeaponLockForGroup.fill(aigroup::releaseWeaponLockForGroup);
+    slots::AIGroup_setMineClearingDetail.fill(aigroup::setMineClearingDetail);
+    slots::AIUpdateInterface_executeWaypointQueue.fill(AIUpdateInterface::executeWaypointQueue);
     slots::AIGroup_groupCreateFormation.fill(columns::groupCreateFormation);
     slots::AIGroup_isIdle.fill(aigroup::isIdle);
     slots::AIGroup_groupAttackObject.fill(|w, group, victim, shots, source| aigroup::groupAttackObject(w, group, false, victim, shots, source));

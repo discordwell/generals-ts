@@ -447,10 +447,16 @@ impl AIStates {
     /// AIAttackThenIdleStateMachine and AIAttackMoveStateMachine
     fn xferAttackThenIdle(&mut self, attack: &mut AIAttackState, xfer: &mut dyn Xfer) -> Done {
         xferVersion(xfer, 1)?;
-        let idle = &mut self.m_machineIdle;
+        let (idle, moveTo, wait) = (&mut self.m_machineIdle, &mut self.m_moveTo, &mut self.m_wander.m_timer);
         self.m_machine.xferWith(xfer, |state, xfer| match AIStateType(state as i32) {
             AIStateType::AI_ATTACK_OBJECT => attack.xfer(xfer),
             AIStateType::AI_IDLE => idle.xfer(xfer),
+            // AIPickUpCrateState
+            AIStateType::AI_PICK_UP_CRATE => {
+                over(xfer, moveTo)?;
+                wait.xfer(xfer)?;
+                moveTo.m_goalPosition.xfer(xfer)
+            }
             _ => Err(NO_STATE),
         })
     }
@@ -510,7 +516,12 @@ impl AIStates {
                 }
                 self.m_guard.m_nextReturnScanTime.xfer(xfer)
             }
-            AI_GUARD_GET_CRATE => Ok(()),
+            // Only Optimized is ever in it while a game is saved.
+            AI_GUARD_GET_CRATE => {
+                over(xfer, &mut self.m_moveTo)?;
+                self.m_wander.m_timer.xfer(xfer)?;
+                self.m_moveTo.m_goalPosition.xfer(xfer)
+            }
             _ => Err(NO_STATE),
         }
     }

@@ -36,6 +36,11 @@ fn tellContainer(w: &mut W, container: Obj, wants: ObjectEnterExitType) {
         w.then(rank::CONTAIN, container, move |w| Object_onObjectWantsToEnterOrExit(w, container, me, wants))
     }
 }
+fn areAtOneHeight(w: &W, a: Obj, b: Obj) -> bool {
+    let (low, high) = (w[a].getPosition().z, w[b].getPosition().z);
+    let height = |it: Obj| w[it].getGeometryInfo().getMaxHeightAbovePosition();
+    low + height(a) >= high && low <= high + height(b)
+}
 /// The one that has heard it hears also that it is over, in case the goal is killed while we were waiting...
 fn clearEntry(w: &mut W, ai: Ai) {
     let states = AIStateMachine::states(w, ai);
@@ -108,7 +113,9 @@ pub mod enter {
             return code;
         }
         // if it's airborne, wait for it to land
-        if isAbove(w, goal) && !isAbove(w, me) {
+        // A closed fault: whoever has just been let out counts as in the air himself for a while and gets back in at any height. A script may send somebody from a roof into something that hovers beside it.
+        let isOrdered = w.isOptimized() && w[ai].m_lastCommandSource == CommandSourceType::CMD_FROM_PLAYER;
+        if isAbove(w, goal) && (!isAbove(w, me) || isOrdered && !areAtOneHeight(w, goal, me)) {
             return Continue;
         }
         // we didn't enter.  See if we're close.
@@ -150,6 +157,10 @@ pub mod exit {
     pub fn update(w: &mut W, ai: Ai) -> StateReturn {
         let me = w.me().idx();
         let Some(goal) = AIStateMachine::getGoalObject(w, ai.idx()) else { return Failure };
+        // A closed fault: who is thrown out of what dies goes on leaving it.
+        if w.isOptimized() && w[goal].isEffectivelyDead() {
+            return Failure;
+        }
         if w[goal].m_ai.is_some_and(|his| AIInterface::getAiFreeToExit(w, his, me) == AIFreeToExitType::WAIT_TO_EXIT) {
             return Continue;
         }

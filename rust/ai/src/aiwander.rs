@@ -90,6 +90,70 @@ pub mod wanderInPlace {
         internalMoveTo::onExit(w, ai, status, &CLASS)
     }
 }
+/// AIWanderState, and AIPanicState, which is seen: along waypoints, now on this side of them and now on that.
+pub mod wander {
+    use super::*;
+    use crate::aiwaypoints::followWaypoints;
+    use math::basetype::{Coord2D, REAL_TO_INT_FLOOR};
+    const CLASS: MoveTo = MoveTo { memory, computePath: internalMoveTo::computePath };
+
+    /// So far beside the next waypoint
+    fn goAside(w: &mut W, ai: Ai) {
+        let width = AIUpdateInterface::getCurLocomotor(w, ai).map_or(0.0, |loco| loco.template(w).m_wanderWidthFactor);
+        if width > 0.0 {
+            let delta = REAL_TO_INT_FLOOR(width + 0.5).max(1);
+            let x = w.int(-delta, delta) as Real * PATHFIND_CELL_SIZE_F;
+            let y = w.int(-delta, delta) as Real * PATHFIND_CELL_SIZE_F;
+            let this = AIStateMachine::states(w, ai);
+            w[this].m_followWaypointPath.m_groupOffset = Coord2D { x, y }
+        }
+        followWaypoints::computeGoal(w, ai)
+    }
+    pub fn onEnter(w: &mut W, ai: Ai, isPanic: bool) -> StateReturn {
+        let (me, this) = (w.me(), AIStateMachine::states(w, ai));
+        let m_currentWaypoint = w[this].m_goalWaypointID;
+        w[this].m_followWaypointPath = AIFollowWaypointPathState { m_currentWaypoint, ..Default::default() };
+        let Some(way) = followWaypoints::current(w, this) else { return Failure };
+        // set initial movement goal
+        goAside(w, ai);
+        let wait = frames(w, 10 + (w.number(me.idx()) & 7) as i32) as i32;
+        w[this].m_wander = AIWanderTimes { m_waitFrames: wait, m_timer: 0 };
+        let result = internalMoveTo::onEnter(w, ai, &CLASS);
+        // Update the extra path distance.   AIInternalMoveToState::onEnter resets it.
+        w[ai].m_pathExtraDistance = followWaypoints::calcExtraPathDistance(w, &way);
+        if isPanic {
+            w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_PANICKING, true)
+        }
+        result
+    }
+    pub fn update(w: &mut W, ai: Ai, isPanic: bool) -> StateReturn {
+        // do movement
+        let status = internalMoveTo::update(w, ai, &CLASS);
+        if isFrightened(w, ai) {
+            return Failure;
+        }
+        // if move to has finished, move to next point on waypoint path. Who panics tries on when he has failed.
+        if status == Success || !isPanic && status != Continue {
+            followWaypoints::getNextWaypoint(w, ai);
+            let this = AIStateMachine::states(w, ai);
+            // if there are no links from this waypoint, we're done
+            if followWaypoints::current(w, this).is_none() {
+                // Trigger "end of waypoint path" scripts (jba)
+                w[ai].m_completedWaypoint = w[this].m_followWaypointPath.m_priorWaypoint;
+                return Success;
+            }
+            goAside(w, ai);
+            internalMoveTo::computePath(w, ai, &CLASS);
+        }
+        // Never leave this state until told to.
+        Continue
+    }
+    pub fn onExit(w: &mut W, ai: Ai, status: StateExitType) {
+        let me = w.me();
+        w[me].m_modelCondition.set(ModelConditionFlagType::MODELCONDITION_PANICKING, false);
+        internalMoveTo::onExit(w, ai, status, &CLASS)
+    }
+}
 /// Every now and then it looks around whether somebody is near whom it runs away from.
 pub fn isFrightened(w: &mut W, ai: Ai) -> bool {
     if !Object::isKindOf(w, w.me().idx(), KindOfType::KINDOF_CAN_BE_REPULSED) {

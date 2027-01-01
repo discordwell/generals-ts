@@ -21,7 +21,7 @@
 //! Each has a machine inside that attacks or waits, AIAttackThenIdleStateMachine. Here a unit keeps the row of that machine, AIStates::m_machine, and as long as it is at work `m_hasMachine` says so: an attack then takes its goal
 //! from it and not from the AI's own machine.
 
-use crate::aistatemachine::{attack, idle};
+use crate::aistatemachine::{attack, idle, internalMoveTo, moveTo};
 use crate::*;
 use enums::*;
 use object::*;
@@ -77,8 +77,45 @@ pub(crate) const fn inner(states: &'static [State<AIStates>]) -> Machine<AIState
     Machine { machine: |states| &states.m_machine, machine_mut: |states| &mut states.m_machine, states }
 }
 /// AIAttackThenIdleStateMachine, and AIAttackMoveStateMachine, which begins with waiting
-pub(crate) static ATTACK_THEN_IDLE: Machine<AIStates> = inner(&[attacks(), idles()]);
-pub(crate) static ATTACK_MOVE: Machine<AIStates> = inner(&[idles(), attacks()]);
+pub(crate) static ATTACK_THEN_IDLE: Machine<AIStates> = inner(&[attacks(), idles(), FETCHES]);
+pub(crate) static ATTACK_MOVE: Machine<AIStates> = inner(&[idles(), attacks(), FETCHES]);
+
+/// AIPickUpCrateState: three frames later he goes there, when the crate lies on the ground.
+const FETCHES: State<AIStates> = State {
+    id: AIStateType::AI_PICK_UP_CRATE.0 as u32,
+    onEnter: beginFetching,
+    update: goOnFetching,
+    onExit: |w, _, status| {
+        let ai = aiOf(w);
+        internalMoveTo::onExit(w, ai, status, &moveTo::CLASS)
+    },
+    success: AIStateType::AI_IDLE.0 as u32,
+    failure: AIStateType::AI_IDLE.0 as u32,
+    conditions: &[],
+};
+pub(crate) fn beginFetching(w: &mut W, this: States) -> StateReturn {
+    let Some(crate_) = w.findObjectByID(w[this].m_machine.m_goalObjectID) else { return Failure };
+    let (pos, wait) = (*w[crate_].getPosition(), frames(w, 3));
+    w[this].m_moveTo = AIInternalMoveToState { m_goalPosition: pos, m_adjustDestinations: true, ..Default::default() };
+    w[this].m_wander.m_timer = wait as i32;
+    Continue
+}
+pub(crate) fn goOnFetching(w: &mut W, this: States) -> StateReturn {
+    let ai = aiOf(w);
+    if w[this].m_wander.m_timer == 0 {
+        return internalMoveTo::update(w, ai, &moveTo::CLASS);
+    }
+    w[this].m_wander.m_timer -= 1;
+    if w[this].m_wander.m_timer == 0 { internalMoveTo::onEnter(w, ai, &moveTo::CLASS) } else { Continue }
+}
+/// With a crate that it has made by killing somebody a unit goes there first. Not in the original: it never finds the crate (AIUpdateInterface::checkForCrateToPickup).
+pub(crate) fn fetchCrate(w: &mut W, ai: Ai, machine: &Machine<AIStates>) -> bool {
+    let Some(crate_) = AIUpdateInterface::checkForCrateToPickup(w, ai) else { return false };
+    let this = AIStateMachine::states(w, ai);
+    machine.setGoalObject(w, this, Some(crate_));
+    machine.setState(w, this, AIStateType::AI_PICK_UP_CRATE.0 as u32);
+    true
+}
 
 impl AIStateMachine {
     /// What in the C++ is `new` for the machine of a state
@@ -156,7 +193,9 @@ pub(crate) mod hunt {
             if hasNothingToFire(w) {
                 return Failure;
             }
-            w[ai].checkForCrateToPickup();
+            if fetchCrate(w, ai, &ATTACK_THEN_IDLE) {
+                return Continue;
+            }
             w[this].m_nextEnemyScanTime = now + frames(w, AIHuntState_ENEMY_SCAN_RATE);
             let allHunt = Object::getControllingPlayer(w, me).map(|player| w[player].m_unitsShouldHunt);
             let victim = chooseVictim(w, ai, allHunt == Some(true));
@@ -258,7 +297,9 @@ pub(crate) mod attackSquad {
         if !AIStateMachine::isInnerIdle(w, this) {
             return attackStatus;
         }
-        w[ai].checkForCrateToPickup();
+        if fetchCrate(w, ai, &ATTACK_THEN_IDLE) {
+            return Continue;
+        }
         // choose a new target and start over.
         let Some(victim) = chooseVictim(w, ai) else { return Success };
         ATTACK_THEN_IDLE.setGoalObject(w, this, Some(victim));
