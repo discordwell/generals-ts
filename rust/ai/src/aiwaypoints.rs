@@ -20,6 +20,7 @@
 //!
 //! Who moves as a team moves with all of it: the original asks his AIGroup, into which scripts have put the whole team. One who has reached a waypoint says so to the team, and the others leave theirs for it in their next turn.
 
+use crate::aigroup::groupOrder;
 use crate::aihunt::{ATTACK_MOVE, fetchCrate};
 use crate::aistatemachine::{MoveTo, internalMoveTo, memory, moveTo};
 use crate::aistates::attackOf;
@@ -44,7 +45,11 @@ fn wayOf(w: &W, way: WaypointID) -> Option<Way> {
 // ---- what a team has in common
 
 /// AIGroup::getSpeed and getCenter for one's own team: who is the slowest of those that are whole, and the middle of all.
-fn speedAndCenter(w: &W) -> Option<(Real, Coord3D)> {
+fn speedAndCenter(w: &mut W) -> Option<(Real, Coord3D)> {
+    let ai = w.mine(w[w.me()].m_ai?);
+    if let Some(group) = groupOrder(w, ai) {
+        return Some((group.m_speed, group.m_center));
+    }
     let team = w[w.me()].m_team?;
     let (mut speed, mut center, mut count) = (9999999999.9, Coord3D::default(), 0);
     for it in Team::members(w, team) {

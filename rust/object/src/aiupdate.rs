@@ -57,6 +57,8 @@ fields! {
 pub struct GroupOrder {
     pub m_speed: Real,
     pub m_center: Coord3D,
+    /// Nobody has asked yet, so nobody has worked it out: whoever takes another locomotor for this order has it by then.
+    pub m_dirty: bool,
 }
 saved_fields! { LargeOrder { x y groupX groupY block width rank lane isWide victim depth } }
 fields! {

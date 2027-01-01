@@ -24,7 +24,7 @@ mod mood;
 mod slavedupdate;
 mod turretai;
 pub use aienter::*;
-pub use aigroup::groupDo;
+pub use aigroup::{groupDo, teamDo};
 pub use aiguard::*;
 pub use aihunt::*;
 pub use airappel::*;

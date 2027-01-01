@@ -368,8 +368,8 @@ pub(crate) fn doMoveToWaypoint(w: &mut Now, p: &[Parameter]) {
 fn followPath(w: &mut Now, p: &[Parameter], asTeam: AICommandType, each: AICommandType) {
     let Some(team) = teamOf(w, &p[0]) else { return };
     let Some(way) = middleOf(w, team).and_then(|pos| wayFrom(w, &pos, p[1].getString())) else { return };
-    let cmd = if p[2].getBool() { asTeam } else { each };
-    groupOf(w, team).into_iter().for_each(|obj| order(w, obj, follow(cmd, way)))
+    let (cmd, group) = (if p[2].getBool() { asTeam } else { each }, groupOf(w, team));
+    ai::teamDo(w, &group, &follow(cmd, way))
 }
 pub(crate) fn doTeamFollowWaypoints(w: &mut Now, p: &[Parameter]) {
     followPath(w, p, AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM, AICommandType::AICMD_FOLLOW_WAYPOINT_PATH)
@@ -395,7 +395,8 @@ pub(crate) fn doTeamFollowSkirmishApproachPath(w: &mut Now, p: &[Parameter]) {
         Player::checkBridges(w, player, *first, &ways);
     }
     let cmd = if p[2].getBool() { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH_AS_TEAM } else { AICommandType::AICMD_FOLLOW_WAYPOINT_PATH };
-    groupOf(w, team).into_iter().for_each(|obj| order(w, obj, follow(cmd, way)))
+    let group = groupOf(w, team);
+    ai::teamDo(w, &group, &follow(cmd, way))
 }
 /// This team is at home, and its player has armies that go together: see war.rs.
 fn waitsForArmy(w: &Now, team: &Parameter) -> bool {

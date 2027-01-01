@@ -334,3 +334,30 @@ fn whoever_trembles_has_not_moved() {
         assert_eq!(place(&f), is, "to {x}")
     }
 }
+
+/// Whether somebody is near enough for a weapon that has to touch its target: the original asks as if he looked along the map, whichever way he stands. A truck full of explosives that came across went off a frame too early.
+#[test]
+fn for_a_weapon_that_touches_it_does_not_count_which_way_one_looks() {
+    for order in [Order::Exact, FAST] {
+        let mut f = Field::new(order, 1);
+        let (a, b) = (f.all[0], f.all[1]);
+        for (it, x) in [(a, -920.0), (b, -900.0)] {
+            f.w.now_nobody(|w| {
+                PartitionManager_unRegisterObject(w, it);
+                let shape = &mut w[it].m_geometryInfo;
+                shape.m_type = GeometryType::GEOMETRY_BOX;
+                (shape.m_majorRadius, shape.m_minorRadius, shape.m_height) = (12.0, 4.0, 10.0);
+                (shape.m_boundingCircleRadius, shape.m_boundingSphereRadius) = (13.0, 15.0);
+                PartitionManager_registerObject(w, it)
+            });
+            f.put(it, &Coord3D { x, y: -900.0, z: 0.0 }, 0.0)
+        }
+        let touches = |f: &mut Field, angle: f32| {
+            f.put(a, &Coord3D { x: -920.0, y: -900.0, z: 0.0 }, angle);
+            f.w.ask(|w| PartitionManager_doesCollide(w, a, b))
+        };
+        // One behind the other, 24 long and 20 apart, they touch. Turned across he would be only 8 long in that direction.
+        assert!(touches(&mut f, 0.0), "{order:?}");
+        assert!(touches(&mut f, std::f32::consts::FRAC_PI_2), "{order:?}")
+    }
+}

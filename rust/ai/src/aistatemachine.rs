@@ -722,8 +722,8 @@ pub mod moveTo {
     }
     /// In a formation nobody is faster than the slowest.
     pub fn keepWithGroup(w: &mut W, ai: Ai) {
-        if let Some(group) = w[ai].m_group
-            && w[w.me()].m_formationID != FormationID::NO_FORMATION_ID
+        if w[w.me()].m_formationID != FormationID::NO_FORMATION_ID
+            && let Some(group) = crate::aigroup::groupOrder(w, ai)
         {
             w[ai].m_desiredSpeed = group.m_speed
         }

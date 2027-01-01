@@ -114,7 +114,7 @@ impl InGroup for GroupOrder {
                 m_speed = speed
             }
         }
-        GroupOrder { m_speed, m_center: getCenter(w, group) }
+        GroupOrder { m_speed, m_center: getCenter(w, group), m_dirty: false }
     }
     /// An order to one of them. His states ask for the group while they begin.
     fn give(&self, w: &mut Now, it: Obj, order: impl FnOnce(&mut Now, Obj)) {
@@ -422,6 +422,25 @@ pub fn groupAttackMoveToPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, maxS
 /// The same order for each of them who has an AI: groupHunt, groupGuardPosition, groupFollowWaypointPath and all others that do nothing else.
 pub fn groupDo(w: &mut Now, group: &[Obj], parms: &AICommandParms) {
     each(w, group, |w, ai| AIInterface::aiDoCommand(w, ai, parms))
+}
+/// The same for a whole team, and while his states begin each can ask how fast the slowest of them is and where their middle lies: groupFollowWaypointPathAsTeam. The first who asks works it out for all.
+pub fn teamDo(w: &mut Now, team: &[Obj], parms: &AICommandParms) {
+    let mut order = GroupOrder { m_speed: 0.0, m_center: Coord3D::default(), m_dirty: true };
+    for &it in team {
+        let Some(ai) = w[it].m_ai else { continue };
+        w[ai].m_group = Some(order);
+        groupDo(w, &[it], parms);
+        order = w[ai].m_group.take().unwrap_or(order)
+    }
+}
+/// AIGroup::getSpeed and getCenter of the group whose order he has just been given
+pub(crate) fn groupOrder(w: &mut W, ai: Ai) -> Option<GroupOrder> {
+    let order = w[ai].m_group?;
+    if order.m_dirty {
+        let team: Vec<_> = Team::members(w, w[w.me()].m_team?).collect();
+        w[ai].m_group = w.asDeed().map(|w| GroupOrder::of(w, &team))
+    }
+    w[ai].m_group
 }
 pub fn groupGuardPosition(w: &mut Now, group: &[Obj], pos: &Coord3D, guardMode: GuardMode, cmdSource: CommandSourceType) {
     groupDo(w, group, &AICommandParms { m_pos: *pos, m_intValue: guardMode.0, ..AICommandParms::new(AICommandType::AICMD_GUARD_POSITION, cmdSource) })

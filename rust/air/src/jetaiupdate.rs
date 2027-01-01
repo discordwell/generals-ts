@@ -152,11 +152,29 @@ fn findSuitableAirfield(w: &mut W) -> Option<Obj> {
             && Object::getRelationship(w, me, it) == Relationship::ALLIES
     };
     const HUGE_DIST: Real = 1000000.0;
-    let all = iterateObjectsNearToFar(w, Around::Thing(me), HUGE_DIST, DistanceCalculationType::FROM_CENTER_2D, may);
-    all.into_iter().map(|it| it.0).find(|airfield| {
-        let Some(pp) = Object::getParkingPlaceBehaviorInterface(w, *airfield) else { return false };
+    let hasPlace = |w: &mut W, airfield: Obj| {
+        let Some(pp) = Object::getParkingPlaceBehaviorInterface(w, airfield) else { return false };
         ask(w, |w, id| Parking::reserveSpace(w, pp, id, 0.0)).flatten().is_some()
-    })
+    };
+    let (around, dc) = (Around::Thing(me), DistanceCalculationType::FROM_CENTER_2D);
+    if !w.isExact() {
+        let all = iterateObjectsNearToFar(w, around, HUGE_DIST, dc, may);
+        return all.into_iter().map(|it| it.0).find(|airfield| hasPlace(w, *airfield));
+    }
+    // The original asks for the place while it still looks for the nearest one: each airfield that is nearer than the best so far keeps one for him, and he goes to the last of them. A search changes nothing here, so it only notes who was asked.
+    let (id, thing, mut asked) = (w.getID(me), w[me].m_template, Vec::new());
+    let found = getClosestObject(w, around, HUGE_DIST, dc, |it| {
+        let pp = Object::getParkingPlaceBehaviorInterface(w, it).filter(|_| may(it));
+        let has = pp.is_some_and(|pp| Parking::hasReservedSpace(w, pp, id) || Parking::hasAvailableSpaceFor(w, pp, thing));
+        if has {
+            asked.push(it)
+        }
+        has && w[me].isOffMap() == w[it].isOffMap()
+    });
+    for airfield in asked {
+        hasPlace(w, airfield);
+    }
+    found.map(|it| it.0)
 }
 
 /// On rails, so to speak: exactly to the point, and over ground where its wheels may not go
