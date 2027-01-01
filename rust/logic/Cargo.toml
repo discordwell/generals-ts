@@ -21,6 +21,7 @@ enums = { path = "../enums" }
 math = { path = "../math" }
 moving = { path = "../moving" }
 object = { path = "../object" }
+partition = { path = "../partition" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 threads = { path = "../threads" }

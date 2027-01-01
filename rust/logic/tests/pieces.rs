@@ -244,6 +244,7 @@ fn damage_in_a_radius() {
             bomb = rules.TheWeaponStore.put(rules.TheNameKeyGenerator.nameToKey(b"bomb"), template, false)
         });
         let (a, friend, near, far) = (s.soldier(0, 0.0, 0.0), s.soldier(0, 50.0, 5.0), s.soldier(1, 50.0, 0.0), s.soldier(1, 70.0, 0.0));
+        logic::settle(&mut s.w);
         s.w.now(a, |w| {
             let id = w.getID(a);
             weapons::dealDamageInternal(w, bomb, id, ObjectID::INVALID_ID, &Coord3D { x: 50.0, y: 0.0, z: 0.0 }, &WeaponBonus::default(), false)

@@ -1,0 +1,22 @@
+[package]
+name = "partition"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bitflags = { path = "../bitflags" }
+fields = { path = "../fields" }
+enums = { path = "../enums" }
+math = { path = "../math" }
+object = { path = "../object" }
+rules = { path = "../rules" }
+threads = { path = "../threads" }
+world = { path = "../world" }
+xfer = { path = "../xfer" }
+
+[dev-dependencies]
+logic = { path = "../logic" }

@@ -22,7 +22,7 @@
 //! comes: so it finds him at once.
 
 use crate::*;
-use enums::ObjectID;
+use enums::{ObjectID, ObjectStatusTypes};
 use logic::GameLogic;
 use object::*;
 use rules::Rules;
@@ -123,9 +123,16 @@ pub(crate) fn loadGameLogic(w: &mut World, names: &mut Names, bytes: &[u8]) -> R
                 }
             }
         }
+        // Whoever sits inside somebody is not on the map.
+        for object in &list {
+            if !w[*object].testStatus(ObjectStatusTypes::OBJECT_STATUS_MASKED) {
+                PartitionManager_registerObject(w, *object)
+            }
+        }
         let turns: Vec<_> = list.iter().flat_map(|object| logic::updateModules(w, *object)).collect();
         w.restoreTurns(&turns)
     });
+    logic::settle(w);
     Ok(bytes[xfer.position()..].to_vec())
 }
 /// The words of an Error stay as long as the program, so who it was goes to the console.

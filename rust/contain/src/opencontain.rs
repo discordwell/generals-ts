@@ -86,6 +86,9 @@ impl OpenContain {
             w[this].m_stealthUnitsContained += 1
         }
         w[this].m_playerEnteredMask = w[rider].m_team.map_or(0, |team| 1 << w[team].m_player);
+        if ContainModuleInterface::isEnclosingContainerFor(w, this, rider) {
+            PartitionManager_unRegisterObject(w, rider)
+        }
 
         // trigger an onContaining event for the object that just "ate" something
         ContainModuleInterface::onContaining(w, this, rider);
@@ -118,6 +121,7 @@ impl OpenContain {
         let Some(me) = w.owner::<_, Object>(this) else { return };
         if ContainModuleInterface::isEnclosingContainerFor(w, this, rider) {
             // place the object in the world at position of the container m_object
+            PartitionManager_registerObject(w, rider);
             let (pos, layer) = (*w[me].getPosition(), w[me].m_layer);
             w[rider].m_layer = layer;
             setPosition(&mut w.be(rider), &pos)

@@ -22,13 +22,15 @@
 mod modules;
 mod thingfactory;
 pub use modules::MODULES;
+/// Everybody can be found: before the first frame of a game that did not begin here, when all are there.
+pub use partition::settle;
 pub use thingfactory::*;
 
-use bitflags::ObjectStatusMaskType;
 use enums::*;
-use math::basetype::Coord3D;
+use math::basetype::{Coord3D, Region3D};
 use math::matrix3d::Matrix3D;
 use object::*;
+use partition::PartitionManager;
 use std::sync::{Arc, Once};
 use thing::ObjectDisabled;
 use threads::Threads;
@@ -44,13 +46,11 @@ fn fill() {
         weapons::fill();
         thing::fill();
         ai::fill();
+        partition::fill();
         slots::TheThingFactory_newObject.fill(newObject);
         slots::TheGameLogic_destroyObject.fill(destroyObject);
-        // Stand-ins, until the crates of the ground and of the partition manager are there.
-        slots::Object_reactToTransformChange.fill(|_, _| {});
+        // A stand-in, until the crate of the ground is there.
         slots::TerrainLogic_getLayerHeight.fill(|w, x, y, _| (w.the::<Ground>().0)(x, y));
-        slots::PartitionManager_objectsInRange.fill(objectsInRange);
-        slots::PartitionManager_search.fill(search);
         slots::Player_scoreTheKill.fill(scoreTheKill)
     })
 }
@@ -84,16 +84,6 @@ impl State for GameLogic {
     }
 }
 
-fn objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> {
-    let hidden = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_DESTROYED, ObjectStatusTypes::OBJECT_STATUS_MASKED]);
-    let all = w.the::<GameLogic>().objects.iter().filter(|it| w[**it].m_status.testForNone(hidden));
-    let with_distance = all.map(|it| {
-        let d = *w[*it].getPosition() - *pos;
-        (*it, d.x * d.x + d.y * d.y)
-    });
-    with_distance.filter(|(_, distSqr)| *distSqr <= maxDist * maxDist).collect()
-}
-
 /// Until the players are there: who has lost and who has destroyed how much
 fn scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool {
     let (Some(mine), Some(his)) = (Object::getPlayerIndex(w, killer), Object::getPlayerIndex(w, victim)) else { return false };
@@ -104,20 +94,9 @@ fn scoreTheKill(w: &mut Now, killer: Obj, victim: Obj) -> bool {
     true
 }
 
-/// All objects one after the other, by their numbers: what the partition manager will do with its cells.
-fn search(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, each: &mut dyn FnMut(Obj, Real, &mut Real)) {
-    let hidden = ObjectStatusMaskType::of([ObjectStatusTypes::OBJECT_STATUS_DESTROYED, ObjectStatusTypes::OBJECT_STATUS_MASKED]);
-    let (from, me) = (around.pos(w), around.thing());
-    let mut most = maxDist * maxDist;
-    for &it in &w.the::<GameLogic>().objects {
-        if Some(it) != me && w[it].m_status.testForNone(hidden) {
-            let distSqr = distance(dc, &from, me.map(|me| &w[me].m_geometryInfo), w[it].getPosition(), Some(&w[it].m_geometryInfo)).0;
-            if distSqr <= most {
-                each(it, distSqr, &mut most)
-            }
-        }
-    }
-}
+/// The map of a world that nobody has given one, and the size of the partition manager's cells there
+const FIELD: Region3D = Region3D { lo: Coord3D { x: -5000.0, y: -5000.0, z: 0.0 }, hi: Coord3D { x: 5000.0, y: 5000.0, z: 1.0 } };
+const FIELD_CELLS: Real = 50.0;
 
 /// A world by these rules, with so many players, each against all.
 pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads: Arc<Threads>) -> World {
@@ -133,6 +112,7 @@ pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads
     w.put(Shown::default());
     w.put(FromPage::default());
     w.put(Ground(Box::new(|_, _| 0.0)));
+    w.put(PartitionManager::new(FIELD, FIELD_CELLS, order == Order::Exact));
     w.put(WeaponStoreState::default());
     w.put(GameLogic::default());
     w.put(Holes::default());
@@ -199,6 +179,7 @@ pub fn update(w: &mut World) {
 /// GameLogic::processDestroyList: whoever is destroyed goes for good.
 fn processDestroyList(w: &mut World) {
     for object in w.take_gone::<Object>() {
+        w.now(object, |w| PartitionManager_unRegisterObject(w, object));
         let (modules, weapons) = (w[object].m_behaviors.clone(), w[object].m_weaponSet.m_weapons);
         for module in modules.iter() {
             if let Some(onDelete) = w.the::<ModuleClasses>().get(module.class()).onDelete {

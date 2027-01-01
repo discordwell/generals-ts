@@ -38,6 +38,7 @@ math text enums bitflags ini xfer fields files formats rules     numbers, files,
 world                                                            rows, turns, deeds, both orders, the heap, threads, the state as bytes
 object                                                           Object and the structs that several areas look into, the interfaces of modules, the calls upwards
 thing moving damage weapons contain ai economy air powers small  an area each: what its classes do
+partition                                                        who is where, who is near, who touches whom
 logic                                                            knows them all: the list of module classes, who comes and goes, the frame
 fight                                                            a small fight of our own: the example, the test of both orders, what is measured
 ```
@@ -319,6 +320,7 @@ Of the files of the logic it writes 93 to 99 of 100 statements. The struct comes
 | `world` | Rows, references, turns and deeds, both orders, the heap, the whole state as bytes: what every rule stands on |
 | `members` | `#[members] impl`: functions of a class whose struct stands in another crate |
 | `object` | Object, the structs that several areas look into, the interfaces of modules, the calls upwards |
+| `partition` | PartitionManager: who is where, near, in the way. Others ask it by the functions of `object/src/distance.rs` and the slots `PartitionManager_...` |
 | `moving`, `damage`, `weapons`, `contain`, `ai` | The areas, each with its first modules: physics; bodies, death and merit; whom a shot hits; houses; state machines and the attack |
 | `thing`, `economy`, `air`, `powers`, `small` | More of them, so far with nothing but the fields of their modules: what every object does; docks, dozers and production; what flies; special powers; stealth, upgrades, crates and all that is small |
 | `logic` | The list of module classes, who comes and goes, the frame |

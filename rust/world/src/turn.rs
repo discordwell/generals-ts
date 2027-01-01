@@ -137,6 +137,11 @@ impl<'a> W<'a> {
     pub fn isExact(&self) -> bool {
         self.world().isExact()
     }
+    /// Others have their turns at the same time and look at him. If not, he may write at once what stands beside the rows, as long as nobody but he writes there.
+    #[inline(always)]
+    pub fn othersLook(&self) -> bool {
+        self.mode == Mode::Copies
+    }
     /// What there is once: `w.the::<TerrainLogic>()`. In a turn it is as the batch found it.
     #[inline(always)]
     pub fn the<T: One>(&self) -> &T {

@@ -22,6 +22,7 @@ math = { path = "../math" }
 object = { path = "../object" }
 orders = { path = "../orders" }
 page = { path = "../page" }
+partition = { path = "../partition" }
 rules = { path = "../rules" }
 text = { path = "../text" }
 threads = { path = "../threads" }

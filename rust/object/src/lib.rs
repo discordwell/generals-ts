@@ -96,6 +96,8 @@ pub mod ones {
 /// In which order the fast order does what a batch has left: docs/fast-order.md.
 pub mod rank {
     use super::Rank;
+    /// He stands elsewhere now: what stands beside the rows learns of it before anybody asks
+    pub const PLACE: Rank = Rank::of(5);
     /// Who gets something that only one can have: a door, a place, a dock
     pub const CLAIM: Rank = Rank::of(10);
     /// Shots: whom they hit is seen when the batch is over, and what it does to him

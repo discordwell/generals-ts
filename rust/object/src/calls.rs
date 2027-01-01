@@ -57,6 +57,12 @@ calls! {
     fn Object_reactToTransformChange(w: &mut W, this: Mine<Object>);
     /// All objects are part of the partition manager system.
     fn PartitionManager_registerObject(w: &mut Now, object: Obj);
+    /// Nobody finds it any more, and it touches nobody: whoever sits inside something, and who goes for good.
+    fn PartitionManager_unRegisterObject(w: &mut Now, object: Obj);
+    /// It has got another team, or its team another player.
+    fn PartitionManager_updatePlayer(w: &mut Now, object: Obj);
+    /// It has come into another cell of the partition manager: what it sees there. The exact order's.
+    fn Object_onPartitionCellChange(w: &mut Now, this: Obj);
     // thing
     /// It cannot act until this frame, or NEVER. The deed of whoever disables it.
     fn Object_setDisabledUntil(w: &mut Now, this: Obj, kind: DisabledType, frame: u32);
@@ -115,13 +121,19 @@ calls! {
     fn ParkingPlaceBehavior_hasReservedSpace(w: &W, airfield: Obj, who: ObjectID) -> bool = false;
     // ground, partition
     fn TerrainLogic_getLayerHeight(w: &W, x: Real, y: Real, layer: PathfindLayerEnum) -> Real = 0.0;
-    /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the original's search.
+    /// PartitionManager::iterateObjectsInRange, by the distance of centres in the plane: with the distance squared, in the order of the search.
     fn PartitionManager_objectsInRange(w: &W, pos: &Coord3D, maxDist: Real) -> Vec<(Obj, Real)> = Vec::new();
-    /// PartitionManager::getClosestObjects without its filters: calls `each` with the square of the distance for everything that is not farther than the last number says. That one is maxDist * maxDist at first, and `each` can make
-    /// it smaller: then the search ends sooner. The ways to call it are in distance.rs.
-    fn PartitionManager_search(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, each: &mut dyn FnMut(Obj, Real, &mut Real));
+    /// PartitionManager::getClosestObjects without its filters, with the square of each distance. `of`: only what belongs to one of these players, a bit for each; where they have nothing the search is over at once. The ways to call
+    /// these two are in distance.rs.
+    fn PartitionManager_iterate(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, of: u128, each: &mut dyn FnMut(Obj, Real));
+    fn PartitionManager_closest(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, of: u128, allow: &mut dyn FnMut(Obj) -> bool) -> Option<(Obj, Real)> = None;
     /// PartitionManager::iteratePotentialCollisions, for one of them: do the two shapes touch?
     fn PartitionManager_doesCollide(w: &W, one: Obj, other: Obj) -> bool = true;
+    /// PartitionManager::iteratePotentialCollisions: everything that would touch this shape
+    fn PartitionManager_iteratePotentialCollisions(w: &W, pos: &Coord3D, geom: &GeometryInfo, angle: Real, use2D: bool) -> Vec<Obj> = Vec::new();
+    fn PartitionManager_geomCollidesWithGeom(w: &W, pos1: &Coord3D, geom1: &GeometryInfo, angle1: Real, pos2: &Coord3D, geom2: &GeometryInfo, angle2: Real) -> bool = false;
+    /// The ground, and on it the tallest building there
+    fn PartitionManager_getGroundOrStructureHeight(w: &W, x: Real, y: Real) -> Real = 0.0;
     /// Where one may play: from the lower corner to the upper one
     fn TerrainLogic_getExtent(w: &W) -> Region3D = EVERYWHERE;
     /// Only the ground counts.

@@ -1,0 +1,262 @@
+//! Who is near and who touches whom, held against a loop over all.
+
+use bitflags::KindOfMaskType;
+use enums::*;
+use fields::fields;
+use math::basetype::{Coord3D, sqr};
+use object::*;
+use partition::{Shape, collidesWith};
+use std::sync::Arc;
+use threads::Threads;
+use world::{Class, Order, World};
+
+fields! {
+    /// A module that notes who has touched it
+    #[derive(Clone)]
+    pub struct Feels : BehaviorModule, state {
+        by: Vec<(u32, Coord3D)>, state;
+    }
+}
+class!(Feels = 500, shared, is BehaviorModule);
+const FEELS: ModuleClass = ModuleClass {
+    onCollide: Some(|w, this, other, loc, _| {
+        let number = w.number(other.unwrap());
+        let this: Mine<Feels> = w.mine(own(this.idx()));
+        w[this].by.push((number, *loc))
+    }),
+    ..ModuleClass::unsaved::<Feels>()
+};
+
+const FAST: Order = Order::Fast(1);
+/// Soldiers, large machines on the move, small and large ones that are fixed, a shot, and one that nobody touches
+const KINDS: [&[KindOfType]; 6] = [
+    &[KindOfType::KINDOF_INFANTRY],
+    &[KindOfType::KINDOF_VEHICLE],
+    &[KindOfType::KINDOF_IMMOBILE],
+    &[KindOfType::KINDOF_IMMOBILE, KindOfType::KINDOF_STRUCTURE],
+    &[KindOfType::KINDOF_PROJECTILE],
+    &[KindOfType::KINDOF_NO_COLLIDE],
+];
+const MANY: [usize; 6] = [300, 40, 60, 40, 60, 10];
+const SIZES: [f32; 6] = [8.0, 60.0, 20.0, 90.0, 2.0, 30.0];
+const PLAYERS: i32 = 5;
+
+struct Field {
+    w: World,
+    all: Vec<Obj>,
+    chance: u32,
+}
+impl Field {
+    /// From 0 to `most`
+    fn chance(&mut self, most: f32) -> f32 {
+        self.chance = self.chance.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.chance >> 8) as f32 / (1 << 24) as f32 * most
+    }
+    fn place(&mut self) -> Coord3D {
+        // Some are off the map, which ends at 5000: they are where nobody else is.
+        let middle = if self.chance(1.0) < 0.05 { 4990.0 } else { 0.0 };
+        Coord3D { x: middle + self.chance(1200.0) - 600.0, y: self.chance(1200.0) - 600.0, z: self.chance(10.0) }
+    }
+    fn new(order: Order, threads: usize) -> Field {
+        let mut rules = Rules::default();
+        let feels = ModuleInfo { class: Feels::NUMBER, data: rules.moduleDatas.add(UpdateModuleData::default()), ..Default::default() };
+        let templates = KINDS.map(|kinds| {
+            let template =
+                ThingTemplate { m_kindof: KindOfMaskType::of(kinds.iter().copied()), m_behaviorModuleInfo: vec![feels.clone()], ..Default::default() };
+            let key = rules.TheNameKeyGenerator.nameToKey(format!("{kinds:?}").as_bytes());
+            rules.TheThingFactory.put(key, template, false)
+        });
+        let mut w = logic::begin(order, 3, Arc::new(rules), PLAYERS as usize, Arc::new(Threads::new(threads)));
+        w.put(ModuleClasses::new(&logic::MODULES.iter().copied().chain([FEELS]).collect::<Vec<_>>()));
+        w.knows(&[Feels::INFO]);
+        let teams: Vec<_> = (0..PLAYERS as u8).map(|player| w.add_free(Team { m_id: player as u32 + 1, m_player: player, ..Default::default() })).collect();
+        let mut f = Field { w, all: Vec::new(), chance: 12345 };
+        for (kind, template) in templates.into_iter().enumerate() {
+            for i in 0..MANY[kind] {
+                let (at, angle, major, minor, height) =
+                    (f.place(), f.chance(6.0), f.chance(SIZES[kind]) + 1.0, f.chance(SIZES[kind]) + 1.0, f.chance(20.0) + 1.0);
+                let shape = GeometryType([1, 2, 0][i % 3]);
+                let half = height * 0.5;
+                let (circle, sphere) = match shape {
+                    GeometryType::GEOMETRY_BOX => (sqr(major) + sqr(minor), sqr(major) + sqr(minor) + sqr(half)),
+                    GeometryType::GEOMETRY_SPHERE => (sqr(major), sqr(major)),
+                    _ => (sqr(major), sqr(if half > major { half } else { major })),
+                };
+                let it = f.w.now_nobody(|w| {
+                    let it = TheThingFactory_newObject(w, template, Some(teams[i % teams.len()]));
+                    PartitionManager_unRegisterObject(w, it);
+                    w[it].m_geometryInfo = GeometryInfo {
+                        m_type: shape,
+                        m_isSmall: major < 10.0,
+                        m_height: height,
+                        m_majorRadius: major,
+                        m_minorRadius: if shape == GeometryType::GEOMETRY_BOX { minor } else { major },
+                        m_boundingCircleRadius: circle.sqrt(),
+                        m_boundingSphereRadius: sphere.sqrt(),
+                    };
+                    PartitionManager_registerObject(w, it);
+                    it
+                });
+                f.put(it, &at, angle);
+                f.all.push(it)
+            }
+        }
+        f
+    }
+    fn put(&mut self, it: Obj, at: &Coord3D, angle: f32) {
+        let mut mtx = logic::at(at.x, at.y, at.z);
+        mtx.Rotate_Z(angle);
+        self.w.now(it, |w| setTransformMatrix(w, &mtx))
+    }
+    /// A third of all go a little, some far away; what is fixed only where `isLoose`: nobody hears of a building that comes to him.
+    fn go(&mut self, isLoose: bool) {
+        for i in 0..self.all.len() {
+            let it = self.all[i];
+            if !isLoose && self.is(it, KindOfType::KINDOF_IMMOBILE) {
+                continue;
+            }
+            let far = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 8.0, 8.0, 8.0, 500.0][self.chance(9.999) as usize];
+            if far > 0.0 {
+                let at = *self.w[it].getPosition();
+                let at = Coord3D { x: at.x + self.chance(far) - far * 0.5, y: at.y + self.chance(far) - far * 0.5, ..at };
+                let angle = self.chance(6.0);
+                self.put(it, &at, angle)
+            }
+        }
+    }
+    fn is(&self, it: Obj, kind: KindOfType) -> bool {
+        self.w.rules::<Rules>().TheThingFactory[self.w[it].m_template].m_kindof.test(kind)
+    }
+    fn isOnMap(&self, it: Obj) -> bool {
+        self.w[it].getPosition().x - self.w[it].m_geometryInfo.m_boundingSphereRadius <= 5000.0
+    }
+}
+
+const WAYS: [DistanceCalculationType; 4] = [
+    DistanceCalculationType::FROM_CENTER_2D,
+    DistanceCalculationType::FROM_CENTER_3D,
+    DistanceCalculationType::FROM_BOUNDINGSPHERE_2D,
+    DistanceCalculationType::FROM_BOUNDINGSPHERE_3D,
+];
+
+/// In the fast order a search finds everybody who is in range where he stands now, however far he has come since the cells were filled, and nobody else.
+#[test]
+fn a_search_finds_whom_a_loop_over_all_finds() {
+    let mut f = Field::new(FAST, 3);
+    let mut found = 0;
+    for frame in 0..12 {
+        partition::update(&mut f.w);
+        let onMap: Vec<bool> = f.all.iter().map(|it| f.isOnMap(*it)).collect();
+        f.go(true);
+        for i in 0..300 {
+            let around = if i % 3 == 0 { Around::Pos(f.place()) } else { Around::Thing(f.all[(i * 7 + frame) % f.all.len()]) };
+            let (range, dc) = ([5.0, 40.0, 150.0, 700.0, 1e6][i % 5], WAYS[i % 4]);
+            let of = if i % 2 == 0 { ANYBODY } else { 1 << (i % PLAYERS as usize) | 1 << 2 };
+            let all = f.all.clone();
+            f.w.now_nobody(|w| {
+                let (from, me) = (around.pos(w), around.thing());
+                let distance = |it: Obj| distance(dc, &from, me.map(|me| w[me].getGeometryInfo()), w[it].getPosition(), Some(w[it].getGeometryInfo())).0;
+                let isHis = |it: Obj| of >> Object::getPlayerIndex(w, it).unwrap() & 1 != 0;
+                let there = |i: usize, it: Obj| onMap[i] && Some(it) != me && isHis(it) && distance(it) < range * range;
+                let mut want: Vec<_> = all
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, it)| there(*i, **it))
+                    .map(|(_, it)| (distance(*it), math::unitrandom::mix(w.number(*it)), w.number(*it)))
+                    .collect();
+                want.sort_by(|a, b| a.partial_cmp(b).unwrap());
+                let got: Vec<_> = iterateObjectsInRangeOf(w, of, around, range, dc, |_| true)
+                    .into_iter()
+                    .map(|(it, distSqr)| (distSqr, math::unitrandom::mix(w.number(it)), w.number(it)))
+                    .collect();
+                assert_eq!(got, want, "{around:?} {range} {dc:?}");
+                found += want.len();
+                // And the closest one among those that somebody lets through
+                let isAllowed = |number: u32| number % 3 != 0;
+                let closest = getClosestObjectOf(w, of, around, range, dc, |it| isAllowed(w.number(it))).map(|(it, distSqr)| (distSqr, w.number(it)));
+                assert_eq!(closest, want.iter().find(|it| isAllowed(it.2)).map(|it| (it.0, it.2)))
+            })
+        }
+    }
+    assert!(found > 50_000, "{found}")
+}
+
+/// All pairs whose shapes touch, but for those of which both are fixed: with the place as each of the two sees it.
+fn touching(f: &Field) -> Vec<(u32, u32, [Coord3D; 2])> {
+    let mut all = Vec::new();
+    for &a in &f.all {
+        for &b in &f.all {
+            let isFixed = f.is(a, KindOfType::KINDOF_IMMOBILE) && f.is(b, KindOfType::KINDOF_IMMOBILE);
+            let isGhost = f.is(a, KindOfType::KINDOF_NO_COLLIDE) || f.is(b, KindOfType::KINDOF_NO_COLLIDE);
+            if a == b || isFixed || isGhost || !f.isOnMap(a) || !f.isOnMap(b) {
+                continue;
+            }
+            let (one, two) = (Shape::of(&f.w[a]), Shape::of(&f.w[b]));
+            if let Some((mine, his)) = collidesWith(&one, &two).zip(collidesWith(&two, &one)) {
+                all.push((f.w.number(a), f.w.number(b), [mine.loc, his.loc]))
+            }
+        }
+    }
+    all.sort_by_key(|it| (it.0, it.1));
+    all
+}
+fn felt(f: &mut Field) -> Vec<(u32, u32, Coord3D)> {
+    let mut all = Vec::new();
+    for &it in &f.all {
+        let number = f.w.number(it);
+        let feels: Idx<Feels> = f.w[it].m_behaviors.iter().find_map(|module| module.down()).unwrap();
+        all.extend(std::mem::take(&mut f.w[feels].by).into_iter().map(|(by, loc)| (number, by, loc)))
+    }
+    all
+}
+
+#[test]
+fn who_touches_is_told_and_so_is_whom_he_touches() {
+    for order in [FAST, Order::Exact] {
+        let mut f = Field::new(order, 3);
+        let mut count = 0;
+        for _ in 0..12 {
+            f.go(false);
+            partition::update(&mut f.w);
+            let (mut want, mut got) = (touching(&f), felt(&mut f));
+            got.sort_by_key(|it| (it.0, it.1));
+            // At the edge of the map the original's circles are wider than what is drawn.
+            let isInside = |number: u32| f.w[f.w.find::<Object>(number).unwrap()].getPosition().x < 4800.0;
+            got.retain(|it| order == FAST || isInside(it.0) && isInside(it.1));
+            want.retain(|it| order == FAST || isInside(it.0) && isInside(it.1));
+            // Each pair once, with the place of one of the two: of who has looked. The original overlooks many where large things are: the cells that it fills for a circle do not cover all of it.
+            let isTrue =
+                |it: &(u32, u32, Coord3D)| want.binary_search_by_key(&(it.0, it.1), |want| (want.0, want.1)).is_ok_and(|at| want[at].2.contains(&it.2));
+            assert!(got.iter().all(isTrue) && got.windows(2).all(|two| (two[0].0, two[0].1) != (two[1].0, two[1].1)));
+            assert!(if order == FAST { got.len() == want.len() } else { got.len() * 100 > want.len() * 60 }, "{} of {}", got.len(), want.len());
+            count += want.len()
+        }
+        assert!(count > 1000, "{count}")
+    }
+}
+
+/// The same on one thread and on many, from the front and from behind, and for somebody who gets the state as bytes.
+#[test]
+fn threads_and_places_decide_nothing() {
+    let mut sums: Vec<Vec<(u32, u32, Coord3D)>> = Vec::new();
+    for (threads, backwards, isHandedOver) in [(1, false, false), (3, false, false), (8, true, false), (2, false, true)] {
+        let mut f = Field::new(FAST, threads);
+        f.w.backwards = backwards;
+        let mut all = Vec::new();
+        for frame in 0..6 {
+            f.go(false);
+            if isHandedOver && frame == 3 {
+                let mut bytes = Vec::new();
+                f.w.put_state(&mut bytes);
+                let mut other = Field::new(FAST, threads);
+                other.w.take_state(&mut &bytes[..]).unwrap();
+                (other.chance, other.all) = (f.chance, f.all.clone());
+                f = other
+            }
+            partition::update(&mut f.w);
+            all.extend(felt(&mut f))
+        }
+        sums.push(all)
+    }
+    assert!(sums.iter().all(|sum| *sum == sums[0]))
+}

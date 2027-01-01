@@ -6,10 +6,11 @@ use bitflags::DisabledMaskType;
 use enums::*;
 use files::{Disk, FileSystem};
 use logic::Ground;
-use math::basetype::fast_float_floor;
+use math::basetype::{Coord3D, Region3D, fast_float_floor};
 use math::real::toInt;
 use object::*;
 use orders::{Argument, Message, Selections};
+use partition::PartitionManager;
 use std::sync::Arc;
 use threads::Threads;
 use world::{Class, Order, World};
@@ -39,6 +40,10 @@ impl Play {
         let players = handed.relationships.len();
         let mut w = logic::begin(Order::Fast(1), handed.seed, Arc::new(rules), players, Arc::new(Threads::new(threads)));
         w.frame = handed.frame;
+        // The map without its border
+        let [across, up] = [0, 1].map(|i| (handed.size[i] - 2 * handed.size[2]) as Real * 10.0);
+        let map = Region3D { lo: Coord3D::default(), hi: Coord3D { x: across, y: up, z: 0.0 } };
+        w.put(PartitionManager::new(map, w.rules::<Rules>().TheGlobalData.m_partitionCellSize, false));
         w.put(Ground(groundOf(handed.size, handed.heights)));
         w.put(page);
         w.put(Selections::new(players));
@@ -51,6 +56,7 @@ impl Play {
         }
         w.nextNumber(handed.nextObjectID);
         let mut twins = Twins::default();
+        logic::settle(&mut w);
         twins.begin(&w);
         let mut play = Play { world: w, twins, rows: Vec::new() };
         play.rows = play.twins.names(&play.world);
@@ -140,7 +146,15 @@ fn putObject(w: &mut World, it: &HandedObject, template: ThingTemplateRef, team:
         (body.m_maxHealth, body.m_currentHealth, body.m_prevHealth) = (it.maxHealth, it.health, it.health)
     }
     let isHeld = it.disabled.testForAny(DisabledMaskType::bit(DisabledType::DISABLED_HELD.0));
-    if !isHeld { w.now(object, |w| setTransformMatrix(w, &it.transform)) } else { w[object].keepTransform(&it.transform) }
+    w.now(object, |w| {
+        // It has got its shape after it was made.
+        PartitionManager_unRegisterObject(w, object);
+        if isHeld {
+            return w[object].keepTransform(&it.transform);
+        }
+        PartitionManager_registerObject(w, object);
+        setTransformMatrix(w, &it.transform)
+    })
 }
 
 /// BaseHeightMapRenderObjClass::getHeightMapHeight, until there is a crate for the ground: no bridges yet.

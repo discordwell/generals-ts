@@ -16,17 +16,16 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! Translated to Rust and changed: of PartitionManager.cpp how far two things are from each other, and the closest one that a rule allows. The search itself is the partition manager's, behind the slot `PartitionManager_search`.
+//! Translated to Rust and changed: of PartitionManager.cpp how far two things are from each other, and the closest one that a rule allows. The search itself is the partition manager's, behind the slots `PartitionManager_iterate` and `PartitionManager_closest`.
 
 use crate::*;
 use enums::*;
 use math::basetype::{Coord3D, sqr};
 use math::trig::ACos;
-use math::unitrandom::mix;
 use math::wwmath::WWMath;
 
 /// From where one looks: from a place, or from a thing, which has a size and does not find itself.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub enum Around {
     Pos(Coord3D),
     Thing(Obj),
@@ -138,11 +137,24 @@ pub fn isClearLineOfSightTerrain(w: &W, obj: Obj, other: Obj) -> bool {
     TerrainLogic_isClearLineOfSight(w, &top(obj), &top(other))
 }
 
-/// PartitionManager::iterateObjectsInRange: all nearer than maxDist that `allow` lets through, with the squares of their distances, in the order of the search.
-pub fn iterateObjectsInRange(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, mut allow: impl FnMut(Obj) -> bool) -> Vec<(Obj, Real)> {
+/// PartitionManager::iterateObjectsInRange: all nearer than maxDist that `allow` lets through, with the squares of their distances, in the order of the search: in the fast order from the nearest to the farthest.
+pub fn iterateObjectsInRange(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, allow: impl FnMut(Obj) -> bool) -> Vec<(Obj, Real)> {
+    iterateObjectsInRangeOf(w, ANYBODY, around, maxDist, dc, allow)
+}
+/// Everybody's things
+pub const ANYBODY: u128 = u128::MAX;
+/// The same for what belongs to one of these players, a bit for each. A search for something of theirs is over at once where they have nothing.
+pub fn iterateObjectsInRangeOf(
+    w: &W,
+    players: u128,
+    around: Around,
+    maxDist: Real,
+    dc: DistanceCalculationType,
+    mut allow: impl FnMut(Obj) -> bool,
+) -> Vec<(Obj, Real)> {
     let mut all = Vec::new();
-    PartitionManager_search(w, around, maxDist, dc, &mut |it, distSqr, most| {
-        if distSqr < *most && allow(it) {
+    PartitionManager_iterate(w, around, maxDist, dc, players, &mut |it, distSqr| {
+        if allow(it) {
             all.push((it, distSqr))
         }
     });
@@ -156,15 +168,16 @@ pub fn iterateObjectsNearToFar(w: &W, around: Around, maxDist: Real, dc: Distanc
 }
 /// PartitionManager::getClosestObject: the closest one that `allow` lets through, with the square of its distance. Whoever is farther than the best so far is not asked.
 /// Of two at the same distance the exact order takes the first one of the search, and the fast one the one with the lower lot, `mix(number)`.
-pub fn getClosestObject(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, mut allow: impl FnMut(Obj) -> bool) -> Option<(Obj, Real)> {
-    let mut closest: Option<(Obj, Real)> = None;
-    let lot = |it: Obj| mix(w.number(it));
-    PartitionManager_search(w, around, maxDist, dc, &mut |it, distSqr, most| {
-        let isCloser = distSqr < *most || closest.is_some_and(|(best, _)| distSqr == *most && !w.isExact() && lot(it) < lot(best));
-        if isCloser && allow(it) {
-            *most = distSqr;
-            closest = Some((it, distSqr))
-        }
-    });
-    closest
+pub fn getClosestObject(w: &W, around: Around, maxDist: Real, dc: DistanceCalculationType, allow: impl FnMut(Obj) -> bool) -> Option<(Obj, Real)> {
+    getClosestObjectOf(w, ANYBODY, around, maxDist, dc, allow)
+}
+pub fn getClosestObjectOf(
+    w: &W,
+    players: u128,
+    around: Around,
+    maxDist: Real,
+    dc: DistanceCalculationType,
+    mut allow: impl FnMut(Obj) -> bool,
+) -> Option<(Obj, Real)> {
+    PartitionManager_closest(w, around, maxDist, dc, players, &mut allow)
 }

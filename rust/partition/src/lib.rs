@@ -1,0 +1,326 @@
+/*
+**	Command & Conquer Generals Zero Hour(tm)
+**	Copyright 2025 Electronic Arts Inc.
+**
+**	This program is free software: you can redistribute it and/or modify
+**	it under the terms of the GNU General Public License as published by
+**	the Free Software Foundation, either version 3 of the License, or
+**	(at your option) any later version.
+**
+**	This program is distributed in the hope that it will be useful,
+**	but WITHOUT ANY WARRANTY; without even the implied warranty of
+**	MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+**	GNU General Public License for more details.
+**
+**	You should have received a copy of the GNU General Public License
+**	along with this program.  If not, see <http://www.gnu.org/licenses/>.
+*/
+
+//! Translated to Rust and changed: PartitionManager.h and PartitionManager.cpp: who is where, who is near, who touches whom, and who sees what.
+//!
+//! - **The fast order** has everybody in columns of numbers, sorted by the cells of the map (`columns.rs`). A search finds all who are in range where they stand now; from the nearest to the farthest, and of equals first the one with
+//!   the lower lot. Whoever is made or comes out of somebody is found from the end of that frame on, as in the original.
+//! - **The exact order** has the original's lists of who touches a cell, and goes through them as the original does (`exact.rs`).
+//!
+//! Others ask by the slots `PartitionManager_...` and the functions in `object/src/distance.rs`.
+
+pub mod cells;
+mod collide;
+mod columns;
+mod contacts;
+mod exact;
+mod few;
+mod search;
+mod slots;
+pub use cells::Cells;
+pub use collide::{Contact, Shape, collidesWith, geomCollidesWithGeom};
+pub use slots::fill;
+
+use cells::NONE;
+use columns::{Columns, MOVED, SLACK, STRAY, Standing, TOUCHED, placeOf, setOf};
+use enums::*;
+use exact::Lists;
+use fields::fields;
+use math::basetype::Region3D;
+use object::*;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+use threads::Threads;
+use world::{One, World};
+use xfer::State;
+
+/// Small and on the move, large and on the move, small and fixed, large and fixed
+const SETS: usize = 4;
+/// What is larger lies in columns of its own, so that a look around has not to go so far for the many who are small.
+const SMALL: Real = 32.0;
+/// Whose a thing is that belongs to nobody
+const NOBODY: u8 = 127;
+
+#[derive(Default)]
+pub struct PartitionManager {
+    exact: bool,
+    pub cells: Cells,
+    // By the places of the rows of objects
+    standing: Vec<Standing>,
+    /// In which columns it stands and where, or NONE
+    entries: Vec<AtomicU32>,
+    /// In which columns it belongs, or NONE for whoever is not here at all
+    home: Vec<u32>,
+
+    sets: [Columns; SETS],
+    /// Those who are farther from their cells than SLACK
+    strays: Vec<AtomicU32>,
+    strayCount: AtomicU32,
+
+    lists: Lists,
+    contacts: contacts::Contacts,
+}
+impl One for PartitionManager {
+    const NUMBER: usize = ones::PARTITION_MANAGER;
+}
+
+impl PartitionManager {
+    /// For a map of this size. `cellSize` is PartitionCellSize of the global data.
+    pub fn new(world: Region3D, cellSize: Real, exact: bool) -> PartitionManager {
+        let cells = Cells::new(world, cellSize);
+        PartitionManager {
+            exact,
+            sets: if exact { Default::default() } else { std::array::from_fn(|_| Columns::new(&cells)) },
+            lists: if exact { Lists::new(&cells) } else { Lists::default() },
+            cells,
+            ..Default::default()
+        }
+    }
+    /// Room for whoever has his row there
+    fn room(&mut self, place: usize) {
+        if self.home.len() <= place {
+            let count = (place + 1).next_power_of_two();
+            self.standing.resize(count, Standing::default());
+            self.home.resize(count, NONE);
+            self.entries.resize_with(count, || AtomicU32::new(NONE));
+            self.strays.resize_with(count, AtomicU32::default);
+            if self.exact {
+                self.lists.room(count)
+            }
+        }
+    }
+    pub fn isRegistered(&self, it: Obj) -> bool {
+        self.home.get(it.place()).is_some_and(|home| *home != NONE)
+    }
+
+    /// He stands elsewhere now, or looks elsewhere. Only called when nobody else searches.
+    #[inline]
+    fn placed(&self, it: Obj, x: Real, y: Real) {
+        let entry = self.entries[it.place()].load(Relaxed);
+        if entry == NONE {
+            return;
+        }
+        let (columns, at) = (&self.sets[setOf(entry)], placeOf(entry));
+        let since = columns.since.get(at);
+        columns.since.set(at, since | MOVED);
+        if columns.x.real(at) == x && columns.y.real(at) == y {
+            return;
+        }
+        columns.x.setReal(at, x);
+        columns.y.setReal(at, y);
+        columns.hasChanged.store(true, Relaxed);
+        let (cells, (cx, cy)) = (&self.cells, self.cells.xy(columns.cell.get(at)));
+        let isBehind = |x: Real, lo: Real, cell: i32| {
+            let from = lo + cell as Real * cells.m_cellSize;
+            x < from - SLACK || x > from + cells.m_cellSize + SLACK
+        };
+        if since & STRAY == 0 && (isBehind(x, cells.m_worldExtents.lo.x, cx) || isBehind(y, cells.m_worldExtents.lo.y, cy)) {
+            columns.since.set(at, since | MOVED | STRAY);
+            self.strays[self.strayCount.fetch_add(1, Relaxed) as usize].store(it.place() as u32, Relaxed)
+        }
+    }
+
+    /// All into the columns, by all threads. What is fixed only when some of it has come, gone or moved.
+    fn sort(&mut self, w: &World) {
+        let threads = &w.threads;
+        for (set, columns) in self.sets.iter_mut().enumerate() {
+            let isFixed = set >= SETS / 2;
+            if isFixed && !*columns.hasChanged.get_mut() {
+                continue;
+            }
+            columns.sort(set as u32, &self.cells, threads, &self.standing, &self.entries, |it| {
+                let pos = w[it].getPosition();
+                (pos.x, pos.y, MOVED)
+            })
+        }
+        *self.strayCount.get_mut() = 0;
+        #[cfg(debug_assertions)]
+        self.check(w);
+    }
+    /// Does each stand in the columns where his row says? If not, somebody has moved him and has not said so.
+    #[cfg(debug_assertions)]
+    fn check(&self, w: &World) {
+        for columns in &self.sets {
+            for at in columns.all() {
+                let it: Obj = w.at_place(columns.place.get(at) as usize);
+                let pos = w[it].getPosition();
+                let (x, y) = (columns.x.real(at), columns.y.real(at));
+                assert!(
+                    pos.x == x && pos.y == y || pos.x.is_nan() || pos.y.is_nan(),
+                    "{it:?} stands at {} {} and the partition manager thinks at {x} {y}",
+                    pos.x,
+                    pos.y
+                )
+            }
+        }
+    }
+}
+
+/// What the partition manager keeps of it
+fn standingOf(w: &W, it: Obj) -> Standing {
+    let geom = &w[it].m_geometryInfo;
+    // The bounding sphere is never smaller than the circle, but for a shape that nobody has set.
+    let radius = if geom.m_boundingSphereRadius < geom.m_boundingCircleRadius { geom.m_boundingCircleRadius } else { geom.m_boundingSphereRadius };
+    Standing {
+        radius,
+        reach: Shape::reach(geom),
+        player: Object::getPlayerIndex(w, it).unwrap_or(NOBODY),
+        isGhost: Object::isKindOf(w, it, KindOfType::KINDOF_NO_COLLIDE),
+    }
+}
+
+/// PartitionManager::registerObject
+pub fn registerObject(w: &mut Now, it: Obj) {
+    let standing = standingOf(w, it);
+    let isFixed = Object::isKindOf(w, it, KindOfType::KINDOF_IMMOBILE);
+    let number = w.number(it);
+    let p = w.the_mut::<PartitionManager>();
+    p.room(it.place());
+    // if object is already part of this system get out of here
+    if p.home[it.place()] != NONE {
+        return;
+    }
+    let set = isFixed as usize * 2 + (standing.radius > SMALL) as usize;
+    p.standing[it.place()] = standing;
+    p.home[it.place()] = set as u32;
+    if p.exact { exact::attach(w, it) } else { p.sets[set].enter(number, it, &standing) }
+}
+/// PartitionManager::unRegisterObject
+pub fn unRegisterObject(w: &mut Now, it: Obj) {
+    let number = w.number(it);
+    let p = w.the_mut::<PartitionManager>();
+    if !p.isRegistered(it) {
+        return;
+    }
+    let set = std::mem::replace(&mut p.home[it.place()], NONE);
+    if p.exact {
+        return exact::detach(w, it);
+    }
+    p.sets[set as usize].leave(number);
+    let entry = std::mem::replace(p.entries[it.place()].get_mut(), NONE);
+    if entry != NONE {
+        // no comparison is true with it, so nobody finds him
+        p.sets[setOf(entry)].x.setReal(placeOf(entry), Real::NAN)
+    }
+}
+/// PartitionData::updatePlayer, after the object has got another team, or its team another player.
+pub fn updatePlayer(w: &mut Now, it: Obj) {
+    let player = Object::getPlayerIndex(w, it).unwrap_or(NOBODY);
+    let p = w.the_mut::<PartitionManager>();
+    if !p.isRegistered(it) {
+        return;
+    }
+    p.standing[it.place()].player = player;
+    let entry = *p.entries[it.place()].get_mut();
+    if entry != NONE {
+        let (columns, at) = (&p.sets[setOf(entry)], placeOf(entry));
+        columns.player.set(at, player as u32);
+        columns.owns(columns.cell.get(at), &p.cells, player)
+    }
+}
+/// The transform of the one whose turn it is has changed: he stands elsewhere, or has turned.
+pub fn moved(w: &mut W) {
+    let me = w.me().idx();
+    if w.isExact() {
+        return w.then(rank::PLACE, me, move |w| exact::moved(w, me));
+    }
+    let p = w.the::<PartitionManager>();
+    if !p.isRegistered(me) {
+        return;
+    }
+    let pos = *w[me].getPosition();
+    if !w.othersLook() {
+        return p.placed(me, pos.x, pos.y);
+    }
+    w.then(rank::PLACE, me, move |w| {
+        let pos = *w[me].getPosition();
+        w.the::<PartitionManager>().placed(me, pos.x, pos.y)
+    })
+}
+
+/// PartitionManager::update, at the end of a frame: everybody into his cells, and those who touch each other learn of it.
+pub fn update(w: &mut World) {
+    if w.isExact() {
+        return exact::update(w);
+    }
+    w.with(|p: &mut PartitionManager, w| p.sort(w));
+    contacts::update(w)
+}
+/// Everybody can be found, before the first frame of a game that did not begin here.
+pub fn settle(w: &mut World) {
+    if w.isExact() { exact::settle(w) } else { w.with(|p: &mut PartitionManager, w| p.sort(w)) }
+}
+
+fields! {
+    /// One of the columns' members
+    struct Member, state {
+        number: u32, state;
+        it: Obj, state;
+        /// None when it is off the map
+        at: Option<(Real, Real)>, state;
+        since: u32, state;
+        standing: Standing, state;
+    }
+}
+/// Who is here, and what is noted of him. All else is worked out again.
+impl State for PartitionManager {
+    fn put(&self, to: &mut Vec<u8>) {
+        if self.exact {
+            return self.lists.put(to);
+        }
+        for columns in &self.sets {
+            let member = |(number, it): &(u32, Obj)| {
+                let entry = self.entries[it.place()].load(Relaxed);
+                let (columns, at) = if entry == NONE { (columns, None) } else { (&self.sets[setOf(entry)], Some(placeOf(entry))) };
+                Member {
+                    number: *number,
+                    it: *it,
+                    at: at.map(|at| (columns.x.real(at), columns.y.real(at))),
+                    since: at.map_or(MOVED, |at| columns.since.get(at) & (MOVED | TOUCHED)),
+                    standing: self.standing[it.place()],
+                }
+            };
+            columns.members.iter().map(member).collect::<Vec<_>>().put(to)
+        }
+    }
+    fn take(&mut self, from: &mut &[u8]) -> xfer::Result<()> {
+        if self.exact {
+            return self.lists.take(from);
+        }
+        self.home.fill(NONE);
+        self.entries.iter_mut().for_each(|entry| *entry.get_mut() = NONE);
+        *self.strayCount.get_mut() = 0;
+        for set in 0..SETS {
+            self.sets[set] = Columns::new(&self.cells);
+            let mut members = Vec::<Member>::new();
+            members.take(from)?;
+            for member in &members {
+                self.room(member.it.place());
+                self.home[member.it.place()] = set as u32;
+                self.standing[member.it.place()] = member.standing;
+                self.sets[set].enter(member.number, member.it, &member.standing)
+            }
+            let known: BTreeMap<usize, &Member> = members.iter().map(|member| (member.it.place(), member)).collect();
+            self.sets[set].sort(set as u32, &self.cells, &Threads::new(1), &self.standing, &self.entries, |it| {
+                let (x, y) = known[&it.place()].at.unwrap_or((Real::INFINITY, Real::INFINITY));
+                (x, y, known[&it.place()].since)
+            })
+        }
+        Ok(())
+    }
+}

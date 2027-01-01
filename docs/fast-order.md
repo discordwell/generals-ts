@@ -44,6 +44,7 @@ The deeds of a batch are done in this order:
 
 | Rank | | What |
 |---:|---|---|
+| 5 | PLACE | who has moved himself outside of MOVE is found where he stands now |
 | 10 | CLAIM | who gets something that only one can have: a door, a runway, a place at a dock, a goal cell |
 | 20 | DAMAGE | a shot: whom it hits is seen now, and all that comes of it, death too |
 | 30 | CONTAIN | in and out |
@@ -64,7 +65,10 @@ So:
 - **Two shots at one victim** in one frame both count, and whose hit takes the last health, the lot decides. Two who kill each other in the same frame are both dead. In the original the one whose turn came first lives.
 - **Two who want the last place** both ask, the first by lot gets it, and the second hears no, since the question is asked when it is his turn.
 - **Pushes** on one unit are added up in the order of the numbers of who pushes, since adding fractions in another order gives another sum.
-- **Of equals** (the same distance, the same score) the one with the lower `mix(number)` is taken. A search meets the cells in the order of the original's rings, and in a cell the lowest number first.
+- **Of equals** (the same distance, the same score) the one with the lower `mix(number)` is taken.
+- **A search** finds all who are in range where they stand now: from the nearest to the farthest, and of equals the one with the lower `mix(number)` first. The closest is really the closest, where the original stops at the ring of cells in which it has found the first one. Whoever is made, or
+  comes out of somebody, is found from TOUCH of that frame on, as in the original. (The small fight still goes by the original's rings of cells.)
+- **Who touches whom** is asked in TOUCH by everybody on the move who has moved or turned, or has touched somebody a frame ago. Both hear of it, side by side with all others, each of those who touch him by their numbers, and a shot from the nearest to the farthest.
 
 ## Random numbers and lots
 
