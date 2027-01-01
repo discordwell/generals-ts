@@ -219,6 +219,9 @@ export class LANRoom {
   /** For how many milliseconds the others still wait for a slot: what the relay has said last, and since then the time runs here. */
   private readonly m_left = new Array<number>(SLOTS).fill(0)
   private m_countedAt = 0
+  /** When this machine has seen that all have the map and the clock goes, or 0. */
+  private m_playsSince = 0
+  private m_wasLoading = false
   private m_gone: readonly Gone[] = []
   private m_patience: Patience | null = null
   /** What this player's army does without him, or null. */
@@ -319,6 +322,9 @@ export class LANRoom {
   private countDown(isNews: boolean): void {
     const now = Clock.timeGetTime(), passed = now - this.m_countedAt
     this.m_countedAt = now
+    if (this.m_room!.phase !== 'playing') this.m_playsSince = 0
+    else if (isNews && this.m_wasLoading) this.m_playsSince = now
+    this.m_wasLoading = this.m_room!.phase === 'loading'
     this.m_patience?.see(this.m_lobby.speed * 100, passed)
     for (const { place, left } of this.m_room!.seats) if (place < SLOTS) this.m_left[place] = isNews ? left : this.m_left[place]! - passed * this.lossBy(place)
   }
@@ -520,11 +526,21 @@ export class LANRoom {
     G.TheShell!.pop()
   }
 
+  /** Whoever sees the match some minutes late has the map at once, and then nothing for these minutes. '' when it has begun for him. */
+  private beginsLate(): string {
+    const { me, watch, phase } = this.m_room!
+    const late = Math.max(me >= SLOTS ? watch ?? 0 : 0, this.getLate())
+    if (late === 0 || phase !== 'playing' || this.isHosted() || this.m_lobby.progress.ran > 0) return ''
+    const left = this.m_playsSince === 0 ? 0 : Math.ceil((this.m_playsSince - Clock.timeGetTime()) / 1000 + late)
+    return `You see this match ${late / 60} min late. ${left > 0 ? `It begins in ${timeOfFrame(left * FRAMES_PER_SECOND)}.` : 'It begins soon.'}`
+  }
   /** What this player's army does without him, or for how long he may still come back, or ''. */
   getWithout(): string {
     const { me } = this.m_room!
     // The line in the chat goes after some seconds, and the picture stands for as long as it takes.
     if (this.m_isLost) return 'Reconnecting'
+    const late = this.beginsLate()
+    if (late !== '') return late
     if (me < SLOTS && this.isLosing(me)) return `${this.GetMyName()}  ${this.timeOf(me)}`
     return this.m_without ? WITHOUT[this.m_without] : ''
   }

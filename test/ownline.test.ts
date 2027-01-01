@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { Clock, G, LANRoom, Money } from '../src/engine/all.ts'
 import type { Lobby } from '../src/net/lobby.ts'
-import { type Held, type Room, usualWaiting } from '../src/net/protocol.ts'
+import { type Held, type Room, SLOTS, usualWaiting } from '../src/net/protocol.ts'
 
 test('whoever is gone himself is told that, and hears nothing of the others until they had time to come back too', () => {
   let now = 1_000_000
@@ -66,4 +66,22 @@ test('whoever has his army led by a computer is told that it is his, and the oth
   hear(0, 'back')
   assert.equal(room.getWithout(), '')
   assert.deepEqual(words, ['Anna: Computer', 'A computer plays your army until you have caught up.', 'You have your army back.'])
+})
+
+test('whoever sees a match three minutes late is told why it has not begun yet', () => {
+  let now = 1_000_000
+  Clock.timeGetTime = () => now
+  const roomWith = (phase: Room['phase']): Room => ({ code: 'x', host: 0, phase, game: 1, seed: 1, held: null, slow: [], wait: usualWaiting(2), watch: 180, isLocked: false, back: null, changes: 0, values: new Map(), seats: [], me: SLOTS })
+  const lobby = { room: roomWith('loading'), isLost: false, setup: null, closed: null, progress: { ran: 0, closed: 0 }, step() {}, events: () => [], tell() {} }
+  const room = new LANRoom(lobby as unknown as Lobby), inner = room as unknown as { m_room: Room; countDown(isNews: boolean): void }
+  const at = (phase: Room['phase'], seconds: number): string => {
+    now += seconds * 1000
+    const isNews = phase !== inner.m_room?.phase
+    if (isNews) inner.m_room = roomWith(phase)
+    inner.countDown(isNews)
+    return room.getWithout()
+  }
+  assert.deepEqual([at('loading', 0), at('playing', 5), at('playing', 19)], ['', 'You see this match 3 min late. It begins in 3:00.', 'You see this match 3 min late. It begins in 2:41.'])
+  lobby.progress.ran = 1
+  assert.equal(at('playing', 161), '')
 })
