@@ -211,5 +211,7 @@ export function seeHit(victim: Thing | null, source: Thing | null, damageType: D
   if (!victim || !player || amount <= 0 || damageType === DamageType.DAMAGE_PENALTY || damageType === DamageType.DAMAGE_HEALING) return
   victim.getDrawable()?.noteHit(damageType, amount)
   noteAttack(player, source?.getControllingPlayer())
-  if (player === G.ThePlayerList!.getLocalPlayer() && source?.getControllingPlayer() !== player && victim.friend_getRadarData() !== null) G.TheRadar!.tryUnderAttackEvent(victim)
+  // Whoever dies of it is off the radar before the original comes to this line.
+  const isDead = victim.getBodyModule()?.getHealth() === 0
+  if (player === G.ThePlayerList!.getLocalPlayer() && source?.getControllingPlayer() !== player && victim.friend_getRadarData() !== null && !isDead) G.TheRadar!.tryUnderAttackEvent(victim)
 }

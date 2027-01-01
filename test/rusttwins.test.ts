@@ -3,14 +3,15 @@
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { type AudioEventRTS, Coord3D, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
+import { type AudioEventRTS, Coord3D, DamageType, DisabledMaskType, DisabledType, DozerAIUpdate, DozerTask, Energy, G, GameLogic, ICoord3D, KindOfType, Matrix3D, MiscAudio, Object as Thing, ObjectStatusMaskType, ObjectStatusTypes, PhysicsBehavior, PhysicsTurningType, Player, RebuildHoleBehavior, SpawnBehavior, type ThingTemplate, UpgradeMaskType, type UpgradeTemplate, type WeaponTemplate } from '../src/engine/all.ts'
 import { seeDone } from '../src/rust/base.ts'
 import { readDisabled } from '../src/rust/disabled.ts'
 import { readAccel, readDrives, readSpeed, readTurrets } from '../src/rust/driving.ts'
 import { readDying } from '../src/rust/dying.ts'
 import { isHiddenShot, RustLogic } from '../src/rust/logic.ts'
+import { seeHit } from '../src/rust/seen.ts'
 import { forgetGame } from '../src/rust/thisgame.ts'
-import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore } from '../src/rust/twins.ts'
+import { beTwin, destroy, keepPlaces, leavePlayersToRust, letOut, make, onlyByRust, noteUpgrades, readThing, readMore, shownInBar } from '../src/rust/twins.ts'
 import { Bytes, Words } from '../src/rust/words.ts'
 
 /** A thing of which only the number counts, and what else happens when it goes */
@@ -81,13 +82,39 @@ test('whom Rust has called destroyed a frame before he has gone goes here too', 
   assert.equal(logic.m_objectsToDestroy.length, before + 1)
 })
 
-test('a module that has had its upgrade in Rust has had it here, so its button goes out', () => {
-  const mux = (): { isExecuted: boolean; setUpgradeExecuted(is: boolean): void } => ({ isExecuted: false, setUpgradeExecuted(is) { this.isExecuted = is } })
-  const [first, second] = [mux(), mux()], modules = [null, first, null, second].map(upgrade => ({ getUpgrade: () => upgrade }))
-  noteUpgrades({ getBehaviorModules: () => modules } as unknown as Thing, 0b10)
-  assert.deepEqual([first.isExecuted, second.isExecuted], [false, true])
-  noteUpgrades({ getBehaviorModules: () => modules } as unknown as Thing, 0b01)
-  assert.deepEqual([first.isExecuted, second.isExecuted], [true, false])
+test('a module that has had its upgrade in Rust has had it here, and the bar is made anew only when that changes: else it lets go of a button that is held', () => {
+  let times = 0
+  G.TheControlBar = { markUIDirty: () => times++ } as unknown as typeof G.TheControlBar
+  const mux = () => ({ is: false, isAlreadyUpgraded() { return this.is }, setUpgradeExecuted(is: boolean) { this.is = is } })
+  const [first, second] = [mux(), mux()], modules = [null, first, null, second].map(upgrade => ({ getUpgrade: () => upgrade })), tank = { getBehaviorModules: () => modules } as unknown as Thing
+  noteUpgrades(tank, 0b10)
+  assert.deepEqual([first.is, second.is, times], [false, true, 1])
+  for (let frame = 0; frame < 10; frame++) noteUpgrades(tank, 0b10)
+  assert.equal(times, 1)
+  noteUpgrades(tank, 0b01)
+  assert.deepEqual([first.is, second.is, times], [true, false, 2])
+  G.TheControlBar = null
+})
+
+test('a shot that changes his score is no reason to make the bar anew, and an upgrade is', () => {
+  const player = { m_rankLevel: 1, m_sciencePurchasePoints: 0, m_skillPoints: 0, hasRadar: () => true, m_upgradesCompleted: new UpgradeMaskType(), m_upgradesInProgress: new UpgradeMaskType(), m_sciences: [], m_sciencesDisabled: [], m_sciencesHidden: [] } as unknown as Player
+  const before = shownInBar(player)
+  player.m_skillPoints = 50
+  assert.equal(shownInBar(player), before)
+  player.m_upgradesInProgress.set(3)
+  assert.notEqual(shownInBar(player), before)
+})
+
+test('a hit is called an attack on the radar, and the one that kills is not: a jet that goes with its airfield when that is sold', () => {
+  const me = {} as Player, events: Thing[] = []
+  G.ThePlayerList = { getLocalPlayer: () => me } as unknown as typeof G.ThePlayerList
+  G.TheRadar = { tryUnderAttackEvent: (it: Thing) => void events.push(it) } as unknown as typeof G.TheRadar
+  const jet = (health: number): Thing => ({ getControllingPlayer: () => me, getDrawable: () => null, friend_getRadarData: () => ({}), getBodyModule: () => ({ getHealth: () => health }) }) as unknown as Thing
+  const [hurt, dead] = [jet(50), jet(0)]
+  for (const it of [hurt, dead]) seeHit(it, null, DamageType.DAMAGE_UNRESISTABLE, 50)
+  assert.deepEqual(events, [hurt])
+  G.TheRadar = null
+  G.ThePlayerList = null
 })
 
 test('whom two have sent away goes once', () => {

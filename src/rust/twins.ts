@@ -215,13 +215,17 @@ export function readThing(words: Words, logic: GameLogic, kinds: Kinds): Thing {
 
 /** Which of its modules have had their upgrade, the first is bit 0. Without it the button of a second drone stays lit, as if the first were not there. */
 export function noteUpgrades(thing: Pick<Thing, 'getBehaviorModules'>, bits: number): void {
+  let isOther = false
   for (const module of thing.getBehaviorModules()) {
     const upgrade = module.getUpgrade() as UpgradeMux | null
     if (!upgrade) continue
-    upgrade.setUpgradeExecuted((bits & 1) !== 0)
+    const is = (bits & 1) !== 0
+    isOther ||= upgrade.isAlreadyUpgraded() !== is
+    upgrade.setUpgradeExecuted(is)
     bits >>>= 1
   }
-  G.TheControlBar?.markUIDirty()
+  // The bar is made anew then, and lets go of a button that is held: in every frame, and no click would come through.
+  if (isOther) G.TheControlBar!.markUIDirty()
 }
 
 /** Who has which place of an airfield or a carrier: without them it says that it is full, and no jet can be made there. */
@@ -416,6 +420,9 @@ function hearMoney(player: Player, now: number): void {
   money.m_money = now
   if (now !== before && player.isLocalPlayer()) playMisc(now > before ? 'm_moneyDepositSound' : 'm_moneyWithdrawSound', sound => sound.setPlayerIndex(money.m_playerIndex))
 }
+/** What the buttons of the bar hang on. His score and what the academy counts change in nearly every frame and are not among it. */
+export const shownInBar = (player: Player): string =>
+  [player.m_rankLevel, player.m_sciencePurchasePoints, player.hasRadar(), player.m_upgradesCompleted.m_bits, player.m_upgradesInProgress.m_bits, player.m_sciences, player.m_sciencesDisabled, player.m_sciencesHidden].join(' ')
 /** `player` in twins.rs */
 export function readPlayer(words: Words, player: Player): void {
   const energy = player.getEnergy()!, score = player.getScoreKeeper()!
@@ -424,6 +431,7 @@ export function readPlayer(words: Words, player: Player): void {
   energy.m_energyConsumption = words.int
   energy.m_powerSabotagedTillFrame = words.int
   if (words.int === 0) return
+  const before = player.isLocalPlayer() ? shownInBar(player) : ''
   ;[player.m_rankLevel, player.m_skillPoints, player.m_sciencePurchasePoints, player.m_levelUp, player.m_levelDown] = words.ints5()
   const hadRadar = player.hasRadar()
   player.m_radarCount = words.int
@@ -448,7 +456,7 @@ export function readPlayer(words: Words, player: Player): void {
   player.m_sciences = sciences()
   player.m_sciencesDisabled = sciences()
   player.m_sciencesHidden = sciences()
-  if (player.isLocalPlayer()) G.TheControlBar!.markUIDirty()
+  if (player.isLocalPlayer() && shownInBar(player) !== before) G.TheControlBar!.markUIDirty()
 }
 
 function readProduction(words: Words, thing: Thing, { templates, upgrades }: Kinds): void {
