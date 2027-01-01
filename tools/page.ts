@@ -108,8 +108,8 @@ export function modelFiles(folder = join(root, 'models'), elsewhere = ''): Map<s
   }
   const models = names.flatMap((name): PageModels['models'] => {
     try {
-      const { replaces, carries, tread } = readOwnModel(readFileSync(join(folder, name)), name)
-      return [{ replaces, address: put(name), isMan: carries !== '', tread }]
+      const { replaces, carries, treads } = readOwnModel(readFileSync(join(folder, name)), name)
+      return [{ replaces, address: put(name), isMan: carries !== '', treads }]
     } catch (error) {
       console.warn(`models/${name} is left out, and the game's own stays: ${(error as Error).message}`)
       return []

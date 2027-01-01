@@ -19,7 +19,7 @@ test('a crate that has begun anew is told no animation of a model that it has le
 
 // The rebel on a combat bike has the model of the one on foot. Ours took its place, and ran on the saddle, since his thing moved.
 test('a rider is none of our men, and our vehicles ask for no soldier', () => {
-  const own = { address: 'rebel.glb', men: 'men.glb', tread: null }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
+  const own = { address: 'rebel.glb', men: 'men.glb', treads: [] }, soldier = { isKindOf: () => true }, bike = { isKindOf: () => false }
   assert.ok(fits(own, soldier) && !fits(own, bike) && !fits(own, null))
-  assert.ok(fits({ address: 'tank.glb', men: null, tread: null }, bike))
+  assert.ok(fits({ address: 'tank.glb', men: null, treads: [] }, bike))
 })

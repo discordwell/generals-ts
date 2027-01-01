@@ -211,7 +211,7 @@ async function picture({ name, theirs, uses }: (typeof places)[number]): Promise
     addModel: words => { model = textOf(words); return 0 },
     addAnimation: (_, poses) => animations.push(textOf(poses)),
     addSkin: (number, { bytes, ...skin }: Skin) => void skins.push({ ...skin, number, bytes: textOf(bytes) }),
-  }, new Map([[name, { address: '', men: null, tread: null }]]))
+  }, new Map([[name, { address: '', men: null, treads: [] }]]))
   const robj = Engine.WW3DAssetManager.Get_Instance()!.Create_Render_Obj(name)!, known = intake.know(robj, kind, false)
   if (known.look === null) return void bad.push(`${name} is one of the few models that the crate does not draw: ${[...intake.unknown.keys()].join(', ')}.`)
 

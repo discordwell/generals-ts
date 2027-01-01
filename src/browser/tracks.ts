@@ -15,8 +15,8 @@ const BY_PICTURE: [RegExp, Tread['pattern']][] = [[/tire.*3/i, 'bike'], [/tire.*
 
 const box = new AABoxClass(), middle = new Vector3(), extent = new Vector3(), inverse = new Matrix3D(), there = new Matrix3D()
 
-/** By the treads or wheels of the model itself, or as far apart as the original has them. What a model of our own says of its treads counts more. */
-function treadOf(model: RenderObjClass | null, picture: string, own: OwnTread | null): Tread {
+/** By the treads or wheels of the model itself, or as far apart as the original has them. What a model of our own says of its treads counts more: it may have several, as a half-track has. */
+function treadsOf(model: RenderObjClass | null, picture: string, own: readonly OwnTread[]): Tread[] {
   const pattern = BY_PICTURE.find(([words]) => words.test(picture))![1], found = { tread: [] as [side: number, wide: number, from: number, to: number][], wheel: [] as [number, number, number, number][] }
   if (model) model.Get_Transform().Get_Orthogonal_Inverse(inverse)
   for (let i = 0; model && i < model.Get_Num_Sub_Objects(); i++) {
@@ -30,9 +30,9 @@ function treadOf(model: RenderObjClass | null, picture: string, own: OwnTread | 
   const parts = found.tread.length ? found.tread : found.wheel, sides = parts.map(([side]) => Math.abs(side)), half = (values: number[]): number => values.sort((a, b) => a - b)[values.length >> 1]!
   const aside = sides.length ? half(sides) : 0.7 * MAP_XY_FACTOR - 2, wide = parts.length ? half(parts.map(part => part[1])) : pattern === 'bars' ? 1.8 : 1.2
   const long = parts.length ? (Math.max(...parts.map(part => part[3])) - Math.min(...parts.map(part => part[2]))) / 2 : 10
-  if (own) return { aside: own.apart / 2, wide: own.width / 2, long: Math.min(30, 0.9 * long), pitch: own.link, pattern: own.pattern }
+  if (own.length > 0) return own.map(({ width, apart, link, pattern }) => ({ aside: apart / 2, wide: width / 2, long: Math.min(30, 0.9 * long), pitch: link, pattern }))
   // Both wheels of a bike run in one line.
-  return { aside: aside < 0.6 * wide ? 0 : aside, wide: Math.min(4, Math.max(0.5, wide)), long: Math.min(30, 0.9 * long), pitch: pattern === 'bars' ? 1.5 : pattern === 'large tyre' ? 2.6 : 1.3, pattern }
+  return [{ aside: aside < 0.6 * wide ? 0 : aside, wide: Math.min(4, Math.max(0.5, wide)), long: Math.min(30, 0.9 * long), pitch: pattern === 'bars' ? 1.5 : pattern === 'large tyre' ? 2.6 : 1.3, pattern }]
 }
 
 /** Which squares of the map have a road on them */
@@ -75,8 +75,8 @@ export class CrateTracks implements TrackRows {
   /** By the names of the game's models: docs/own-models.md */
   private readonly ours: ReadonlyMap<string, OwnAddress>
   private readonly trails = new Trails()
-  private readonly byModule = new WeakMap<W3DModelDraw, Trail>()
-  private readonly treads = new Map<string, Tread>()
+  private readonly byModule = new WeakMap<W3DModelDraw, Trail[]>()
+  private readonly treads = new Map<string, Tread[]>()
   /** What lies where on this map */
   private lies: { roads: Roads; water: WetGround } | null = null
 
@@ -85,32 +85,33 @@ export class CrateTracks implements TrackRows {
     this.ours = ours
   }
 
-  lift(whose: W3DModelDraw): void {
-    const trail = this.byModule.get(whose)
-    if (trail) this.trails.lift(trail)
-  }
+  lift(whose: W3DModelDraw): void { for (const trail of this.byModule.get(whose) ?? []) this.trails.lift(trail) }
 
   leave(whose: W3DModelDraw, picture: string): void {
     const draw = whose.getDrawable()!, { x, y, z } = draw.getPosition(), angle = draw.getOrientation()
-    let trail = this.byModule.get(whose)
-    if (!trail) this.byModule.set(whose, (trail = new Trail(this.treadOf(whose, picture))))
-    if (!trail.hasMoved(x, y, angle)) return
-    if (!trail.isThere) return this.trails.go(trail, x, y, z, angle, Lies.GROUND, WW3D.Get_Sync_Time()) // It only stands there, perhaps on a map that has not its roads yet.
-    if (!this.lies) {
-      const ground = G.TheTerrainRenderObject!
-      this.lies = { roads: new Roads(ground.m_roadBuffer!), water: new WetGround(ground.getMap()!) }
-      this.tape.tellCrate(TELL.GROUND, 0, this.lies.water.words) // What flies up there is spray and no dust.
+    let own = this.byModule.get(whose)
+    if (!own) this.byModule.set(whose, (own = this.treadsOf(whose, picture).map(tread => new Trail(tread))))
+    const [first] = own as [Trail]
+    if (!first.hasMoved(x, y, angle)) return
+    let lies: number = Lies.GROUND
+    if (first.isThere) { // Else it only stands there, perhaps on a map that has not its roads yet.
+      if (!this.lies) {
+        const ground = G.TheTerrainRenderObject!
+        this.lies = { roads: new Roads(ground.m_roadBuffer!), water: new WetGround(ground.getMap()!) }
+        this.tape.tellCrate(TELL.GROUND, 0, this.lies.water.words) // What flies up there is spray and no dust.
+      }
+      const isOnBridge = (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) !== PathfindLayerEnum.LAYER_GROUND
+      if (!isOnBridge && this.lies.water.at(x, y)) return this.lift(whose)
+      lies = isOnBridge ? Lies.BRIDGE : this.lies.roads.at(x, y)
     }
-    const isOnBridge = (draw.getObject()?.getLayer() ?? PathfindLayerEnum.LAYER_GROUND) !== PathfindLayerEnum.LAYER_GROUND
-    if (!isOnBridge && this.lies.water.at(x, y)) return this.trails.lift(trail)
-    this.trails.go(trail, x, y, z, angle, isOnBridge ? Lies.BRIDGE : this.lies.roads.at(x, y), WW3D.Get_Sync_Time())
+    for (const trail of own) this.trails.go(trail, x, y, z, angle, lies, WW3D.Get_Sync_Time())
   }
 
-  private treadOf(whose: W3DModelDraw, picture: string): Tread {
+  private treadsOf(whose: W3DModelDraw, picture: string): Tread[] {
     const model = whose.m_renderObject, name = `${model?.Get_Name()} ${whose.getDrawable()!.getScale()} ${picture}`
-    let tread = this.treads.get(name)
-    if (!tread) this.treads.set(name, (tread = treadOf(model, picture, this.ours.get(model?.Get_Name().toLowerCase() ?? '')?.tread ?? null)))
-    return tread
+    let treads = this.treads.get(name)
+    if (!treads) this.treads.set(name, (treads = treadsOf(model, picture, this.ours.get(model?.Get_Name().toLowerCase() ?? '')?.treads ?? [])))
+    return treads
   }
 
   turn(isBegin: boolean): void {

@@ -22,10 +22,17 @@ const ROWS: usize = 1 << 16;
 /// So many lie in one row of the table, and have so many texels each.
 const ACROSS: usize = 128;
 const TEXELS: usize = 3;
-/// The map in squares of this side, and so many of them in each, the newest: the last ones of them go softly. It is what keeps a picture from costing more, however many drive.
+/// The map in squares of this side, and so many of them in each, the newest. It is what keeps a picture from costing more, however many drive.
 const SQUARE: f32 = 160.0;
 const MOST: usize = 700;
-const FADING: usize = 200;
+/// So much is left of one behind which so many newer ones have come there: they drive it flat, and where hundreds have been the ground is churned and calm, and no net of sharp edges.
+fn trodden(newer: usize) -> f32 {
+    match newer {
+        0..100 => 1.0,
+        100..400 => 1.0 - 0.6 * (newer - 100) as f32 / 300.0,
+        _ => 0.4 * (MOST - newer) as f32 / 300.0,
+    }
+}
 /// How far beside the place where it begins somebody's stretch may still reach
 const REACH: f32 = 45.0;
 /// Milliseconds for which a track is as it was, and until it is gone
@@ -207,7 +214,7 @@ impl Tracks {
                 let row = &self.rows[at as usize];
                 let age = now - row.time as f32;
                 let old = (self.newest - self.numbers[at as usize]) as f32 / ROWS as f32;
-                let left = ((GONE - age) / (GONE - FRESH)).min((MOST - rank) as f32 / FADING as f32).min((1.0 - old) * 8.0).clamp(0.0, 1.0);
+                let left = ((GONE - age) / (GONE - FRESH)).min(trodden(rank)).min((1.0 - old) * 8.0).clamp(0.0, 1.0);
                 if left <= 0.0 {
                     continue;
                 }
@@ -597,7 +604,7 @@ mod tests {
         tracks.look(&camera, 1000.0);
         assert_eq!(tracks.seen.len(), MOST + 1);
         let left: Vec<u32> = tracks.seen.iter().filter(|seen| seen[0] != 2000).map(|seen| seen[1]).collect();
-        assert!(left[0] < 1000 && left.is_sorted() && left[FADING] == 65535);
+        assert!(left[0] < 1000 && left.is_sorted() && left[MOST / 2] < 40000 && left[MOST - 50] == 65535);
         // And when all places are taken: the one that stands alone is the last of its time.
         (2001..ROWS as u32 + 1990).for_each(|number| tracks.take(number, at(10.0, 1000)));
         tracks.look(&camera, 1000.0);

@@ -88,7 +88,7 @@ export interface Sink {
 }
 
 /** Where a model of our own lies, the movements of our men, if it is one, and what it presses into the ground: docs/own-models.md */
-export interface OwnAddress { address: string; men: string | null; tread: OwnTread | null }
+export interface OwnAddress { address: string; men: string | null; treads: readonly OwnTread[] }
 /** One of our men chooses his movement by what his thing does. Who is a part of another thing, as the rider of a bike, would run on it: he stays the game's. */
 export const fits = (own: OwnAddress | undefined, template: Pick<ThingTemplate, 'isKindOf'> | null): own is OwnAddress => own !== undefined && (own.men === null || template?.isKindOf(KindOfType.KINDOF_INFANTRY) === true)
 

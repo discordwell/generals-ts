@@ -51,12 +51,12 @@ export interface OwnMesh {
   bone: number
   corners: Uint32Array
 }
-/** What a vehicle presses into the ground, in units of the map: how wide a tread or a tyre is, how far the middles of both sides are apart, how long a link is */
-export interface OwnTread { width: number; apart: number; link: number; pattern: (typeof TREADS)[number] }
+/** What a vehicle presses into the ground, in units of the map: how wide a tread or a tyre is, how far the middles of both sides are apart, how long a link is, and how far ahead its last axle stands, the chains behind all tyres */
+export interface OwnTread { width: number; apart: number; link: number; pattern: (typeof TREADS)[number]; at: number }
 export const TREADS = ['bars', 'pads', 'chevrons', 'tyre'] as const
 export interface OwnModel {
   replaces: string[]
-  tread: OwnTread | null
+  treads: OwnTread[]
   /** Parts of the game's model that are not to be seen. `solid`: all that are solid but those in `keep`, whatever they are called. */
   without: string[]
   keep: string[]
@@ -96,12 +96,14 @@ const turnedUp = (x: number, y: number, z: number): [number, number, number] => 
 const turnsOver = (m: Matrix): boolean => m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[4]! * (m[1]! * m[10]! - m[2]! * m[9]!) + m[8]! * (m[1]! * m[6]! - m[2]! * m[5]!) < 0
 
 const listOf = (from: unknown): string[] => (Array.isArray(from) ? from.map(String) : typeof from === 'string' ? from.split(',') : []).map(name => name.trim().toLowerCase()).filter(name => name !== '')
-/** `tread` in the extras, or the widest of `treads`. Null: it says none, or none that can be. */
-function treadIn(from: unknown): OwnTread | null {
-  if (Array.isArray(from)) return from.map(treadIn).reduce((most, one) => (one && (!most || one.width > most.width) ? one : most), null)
-  const { width, apart, link, pattern } = (typeof from === 'object' ? from ?? {} : {}) as Record<keyof OwnTread, unknown>
+/** `tread` in the extras, and all of `treads`, those last that go last over the ground: of a half-track its chains. What cannot be one is left out. */
+function treadsIn(from: unknown): OwnTread[] {
+  if (Array.isArray(from)) return from.flatMap(treadsIn).sort((a, b) => b.at - a.at)
+  const { width, apart, link, pattern, axles } = (typeof from === 'object' ? from ?? {} : {}) as Record<'width' | 'apart' | 'link' | 'pattern' | 'axles', unknown>
   const isSize = (size: unknown, least: number, most: number): size is number => typeof size === 'number' && size >= least && size <= most
-  return isSize(width, 0.2, 15) && isSize(apart, 0, 60) && isSize(link, 0.2, 7) && TREADS.includes(pattern as OwnTread['pattern']) ? { width, apart, link, pattern: pattern as OwnTread['pattern'] } : null
+  if (!isSize(width, 0.2, 15) || !isSize(apart, 0, 60) || !isSize(link, 0.2, 7) || !TREADS.includes(pattern as OwnTread['pattern'])) return []
+  const last = Array.isArray(axles) ? Math.min(...axles.map(Number)) : -Infinity
+  return [{ width, apart, link, pattern: pattern as OwnTread['pattern'], at: Number.isNaN(last) ? 0 : last }]
 }
 /** Blender puts a number behind a name that it has already. */
 export const plainName = (name: string): string => name.replace(/\.\d{3}$/, '').trim().toLowerCase()
@@ -112,7 +114,7 @@ export function readOwnModel(file: Uint8Array, name = ''): OwnModel {
   const glb = new Glb(file), { json } = glb, nodes = json.nodes ?? []
   const said = [json.asset?.extras, ...(json.scenes ?? []).map(scene => scene.extras)].map(extras => (typeof extras === 'object' ? extras ?? {} : {}) as { replaces?: unknown; without?: unknown; keep?: unknown; carries?: unknown; lies?: unknown; tread?: unknown; treads?: unknown })
   const replaces = said.flatMap(({ replaces }) => listOf(replaces))
-  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', tread: treadIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
+  const model: OwnModel = { replaces: replaces.length ? replaces : listOf(name.replace(/^.*[\\/]/, '').replace(/\.glb$/i, '')), without: said.flatMap(({ without }) => listOf(without)), keep: said.flatMap(({ keep }) => listOf(keep)), carries: said.flatMap(({ carries }) => listOf(carries))[0] ?? '', treads: treadsIn(said.flatMap(({ tread, treads }) => [tread, treads])), bones: [], materials: [], meshes: [], pictures: [] }
 
   // Where each node is
   const parents = new Array<number>(nodes.length).fill(-1), places: (Matrix | undefined)[] = []
