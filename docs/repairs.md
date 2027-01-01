@@ -260,4 +260,5 @@ What lies in the files of the game is repaired by rules that ask what a thing is
 - **Given by an ally** who gives up, hackers stop and cars are empty. **The repair:** neither when the old owner is an ally of the new one.
 - **Saboteurs** get into what is being built or sold. **The repair:** they do not.
 - **A building that is only begun** goes off when it is taken back. **The repair:** `InstantDeathBehavior` fires no weapon then.
+- **Computers as generals on maps of the first game.** Such a map knows three sides only. Who plays one of the nine generals there gets no scripts, and stands still for the whole game. **The repair** (ours, in the Rust engine only): he has the side of his name in `SkirmishScripts.scb`, as on any other map.
 - **The computer player** leaves the crates that its units have made, forgets after ten frames that its supplies are attacked, and has each building whole again when it is finished. **The repair:** it fetches them (`AIPickUpCrateState`), remembers ten seconds, and keeps the damage.

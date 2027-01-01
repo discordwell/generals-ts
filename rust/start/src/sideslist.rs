@@ -263,7 +263,7 @@ impl SidesList {
     }
 
     /// Saves off any player, and resets the sides so we can add the skirmish players. `skirmishScripts`: SkirmishScripts.scb, for a map without scripts of its own for those who play.
-    pub fn prepareForMP_or_Skirmish(&mut self, ground: &TerrainLogic, skirmishScripts: impl FnOnce() -> Option<Vec<u8>>) -> Result<()> {
+    pub fn prepareForMP_or_Skirmish(&mut self, ground: &TerrainLogic, isOptimized: bool, skirmishScripts: impl FnOnce() -> Option<Vec<u8>>) -> Result<()> {
         self.m_skirmishTeamrec = std::mem::take(&mut self.m_teamrec);
         self.m_skirmishSides = self.m_sides.clone();
         // Don't remove FactionCivilian. And one can't remove the last side.
@@ -284,6 +284,9 @@ impl SidesList {
         self.m_skirmishTeamrec.clear();
         let Some(bytes) = skirmishScripts() else { return Ok(()) };
         let mut file = ScriptFile::read(&bytes, &self.names)?;
+        if isOptimized {
+            self.addMissingSides(&file.players)
+        }
         for team in &file.teams {
             let team = TeamsInfo::of(team, &mut file.names, ground);
             if self.m_skirmishSides.iter().any(|side| side.playerName == team.teamOwner) {
@@ -297,6 +300,17 @@ impl SidesList {
         }
         self.names = file.names;
         Ok(())
+    }
+    /// A fault of the original: a map of the first game knows its three sides alone, and there a computer who plays a general does nothing at all. What the file of scripts has for a side is enough to play it (docs/repairs.md).
+    fn addMissingSides(&mut self, players: &[AsciiString]) {
+        for playerName in players {
+            if let Some(side) = playerName.strip_prefix(b"Skirmish")
+                && self.m_skirmishSides.iter().all(|side| side.playerName != *playerName)
+            {
+                let playerFaction = [b"Faction", side].concat().into();
+                self.m_skirmishSides.push(SidesInfo { playerName: playerName.clone(), playerFaction, ..Default::default() })
+            }
+        }
     }
     fn addSkirmishTeam(&mut self, team: TeamsInfo) {
         self.m_skirmishTeamrec.push(team)

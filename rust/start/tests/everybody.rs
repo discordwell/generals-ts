@@ -109,8 +109,8 @@ impl MapWriter {
 fn string(text: &str) -> Vec<u8> {
     [&(text.len() as u16).to_le_bytes()[..], text.as_bytes()].concat()
 }
-/// Flat, with a waypoint for each place. For computers of the side Red it has a team for each of them, and two kinds of teams whose names differ by a digit.
-fn map() -> Vec<u8> {
+/// Flat, with a waypoint for each place. For computers of the side Red it has a team for each of them, and two kinds of teams whose names differ by a digit. `hasScripts`: one script for them too.
+fn map(hasScripts: bool) -> Vec<u8> {
     let (mut to, points) = (MapWriter::default(), ROW * APART / 10 + 1);
     let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
     let mut chunks = to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat());
@@ -125,8 +125,8 @@ fn map() -> Vec<u8> {
     for team in teams {
         data.extend(to.dict(&[("teamName", Value::Text(team)), ("teamOwner", Value::Text("SkirmishRed"))]))
     }
-    // Without a script it would be a map that has nothing for computers.
-    let group = to.chunk("ScriptGroup", 2, &[string("Plans"), vec![1, 0]].concat());
+    // Without a script it is a map that has nothing for computers.
+    let group = if hasScripts { to.chunk("ScriptGroup", 2, &[string("Plans"), vec![1, 0]].concat()) } else { Vec::new() };
     let lists = [to.chunk("ScriptList", 1, &[]), to.chunk("ScriptList", 1, &[]), to.chunk("ScriptList", 1, &group)].concat();
     data.extend(to.chunk("PlayerScriptsList", 1, &lists));
     chunks.extend(to.chunk("SidesList", 2, &data));
@@ -144,13 +144,13 @@ fn map() -> Vec<u8> {
     to.file(chunks)
 }
 
-struct OneFile(Vec<u8>);
+struct OneFile(&'static str, Vec<u8>);
 impl Disk for OneFile {
     fn list(&self, _: &str) -> Vec<DiskEntry> {
-        vec![DiskEntry { name: "field.map".into(), isDirectory: false, size: self.0.len() as u64, time: 0.0 }]
+        vec![DiskEntry { name: self.0.into(), isDirectory: false, size: self.1.len() as u64, time: 0.0 }]
     }
     fn read(&self, _: &str, offset: u64, buffer: &mut [u8]) -> usize {
-        let rest = &self.0[offset as usize..];
+        let rest = &self.1[offset as usize..];
         let count = rest.len().min(buffer.len());
         buffer[..count].copy_from_slice(&rest[..count]);
         count
@@ -158,13 +158,26 @@ impl Disk for OneFile {
 }
 
 fn begin(places: usize, order: Order, steps: u32, threads: usize) -> std::result::Result<(World, GameInfo), String> {
+    beginWith(THINGS, map(true), None, &vec!["CE,-1,-1,-1,-1"; places].join(":"), order, steps, threads)
+}
+fn beginWith(
+    things: &str,
+    map: Vec<u8>,
+    scripts: Option<Vec<u8>>,
+    slots: &str,
+    order: Order,
+    steps: u32,
+    threads: usize,
+) -> std::result::Result<(World, GameInfo), String> {
     let mut files = FileSystem::default();
-    files.mount(b"Maps\\field", Arc::new(OneFile(map())));
+    files.mount(b"Maps\\field", Arc::new(OneFile("field.map", map)));
+    if let Some(scripts) = scripts {
+        files.mount(b"Data\\Scripts", Arc::new(OneFile("SkirmishScripts.scb", scripts)))
+    }
     let mut rules = Rules::default();
     rules.TheGlobalData.m_partitionCellSize = 40.0;
-    INI::new(THINGS.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
+    INI::new(things.as_bytes(), b"test", INILoadType::INI_LOAD_OVERWRITE, None).load(&mut rules, theTypeTable).unwrap();
     rules.resolveAllNames();
-    let slots = vec!["CE,-1,-1,-1,-1"; places].join(":");
     let line = format!("US=1;SR=0;SC=5000;O=N;M=07maps/field;MC=0;MS=0;SD=5;C=100;S={slots}:;");
     let mut game = GameInfo::parse(&line, &rules).ok_or("a line that is none")?;
     let (w, _) = startNewGame(rules, &files, &mut game, order, steps, Arc::new(Threads::new(threads)))?;
@@ -172,7 +185,7 @@ fn begin(places: usize, order: Order, steps: u32, threads: usize) -> std::result
 }
 fn playersOf(w: &World, game: &GameInfo) -> Vec<u8> {
     let isAt = |place: i32| move |player: &world::Idx<Player>| w[*player].m_isPlayableSide && w[*player].m_mpStartIndex == place;
-    game.m_slot.iter().map(|slot| w.the::<PlayerList>().m_players.iter().position(isAt(slot.m_startPos)).unwrap() as u8).collect()
+    game.m_slot.iter().filter(|slot| slot.isOccupied()).map(|slot| w.the::<PlayerList>().m_players.iter().position(isAt(slot.m_startPos)).unwrap() as u8).collect()
 }
 
 #[test]
@@ -225,6 +238,33 @@ fn each_computer_has_teams_of_his_own() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), kinds.len())
+}
+
+/// The original's file of scripts for computers, with the two sides Red and Blue, and a kind of team for each
+fn skirmishScripts() -> Vec<u8> {
+    let (mut to, sides) = (MapWriter::default(), ["SkirmishRed", "SkirmishBlue"]);
+    let group = to.chunk("ScriptGroup", 2, &[string("Plans"), vec![1, 0]].concat());
+    let list = to.chunk("ScriptList", 1, &group);
+    let mut chunks = to.chunk("PlayerScriptsList", 1, &[&list[..], &list].concat());
+    chunks.extend(to.chunk("ScriptsPlayers", 2, &[&0i32.to_le_bytes()[..], &2i32.to_le_bytes(), &string(sides[0]), &string(sides[1])].concat()));
+    let teams = sides.map(|side| to.dict(&[("teamName", Value::Text("Tanks")), ("teamOwner", Value::Text(side))]));
+    chunks.extend(to.chunk("ScriptTeams", 1, &teams.concat()));
+    to.file(chunks)
+}
+
+/// A map of the first game knows its own sides and none of Zero Hour's generals. In the original a computer who plays one of them stands there and does nothing.
+#[test]
+fn a_computer_plays_also_what_the_map_does_not_know() {
+    let things = format!("{THINGS}\nPlayerTemplate FactionBlue\n  Side = Blue\n  PlayableSide = Yes\n  StartingBuilding = House\n  StartingUnit0 = Dozer\nEnd\n");
+    for (order, doesBluePlay) in [(Order::Fast(1), true), (Order::Exact, false)] {
+        let (w, game) = beginWith(&things, map(false), Some(skirmishScripts()), "CE,-1,0,-1,-1:CE,-1,3,-1,-1:X:X:X:X:X:X", order, 30, 1).unwrap();
+        let [red, blue] = playersOf(&w, &game)[..] else { panic!("two play") };
+        let plays = |player: u8| {
+            let hasTeams = w.the::<TeamFactory>().m_prototypes.iter().any(|kind| w[*kind].m_owningPlayer == player && text::shown(&w[*kind].m_name).starts_with("Tanks"));
+            (w[w.the::<PlayerList>().getNthPlayer(player)].m_isSkirmishAI, hasTeams)
+        };
+        assert_eq!((plays(red), plays(blue)), ((true, true), (doesBluePlay, doesBluePlay)))
+    }
 }
 
 /// With eight places it is the original's game, and with more one that only Optimized plays.
