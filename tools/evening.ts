@@ -115,11 +115,9 @@ function judge(): boolean {
   const lines = [
     `${plan.length} players, ${commit}, ${enginesOf(evening).map(({ match, engine }) => `match ${match} played by ${engine}`).join(', ') || 'no match'}${plant ? `, planted: ${plant}` : ''}`, '', ...HEAD, ...all.map(rowOf), '',
     ...speedOf(evening).map(({ match, middle, most }) => `Match ${match} went at ${middle} % of full speed in the middle, and at ${most} % or more for nine tenths of the time`),
-    // Pages that draw with the processor always let something wait. Whether that was too much says the speed of the matches.
     ...evening.machines.map(machine => {
-      const isSlow = speedOf(evening).some(({ middle }) => middle < 95)
       const { middle, worst } = loadOf(evening, machine)
-      return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL && isSlow ? '. TOO FULL for this evening: the matches were slower than their clock' : ''}`
+      return `${machine.name}, ${machine.guests.length} players: while they played work waited for a processor ${middle} % of the time in the middle, ${worst} % at the worst${middle > OVERFULL ? '. TOO FULL: this evening says nothing of speed and standstills' : ''}`
     }), '',
     ...(fall ? [`All went down at once. Until they played again it took ${fall.back.map(({ who, seconds }) => `${who} ${seconds.toFixed(0)} s`).join(', ')}`] : []),
     ...takeOvers(evening).map(({ who, game, from, until }) => `A computer led the army of ${who} in match ${game} from frame ${from} ${until === null ? 'to the end' : `for ${((until - from) / 30).toFixed(1)} s`}`),
