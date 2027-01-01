@@ -75,10 +75,10 @@ function whyNoPath(path: string): string | null {
 }
 /** ./rules and /rules are rules. */
 const FROM_TOP = /^\.?\//
-/** Without what does not belong to it, and out of the folder around it, if it was packed with that */
+/** Without what does not belong to it, and out of the folder around it, if it was packed with that. on/ is no such folder: whose own pack.json5 is missing would play the one on which he builds, without a word. */
 function ownFiles(files: Files): Map<string, Bytes> {
   const all = [...files].filter(([path]) => !isLeftBehind(path)).map(([path, bytes]) => [path.replace(FROM_TOP, ''), bytes] as const)
-  const head = all.map(([path]) => path).filter(path => path === HEAD || /^[^/]+\/pack\.json5$/.test(path)).sort((a, b) => a.length - b.length)[0]
+  const head = all.map(([path]) => path).filter(path => path === HEAD || (path !== ON + HEAD && /^[^/]+\/pack\.json5$/.test(path))).sort((a, b) => a.length - b.length)[0]
   const before = head?.slice(0, -HEAD.length) ?? ''
   return new Map(all.filter(([path]) => path.startsWith(before)).map(([path, bytes]) => [path.slice(before.length), bytes] as const).sort(([a], [b]) => (a < b ? -1 : 1)))
 }

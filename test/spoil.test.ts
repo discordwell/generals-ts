@@ -158,10 +158,13 @@ const PACK: Files = new Map(Object.entries({
   'pack.json5': HEAD, 'rules/a.json5': '// one\n{ "Soldier": { price: 7 } }', 'rules/b.json5': '"Archer": { price: 9 }', 'events/c.json5': 'places: { a: [1, 2] }', 'assets/logo.png': 'x', 'assets/a.ogg': 'x', 'maps/Hill/Hill.map': 'x', 'text/de.json5': '{ "Hill": "Berg" }',
 }).map(([path, text]) => [path, utf8.encode(text)]))
 
+/** The same on another one that lies in it */
+const ON_PACK: Files = new Map([...PACK].map(([path, bytes]) => [path, path === 'pack.json5' ? utf8.encode(HEAD.replace('{', '{ on: "some-body/hill",')) : bytes] as const).concat([...PACK].map(([path, bytes]) => [`on/${path}`, bytes] as const)))
+
 test('a folder in which anything stands is a pack, or its writer hears which file is wrong', () => {
   let opened = 0
   for (let seed = 1; seed <= Number(process.env.SEEDS ?? 4000); seed++) {
-    const dice = new Dice(seed), files = new Map(PACK)
+    const dice = new Dice(seed), files = new Map(dice.chance(0.5) ? PACK : ON_PACK)
     for (let i = 1 + dice.below(3); i > 0; i--) {
       const [path, content] = dice.one([...files])
       if (dice.chance(0.3)) files.delete(path)
@@ -173,7 +176,9 @@ test('a folder in which anything stands is a pack, or its writer hears which fil
     opened++
     assert.ok([...pack.assets.keys(), ...pack.maps.keys()].every(path => /^[A-Za-z0-9_-][A-Za-z0-9 ._/-]*$/.test(path) && !path.split('/').includes('..')), where)
     readJson5(pack.set)
-    assert.ok(pack.set.split('\n').every((_, i) => files.has(whereIs(pack.set, i + 1).file)), where)
+    // An archive may have ./rules and on//rules in it.
+    const there = new Set([...files.keys()].map(path => path.replace(/(^|\/)\.?\/+/g, '$1')))
+    pack.set.split('\n').forEach((line, i) => assert.ok(there.has(whereIs(pack.set, i + 1).file.replace(/^.*:/, 'on/')), `${where}, ${JSON.stringify(line)}`))
     const told: Mistake[] = [], brand = pack.head.find(({ name }) => name === 'brand')
     if (brand?.value.is === 'group') readBrand(brand.value, mistake => void told.push(mistake))
   }

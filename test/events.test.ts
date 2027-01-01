@@ -132,7 +132,7 @@ test('a mistake in an event says its line and what was meant', () => {
     ['"A": { at: 1, give: 100 }', /^1: to whom\?/], ['"A": { when: { monny: 5 }, give: 1 }', /^1: nobody can ask for "monny": money\?/], ['"A": { at: 1, add: { livs: 1 } }, counters: { lives: 1 }', /^1: there is no counter "livs": lives\?/],
     ['"A": { every: 0, say: "x" }', /^1: every, in seconds, is a number from 1 to 3600/], ['"A": { at: 1, do: { spawn: "Ghost", count: 101, at: "middle", owner: "the dead" } }', /count is a whole number from 1 to 100/],
     ['"A": { at: 1, do: [{ spawn: "Ghost", at: "middle", owner: "the dead" }, { spawn: "Ghost", at: "middle", owner: "the living" }] }', /^1: there is one army/], ['"A": { at: 1, say: "{player} is here" }', /^1: \{player\} is no counter, and who is meant/],
-    ['"A": { when: { happened: "B" }, say: "x" }', /^1: there is no event "B"/], ['"A": { at: 1, do: { say: "x", to: "the killer" } }', /^1: there is a killer only/],
+    ['"A": { when: { happened: "B" }, say: "x" }', /^1: there is no event "B"/], ['"A": { at: 1, do: [{ add: { points: 1 }, for: "the dead" }, { spawn: "Ghost", at: "middle", owner: "the dead" }] }, counters: { points: { each: "player" } }', /^1: only players have points/], ['"A": { at: 1, do: [{ say: "x", to: "the dead" }, { spawn: "Ghost", at: "middle", owner: "the dead" }] }', /^1: nobody reads/], ['"A": { at: 1, do: { say: "x", to: "the killer" } }', /^1: there is a killer only/],
   ]
   for (const [events, what] of wrong) assert.match(mistakesOf(events).join('\n'), what, events)
 })

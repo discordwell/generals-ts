@@ -139,3 +139,9 @@ test('the pack on which one builds lies in it, and what is wrong there is told w
   const deep = Object.assign({}, ...Array.from({ length: 7 }, (_, i) => inside({}, 'on/'.repeat(i + 1), top))) as Record<string, string>
   assert.match(openPack(files(deep, top)).mistakes.map(({ text }) => text).join(), /4 deep at most/)
 })
+
+test('who builds on another pack and has no pack.json5 of his own is told so, and does not play that one', () => {
+  const on = Object.fromEntries([...files({ 'rules/a.json5': 'a: 1' })].map(([path, content]) => [`on/${path}`, new TextDecoder().decode(content)])), all = files(on)
+  all.delete('pack.json5')
+  assert.match(openPack(new Map([...all, ['Pack.json5', bytes(HEAD)]])).mistakes.map(({ text }) => text).join(), /there is no pack\.json5/)
+})

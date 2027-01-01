@@ -581,7 +581,8 @@ class Compiler {
     for (const { name, line, value } of deed) {
       if (!Object.hasOwn(DOES, name)) continue
       switch (name as keyof typeof DOES) {
-        case 'say': does.push(['DISPLAY_TEXT', this.said(value, me, target && !speaksOfKiller && !isKiller && whom !== 'player' ? whom : isKiller ? 'me' : null)]); break
+        case 'say': if (whom === 'army' && !isKiller) wrong(line, `nobody reads what is said to ${this.army!.name}`)
+          does.push(['DISPLAY_TEXT', this.said(value, me, target && !speaksOfKiller && !isKiller && whom !== 'player' ? whom : isKiller ? 'me' : null)]); break
         case 'give': {
           const his = sideOf(needs(name))
           if (value.is === 'number') does.push(['PLAYER_GIVE_MONEY', his, numberIn(value, [0, 1000000], name, true)])
@@ -592,6 +593,7 @@ class Compiler {
         case 'add': case 'set': for (const one of groupIn(value, name)) {
           const counter = this.counters.get(one.name) ?? wrong(one.line, `there is no counter "${one.name}"${near(one.name, this.counters.keys())}. counters: { ${one.name}: 0 } makes one`), n = numberIn(one.value, [-ENDS.counter, ENDS.counter], one.name, true)
           const its = counter.isEach ? needs(name) : me
+          if (counter.isEach && its === 'army') wrong(one.line, `only players have ${one.name}, and not ${this.army!.name}`)
           does.push(name === 'add' ? ['INCREMENT_COUNTER', n, this.counterOf(one.name, its)] : ['SET_COUNTER', this.counterOf(one.name, its), n], ...this.showing(one.name, its))
         } break
         case 'win': case 'lose': {
