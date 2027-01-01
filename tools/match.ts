@@ -113,6 +113,22 @@ if (options.hands) {
   await keyboard.press('KeyL')
   await wait(1.5)
   check(small > 0 && away === 0 && (await rows()) === Number(options.armies), `L makes the list small, puts it away, and shows all of it: ${small}, ${away}, ${await rows()} rows`)
+  // The largest fight of the three in the list
+  const fight = page.locator('.armies .fights button').first()
+  if (await fight.isVisible()) {
+    const between = (await fight.locator('b').allTextContents()).map(Number)
+    await fight.click()
+    await wait(13)
+    const met = await game.ask(numbers => numbers.map(number => {
+      const { G, NAMEKEY } = Engine, player = G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${number - 1}`)), view = G.TheTacticalView!.getPosition_void()
+      let count = 0
+      for (let it = G.TheGameLogic!.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === player && Math.hypot(it.getPosition()!.x - view.x, it.getPosition()!.y - view.y) < 600) count++
+      return count
+    }), between)
+    if (!options.blind) await game.shot(join(options.out, 'fight.png'))
+    check(met.every(count => count > 0) && (await follow.isVisible()), `a click on a fight goes there: ${between.map((number, i) => `${met[i]} of number ${number}`).join(' and ')} stand around it after 13 s`)
+  } else console.log('-   nobody fights yet: look later, as with --at 300')
+
   const last = page.locator('.armies li').last(), number = Number(await last.locator('b').textContent())
   await last.scrollIntoViewIfNeeded()
   await last.click()

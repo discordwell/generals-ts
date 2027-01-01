@@ -7,6 +7,7 @@
 //   --late N          so many are never ready: the host starts without them, or waits
 //   --gone N          so many lose their lines in the middle of the match, for 5 to 40 seconds
 //   --lead N          so many go for good after half a minute of the match, so that computers have armies and there is a war. They stay in the room
+//   --out N           so many give up one after the other in the first two minutes of a match and play others beside it with those who are out (docs/multiplayer.md, "Beside a large match"), each to its end. They are back for the next one
 //   --minutes LIST    of each match, until all of them give up, and the host is left, but for those whose armies computers lead. 0: they stay until it is over
 //   --seed N          who does what
 // It ends when so many matches are over, or the room is.
@@ -16,12 +17,12 @@ import { Dice } from '../judge/dice.ts'
 import { abreast } from '../src/net/abreast.ts'
 import { Client } from '../src/net/client.ts'
 import { HostedLine } from '../src/net/hosted.ts'
-import { ANTI_MAPHACK, type Room, SLOTS } from '../src/net/protocol.ts'
+import { ANTI_MAPHACK, GAME, ROOM_ON_MAP, type Room, SLOTS } from '../src/net/protocol.ts'
 import { codeIn } from '../src/net/words.ts'
 import { Guest } from '../src/seen/guest.ts'
 
 const { values, positionals: [link] } = parseArgs({ allowPositionals: true, options: {
-  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
+  people: { type: 'string', default: '56' }, within: { type: 'string', default: '120' }, late: { type: 'string', default: '0' }, gone: { type: 'string', default: '0' }, lead: { type: 'string', default: '0' }, out: { type: 'string', default: '0' }, minutes: { type: 'string', default: '10' }, matches: { type: 'string', default: '1' }, seed: { type: 'string', default: '1' },
 } })
 if (!link) throw new Error('usage: node tools/crowd.ts LINK [--people 56] [--within 120], see the head of this file')
 const people = Number(values.people), within = Number(values.within) * 1000, lengths = values.minutes.split(',').map(Number), matches = Number(values.matches), dice = new Dice(Number(values.seed))
@@ -57,6 +58,19 @@ class Visitor {
   private readonly isLate: boolean
   private readonly leads: boolean
   private readonly goneAt: number | null
+  /** So many milliseconds after the beginning of a match of the first room he is out. */
+  private readonly outAt: number | null
+  private readonly token = crypto.getRandomValues(new Uint8Array(16))
+  /** The room in which he is now, or beside which. */
+  private code = code
+  private isOutOf = 0
+  private asksAt = Infinity
+  private firstMap: [name: string, value: string][] = []
+  /** Matches beside the large ones, and seconds from the button to the room there */
+  beside = 0
+  asides: number[] = []
+  private pressedAt = 0
+  private backAt: number | null = null
   private client: Client | null = null
   private line: HostedLine | null = null
   private guest: Guest | null = null
@@ -90,6 +104,7 @@ class Visitor {
     this.talksAt = dice.chance(0.4) ? this.opensAt + dice.between(3000, 30_000) : null
     this.isLate = number < Number(values.late)
     this.leads = number >= people - Number(values.lead)
+    this.outAt = number < people - Number(values.lead) && number >= people - Number(values.lead) - Number(values.out) ? dice.between(20_000, 120_000) : null
     this.goneAt = !this.isLate && number < Number(values.late) + Number(values.gone) ? dice.between(60_000, 120_000) : null
   }
   private counted(): ReturnType<typeof abreast> {
@@ -103,12 +118,14 @@ class Visitor {
   step(now: number): void {
     const since = now - began
     if (since < this.opensAt) return
-    const client = this.client ??= new Client({ connect: this.counted(), code, token: crypto.getRandomValues(new Uint8Array(16)), name: this.name })
+    const client = this.client ??= new Client({ connect: this.counted(), code: this.code, token: this.token, name: this.name })
     client.step()
     for (const _ of client.events());
+    if (client.closed && this.code !== code) return this.go(code) // That room is no more.
     if (client.closed) return
     const { room } = client
     if (!room) return
+    if (this.goesBeside(client, room, now)) return
     this.room ??= (since - this.opensAt) / 1000
     if (this.talksAt !== null && since > this.talksAt) {
       this.talksAt = null
@@ -121,6 +138,59 @@ class Visitor {
     else if (client.setup && room.values.get(ANTI_MAPHACK) !== '1') this.workOut(client, now)
   }
 
+  /** To another room, with the same place in the first one. */
+  private go(to: string): void {
+    this.client!['line']?.close()
+    this.client = null
+    this.line?.close()
+    this.line = this.guest = null
+    this.match = this.seat = ''
+    this.frame = 0
+    this.hasLeft = false
+    this.code = to
+  }
+  /** What somebody does who is out: to a room beside the large match, and back when that is over and his own too. Whether he goes now */
+  private goesBeside(client: Client, room: Room, now: number): boolean {
+    if (room.main) {
+      if (this.pressedAt > 0) this.asides.push((now - this.pressedAt) / 1000)
+      this.pressedAt = 0
+      if (room.main.isPlaying) return false
+      // Some want to see the end of their own first.
+      this.backAt ??= now + (room.phase === 'room' ? 0 : dice.between(2000, 40_000))
+      if (now < this.backAt) return false
+      this.backAt = null
+      if (!room.main.isPlaying) ++this.over
+      this.ready = null
+      this.askedAt = now - began
+      client.quit()
+      this.go(room.main.code)
+      return true
+    }
+    if (this.outAt === null || room.phase === 'room') return false
+    if (this.isOutOf !== room.game && this.isInMatch && now - this.matchAt > this.outAt) {
+      this.isOutOf = room.game
+      this.firstMap = ['map', 'mapSize', 'mapCRC'].map(name => [name, room.values.get(name) ?? ''])
+      this.asksAt = now + 3000
+      if (this.line) this.line.order(this.guest?.newest ?? 0, GIVES_UP)
+      else client.send(GIVES_UP)
+    }
+    if (this.isOutOf === room.game && now > this.asksAt) {
+      this.asksAt = now + 15_000
+      this.pressedAt = now
+      client.aside = null
+      client.tell({ kind: 'aside' })
+    }
+    if (!client.aside) return false
+    if (client.aside.code === '') {
+      this.trouble.push('there is no room beside the match')
+      client.aside = null
+      return false
+    }
+    ++this.beside
+    this.go(client.aside.code)
+    return true
+  }
+
   /** What a page says of itself comes from the host's: nobody here has another game, or an older program. */
   private prepare(client: Client, room: Room, since: number): void {
     const mine = room.seats.find(({ place }) => place === room.me)!, host = room.seats.find(({ place }) => place === room.host)?.values
@@ -131,6 +201,8 @@ class Visitor {
         client.tell({ kind: 'set', place: room.me, name, value })
       }
     }
+    // Where no page hosts nobody would choose a map: it is that of the first room, on which there is place for all.
+    if (room.main && room.me === room.host && !room.values.has('mapCRC')) for (const [name, value] of [...this.firstMap, [ROOM_ON_MAP, String(SLOTS)]] as const) client.tell({ kind: 'set', place: GAME, name, value })
     if (room.me >= SLOTS || this.isLate || since < this.opensAt + this.readyAfter) return
     if (!mine.values.get('side')) client.tell({ kind: 'set', place: room.me, name: 'side', value: String(2 + this.number % 12) })
     else if (!mine.isReady && since - this.askedAt > 1500) {
@@ -209,7 +281,7 @@ class Visitor {
   private end(client: Client, now: number): void {
     this.line?.close()
     this.line = this.guest = null
-    ++this.over
+    if (!client.room?.main) ++this.over
     client.leave()
     this.ready = null
     this.askedAt = now - began + dice.between(2000, 15_000)
@@ -241,7 +313,7 @@ class Visitor {
     }
     if ((this.leads && this.frame > 900 + 6 * this.number) || (this.minutes > 0 && this.frame > this.minutes * 1800) || client.room?.phase === 'room') {
       this.hasLeft = true
-      ++this.over
+      if (!client.room?.main) ++this.over
       client.leave()
     }
   }
@@ -285,6 +357,7 @@ say(`letters or frames to each: ${spread(numbers(({ letters }) => letters), 0)},
 const silent = all.flatMap(({ name, silences }) => silences.map(it => ({ name, ...it }))).toSorted((a, b) => b.for - a.for)
 say(`longer than a second without one: ${silent.length} times${silent.length > 0 ? `, the longest: ${silent.slice(0, 5).map(it => `${it.name} ${it.for.toFixed(1)} s at ${it.at.toFixed(0)} s`).join(', ')}` : ''}`)
 const troubles = all.flatMap(({ name, trouble }) => trouble.map(what => `${name}: ${what}`))
+if (Number(values.out) > 0) say(`${numbers(({ beside }) => beside || null).length} of them have played beside it, ${all.reduce((sum, { beside }) => sum + beside, 0)} times; from the button to the room there: ${spread(all.flatMap(({ asides }) => asides))} s`)
 say(`trouble: ${troubles.length === 0 ? 'none' : `${troubles.length}, such as ${troubles.slice(0, 8).join('; ')}`}`)
 for (const visitor of all) visitor.quit()
 setTimeout(() => process.exit(), 500)
