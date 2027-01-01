@@ -19,7 +19,7 @@ EA has not endorsed and does not support this product.
 
 1. Get [this ZIP](https://github.com/discordwell/generals-ts/archive/refs/heads/download.zip) and unpack it.
 2. **Windows:** double-click `host.cmd`. **Mac and Linux:** open a terminal, type `sh` and a space, drag the file `host.sh` into the window, press Enter.
-3. It looks for your game and opens the page in your browser. Press Play Zero Hour or Play Generals.
+3. It looks for your game and opens the page in your browser. Press Play Zero Hour. (The small button below it starts the first game, Generals.)
 
 ## Play against others
 

@@ -13,7 +13,7 @@ import { largerPointers } from './largerpointers.ts'
 import { engineWorker, graphicsOf, pictureWorker, rememberBorne } from './engine.ts'
 import { button, offerLost, type Say, watchFaults } from './fault.ts'
 import { Finder } from './find.ts'
-import { type Games, missingLine, playable, replaceGames } from './folders.ts'
+import { type Games, missingLine, NAMES, ONLY_GENERALS, playable, replaceGames } from './folders.ts'
 import { bindHelp } from './help.ts'
 import { gamesOfHost, hasOwnFolder, keepOwnFolder, mapsRead, readLast, rememberMaps, rememberRead } from './hosted.ts'
 import { bindOwnFiles } from './owndialog.ts'
@@ -62,6 +62,8 @@ function show(): void {
   if (isReady && hadFocus) element(offers[0] === 'zeroHour' ? 'play' : 'first').focus() // Of whoever has no mouse.
   for (const button of area.querySelectorAll('button')) button.disabled = !canDraw
   if (!canDraw) say('This browser cannot draw the game: it has no WebGL 2.')
+  else if (isInvited && !isReady && all.length > 0) say(`This room plays ${NAMES[isLinkToGenerals() ? 'generals' : 'zeroHour']}.`)
+  else if (!isInvited && isReady && !offers.includes('zeroHour')) say(ONLY_GENERALS)
 }
 
 const area = element('area')
@@ -380,8 +382,7 @@ for (const isGenerals of [false, true]) {
 async function takeFromHost(): Promise<boolean> {
   if (hosted === null) return false
   replaceGames(games, hosted)
-  // Whoever has only the first game does not hear it each time.
-  if (hosted.zeroHour || playable(games).length === 0) say(missingLine(games))
+  say(missingLine(games))
   show()
   if (DEVELOPMENT && /^#(\{|%7B)/i.test(location.hash)) {
     const start = JSON.parse(decodeURIComponent(location.hash.slice(1))) as Partial<Start>

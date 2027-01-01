@@ -30,8 +30,10 @@
   #area.empty { display: grid; place-items: center; min-height: 11rem; outline: 2px dashed var(--edge) }
   #area.over { outline: 3px dashed var(--mark); outline-offset: .5rem }
   #area.empty.over { outline-offset: 0; background: #2b2615 }
-  #games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1rem }
+  #games { display: grid; gap: 1rem }
   #area .main { position: relative; overflow: hidden; border-radius: .5rem; font-size: 1.6rem; padding: 2.4rem 1rem }
+  #games #play:not([hidden]) + #first { justify-self: start; padding: .45rem 1.2rem; border: 1px solid var(--edge); border-radius: .25rem; background: none; color: inherit; font-size: 1rem }
+  #games #play:not([hidden]) + #first:hover { border-color: var(--ink) }
   #none { display: grid; justify-items: center; gap: 1.2rem }
   #area #choose { padding: 1.1rem 2rem; font-size: 1.2rem }
   #area[aria-busy=true] .main::after { content: ''; position: absolute; inset: auto 0 0; height: .35rem; background: linear-gradient(#1a1508, #1a1508) no-repeat 0 / 30% #1a150833; animation: way 1.2s ease-in-out infinite alternate }
@@ -111,7 +113,8 @@
   #ask .buttons > :first-child { margin: 0 }
 </style>
 <!-- 2026-12-31: the wording and the arrangement of this page, with a folder and without one, are asked for exactly as they stand here. Nothing is to be added to them. What a player has to know beside it is one line in #note, for as long as it is so.
-     2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo. -->
+     2026-12-31, later: three things alone are asked for beside that: "Find my game", in these words; "I don't have the files", in these words, with the dialog #help behind it; and the logo.
+     2027-01-01: Zero Hour is the large button, since nearly everybody plays it, and the first game a small one below it. Whoever has the first game alone is told what he can play. -->
 <main id="start">
   <!-- 2026-12-31: exactly these words, and at the top: the owner asks for them, and Electronic Arts' guidelines for mods. -->
   <p id="notice">EA has not endorsed and does not support this product.</p>

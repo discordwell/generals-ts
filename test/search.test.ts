@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { findGames, type GameFile, missingLine, playable } from '../src/browser/page/folders.ts'
+import { findGames, type GameFile, missingLine, ONLY_GENERALS, playable } from '../src/browser/page/folders.ts'
 import { type Entry, search, searchList } from '../src/browser/page/search.ts'
 
 const ZERO_HOUR = ['INIZH.big', 'WindowZH.big', 'W3DZH.big', 'TexturesZH.big', 'TerrainZH.big', 'MapsZH.big', 'GensecZH.big', 'MusicZH.big']
@@ -75,7 +75,7 @@ test('a million files without the second game: all are looked through, and the p
   const { found } = await look(entry)
   clearInterval(clock)
   console.log(`${seen.listed.length} folders in ${Math.round(performance.now() - began)} ms, never longer than ${Math.round(longest)} ms at a time`)
-  assert.equal(missingLine(findGames(found)), 'Missing: Zero Hour')
+  assert.equal(missingLine(findGames(found)), ONLY_GENERALS)
   assert.equal(read.length, GENERALS.length)
   assert.equal(seen.listed.length, 2 + 2 + 11111) // The disk, Games, Generals once more to read it, and all below Stuff.
   assert.ok(!seen.listed.some(path => /\.git|\.app/.test(path)))

@@ -79,8 +79,12 @@ export function addGames(games: Games, found: Games): void {
   for (const game of GAMES) if (lack(game, found[game]) < lack(game, games[game])) games[game] = found[game]
 }
 
+/** 2027-01-01: asked for: what one can play with the first game alone, and that multiplayer wants Zero Hour. */
+export const ONLY_GENERALS = 'Only Generals is here. You can play its missions and skirmishes. Multiplayer needs Zero Hour.'
+
 /** One line that names what is not there, or nothing. */
 export function missingLine(games: Games): string {
+  if (games.zeroHour === null && playable(games).length > 0) return ONLY_GENERALS
   const names = games.zeroHour === null && games.generals === null ? [] : GAMES.flatMap(game => (games[game] ? missingArchives(game, games[game]) : [NAMES[game]]))
   return names.length === 0 ? '' : `Missing: ${inShort(names)}`
 }

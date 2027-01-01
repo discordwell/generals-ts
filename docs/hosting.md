@@ -9,7 +9,7 @@ Node.js 22 or later is missing the start file fetches it from nodejs.org into th
 
 Tried on Linux without Node.js, and an earlier version on a Mac. On Windows itself nobody has tried it yet: `host.cmd` runs under Wine, from a folder with blanks, brackets and other letters in its name, with a stand-in for Windows' own `certutil`, and without its firewall and its warning.
 
-It looks for the game by itself and opens the page with "Play Zero Hour" and "Play Generals": [The game's files](#the-games-files).
+It looks for the game by itself and opens the page with "Play Zero Hour", and a small "Play Generals" below it: [The game's files](#the-games-files).
 
 The first room is there from the start. It is the host's as soon as he comes, whoever came before him, and its link is good until the program ends. The key 1 goes into it. The host plays at `localhost`, and "Copy link" in the room gives the link for the others.
 
