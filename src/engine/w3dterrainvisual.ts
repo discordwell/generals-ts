@@ -22,7 +22,7 @@
 // Seismic simulations are not compiled (DO_SEISMIC_SIMULATIONS), so the ground that is drawn is the one that the logic goes by.
 
 import {
-  CachedFileInputStream, G, GeometryType, HeightMapRenderObjClass, LightClass, LightClass_LightType, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PickType,
+  CachedFileInputStream, G, GeometryType, HeightMapRenderObjClass, LOAD_PROGRESS_GROUND_READ, LightClass, LightClass_LightType, MapObject, Matrix3D, ModelConditionFlagType, ModelConditionFlags, PickType,
   RGBColor, REAL_TO_INT, TerrainTracksRenderObjClassSystem, TerrainVisual, TerrainVisual_NumSkyboxTextures, TheKey_lightAmbientColor, TheKey_lightDiffuseColor,
   TheKey_lightHeightAboveTerrain, TheKey_lightInnerRadius, TheKey_lightOuterRadius, TheKey_objectRadius, TheKey_scorchType, TimeOfDay, Vector3, W3DDisplay, W3DShadowManager,
   W3DSmudgeManager, WaterRenderObjClass, Weather, WorldHeightMap, XferMode, ref, type BaseHeightMapRenderObjClass, type Coord3D, type Drawable, type GeometryInfo, type ICoord2D,
@@ -188,6 +188,8 @@ export class W3DTerrainVisual extends TerrainVisual {
         }
       }
     }
+
+    G.TheGameLogic?.updateLoadProgress(LOAD_PROGRESS_GROUND_READ)
 
     // apply the heightmap to the terrain render object
     this.m_terrainRenderObject.initHeightData(this.m_logicHeightMap.getDrawWidth(), this.m_logicHeightMap.getDrawHeight(), this.m_logicHeightMap, m_3DScene ? m_3DScene.createLightsIterator() : null)

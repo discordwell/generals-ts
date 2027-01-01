@@ -19,7 +19,7 @@
 // Translated to TypeScript and changed: W3DTerrainLogic.h and W3DTerrainLogic.cpp.
 
 import {
-  type Bridge, CachedFileInputStream, Coord3D, G, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, PathfindLayerEnum, type Region3D, TerrainLogic, WorldHeightMap, type Xfer, ref,
+  type Bridge, CachedFileInputStream, Coord3D, G, LOAD_PROGRESS_MAP_READ, MAP_HEIGHT_SCALE, MAP_XY_FACTOR, PathfindLayerEnum, type Region3D, TerrainLogic, WorldHeightMap, type Xfer, ref,
 } from './all.ts'
 
 const fround = Math.fround
@@ -95,6 +95,8 @@ export class W3DTerrainLogic extends TerrainLogic {
     this.m_mapMaxZ = fround(maxHt * MAP_HEIGHT_SCALE)
     // release temporary object used for loading height values
     terrainHeightMap.Release_Ref()
+
+    if (!query) G.TheGameLogic?.updateLoadProgress(LOAD_PROGRESS_MAP_READ)
 
     // Note - It is very important that this get called AFTER the map is read in.  jba.
     // enhancing functionality

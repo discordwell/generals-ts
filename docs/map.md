@@ -69,7 +69,7 @@ engine's worker draws by itself.
 With more than 30 pictures a second, `FramePacer` (`framepacer.ts`) puts pictures between two frames of the logic. The logic does not notice.
 What else a player of today expects beside the original, such as a higher camera on wide screens, texts that stay in their windows, windows that are no wider than 16:9 and a few more keys, is in `comfort.ts`. It is off until the page's settings switch it on, so every comparison sees the original.
 
-The original reads the models of a kind of object when the first one is made, and the picture stands still for that long. Here `readahead.ts` reads them in the loading screen and in the time that is left between two frames.
+The original reads the models of a kind of object when the first one is made, and the picture stands still for that long. Here `readahead.ts` reads them in the menu, in the loading screen and in the time that is left between two frames: [loading.md](loading.md).
 Which frames take long all the same, and why, say `node judge/port.ts ... --speed 1000 --slow 16` for the logic and `node tools/drawing.ts ... --whole --slow 16` for a round with its picture.
 
 A game says by which rules it is played. Beside the original's there are those for large battles: [large-battles.md](large-battles.md). With both it can have rules that players agree on: [pro-rules.md](pro-rules.md).
@@ -115,4 +115,5 @@ What the browser does not keep, because it has no storage or no room, `page/ownf
 - [repairs.md](repairs.md): faults of the original that are repaired. [large-battles.md](large-battles.md) and [pro-rules.md](pro-rules.md): what is ours in the rules.
 - [two-threads.md](two-threads.md), [rust.md](rust.md), [fast-order.md](fast-order.md), [rust-draw.md](rust-draw.md): the picture in a worker of its own, and the engine in Rust, with who acts when in it.
 - [many-players.md](many-players.md): what Beyond All Reason does for very many players, and what of it we take.
+- [loading.md](loading.md): from the click to the first picture, what is done when, and what it costs.
 - [better-graphics.md](better-graphics.md) and [enlarged-pictures.md](enlarged-pictures.md): what "Graphics: Enhanced" shows, and how the set of larger pictures for it is made.
