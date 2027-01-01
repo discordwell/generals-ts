@@ -24,7 +24,7 @@
 //   --everything      no battle but each building, unit and upgrade of an army once, by its button, with money for nothing: what does not come he names
 //   --tour            no battle but the ways between games: restart, the reports of the players, save, quit, options, load from the main menu, the last recording
 //   --every 20        draws every 20th picture only, goes as fast as it can and stands still while the robot thinks. 0 plays with the clock
-//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, often (each fifty seconds of the game, now at home and now where the army is), quit-menu, options, save, loaded, away, won, lost, score, fault
+//   --shots LIST      pictures of these moments of each game, in --out .audit/robot: menu, start, middle, often (each fifty seconds of the game, now at home and now where the fight is), quit-menu, options, save, loaded, away, won, lost, score, fault
 //   --pictures 60     pictures a second, with --every 0
 //   --keep            with --rust: keeps each game as NAME.game in --out. rust/x run line again FILE plays it once more without a page. A saved game that does not load is kept too, and --everything leaves one
 //   --blind           draws nothing (--idle-card of tools/play.ts): several times as fast where there is no graphics card, and without pictures
@@ -968,7 +968,8 @@ export class Robot {
         if (still.length > 0) this.say(`have something to do and have stood for a minute: ${still.map(({ id, name, x, y }) => `${name} ${id} at ${Math.round(x)},${Math.round(y)}`).join('; ')}`)
         await this.checkTexts()
         if (options.shots.split(',').includes('often')) {
-          const place = (isOften = !isOften) ? this.army(now)[0] : undefined
+          const toFoe = (it: Thing): number => Math.min(...now.enemies.map(foe => distance(foe, it)))
+          const place = (isOften = !isOften) ? this.army(now).toSorted((a, b) => toFoe(a) - toFoe(b))[0] : undefined // whoever is in the fight
           await this.bring((place ?? home).x, (place ?? home).y)
           await this.shot('often')
         }
