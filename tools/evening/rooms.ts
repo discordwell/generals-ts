@@ -1,8 +1,8 @@
 // The rooms of an evening for many, as on a rented machine (tools/evening.ts --rooms server): the relay with the page, and beside it the program that plays the match for all (docs/hosted.md). One version of it, without the door of tools/relay.ts before it.
 //
-//   node tools/evening/rooms.ts PAGE PORT FOLDER MACHINES KEY [second=https://B] [first=https://A] [files=ADDRESS]
+//   node tools/evening/rooms.ts PAGE PORT FOLDER MACHINES KEY [second=https://B] [first=https://A] [own=https://A] [name=https://NAME] [files=ADDRESS]
 //
-// `second` and `first` are those of tools/relay.ts, for two that stand by for each other. `files`: where a page on this very machine gets the game.
+// `second`, `first`, `own` and `name` are those of tools/relay.ts. `files`: where a page on this very machine gets the game.
 
 import { readFileSync } from 'node:fs'
 import { PlayingMachines } from '../relay/machines.ts'
@@ -10,8 +10,8 @@ import { HAS_MACHINES, Page, relayServer } from '../relay/server.ts'
 import { Disk } from '../relay/shelf.ts'
 
 const [dist, port, folder, machines, keyFile, ...words] = process.argv.slice(2) as [string, string, string, string, string, ...string[]], SIGN = 'go', key = readFileSync(keyFile, 'utf8').trim()
-const { first, second, files } = Object.fromEntries(words.map(word => [word.split('=')[0], word.slice(word.indexOf('=') + 1)])) as { first?: string; second?: string; files?: string }
-const page = new Page(dist, SIGN, HAS_MACHINES, '', second), { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList: true, ...(first && { first }) })
+const { first, second, own, name, files } = Object.fromEntries(words.map(word => [word.split('=')[0], word.slice(word.indexOf('=') + 1)])) as { [word: string]: string | undefined }
+const page = new Page(dist, SIGN, HAS_MACHINES, '', { second, own, name }), { server, rooms } = relayServer(page, { sign: SIGN, isProxied: true, hasList: true, pages: [first, name].filter(page => page !== undefined) })
 if (files) page.beside = files
 rooms.letPlay(new PlayingMachines(machines, key))
 if (second) void rooms.keepAsFirst(new Disk(folder), second, key)

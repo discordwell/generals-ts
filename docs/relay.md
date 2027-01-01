@@ -34,6 +34,14 @@ node tools/relay.ts update            gets the newest version whose page is buil
   All that A writes down of its rooms goes to B as well ([tools/relay/twin.ts](../tools/relay/twin.ts)). A page of A knows B, and when nothing has come from A for three seconds it knocks there too. B lets nobody in as long as A says that its people are there. When A is silent, or has lost them itself, as when only the web server before it is dead, the rooms stand again at B as soon as more than half of those who were in them have knocked,
   or one of them after 20 seconds: with three players the game went on after some 4 seconds. An A that comes again asks B first and gives way. Whoever loads his page anew meanwhile gets it from his own browser ([tools/relay/keeper.js](../tools/relay/keeper.js)), at the same address and with all that he had chosen, and what it lacks from B. That needs `https`.
   Whoever opens the link for the first time needs one with the address of B, and "Copy link" gives that then. Where the address of A is a name that you can lead to another machine, lead it to B, whose web server has to know it too: B answers to any name, and the old links are good again. Machines that play matches with Anti-maphack are named to both relays, with the same key.
+- **A name that only leads to the relay.** People may come by a name whose web server stands on another machine and passes everything on, for one evening or for good. Each order would take that longer way, and when that server dies so would all games. So the relay can be told both addresses:
+
+  ```
+  node tools/relay.ts 8080 --proxy --own=https://A --name=https://NAME
+  ```
+
+  The page comes from NAME and opens its lines at A, and the links that are given away have NAME. When the server of the name dies in a match nobody notices, and whoever loads his page anew then gets it from his own browser and from A. Who does not get to A plays by way of NAME. Two relays both get `--name`, and each its own address as `--own`.
+  The certificate of A is its own matter, and the server of the name may send either of the two as `Host`.
 - **One relay in a clone at a time**: a second one ends at once and says so. It hears of updates at a socket in `/run/user`, or in `build/relay` where there is no such folder, and makes that anew when it is lost.
   An `update` that finds a relay which does not answer changes nothing and ends with an error.
 - **The log** is `build/relay/log`, one line an hour: rooms, players, watchers, processor, memory, megabytes. No names, no addresses, no codes of rooms. It keeps the last megabyte or two. `/health` says the same at any moment.

@@ -427,6 +427,7 @@ function besideMatch(guest: GuestMatch): void {
 function openLines(rooms: Rooms): void {
   const { address, token, hasList, loads, fell } = rooms
   hasMachines = rooms.hasMachines
+  hasSecond = rooms.second !== ''
   LANRoomFile.main = rooms.main
   LANRoomFile.pack = packs.ofRoom
   LANRoomFile.packMap = map => packMap(kept, map)
@@ -445,7 +446,7 @@ function openLines(rooms: Rooms): void {
   const lineOf = (code: string): string => (code === '' ? address : address.replace(/\/\w\w\/line$/, `/${code.slice(0, 2)}/line`))
   program.comesBack = () => G.TheLAN !== null
   program.onWait = is => link.send('waits', is)
-  const waysTo = (code: string): string[] => [lineOf(code), ...(rooms.second ? [rooms.second.replace(/^http/, 'ws') + new URL(lineOf(code)).pathname] : [])]
+  const waysTo = (code: string): string[] => [lineOf(code), ...[rooms.second, rooms.detour].filter(Boolean).map(origin => origin.replace(/^http/, 'ws') + new URL(lineOf(code)).pathname)]
   LANRoomFile.enter = (code, name) => new Client({ connect: (ways = new Ways(waysTo(code).map(abreast))).connect, code, token, name, loads, onFrames: runDue, hasStates: Engine.PlayedBy.engine !== '', fell })
   LANRoomFile.showMatch = ({ match, ticket }, room) => {
     const running = engine!, usual = guest ? guest.before : running.m_logicElsewhere
@@ -469,6 +470,7 @@ function openLines(rooms: Rooms): void {
 const manySeats = new ManySeats(link)
 const packs = new PackSeat(link)
 let hasMachines = false
+let hasSecond = false
 let ways: Ways | null = null
 /** So many frames behind the others is worth a bar. */
 const BEHIND = 90
@@ -483,7 +485,7 @@ function tellRoom(): void {
   isBehind = isPlaying && progress!.closed - progress!.ran > (isBehind ? BEHIND / 3 : BEHIND)
   const isBeside = room?.main != null
   const now: InRoom = {
-    code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
+    code: room?.main?.code ?? room?.code ?? '', isBeside, isAtSecond: hasSecond && ways?.at === 1, isPlaying, delay: Math.round((delay ?? 0) / 5) * 5,
     watch: room ? room.watch : 0, wait: room?.wait ?? null, players: room?.seats.filter(({ place, kind }) => place < SLOTS && kind === 'player').length ?? 0, isHost: room != null && room.me === room.host, notReady: room && !isPlaying ? G.TheLAN!.getNotReady() : [], canEnd: isPlaying && room != null && room.phase !== 'room' && G.TheLAN!.mayRule(),
     isListed: room && !isBeside && LANRoomFile.look ? G.TheLAN!.isListed() : null, isHosted: room && !isBeside && (hasMachines || G.TheLAN!.isHosted()) ? G.TheLAN!.isHosted() : null,
     isMany: G.TheLAN?.isMany() ?? false, canHaveMany: room != null && !isBeside && room.me === room.host && room.phase === 'room' && !isPlaying && !RTS.GENERALS && !G.TheLAN!.isMany() && (LANRoomFile.hasRoomForMany || G.TheLAN!.isHosted()),

@@ -35,8 +35,8 @@ export interface RoomsOptions {
   isNear?: (request: IncomingMessage) => boolean
   /** Whether there is a list of the rooms whose hosts want to be found. */
   hasList?: boolean
-  /** Pages of this address may come too, as https://... */
-  first?: string
+  /** Pages of these addresses may come too, as https://... */
+  pages?: readonly string[]
   /** Hears of the rooms in it, for other processes that hand out the same page. */
   tell?: ((rooms: Told[]) => void) | null
 }
@@ -74,20 +74,20 @@ export class Rooms {
   private readonly lines = new Set<WebSocketLine>()
   private readonly bundles = new Bundles()
   private machines: PlayingMachines | null = null
-  private readonly first: string | undefined
+  private readonly pages: readonly string[]
   private second: Second | null = null
   private beside: First | null = null
   /** Of the relay. The lines have that of the machine: after a sleep those are dead on which nothing has come. */
   private readonly now = awakeClock()
 
-  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, first, tell = null }: RoomsOptions = {}) {
+  constructor({ sign = '', addressOf = ({ socket }) => socket.remoteAddress ?? '', isOwner = () => false, isNear = isOwner, hasList = true, pages = [], tell = null }: RoomsOptions = {}) {
     const relay = this.relay = new Relay(randomBytes, {}, sign)
     this.listing = hasList ? new Listing(() => relay.listed, tell) : null
     this.path = sign && `/${sign}`
     this.addressOf = addressOf
     this.isOwner = isOwner
     this.isNear = isNear
-    this.first = first
+    this.pages = pages
     this.step()
     let before = performance.eventLoopUtilization()
     setInterval(() => {
@@ -153,7 +153,7 @@ export class Rooms {
     server.on('upgrade', (request: IncomingMessage, socket: Socket, head: Buffer) => {
       const { origin, host } = request.headers
       // Only the page of this server: others could send their visitors here.
-      const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || origin === this.first
+      const isOurs = origin === undefined || origin.replace(/^https?:\/\//, '') === host || this.pages.includes(origin)
       const [path, isLook, isTwin, isMachine, own] = /^(?:\/[a-z0-9]+)?\/(?:line(?:\/[0-9a-f]{33})?|play\/.*|(rooms)|(twin)|(machine)(?:\/([0-9a-f]{32}))?)$/.exec(request.url!) ?? [null], isMatch = path?.includes('/play/')
       const number = own ?? undefined
       const status = !isUpgrade(request) || path === null ? '400 Bad Request' : (isLook && !this.listing) || (isTwin && !this.second) || (isMachine && !this.machines?.expects(number)) ? '404 Not Found' : !isOurs ? '403 Forbidden' : number || comes(request) ? null : '429 Too Many Requests'

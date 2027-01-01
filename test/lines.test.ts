@@ -124,10 +124,10 @@ test('a line that answers and takes nothing is given up, and until then little w
 })
 
 test('a page of somebody else gets no line, also not one that a visitor of his has opened on the machine of the host', async context => {
-  const { say } = await begin(context, { first: 'https://first.example.org' })
+  const { say } = await begin(context, { pages: ['https://first.example.org'] })
   const from = async (host: string, origin: string): Promise<string> => (await say(lineWith(`host: ${host}`, `origin: ${origin}`))).status
   assert.deepEqual([await from('localhost:8080', 'http://localhost:8080'), await from('play.example.org', 'https://play.example.org')], ['101', '101'])
   for (const origin of ['https://other.example.org', 'http://localhost:3000', 'null', 'https://localhost:8080.example.org']) assert.equal(await from('localhost:8080', origin), '403', origin)
-  // That of the relay for which this one stands by may come, and no other.
+  // That of the relay for which this one stands by may come, or of the name that leads here, and no other.
   assert.deepEqual([await from('second.example.org', 'https://first.example.org'), await from('second.example.org', 'http://first.example.org')], ['101', '403'])
 })

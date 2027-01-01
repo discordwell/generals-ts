@@ -1,9 +1,10 @@
-// Runs in the browser of each player beside the page, where a second relay stands by (twin.ts), and only there. When the first one is dead the page can still be loaded anew, at its old address, with all that the browser keeps for that:
-// the folder of the game, the seat in the room, the settings. The start page comes out of what was kept, and files that the browser has not got yet come from the second relay, which has the same ones.
+// Runs in the browser of each player beside the page, where that can be had from more than one address, and only there: a second relay stands by (twin.ts), or the page has come by a name that leads to the relay (--own in tools/relay.ts).
+// When the address of the page is dead it can still be loaded anew there, with all that the browser keeps for that address: the folder of the game, the seat in the room, the settings. The start page comes out of what was kept, and files
+// that the browser has not got yet come from the others, which have the same ones.
 //
-// It asks the first relay before it takes anything of that, so nobody gets an older page as long as that one lives.
+// It asks the page's own address before it takes anything of that, so nobody gets an older page as long as that one lives.
 
-const SECOND = '%SECOND%', KEPT = 'start page'
+const OTHERS = '%OTHERS%'.split(' ').filter(address => address !== self.location.origin), KEPT = 'start page'
 /** Milliseconds. A file may take its time, but something of it has to come. */
 const PATIENCE = 5000
 
@@ -28,16 +29,17 @@ async function keep(answer) {
 async function start(request) {
   const answer = await inTime(request)
   if (!answer) return (await kept()) ?? Response.error()
-  // No second one stands by any more: this has done its work.
-  if (answer.ok && !answer.headers.get('content-security-policy')?.includes(SECOND)) await Promise.all([caches.delete(KEPT), self.registration.unregister()])
+  // There are no others any more: this has done its work.
+  if (answer.ok && !OTHERS.every(address => answer.headers.get('content-security-policy')?.includes(address))) await Promise.all([caches.delete(KEPT), self.registration.unregister()])
   else await keep(answer.clone())
   return answer
 }
 async function file(request, { pathname, search }) {
   const answer = await inTime(request)
   if (answer) return answer
-  const other = await inTime(`${SECOND}${pathname}${search}`, { credentials: 'omit' })
-  if (!other) return fetch(request) // Both are slow, or this machine has lost its line: as without this.
+  let other = null
+  for (const address of OTHERS) other ??= await inTime(`${address}${pathname}${search}`, { credentials: 'omit' })
+  if (!other) return fetch(request) // All are slow, or this machine has lost its line: as without this.
   const headers = new Headers(other.headers), policy = (await kept())?.headers.get('content-security-policy')
   // It has been unpacked already. And what a worker may ask is what this page may ask.
   for (const name of ['content-encoding', 'content-length']) headers.delete(name)

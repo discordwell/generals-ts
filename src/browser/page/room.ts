@@ -26,6 +26,8 @@ export interface Rooms {
   address: string
   /** Where another relay stands by, which goes on with the rooms when this one is dead (tools/relay/twin.ts): https://... or ''. */
   second: string
+  /** Where the page has come from, when the relay has told it another address for its lines: the way round, for whoever does not get there. Else ''. */
+  detour: string
   /** Of the link with which this page was opened, or ''. */
   code: string
   /** The first room, when that one is beside it (src/net/beside.ts). Else ''. */
@@ -146,7 +148,10 @@ export async function lastRoom(): Promise<string> {
   return token === undefined || await isHeld(token) ? '' : last
 }
 
-const SECOND = RELAY ? document.querySelector<HTMLMetaElement>('meta[name=second]')?.content ?? '' : ''
+/** What the relay has written into the head of its page, as https://name (tools/relay/server.ts): another relay that stands by, its own address where the page may have come by another name, and that name. */
+const told = (what: string): string => (RELAY ? document.querySelector<HTMLMetaElement>(`meta[name=${what}]`)?.content ?? '' : '')
+const SECOND = told('second'), NAME = told('name')
+export const DIRECT = told('own')
 /** The room has gone on there. */
 let isAtSecond = false
 
@@ -157,7 +162,8 @@ export async function openRooms(fell: Rooms['fell'] = null): Promise<Rooms | nul
   const code = codeOfLink(), side = besideOf(code)
   const hex = await ownWord()
   ofTab.set('seat', hex)
-  return { address: new URL('line', import.meta.url).href.replace(/^http/, 'ws'), second: SECOND, code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
+  const line = new URL('line', import.meta.url)
+  return { address: new URL(line.pathname, DIRECT || line).href.replace(/^http/, 'ws'), second: SECOND, detour: DIRECT && DIRECT !== line.origin ? line.origin : '', code: side || code, main: side && code, token: Uint8Array.from(hex.match(/../g)!, byte => parseInt(byte, 16)), keepsRecordings: document.querySelector('meta[name=recordings]') !== null, hasList: document.querySelector('meta[name=no-list]') === null, hasMachines: document.querySelector('meta[name=machines]') !== null, loads: speedOfPage(), fell }
 }
 
 /** So many slow players have a line of their own, or with many of them the bar covers the game. */
@@ -277,7 +283,7 @@ function waitChoice(change: (wait: Waiting | null) => void): { element: HTMLElem
 export async function linkForOthers(): Promise<string> {
   const { origin, hostname, search, hash } = location
   const answer = hostname === 'localhost' && await fetch(new URL('link.txt', import.meta.url))
-  return `${answer && answer.ok ? await answer.text() : isAtSecond ? SECOND : origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
+  return `${answer && answer.ok ? await answer.text() : isAtSecond ? SECOND : NAME || origin}/${codeOfLink()}${wordForOthers(new URLSearchParams(search))}${hash}`
 }
 
 /** Of a text that is there, or on its way: Safari wants to be asked before the first wait. */

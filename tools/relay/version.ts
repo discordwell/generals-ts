@@ -33,11 +33,11 @@ function originIn(words: readonly string[], word: string): string {
   return address ? new URL(address).origin : ''
 }
 function serve(sign: string, shelf: string, words: readonly string[]): void {
-  const isProxied = words.includes('--proxy'), hasList = !words.includes('--no-list'), first = originIn(words, '--first='), second = originIn(words, '--second='), { MACHINES_KEY: key = '' } = process.env
+  const isProxied = words.includes('--proxy'), hasList = !words.includes('--no-list'), [first, second, own, name] = ['--first=', '--second=', '--own=', '--name='].map(word => originIn(words, word)) as [string, string, string, string], { MACHINES_KEY: key = '' } = process.env
   const say = (message: FromVersion): void => void process.send!(message)
   const machines = namedMachines(), { REFEREE: referee } = process.env
-  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, '', second)
-  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, first, tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
+  const page = new Page(dist, sign, `${hasList ? '' : NO_LIST}${machines ? HAS_MACHINES : ''}`, '', { second, own, name })
+  const { server, rooms } = relayServer(page, { sign, isProxied, hasList, pages: [first, name].filter(Boolean), tell: rooms => say({ kind: 'rooms', rooms }), tellShared: why => say({ kind: 'shared', why }) })
   const { relay } = rooms
   if (machines) rooms.letPlay(machines)
   if (referee) rooms.letJudge(new NativeReferees(Number(referee)))
@@ -55,7 +55,8 @@ function serve(sign: string, shelf: string, words: readonly string[]): void {
   else if (disk) sayStanding(first ? rooms.keepAsSecond(disk, key) : rooms.keepIn(disk))
   // It never listens itself, and only this makes it look for requests that do not end.
   server.emit('listening')
-  process.on('disconnect', exit)
+  // Not by process.exit: one whose threads had much to do stayed for good at that, with 2 GB. All that it has to keep is on the disk.
+  process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'))
   // A fault with one player must not end the games of all others.
   process.on('uncaughtException', console.error)
   process.on('message', (message: ToVersion, socket?: Socket) => {
