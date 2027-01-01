@@ -661,12 +661,15 @@ impl RailroadBehavior {
         let least = perStep(w, 0.05);
         delta.z = w.real(least, speed / 10.0);
         delta = Coord3D { x: delta.x * dot, y: delta.y * dot, z: delta.z * dot };
-        let tooFast = perStep(w, 5.0);
+        let (tooFast, isExact) = (perStep(w, 5.0), w.isExact());
         let physics = &mut w[theirPhys];
         // This is a special check so that it wont hurl infantry clear across the map!
         if !(victimIsInfantry && physics.getVelocityMagnitude() > tooFast) {
             physics.m_vel += delta;
-            physics.m_velMag = INVALID_VEL_MAG
+            // A fault of the original, kept by its rules: the question above has made him remember how fast he was, and the push does not change that. Whoever dies of it is slowed down from there.
+            if !isExact {
+                physics.m_velMag = INVALID_VEL_MAG
+            }
         }
         for flag in [
             PhysicsBehavior_PhysicsFlagsType::ALLOW_TO_FALL,
