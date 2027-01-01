@@ -9,6 +9,7 @@ pub mod enhance_drive;
 pub mod enhance_effects;
 pub mod enhance_fewer;
 pub mod enhance_grass;
+pub mod enhance_green;
 pub mod enhance_ground;
 pub mod enhance_holes;
 pub mod enhance_lain;

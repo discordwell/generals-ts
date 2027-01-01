@@ -1,5 +1,6 @@
 // The crate in a page or a worker: a canvas, and what is drawn on it.
 
+import { GroundPart } from '../engine/crate.ts'
 import { glImports } from './gl.ts'
 import { systemFor } from './system.ts'
 
@@ -18,6 +19,7 @@ interface Exports {
   set_weather(): number
   set_ground(): number
   set_trees(): number
+  set_tree_skin(texture: number): void
   set_shadows(way: number): void
   set_enhance(number: number, strength: number): void
   prepare(number: number): number
@@ -122,6 +124,7 @@ export class Drawing {
   /** One of the functions of rust/drawpage by its name, with what it takes as bytes. */
   tell(name: 'add_model' | 'add_animation' | 'add_skin' | 'set_weather' | 'set_ground' | 'set_shadows' | 'take_frame' | 'take_effects' | 'set_trees' | 'tell_puff' | 'set_relief' | 'add_tracks', number: number, bytes: Uint8Array): void {
     this.put(bytes)
+    if (name === 'set_trees') this.areTreesNew = true
     const answer = (this.crate[name] as (number: number) => number | undefined)(number)
     if (answer !== undefined && (name.startsWith('add_') && name !== 'add_tracks' ? answer < 0 : !answer)) throw new Error(`The crate does not take it: ${name}`)
   }
@@ -234,11 +237,25 @@ export class Drawing {
   drawPart(part: number, kept: number): void { this.crate.draw_part(part, kept) }
   /** A part of the ground or what stands on it (GroundPart of src/engine/crate.ts), with the states and textures of whoever asks: `Turn` of ground.rs, and its numbers. */
   drawGround(part: number, turn: Float32Array, numbers: Float32Array, phase: number): void {
+    if (part === GroundPart.TREES) this.lookForTrees()
     new Uint32Array(turn.buffer, turn.byteOffset)[37] = numbers.length
     turn[38] = phase
     this.put(turn, numbers)
     this.crate.draw_ground(part)
   }
+  /** The picture of the trees, as it is bound where they are drawn: with it they throw their shade before the next picture (enhance_green.rs). */
+  private lookForTrees(): void {
+    const { gl } = this
+    gl.activeTexture(gl.TEXTURE0)
+    const skin = gl.getParameter(gl.TEXTURE_BINDING_2D) as WebGLTexture | null
+    if (!skin || (skin === this.treeSkin && !this.areTreesNew)) return
+    this.treeSkin = skin
+    this.areTreesNew = false
+    this.borrowed.add(skin)
+    this.crate.set_tree_skin(this.numberOf(skin))
+  }
+  private treeSkin: WebGLTexture | null = null
+  private areTreesNew = true
   /** Tracks of vehicles are pressed into the ground of the picture that comes next: before anything of it is drawn, since a card that draws in tiles should not leave it again. enhance_tracks.rs */
   pressTracks(view: Float32Array): void {
     this.put(view)

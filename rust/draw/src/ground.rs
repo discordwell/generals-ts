@@ -27,6 +27,7 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 
 use crate::enhance::{Enhance, Without};
+use crate::enhance_green;
 use crate::enhance_ground::{self, Dust, Own};
 use crate::enhance_holes::{self, Hole, Holes};
 use crate::enhance_light::{self, FINE};
@@ -170,7 +171,7 @@ impl Plain for Turn {}
 struct Program {
     number: u32,
     /// Of `Said`, of the lights, of the suns in enhance_light.rs, of the sun in enhance_ground.rs and of `winter` in enhance_snow.rs, of the suns in clear air, of `lively` in enhance_ground.rs, and of the ways to the tracks in enhance_tracks.rs and to the holes in enhance_holes.rs
-    places: [i32; 9],
+    places: [i32; 10],
 }
 
 /// What a program is told: `said` in the shader
@@ -252,6 +253,8 @@ pub struct Ground {
     pub holes: Holes,
     /// The picture of those in sight
     pub hollow: Pressed,
+    /// What the trees in this picture throw onto the ground: enhance_green.rs
+    pub grown: Pressed,
     /// Those that have just happened, until somebody has thrown up what flies
     pub blasts: Vec<Hole>,
     /// What lies on this map has not been looked at yet.
@@ -366,6 +369,7 @@ impl Ground {
             winter,
             holes,
             hollow: Pressed::default(),
+            grown: Pressed::default(),
             blasts: Vec::new(),
             is_unknown: true,
         })
@@ -832,6 +836,8 @@ impl Ground {
             self.own.bind();
             gl::active_texture(gl::TEXTURE0 + enhance_holes::UNIT);
             gl::bind_texture(gl::TEXTURE_2D, self.hollow.texture);
+            gl::active_texture(gl::TEXTURE0 + enhance_green::UNIT);
+            gl::bind_texture(gl::TEXTURE_2D, self.grown.texture);
             gl::active_texture(gl::TEXTURE0 + enhance_shore::UNIT);
             gl::bind_texture(gl::TEXTURE_2D, self.shore);
         }
@@ -888,6 +894,13 @@ impl Ground {
             if program.places[8] >= 0 {
                 let [across, up, [x, y, z, _]] = self.hollow.way;
                 gl::uniform4fv(program.places[8], &[across, up, [x, y, z, (self.hollow.texture != 0) as u32 as f32]]);
+            }
+            if program.places[9] >= 0 {
+                let [across, up, [x, y, z, _]] = self.grown.way;
+                gl::uniform4fv(
+                    program.places[9],
+                    &[across, up, [x, y, z, (self.grown.texture != 0) as u32 as f32], enhance_green::said(&self.own, enhance.lively)],
+                );
             }
             if !lights.is_empty() && program.places[1] >= 0 {
                 let lights: Vec<[f32; 4]> = lights
@@ -996,13 +1009,14 @@ pub(crate) const CORNERS: u32 = 4;
 pub(crate) const CELLS_UNIT: u32 = 5;
 const STRETCHED_UNIT: u32 = 6;
 /// Where the pictures of the ground's program lie that are not the tape's, which has 0 to 3. More stand in `Own::UNITS`.
-const OURS: [(&str, u32); 6] = [
+const OURS: [(&str, u32); 7] = [
     ("corners", CORNERS),
     ("cells", CELLS_UNIT),
     ("stretched", STRETCHED_UNIT),
     ("lies", enhance_snow::LIES),
     ("holes", enhance_holes::UNIT),
     ("shore", enhance_shore::UNIT),
+    ("grown", enhance_green::UNIT),
 ];
 
 /// `cuts`: into so many each cell is cut each way
@@ -1045,7 +1059,7 @@ fn build(part: Part, thrown: u32, cuts: u32, is_fine: bool, is_own: bool) -> Pro
     }
     Program {
         number,
-        places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay", "holesWay"].map(|name| gl::uniform(number, name)),
+        places: ["said", "lights", "suns", "sun", "winter", "clearSuns", "lively", "pressedWay", "holesWay", "green"].map(|name| gl::uniform(number, name)),
     }
 }
 

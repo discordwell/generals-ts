@@ -14,15 +14,18 @@ pub enum Kind {
     Snow,
     Concrete,
     Asphalt,
+    /// What lies below trees
+    Litter,
 }
 
-pub const KINDS: [Kind; 8] = [Kind::Sand, Kind::Dunes, Kind::Earth, Kind::Gravel, Kind::Grass, Kind::Snow, Kind::Concrete, Kind::Asphalt];
+pub const KINDS: [Kind; 9] = [Kind::Sand, Kind::Dunes, Kind::Earth, Kind::Gravel, Kind::Grass, Kind::Snow, Kind::Concrete, Kind::Asphalt, Kind::Litter];
 
 impl Kind {
     /// How much of the map a picture covers, in units: a soldier is about 10 high, a cell is 10 wide.
     pub fn extent(self) -> f32 {
         match self {
             Kind::Concrete | Kind::Asphalt => 80.0,
+            Kind::Litter => 70.0,
             _ => 100.0,
         }
     }
@@ -48,6 +51,7 @@ pub fn paint(kind: Kind, size: usize) -> Picture {
         Kind::Snow => brush.snow(),
         Kind::Concrete => brush.concrete(),
         Kind::Asphalt => brush.asphalt(),
+        Kind::Litter => brush.litter(),
     };
     finish(sheet, brush.unit)
 }
@@ -412,6 +416,42 @@ impl Brush {
         self.scatter(&mut sheet, Stones { count: 5000, sizes: [0.13, 0.3], steep: 2.0, round: 0.7, value: [-0.3, 0.5], tone: [-0.6, 0.9], seed: 148 }, |at| {
             smooth(-0.7, 0.7, worn.points[at])
         });
+        sheet
+    }
+
+    /// The floor of a wood: needles that lie across each other, leaves of last year on them, twigs, and the black earth that they have become. The tone is from rotten to dry.
+    fn litter(&self) -> Sheet {
+        let mut sheet = Sheet::new(self.size);
+        let (wide, crumbs, grain) = (self.clouds(3, 4, 0.5, 151), self.clouds(36, 4, 0.6, 152), self.grain(153));
+        for at in 0..self.size * self.size {
+            sheet.height.points[at] = 0.35 * wide.points[at] + 0.08 * crumbs.points[at];
+            sheet.value.points[at] = -0.3 + 0.2 * crumbs.points[at] + 0.08 * grain.points[at];
+            sheet.tone.points[at] = -0.7 + 0.3 * crumbs.points[at];
+        }
+        let heaps = self.clouds(6, 4, 0.55, 154).levelled();
+        let mut dice = Dice::new(155);
+        let somewhere = |dice: &mut Dice| [dice.part() * self.size as f32, dice.part() * self.size as f32];
+        for _ in 0..26000 {
+            let at = somewhere(&mut dice);
+            let (turn, bright) = (dice.between(0.0, std::f32::consts::TAU), dice.between(-0.2, 0.14));
+            sheet.blade(at, turn, dice.between(-0.25, 0.25), [self.points(dice.between(0.5, 1.2)), self.points(0.1)], 0.03, [bright, bright], dice.between(-0.6, 0.5));
+        }
+        // A leaf is a blade that is as wide as half its length, and lies in heaps where the wind leaves it.
+        for _ in 0..15000 {
+            let at = somewhere(&mut dice);
+            if dice.part() > 0.12 + 0.88 * smooth(-0.7, 1.1, heaps.points[sheet.height.place(at[0] as i32, at[1] as i32)]) {
+                continue;
+            }
+            let (long, bright) = (dice.size(0.35, 0.95, 1.2), dice.between(-0.22, 0.2));
+            let tone = if dice.part() < 0.14 { dice.between(1.1, 1.9) } else { dice.between(-0.5, 0.8) };
+            sheet.blade(at, dice.between(0.0, std::f32::consts::TAU), dice.between(-0.8, 0.8), [self.points(long), self.points(0.5 * long)], 0.07, [bright - 0.06, bright + 0.08], tone);
+        }
+        for _ in 0..90 {
+            let at = somewhere(&mut dice);
+            let long = dice.size(1.2, 4.5, 1.5);
+            sheet.blade(at, dice.between(0.0, std::f32::consts::TAU), dice.between(-0.5, 0.5), [self.points(long), self.points(0.16)], 0.16, [-0.34, -0.16], -0.4);
+        }
+        sheet.shade(self.points(0.5) as usize, 0.09);
         sheet
     }
 }

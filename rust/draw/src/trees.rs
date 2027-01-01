@@ -24,6 +24,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::enhance_green;
 use crate::enhance_snow;
 use crate::format::Plain;
 use crate::gl;
@@ -97,6 +98,24 @@ struct Kind {
     count: u32,
     emissive: Vector,
     spot: f32,
+    /// How high it reaches, and how far to the side
+    high: f32,
+    wide: f32,
+}
+impl Kind {
+    /// It throws a shadow, and leaves fall from it: no bush and no grass.
+    fn is_wood(&self) -> bool {
+        self.spot > 0.0 && self.high > enhance_green::LOWEST
+    }
+}
+
+/// Trees in sight, kind by kind: which part of the list each kind has
+#[derive(Default)]
+pub struct Seen {
+    list: Vec<Tree>,
+    runs: Vec<[u32; 2]>,
+    /// The list on the card
+    buffer: u32,
 }
 
 struct Program {
@@ -113,14 +132,16 @@ pub struct Trees {
     kinds: Vec<Kind>,
     trees: Vec<Tree>,
     light: Light,
-    /// Corners, triangles and those in sight
-    buffers: [u32; 3],
+    /// Corners and triangles
+    buffers: [u32; 2],
     /// For the trees, and for the spots
     arrays: [u32; 2],
     seen_by: Option<[[f32; 4]; 4]>,
-    list: Vec<Tree>,
-    /// Which part of the list each kind has
-    runs: Vec<[u32; 2]>,
+    seen: Seen,
+    /// The picture of all of them, as soon as they have been drawn with it. 0: nobody knows it yet.
+    pub skin: u32,
+    /// How often somebody has said something of them
+    pub changes: u32,
     /// With and without `is_sampled`
     programs: [Option<Program>; 2],
     /// How much of a point a leaf covers goes to its samples: enhance_light.rs
@@ -135,7 +156,7 @@ pub struct Trees {
 
 impl Default for Trees {
     fn default() -> Trees {
-        let [corners, triangles, list] = [gl::create_buffer(), gl::create_buffer(), gl::create_buffer()];
+        let [corners, triangles] = [gl::create_buffer(), gl::create_buffer()];
         let arrays = [gl::create_vertex_array(), gl::create_vertex_array()];
         gl::bind_vertex_array(arrays[0]);
         gl::bind_buffer(gl::ELEMENT_ARRAY_BUFFER, triangles);
@@ -157,11 +178,12 @@ impl Default for Trees {
             kinds: Vec::new(),
             trees: Vec::new(),
             light: Light::default(),
-            buffers: [corners, triangles, list],
+            buffers: [corners, triangles],
             arrays,
             seen_by: None,
-            list: Vec::new(),
-            runs: Vec::new(),
+            seen: Seen::default(),
+            skin: 0,
+            changes: 0,
             programs: [None, None],
             is_sampled: false,
             is_cold: false,
@@ -176,6 +198,7 @@ impl Trees {
     /// Takes in a block of a page. None if it is none.
     pub fn tell(&mut self, block: &[u32]) -> Option<()> {
         self.seen_by = None;
+        self.changes += 1;
         let mut from = Words(block);
         while let Some(what) = from.word() {
             match what {
@@ -200,14 +223,17 @@ impl Trees {
         self.trees.clear();
         self.kinds.clear();
         self.bare.clear();
+        self.skin = 0;
         let (mut corners, mut triangles) = (Vec::<Corner>::new(), Vec::<u32>::new());
         for _ in 0..from.word()? {
             let head = from.rows::<Head>(1)?[0];
             let start = corners.len() as u32;
             corners.extend(from.rows::<Corner>(head.corners as usize)?);
+            let own = &corners[start as usize..];
+            let [high, wide] = [|[_, _, z]: Vector| z, |[x, y, _]: Vector| x.hypot(y)].map(|far: fn(Vector) -> f32| own.iter().map(|corner| far(corner.place)).fold(0.0, f32::max));
             let first = triangles.len() as u32;
             triangles.extend(from.words(head.triangles as usize * 3)?.iter().map(|corner| start + corner));
-            self.kinds.push(Kind { first, count: head.triangles * 3, emissive: head.emissive, spot: head.spot });
+            self.kinds.push(Kind { first, count: head.triangles * 3, emissive: head.emissive, spot: head.spot, high, wide });
         }
         gl::bind_vertex_array(0);
         for (target, buffer, size) in
@@ -243,26 +269,81 @@ impl Trees {
             return;
         }
         self.seen_by = Some(*camera);
+        let mut seen = std::mem::take(&mut self.seen);
+        self.gather(camera, |_| 0.0, |_| true, &mut seen);
+        self.seen = seen;
+    }
+
+    /// Those of which `wants` the kind and that come so near to what this camera sees: `reach`
+    fn gather(&self, camera: &[[f32; 4]; 4], reach: impl Fn(&Kind) -> f32, wants: impl Fn(&Kind) -> bool, seen: &mut Seen) {
         let planes = sides(camera).map(|plane| {
             let length = (plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]).sqrt();
             plane.map(|k| k / length)
         });
-        self.list.clear();
-        let is_seen = |[x, y, z, radius]: [f32; 4]| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius);
-        self.list.extend(self.trees.iter().enumerate().filter(|(_, tree)| tree.kind != NONE && is_seen(tree.ball)).map(|(number, tree)| {
+        let Seen { list, runs, buffer } = seen;
+        list.clear();
+        let reaches: Vec<Option<f32>> = self.kinds.iter().map(|kind| wants(kind).then(|| reach(kind))).collect();
+        let is_seen = |[x, y, z, radius]: [f32; 4], more: f32| planes.iter().all(|plane| plane[0] * x + plane[1] * y + plane[2] * z + plane[3] > -radius - more);
+        let is_there = |tree: &Tree| tree.kind != NONE && reaches[tree.kind as usize].is_some_and(|more| is_seen(tree.ball, more));
+        list.extend(self.trees.iter().enumerate().filter(|(_, tree)| is_there(tree)).map(|(number, tree)| {
             // Below 0: it has lost its snow.
             Tree { shade: if self.bare.contains(&(number as u32)) { -tree.shade } else { tree.shade }, ..*tree }
         }));
-        self.list.sort_by_key(|tree| (tree.kind, tree.has_spot == 0));
-        self.runs.clear();
-        self.runs.resize(self.kinds.len(), [0; 2]);
-        for (at, tree) in self.list.iter().enumerate().rev() {
-            let run = &mut self.runs[tree.kind as usize];
+        list.sort_by_key(|tree| (tree.kind, tree.has_spot == 0));
+        runs.clear();
+        runs.resize(self.kinds.len(), [0; 2]);
+        for (at, tree) in list.iter().enumerate().rev() {
+            let run = &mut runs[tree.kind as usize];
             *run = [at as u32, run[1] + 1];
         }
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
-        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&self.list[..]) as u32, gl::STREAM_DRAW);
-        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, &self.list);
+        if *buffer == 0 {
+            *buffer = gl::create_buffer();
+        }
+        gl::bind_buffer(gl::ARRAY_BUFFER, *buffer);
+        gl::buffer_size(gl::ARRAY_BUFFER, size_of_val(&list[..]) as u32, gl::STREAM_DRAW);
+        gl::buffer_sub_data(gl::ARRAY_BUFFER, 0, list);
+    }
+
+    /// For enhance_green.rs: whether anything here throws a shadow
+    pub fn has_wood(&self) -> bool {
+        self.kinds.iter().any(Kind::is_wood)
+    }
+    /// The trees whose shade or leaves may lie in the picture of this camera
+    pub fn look_around(&self, camera: &[[f32; 4]; 4], seen: &mut Seen) {
+        self.gather(camera, |kind| kind.high + kind.wide, Kind::is_wood, seen);
+    }
+    /// The kinds of wood by their numbers, and how wide they are
+    pub fn wood(&self) -> impl Iterator<Item = (usize, f32)> {
+        self.kinds.iter().enumerate().filter(|(_, kind)| kind.is_wood()).map(|(number, kind)| (number, kind.wide))
+    }
+    /// Where each of them stands, how high it is and how wide. What has fallen throws no more than what lies there.
+    pub fn stands(&self, seen: &Seen) -> impl Iterator<Item = (Vector, f32, f32)> {
+        seen.list.iter().map(|tree| {
+            let Kind { high, wide, .. } = self.kinds[tree.kind as usize];
+            let [x, y, z, radius] = tree.ball;
+            (tree.place, high.min(z + radius - tree.place[2]).max(0.0), wide.max((x - tree.place[0]).hypot(y - tree.place[1]) + radius))
+        })
+    }
+    /// All of them, by the program that is set, with the corners of their kind and their own rows as `VERTEX` takes them
+    pub fn draw_wood(&self, seen: &Seen) {
+        gl::bind_vertex_array(self.arrays[0]);
+        gl::bind_buffer(gl::ARRAY_BUFFER, seen.buffer);
+        for (kind, &run) in self.kinds.iter().zip(&seen.runs).filter(|(_, run)| run[1] > 0) {
+            draw_run(kind, run);
+        }
+        gl::bind_vertex_array(0);
+    }
+    /// So many corners at the foot of each of this kind
+    pub fn draw_feet(&self, seen: &Seen, kind: usize, corners: u32) {
+        let [first, count] = seen.runs[kind];
+        if count > 0 {
+            gl::bind_vertex_array(self.arrays[1]);
+            gl::bind_buffer(gl::ARRAY_BUFFER, seen.buffer);
+            let size = size_of::<Tree>() as u32;
+            gl::vertex_attrib_pointer(0, 3, gl::FLOAT, 0, size, first * size + 48);
+            gl::draw_arrays_instanced(gl::TRIANGLES, 0, corners, count);
+            gl::bind_vertex_array(0);
+        }
     }
 
     /// Has the program built that draws them so.
@@ -276,7 +357,7 @@ impl Trees {
     /// The trees, with textures and states as they are set: their picture, and the shroud thrown on it. `sways` are the ways to sway, three numbers for each, first as they were in the last picture of the page and then as they are now.
     pub fn draw(&mut self, turn: &Turn, sways: &[f32]) {
         self.look(&turn.camera);
-        if self.list.is_empty() || sways.len() < 6 * SWAYS {
+        if self.seen.list.is_empty() || sways.len() < 6 * SWAYS {
             return;
         }
         let is_sampled = self.is_sampled;
@@ -298,16 +379,10 @@ impl Trees {
         said.extend(sways[..6 * SWAYS].chunks_exact(3).map(|sway| [sway[0], sway[1], sway[2], 0.0]));
         gl::uniform4fv(program.said, &said);
         gl::bind_vertex_array(self.arrays[0]);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
-        for (kind, &[first, count]) in self.kinds.iter().zip(&self.runs).filter(|(_, run)| run[1] > 0) {
-            let size = size_of::<Tree>() as u32;
-            for (index, offset) in [(4, 0), (5, 16), (6, 32), (7, 48)] {
-                gl::vertex_attrib_pointer(index, 4, gl::FLOAT, 0, size, first * size + offset);
-            }
-            gl::vertex_attrib_pointer(8, 2, gl::SHORT, 1, size, first * size + 80);
-            gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_BYTE, size, first * size + 84);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.seen.buffer);
+        for (kind, &run) in self.kinds.iter().zip(&self.seen.runs).filter(|(_, run)| run[1] > 0) {
             gl::uniform4f(program.own, kind.emissive[0], kind.emissive[1], kind.emissive[2], 0.0);
-            gl::draw_elements_instanced(gl::TRIANGLES, kind.count, gl::UNSIGNED_INT, kind.first * 4, count);
+            draw_run(kind, run);
         }
         if is_sampled {
             gl::disable(gl::SAMPLE_ALPHA_TO_COVERAGE);
@@ -318,7 +393,7 @@ impl Trees {
     /// The dark spots below them, cell by cell on the ground. Their picture is bound.
     pub fn draw_spots(&mut self, turn: &Turn, ground: &Ground) {
         self.look(&turn.camera);
-        if self.list.is_empty() {
+        if self.seen.list.is_empty() {
             return;
         }
         let program = self.spot_program.get_or_insert_with(|| build(SPOT, SPOT_PIXEL));
@@ -330,10 +405,10 @@ impl Trees {
         gl::uniform4fv(program.said, &said);
         ground.bind_tables();
         gl::bind_vertex_array(self.arrays[1]);
-        gl::bind_buffer(gl::ARRAY_BUFFER, self.buffers[2]);
+        gl::bind_buffer(gl::ARRAY_BUFFER, self.seen.buffer);
         for (number, kind) in self.kinds.iter().enumerate().filter(|(_, kind)| kind.spot > 0.0) {
-            let [first, count] = self.runs[number];
-            let count = self.list[first as usize..(first + count) as usize].iter().take_while(|tree| tree.has_spot != 0).count() as u32;
+            let [first, count] = self.seen.runs[number];
+            let count = self.seen.list[first as usize..(first + count) as usize].iter().take_while(|tree| tree.has_spot != 0).count() as u32;
             if count == 0 {
                 continue;
             }
@@ -345,6 +420,17 @@ impl Trees {
         }
         gl::bind_vertex_array(0);
     }
+}
+
+/// Trees of a kind, a part of the list that is bound
+fn draw_run(kind: &Kind, [first, count]: [u32; 2]) {
+    let size = size_of::<Tree>() as u32;
+    for (index, offset) in [(4, 0), (5, 16), (6, 32), (7, 48)] {
+        gl::vertex_attrib_pointer(index, 4, gl::FLOAT, 0, size, first * size + offset);
+    }
+    gl::vertex_attrib_pointer(8, 2, gl::SHORT, 1, size, first * size + 80);
+    gl::vertex_attrib_i_pointer(9, 1, gl::UNSIGNED_BYTE, size, first * size + 84);
+    gl::draw_elements_instanced(gl::TRIANGLES, kind.count, gl::UNSIGNED_INT, kind.first * 4, count);
 }
 
 fn build(vertex: &str, pixel: &str) -> Program {

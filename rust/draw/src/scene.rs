@@ -7,6 +7,7 @@ use paint::puff::Kind;
 use crate::effects::Effects;
 use crate::enhance::{Enhance, Without};
 use crate::enhance_curves::Bent;
+use crate::enhance_green::Green;
 use crate::enhance_holes::Hole;
 use crate::enhance_lain;
 use crate::enhance_light::{self, Light};
@@ -21,7 +22,7 @@ use crate::enhance_tracks::{Pressed, Tracks, flattened};
 use crate::format::{Frame, HIDES, Hidden, MOVE, SHINES_THROUGH, STANDS, TURN, Unit};
 use crate::frame::{Frames, Group, Instance, SEEN, Seen};
 use crate::gl;
-use crate::ground::Ground;
+use crate::ground::{self, Ground};
 use crate::model::{Batch, Blend, Geometry, Look, Model, ModelParts, Spot, Stage, Vertex};
 use crate::pose::{Pose, Vector, add, cross, dot, rotate};
 use crate::poses::Poses;
@@ -241,6 +242,8 @@ pub struct Scene {
     pub ground: Option<Ground>,
     pub tracks: Tracks,
     pub trees: Option<Trees>,
+    /// What they throw onto the ground
+    green: Green,
     pub shadows: Shadows,
     pub enhance: Enhance,
     pub effects: Effects,
@@ -348,6 +351,7 @@ impl Scene {
             ground: None,
             tracks: Tracks::default(),
             trees: None,
+            green: Green::default(),
             shadows: Shadows::None,
             enhance: Enhance::default(),
             effects: Effects::default(),
@@ -856,10 +860,22 @@ impl Scene {
 
     /// Before a picture begins: what vehicles have pressed into the ground that this camera sees
     pub fn press_tracks(&mut self, view: &View) {
+        let sun = self.sun_place();
         let Some(ground) = self.ground.as_mut().filter(|ground| ground.own.is_on(self.enhance)) else { return };
         ground.own.pressed = self.tracks.press(view, self.view.time, ground, self.enhance.lively == 3);
         let way = flattened(view, ground);
         ground.hollow = Pressed { texture: ground.holes.draw(way, [view.viewport[2], view.viewport[3]]), way };
+        ground.grown = Pressed { texture: self.trees.as_mut().map_or(0, |trees| self.green.draw(trees, ground, view, way, sun)), way };
+    }
+
+    /// The shade of trees, over the ground and its roads
+    pub fn shade_trees(&mut self, turn: &ground::Turn) {
+        let [r, g, b, _] = self.weather.shade;
+        let shade = self.shade([r, g, b]);
+        let (Some(ground), Some(trees)) = (&self.ground, &mut self.trees) else { return };
+        if !ground.own.is_on(self.enhance) || ground.grown.texture == 0 || !self.green.lay(turn, ground, shade) {
+            trees.draw_spots(turn, ground);
+        }
     }
 
     /// And what they leave on roads and bridges, which are drawn already. False if the ground is the game's own: then its tracks are too.

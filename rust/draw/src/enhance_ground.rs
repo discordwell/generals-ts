@@ -8,6 +8,7 @@ use paint::ground::{KINDS, Kind};
 
 use crate::enhance::Enhance;
 use crate::enhance_grass;
+use crate::enhance_green;
 use crate::enhance_shore;
 use crate::enhance_snow;
 use crate::enhance_tiles;
@@ -25,7 +26,7 @@ const SQUARE: u32 = 4;
 const CELL: u32 = 32;
 const ACROSS: u32 = 2048 / SQUARE;
 /// Texels for each class
-const ROW: u32 = 6;
+const ROW: u32 = 7;
 
 /// Behind those of ground.rs
 const CLASSES: u32 = 7;
@@ -92,13 +93,30 @@ fn pressed(kind: Option<Kind>, is_laid: bool) -> [f32; 4] {
         Some(Kind::Earth) => [0.72, 0.68, 0.65, 0.68],
         Some(Kind::Gravel) => [0.84, 0.82, 0.81, 0.42],
         // Blades lie flat, and some of the earth below is seen.
-        Some(Kind::Grass) => [0.84, 0.75, 0.66, 0.4],
+        Some(Kind::Grass | Kind::Litter) => [0.84, 0.75, 0.66, 0.4],
         // What is blue in it comes from how it leans: enhance_snow.rs
         Some(Kind::Snow) => [0.88, 0.88, 0.89, 0.7],
         Some(Kind::Concrete | Kind::Asphalt) => [0.95, 0.94, 0.93, 0.05],
         None if is_laid => [0.95, 0.94, 0.93, 0.05],
         None => [0.84, 0.82, 0.8, 0.5],
     }
+}
+
+/// For enhance_green.rs: how much of what falls from trees stays on it.
+fn likes(kind: Option<Kind>, laid: u32) -> [f32; 4] {
+    let litter = match kind {
+        Some(Kind::Grass | Kind::Earth | Kind::Litter) => 1.0,
+        Some(Kind::Gravel) => 0.6,
+        Some(Kind::Sand) => 0.3,
+        Some(Kind::Dunes | Kind::Snow) => 0.0,
+        Some(Kind::Concrete | Kind::Asphalt) => 0.15,
+        None => match laid {
+            LAID => 0.15,
+            SNOWED => 0.0,
+            _ => 0.85,
+        },
+    };
+    [litter, 0.0, 0.0, 0.0]
 }
 
 /// One of the map's tiles, as the page has seen it
@@ -268,8 +286,15 @@ impl Own {
     /// A bit for each kind that this map has
     pub fn wanted(&self) -> u32 {
         let kinds = self.classes.iter().filter_map(|class| if class.kind == SNOWED { Some(Kind::Snow) } else { class.kind() });
-        // Under grass there is earth.
-        kinds.fold(0, |all, kind| all | 1 << kind as u32 | if kind == Kind::Grass { 1 << Kind::Earth as u32 } else { 0 })
+        // Under grass there is earth, and on both lies what falls from trees.
+        kinds.fold(0, |all, kind| {
+            all | 1 << kind as u32
+                | match kind {
+                    Kind::Grass => 1 << Kind::Earth as u32 | 1 << Kind::Litter as u32,
+                    Kind::Earth => 1 << Kind::Litter as u32,
+                    _ => 0,
+                }
+        })
     }
 
     /// Whether the class has snow on it
@@ -299,7 +324,7 @@ impl Own {
         self.fill_table();
     }
 
-    fn layer(&self, kind: Kind) -> Option<u32> {
+    pub fn layer(&self, kind: Kind) -> Option<u32> {
         *self.layers.get(kind as usize)?
     }
 
@@ -322,10 +347,10 @@ impl Own {
                         Some(layer) => enhance_snow::row(layer, number, white, class.kind == SNOWED),
                         None => [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4]],
                     };
-                    return [a, b, c, d, pressed(Some(Kind::Snow), false), place];
+                    return [a, b, c, d, pressed(Some(Kind::Snow), false), place, likes(Some(Kind::Snow), class.kind)];
                 }
                 let Some((kind, layer)) = class.kind().and_then(|kind| Some((kind, self.layer(kind)?))) else {
-                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.kind == LAID), place];
+                    return [[-1.0, 0.0, number as f32, 0.0], [-1.0; 4], [-1.0; 4], [0.0; 4], pressed(None, class.kind == LAID), place, likes(None, class.kind)];
                 };
                 // They go only a little way away from the other colour.
                 let back = if kind == Kind::Grass { -1.0 - self.layer(Kind::Earth).unwrap_or(layer) as f32 } else { 0.35 };
@@ -345,6 +370,7 @@ impl Own {
                     ],
                     pressed(Some(kind), false),
                     place,
+                    likes(Some(kind), class.kind),
                 ]
             })
             .collect();
@@ -360,7 +386,7 @@ impl Own {
             Kind::Sand | Kind::Dunes => (1.0, 0.8, 0.3),
             Kind::Earth => (0.75, 1.0, 0.2),
             Kind::Gravel => (0.55, 0.6, 0.3),
-            Kind::Grass => (0.35, 0.6, 0.15),
+            Kind::Grass | Kind::Litter => (0.35, 0.6, 0.15),
             Kind::Concrete | Kind::Asphalt => (0.45, 0.25, 0.4),
             Kind::Snow => return Some(Dust { colour: [0.95; 3], much: None, lumps: 0.9 }),
         };
@@ -438,9 +464,9 @@ pub const VERTEX: &str = "
 #endif
 ";
 
-/// A class is six texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
+/// A class is seven texels: layer, one over its extent, its number, grain; the middle colour and the spots; the other one and how far it goes away from that, for grass what
 /// enhance_grass.rs says; its place in `lively`, `uneven`, how much of the player's own picture stays, and whether that is
-/// uneven itself and single stones of ours lie on it, 1, or the wind carries it, 2; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it.
+/// uneven itself and single stones of ours lie on it, 1, or the wind carries it, 2; `pressed`; where its tile lies, how large it is unless men have laid it, and how many rows of plants are on it; `likes`.
 const PIXEL: &str = "
 #ifdef OWN
 uniform sampler2D classes;
@@ -473,6 +499,7 @@ WIND
 GRASS
 
 SNOW
+GREEN
 Soil ours(vec4 kind[4], float layer, Soil theirs, float kept) {
   vec4 look, other; vec2 slope, turn;
   float scale = kind[0].y;
@@ -561,6 +588,7 @@ void lookAround() {
 pub fn pixel() -> String {
     format!("#ifdef OWN\n{READ}#endif\n{PIXEL}")
         .replace("GRASS", &enhance_grass::pixel())
+        .replace("GREEN", &enhance_green::pixel())
         .replace("TILES", &enhance_tiles::pixel())
         .replace("SHORE", enhance_shore::PIXEL)
         .replace("WIND\n", &enhance_wind::pixel())
@@ -571,6 +599,8 @@ pub fn pixel() -> String {
 pub const PIXEL_COLOUR: &str = "
   lookAround();
   Soil soil = soilOf(firstClass, first, pictures.xy, tileRight.xy, tileDown.xy);
+  float litter = grownAt(world.xy).g;
+  if (litter > 0.) strew(soil, firstClass[0].z, litter);
   float wet = worldAndWet.w;
   if (wet > 0.) soak(soil, firstClass[0].z, wet);
   vec4 track = pressedAt(world.xy);
@@ -579,6 +609,7 @@ pub const PIXEL_COLOUR: &str = "
 #if PICTURES == 2
   if (colour.a > 0.) {
     Soil upper = soilOf(secondClass, second, pictures.zw, tileRight.zw, tileDown.zw);
+    if (litter > 0.) strew(upper, secondClass[0].z, litter);
     if (wet > 0.) soak(upper, secondClass[0].z, wet);
     if (track.a > 0.) press(upper, track, secondClass[0].z);
     float k = firstClass[0].x < 0. && secondClass[0].x < 0. ? colour.a : edge(colour.a, soil.height, upper.height, firstClass[0].z < secondClass[0].z ? 1. : -1.);

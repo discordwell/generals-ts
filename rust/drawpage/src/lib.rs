@@ -248,6 +248,16 @@ pub extern "C" fn set_trees() -> bool {
     with(|scene, block| scene.trees.get_or_insert_default().tell(block).is_some())
 }
 
+/// The texture with the pictures of all trees, which somebody else keeps
+#[unsafe(no_mangle)]
+pub extern "C" fn set_tree_skin(texture: u32) {
+    with(|scene, _| {
+        if let Some(trees) = &mut scene.trees {
+            (trees.skin, trees.changes) = (texture, trees.changes + 1);
+        }
+    });
+}
+
 /// A part of the ground alone, or what stands on it, with the states and textures that are set. The block is a `Turn` and its numbers.
 #[unsafe(no_mangle)]
 pub extern "C" fn draw_ground(part: usize) {
@@ -265,7 +275,7 @@ pub extern "C" fn draw_ground(part: usize) {
                 (trees.is_cold, trees.is_clear) = (is_cold, is_clear);
                 trees.draw(turn, sways);
             }
-            (4, Some(ground), Some(trees)) => trees.draw_spots(turn, ground),
+            (4, ..) => scene.shade_trees(turn),
             _ => {}
         }
     });

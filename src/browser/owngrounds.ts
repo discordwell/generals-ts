@@ -4,7 +4,7 @@
 import { G, TILE_PIXEL_EXTENT, TILE_PIXEL_EXTENT_MIP1, TILE_PIXEL_EXTENT_MIP2, type TXTextureClass, terrainTypeNames, type WorldHeightMap } from '../engine/all.ts'
 
 /** In the order of rust/paint/src/ground.rs */
-export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'snow', 'concrete', 'asphalt'] as const
+export const KINDS = ['sand', 'dunes', 'earth', 'gravel', 'grass', 'snow', 'concrete', 'asphalt', 'litter'] as const
 type Kind = (typeof KINDS)[number]
 
 /** The first words that fit count. Null: we have nothing like it, and it stays as it is. */
