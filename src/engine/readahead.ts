@@ -131,11 +131,7 @@ function* readBefore(map: string, game: GameInfo | null): Generator<void> {
   expectModels(things)
   yield
   for (const thing of things) yield* readStates(thing, true)
-  const known = new Set<string>(), learnt = new Set<string>()
-  for (const thing of players) {
-    yield* readModels(thing, null, known, learnt)
-    for (const other of builtBy(thing)) yield* readModels(other, null, known, learnt)
-  }
+  for (const thing of players) for (const one of [thing, ...builtBy(thing)]) yield* readStates(one)
 }
 function* builtBy(thing: ThingTemplate): Generator<ThingTemplate> {
   const commandSet = G.TheControlBar!.findCommandSet(thing.friend_getCommandSetString())

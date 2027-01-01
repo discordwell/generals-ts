@@ -73,7 +73,10 @@ export class CrateRows implements Rows {
   }
 
   learn(robj: RenderObjClass, thing: ThingTemplate, isHeld: boolean): boolean { return this.models.know(robj, thing, isHeld).look !== null }
-  learnAnimation(robj: RenderObjClass, anim: HAnimClass): void { this.models.animation(robj.Crate_Model as Known, anim) }
+  learnAnimation(robj: RenderObjClass, anim: HAnimClass): void {
+    const known = robj.Crate_Model as Known | null
+    if (known?.by === this.models) this.models.animation(known, anim) // Else the crate has begun anew since it has learnt the model, and learns both when somebody sees it.
+  }
 
   write(): void {
     const { taken, writer, tape, models } = this
