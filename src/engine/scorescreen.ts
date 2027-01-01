@@ -498,8 +498,9 @@ function finishSinglePlayerInit(): void {
     if (isChallengeCampaign()) showGeneral('GUI:ChallengeWinText', general => general.getImageDefeated(), general => general.getStringDefeated(), general => general.getWinSound())
 
     TheCampaignManager.gotoNextMission()
-    const campaign = TheCampaignManager.getCurrentCampaign()!.m_name, mission = TheCampaignManager.getCurrentMission()?.m_name
-    G.TheLAN?.OnCrewWon(mission === undefined ? null : { campaign, mission, difficulty: TheCampaignManager.getGameDifficulty(), rankPoints: TheCampaignManager.getRankPoints() })
+    // A mission that is played by itself, as from the editor, belongs to no campaign.
+    const campaign = TheCampaignManager.getCurrentCampaign()?.m_name, mission = TheCampaignManager.getCurrentMission()?.m_name
+    if (campaign !== undefined) G.TheLAN?.OnCrewWon(mission === undefined ? null : { campaign, mission, difficulty: TheCampaignManager.getGameDifficulty(), rankPoints: TheCampaignManager.getRankPoints() })
 
     if (TheCampaignManager.getCurrentMap() === '') {
       GadgetButtonSetText(file.buttonContinue, TheGameText.fetch('GUI:EndCampaign'))
