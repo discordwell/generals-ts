@@ -26,6 +26,8 @@ import {
 } from './all.ts'
 
 const fround = Math.fround
+/** Not in the C++. The largest thing of the game gets 38,000. */
+const MOST_SPARKS = 100_000
 
 const EMPUpdate_nk = new StaticNameKey('EMPUpdate')
 const LeafletDropBehavior_nk = new StaticNameKey('LeafletDropBehavior')
@@ -232,7 +234,7 @@ export class EMPUpdate extends UpdateModule {
             const victimFootprintArea = curVictim.getGeometryInfo().getFootprintArea()
             const victimVolume = fround(victimFootprintArea * Math.min(victimHeight, 10))
 
-            const emitterCount = Math.max(15, REAL_TO_INT_CEIL(fround(data.m_sparksPerCubicFoot * victimVolume)))
+            const emitterCount = Math.min(Math.max(15, REAL_TO_INT_CEIL(fround(data.m_sparksPerCubicFoot * victimVolume))), MOST_SPARKS)
 
             for (let e = 0; e < emitterCount; ++e) {
               // Numbers of the simulation, although only the drawing uses them. As in the reference they are drawn first, so that they do not depend on the particles.

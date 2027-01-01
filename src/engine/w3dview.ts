@@ -1705,7 +1705,8 @@ export class W3DView extends View implements SubsystemInterface {
     info.shutter = Math.max(1, toInt(shutter / W3DViewFile.TheW3DFrameLengthInMsec))
     info.ease.setEaseTimes(fround(easeIn / milliseconds), fround(easeOut / milliseconds))
 
-    while (pWay && info.numWaypoints < MAX_WAYPOINTS) {
+    // Waypoints at one and the same place count as one, and some may lead to each other: the original goes round between them for ever.
+    for (let steps = 0; pWay && info.numWaypoints < MAX_WAYPOINTS && steps < 100 * MAX_WAYPOINTS; steps++) {
       info.numWaypoints++
       const cur = waypoints[info.numWaypoints]!.set(pWay.getLocation())
       const prev = waypoints[info.numWaypoints - 1]!

@@ -642,7 +642,11 @@ export class RailroadBehavior extends PhysicsBehavior {
     trackPoint.m_handle = scanner.getID()
     track.push(trackPoint.clone())
 
-    while (scanner) {
+    let waypointCount = 0
+    for (let way = G.TheTerrainLogic!.getFirstWaypoint(); way; way = way.getNext()) waypointCount++
+
+    // Repaired: a track that runs into a loop behind its beginning would never end.
+    while (scanner && track.length <= waypointCount + 1) {
       trackPoint.clear()
 
       if (scanner.getNumLinks()) {

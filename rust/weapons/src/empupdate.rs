@@ -151,7 +151,8 @@ impl EMPUpdate {
         let shape = w[victim].m_geometryInfo.clone();
         let height = shape.getMaxHeightAbovePosition();
         let volume = shape.getFootprintArea() * if height < 10.0 { height } else { 10.0 };
-        let emitterCount = REAL_TO_INT_CEIL(d.m_sparksPerCubicFoot * volume).max(15);
+        // The end is not in the C++. The largest thing of the game gets 38,000.
+        let emitterCount = REAL_TO_INT_CEIL(d.m_sparksPerCubicFoot * volume).clamp(15, 100_000);
         let system = rules(w).TheParticleSystemManager.keyOf(d.m_disableFXParticleSystem);
         // MAX(0, ...) of an unsigned number: less than a second is almost for ever
         let lasts = d.m_disabledDuration.wrapping_sub(frames(w, 30));

@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import { standIn } from '../judge/stand-in.ts'
 import { KeptFiles } from '../src/browser/stored.ts'
 import {
-  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, WaterTracksRenderSystem, Win32BIGFileSystem, WorldHeightMap,
+  CachedFileInputStream, Coord3D, DataChunkInput, DataChunkOutput, Dict, G, GameState, GameStateMap, GenerateMinefieldBehavior, GeometryInfo, GeometryType, INI, MapObject, NameKeyGenerator, PolygonTrigger, RailroadBehavior, SaveGameInfo, SidesList, SnapshotType, StructureCollapseUpdate, TerrainLogic, W3DView, WaterTracksRenderSystem, WaveGuideUpdate, type Waypoint, WaypointID, Win32BIGFileSystem, WorldHeightMap,
   XferDisk, XferLoad, aroundTrack, normalizeAngle, populateRandomSideAndColor, ref,
 } from '../src/engine/all.ts'
 import { CompressionManager, LARGEST_UNPACKED } from '../src/formats/compression.ts'
@@ -362,4 +362,35 @@ test('a building that shall leave more kinds of debris than there are leaves eac
   } as never)
   StructureCollapseUpdate.prototype.doPhaseStuff.call(building, 0, new Coord3D())
   assert.deepEqual(left.sort(), ['a', 'b'])
+})
+
+/** Each at this x, and from it to these others */
+function waypoints(ways: { x: number; links: number[] }[]): Waypoint[] {
+  const all: Waypoint[] = ways.map(({ links, x }, i) => standIn<Waypoint>({
+    getNumLinks: () => links.length, getLink: (n: number) => all[links[n]!] ?? null, getLocation: () => new Coord3D(x, 0, 0), getName: () => `W${i}`, getID: () => i, getNext: () => all[i + 1] ?? null,
+  } as never))
+  G.TheTerrainLogic = standIn<typeof G.TheTerrainLogic>({ getFirstWaypoint: () => all[0], getWaypointByName: () => all[0] } as never)
+  return all
+}
+
+test('a track that runs into a loop behind its beginning ends', () => {
+  waypoints([{ x: 0, links: [1] }, { x: 100, links: [2] }, { x: 200, links: [1] }])
+  const train = standIn<RailroadBehavior>({ m_track: null, m_anchorWaypointID: WaypointID.INVALID_WAYPOINT_ID, getObject: () => ({ getPosition: () => new Coord3D() }) } as never)
+  RailroadBehavior.prototype.loadTrackData.call(train)
+  assert.equal(train.m_track!.m_isLooping, false)
+  assert.ok(train.m_track!.getPointList()!.length <= 5)
+})
+
+test('a wave and a camera on a way that leads back into itself come to an end', () => {
+  const [first] = waypoints([{ x: 0, links: [1] }, { x: 0, links: [0] }])
+  const wave = standIn<WaveGuideUpdate>({ m_finalDestination: new Coord3D(), getObject: () => ({ getID: () => 1 }), getWaveGuideUpdateModuleData: () => ({ m_loopingSound: { clone: () => ({ setObjectID: () => {} }) } }) } as never)
+  G.TheAudio = standIn<typeof G.TheAudio>({ addAudioEvent: () => 0 })
+  assert.equal(WaveGuideUpdate.prototype.startMoving.call(wave), false)
+  let isSet = false
+  const view = standIn<W3DView>({
+    m_pos: new Coord3D(), getAngle: () => 0, setupWaypointPath: () => void (isSet = true),
+    m_mcwpInfo: { waypoints: Array.from({ length: 30 }, () => new Coord3D()), cameraAngle: [], waySegLength: [], ease: { setEaseTimes: () => {} } },
+  } as never)
+  W3DView.prototype.moveCameraAlongWaypointPath.call(view, first!, 1000, 0, false, 0, 0)
+  assert.ok(isSet)
 })

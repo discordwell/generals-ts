@@ -158,9 +158,11 @@ export class WaveGuideUpdate extends UpdateModule {
       // traverse the entire waypoint path, there must be one link in the path, and
       // at any of the links there cannot be multiple choices of where to go next
       let verify: Waypoint | null = waypoint
+      const met = new Set<Waypoint>()
       while (verify) {
-        // can't have more than one link
-        if (verify.getNumLinks() > 1) return false
+        // can't have more than one link. A way that leads back into itself has no end: the original never comes out of it.
+        if (verify.getNumLinks() > 1 || met.has(verify)) return false
+        met.add(verify)
 
         // set our destination location to this waypoint position
         this.m_finalDestination.set(verify.getLocation()!)
