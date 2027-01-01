@@ -19,10 +19,13 @@
 //! Translated to Rust and changed: PolygonTrigger.cpp: the areas of a map that scripts ask about, and its areas of water. And one map of which of them touch a cell, so that nobody asks all of a hundred.
 
 use fields::fields;
-use formats::datachunk::{DataChunkInfo, DataChunkInput, Result};
+use formats::datachunk::{CorruptFile, DataChunkInfo, DataChunkInput, Result};
 use math::basetype::{Coord3D, ICoord3D, IRegion2D, RTS, Region3D};
 use object::Real;
 use text::AsciiString;
+
+/// As many as the TypeScript engine takes. Maps of the game have 130.
+const MOST_AREAS: i32 = 10_000;
 
 fields! {
     #[derive(Clone)]
@@ -47,6 +50,9 @@ impl PolygonTrigger {
         let mut all = Vec::new();
         let mut maxTriggerId = 0;
         let count = file.readInt();
+        if count > MOST_AREAS {
+            return Err(CorruptFile);
+        }
         for _ in 0..count {
             if file.atEndOfFile() {
                 break;
@@ -162,6 +168,8 @@ pub struct Areas {
     /// Where those of a cell begin in `touching`
     start: Vec<u32>,
     touching: Vec<(u16, bool)>,
+    /// Where a map would need too large a table there is none, and each of these is asked for each place, as in the original.
+    asked: Vec<u16>,
 }
 impl Areas {
     pub fn new(all: &[PolygonTrigger], isWanted: impl Fn(&PolygonTrigger) -> bool) -> Areas {
@@ -178,7 +186,15 @@ impl Areas {
         const MOST: i32 = 100_000;
         let (lo, hi) = ((bounds.lo.x.max(-MOST), bounds.lo.y.max(-MOST)), (bounds.hi.x.min(MOST), bounds.hi.y.min(MOST)));
         let mut areas =
-            Areas { from: lo, countX: (hi.0 - lo.0).max(0) / CELL + 1, countY: (hi.1 - lo.1).max(0) / CELL + 1, start: vec![0], touching: Vec::new() };
+            Areas { from: lo, countX: (hi.0 - lo.0).max(0) / CELL + 1, countY: (hi.1 - lo.1).max(0) / CELL + 1, start: vec![0], ..Default::default() };
+        // Our largest map needs a tenth of the steps and a hundredth of the places.
+        const MOST_STEPS: usize = 1 << 30;
+        const MOST_TOUCHING: usize = 1 << 24;
+        let everybody = || Areas { asked: wanted.iter().map(|(i, _)| *i).collect(), ..Default::default() };
+        let points: usize = wanted.iter().map(|(_, it)| it.m_points.len() + 1).sum();
+        if points > MOST_STEPS / (areas.countX as usize * areas.countY as usize) {
+            return everybody();
+        }
         for y in 0..areas.countY {
             for x in 0..areas.countX {
                 let (x1, y1) = (lo.0 + x * CELL, lo.1 + y * CELL);
@@ -190,6 +206,9 @@ impl Areas {
                 }
                 areas.start.push(areas.touching.len() as u32)
             }
+            if areas.touching.len() > MOST_TOUCHING {
+                return everybody();
+            }
         }
         areas
     }
@@ -200,7 +219,8 @@ impl Areas {
         let isThere = cx >= 0 && cy >= 0 && cx < self.countX && cy < self.countY;
         let cell = if isThere { (cy * self.countX + cx) as usize } else { 0 };
         let span = if isThere { self.start[cell] as usize..self.start[cell + 1] as usize } else { 0..0 };
-        self.touching[span].iter().filter(move |(i, isWhole)| *isWhole || all[*i as usize].pointInTrigger(x, y)).map(|(i, _)| *i as usize)
+        let sure = self.touching[span].iter().filter(move |(i, isWhole)| *isWhole || all[*i as usize].pointInTrigger(x, y)).map(|(i, _)| *i as usize);
+        sure.chain(self.asked.iter().map(|i| *i as usize).filter(move |i| all[*i].pointInTrigger(x, y)))
     }
 }
 impl PolygonTrigger {

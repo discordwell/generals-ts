@@ -106,6 +106,9 @@ pub struct DataChunkParser<U: ?Sized> {
     pub parse: fn(&mut DataChunkInput, &DataChunkInfo, &mut U) -> Result<bool>,
 }
 
+/// Our largest map has 37,000, a thing in each. The same number is in datachunk.ts.
+const MOST_CHUNKS: usize = 1 << 19;
+
 /// The header of a chunk has 10 bytes. The C++ counts 4 and so goes on into the 4 to 9 bytes that may be left over in a chunk.
 const CHUNK_HEADER_BYTES: i32 = 4;
 
@@ -121,11 +124,13 @@ pub struct DataChunkInput<'a> {
     isOpened: bool,
     fileposOfFirstChunk: usize,
     chunkStack: Vec<InputChunk>,
+    opened: usize,
 }
 
 impl<'a> DataChunkInput<'a> {
     pub fn new(data: &'a [u8]) -> Self {
-        let mut file = DataChunkInput { data, position: 0, contents: Vec::new(), dense: None, isOpened: false, fileposOfFirstChunk: 0, chunkStack: Vec::new() };
+        let mut file =
+            DataChunkInput { data, position: 0, contents: Vec::new(), dense: None, isOpened: false, fileposOfFirstChunk: 0, chunkStack: Vec::new(), opened: 0 };
         file.readTableOfContents();
         file.fileposOfFirstChunk = file.position;
         file
@@ -149,8 +154,10 @@ impl<'a> DataChunkInput<'a> {
         self.isOpened = count > 0 && !self.atEndOfFile();
         self.dense = self.contents.first().map(|&(first, _)| first).filter(|&first| self.contents.iter().zip(first..).all(|(&(id, _), want)| id == want));
         if self.dense.is_none() {
-            // The original goes through its list from the last one on.
+            // The original goes through its list from the last one on, so of several with a number the last one counts.
             self.contents.reverse();
+            self.contents.sort_by_key(|entry| entry.0);
+            self.contents.dedup_by_key(|entry| entry.0)
         }
     }
 
@@ -158,7 +165,7 @@ impl<'a> DataChunkInput<'a> {
     pub fn getName(&self, id: u32) -> &'a [u8] {
         match self.dense {
             Some(first) => self.contents.get(id.wrapping_sub(first) as usize).map_or(b"", |entry| entry.1),
-            None => self.contents.iter().find(|entry| entry.0 == id).map_or(b"", |entry| entry.1),
+            None => self.contents.binary_search_by_key(&id, |entry| entry.0).map_or(b"", |at| self.contents[at].1),
         }
     }
 
@@ -196,6 +203,9 @@ impl<'a> DataChunkInput<'a> {
             if self.chunkStack.last().is_some_and(|chunk| chunk.dataLeft < CHUNK_HEADER_BYTES) {
                 break;
             }
+            if self.opened == MOST_CHUNKS {
+                return Err(CorruptFile);
+            }
             let label = AsciiString::from(self.openDataChunk());
             // An empty chunk at the very end is lost here.
             if self.atEndOfFile() {
@@ -215,11 +225,13 @@ impl<'a> DataChunkInput<'a> {
     /// Back to the first chunk.
     pub fn reset(&mut self) {
         self.chunkStack.clear();
+        self.opened = 0;
         self.position = self.fileposOfFirstChunk;
     }
 
     /// Its name.
     pub fn openDataChunk(&mut self) -> &'a [u8] {
+        self.opened += 1;
         let id = self.number();
         let version = self.number();
         let dataSize = self.number();

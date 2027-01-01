@@ -48,10 +48,13 @@ pub fn Sqrt(x: f32) -> f32 {
     x.sqrt()
 }
 
-/** Into the range from -PI (not included) to PI. */
+/// From 2^27 on an angle stays what it is when a turn is taken from it, and the C++ never comes back. Nothing in a game turns so far, but a file can say so.
+const FARTHEST_ANGLE: f32 = 65536.0;
+
+/** Into the range from -PI (not included) to PI. 0 for what is no angle. */
 #[inline]
 pub fn normalizeAngle(mut angle: f32) -> f32 {
-    if angle.is_nan() {
+    if angle.is_nan() || angle.abs() >= FARTHEST_ANGLE {
         return 0.0;
     }
     while angle > PI {

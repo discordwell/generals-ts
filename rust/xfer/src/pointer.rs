@@ -84,7 +84,15 @@ pub fn resized<N: Count, T: Saved + Default>(list: &mut Vec<T>, xfer: &mut dyn X
     let mut count = N::of(list.len());
     count.xfer(xfer)?;
     if xfer.getXferMode() == XferMode::XFER_LOAD {
-        list.resize_with(count.count(), T::default)
+        list.truncate(count.count());
+        list.iter_mut().try_for_each(|element| element.xfer(xfer))?;
+        // One by one: a count promises more than a file may have.
+        for _ in list.len()..count.count() {
+            let mut element = T::default();
+            element.xfer(xfer)?;
+            list.push(element)
+        }
+        return Ok(());
     }
     list.iter_mut().try_for_each(|element| element.xfer(xfer))
 }

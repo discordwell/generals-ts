@@ -298,6 +298,9 @@ fn readAreas(xfer: &mut dyn Xfer) -> Result<Vec<u8>> {
     let mut all = Vec::new();
     let mut read = |size: usize| -> Result<u32> {
         let from = all.len();
+        if size > xfer.bytesLeft() {
+            return Err(Error("XFER_READ_ERROR"));
+        }
         all.resize(from + size, 0);
         if size > 0 {
             xfer.xferImplementation(&mut all[from..])?

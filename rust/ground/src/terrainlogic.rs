@@ -165,11 +165,11 @@ impl TerrainLogic {
                 m_biDirectional: d.getBool(biDirectional).unwrap_or(false),
                 ..Default::default()
             };
-            it.m_waypoints.0.insert(0, way)
+            it.m_waypoints.0.push(way)
         }
-        for (one, two) in map.waypointLinks {
-            it.m_waypoints.addWaypointLink(one, two)
-        }
+        // The last one of the file is the first of the list.
+        it.m_waypoints.0.reverse();
+        it.m_waypoints.addWaypointLinks(&map.waypointLinks);
         it.objects = map.objects;
         it.names = names;
         Ok(it)
@@ -412,7 +412,9 @@ impl TerrainLogic {
     }
     /// The points of the map in a shape: column by column, each from the south. The C++ begins at 0 and not at the building.
     fn pointsIn(&self, (fromX, toX): (Real, Real), toY: Real, isIn: impl Fn(Real, Real) -> bool) -> Vec<(i32, i32)> {
-        let cell = |at: Real| REAL_TO_INT_FLOOR(at / MAP_XY_FACTOR);
+        // No map has more cells in a row, and what lies farther is not ground.
+        const FARTHEST_CELL: i32 = 10_000;
+        let cell = |at: Real| REAL_TO_INT_FLOOR(at / MAP_XY_FACTOR).clamp(-FARTHEST_CELL, FARTHEST_CELL);
         let all = (cell(fromX)..=cell(toX)).flat_map(|x| (0..=cell(toY)).map(move |y| (x, y)));
         all.filter(|(x, y)| isIn(*x as Real * MAP_XY_FACTOR, *y as Real * MAP_XY_FACTOR)).collect()
     }

@@ -79,7 +79,7 @@ impl Snapshot for Path {
         count.xfer(xfer)?;
         if xfer.getXferMode() == XferMode::XFER_LOAD {
             self.m_nodes.clear();
-            self.m_nodes.resize_with(count.max(0) as usize, PathNode::default);
+            self.m_nodes.resize_with(xfer::room(count, 4 + 12 + 4 + 1 + 4, xfer)?, PathNode::default);
             self.m_cpopValid = false
         }
         for (i, node) in self.m_nodes.iter_mut().enumerate().rev() {

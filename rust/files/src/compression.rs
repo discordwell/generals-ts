@@ -49,7 +49,10 @@ pub fn getCompressionType(mem: &[u8]) -> CompressionType {
     }
 }
 
-/// None when the data are damaged, and the same bytes when they are not packed.
+/// Of a file that says itself how large it is when it is unpacked. The largest map that is read, 4096 by 4096 cells, has 153 MB.
+const LARGEST_UNPACKED: usize = 256 << 20;
+
+/// None when the data are damaged, or larger than any map, and the same bytes when they are not packed.
 pub fn decompressData(mem: Vec<u8>) -> Option<Vec<u8>> {
     let unpack = match getCompressionType(&mem) {
         COMPRESSION_NONE => return Some(mem),
@@ -59,7 +62,7 @@ pub fn decompressData(mem: Vec<u8>) -> Option<Vec<u8>> {
         COMPRESSION_BTREE => BTREE_decode,
         COMPRESSION_HUFF => HUFF_decode,
     };
-    let size = usize::try_from(i32::from_le_bytes(mem[4..8].try_into().unwrap())).ok()?;
+    let size = usize::try_from(i32::from_le_bytes(mem[4..8].try_into().unwrap())).ok().filter(|size| *size <= LARGEST_UNPACKED)?;
     unpack(&mem[8..], size)
 }
 

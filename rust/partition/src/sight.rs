@@ -728,7 +728,7 @@ pub fn xferPartition(w: &mut World, xfer: &mut dyn Xfer) -> xfer::Result<()> {
     let queue = &mut w.the_mut::<PartitionManager>().sight.m_pendingUndoShroudReveals;
     let mut queueSize = queue.len() as i32;
     queueSize.xfer(xfer)?;
-    queue.resize(queueSize.max(0) as usize, SightingInfo::default());
+    queue.resize(xfer::room(queueSize, 4, xfer)?, SightingInfo::default());
     queue.iter_mut().try_for_each(|info| xfer::Snapshot::xfer(info, xfer))?;
     if xfer.getXferMode() == XferMode::XFER_LOAD {
         adopt(w, &levels)

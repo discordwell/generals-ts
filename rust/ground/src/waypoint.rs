@@ -20,6 +20,7 @@
 
 use fields::fields;
 use math::basetype::Coord3D;
+use std::collections::BTreeMap;
 use text::{AsciiString, equalNoCase};
 
 const MAX_LINKS: usize = enums::Waypoint_MAX_LINKS as usize;
@@ -67,13 +68,15 @@ impl Waypoints {
         }
         closest.map(|(_, i)| i)
     }
-    /// Add a directed link between waypoints.
-    pub fn addWaypointLink(&mut self, id1: i32, id2: i32) {
+    /// Add directed links between waypoints.
+    pub fn addWaypointLinks(&mut self, links: &[(i32, i32)]) {
         // Of several with one number the original takes the last one in its list.
-        let find = |id: i32| self.0.iter().rposition(|way| way.m_id == id);
-        let Some((one, two)) = find(id1).zip(find(id2)).filter(|(one, two)| one != two) else { return };
-        if self.link(one, two) && self.0[one].m_biDirectional {
-            self.link(two, one);
+        let places: BTreeMap<i32, usize> = self.0.iter().enumerate().map(|(at, way)| (way.m_id, at)).collect();
+        for (id1, id2) in links {
+            let Some((&one, &two)) = places.get(id1).zip(places.get(id2)).filter(|(one, two)| one != two) else { continue };
+            if self.link(one, two) && self.0[one].m_biDirectional {
+                self.link(two, one);
+            }
         }
     }
     /// False when it is there already

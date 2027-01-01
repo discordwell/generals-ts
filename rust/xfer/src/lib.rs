@@ -80,6 +80,10 @@ pub trait Xfer {
     fn xferUpgradeMask(&mut self, _bits: &mut u128) -> Result<()> {
         Err(Error("XFER_UPGRADES"))
     }
+    /// Of a file that is loaded: so many bytes are still to come. Whoever makes room for what a count promises asks `room` first.
+    fn bytesLeft(&self) -> usize {
+        usize::MAX
+    }
     /// For how many players a file has room. One of more than the original knows says so itself.
     fn getPlayerCount(&self) -> usize {
         ORIGINAL_PLAYERS
@@ -95,6 +99,12 @@ pub trait Xfer {
 
     /// Which field comes next, for a dump that names them.
     fn at(&mut self, _class: &'static str, _field: &'static str) {}
+}
+
+/// How many a count is, each of at least so many bytes. One that the rest of the file cannot hold is an error before anybody makes room for it.
+pub fn room(count: i32, bytes: usize, xfer: &dyn Xfer) -> Result<usize> {
+    let count = count.max(0) as usize;
+    if xfer.getXferMode() == XferMode::XFER_LOAD && count > xfer.bytesLeft() / bytes { Err(Error("XFER_READ_ERROR")) } else { Ok(count) }
 }
 
 /// A thing that is saved, loaded and summed as a whole.

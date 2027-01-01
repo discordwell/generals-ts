@@ -147,6 +147,9 @@ impl MapFile {
     }
 }
 
+/// Maps of the game have things a million away. Who is farther, or at a place that is no number, is not there, as if he were too high.
+const FARTHEST: Real = 10_000_000.0;
+
 /// ParseObjectData
 fn parseObject(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader) -> Result<bool> {
     let mut m_location = Coord3D { x: file.readReal(), y: file.readReal(), z: file.readReal() };
@@ -156,7 +159,8 @@ fn parseObject(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader)
     let (angle, m_flags, m_objectName) = (file.readReal(), file.readInt(), file.readAsciiString());
     let m_properties = if info.version >= 2 { file.readDict(&mut to.names)? } else { Dict::default() };
     let (lowest, highest) = (-100.0 * crate::MAP_XY_FACTOR, 255.0 * 10.0 * crate::MAP_HEIGHT_SCALE);
-    if m_location.z < lowest || m_location.z > highest {
+    let isNear = |at: Real| at.abs() <= FARTHEST;
+    if m_location.z < lowest || m_location.z > highest || !isNear(m_location.x) || !isNear(m_location.y) {
         return Ok(true);
     }
     let key = |to: &mut Reader, name: &[u8]| to.names.nameToKey(name);
@@ -178,14 +182,18 @@ fn parseSides(file: &mut DataChunkInput, info: &DataChunkInfo, to: &mut Reader) 
     (to.map.sides, to.map.teams) = ParseSidesDataChunk(file, info, &mut to.names)?;
     Ok(true)
 }
+/// Teams or buildings of a side: as many as the TypeScript engine takes. Maps of the game have 300 and 100.
+const MOST: i32 = 10_000;
+
 /// The sides of a map and its teams. Behind them in the same chunk come its scripts, for whoever reads on.
 pub fn ParseSidesDataChunk(file: &mut DataChunkInput, info: &DataChunkInfo, names: &mut NameKeyGenerator) -> Result<(Vec<SidesInfo>, Vec<Dict>)> {
     let (mut sides, mut teams) = (Vec::new(), Vec::new());
+    let countOf = |file: &mut DataChunkInput| Some(file.readInt()).filter(|count| *count <= MOST).ok_or(CorruptFile);
     let count = file.readInt().min(MAX_PLAYER_COUNT);
     for _ in 0..count {
         let m_dict = file.readDict(names)?;
         let mut m_pBuildList = Vec::new();
-        for _ in 0..file.readInt() {
+        for _ in 0..countOf(file)? {
             if file.atEndOfFile() {
                 break;
             }
@@ -217,7 +225,7 @@ pub fn ParseSidesDataChunk(file: &mut DataChunkInput, info: &DataChunkInfo, name
         sides.push(SidesInfo { m_dict, m_pBuildList })
     }
     if info.version >= 2 {
-        for _ in 0..file.readInt() {
+        for _ in 0..countOf(file)? {
             if file.atEndOfFile() {
                 break;
             }

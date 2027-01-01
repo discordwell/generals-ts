@@ -213,6 +213,9 @@ impl Xfer for Linked<'_> {
     fn mendsTheGame(&self) -> bool {
         self.names.isExact
     }
+    fn bytesLeft(&self) -> usize {
+        self.xfer.bytesLeft()
+    }
     fn getPlayerCount(&self) -> usize {
         self.names.players.max(self.xfer.getPlayerCount())
     }

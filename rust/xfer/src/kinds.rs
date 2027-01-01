@@ -141,6 +141,9 @@ impl Xfer for XferLoad<'_> {
     fn getPlayerCount(&self) -> usize {
         self.players.max(ORIGINAL_PLAYERS)
     }
+    fn bytesLeft(&self) -> usize {
+        self.data.len().saturating_sub(self.position)
+    }
     fn xferImplementation(&mut self, data: &mut [u8]) -> Result<()> {
         let end = self.position + data.len();
         match self.data.get(self.position..end) {

@@ -33,6 +33,11 @@ const PATHFIND_CLIFF_SLOPE_LIMIT_F: Real = 9.8;
 const MAX_MAP_DIMENSION: i32 = 8192;
 const MAX_MAP_AREA: i64 = 4096 * 4096;
 
+/// How much of a map is played on. As many cells are made of it, so it is no more than the largest map has. Below 0 it is none at all, and maps of the game have such.
+fn isBoundary(it: &ICoord2D) -> bool {
+    it.x <= MAX_MAP_DIMENSION && it.y <= MAX_MAP_DIMENSION && it.x.max(0) as i64 * it.y.max(0) as i64 <= MAX_MAP_AREA
+}
+
 fields! {
     /// Points in rows from the south to the north, 10 apart, with a border around what is played on. A cell is the square between four of them.
     #[derive(Clone)]
@@ -90,6 +95,9 @@ impl WorldHeightMap {
         } else {
             vec![ICoord2D { x: width - 2 * self.m_borderSize, y: height - 2 * self.m_borderSize }]
         };
+        if !self.m_boundaries.iter().all(isBoundary) {
+            return Err(CorruptFile);
+        }
         let size = file.readInt();
         if size != width * height {
             return Err(CorruptFile);
@@ -113,12 +121,12 @@ impl WorldHeightMap {
     /// Of ParseBlendTileData what the logic asks: the cliffs. All before them are tiles.
     pub fn parseCliffs(&mut self, file: &mut DataChunkInput, info: &DataChunkInfo) -> formats::datachunk::Result<bool> {
         let size = file.readInt() as usize;
-        if size != self.m_data.len() && info.version != 1 {
+        if size != self.m_data.len() && info.version != 1 || self.m_data.is_empty() {
             return Err(CorruptFile);
         }
         // Tiles and blended tiles, a third layer of them, and how the pictures of steep places lie
         let layers = 2 + (info.version >= 6) as usize + (info.version >= 5) as usize;
-        file.readArrayOfBytes(layers * size * 2);
+        file.readArrayOfBytes(size.saturating_mul(2 * layers));
         if info.version < 7 {
             self.initCliffFlagsFromHeights();
             return Ok(true);
