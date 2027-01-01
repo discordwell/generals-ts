@@ -5,11 +5,28 @@ use door::{Arena, bookOf};
 use player::{Fighter, Trial};
 use world::clock;
 
+/// What is held against the engine: the small copy, or the engine itself with other steps
+enum Copy {
+    Small(Trial),
+    Steps(Box<Arena>),
+}
+impl Copy {
+    fn fight(&mut self, all: &mut [Fighter], seconds: f32) {
+        match self {
+            Copy::Small(trial) => trial.fight(all, seconds, None),
+            Copy::Steps(arena) => arena.fight(all, seconds),
+        }
+    }
+}
+
 pub fn try_out(words: &Words) -> std::result::Result<(), String> {
     let (fights, each, seconds) = (words.number("fights", 200), words.number("each", 20) as usize, words.number("seconds", 10) as f32);
     let mut arena = Arena::new(&files(words), words.number("steps", 30))?;
     let book = bookOf(&arena.world);
-    let trial = Trial::new(&book);
+    let mut trial = match words.number("against", 0) {
+        0 => Copy::Small(Trial::new(&book)),
+        steps => Copy::Steps(Box::new(Arena::new(&files(words), steps)?)),
+    };
     // Whoever is trained somewhere, goes on the ground and can shoot.
     let trained: std::collections::BTreeSet<i32> =
         book.things.iter().flat_map(|it| &it.makes).filter_map(|makes| if let player::Makes::Thing(look) = makes { Some(*look) } else { None }).collect();
@@ -48,7 +65,7 @@ pub fn try_out(words: &Words) -> std::result::Result<(), String> {
                 };
                 let mut quick = [crowd(0, a), crowd(1, b)].concat();
                 let mut slow = quick.clone();
-                trial.fight(&mut quick, after as f32, None);
+                trial.fight(&mut quick, after as f32);
                 arena.fight(&mut slow, after as f32);
                 let all = [&quick, &slow].map(|all| {
                     [0, 1].map(|side| {
@@ -65,7 +82,7 @@ pub fn try_out(words: &Words) -> std::result::Result<(), String> {
         return Ok(());
     }
     if words.get("kinds").is_some() {
-        return kinds(words, &mut arena, &trial, &all, seconds);
+        return kinds(words, &mut arena, &mut trial, &all, seconds);
     }
     let worth = |it: &Fighter| book.thing(it.look).map_or(0.0, |thing| thing.cost as f32) * it.health;
     let (mut same, mut close, mut decided, mut off) = (0, 0, 0, 0.0);
@@ -84,7 +101,7 @@ pub fn try_out(words: &Words) -> std::result::Result<(), String> {
         }
         let (mut quick, mut slow) = (fighters.clone(), fighters);
         let begins = clock(true);
-        trial.fight(&mut quick, seconds, None);
+        trial.fight(&mut quick, seconds);
         small += (clock(true) - begins).as_secs_f64();
         let begins = clock(true);
         arena.fight(&mut slow, seconds);
@@ -101,7 +118,7 @@ pub fn try_out(words: &Words) -> std::result::Result<(), String> {
         }
         if words.get("long").is_some() {
             println!(
-                "fight {fight}: {} against {}; lead of the first side {a:.2} in the small copy, {b:.2} in the engine",
+                "fight {fight}: {} against {}; lead of the first side {a:.2} in the copy, {b:.2} in the engine",
                 slow.iter().filter(|it| it.side == 0).count(),
                 slow.iter().filter(|it| it.side == 1).count()
             )
@@ -110,15 +127,15 @@ pub fn try_out(words: &Words) -> std::result::Result<(), String> {
     let per = |time: f64| time * 1000.0 / fights as f64;
     println!("{fights} fights of some {each} a side for {seconds} seconds, {} kinds of units", all.len());
     println!(
-        "{same} of {decided} that one side clearly leads are led by the same one in the small copy. How much one side leads, in parts of what it had, is off by {:.2} in the middle, and by less than a quarter in {close} of {fights}",
+        "{same} of {decided} that one side clearly leads are led by the same one in the copy. How much one side leads, in parts of what it had, is off by {:.2} in the middle, and by less than a quarter in {close} of {fights}",
         off / fights as f64
     );
-    println!("the small copy takes {:.3} ms, the engine {:.1} ms", per(small), per(real));
+    println!("the copy takes {:.3} ms, the engine {:.1} ms", per(small), per(real));
     Ok(())
 }
 
 /// Each kind against some others, one kind a side: of which kinds the small copy thinks too well or too little
-fn kinds(words: &Words, arena: &mut Arena, trial: &Trial, all: &[&player::Thing], seconds: f32) -> std::result::Result<(), String> {
+fn kinds(words: &Words, arena: &mut Arena, trial: &mut Copy, all: &[&player::Thing], seconds: f32) -> std::result::Result<(), String> {
     let (each, step) = (words.number("each", 8), words.number("step", 7) as usize);
     let mut off: Vec<(f32, f32, String)> = Vec::new();
     for (i, one) in all.iter().enumerate() {
@@ -139,7 +156,7 @@ fn kinds(words: &Words, arena: &mut Arena, trial: &Trial, all: &[&player::Thing]
             };
             let mut quick = [crowd(0, one), crowd(1, other)].concat();
             let mut slow = quick.clone();
-            trial.fight(&mut quick, seconds, None);
+            trial.fight(&mut quick, seconds);
             arena.fight(&mut slow, seconds);
             let left = |all: &[Fighter], side: u8| all.iter().filter(|it| it.side == side).map(|it| it.health).sum::<f32>() / each as f32;
             let [a, b] = [&quick, &slow].map(|all| [left(all, 0), left(all, 1)]);

@@ -61,6 +61,11 @@ impl DumbProjectileBehavior {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, _| Self::fire(w, own(this), victim, *pos, weapon),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
+            projectileArrives: |w, this, victim, at| {
+                let Some(shell) = w.owner::<_, Object>(this) else { return };
+                setPosition(&mut w.be(shell), at);
+                Self::handleCollision(w, own(this), victim);
+            },
             projectileComesDown: |w, this| {
                 if let Some(shell) = w.owner::<_, Object>(this) {
                     Self::detonate(w, shell, own(this))

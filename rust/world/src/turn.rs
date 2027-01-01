@@ -133,7 +133,7 @@ impl<'a> W<'a> {
     pub fn getFrame(&self) -> u32 {
         self.world().frame
     }
-    /// LOGICFRAMES_PER_SECOND of this game: 30 or 60. `object::frames` turns the original's frames into them.
+    /// LOGICFRAMES_PER_SECOND of this game: 30 or 60, and fewer in macro mode. `object::frames` turns the original's frames into them.
     #[inline(always)]
     pub fn steps(&self) -> u32 {
         self.world().steps()
@@ -141,6 +141,11 @@ impl<'a> W<'a> {
     #[inline(always)]
     pub fn isExact(&self) -> bool {
         self.world().isExact()
+    }
+    /// Macro mode: what would break with its long steps has a simpler form there.
+    #[inline(always)]
+    pub fn isMacro(&self) -> bool {
+        self.world().isMacro()
     }
     /// Others have their turns at the same time and look at him. If not, he may write at once what stands beside the rows, as long as nobody but he writes there.
     #[inline(always)]

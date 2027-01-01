@@ -18,7 +18,7 @@ pub struct Rule {
     pub settings: String,
     /// By the rules Optimized, or Original
     pub isOptimized: bool,
-    /// 30 or 60 steps a second
+    /// 60 or 30 steps a second, and 15, 10, 6 or 5 in macro mode (docs/macro.md), which has no recordings
     pub steps: u32,
     pub limit: Limit,
 }
@@ -101,6 +101,10 @@ impl Match {
             .map(|player| Seat { player, viewer: Viewer::new(Who::Player(player), SECRET, rule.limit), glance: Glance::default(), orders: Orders::default() })
             .collect();
         matchOfIt.see();
+        // What everybody is told in the beginning he knows from now on, also when he looks for the first time some steps later.
+        for seat in &mut matchOfIt.seats {
+            seat.viewer.glance(&matchOfIt.door, &mut seat.glance)
+        }
         Ok(matchOfIt)
     }
     /// The engine is read when somebody wants to see something, and not in each step.
@@ -151,11 +155,12 @@ impl Match {
         }
     }
 
-    /// A 30th of a second passes. What all order counts in the order of their seats.
+    /// A 30th of a second passes, or a whole step where it is longer. What all order counts in the order of their seats.
     pub fn step(&mut self) {
         let due: Vec<Message> = self.seats.iter_mut().flat_map(|seat| seat.viewer.due(&self.door)).collect();
         let (mut due, mut given) = (std::mem::take(&mut self.first).into_iter().chain(due), Vec::new());
-        for _ in 0..self.world.steps() / 30 {
+        let steps = self.world.steps();
+        for _ in 0..(steps / 30).max(1) {
             logic::updateWith(&mut self.world, |w| {
                 for message in due.by_ref() {
                     // One that is refused is not in the recording either.
@@ -172,7 +177,7 @@ impl Match {
         if !given.is_empty() {
             self.history.orders.push((self.history.steps, given))
         }
-        self.history.steps += 1;
+        self.history.steps += (30 / steps).max(1);
         self.isSeen = false;
         self.door.listen(&mut self.world)
     }

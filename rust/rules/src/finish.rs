@@ -4,10 +4,9 @@ use crate::*;
 use ini::{Rated, framesToSteps};
 
 impl Rules {
-    /// For a game of 30 steps a second, as the original has them, or of 60. Everything stays the same in seconds (crate `ini`, rate.rs).
+    /// For a game of 30 steps a second, as the original has them, or of 60, or of fewer in macro mode. Everything stays the same in seconds (crate `ini`, rate.rs).
     pub fn finish(mut self, steps: u32) -> Rules {
         assert!(self.rate == 0, "the rules of a game are finished once");
-        assert!(steps == 30 || steps == 60, "a game has 30 or 60 steps a second");
         self.rate = steps;
         self.equivalents = Equivalents::new(self.TheThingFactory.room());
         if steps == 30 {
@@ -20,11 +19,7 @@ impl Rules {
         self.TheAIData.rate(steps, "");
         all(&mut self.TheWeaponStore, steps);
         for weapon in self.TheWeaponStore.iter_mut() {
-            weapon.m_stepsPerFrame = (steps / 30) as i32;
-            // One line of the file says both.
-            for frames in [&mut weapon.m_minDelayBetweenShots, &mut weapon.m_maxDelayBetweenShots] {
-                *frames = framesToSteps(*frames as u32, steps) as i32
-            }
+            weapon.m_steps = steps as i32
         }
         for dfx in self.TheDamageFXStore.iter_mut().flat_map(|it| it.m_dfx.iter_mut().flatten()) {
             dfx.m_damageFXThrottleTime = framesToSteps(dfx.m_damageFXThrottleTime, steps)

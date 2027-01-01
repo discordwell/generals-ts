@@ -21,7 +21,7 @@
 use crate::*;
 use enums::*;
 use fields::fields;
-use ini::{ConvertDurationFromMsecsToFrames, Seps, perFrame};
+use ini::{ConvertDurationFromMsecsToFrames, Seps, asRead, framesToSteps, perFrame};
 use math::basetype::{Coord2D, REAL_TO_INT, REAL_TO_INT_FLOOR};
 use text::equalNoCase;
 
@@ -129,9 +129,9 @@ fields! {
         m_fireSoundLoopTime: u32, "FireSoundLoopTime": INI::parseDurationUnsignedInt;
         m_extraBonus: Option<WeaponBonusSet>;
         m_clipSize: i32, "ClipSize": INI::parseInt;
-        /// How many steps one frame has in this game: 1 or 2. Times are rounded to whole frames.
-        m_stepsPerFrame: i32 = 1;
-        m_clipReloadTime: i32, "ClipReloadTime": signed(INI::parseDurationUnsignedInt);
+        /// LOGICFRAMES_PER_SECOND of this game. The three times that a bonus divides stay in the original's frames, are rounded to whole ones and then turned into steps.
+        m_steps: i32 = 30;
+        m_clipReloadTime: i32, "ClipReloadTime": asRead(signed(INI::parseDurationUnsignedInt));
         m_minDelayBetweenShots: i32;
         m_maxDelayBetweenShots: i32;
         m_continuousFireOneShotsNeeded: i32 = i32::MAX, "ContinuousFireOne": INI::parseInt;
@@ -155,7 +155,7 @@ fields! {
         m_isShowsAmmoPips: bool, "ShowsAmmoPips": INI::parseBool;
         m_allowAttackGarrisonedBldgs: bool, "AllowAttackGarrisonedBldgs": INI::parseBool;
         m_playFXWhenStealthed: bool, "PlayFXWhenStealthed": INI::parseBool;
-        m_preAttackDelay: i32, "PreAttackDelay": signed(INI::parseDurationUnsignedInt);
+        m_preAttackDelay: i32, "PreAttackDelay": asRead(signed(INI::parseDurationUnsignedInt));
         m_continueAttackRange: Real, "ContinueAttackRange": INI::parseReal;
         m_infantryInaccuracyDist: Real, "ScatterRadiusVsInfantry": INI::parseReal;
         m_damageStatusType: ObjectStatusTypes = ObjectStatusTypes::OBJECT_STATUS_NONE, "DamageStatusType": INI::parseIndexList(ObjectStatusMaskType_s_bitNameList);
@@ -203,7 +203,26 @@ impl WeaponTemplate {
         if r < 0.0 { 0.0 } else { r }
     }
     pub fn getClipReloadTime(&self, bonus: &WeaponBonus) -> i32 {
-        dividedTime(self.m_clipReloadTime, self.m_stepsPerFrame, bonus)
+        self.toSteps(dividedTime(self.m_clipReloadTime, bonus))
+    }
+    /// From one shot to the next: `frames` lies between its two delays.
+    pub fn getDelay(&self, frames: i32, bonus: &WeaponBonus) -> i32 {
+        self.toSteps(dividedTime(frames, bonus))
+    }
+    fn toSteps(&self, frames: i32) -> i32 {
+        if frames > 0 { framesToSteps(frames as u32, self.m_steps as u32) as i32 } else { frames }
+    }
+    /// Macro mode, where a step is longer than many a pause between two shots: so much more does each of them do that in a minute it is as much as at 30 steps a second. Whoever has to go home for the next clip has no more shots for it than he had.
+    pub fn macroShare(&self, bonus: &WeaponBonus) -> Real {
+        let delay = (self.m_minDelayBetweenShots + self.m_maxDelayBetweenShots) / 2;
+        // And what has no pause at all is fired once.
+        if self.m_clipSize > 0 && !self.getAutoReloadsClip() || delay + self.m_clipReloadTime == 0 {
+            return 1.0;
+        }
+        let all =
+            |time: &dyn Fn(i32) -> i32| (self.m_clipSize - 1).max(0) * time(delay) + time(if self.m_clipSize > 0 { self.m_clipReloadTime } else { delay });
+        let (frames, steps) = (all(&|it| dividedTime(it, bonus).max(1)), all(&|it| self.getDelay(it, bonus).max(1)));
+        (steps * 30) as Real / (frames * self.m_steps) as Real
     }
     pub fn getPrimaryDamage(&self, bonus: &WeaponBonus) -> Real {
         self.m_primaryDamage * bonus.getField(WeaponBonus_Field::DAMAGE)
@@ -218,7 +237,7 @@ impl WeaponTemplate {
         self.m_secondaryDamageRadius * bonus.getField(WeaponBonus_Field::RADIUS)
     }
     pub fn getPreAttackDelay(&self, bonus: &WeaponBonus) -> i32 {
-        REAL_TO_INT((self.m_preAttackDelay / self.m_stepsPerFrame) as Real * bonus.getField(WeaponBonus_Field::PRE_ATTACK)) * self.m_stepsPerFrame
+        self.toSteps(REAL_TO_INT(self.m_preAttackDelay as Real * bonus.getField(WeaponBonus_Field::PRE_ATTACK)))
     }
     pub fn isContactWeapon(&self) -> bool {
         self.m_attackRange - UNDERSIZE < PATHFIND_CELL_SIZE_F
@@ -255,9 +274,9 @@ impl WeaponTemplate {
     }
 }
 
-/// A time by a rate of fire, rounded down to one of the original's frames. yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter we want the delay time to be.
-pub fn dividedTime(steps: i32, stepsPerFrame: i32, bonus: &WeaponBonus) -> i32 {
-    REAL_TO_INT_FLOOR((steps / stepsPerFrame) as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE)) * stepsPerFrame
+/// A time by a rate of fire, in the original's frames and rounded down to one. yes, divide, not multiply; the larger the rate-of-fire bonus, the shorter we want the delay time to be.
+fn dividedTime(frames: i32, bonus: &WeaponBonus) -> i32 {
+    REAL_TO_INT_FLOOR(frames as Real / bonus.getField(WeaponBonus_Field::RATE_OF_FIRE))
 }
 
 pub type WeaponTemplateRef = Ref<WeaponTemplate>;

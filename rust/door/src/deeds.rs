@@ -10,7 +10,7 @@ use world::{Class, Idx, Is, W, World};
 
 /// A frame of this game, or how many of them, in 30ths of a second. What never comes does not come there either.
 pub fn frames(steps: u32, frame: u32) -> u32 {
-    if frame == u32::MAX { frame } else { frame.div_ceil(steps / 30) }
+    if frame == u32::MAX { frame } else { (frame as u64 * 30).div_ceil(steps as u64) as u32 }
 }
 
 /// What a thing has or not for as long as it is there, so that nobody looks for it in every frame.

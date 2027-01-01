@@ -16,10 +16,11 @@
 **	along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-//! How long something takes and how fast it fades, in a game of 30 or of 60 steps a second. What the original counts in frames is counted here in frames of its 30 a second and turned into steps in this one place, so everything
+//! How long something takes and how fast it fades, in a game of 30 or of 60 steps a second, or of fewer in macro mode. What the original counts in frames is counted here in frames of its 30 a second and turned into steps in this one place, so everything
 //! stays the same in seconds. At 30 each of these gives back what it gets.
 
 use crate::{Real, rules};
+use ini::framesToSteps;
 use math::wwmath::WWMath;
 use world::W;
 
@@ -29,9 +30,10 @@ const ORIGINAL: u32 = 30;
 pub fn stepsPerSecond(w: &W) -> u32 {
     w.steps()
 }
-/// So many frames of the original's 30 a second, in steps of this game: `now + frames(w, 10)`.
+/// So many frames of the original's 30 a second, in steps of this game: `now + frames(w, 10)`. Where a step is longer than a frame, the nearest, and one at least.
 pub fn frames(w: &W, frames: i32) -> u32 {
-    (frames * stepsPerSecond(w) as i32 / ORIGINAL as i32) as u32
+    let steps = stepsPerSecond(w);
+    if steps < ORIGINAL && frames > 0 { framesToSteps(frames as u32, steps) } else { (frames * steps as i32 / ORIGINAL as i32) as u32 }
 }
 /// SECONDS_PER_LOGICFRAME_REAL of this game
 pub fn secondsPerStep(w: &W) -> Real {
@@ -47,14 +49,14 @@ pub fn perStep(w: &W, speed: Real) -> Real {
     let steps = stepsPerSecond(w);
     if steps == ORIGINAL { speed } else { speed * ORIGINAL as Real / steps as Real }
 }
-/// How many steps one of the original's frames has: 1 or 2.
+/// How many steps one of the original's frames has: 1 or 2, and a part of one in macro mode.
 pub fn stepsPerFrame(w: &W) -> Real {
     stepsPerSecond(w) as Real / ORIGINAL as Real
 }
 /// Whether one of the original's frames begins in this step, for something that has begun in the step `since`. What a state or a module does "in the next frame" waits for it: so a soldier who aims, shoots and aims again takes as many
 /// thirtieths of a second for it with 60 steps as with 30.
 pub fn beginsFrame(w: &W, since: u32) -> bool {
-    w.getFrame().wrapping_sub(since).is_multiple_of(stepsPerSecond(w) / ORIGINAL)
+    stepsPerSecond(w) <= ORIGINAL || w.getFrame().wrapping_sub(since).is_multiple_of(stepsPerSecond(w) / ORIGINAL)
 }
 /// For a clock that goes down by one in each step and acts in the one after that in which it has come to 0: in the original that takes a frame more than it says, and here as long.
 pub fn andOneFrame(w: &W, steps: u32) -> u32 {

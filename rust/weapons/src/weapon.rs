@@ -489,9 +489,9 @@ fn clipToTerrainExtent(w: &W, at: Coord3D) -> Coord3D {
 
 pub(crate) fn getDelayBetweenShots(w: &mut W, t: &WeaponTemplate, bonus: &WeaponBonus) -> i32 {
     // Random number thing doesn't like it when both are the same.
-    let (lo, hi, n) = (t.m_minDelayBetweenShots, t.m_maxDelayBetweenShots, t.m_stepsPerFrame);
-    let delayToUse = if lo == hi { lo } else { w.int(lo / n, hi / n) * n };
-    dividedTime(delayToUse, n, bonus)
+    let (lo, hi) = (t.m_minDelayBetweenShots, t.m_maxDelayBetweenShots);
+    let delayToUse = if lo == hi { lo } else { w.int(lo, hi) };
+    t.getDelay(delayToUse, bonus)
 }
 
 fn rebuildScatterTargets(weapon: &mut Weapon, t: &WeaponTemplate) {
@@ -646,7 +646,10 @@ fn privateFireWeapon(w: &mut W, mut gun: Gun, target: Target, how: Firing) -> bo
         _ => {}
     }
 
-    let bonus = Weapon::computeBonus(w, t, me, how.extraBonusFlags);
+    let mut bonus = Weapon::computeBonus(w, t, me, how.extraBonusFlags);
+    if w.isMacro() && (how.isProjectileDetonation || matches!(gun, Gun::His(_))) {
+        bonus.m_field[WeaponBonus_Field::DAMAGE.0 as usize] *= t.macroShare(&bonus)
+    }
     let now = w.getFrame();
     if gun.get(w).statusAt(now) != WeaponStatus::READY_TO_FIRE {
         return false;
@@ -897,6 +900,12 @@ fn launchProjectile(w: &mut Now, source: Obj, weapon: Option<Idx<Weapon>>, shot:
         Some((module, pui)) => (pui.projectileLaunchAtObjectOrPosition)(w, module, &launch),
         // actually, this is ok, for things like Firestorm.... (srj)
         None => setPosition(&mut w.be(projectile), &destination),
+    }
+    // In macro mode nothing flies: with its long steps it would pass through whom it is meant for.
+    if w.isMacro()
+        && let Some((module, pui)) = Object::getProjectileUpdateInterface(w, projectile)
+    {
+        return (pui.projectileArrives)(w, module, victim, &destination);
     }
     // If we're launching a missile at a unit with valid countermeasures, then communicate it
     if let Some(victim) = shot.victim.filter(|_| Object::isKindOf(w, projectile, KindOfType::KINDOF_SMALL_MISSILE)) {

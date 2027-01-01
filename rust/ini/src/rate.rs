@@ -18,7 +18,9 @@ enum Unit {
 }
 fn unitOf(parse: &str) -> Option<Unit> {
     let one = |names: &[&str]| names.iter().any(|name| parse.contains(name));
-    if one(&["parseDuration", "inFrames"]) {
+    if one(&["asRead"]) {
+        None
+    } else if one(&["parseDuration", "inFrames"]) {
         Some(Unit::Duration)
     } else if one(&["parseVelocity", "parseAngularVelocity", "parseHeightToSpeed", "perFrame"]) {
         Some(Unit::Speed)
@@ -39,14 +41,19 @@ pub fn perFrame<F>(parse: F) -> F {
     parse
 }
 
+/// For a table: a duration that stays in the original's frames, and is turned into steps where it is used.
+pub fn asRead<F>(parse: F) -> F {
+    parse
+}
+
 /// What stands for "for ever", "at once" or "as the other one" is no number.
 const ENDLESS: u32 = 0x3fff_ffff;
 const AT_ONCE: f32 = 99999.0;
 
-/// So many frames of 30 a second in steps. Twice what is there: a duration that the original has rounded up to a frame stays as long as it was.
+/// So many frames of 30 a second in steps. At 60 twice what is there: a duration that the original has rounded up to a frame stays as long as it was. In macro mode, whose steps are longer than a frame, the nearest, and a step at least.
 pub fn framesToSteps(frames: u32, steps: u32) -> u32 {
     // The files of some missions say months.
-    if frames >= ENDLESS { frames } else { (frames as u64 * steps as u64 / 30).min(ENDLESS as u64) as u32 }
+    if frames >= ENDLESS || frames == 0 { frames } else { ((frames as u64 * steps as u64 + 15) / 30).clamp(1, ENDLESS as u64) as u32 }
 }
 impl Rated for u32 {
     fn rate(&mut self, steps: u32, parse: &str) {
@@ -83,6 +90,8 @@ impl Rated for f32 {
             Some(Unit::Acceleration) => *self / (more * more),
             // Two steps leave as much as one frame.
             Some(Unit::Friction) if steps == 60 && *self < 1.0 => 1.0 - (1.0 - *self).sqrt(),
+            // And a longer step as much as its frames.
+            Some(Unit::Friction) if steps < 30 && *self < 1.0 => 1.0 - (0..30 / steps).fold(1.0, |left, _| left * (1.0 - *self)),
             _ => *self,
         }
     }

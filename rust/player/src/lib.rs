@@ -7,14 +7,17 @@ mod example;
 mod net;
 mod orders;
 mod outside;
+mod plan;
 #[cfg(test)]
 mod tests;
 mod trial;
 pub use book::*;
 pub use example::Example;
+use example::Own;
 pub use net::Net;
 pub use orders::*;
 pub use outside::*;
+pub use plan::{Plan, Planned};
 pub use seen::{F, FACT, Glance, KIND, M, NOBODY, NOTE, Row};
 pub use trial::{Fighter, Trial};
 

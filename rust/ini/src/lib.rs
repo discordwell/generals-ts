@@ -38,7 +38,7 @@ mod rate;
 mod scan;
 pub use error::*;
 pub use fields::*;
-pub use rate::{Field, Rated, Unrated, framesToSteps, inFrames, perFrame};
+pub use rate::{Field, Rated, Unrated, asRead, framesToSteps, inFrames, perFrame};
 pub use scan::*;
 
 use text::{AsciiString, equalNoCase, shown};

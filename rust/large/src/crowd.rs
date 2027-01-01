@@ -98,6 +98,10 @@ fn larger(a: Real, b: Real) -> Real {
 fn smaller(a: Real, b: Real) -> Real {
     if b < a { b } else { a }
 }
+/// So many frames of 30 a second in steps, one at least
+fn steps(perSecond: u32, frames: i32) -> u32 {
+    (frames as u32 * perSecond / LOGICFRAMES_PER_SECOND as u32).max(1)
+}
 /// How often this game has a step while the original has one frame
 fn perFrame(steps: u32) -> Real {
     steps as Real / LOGICFRAMES_PER_SECOND as Real
@@ -160,7 +164,7 @@ fn see(w: &World, p: &PartitionManager, columns: &Columns, at: usize) -> (Seen, 
     let Some(states) = w[ai].m_states else { return Default::default() };
     let (frame, k, mine) = (w.frame, perFrame(w.steps()), &w[states].m_inCrowd);
     let (gone, pos) = (&w[physics].m_vel, obj.getPosition());
-    let since = |then: u32, frames: i32| then + (frames * w.steps() as i32 / LOGICFRAMES_PER_SECOND) as u32;
+    let since = |then: u32, count: i32| then + steps(w.steps(), count);
     // In the last frame
     let isOnWay = mine.onWay != 0 && mine.onWay + 1 >= frame;
     let getsOn = isOnWay && since(mine.nearestIn, GOING) + 1 > frame;
@@ -331,8 +335,8 @@ pub fn steer(w: &mut W, this: Mine<AIUpdateInterface>, goal: &mut Coord3D, left:
     Some(smaller(free, speed))
 }
 fn steerAmong(w: &mut W, this: Mine<AIUpdateInterface>, me: &Me, near: &mut Near, goal: &mut Coord3D, left: Real, speed: Real) -> Real {
-    let (now, k) = (w.getFrame(), perFrame(w.steps()));
-    let of = |count: i32| (count as Real * k) as u32;
+    let (now, perSecond, k) = (w.getFrame(), w.steps(), perFrame(w.steps()));
+    let of = |count: i32| steps(perSecond, count);
     let mine = &mut w[me.states].m_inCrowd;
     let isNew = mine.onWay == 0 || mine.onWay + 1 < now;
     // Who has waited for another way for a moment is still where he was barred.

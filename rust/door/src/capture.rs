@@ -96,7 +96,7 @@ pub struct Door {
 
 /// A frame of this game in 30ths of a second
 fn frameOf(w: &World) -> i32 {
-    (w.frame / (w.steps() / 30)) as i32
+    (w.frame * 30 / w.steps()) as i32
 }
 fn middle(a: f32, b: f32, c: f32) -> f32 {
     let (lo, hi) = if a < b { (a, b) } else { (b, a) };

@@ -57,7 +57,7 @@ pub fn rulesOnMap(mut rules: Rules, files: &FileSystem, game: &GameInfo) -> std:
     Ok((rules, folder))
 }
 
-/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on, `steps` 30 or 60 in a second. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
+/// A world in its frame 0, with all that the map and the slots bring. `rules` are those of the files, `game` what has been agreed on, `steps` 30 or 60 in a second, or 15, 10, 6 or 5: then it is macro mode (docs/macro.md), which nobody plays. What was left to chance stands in it afterwards. The rules that come back are those with what the map changes.
 pub fn startNewGame(
     rules: Rules,
     files: &FileSystem,

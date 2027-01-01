@@ -26,26 +26,26 @@ pub struct Example {
     dice: u32,
 }
 /// One of his own
-struct Own<'a> {
-    name: u16,
-    at: [f32; 2],
-    row: &'a Row,
-    thing: &'a Thing,
+pub(crate) struct Own<'a> {
+    pub name: u16,
+    pub at: [f32; 2],
+    pub row: &'a Row,
+    pub thing: &'a Thing,
 }
-fn placeOf(row: &Row) -> [f32; 2] {
+pub(crate) fn placeOf(row: &Row) -> [f32; 2] {
     [F::X, F::Y].map(|axis| row[axis] as f32 / PLACE as f32)
 }
-fn far(a: [f32; 2], b: [f32; 2]) -> f32 {
+pub(crate) fn far(a: [f32; 2], b: [f32; 2]) -> f32 {
     ((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1])).sqrt()
 }
 /// Whether it is worth its money in a fight on the ground: what its weapon does in a second
-fn canShoot(it: &Thing) -> bool {
+pub(crate) fn canShoot(it: &Thing) -> bool {
     let isStrong = |weapon: &Weapon| weapon.hurts && weapon.hitsGround && weapon.damage > 4.0 * weapon.pause && weapon.damage > 2.0;
     it.weapons.first().is_some_and(isStrong) && !["STRUCTURE", "DOZER", "HARVESTER", "AIRCRAFT"].iter().any(|kind| it.is(kind))
 }
 
 /// What somebody can make now: everything that it needs stands.
-fn makes<'a>(book: &'a Book, own: &'a [Own], who: &'a Thing) -> impl Iterator<Item = &'a Thing> {
+pub(crate) fn makes<'a>(book: &'a Book, own: &'a [Own], who: &'a Thing) -> impl Iterator<Item = &'a Thing> {
     let stands = |look: &i32| own.iter().any(|it| it.thing.look == *look && it.row[F::BUILT] > 100);
     let all = who.makes.iter().filter_map(|it| if let Makes::Thing(look) = it { book.thing(*look) } else { None });
     all.filter(move |it| it.needs.iter().all(|any| any.iter().any(stands)))

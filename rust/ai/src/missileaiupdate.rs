@@ -90,6 +90,12 @@ impl MissileAIUpdate {
             projectileLaunchAtObjectOrPosition: |w, this, launch| Self::launch(w, own(this), launch),
             projectileFireAtObjectOrPosition: |w, this, victim, pos, weapon, exhaust| Self::fire(w, own(this), victim, *pos, weapon, exhaust),
             projectileHandleCollision: |w, this, other| Self::handleCollision(w, own(this), other),
+            projectileArrives: |w, this, victim, at| {
+                let Some(missile) = w.owner::<_, Object>(this) else { return };
+                setPosition(&mut w.be(missile), at);
+                w[own::<Self>(this)].m_isArmed = true;
+                Self::handleCollision(w, own(this), victim);
+            },
             projectileComesDown: |_, _| false,
             projectileIsArmed: |w, this| w[own::<Self>(this)].m_isArmed,
             projectileGetLauncherID: |w, this| w[own::<Self>(this)].m_launcherID,

@@ -11,6 +11,7 @@ workspace = true
 bitflags = { path = "../bitflags" }
 enums = { path = "../enums" }
 fields = { path = "../fields" }
+ini = { path = "../ini" }
 math = { path = "../math" }
 members = { path = "../members" }
 rules = { path = "../rules" }

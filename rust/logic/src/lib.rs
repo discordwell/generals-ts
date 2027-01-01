@@ -87,12 +87,15 @@ pub fn isAI(class: u16) -> bool {
 const FIELD: Region3D = Region3D { lo: Coord3D { x: -5000.0, y: -5000.0, z: 0.0 }, hi: Coord3D { x: 5000.0, y: 5000.0, z: 1.0 } };
 const FIELD_CELLS: Real = 50.0;
 
-/// A world by these rules, with so many players, each against all.
+/// A world by these rules, with so many players, each against all. Rules of fewer than 30 steps a second are those of macro mode (docs/macro.md).
 pub fn begin(order: Order, seed: u32, rules: Arc<Rules>, players: usize, threads: Arc<Threads>) -> World {
     fill();
     let steps = rules.steps();
     let mut w = World::new(order, seed, rules, threads);
     w.setSteps(steps);
+    if steps < 30 {
+        w.setMacro()
+    }
     w.put(ModuleClasses::new(MODULES));
     w.put(VictoryConditions::default());
     w.put(BuildAssistant::default());

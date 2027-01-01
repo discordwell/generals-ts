@@ -24,6 +24,7 @@ pub mod kind {
     pub const RESUME_CONSTRUCTION: i32 = 1065;
     pub const ENTER: i32 = 1066;
     pub const DOCK: i32 = 1067;
+    pub const INTERNET_HACK: i32 = 1076;
     pub const DO_MOVETO: i32 = 1068;
     pub const DO_ATTACKMOVETO: i32 = 1069;
     pub const DO_GUARD_POSITION: i32 = 1072;
@@ -68,6 +69,7 @@ impl Orders {
                 "guard" => self.guard(number(0)?, number(1)?),
                 "stop" => self.stop(),
                 "dock" => self.dock(name(0)?),
+                "hack" => self.hack(),
                 "enter" => self.enter(name(0)?),
                 "leaveAll" => self.leaveAll(),
                 "repair" => self.repair(name(0)?),
@@ -132,6 +134,10 @@ impl Orders {
     /// A truck to a pile of supplies, or to where it brings them
     pub fn dock(&mut self, name: u16) {
         self.to(kind::DOCK, name)
+    }
+    /// Hackers sit down and earn.
+    pub fn hack(&mut self) {
+        self.order(kind::INTERNET_HACK, |_| {})
     }
     pub fn enter(&mut self, name: u16) {
         self.order(kind::ENTER, |to| {

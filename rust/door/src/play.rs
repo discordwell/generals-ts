@@ -2,29 +2,35 @@
 
 use crate::{Words, files};
 use door::{Limit, Match, Outcome, Rule};
-use player::{Example, Idle, Net, Outside, Player};
-use std::sync::Mutex;
+use files::FileSystem;
+use player::{Example, Idle, Net, Outside, Plan, Planned, Player};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use world::clock;
 
 /// What a match has taken, in seconds of its processor
-struct Took {
-    seed: u32,
+pub(crate) struct Took {
+    pub seed: u32,
     /// The places of the players in the list of who plays, turned round or not
     isTurned: bool,
-    outcome: Outcome,
+    pub outcome: Outcome,
     /// The places in `players=` of those who have won
     winners: Vec<usize>,
-    begin: f64,
-    steps: f64,
-    players: f64,
+    /// In the order of `players=`: 1 for a victory, 0 for a defeat, and his part of what all have when the time was over
+    pub points: Vec<f64>,
+    pub begin: f64,
+    pub steps: f64,
+    pub players: f64,
     orders: usize,
     refused: u32,
     sum: u32,
 }
 
 fn someone(name: &str, seed: u32) -> Option<Box<dyn Player>> {
+    if let Some(plan) = name.strip_prefix("plan:") {
+        return Some(Box::new(Planned::new(Plan::read(plan).unwrap_or_else(|error| panic!("{error}")))));
+    }
     if let Some(command) = name.strip_prefix("run:") {
         return Some(Box::new(Outside::start(command).unwrap_or_else(|error| panic!("{error}"))));
     }
@@ -35,55 +41,59 @@ fn someone(name: &str, seed: u32) -> Option<Box<dyn Player>> {
         _ => return None,
     })
 }
-/// The slots of a match: who sits behind the door has a person's.
-fn settings(words: &Words, who: &[String], sides: &[&str], seed: u32) -> String {
-    let slot = |i: usize| match who.get(i).map(|name| &name[..]) {
-        None => "X".into(),
-        Some("easy") => format!("CE,-1,{},-1,-1", sides[i % sides.len()]),
-        Some("medium") => format!("CM,-1,{},-1,-1", sides[i % sides.len()]),
-        Some("hard") => format!("CH,-1,{},-1,-1", sides[i % sides.len()]),
-        Some(_) => format!("HP{i},1,0,TT,-1,{},-1,-1,1", sides[i % sides.len()]),
-    };
-    let slots: Vec<String> = (0..who.len().max(start::MAX_SLOTS)).map(slot).collect();
-    format!("US=1;SR=0;SC={};O=N;M=07maps/{};MC=0;MS=0;SD={seed};C=100;S={}:;", words.number("cash", 10000), words.get("map").unwrap_or(""), slots.join(":"))
+/// What is played: who against whom, with which armies, on which map. What else there is to say stands in the words.
+pub(crate) struct Table<'a> {
+    pub words: &'a Words,
+    pub files: &'a Arc<FileSystem>,
+    pub map: String,
+    pub who: Vec<String>,
+    /// As numbers of the rules, in the order of `who`
+    pub sides: Vec<String>,
 }
+/// Beginnings by their settings: a thread goes back to one that it has had already, for to make a world takes longer than some minutes of the game.
+pub(crate) type Begun = Vec<(String, Match, door::Kept)>;
 
-pub fn play(words: &Words) -> std::result::Result<(), String> {
-    words.get("map").ok_or("play: map=NAME is missing")?;
-    let files = files(words);
-    let who: Vec<String> = words.get("players").unwrap_or("example,easy").split(',').map(String::from).collect();
-    let sides: Vec<&str> = words.get("sides").unwrap_or("2,3").split(',').collect();
-    let isOptimized = words.get("rules") != Some("original");
-    let numbers: Vec<u32> = words.get("limit").unwrap_or("").split(',').filter_map(|number| number.parse().ok()).collect();
-    let limit = |i: usize| numbers.get(i).copied().unwrap_or(0);
-    let limit = Limit { minute: limit(0), burst: limit(1), delay: limit(2), group: limit(3) };
-    let count = words.number("matches", 1);
-    let processors = std::thread::available_parallelism().map_or(1, |count| count.get()) as u32;
-    let (next, first) = (AtomicU32::new(0), words.number("seed", 1));
-    let all: Mutex<Vec<std::result::Result<Took, String>>> = Mutex::new(Vec::new());
-    // Each thread goes back to a beginning that it has had already, by the sides that change places: to make a world takes longer than some minutes of the game.
-    type Begun = [Option<(Match, door::Kept)>; 2];
-    let one = |i: u32, begun: &mut Begun| -> std::result::Result<Took, String> {
-        let seed = first + i;
-        let isTurned = i % 2 == 1;
-        let mut order: Vec<usize> = (0..who.len()).collect();
+impl Table<'_> {
+    /// Who sits behind the door has the slot of a person.
+    fn settings(&self, order: &[usize], seed: u32) -> String {
+        let slot = |i: usize| {
+            let Some(at) = order.get(i) else { return "X".into() };
+            let side = &self.sides[at % self.sides.len()];
+            match &self.who[*at][..] {
+                "easy" => format!("CE,-1,{side},-1,-1"),
+                "medium" => format!("CM,-1,{side},-1,-1"),
+                "hard" => format!("CH,-1,{side},-1,-1"),
+                _ => format!("HP{i},1,0,TT,-1,{side},-1,-1,1"),
+            }
+        };
+        let slots: Vec<String> = (0..order.len().max(start::MAX_SLOTS)).map(slot).collect();
+        format!("US=1;SR=0;SC={};O=N;M=07maps/{};MC=0;MS=0;SD={seed};C=100;S={}:;", self.words.number("cash", 10000), self.map, slots.join(":"))
+    }
+    /// One match, the places changed or not
+    pub fn play(&self, seed: u32, isTurned: bool, begun: &mut Begun) -> std::result::Result<Took, String> {
+        let words = self.words;
+        let isOptimized = words.get("rules") != Some("original");
+        let numbers: Vec<u32> = words.get("limit").unwrap_or("").split(',').filter_map(|number| number.parse().ok()).collect();
+        let limit = |i: usize| numbers.get(i).copied().unwrap_or(0);
+        let limit = Limit { minute: limit(0), burst: limit(1), delay: limit(2), group: limit(3) };
+        let mut order: Vec<usize> = (0..self.who.len()).collect();
         if isTurned {
             order.reverse()
         }
-        let names: Vec<String> = order.iter().map(|at| who[*at].clone()).collect();
-        let its: Vec<&str> = order.iter().map(|at| sides[at % sides.len()]).collect();
-        let rule = Rule { settings: settings(words, &names, &its, first), isOptimized, steps: if isOptimized { words.number("steps", 60) } else { 30 }, limit };
+        let names: Vec<String> = order.iter().map(|at| self.who[*at].clone()).collect();
+        let settings = self.settings(&order, words.number("seed", 1));
         let begins = clock(true);
-        let (game, start) = match &mut begun[isTurned as usize] {
-            Some(begun) => begun,
-            none => {
-                let mut game = Match::begin(&files, &rule)?;
-                // In the first step much is worked out that stays.
-                game.step();
-                let start = game.keep();
-                none.insert((game, start))
-            }
-        };
+        if !begun.iter().any(|(of, ..)| *of == settings) {
+            let rule = Rule { settings: settings.clone(), isOptimized, steps: if isOptimized { words.number("steps", 60) } else { 30 }, limit };
+            let mut game = Match::begin(self.files, &rule)?;
+            // In the first step much is worked out that stays.
+            game.step();
+            let start = game.keep();
+            // That of the other places stays, and no others.
+            begun.truncate(1);
+            begun.insert(0, (settings.clone(), game, start))
+        }
+        let (_, game, start) = begun.iter_mut().find(|(of, ..)| *of == settings).expect("it is there or has just been made");
         game.goBack(start, seed)?;
         let begin = (clock(true) - begins).as_secs_f64();
         let (outcome, steps, asked) = one_match(words, game, &names, seed);
@@ -111,19 +121,41 @@ pub fn play(words: &Words) -> std::result::Result<(), String> {
         }
         let numbers = game.players();
         let winners = outcome.winners.iter().filter_map(|winner| numbers.iter().position(|player| player == winner)).map(|slot| order[slot]).collect();
-        Ok(Took { seed, isTurned, outcome, winners, begin, steps, players: asked, orders: game.orders(), refused: game.refused(), sum: game.sum() })
-    };
+        let worth: Vec<f64> = numbers.iter().map(|player| game.worth(*player) as f64).collect();
+        let pointsOf = |slot: usize| match game.outcome() {
+            Some(_) => outcome.winners.contains(&numbers[slot]) as u32 as f64,
+            // One dollar more, should nobody have anything
+            None => worth[slot] / (worth.iter().sum::<f64>() + 1.0),
+        };
+        let points = (0..order.len()).map(|at| order.iter().position(|it| *it == at).map_or(0.0, pointsOf)).collect();
+        Ok(Took { seed, isTurned, outcome, winners, points, begin, steps, players: asked, orders: game.orders(), refused: game.refused(), sum: game.sum() })
+    }
+}
+
+pub fn play(words: &Words) -> std::result::Result<(), String> {
+    let map = words.get("map").ok_or("play: map=NAME is missing")?;
+    if words.number("steps", 60) < 30 && (words.get("keep").is_some() || words.get("twice").is_some()) {
+        return Err("macro mode has no recordings".into());
+    }
+    let files = files(words);
+    let list = |name: &str, other: &str| -> Vec<String> { words.get(name).unwrap_or(other).split(',').map(String::from).collect() };
+    let (who, sides) = (list("players", "example,easy"), list("sides", "2,3"));
+    let table = Table { words, files: &files, map: map.into(), who: who.clone(), sides };
+    let count = words.number("matches", 1);
+    let processors = std::thread::available_parallelism().map_or(1, |count| count.get()) as u32;
+    let (next, first) = (AtomicU32::new(0), words.number("seed", 1));
+    let all: Mutex<Vec<std::result::Result<Took, String>>> = Mutex::new(Vec::new());
     let began = Instant::now();
     std::thread::scope(|scope| {
         for _ in 0..words.number("jobs", processors).clamp(1, count.max(1)) {
             scope.spawn(|| {
-                let mut begun: Begun = [None, None];
+                let mut begun = Begun::new();
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     if i >= count {
                         return;
                     }
-                    let took = one(i, &mut begun);
+                    let took = table.play(first + i, i % 2 == 1, &mut begun);
                     if let Ok(it) = &took {
                         println!(
                             "seed {}: {} after {}:{:02}, {}. {} orders, {} refused; {:.2} s to begin, {:.1} s for the game, {:.1} s for its players, state {:08x}{}",
@@ -186,9 +218,10 @@ fn one_match(words: &Words, game: &mut Match, names: &[String], seed: u32) -> (O
     if words.get("deep").is_some() {
         game.world.watch_it(true)
     }
-    let (mut steps, mut asked, begins) = (0.0, 0.0, clock(true));
+    let (mut steps, mut asked, begins, mut next) = (0.0, 0.0, clock(true), 0);
     let outcome = loop {
-        if game.frame() % every == 0 {
+        if game.frame() >= next {
+            next += every;
             let begins = clock(true);
             for (seat, player) in players.iter_mut().enumerate() {
                 game.ask(seat, &mut **player)

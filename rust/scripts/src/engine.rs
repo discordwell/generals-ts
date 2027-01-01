@@ -44,8 +44,11 @@ const FRAMES_TO_FADE_IN_AT_START: i32 = 33;
 const NONE_STRING: &str = "<none>";
 const FRAMES_TO_SHOW_WIN_LOSE_MESSAGE: i32 = 120;
 const ATTACK_PRIORITY_DEFAULT: i32 = 1;
-/// How often a second the engine has its turn
+/// How often a second the engine has its turn. In macro mode, where a step is longer, its clocks go on by so many as would have been in one.
 const TURNS: u32 = 30;
+fn passed(w: &W) -> i32 {
+    (TURNS / stepsPerSecond(w)).max(1) as i32
+}
 
 const INNER_PERIMETER: &str = "InnerPerimeter";
 const OUTER_PERIMETER: &str = "OuterPerimeter";
@@ -447,7 +450,7 @@ impl ScriptEngine {
 impl ScriptEngine {
     pub fn update(w: &mut World) {
         // Its own count, since the world's stands still while a script has frozen time.
-        let every = w.steps() / TURNS;
+        let every = (w.steps() / TURNS).max(1);
         let it = w.the_mut::<ScriptEngine>();
         it.m_step = it.m_step.wrapping_add(1);
         if it.m_step % every == 0 && !it.m_isNowhere() {
@@ -463,13 +466,14 @@ impl ScriptEngine {
             Self::createNamedCache(w);
             w.the_mut::<ScriptEngine>().m_firstUpdate = false
         }
+        let passed = passed(w);
         let it = w.the_mut::<ScriptEngine>();
         // That of the windows runs in the page, which has them. The same for the end of the game.
         if it.m_closeWindowTimer > 0 {
-            it.m_closeWindowTimer -= 1
+            it.m_closeWindowTimer = (it.m_closeWindowTimer - passed).max(0)
         }
         if it.m_endGameTimer > 0 {
-            it.m_endGameTimer -= 1
+            it.m_endGameTimer = (it.m_endGameTimer - passed).max(0)
         }
         if it.m_fade != ScriptEngine_TFade::FADE_NONE {
             it.updateFades()
@@ -478,7 +482,7 @@ impl ScriptEngine {
             return; // we are just timing down
         }
         // Update any countdown timers. If counter has any time left, decrement.  Counters go to -1 and stop.
-        it.m_counters[1..].iter_mut().filter(|it| it.isCountdownTimer && it.value >= 0).for_each(|it| it.value -= 1);
+        it.m_counters[1..].iter_mut().filter(|it| it.isCountdownTimer && it.value >= 0).for_each(|it| it.value = (it.value - passed).max(-1));
 
         // Evaluate the scripts.
         let all = it.m_scripts.clone();
@@ -973,7 +977,7 @@ impl ScriptEngine {
         let isTeamIdle = |w: &Now| team.is_some_and(|team| isGroupIdle(w, team));
         if !((isIdle(w) || isTeamIdle(w)) && seqScript.m_framesToWait < 1 || seqScript.m_framesToWait == 0) {
             if seqScript.m_framesToWait > 0 {
-                w.the_mut::<ScriptEngine>().m_sequentialScripts[it][0].m_framesToWait -= 1
+                w.the_mut::<ScriptEngine>().m_sequentialScripts[it][0].m_framesToWait = (seqScript.m_framesToWait - passed(w)).max(0)
             }
             return it + 1;
         }

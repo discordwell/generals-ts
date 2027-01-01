@@ -83,6 +83,7 @@ pub struct World {
     pub threads: Arc<Threads>,
     /// How often in a second there is a frame: 30, the original's, or 60. The rules were read for it: see `goOnWith`.
     pub(crate) steps: u32,
+    isMacro: bool,
     /// For a test: every batch from its end.
     pub backwards: bool,
     /// For a test: nobody dozes (`W::dozes`). The game has to be the same.
@@ -124,6 +125,7 @@ impl World {
             counted: 0,
             threads,
             steps: 30,
+            isMacro: false,
             backwards: false,
             isThorough: false,
             done: None,
@@ -139,9 +141,17 @@ impl World {
     pub fn steps(&self) -> u32 {
         self.steps
     }
+    /// Macro mode (docs/macro.md): whole wars of computers in seconds, to try plans. Its steps are long, and what would break with them has a simpler form. Nobody plays it.
+    #[inline(always)]
+    pub fn isMacro(&self) -> bool {
+        self.isMacro
+    }
+    pub fn setMacro(&mut self) {
+        self.isMacro = true
+    }
     /// Before anything is in the world.
     pub fn setSteps(&mut self, steps: u32) {
-        assert!(steps == 30 || steps == 60, "a game has 30 or 60 frames a second");
+        assert!(steps == 60 || steps > 0 && 30 % steps == 0, "a game has 60 or 30 frames a second, and macro mode 15, 10, 6 or 5");
         self.steps = steps
     }
     /// From now on chance decides otherwise. For a match that has ended in a fault and goes on from before it: with the same numbers it would come to the same fault.

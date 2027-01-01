@@ -47,6 +47,8 @@ pub struct ProjectileUpdateInterface {
     pub projectileHandleCollision: fn(&mut Now, Idx<BehaviorModule>, Option<Obj>) -> bool,
     /// It has come to the ground a little before the end of its way: true if it bursts as at the end of it.
     pub projectileComesDown: fn(&mut Now, Idx<BehaviorModule>) -> bool,
+    /// Macro mode: it is where it was sent, in the step in which it was fired, and has met the one whom it was sent to.
+    pub projectileArrives: fn(&mut Now, Idx<BehaviorModule>, Option<Obj>, &Coord3D),
     /// return true if the missile is armed and ready to explode
     pub projectileIsArmed: fn(&Now, Idx<BehaviorModule>) -> bool,
     /// return the ID of the object that fired this

@@ -28,6 +28,7 @@ fn what_a_player_writes_the_engine_reads() {
     orders.train("Hut", 1);
     orders.sell();
     orders.gather(8, 1.0, 2.0);
+    orders.hack();
     let wanted = [
         Type::MSG_CREATE_SELECTED_GROUP,
         Type(Type::MSG_CREATE_TEAM0.0 + 3),
@@ -47,6 +48,7 @@ fn what_a_player_writes_the_engine_reads() {
         Type::MSG_QUEUE_UNIT_CREATE,
         Type::MSG_SELL,
         Type::MSG_SET_RALLY_POINT,
+        Type::MSG_INTERNET_HACK,
     ];
     // Names become the numbers of things: his name n is the thing 100 + n.
     let read: Vec<_> = orders

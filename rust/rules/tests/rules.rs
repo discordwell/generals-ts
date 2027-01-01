@@ -64,6 +64,25 @@ fn armor_takes_its_part_of_the_damage() {
     );
 }
 
+/// A step of macro mode is longer than many a pause: then each shot does more, and it is as much in a minute.
+#[test]
+fn a_gun_does_as_much_in_a_minute_with_long_steps() {
+    let guns = ["DelayBetweenShots = 40", "DelayBetweenShots = 250\n ClipSize = 3\n ClipReloadTime = 1100", "DelayBetweenShots = 2000"];
+    for (gun, pause) in guns.iter().zip([2.0 / 30.0, (8.0 + 8.0 + 33.0) / 3.0 / 30.0, 2.0]) {
+        for steps in [5u32, 10, 15] {
+            let mut rules = Rules::default();
+            load(&mut rules, &format!("Weapon Gun\n {gun}\nEnd\n"), FILES).unwrap();
+            let rules = rules.finish(steps);
+            let (gun, usual) = (rules.TheWeaponStore.iter().next().unwrap().1, WeaponBonus::default());
+            let (delay, shots) = (gun.getDelay(gun.m_minDelayBetweenShots, &usual), gun.m_clipSize.max(1));
+            let last = if gun.m_clipSize > 0 { gun.getClipReloadTime(&usual) } else { delay };
+            assert!(delay > 0 && last > 0);
+            let between = ((shots - 1) * delay + last) as f32 / (shots as u32 * steps) as f32;
+            assert!((gun.macroShare(&usual) / between * pause - 1.0).abs() < 1e-5, "{steps} steps, {delay} and {last}: {}", gun.macroShare(&usual))
+        }
+    }
+}
+
 #[test]
 fn everything_stays_the_same_in_seconds() {
     let mut rules = Rules::default();
@@ -74,7 +93,8 @@ fn everything_stays_the_same_in_seconds() {
     let rules = rules.finish(60);
     let gun = rules.TheWeaponStore.iter().next().unwrap().1;
     // 110 ms are 3.3 frames, which the original rounds up to 4.
-    assert_eq!((gun.m_minDelayBetweenShots, gun.m_clipReloadTime, gun.m_attackRange), (8, 120, 150.0));
+    let usual = WeaponBonus::default();
+    assert_eq!((gun.getDelay(gun.m_minDelayBetweenShots, &usual), gun.getClipReloadTime(&usual), gun.m_attackRange), (8, 120, 150.0));
     let about = |a: f32, b: f32| assert!((a - b).abs() < 1e-5 * b.abs(), "{a} {b}");
     about(gun.m_weaponSpeed, 10.0);
     assert_eq!((gun.m_minWeaponSpeed, gun.m_continuousFireOneShotsNeeded), (999999.0, i32::MAX));
@@ -132,7 +152,8 @@ fn players_change_a_number_of_one_thing() {
     let health = |it: &ThingTemplate| rules.moduleDatas.get::<ActiveBodyModuleData>(it.m_behaviorModuleInfo[0].data).m_maxHealth;
     assert_eq!((of(b"Tank").m_buildCost, health(of(b"Tank"))), (700, 450.0));
     assert_eq!((of(b"BlueTank").m_buildCost, health(of(b"BlueTank"))), (500, 300.0));
-    assert_eq!(rules.TheWeaponStore.iter().next().unwrap().1.m_maxDelayBetweenShots, 30);
+    let gun = rules.TheWeaponStore.iter().next().unwrap().1;
+    assert_eq!(gun.getDelay(gun.m_maxDelayBetweenShots, &WeaponBonus::default()), 30);
 }
 
 /// A list as src/engine/changes.ts writes it

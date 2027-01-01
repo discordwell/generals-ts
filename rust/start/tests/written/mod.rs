@@ -137,6 +137,10 @@ pub fn map(hasScripts: bool) -> Vec<u8> {
 }
 /// `asksForHim`: a script that follows the player at the screen asks whether he has won.
 pub fn mapWith(hasScripts: bool, asksForHim: bool) -> Vec<u8> {
+    mapOf(hasScripts, asksForHim, &[])
+}
+/// The same with things that belong to nobody, and where they stand
+pub fn mapOf(hasScripts: bool, asksForHim: bool, things: &[(&str, Real, Real)]) -> Vec<u8> {
     let (mut to, points) = (MapWriter::default(), ROW * APART / 10 + 1);
     let heights: Vec<u8> = [points, points, 0, 1, points - 1, points - 1, points * points].into_iter().flat_map(i32::to_le_bytes).collect();
     let mut chunks = to.chunk("HeightMapData", 4, &[heights, vec![16; (points * points) as usize]].concat());
@@ -172,6 +176,13 @@ pub fn mapWith(hasScripts: bool, asksForHim: bool) -> Vec<u8> {
         data.extend(0i32.to_le_bytes());
         data.extend(string("*Waypoints/Waypoint"));
         data.extend(to.dict(&[("waypointID", Value::Int(at + 1)), ("waypointName", Value::Text(&name))]));
+        objects.extend(to.chunk("Object", 3, &data))
+    }
+    for (name, x, y) in things {
+        let mut data: Vec<u8> = [*x, *y, 0.0, 0.0].into_iter().flat_map(Real::to_le_bytes).collect();
+        data.extend(0i32.to_le_bytes());
+        data.extend(string(name));
+        data.extend(to.dict(&[("originalOwner", Value::Text("teamPlyrCivilian"))]));
         objects.extend(to.chunk("Object", 3, &data))
     }
     chunks.extend(to.chunk("ObjectsList", 3, &objects));
