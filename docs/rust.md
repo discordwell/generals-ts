@@ -415,7 +415,7 @@ stands there instead. A crate in which that does no harm allows it at its top. A
 `ARM=1 BROWSERS='chromium firefox webkit' THREADS=8 rust/x same line again 'US=1;M=07maps/twilight flame;MC=0;MS=0;SD=5;C=100;SR=0;SC=20000;O=N;S=CH,-1,-1,-1,-1:CH,-1,-1,-1,-1:CM,-1,-1,-1,-1:CM,-1,-1,-1,-1:X:X:X:X:;' steps=27000 change=6000:30,12000:60`.
 
 On real ARM processors, one with Linux and one of Apple's, the workflow `.github/workflows/same.yml` lets the tests play their invented battles, of whose things nothing stems from the game, and holds the sum of each battle against that of a PC; so it does with the small fight in Chromium, Firefox and
-WebKit there. `git push origin HEAD:refs/heads/same` begins it. With `SUMS=FILE` in front of it `rust/x test logic` writes such sums anywhere. On 2027-01-01 478 battles were the same on a PC and on an ARM with Linux.
+WebKit there. `git push origin HEAD:refs/heads/same` begins it. With `SUMS=FILE` in front of it `rust/x test logic` writes such sums anywhere. On 2027-01-01 478 battles were the same on a PC, on an ARM with Linux and on a Mac of Apple's own kind, and the small fight in all three browsers there.
 
 ## Arithmetic
 
