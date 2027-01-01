@@ -8,6 +8,7 @@
 //   --maps FOLDER     instead of the maps of this repository those in that folder (tools/maps.ts --to FOLDER)
 //   --models FOLDER   instead of our own models in this repository those in that folder (docs/own-models.md)
 //   --art FOLDER      with the set of enlarged pictures in that folder (tools/art/pack.ts), or at that address. Without it there is none, and the page makes them itself
+//   --kept FOLDER     where the larger pictures that the page makes stay for the next game, since each game has a browser with an empty storage. ~/.cache/generals-ts-kept if it is not said, and with --kept '' nowhere
 //   --reliefs FOLDER  real faces for what stands out of a picture (rust/draw/src/enhance_relief.rs): a file for each, CHECKSUM.relief, by the checksum of the picture's own file. Seen from --enhance 030 on
 //   --seed 1 --cash 10000 --speed 30
 //   --large           by the rules for large battles
@@ -62,6 +63,7 @@
 // Other tools take openGame() from here.
 
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -112,6 +114,8 @@ export interface GameOptions extends Partial<Omit<Start, 'zeroHour' | 'generals'
   models?: string
   /** A folder with a set of enlarged pictures, or its address. */
   art?: string
+  /** A folder in which larger pictures that the page has made stay for the next one. */
+  kept?: string | undefined
   /** A folder with other packs than those of the repository: with `asked: { pack: 'examples/NAME' }` the page is the game of one of them. */
   packs?: string | undefined
   /** Who draws, a word of the page's address: 'old' is the engine's worker, all else src/browser/page/picture.ts. */
@@ -392,8 +396,8 @@ export async function drawBeside({ numbers, seconds }: { numbers: number[]; seco
   return { png: btoa(text), waiting: late }
 }
 
-export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
-  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs))
+export async function openGame(games: string, { browser = 'chromium', hasCard = false, hasWindow = false, isUnlimited = false, isByHand = false, isAsPlayed = false, isDrawn = process.env.DRAWN === '1', graphics, link, draw, rust, isForMany = false, enhance, asked = {}, maps, models, packs, art, kept, onMessage = () => {}, browserWords = [], onBrowser = async () => {}, width = 1024, height = 768, ratio = 1, ...more }: GameOptions = {}): Promise<Game> {
+  const { address: plain, ticket: own, server } = link ? { address: link, ticket: null, server: null } : await serve(0, browser === 'chromium' ? resolve(games) : null, maps && resolve(maps), !art ? [] : art.includes('://') ? [art] : resolve(art), models && resolve(models), packs && resolve(packs), kept && resolve(kept))
   const address = new URL(plain)
   const ticket = own ?? address.hash.slice(1)
   address.hash = ''
@@ -721,7 +725,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'idle-card': { type: 'boolean', default: false },
       drawn: { type: 'boolean', default: false },
       draw: { type: 'string' }, rust: { type: 'string' }, match: { type: 'string' },
-      enhance: { type: 'string' },
+      enhance: { type: 'string' }, kept: { type: 'string', default: join(homedir(), '.cache/generals-ts-kept') },
       pictures: { type: 'string', default: '30' },
       settings: { type: 'string', default: '{}' },
       words: { type: 'string', default: '' },
@@ -738,7 +742,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (isCardIdle && !values['idle-card']) console.log('draws nothing, for no step asks for a picture (--drawn)')
   const game = await openGame(games, {
     browser: values.browser as NonNullable<GameOptions['browser']>, width, height, ratio: Number(values.ratio), words: values.words.split(' ').filter(word => word !== ''), fast: values.fast, hasCard: values.card, isCardIdle, ...(isDrawn && { isDrawn }), draw: values.draw, rust: values.rust, match: matchOf(values.match), enhance: values.enhance, pictures: Number(values.pictures),
-    ...(values.maps && { maps: values.maps }), ...(values.models && { models: values.models }), art: values.art, settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
+    ...(values.maps && { maps: values.maps }), ...(values.models && { models: values.models }), art: values.art, kept: values.kept, settings: values.settings === 'best' ? BEST : (JSON.parse(values.settings) as Partial<Settings>), ...(skirmish && { skirmish }), ...(values.generals && { isGenerals: true }),
     onMessage(text) {
       const count = (said.get(text) ?? 0) + 1
       said.set(text, count)

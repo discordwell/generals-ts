@@ -9,7 +9,7 @@
 import { build, type BuildOptions } from 'esbuild'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { basename, dirname, extname, join, resolve, sep } from 'node:path'
@@ -182,9 +182,10 @@ export const filesIn = (folder: string): GameFile[] => readdirSync(folder, { rec
 /**
  * Hands out the page on this machine alone, with rooms for games against each other. With port 0 it takes a free one. `maps` is a folder with other maps than those of the repository.
  * `art` is a folder with a set of enlarged pictures (tools/art/pack.ts), or addresses of one. `models` is a folder with other models than those of the repository (docs/own-models.md), and `packs` one with other packs.
+ * `kept` is a folder in which larger pictures that a page has made (src/browser/page/larger.ts) stay for the next one, in whatever browser. They are made from the game's files, and nobody else may have them.
  * With `ticket` behind the # of an address, as its end, the page has the games that lie in the folder `games`, as if the player had chosen that.
  */
-export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string, packs?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
+export async function serve(port: number, games: string | null = null, maps?: string, art: string | readonly string[] = [], models?: string, packs?: string, kept?: string): Promise<{ address: string; ticket: string; games: Games | null; server: Server }> {
   let made: Map<string, Uint8Array> | null = null
   const answer = async (request: IncomingMessage, response: ServerResponse): Promise<void> => {
     const send = (type: string, body: string | Uint8Array): void => void response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', ...ALONE }).end(body)
@@ -211,8 +212,22 @@ export async function serve(port: number, games: string | null = null, maps?: st
       const file = join(art, path.slice(4)), isThere = existsSync(file)
       return void response.writeHead(isThere ? 200 : 404, { 'access-control-allow-origin': '*', 'cross-origin-resource-policy': 'cross-origin' }).end(isThere ? readFileSync(file) : undefined)
     }
+    if (kept && /^kept\/\d+\/[0-9a-f-]+$/.test(path)) {
+      const file = join(kept, path.slice(5))
+      if (request.method === 'PUT') {
+        // Whoever reads beside this has the whole file or none.
+        const parts: Uint8Array[] = [], half = `${file}.${process.pid}-${++halves}`
+        for await (const part of request) parts.push(part as Uint8Array)
+        mkdirSync(dirname(file), { recursive: true })
+        writeFileSync(half, Buffer.concat(parts))
+        renameSync(half, file)
+        return void response.writeHead(204, ALONE).end()
+      }
+      if (existsSync(file)) return send('application/octet-stream', readFileSync(file))
+    }
     response.writeHead(404).end()
   }
+  let halves = 0
   const server = createServer((request, response) => void answer(request, response).catch(error => {
     console.error(error) // The page would only say that it does not come.
     if (response.headersSent) response.destroy()

@@ -29,6 +29,9 @@ interface Exports {
   simplify_own(): number
 }
 
+/** Whether tools/page.ts serves this page to somebody who works on it. */
+declare const DEVELOPMENT: boolean
+
 /** Another number for another way to make them: what was made before then goes. */
 const WAY = 6
 const ASTC = 0x93b0, RGBA8 = 0x8058
@@ -122,7 +125,7 @@ async function make(letter: ToLarger['make']): Promise<void> {
   const crate = await (program ??= start()), card = order.scale > 1 && order.kind !== Kind.BODY ? await (learned ??= learn(crate)) : null, form = formOf(order.format)
   if (!order.sum[0] && !order.sum[1]) order.sum = checksum(new Uint8Array(points))
   // It may have been made since it was asked for, by another one or before the card was lost.
-  const kept = order.scale > 1 ? await read(order) : null
+  const isKept = order.scale > 1 || DEVELOPMENT, kept = isKept ? await read(order) : null
   if (kept) return hand(order.id, kept)
   const own: Sheet = { width, height, points: new Uint8Array(points) }, { scale } = order, cuts = scale > 1 ? cutsOf(order.cuts ?? [], width, height) : []
   const pack = (points: Uint8Array): Uint8Array<ArrayBuffer> => {
@@ -141,7 +144,7 @@ async function make(letter: ToLarger['make']): Promise<void> {
   } else bytes = await enlarge(crate, card, own, scale, form, order.kind)
   if (bytes.length === 0) throw new Error(`${width} by ${height}`)
   const picture = { width: scale * width, height: scale * height, format: order.format, bytes }
-  if (scale > 1) await write(order, picture)
+  if (isKept) await write(order, picture)
   hand(order.id, picture)
 }
 
@@ -241,21 +244,25 @@ async function tidy(root: FileSystemDirectoryHandle, own: FileSystemDirectoryHan
 
 /** Width, height, format, bytes behind it */
 const HEAD = 16
+/** Where a tool keeps it for the next browser that it starts, whose storage is empty: serve() of tools/page.ts. */
+const placeOf = (order: ToLarger['ask']): string => `kept/${WAY}/${nameOf(order)}`
 async function read(order: ToLarger['ask']): Promise<Kept | null> {
   const file = await (await open())?.getFileHandle(nameOf(order)).then(handle => handle.getFile()).catch(() => null)
+    ?? (DEVELOPMENT ? await fetch(placeOf(order)).then(answer => (answer.ok ? answer.blob() : null)).catch(() => null) : null)
   if (!file || file.size <= HEAD) return null
   const all = await file.arrayBuffer(), [width, height, format, length] = new Uint32Array(all, 0, 4) as unknown as [number, number, number, number]
   return length === all.byteLength - HEAD ? { width, height, format, bytes: new Uint8Array(all.slice(HEAD)) } : null // Else the browser has ended in the middle.
 }
 async function write(order: ToLarger['ask'], { width, height, format, bytes }: Kept): Promise<void> {
-  const own = await open()
+  const own = await open(), head = new Uint8Array(new Uint32Array([width, height, format, bytes.length]).buffer)
+  if (DEVELOPMENT) await fetch(placeOf(order), { method: 'PUT', body: new Blob([head, bytes]) }).catch(() => {})
   if (!own) return
   tidyOnce(own)
   try {
     const file = await (await own.getFileHandle(nameOf(order), { create: true })).createSyncAccessHandle()
     try {
       file.truncate(0)
-      file.write(new Uint8Array(new Uint32Array([width, height, format, bytes.length]).buffer), { at: 0 })
+      file.write(head, { at: 0 })
       file.write(bytes, { at: HEAD })
     } finally {
       file.close()
