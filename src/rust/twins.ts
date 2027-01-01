@@ -2,7 +2,7 @@
 
 import {
   ActiveBody, type BattlePlanStatus, BattlePlanUpdate, DozerAIUpdate, type DozerTask, CaveContain, type ExitDoorType, FlightDeckBehavior, FlightDeckBehavior_FlightDeckInfo, G, GameLogic, GarrisonContain, KindOfType, Matrix3D, ModelConditionFlags, ModelConditionFlagType, Object as Thing, ObjectID, ObjectStatusMaskType, ObjectStatusTypes, ParachuteContain, ParkingPlaceBehavior,
-  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType,
+  ParkingPlaceBehavior_ParkingPlaceInfo, Player, ProductionEntry, type ProductionID, ProductionType, type ProductionUpdate, REAL_TO_INT, RebuildHoleBehavior, RiderChangeContain, SpawnBehavior, SupplyTruckAIUpdate, SupplyWarehouseDockUpdate, ScienceType, SpecialPowerModule, type Team, type ThingTemplate, type UpgradeMux, type UpgradeTemplate, type VeterancyLevel, type WeaponLockType, type WeaponSlotType,
   type WeaponStatus, type WeaponTemplate, WorkerAIUpdate,
 } from '../engine/all.ts'
 import type { AcademyStats } from '../engine/all.ts'
@@ -254,6 +254,7 @@ const taken: GarrisonContain[] = []
 /** Behind the last thing of a frame. */
 export function putEarly(logic: GameLogic): void {
   for (const [rider, into] of early.splice(0)) putInside(rider, logic.findObjectByID(into))
+  for (const rider of off.splice(0)) getOff(rider, false)
   for (const garrison of taken.splice(0)) if (garrison.getContainCount() === 0) garrison.m_originalTeam = null
 }
 /** Whose the building was before men went in is what those see who are not to know of them. */
@@ -299,10 +300,22 @@ export function keepPlaces(people: readonly Thing[], act: () => void): void {
 function putInside(rider: Thing, container: Thing | null): void {
   const before = rider.getContainedBy()
   if (before === container) return
+  // A bike whose rider gets off falls over, but not when somebody else has got on. Which of the two Rust says first is chance.
+  if (!container && before?.getContain() instanceof RiderChangeContain) return void off.push(rider)
+  for (const old of container?.getContain() instanceof RiderChangeContain ? peopleIn(container) : []) getOff(old, true)
   keepPlaces([rider, ...peopleIn(before), ...peopleIn(container)], () => {
     before?.getContain()?.removeFromContain(rider)
     container?.getContain()?.addToContain(rider)
   })
+}
+/** Who has got off a bike in this frame */
+const off: Thing[] = []
+function getOff(rider: Thing, isReplaced: boolean): void {
+  const contain = rider.getContainedBy()?.getContain()
+  if (!(contain instanceof RiderChangeContain)) return
+  contain.m_containing = isReplaced
+  keepPlaces([rider], () => contain.removeFromContain(rider))
+  contain.m_containing = false
 }
 
 /** What each is at in Rust, as `deeds` in twins.rs has it: a twin's own machines stand still. */

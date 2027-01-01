@@ -358,6 +358,7 @@ const steps: Record<string, () => Promise<void>> = {
     await wait(4)
     await lookAt(at.x - 60, at.y - 260)
     await wait(5)
+    const [first] = await insideOf(ride.bike)
     for (const id of [ride.rider, ride.bike]) {
       const { screenX, screenY } = (await look(id))!
       await click(screenX, screenY)
@@ -369,6 +370,14 @@ const steps: Record<string, () => Promise<void>> = {
     check(riders.length === 1 && riders[0] === ride.rider, `a click puts another rider on a bike, and the first one off: ${riders.join()} of ${ride.rider}`)
     check(chosen.length === 1 && chosen[0] === ride.bike, `who rides on is chosen with his bike: ${chosen.join()} is, the bike is ${ride.bike}`)
     await shot('on-bike')
+    // The one who was thrown off gets on again: the bike has not fallen over for the page.
+    for (const id of [first!, ride.bike]) {
+      const { screenX, screenY } = (await look(id))!
+      await click(screenX, screenY)
+      await wait(3)
+    }
+    for (let round = 0; round < 40 && !(await insideOf(ride.bike)).includes(first!); round++) await wait(10)
+    check((await insideOf(ride.bike)).join() === `${first}`, `and the first one gets on again by a click: ${(await insideOf(ride.bike)).join()} of ${first}`)
 
     const fall = await game.ask(putParachute, { x: at.x - 60, y: at.y - 160 })
     if (!fall) return check(false, 'there is a parachute')
