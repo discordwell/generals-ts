@@ -61,8 +61,11 @@ impl Pool {
     }
     /// The row is as new when the next one gets it.
     pub fn give_back(&mut self, place: usize) {
-        // Or two would get it.
-        debug_assert!(self.owners[place] != 0, "a row of {} is given back twice", self.info.name);
+        // Or two would get it. Players go on without the second time.
+        if self.owners[place] == 0 {
+            debug_assert!(false, "a row of {} is given back twice", self.info.name);
+            return;
+        }
         self.owners[place] = 0;
         self.renew(place);
         self.free.push(place as u32)

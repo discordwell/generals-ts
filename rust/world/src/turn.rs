@@ -221,7 +221,7 @@ impl<'a> W<'a> {
         if self.isExact() {
             self.step(|w| deed(&mut Now(w.be_alone(whom.bits(), false))))
         } else {
-            let (to, by) = (self.number(whom), self.my_number());
+            let (to, by) = (self.number_or_none(whom.bits()), self.number_or_none(self.me));
             self.out.note(rank, true, (whom.bits(), to), by, move |w| deed(as_now(w)))
         }
         self.told(whom.bits())
@@ -233,7 +233,7 @@ impl<'a> W<'a> {
         if self.isExact() {
             self.step(|w| does(&mut w.be_alone(whom.bits(), true)))
         } else {
-            let (to, by) = (self.number(whom), self.my_number());
+            let (to, by) = (self.number_or_none(whom.bits()), self.number_or_none(self.me));
             self.out.note(rank, false, (whom.bits(), to), by, does)
         }
         self.told(whom.bits())
@@ -244,7 +244,7 @@ impl<'a> W<'a> {
         if self.isExact() {
             self.step(does)
         } else {
-            let (me, number) = (self.me, self.my_number());
+            let (me, number) = (self.me, self.number_or_none(self.me));
             self.out.note(Rank::AGAIN, false, (me, number), number, does)
         }
     }
@@ -261,8 +261,8 @@ impl<'a> W<'a> {
 
     /// 0 for a player, in a world with more players than things
     #[inline(always)]
-    fn my_number(&self) -> u32 {
-        self.world().numbers.get((self.me & 0x7f_ffff) as usize).copied().unwrap_or(0)
+    fn number_or_none(&self, who: u32) -> u32 {
+        self.world().numbers.get((who & 0x7f_ffff) as usize).copied().unwrap_or(0)
     }
     fn be_alone(&mut self, who: u32, is_turn: bool) -> W<'_> {
         debug_assert!(self.mode == Mode::Alone);

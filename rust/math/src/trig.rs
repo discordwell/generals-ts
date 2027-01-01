@@ -49,7 +49,7 @@ pub fn Sqrt(x: f32) -> f32 {
 }
 
 /// From 2^27 on an angle stays what it is when a turn is taken from it, and the C++ never comes back. Nothing in a game turns so far, but a file can say so.
-const FARTHEST_ANGLE: f32 = 65536.0;
+pub const FARTHEST_ANGLE: f32 = 65536.0;
 
 /** Into the range from -PI (not included) to PI. 0 for what is no angle. */
 #[inline]

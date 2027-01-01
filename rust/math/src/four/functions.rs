@@ -15,6 +15,7 @@ use super::{F32x4, I32x4, Mask4};
 use crate::basetype::{PI, RTS, TWO_PI};
 use crate::gamemath::{gm_atan2f, gm_cosf, gm_sinf};
 use crate::matrix3d::Matrix3D;
+use crate::trig::FARTHEST_ANGLE;
 use std::ops::Sub;
 
 #[inline(always)]
@@ -170,10 +171,10 @@ pub fn acos(x: F32x4) -> F32x4 {
     is_middle.select(middle, is_left.select(left, right))
 }
 
-/** normalizeAngle of GameCommon.h */
+/** normalizeAngle of trig.rs */
 #[inline]
 pub fn normalizeAngle(angle: F32x4) -> F32x4 {
-    let mut a = angle.eq(angle).keep(angle);
+    let mut a = angle.abs().lt(f(FARTHEST_ANGLE)).keep(angle);
     loop {
         let is_above = a.gt(f(PI));
         if !is_above.any() {

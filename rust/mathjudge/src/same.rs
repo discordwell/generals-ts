@@ -32,9 +32,13 @@ pub const TESTS: &[(&str, Test)] = &[
     ("same:generals:toAngle", |_, j| pairs(j, four::toAngle, |x, y| Coord2D::new(x, y).toAngle())),
     ("same:normalizeAngle", |_, j| {
         for _ in 0..65536 {
-            // Up to 128: beyond some millions the original would never come to an end.
+            // Up to 128, and what is no angle any more: there the original would never come to an end.
             let x: [f32; 4] = std::array::from_fn(|_| j.next() as i32 as f32 / 16777216.0);
-            let x = if j.next() & 7 == 0 { [f32::NAN, x[1] / 128.0, x[2] / 1048576.0, 0.0] } else { x };
+            let x = match j.next() & 15 {
+                0 => [f32::NAN, x[1] / 128.0, x[2] / 1048576.0, 0.0],
+                1 => [f32::INFINITY, -f32::INFINITY, x[2] * 1e30, if x[3] < 0.0 { -65536.0 } else { 65536.0 }],
+                _ => x,
+            };
             j.compare(four::normalizeAngle(F32x4::from_array(x)).to_array(), x.map(normalizeAngle));
         }
     }),
