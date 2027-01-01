@@ -43,7 +43,7 @@ async function look(page: Page, name: string, shape: Shape): Promise<Seen> {
   const faults: string[] = []
   page.on('pageerror', error => faults.push(String(error).slice(0, 300)))
   page.on('console', message => message.type() === 'error' && faults.push(message.text().slice(0, 300)))
-  await page.goto(address + words)
+  await page.goto(address + words, { timeout: 300_000 }) // A machine with much to do builds the page for long.
   await page.waitForFunction('window.isStarted')
   await page.setInputFiles('#folder', place)
   await page.waitForFunction(`document.querySelector('#area').ariaBusy === 'false'`, null, { timeout: 120_000 })
