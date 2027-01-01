@@ -4,6 +4,10 @@
 //!         where the most fight, where the most fall within ten seconds, and where the hardest blows strike, as tables and, with `out`, as lines of JSON. With `states` it also keeps the whole state every so many seconds
 //!     film states MATCH FOLDER STEP... [from=STATE] [threads=4]
 //!         the whole state behind each of these steps, FOLDER/STEP.state, from which the page goes on
+//!     film sum MATCH STEP... [from=STATE] [threads=4]
+//!         the sum of the whole state behind each of these steps
+//!     film orders MATCH FROM TO
+//!         what people have ordered in these steps
 //!
 //! MATCH is a file: what a page or a robot has kept of a game (`line::History`), or, where computers play alone, the line of its settings as it stands in the head of a recording. Steps are those of the page, 30 a second.
 
@@ -25,8 +29,11 @@ fn act(words: &[String]) -> Result<(), String> {
     let plain: Vec<&str> = words.iter().map(String::as_str).filter(|word| !word.contains('=')).collect();
     let (what, path) = match plain[..] {
         [what, path, ..] => (what, path),
-        _ => return Err("usage: film moments MATCH | film states MATCH FOLDER STEP...".into()),
+        _ => return Err("usage: film moments MATCH | film states MATCH FOLDER STEP... | film sum MATCH STEP... | film orders MATCH FROM TO".into()),
     };
+    if let ("orders", [from, to]) = (what, &plain[2..]) {
+        return sayOrders(&read(path)?, stepOf(from)?..stepOf(to)?);
+    }
     let mut game = Match::begin(&read(path)?, number("threads", 1)? as usize).map_err(|error| format!("{path}: {error}"))?;
     if let Some(from) = word("from") {
         let state = line::unpack(&read(from)?, 1 << 30).and_then(|state| game.game.take(&state));
@@ -39,11 +46,15 @@ fn act(words: &[String]) -> Result<(), String> {
         }
         ("states", [folder, steps @ ..]) => {
             for step in steps {
-                let step = step.parse::<u32>().map_err(|_| format!("{step} is no step"))?;
-                while game.step() < step {
-                    game.play()
-                }
+                game.playTo(stepOf(step)?);
                 keep(&game, Path::new(folder))?;
+                println!("step {}: {:08x}", game.step(), game.game.sum())
+            }
+            Ok(())
+        }
+        ("sum", steps) => {
+            for step in steps {
+                game.playTo(stepOf(step)?);
                 println!("step {}: {:08x}", game.step(), game.game.sum())
             }
             Ok(())
@@ -69,6 +80,11 @@ impl Match {
     pub fn step(&self) -> u32 {
         self.game.went()
     }
+    fn playTo(&mut self, step: u32) {
+        while self.step() < step {
+            self.play()
+        }
+    }
     /// One more. Behind the last order the computers go on by themselves.
     pub fn play(&mut self) {
         let step = self.step();
@@ -78,6 +94,18 @@ impl Match {
     }
 }
 
+fn stepOf(word: &str) -> Result<u32, String> {
+    word.parse().map_err(|_| format!("{word} is no step"))
+}
+/// What people have ordered in these steps, for a page that goes on from a state: a line for each step that has some, its number and the bytes as the page writes them.
+fn sayOrders(file: &[u8], steps: std::ops::Range<u32>) -> Result<(), String> {
+    for (step, orders) in &History::read(file).map_err(|error| error.0.to_string())?.orders {
+        if steps.contains(step) {
+            println!("{step} {}", orders.iter().map(|byte| format!("{byte:02x}")).collect::<String>())
+        }
+    }
+    Ok(())
+}
 fn read(path: &str) -> Result<Vec<u8>, String> {
     std::fs::read(path).map_err(|error| format!("{path}: {error}"))
 }

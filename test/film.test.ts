@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Order } from '../src/browser/miles-orders.ts'
 import * as Engine from '../src/engine/all.ts'
-import { beginFilm } from '../tools/film/inside.ts'
+import { beginFilm, goOnFilm } from '../tools/film/inside.ts'
 import { mix, RATE } from '../tools/film/sound.ts'
 import { type Point, viewAt } from '../tools/film/way.ts'
 
@@ -41,4 +41,13 @@ test('a match begins in a film also when the card never says that it is ready fo
   assert.equal(G.TheDisplay!.rehearse(nothing)?.(), 0)
   assert.equal(beginFilm({ seed: 1, colours: [] }), 37)
   assert.equal(G.TheDisplay!.rehearse(nothing), null)
+})
+
+// A state says how the match stands, and not what people order after it.
+test('a film of a match in which people play has their orders, each in its step', async () => {
+  const nothing = (): void => {}, rust = { goOn: nothing, ordersOf: () => new Uint8Array([9]) }, { G } = Engine
+  Object.assign(G, { TheGameLogic: { getFrame: () => 40 }, TheGameClient: { getDrawableList: () => null }, TheTacticalView: { setHeight: nothing }, TheDisplay: { getHeight: () => 1080 } })
+  Object.assign(globalThis, { rust, Engine: { ...Engine, HideControlBar: nothing } })
+  await goOnFilm({ address: 'data:,state', step: 40, ordered: [{ step: 41, bytes: '01ff' }, { step: 43, bytes: '20' }] })
+  assert.deepEqual([40, 41, 42, 43, 44].map(() => [...rust.ordersOf()]), [[], [1, 255], [], [32], []])
 })

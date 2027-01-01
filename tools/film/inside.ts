@@ -111,11 +111,18 @@ export function beginFilm({ seed, colours }: { seed: number; colours: (number | 
   return usualDown
 }
 
-/** In the engine's worker: the game goes on from its state behind this step, which lies at this address. */
-export async function goOnFilm({ address, step }: { address: string; step: number }): Promise<void> {
+/** What people ordered in a step of a match, as the page that they played in wrote it down, in hexadecimal */
+export interface Ordered { step: number; bytes: string }
+
+/** In the engine's worker: the game goes on from its state behind this step, which lies at this address, and has these orders from there on. */
+export async function goOnFilm({ address, step, ordered }: { address: string; step: number; ordered: Ordered[] }): Promise<void> {
   const answer = await fetch(address)
   if (!answer.ok) throw new Error(`${address}: ${answer.status}`)
   rust.goOn(new Uint8Array(await answer.arrayBuffer()))
+  // Each step asks once for what the player has ordered here, which is nothing.
+  const of = new Map(ordered.map(({ step, bytes }) => [step, Uint8Array.from(bytes.match(/../g) ?? [], byte => parseInt(byte, 16))]))
+  let next = step
+  Object.assign(rust, { ordersOf: () => of.get(next++) ?? new Uint8Array() })
   // The first step was this engine's.
   const here = Engine.G.TheGameLogic!.getFrame()
   if (Math.abs(here - step) > 2) throw new Error(`the game stands at ${here} and not at ${step}`)

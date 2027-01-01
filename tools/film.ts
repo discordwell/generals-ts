@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { RULES_LARGE_BATTLES } from '../src/engine/large.ts'
 import { BEST } from '../src/browser/page/settings.ts'
-import { beginFilm, beginPictures, drawFilm, goOnFilm, type Heard, hearFilm, stepFilm } from './film/inside.ts'
+import { beginFilm, beginPictures, drawFilm, goOnFilm, type Heard, hearFilm, type Ordered, stepFilm } from './film/inside.ts'
 import { mix, RATE } from './film/sound.ts'
 import { type Point, type View, viewAt } from './film/way.ts'
 import { type Game, openGame } from './play.ts'
@@ -65,14 +65,17 @@ const warmOf = ({ warm = WARM }: Cut): number => Math.round(warm * FRAMES)
 /** A state belongs to the very engine that has written it: the number of its source, without the program that only looks for moments. */
 const engine = createHash('sha256').update(readdirSync(join(root, 'rust'), { recursive: true, encoding: 'utf8' }).filter(path => /(^|\/)(Cargo\.toml|src\/.+\.rs)$/.test(path) && !path.startsWith('film/')).sort().map(path => path + readFileSync(join(root, 'rust', path), 'utf8')).join('\n')).digest('hex').slice(0, 12)
 /**
- * The page's engine has to be of the same source, and not one that fits what the page says to it. And the crate that draws: a page without it draws by the old code, and says so in a line.
- * On the commit `built` both lie ready (tools/rust/built.ts), and nothing has to be built.
+ * The page goes on where the native match stands, so its engine has to be of just the same source: what rust/x takes for a page otherwise may be an hour older or newer. And the crate that draws: a page without it draws by the old code, and says so in a line.
  */
 function build(): void {
-  const made = join(root, 'build/rust/web.film')
+  const made = join(root, 'build/rust/web.film'), taken = join(root, 'build/rust/web.taken')
   if (existsSync(made) && readFileSync(made, 'utf8') === engine) return
-  if (spawnSync('git', ['-C', root, 'diff', '--quiet', 'origin/built', '--', 'rust', ':!rust/film']).status === 0) return
-  for (const crate of ['web', 'drawpage']) if (spawnSync(join(root, 'rust/x'), ['wasm', crate], { env: { ...process.env, FAST: '1' }, stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error(`${crate} cannot be built for the page`)
+  const make = (crate: string, more: NodeJS.ProcessEnv = {}): void => {
+    if (spawnSync(join(root, 'rust/x'), ['wasm', crate], { env: { ...process.env, FAST: '1', ...more }, stdio: ['ignore', 'ignore', 'inherit'] }).status !== 0) throw new Error(`${crate} cannot be built for the page`)
+  }
+  for (const crate of ['drawpage', 'web']) make(crate)
+  // Behind a colon stands what its source has otherwise (tools/rust/built.ts).
+  if (existsSync(taken) && readFileSync(taken, 'utf8').includes(':')) make('web', { EXACT: '1' })
   writeFileSync(made, engine)
 }
 const stateOf = (cut: Cut): string => join(home, 'states', engine, cut.match, `${String(cut.from - warmOf(cut)).padStart(6, '0')}.state`)
@@ -111,15 +114,23 @@ async function first(opened: Game, { slots, colours }: MatchOfFilm): Promise<voi
   if (frame < 2) throw new Error(`the match has not begun: frame ${frame}`)
 }
 
-function native(...words: string[]): void {
+/** What it prints, when `isAsked`. Else that is for whoever has called this tool. */
+function native(isAsked: boolean, ...words: string[]): string {
   // The player's folder with our own maps in it, as the page has them
   const folder = mkdtempSync(join(tmpdir(), 'film-'))
   for (const name of readdirSync(game)) if (name.toLowerCase() !== 'maps') symlinkSync(join(game, name), join(folder, name))
   symlinkSync(join(root, 'maps'), join(folder, 'Maps'))
   const env = { ...process.env, FAST: '1', ZEROHOUR: folder, GENERALS: join(game, 'ZH_Generals') }
-  const { status } = spawnSync(join(root, 'rust/x'), ['run', 'film', ...words, `threads=${options.threads}`], { env, stdio: 'inherit' })
+  const { status, stdout } = spawnSync(join(root, 'rust/x'), ['run', 'film', ...words, `threads=${options.threads}`], { env, stdio: ['inherit', isAsked ? 'pipe' : 'inherit', 'inherit'], encoding: 'utf8', maxBuffer: 1 << 30 })
   rmSync(folder, { recursive: true })
   if (status !== 0) process.exit(status ?? 1)
+  return stdout ?? ''
+}
+/** What people have ordered in these steps of it. Computers give no orders: what they do is in the state. */
+function orderedIn(match: string, from: number, to: number): Ordered[] {
+  const file = fileOf(match)
+  if (!file.endsWith('.game')) return []
+  return [...native(true, 'orders', file, String(from), String(to)).matchAll(/^(\d+) ([0-9a-f]+)$/gm)].map(([, step, bytes]) => ({ step: Number(step), bytes: bytes! }))
 }
 /** Steps of which a folder has the state */
 const statesIn = (folder: string): number[] => readdirSync(folder).filter(file => file.endsWith('.state')).map(file => parseInt(file, 10)).sort((a, b) => a - b)
@@ -130,7 +141,7 @@ function states(): void {
     const folder = dirname(stateOf(cut)), step = cut.from - warmOf(cut)
     mkdirSync(folder, { recursive: true })
     const before = statesIn(folder).findLast(it => it < step)
-    native('states', fileOf(cut.match), folder, String(step), ...(before === undefined ? [] : [`from=${join(folder, `${String(before).padStart(6, '0')}.state`)}`]))
+    native(false, 'states', fileOf(cut.match), folder, String(step), ...(before === undefined ? [] : [`from=${join(folder, `${String(before).padStart(6, '0')}.state`)}`]))
   }
 }
 
@@ -150,7 +161,9 @@ const COLOURS = ['-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420
 interface Camera {
   game: Game
   usualDown: number
-  goOn(state: Uint8Array, step: number): Promise<void>
+  goOn(state: Uint8Array, step: number, ordered: Ordered[]): Promise<void>
+  /** Of the whole state as it is now, as rust/film says it */
+  sum(): Promise<string>
   step(view: View): Promise<void>
   /** So many steps that nobody sees */
   pass(view: View, steps: number): Promise<void>
@@ -185,11 +198,12 @@ async function camera(match: MatchOfFilm): Promise<Camera> {
     await painter.evaluate(beginPictures, { enhance: parseInt(options.enhance, 16) })
     return {
       game, usualDown, close,
-      async goOn(from, step) {
+      async goOn(from, step, ordered) {
         state = from
-        await game.ask(goOnFilm, { address, step })
+        await game.ask(goOnFilm, { address, step, ordered })
         await game.evaluate('void film.heard()')
       },
+      sum: () => game.evaluate<string>("(rust.exports.play_sum() >>> 0).toString(16).padStart(8, '0')"),
       async step(view) {
         await game.ask(stepFilm, { view, blind: 0 })
         await painter.evaluate('shootFilm.take()')
@@ -221,7 +235,7 @@ async function scout(name: string): Promise<void> {
   const match = film.matches[name]!, folder = join(home, 'states', engine, name), list = join(folder, 'moments.jsonl')
   if (!existsSync(list)) {
     mkdirSync(folder, { recursive: true })
-    native('moments', fileOf(name), `states=${folder}`, 'every=10', `out=${list}`, ...passed)
+    native(false, 'moments', fileOf(name), `states=${folder}`, 'every=10', `out=${list}`, ...passed)
   }
   type Moment = Record<'from' | 'x' | 'y' | 'units' | 'others' | 'shots' | 'fallen' | 'value' | 'razed' | 'launched' | 'peak', number> & { what: string }
   const all = readFileSync(list, 'utf8').trim().split('\n').map(line => JSON.parse(line) as Moment).filter(({ what }) => what.includes(options.only)), it = await camera(match), states = statesIn(folder)
@@ -230,7 +244,7 @@ async function scout(name: string): Promise<void> {
       const at = what.includes('superweapons') ? counts.peak + FRAMES : from + 5 * FRAMES, begins = states.findLast(state => state <= at - 3 * FRAMES)
       if (begins === undefined) continue
       const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`, near: View = { x, y, high: 1, turn: 0, down: it.usualDown }
-      await it.goOn(readFileSync(join(folder, `${String(begins).padStart(6, '0')}.state`)), begins)
+      await it.goOn(readFileSync(join(folder, `${String(begins).padStart(6, '0')}.state`)), begins, orderedIn(name, begins, at + FRAMES))
       // Three seconds are enough for smoke.
       await it.pass(near, at - 3 * FRAMES - begins)
       const blind = passed()
@@ -254,12 +268,13 @@ async function shoot(cut: Cut): Promise<void> {
   const from = Math.floor((count * (part - 1)) / parts), to = Math.floor((count * part) / parts), isWanted = (picture: number): boolean => picture >= from && picture < to && (!stills || stills.has(picture))
   const into = stills ? null : encoder(...RAW, ...COLOURS, ...CLOSE, join(home, `${cut.name}-${part}of${parts}.mp4`))
   const begun = performance.now(), passed = (): string => `${((performance.now() - begun) / 1000).toFixed(0)} s`, warm = warmOf(cut)
-  let next = from, drawn = 0, since = 0, last: Buffer | null = null
+  const begins = cut.from - warm, ends = cut.from + Math.ceil(cut.seconds * FRAMES), ordered = orderedIn(cut.match, begins, ends)
+  let next = from, drawn = 0, since = 0, last: Buffer | null = null, sum = ''
   /** From the state before the cut up to its end, with each picture from `next` on. */
   const run = async (): Promise<void> => {
     const it = await camera(film.matches[cut.match]!)
     try {
-      await it.goOn(readFileSync(stateOf(cut)), cut.from - warm)
+      await it.goOn(readFileSync(stateOf(cut)), begins, ordered)
       console.log(`${cut.name}: the state is there after ${passed()}`)
       let isFirst = true
       for (let frame = -warm; frame < cut.seconds * FRAMES && (2 * frame < to || part === parts); frame++) {
@@ -271,9 +286,9 @@ async function shoot(cut: Cut): Promise<void> {
           if (isFirst || missing.length > 0) console.log(`${cut.name} ${number}, after ${passed()}: ${missing.length} larger textures are not there${missing.length ? `: ${missing.slice(0, 20).join('; ')}` : ''}`)
           isFirst = false
           if (isAgain) {
-            let sum = 0
-            for (let i = 0; i < picture.length; i++) sum += Math.abs(picture[i]! - last![i]!)
-            console.log(`${cut.name}: on a new page picture ${number} differs by ${(sum / picture.length).toFixed(3)} of 255 from what it was`)
+            let apart = 0
+            for (let i = 0; i < picture.length; i++) apart += Math.abs(picture[i]! - last![i]!)
+            console.log(`${cut.name}: on a new page picture ${number} differs by ${(apart / picture.length).toFixed(3)} of 255 from what it was`)
             continue
           }
           // The first one waits for all that is new to the page.
@@ -287,6 +302,7 @@ async function shoot(cut: Cut): Promise<void> {
         await it.game.check()
       }
       if (part === parts && !stills) writeFileSync(heardOf(cut), await it.heard())
+      if (part === parts) sum = await it.sum()
     } finally { await it.close().catch(() => {}) }
   }
   // A browser that draws by the processor needs some gigabytes, and a full machine may take it away in the middle. All is as it was on a new page, and it goes on.
@@ -301,6 +317,12 @@ async function shoot(cut: Cut): Promise<void> {
   }
   if (drawn > 1) console.log(`${cut.name} ${options.part}: ${drawn} pictures, ${((performance.now() - since) / (drawn - 1) / 1000).toFixed(2)} s each, ${passed()} in all`)
   await into?.end()
+  if (part !== parts) return
+  // A film shows what has happened in the match, or it is none of it.
+  const [, its] = /^step \d+: (\w+)$/m.exec(native(true, 'sum', fileOf(cut.match), String(ends), `from=${stateOf(cut)}`)) ?? []
+  if (sum === its) return console.log(`${cut.name}: behind step ${ends} the page stands where the match stands, ${sum}`)
+  console.error(`${cut.name}: THIS IS NOT THE MATCH: behind step ${ends} the page has the sum ${sum}, and the match ${its}`)
+  process.exitCode = 1
 }
 
 /** Seconds before its end from which the last picture goes dark */
@@ -366,7 +388,7 @@ async function joined(): Promise<void> {
 }
 
 const acts: Record<string, () => Promise<void> | void> = {
-  moments: () => native('moments', fileOf(name!), ...passed),
+  moments: () => void native(false, 'moments', fileOf(name!), ...passed),
   scout: () => scout(name!),
   states,
   async shoot() { for (const cut of cutsOf()) await shoot(cut) },
