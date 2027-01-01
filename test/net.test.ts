@@ -229,6 +229,20 @@ test('orders during a pause, however many, are all kept and do not keep the game
   assert.deepEqual(seen, Array.from({ length: 20 }, (_, i) => i))
 })
 
+test('thousands of orders without a byte, kept while somebody is waited for, do not end the game', () => {
+  const table = new Table(7)
+  table.join({ breaks: [[30_000, 60_000]] })
+  table.start()
+  for (const robot of table.robots) robot.ordersInMinute = 0
+  table.wait(36 - table.world.now / 1000)
+  assert.ok(table.room().held)
+  for (const { client } of table.robots.slice(0, 7)) client.send(...Array.from({ length: 2000 }, () => new Uint8Array(0)))
+  table.wait(30)
+  const frame = table.frame()
+  table.wait(5)
+  assert.ok(table.frame() - frame > 140, `${table.frame() - frame} frames`)
+})
+
 test('a player who goes away while the map loads does not keep the others from playing', () => {
   const table = new Table(2)
   for (const { client } of table.robots) client.ready()

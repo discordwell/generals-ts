@@ -32,8 +32,8 @@ const HISTORY = 1 << 16
 const PLACES = 1 << 14
 /** So many bytes at the beginning of an order have a place of their own. */
 const SPOTS = 24
-/** Nobody can have done so much in one frame. */
-const LARGEST = 1 << 20
+/** More than the relay puts into one frame (FULL in game.ts), also when it is all orders without a byte: each counts as 100 more, for the memory that it takes. */
+const LARGEST = 1 << 22
 
 const mix = (a: number, b: number): number => Math.imul(Math.imul(a, 0x2F0B4C47) + b, 0x9E3779B1) ^ a >>> 7
 

@@ -109,13 +109,13 @@ export class Relay {
     this.standing.set(code, 0)
     return code
   }
-  /** People in the largest room, those included for whom a place is open, and for how many the line is enough: null when it is, or when nobody has shown yet what it carries. */
+  /** People in the largest room, those included for whom a place is open, and for how many the line is enough beside the other rooms: null when it is, or when nobody has shown yet what it carries. */
   get thin(): { people: number; enough: number } | null {
-    const rooms = this.list.map(({ people }) => people)
-    if (this.carries === 0 || needOf(rooms) <= this.carries) return null
+    const [people = 0, ...others] = this.list.map(({ people }) => people).sort((a, b) => b - a)
+    if (this.carries === 0 || needOf([people, ...others]) <= this.carries) return null
     let enough = 1
-    while (needOf([enough + 1]) <= this.carries) ++enough
-    return { people: Math.max(...rooms), enough }
+    while (needOf([enough + 1, ...others]) <= this.carries) ++enough
+    return { people, enough }
   }
   private get bytes(): number {
     return [...this.rooms.values()].reduce((sum, { room }) => sum + room.size, 0)
