@@ -22,7 +22,7 @@ import type { Words } from './words.ts'
 const NEW = 1, PLACE = 2, SPEED = 4, HEALTH = 8, STATUS = 16, CONDITION = 32, TEAM = 64, LEVEL = 128, BUILT = 256, DISABLED = 512, PRODUCTION = 1024, UPGRADES = 2048, DEEDS = 4096, INSIDE = 8192, POWERS = 1 << 20, BONUS = 1 << 21, DISGUISE = 1 << 22,
   WEAPONS = 1 << 23, COMMANDS = 1 << 24, PARKING = 1 << 25, TURRETS = 1 << 26, ACCEL = 1 << 27, DRIVES = 1 << 28, BOXES = 1 << 29, HOLE = 1 << 30, MORE = 1 << 31
 /** Of what only few have: `more` there */
-const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16
+const TASK = 1, SPAWNED = 2, SLAVER = 4, HEALED = 8, EXECUTED = 16, COLOR = 128
 export const LANDS = 32, HUNTED = 64, AWAKE = 1 << 14
 
 const matrix = new Matrix3D()
@@ -411,6 +411,7 @@ export function readMore(words: Words, thing: Thing): void {
     if (body instanceof ActiveBody) body.m_lastHealingTimestamp = frame
   }
   seeFlight(thing, has & LANDS ? words.int as ChinookFlightStatus : ChinookFlightStatus.CHINOOK_FLYING, has & HUNTED ? words.int >>> 0 : 0)
+  thing.setCustomIndicatorColor(has & COLOR ? words.int : 0)
   if (has & EXECUTED) noteUpgrades(thing, words.int)
 }
 

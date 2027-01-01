@@ -14,7 +14,7 @@ use enums::*;
 use field::*;
 use math::basetype::Coord3D;
 use object::*;
-use world::World;
+use world::{Order, World};
 
 const THINGS: &str = "
 GameData
@@ -153,6 +153,20 @@ fn who_is_out_of_sight_is_told_of_now_and_then_and_whole_when_he_comes_into_it()
     assert!(frame(&mut f, &mut twins).contains(&all[1]));
     // The one whom it has left sleeps from now on, but where he is not seen any more.
     assert!(frame(&mut f, &mut twins).len() == 1)
+}
+
+/// A script gives a building that stands still a colour of its own.
+#[test]
+fn a_colour_of_his_own_is_told_once_and_its_end_too() {
+    let mut f = field((Order::Exact, 30, 1), THINGS);
+    let house = f.put(b"House", 2, 200.0, 200.0);
+    let (mut twins, number) = (Twins::default(), f.w.number(house));
+    (0..3).for_each(|_| drop(frame(&mut f, &mut twins)));
+    for color in [0, -16776961, -16776961, 0, 0] {
+        let isNew = f.w[house].m_indicatorColor != color;
+        f.w[house].m_indicatorColor = color;
+        assert_eq!(frame(&mut f, &mut twins).contains(&number), isNew, "{color}")
+    }
 }
 
 #[test]

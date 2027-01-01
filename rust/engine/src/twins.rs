@@ -92,6 +92,8 @@ mod more {
     pub const LANDS: u32 = 32;
     /// Of a jet that a missile has locked on to: until when it gets away from it
     pub const HUNTED: u32 = 64;
+    /// Of whomever a script has given a colour of his own: which
+    pub const COLOR: u32 = 128;
 }
 
 /// What the page knows of a thing.
@@ -364,7 +366,8 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     let isNear = |flight: &ChinookFlightStatus| !matches!(*flight, ChinookFlightStatus::CHINOOK_FLYING | ChinookFlightStatus::CHINOOK_DOING_COMBAT_DROP);
     let (lands, hunted) =
         (kind.chinook.map(|it| w[it].m_flightStatus).filter(isNear), kind.jet.map(|it| w[it].m_untargetableExpireFrame).filter(|until| *until != 0));
-    if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() && lands.is_none() && hunted.is_none() {
+    let color = w[object].m_indicatorColor;
+    if work.is_none() && kind.spawner.is_none() && !kind.isSlave && healed.is_none() && lands.is_none() && hunted.is_none() && color == 0 {
         return Vec::new();
     }
     let mut to = vec![0];
@@ -392,6 +395,10 @@ fn more(w: &W, object: Obj, kind: &Kind) -> Vec<u32> {
     if let Some(until) = hunted {
         to[0] |= more::HUNTED;
         to.push(until.div_ceil(w.steps() / 30))
+    }
+    if color != 0 {
+        to[0] |= more::COLOR;
+        to.push(color as u32)
     }
     to
 }

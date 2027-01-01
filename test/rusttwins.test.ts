@@ -331,6 +331,14 @@ test('whoever shoots with his people knows them, they know him, and a dozer says
   assert.deepEqual([dozer.getCurrentTask(), dozer.getTaskTarget(BUILD), dozer.getTaskTarget(DozerTask.DOZER_TASK_REPAIR)], [BUILD, 90, 0])
 })
 
+// In China's last mission of Zero Hour a script gives the enemy's base the colour of its first owner, and by ?rust it stood there in that of the enemy.
+test('whoever has a colour of his own from a script is drawn in it, and has his player\'s again when it is taken away', () => {
+  const COLOR = 128, BLUE = -16776961, house = thing(75), told: number[] = []
+  Object.assign(house, { m_indicatorColor: 0, m_drawable: { changedTeam: () => told.push(house.m_indicatorColor) } })
+  for (const words of [[COLOR, BLUE], [COLOR, BLUE], [0]]) readMore(new Words(Int32Array.from(words).buffer, 0, words.length), house)
+  assert.deepEqual(told, [BLUE, 0])
+})
+
 test('a building that comes to the page cuts nobody off from the power: that says Rust', () => {
   let asked = 0
   const player: Player = Object.assign(Object.create(Player.prototype), { m_energy: null, iterateObjects: () => asked++, enableRadar() {}, disableRadar() {} }), energy = new Energy()
