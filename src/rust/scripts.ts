@@ -1,4 +1,4 @@
-import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, TheKey_playerName, AudioEventRTS, NAMEKEY, type Player, isNetworkGame, type ObjectID } from '../engine/all.ts'
+import { type Condition, G, Parameter_ParameterType, type Parameter, type Script, type ScriptAction, type ScriptGroup, type ScriptList, ScriptAction_ScriptActionType, Condition_ConditionType, AudioEventRTS, KEYNAME, NAMEKEY, type Player, isNetworkGame, type ObjectID } from '../engine/all.ts'
 import { Bytes } from './words.ts'
 
 /** What hangs on a chain of the C++ */
@@ -69,7 +69,8 @@ export function writeScripts(hasPage: boolean): Uint8Array {
       out.list(scriptsOf(group), script)
     })
   })
-  out.list(sides.map(side => side.getDict()!.getAsciiString(TheKey_playerName.key())), name => out.ascii(name))
+  // By the numbers of the players and not of the sides: on a map whose neutral side is not the first these are others.
+  out.list(Array.from({ length: G.ThePlayerList!.getPlayerCount() }, (_, i) => KEYNAME(G.ThePlayerList!.getNthPlayer(i)!.getPlayerNameKey())), name => out.ascii(name))
   out.boolean(G.TheCampaignManager!.getCurrentCampaign()?.m_isChallengeCampaign ?? false)
   out.boolean(G.TheGameLogic!.isInSinglePlayerGame())
   // Who sits here: in a game against others nobody, since all machines have to come to the same. The scripts that follow him have their turns in the page then (localscripts.ts).

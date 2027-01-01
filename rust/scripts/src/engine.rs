@@ -150,7 +150,7 @@ fields! {
         m_isAway: Players, state;
         /// By the number of the player: a computer has played him from the beginning on.
         m_computers: Vec<bool>, derived;
-        /// By the number of the side, which is that of the player: the name that the map has for him. Scripts call him so.
+        /// By the number of the player: the name that the map has for him. Scripts call him so.
         m_playerNames: Vec<AsciiString>, state;
         /// One of the nine battles against generals: their maps mean him who sits at the screen where they say "ThePlayer".
         m_isChallengeCampaign: bool, state;

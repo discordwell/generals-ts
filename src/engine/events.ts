@@ -40,7 +40,9 @@ export const VICTORY_BY_EVENTS = 4
 const BEATEN: Record<string, number> = { buildings: VictoryType.VICTORY_NOBUILDINGS, units: VictoryType.VICTORY_NOUNITS, all: VictoryType.VICTORY_NOBUILDINGS | VictoryType.VICTORY_NOUNITS, events: VICTORY_BY_EVENTS }
 
 interface Who { slot: number; start: number; team: number; isHuman: boolean }
-const whoPlays = (game: GameInfo): Who[] => Array.from({ length: MAX_SLOTS }, (_, slot) => [slot, game.getSlot(slot)] as const).filter(([, it]) => it?.isOccupied() && it.getPlayerTemplate() !== PLAYERTEMPLATE_OBSERVER)
+/** Whoever watches has the side of those who watch from the first frame on, and so in a saved game too. */
+const onlyWatches = (side: number): boolean => side === PLAYERTEMPLATE_OBSERVER || (G.ThePlayerTemplateStore!.getNthPlayerTemplate(side)?.isObserver() ?? false)
+const whoPlays = (game: GameInfo): Who[] => Array.from({ length: MAX_SLOTS }, (_, slot) => [slot, game.getSlot(slot)] as const).filter(([, it]) => it?.isOccupied() && !onlyWatches(it.getPlayerTemplate()))
   .map(([slot, it]) => ({ slot, start: it!.getStartPos() + 1, team: it!.getTeamNumber(), isHuman: it!.isHuman() }))
 const isFriend = (a: Who, b: Who): boolean => a.team !== -1 && a.team === b.team
 const playerOf = (slot: number) => G.ThePlayerList!.findPlayerWithNameKey(NAMEKEY(`player${slot}`))

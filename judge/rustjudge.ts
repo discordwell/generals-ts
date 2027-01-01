@@ -48,7 +48,9 @@ async function cutsOf(what: string): Promise<Cut[]> {
   const at = /^(recording|battle|skirmish|mission)(?::([^@]*))?(?:@([\d,]+))?$/.exec(what)
   if (!at) return [{ name: what, file: resolve(what), frame: NaN }]
   const [, kind, which = ''] = at as unknown as [string, string, string | undefined], frames = (at[3] ?? USUAL[kind]!).split(',').map(Number)
-  const name = which ? `${kind} ${which}` : kind, folder = resolve(values.cuts, name.replace(/[^\w]+/g, '-'))
+  const name = which ? `${kind} ${which}` : kind, plain = name.replace(/[^\w]+/g, '-')
+  // With a set in its settings a skirmish has a long name.
+  const folder = resolve(values.cuts, plain.length < 200 ? plain : `${plain.slice(0, 120)}-${createHash('sha256').update(name).digest('hex').slice(0, 16)}`)
   const missing = frames.filter(frame => !existsSync(join(folder, `${frame}.sav`)))
   if (missing.length) {
     mkdirSync(folder, { recursive: true })

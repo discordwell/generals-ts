@@ -117,13 +117,13 @@ G.TheVersion.setVersion(1, 4, 0, 0, '', '', '', '')
 /** Not read where nobody asks for them: that takes longer than a battle in Rust */
 let maps: ReturnType<typeof rulesOf>['maps'] = []
 const loads = (): void => { maps = rulesOf(game, false).maps }
-/** Behind the slots, as in the settings of every game */
-const behind = (values.optimized ? `R1:F${REPAIRS}:` : '') + (values.balance === undefined ? '' : listOfFile(values.balance))
+/** Behind the slots, as in the settings of every game. A set is read with the rules. */
+const behind = (): string => (values.optimized ? `R1:F${REPAIRS}:` : '') + (values.balance === undefined ? '' : listOfFile(values.balance))
 
 const startOf = (map: number, sides: string[], levels: string, seed: number): string => {
   loads()
   const slots = [WATCHER, ...sides.map((side, i) => `C${levels[i % levels.length]},-1,${side},-1,-1`)]
-  return `skirmish US=1;SR=0;SC=${values.cash};O=N;M=07maps/${maps[map]!.name};MC=0;MS=0;SD=${seed};C=100;S=${Array.from({ length: 8 }, (_, i) => slots[i] ?? 'X').join(':')}:${behind};`
+  return `skirmish US=1;SR=0;SC=${values.cash};O=N;M=07maps/${maps[map]!.name};MC=0;MS=0;SD=${seed};C=100;S=${Array.from({ length: 8 }, (_, i) => slots[i] ?? 'X').join(':')}:${behind()};`
 }
 
 /** What a line says, by its words */
