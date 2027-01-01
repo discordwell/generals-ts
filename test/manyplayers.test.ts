@@ -69,6 +69,25 @@ test('on a page for many each player of a small game sees with his own eyes, so 
   assert.deepEqual(other.m_shroudLevels, map.m_shroudLevels)
 })
 
+test('the ground around his base is drawn for whoever plays against 63, also when it was looked at in the name of another player first', () => {
+  const list = { getLocalPlayer: () => ({ getPlayerIndex: () => 2 }), getPlayerCount: () => 67, getNthPlayer: (at: number) => ({ getPlayerMask: () => (1 << at) & 0xffff }) }
+  const before = { display: G.TheDisplay, radar: G.TheRadar, manager: G.ThePartitionManager }, drawn = new Map<number, number>()
+  G.ThePlayerList = list as never
+  G.TheDisplay = { setShroudLevel: (x: number, _y: number, status: number) => void drawn.set(x, status) } as never
+  G.TheRadar = { setShroudLevel() {} } as never
+  try {
+    const map = G.ThePartitionManager = cellsOf(100)
+    map.doShroudReveal(2000, 20, 100, 1 << 2) // Players 34 and 66 have this mask too.
+    map.m_cells[50]!.setShroudStatusForPlayer(2, 0) // As Rust says it behind the first frame.
+    assert.equal(map.m_cells[50]!.getShroudStatusForPlayer(2), 0)
+    assert.equal(drawn.get(50), 0)
+  } finally {
+    G.TheDisplay = before.display
+    G.TheRadar = before.radar
+    G.ThePartitionManager = before.manager
+  }
+})
+
 test('what the fortieth player knows of the map comes back with a saved game', () => {
   sit(40, 67)
   const map = cellsOf(1000)
