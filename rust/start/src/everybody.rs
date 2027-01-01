@@ -12,13 +12,17 @@ use std::fmt::Write;
 use std::time::Instant;
 use world::World;
 
-/// The line of settings for so many, each in no team, on a place of his own, with the side, the color and the place by chance.
+/// The line of settings for so many, each in no team, on a place of his own, with the color by chance, and the side and the place too unless `sides=2,3` and `places=0,1` name them, in turn.
 pub fn settings(words: &[String]) -> Result<String, String> {
     let count = numberIn(words, "count", 64)?;
     let levels = wordIn(words, "levels").unwrap_or("MH");
     let places = (count as usize).max(start::MAX_SLOTS);
-    let side = wordIn(words, "side").unwrap_or("-1");
-    let slot = |i: usize| if i < count as usize { format!("C{},-1,{side},-1,-1:", levels.as_bytes()[i % levels.len()] as char) } else { "X:".into() };
+    let (sides, seats): (Vec<&str>, Vec<&str>) =
+        (wordIn(words, "sides").unwrap_or("-1").split(',').collect(), wordIn(words, "places").unwrap_or("-1").split(',').collect());
+    let slot = |i: usize| match levels.as_bytes()[i % levels.len()] as char {
+        level if i < count as usize => format!("C{level},-1,{},{},-1:", sides[i % sides.len()], seats[i % seats.len()]),
+        _ => "X:".into(),
+    };
     let slots: String = (0..places).map(slot).collect();
     let (map, seed, cash) = (wordIn(words, "map").unwrap_or("Meridian"), numberIn(words, "seed", 1)?, numberIn(words, "cash", 10000)?);
     Ok(format!("US=1;SR=0;SC={cash};O=N;M=07maps/{map};MC=0;MS=0;SD={seed};C=100;S={slots};"))
@@ -87,6 +91,7 @@ pub struct Watch {
     losses: Option<Losses>,
     /// From the fourth minute on somebody is beaten each so many seconds, without a fight: for whoever looks for what goes wrong then
     beat: u32,
+    saysSums: bool,
     /// In this frame one bit of the state turns over: whoever compares two runs has to find it.
     flip: u32,
     computers: Players,
@@ -108,6 +113,7 @@ impl Watch {
             hasSizes: wordIn(words, "sizes").is_some(),
             losses: wordIn(words, "losses").map(|how| Losses::new(computers, countBy(how))),
             beat: numberIn(words, "beat", 0)?,
+            saysSums: wordIn(words, "sums") != Some("no"),
             flip: numberIn(words, "flip", u32::MAX)?,
             computers,
             wasAlive: computers,
@@ -144,7 +150,7 @@ impl Watch {
         if w.frame == self.flip {
             eprintln!("turned over: {}", w.spoil(self.flip as u64).unwrap_or("nothing".into()))
         }
-        if w.frame.is_multiple_of(SUMS) {
+        if self.saysSums && w.frame.is_multiple_of(SUMS) {
             println!("sum {} {:016x}", w.frame, sumOf(w))
         }
         let victory = w.the::<VictoryConditions>();

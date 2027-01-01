@@ -21,7 +21,10 @@
 //!                          lasting=yes: whoever has lost everything with which one builds begins anew, so the war goes on for as long as `last` says.
 //!                          beat=20 beats somebody each 20 seconds from the fourth minute on, without a fight.
 //!                          keep=FILE writes the whole state whenever it says how they stand, and from=FILE, with the same other words, goes on from there.
-//!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. judge/sixtyfour.ts plays many such matches
+//!                          The sum of the whole state stands there after each 1,000 frames. flip=20000 turns one bit over in that frame, for whoever compares two runs. sums=no leaves the sums out.
+//!                          `sides=2,3`, `levels=BH` and `places=0,1` go round. judge/sixtyfour.ts plays many such matches, judge/levels.ts holds two levels against each other
+//!
+//!     start where          says where this program lies
 
 mod everybody;
 
@@ -59,6 +62,10 @@ fn play(words: &[String]) -> Result<(), String> {
         .first()
         .ok_or("usage: start SETTINGS|everybody [last=FRAME] [dump=OUT] [detail=1-2] [order=fast] [threads=4] [every=300] [changes=take:1@900,back:1@9000]")?;
     let (word, numberOf) = (|name: &str| wordIn(words, name), |name: &str, other: u32| numberIn(words, name, other));
+    if settings == "where" {
+        println!("{}", std::env::current_exe().map_err(|error| error.to_string())?.display());
+        return Ok(());
+    }
     let isEverybody = settings == "everybody";
     let isWatched = word("memory").is_some();
     if isWatched {
