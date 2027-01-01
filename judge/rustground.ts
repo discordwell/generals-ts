@@ -1,25 +1,28 @@
 /**
  * Asks both engines the same of the same saved games: how high the ground is, which way it leans, where cliffs, water and areas are, who is near, and who touches whom.
  *
- *   node judge/rustground.ts <folder of Zero Hour, with Generals in ZH_Generals> [<file.sav> ...] [--maps "NAME,NAME"] [--places 100000] [--searches 3000] [--rounds 3]
+ *   node judge/rustground.ts <folder of Zero Hour, with Generals in ZH_Generals> [<file.sav> ...] [--maps "NAME,NAME"] [--places 100000] [--searches 3000] [--rounds 3] [--many armies,1500] [--keep FOLDER]
  *
+ * --many puts a scene of tools/many.ts on each of these maps, and saves four seconds later. --keep leaves the saved games and what is beside them in a folder, for `rust/x run saves play`.
  * --maps begins a skirmish on each of these maps and saves it at once; --maps some takes twelve of the game's own. Searches are asked in the original's order, and the answers have to come in the same one.
  * rust/groundjudge is the other half.
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import {
   AllowPlayerRelationship, type Bridge, Coord3D, type DistanceCalculationType, G, GeometryInfo, type GeometryType, GlobalDataFile, HeadlessGameEngine, ICoord3D, Matrix3D, mountFolder, Object as Thing, PartitionFilter, PathfindLayerEnum, PolygonTrigger, REAL_TO_INT, Region2D, Region3D, SaveCode, SaveFileType, setStringInRegistry, ValueOrThreat, Version, XferDisk, ref,
 } from '../src/engine/all.ts'
+import * as Engine from '../src/engine/all.ts'
 import { BESIDE, written } from '../src/rust/beside.ts'
+import { kindsOf, type Many, orderMany, placeMany } from '../tools/many.ts'
 import { nodeFolder } from './disk.ts'
 import { Dice } from './dice.ts'
 import { start } from './start.ts'
 
-const { values, positionals } = parseArgs({ allowPositionals: true, options: { maps: { type: 'string', default: '' }, places: { type: 'string', default: '100000' }, rounds: { type: 'string', default: '3' }, searches: { type: 'string', default: '3000' } } })
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { maps: { type: 'string', default: '' }, places: { type: 'string', default: '100000' }, rounds: { type: 'string', default: '3' }, many: { type: 'string' }, keep: { type: 'string' }, searches: { type: 'string', default: '3000' } } })
 const [game, ...files] = positionals
 if (!game) throw new Error('usage: node judge/rustground.ts <folder of Zero Hour> [<file.sav> ...] [--maps NAME,NAME]')
 GlobalDataFile.SHGetSpecialFolderPath = () => 'C:\\Documents'
@@ -137,6 +140,9 @@ function ask(): Uint8Array {
 
   const PLAYERS = G.ThePlayerList!.getPlayerCount()
   // Everybody goes a little, and hears who touches him.
+  partition.update()
+  // A saved game does not say who has moved last, so nobody has.
+  while (partition.m_dirtyModules) partition.removeFromDirtyModules(partition.m_dirtyModules)
   to.int(Number(values.rounds))
   const heard: [number, number, Coord3D, Coord3D][] = []
   const { onCollide } = Thing.prototype
@@ -194,17 +200,23 @@ try {
     if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
     start(`skirmish US=1;SR=0;SC=10000;O=N;M=07maps/${map};MC=0;MS=0;SD=7;C=100;S=HA,1,0,TT,0,2,0,-1,1:CE,1,3,1,-1:X:X:X:X:X:X:;`)
     do step(); while (!G.TheGameLogic!.isInGame() || G.TheGameLogic!.getFrame() < 5)
+    if (values.many) {
+      const [scene, count] = values.many.split(',') as [Many['scene'], string]
+      orderMany(Engine, placeMany(Engine, { scene, count: Number(count), kinds: [] }, kindsOf(Engine)))
+      while (G.TheGameLogic!.getFrame() < 120) step()
+    }
     files.push(save(map.replace(/\W/g, '_')))
   }
   for (const file of files) {
     if (G.TheGameLogic!.isInGame()) G.TheGameLogic!.clearGameData(false)
     start(`load ${resolve(file)}`)
-    const answers = join(out, `${basename(file)}.answers`), beside = join(out, `${basename(file)}.beside`)
+    const answers = join(out, `${basename(file)}.answers`), beside = join(out, basename(file).replace(/\.sav$/, '.beside'))
     writeFileSync(beside, written(BESIDE))
     writeFileSync(answers, ask())
     names.push(resolve(file), beside, answers)
   }
   const generals = resolve(game, 'ZH_Generals')
+  if (values.keep) cpSync(out, values.keep, { recursive: true })
   console.log(execFileSync(resolve(import.meta.dirname, '../rust/x'), ['run', 'groundjudge', ...names], { env: { ...process.env, ZEROHOUR: resolve(game), GENERALS: existsSync(generals) ? generals : '' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], maxBuffer: 1 << 28 }).trim())
 } finally { rmSync(out, { recursive: true, force: true }) }
 process.exit()

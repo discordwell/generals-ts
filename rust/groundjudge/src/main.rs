@@ -43,7 +43,7 @@ impl Tally {
         if theirs == ours {
             *good += 1
         } else if first.is_empty() {
-            *first = format!("{}: TypeScript {theirs:?}, Rust {ours:?}", of()).chars().take(600).collect()
+            *first = format!("{}: TypeScript {theirs:?}, Rust {ours:?}", of()).chars().take(1800).collect()
         }
     }
 }
@@ -170,6 +170,8 @@ fn searches(w: &W, from: &mut Words, tally: &mut Tally) {
 }
 
 fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
+    partition::touched(w);
+    w.the_mut::<PartitionManager>().nobodyHasMoved();
     for _ in 0..from.int() {
         w.frame = from.int() as u32;
         for _ in 0..from.int() {
@@ -181,12 +183,22 @@ fn contacts(w: &mut World, from: &mut Words, tally: &mut Tally) {
             }
         }
         let heard = partition::touched(w);
-        let count = from.int();
+        let (count, mut theirs) = (from.int(), std::collections::BTreeSet::new());
         tally.same("how many touch", count, heard.len() as i32, || "all".into());
         for i in 0..count as usize {
             let (me, other, loc, normal) = (from.int(), from.int(), from.pos(), from.pos());
             let ours = heard.get(i).map(|(me, other, contact)| (w.number(*me) as i32, w.number(*other) as i32, contact.loc, contact.normal));
-            tally.same("who touches whom, where", Some((me, other, loc, normal)), ours, || format!("the {i}th"))
+            tally.same("who touches whom, where", Some((me, other, loc, normal)), ours, || format!("the {i}th"));
+            theirs.insert((me, other));
+        }
+        for (me, other, contact) in &heard {
+            let pair = (w.number(*me) as i32, w.number(*other) as i32);
+            let of = |it: Obj| {
+                let (name, it) = (text::shown(&w.rules::<Rules>().TheThingFactory[w[it].m_template].m_nameString), &w[it]);
+                let status: Vec<String> = it.m_status.iter().map(|bit| format!("{bit:?}")).collect();
+                format!("{name} at {:?} {:?} {:?} layer {:?} inside {}", it.getPosition(), it.m_geometryInfo, status, it.m_layer, it.m_containedBy.is_some())
+            };
+            tally.same("also there", theirs.contains(&pair), true, || format!("{pair:?} {contact:?} {} ;;; {}", of(*me), of(*other)))
         }
         let (round, cells, players) = (from.int(), from.int(), from.int() as u8);
         let p = w.the::<PartitionManager>();

@@ -139,6 +139,10 @@ impl PartitionManager {
         self.home.get(it.place()).is_some_and(|home| *home != NONE)
     }
 
+    /// For a test of the exact order: nobody is looked at again before he moves.
+    pub fn nobodyHasMoved(&mut self) {
+        while self.lists.takeDirty().is_some() {}
+    }
     fn isFixed(&self, it: Obj) -> bool {
         self.isRegistered(it) && self.home[it.place()] as usize >= SETS / 2
     }

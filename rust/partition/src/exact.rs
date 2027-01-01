@@ -93,7 +93,7 @@ impl Lists {
         }
     }
     /// The next one, with its status
-    fn takeDirty(&mut self) -> Option<(Obj, u8)> {
+    pub fn takeDirty(&mut self) -> Option<(Obj, u8)> {
         let it = loop {
             if let Some(it) = self.m_dirtyModules.pop()? {
                 break it;

@@ -11,6 +11,7 @@
 //!         save=OUT         the game as it stands then
 //!         trace=OUT        what scripts were asked and have done in each frame, for judge/rustscripts.ts
 //!         draws=77         how many random numbers the other engine had drawn when it had loaded the file
+//!     ... play .. watch=1                  and where the time of a frame goes
 //!     saves play FILE... [seconds=180] [steps=30] [threads=1]    each as people play it, in the fast order: does it stop, and what is asked for that nobody has written? For judge/rustmaps.ts
 //!     saves turns FILE log=OUT [last=6030] [like=LOG] [want=FILE] [turns= parts= holes=] [from=6000] [seed=WORDS] [brief=OUT]    what happens in each frame, turn by turn: src/judge.rs. For judge/rustjudge.ts, as `saves where`, which says where this program lies
 
@@ -179,11 +180,21 @@ fn play(files: &[String], words: &[String]) {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<String, String> {
             let mut w = load(file, beside, &rules, Order::Fast(1), threads as usize).map_err(|error| error.0.to_string())?;
             let (from, began) = (w.frame, w.all::<object::Object>().count());
+            if word("watch").is_some() {
+                w.watch_it()
+            }
             while w.frame < from + seconds * steps {
                 let begin = std::time::Instant::now();
                 logic::update(&mut w);
                 slowest = slowest.max(begin.elapsed());
                 frame = w.frame
+            }
+            if let Some(watch) = w.watch.take() {
+                let of = |time: std::time::Duration| time.as_secs_f64() * 1e6 / f64::from(w.frame - from);
+                let mut stages: Vec<(&str, f64, f64)> = watch.stages.iter().map(|it| (it.name, of(it.time), of(it.time.saturating_sub(it.shared)))).collect();
+                stages.sort_by(|a, b| b.1.total_cmp(&a.1));
+                println!("  microseconds of a frame, and what of them is on one thread:");
+                stages.iter().filter(|it| it.1 >= 1.0).for_each(|(name, all, alone)| println!("    {name}\t{all:.0}\t{alone:.0}"))
             }
             Ok(format!("{began} things, then {}", w.all::<object::Object>().count()))
         }));
