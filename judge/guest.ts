@@ -71,6 +71,7 @@ const bytesOf = (ticket: string): Uint8Array => Uint8Array.from({ length: 16 }, 
 const watches = new HostedLine([abreast(`ws://127.0.0.1:${port}/play`)], bytesOf([...tickets].find(([slot]) => slot !== '0')![1]))
 let truth: Guest | null = null
 const countOfTruth = (): number => truth?.shown.size ?? 0
+const countFrames = (): number => truth?.frame ?? 0
 function watch(now: number): void {
   watches.step(now)
   const { setup } = watches
@@ -102,12 +103,14 @@ guest.twins.allAwake = true
 
 /** What he looks at comes first in the letters, and has to be right however much is told of the rest. */
 const VIEW = 500
-interface Counts { near: number; nearLost: number; ages: number[];  frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number; drawless: number }
-const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0, drawless: 0 }, times: number[] = []
+interface Counts { near: number; nearLost: number; ages: number[];  frames: number; twins: number; lost: number; health: number; missing: number; own: number; far: number[]; others: number; hidden: number; lit: number; unseen: number; drawless: number; leaked: number; old: number[]; byRule: number; unjudged: number; nearUnjudged: number; nearAges: number[] }
+const counts: Counts = { near: 0, nearLost: 0, ages: [], frames: 0, twins: 0, lost: 0, health: 0, missing: 0, own: 0, far: [], others: 0, hidden: 0, lit: 0, unseen: 0, drawless: 0, leaked: 0, old: [], byRule: 0, unjudged: 0, nearUnjudged: 0, nearAges: [] }, times: number[] = []
 /** So many distances are enough to say how far off they are, and a long match is looked at for what the page keeps. */
 const MOST_KEPT = 200_000
 /** Cells of the fog by which a side sees, and how far somebody goes while letters are on their way, in units of the map */
 const CELLS = 60, UNDERWAY = 60
+/** Frames: what was told since then is news. */
+const FRESH = 90
 /** What was wrong with whom, by the names of their kinds. */
 const whom = new Map<string, number>()
 const wrong = (what: string, { row }: Shown, x: number, y: number): void => {
@@ -125,6 +128,8 @@ function drawsNothing(look: number): boolean {
   if (is === undefined) drawn.set(look, is = guest.twins.lists?.things.get(look)?.m_drawModuleInfo.m_info.every(({ first }) => first === 'W3DDefaultDraw') ?? false)
   return is
 }
+const light = [0, 0, 0]
+let hasToldLeak = false
 const looked: { frame: number; x: number; y: number; range: number }[] = []
 function witness(): void {
   const { shown, cells, frame } = guest.letters!.guest!, all = truth!, me = G.ThePlayerList!.getLocalPlayer()!, index = me.getPlayerIndex(), { m_cellSize: size, m_cellCountX: wide } = G.ThePartitionManager!
@@ -135,6 +140,11 @@ function witness(): void {
     if (it.getControllingPlayer() === me) looked.push({ frame, x: it.getPosition()!.x, y: it.getPosition()!.y, range: it.getShroudClearingRange() + it.getGeometryInfo().getBoundingCircleRadius() })
   }
   const at = ({ row, frame: from }: Shown, axis: 0 | 1): number => ahead(row, frame - from, axis) / PLACE, STANDS = M.BUILDING | M.SHOT
+  // By the original's rules a finished superweapon shows what stands around it to everybody, unless it hides (Object::look, ShroudRevealToAllRange).
+  const open = [...all.shown.values()].flatMap(other => {
+    const template = guest.twins.lists?.things.get(other.row[F.LOOK]!), range = template?.getShroudRevealToAllRange() ?? 0
+    return range > 0 && other.row[F.BUILT]! > 100 && !(other.row[F.MARKS]! & M.HIDDEN) ? [{ x: at(other, 0), y: at(other, 1), range }] : []
+  })
   const isMoving = ({ row }: Shown): boolean => row[F.OWNER] !== index && !(row[F.MARKS]! & STANDS) && row[F.LOOK]! > 0
   const others = [...shown.values()].filter(isMoving)
   // Where a satellite looks, or a strike will fall, stands a thing that has no picture: its own side alone may know of it, and a letter about it would tell what nobody can see.
@@ -146,9 +156,26 @@ function witness(): void {
   for (const other of others) {
     counts.others++
     const x = at(other, 0), y = at(other, 1)
-    if (looked.every(eye => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY)) {
+    const isFar = (eye: { x: number; y: number; range: number }): boolean => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY
+    if (looked.every(isFar) && !open.every(isFar)) counts.byRule++
+    else if (looked.every(eye => Math.hypot(eye.x - x, eye.y - y) > eye.range + CELLS + UNDERWAY)) {
       counts.hidden++
-      wrong('nobody can see', other, x, y)
+      // Told a moment ago, and there is such a one in truth: then he is told what he must not know. Else nobody has told him that it is gone, and his picture is old.
+      const age = frame - other.frame, isTrue = [...all.shown.values()].some(true_ => true_.row[F.LOOK] === other.row[F.LOOK] && true_.row[F.OWNER] === other.row[F.OWNER] && Math.hypot(at(true_, 0) - x, at(true_, 1) - y) < UNDERWAY)
+      const isLeak = age <= FRESH && isTrue
+      if (isLeak) counts.leaked++
+      const cell = cells[Math.floor(y / size) * wide + Math.floor(x / size)]!
+      light[cell]!++
+      if (isLeak && !hasToldLeak) {
+        hasToldLeak = true
+        // All that could say why: does the host light this place for him, what has he himself, how far is it, and how do the two stand to each other.
+        const his = G.ThePlayerList!.getNthPlayer(other.row[F.OWNER]!)!, mine: string[] = []
+        for (let it: Thing | null = logic.getFirstObject(); it; it = it.getNextObject()) if (it.getControllingPlayer() === me) mine.push(`${it.getTemplate()!.getName()} ${Math.hypot(it.getPosition()!.x - x, it.getPosition()!.y - y).toFixed(0)} away, sees ${it.getShroudClearingRange().toFixed(0)}`)
+        const around = [...all.shown.values()].filter(it => Math.hypot(at(it, 0) - x, at(it, 1) - y) < 400 && it.row[F.MARKS]! & M.BUILDING && it.row[F.OWNER] !== 1).map(it => `${guest.twins.lists?.things.get(it.row[F.LOOK]!)?.getName()} of ${it.row[F.OWNER]} built ${it.row[F.BUILT]} marks ${it.row[F.MARKS]} ${Math.hypot(at(it, 0) - x, at(it, 1) - y).toFixed(0)} away`)
+        console.log(`THE FIRST LEAK, host's frame ${frame}: ${guest.twins.lists?.things.get(other.row[F.LOOK]!)?.getName()} of ${other.row[F.OWNER]} at ${x.toFixed(0)}, ${y.toFixed(0)}; the cell is ${cell} for him (2: he looks there); I am ${index}, ${me.getSide()}, he is ${his.getSide()}, he is to me ${me.getRelationship(his.getDefaultTeam())}, I to him ${his.getRelationship(me.getDefaultTeam())} (0 enemies, 1 neutral, 2 allies)\n  MINE: ${mine.join('; ')}\n  BUILDINGS WITHIN 400: ${around.join('; ')}`)
+      }
+      if (counts.old.length < MOST_KEPT) counts.old.push(age)
+      wrong(isLeak ? 'LEAK, told now and true' : `nobody can see, ${age > FRESH ? 'told long ago' : 'told now'}, ${isTrue ? 'is there' : 'is not there'}`, other, x, y)
     }
   }
   for (const other of all.shown.values()) {
@@ -190,7 +217,15 @@ function compare(): void {
       if (far < best && shown.row[F.OWNER] === mine[F.OWNER]) [best, other] = [far, shown]
     }
     const isNear = Math.hypot(pos.x - middle.x, pos.y - middle.y) < VIEW
+    const age = frame - guest.letters!.guest!.shown.get(name)!.frame
     if (isNear) counts.near++
+    if (isNear && counts.nearAges.length < MOST_KEPT && mine[F.SPEED]! > 0) counts.nearAges.push(age)
+    // Whoever watches sixty-four is told of thousands in letters of a kilobyte, and can be behind himself: then nobody here knows who is right.
+    if ((!other || best > 40) && (near.get(mine[F.LOOK]!) ?? []).some(({ row, frame: from }) => row[F.OWNER] === mine[F.OWNER] && frame - from > age)) {
+      counts.unjudged++
+      if (isNear) counts.nearUnjudged++
+      continue
+    }
     if (isNear && (!other || best > 40)) counts.nearLost++
     if (counts.ages.length < MOST_KEPT && mine[F.SPEED]! > 0) counts.ages.push(frame - guest.letters!.guest!.shown.get(name)!.frame)
     if (!other || best > 40) {
@@ -247,6 +282,8 @@ while (performance.now() < end) {
     toldAt = now
     const { heapUsed, arrayBuffers } = process.memoryUsage()
     console.log(`second ${((now - began) / 1000).toFixed(0)}: ${(heapUsed / 1e6).toFixed(0)} MB of objects, ${(arrayBuffers / 1e6).toFixed(0)} of buffers, ${logic.m_objVector.length} numbers of things; the letters have told him of ${guest.letters?.guest?.shown.size ?? 0} and the one who watches beside him of ${countOfTruth()}`)
+    const { guest: his, player, series } = guest.letters ?? {}
+    console.log(`  his newest letter is ${his ? countFrames() - his.frame : NaN} frames behind the one who watches, series ${series}, for ${player}; so far ${counts.hidden} of ${counts.others} where nobody of his sees, ${counts.leaked} of them told just now and true; where he looks ${counts.unseen} of ${counts.lit} missing`)
     tellPace()
   }
   const network = G.TheNetwork
@@ -280,9 +317,13 @@ while (performance.now() < end) {
 }
 console.log(`${guest.letters?.ran ?? 0} frames, compared ${counts.frames} times; ${counts.twins} twins of units: ${counts.lost} are nowhere near one of their kind, beside their place by ${part(counts.far, 0.5)}, 95 of 100 ${part(counts.far, 0.95)}, 99 ${part(counts.far, 0.99)} units; ${counts.health} with another health`)
 console.log(`where he looks ${counts.near} units, ${counts.nearLost} of them nowhere near one of their kind; of who moves the letters have said something ${part(counts.ages, 0.5)} frames ago, 95 of 100 ${part(counts.ages, 0.95)}`)
+console.log(`not judged, since the one beside him has older news of that kind: ${counts.unjudged} of ${counts.twins}, where he looks ${counts.nearUnjudged} of ${counts.near}; of who moves where he looks he was told ${part(counts.nearAges, 0.5)} frames ago, 95 of 100 ${part(counts.nearAges, 0.95)}`)
 console.log(`of his own ${counts.own} things ${counts.missing} are not here`)
 console.log(`of ${counts.others} units of others ${counts.hidden} are farther from all of his than these see; of ${counts.lit} where he looks ${counts.unseen} are not here; ${counts.drawless} times there was something that has no picture`)
-for (const [name, count] of [...whom].sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
+console.log(`seen by everybody since they stand at a finished superweapon: ${counts.byRule}`)
+console.log(`of the ${counts.hidden} the host says that he never saw the place: ${light[0]}, that he knows it: ${light[1]}, that he looks there: ${light[2]}`)
+console.log(`of the ${counts.hidden}: ${counts.leaked} were told him a moment ago and are true; the others were told ${part(counts.old, 0.5)} frames before, 5 of 100 less than ${part(counts.old, 0.05)}`)
+for (const isWitness of [true, false]) for (const [name, count] of [...whom].filter(([name]) => name.startsWith('nowhere') !== isWitness).sort((a, b) => b[1] - a[1]).slice(0, 12)) console.log(`  ${count} times ${name}`)
 tellPace()
 const isGood = counts.frames > 50 && counts.twins > 100 && (counts.near > 1000 ? counts.nearLost < 0.02 * counts.near : counts.lost < 0.02 * counts.twins) && counts.health < 0.02 * counts.twins && counts.missing < 0.01 * counts.own && counts.hidden === 0 && counts.drawless === 0 && counts.unseen <= 0.05 * counts.lit
 console.log(isGood ? 'yes' : 'NO')

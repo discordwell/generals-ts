@@ -202,7 +202,7 @@ mod tests {
             assert!(bytes > can * 0.7, "{carries} bytes a second, {way} ms: only {bytes:.0} arrive")
         }
     }
-    /// Over the air each letter takes up to a tenth of a second more or less. Such a line was taken for a full one, until hardly anything went over it and his units stood where they had been half a minute before.
+    /// Over the air each letter takes up to a tenth of a second more or less, and the last one alone says nothing about whether the line is full.
     #[test]
     fn a_line_that_is_uneven_is_not_taken_for_a_full_one() {
         for uneven in [20.0, 60.0, 100.0] {
