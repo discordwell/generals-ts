@@ -572,9 +572,11 @@ export class Player {
           break
         }
         case OP.CLEAR: {
-          if (isUnseen && isScreen) break
+          // The textures have the depths and the stencil of the screen, with which the shadows are counted.
+          const flags = isUnseen && isScreen ? w[at]! & ~D3DCLEAR_TARGET : w[at]!
+          if (flags === 0) break
           const rects = Array.from({ length: w[at + 4]! }, (_, i) => Object.assign(new D3DRECT(), { x1: w[at + 5 + 4 * i], y1: w[at + 6 + 4 * i], x2: w[at + 7 + 4 * i], y2: w[at + 8 + 4 * i] }))
-          device.Clear(rects.length, rects.length ? rects : null, w[at]!, w[at + 1]!, f[at + 2]!, w[at + 3]!)
+          device.Clear(rects.length, rects.length ? rects : null, flags, w[at + 1]!, f[at + 2]!, w[at + 3]!)
           break
         }
         case OP.TRANSFORM: {

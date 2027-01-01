@@ -4,7 +4,7 @@ import { type CrateHere, Player } from '../src/browser/d3d8play.ts'
 import { Recorder } from '../src/browser/d3d8record.ts'
 import { OP } from '../src/browser/d3d8tape.ts'
 import { Stage } from '../src/engine/crate.ts'
-import { D3DCLEAR_TARGET, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
+import { D3DCLEAR_STENCIL, D3DCLEAR_TARGET, D3DCLEAR_ZBUFFER, D3DFMT_A8R8G8B8, D3DFMT_D24S8, D3DPOOL_DEFAULT, D3DTS_PROJECTION, D3DTS_VIEW, D3DUSAGE_RENDERTARGET } from '../src/engine/d3d8.ts'
 import { IdleCard } from '../tools/idlecard.ts'
 
 test('no two commands of a tape have the same number', () => {
@@ -53,6 +53,8 @@ test('of a tape that nobody has seen only that is drawn which the next one still
   tell(OP.RESET, 100, 100, D3DFMT_A8R8G8B8, 1, D3DFMT_D24S8)
   tell(OP.TEXTURE, texture, 1, 100, 100, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT)
   const take = (frame: number, hasWorld: boolean): void => {
+    tell(OP.TARGET, screen, 0, 1)
+    tell(OP.CLEAR, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, 0, 0, 0, 0)
     tell(OP.TARGET, texture, 0, 1)
     if (hasWorld) {
       tell(OP.CLEAR, D3DCLEAR_TARGET, 0, 0, 0, 0)
@@ -66,6 +68,12 @@ test('of a tape that nobody has seen only that is drawn which the next one still
   take(1, true)
   take(2, true)
   assert.deepEqual(drawn, [], 'the second one wipes the texture')
+  const device = player.device!, clear = device.Clear, wiped: number[] = []
+  device.Clear = (...how) => {
+    wiped.push(how[2])
+    return clear.apply(device, how)
+  }
   take(3, false)
   assert.deepEqual(drawn, [intoTexture], 'the third one shows what the second drew')
+  assert.deepEqual(wiped, [D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL, D3DCLEAR_TARGET], 'the depths that both share begin anew, else old ones hide the world and shadows are black')
 })
