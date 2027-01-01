@@ -46,7 +46,15 @@ cd "$source"
 export CARGO_TARGET_DIR=$slot/target ENGINE_ROOT=$source ENGINE_TARGET=$slot/target ENGINE_STORE=$home/store
 {
   flock 8
-  ENGINE_RUSTC=$(rustc -vV) # The first time rustup gets it.
+  # The first time rustup gets it. Whoever is ended in the middle of that leaves a half behind, which rustup takes for the whole.
+  whole=$home/toolchain-$(git hash-object rust-toolchain.toml | cut -c1-16)
+  if [ ! -e "$whole" ]; then
+    { rustc -vV && cargo clippy --version && cargo fmt --version && rustc --print target-libdir --target wasm32-wasip1-threads | xargs ls; } > /dev/null 2>&1 || {
+      rustup toolchain uninstall "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" && rustup toolchain install --no-self-update
+    } >&2 || echo "The toolchain of rust-toolchain.toml is not whole, and getting it anew has failed" >&2
+    touch "$whole"
+  fi
+  ENGINE_RUSTC=$(rustc -vV)
   tool=$home/cache-$(cat tools/cache.rs - <<< "$ENGINE_RUSTC" | git hash-object --stdin | cut -c1-16)
   # Every half an hour: what nobody has used for two days goes, and the oldest of what is too much: more than 8 GB of the store, more than 20 GB of the folders of branches together. Nobody takes a folder away from whoever builds in it.
   if [ -z "$(find "$home/cleaned" -mmin -30 2> /dev/null)" ]; then
