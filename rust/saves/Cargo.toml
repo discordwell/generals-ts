@@ -27,3 +27,7 @@ thing = { path = "../thing" }
 threads = { path = "../threads" }
 world = { path = "../world" }
 xfer = { path = "../xfer" }
+
+[dev-dependencies]
+powers = { path = "../powers" }
+small = { path = "../small" }

@@ -210,6 +210,14 @@ impl Snapshot for AIPlayer {
         xferVersion(xfer, 1)?;
         snapshots(&mut self.m_teamBuildQueue, xfer)?;
         snapshots(&mut self.m_teamReadyQueue, xfer)?;
+        if xfer.getXferMode() == XferMode::XFER_LOAD {
+            // No file has the numbers.
+            self.m_teamsQueued = 0;
+            for team in self.m_teamBuildQueue.iter_mut().chain(&mut self.m_teamReadyQueue) {
+                team.m_number = self.m_teamsQueued;
+                self.m_teamsQueued += 1
+            }
+        }
         let mut playerIndex = self.m_playerIndex as i32;
         playerIndex.xfer(xfer)?;
         if playerIndex != self.m_playerIndex as i32 {

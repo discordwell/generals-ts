@@ -7,7 +7,7 @@ use std::sync::Arc;
 use thing::ObjectMembers;
 use threads::Threads;
 use world::{Order, World};
-use xfer::{XferLoad, XferSave};
+use xfer::{Snapshot, XferLoad, XferSave};
 
 /// An object with one module of this class, out of an INI file that says nothing else of it
 fn with(module: &ModuleTemplate, inside: &str, order: Order) -> (World, Obj, Arc<Rules>) {
@@ -106,4 +106,37 @@ fn a_weapon_that_the_file_does_not_have_is_gone() {
     assert_eq!((result, from.position()), (Ok(()), bytes.len()));
     assert!(w[object].m_weaponSet.m_weapons.iter().all(|weapon| weapon.is_none()));
     assert!(saved(&mut w, object, &rules) == bytes)
+}
+
+/// Whoever had loaded a game had the power of his plants without their upgrade, and his base stood still.
+#[test]
+fn a_power_plant_out_of_a_file_gives_what_its_upgrade_adds() {
+    for name in ["PowerPlantUpgrade", "OverchargeBehavior"] {
+        let module = findModuleTemplate(name.as_bytes(), ModuleType::MODULETYPE_BEHAVIOR).unwrap();
+        let (mut w, object, _) = with(module, "  End\n  EnergyBonus = 5\n  Body = InactiveBody ModuleTag_02\n", Order::Exact);
+        let player = w.ask(|w| Object::getControllingPlayer(w, object)).unwrap();
+        for (isOn, power) in [(false, 0), (true, 5)] {
+            for own in w[object].m_behaviors.clone().iter().filter(|own| own.class() == module.class) {
+                match own.down::<small::PowerPlantUpgrade>() {
+                    Some(own) => w[own].m_upgradeMux.m_upgradeExecuted = isOn,
+                    None => w[own.down::<powers::OverchargeBehavior>().unwrap()].m_overchargeActive = isOn,
+                }
+                w.now(Obj::default(), |w| moduleClass(w, *own).loadPostProcess.unwrap()(w, *own))
+            }
+            assert_eq!(w[player].m_energy.getProduction(0), power, "{name}")
+        }
+    }
+}
+
+/// Behind a loaded game all teams that a computer was making had the same number. When the script of the second one was done he went on behind the first one, for ever, and the game stood still.
+#[test]
+fn each_team_that_a_computer_makes_has_a_number_of_its_own_after_loading() {
+    let mut before = AIPlayer { m_teamBuildQueue: vec![Default::default(); 2], m_teamReadyQueue: vec![Default::default()], ..Default::default() };
+    let mut names = Names::new(Arc::new(Rules::default()));
+    let mut file = XferSave::default();
+    before.xfer(&mut Linked { xfer: &mut file, names: &mut names }).unwrap();
+    let mut after = AIPlayer::default();
+    after.xfer(&mut Linked { xfer: &mut XferLoad::new(&file.data), names: &mut names }).unwrap();
+    let numbers: Vec<u32> = after.m_teamBuildQueue.iter().chain(&after.m_teamReadyQueue).map(|it| it.m_number).collect();
+    assert_eq!((numbers, after.m_teamsQueued), (vec![0, 1, 2], 3))
 }

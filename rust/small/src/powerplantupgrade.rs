@@ -61,6 +61,13 @@ impl PowerPlantUpgrade {
                 Energy::addPowerBonus(w, new, me)
             }
         }),
+        // No saved game says how much power a player has: each building gives its own anew. A disabled one gives the bonus too when it works again.
+        loadPostProcess: Some(|w, this| {
+            let Some(me) = w.owner::<_, Object>(this) else { return };
+            if let Some(player) = Object::getControllingPlayer(w, me).filter(|_| w[own::<Self>(this)].m_upgradeMux.m_upgradeExecuted && !w[me].isDisabled()) {
+                Energy::addPowerBonus(w, player, me)
+            }
+        }),
         ..ModuleClass::of::<Self>()
     };
 }
