@@ -176,10 +176,18 @@ async function come(): Promise<void> {
   }
   for (const [i, it] of all.entries()) await it.ask(name => Engine.G.TheLAN!.RequestNameChange(name), NAMES[i]!)
 }
+/** In the mission, and where the first one is. Whoever still loads stands at frame 0 and is behind nobody by his own count. */
+const FAR = 150
+async function hasCaughtUp(member: Member): Promise<boolean> {
+  if (!await member.plays()) return false
+  const [now, first] = await Promise.all([member.now(), all[0]!.now()])
+  return now.without === '' && now.seat >= 0 && now.frame > 0 && now.line > 0 && now.line >= first.line - FAR
+}
 /** What everybody has to have in the same way, when the line has brought them to the same frame: that nobody has parted the relay finds out, and here it is asked. */
 async function areTogether(what: string): Promise<void> {
   const nows = await Promise.all(all.map(it => it.now()))
   say(`${what}: ${nows.map((now, i) => `${all[i]!.name} ${now.line}/${now.frame} $${now.money} ${now.units}+${now.buildings}${now.without && ` "${now.without}"`}`).join(', ')}`)
+  check(nows.every(({ line, frame }) => frame > 0 && line >= Math.max(...nows.map(now => now.line)) - 2 * FAR), 'all are in the mission, at the same place')
   check(nows.every(({ differs }) => !differs) && new Set(nows.map(({ player }) => player)).size === Number(values.armies), 'nobody has parted from the others, and each leads the army that is his')
 }
 async function begin(hasFilm = true): Promise<void> {
@@ -269,7 +277,7 @@ try {
     await areTogether(`${values.seconds} s later`)
     if (values.late) {
       const late = await Member.open(browser, 'Omar', await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code))
-      say(`Omar comes in the middle, and leads along after ${await late.until('the mission', async () => await late.plays() && (({ without, behind, seat }) => without === '' && behind < 90 && seat >= 0)(await late.now()), 400)}`)
+      say(`Omar comes in the middle, and leads along after ${await late.until('the mission', () => hasCaughtUp(late), 400)}`)
       all.push(late)
       await late.watches()
       await late.choosesOne(7)
@@ -290,7 +298,7 @@ try {
       await context.setOffline(false)
       await last.page.goto(linkOf(await host.ask(() => Engine.G.TheLAN!.m_lobby.room!.code)))
       await last.enters()
-      say(`${last.name} is back after ${await last.until('the mission', async () => await last.plays() && (({ without, behind }) => without === '' && behind < 90)(await last.now()), 400)}`)
+      say(`${last.name} is back after ${await last.until('the mission', () => hasCaughtUp(last), 400)}`)
       await sleep(4000)
       await areTogether('all again')
     }
